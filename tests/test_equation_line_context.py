@@ -3,18 +3,11 @@
 from __future__ import annotations
 
 import pymupdf
-import pytest
 
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline import layout
-from test_steps_support import use_fallback_router
 
 PNG = b"\x89PNG equation crop"
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def line_pdf() -> bytes:

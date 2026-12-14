@@ -25,7 +25,7 @@ from readablestem.models.verifier import (
 from readablestem.pipeline.equation_step import transcribe
 from readablestem.pipeline.figure_step import describe
 from test_models_anthropic_client import PNG, SECRET, Wire, error_body, message_body
-from test_steps_support import equation_element, figure_element, use_fallback_router
+from test_steps_support import equation_element, figure_element
 
 SONNET = "claude-sonnet-5-5"
 ALT = "Bar chart of votes: A has 2, B has 5 and C has 3."
@@ -55,11 +55,6 @@ def verifier(wire: Wire, budget: JobBudget | None = None, **kw) -> ClaudeVerifie
         own, budget or make_budget(), http_client=wire.client(), count_calls=False
     )
     return ClaudeVerifier(client, settings.claude_check_model)
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 # ---------------------------------------------------------------- the answers

@@ -31,7 +31,7 @@ from readablestem.pipeline.figure_step import (
     long_description_missing,
 )
 from readablestem.pipeline.notices import from_fixes
-from test_steps_support import make_settings, use_fallback_router
+from test_steps_support import make_settings
 
 PNG = b"\x89PNG figure crop"
 SETTINGS = make_settings()
@@ -47,11 +47,6 @@ ROWS = [["0", "400"], ["0.50", "525"], ["6.40", "2000"]]
 MINUS, EN, THIN, SUP3, ZWSP = chr(0x2212), chr(0x2013), chr(0x2009), chr(0xB3), chr(0x200B)
 # The labels layout found in the figure region (Element.text of a figure).
 LABELS = "Position, d (m) 2400 2000 1600 1200 800 525 0 1 2 3 4 5 6 7 8 0.50 6.40 d0 = 400"
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 @pytest.fixture

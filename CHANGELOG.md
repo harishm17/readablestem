@@ -8,6 +8,8 @@
   zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
+- Tests: the equation, figure, table, notation and style step tests run the production model
+  router; the stand-in written while the router was a stub, and its 21 fixtures, are gone.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

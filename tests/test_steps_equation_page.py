@@ -12,15 +12,10 @@ from readablestem.core.types import IMAGE_PAGE_READER_REREAD_REASON, Element, St
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_step
 from readablestem.pipeline.equation_step import transcribe
-from test_steps_support import equation_element, make_settings, use_fallback_router
+from test_steps_support import equation_element, make_settings
 
 PNG = b"\x89PNG equation crop"
 SETTINGS = make_settings()
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def out(latex: str, confidence: float = 0.95) -> dict:

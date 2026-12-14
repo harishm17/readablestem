@@ -1642,7 +1642,7 @@ never reaches the instructions, and that the equation's text layer is never sent
 | `tests/test_steps_figure_long.py` | long descriptions on and off: the request off is what it was, the long prompt and fenced labels on, cleaning and dropping long descriptions, the unsure note, values from the text or the image (and the note when nothing held them), a picture of a table as a grid, read out or a decision, the cut-off long answer and its retry, tables that are dropped, color only, number normalisation and the data grid |
 | `tests/test_steps_figure_exam.py` | exam mode off: the default prompt and its version; on: the exam prompt and version on every call (a tiny figure's cheap and main calls too), exam wins over long descriptions, the prompt's rules, none of the default examples, the shared output fields and the unchanged recorded identity |
 | `tests/test_steps_live.py` | `live_model`: a gold equation rendered from MathML in Chromium and a generated bar chart, through the real API |
-| `tests/test_steps_support.py` | helpers, including `fallback_router`, a stand-in for WP1's router used until it merges |
+| `tests/test_steps_support.py` | helpers: settings that ignore `.env`, an equation and a figure element |
 
 Offline: `uv run pytest`. Live (costs about $0.01): `uv run --env-file .env pytest -m
 live_model tests/test_steps_live.py -s`.

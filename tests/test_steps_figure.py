@@ -12,17 +12,12 @@ from readablestem.models.prompts import load_prompt
 from readablestem.pipeline.figure_step import (
     describe,
 )
-from test_steps_support import figure_element, make_settings, use_fallback_router
+from test_steps_support import figure_element, make_settings
 
 PNG = b"\x89PNG figure crop"
 SETTINGS = make_settings()
 ALT = "Line graph of position versus time: position rises steadily, then levels off at 5 km."
 TINY = (72.0, 72.0, 110.0, 100.0)  # 38 x 28 pt
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def out(alt: str = ALT, confidence: float = 0.92, *, decorative=False, figure_type="chart"):

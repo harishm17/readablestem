@@ -4,22 +4,14 @@ the real figure and equation steps, FakeVisionClient and FakeVerifier)."""
 
 from __future__ import annotations
 
-import pytest
-
 from readablestem.eval import pipeline_eval as pe
 from readablestem.eval import verifier_metrics as vm
 from test_eval_support import (
     FakeMedia,
     settings,
 )
-from test_steps_support import use_fallback_router
 
 DATE = "2026-10-08"
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def config(gold, task, client) -> pe.EvalConfig:

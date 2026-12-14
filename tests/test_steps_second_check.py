@@ -21,18 +21,12 @@ from test_steps_support import (
     equation_element,
     figure_element,
     make_settings,
-    use_fallback_router,
 )
 
 PNG = b"\x89PNG crop"
 SETTINGS = make_settings()
 ALT = "Bar chart of votes: A has 2, B has 5 and C has 3."
 NOTE = "A second automated check found a possible mismatch between the alt text and the image; worth a look."  # noqa: E501
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def figure_out(alt=ALT, confidence=0.95, *, decorative=False, figure_type="chart"):

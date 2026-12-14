@@ -170,20 +170,18 @@ def test_an_equation_whose_accent_differs_from_the_pdf_is_never_accepted_in_bulk
     from readablestem.models.fake import FakeVisionClient
     from readablestem.pipeline.equation_step import accent_check, transcribe
     from readablestem.pipeline.math_canonical import latex_to_mathml
-    from test_steps_support import equation_element, make_settings, use_fallback_router
+    from test_steps_support import equation_element, make_settings
 
     # The reading drops the hat the PDF shows; the model is sure, the letters agree.
     answer = {"is_equation": True, "latex": "W = 2", "confidence": 0.99}
     client = FakeVisionClient(responders={"equation": lambda req: answer})
     settings = make_settings()
-    with pytest.MonkeyPatch.context() as patch:
-        use_fallback_router(patch)
-        step = transcribe(
-            equation_element(display="inline", text="\U0001d44a\u02c6= 2", element_id="p2-e30"),
-            b"\x89PNG",
-            client=client,
-            settings=settings,
-        )
+    step = transcribe(
+        equation_element(display="inline", text="\U0001d44a\u02c6= 2", element_id="p2-e30"),
+        b"\x89PNG",
+        client=client,
+        settings=settings,
+    )
     assert [r.model for r in client.requests] == [MAIN_MODEL]
     assert [c.code for c in step.failed_checks] == ["accent_mismatch"]
     # The accent of a word in the equation's text ("même") is in the PDF and in the reading:

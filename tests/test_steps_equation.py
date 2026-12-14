@@ -18,15 +18,10 @@ from readablestem.pipeline.equation_step import (
 )
 from test_steps_figure import out as figure_out
 from test_steps_figure import run as run_figure
-from test_steps_support import equation_element, make_settings, use_fallback_router
+from test_steps_support import equation_element, make_settings
 
 PNG = b"\x89PNG equation crop"
 SETTINGS = make_settings()
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def out(latex: str = r"\Delta t = t_\text{f} - t_0", confidence: float = 0.95, is_eq=True):

@@ -31,7 +31,7 @@ from tagged_support import (
     table_file,
     walled_file,
 )
-from test_steps_support import figure_element, make_settings, use_fallback_router
+from test_steps_support import figure_element, make_settings
 
 FIXTURE = Path(__file__).parent / "fixtures" / "tagged" / "tagged_notes.pdf"
 ALT = "Bar chart: the period rises with the length of the string"
@@ -962,12 +962,7 @@ def test_a_table_listed_again_and_again_in_the_tree_is_read_in_bounded_time():
 # ----------------------------------------------------------------- the figure step
 
 
-@pytest.fixture
-def router(monkeypatch):
-    use_fallback_router(monkeypatch)
-
-
-def test_when_the_model_gives_nothing_the_tag_is_the_proposal(router):
+def test_when_the_model_gives_nothing_the_tag_is_the_proposal():
     element = figure_element().model_copy(update={"source_alt": ALT})
     client = FakeVisionClient(responders={"figure": lambda req: None})
     fix = figure_step.describe(element, b"\x89PNG crop", client=client, settings=make_settings())

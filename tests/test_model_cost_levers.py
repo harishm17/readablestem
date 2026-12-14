@@ -6,14 +6,12 @@ from __future__ import annotations
 import io
 from typing import Any
 
-import pytest
 from PIL import Image
 
 from readablestem.models.base import VisionRequest
 from readablestem.models.openai_client import PNG_SIGNATURE
 from test_steps_support import (
     make_settings,
-    use_fallback_router,
 )
 
 OPUS, SONNET, HAIKU = "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"
@@ -23,11 +21,6 @@ ALT = "Line graph of position versus time: position rises steadily, then levels 
 
 def claude(**kw: Any):
     return make_settings(model_provider="anthropic", anthropic_api_key="sk-ant-x", **kw)
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def eq(latex: str = "x", confidence: float = 0.95) -> dict:

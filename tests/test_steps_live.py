@@ -6,9 +6,8 @@ Each test reserves spend through a JobBudget capped at $0.05 (two tests, under $
 Inputs are synthetic: a gold OpenStax equation rendered from its MathML in Chromium, and
 a bar chart drawn with PyMuPDF. No private documents.
 
-WP1's `OpenAIVisionClient` and `router.call_with_fallback` are stubs on this branch, so
-the test uses `LiveClient`, a minimal Responses API client with the same contract, and
-the fallback router from test_steps_support. After WP1 merges, swap in the real ones.
+The test uses `LiveClient`, a minimal Responses API client, with the production
+`router.call_with_fallback`.
 """
 
 from __future__ import annotations
@@ -31,7 +30,6 @@ from readablestem.pipeline.equation_step import transcribe
 from test_steps_support import (
     equation_element,
     make_settings,
-    use_fallback_router,
 )
 
 pytestmark = pytest.mark.live_model
@@ -47,11 +45,6 @@ def settings() -> Settings:
     if s.openai_api_key is None or not s.openai_api_key.get_secret_value():
         pytest.skip("OPENAI_API_KEY is not set")
     return s
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 class LiveClient:

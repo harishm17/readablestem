@@ -24,7 +24,7 @@ from readablestem.pipeline.notation_memory import (
 )
 from readablestem.pipeline.run import convert_pdf
 from readablestem.pipeline.validate import safe_latex_to_mathml
-from test_steps_support import equation_element, make_settings, use_fallback_router
+from test_steps_support import equation_element, make_settings
 
 PNG = b"\x89PNG equation crop"
 SETTINGS = make_settings()
@@ -32,11 +32,6 @@ BOLD_D = "\U0001d41d"
 BOLD_A = "\U0001d41a"
 BOLD_OMEGA = "\U0001d6da"
 ITALIC_D = "\U0001d451"
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def entry(symbol: str, meaning: str = "vector", source: str = "user") -> NotationEntry:

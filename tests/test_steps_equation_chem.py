@@ -4,21 +4,14 @@ guessed; the text-layer cross-check works on the converted reading; the prompt a
 
 from __future__ import annotations
 
-import pytest
-
 from readablestem.config import CHEAP_MODEL, MAIN_MODEL
 from readablestem.core.types import Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline.equation_step import transcribe
-from test_steps_support import equation_element, make_settings, use_fallback_router
+from test_steps_support import equation_element, make_settings
 
 PNG = b"\x89PNG equation crop"
 SETTINGS = make_settings()
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def out(latex: str, confidence: float = 0.95) -> dict:
