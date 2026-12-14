@@ -175,7 +175,7 @@ def _promote_numbered_lines(rows: list[_Row], *, document: _Document) -> None:
         far = _gap_between(number, line) >= NUMBERED_FAR_GAP * size
         share = NUMBERED_FAR_SHARE if far else NUMBERED_SHARE
         indent = NUMBERED_FAR_INDENT if far else NUMBERED_INDENT
-        info = _CharInfo.of(line)
+        info = _CharInfo.of(line, document=document)
         counted = [i for i, c in enumerate(line.chars) if not c.blank and c.c not in ",.;:"]
         if not counted or sum(info.mathy(i) for i in counted) < share * len(counted):
             continue
@@ -197,7 +197,7 @@ SET_OFF_INDENT = 2.5  # x font size: least space on each side of the line inside
 NEAR_LINES = 1.5  # x font size: how far above and below the lines that give the left edge are
 
 
-def _promote_set_off_lines(rows: list[_Row]) -> None:
+def _promote_set_off_lines(rows: list[_Row], *, document: _Document) -> None:
     """Make a printed line that is mostly maths, has a few words in it and is set off from the
     text of its column a display equation.
 
@@ -260,7 +260,7 @@ def _promote_set_off_lines(rows: list[_Row]) -> None:
             continue
         if _tight_under_text(line, around, size):
             continue
-        infos = [(r, _CharInfo.of(r)) for r in line]
+        infos = [(r, _CharInfo.of(r, document=document)) for r in line]
         counted = mathy = words = 0
         for r, info in infos:
             ink = [k for k, c in enumerate(r.chars) if not c.blank and c.c not in ",.;:"]

@@ -15,7 +15,7 @@ from readablestem.core.types import BBox, Kind, TableGrid, union
 from readablestem.pipeline import tables
 from readablestem.pipeline.layout import stated_claim
 from readablestem.pipeline.layout.blocks import _contents_lines, _dominant_size
-from readablestem.pipeline.layout.context import _PLAIN, _Document
+from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.glyphs import (
     _MATH_SYMBOL_FONT,
     _Char,
@@ -238,7 +238,7 @@ def _symbol_glyphs_only(ink: Sequence[_Char]) -> bool:
 
 
 def _cell_maths(
-    grid: TableGrid, rows: Sequence[_Row], *, document: _Document = _PLAIN
+    grid: TableGrid, rows: Sequence[_Row], *, document: _Document
 ) -> dict[tuple[int, int], _Inline]:
     """The cells of a table whose whole content is one inline formula, by the glyphs.
 

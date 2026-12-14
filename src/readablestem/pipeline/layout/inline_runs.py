@@ -14,7 +14,7 @@ import pymupdf
 from readablestem.core.mathchars import base_char
 from readablestem.core.types import union
 from readablestem.pipeline import chem, equation_images, glyph_math, hyphens, script_marks
-from readablestem.pipeline.layout.context import _PLAIN, _Document
+from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.drawings import is_equation_number
 from readablestem.pipeline.layout.figures import (
     CAPTION,
@@ -649,7 +649,7 @@ def _too_little_for_equation(rows: Sequence[_Row], ink: Sequence[_Char]) -> bool
     return len(rows) == 1 and len(ink) <= 2 and not any(c.math for c in ink)
 
 
-def _classify_row(row: _Row, *, document: _Document = _PLAIN) -> None:
+def _classify_row(row: _Row, *, document: _Document) -> None:
     """Set row.kind: "math" (a display-equation line), "frag" (short maths-only piece such
     as a lone denominator, decided later) or "text"."""
     info = _CharInfo.of(row, document=document)
@@ -694,7 +694,7 @@ def _inline_runs(
     info: _CharInfo | None = None,
     kinds: list[ScriptKind | None] | None = None,
     *,
-    document: _Document = _PLAIN,
+    document: _Document,
 ) -> list[tuple[int, int, list[str]]]:
     """(start, end, reasons) of the maths runs inside a prose row, by character index.
 
@@ -1443,7 +1443,7 @@ def _trailing_ellipsis(chars: list[_Char], start: int, end: int) -> bool:
 
 
 def _trim_run(
-    chars: list[_Char], info: _CharInfo, start: int, end: int, *, document: _Document = _PLAIN
+    chars: list[_Char], info: _CharInfo, start: int, end: int, *, document: _Document
 ) -> tuple[int, int]:
     """Drop surrounding spaces, trailing operators/punctuation and unmatched brackets."""
     changed = True

@@ -19,7 +19,7 @@ import pymupdf
 from readablestem.core.tex_functions import TEX_FUNCTIONS
 from readablestem.core.types import BBox, Kind, TableGrid, union
 from readablestem.pipeline import chem, glyph_math, hyphens, named_links
-from readablestem.pipeline.layout.context import _PLAIN, _Document
+from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.glyphs import (
     PICTURE_CHAR,
     _Char,
@@ -665,7 +665,7 @@ class _CharInfo:
     maths_words: list[bool]
 
     @classmethod
-    def of(cls, row: _Row, *, document: _Document = _PLAIN) -> _CharInfo:
+    def of(cls, row: _Row, *, document: _Document) -> _CharInfo:
         # A picture in the row (an equation drawn as outlines or pasted as an image) is maths.
         classes = ["M" if c.stacked or c.c == PICTURE_CHAR else _char_class(c) for c in row.chars]
         _code_beside_maths(row.chars, classes, among_code=row.code_run)

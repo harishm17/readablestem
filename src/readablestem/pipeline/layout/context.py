@@ -52,8 +52,7 @@ class _Document:
     `trace`: the page trace (`step_facts.PageTrace`): the time of each step on each page.
     `ink`, `detector`: what the ink analysis (`page_type.InkBudget`) and the table detector
     (`tables.DetectorBudget`) may still spend on this document. Only `_read_page` and
-    `_claim_tables` use them, and they take the document of the call: `_PLAIN` is for the
-    functions that outside code calls on a row or a grid, and nothing spends from it."""
+    `_claim_tables` use them, and they take the document of the call."""
 
     tex_made: bool = False
     slide_deck: bool = False
@@ -73,14 +72,8 @@ class _Document:
     glyphs: dict[int, PageLedger] = field(default_factory=dict)
 
     def ledger(self, page: int) -> PageLedger:
-        """The page's ledger of dropped glyphs. `_PLAIN` keeps none: a step run on it (a caller
-        outside `analyze`) gets a ledger nobody reads."""
-        if self is _PLAIN:
-            return PageLedger()
+        """The page's ledger of dropped glyphs."""
         return self.glyphs.setdefault(page, PageLedger())
-
-
-_PLAIN = _Document()  # never changed: the document of a caller that has none
 
 
 class LayoutError(ValueError):

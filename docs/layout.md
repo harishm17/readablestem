@@ -119,9 +119,9 @@ makes a step fail patches it in the module that calls it, not in `layout`.
 deck, how it spells its compounds, whether its displays are grouped) and the ink and detector
 budgets are one `_Document`, made by `analyze` and passed as `document=` to the steps that read
 it. Nothing about a document is kept in a module, so two documents read at once (one in the
-middle of the other, through the page-math hook) cannot change each other. `_PLAIN`, the
-document with none of these set, is what a caller outside a read gets by default. `_LOCK`
-guards PyMuPDF, its warning store and the caches, nothing else.
+middle of the other, through the page-math hook) cannot change each other. Every step that
+takes a `document` takes it as a required argument (a caller outside a read makes a
+`_Document()`). `_LOCK` guards PyMuPDF, its warning store and the caches, nothing else.
 
 **The page trace.** `analyze` times each step on each page (`step_facts.PageTrace`, on
 `_Document.trace`) and returns the seconds as `Layout.page_steps`: `read` (text, drawings and

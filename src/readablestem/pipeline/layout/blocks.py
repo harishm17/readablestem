@@ -23,7 +23,7 @@ from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline.layout.access import CROP_PAD
 from readablestem.pipeline.layout.apart import MATHS_DASHES, NUMBER_GAP, set_apart
-from readablestem.pipeline.layout.context import _PLAIN, _Document
+from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.drawings import _OPENING_BRACES, FORMULA_GAP
 from readablestem.pipeline.layout.figures import (
     CAPTION,
@@ -3115,7 +3115,7 @@ def _joined(
     return [" ", *step]
 
 
-def _line_break(before: str, after: str, *, document: _Document = _PLAIN) -> tuple[str, str]:
+def _line_break(before: str, after: str, *, document: _Document) -> tuple[str, str]:
     """(`before` with any hyphen removed, separator) for joining two lines of a paragraph.
 
     "veloc-" + "ity" -> "velocity": a letter, a hyphen at the line end and a lowercase

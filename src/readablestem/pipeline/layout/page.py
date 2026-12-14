@@ -439,7 +439,7 @@ def _page_blocks(
     rules = [p for p in paths if p.kind in ("hrule", "radical")]
     used_rules = _resolve_fragments(rows, rules)
     _promote_numbered_lines(rows, document=document)
-    _promote_set_off_lines(rows)
+    _promote_set_off_lines(rows, document=document)
     lap("rows")
     used = {id(rule) for rule in used_rules}
     loose = [p for p in paths if id(p) not in used]
