@@ -2341,16 +2341,17 @@ tools"); the notice's words say so.
 A third doubt is found after the page is drawn, not by layout: the conservation check
 (`output_audit.text_off_page`, called by `run` straight after `assemble.render_html`, on PDF
 conversions: a LaTeX, DOCX or combined file is drawn without it, and nothing has been measured
-there) reads the page it built and compares the words of every paragraph, list item, heading
-and table with the words at its place (`wanted_words`, the same folding as the say-once
-measure). Words that are missing, 3 or more and a quarter or more of the element's, with no
-fix that already says what happens to the element (a decision waiting, or the original kept as
-a picture or as it was), are counted as `out_text_lost` by the output audit, and a paragraph
-or list item among them becomes one decision, `text.not_on_page`
-(`notices.not_on_page_decisions`, the notice `text_not_on_page`, required), and the page is
-drawn again with it (a heading or a table has its own fix). An element whose fix was accepted
-is held to its words as well: its fix becomes the decision and keeps what it held (checks,
-calls and their cost, confidence), so the words are never lost without a word to the person.
+there) reads the page it built and compares the words of every paragraph, list item, heading,
+table (cells and caption) and figure caption with the words at its place (`wanted_words`, the
+same folding as the say-once measure). Words that are missing, 3 or more and a quarter or more
+of the element's, with no fix that already says what happens to the element (a decision
+waiting, or the original kept as a picture or as it was), are counted as `out_text_lost` by
+the output audit, and each element among them, whatever its kind, becomes one decision,
+`text.not_on_page` (`notices.not_on_page_decisions`, the notice `text_not_on_page`,
+required), and the page is drawn again with it. An element whose fix was accepted is held to
+its words as well: its fix becomes the decision and keeps what it held (its proposal and card,
+checks, calls and their cost, confidence), so the words are never lost without a word to the
+person.
 The check reads the page and the stored elements only and makes no model request. It is
 optional: an unexpected error in it is logged by type only, the check is skipped, the job
 finishes, and the skip is one `failed` fact of the step `conservation_check` among the run's

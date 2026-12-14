@@ -15,6 +15,10 @@
   no test. The collected tests are the same 3,651.
 - Tests: `tests/test_steps_support.py`, which holds no test, is `tests/steps_support.py`, as the
   other support modules are named.
+- A heading, a table or a figure caption whose words the finished page lacks is a required
+  decision with its notice, as a paragraph or list item already was: the conservation check
+  found them and then dropped every kind but those two. The heading, table or figure keeps its
+  own card. The wording of the decision and the notice no longer names the kind.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

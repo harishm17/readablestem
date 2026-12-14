@@ -92,9 +92,10 @@ TABLE_HEADER_CARRIED = "table_header_carried"
 # text layer does not give reliably. Both are "required": not handled in this file.
 OPTION_LABELS = "option_labels"
 RTL_TEXT = "rtl_text"
-# Raised by the check of the finished page (`output_audit.text_off_page`), not by layout: a
-# paragraph or list item whose words are not in the page the student is given and that the
-# page does not mark. Its decision shows the words as the PDF gave them.
+# Raised by the check of the finished page (`output_audit.text_off_page`), not by layout: an
+# element of any kind the check holds to its words (`output_audit.held_words`: a paragraph, a
+# list item, a heading, a table's cells and caption, a figure's caption) whose words are not in
+# the page the student is given and that the page does not mark.
 TEXT_NOT_ON_PAGE = "text_not_on_page"
 TEXT_CODES = (OPTION_LABELS, RTL_TEXT, TEXT_NOT_ON_PAGE)
 # The reason of the decision each of those raises (`Fix.reason`), in the order one is chosen
@@ -243,7 +244,7 @@ def from_fixes(
             add(LONG_DESCRIPTION_MISSING, fix)
         if _writing_not_transcribed(fix) and not fix.pending:  # (a pending one is its own card)
             add(PICTURE_WRITING_NOT_TRANSCRIBED, fix)
-        if fix.pending and fix.kind in TEXT_DECISION_KINDS and fix.reason in TEXT_NOTICE_OF:
+        if fix.pending and fix.reason in TEXT_NOTICE_OF:
             add(TEXT_NOTICE_OF[fix.reason], fix)
     first: dict[str, Fix] = {}
     for fix in fixes:
@@ -436,10 +437,12 @@ def text_decisions(elements: Iterable[Element], fixes: Mapping[str, Fix]) -> lis
 def not_on_page_decisions(
     element_ids: Iterable[str], elements: Iterable[Element], fixes: Mapping[str, Fix]
 ) -> list[Fix]:
-    """The decision on each paragraph or list item whose words the finished page lacks
-    (`output_audit.text_off_page`): the shape of `text_decisions`, with the reason
-    `text.not_on_page`. Its proposal is the element's own text, so the person reads the words
-    the page lost and puts them back with the page tools, or says they are not needed.
+    """The decision on each element whose words the finished page lacks
+    (`output_audit.text_off_page`), whatever its kind: every element `output_audit.held_words`
+    holds is asked the same way, with the reason `text.not_on_page`. A paragraph's or list
+    item's proposal is its own text (the shape of `text_decisions`); a heading, a table or a
+    figure keeps its own proposal and card. The person reads the words the page lost and puts
+    them back, or says they are not needed.
 
     An element with a decision waiting or a fix kept as it was (failed, abstained, rejected) is
     not asked: it has a decision or a note of its own (`output_audit.held_words`). One whose fix
@@ -449,7 +452,7 @@ def not_on_page_decisions(
     wanted = set(element_ids)
     asked: list[Fix] = []
     for element in elements:
-        if element.id not in wanted or element.kind not in TEXT_DECISION_KINDS:
+        if element.id not in wanted:
             continue
         own = fixes.get(element.id)
         if own is None:

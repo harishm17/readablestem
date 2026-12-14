@@ -1504,7 +1504,7 @@ def reject_keeps(origin: str, fix: Fix, element: Element | None) -> str:
     kind. A source has no page pictures until its witness gives them (plan WS18.4)."""
     if fix.kind not in KEPT_AS_PICTURE:
         return ""
-    if fix.reason in TEXT_NOTICE_OF:
+    if fix.kind in TEXT_DECISION_KINDS and fix.reason in TEXT_NOTICE_OF:
         return "nothing"  # a doubt about the words of a text layer: no picture is made of it
     if origin == "pdf":
         return "picture"
