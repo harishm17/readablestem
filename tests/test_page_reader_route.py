@@ -17,10 +17,17 @@ from PIL import Image
 from image_page_support import block, cell, math, png_of, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.core.types import DocumentResult, Kind, ModelCall
+from readablestem.core.types import DocumentResult, Element, Kind, ModelCall, PageRoute
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import page_reader_build, page_reader_pass, run
+from readablestem.pipeline import (
+    output_chars,
+    page_reader_build,
+    page_reader_pass,
+    page_type,
+    reader_route,
+    run,
+)
 from readablestem.pipeline.export_docx import export_docx
 from readablestem.pipeline.export_epub import export_epub
 from readablestem.pipeline.page_reader import ReaderPage
@@ -747,6 +754,116 @@ def test_the_reader_takes_only_typed_maths_pages_unless_it_is_told_to_take_scans
     everything, fake = convert_both(feature_page_reader=True, page_reader_scans=True)
     assert routes(everything)[1][0] == "page_reader"
     assert [r.step for r in fake.requests].count("page_reader") == 2
+
+
+def table_pdf() -> bytes:
+    """A typed page with no maths: sentences above a ruled table."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    for line in range(3):
+        page.insert_text((72, 80 + 22 * line), f"Cart number {line} runs along the track.")
+    grid_table(page, [["Cart", "Time"], ["one", "2.5"], ["two", "3.1"], ["three", "4.0"]])
+    return doc.tobytes()
+
+
+TABLE_ANSWER = (
+    "<page_html><p>Reader words only.</p>"
+    "<table><tr><th>Cart</th><th>Time</th></tr><tr><td>one</td><td>2.5</td></tr></table>"
+    "</page_html><page_report>{}</page_report>"
+)
+
+
+def test_a_typed_page_with_a_table_is_the_readers_when_it_is_on_and_layouts_otherwise():
+    def convert_table(**kw: Any) -> tuple[Any, FakeVisionClient]:
+        budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+        fake = FakeVisionClient(
+            budget=budget, text_responders={"page_reader": lambda request: TABLE_ANSWER}
+        )
+        out = run.convert_pdf(table_pdf(), settings=settings(**kw), client=fake, options=None)
+        return out.result, fake
+
+    # scans and the job's image-pages option are both off: R3 is still taken
+    off, fake = convert_table(page_reader_scans=False)
+    assert [(r.page, r.route, r.reason) for r in off.page_routes] == [(0, "r3", "typed_table")]
+    assert not [r for r in fake.requests if r.step == "page_reader"]
+    assert "Cart number 0" in " ".join(e.text or "" for e in off.elements)
+
+    on, fake = convert_table(feature_page_reader=True, page_reader_scans=False)
+    assert on.page_routes == off.page_routes
+    assert [r.step for r in fake.requests].count("page_reader") == 1
+    record = on.image_pages.per_page[0]  # type: ignore[union-attr]
+    assert (record.route, record.outcome) == ("page_reader", "converted")
+    words = " ".join(e.text or "" for e in on.elements)
+    assert "Reader words only." in words and "Cart number" not in words
+
+
+def typed_page() -> page_type.PageTypeResult:
+    return page_type.PageTypeResult(
+        kind="text",
+        trust="all",
+        route="",
+        reasons=[],
+        text=page_type.TextStats(),
+        ink=page_type.InkStats(),
+        image_coverage=0.0,
+    )
+
+
+def an_element(kind: Kind, text: str | None = None, reasons: list[str] | None = None) -> Element:
+    return Element(
+        id="p1-e0",
+        kind=kind,
+        page=0,
+        bbox=(0.0, 0.0, 10.0, 10.0),
+        order=0,
+        text=text,
+        reasons=reasons or [],
+    )
+
+
+FIGURE = an_element(Kind.FIGURE)
+TABLE = an_element(Kind.TABLE, "a b")
+GAP = an_element(Kind.PARAGRAPH, f"a {output_chars.GAP} b")  # a glyph the text layer cannot name
+EQUATION = an_element(Kind.EQUATION, "x + y")
+REGION = an_element(Kind.FIGURE, reasons=[page_type.HANDWRITING_REGION])
+
+
+@pytest.mark.parametrize(
+    ("elements", "kept", "reasons", "scans_off_takes"),
+    [
+        ([an_element(Kind.PARAGRAPH, "plain")], None, [], False),
+        ([FIGURE], None, ["typed_figure"], True),
+        ([TABLE], None, ["typed_table"], True),
+        ([GAP], None, ["text_layer_gaps"], True),
+        ([GAP, TABLE, FIGURE], None, ["typed_figure", "typed_table", "text_layer_gaps"], True),
+        ([EQUATION, TABLE, FIGURE, GAP], None, ["typed_maths_expression"], True),  # maths wins
+        ([REGION], None, ["mixed_handwriting"], False),
+        ([REGION, TABLE], None, ["mixed_handwriting", "typed_table"], True),
+        ([], page_type.SCANNED_PAGE, ["scanned_page"], False),
+        ([TABLE], page_type.SCANNED_PAGE, ["scanned_page", "typed_table"], True),
+    ],
+)
+def test_a_typed_page_the_text_layer_cannot_carry_whole_is_the_readers_with_scans_off(
+    elements: list[Element], kept: str | None, reasons: list[str], scans_off_takes: bool
+):
+    page = typed_page()
+    if kept is not None:
+        page = page_type.PageTypeResult(
+            kind="scan_no_text",
+            trust="none",
+            route="",
+            reasons=[],
+            text=page_type.TextStats(),
+            ink=page_type.InkStats(),
+            image_coverage=1.0,
+        )
+    routes = reader_route.reader_routes({0: page}, {} if kept is None else {0: kept}, elements)
+    found: list[str] = [reasons_of for r in routes for reasons_of in (r.reason, *r.also)]
+    assert found == reasons
+    for route in routes:
+        assert reader_route.Takes(image_pages=False, scans=False).takes(route) is scans_off_takes
+        assert reader_route.Takes(image_pages=True, scans=True).takes(route)
+    assert all(isinstance(r, PageRoute) for r in routes)
 
 
 def paragraphs_across_pages_pdf() -> bytes:

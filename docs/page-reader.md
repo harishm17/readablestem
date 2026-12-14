@@ -31,11 +31,35 @@ the decision on the result (`page_routes`):
   into outlines under a recognition layer, a page whose reading failed. R1 pages are read only
   with `PAGE_READER_SCANS=true` and when the job asked to convert scanned or handwritten pages.
   With `PAGE_READER_SCANS` off (the default), the reader never reads an R1 page: the
-  image-page pass reads it, or leaves it as layout did, exactly as with the reader off. Only
-  an R1-reason page that also holds maths is read, as an R2 page.
+  image-page pass reads it, or leaves it as layout did, exactly as with the reader off. An
+  R1-reason page that also holds maths, a figure, a table or a gap in its text layer is read,
+  as an R2 or R3 page.
 - **R2**, typed maths the equation step would read: a typed page with an equation element
   (inline or display, except a bold letter in running text). R2 pages are read whenever the
   setting is on, whatever the job's choice, so a typed page with maths is sent as a whole page.
+- **R3**, a typed page with no maths that the text layer cannot carry whole. Three reasons, in
+  this order: `typed_figure` (layout made a figure element that is not a handwriting region or a
+  page image), `typed_table` (layout made a table element) and `text_layer_gaps` (the page's
+  text holds a mark for a glyph the PDF has no Unicode value for, the mark that becomes
+  "[unreadable character]" in the output). R3 pages are read whenever the setting is on,
+  exactly like R2 pages, whatever `PAGE_READER_SCANS` and the job's choice say, and the request
+  for one is the request for an R2 page. A page with maths is R2 and gets no R3 reason. A page
+  with an R1 reason gets the R3 reasons after it, in `also`. A plain text page with a whole
+  text layer stays with layout: it is right there, and costs about $0.0006 a page against
+  about $0.024 for the reader.
+
+  Why R3 (40 real typed course pages with no maths, each built by layout and by the reader and
+  graded blind, 3 graders a page, an error counted when 2 of 3 confirmed it): of the 20 pages
+  with a table or a figure, layout had a serious error on 9 and the reader on 1 (text inside a
+  figure or screenshot left out or described wrongly, a table read wrongly or garbled, software
+  output flattened into one line), and layout cost about as much as the reader on them (mean
+  $0.048 against $0.059). Of 5 pages whose text layer had glyphs with no Unicode value, layout
+  printed unreadable-character marks on all 5 (213 on one page) and the reader on none. Two of
+  those 5 held maths that the maths route could not see for the same reason. Small samples from
+  one set of courses: they do not show the rate on other documents.
+
+A typed page the reader took (R2 or R3) whose words were held against its own text layer
+(`page_reader_layer_check`) was not read from a picture (`image_page.held_against_layer`).
 
 With the setting off, the decision is still recorded and nothing is asked. A fault in the
 decision is logged by its error type and leaves every page to today's path.
@@ -108,8 +132,8 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
 
 A picture of each page it takes, with the page's text, and a 400 dpi close-up of a figure that
 needs one, go to the model provider (Anthropic only: the setting refuses to start with another
-provider) on `PAGE_READER_MODEL`. This includes whole typed pages with maths, not only scanned
-or handwritten ones. The privacy page, the vendor line and the offices pages state it from one
+provider) on `PAGE_READER_MODEL`. This includes whole typed pages with maths, a table, a figure or a gap in their text layer,
+not only scanned or handwritten ones. The privacy page, the vendor line and the offices pages state it from one
 row of `web/recipients.py` (`page_reader`), dated 2026-12-11 and starting 2026-12-12; a
 production start with the setting on is refused before that day. Scanned, handwritten and other
 pages that the reader takes only with `PAGE_READER_SCANS` have their own row
@@ -127,7 +151,7 @@ the second run over the course PDFs (below) found it now does better than the im
 on those pages, so it goes on in production on 2026-12-13 UTC. It matters only when
 `FEATURE_PAGE_READER` is on. The rule is
 `reader_route.Takes` (`scans`); layout and `run` (which hands the image-page pass its pages)
-both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page with maths that
+both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page with maths, a table, a figure or a gap that
 also has handwriting or a picture on it, or whose text is drawn as outlines with a recognition
 layer. `PAGE_READER_SCANS` has its own privacy row (`page_reader_scans`), so a production start
 with it on before 2026-12-13 is refused.

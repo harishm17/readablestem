@@ -1743,7 +1743,7 @@ class ImagePageRecord(BaseModel):
 
 # The routes and the reasons the page reader takes a page for (`pipeline.reader_route`): a closed
 # list, so a stored row is checked on load.
-ReaderRoute = Literal["r1", "r2"]
+ReaderRoute = Literal["r1", "r2", "r3"]
 ReaderReason = Literal[
     "handwritten_page",
     "scanned_page",
@@ -1754,9 +1754,11 @@ ReaderReason = Literal[
     "mixed_handwriting",
     "mixed_unexplained",
     "outlined_text",
-    "text_layer_untrusted",
     "typed_maths_symbols",
     "typed_maths_expression",
+    "typed_figure",
+    "typed_table",
+    "text_layer_gaps",
 ]
 
 
@@ -1767,11 +1769,13 @@ class PageRoute(BaseModel):
     whatever the setting says; the setting and the job's image-pages option say whether the reader
     is asked.
 
-    - `route`: "r1" (visible content with no trustworthy reading) or "r2" (typed maths the
-      equation step would read);
+    - `route`: "r1" (visible content with no trustworthy reading), "r2" (typed maths the
+      equation step would read) or "r3" (a typed page with no maths that the text layer cannot
+      carry whole: a figure, a table, or a gap in the text layer);
     - `reason`: the first reason that holds, one code of `reader_route.READER_REASONS`;
     - `also`: the other reasons that hold. A mixed page that holds maths has the maths reason
-      here: it is the reader's as R2 even when the job's image-pages option is off;
+      here, and an R1 page with no maths that has a figure, a table or a gap its R3 reasons: it is
+      the reader's even when the job's image-pages option is off;
     - `figures`: figure elements layout found on the page, an estimate of the figures the
       reader will draw (a handwriting region and a page image are not counted)."""
 

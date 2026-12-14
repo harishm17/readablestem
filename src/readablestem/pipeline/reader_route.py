@@ -10,18 +10,23 @@ today's path made for it; with `feature_page_reader` off nothing is asked and no
   picture-only page, handwriting, vector ink, a page over the drawings cap, a page whose reading
   failed), a scan with one typed line (a title slide on a photo is one: `image_kind` does not
   read it, the reader does), a typed page that has handwriting regions or something painted that
-  nothing was read from (mixed pages), text turned into outlines under a recognition layer, and,
-  once S3 sets its threshold, a typed page whose text layer is not trustworthy.
+  nothing was read from (mixed pages), and text turned into outlines under a recognition layer.
 - **R2, typed maths the equation step would read:** a typed page with an equation element that
   today's path sends to the equation model step (`equation_step.transcribe`: every equation
   element, inline or display, except a bold letter in running text, which `bold_letter_fix`
   settles from the text layer with no model). Pseudocode alone is no reason (plan 2.1): layout
   reads it.
+- **R3, a typed page with no maths that the text layer cannot carry whole:** a figure, a table,
+  or a text layer with a glyph no Unicode value was found for (layout writes an unreadable-
+  character mark there). Measured on real course pages: layout's build of a page with a table or
+  a figure had a serious error on 9 of 20, the reader's on 1 of 20; layout printed unreadable-
+  character marks on 5 of 40 pages that the reader read cleanly. A plain text page with a whole
+  text layer stays with layout.
 
 The decision is made once, by layout, before it joins paragraphs over page breaks (a page the
 reader takes must join with nothing on either side, `layout.joins._join_page_splits`), from the
 page's type and the elements it would write, and is recorded on the result as `PageRoute` rows.
-Whether the reader is then asked depends on the setting (R2 and R1) and the job's image-pages
+Whether the reader is then asked depends on the setting (R2 and R3) and the job's image-pages
 option (R1 and the mixed pages): `Takes`. A page the probe could not draw has no picture to read
 and is not routed.
 """
@@ -32,11 +37,14 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from readablestem.core.types import Element, Kind, PageRoute, ReaderReason, ReaderRoute
-from readablestem.pipeline import notation_memory, page_type
+from readablestem.pipeline import notation_memory, output_chars, page_type
 from readablestem.pipeline.page_type import PageTypeResult
 
 R1: ReaderRoute = "r1"
 R2: ReaderRoute = "r2"
+R3: ReaderRoute = "r3"
+# The routes of a typed page the reader reads whenever the setting is on.
+TYPED_ROUTES = frozenset({R2, R3})
 
 # The closed list of reasons (`core.types.ReaderReason`, the `PageRoute.reason` codes), each with
 # its route.
@@ -49,13 +57,17 @@ READ_FAILED: ReaderReason = "page_read_failed"  # R1: layout raised on the page
 MIXED_HANDWRITING: ReaderReason = "mixed_handwriting"  # R1: a typed page with handwriting regions
 MIXED_UNEXPLAINED: ReaderReason = "mixed_unexplained"  # R1: painted content nothing was read from
 OUTLINED_TEXT: ReaderReason = "outlined_text"  # R1: a recognition layer over text as outlines
-LAYER_UNTRUSTED: ReaderReason = "text_layer_untrusted"  # R1: threshold unset until S3
 # R2: an equation the equation step would read, with a character of the maths class (a maths
 # font's glyph or a maths symbol such as a times sign) in it.
 MATHS_SYMBOLS: ReaderReason = "typed_maths_symbols"
 # R2: such an equation with no character of the maths class: maths layout found from the shape of
 # the text (an italic variable with an operator, a script, a chemical formula).
 MATHS_EXPRESSION: ReaderReason = "typed_maths_expression"
+# R3: a typed page with no maths that has a figure (not a handwriting region or a page image),
+# a table, or a mark for a glyph the text layer does not name.
+TYPED_FIGURE: ReaderReason = "typed_figure"
+TYPED_TABLE: ReaderReason = "typed_table"
+TEXT_LAYER_GAPS: ReaderReason = "text_layer_gaps"
 
 ROUTES: Mapping[ReaderReason, ReaderRoute] = {
     HANDWRITTEN: R1,
@@ -67,43 +79,35 @@ ROUTES: Mapping[ReaderReason, ReaderRoute] = {
     MIXED_HANDWRITING: R1,
     MIXED_UNEXPLAINED: R1,
     OUTLINED_TEXT: R1,
-    LAYER_UNTRUSTED: R1,
     MATHS_SYMBOLS: R2,
     MATHS_EXPRESSION: R2,
+    TYPED_FIGURE: R3,
+    TYPED_TABLE: R3,
+    TEXT_LAYER_GAPS: R3,
 }
 READER_REASONS: tuple[ReaderReason, ...] = tuple(ROUTES)
 # The reasons of a typed page with something on it the text layer does not explain: they follow
 # the job's image-pages option, as the image pages do (plan 2.1).
 MIXED_REASONS = frozenset({MIXED_HANDWRITING, MIXED_UNEXPLAINED})
 
-# The share of a page's text layer left as gap marks after `font_codes` and `glyph_names` above
-# which the layer is not trusted. UNSET: S3 measures it. While it is None the rule routes
-# nothing (`layer_untrusted`).
-LAYER_GAP_SHARE: float | None = None
-
-
-def layer_untrusted(gap_share: float | None) -> bool:
-    """Is the page's text layer not trustworthy (R1)? Never, while `LAYER_GAP_SHARE` is unset."""
-    return LAYER_GAP_SHARE is not None and gap_share is not None and gap_share >= LAYER_GAP_SHARE
-
 
 @dataclass(frozen=True)
 class Takes:
     """Which of the routed pages the reader is asked to read in this job (the setting is on):
-    an R2 page always (a page with an R1 reason that also holds maths, `PageRoute.also`, is R2's
-    whatever the options say); an R1 page and a mixed page only with `scans`
-    (`Settings.page_reader_scans`) and the job's image-pages option, as the image pages do.
-    With `scans` off every page that is not R2's is read by the image-page pass, as with the
-    reader off. This is the one rule: layout and `run` (which hands the image-page pass its
-    pages) both ask it."""
+    an R2 or R3 page always (a page with an R1 reason that also holds maths, a figure, a table
+    or a gap in its text layer, `PageRoute.also`, is the reader's whatever the options say); an
+    R1 page and a mixed page only with `scans` (`Settings.page_reader_scans`) and the job's
+    image-pages option, as the image pages do. With `scans` off every page that is not R2's or
+    R3's is read by the image-page pass, as with the reader off. This is the one rule: layout and
+    `run` (which hands the image-page pass its pages) both ask it."""
 
     image_pages: bool = False
     scans: bool = False
 
     def takes(self, route: PageRoute) -> bool:
         return (
-            route.route == R2
-            or any(ROUTES[reason] == R2 for reason in route.also)
+            route.route in TYPED_ROUTES
+            or any(ROUTES[reason] in TYPED_ROUTES for reason in route.also)
             or (self.scans and self.image_pages)
         )
 
@@ -113,8 +117,8 @@ class Takes:
         """The pages the reader reads, from the routes and the pages the image-page pass reads
         (`image_page.kept_reads`, empty without the job's option): the image-page pass's pages
         that it takes (all of them with `scans`, as the reader took every one before the setting;
-        with it off, only those holding maths) and the pages only it reads (not in `to_read`).
-        Every other page of `to_read` is the image-page pass's alone."""
+        with it off, only those holding maths, a figure, a table or a gap) and the pages only it
+        reads (not in `to_read`). Every other page of `to_read` is the image-page pass's alone."""
         taken = {r.page for r in routes if self.takes(r)}
         kept = [n for n in to_read if self.scans or n in taken]
         return kept, [n for n in sorted(taken) if n not in to_read]
@@ -128,7 +132,8 @@ class PageFacts:
     equations: int = 0  # equation elements the equation step would read
     maths_characters: bool = False  # one of them holds a character of the maths class
     figures: int = 0  # figure elements that are not a region or a page image
-    gap_share: float | None = None  # unmeasured until S3
+    tables: int = 0  # table elements
+    gaps: int = 0  # unreadable-character marks in the page's text (`output_chars.count`)
 
 
 def goes_to_equation_step(element: Element) -> bool:
@@ -143,7 +148,12 @@ def facts_of(elements: Iterable[Element]) -> dict[int, PageFacts]:
     found: dict[int, PageFacts] = {}
     for e in elements:
         seen = found.get(e.page, PageFacts())
-        if e.kind is Kind.FIGURE:
+        gaps = output_chars.count(e.text or "") + output_chars.count(e.caption or "")
+        if gaps:
+            seen = replace(seen, gaps=seen.gaps + gaps)
+        if e.kind is Kind.TABLE:
+            seen = replace(seen, tables=seen.tables + 1)
+        elif e.kind is Kind.FIGURE:
             if page_type.HANDWRITING_REGION in e.reasons:
                 seen = replace(seen, handwriting_regions=True)
             else:
@@ -155,33 +165,53 @@ def facts_of(elements: Iterable[Element]) -> dict[int, PageFacts]:
     return found
 
 
+def _r3_reasons(facts: PageFacts) -> list[ReaderReason]:
+    """The R3 reasons that hold for a page with no maths, in the table's order."""
+    if facts.equations:
+        return []
+    found: list[ReaderReason] = []
+    if facts.figures:
+        found.append(TYPED_FIGURE)
+    if facts.tables:
+        found.append(TYPED_TABLE)
+    if facts.gaps:
+        found.append(TEXT_LAYER_GAPS)
+    return found
+
+
 def reasons_for(
     result: PageTypeResult | None, kept: str | None, facts: PageFacts | None = None
 ) -> list[ReaderReason]:
     """The reasons the reader takes this page, the first that holds first; none when it does
     not. `result`: the page's type (None for a page that failed, which has none); `kept`: the
     reason layout finally kept the page for, the safety net's and a failed page's included
-    (`Layout.kept_pages`); `facts`: what its elements show. A typed page that is mixed or has its
-    text drawn as outlines and also holds maths has the maths reason after the first."""
+    (`Layout.kept_pages`); `facts`: what its elements show. A page with an R1 reason that also
+    holds maths has the maths reason after the first; one with no maths that holds a figure, a
+    table or a gap in its text layer has those R3 reasons after it. A typed page with no R1
+    reason is R2's when it holds maths (R3's reasons are not added), else R3's."""
     if kept == page_type.PAGE_NOT_RENDERED:
         return []  # no picture of it can be drawn
     if kept == page_type.PAGE_READ_FAILED:
         return [READ_FAILED]
     if result is None:
         return []
-    if kept is not None and kept == page_type.kept_reason(result):
-        if result.kind in page_type.HANDWRITTEN_KINDS:
-            return [HANDWRITTEN]
-        if page_type.OVER_CAP_REASON in result.reasons:
-            return [OVER_CAP]
-        if result.kind in ("scan_no_text", "scan_ocr"):
-            return [SCAN_TYPED_LINE if page_type.keeps_text(result) else SCANNED]
-        return [VECTOR_INK]
     if facts is None:
         facts = PageFacts()
+    if kept is not None and kept == page_type.kept_reason(result):
+        first: ReaderReason
+        if result.kind in page_type.HANDWRITTEN_KINDS:
+            first = HANDWRITTEN
+        elif page_type.OVER_CAP_REASON in result.reasons:
+            first = OVER_CAP
+        elif result.kind in ("scan_no_text", "scan_ocr"):
+            first = SCAN_TYPED_LINE if page_type.keeps_text(result) else SCANNED
+        else:
+            first = VECTOR_INK
+        return [first, *_r3_reasons(facts)]
     maths: list[ReaderReason] = []
     if facts.equations:
         maths = [MATHS_SYMBOLS if facts.maths_characters else MATHS_EXPRESSION]
+    maths = maths or _r3_reasons(facts)  # a page with maths is R2's, never also R3's
     if facts.handwriting_regions:
         return [MIXED_HANDWRITING, *maths]
     if kept == page_type.UNREAD_PAGE:  # the safety net: painted, and nothing read from it
@@ -190,8 +220,6 @@ def reasons_for(
         return []
     if result.kind == "vector_no_text" and "invisible_without_image" in result.reasons:
         return [OUTLINED_TEXT, *maths]
-    if layer_untrusted(facts.gap_share):
-        return [LAYER_UNTRUSTED, *maths]
     return maths
 
 
