@@ -80,7 +80,7 @@ mathematics is. Layout's rules stay as the fallback and as the check.
    today; if its answer matches neither reading the fix is a required review flag. A
    layout-only span gets its confidence multiplied by `PAGE_MATH_UNCONFIRMED_FACTOR`. The
    design proposed 0.9; on the development set that sent 16 equations to a person for being
-   unconfirmed and 14 of them were right, so the default is 1.0 (the mechanism stays, off).
+   unconfirmed and 14 of them were right, so the default was 1.0, and the setting has since been removed.
 5. **Cost.** One haiku call per page (measured $0.0016 to $0.0020 at effort medium with the
    image and the text layer), plus the main-model escalations that disagreements cause. Target for the whole
    pipeline: at most about $0.017 per page on the development sets. Page-pass calls are

@@ -22,7 +22,7 @@ up the day the model or the prompt changes.
   non-zero exit by hand. One miss is tolerated because a model is not a deterministic
   service: a one-off miss is logged at WARNING, a repeat across days is what to read in the
   daily counts (`ops report`).
-- In the HTTP cron route (`maybe_run_daily`; not in `ops cron`, so not in production): at
+- In `ops cron` (`run_daily`, every hour in production; `due` says when it does nothing): at
   most once per UTC day, claimed with an
   insert-if-missing of the aggregate row (day, "canary", "claude:run"); fail-open; the result
   is counted as "claude:<status>" for the day.

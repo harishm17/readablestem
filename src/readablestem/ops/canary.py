@@ -20,7 +20,7 @@ once the answers under them move.
 - Alert: any probability that moved by more than `TOLERANCE` (0.02), or an answer that
   became or stopped being a refusal, is drift: one ERROR line `decisions_canary_drift`
   (counts, the largest move and the case ids, all content-free) and a non-zero exit.
-- In the HTTP cron route (`maybe_run_daily`; not in `ops cron`, so not in production): at
+- In `ops cron` (`run_daily`, every hour in production; `due` says when it does nothing): at
   most once per UTC day, claimed with an
   insert-if-missing of the aggregate row (day, "canary", "decisions:run"), so two
   instances or two cron runs cannot both run it. Fail-open: nothing about the canary can

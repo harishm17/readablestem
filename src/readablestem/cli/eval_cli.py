@@ -24,6 +24,18 @@ from pathlib import Path
 from typing import Any
 
 from readablestem.cli import heldout as heldout_cli
+from readablestem.cli.args import (
+    error as _error,
+)
+from readablestem.cli.args import (
+    iso_date as _iso_date,
+)
+from readablestem.cli.args import (
+    positive_float as _positive_float,
+)
+from readablestem.cli.args import (
+    positive_int as _positive_int,
+)
 
 GOLD_DIR = Path("data/gold")
 EVAL_DIR = Path("data/eval")
@@ -72,38 +84,6 @@ def _devset_label(part: str, gold_dir: Path) -> str:
     if part == "dev" and shown.startswith("data/") and gold_dir.is_dir():
         return shown
     return f"dev-v2 ({part})"
-
-
-def _error(message: str) -> int:
-    print(f"error: {message}", file=sys.stderr)
-    return 2
-
-
-def _positive_int(value: str) -> int:
-    try:
-        number = int(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"expected a whole number, got {value!r}") from None
-    if number < 1:
-        raise argparse.ArgumentTypeError(f"must be 1 or more, got {number}")
-    return number
-
-
-def _positive_float(value: str) -> float:
-    try:
-        number = float(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"expected a number, got {value!r}") from None
-    if not number > 0 or math.isinf(number):
-        raise argparse.ArgumentTypeError(f"must be a positive amount, got {value}")
-    return number
-
-
-def _iso_date(value: str) -> str:
-    try:
-        return dt.date.fromisoformat(value).isoformat()
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"expected YYYY-MM-DD, got {value!r}") from None
 
 
 def _add_spend_args(parser: argparse.ArgumentParser) -> None:

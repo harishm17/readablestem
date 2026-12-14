@@ -14,15 +14,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from readablestem.cli.args import error as _error
 from readablestem.core.paths import cache_dir
 from readablestem.gold import layout_gold
 
 REGISTRIES = Path("data/gold/layout")
-
-
-def _error(message: str) -> int:
-    print(f"error: {message}", file=sys.stderr)
-    return 2
 
 
 def set_root(name: str, root: Path | None = None) -> Path:

@@ -457,7 +457,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MAX_CELL_CHARS",
         "LAYER_MIN_NUMBERS",
     ),
-    # the page reader (off in production): its pictures, its cap and what it keeps
+    # the page reader (on in production since 2026-12-12): its pictures, its cap and what it keeps
     "readablestem.pipeline.page_reader": (
         "DPI",
         "IMAGE_MAX_EDGE_PX",

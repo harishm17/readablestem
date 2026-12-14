@@ -23,6 +23,8 @@ from readablestem.cli import export as export_cli
 from readablestem.cli import heldout as heldout_cli
 from readablestem.cli import layout_gold as layout_gold_cli
 from readablestem.cli import proof as proof_cli
+from readablestem.cli.args import error as _error
+from readablestem.cli.args import positive_int as _positive_int
 
 GOLD_DIR = Path("data/gold")
 CACHE_DIR = Path(".cache/openstax")
@@ -53,21 +55,6 @@ def _shown(path: Path) -> str:
         return str(path.resolve().relative_to(Path.cwd().resolve()))
     except ValueError:
         return str(path)
-
-
-def _positive_int(value: str) -> int:
-    try:
-        number = int(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"expected a whole number, got {value!r}") from None
-    if number < 1:
-        raise argparse.ArgumentTypeError(f"must be 1 or more, got {number}")
-    return number
-
-
-def _error(message: str) -> int:
-    print(f"error: {message}", file=sys.stderr)
-    return 2
 
 
 def _cmd_gold_fetch(args: argparse.Namespace) -> int:

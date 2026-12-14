@@ -5014,7 +5014,7 @@ Three tests hold the rule:
 
 What the corpus run found (2026-11-11, 73 uploads). The first run failed on one upload, a
 handwritten lecture converted with its image pages read. The ink analysis has 10 seconds
-of wall-clock time for a document (`page_type.INK_BUDGET_S`) and takes 5.4 of them on that
+of wall-clock time for a document (then `INK_BUDGET_S`, a constant that no longer exists) and takes 5.4 of them on that
 file at full speed. At a quarter of the speed the time ran out, one page was typed without
 its ink and so was not seen as handwriting, and its page type, elements, fixes and HTML all
 changed with nothing saying why. The stop now writes the fact (`page_type` with

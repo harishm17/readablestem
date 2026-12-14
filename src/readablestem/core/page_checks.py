@@ -46,200 +46,167 @@ Section = Literal["handled", "not_handled", "worth_checking"]
 
 @dataclass(frozen=True)
 class CheckLine:
-    """One row: a code, its scope, its tier, and what measures it."""
+    """One row: a code, its scope and its tier. A comment above each row says what measures it."""
 
     code: str
     scope: Scope
     tier: Review
-    measured_by: str
     section: Section | None = None  # None: the tier decides
     not_checked: bool = False  # the record lists it under what was not checked
 
 
 def _page(
-    code: str, tier: Review, by: str, section: Section | None = None, *, not_checked: bool = False
+    code: str, tier: Review, section: Section | None = None, *, not_checked: bool = False
 ) -> CheckLine:
-    return CheckLine(code, "page", tier, by, section, not_checked)
+    return CheckLine(code, "page", tier, section, not_checked)
 
 
 def _document(
-    code: str, tier: Review, by: str, section: Section | None = None, *, not_checked: bool = False
+    code: str, tier: Review, section: Section | None = None, *, not_checked: bool = False
 ) -> CheckLine:
-    return CheckLine(code, "document", tier, by, section, not_checked)
+    return CheckLine(code, "document", tier, section, not_checked)
 
 
 ROWS: tuple[CheckLine, ...] = (
     # --- what layout and the page types found on a page
-    _page("scanned_page", "required", "page type: only a picture of a page"),
-    _page("handwritten_page", "required", "page type: handwriting"),
-    _page("handwriting_on_page", "required", "ink analysis: handwriting on a typed page"),
-    _page("unread_page", "required", "page type: drawings with nothing read from them"),
-    _page("page_read_failed", "required", "reading the page raised an error"),
-    _page("page_not_rendered", "required", "the page could not be drawn by the probe"),
-    _page(
-        "drawings_not_analysed",
-        "optional",
-        "ink analysis stopped by its work or time limit",
-        not_checked=True,
-    ),
-    _page("page_turned", "none", "a page saved sideways, turned to read it", "handled"),
-    _page(
-        "actualtext_ignored",
-        "optional",
-        "a page read from its printed characters, where the file says other text for them",
-        not_checked=True,
-    ),
-    _page("ocr_text_layer_ignored", "none", "hidden text on a page kept as an image"),
-    _page(
-        "tables_not_searched",
-        "optional",
-        "the table search stopped by its time limit",
-        not_checked=True,
-    ),
-    _page(
-        "hidden_text_ignored",
-        "optional",
-        "hidden or covered words on a typed page",
-        not_checked=True,
-    ),
-    _page(
-        "hidden_text_check",
-        "required",
-        "a paragraph or more of hidden or covered words on a typed page",
-        not_checked=True,
-    ),
-    _page("scripts_flattened", "optional", "a block with raised or lowered text written flat"),
-    _page("footnote", "none", "layout: a footnote kept where it falls", "handled"),
-    _page("code_block", "none", "layout: program code kept as plain text", "handled"),
+    # page type: only a picture of a page
+    _page("scanned_page", "required"),
+    # page type: handwriting
+    _page("handwritten_page", "required"),
+    # ink analysis: handwriting on a typed page
+    _page("handwriting_on_page", "required"),
+    # page type: drawings with nothing read from them
+    _page("unread_page", "required"),
+    # reading the page raised an error
+    _page("page_read_failed", "required"),
+    # the page could not be drawn by the probe
+    _page("page_not_rendered", "required"),
+    # ink analysis stopped by its work or time limit
+    _page("drawings_not_analysed", "optional", not_checked=True),
+    # a page saved sideways, turned to read it
+    _page("page_turned", "none", "handled"),
+    # a page read from its printed characters, where the file says other text for them
+    _page("actualtext_ignored", "optional", not_checked=True),
+    # hidden text on a page kept as an image
+    _page("ocr_text_layer_ignored", "none"),
+    # the table search stopped by its time limit
+    _page("tables_not_searched", "optional", not_checked=True),
+    # hidden or covered words on a typed page
+    _page("hidden_text_ignored", "optional", not_checked=True),
+    # a paragraph or more of hidden or covered words on a typed page
+    _page("hidden_text_check", "required", not_checked=True),
+    # a block with raised or lowered text written flat
+    _page("scripts_flattened", "optional"),
+    # layout: a footnote kept where it falls
+    _page("footnote", "none", "handled"),
+    # layout: program code kept as plain text
+    _page("code_block", "none", "handled"),
     # --- derived from the fixes and the text as they stand now (`pipeline.notices.current`)
-    _page("table_not_rebuilt", "required", "a table fix kept as the image of the original"),
-    _page(
-        "table_header_missing",
-        "optional",
-        "a table that goes on from the page before, with no header row to carry over",
-    ),
-    _page(
-        "table_header_carried",
-        "optional",
-        "a table that goes on from the page before, written with that part's header row",
-    ),
-    _page("colour_only", "optional", "a figure that tells things apart by color alone"),
-    _page("long_description_missing", "optional", "a chart or diagram without a long description"),
-    _page(
-        "picture_writing_not_transcribed",
-        "optional",
-        "a picture of writing (text or table image) with no transcription",
-    ),
-    _page(
-        "layer_words_noted",
-        "optional",
-        "pages where words the reading had left out were put back from the PDF's own text",
-    ),
-    _page("struck_text", "optional", "words the page strikes through, kept and marked"),
-    _page(
-        "struck_not_kept",
-        "optional",
-        "struck words in a table or an equation, which the converted file shows plain",
-    ),
-    _page("option_labels", "required", "answer options run together in one block"),
-    _page("rtl_text", "required", "right-to-left words in the order the PDF gives them"),
-    _page("text_not_on_page", "required", "a paragraph or list item whose words the page lacks"),
+    # a table fix kept as the image of the original
+    _page("table_not_rebuilt", "required"),
+    # a table that goes on from the page before, with no header row to carry over
+    _page("table_header_missing", "optional"),
+    # a table that goes on from the page before, written with that part's header row
+    _page("table_header_carried", "optional"),
+    # a figure that tells things apart by color alone
+    _page("colour_only", "optional"),
+    # a chart or diagram without a long description
+    _page("long_description_missing", "optional"),
+    # a picture of writing (text or table image) with no transcription
+    _page("picture_writing_not_transcribed", "optional"),
+    # pages where words the reading had left out were put back from the PDF's own text
+    _page("layer_words_noted", "optional"),
+    # words the page strikes through, kept and marked
+    _page("struck_text", "optional"),
+    # struck words in a table or an equation, which the converted file shows plain
+    _page("struck_not_kept", "optional"),
+    # answer options run together in one block
+    _page("option_labels", "required"),
+    # right-to-left words in the order the PDF gives them
+    _page("rtl_text", "required"),
+    # a paragraph or list item whose words the page lacks
+    _page("text_not_on_page", "required"),
     # --- the text pass
-    _page("colour_reference", "optional", "text that refers to a color near a colored run"),
-    _document(
-        "colour_used",
-        "optional",
-        "passages printed in color, which the converted file does not keep",
-        not_checked=True,
-    ),
-    _page("link_scheme_dropped", "optional", "a link that is not http, https or mailto"),
-    _page("link_text_unclear", "optional", "link text that says nothing on its own"),
-    _document("annotations_read", "required", "comments in the PDF's annotations, included"),
-    _document(
-        "attachments_not_converted", "optional", "files attached to the PDF", not_checked=True
-    ),
-    _document("form_fields", "none", "a fillable form read as text"),
-    _document("lang_detected", "optional", "the language was detected from the text"),
-    _document("lang_assumed", "required", "no language chosen or found", "not_handled"),
-    _document("lang_mixed", "required", "no one language holds most of the text", "not_handled"),
+    # text that refers to a color near a colored run
+    _page("colour_reference", "optional"),
+    # passages printed in color, which the converted file does not keep
+    _document("colour_used", "optional", not_checked=True),
+    # a link that is not http, https or mailto
+    _page("link_scheme_dropped", "optional"),
+    # link text that says nothing on its own
+    _page("link_text_unclear", "optional"),
+    # comments in the PDF's annotations, included
+    _document("annotations_read", "required"),
+    # files attached to the PDF
+    _document("attachments_not_converted", "optional", not_checked=True),
+    # a fillable form read as text
+    _document("form_fields", "none"),
+    # the language was detected from the text
+    _document("lang_detected", "optional"),
+    # no language chosen or found
+    _document("lang_assumed", "required", "not_handled"),
+    # no one language holds most of the text
+    _document("lang_mixed", "required", "not_handled"),
     # --- scanned and handwritten pages read from an image
-    _page("image_page_converted", "optional", "a page read from its image, blocks counted"),
-    _page(
-        "image_page_layer_differs",
-        "optional",
-        "a scan's own text layer has words the read lacks, counted",
-    ),
-    _document("second_reader_unavailable", "optional", "equations the second reader did not read"),
-    _document("second_reader_budget", "optional", "equations left out by the second reader's cap"),
-    _page(
-        "page_order_stopped",
-        "optional",
-        "a page the model's page order did not reach: the budget ran out, the rules' order stands",
-        not_checked=True,
-    ),
-    _page(
-        "page_order_unchecked",
-        "optional",
-        "a page whose page-order answer failed its check or never came: the rules' order stands",
-        not_checked=True,
-    ),
+    # a page read from its image, blocks counted
+    _page("image_page_converted", "optional"),
+    # a scan's own text layer has words the read lacks, counted
+    _page("image_page_layer_differs", "optional"),
+    # equations the second reader did not read
+    _document("second_reader_unavailable", "optional"),
+    # equations left out by the second reader's cap
+    _document("second_reader_budget", "optional"),
+    # a page the model's page order did not reach: the budget ran out, the rules' order stands
+    _page("page_order_stopped", "optional", not_checked=True),
+    # a page whose page-order answer failed its check or never came: the rules' order stands
+    _page("page_order_unchecked", "optional", not_checked=True),
     # --- the file as opened, and the reviewer's edits
-    _page("file_cut_off", "required", "the last pages of a repaired PDF are empty"),
-    _document("file_repaired", "optional", "a PDF that had to be repaired when opened"),
-    _document(
-        "structure_ignored",
-        "optional",
-        "a tagged PDF whose structure tree was set aside when it was uploaded",
-        not_checked=True,
-    ),
-    _page("page_omitted", "none", "a page the reviewer left out of the student file"),
-    _page("block_omitted", "none", "paragraphs the reviewer left out of the student file"),
+    # the last pages of a repaired PDF are empty
+    _page("file_cut_off", "required"),
+    # a PDF that had to be repaired when opened
+    _document("file_repaired", "optional"),
+    # a tagged PDF whose structure tree was set aside when it was uploaded
+    _document("structure_ignored", "optional", not_checked=True),
+    # a page the reviewer left out of the student file
+    _page("page_omitted", "none"),
+    # paragraphs the reviewer left out of the student file
+    _page("block_omitted", "none"),
     # --- a Word or PowerPoint upload (the census) and a Word file read from the file itself
-    _document("office_tracked_changes", "required", "the file's tracked changes, still open"),
-    _document("office_speaker_notes", "optional", "speaker notes of slides"),
-    _document("office_hidden_slides", "optional", "slides hidden in the file"),
-    _document("office_comments", "optional", "comments in the file"),
-    _document(
-        "word_hidden_text", "optional", "Word reader: hidden runs left out", not_checked=True
-    ),
-    _document("word_text_boxes", "optional", "Word reader: text in boxes", not_checked=True),
-    _document(
-        "word_headers_footers",
-        "optional",
-        "Word reader: running headers and footers",
-        not_checked=True,
-    ),
-    _document(
-        "word_objects",
-        "required",
-        "Word reader: SmartArt, charts, embedded objects",
-        not_checked=True,
-    ),
-    _document("word_tracked_changes", "required", "Word reader: tracked changes taken as accepted"),
-    _document(
-        "word_table_flattened", "required", "Word reader: a table too large for a grid, as a list"
-    ),
-    _document("word_rtl_text", "optional", "Word reader: right-to-left paragraphs"),
+    # the file's tracked changes, still open
+    _document("office_tracked_changes", "required"),
+    # speaker notes of slides
+    _document("office_speaker_notes", "optional"),
+    # slides hidden in the file
+    _document("office_hidden_slides", "optional"),
+    # comments in the file
+    _document("office_comments", "optional"),
+    # Word reader: hidden runs left out
+    _document("word_hidden_text", "optional", not_checked=True),
+    # Word reader: text in boxes
+    _document("word_text_boxes", "optional", not_checked=True),
+    # Word reader: running headers and footers
+    _document("word_headers_footers", "optional", not_checked=True),
+    # Word reader: SmartArt, charts, embedded objects
+    _document("word_objects", "required", not_checked=True),
+    # Word reader: tracked changes taken as accepted
+    _document("word_tracked_changes", "required"),
+    # Word reader: a table too large for a grid, as a list
+    _document("word_table_flattened", "required"),
+    # Word reader: right-to-left paragraphs
+    _document("word_rtl_text", "optional"),
     # --- a source job (LaTeX or Word read from the file, `source.report`)
-    _document("source_error", "required", "LaTeX reported a formula it could not read"),
-    _document("source_unread", "required", "words or pictures no rule of the reader took"),
-    _document(
-        "source_unplaced",
-        "required",
-        "LaTeX errors the reader could not tie to a place",
-        not_checked=True,
-    ),
-    _document(
-        "source_figure_missing", "required", "pictures named in the source, not found or read"
-    ),
+    # LaTeX reported a formula it could not read
+    _document("source_error", "required"),
+    # words or pictures no rule of the reader took
+    _document("source_unread", "required"),
+    # LaTeX errors the reader could not tie to a place
+    _document("source_unplaced", "required", not_checked=True),
+    # pictures named in the source, not found or read
+    _document("source_figure_missing", "required"),
     # No compile witness runs for a source job, so every source job has this line: its text was
     # not compared with a compiled copy.
-    _document(
-        "source_not_compared",
-        "optional",
-        "no compile witness ran for this source",
-        not_checked=True,
-    ),
+    # no compile witness ran for this source
+    _document("source_not_compared", "optional", not_checked=True),
 )
 
 TABLE: dict[str, CheckLine] = {row.code: row for row in ROWS}
