@@ -8,6 +8,7 @@
 - `clean_latex` drops `\tag{…}`, `\tag*{…}`, `\label{…}`, `\nonumber`, `\notag` and a Markdown code fence around the reading; each failed the whole equation before.
 - The converter takes `\blacksquare`, `\Box`, `\complement`, `\dag`, `\ddag`, `\S`, `\hslash`, `\mho`, `\smile`, `\frown`, `\mathds` (as `\mathbb`), an escaped `\&` and the plain TeX font switches `\bf`, `\rm`, `\it`, `\sf`, `\tt`, `\cal`; each failed the whole equation before.
 - Speech says a sign by where it stands: `\exists!` "there exists a unique", `x != y` "not equal to" (`n! = 6` stays a factorial), `\triangleq` "is defined as", `\bot` alone "bottom", `x^\star` "x star", `\arg\max` "the arg max over", `\triangle` "triangle", `!p` "not p", `f(\cdot)` "dot", `A^\complement` "A complement", `\S` "section", a double-struck digit "double-struck 1" (readings from MathCAT's rules and common US speech).
+- The spoken-equal scorer reads `\text{if $$x$$ ...}` as `\text{if $x$ ...}`.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

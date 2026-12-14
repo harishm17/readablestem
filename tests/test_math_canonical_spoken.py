@@ -41,6 +41,8 @@ SAME_PRINT = [
     # the rest of the recorded classes
     (r"N_{j \backslash 0}", r"N_{j\setminus 0}"),
     (r"u_\theta '", r"u'_\theta"),
+    # maths in text, between single or doubled dollars
+    (r"\text{if $x^2$ is odd}", r"\text{if $$x^2$$ is odd}"),
 ]
 
 
