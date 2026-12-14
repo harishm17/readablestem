@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The review screen no longer prints a literal "{count}". 21 of the 65 notice sentences hold it
+  (for example "Some text in the PDF ({count} characters) cannot be seen"); the job page and the
+  review record filled it by hand, and the review screen's optional rows and the page-mark names
+  did not. `messages.explain_notice` now fills it for every caller. Also removed, with no change
+  to any page: the two unread `NOTICE_CODES` lists (`core.types`, `source.docx_reader`; a test now
+  keeps `page_checks.TABLE` equal to the message table) and the unread route, kind and harm
+  fields of the forms registry in `web/forms.py` (the rendered form HTML is byte-identical).
 - A typed page with maths that the page reader built, and whose words the text-layer check
   compared with the page's own text layer, is no longer presented as read from a picture. Before,
   each such page opened the student file with "This page was read from a picture of the
