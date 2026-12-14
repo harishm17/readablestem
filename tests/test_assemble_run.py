@@ -33,7 +33,15 @@ from readablestem.core.types import (
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.pricing import UnknownModelError
-from readablestem.pipeline import equation_step, figure_step, heading_step, layout, run, table_step
+from readablestem.pipeline import (
+    equation_step,
+    figure_step,
+    heading_step,
+    layout,
+    page_order,
+    run,
+    table_step,
+)
 from readablestem.pipeline.layout import Layout, LayoutError
 from readablestem.pipeline.run import CONTEXT_CHARS, PipelineOutput, convert_pdf
 
@@ -129,7 +137,7 @@ class FakePipeline:
         monkeypatch.setattr(equation_step, "PROMPT_VERSION", "equation-declared")
         return self
 
-    def analyze(self, pdf_bytes, *, pages=None, max_pages=None) -> Layout:
+    def analyze(self, pdf_bytes, *, pages=None, max_pages=None, **_) -> Layout:
         self.analyze_kwargs = {"pages": pages, "max_pages": max_pages}
         return self.layout
 
@@ -184,7 +192,7 @@ class FakePipeline:
             calls.append(call)
         return parsed, calls
 
-    def transcribe(self, element, png, *, client, settings, context_text=None) -> Fix:
+    def transcribe(self, element, png, *, client, settings, context_text=None, **_) -> Fix:
         try:
             self._enter(element, context_text)
             parsed, calls = self._ask(
@@ -278,6 +286,7 @@ def test_converts_a_document_end_to_end(fake):
         "equation": "equation-used",
         "figure": "figure-used",
         "table": table_step.PROMPT_VERSION,  # declared: no table in this document
+        "page_order": page_order.PROMPT_VERSION,  # asked of every page, as a job does
     }
     assert (result.title, result.lang) == ("Motion", "en")
 
@@ -384,7 +393,7 @@ def install_release(monkeypatch, events: list[tuple[str, Any]]) -> None:
 
 
 def raise_in_analyze(monkeypatch):
-    def unreadable(pdf_bytes, *, pages=None, max_pages=None):
+    def unreadable(pdf_bytes, *, pages=None, max_pages=None, **_):
         raise LayoutError("too_many_pages", "too long")
 
     monkeypatch.setattr(layout, "analyze", unreadable)

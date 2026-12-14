@@ -1242,7 +1242,7 @@ def _live_order_problem(max_usd: float) -> str | None:
     from readablestem.eval import order_report
     from readablestem.ops.limits import run_cap_problem
 
-    settings = order_report.set_settings(model_order=True, live=True)
+    settings = order_report.set_settings(live=True)
     if settings.model_provider != "anthropic":
         return "the page order is asked of a Claude model: MODEL_PROVIDER must be anthropic"
     # (the page order asks a call at a time per page, `model_concurrency` pages at once)
@@ -1387,7 +1387,7 @@ def _cmd_order(args: argparse.Namespace) -> int:
         if isinstance(scored, int):
             return scored
         run, registry, source = scored
-        settings = order_report.set_settings(model_order=args.model_order)
+        settings = order_report.set_settings()
         from readablestem.cli import layout_gold as sets
 
         held_out = sets.held_out(registry)

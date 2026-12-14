@@ -21,8 +21,7 @@ twice, and at least one is named. An answer that does not parse, or does not hol
 the rules read that page. The items' text is untrusted document text: it travels only as fenced
 context (with the length limit raised, `VisionRequest.context_limit`), never in the instructions.
 
-Off by default (`Settings.feature_layout_model_order`); `docs/layout.md` ("The model's page
-order") has what it was measured to do.
+`docs/layout.md` ("The model's page order") has what it was measured to do.
 """
 
 from __future__ import annotations

@@ -284,7 +284,9 @@ def test_scanned_pages_in_a_mixed_pdf_are_kept_flagged_and_reported(env):
     for element_id in ("p1-e0", "p2-e0"):  # the page images are kept, not sent to a model
         crop = env.browser.get(f"/jobs/{job_id}/crops/{element_id}.png")
         assert crop.status_code == 200 and crop.content.startswith(b"\x89PNG")
-    assert job.model_calls == 0
+    # the only requests are the page order's, one for the text page (the scans send nothing)
+    assert job.model_calls == job.result_json["page_order"]["calls"]
+    assert job.result_json["page_order"]["pages"] == 1
 
     text = page_text(env.browser.get(f"/jobs/{job_id}").text)
     assert "Pages 1 and 2 are scanned images, so they were not converted" in text

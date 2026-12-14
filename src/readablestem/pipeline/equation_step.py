@@ -33,7 +33,7 @@ reading's species and arrows are compared as well (`chem_check`, check
 a changed state or arrow, a neighbour word in a formula, a reaction cut short; meaning-level
 too.
 
-With `EQUATION_GLYPH_CHECKS` the glyphs under the box and beside it are kept with the element
+The glyphs under the box and beside it are kept with the element
 (`Element.glyphs`) and two things are added. A reading that goes on past the box (the line
 context's) is compared with the glyphs it covers, not the box's text (`reading_layer`,
 `text_layer_compare.extend_text_layer`): every check below uses that layer. And the style of each
@@ -164,7 +164,7 @@ PROMPT_VERSION = load_prompt(PROMPT_NAME).version
 NOTATION_PROMPT_NAME = "equation_notation"
 NOTATION_PROMPT_VERSION = load_prompt(NOTATION_PROMPT_NAME).version
 # Appended to either prompt when an inline equation comes with its line, span boxed
-# (`Settings.equation_line_context`, `layout.crop_line`); the version names both parts.
+# (`layout.crop_line`); the version names both parts.
 LINE_PROMPT_NAME = "equation_line"
 # Appended to either prompt, before the line part, when the request carries the file's account of
 # the box (`Settings.equation_file_facts`, `pipeline.file_account`); the version names it too.
@@ -431,7 +431,7 @@ def restyle_bold_italic(latex: str, text_layer: str | None, glyphs: Sequence[Gly
     (`\boldsymbol`, `\bm`, CMMIB) is small, and every reading says `\mathbf`. The layout
     step writes the text layer's bold-italic letters as bold-italic code points, so the
     letter's face is known. A letter drawn in both faces is left as the model wrote it.
-    `glyphs` (`Element.glyphs`, with `EQUATION_GLYPH_CHECKS`) say the face of every letter,
+    `glyphs` (`Element.glyphs`) say the face of every letter,
     including those of a font whose name the text layer does not call bold italic
     (`LMMathItalic10-Bold`: bold and italic flags), and are used instead of the text."""
     if not text_layer or "\\mathbf" not in latex:
@@ -1047,7 +1047,7 @@ class _Candidate:
     speech: str = ""
     checks: list[Check] = field(default_factory=list)
     confidence: float | None = None
-    # `EQUATION_GLYPH_RECONCILE`: the corrections made from the PDF's glyphs (codes of
+    # The corrections made from the PDF's glyphs (codes of
     # `glyph_reconcile.CODES`), the reading before the first, and the equation number a display
     # had read into its LaTeX (`glyph_reconcile.edge_label`).
     corrections: list[str] = field(default_factory=list)
@@ -1237,7 +1237,6 @@ def _evaluate(
     *,
     course_bold: frozenset[str] = frozenset(),
     spoken: dict[str, str] | None = None,
-    reconcile: bool = False,
 ) -> _Candidate:
     """One reading, validated and checked against the PDF."""
     if output is None:
@@ -1251,7 +1250,7 @@ def _evaluate(
     candidate.latex = restyle_bold_italic(read, base.text, span)
     if candidate.latex != read:
         candidate.restyled.append("bold_italic")
-    if reconcile and element.glyphs is not None:
+    if element.glyphs is not None:
         before = candidate.latex
         candidate.latex = glyph_reconcile.restyle_script(candidate.latex, element.glyphs.scr)
         if candidate.latex != before:
@@ -1265,10 +1264,9 @@ def _evaluate(
     candidate.mathml, candidate.checks = _convert(candidate.latex, display)
     if candidate.mathml is None:
         return candidate
-    if reconcile:
-        _reconcile(candidate, element, display, base)
-        if candidate.label:  # the number is no part of the formula the glyphs are checked against
-            base = replace(base, text=glyph_reconcile.without_label(base.text, candidate.label))
+    _reconcile(candidate, element, display, base)
+    if candidate.label:  # the number is no part of the formula the glyphs are checked against
+        base = replace(base, text=glyph_reconcile.without_label(base.text, candidate.label))
     candidate.speech, speech_check = _speech(candidate.mathml, spoken)
     candidate.checks.append(speech_check)
     meaning = False  # a meaning-level difference from the text layer
@@ -1372,10 +1370,10 @@ def _evaluate(
 
 
 def _reconcile(candidate: _Candidate, element: Element, display: Display, base: TextLayer) -> None:
-    """Correct a valid reading from the glyphs where they are plain (`glyph_reconcile`, behind
-    `Settings.equation_glyph_reconcile`). Each rule that fires re-converts the reading and is kept
-    only if the result converts; the checks that follow then compare the corrected reading with
-    the PDF, so a correction that is not the PDF's is still flagged. In any doubt, nothing."""
+    """Correct a valid reading from the glyphs where they are plain (`glyph_reconcile`).
+    Each rule that fires re-converts the reading and is kept only if the result converts; the
+    checks that follow then compare the corrected reading with the PDF, so a correction that is
+    not the PDF's is still flagged. In any doubt, nothing."""
     context = element.glyphs
     if context is None or candidate.mathml is None:
         return
@@ -1558,7 +1556,6 @@ def _serve_reader_reading(
     *,
     course_bold: frozenset[str],
     spoken: dict[str, str] | None,
-    reconcile: bool,
 ) -> tuple[_Candidate, tuple[str, OtherSource] | None] | None:
     """The page reader's reading as the proposal, the crop's as its check, for a display the
     reader's build marked (`IMAGE_PAGE_READER_PROPOSAL_REASON`: a page without a text layer).
@@ -1605,7 +1602,6 @@ def _serve_reader_reading(
         display,
         course_bold=course_bold,
         spoken=spoken,
-        reconcile=reconcile,
     )
     if not reader.usable or reader.mathml is None or reader.latex != element.page_latex:
         return None
@@ -1760,7 +1756,6 @@ def transcribe(
             display,
             course_bold=course_bold,
             spoken=spoken,
-            reconcile=settings.equation_glyph_reconcile,
         )
 
     # The main model reads first, always: a reading by the cheap model alone is never accepted,
@@ -1816,7 +1811,6 @@ def transcribe(
         display,
         course_bold=course_bold,
         spoken=spoken,
-        reconcile=settings.equation_glyph_reconcile,
     )
     if served is not None:  # (the reader's reading is the proposal, the crop's the check)
         candidate, other = served

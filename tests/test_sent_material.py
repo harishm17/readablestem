@@ -78,8 +78,10 @@ def test_each_sending_setting_moves_every_place_together(tmp_path, switch):
         assert row.what in on[name] and (row.what in base[name]) == before, name
     # The one-line notes: the drawing's description and the account deletion notes.
     short = f"{row.short} " if row.short else ""
-    assert short and short in on["offices"] and short not in base["offices"]
-    assert short in on["account"].lower() and short not in base["account"].lower()
+    # (the page order's row is always sent and shares its name with the page reader's)
+    already = row.short in {m.short for m in recipients.sent_material(base_env.settings)}
+    assert short and short in on["offices"] and (short in base["offices"]) == already
+    assert short in on["account"].lower() and (short in base["account"].lower()) == already
     for name, text in on.items():
         assert "never the whole PDF" not in text, name
     if row.whole_pages:

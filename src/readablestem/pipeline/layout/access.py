@@ -212,7 +212,7 @@ def crop_line(
     from LINE_BAND span heights above it to as many below, so a radical, an integral sign or
     a stacked fraction that the text layer puts on a line of its own is in it. The box is two
     pixels wide in LINE_MARK. The model reads the formula the box is part of
-    (`equation_step`, `Settings.equation_line_context`): the text layer's span ends where its
+    (`equation_step`): the text layer's span ends where its
     characters do, the formula where the author's maths does."""
     with _cached_page(pdf_bytes, element.page) as page:
         if page is None:

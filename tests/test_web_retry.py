@@ -59,6 +59,8 @@ class Flaky:
 
     def run(self, request, schema, **kwargs):
         state = self._state
+        if request.step == "page_order":  # asked of every page before the steps: not one of them
+            return self._inner.run(request, schema, **kwargs)
         state["asked"].append(request.step)
         asked_now = len(state["asked"])
         if state["fatal_after"] is not None and asked_now > state["fatal_after"]:

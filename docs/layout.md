@@ -1132,7 +1132,7 @@ purpose: MSBM (double-struck), EUSM and RSFS (script), EUFM (fraktur), CMSY
 style and is not listed. On the two-column handout: `𝐯 ∈ Rn` gives `n` (R is MSBM), the
 bold omega gives nothing.
 
-**Glyph evidence** (`Element.glyphs`, `layout.line_glyphs`; only with `EQUATION_GLYPH_CHECKS`). For
+**Glyph evidence** (`Element.glyphs`, `layout.line_glyphs`). For
 the checks of a reading against the PDF the glyphs under an equation's box are kept with it, each as its
 character (as `Element.text` writes it) and the style its font gives a letter (`glyph_style`: italic,
 upright, bold, bold italic, script, double-struck, fraktur, or none). For an inline equation read with its
@@ -1140,7 +1140,7 @@ line, the glyphs left and right of the box on its row (within half the box's hei
 nearest first) in the region of `crop_line` too (`_line_clip` is the one rule for that region, so the glyphs
 kept are what the model saw): a reading that goes past the box is compared with them. A turned page, and an
 equation with no glyph under its box (a picture), have none. Display equations keep their own glyphs only.
-With `EQUATION_GLYPH_RECONCILE` the context also says whether the PDF is TeX-made with every non-ASCII
+The context also says whether the PDF is TeX-made with every non-ASCII
 glyph of the span in a TeX font (`tex`), the equation numbers printed at an edge of the box (`labels`) and
 the capitals drawn in an RSFS or EUSM face (`scr`): `docs/steps.md`, "Corrections from the glyphs".
 With `EQUATION_FILE_FACTS` it also says how each glyph's character was recovered (`how`: name, font table or guess), whether it sits raised or lowered off the baseline (`lift`) and the math glyphs on each side of the box on its row (`math_before`, `math_after`); with the switch off these stay empty and are not written: `docs/steps.md`, "The file's characters in the request".
@@ -5176,13 +5176,12 @@ text beside it).
 pages of an open PyMuPDF document (hold layout's lock): `SourceFacts.links`. The pass
 also returns the same count for the analyzed pages as `TextPassResult.annotations`.
 
-## The model's page order (`pipeline/page_order.py`, `FEATURE_LAYOUT_MODEL_ORDER`, on in production)
+## The model's page order (`pipeline/page_order.py`)
 
 A model groups and orders each page's text; layout's rules then run on its answer. It is the
 shape of the page math pass that was deleted on 2026-12-13 ([ADR 0006](decisions/0006-page-math-pass.md)): a
 collecting first pass, one call a page, a verified plan, an applying second pass. On in production since
-pipeline 0.5.23 (`production.profile.toml`; the code default stays off, and with the switch
-off nothing is asked and every file converts as at 0.5.22).
+pipeline 0.5.23; it has no switch (wave 18), and every conversion asks.
 
 **The first pass.** `layout.analyze(page_order=hook)` calls `hook.on_rows(number, items)` for
 each page once the rules have its lines, equations, figures and tables, in the rules' reading

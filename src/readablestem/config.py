@@ -102,43 +102,18 @@ class Settings(BaseSettings):
     # request's user message (T3-23). Claude only. On by default: the same answers on the
     # development sets, 6-10% less per call once the cache is warm (docs/eval.md "Model cost").
     anthropic_notice_in_system: bool = True
-    # An inline equation is also sent as its whole line with the span boxed, and the model writes
-    # the formula the box is part of (`layout.crop_line`, prompt `equation_line`): the text
-    # layer's span is cut where its characters are (a radical, an integral sign or the left side
-    # of a relation on a line object of its own), the author's formula is not. Off by
-    # default in code (docs/eval-equation-round3.md); production's value is in the profile.
-    equation_line_context: bool = False
-    # The glyphs of an equation are read with it (`layout.line_glyphs`, `Element.glyphs`): a
-    # reading that reaches past the box (the line context's) is checked against the glyphs it
-    # covers, not the box's text, and each letter's style in the reading (italic, upright, bold,
-    # bold italic, script, double-struck) against the glyph's font. Off by default in code
-    # (docs/steps.md, "Letter styles from the glyphs"); production's value is in the profile.
-    equation_glyph_checks: bool = False
-    # A reading is corrected from the PDF's own glyphs where they are plain (`pipeline/
-    # glyph_reconcile.py`, needs EQUATION_GLYPH_CHECKS): one named lookalike symbol of a TeX-made
-    # PDF, a unit the line context added after the box, a printed slash kept as a slash, a
-    # display's equation number taken out of its LaTeX, a script face written `\mathscr`, and a
-    # bold-italic letter of a table's maths cell. No request changes. Each correction is a note
-    # on the fix and keeps the reading before it. Off by default in code
-    # (docs/eval-dev-baseline-2026-11-03.md, "Reading push"); production's value is in the
-    # profile.
-    equation_glyph_reconcile: bool = False
     # The equation request carries the characters the file stores under the box, glyph by glyph,
     # as the file's own account (`pipeline/file_account.py`, prompt `equation_file`), and the
-    # second check is given the same account (SW55 a and b). Needs EQUATION_GLYPH_CHECKS, which
-    # reads the glyphs. Off: every request is what it was. Turning it on changes the equation
-    # request, so the recorded answers of the equations with glyphs stop matching; it comes with a
-    # re-recording and a PIPELINE_VERSION bump. Production's value is in the profile.
+    # second check is given the same account (SW55 a and b). Off: every request is what it was.
+    # Turning it on changes the equation request, so the recorded answers of the equations with
+    # glyphs stop matching; it comes with a re-recording and a PIPELINE_VERSION bump.
+    # Production's value is in the profile.
     equation_file_facts: bool = False
     # A model groups and orders each page's text (`pipeline/page_order.py`, docs/layout.md "The
     # model's page order"): one call a page with the page picture and the items layout found,
     # whose answer is checked and then laid over layout's rules (`layout.analyze(page_order=...)`).
-    # Off: nothing is asked and output is byte-identical to before. It is a switch of the
-    # kind that sends whole pages to a model, so it is listed with what is sent
-    # (`web.recipients`); turning it on changes the text of the page the reading is made from,
-    # and `PIPELINE_VERSION` must be bumped in the change that enables it. `page_order_model`
-    # None: the cheap model.
-    feature_layout_model_order: bool = False
+    # Always on; it is listed with what is sent (`web.recipients`). `page_order_model` None: the
+    # cheap model.
     page_order_model: str | None = None
     # Output limit of one page's call, thinking included: 16,000 is what the development
     # measurement ran with (a page of a hundred lines answers with about as many numbers).

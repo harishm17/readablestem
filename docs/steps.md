@@ -525,8 +525,8 @@ One way is kept on less than the rule asks: a tilde the reading dropped has 1 fl
 A hat and a tilde are the same glyphs of the same fonts read the same way, and the dropped hat
 has 2 of 2 real, so the two are taken as one case.
 
-The glyphs exist only with `EQUATION_GLYPH_CHECKS` (on in production's profile); without them
-the check reads the text alone, which misses the wide accents and so flags fewer and falsely
+The glyphs are read for every equation that has text; a check made without them
+reads the text alone, which misses the wide accents and so flags fewer and falsely
 flags the wide tildes and hats that only the glyphs show. An accent the PDF draws just outside
 the box is not counted (the box cannot tell it from a neighboring line's).
 
@@ -663,18 +663,18 @@ pins each. On 2026-10-09 layout started reading the TeX style fonts (above), so 
 handout's `\mathbb{R}^n` is now a match, not a cosmetic note, and `\mathbb{R}` read as
 `R` there is meaning-level (`tests/test_letter_style_fonts.py`, on a Tectonic PDF).
 
-## Glyph checks (equations; `EQUATION_GLYPH_CHECKS`, off in code)
+## Glyph checks (equations)
 
 The checks above read `Element.text`, the text layer of the equation's box. Two things that text
 cannot say are read from the glyphs themselves (`layout.line_glyphs`, kept on the element as
 `Element.glyphs`, `core.types.GlyphContext`: each glyph as its character and a one-letter style
-code). With the setting on, `run.py` reads them for every equation that has text (the neighbors
-of an inline equation only with `EQUATION_LINE_CONTEXT`), and every check of one reading goes
+code). `run.py` reads them for every equation that has text (the neighbors
+of an inline equation, which is read with its line), and every check of one reading goes
 through `equation_step.reading_layer`: the step's `_evaluate`, a reviewer's edit
 (`web.edit_check.evaluate`), the review screen's table (`web.compare`) and the eval's
 "supported" test (`pipeline_eval._text_layer_supported`), so they agree about what the PDF says.
 
-**The extent.** A reading of the line (`EQUATION_LINE_CONTEXT`) goes on past the box when the math
+**The extent.** A reading of the line goes on past the box when the math
 does: `T = 2\pi` boxed, `\sqrt{m/k}` right after it. The box's text then has fewer letters than
 the reading, and every text-layer check (symbols, numbers, case, style, signs, species) compared
 the reading with the wrong glyphs. `text_layer_compare.extend_text_layer` finds the glyphs the
@@ -724,7 +724,7 @@ glyphs nothing changes.
 
 Measured by replay on the recorded fresh4 run (docs/eval-equation-glyph-checks.md).
 
-### Corrections from the glyphs (`EQUATION_GLYPH_RECONCILE`, off in code; needs `EQUATION_GLYPH_CHECKS`)
+### Corrections from the glyphs
 
 Five deterministic rules after the model, none of which changes a request (so recorded answers
 replay), in `pipeline/glyph_reconcile.py`. Each fires only when the glyphs leave one answer, keeps
