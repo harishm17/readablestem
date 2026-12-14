@@ -24,11 +24,12 @@ from pathlib import Path
 import pytest
 
 import readablestem
-from readablestem.core import triage
+from readablestem.core import page_checks, triage
 from readablestem.core.types import Check, Kind
 from readablestem.observability.logging import job_log_context
 from readablestem.web import notation
 from readablestem.web.messages import (
+    NOTICE_MESSAGES,
     explain_check,
 )
 
@@ -224,6 +225,10 @@ def test_every_check_the_pipeline_can_fail_has_a_message(emitted):
         if not explain_check(Check(name=pair[0], passed=False, code=pair[1])).known
     )
     assert not missing, f"add these to web/messages.py CHECK_MESSAGES: {missing}"
+
+
+def test_the_notice_table_and_the_message_table_name_the_same_codes():
+    assert set(page_checks.TABLE) == set(NOTICE_MESSAGES)
 
 
 def test_every_code_the_pipeline_can_emit_is_on_the_closed_list_of_reasons(emitted):

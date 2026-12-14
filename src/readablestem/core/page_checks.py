@@ -27,8 +27,8 @@ in this file" (`pipeline.notices.section`).
 
 The words are in `web.messages.NOTICE_MESSAGES` (and `HANDLED_MESSAGES` for the handled
 section). The caller still decides when a line applies and what its count is; this module only
-makes the line and keeps the table. `core.types.NOTICE_CODES` is the set of codes this release
-knows, and a test keeps it equal to the table. Content-free: codes, pages, element ids and
+makes the line and keeps the table. `TABLE` is the set of codes this release
+knows, and a test keeps it equal to the message table. Content-free: codes, pages, element ids and
 counts (the one exception is `names`, the files attached to a PDF).
 """
 

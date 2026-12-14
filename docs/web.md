@@ -366,8 +366,8 @@ A form that saves, adds, starts or deletes something is answered once, however o
 sent: a double click, a tap on a slow phone, Back and send again, a retry by the browser.
 
 - **The form.** `form(key, action, attrs)` (`components/forms.html`, imported `with context`)
-  draws a POST form of the registry's form `key` (`web.forms.FORMS`: one row per route, with
-  its kind, its busy label and what a repeat did before the rule). It writes the CSRF token
+  draws a POST form of the registry's form `key` (`web.forms.FORMS`: one row per form, with
+  its busy label and whether it carries a request token). It writes the CSRF token
   and a **request token**, `secrets.token_urlsafe(24)`, minted for that drawing of the form.
   The upload reads its body itself, so its token also rides in the action's query string
   (`token_in_action`). `submit_button(label, busy)` draws a button with its own busy label
@@ -2703,7 +2703,7 @@ From top to bottom:
    show (code, page or document, tier, what measures it, where it is listed, whether the record
    lists it as not checked), and `page_checks.make` is the only way a `Notice` is made: it takes
    the tier from the table and refuses a code that is not in it, so a measured fact cannot be
-   left without a line, a tier or a sentence. `NOTICE_CODES` equals the table, and
+   left without a line, a tier or a sentence. A test keeps the table equal to the message table, and
    `notices.section` and `HANDLED_CODES` read it. The sentences stay in `messages.py`.
    The rows marked `not_checked` (hidden text, attached files, Word parts left out, drawings not
    analyzed, LaTeX errors with no place, a source not compared with a compiled copy) are also

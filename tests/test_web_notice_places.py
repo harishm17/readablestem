@@ -31,6 +31,7 @@ def noted_output() -> ConversionOutput:
     assert figure is not None and figure.figure is not None
     figure.figure.colour_only = True
     result.notices.append(Notice(code="link_text_unclear", page=0, element_id=PARAGRAPH))
+    result.notices.append(Notice(code="hidden_text_ignored", page=0, count=37))
     return output
 
 
@@ -60,6 +61,25 @@ def test_notice_names_are_escaped_where_they_are_shown(tmp_path):
             assert "<script>alert(1)</script>" not in page, path
         panel = client.get(f"/jobs/{job_id}/review?note=link_text_unclear:{PARAGRAPH}").text
         assert "&lt;script&gt;alert(1)&lt;/script&gt;" in panel
+
+
+def test_a_notice_that_counts_shows_its_number_on_every_review_screen(tmp_path):
+    env = WebEnv(tmp_path)
+    env.converter.output = noted_output()
+    with env.running() as client:
+        env.allow(ALICE)
+        login(client, ALICE)
+        job_id = job_id_from(upload(client, review_pdf()))
+        env.run_worker()
+        for path in (
+            f"/jobs/{job_id}",
+            f"/jobs/{job_id}/review",
+            f"/jobs/{job_id}/review?page=1",
+            f"/jobs/{job_id}/review/list",
+        ):
+            page = client.get(path).text
+            assert "{count}" not in page, path
+        assert "(37 characters)" in client.get(f"/jobs/{job_id}/review/list").text
 
 
 def test_result_notices_hold_no_document_text():

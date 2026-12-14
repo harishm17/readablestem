@@ -512,7 +512,7 @@ def notice_not_checked(result: DocumentResult) -> list[str]:
         if not found:
             continue
         total = page_checks.make(code, count=sum(n.count for n in found))
-        text = explain_notice(total).text.replace("{count}", f"{total.count:,}")
+        text = explain_notice(total).text
         pages = sorted({n.page + 1 for n in found if n.page is not None})
         if pages:
             label = "Page" if len(pages) == 1 else "Pages"

@@ -51,7 +51,6 @@ from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from enum import StrEnum
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -86,17 +85,6 @@ STILL_SAVING = (
 )
 
 
-class Kind(StrEnum):
-    CREATE = "create"
-    DECIDE = "decide"
-    SETTING = "change a setting"
-    STATE = "change of state"
-    DELETE = "delete"
-    SEND = "send"
-    SIGN_IN = "sign in"
-    SIGN_OUT = "sign out"
-
-
 # What a pressed button says while its request is on the way. One table for every form,
 # so the words match; SW10's button macro reads it too.
 BUSY_LABELS = {
@@ -115,182 +103,99 @@ BUSY_LABELS = {
     "uploading": "Uploading…",
 }
 
-# The repeat rules (SW43, "What identical repeat means"), as `FormRow.repeat` says them.
-SAME_TOKEN = "The same token: the first answer again."
-NO_TOKEN = (
-    "No token (nobody is signed in): the page blocks a second submit; the server runs as before."
-)
-REPEAT_RULES = {
-    Kind.CREATE: "Another token, and the thing already exists: a notice that links to it.",
-    Kind.DECIDE: "Another token, and the item already has this decision by you: Already saved.",
-    Kind.SETTING: "Another token: saved again; setting the same value changes nothing.",
-    Kind.STATE: "Another token, and it is already in that state: the success it already was.",
-    Kind.DELETE: "Another token, and it is already deleted: the Deleted page.",
-}
-
 
 @dataclass(frozen=True)
 class FormRow:
-    """One POST route that follows the rule: the form key the macro takes, the route, its
-    kind, the busy label's key in `BUSY_LABELS`, and what a repeat did before the rule."""
+    """One POST form that follows the rule: the form key the macro takes, the busy label's key
+    in `BUSY_LABELS`, and whether it carries a request token."""
 
     key: str
-    route: str
-    kind: Kind
     busy: str
-    harm: str
     token: bool = True
-
-    @property
-    def repeat(self) -> str:
-        if not self.token:
-            return NO_TOKEN
-        return f"{SAME_TOKEN} {REPEAT_RULES.get(self.kind, '')}".strip()
 
     @property
     def busy_label(self) -> str:
         return BUSY_LABELS[self.busy]
 
 
-STALE = "a second click on a decision came back as 'Your choice was not saved' (409)"
 FORMS: dict[str, FormRow] = {
     row.key: row
     for row in (
         # Decide: the review screen, the list view, the table card and the page tools.
-        FormRow("review.decide", "POST /jobs/{job_id}/review/{element_id}", Kind.DECIDE,
-                "saving", STALE),
-        FormRow("review.undo", "POST /jobs/{job_id}/undo", Kind.DECIDE, "undoing",
-                "a second Undo was refused as made from an out-of-date page"),
-        FormRow("review.accept_kind", "POST /jobs/{job_id}/accept/{slug}", Kind.DECIDE,
-                "saving", "a second accept-many said nothing was left to accept"),
-        FormRow("review.symbols", "POST /jobs/{job_id}/symbols", Kind.DECIDE, "saving",
-                "a second change of a symbol was refused as stale"),
-        FormRow("review.accept_clean_tables", "POST /jobs/{job_id}/tables/accept-clean",
-                Kind.DECIDE, "saving", "a second click said no clean table was left"),
-        FormRow("review.read_cell", "POST /jobs/{job_id}/tables/{element_id}/read-cell",
-                Kind.DECIDE, "reading", "a second click sent the cell to the model again"),
-        FormRow("review.edit_element", "POST /jobs/{job_id}/edit/{element_id}", Kind.DECIDE,
-                "saving", STALE),
-        FormRow("review.add_region", "POST /jobs/{job_id}/pages/{number}/add", Kind.DECIDE,
-                "adding", "a second click added the same picture or equation twice"),
-        FormRow("review.omit_page", "POST /jobs/{job_id}/pages/{number}/omit", Kind.DECIDE,
-                "saving", STALE),
-        FormRow("review.restore_page", "POST /jobs/{job_id}/pages/{number}/restore",
-                Kind.DECIDE, "saving", STALE),
-        FormRow("course.remember", "POST /courses/{course_id}/remember", Kind.DECIDE,
-                "saving", "a second click said the symbol was already in the course"),
-        FormRow("course.suggestions", "POST /courses/{course_id}/suggestions", Kind.DECIDE,
-                "adding", "a second click said the symbols were already in the course"),
+        FormRow("review.decide", "saving"),
+        FormRow("review.undo", "undoing"),
+        FormRow("review.accept_kind", "saving"),
+        FormRow("review.symbols", "saving"),
+        FormRow("review.accept_clean_tables", "saving"),
+        FormRow("review.read_cell", "reading"),
+        FormRow("review.edit_element", "saving"),
+        FormRow("review.add_region", "adding"),
+        FormRow("review.omit_page", "saving"),
+        FormRow("review.restore_page", "saving"),
+        FormRow("course.remember", "saving"),
+        FormRow("course.suggestions", "adding"),
         # Create, and the course, share and admin forms that sit with them.
-        FormRow("course.create", "POST /courses", Kind.CREATE, "adding",
-                "a second click said 'You already have a course with this name'"),
-        FormRow("course.starter", "POST /courses/{course_id}/starter", Kind.CREATE,
-                "adding", "a second click said the symbols were already in the course"),
-        FormRow("course.add_entry", "POST /courses/{course_id}/entries", Kind.CREATE,
-                "adding", "a second click said 'This course already has' the symbol"),
-        FormRow("course.attach", "POST /courses/{course_id}/documents", Kind.CREATE,
-                "adding", "a second click said the documents were not available to add"),
-        FormRow("course.rename", "POST /courses/{course_id}/rename", Kind.SETTING, "saving",
-                "none: renaming to the same name again changes nothing"),
-        FormRow("course.delete", "POST /courses/{course_id}/delete", Kind.DELETE, "deleting",
-                "a second click on the question's button answered 'Page not found'"),
-        FormRow("course.remove_entry", "POST /courses/{course_id}/entries/{entry_id}/delete",
-                Kind.DELETE, "removing", "a second click answered 'Page not found'"),
-        FormRow("share.add", "POST /jobs/{job_id}/share", Kind.CREATE, "saving",
-                "a second click said 'Saved' again for access already given"),
-        FormRow("share.revoke", "POST /jobs/{job_id}/share/{share_id}/revoke", Kind.STATE,
-                "removing", "a second click answered 'Page not found'"),
+        FormRow("course.create", "adding"),
+        FormRow("course.starter", "adding"),
+        FormRow("course.add_entry", "adding"),
+        FormRow("course.attach", "adding"),
+        FormRow("course.rename", "saving"),
+        FormRow("course.delete", "deleting"),
+        FormRow("course.remove_entry", "removing"),
+        FormRow("share.add", "saving"),
+        FormRow("share.revoke", "removing"),
         # People with access to a whole course (`web.shares`, WS27.1, behind FEATURE_COURSE_GRANTS).
         # The remove form is drawn twice: the button asks, the question's button removes.
-        FormRow("people.add", "POST /courses/{course_id}/people", Kind.CREATE, "saving",
-                "a second click said 'No change' for access already given"),
-        FormRow("people.remove", "POST /courses/{course_id}/people/{grant_id}/remove",
-                Kind.STATE, "removing", "none: removing again changes nothing"),
+        FormRow("people.add", "saving"),
+        FormRow("people.remove", "removing"),
         # The class link (`web.links`). The answer to making one holds its address, shown once,
         # so a repeat (a reload of that answer) is not given that answer: it is the redirect
         # to the share page, which says a link exists and never holds the address.
-        FormRow("link.make", "POST /jobs/{job_id}/share/link", Kind.CREATE, "saving",
-                "a reload of the page that showed the address made a second link"),
-        FormRow("link.pause", "POST /jobs/{job_id}/share/link/pause", Kind.STATE, "saving",
-                "none: pausing a paused link changes nothing"),
-        FormRow("link.resume", "POST /jobs/{job_id}/share/link/resume", Kind.STATE, "saving",
-                "none: resuming an open link changes nothing"),
-        FormRow("link.remove", "POST /jobs/{job_id}/share/link/remove", Kind.STATE, "removing",
-                "none: removing a removed link changes nothing"),
-        FormRow("link.update", "POST /jobs/{job_id}/share/link/update", Kind.STATE, "saving",
-                "none: updating a copy that is current changes nothing"),
-        FormRow("admin.allow", "POST /admin/allowlist", Kind.CREATE, "adding",
-                "a second click said 'The allowlist was updated' again"),
-        FormRow("admin.remove", "POST /admin/allowlist/remove", Kind.STATE, "removing",
-                "none: removing again changes nothing"),
-        FormRow("admin.block", "POST /admin/users/block", Kind.STATE, "saving",
-                "none: blocking again changes nothing"),
-        FormRow("admin.unblock", "POST /admin/users/unblock", Kind.STATE, "saving",
-                "none: unblocking again changes nothing"),
-        FormRow("admin.link", "POST /admin/linked-emails", Kind.CREATE, "adding",
-                "a second click said the address was already linked, as an error"),
-        FormRow("admin.unlink", "POST /admin/linked-emails/remove", Kind.STATE, "removing",
-                "none: removing again changes nothing"),
-        FormRow("report.send", "POST /jobs/{job_id}/report", Kind.SEND, "sending",
-                "a second click sent the same report twice"),
-        FormRow("admin.report_close", "POST /admin/reports/{report_id}/close", Kind.STATE,
-                "saving", "none: closing a closed report changes nothing"),
+        FormRow("link.make", "saving"),
+        FormRow("link.pause", "saving"),
+        FormRow("link.resume", "saving"),
+        FormRow("link.remove", "removing"),
+        FormRow("link.update", "saving"),
+        FormRow("admin.allow", "adding"),
+        FormRow("admin.remove", "removing"),
+        FormRow("admin.block", "saving"),
+        FormRow("admin.unblock", "saving"),
+        FormRow("admin.link", "adding"),
+        FormRow("admin.unlink", "removing"),
+        FormRow("report.send", "sending"),
+        FormRow("admin.report_close", "saving"),
         # Convert: an upload, the parts of a large file, the sample and "Try again".
-        FormRow("upload.create", "POST /jobs", Kind.CREATE, "uploading",
-                "a second click said 'Another upload of yours is still being checked'"),
-        FormRow("upload.parts", "POST /uploads/{upload_id}", Kind.CREATE, "starting",
-                "a second click answered 'Page not found' for the file already started"),
-        FormRow("upload.sample", "POST /sample", Kind.CREATE, "opening",
-                "none: the sample opens the same document again"),
-        FormRow("job.retry", "POST /jobs/{job_id}/retry", Kind.STATE, "starting",
-                "a second click said 'Nothing to try again'"),
-        FormRow("job.cancel", "POST /jobs/{job_id}/cancel", Kind.STATE, "stopping",
-                "a second click said 'Nothing to cancel'"),
+        FormRow("upload.create", "uploading"),
+        FormRow("upload.parts", "starting"),
+        FormRow("upload.sample", "opening"),
+        FormRow("job.retry", "starting"),
+        FormRow("job.cancel", "stopping"),
         # Documents and uploads: the delete forms are drawn twice, as the people forms are: the
         # button asks (the answer is the question, nothing is written, so no row is kept) and
         # the question's button deletes. The asking button's own busy label says "Opening…".
-        FormRow("job.delete", "POST /jobs/{job_id}/delete", Kind.DELETE, "deleting",
-                "a second click on the question's button answered 'Page not found'"),
-        FormRow("upload.discard", "POST /uploads/{upload_id}/delete", Kind.DELETE, "deleting",
-                "a second click on the question's button answered 'Page not found'"),
-        FormRow("job.keep", "POST /jobs/{job_id}/keep", Kind.STATE, "saving",
-                "a second click said the document was already kept"),
-        FormRow("job.language", "POST /jobs/{job_id}/language", Kind.SETTING, "saving",
-                "a second click made the HTML file again and left review forms open in "
-                "other tabs out of date"),
-        FormRow("job.cut_off", "POST /jobs/{job_id}/cut-off", Kind.STATE, "saving",
-                "a second click answered 'Nothing to continue' (409)"),
-        FormRow("job.title", "POST /jobs/{job_id}/title", Kind.SETTING, "saving",
-                "a second click said 'The title is already set to that'"),
-        FormRow("job.contact", "POST /jobs/{job_id}/contact", Kind.SETTING, "saving",
-                "a second click said 'The contact line is already set to that'"),
-        FormRow("job.feedback", "POST /jobs/{job_id}/feedback", Kind.SEND, "sending",
-                "a second click said 'You had already answered for this document'"),
-        FormRow("account.name", "POST /account/name", Kind.SETTING, "saving",
-                "none: saving the same name again changes nothing"),
-        FormRow("account.keep_default", "POST /account/keep-default", Kind.SETTING, "saving",
-                "none: saving the same choice again changes nothing"),
-        FormRow("course.save_entry", "POST /courses/{course_id}/entries/{entry_id}",
-                Kind.SETTING, "saving", "a second click saved the same symbol again"),
+        FormRow("job.delete", "deleting"),
+        FormRow("upload.discard", "deleting"),
+        FormRow("job.keep", "saving"),
+        FormRow("job.language", "saving"),
+        FormRow("job.cut_off", "saving"),
+        FormRow("job.title", "saving"),
+        FormRow("job.contact", "saving"),
+        FormRow("job.feedback", "sending"),
+        FormRow("account.name", "saving"),
+        FormRow("account.keep_default", "saving"),
+        FormRow("course.save_entry", "saving"),
         # Sign in and out: no signed-in user, so no request token (`token` False): the busy
         # label and the page's block on a second submit only.
-        FormRow("signin.google", "POST /login", Kind.SIGN_IN, "signing_in",
-                "a second click started a second sign-in with Google", token=False),
-        FormRow("signin.microsoft", "POST /login/microsoft", Kind.SIGN_IN, "signing_in",
-                "a second click started a second sign-in with Microsoft", token=False),
-        FormRow("signin.email", "POST /login/email", Kind.SIGN_IN, "sending",
-                "a second click sent a second sign-in link", token=False),
-        FormRow("signin.confirm", "POST /login/email/confirm", Kind.SIGN_IN, "signing_in",
-                "a second click said the sign-in link had already been used", token=False),
-        FormRow("signin.dev", "POST /dev-login", Kind.SIGN_IN, "signing_in",
-                "none: a development sign-in again changes nothing", token=False),
-        FormRow("signout", "POST /logout", Kind.SIGN_OUT, "signing_out",
-                "none: signing out again changes nothing", token=False),
+        FormRow("signin.google", "signing_in", token=False),
+        FormRow("signin.microsoft", "signing_in", token=False),
+        FormRow("signin.email", "sending", token=False),
+        FormRow("signin.confirm", "signing_in", token=False),
+        FormRow("signin.dev", "signing_in", token=False),
+        FormRow("signout", "signing_out", token=False),
         # The account deletion's repeat arrives signed out (see the module docstring).
-        FormRow("account.delete", "POST /account/delete", Kind.DELETE, "deleting",
-                "a second click landed on the sign-in page"),
+        FormRow("account.delete", "deleting"),
     )
-}  # fmt: skip
+}
 
 
 def form_row(key: str) -> FormRow:

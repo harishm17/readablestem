@@ -25,10 +25,9 @@ from pathlib import Path
 import pytest
 
 from readablestem.config import Settings
-from readablestem.core import triage
+from readablestem.core import page_checks, triage
 from readablestem.core.notation import canonical_symbol
 from readablestem.core.types import (
-    NOTICE_CODES,
     ConversionOptions,
     ConversionOutput,
     DocumentResult,
@@ -156,7 +155,7 @@ def test_every_fixture_converts_with_every_feature_on(name):
     again = rerender_html(stored, output.crops)
     assert again == html
     # Notices: known codes with a sentence each; they never add a decision.
-    assert all(n.code in NOTICE_CODES and n.code in NOTICE_MESSAGES for n in result.notices)
+    assert all(n.code in page_checks.TABLE and n.code in NOTICE_MESSAGES for n in result.notices)
     without = stored.model_copy(update={"notices": []})
     assert triage.open_decisions(without.fixes) == triage.open_decisions(stored.fixes)
     # The text pass ran: a language and where it came from; the job page's facts.

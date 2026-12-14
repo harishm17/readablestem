@@ -12,7 +12,7 @@ fails when one has no message (or when a message belongs to a code that no longe
 exists). An unknown code still gets a neutral sentence plus the code, never a blank.
 
 Notices (`DocumentResult.notices`, the job page's list beyond the review decisions) have
-their own table, `NOTICE_MESSAGES`, one entry per code in `core.types.NOTICE_CODES`.
+their own table, `NOTICE_MESSAGES`, one entry per code in `core.page_checks.TABLE`.
 """
 
 from __future__ import annotations
@@ -579,7 +579,7 @@ REASON_MESSAGES: dict[str, str] = {
 # DocumentResult.notices: one sentence per notice code for the job page's list ("Not
 # handled in this file" and "Worth a look"; core.types.Notice). Kept apart from the
 # check and fix-reason tables because a notice is not a review decision. Every code in
-# core.types.NOTICE_CODES has an entry (tests/test_web_review_messages.py).
+# core.page_checks.TABLE has an entry (tests/test_web_review_messages.py).
 NOTICE_MESSAGES: dict[str, str] = {
     "table_not_rebuilt": "A table is kept as an image of the original, so screen readers "
     "cannot read its cells.",
@@ -854,6 +854,7 @@ class Explained:
     text: str
     code: str  # e.g. "latex.allowed_commands: unknown_command", for the secondary line
     known: bool  # False when the code has no message of its own (neutral fallback)
+    counted: bool = False  # the sentence already holds the notice's count (a notice's "{count}")
 
 
 def _drawn_wording(text: str) -> str:
@@ -962,9 +963,16 @@ CONVERTED_NOTICE_MESSAGES: dict[str, str] = {
 
 
 def explain_notice(notice: Notice) -> Explained:
+    """The sentence for a notice, with its "{count}" filled: every screen that prints a notice
+    goes through here, so none shows the placeholder."""
     converted = notice.element_id is None and notice.code in CONVERTED_NOTICE_MESSAGES
     text = (CONVERTED_NOTICE_MESSAGES if converted else NOTICE_MESSAGES).get(notice.code)
-    return Explained(text or UNKNOWN_NOTICE_MESSAGE, notice.code, known=text is not None)
+    counted = text is not None and "{count}" in text
+    if text is not None and counted:
+        text = text.replace("{count}", f"{notice.count:,}")
+    return Explained(
+        text or UNKNOWN_NOTICE_MESSAGE, notice.code, known=text is not None, counted=counted
+    )
 
 
 def severity_label(check: Check) -> str:
