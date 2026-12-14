@@ -25,6 +25,16 @@
   each item's reason; "This tool does not convert scans" is left to jobs that did not ask. Where
   another try may read it (a refusal, an unusable answer, a timeout or a service error), the card
   and the job page offer "Read the pages again", the job's try for what was not converted.
+- A file of a type the upload does not take is told what to do with it, by its kind, both when
+  it is chosen and when the server refuses it: a .doc is saved from Word as a .docx (where Word
+  files are taken) or a PDF, slides are saved as a .pptx (where taken) or a PDF, plain text is
+  printed to a PDF, and pictures go in one PDF, with "Convert scanned or handwritten pages"
+  where that is offered. One table gives every step. A password-protected or old Office file is
+  told the same.
+- The upload details, /limits, the guides and the privacy notice name only the Office kinds
+  this installation converts: one with Word and no PowerPoint converter no longer says
+  PowerPoint files become a PDF. Where a Word file is read from the file itself, the form now
+  takes a .docx even without LibreOffice.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

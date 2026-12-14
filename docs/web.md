@@ -673,8 +673,21 @@ to each of its parts that has such pages); the flag only offers it.
 A `.docx` or `.pptx` is the best source an instructor has: the headings and the picture
 descriptions they wrote are in it. The upload form takes them where LibreOffice is
 installed (the Writer component for Word, Impress for PowerPoint; the form and the
-messages say which). The kind is decided by the file's parts, never by its name or media
-type: a Word file called `notes.pdf` is converted, a PDF called `notes.docx` is a PDF.
+messages say which). Every page that says what becomes a PDF first (the upload form's details,
+/limits, the guides, the privacy notice, and the launch check that reads the notice) names only
+the kinds installed, from one function (`office_convert.office_context`): an installation with
+Writer and no Impress never mentions PowerPoint there. The kind is decided by the file's
+parts, never by its name or media type: a Word file called `notes.pdf` is converted, a PDF
+called `notes.docx` is a PDF.
+
+**A file it does not take is told what to do instead** (ux-instructor row 20). One table in
+`office_convert` (`_NEXT_STEPS`) gives the step for each extension the installation does not
+take: a `.doc`, `.rtf` or `.odt` is saved from Word as a `.docx` (where Word files are taken) or
+a PDF; slides (`.ppt`, `.pptx`, `.odp`) are saved from PowerPoint as a `.pptx` (where taken) or a
+PDF; plain text is printed to a PDF; pictures are put in one PDF, and where scanned pages are
+read on request the step says to check "Convert scanned or handwritten pages". The server's
+refusal (`AcceptedTypes.step_for`) and the upload field's own check (`static/app.js`, from the
+field's `data-next-steps`) read the same table; any other file gets the general note.
 
 The conversion is a child process like the PDF probe: `python -m
 readablestem.web.office_convert SOFFICE TIMEOUT`, file on stdin, a JSON line and then the

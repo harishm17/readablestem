@@ -59,7 +59,7 @@ import sys
 import tempfile
 import zipfile
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -625,30 +625,118 @@ class AcceptedTypes:
 
     `what`: the noun phrase for "is not ...", "Choose ..." ("a PDF or LaTeX file"). `note`: what to
     do with a Word or PowerPoint file when Office input is not installed ("" when it is).
+    `steps`: what to do with a file of each extension it does not take (`_NEXT_STEPS`).
+    `kinds`: the Office kinds it takes ("docx", "pptx"), for the upload field's own check.
     `sentence`: `what` and `note` as a statement for a page."""
 
     what: str
     note: str
+    steps: dict[str, str] = field(default_factory=dict)
+    kinds: tuple[str, ...] = ()
 
     @property
     def sentence(self) -> str:
         text = f"You can upload {self.what}."
         return f"{text} {self.note}" if self.note else text
 
+    def step_for(self, filename: str) -> str:
+        """The next step for a refused `filename`, by its extension: its row of `steps`, else
+        `note` ("" when there is neither)."""
+        extension = posixpath.splitext(filename.lower())[1].lstrip(".")
+        return self.steps.get(extension, self.note)
+
 
 NO_OFFICE_NOTE = "For a Word or PowerPoint file, save a copy as a PDF first."
 
 
-def accepted_types(kinds: tuple[str, ...], latex_source: bool = False) -> AcceptedTypes:
+def accepted_types(
+    kinds: tuple[str, ...], latex_source: bool = False, *, image_pages: bool = False
+) -> AcceptedTypes:
     """The accepted-types phrase for this installation: a PDF, LaTeX when source files are
     taken (`latex_source`: FEATURE_LATEX_SOURCE and a passing sandbox), and the Office `kinds`
-    LibreOffice can convert. Without Office input it adds how to turn such a file into a PDF."""
+    it takes. Without Office input it adds how to turn such a file into a PDF. `image_pages`:
+    scanned pages are read when asked for (FEATURE_IMAGE_PAGES), which a picture's step says."""
     parts = ["a PDF"]
     if latex_source:
         parts.append("LaTeX")
     parts.extend(_NAMES[k] for k in kinds)
     joined = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " or " + parts[-1]
-    return AcceptedTypes(joined + " file", "" if kinds else NO_OFFICE_NOTE)
+    return AcceptedTypes(
+        joined + " file",
+        "" if kinds else NO_OFFICE_NOTE,
+        _next_steps(kinds, image_pages=image_pages),
+        kinds,
+    )
+
+
+IMAGE_EXTENSIONS = ("jpg", "jpeg", "png", "gif", "heic", "heif", "tif", "tiff", "webp", "bmp")
+# The next step for a file this installation does not take, by its extension (ux-instructor
+# row 20): one table for the server's refusal (`routes.jobs.upload_error_message`) and the upload
+# field's own check (`static/app.js`, from `data-next-steps`), through `AcceptedTypes.steps`. A
+# row: the extensions, the Office kind a copy can be saved as when this installation takes it
+# (None: a PDF only), and the step. `{saved}` becomes "a PDF" or "a Word (.docx) file or a PDF";
+# `{scans}` is said where scanned pages are read when asked for (FEATURE_IMAGE_PAGES). An
+# extension this installation takes has no step.
+_NEXT_STEPS: tuple[tuple[tuple[str, ...], str | None, str], ...] = (
+    (
+        ("doc", "docx", "rtf", "odt"),
+        "docx",
+        "Open it in Word (or the program that made it), save a copy as {saved}, and upload that.",
+    ),
+    (
+        ("ppt", "pptx", "odp"),
+        "pptx",
+        "Open it in PowerPoint (or the program that made it), save a copy as {saved}, and upload "
+        "that.",
+    ),
+    (("txt", "md"), None, "Open it, print it to a PDF (Print, then Save as PDF), and upload that."),
+    (
+        IMAGE_EXTENSIONS,
+        None,
+        "Put the pictures in one PDF, in page order (a phone's scanner app does this, or Print, "
+        "then Save as PDF), and upload that.{scans}",
+    ),
+)
+_SAVED = {"docx": "a Word (.docx) file", "pptx": "a PowerPoint (.pptx) file"}
+SCANS_STEP = " Check “Convert scanned or handwritten pages” to have its pages read."
+
+
+def _next_steps(kinds: tuple[str, ...], *, image_pages: bool) -> dict[str, str]:
+    """`_NEXT_STEPS` for this installation: what to do with a file of each extension it does not
+    take, given the Office `kinds` it takes and whether scanned pages are read when asked for."""
+    steps: dict[str, str] = {}
+    for extensions, kind, step in _NEXT_STEPS:
+        saved = f"{_SAVED[kind]} or a PDF" if kind is not None and kind in kinds else "a PDF"
+        text = step.format(saved=saved, scans=SCANS_STEP if image_pages else "")
+        steps.update((extension, text) for extension in extensions if extension not in kinds)
+    return steps
+
+
+_PROGRAMS = {"docx": "Word", "pptx": "PowerPoint"}
+
+
+def office_context(kinds: tuple[str, ...], word_source: bool) -> dict[str, object]:
+    """How a page names the Office files this installation turns into a PDF (`kinds`, ux-instructor
+    row 21), so no page names a kind it does not convert. `word_source`: a Word file is read from
+    the file itself first (FEATURE_WORD_SOURCE), so only one it cannot read becomes a PDF.
+
+    `office_on`: any kind is converted, `office_kinds` which. `office_files`: the programs,
+    "Word or PowerPoint", "Word" or "PowerPoint" (`office_conversion`: "Word and PowerPoint
+    conversion"). `office_to_pdf`: the subject of "is turned into a PDF first" ("A Word or
+    PowerPoint file", "A PowerPoint file, or a Word file that cannot be read from the file
+    itself,"), "" when none is."""
+    files = " or ".join(_PROGRAMS[kind] for kind in KINDS if kind in kinds)
+    to_pdf = f"A {files} file" if files else ""
+    if word_source and "docx" in kinds:
+        unread = "Word file that cannot be read from the file itself"
+        to_pdf = f"A PowerPoint file, or a {unread}," if "pptx" in kinds else f"A {unread}"
+    return {
+        "office_on": bool(kinds),
+        "office_kinds": kinds,
+        "office_files": files,
+        "office_conversion": files.replace(" or ", " and ") + " conversion",
+        "office_to_pdf": to_pdf,
+    }
 
 
 # --------------------------------------------------------------------------- the child

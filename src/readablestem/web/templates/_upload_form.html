@@ -92,10 +92,11 @@
           {% endif %}
           {% if word_source %}
           <li>A Word (.docx) file is read from the file itself and kept as uploaded; every
-            {{ chars_per_page }} characters or picture count as one page.{% if office_kinds %} A PowerPoint file, or a
-            Word file that cannot be read that way, becomes a PDF first, and the PDF's page count applies.{% endif %}</li>
-          {% elif office_kinds %}
-          <li>Word and PowerPoint become a PDF first; its page count applies.</li>
+            {{ chars_per_page }} characters or picture count as one page.{% if office_to_pdf %} {{ office_to_pdf }}
+            becomes a PDF first, and the PDF's page count applies.{% endif %}</li>
+          {% elif office_to_pdf %}
+          {# Only the kinds this installation converts (`office_convert.office_context`). #}
+          <li>{{ office_to_pdf }} becomes a PDF first; its page count applies.</li>
           {% endif %}
           {% if batch_zip and not revising %}
           <li>A zip of PDFs and LaTeX projects works: each becomes a document ({{ max_files }} at a time).</li>
@@ -116,8 +117,8 @@
          wrong here, before anything is sent (UX review MF21). #}
       <div id="pdf-check" aria-live="polite"></div>
       <input type="file" id="pdf" name="pdf"{% if not revising %} multiple{% endif %}
-             accept="application/pdf,.pdf{% if latex_source and not revising %},.tex,.zip,application/zip{% elif batch_zip and not revising %},.zip,application/zip{% endif %}{% if "docx" in office_kinds %},.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document{% endif %}{% if "pptx" in office_kinds %},.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation{% endif %}"
-             {% if latex_source and not revising %}data-latex="1" {% endif %}{% if batch_zip and not revising %}data-zip="1" {% endif %}{% if office_kinds %}data-office="{{ office_kinds|join(' ') }}" {% endif %}data-accepted-what="{{ acc.what }}" data-accepted-note="{{ acc.note }}" data-max-bytes="{{ max_upload_mb * 1024 * 1024 }}" data-max-mb="{{ max_upload_mb }}"
+             accept="application/pdf,.pdf{% if latex_source and not revising %},.tex,.zip,application/zip{% elif batch_zip and not revising %},.zip,application/zip{% endif %}{% if "docx" in acc.kinds %},.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document{% endif %}{% if "pptx" in acc.kinds %},.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation{% endif %}"
+             {% if latex_source and not revising %}data-latex="1" {% endif %}{% if batch_zip and not revising %}data-zip="1" {% endif %}{% if acc.kinds %}data-office="{{ acc.kinds|join(' ') }}" {% endif %}data-accepted-what="{{ acc.what }}" data-accepted-note="{{ acc.note }}" data-next-steps='{{ acc.steps|tojson }}' data-max-bytes="{{ max_upload_mb * 1024 * 1024 }}" data-max-mb="{{ max_upload_mb }}"
              data-limit-bytes="{{ upload_limit_mb * 1024 * 1024 }}" data-limit-mb="{{ upload_limit_mb }}"
              data-max-files="{{ 1 if revising else max_files }}"
              {{ field_aria("pdf-error", pdf_error, "pdf-hint") }}>

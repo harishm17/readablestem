@@ -174,6 +174,27 @@ def test_the_privacy_page_says_how_these_files_are_handled_only_when_they_are_ta
     env = WebEnv(tmp_path / "off", office_input_enabled=False)
     with env.running() as client:
         assert "Word or PowerPoint file is checked" not in client.get("/privacy").text
+    # An installation with Writer and no Impress (ux-instructor row 21): no page that says what
+    # becomes a PDF names PowerPoint, and a .pptx is refused with what to do instead.
+    program = tmp_path / "word-only" / "program"
+    program.mkdir(parents=True)
+    registry = tmp_path / "word-only" / "share" / "registry"
+    registry.mkdir(parents=True)
+    for part in ("main.xcd", "writer.xcd"):
+        (registry / part).write_text("")
+    soffice = Path(fake_soffice(program))
+    word_only = WebEnv(tmp_path / "word", office_input_enabled=True, soffice_path=str(soffice))
+    with word_only.running() as client:
+        word_only.allow(ALICE)
+        login(client, ALICE)
+        details = client.get("/app").text.split("More about file types", 1)[1]
+        details = details.split("</details>", 1)[0]
+        assert "Word" in details and "PowerPoint" not in details
+        for page in ("/privacy", "/limits"):
+            assert "PowerPoint" not in client.get(page).text, page
+        refused = send(client, office.pptx(), "slides.pptx", "application/zip")
+        assert refused.status_code in {415, 422}
+        assert word_only.ctx.accepted_types().step_for("slides.pptx") in refused.text
 
 
 def test_a_second_conversion_waits_briefly_then_is_told_to_try_again(web, monkeypatch):

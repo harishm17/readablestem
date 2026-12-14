@@ -154,6 +154,13 @@
   var latex = input.hasAttribute("data-latex");
   // A zip of documents (data-zip, FEATURE_BATCH_ZIP): the server opens it.
   var zip = input.hasAttribute("data-zip");
+  // What to do with each refused kind of file, by its extension (one table, ux-instructor row 20).
+  var steps = {};
+  try {
+    steps = JSON.parse(input.getAttribute("data-next-steps") || "{}");
+  } catch (error) {
+    steps = {};
+  }
 
   function problem(file) {
     var pdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf" ||
@@ -162,10 +169,14 @@
       return new RegExp("\\." + kind + "$", "i").test(file.name);
     });
     if (!pdf && !word) {
-      // The same words as the server's refusal (`data-accepted-*`: web/office_convert.py).
-      var note = input.getAttribute("data-accepted-note");
+      // The same words as the server's refusal (`data-accepted-*`, and the next step for the
+      // file's kind from `data-next-steps`: web/office_convert.py `AcceptedTypes.step_for`).
+      var extension = (/\.([^./]+)$/.exec(file.name.toLowerCase()) || ["", ""])[1];
+      var step = Object.prototype.hasOwnProperty.call(steps, extension)
+        ? steps[extension]
+        : input.getAttribute("data-accepted-note");
       return file.name + " is not " + input.getAttribute("data-accepted-what") + "." +
-        (note ? " " + note : "");
+        (step ? " " + step : "");
     }
     if (file.size === 0) {
       return file.name + " is empty. Choose a file that has content.";

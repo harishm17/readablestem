@@ -8,6 +8,7 @@ refusal is checked through the upload route.
 from __future__ import annotations
 
 import html as html_lib
+import json
 import re
 
 import pytest
@@ -84,11 +85,37 @@ def test_the_vendor_line_names_anthropic_beside_the_upload_button_and_on_the_lan
 # ------------------------------------------------------------------ the refusal
 
 
-def test_a_docx_in_production_is_refused_with_what_to_do_instead(tmp_path):
+def test_each_refused_file_type_is_told_its_own_next_step(tmp_path):
+    """A .doc, slides, a photo and plain text (ux-instructor row 20) each get the step for their
+    kind, from the one table the upload field's own check reads too; any other file gets the
+    note for every type."""
     env = WebEnv(tmp_path, office_input_enabled=False, feature_latex_source=True)
-    response = upload(env, "b2.docx", office.docx(), DOCX)
-    assert response.status_code in {415, 422}
-    assert f"b2.docx is not a PDF or LaTeX file. {NO_OFFICE_NOTE}" in text_of(response.text)
+    accepted = env.ctx.accepted_types()
+    files = [
+        (
+            "Old syllabus.doc",
+            b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 512,
+            "application/msword",
+        ),
+        ("b2.docx", office.docx(), DOCX),
+        ("Lecture 7 slides.pptx", office.pptx(), "application/zip"),
+        ("whiteboard photo.jpg", b"\xff\xd8\xff\xe0" + b"\0" * 64, "image/jpeg"),
+        ("notes.txt", b"Lecture 7: limits", "text/plain"),
+        ("data.xyz", b"something else", "application/octet-stream"),
+    ]
+    steps = []
+    for name, data, content_type in files:
+        response = upload(env, name, data, content_type)
+        assert response.status_code in {415, 422}
+        step = accepted.step_for(name)
+        assert f"{name} is not a PDF or LaTeX file. {step}" in text_of(response.text)
+        steps.append(step)
+    assert steps[-1] == NO_OFFICE_NOTE
+    assert len(set(steps[:-1])) == 4 and NO_OFFICE_NOTE not in steps[:-1]  # Word files share one
+    with env.running() as client:
+        form = signed_in(env, client).get("/app").text
+    table = re.search(r"data-next-steps='([^']*)'", form)
+    assert table is not None and json.loads(html_lib.unescape(table[1])) == accepted.steps
 
 
 OPENAI_LINE = (

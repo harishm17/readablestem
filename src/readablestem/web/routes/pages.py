@@ -69,7 +69,8 @@ def _features(request: Request) -> dict[str, object]:
         "long_on": settings.feature_long_descriptions,
         "colour_on": settings.feature_colour,
         "notation_on": settings.feature_notation_memory,
-        "office_on": bool(office_convert.input_kinds(settings)),
+        # Which Office kinds become a PDF, named only when converted (ux-instructor row 21).
+        **office_convert.office_context(office_convert.input_kinds(settings), ctx.word_source_on),
         "word_export": export_docx.available(),  # Word downloads need pandoc on the server
         # .tex and project zips: off by default, and only once the sandbox probe has passed
         "latex_source": settings.feature_latex_source and ctx.sandbox.allows_source(),

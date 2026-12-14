@@ -245,10 +245,10 @@ def upload_error_message(
         )
     # One statement of what is taken, for the page and for this message (T3-30, D-009).
     accepted = ctx.accepted_types()
-    not_accepted = f"{name} is not {accepted.what}." + (
-        f" {accepted.note}" if accepted.note else ""
-    )
-    advice = "" if accepted.note else PDF_ADVICE  # one Office kind missing: say how to go on
+    # What to do instead, by the file's kind (ux-instructor row 20: one table for every type).
+    step = accepted.step_for(filename)
+    not_accepted = f"{name} is not {accepted.what}." + (f" {step}" if step else "")
+    advice = "" if step else PDF_ADVICE  # a kind with no step: say how to go on
     message = {
         "missing_file": f"Choose {accepted.what} to upload.",
         "bad_form": "The upload did not arrive complete. Please try again.",
@@ -271,8 +271,10 @@ def upload_error_message(
         "office_unavailable": f"{not_accepted}{advice} {NOTHING_TAKEN}",
         "office_unsupported": not_accepted,
         "office_old_or_locked": f"{name} is in an older Word or PowerPoint format (.doc or "
-        ".ppt), or it is protected with a password. Save a copy as .docx or .pptx "
-        "without a password, or save it as a PDF, and upload that.",
+        ".ppt), or it is protected with a password. "
+        # .doc or .ppt: its row says what this installation takes instead; a locked .docx or
+        # .pptx (a kind it takes, so no row): a copy without the password.
+        + (step or "Save a copy without a password, or save it as a PDF, and upload that."),
         "office_unsafe": f"{name} has something this tool will not open: macros, content "
         "linked from another file or web address, or far more data inside it than a "
         "document needs. Save a copy without them (put pictures in the file instead of "
@@ -752,8 +754,9 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
             1 for row in listing.rows if row.status == JobStatus.DONE and row.open_decisions
         ),
         "word_export": export_docx.available(),  # "Download all as Word" needs pandoc
-        # Word (.docx) and PowerPoint (.pptx) files are taken (T3-30): the kinds installed.
-        "office_kinds": kinds,
+        # Word (.docx) and PowerPoint (.pptx) files are made into a PDF (T3-30): the kinds
+        # installed, named only when converted (ux-instructor row 21).
+        **office_convert.office_context(kinds, ctx.word_source_on),
         # "Convert scanned or handwritten pages" is offered (ADR 0007, FEATURE_IMAGE_PAGES).
         "image_pages_offered": ctx.settings.feature_image_pages,
         "image_pages_cost": outcome_words.image_pages_cost(ctx.settings),

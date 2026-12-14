@@ -442,8 +442,11 @@ def privacy_context(settings: Settings, *, tracer_on: bool = False) -> dict[str,
         "course_grants_on": settings.feature_course_grants and settings.feature_notation_memory,
         "image_pages_on": settings.feature_image_pages,
         "microsoft_on": settings.ms_sign_in_enabled,
-        # Word and PowerPoint uploads are taken (T3-30): the page says how they are handled.
-        "office_on": bool(office_convert.input_kinds(settings)),
+        # Word and PowerPoint uploads are taken (T3-30): the page says how they are handled,
+        # naming only the kinds this installation converts (ux-instructor row 21).
+        **office_convert.office_context(
+            office_convert.input_kinds(settings), settings.feature_word_source
+        ),
         "email_login_on": settings.email_login_enabled,
         # LaTeX source uploads: the route narrows this to "and the sandbox probe passed"; the
         # launch checks read the setting, which is what a start would turn on.
