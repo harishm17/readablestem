@@ -55,8 +55,8 @@ CLEAN = PAGE_HTML.replace(LINK, "")
 
 def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_losing_it_costs():
     """Raised text is rewritten into maths when its base is unambiguous and otherwise kept under
-    a decision (unwrapped, 10<sup>5</sup> would read "105"); scripts go with their bodies, a
-    `math` or `img` leaves a decision; any other tag keeps its words, apart from the paragraph
+    a decision (unwrapped, 10<sup>5</sup> would read "105"); a script, a `math` or an `img` goes
+    with its body and leaves a decision; any other tag keeps its words, apart from the paragraph
     before it. A printed label the build has no field for (an option's number on a table cell,
     or on a paragraph in one) is kept as the first words of what it labels, where the build
     reads them; a raised text's follows it, so its base and it are still one formula."""
@@ -88,7 +88,7 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert text[1] == "A note1 in prose."  # a word is no base: kept, with a decision
     assert "var" not in text[2] and "q" not in text[2]  # the script's body and the math's go
     assert text[3:5] == ["Before", "quoted words"]  # the quote does not merge into the paragraph
-    assert answer.marked == 2
+    assert answer.marked == 3  # (the sup with a word for base, the script, the math)
     assert answer.unwrapped["sup"] == 3 and answer.unwrapped["blockquote"] == 1
     assert answer.unwrapped["u"] == 1  # <u>: the words stay
     with pytest.raises(AnswerRefused):  # an answer with no closed <page_html> is no page
@@ -116,7 +116,7 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert "Area \\(x^{2}\\) here" in [n.text() for n in answer.nodes]
     assert (reader["labels_as_text"], reader["labels_lost"]) == (7, 2)
     asking = [f for f in built.fixes.values() if any(c.code == "reader_doubt" for c in f.checks)]
-    assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 2
+    assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 3
 
 
 def test_a_less_than_sign_that_is_not_markup_does_not_open_a_tag():
@@ -186,7 +186,7 @@ def _said(built: Built) -> list[str]:
         # any other part of a figure is a line of its long description
         (
             '<figure data-role="diagram"><p class="summary">A cycle.</p>'
-            "<h3>Stages</h3><ol><li>First</li></ol></figure>",
+            "<h3>Stages</h3><ol><li>First</li><li>Then</li></ol></figure>",
             ["figure: Stages\n1. First"],
         ),
         # a caption beside its table or figure is its caption
