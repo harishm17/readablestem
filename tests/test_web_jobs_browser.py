@@ -371,7 +371,7 @@ def test_the_results_of_an_upload_of_several_files_pass_axe(site, browser, axe_s
     page.get_by_role("button", name="Upload and convert").click()
     page.wait_for_selector("h1")
     expect(page.get_by_role("heading", level=1)).to_contain_text("3 of 4 files uploaded")
-    expect(page.get_by_role("heading", name="Choose which pages to convert")).to_be_visible()
+    expect(page.get_by_role("heading", name="Choose what to convert")).to_be_visible()
     expect(page.get_by_role("heading", name="Not uploaded")).to_be_visible()
     clean(page, axe_source, "results of several files")
     shoot(page, "upload-results", viewport)
