@@ -292,15 +292,19 @@ def test_with_courses_off_the_course_zip_is_a_404(tmp_path):
         assert client.get(f"/courses/{'0' * 32}/download").status_code == 404
 
 
-def test_every_file_after_the_first_counts_for_the_rate_limit(tmp_path, monkeypatch):
+def test_every_file_after_the_first_counts_for_the_rate_limit(tmp_path):
     from readablestem.web import access
+    from readablestem.web.db import User
 
-    monkeypatch.setattr(access, "INVITED_FILES_PER_UPLOAD", 10)  # 30 would not fit in 15 either
     env = WebEnv(tmp_path, rate_limits_enabled=True, per_user_daily_page_quota=1000)
     with env.running() as client:
         env.allow(ALICE)
+        with session_scope(env.ctx.factory) as session:  # an open account: 10 files, 15 uploads
+            user = session.scalar(select(User).where(User.email == ALICE))
+            assert user is not None
+            user.access_tier = access.OPEN
         login(client, ALICE)
-        limit = env.ctx.limiter.rules["upload_user"].limit
+        limit = access.uploads_per_window(access.OPEN)
         files = [(f"f{n}.pdf", make_pdf(1)) for n in range(10)]
         statuses = []
         for _ in range(3):

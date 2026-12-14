@@ -303,7 +303,7 @@ def test_download_view_and_crops_of_a_finished_job(web):
     download = fetch(web.browser, f"/jobs/{job_id}/download")
     assert download.status_code == 200
     assert download.headers["content-disposition"].startswith(
-        f'attachment; filename="secret-heading-kinematics-{job_id[:6]}-draft.html"'
+        f'attachment; filename="notes-{job_id[:6]}-draft.html"'  # the uploaded file's name
     )
     assert download.headers["content-security-policy"] == VIEW_CSP
     assert "SECRET-DOC-TEXT" in download.text

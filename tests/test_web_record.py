@@ -99,7 +99,7 @@ def test_a_cell_that_would_run_as_a_formula_is_quoted():
 def test_the_owner_is_named_once_and_a_reader_gets_no_address_no_actor_and_no_links(web):
     decide(web, "p1-e2", action="accept")
     decide(web, "p2-e2", action="reject")
-    decide(web, "p1-e5", action="edit", latex=r"\mathbf{d}_0 = 1")
+    decide(web, "p1-e5", action="edit_anyway", latex=r"\mathbf{d}_0 = 1")
     owner = web.browser
     owner.post(
         f"/jobs/{web.job_id}/share",
