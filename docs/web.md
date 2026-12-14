@@ -76,7 +76,7 @@ value and where that value came from. This page does not repeat those values.
 | `DEV_LOGIN_ENABLED` | Enables `/dev-login` (only with `ENV=dev` or `test`) |
 | `DAILY_SPEND_CAP_USD` | Global model spend per UTC day (`spend_days`) |
 | `PER_USER_DAILY_PAGE_QUOTA` | Pages per invited user per UTC day (`quota_days`); open-tier accounts have `OPEN_TIER_DAILY_PAGE_QUOTA` instead |
-| `STORAGE_PER_USER_MB` (300), `STORAGE_OPEN_TIER_MB` (250), `STORAGE_GLOBAL_MAX_MB` (2000) | Stored-bytes caps (`web/storage.py`, docs/operations.md "How much the uploads weigh"): per person by tier, counted with the quota checks in the job's own transaction, and for the whole service (over it, uploads get a 503 until the purge has caught up) |
+| `STORAGE_PER_USER_MB` (300), `STORAGE_OPEN_TIER_MB` (250), `STORAGE_GLOBAL_MAX_MB` (2000) | Stored-bytes caps (`web/storage.py`, docs/operations.md "How much the uploads weigh"): per person by tier, counted with the quota checks in the job's own transaction, and for the database as a whole, 40% of its volume (over it, uploads get a 503 until the purge has caught up) |
 | `MAX_UPLOAD_MB` (50), `MAX_PAGES_PER_JOB` (100), `MAX_CONCURRENT_UPLOADS` (3) | Upload limits (the last: uploads taken in at once per instance, one per user) |
 | `MAX_LARGE_UPLOAD_MB` (100), `MAX_SOURCE_PAGES` (500) | A file over the limits above, up to these, is kept so its pages can be chosen and converted in parts ("Large files in parts"); `MAX_LARGE_UPLOAD_MB` is also the most one upload request may carry, files together (the old 30 was sized for Cloud Run's 32 MiB request limit, which a Cloud Run deployment still has; Railway documents none). Equal to the limits above, they turn the feature off: such files are refused |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
@@ -210,7 +210,7 @@ the owner shared the document with by email has it if their right is that one or
 | POST `/admin/linked-emails`, `/admin/linked-emails/remove` | admins | Let an allowed instructor also sign in with another Google address, or take that away (T3-10; "Sign-in, sessions and CSRF") |
 | POST `/internal/cron/aggregate-and-purge` | a scheduler (Cloud Scheduler on the Cloud Run path; production runs the `cron` service instead and does not call it) | `X-Cron-Token` header; aggregates, then purges, then runs the daily canaries |
 | GET `/healthz` | anyone | `{"status": "ok"}` after a database ping, else 503 |
-| GET `/healthz/ops` | anyone | `{"status": "ok"}`, or 503 `{"status": "stale"}`: the status word and nothing else. Stale means the daily backup (older than 26 h) or the hourly cron (older than 2 h) did not report to `ops_heartbeat` (`ops/heartbeat.py`), or the service holds `STORAGE_GLOBAL_MAX_MB` of uploads |
+| GET `/healthz/ops` | anyone | `{"status": "ok"}`, or 503 `{"status": "stale"}`: the status word and nothing else. Stale means the daily backup (older than 26 h) or the hourly cron (older than 2 h) did not report to `ops_heartbeat` (`ops/heartbeat.py`), or the database holds `STORAGE_GLOBAL_MAX_MB` (`storage.database_bytes`) |
 | GET `/admin/health` | admin | `{"status", "stale": ["backup"], "storage": {"stored_mb", "limit_mb", "full"}, "sandbox": {...}}` with the same status code: which tasks are late, the stored megabytes against the limit and the sandbox probe. The admin page shows the same |
 | GET `/readyz` | anyone | `{"status": "ready", "checks": {"database", "worker", "model_provider"}}`, one word per check, 503 `not_ready` if any is not ok (docs/operations.md, "Health, readiness and shutdown") |
 
@@ -528,7 +528,7 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    (`Wait.words`, `Wait.header`). The daily ones (the page quota, the daily spend cap, sign-ups full) are the seconds to the
    next midnight UTC, the time `quota.next_day_start` resets at; the rate limiter's are its own wait; the fixed pauses (storage
    full, busy) are named constants. Refusals that give no time carry a plain `Retry-After` only.
-1b. stored bytes (`web/storage.py`): while the service holds `STORAGE_GLOBAL_MAX_MB` of uploads a plain 503 page ("Uploads are paused while storage catches up", `Retry-After` an hour) is answered before the body is read; and per file, in the job's transaction with the person's row locked, an upload that would take the person over `STORAGE_PER_USER_MB` (`STORAGE_OPEN_TIER_MB` for open-tier accounts) is refused with 413 and says how much they store and to delete documents (`storage_user`); a body whose Content-Length is already more than they may still store (less 64 KB for the form's fields) is refused the same way before any of it is read (`routes.jobs._storage_refusal`, which cannot name the file); a large file kept for its pages and the parts cut from it are held to the same cap, and the parts page keeps the file when a part is refused;
+1b. stored bytes (`web/storage.py`): while the database holds `STORAGE_GLOBAL_MAX_MB` (`storage.database_bytes`) a plain 503 page ("Uploads are paused while storage catches up", `Retry-After` an hour) is answered before the body is read; and per file, in the job's transaction with the person's row locked, an upload that would take the person over `STORAGE_PER_USER_MB` (`STORAGE_OPEN_TIER_MB` for open-tier accounts) is refused with 413 and says how much they store and to delete documents (`storage_user`); a body whose Content-Length is already more than they may still store (less 64 KB for the form's fields) is refused the same way before any of it is read (`routes.jobs._storage_refusal`, which cannot name the file); a large file kept for its pages and the parts cut from it are held to the same cap, and the parts page keeps the file when a part is refused;
 2. uploads in progress: at most `MAX_CONCURRENT_UPLOADS` (3) per instance and one per
    user (`uploads.UploadGate`). Each upload costs about three times its size in memory
    while it is read, copied and probed, so this keeps uploads to at most about 900 MB (three
@@ -1989,7 +1989,7 @@ structural review edits, a digest of how each region carry-over compares looked 
 PDF (so "this page looks the same" can be answered without that PDF), and the earlier file's
 name. Nothing about the earlier document's deletion time is changed by taking it. If it cannot
 be taken the upload goes through as before. The worker removes it in the same transaction as
-the carry (`carry_snapshot.pop`), whether or not anything carried; every deletion of a job
+the carry (`carry_snapshot.peek`), whether or not anything carried; every deletion of a job
 (`ops.retention.delete_jobs`: owner delete, purge, account erasure) deletes all its blobs, so
 it goes with the job too. A job that fails keeps it until the job is deleted. It counts in the
 person's stored bytes like any blob.
@@ -2021,7 +2021,8 @@ made before a page was left out is found.
   made again (`_apply_words` returns each kind it made), never one.
 - **Pictures and equations added by hand** come back only on the same page, where the region
   looks exactly as it did (both PDFs drawn the same way and compared; a file that is the same
-  bytes needs no drawing), and where the tool has not found something new in that place (a
+  bytes needs no drawing; the worker draws and compares before the store's transaction, its
+  lease kept meanwhile, `worker.Worker._compare_ahead`), and where the tool has not found something new in that place (a
   caption that was there before does not count). The equation keeps its read and what was
   decided about it.
 - **A description in words** travels with the rejection it belongs to
@@ -2421,7 +2422,8 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   | `timeout` | The conversion ran past its time limit (or, in its child, its CPU limit) |
   | `conversion_crashed` | The conversion's child process died of a signal or exited without an answer (MuPDF aborting, a segfault). Failed at once, not retried; not offered "Try again" |
   | `conversion_unavailable` | The conversion's child could not start (an import failed, a library or the table model file is missing; exit status 1 or 72, or a "startup" error from it), or could not read a message the worker sent it (a "link" error, logged as `conversion_child_link_failed`). The service's fault, not the PDF's: logged at ERROR (`conversion_child_unavailable`, type only); offered "Try again"; a self-check at worker start (`conversion_child_check_ok` or `_failed`) says so early |
-  | `conversion_oom` | The conversion's child ran out of memory (`MemoryError` under its address-space cap), or killed by SIGKILL that this process did not send (the kernel's OOM killer, with other work on the host using the memory): that is run once more before the job fails, so a job is not blamed on its PDF for another request's memory. Failed at once; not offered "Try again" |
+  | `conversion_interrupted` | The conversion's child was killed from outside twice (SIGKILL that this process did not send, SIGTERM, SIGHUP or SIGINT: the kernel's OOM killer with other work on the host using the memory, an operator, the host): the first kill is run once more (`conversion_child_retry`), so a job is not blamed on its PDF for another request's memory. The service's side, not the PDF's: offered "Try again" (bounded by `MAX_RETRIES_PER_JOB`), and the finished steps are kept for it |
+  | `conversion_oom` | The conversion's child ran out of memory (`MemoryError` under its address-space cap), or the kernel's OOM killer took it on both runs (the cgroup's `oom_kill` counter in `memory.events` rose each time). Failed at once; not offered "Try again" |
   | `store_failed` | The result could not be written to the database |
   | `lease_expired` | The job was interrupted 3 times (since it was last tried again) |
   | `upload_missing` | The upload blob was gone |
@@ -2483,7 +2485,7 @@ a dead end:
 
 | The document | The button | Why |
 |---|---|---|
-| Failed with `timeout`, `lease_expired`, `conversion_unavailable`, `store_failed`, `internal_error`, `budget_daily` or `model_not_configured` ("Stopped: not caused by your file"), or with a code this version does not know ("Stopped", which names the step it stopped in) | "Try again (N left)" | Stopped by something that is not about the file, or not known to be. The file's own stops (a handwritten or scanned file, `no_content`), the limits (`budget_job_*`, `conversion_oom`) and a removed account are not offered a retry: it would stop the same way. With no tries left the state is "Stopped", says how many times it was tried, and offers only "Upload it again as a new document" (F-315) |
+| Failed with `timeout`, `lease_expired`, `conversion_unavailable`, `conversion_interrupted`, `store_failed`, `internal_error`, `budget_daily` or `model_not_configured` ("Stopped: not caused by your file"), or with a code this version does not know ("Stopped", which names the step it stopped in) | "Try again (N left)" | Stopped by something that is not about the file, or not known to be. The file's own stops (a handwritten or scanned file, `no_content`), the limits (`budget_job_*`, `conversion_oom`) and a removed account are not offered a retry: it would stop the same way. With no tries left the state is "Stopped", says how many times it was tried, and offers only "Upload it again as a new document" (F-315) |
 | Finished with `budget_daily`, or converted while the model was not answering | "Convert the missing items" | Only the items that were not converted are sent again |
 
 `POST /jobs/{id}/retry` (owner only, CSRF, rate limits `retry` per address and `retry_user`
@@ -2570,7 +2572,8 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   MuPDF. Deleting the job, losing the lease and shutdown cancel the same way.
 - *Outcomes.* A crash, signal or exit without an answer fails the job at once as
   `conversion_crashed`, running out of memory as `conversion_oom`, CPU or wall clock as
-  `timeout`. None is retried: the same PDF would do the same again, so one poison file costs
+  `timeout` (a kill from outside is run once more, then `conversion_interrupted`, offered "Try
+  again"). None of the three is retried: the same PDF would do the same again, so one poison file costs
   one conversion attempt and not three lease expiries (and not three crashes of the whole
   site). "Try again" is not offered for the first two; `MAX_RETRIES_PER_JOB` still bounds any
   manual try. Errors the pipeline raises (`LayoutError`, budget, configuration) come out as the
@@ -3889,8 +3892,10 @@ and `Fix.reviewed` in `result_json`, mark the HTML file out of date (`jobs.html_
 and count the write (`jobs.result_version`). The file is made again with
 `pipeline.assemble.render_html`, and its static checks re-run (`result_json.html_checks`,
 listed on the job page), when somebody asks for it: download, view, the Canvas version or
-the job page (`routes.jobs.current_html`, under the job's row lock, so a click that comes
-meanwhile waits and marks it again). A run of clicks therefore costs one render, not one
+the job page (`routes.jobs.current_html`). The render runs with no lock held, and the
+file is stored only if no write came meanwhile (`result_version` and the attempt unchanged);
+otherwise it is made again from the newer result, up to three times, so a slow render never
+makes a review click wait. A run of clicks therefore costs one render, not one
 each, and the figure images in it are kept per crop (`pipeline.figure_images`, 15 minutes,
 64 MB); measured on a 12-page document with 52 crops, a click went from 210 ms of CPU to
 58 ms (`scripts/bench_runtime.py review`). The student note's date is the day of the last
@@ -4357,6 +4362,14 @@ test fails when a table with a user id is added without it.
   revision this release does not know (a newer release migrated it) is accepted and
   logged as `schema_ahead`, so traffic can roll back to an older revision; see
   deploy.md, "Roll back".
+- Every wait on Postgres has an end (`db.POSTGRES_BOUNDS`): 10 s to connect, TCP
+  keepalives that find a dead connection within about a minute, 15 s for a row lock
+  (`lock_timeout`), 10 minutes for a transaction left idle. A request or job step that hits
+  one fails alone instead of holding a connection for ever.
+- SQLite has no row locks. A read that asks for one (`with_for_update`) begins its
+  transaction with `BEGIN IMMEDIATE`, which takes the database's write lock, so two writers
+  that read a row before changing it run one after the other, as on Postgres; two review
+  tabs both save. Plain reads begin no transaction and never wait on a writer.
 - A local SQLite database made by start-up cannot then be upgraded with Alembic (its
   tables already exist). Delete `.local/readablestem.db` if you need to test migrations.
 - `7c1d9a4e2b60` adds `jobs.retention_mode` (server default `day`; old opt-in rows become

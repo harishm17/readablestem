@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
-from fixtures.web.support import ALICE, WebEnv, make_settings
+from fixtures.web.support import ALICE, WebEnv, login, make_settings
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import TagFacts
@@ -30,6 +30,7 @@ from readablestem.web import isolated_convert
 from readablestem.web.db import Blob, Job, User, session_scope, utcnow
 from readablestem.web.isolated_convert import (
     ConversionCrashed,
+    ConversionInterrupted,
     ConversionOom,
     ConversionTimeout,
     _Conversion,
@@ -231,7 +232,10 @@ def test_a_conversion_in_the_child_gives_what_convert_pdf_gives_and_spends_the_s
 
 # (A MemoryError inside a model step is that step's failure, as it is in process: "oom" is
 # tried where it ends the run.)
-DEATH_CASES = [("segv", "progress", ConversionCrashed), ("kill9", "progress", ConversionOom)]
+DEATH_CASES = [
+    ("segv", "progress", ConversionCrashed),
+    ("kill9", "progress", ConversionInterrupted),
+]
 
 
 @pytest.mark.parametrize(("fault", "at", "error"), DEATH_CASES)
@@ -369,21 +373,33 @@ def test_shutdown_kills_the_child_and_leaves_the_job_for_the_next_worker(env, sp
 # --------------------------------------------------------------------------- review fixes
 
 
-def test_a_sigkill_from_outside_is_run_once_more_and_then_called_out_of_memory(monkeypatch):
+@pytest.mark.parametrize(
+    ("oom_kills", "code"),
+    [((0, 0, 0, 0), "conversion_interrupted"), ((0, 1, 1, 2), "conversion_oom")],
+)
+def test_a_sigkill_from_outside_is_run_once_more_and_then_said_by_its_cause(
+    env, monkeypatch, oom_kills, code
+):
+    """Killed from outside twice: the service's side, with "Try again" (the finished steps
+    are kept), unless the kernel's OOM killer took it both times (the file's size)."""
     runs: list[str | None] = []
     real = isolated_convert._Conversion
+    counts = iter(oom_kills)  # the cgroup's OOM-kill counter: before and after each child
 
     def conversion_killed_each_time(*args, **kwargs):
         runs.append(kwargs["fault"])
         return real(*args, **{**kwargs, "fault": "kill9"})
 
     monkeypatch.setattr(isolated_convert, "_Conversion", conversion_killed_each_time)
-    settings = offline_settings()
-    client, _ = offline_client(settings)
-    with pytest.raises(ConversionOom) as caught:
-        convert_isolated(b"%PDF-1.4", settings=settings, client=client)
-    assert isinstance(caught.value, isolated_convert.ConversionExternalKill)
-    assert error_code_for(caught.value) == "conversion_oom" and len(runs) == 2
+    monkeypatch.setattr(isolated_convert, "cgroup_oom_kills", lambda: next(counts))
+    job_id = queue_job(env)
+    assert worker_with(env, converter=convert_isolated).run_once() == job_id
+    job = env.job(job_id)
+    assert job.status == "failed" and job.error_code == code and len(runs) == 2
+    client = env.client()
+    login(client, ALICE)
+    page = client.get(f"/jobs/{job_id}").text
+    assert (f"/jobs/{job_id}/retry" in page) == (code == "conversion_interrupted")
 
 
 @pytest.mark.parametrize(

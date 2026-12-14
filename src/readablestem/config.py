@@ -49,6 +49,8 @@ Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
 MIN_CRON_TOKEN_CHARS = 32  # the scheduler's shared secret in production
+# The Postgres volume in production (`postgresVolume` in .railway/railway.ts); raise both together.
+POSTGRES_VOLUME_MB = 5000
 
 
 class ConfigError(RuntimeError):
@@ -249,11 +251,12 @@ class Settings(BaseSettings):
     # below, not these, protects the volume.
     storage_per_user_mb: int = Field(default=300, gt=0)
     storage_open_tier_mb: int = Field(default=250, gt=0)
-    # Stored upload bytes of everybody: over it new uploads are refused until the hourly purge
-    # has caught up. 2000 and not more: the daily backup restores the dump into a second
-    # database on the same volume (`restore_check`), so the volume holds about twice the data
-    # while it runs; 2000 MB of uploads twice over, plus overhead, stays inside 5000 MB.
-    storage_global_max_mb: int = Field(default=2000, gt=0)
+    # The database's size (`storage.database_bytes`): over it new uploads are refused until the
+    # hourly purge has caught up. 40% of the volume and not more: the daily backup restores the
+    # dump into a second database on the same volume (`restore_check`), so the volume holds the
+    # database twice while it runs, plus the write-ahead log; two copies at 40% leave a fifth of
+    # the volume for that and for the results of conversions already running.
+    storage_global_max_mb: int = Field(default=POSTGRES_VOLUME_MB * 40 // 100, gt=0)
 
     # --- storage and retention
     database_url: str = "sqlite:///.local/readablestem.db"

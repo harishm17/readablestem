@@ -893,13 +893,44 @@ def make_engine(database_url: str) -> Engine:
             cur.execute("PRAGMA busy_timeout=5000")
             cur.close()
 
+        # SQLite has no row locks: `with_for_update` is not written, and the driver opens a
+        # transaction only at the first write, so two requests could read the same version of a
+        # row and both write (one review decision lost). A read that asks for the lock begins
+        # the transaction with BEGIN IMMEDIATE instead, which takes the database's write lock
+        # (waiting up to busy_timeout): writers that lock a row first run one after the other,
+        # as on Postgres. Plain reads still start no transaction, so a page that only reads
+        # never waits on a writer.
+        @event.listens_for(engine, "before_cursor_execute")
+        def _sqlite_row_lock(_conn, cursor, _statement, _params, context, _many) -> None:
+            compiled = getattr(context, "compiled", None)
+            locks = getattr(getattr(compiled, "statement", None), "_for_update_arg", None)
+            if locks is not None and not cursor.connection.in_transaction:
+                cursor.execute("BEGIN IMMEDIATE")
+
         return engine
     # 5 pooled + 5 overflow = at most 10 connections per process. The routes are synchronous
     # (they run in a thread pool), so a burst of requests each hold one while they wait on a
     # query. Railway's Postgres allows 100 connections (default `max_connections`); the one
     # web replica, the cron service for a few seconds an hour and the backup's `psql` stay far
     # under that.
-    return create_engine(database_url, pool_pre_ping=True, pool_size=5, max_overflow=5)
+    return create_engine(
+        database_url, pool_pre_ping=True, pool_size=5, max_overflow=5, connect_args=POSTGRES_BOUNDS
+    )
+
+
+# Every wait on Postgres has an end, so a lost connection or a held lock fails the one request
+# or job step instead of stopping the worker for good: a connection is given up after 10 s, a
+# dead peer (a database restart that left the socket half open) is found by TCP keepalives
+# within about a minute, a row lock is waited for 15 s, and a transaction left open and idle
+# is ended by the server after 10 minutes. A stalled worker loop is ended by its watchdog
+# (`worker.Worker._watch`). No `statement_timeout`: a long report or purge query is allowed.
+POSTGRES_BOUNDS: dict[str, object] = {
+    "connect_timeout": 10,
+    "keepalives_idle": 30,
+    "keepalives_interval": 10,
+    "keepalives_count": 3,
+    "options": "-c lock_timeout=15s -c idle_in_transaction_session_timeout=600s",
+}
 
 
 # `session.info` key under which a session factory says whether course grants count right now

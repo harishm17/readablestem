@@ -13,7 +13,7 @@ cover.
 | Aggregate, then purge | Hourly at minute 7, the Railway `cron` service | `readablestem ops cron`: needs only the database, prints `aggregated_jobs=... jobs_deleted=...`, exits 1 if aggregation failed (after the purge ran). The HTTP route `POST /internal/cron/aggregate-and-purge` (header `X-Cron-Token`, logs `cron_done`) does the same work, but nothing in production calls it |
 | Purge backstop | Hourly, the worker thread (first run 10 minutes after start) | `purge_expired` again, logged `purge_done source=worker`; `purge_backstop_deleted` (WARNING) if it found overdue jobs, i.e. the cron is late |
 | Database backup | Daily at 08:17 UTC, the Railway `backup` service | `pg_dump` to a `.part` file, checked (gzip, completion line, restore into a scratch database, every table and the schema version present), then moved into the `/backups` volume; dumps older than 5 days are deleted (the last 6 are kept); logs `backup_ok file=... tables=... alembic=...`, or `backup_failed reason=...` and exit 1. Records the `backup` heartbeat. See "Backups and restore" |
-| Failed cron or backup run | `/healthz/ops`, checked from outside by GitHub Actions `uptime.yml` every 3 hours | The backup and the cron each write a row of `ops_heartbeat` when they finish well; `/healthz/ops` answers 503 when the backup is older than 26 hours or the cron older than 150 minutes (which one is late is on the admin page, `/admin`), and the failed workflow run is emailed by GitHub. See "Health, readiness and shutdown". Railway's own deployments list still shows the failed run, and its project notifications can mail it (deploy-railway.md, "Logs and monitoring") |
+| Failed cron or backup run, a stuck queue | `/healthz/ops`, checked from outside by GitHub Actions `uptime.yml` every 3 hours | The backup and the cron each write a row of `ops_heartbeat` when they finish well; `/healthz/ops` answers 503 when the backup is older than 26 hours or the cron older than 150 minutes, a document that could start has waited 30 minutes, or more than 3 stopped on our side in the last hour (which check failed is on the admin page, `/admin`), and the failed workflow run is emailed by GitHub. See "Health, readiness and shutdown". Railway's own deployments list still shows the failed run, and its project notifications can mail it (deploy-railway.md, "Logs and monitoring") |
 | Deploy health check of `/healthz` | On every deploy, Railway | A new deployment takes traffic only once `/healthz` answers (timeout 300 s) |
 | Outside-in check of `/readyz` | Every 5 minutes, GitHub Actions `uptime.yml` | Skips unless the repo variable `LIVE_URL` is set; a failed run is emailed by GitHub. This is the only check of `/readyz` |
 | Outside-in check of `/healthz/ops` and `/demo` | Every 3 hours, GitHub Actions `uptime.yml` | Same variable and the same email. GitHub turns scheduled workflows off after 60 days with no commit to a public repository ("Health, readiness and shutdown") |
@@ -87,27 +87,31 @@ person), which were 20 and 30 before 2026-11-03. The database is on a 5000 MB vo
   go over is refused with "You are storing N MB of the M MB you can keep" and the advice to delete
   documents; no pages are taken. Open sign-up makes up to 100 accounts a day, so the person cap
   alone is not enough (100 x 250 MB is 25 GB): the global one is the bound.
-- **Whole service**: `STORAGE_GLOBAL_MAX_MB` (2000) of stored upload bytes. Over it new
-  uploads get a 503 page ("Uploads are paused while storage catches up", logged as
+- **Whole service**: `STORAGE_GLOBAL_MAX_MB` (2000, 40% of the 5000 MB volume) of database
+  (`storage.database_bytes`): every table and index, so results, step records, events and
+  documents past their time that the purge has not deleted yet count as well as uploads; the
+  room a purge frees inside the upload tables (reused by new rows, kept by the file) does not.
+  Over it new uploads get a 503 page ("Uploads are paused while storage catches up", logged as
   `upload_rejected code=storage_full`) and `/healthz/ops` answers 503 (`/admin/health` names `"stale": ["storage"]`
-  and gives `"storage": {"stored_mb", "limit_mb", "full"}`); the GitHub uptime job reads the status code. Why
-  2000 and not 60% of the volume: the daily backup restores its dump into a second database on
-  the same volume (`restore_check`), so the volume holds about twice the data for those minutes.
-  Raise it only with the volume (`allowOnlineResize` is on), and set the three variables in the
+  and gives `"storage": {"stored_mb", "limit_mb", "full"}`; `/admin` shows it as "Database
+  size"); the GitHub uptime job reads the status code. Why 40% of the volume: the daily backup
+  restores its dump into a second database on the same volume (`restore_check`), so the volume
+  holds the database twice for those minutes, plus the write-ahead log. Raise it only with the
+  volume (`config.POSTGRES_VOLUME_MB`; `allowOnlineResize` is on), and set the three variables in the
   Railway `web` service (declared in `webOnlyVariables`).
 
-**How retention frees space, and how fast.** A document stops counting at its `retain_until`
-(`RETENTION_HOURS` after the person last worked on it, 24 by default), before the purge runs,
-so uploads resume as soon as enough documents pass their time, not at the next purge. The
-hourly cron (minute 7) then deletes the rows (`blobs`, `pending_uploads`, `jobs`: the large
+**How retention frees space, and how fast.** A person's documents stop counting toward their
+own cap at `retain_until` (`RETENTION_HOURS` after the person last worked on it, 24 by default),
+before the purge runs; the service's cap counts them until the purge deletes them, so uploads
+refused by it resume at the next purge (the 503 asks for an hour). The hourly cron (minute 7) then deletes the rows (`blobs`, `pending_uploads`, `jobs`: the large
 bytes are in `blobs.content` and `pending_uploads.content`, deleted with their rows, and
 Postgres deletes their TOAST rows with them), and when it deleted anything it runs a plain
 `VACUUM` of those three tables (`ops.retention.vacuum_after_purge`, log `vacuum_done`). That
 makes the space reusable by new uploads at once, instead of after autovacuum's 20% of dead
 rows, and returns empty pages at the end of a file to the volume. It does not shrink the
 files: **the volume's usage in Railway's Metrics stays near its high-water mark**, which the
-global cap keeps bounded; the live data is what the cap counts. If the Metrics number keeps
-rising while the stored total is flat, that is bloat: run `VACUUM FULL blobs` in a quiet hour
+global cap keeps bounded; the live data is what the cap counts (`/admin`, "Database size").
+If the Metrics number keeps rising while that is flat, that is bloat: run `VACUUM FULL blobs` in a quiet hour
 (it locks the table for its length and needs room for a copy), or `pg_repack`. After a burst
 the stored total falls by what was uploaded 24 hours earlier, an hour at a time. A person can
 free their own space at once by deleting documents ("Delete" on My documents).
@@ -549,7 +553,13 @@ and says so on `/status`.
 `/healthz/ops` says the scheduled tasks ran. The `backup` service and `readablestem ops cron`
 each upsert one row of `ops_heartbeat` (name, `last_ok_at`, a short note of counts) when they
 finish well; the endpoint answers 200 while the backup is fresher than 26 hours (a day and two
-hours of slack) and the cron fresher than 150 minutes (two missed runs). The migration that makes the table
+hours of slack) and the cron fresher than 150 minutes (two missed runs), and while the queue
+moves: no document a worker could start now has waited more than 30 minutes (`queue`; a
+document held back by today's budget or the open pool does not count) and no more than 3
+documents stopped on our side in the last hour (`failures`: `timeout`, `lease_expired`,
+`conversion_unavailable`, `conversion_interrupted`, `store_failed`, `internal_error`,
+`model_not_configured`; `web.health.queue_numbers`). `/admin` and `/admin/health` show the two
+numbers. The migration that makes the table
 seeds both names with the time it ran, so the first deploy does not start with the check failing;
 a task that never reports goes stale on schedule. A task with no row at all counts as late. It is public and content-free like `/readyz`, with no rate limit of its
 own (a read of two rows), and it is not in the access log (`logging._QUIET_ROUTES`).
@@ -604,7 +614,8 @@ hangs instead of failing, and the job ends as `timeout`. What to look for:
 | Log line or job code | Meaning |
 |---|---|
 | `job_failed error_code=conversion_crashed`, preceded by `conversion_child_died signal=6` (abort), `11` (segfault) or `exit_code=N` | MuPDF or another native library killed the child. That file will do it again: nothing to retry (the job page does not offer "Try again"). Keep the document id; reproduce with `readablestem convert` on a copy only if the owner agrees |
-| `error_code=conversion_oom` (after `conversion_child_retry` when it was `signal=9`) | The child ran out of memory (its cap), or was SIGKILLed from outside twice. Raise `CONVERSION_MEMORY_MB` only if documents that should fit are failing; a single large file is better split |
+| `error_code=conversion_oom` (after `conversion_child_retry` when it was `signal=9`) | The child ran out of memory (its cap), or the kernel's OOM killer took it twice (`cgroup_oom_kills` above 0 on both `conversion_child_died` lines). Raise `CONVERSION_MEMORY_MB` only if documents that should fit are failing; a single large file is better split |
+| `error_code=conversion_interrupted` (after `conversion_child_retry`; `conversion_child_died signal=9`, `15`, `1` or `2`) | The child was killed from outside twice, not by its own memory: the host was short of memory for other work (`cgroup_oom_kills` 1 on one of the two), an operator, or the host stopping it. The job page offers "Try again" and the finished steps are kept. Many at once: look at what else ran on the host then (another conversion, a deploy overlap) |
 | `error_code=conversion_unavailable`, `conversion_child_unavailable` (ERROR, with `error_type` or `exit_code`), `conversion_child_check_failed` at start | The child itself cannot run (an import, a library, the table model file at `TABLE_MODEL_DIR`), not the PDF. Every job fails this way until it is fixed; the job page offers "Try again". Check the image and the volume, then redeploy |
 | `error_code=conversion_unavailable` with `conversion_child_link_failed` (ERROR, `error_type`) | The child could not read a message this process sent it (`error_type` is the exception's class, for example `UnpicklingError`): the two processes disagree, which is the deployment's fault and not the PDF's. The job page offers "Try again". If it repeats, the worker and the child are running different code: redeploy |
 | `conversion_child_read_failed` (WARNING, `error_type`, `errno`) | The socket to the child failed while this process was reading it. `errno=104` (connection reset) next to `conversion_child_died` is a child that ended before it had read its input; the line after it says how the job ended |
@@ -673,12 +684,35 @@ service's latest deployment in Railway and look for a `backup_ok` line from toda
 and `alembic=` as expected (`ls -l /backups` at the end of the log lists the dumps kept). A run
 that failed shows in the deployments list and as `backup_failed reason=...`.
 
-**Restoring for real.** Restore into an empty database, never over the live one without a
-decision (deploy-railway.md, "As deployed", has the commands: `railway ssh --service backup`, then
-`gunzip -c /backups/readablestem-<date>.sql.gz | psql "$PGURL"`). Then run the cron right after
-(redeploy the `cron` service): the restore brings back documents that retention had already
-deleted, and the purge removes them again. Then replay the erasures (next paragraphs), run
-`uv run readablestem ops backup-check` against the restored database and sign in.
+**Restoring for real** (drill: not yet done; write the date and the minutes it took here when
+it is). Restore into a new database on the same server, never over the live one. Inside the
+`backup` service `$PGURL` *is* the live database: never pipe a dump into it.
+
+1. **Stop every writer.** Scale `web` and `cron` to 0 replicas (each service's Settings, Replicas,
+   or `railway scale --service web <region>=0`, the region as `.railway/railway.ts` names it).
+   Otherwise the worker and the purge keep writing to the old database while you restore.
+2. **Make the empty database.** `railway ssh --service backup`, then
+   `psql "$PGURL" -c "CREATE DATABASE restored"`. The volume then holds two copies, as during the
+   daily check; the storage cap (`STORAGE_GLOBAL_MAX_MB`, 40% of the volume) leaves room for it.
+3. **Restore the dump into it.** Still in the `backup` service:
+   `restored=$(echo "$PGURL" | sed 's#/[^/?]*\([?].*\)\{0,1\}$#/restored\1#')` (the live URL with
+   the database name changed, as the backup script's `db_url` does), then
+   `gunzip -c /backups/readablestem-<date>.sql.gz | psql -v ON_ERROR_STOP=1 "$restored"`. It takes
+   about as long as the restore in the daily check. Any error: drop `restored` and start again.
+4. **Erase again the accounts erased after the dump.** From a machine with the repository, through
+   the Postgres service's public TCP proxy (add it for this, remove it afterwards):
+   `DATABASE_URL=<proxy URL, database restored> uv run readablestem ops replay-erasures`, with
+   `--ledger-csv ledger.csv` when the old database could be read (export its ledger first; next
+   paragraphs).
+5. **Check the copy.** `DATABASE_URL=<the same URL> uv run readablestem ops backup-check`: it
+   exits 1 unless the schema is at the migration head, every table exists and an admin can sign
+   in.
+6. **Switch and start again.** Set `DATABASE_URL` on `web` and `cron`, and `PGURL` on `backup`,
+   to the internal URL with the database `restored` (the variables are preserved by
+   `.railway/railway.ts`, so a deploy keeps them). Scale `web` and `cron` back to 1 and run the
+   cron once (`railway cron`): the restore brought back documents that retention had already
+   deleted, and the purge removes them again. Sign in. Drop the old database once the restored
+   one has served a day; until then it still holds the documents it had.
 
 **Accounts erased after the backup come back with it.** Erasing an account (the Account page,
 `readablestem users delete`) writes a row to `erasure_ledger`: a SHA-256 of the user id and the
@@ -687,8 +721,8 @@ ran, so its newer entries are missing. To erase the people who asked after the b
 
 1. **If the current database can still be reached**, before restoring, export its ledger:
    `psql "$OLD_DATABASE_URL" -c "\copy erasure_ledger to 'ledger.csv' csv header"`.
-2. Restore the dump (above).
-3. Replay, against the restored database:
+2. Restore the dump (above, steps 1 to 3).
+3. Replay, against the restored database (step 4):
    `DATABASE_URL=... uv run readablestem ops replay-erasures --ledger-csv ledger.csv`
    (leave the option out when there is no export). It merges the file into the ledger, then erases
    every account whose hashed id is in it, with the same code as a deletion request, and prints
@@ -826,18 +860,20 @@ Nothing it prints is document content.
 |---|---|---|
 | The GitHub uptime `/readyz` run failed, or a Railway deploy or crash notification | `@severity:WARNING` logs; the web service's deployments list | Roll back to the last good deployment (deploy-railway.md, "Ship a new version") |
 | `/healthz` answers 503, or `/readyz` shows `database: unreachable` | The database: the Postgres service's state and connections. Users meanwhile see a calm "Not available right now" page (503 with `Retry-After`) | See "Too many connections" below |
-| `/readyz` shows `worker: stalled` or `stopped`, or documents wait for ever | `worker_loop_error`, `lease_refresh_failed` and `conversion_abandoned` in the logs (a hung MuPDF no longer stalls the worker: its child is killed at the time limit) | The worker thread is stuck or dead; documents are queued but nothing converts. Redeploy the web service (`railway up --service web`, or Redeploy on its latest deployment) to replace the process; the running job's lease expires and it is requeued |
+| `/readyz` shows `worker: stalled` or `stopped`, or documents wait for ever (`/status` says "Conversions are paused") | `worker_stalled_exit` (CRITICAL), `worker_loop_error`, `lease_refresh_failed` and `conversion_abandoned` in the logs (a hung MuPDF no longer stalls the worker: its child is killed at the time limit) | The worker thread is stuck or dead; documents are queued but nothing converts. After 6 minutes with no sign of life the process exits by itself (`worker_stalled_exit`) and Railway's restart policy starts a new one; the running job's lease expires and it is requeued. If it keeps happening, or the process does not come back, redeploy the web service (`railway up --service web`, or Redeploy on its latest deployment) and look for the call that hangs (a database that stopped answering: `connect_timeout`, `lock_timeout`) |
 | `/readyz` shows `model_provider: no_key` or `unpriced_model` | `ANTHROPIC_API_KEY` is set on the web service; `ANTHROPIC_MAIN_MODEL` names a model in `models/pricing.py` | Set the variable and redeploy, or fix the model name |
 | Conversions fail with `reason:budget_daily`, jobs end `error:budget_daily`, or `claims_paused` in the logs | Spend today vs `DAILY_SPEND_CAP_USD` | Working as designed: users see a "Stopped early" note or "Waiting until 00:00 UTC", and queued jobs start after 00:00 UTC. Raise the cap only on purpose |
 | Conversions fail with provider errors | `call:<model>:outcome:api_error` counts; OpenAI or Anthropic dashboard | The OpenAI project limit may be reached (HTTP 429 `project_spend_limit_exceeded`); with Claude, the workspace limit or rate limit (HTTP 429 `rate_limit_error`), or a key not scoped to a workspace (HTTP 400, set `ANTHROPIC_WORKSPACE_ID`) |
 | The `cron` service's run failed, or `purge_backstop_deleted` in the web logs | The `cron` service's deployments list and logs; `@message:purge_backstop_deleted OR @message:aggregate_failed` | The worker's backstop keeps purging meanwhile, so documents are still deleted on time; fix the cron anyway. `aggregate_failed` (with `error_type` and `stack`): the purge still ran, so fix the bug; jobs stay unaggregated until then. A job that expires first is aggregated as it is deleted, or, if that fails too (`aggregate_on_delete_failed`), counted in `unaggregated_deleted` |
 | `/healthz/ops` is 503 naming `backup`, or no `backup_ok` line today | The `backup` service's latest deployment log: `backup_failed reason=...` ("Backups and restore") | Read the reason (a full `/backups` volume, a database that cannot be reached, a dump that was cut short or did not restore, a missing table). The previous good dump is kept until it ages out; fix it before then |
 | `/healthz/ops` is 503 naming `cron` | The `cron` service's latest deployment and logs | `ops cron` is failing (`aggregate_failed`, a database error) or the service has stopped; fix it and redeploy the service, or run `readablestem ops cron` once by hand |
-| The GitHub "Uptime" workflow stopped running, or its last run is over 60 days old | The Actions tab: a "disabled" banner | GitHub turns off scheduled workflows in a public repository after 60 days with no commit. Press "Enable workflow" |
+| `/healthz/ops` is 503 naming `queue` | `/admin`: "Oldest waiting document"; `/readyz`'s `worker` word; `job_claimed` lines in the logs | A document that could start has waited over 30 minutes. With `worker: stalled` or `stopped`, see the `/readyz` row above. With `ok` and no `job_claimed` lines, the claim query finds nothing it may take (the owner is off the allowlist, say). With many documents claimed, the queue is only long: more than one worker slot is the fix |
+| `/healthz/ops` is 503 naming `failures` | `/admin`: "Stopped on our side, last hour"; `@message:job_failed` with their `error_code` | More than 3 documents stopped on our side in an hour. Read the codes in the rows of "The conversion child" and above (`conversion_interrupted` many at once: the host is short of memory; `conversion_unavailable`: the image; `store_failed`: the database). Each of those documents offers "Try again" |
+| The GitHub "Uptime" workflow stopped running, or its last run is over 60 days old, or its ops job fails with "no commit for N days" | The Actions tab: a "disabled" banner | GitHub turns off scheduled workflows in a public repository after 60 days with no commit; the ops job fails from day 51 to warn first. Push a commit (any small fix), or press "Enable workflow" once it is off |
 | `unaggregated_deleted` above 0 | The cron history | Some statistics are lost for those jobs; nothing else to do |
 | Purge itself failing | `purge_done` missing for over an hour (from both `source=cron` and `source=worker`), or `purge_backstop_failed` | Treat as a privacy incident: run `readablestem ops purge` by hand, then fix the cause. Job pages already answer 404 once `retain_until` has passed, purged or not |
 | Too many connections | The Postgres service's connection count (`max_connections`, `SHOW max_connections`) | The web process pools up to 10 connections (5 plus 5 overflow; the routes are synchronous, so each request in a query holds one) and the cron service opens its own for a few seconds an hour, the backup's `psql` a few more once a day; Railway's Postgres allows 100 by default (`max_connections`), so one web replica uses a tenth. Two replicas would still fit, but the rate limits and the upload gate are per process |
-| The GitHub uptime run failed | The run's log (`/readyz` job or `/healthz/ops` job) | For `/readyz`: the rows above and the custom domain and certificate. For `/healthz/ops`: the two rows above for `backup` and `cron` |
+| The GitHub uptime run failed | The run's log (`/readyz` job or `/healthz/ops` job) | For `/readyz`: the rows above and the custom domain and certificate. For `/healthz/ops`: the rows above for `backup`, `cron`, `queue` and `failures` (`/admin` names which), and the commit-age step |
 
 ## CI and dependency updates
 

@@ -18,7 +18,7 @@ writes out what carry-over reads of the earlier version and stores it with the n
 
 It is a `Blob` of the new job (`kind="carry"`), so every way a job is deleted
 (`ops.retention.delete_jobs`: the owner's delete, the hourly purge, account deletion) removes
-it with the job. The worker removes it as soon as carry-over has run (`pop`), whether or not
+it with the job. The worker removes it as soon as carry-over has run (`peek`), whether or not
 anything carried: it is a copy of a document's content and has no other use. At finish the
 earlier job's own row is used when it is still there (it may hold decisions made after the
 upload), and the snapshot only when it is not: both are read into the same `Earlier`.
@@ -235,15 +235,16 @@ def drop(session: Session, job_id: str) -> None:
     session.execute(delete(Blob).where(Blob.job_id == job_id, Blob.kind == KIND))
 
 
-def pop(session: Session, job_id: str) -> Earlier | None:
-    """The job's snapshot as an `Earlier`, removed in the caller's transaction (None when it
-    has none or it cannot be read). Removed whatever it holds: once carry-over has run it has
-    no use."""
+def peek(session: Session, job_id: str, *, remove: bool) -> Earlier | None:
+    """The job's snapshot as an `Earlier` (None when it has none or it cannot be read). With
+    `remove`, it is removed in the caller's transaction whatever it holds: once carry-over has
+    run it has no use."""
     row = session.scalar(select(Blob).where(Blob.job_id == job_id, Blob.kind == KIND))
     if row is None:
         return None
     content = bytes(row.content)
-    session.execute(delete(Blob).where(Blob.id == row.id))
+    if remove:
+        session.execute(delete(Blob).where(Blob.id == row.id))
     try:
         return _load(json.loads(zlib.decompress(content)))
     except (ValueError, zlib.error, KeyError, TypeError) as exc:

@@ -5,9 +5,10 @@ name: Uptime
 # - Every 5 minutes: GET /readyz (database, worker, model provider). A failed run is emailed
 #   by GitHub, so a real outage sends an email per failed run until it is fixed.
 # - Every 3 hours (minute 3): GET /healthz/ops (the daily backup finished well in the last 26
-#   hours, the hourly cron in the last 150 minutes) and GET /demo. Three hours keeps a stale backup or
-#   cron to a few emails a day instead of one per run; it still finds a missed cron within five
-#   hours and a missed backup within 29.
+#   hours, the hourly cron in the last 150 minutes, no document that could start has waited 30
+#   minutes, no more than 3 stopped on our side in the last hour) and GET /demo. Three hours keeps
+#   a stale backup or cron to a few emails a day instead of one per run; it still finds a missed
+#   cron within five hours and a missed backup within 29.
 #
 # Set the repository variable LIVE_URL (Settings > Secrets and variables > Actions >
 # Variables), e.g. https://readablestem.com. Unset: the jobs pass and do nothing.
@@ -16,8 +17,9 @@ name: Uptime
 #
 # GitHub disables scheduled workflows in a public repository after 60 days without a commit
 # (the repository's Actions tab shows a banner and sends an email when it does). A commit, or
-# "Enable workflow" on the Actions page, starts the schedule again. Check the Actions page now
-# and then; docs/operations.md says what to do.
+# "Enable workflow" on the Actions page, starts the schedule again. The ops job fails once the
+# default branch's last commit is more than 50 days old, so the email comes before that;
+# docs/operations.md says what to do.
 #
 # Scheduled runs can start late when GitHub is busy; the schedule decides which check runs,
 # not the clock inside the job.
@@ -69,9 +71,21 @@ jobs:
           # The body is the status word only; an admin sees which task is late on /admin.
           if ! curl -sS --max-time 30 --retry 2 --retry-delay 10 --fail-with-body \
             -w "\n/healthz/ops %{http_code} in %{time_total}s\n" "$base/healthz/ops"; then
-            echo "::error::/healthz/ops is not ok: the daily backup or the hourly cron did not finish lately"
+            echo "::error::/healthz/ops is not ok: the daily backup or the hourly cron did not finish lately, or documents wait or fail (/admin says which)"
             status=1
           fi
           curl -fsS --max-time 30 --retry 2 --retry-delay 10 -o /dev/null \
             -w "/demo %{http_code} in %{time_total}s\n" "$base/demo" || status=1
           exit "$status"
+      - name: Warn before GitHub turns this schedule off
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .commit.committer.date)
+          days=$(( ( $(date +%s) - $(date -d "$last" +%s) ) / 86400 ))
+          echo "last commit on $GITHUB_REF_NAME: $days days ago"
+          if [ "$days" -gt 50 ]; then
+            echo "::error::no commit for $days days: GitHub turns this schedule off at 60. Push a commit (docs/operations.md, uptime)"
+            exit 1
+          fi
