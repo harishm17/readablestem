@@ -35,7 +35,9 @@ provider's own handling of what is sent to it (see "Where document data goes").
   Microsoft, PKCE. Only a verified email is trusted from Google. Microsoft accounts must come
   from a tenant in `MS_ALLOWED_TENANTS`, the ID token is checked against that tenant's keys
   (`web/microsoft.py`), and an email whose domain the directory has not verified is not
-  trusted. Tests: `test_web_auth.py`, `test_web_auth_microsoft.py`.
+  trusted. Once an address has signed in with a Google account, a Google sign-in for that
+  address with another `sub` is refused (`login_refused reason=subject_mismatch`; docs/web.md,
+  "Google"). Tests: `test_web_auth.py`, `test_web_auth_microsoft.py`.
 - Another Google account for one instructor (T3-10): an admin links a second address to an
   allowed instructor (`web/linked_emails.py`). Google's verified email is still the only
   thing trusted; the instructor's own `is_allowed` decides on every request, so removing
@@ -966,6 +968,9 @@ Triage of what the scanners reported:
 - Deleted documents live on in the database's dead rows and in the daily backups for up to about a week (the last 6 dumps are kept),
   and at the model provider for up to 30 days.
 - Prompt injection in a PDF can degrade a conversion (not leak or act); review catches it.
+- The Google binding (`sub` per address) holds from the migration (d2b6e8a41c57) for a user
+  with no linked address. For a user who has one, the migration cannot tell which address an
+  older identity row signed in with, so each address is bound at its next Google sign-in.
 
 ## How to report a problem
 

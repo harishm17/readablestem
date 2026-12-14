@@ -72,6 +72,7 @@ from readablestem.web.identities import (
     SignIn,
     create_open_user,
     microsoft_sign_in,
+    other_subject,
     remember,
 )
 from readablestem.web.logsafe import log_event, log_exception
@@ -218,6 +219,7 @@ def sign_in_by_email(
     name: str | None,
     *,
     before_create=None,
+    identity: Identity | None = None,
 ) -> SignIn:
     """Record the sign-in of the person `email` names and say who they are, or why nobody.
 
@@ -225,16 +227,22 @@ def sign_in_by_email(
     (`web.linked_emails`). An allowed user signs in. With no row, sign-up open and room in
     today's count, the account is made (`created`). A row that is not allowed is a blocked
     person: refused, and never made again. `before_create` runs just before an account would
-    be made (the per-address rate rule) and may raise."""
+    be made (the per-address rate rule) and may raise. `identity`, the Google account
+    signing in: when the address already signs in with another Google account, the sign-in
+    is refused ("subject_mismatch") and nothing about the user changes."""
     open_signup = open_signup_for(settings, before_create)
     try:
-        return _sign_in_by_email(factory, email, name, open_signup)
+        return _sign_in_by_email(factory, email, name, open_signup, identity)
     except IntegrityError:  # the same address signing up in two tabs: the second finds the row
-        return _sign_in_by_email(factory, email, name, open_signup)
+        return _sign_in_by_email(factory, email, name, open_signup, identity)
 
 
 def _sign_in_by_email(
-    factory: sessionmaker[Session], email: str, name: str | None, open_signup: OpenSignup | None
+    factory: sessionmaker[Session],
+    email: str,
+    name: str | None,
+    open_signup: OpenSignup | None,
+    identity: Identity | None,
 ) -> SignIn:
     with session_scope(factory) as session:
         created = False
@@ -252,6 +260,8 @@ def _sign_in_by_email(
             return SignIn(
                 refused="blocked" if open_signup is not None else "not_allowlisted", email=email
             )
+        if identity is not None and other_subject(session, user.id, identity, email):
+            return SignIn(refused="subject_mismatch", email=email)
         user.last_login_at = utcnow()
         if name and not created and not user.name:  # a name the person chose stays
             user.name = name[:200]
@@ -278,8 +288,9 @@ def finish_login(
     provider: str = "dev",
     identity: Identity | None = None,
 ) -> Response:
-    """Sign in by email (Google, dev login), recording the Google identity. A person who
-    has no account yet gets one when sign-up is open."""
+    """Sign in by email (Google, dev login), recording the Google identity with the address.
+    A person who has no account yet gets one when sign-up is open. Once an address has a
+    Google identity, another Google account with that address is refused."""
     ctx = get_ctx(request)
     result = sign_in_by_email(
         ctx.factory,
@@ -287,11 +298,20 @@ def finish_login(
         email,
         name,
         before_create=lambda: enforce(request, "signup"),
+        identity=identity,
     )
+    if result.refused == "subject_mismatch":
+        log_event(logger, "login_refused", reason="subject_mismatch", provider=provider)
+        raise PageError(
+            403,
+            "This Google account is not the one linked",
+            f"{email} signs in to ReadableSTEM with a different Google account, so this one "
+            "cannot be used. Sign in with that account instead.",
+        )
     if result.user_id is None:
         return refused_page(request, result, provider)
     if identity is not None:
-        remember(ctx.factory, result.user_id, identity)
+        remember(ctx.factory, result.user_id, identity, email)
     verified = provider in {GOOGLE, "dev"} and _is_account_address(ctx, result.user_id, email)
     return signed_in(
         request, result.user_id, result.session_version, provider, result.created, verified

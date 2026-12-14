@@ -12,6 +12,11 @@
   rule the sign-in return already used. `/%5Cevil.example/` and `/%09/evil.example/` were
   answered with a 301 that browsers followed to another site, and a CR or LF in the path made the
   server log an error; they now answer 404.
+- Once an address has signed in with a Google account, a Google sign-in for it with another
+  account (another `sub`: a deleted and re-created account) is refused with a short page and
+  `login_refused reason=subject_mismatch`; the first sign-in links as before, each linked
+  address keeps its own account, and unlinking forgets it. Migration d2b6e8a41c57 adds the
+  address to `auth_identities`.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

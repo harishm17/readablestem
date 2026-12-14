@@ -250,7 +250,12 @@ page is added to `SECTIONS` when it belongs to a section the frame names.
   `${BASE_URL}/auth/callback` as an authorised redirect URI. The ID token's nonce is
   checked by Authlib; we also require `email_verified`. Access is by verified email, as
   before; the Google account (issuer `https://accounts.google.com`, its `sub`) is also
-  recorded as an identity, on the first sign-in after this release.
+  recorded as an identity, with the address it signed in with, on the first sign-in after
+  this release. From then on that address signs in only with that Google account: a sign-in
+  whose `sub` differs (a deleted and re-created Google account, or a Workspace administrator
+  who re-made the address) is refused with a short page and the log line
+  `login_refused reason=subject_mismatch`. Each linked address ("Other Google accounts" below)
+  keeps its own account; unlinking an address forgets its account.
 - **Microsoft (Entra ID)**, when `MS_CLIENT_ID`, `MS_CLIENT_SECRET` and
   `MS_ALLOWED_TENANTS` are all set (`web/microsoft.py`). The sign-in page and the landing
   page then offer "Sign in with your university account (Microsoft)" first and "Sign in
@@ -301,9 +306,11 @@ page is added to `SECTIONS` when it belongs to a section the frame names.
   A second Microsoft identity from an allowed tenant whose address is that user's (a
   reassigned or re-created university address, or a `mail` an administrator of an
   allowed directory set) is linked to the same user too, the way the re-registration
-  case needs; Google sign-in gives access by verified address alone in the same way.
-  Refusing it (`login_refused reason=identity_conflict`, with an admin command to unlink
-  an identity after a re-registration) is not done for the beta.
+  case needs. Google is bound by `sub` per address (above). Refusing a second Microsoft
+  identity (`login_refused reason=identity_conflict`), and an admin command to unlink an
+  identity after a genuine re-registration, are not done for the beta: until then a person
+  whose Google account was re-created is let in again by an admin removing their
+  `auth_identities` row.
 - **Other Google accounts for one instructor** (T3-10, `web/linked_emails.py`, table
   `linked_emails`). An instructor invited under a university address who can sign in with
   Google only as a personal one is linked by an admin (`/admin`, "Let an instructor sign in

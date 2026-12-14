@@ -787,7 +787,9 @@ class AuthIdentity(Base):
     """A sign-in identity linked to a user: one per (provider, issuer, subject).
 
     `provider` is "google" or "microsoft"; `issuer` and `subject` are the ID token's
-    `iss` and `sub`; `tenant` the Microsoft directory id (`tid`). The allowlist is still
+    `iss` and `sub`; `tenant` the Microsoft directory id (`tid`). `email`, Google only: the
+    verified address the identity signed in with; once an address has one, another Google
+    `sub` for it is refused (`web.identities.other_subject`). The allowlist is still
     `users.is_allowed`, by email.
     """
 
@@ -799,6 +801,7 @@ class AuthIdentity(Base):
     issuer: Mapped[str] = mapped_column(String(255))
     subject: Mapped[str] = mapped_column(String(255))
     tenant: Mapped[str | None] = mapped_column(String(64))
+    email: Mapped[str | None] = mapped_column(String(320))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     __table_args__ = (UniqueConstraint("provider", "issuer", "subject", name="uq_auth_identity"),)
