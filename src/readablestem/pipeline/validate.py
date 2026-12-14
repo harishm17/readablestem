@@ -369,13 +369,23 @@ def words_only(latex: str) -> bool:
 # A control character (C0 but the newline) in LaTeX is a backslash a JSON string ate: `\frac`
 # written with one backslash decodes to a form feed and `rac`, `\theta` to a tab and `heta`,
 # `\beta` to a backspace and `eta`. The letters left convert as a product of variables, so such
-# LaTeX is refused (`check_latex`, `safe_latex_to_mathml`) and never cleaned or stripped.
+# LaTeX is refused (`check_latex`) and never cleaned or stripped. LaTeX from a file or typed by a
+# person has no JSON in between: its tabs and line ends are white space (`tex_white_space`).
 _CONTROL_CHARACTER = re.compile(r"[\x00-\x09\x0b-\x1f]")
+_TEX_SPACE = str.maketrans({"\t": " ", "\f": " ", "\v": " "})
 
 
 def has_control_character(latex: str) -> bool:
     """True when the LaTeX holds a control character other than a newline."""
     return _CONTROL_CHARACTER.search(latex) is not None
+
+
+def tex_white_space(latex: str) -> str:
+    """LaTeX from a file or typed by a person with TeX's white space as plain spaces: a CR or
+    CRLF line end (a browser sends a text box's lines with CRLF) a newline, a tab, form feed or
+    vertical tab a space. Only for LaTeX no JSON string carried: in a model's answer these are
+    lost backslashes (`has_control_character`)."""
+    return latex.replace("\r\n", "\n").replace("\r", "\n").translate(_TEX_SPACE)
 
 
 def check_latex(latex: str) -> list[Check]:
@@ -990,8 +1000,6 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
         raise ValueError("display must be 'block' or 'inline'")
     if len(latex) > MAX_LATEX_CHARS:  # same limit as check_latex; bounds the work below
         raise LatexConversionError("input too long")
-    if has_control_character(latex):  # a lost backslash: never converted as letters
-        raise LatexConversionError("control character")
     try:
         marked, names = mark_names(
             _group_not_equal(_rewrite_spellings(_rewrite_operator_names(latex)))

@@ -1163,7 +1163,7 @@ send the fix to review.
 | `latex.allowed_commands` | `unsupported_ce` | error | a `\ce{...}` the chemistry subset could not write out (`pipeline/chem.py`); it is the only unknown command |
 | `latex.allowed_environments` | `unknown_environment` | error | an environment other than `array matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix cases aligned align align* gathered split` |
 | `latex.command_arguments` | `bad_argument` | error | `\hspace` without a braced, non-negative dimension (`x \hspace y` would become `<mspace width="y">` and lose the `y`); `\not` before anything but `=`, `<`, `>` or a relation or arrow command (`\not a` would become a stray slash) |
-| `latex.no_control_characters` | `control_character` | error | a control character other than a newline (form feed, tab, backspace and the rest of C0): a backslash a JSON string ate, so `\frac` arrives as a form feed and `rac`; refused, never stripped |
+| `latex.no_control_characters` | `control_character` | error | a control character other than a newline (form feed, tab, backspace and the rest of C0): a backslash a JSON string ate, so `\frac` arrives as a form feed and `rac`; refused, never stripped. LaTeX from a `.tex` or Word source or typed by a person has its tabs, form feeds and CR line ends made white space first (`tex_white_space`) |
 | `latex.plain_text_arguments` | `markup_in_text` | error | `<`, `>` or `&` in the argument of `\text \textrm \textbf \textit \textsf \texttt \textnormal \textup \mbox` (latex2mathml copies that argument into its XML unescaped, so it would become markup) |
 
 The allowlist (`validate.ALLOWED_COMMANDS`) covers Greek letters, binary operators,
