@@ -21,6 +21,14 @@
   labels, a caption's formulas said in words) and words the layer holds where it is not
   compared are not asked about. Planted faults: 27 of 38 invented sentences and 24 of 39
   substituted words told (was 0 and 0); the unchanged replay gains none.
+- A digit, sign or relation of a formula that differs from the page's own text now asks a person
+  on that formula (the equation check's `symbol_mismatch` or `sign_mismatch`), on typed pages
+  whose text layer holds the formula; the page reader's equations had no such check. Planted
+  faults: 15 of 24 changed digits and 2 of 3 flipped signs told (was 0 and 0; the rest are on
+  pages that draw their formulas as pictures, or in a figure's caption); the unchanged replay
+  gains none. A display formula the reader left out is now counted in the page's summary as an
+  equation that is not MathML ("16 of 17 equations are MathML", was "16 of 16"), and stretches
+  left out in one run of uncited lines are one decision.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

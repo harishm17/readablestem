@@ -144,7 +144,17 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   the reader's own (LaTeX, notes, list markers, equation labels; a caption's formulas said in
   words), a run of `ADDED_MIN` such letters asks `layer_words_differ` on the block, with the
   words in a "layer" note (a heading has it once the steps have made its fix,
-  `page_reader_layer_check.add_checks`). The check reports and repairs only: a page it cannot judge
+  `page_reader_layer_check.add_checks`). Lost stretches in one run of lines no block cites are
+  one passage (one decision); a lost passage whose lines print a formula (more digits, signs,
+  maths runs and lone letters than letters of words) and that no table cites is a display the
+  reader left out (`LAYER_DISPLAY_REASON`), which the page's summary counts as an equation that
+  is not MathML (`checked.converted`). Maths: blocks that share cited lines are one group, and
+  in a group with an equation whose LaTeX's letters and digits the layer holds (`MATHS_SHOWN`
+  of them, outside the group's words: a page that draws its formulas as pictures has none), the
+  digits and the signs and relations of its lines are compared with those its reading prints
+  (words, LaTeX, labels, markers; a hyphen next to a letter or between digits is an uncertain
+  minus). A digit that differs asks the equation check's `symbol_mismatch`, a sign or relation
+  `sign_mismatch`, on the equation that holds it. The check reports and repairs only: a page it cannot judge
   is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
   record also counts the letters compared (`layer_letters`), the flags (`layer_flags`) and the
   time in ms (`layer_ms`).

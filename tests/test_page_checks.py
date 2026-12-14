@@ -8,7 +8,7 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import IMAGE_PAGE_OMISSION_REASON, Fix, Kind, Status
-from readablestem.pipeline import notices
+from readablestem.pipeline import checked, notices
 from readablestem.pipeline.page_reader_answer import parse_answer
 from readablestem.pipeline.page_reader_build import (
     OMITTED_WORDS_CHECK,
@@ -182,6 +182,27 @@ def test_a_table_row_the_reader_dropped_asks_a_person() -> None:
     asked = [e for e in built.elements if IMAGE_PAGE_OMISSION_REASON in e.reasons]
     assert len(asked) == 1 and built.fixes[asked[0].id].review == "required"
     assert "April 57 mm" in " ".join(n.text for n in asked[0].notes)
+
+
+def test_a_digit_the_reader_changed_asks_and_a_dropped_display_counts_as_an_equation() -> None:
+    """A formula whose digits are not the page's is the equation check's decision, and a
+    display the reader left out is an equation of the page's summary that is not MathML."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "Solve 5y - 4 = 21 for y.", fontsize=11)
+    page.insert_text((150, 140), "x = 3y + 12", fontsize=11)
+    built = _built(r"<page_html><p>Solve \(5y - 4 = 24\) for y.</p></page_html>")
+    built.elements[:] = [
+        e.model_copy(update={"source_hint": "L1" if e.kind is Kind.PARAGRAPH else None})
+        for e in built.elements
+    ]
+    layer_check_page(doc.tobytes(), 0, built, "", None)
+    formula = next(e for e in built.elements if e.kind is Kind.EQUATION)
+    assert built.fixes[formula.id].review == "required"
+    assert "symbol_mismatch" in [c.code for c in built.fixes[formula.id].checks]
+    summary = checked.converted(built.elements, built.fixes.values())
+    assert summary.equations == 2
+    assert summary.pictures_by_kind.get("equation") == 1
 
 
 def test_a_word_dropped_between_two_inline_equations_comes_back_in_its_own_place() -> None:

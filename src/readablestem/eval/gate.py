@@ -448,6 +448,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "LINE_SHARE",
         "EDIT_MIN",
         "ADDED_MIN",
+        "MATHS_SHOWN",
     ),
     "readablestem.models.base": ("UNTRUSTED_NOTICE",),
     "readablestem.models.pricing": ("THINKING_ALLOWANCE_TOKENS",),

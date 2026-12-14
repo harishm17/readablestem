@@ -70,6 +70,17 @@ counted (`layer_unrestored`: they have no `data-src` lines to restore into):
   run of `ADDED_MIN` such letters asks the decision `layer_words_differ` on its block, with the
   words (and the page's, for a changed word) in a "layer" note; a block with no fix yet (a
   heading) has it once the steps have made one (`add_checks`).
+- 2b also: stretches in one run of lines no block cites are one dropped block; one whose lines
+  print a formula (`_display`) and that no table cites is a display the reading left out
+  (`LAYER_DISPLAY_REASON`), counted in the page's summary as an equation that is not MathML.
+- 4, maths. Blocks sharing cited lines are one group; in a group with an equation the layer
+  shows (`MATHS_SHOWN` of its LaTeX's letters and digits are in its lines outside the group's
+  words: a page that draws its formulas as pictures has only the words around them), the
+  digits and the signs and relations of its lines are counted against those its reading prints
+  (words, LaTeX, labels, markers), each class as a range (a hyphen next to a letter or between
+  digits may be a minus, a minus glued to an arrow may be its shaft). A digit outside the range
+  asks the equation step's `symbol_mismatch` on the equation that holds it, a sign or relation
+  its `sign_mismatch` (an equation with no fix yet has it once the steps have made one).
 
 The counts go on the page's reader counts like the other page checks (`record_counts`): letters
 compared, flags, restored, unrestored, the skip code, milliseconds. Never a word of the
@@ -92,6 +103,7 @@ from readablestem.core import triage
 from readablestem.core.types import (
     INLINE_MARKER_RE,
     LAYER_DECISION_REASON,
+    LAYER_DISPLAY_REASON,
     BBox,
     Check,
     Element,
@@ -125,12 +137,17 @@ DROP_MIN: Final = 20  # a flag of this many letters the check cannot restore ask
 LINE_SHARE: Final = 0.5  # flags of one line holding this share of its letters: the line is lost
 EDIT_MIN: Final = 2  # letters of one word of the reading that differ from the layer: a changed word
 ADDED_MIN: Final = 4  # letters of the reading's own words in one run, not the page's: a decision
+MATHS_SHOWN: Final = 0.5  # share of an equation's symbols the layer holds: it shows the maths
 
 # The decision on words of the reading that the text layer does not have (added or changed).
 LAYER_WORDS_CHECK = "page_reader.layer_words"
 LAYER_WORDS_CODE = "layer_words_differ"
 # An element's reason while the check it is owed waits for a fix the steps make (`add_checks`).
 LAYER_WORDS_REASON = "text layer words differ"
+# The decisions on an equation whose digits, or signs and relations, are not the page's: the
+# equation step's own checks and wording (`equation_step._evaluate`), owed by these reasons.
+MATHS_DIGITS_REASON = "text layer digits differ"
+MATHS_SIGNS_REASON = "text layer signs differ"
 
 
 def _marks() -> str:
@@ -192,6 +209,7 @@ class _Layer:
     # the words of the layer that are not compared (a figure's, the margins', a maths run's):
     # a word of the reading found among them is the page's, not the reading's own
     aside: Counter[str] = field(default_factory=Counter)
+    kept: set[int] = field(default_factory=set)  # the numbers of the lines that are compared
 
 
 def _right_to_left(text: str) -> bool:
@@ -264,6 +282,7 @@ def _layer(
         return _Layer({}, [], "layer_not_clean")
     words: list[_Word] = []
     aside: Counter[str] = Counter()
+    kept: set[int] = set()
     for line in lines:
         x0, y0, x1, y1 = line.bbox
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
@@ -279,6 +298,7 @@ def _layer(
         ):
             aside.update(w.folded for w in _words(line.text, line.number))
             continue
+        kept.add(line.number)
         prose = _MATHRUN.sub(lambda m: " " * len(m.group()), line.text)
         prose = _MATH_ALNUM.sub(" ", prose)  # a maths symbol in a text font is maths, not a word
         found = _words(prose, line.number)
@@ -291,6 +311,7 @@ def _layer(
         "" if words else "no_lines",
         {line.number: line.bbox for line in lines},
         +aside,
+        kept,
     )
 
 
@@ -324,13 +345,7 @@ def _output(built: Built) -> list[_Word]:
     """The words of everything the page built, in reading order. A text element's own words
     carry their offsets in its text; markers, list markers, equations and table cells stand in
     the stream without them (so nothing is ever restored beside them)."""
-    equations: dict[str, str | None] = {}
-    for e in built.elements:
-        if e.kind is Kind.EQUATION:
-            fix: Fix | None = built.fixes.get(e.id)
-            equations[e.id] = e.page_latex or (
-                fix.equation.latex if fix is not None and fix.equation is not None else None
-            )
+    equations = _equation_latex(built)
     out: list[_Word] = []
     for index, e in enumerate(built.elements):
         if e.kind is Kind.FIGURE:  # the picture says nothing; its caption is the page's text
@@ -704,6 +719,27 @@ def _lost(
     return lost
 
 
+def _display(lines: Sequence[str]) -> bool:
+    """Lines that print a formula: more maths characters (the letters and digits of maths-font,
+    raised and lowered runs, maths letters, letters standing alone, digits, signs) than letters
+    of words. A run of digits alone (a long division's rows) is maths too."""
+    maths = words = 0
+    for line in lines:
+        text = line.translate(_SIGN_FOLD)
+        runs = "".join(m.group() for m in _MATHRUN.finditer(text)) + "".join(
+            _MATH_ALNUM.findall(text)
+        )
+        rest = _MATH_ALNUM.sub(" ", _MATHRUN.sub(" ", text))
+        maths += sum(ch.isalnum() for ch in runs) + sum(ch in _SIGNS for ch in text)
+        for word in re.findall(r"[^\W_]+", rest):
+            letters = sum(ch.isalpha() for ch in word)
+            if letters > 1:
+                words += letters
+            else:
+                maths += len(word)
+    return maths > words
+
+
 def _ask_dropped(
     built: Built,
     elements: list[Element],
@@ -714,12 +750,26 @@ def _ask_dropped(
     """Each stretch of the layer the reading left out and the check could not put back, as
     the required decision the product has for writing the reading left out
     (`image_page.omitted_region`): a picture of those lines, at their place in the reading,
-    with the layer's words in a note for the reviewer. Stretches at the same place are one
-    decision. Returns how many it made; `elements` gets them, in place."""
+    with the layer's words in a note for the reviewer. Stretches in one run of lines that no
+    block cites are one block the reading left out, and stretches at the same place are one
+    decision. One whose lines print a formula (`_display`) and no table cites (a table's row)
+    is a display the reading left out (`LAYER_DISPLAY_REASON`). Returns how many it made;
+    `elements` gets them, in place."""
+    cited = {n for e in elements for n in _cites(e.source_hint)}
+    tables = {n for e in elements if e.kind is Kind.TABLE for n in _cites(e.source_hint)}
+    runs: list[list[Flag]] = []
+    last = 0
+    for group in sorted(groups, key=lambda g: g[0].first):
+        lines = {layer.words[k].owner for f in group for k in range(f.first, f.stop)}
+        if runs and not cited.intersection(range(last + 1, min(lines))):
+            runs[-1].extend(group)
+        else:
+            runs.append(list(group))
+        last = max(last, *lines)
     places: dict[int, list[Flag]] = {}
-    for group in groups:
-        at = group[0].at
-        places.setdefault(_owner(list(out), at) if at > 0 else -1, []).extend(group)
+    for run in runs:
+        at = run[0].at
+        places.setdefault(_owner(list(out), at) if at > 0 else -1, []).extend(run)
     new_id = _next_id(built.page, elements)
     for index in sorted(places, reverse=True):  # right to left: earlier places stand
         words = [layer.words[k] for f in places[index] for k in range(f.first, f.stop)]
@@ -732,7 +782,10 @@ def _ask_dropped(
         )
         element, fix = image_page.omitted_region(new_id(), built.page, bbox)
         element = _noted(element, _dropped_note(_layer_text(layer, words)), at=0)
-        element = element.model_copy(update={"reasons": [*element.reasons, LAYER_DECISION_REASON]})
+        numbers = list(dict.fromkeys(w.owner for w in words))
+        display = _display([layer.lines[n] for n in numbers]) and not tables.intersection(numbers)
+        reasons = [LAYER_DECISION_REASON, *([LAYER_DISPLAY_REASON] if display else [])]
+        element = element.model_copy(update={"reasons": [*element.reasons, *reasons]})
         elements.insert(_after(elements, index), element)
         built.fixes[element.id] = fix
     return len(places)
@@ -865,7 +918,15 @@ def _words_check() -> Check:
 
 
 # the check each deferred reason is owed (`add_checks`)
-_OWED: dict[str, Callable[[], Check]] = {LAYER_WORDS_REASON: _words_check}
+_OWED: dict[str, Callable[[], Check]] = {
+    LAYER_WORDS_REASON: _words_check,
+    MATHS_DIGITS_REASON: lambda: Check(
+        name="equation.text_layer", passed=False, severity="warning", code="symbol_mismatch"
+    ),
+    MATHS_SIGNS_REASON: lambda: Check(
+        name="equation.text_layer_signs", passed=False, severity="warning", code="sign_mismatch"
+    ),
+}
 
 
 def _put(fix: Fix, check: Check) -> bool:
@@ -880,11 +941,14 @@ def _put(fix: Fix, check: Check) -> bool:
     return asked
 
 
-def _ask(built: Built, elements: list[Element], index: int, reason: str, note: str) -> None:
-    """The decision `reason` is owed on element `index` of `elements`, with `note` for the
-    reviewer: on its fix now, or once the steps have made it (`add_checks`)."""
-    element = _noted(elements[index], note)
-    added = [r for r in (LAYER_DECISION_REASON, reason) if r not in element.reasons]
+def _ask(
+    built: Built, elements: list[Element], index: int, reason: str, note: str | None = None
+) -> None:
+    """The decision `reason` is owed on element `index` of `elements`, with `note` (the layer's
+    words) for the reviewer: on its fix now, or once the steps have made it (`add_checks`)."""
+    element = elements[index] if note is None else _noted(elements[index], note)
+    reasons = (reason,) if note is None else (LAYER_DECISION_REASON, reason)
+    added = [r for r in reasons if r not in element.reasons]
     elements[index] = element.model_copy(update={"reasons": [*element.reasons, *added]})
     fix = built.fixes.get(element.id)
     if fix is not None:
@@ -933,6 +997,210 @@ def add_checks(elements: Iterable[Element], fixes: dict[str, Fix]) -> dict[int, 
             elif _put(fix, check):
                 found["layer_asked_late"] += 1
     return counts
+
+
+# ---------------------------------------------------------------------------- the maths tokens
+
+# LaTeX's sign and relation commands, as the characters a text layer has for them
+_SIGN_COMMANDS: Final = {
+    "le": "≤",
+    "leq": "≤",
+    "leqslant": "≤",
+    "ge": "≥",
+    "geq": "≥",
+    "geqslant": "≥",
+    "ne": "≠",
+    "neq": "≠",
+    "pm": "±",
+    "mp": "∓",
+    "approx": "≈",
+    "lt": "<",
+    "gt": ">",
+}
+_SIGN_FOLD: Final = str.maketrans({"⩽": "≤", "≦": "≤", "⩾": "≥", "≧": "≥", "\u2212": "−"})
+_SIGNS: Final = "+−±∓=≠<>≤≥≈"
+_DASHES: Final = "-\u2010\u2011\u2013\ufe63\uff0d"  # a minus, or a word's hyphen or a range's dash
+_ARROWS: Final = "→←↔⇒⇐⇔⟶⟵⟷⟹⟸⟺↦⟼"
+# LaTeX that prints nothing of its own: an environment's name and column layout, a space, a
+# row's spacing, a label, a colour
+_UNPRINTED: Final = re.compile(
+    r"\\(?:begin|end)\{[^}]*\}(?:\{[^}]*\})?"
+    r"|\\(?:[hv]space|kern|mkern|mspace|label|color|textcolor|rule|raisebox)\*?\{[^}]*\}"
+    r"|\\\\\[[^\]]*\]"
+)
+
+
+@dataclass
+class _Tokens:
+    """What some text prints: each digit and sign class counted certain or uncertain, and its
+    letters and digits as text (words, labels) or as maths (LaTeX outside `\\text{}`)."""
+
+    certain: Counter[str] = field(default_factory=Counter)
+    unsure: Counter[str] = field(default_factory=Counter)
+    text: Counter[str] = field(default_factory=Counter)
+    maths: Counter[str] = field(default_factory=Counter)
+
+    def add(self, other: _Tokens) -> None:
+        for mine, theirs in zip(
+            (self.certain, self.unsure, self.text, self.maths),
+            (other.certain, other.unsure, other.text, other.maths),
+            strict=True,
+        ):
+            mine.update(theirs)
+
+
+def _tokens(text: str, into: _Tokens, *, maths: bool = False) -> None:
+    """Count what `text` prints into `into`. A dash between two digits or next to a letter may
+    be a word's hyphen or a range's dash, so it is an uncertain minus, unless the text is maths
+    (LaTeX outside `\\text{}`, where "-" is a minus); a minus or = glued to an arrow may be its
+    shaft (TeX's long arrows), so it is uncertain too."""
+    text = unicodedata.normalize("NFKC", text).replace("̸=", "≠").translate(_SIGN_FOLD)
+    for i, ch in enumerate(text):
+        before = text[i - 1] if i else " "
+        after = text[i + 1] if i + 1 < len(text) else " "
+        if ch.isalnum():
+            (into.maths if maths else into.text)[ch] += 1
+        if ch.isascii() and ch.isdigit():
+            into.certain[ch] += 1
+        elif ch in _DASHES or ch in _SIGNS:
+            sign = "−" if ch in _DASHES else ch
+            shaft = sign in "−=" and (before in _ARROWS or after in _ARROWS)
+            hyphen = (
+                ch in _DASHES
+                and not maths
+                and (before.isalpha() or after.isalpha() or (before.isdigit() and after.isdigit()))
+            )
+            (into.unsure if shaft or hyphen else into.certain)[sign] += 1
+
+
+def _latex_tokens(latex: str, into: _Tokens) -> None:
+    """Count what LaTeX prints: its `\\text{}` as text, the rest as maths, its sign commands as
+    their signs and its other commands as nothing."""
+    at = 0
+    for found in [*_TEXT.finditer(latex), None]:
+        part = latex[at : found.start() if found else len(latex)]
+        part = _COMMAND.sub(
+            lambda m: _SIGN_COMMANDS.get(m.group()[1:], " "), _UNPRINTED.sub(" ", part)
+        )
+        _tokens(part, into, maths=True)
+        if found is not None:
+            _tokens(found.group(1), into)
+            at = found.end()
+
+
+def _differ(page: _Tokens, read: _Tokens) -> set[str]:
+    """The classes whose counts cannot be the same: the page's range and the reading's (certain
+    to certain plus uncertain) do not meet."""
+    differ = set()
+    for token in set(page.certain) | set(page.unsure) | set(read.certain) | set(read.unsure):
+        low, high = page.certain[token], page.certain[token] + page.unsure[token]
+        read_low = read.certain[token]
+        read_high = read_low + read.unsure[token]
+        if high < read_low or read_high < low:
+            differ.add(token)
+    return differ
+
+
+def _shown(
+    page: _Tokens, read: _Tokens, equations: Sequence[tuple[int, _Tokens]]
+) -> list[tuple[int, _Tokens]]:
+    """The equations the layer shows, in order: `MATHS_SHOWN` of the letters and digits of an
+    equation's LaTeX are among the layer's that the words (`read`'s words, labels and markers,
+    and the equations' `\\text{}`) do not hold, and the equations before it did not take. A
+    page that draws its formulas as pictures (a web page printed to PDF) has only the words
+    around them in its layer."""
+    rest = page.text - read.text
+    for _, own in equations:
+        rest -= own.text
+    shown = []
+    for index, own in equations:
+        found = own.maths & rest
+        total = sum(own.maths.values())
+        if total and sum(found.values()) >= MATHS_SHOWN * total:
+            rest -= found
+            shown.append((index, own))
+    return shown
+
+
+def _equation_latex(built: Built) -> dict[str, str | None]:
+    """Each equation's LaTeX by element id: the reader's, else its fix's."""
+    equations: dict[str, str | None] = {}
+    for e in built.elements:
+        if e.kind is Kind.EQUATION:
+            fix: Fix | None = built.fixes.get(e.id)
+            equations[e.id] = e.page_latex or (
+                fix.equation.latex if fix is not None and fix.equation is not None else None
+            )
+    return equations
+
+
+def _groups(elements: Sequence[Element]) -> list[tuple[list[int], set[int]]]:
+    """The blocks of the reading (by index) that cite layer lines, joined into groups by the
+    lines they share, each with its lines."""
+    groups: list[tuple[list[int], set[int]]] = []
+    for index, e in enumerate(elements):
+        lines = _cites(e.source_hint) if e.kind is not Kind.FIGURE else set()
+        if not lines:
+            continue
+        joined = [g for g in groups if g[1] & lines]
+        members = [m for g in joined for m in g[0]] + [index]
+        groups = [g for g in groups if not g[1] & lines]
+        groups.append((sorted(members), lines.union(*(g[1] for g in joined))))
+    return groups
+
+
+def _maths_checks(built: Built, elements: list[Element], layer: _Layer) -> int:
+    """Each group of blocks that holds an equation the layer shows (`_shown`) and cites only
+    compared lines (no table's): the digits and the signs and relations of its lines
+    against those its reading prints (its text, its equations' LaTeX, its labels and markers).
+    A class that differs is the decision of the equation step's own check on the equation that
+    holds it (the first equation when none does). Returns how many decisions it asked."""
+    latex = _equation_latex(built)
+    where = {e.id: i for i, e in enumerate(elements)}
+    asked = 0
+    for members, lines in _groups(elements):
+        blocks = [elements[i] for i in members]
+        if not lines <= layer.kept or any(e.kind is Kind.TABLE for e in blocks):
+            continue
+        page = _Tokens()
+        for number in sorted(lines):
+            _tokens(layer.lines[number], page)
+        read = _Tokens()
+        equations: list[tuple[int, _Tokens]] = []
+        for index, e in zip(members, blocks, strict=True):
+            if e.kind is Kind.EQUATION:
+                own = _Tokens()
+                _latex_tokens(latex.get(e.id) or "", own)
+                _tokens(e.equation_label or "", read)  # (a picture's label may be text)
+                equations.append((index, own))
+                continue
+            _tokens(e.list_marker or "", read)
+            text = e.text or ""
+            at = 0
+            for marker in INLINE_MARKER_RE.finditer(text):
+                _tokens(text[at : marker.start()], read)
+                own = _Tokens()
+                _latex_tokens(latex.get(marker.group(1)) or "", own)
+                if marker.group(1) in where:
+                    equations.append((where[marker.group(1)], own))
+                at = marker.end()
+            _tokens(text[at:], read)
+        equations = _shown(page, read, equations)
+        if not equations:
+            continue
+        for _, own in equations:
+            read.add(own)
+        differ = _differ(page, read)
+        for reason, classes in (
+            (MATHS_DIGITS_REASON, {t for t in differ if t.isdigit()}),
+            (MATHS_SIGNS_REASON, {t for t in differ if not t.isdigit()}),
+        ):
+            if not classes:
+                continue
+            holding = [i for i, own in equations if classes & {*own.certain, *own.unsure}]
+            _ask(built, elements, (holding or [equations[0][0]])[0], reason)
+            asked += 1
+    return asked
 
 
 # ------------------------------------------------------------------------------- the notice
@@ -1042,6 +1310,8 @@ def _compare(
     added = _added(layer, out, opcodes, _held(built, layer))
     counts["layer_added"] += len(added)
     counts["layer_asked_added"] += _ask_added(built, elements, added, layer, out)
+    # The page's digits, signs and relations against those of the reading's equations.
+    counts["layer_asked_maths"] += _maths_checks(built, elements, layer)
     maths = {n for e in built.elements if e.kind is Kind.EQUATION for n in _cites(e.source_hint)}
     dropped = _lost(unrestored, layer.words, maths)
     counts["layer_asked_dropped"] += _ask_dropped(built, elements, dropped, layer, out)
