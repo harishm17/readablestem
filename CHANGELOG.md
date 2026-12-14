@@ -6,6 +6,8 @@
 - An equation with no speech (`speech_empty`, `speech_failed`) asks a person; it was an optional note. The page reader's equations follow the same row.
 - A main-model reading of an equation no check can hold (no text layer, no agreeing page reading) asks when its stated confidence is under `abstain_confidence`, as a figure's does (`triage.unchecked_under_line`).
 - `clean_latex` drops `\tag{…}`, `\tag*{…}`, `\label{…}`, `\nonumber`, `\notag` and a Markdown code fence around the reading; each failed the whole equation before.
+- The converter takes `\blacksquare`, `\Box`, `\complement`, `\dag`, `\ddag`, `\S`, `\hslash`, `\mho`, `\smile`, `\frown`, `\mathds` (as `\mathbb`), an escaped `\&` and the plain TeX font switches `\bf`, `\rm`, `\it`, `\sf`, `\tt`, `\cal`; each failed the whole equation before.
+- Speech says a sign by where it stands: `\exists!` "there exists a unique", `x != y` "not equal to" (`n! = 6` stays a factorial), `\triangleq` "is defined as", `\bot` alone "bottom", `x^\star` "x star", `\arg\max` "the arg max over", `\triangle` "triangle", `!p` "not p", `f(\cdot)` "dot", `A^\complement` "A complement", `\S` "section", a double-struck digit "double-struck 1" (readings from MathCAT's rules and common US speech).
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

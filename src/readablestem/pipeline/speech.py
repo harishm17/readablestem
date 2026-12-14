@@ -154,7 +154,8 @@ SYMBOLS = {
     "=": "equals", "+": "plus", "−": "minus", "-": "minus", "±": "plus or minus",
     "∓": "minus or plus", "×": "times", "·": "times", "⋅": "times", "∗": "star",
     "*": "times", "÷": "divided by", "/": "divided by", "∘": "composed with",
-    "√": "square root", "!": "factorial", "%": "percent", "′": "prime", "″": "double prime",
+    "√": "square root", "!": "factorial", "!=": "not equal to", "%": "percent", "′": "prime",
+    "″": "double prime",
     "‴": "triple prime", "°": "degrees", "∠": "angle", "∂": "partial", "∇": "nabla",
     "∞": "infinity", "ℏ": "h bar", "ℓ": "script l", "∅": "the empty set",
     "…": "dot dot dot", "⋯": "dot dot dot", "⋮": "vertical dots", "⋱": "diagonal dots",
@@ -172,12 +173,14 @@ SYMBOLS = {
     "∨": "or", "∪": "union", "∩": "intersection", "∖": "set minus", "⧵": "set minus",
     "\\": "backslash",
     "~": "tilde", "†": "dagger", "‡": "double dagger", "⊤": "top", "⊢": "proves",
+    "∁": "the complement of", "§": "section", "℧": "mhos",
     "⊨": "models", "≺": "precedes", "≻": "succeeds", "≼": "precedes or equals",
     "≽": "succeeds or equals", "∤": "does not divide", "∄": "there does not exist",
     "⊇": "is a superset of or equal to", "∋": "contains the member", "⟂": "is perpendicular to",
     "⊲": "is a normal subgroup of", "⊳": "contains as a normal subgroup",
     "⊴": "is a normal subgroup of or equal to", "⊵": "contains as a normal subgroup or equal to",
-    "⊩": "forces",
+    "⊩": "forces", "≜": "is defined as", "≝": "is defined as", "⋆": "star", "△": "triangle",
+    "ı": "i", "ȷ": "j",
     # arrows
     "→": "right arrow", "⟶": "right arrow", "←": "left arrow", "⟵": "left arrow",
     "↔": "left right arrow", "⟷": "left right arrow", "⇒": "implies", "⟹": "implies",
@@ -221,6 +224,11 @@ LARGE_OPERATORS = {
 # The function names that take their limits as "the maximum over x of f" and "the limit as x
 # approaches 0 of" (`core.tex_functions.LIMIT_OPERATOR_NAMES`).
 LIMIT_OPERATORS = {name: _FUNCTION_WORDS[name] for name in sorted(LIMIT_OPERATOR_NAMES)}
+# The names that take their limits as "the arg max over x of f": `\argmax`,
+# `\operatorname{argmax}`, and `\arg\max` (the row marks the `max`, `_mark_signs`).
+_ARG_OPERATORS = {
+    "arg max": "arg max", "argmax": "arg max", "arg min": "arg min", "argmin": "arg min",
+}  # fmt: skip
 # The other function names: the TeX names (less the limit operators) and `mod`.
 FUNCTIONS = {name: _FUNCTION_WORDS[name] for name in sorted(FUNCTION_NAMES - set(LIMIT_OPERATORS))}
 
@@ -437,6 +445,8 @@ def _speak_mi(node: ET.Element) -> list[str]:
     )
     if text in FUNCTIONS and not (text in ELEMENTS and not node.get(APPLIED)):
         words = FUNCTIONS[text]  # `Pr` is the Prandtl number or an element until it has an argument
+    elif node.get(_ARG):
+        words = node.get(_ARG, "")
     elif text in LIMIT_OPERATORS:
         words = LIMIT_OPERATORS[text]
     elif len(text) == 1:
@@ -478,7 +488,12 @@ def _speak_mtext(node: ET.Element) -> list[str]:
 
 
 def _speak_mn(node: ET.Element) -> list[str]:
-    return [node.text] if node.text else []
+    r"""A number, with its style when it has one, as a styled letter is: `\mathbb{1}` (the
+    indicator) is "double-struck 1"."""
+    if not node.text:
+        return []
+    variant = VARIANT_PREFIX.get(node.get("mathvariant", ""))
+    return [variant, node.text] if variant else [node.text]
 
 
 # --------------------------------------------------------------------- structures
@@ -723,8 +738,11 @@ def _power_words(
         return ["degrees"] if text in {"°", "∘"} else [SYMBOLS[text]]
     if base is not None and _is_transpose(sup, base):
         return ["transpose"]
-    if sup.tag in {"mo", "mi"} and text in {"*", "∗", "†", "‡"}:
-        return ["star" if text in {"*", "∗"} else SYMBOLS[text]]
+    mark = _script_mark(sup)
+    if mark is not None:
+        return [mark]
+    if sup.tag in {"mo", "mi"} and text in {"†", "‡"}:
+        return [SYMBOLS[text]]
     if base is not None and base.tag == "mn" and sup.tag == "mo" and text in {"+", "−", "-"}:
         return ["plus" if text == "+" else "minus"]  # a one-sided limit: 0 plus, 0 minus
     # A token or a signed token ends only where something follows (`e^{-x}+1`, `e^{-}x`); a longer
@@ -733,9 +751,24 @@ def _power_words(
     return ["to the power", *_speak(sup), *(["end power"] if ends else [])]
 
 
+# Signs that are a mark when they are a script: `x^*`, `x_\star` are "x star", `V^\perp` "V perp",
+# `A^\complement` "A complement".
+_SCRIPT_MARKS = {
+    "*": "star", "∗": "star", "⋆": "star", "⊥": "perp", "⟂": "perp", "∁": "complement",
+}  # fmt: skip
+
+
+def _script_mark(script: ET.Element) -> str | None:
+    """The word for a script that is one of `_SCRIPT_MARKS` alone, else None."""
+    return _SCRIPT_MARKS.get(_text_of(script)) if script.tag in {"mo", "mi"} else None
+
+
 def _sub_words(sub: ET.Element, *, followed: bool = False) -> list[str]:
     """ "sub i", and "sub i end sub" when something follows (`x_i y` and `x_{iy}`, `x_i+1` and
     `x_{i+1}` are not said alike); a long subscript always ends."""
+    mark = _script_mark(sub)
+    if mark is not None:
+        return ["sub", mark]
     ends = followed or not (_is_simple(sub) or _is_signed_token(sub))
     return ["sub", *_speak(sub), *(["end sub"] if ends else [])]
 
@@ -748,9 +781,11 @@ def _limit_words(node: ET.Element) -> list[str]:
 
 def _operator_kind(base: ET.Element) -> tuple[str, str] | None:
     """("large", "sum") / ("limit", "limit") when `base` takes limits, else None."""
-    text = _text_of(base)
+    text = base.get(_ARG) or _text_of(base)
     if base.tag not in {"mo", "mi"}:
         return None
+    if text in _ARG_OPERATORS:
+        return "limit", _ARG_OPERATORS[text]
     if text in LARGE_OPERATORS:
         return "large", LARGE_OPERATORS[text]
     if text in LIMIT_OPERATORS:
@@ -1596,6 +1631,7 @@ def _unit_fraction(num: ET.Element, den: ET.Element) -> list[str] | None:
 # ------------------------------------------------- a sign read for what it does in its row
 
 _MARK = "speak"  # attribute a row sets on a sign: the words to say in place of its own
+_ARG = "arg-of"  # attribute `_mark_signs` sets on the `max` of `\arg\max`: "arg max"
 _OPENERS = {"(": ")", "[": "]", "{": "}", "⟨": "⟩"}
 _CLOSERS = frozenset(_OPENERS.values())
 _DOTS = frozenset({"·", "⋅", "∙"})
@@ -1856,10 +1892,59 @@ def _pair_bars(kids: list[ET.Element]) -> None:
             closer.set(_BAR_COMPOUND, "1")
 
 
+_FUNCTION_APPLICATION = "\u2061"
+
+
+def _no_operand_before(kids: list[ET.Element], i: int) -> bool:
+    return i == 0 or not _bar_operand(kids[i - 1])
+
+
+def _no_operand_after(kids: list[ET.Element], i: int) -> bool:
+    after = _mo_text(kids[i + 1]) if i + 1 < len(kids) else None
+    return i + 1 == len(kids) or after in _CLOSERS or after in {",", ";"}
+
+
+def _arg_of(kids: list[ET.Element], i: int) -> ET.Element | None:
+    r"""The `max` or `min` name after the `arg` at `i` (`\arg\max_x`), or None."""
+    j = i + 1
+    while j < len(kids) and _mo_text(kids[j]) == _FUNCTION_APPLICATION:
+        j += 1
+    if j == len(kids):
+        return None
+    node = kids[j]
+    base = node[0] if node.tag in _SCRIPTS and len(node) else node
+    return base if base.tag == "mi" and _text_of(base) in {"max", "min"} else None
+
+
+def _mark_signs(kids: list[ET.Element]) -> None:
+    r"""Signs read for what they are in their row rather than as the operator they also are: `!`
+    after "there exists" is "unique", and with nothing before it "not" (`!=` grouped as one sign,
+    `x != y`, is "not equal to"); `\bot` with nothing before it is "bottom", not "is perpendicular
+    to"; a centered dot with an operand missing is a placeholder, "dot" (`f(\cdot)`); `\arg\max`
+    is one name, "the arg max over x of"."""
+    for i, kid in enumerate(kids):
+        text = _mo_text(kid)
+        if kid.tag == "mi" and _text_of(kid) == "arg":
+            name = _arg_of(kids, i)
+            if name is not None:
+                name.set(_ARG, f"arg {_text_of(name)}")
+                kid.set(_MARK, " ")
+        elif text == "!" and i > 0 and _mo_text(kids[i - 1]) == "∃":
+            kids[i - 1].set(_MARK, "there exists a")
+            kid.set(_MARK, "unique")
+        elif text == "!" and _no_operand_before(kids, i):
+            kid.set(_MARK, "not")
+        elif text == "⊥" and _no_operand_before(kids, i):
+            kid.set(_MARK, "bottom")
+        elif text in _DOTS and (_no_operand_before(kids, i) or _no_operand_after(kids, i)):
+            kid.set(_MARK, "dot")
+
+
 def _mark_row(kids: list[ET.Element]) -> None:
     _mark_bars(kids)
     _mark_products(kids)
     _mark_tilde(kids)
+    _mark_signs(kids)
 
 
 def _mark_rows(root: ET.Element) -> None:

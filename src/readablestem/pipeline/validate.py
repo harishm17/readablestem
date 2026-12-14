@@ -166,7 +166,8 @@ _ARROWS = """
 _SYMBOLS = """
     infty partial nabla hbar ell Re Im aleph emptyset varnothing forall exists nexists
     angle measuredangle triangle square degree prime cdots ldots dots vdots ddots
-    therefore because top bot imath jmath wp surd backslash checkmark
+    therefore because top bot imath jmath wp surd backslash checkmark blacksquare Box
+    complement S hslash mho smile frown dag ddag
     langle rangle lvert rvert lVert rVert vert Vert lfloor rfloor lceil rceil
     lbrace rbrace lbrack rbrack
 """
@@ -185,6 +186,9 @@ _SIZING = """
     left right middle big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr Biggl Biggr
     displaystyle textstyle hline nonumber notag
 """
+# Plain TeX font switches (`{\bf x}`, `\rm d`), written as `\mathbf{x}` before conversion
+# (`rewrite_author_fonts`).
+_FONT_SWITCHES = "bf rm it sf tt cal"
 # Commands taking arguments. Kept separate so the tests can check that latex2mathml
 # converts every allowed command with its arguments (tests/test_steps_validate.py).
 ONE_ARG_COMMANDS = _words(
@@ -194,7 +198,7 @@ ONE_ARG_COMMANDS = _words(
     underbrace sqrt boxed cancel xrightarrow xleftarrow
     mathbf mathrm mathit mathcal mathbb mathsf mathtt mathfrak mathscr mathnormal
     boldsymbol bm text textrm textbf textit textsf texttt textnormal textup mbox
-    operatorname operatorname* substack
+    operatorname operatorname* substack mathds
     """
 )
 TWO_ARG_COMMANDS = _words("frac dfrac tfrac cfrac binom dbinom tbinom overset underset stackrel")
@@ -213,7 +217,7 @@ SYMBOL_COMMANDS = (
         _LARGE_OPERATORS,
         _FUNCTIONS,
     )
-    | _words(_SPACING, _SIZING, "not")
+    | _words(_SPACING, _SIZING, _FONT_SWITCHES, "not")
     | FUNCTION_NAMES
 )
 ALLOWED_COMMANDS = (
@@ -601,6 +605,48 @@ def _rewrite_operator_names(latex: str) -> str:
     return sub_outside_text(_OPERATOR_NAMES, r"\1\\operatorname{\2}", latex)
 
 
+# Spellings the converter does not know, written the way it does: `\dag` (copied through as
+# text), `\mathds{1}` (the indicator, which lost its double-struck style) and `\&` (an `<mi>&</mi>`,
+# which the checks cannot tell from a stray cell mark; as text it is the printed sign).
+_SPELLINGS = {"dag": r"\dagger", "ddag": r"\ddagger", "mathds": r"\mathbb", "&": r"\text{\&}"}
+_SPELLING = re.compile(r"(?<!\\)((?:\\\\)*)\\(?:(dag|ddag|mathds)(?![A-Za-z])|(&))")
+
+
+def _rewrite_spellings(latex: str) -> str:
+    r"""`\dag` -> `\dagger`, `\mathds` -> `\mathbb`, `\&` -> `\text{\&}`, outside text."""
+    return sub_outside_text(
+        _SPELLING, lambda m: m.group(1) + _SPELLINGS[m.group(2) or m.group(3)], latex
+    )
+
+
+# `x != y` (code's "not equal") and `n! = 6` (a factorial) give the same MathML, two `<mo>`s.
+# Only the source spacing tells them apart: `!=` with a space or nothing before it is one sign.
+# It is grouped here and joined into one `<mo>!=</mo>` after conversion (`_join_not_equal`).
+_NOT_EQUAL = re.compile(r"(?:^|(?<=\s))!=")
+
+
+def _group_not_equal(latex: str) -> str:
+    r"""`x != y` -> `x {!=} y`, outside text; `n! = 6` and `n!=6` stay a factorial."""
+    return sub_outside_text(_NOT_EQUAL, "{!=}", latex)
+
+
+def _join_not_equal(root: ET.Element) -> None:
+    """Join a grouped `!` `=` pair (`_group_not_equal`) into one `<mo>!=</mo>`."""
+    for row in root.iter():
+        kids = list(row)
+        if (
+            _local_name(row.tag) == "mrow"
+            and len(kids) == 2
+            and all(_local_name(k.tag) == "mo" for k in kids)
+            and [(k.text or "").strip() for k in kids] == ["!", "="]
+        ):
+            row.remove(kids[1])
+            row.tag = kids[0].tag
+            row.attrib = dict(kids[0].attrib)
+            row.text = "!="
+            row.remove(kids[0])
+
+
 # `\textbf{F}` in maths is set as text, which drops the bold that marks a vector. One letter is
 # the vector (`m\textbf{a}`), so it is `\mathbf`; a word stays text.
 _BOLD_LETTER = re.compile(r"(?<!\\)((?:\\\\)*)\\textbf\s*\{\s*([A-Za-z])\s*\}")
@@ -721,6 +767,14 @@ _TEXT_FONT_SWITCH = re.compile(
 )
 _TEXT_FONT = {"bf": "textbf", "it": "textit", "rm": "text", "sf": "textsf", "tt": "texttt"}
 _UNDERLINED_SPACE = re.compile(r"(?<!\\)((?:\\\\)*)\\underline\s*\{\s*(?:~|\\ )\s*\}")
+# A plain TeX switch in maths runs to the end of its group: `{\bf x}`, `{\rm d}x`, `\rm dx`.
+_MATH_FONT_SWITCH = re.compile(
+    r"(?<!\\)((?:\\\\)*)\\(bf|it|rm|sf|tt|cal)(?![A-Za-z])\s*([^{}]*?)\s*(?=\}|$)"
+)
+_MATH_FONT = {
+    "bf": "mathbf", "it": "mathit", "rm": "mathrm", "sf": "mathsf", "tt": "mathtt",
+    "cal": "mathcal",
+}  # fmt: skip
 
 
 def _font_group(match: re.Match[str]) -> str:
@@ -729,6 +783,12 @@ def _font_group(match: re.Match[str]) -> str:
     if not body.strip():
         return match.group(1)
     return f"{match.group(1)}\\{_TEXT_FONT[match.group(2)]}{{{body}}}"
+
+
+def _math_font(match: re.Match[str]) -> str:
+    r"""`{\bf x}` as `{\mathbf{x}}`; a switch with nothing after it is dropped."""
+    body = match.group(3)
+    return f"{match.group(1)}\\{_MATH_FONT[match.group(2)]}{{{body}}}" if body else match.group(1)
 
 
 def rewrite_author_fonts(latex: str) -> str:
@@ -741,7 +801,10 @@ def rewrite_author_fonts(latex: str) -> str:
     the speech says "blank" for it (`speech._blank_at`) unless it is glued to a letter or digit on
     both sides. Like the other rewrites, a command inside another's text stays as written
     (`sub_outside_text`) and an escaped backslash (`a \\underline{~}`) is not a command. A
-    one-letter `\mathrm` is `_rewrite_upright_letters`'."""
+    one-letter `\mathrm` is `_rewrite_upright_letters`'. A plain TeX switch in maths (`{\bf x}`,
+    `\rm dx`) is written as the command for the rest of its group (`{\mathbf{x}}`,
+    `\mathrm{dx}`), the spelling the other rewrites read."""
+    latex = sub_outside_text(_MATH_FONT_SWITCH, _math_font, latex)
     printed = text_spans(latex) + font_group_spans(latex)
 
     def underscore(match: re.Match[str]) -> str:
@@ -913,7 +976,9 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
     if len(latex) > MAX_LATEX_CHARS:  # same limit as check_latex; bounds the work below
         raise LatexConversionError("input too long")
     try:
-        marked, names = mark_names(_rewrite_operator_names(latex))
+        marked, names = mark_names(
+            _group_not_equal(_rewrite_spellings(_rewrite_operator_names(latex)))
+        )
         source = _escape_raw_text(
             group_delimited_scripts(
                 rewrite_alignment_environments(
@@ -950,6 +1015,7 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
         root = wrapper
     root.set("display", display)
     _unescape_text_specials(root)
+    _join_not_equal(root)
     try:
         restore_names(root, names)
     except NamesLostError:  # a name did not come back once, or a placeholder is left
