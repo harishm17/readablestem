@@ -87,6 +87,7 @@
       <details class="more-detail" id="pdf-more">
         <summary>More about file types and size</summary>
         <ul>
+          {% if uploads_per_window %}<li>Each account can upload {{ uploads_per_window }} files every {{ upload_window_minutes }} minutes; past that, the upload page says when you can go on.</li>{% endif %}
           {% if not revising %}
           <li>A file bigger than one document ({{ one_document }}) is kept so you choose the pages; each part becomes a document.</li>
           {% endif %}

@@ -742,6 +742,9 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         "sample_job": sample_job,
         "own_documents": any(not row.is_sample for row in listing.rows),
         "max_files": access.files_per_upload(user.access_tier),
+        # The per-person upload rule, said once with the file types (`access`, `abuse`).
+        "uploads_per_window": access.uploads_per_window(user.access_tier),
+        "upload_window_minutes": access.upload_window_minutes(),
         "batch_zip": ctx.settings.feature_batch_zip,
         "upload_limit_mb": ctx.settings.upload_limit_mb,
         "ready_documents": len(ready),
@@ -940,7 +943,9 @@ async def create_job(request: Request, user: UserDep) -> Response:
         log_event(logger, "upload_rejected", code=f"upload_{refused}")
         raise upload_busy(refused)
     try:
-        enforce(request, "upload_user", user.id)  # before anything is read or any process starts
+        enforce(
+            request, "upload_user", user.id, limit=access.uploads_per_window(user.access_tier)
+        )  # before anything is read or any process starts
         request.state.upload_counted, request.state.upload_accepted = 1, 0
         return await _take_upload(request, ctx, user)
     finally:
@@ -1112,7 +1117,7 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     if course_id is not None and not await run_in_threadpool(_users_course, ctx, user, course_id):
         return await run_in_threadpool(_course_error_page, request, user, form.fields)
     for _ in form.files[1:]:  # every file after the first is an upload for the rate limits
-        enforce(request, "upload_user", user.id)
+        enforce(request, "upload_user", user.id, limit=access.uploads_per_window(user.access_tier))
         request.state.upload_counted += 1
     mode = retention.mode_for_upload(
         keep=form.fields.get("keep") == "on", share=form.fields.get("share") == "on"
