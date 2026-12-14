@@ -111,7 +111,7 @@
   `scripts/dead_code.py` now counts `src` and `scripts` as callers and not tests, and marks a
   name only tests call; four names stay in its kept list with their reason. The eval gate no
   longer calls a report stale for recording a setting the code no longer has when the setting
-  was unset or at the value the code now always uses (`RETIRED_FLAGS`, empty for now). The CLI
+  was unset or at the value the code now always uses (`RETIRED_FLAGS`). The CLI
   modules share `cli/args.py` for the error line and the number and date checkers.
 
 - Removed 14 finished one-off measurement scripts that nothing runs (`page_checks_measure`,

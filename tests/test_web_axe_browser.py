@@ -108,8 +108,16 @@ STATES = [
         id="upload-form-with-the-exam-hint-1280",
     ),
     pytest.param(
+        State("/app", "review", signed_in=True, viewport=PHONE, ready=exam_hint),
+        id="upload-form-with-the-exam-hint-375",
+    ),
+    pytest.param(
         State("/jobs/{job}", "review", signed_in=True, viewport=WIDE, ready=exam_job_page),
         id="job-page-of-a-normal-document-1280",
+    ),
+    pytest.param(
+        State("/jobs/{job}", "review", signed_in=True, viewport=PHONE, ready=exam_job_page),
+        id="job-page-of-a-normal-document-375",
     ),
     pytest.param(
         State(

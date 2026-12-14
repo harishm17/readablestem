@@ -216,19 +216,26 @@ def test_the_environment_is_empty_and_secrets_stay_out(backend, tmp_path, monkey
 def test_files_of_the_host_outside_the_grants_cannot_be_read(backend, tmp_path):
     secret = tmp_path.parent / f"{tmp_path.name}-secret.txt"
     secret.write_text("TOPSECRET")
-    # Bubblewrap does not mount the folder at all; Landlock only refuses the opening.
+    # Bubblewrap does not mount the folder at all; Landlock only refuses the opening. Landlock
+    # runs on the host's own root, so there the account list and the home folders are refused
+    # too (docs/security.md); Bubblewrap's root is a small one of its own.
     exists = f' print "secret:", ((-e "{secret}") ? "visible" : "absent");'
+    host = ' print "home:", (opendir(D, "/home") ? "LISTED" : "no"), "\\n";'
+    paths = "'/etc/shadow', '/app/pyproject.toml'" + (
+        ", '/etc/passwd'" if backend == "landlock" else ""
+    )
     try:
         code = (
-            f"for my $p ('/etc/shadow', '/app/pyproject.toml', '{secret}', \"$ENV{{HOME}}/x\") "
+            f"for my $p ({paths}, '{secret}', \"$ENV{{HOME}}/x\") "
             '{ print "$p:", (open(F,"<",$p) ? "READ" : "no"), "\\n" }'
-            + (exists if backend == "bwrap" else "")
+            + (exists if backend == "bwrap" else host)
         )
         outcome, text = run_perl(backend, code, tmp_path)
     finally:
         secret.unlink()
     assert outcome.ok
     assert "READ" not in text and "visible" not in text and "TOPSECRET" not in text
+    assert "LISTED" not in text
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -246,11 +253,15 @@ def test_no_network_not_even_a_local_port(backend, tmp_path):
         " if ($r eq 'socket') { $r = connect(S, sockaddr_in("
         f"{port}, inet_aton('127.0.0.1'))) ? 'CONNECTED' : 'refused' }}"
         " print $r;"
+        " print '|unix:', (socket(U, PF_UNIX, SOCK_STREAM, 0) ? 'socket' : 'no');"
+        " print '|netlink:', (socket(N, 16, SOCK_RAW, 0) ? 'socket' : 'no');"
     )
     outcome, text = run_perl(backend, code, tmp_path)
     server.close()
     assert outcome.ok and "CONNECTED" not in text
     assert hits == []
+    if backend == "landlock":  # its filter refuses every socket; Bubblewrap has no network to reach
+        assert "|unix:no" in text and "|netlink:no" in text
 
 
 BWRAP_DENIED = [

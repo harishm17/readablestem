@@ -12,9 +12,9 @@ The words of a button say what the choice means, from its kind and the way the s
 spoken ("capital X", "Greek rho", "the digit 1"), because a screen reader user chooses by what
 is heard. Below the button, how the whole equation would then be read aloud.
 
-An equation whose two readings differ (`EquationFix.other_latex`: the page witness's against the
-crop's, `pipeline.witness_reconcile`; or the page reader's against the crop's on a page without a
-text layer, `pipeline.equation_step._serve_reader_reading`) gets the same machinery:
+An equation whose two readings differ (`EquationFix.other_latex`: the page reader's against the
+crop's on a page without a text layer, `pipeline.equation_step._serve_reader_reading`) gets the
+same machinery:
 `other_reading_for` shows the other reading (rendered, and how it is said) with one button for
 the whole of it, and the symbols in which it differs (`reading_alternatives.from_reading` on the
 proposal and `other_latex`) as the same chips. Typed and handwritten cards therefore behave
