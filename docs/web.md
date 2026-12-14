@@ -1118,8 +1118,11 @@ becomes **a job of its own**, with the course, exam and keeping choices of the f
   documents waiting or converting (the same 30 or 10) and 40 kept (`intake`), checked per file: a file that
   does not fit is refused and the others still go in;
 - the rate limits: the request counts once against the address (`upload`) and once per file
-  against the person (`upload_user`), so ten files cost ten of the fifteen uploads a person
-  may make in ten minutes (a zip counts once: below);
+  against the person (`upload_user`), so ten files cost ten of the uploads a person may make
+  in ten minutes: 15 for an account made by open sign-up, 60 for an invited or office account
+  (`access.uploads_per_window`; the refusal says the rule and when it clears, and the upload
+  form says it once with the file types); a zip counts once: below. The same file twice in
+  one upload is converted and counted once (`routes.jobs._loaded`);
 - the token, once, and the upload gate (one request in progress per person).
 
 One file is answered as before (303 to its job page, or the upload form again with the

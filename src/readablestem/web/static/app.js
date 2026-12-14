@@ -181,6 +181,17 @@
 
   function problems(files) {
     if (!files || !files.length) return "";
+    // The same file chosen twice (from two folders, say) would be converted and counted twice.
+    var seen = {};
+    for (var d = 0; d < files.length; d++) {
+      if (seen[files[d].name]) {
+        return (
+          files[d].name + " is chosen twice. Choose the files again with each one once, or " +
+          "rename one of them if they are different files."
+        );
+      }
+      seen[files[d].name] = true;
+    }
     if (files.length > maxFiles) {
       return (
         "You chose " + files.length + " files. Upload " + maxFiles +
@@ -276,16 +287,24 @@
   }
 
   function update() {
+    // Every chosen file whose name reads as an exam is named: in a batch, the person must
+    // know which one it is.
     var found = "";
+    var names = [];
     if (!box.checked && input.files) {
-      for (var i = 0; i < input.files.length && !found; i++) found = wordIn(input.files[i].name);
+      for (var i = 0; i < input.files.length; i++) {
+        var word = wordIn(input.files[i].name);
+        if (!word) continue;
+        found = found || word;
+        names.push(input.files[i].name);
+      }
     }
     var line = region.querySelector("p");
     if (!found) {
       if (line) region.textContent = "";
       return;
     }
-    var text = sentence.replace("{word}", found);
+    var text = sentence.replace("{name}", names.join(", ")).replace("{word}", found);
     if (line && line.textContent === text) return;
     region.textContent = "";
     line = document.createElement("p");

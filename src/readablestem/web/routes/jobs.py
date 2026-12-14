@@ -13,6 +13,7 @@ while decisions are open; and the language control's POST.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import time
@@ -258,6 +259,8 @@ def upload_error_message(
         "not_pdf": not_accepted,
         "too_large": f"{name} is larger than {s.upload_limit_mb} MB, the most one file can be. "
         "Split it into smaller files and upload each one.",
+        "duplicate_file": f"{name} is the same file as one before it in this upload, so it is "
+        "converted once.",
         "too_many_files": f"You chose more than {access.files_per_upload(tier)} files. Upload "
         f"{access.files_per_upload(tier)} or fewer at a time.",
         "revise_one_file": "A revised version replaces one document: choose one file. To "
@@ -1432,7 +1435,10 @@ def _expand_batches(
 def _loaded(files: list[Any], placed: PlacedList, cap: int) -> Iterator[Any]:
     """The files in order, each read just before its turn and let go after it. A document of a zip
     that is over `cap` is refused without being read, and one that does not read (a bad
-    member, the request's budget spent) is a refusal in `placed`."""
+    member, the request's budget spent) is a refusal in `placed`. A file whose bytes are those of
+    one before it in the same upload (chosen twice, or in a zip twice) is converted once: the
+    repeat is a refusal, so its pages are not counted again."""
+    seen: set[bytes] = set()
     for file in files:
         size = getattr(file, "size", None)
         if size is not None and size > cap:
@@ -1443,6 +1449,14 @@ def _loaded(files: list[Any], placed: PlacedList, cap: int) -> Iterator[Any]:
         except batch_intake.READ_ERRORS:
             placed.append(Placed(file.filename, code="zip_limits", status=413))
             continue
+        digest = hashlib.sha256(file.data).digest()
+        if digest in seen:
+            placed.append(Placed(file.filename, code="duplicate_file", status=400))
+            release = getattr(file, "release", None)
+            if release is not None:
+                release()
+            continue
+        seen.add(digest)
         try:
             yield file
         finally:
