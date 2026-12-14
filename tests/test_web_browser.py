@@ -21,6 +21,7 @@ from fixtures.web.live import free_port as free_port  # re-exported: the other f
 from fixtures.web.live import live_site, uploaded_job
 from fixtures.web.live import sign_in as sign_in  # re-exported, as above
 from fixtures.web.support import ADMIN, ALICE, WebEnv, make_pdf
+from readablestem.web import offices
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -313,3 +314,32 @@ def test_pages_reflow_at_320_css_pixels(site, browser, long_named_job, path, spa
     )
     context.close()
     assert width[0] <= width[1], f"{path}: content is {width[0]} px wide in a {width[1]} px view"
+
+
+def test_the_one_page_summary_prints_on_one_letter_and_one_a4_page(tmp_path, browser):
+    import pymupdf
+
+    env = WebEnv(
+        tmp_path,
+        model_provider="anthropic",
+        feature_tables=True,
+        feature_image_pages=True,
+        feature_notation_memory=True,
+        analytics_enabled=True,
+        contact_email="help@readablestem.com",
+    )
+    with env.running() as client:
+        html = client.get(offices.SUMMARY_PATH).text
+    page = browser.new_page()
+    page.set_content(html)
+    for paper in ("Letter", "A4"):
+        pdf = page.pdf(format=paper, print_background=True)
+        assert pymupdf.open(stream=pdf, filetype="pdf").page_count == 1, paper
+    # The headings step down: title, section, text (computed in print).
+    page.emulate_media(media="print")
+    sizes = page.evaluate(
+        """() => ['h1', 'h2', 'p'].map(
+            t => parseFloat(getComputedStyle(document.querySelector('main ' + t)).fontSize))"""
+    )
+    page.close()
+    assert sizes[0] >= 1.4 * sizes[1] and sizes[1] >= 1.35 * sizes[2], sizes
