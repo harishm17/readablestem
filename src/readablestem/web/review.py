@@ -461,6 +461,11 @@ def group_anchor(group_key: str) -> str:
 
 def has_proposal(fix: Fix) -> bool:
     # A paragraph's or list item's proposal is its text, which lives on its element (ADR 0007).
+    # A figure's is its alt text, or the word that it is decorative: one with neither (the
+    # reader wrote nothing) has nothing to accept. Accepted, it reached students as a picture
+    # marked "Not converted" without the tick box "Keep without a description" asks for.
+    if fix.figure is not None and not (fix.figure.alt.strip() or fix.figure.decorative):
+        return False
     return fix.kind in TEXT_FIX_KINDS or any(
         p is not None for p in (fix.equation, fix.figure, fix.heading, fix.table)
     )
@@ -610,6 +615,8 @@ def apply_review(
         message = "There is no proposal to accept. Edit it, or reject it to keep the original."
         if fix.kind is Kind.TABLE:
             message = NO_TABLE_TO_ACCEPT
+        elif fix.figure is not None:
+            message = "There is no description to accept. Write one, or keep the figure without one."
         raise ReviewInvalid([FieldError(field_id("actions", element_id), message)])
     if action == "accept" and not can_accept(fix):
         message = "This proposal failed a required check, so it cannot be accepted as it is. "
