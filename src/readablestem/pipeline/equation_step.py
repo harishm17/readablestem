@@ -59,17 +59,22 @@ are not compared (`COMPARED_ACCENTS` says why). Meaning-level, so the fix needs 
 
 A picture of an equation (`equation_images`, `Element.reasons`) has no text layer, so
 nothing can confirm the reading: it gets the note `equation.no_text_layer`, which asks nobody
-(`core.triage.REASONS`). The model may still answer that the picture is not an equation (rule 2);
-the main model's verdict then sends the box to the figure step. Because the note asks nobody,
+(`core.triage.REASONS`) unless the model's confidence is under the line (below). The model may
+still answer that the picture is not an equation (rule 2); the main model's verdict then sends
+the box to the figure step. Because the note asks nobody,
 and the text-layer comparison checks symbols, not structure, a reading that only the cheap model
 made (the main model failed; no page-reader reading made by another model agrees with
 it) is owed the main model's reading (`_owes_main_reading`): it cannot be made, so the answer
 stands with the check `fallback_not_reread`, which asks.
 
 What asks a person is the closed list `core.triage.REASONS`, through `triage.asks_check`: the
-model's own confidence is not on it. A valid reading from the main model that fails no check on
-the list is accepted, whatever it said about itself; a cheap fallback answer that is under the
-line, or that nothing else read, stands with the check `fallback_not_reread`, which asks.
+model's own confidence is on it only where nothing could hold the reading
+(`triage.unchecked_under_line`: no text layer or no usable characters, and no agreeing page
+reading), where a confidence under `abstain_confidence` asks, as a picture's does. Anywhere else a
+valid reading from the main model that fails no check on the list is accepted, whatever it said
+about itself; a cheap fallback answer that is under the line, or that nothing else read, stands
+with the check `fallback_not_reread`, which asks. A reading that is only words (a refusal written
+into the LaTeX) fails as empty (`convert_reading`), and a reading with no speech asks.
 
 Status rules, in order:
 1. no parsed output from any attempt -> FAILED, reason "model_<outcome>";
@@ -80,7 +85,8 @@ Status rules, in order:
 3. an empty transcription below the abstain threshold -> ABSTAINED "low_confidence"
    (the model abstained, as the prompt asks, rather than producing invalid LaTeX);
 4. LaTeX that fails an error-level check -> FAILED "invalid_latex";
-5. a failed check that asks (`triage.asks_check`) -> NEEDS_REVIEW (review "required");
+5. a failed check that asks (`triage.asks_check`), or a reading nothing could hold under the
+   line (`triage.unchecked_under_line`) -> NEEDS_REVIEW (review "required");
 6. otherwise ACCEPTED, review "none", or "optional" with the notes that failed.
 Rules 1-4 are review "required" as well. Only ACCEPTED and NEEDS_REVIEW fixes carry a
 proposal (`Fix.equation`). BudgetExceeded propagates: the orchestrator decides what
@@ -152,8 +158,10 @@ from readablestem.pipeline.validate import (
     check_latex,
     check_mathml,
     escape_percent_signs,
+    has_control_character,
     has_errors,
     safe_latex_to_mathml,
+    words_only,
 )
 
 PROMPT_NAME = "equation"
@@ -253,6 +261,7 @@ def _call(
 
 
 _WRAPPERS = [
+    re.compile(r"^```[A-Za-z]*[ \t]*\n?(.*?)\n?```$", re.S),  # a Markdown code fence
     re.compile(r"^\$\$(.*)\$\$$", re.S),
     re.compile(r"^\$(.*)\$$", re.S),
     re.compile(r"^\\\[(.*)\\\]$", re.S),
@@ -262,6 +271,10 @@ _WRAPPERS = [
     ),
 ]
 _DISPLAYSTYLE = re.compile(r"\\(?:displaystyle|textstyle)(?![A-Za-z])")
+# An equation number or a cross-reference name the model wrote into the reading (the prompt
+# forbids them): they print no maths, and the converter refuses each, so one would fail the
+# whole equation. The number the page prints is read from its glyphs (`glyph_reconcile`).
+_NUMBERING = re.compile(r"\\(?:tag\*?|label)\s*\{[^{}]*\}|\\(?:nonumber|notag)(?![A-Za-z])")
 # A wide bar over a group, as `\widebar` (the `bar` package) and `\overbar` (`accents`) write
 # it: the converter's `\overline`, which draws the same bar.
 _WIDE_OVERLINE = re.compile(r"\\(?:widebar|overbar)(?![A-Za-z])")
@@ -290,13 +303,19 @@ def read_latex(latex: str) -> str:
     r"""The LaTeX of a reading as every path stores it: `\ce` written out (`expand_ce`), then
     `clean_latex`. The equation step, the table step, the image-page reader and its check,
     the review screen's edit box and the table HTML all go through this one function, so a
-    `\ce` is accepted or refused the same way everywhere."""
+    `\ce` is accepted or refused the same way everywhere. LaTeX with a control character (a
+    backslash a JSON string ate, `validate.has_control_character`) is returned as it came, not
+    cleaned: cleaning strips white space, and a form feed or a tab is white space, so the fault
+    would be hidden; `check_latex` refuses it, which sends the item to a person."""
+    if has_control_character(latex):
+        return latex
     return clean_latex(expand_ce(latex))
 
 
 def clean_latex(latex: str) -> str:
     r"""Remove wrappers the prompt forbids but models still add ($...$, \[...\],
-    equation environments, \displaystyle), escape bare `%` signs, and give a script that
+    equation environments, a Markdown code fence, \displaystyle, \tag, \label, \nonumber),
+    escape bare `%` signs, and give a script that
     has nothing before it an empty base (`^{14}_{6}C` -> `{}^{14}_{6}C`, `+ ^{4}_{2}He` ->
     `+ {}^{4}_{2}He`), and write `\\widebar` and `\\overbar` as `\\overline`. Never changes
     the mathematics: a bare `%` in one transcribed equation is a percent sign, but the
@@ -308,6 +327,7 @@ def clean_latex(latex: str) -> str:
         if match:
             text = match.group(1).strip()
     text = _DISPLAYSTYLE.sub("", text)
+    text = _NUMBERING.sub("", text).strip()
     text = _WIDE_OVERLINE.sub(r"\\overline", text)
     text = text.removesuffix("\\\\").strip()
     text = _BARE_SCRIPT.sub(lambda m: m.group(1) + "{}", text)
@@ -545,8 +565,9 @@ def _mathml_symbols(mathml: str) -> Counter[str]:
 # decision, without pushing a 0.95 answer below the abstain bar (two factors would, and
 # the proposal would be lost). A cosmetic difference changes nothing.
 MEANING_MISMATCH_FACTOR = 0.6
-# A reading aid for the review screen that could not be made (the MathML in the output is
-# unaffected) is a note (`core.triage.REASONS` holds the closed list of what asks).
+# No speech could be made for the reading, or it is empty: the student would hear nothing, so it
+# asks (`core.triage.REASONS` holds the closed list of what asks). It says nothing about the
+# transcription, so it never makes a fallback answer owe the main model a reading.
 SPEECH_CODES = frozenset({"speech_failed", "speech_empty"})
 # A main-model request that the router's fallback (the cheap model) answered. The answer is
 # held to what a cheap answer is held to, but the second reading a cheap answer may be owed
@@ -1081,6 +1102,18 @@ def _convert(latex: str, display: Display) -> tuple[str | None, list[Check]]:
     return (None if has_errors(mathml_checks) else mathml), checks
 
 
+def convert_reading(latex: str, display: Display) -> tuple[str | None, list[Check]]:
+    r"""A model's reading of an equation, converted (`_convert`). A reading that is only words
+    (`validate.words_only`: a refusal or a sentence written into the LaTeX) is no reading of
+    the equation: it fails as empty, so it is never accepted. Its other checks are kept beside
+    that one (a refusal that also hides markup in `\text{}` is named as both)."""
+    mathml, checks = _convert(latex, display)
+    if not words_only(latex):
+        return mathml, checks
+    empty = Check(name="latex.not_empty", passed=False, code="empty")
+    return None, [empty, *(c for c in checks if c.name != "latex.not_empty")]
+
+
 def inline_reading(latex: str) -> tuple[str, str, str] | None:
     """The inline reading of LaTeX written inside words (a figure's description): the
     LaTeX as every path stores it, its validated MathML and its speech. None when the LaTeX
@@ -1261,7 +1294,7 @@ def _evaluate(
         candidate.latex = strip_trailing_punctuation(candidate.latex, trailing_marks(base))
         candidate.latex = drop_neighbour_brackets(candidate.latex, base.text)
         candidate.latex = drop_neighbour_marks(candidate.latex, base.text)
-    candidate.mathml, candidate.checks = _convert(candidate.latex, display)
+    candidate.mathml, candidate.checks = convert_reading(candidate.latex, display)
     if candidate.mathml is None:
         return candidate
     _reconcile(candidate, element, display, base)
@@ -1676,10 +1709,14 @@ def _fix(
     if not candidate.valid:
         return make(Status.FAILED, "invalid_latex")
     failed = [c for c in candidate.checks if not c.passed]
-    if any(triage.asks_check(Kind.EQUATION, c, element_id=element.id) for c in failed):
+    if any(
+        triage.asks_check(Kind.EQUATION, c, element_id=element.id) for c in failed
+    ) or triage.unchecked_under_line(
+        Kind.EQUATION, candidate.checks, confidence, settings.abstain_confidence
+    ):
         return make(Status.NEEDS_REVIEW, proposal=True)
     # Notes only, or none: accepted, the notes listed as optional items on the review screen. The
-    # model's confidence is not asked about here: it decided whether to read the answer again.
+    # model's confidence is not asked about here, unless nothing could hold the reading (above).
     return make(Status.ACCEPTED, proposal=True, review="optional" if failed else "none")
 
 

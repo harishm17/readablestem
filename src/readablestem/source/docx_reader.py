@@ -522,13 +522,14 @@ class _Reader:
             check_latex,
             has_errors,
             safe_latex_to_mathml,
+            tex_white_space,
         )
 
         report = self.report
         if len(latex) > MAX_MATH_CHARS:
             report.math_failures["too_long"] += 1
             return latex[:MAX_MATH_CHARS], "", True
-        cleaned = read_latex(latex)
+        cleaned = read_latex(tex_white_space(latex))
         checks = check_latex(cleaned)
         if has_errors(checks):
             for check in checks:

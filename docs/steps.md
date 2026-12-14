@@ -130,8 +130,9 @@ Thresholds come from settings: `auto_accept_confidence` (default 0.85) and
 fails until a new code is classified. A fix is ACCEPTED when no check on the list asks; it then
 has `review="optional"` if a note failed, else `"none"`. Every other status has
 `review="required"`. The model's confidence is a reason for nothing but a picture (a figure's
-`below_accept`, an image page's figure `read_low` and `read_medium`); for an equation, a table or
-a page's reading it only decides whether the answer is read again (2026-12-05, ADR 0012).
+`below_accept`, an image page's figure `read_low` and `read_medium`, and an equation no check can
+hold, below); for an equation, a table or a page's reading it otherwise only decides whether the
+answer is read again (2026-12-05, ADR 0012).
 
 ### Equations (first matching rule wins)
 
@@ -140,13 +141,25 @@ a page's reading it only decides whether the answer is read again (2026-12-05, A
 | 1 | No parsed output from any attempt | FAILED | `model_<outcome>` (`model_api_error`, `model_timeout`, `model_refused`, `model_invalid_output`, ...) |
 | 2 | `is_equation` is false | ABSTAINED | `not_equation` (a verdict only the fallback model gave gets the check `not_equation_unconfirmed`, which asks. The main model's verdict is not a decision: see "Not an equation" below) |
 | 3 | Empty LaTeX and confidence < abstain threshold | ABSTAINED | `low_confidence` |
-| 4 | LaTeX fails an error-level check or does not convert | FAILED | `invalid_latex` |
-| 5 | A failed check that asks (`triage.asks_check`; the confidence is not one) | NEEDS_REVIEW | |
+| 4 | LaTeX fails an error-level check or does not convert, or prints nothing or only words (`latex.not_empty`, code `empty`) | FAILED | `invalid_latex` |
+| 5 | A failed check that asks (`triage.asks_check`), or an equation no check can hold under `abstain_confidence` (`triage.unchecked_under_line`) | NEEDS_REVIEW | |
 | 6 | Otherwise | ACCEPTED (review `optional` with notes, else `none`) | |
 
 (Rules 5 and 6 of the table above 2026-12-05 were "confidence under the accept bar" and "confidence
 at or over it"; the line, the style comparisons `style_mismatch` and `glyph_style_mismatch`, the
 picture's `no_text_layer` and the flag policy are notes now.)
+
+Rule 4's `empty`: a reading with nothing printable (`{}`, `\text{}`, an empty matrix) fails for
+every caller (`validate.check_latex`). A model's reading that is words alone with no maths in it (a
+refusal such as `\text{I cannot read this image}`, or plain prose) fails in the equation step and
+the page reader's equations (`equation_step.convert_reading`). `clean_latex` drops what a model
+adds that carries no maths: `$…$`, `\[…\]`, a Markdown code fence, `\displaystyle`, `\tag{…}`,
+`\label{…}`, `\nonumber`, `\notag`.
+
+Rule 5's confidence: a main-model reading of an equation that no check can hold (a picture with no
+text layer, `no_characters` and the like, and no agreeing page reading) is all the step has, so a
+confidence the model states under `abstain_confidence` asks (`below_accept`), as a figure's does.
+An equation with a text layer to compare, or a page reading that agrees, is unaffected.
 
 **Not an equation** (`pipeline/not_equation.py`). Only the main model's "not an equation" counts, and it
 is the trigger; the PDF's characters under the box then decide the route by one rule
@@ -1145,6 +1158,7 @@ send the fix to review.
 | `latex.allowed_commands` | `unsupported_ce` | error | a `\ce{...}` the chemistry subset could not write out (`pipeline/chem.py`); it is the only unknown command |
 | `latex.allowed_environments` | `unknown_environment` | error | an environment other than `array matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix cases aligned align align* gathered split` |
 | `latex.command_arguments` | `bad_argument` | error | `\hspace` without a braced, non-negative dimension (`x \hspace y` would become `<mspace width="y">` and lose the `y`); `\not` before anything but `=`, `<`, `>` or a relation or arrow command (`\not a` would become a stray slash) |
+| `latex.no_control_characters` | `control_character` | error | a control character other than a newline (form feed, tab, backspace and the rest of C0): a backslash a JSON string ate, so `\frac` arrives as a form feed and `rac`; refused, never stripped. LaTeX from a `.tex` or Word source or typed by a person has its tabs, form feeds and CR line ends made white space first (`tex_white_space`) |
 | `latex.plain_text_arguments` | `markup_in_text` | error | `<`, `>` or `&` in the argument of `\text \textrm \textbf \textit \textsf \texttt \textnormal \textup \mbox` (latex2mathml copies that argument into its XML unescaped, so it would become markup) |
 
 The allowlist (`validate.ALLOWED_COMMANDS`) covers Greek letters, binary operators,
@@ -1376,8 +1390,9 @@ before a change to these rules:
 
 Sentence punctuation at the very end of the equation is not read. Unreadable input
 raises `SpeechError` with a content-free message. In the equation step a speech failure
-is a warning (`speech.generated`, code `speech_failed`), not an error, and only an optional
-note: the output keeps MathML only, so a missing reading aid changes nothing a student gets.
+is a warning (`speech.generated`, code `speech_failed`), not an error, but it asks
+(`NOTHING_MADE`, like `speech_empty`): an equation with no reading may be one a screen reader
+cannot say either, so a person looks at it.
 
 ## Table step
 

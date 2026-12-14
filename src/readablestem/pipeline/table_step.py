@@ -183,6 +183,7 @@ from readablestem.pipeline.validate import (
     LatexConversionError,
     check_latex,
     check_mathml,
+    has_control_character,
     has_errors,
     safe_latex_to_mathml,
 )
@@ -431,8 +432,12 @@ _SIGN_PLUS = re.compile(r"^\s*\+(?=\s*[0-9.]|\s*$)|(?<=[0-9][eE])\+(?=[0-9])")
 
 
 def is_maths(latex: str) -> bool:
-    """Does this LaTeX need maths markup (a command, a script, a relation or an operator sign)
-    rather than plain text?"""
+    r"""Does this LaTeX need maths markup (a command, a script, a relation or an operator sign)
+    rather than plain text? A control character is a command's lost backslash (a form feed and
+    `rac` was `\frac`): maths, so the cell is refused as maths is (`to_mathml`), never kept as
+    words."""
+    if has_control_character(latex):
+        return True
     left = _SIGN_PLUS.sub("", _TRAILING_MARK.sub("", _TEXT_ONLY.sub("", latex)))
     return bool(re.search(r"[\\^_]", left)) or any(sign in left for sign in _MATHS_SIGN)
 

@@ -84,6 +84,13 @@ def test_every_gold_equation_has_speech():
         (r"A^T", "cap A transpose"),
         # sentence punctuation at the end is not read
         (r"x = 1.", "x equals 1"),
+        # a sign said by where it stands: `!` after ∃, `!=` with a space before it, ⊥ alone,
+        # `\star` as a script, `\arg\max` as one operator
+        (r"\exists! x", "there exists a unique x"),
+        (r"x != y \ne n! = 6", "x not equal to y not equal to n factorial equals 6"),
+        (r"x \triangleq \top \bot", "x is defined as top bottom"),
+        (r"x^\star", "x star"),
+        (r"\arg\max_x f", "the arg max over x of f"),
     ],
 )
 def test_speech_rules(latex, expected):

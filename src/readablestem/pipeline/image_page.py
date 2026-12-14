@@ -748,10 +748,12 @@ def _inline_equation(
         reasons=[IMAGE_PAGE_REASON, NO_CROP_REASON],
         image_confidence=block.confidence,
     )
+    # (a reading with no speech asks: the student would hear nothing where the formula is)
+    asks = triage.asks_check(Kind.EQUATION, speech_check, element_id=element_id)
     builder.fixes[element_id] = Fix(
         element_id=element_id,
         kind=Kind.EQUATION,
-        status=Status.ACCEPTED,
+        status=Status.NEEDS_REVIEW if asks else Status.ACCEPTED,
         confidence=CONFIDENCE_VALUE[block.confidence],
         equation=EquationFix(
             latex=cleaned,
@@ -761,7 +763,7 @@ def _inline_equation(
             display="inline",
         ),
         checks=[*checks, speech_check],
-        review="none",
+        review="required" if asks else "none",
     )
     return element
 
@@ -801,11 +803,13 @@ class CaptionMaths:
     """A figure's caption that holds formulas. `plain` says each one in words (`Element.caption`:
     the checks, the uids and the exports read it), `marked` has a marker where each valid one
     goes (`Element.caption_marked`, which the page writes as maths) and `equations` are the
-    inline equations those markers stand for (their `parent_id` is the figure)."""
+    inline equations those markers stand for (their `parent_id` is the figure). `invalid`
+    counts the formulas that did not validate: each asks, as one in a paragraph does."""
 
     plain: str | None
     marked: str | None = None
     equations: list[Element] = field(default_factory=list)
+    invalid: int = 0
 
 
 def caption_maths(
@@ -822,6 +826,7 @@ def caption_maths(
     plain: list[str] = []
     marked: list[str] = []
     equations: list[Element] = []
+    invalid = 0
     at = 0
     for found in spans:
         words = scrub(text[at : found.start])
@@ -831,6 +836,7 @@ def caption_maths(
         latex = found.latex
         element = _inline_equation(latex, parent, box, builder, block)
         if element is None:
+            invalid += 1
             literal = _clean_literal(latex)
             plain.append(f" [{literal}] " if literal else " ")
             marked.append(f" [{literal}] " if literal else " ")
@@ -847,14 +853,17 @@ def caption_maths(
         " ".join("".join(plain).split()) or None,
         (" ".join("".join(marked).split()) or None) if equations else None,
         equations,
+        invalid,
     )
 
 
-def spoken_caption(text: str) -> str | None:
+def spoken_caption(text: str) -> tuple[str | None, int]:
     r"""A table's caption with each `\( \)` formula said in words: on the legacy image-page path
     a table's caption has no place for maths, so it is written as its speech. (The page reader's
-    build keeps the formulas beside it, `TableGrid.caption_latex`, and this is its fallback.)"""
+    build keeps the formulas beside it, `TableGrid.caption_latex`, and this is its fallback.)
+    With it, how many formulas did not validate: each asks, as one in a paragraph does."""
     pieces: list[str] = []
+    invalid = 0
     at = 0
     for found in formulas(text):
         pieces.append(scrub(text[at : found.start]))
@@ -863,9 +872,10 @@ def spoken_caption(text: str) -> str | None:
         cleaned = equation_step.strip_trailing_punctuation(equation_step.read_latex(latex))
         mathml = equation_step._convert(cleaned, "inline")[0] if cleaned.strip() else None
         speech = equation_step._speech(mathml)[0] if mathml is not None else ""
+        invalid += mathml is None
         pieces.append(f" {speech or _clean_literal(latex)} ")
     pieces.append(scrub(text[at:]))
-    return " ".join("".join(pieces).split()) or None
+    return " ".join("".join(pieces).split()) or None, invalid
 
 
 def _tier_checks(
@@ -982,7 +992,7 @@ def lone_formula(block: Block) -> Block | None:
     if len(formulas) != 1 or any(c.isalnum() for c in words):
         return None
     latex = equation_step.read_latex(formulas[0])
-    mathml, checks = equation_step._convert(latex, "block")
+    mathml, checks = equation_step.convert_reading(latex, "block")
     if not latex.strip() or mathml is None or has_errors(checks):
         return None
     return block.model_copy(
@@ -1024,7 +1034,7 @@ def _add_equation(
     if not latex.strip():
         return
     box, usable = builder.bbox(block, skip_marker=skip_marker)
-    mathml, checks = equation_step._convert(latex, "block")
+    mathml, checks = equation_step.convert_reading(latex, "block")
     reading = mathml is not None and not has_errors(checks)
     element_id = builder.new_id()
     reasons = [equation_images.REASON, IMAGE_PAGE_REASON]
@@ -1084,10 +1094,12 @@ def _add_equation(
                     code="single_reading_no_box",
                 ),
             ]
+        # (a reading with no speech asks: the student would hear nothing where the formula is)
+        asks = triage.asks_check(Kind.EQUATION, speech_check, element_id=element_id)
         fix = Fix(
             element_id=element_id,
             kind=Kind.EQUATION,
-            status=Status.ACCEPTED,
+            status=Status.NEEDS_REVIEW if asks else Status.ACCEPTED,
             confidence=(
                 CONFIDENCE_VALUE[block.confidence]
                 if reader_reading
@@ -1101,7 +1113,7 @@ def _add_equation(
                 display="block",
             ),
             checks=[*checks, speech_check, *notes],
-            review="optional",
+            review="required" if asks else "optional",
         )
     else:
         fix = Fix(
@@ -1141,7 +1153,7 @@ def _add_table(block: Block, builder: _Builder, *, caption_latex: str | None = N
     caption said in words. The legacy pass says every formula of its captions in words
     (`spoken_caption`): its output is unchanged."""
     box, _ = builder.bbox(block)
-    caption = spoken_caption(block.caption)
+    caption, invalid_caption = spoken_caption(block.caption)
     output = table_step.TableOutput(
         is_data_table=True, caption=caption or "", rows=_grid_rows(block.rows)
     )
@@ -1195,6 +1207,15 @@ def _add_table(block: Block, builder: _Builder, *, caption_latex: str | None = N
                 code="read_low" if block.confidence == "low" else "read_medium",
             )
         )
+    if invalid_caption:
+        checks.append(
+            Check(
+                name="image_page.inline_math",
+                passed=False,
+                severity="warning",
+                code="inline_math_invalid",
+            )
+        )
     required = any(triage.asks_check(Kind.TABLE, c, element_id=element_id) for c in checks)
     builder.fixes[element_id] = Fix(
         element_id=element_id,
@@ -1232,7 +1253,7 @@ def _add_figure(block: Block, builder: _Builder) -> None:
     for equation in words.equations:
         builder.add(equation)
     checks = check_alt(alt, decorative=False, caption=caption)
-    tier, required = _tier_checks(Kind.FIGURE, block.confidence, illegible)
+    tier, required = _tier_checks(Kind.FIGURE, block.confidence, illegible, words.invalid)
     if has_errors(checks) or not alt:
         required = True
     builder.fixes[element_id] = Fix(

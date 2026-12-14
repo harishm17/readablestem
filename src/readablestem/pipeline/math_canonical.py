@@ -307,8 +307,9 @@ def _upright_text(m: re.Match[str]) -> str:
 
 def _dollar_text(m: re.Match[str]) -> str:
     r"""`\text{$1$r}` (a number or letter set in maths inside text) is `\text{1r}`;
-    `\text{$m$-r}` is `{m\text{-r}}`: the same print without the maths-in-text."""
-    parts = m.group(1).split("$")
+    `\text{$m$-r}` is `{m\text{-r}}`: the same print without the maths-in-text. `$$x$$` is
+    the same maths as `$x$`."""
+    parts = m.group(1).replace("$$", "$").split("$")
     if len(parts) % 2 == 0:  # an unpaired dollar: leave it
         return m.group(0)
     if all(p.isdigit() for p in parts[1::2]):

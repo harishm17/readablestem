@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased: equation answers, speech, uncounted table searches, proof-run errors (branch w19-element-steps; owes a pipeline version and a speech version)
+
+- An equation reading with nothing printable (`{}`, `\text{}`, an empty matrix) fails as `empty` for every caller, and a model's reading that is words alone (a refusal written as `\text{...}`, plain prose) fails in the equation step and the page reader; before, both were accepted with no speech.
+- An equation with no speech (`speech_empty`, `speech_failed`) asks a person; it was an optional note. The page reader's equations follow the same row.
+- A main-model reading of an equation no check can hold (no text layer, no agreeing page reading) asks when its stated confidence is under `abstain_confidence`, as a figure's does (`triage.unchecked_under_line`).
+- `clean_latex` drops `\tag{…}`, `\tag*{…}`, `\label{…}`, `\nonumber`, `\notag` and a Markdown code fence around the reading; each failed the whole equation before.
+- The converter takes `\blacksquare`, `\Box`, `\complement`, `\dag`, `\ddag`, `\S`, `\hslash`, `\mho`, `\smile`, `\frown`, `\mathds` (as `\mathbb`), an escaped `\&` and the plain TeX font switches `\bf`, `\rm`, `\it`, `\sf`, `\tt`, `\cal`; each failed the whole equation before.
+- Speech says a sign by where it stands: `\exists!` "there exists a unique", `x != y` "not equal to" (`n! = 6` stays a factorial), `\triangleq` "is defined as", `\bot` alone "bottom", `x^\star` "x star", `\arg\max` "the arg max over", `\triangle` "triangle", `!p` "not p", `f(\cdot)` "dot", `A^\complement` "A complement", `\S` "section", a double-struck digit "double-struck 1" (readings from MathCAT's rules and common US speech).
+- The spoken-equal scorer reads `\text{if $$x$$ ...}` as `\text{if $x$ ...}`.
+- A table whose grid cannot be read counts its page as a search not made (`tables_not_searched`), once a page; it was dropped with only a log line.
+- A replay counts as stopped only for a table-search fact with the reason `time_limit`, and a measure run refuses to start where the table detector cannot be loaded (`measure.NoTableDetector`).
+- A proof run records a job whose page render or input count failed as crashed and runs the next job; before, the error ended the run. A batch's cancel is asked again after a dropped connection.
+- LaTeX holding a control character other than a newline (a backslash a JSON string ate: `\frac` read as a form feed and `rac`) is refused (`control_character`) and goes to review; before, `clean_latex` stripped a leading one and the rest converted, said as "r a c". A table cell holding one is maths that fails (`invalid_latex`), not words. LaTeX from a `.tex` or Word source or typed in the review screen has no JSON in between: its tabs and CR line ends are read as white space first (`validate.tex_white_space`), and the converter itself (gold, eval and proof scoring) is unchanged.
+- On the image-page pass a figure's or table's caption formula that does not validate asks (`inline_math_invalid`), as one in a paragraph does; it stayed in the caption as bracketed LaTeX with no ask.
+
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 
 - The printed level tags of a teacher edition ("[BL]", "[OL]", "[AL]", "[All]") stay in the

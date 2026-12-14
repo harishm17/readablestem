@@ -203,7 +203,8 @@ def _wait(
             )
             return
         if time.monotonic() - started > TIMEOUT_S:
-            client.messages.batches.cancel(batch_id)
+            # a dropped connection must not leave the batch running (and billed)
+            with_retries(lambda: client.messages.batches.cancel(batch_id))
             raise TimeoutError(f"batch {batch_id} did not end in {TIMEOUT_S / 3600:.0f} hours")
         sleep(poll_s)
 

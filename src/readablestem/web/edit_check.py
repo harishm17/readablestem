@@ -33,6 +33,7 @@ from typing import Literal
 from readablestem.core.types import Check, Element, EquationFix, Fix, Kind
 from readablestem.pipeline.chem_check import compare_species
 from readablestem.pipeline.speech import SPEECH_VERSION
+from readablestem.pipeline.validate import tex_white_space
 from readablestem.web.messages import explain_check
 
 logger = logging.getLogger(__name__)
@@ -108,7 +109,8 @@ def check_equation_edit(element: Element | None, fix: Fix, typed: str) -> EditCh
         display = fix.equation.display
     else:
         display = (element.display if element else None) or "block"
-    latex = equation_step.read_latex(typed)
+    # (typed: a browser sends the lines of a text box with CRLF, and a tab is a space)
+    latex = equation_step.read_latex(tex_white_space(typed))
     layer = (
         equation_step.evidence(element) if element is not None else equation_step.TextLayer(None)
     )
@@ -162,7 +164,7 @@ def check_cell_edit(layer: str | None, typed: str, *, current: str | None = None
     sentences (the equation compare is about a whole equation's picture)."""
     from readablestem.pipeline import equation_step
 
-    latex = equation_step.read_latex(typed)
+    latex = equation_step.read_latex(tex_white_space(typed))
     out = EditCheck(latex=latex, mathml=None, speech="", checks=[], display="inline")
     out.has_text_layer = bool(layer and any(ch.isalnum() for ch in layer))
     if not latex:

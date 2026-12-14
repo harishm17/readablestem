@@ -62,6 +62,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     # LaTeX (pipeline.validate.check_latex)
     ("latex.not_empty", "empty"): "The transcription is empty: type the LaTeX for this "
     f"equation, or choose “{strings.KEEP_AS_IMAGE}”.",
+    ("latex.no_control_characters", "control_character"): "The LaTeX holds an invisible "
+    "control character, usually where a backslash was lost: retype the LaTeX.",
     ("latex.length", "too_long"): f"The LaTeX is longer than {MAX_LATEX_CHARS:,} characters, "
     "which usually means more than one equation was transcribed.",
     ("latex.balanced_braces", "unbalanced_braces"): "A { has no matching } (or the other way "

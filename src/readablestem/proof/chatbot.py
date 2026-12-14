@@ -12,7 +12,8 @@ preceded the held-out run, and preregistration section 6.2:
   cut off or refused is scored as it is and counted as a failure of the section (status
   `truncated`/`empty`); it is not asked again;
 - an infrastructure error (connection, 5xx, 429, timeout) is tried again at most twice,
-  every attempt logged (codes only). Any other error is a crash of the section.
+  every attempt logged (codes only). Any other error is a crash of the section, and so is
+  a page render or input count that failed: it is recorded and the next job runs.
 
 The prompts are in `chat_prompts.json`. The Purdue sentence is Purdue Innovative Learning's
 ("Accessibility in Mathematics"), quoted verbatim as the input it is.
@@ -413,8 +414,17 @@ def run_job(
     meta_path = arm_dir / f"{job.stem}.json"
     if meta_path.is_file():
         return "skipped"
-    pngs = page_pngs(job.pdf)
-    inp, counted, reserve = _prepare(job, pngs, client, sleep=sleep)
+    pngs: list[bytes] = []
+    begun = time.monotonic()
+    try:
+        pngs = page_pngs(job.pdf)
+        inp, counted, reserve = _prepare(job, pngs, client, sleep=sleep)
+    except Exception as exc:  # a count that failed is this job's crash, not the run's
+        name = type(exc).__name__
+        write_meta(job, out_dir, reply=None, error=name, attempts=[name], cost=0.0,
+                   cost_estimated=False, seconds=time.monotonic() - begun,
+                   pdf_pages=len(pngs), counted=0, say=say)  # fmt: skip
+        return "done"
     while True:
         try:
             held = guard.reserve(reserve)

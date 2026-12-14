@@ -1705,9 +1705,10 @@ def _own_conversion(latex: str, display: Display) -> EquationFix | None:
             check_latex,
             has_errors,
             safe_latex_to_mathml,
+            tex_white_space,
         )
 
-        cleaned = read_latex(latex)
+        cleaned = read_latex(tex_white_space(latex))
         if has_errors(check_latex(cleaned)):
             return None
         mathml = safe_latex_to_mathml(cleaned, display)

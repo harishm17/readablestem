@@ -81,11 +81,13 @@ the largest that got through the detector at all):
   not "Ready" with nothing to add until the owner has seen it. A document within the budget
   reads exactly as it would without one. A search that cannot be made at all (the layout
   add-on is not installed, a page of more than `MAX_DETECTOR_ITEMS` drawn items, a search that
-  raises) is counted by `DetectorBudget.missed`, listed in `Layout.tables_not_made` and carries
-  the same notice, but writes no "not finished" fact: no limit stopped it, and a replay with a
-  fact of this step is counted as failed (`measure.TABLE_SEARCH_STOPPED`). Evals and replays run without it
+  raises, a table found whose grid cannot be read) is counted by `DetectorBudget.missed`, once a
+  page, listed in `Layout.tables_not_made` and carries the same notice, but writes no "not
+  finished" fact: no limit stopped it, and a replay with a time-limit fact of this step is
+  counted as failed (`measure.TABLE_SEARCH_STOPPED`). Evals and replays run without it
   (`TABLE_SEARCH_UNLIMITED`, eval.md "The same file gives the same document"), so no score
-  depends on the machine.
+  depends on the machine; a measure run refuses to start on a machine where the add-on cannot
+  be loaded (`measure.NoTableDetector`).
 
   The 360 s come from the recorded searches of the two sets of arXiv papers the table
   work is measured on (`data/eval/table-search-seconds.json`: a short hash and the seconds of

@@ -83,6 +83,10 @@ def test_accepted_fix_has_latex_mathml_speech_checks_and_calls():
         (r"\sigma_+^2 = x^-_a", r"\sigma_+^2 = x^-_a"),
         # a wide bar written as the `bar` and `accents` packages do is the converter's overline
         (r"\widebar{AB} + \overbar{x}", r"\overline{AB} + \overline{x}"),
+        # an equation number or label the model added: no maths, and the converter refuses it
+        (r"x = 1 \tag{3.2} \label{eq:a} \nonumber", "x = 1"),
+        # a Markdown code fence around the answer
+        ("```latex\nx = 1\n```", "x = 1"),
     ],
 )
 def test_clean_latex(raw, clean):
@@ -124,8 +128,10 @@ def test_markup_in_text_fails_without_a_proposal(latex):
 @pytest.mark.parametrize("latex", INJECTIONS)
 def test_markup_stays_literal_text_even_if_the_latex_check_is_skipped(latex, monkeypatch):
     """Defence in depth: safe_latex_to_mathml keeps \\text{} markup as text by itself, so
-    no element or attribute can be injected even when check_latex is bypassed."""
+    no element or attribute can be injected even when check_latex is bypassed (and the
+    words-only rule, which `\\text{<script>...}` would otherwise meet first)."""
     monkeypatch.setattr(equation_step, "check_latex", lambda _: [])
+    monkeypatch.setattr(equation_step, "words_only", lambda _: False)
     fix = run(by_model(main=out(latex, 0.99)))
     assert fix.equation is not None
     root = DET.fromstring(fix.equation.mathml)
@@ -252,6 +258,22 @@ def test_invalid_latex_fails(latex, code):
     assert fix.status == Status.FAILED and fix.reason == "invalid_latex"
     assert code in codes(fix)
     assert fix.equation is None
+
+
+@pytest.mark.parametrize(
+    "latex",
+    [
+        r"\text{I cannot read this image}",  # a refusal written as the reading: words only
+        "{}",  # prints nothing
+        r"\begin{matrix}\end{matrix}",  # prints nothing a student can hear
+        "\x0crac{1}{2}",  # \frac with its backslash eaten by JSON: a form feed and "rac"
+    ],
+)
+def test_a_reading_that_cannot_be_said_right_is_never_accepted(latex):
+    # With no text layer nothing held these: each was accepted, said as the words, as nothing,
+    # or (the form feed stripped) as "r a c".
+    fix = run(by_model(main=out(latex, 0.9)), equation_element(text=None))
+    assert fix.status is not Status.ACCEPTED and fix.review == "required"
 
 
 # ------------------------------------------------------------- text-layer cross-check
