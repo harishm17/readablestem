@@ -146,9 +146,9 @@ Per run, over figures the judge answered, with n beside every rate and a Wilson 
   true` (separately).
 - **Table values OK** (judge): the share of proposed data tables with `table_values_ok = true`,
   over charts that got a table; also `table_wrong_values` summed.
-- **Table cell accuracy** (exact, no model): for the charts with a reference table, `score_table`
-  (`gold/figures_v2_table.py`) matches rows by their first column and counts a cell right when it is
-  within 5% of the reference column's range. Reported as cells right / cells, with rows missing
+- **Table cell accuracy** (exact, no model): for the charts with a reference table, a scorer
+  (removed as unused; it is in git history) matched rows by their first column and counted a cell
+  right when it was within 5% of the reference column's range. Reported as cells right / cells, with rows missing
   and extra. n is 4 charts, 32 cells, so this is reported, not tested against a bar.
 - Per stratum and per half, the same counts. Cost per run (`cost.per_item_usd`), from the report.
 

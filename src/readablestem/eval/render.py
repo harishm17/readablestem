@@ -360,20 +360,6 @@ class ChromiumRenderer:
             context.close()
 
 
-def render_equation_png(
-    mathml: str, *, scale: int = 2, renderer: ChromiumRenderer | None = None
-) -> bytes:
-    """PNG of one equation: tight crop of the <math> box, white background, 4 px padding.
-
-    `scale` is the device pixel ratio (2 gives ~40 px per em, close to a 200 dpi crop of
-    a printed equation). Pass an open `renderer` to reuse one browser for many calls.
-    """
-    if renderer is not None:
-        return renderer.equation_png(mathml, scale=scale)
-    with ChromiumRenderer() as own:
-        return own.equation_png(mathml, scale=scale)
-
-
 def _sha256(data: str | bytes) -> str:
     raw = data.encode("utf-8") if isinstance(data, str) else data
     return hashlib.sha256(raw).hexdigest()
