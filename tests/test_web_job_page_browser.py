@@ -8,25 +8,28 @@ Run with: uv run pytest -m browser tests/test_web_job_page_browser.py
 
 from __future__ import annotations
 
-import threading
-import time
 from collections.abc import Iterator
 from datetime import timedelta
 
 import pytest
 
+from fixtures.web.live import live_site, uploaded_job
 from fixtures.web.support import ALICE, PNG, WebEnv, as_current, fake_output, make_pdf
 from readablestem.core.types import ConversionOutput, Notice, SourceFacts, Status
 from readablestem.web.db import Job, JobStatus, session_scope, utcnow
-from test_web_browser import TEXT_SPACING, WCAG_TAGS, describe, free_port, sign_in
+from test_web_axe_browser import shoot
+from test_web_browser import TEXT_SPACING, WCAG_TAGS, describe, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
+from test_web_review_browser import sideways_overflow
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
 
 WIDE = {"width": 1280, "height": 900}
 NARROW = {"width": 320, "height": 640}
+PHONE = {"width": 375, "height": 800}
 STRICT = {"moderate", "serious", "critical"}
 LONG_NAME = "Physics_Unit_2_Vectors_and_Scalars_Teacher_Edition_With_Worked_Examples_FINAL.pdf"
 
@@ -63,8 +66,6 @@ def ready_output() -> ConversionOutput:
 
 @pytest.fixture(scope="module")
 def site(tmp_path_factory) -> Iterator[WebEnv]:
-    import uvicorn
-
     from readablestem.pipeline import assemble
 
     patch = pytest.MonkeyPatch()
@@ -80,37 +81,15 @@ def site(tmp_path_factory) -> Iterator[WebEnv]:
         ),
     )
     env = WebEnv(tmp_path_factory.mktemp("job-browser"), per_user_daily_page_quota=1000)
-    port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.base = f"http://127.0.0.1:{port}"
-    env.allow(ALICE)
-    yield env
-    server.should_exit = True
-    thread.join(timeout=10)
+    with live_site(env):
+        yield env
     patch.undo()
 
 
 def upload(site, browser, *, javascript: bool = True) -> str:
-    context = browser.new_context(java_script_enabled=javascript)
-    page = context.new_page()
-    sign_in(page, site.base, ALICE)
-    page.goto(f"{site.base}/app")
-    page.locator("#pdf").set_input_files(
-        files=[{"name": LONG_NAME, "mimeType": "application/pdf", "buffer": make_pdf(1)}]
+    return uploaded_job(
+        site, browser, make_pdf(1), name=LONG_NAME, javascript=javascript, convert=False
     )
-    page.get_by_role("button", name="Upload and convert").click()
-    page.wait_for_url(f"{site.base}/jobs/*")
-    job_id = page.url.rsplit("/", 1)[-1]
-    context.close()
-    return job_id
 
 
 def finished(site, browser, output: ConversionOutput) -> str:
@@ -277,4 +256,28 @@ def test_the_word_and_epub_buttons_download_in_one_click(site, browser, jobs):
         with page.expect_download() as download:
             link.click()
         assert download.value.suggested_filename.endswith(f"-{jobs['ready'][:6]}{ending}")
+    context.close()
+
+
+def clean(page, axe_source: str, what: str) -> None:
+    violations = strict_axe(page, axe_source)
+    assert not violations, f"{what}: {describe(violations)}"
+
+
+@pytest.mark.parametrize("viewport", [WIDE, PHONE], ids=["1280", "375"])
+def test_the_job_page_passes_axe_also_with_the_language_control_open(
+    site, browser, jobs, axe_source, viewport
+):
+    context, page = open_page(browser, site, viewport=viewport)
+    page.goto(f"{site.base}/jobs/{jobs['decisions']}")
+    clean(page, axe_source, "job page")
+    shoot(page, "job-page", viewport)
+    page.locator("details.inline-details > summary").click()
+    expect(page.get_by_label("Language of this document")).to_be_visible()
+    clean(page, axe_source, "job page, language open")
+    page.locator("#checks-ran summary").click()
+    expect(page.get_by_text("Did not run on this file:")).to_be_visible()
+    clean(page, axe_source, "job page, checks disclosure open")
+    shoot(page, "job-page-open", viewport)
+    assert not sideways_overflow(page)
     context.close()

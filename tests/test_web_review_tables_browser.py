@@ -19,18 +19,18 @@ Run with: uv run pytest -m browser tests/test_web_review_tables_browser.py
 from __future__ import annotations
 
 import re
-import threading
 import time
 from collections.abc import Iterator
 
 import pytest
 
+from fixtures.web.live import live_site, uploaded_job
 from fixtures.web.support import ALICE, WebEnv
 from fixtures.web.table_doc import table_output, table_pdf
-from test_web_browser import TEXT_SPACING, WCAG_TAGS, describe, free_port, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_review_browser import sideways_overflow, unfold_everything
+from test_web_browser import sign_in
+from test_web_review_browser import sideways_overflow
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -43,43 +43,15 @@ STRICT = {"moderate", "serious", "critical"}
 @pytest.fixture(scope="module")
 def site(tmp_path_factory) -> Iterator[WebEnv]:
     """The app on a free port, converting every upload into the table document."""
-    import uvicorn
-
     env = WebEnv(tmp_path_factory.mktemp("tables-browser"), per_user_daily_page_quota=1000)
-    env.converter.output = table_output()
-    port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.base = f"http://127.0.0.1:{port}"
-    env.allow(ALICE)
-    yield env
-    server.should_exit = True
-    thread.join(timeout=10)
+    with live_site(env, output=table_output()):
+        yield env
 
 
 @pytest.fixture
 def job(site, browser) -> str:
     """A fresh finished job (the tests change its review state)."""
-    context = browser.new_context()
-    page = context.new_page()
-    sign_in(page, site.base, ALICE)
-    page.goto(f"{site.base}/app")
-    page.locator("#pdf").set_input_files(
-        files=[{"name": "motion.pdf", "mimeType": "application/pdf", "buffer": table_pdf()}]
-    )
-    page.get_by_role("button", name="Upload and convert").click()
-    page.wait_for_url(f"{site.base}/jobs/*")
-    job_id = page.url.rsplit("/", 1)[-1]
-    context.close()
-    assert site.run_worker() == job_id
-    return job_id
+    return uploaded_job(site, browser, table_pdf(), name="motion.pdf")
 
 
 def open_page(browser, site, *, viewport=DESKTOP, javascript: bool = True):
@@ -90,16 +62,6 @@ def open_page(browser, site, *, viewport=DESKTOP, javascript: bool = True):
     page = context.new_page()
     sign_in(page, site.base, ALICE)
     return context, page
-
-
-def strict_axe(page, axe_source: str) -> list[dict]:
-    page.add_script_tag(content=axe_source)
-    results = page.evaluate(
-        "async (tags) => await axe.run(document, "
-        "{runOnly: {type: 'tag', values: tags}, resultTypes: ['violations']})",
-        WCAG_TAGS,
-    )
-    return [v for v in results["violations"] if v["impact"] in STRICT]
 
 
 def walk(page, site, job: str, check) -> None:
@@ -134,39 +96,6 @@ def walk(page, site, job: str, check) -> None:
     check("the wide table")
     page.goto(f"{url}/list")
     check("the list view")
-
-
-@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1280px"])
-def test_every_state_passes_wcag22_aa_and_best_practice(site, browser, job, axe_source, viewport):
-    context, page = open_page(browser, site, viewport=viewport)
-    found: dict[str, list[dict]] = {}
-
-    def check(state: str) -> None:
-        found[state] = strict_axe(page, axe_source)
-        unfold_everything(page)
-        found[state + " (unfolded)"] = strict_axe(page, axe_source)
-
-    walk(page, site, job, check)
-    context.close()
-    assert len(found) == 18
-    failures = {state: describe(v) for state, v in found.items() if v}
-    assert not failures, "\n".join(f"[{s}]\n{d}" for s, d in failures.items())
-
-
-@pytest.mark.parametrize("spacing", [False], ids=["plain"])
-def test_no_state_scrolls_sideways_at_320_css_px(site, browser, job, spacing):
-    context, page = open_page(browser, site, viewport=NARROW)
-    widths: dict[str, int] = {}
-
-    def check(state: str) -> None:
-        if spacing:
-            page.add_style_tag(content=TEXT_SPACING)
-        unfold_everything(page)
-        widths[state] = sideways_overflow(page)
-
-    walk(page, site, job, check)
-    context.close()
-    assert widths == dict.fromkeys(widths, 0), widths
 
 
 @pytest.mark.parametrize("viewport", [NARROW], ids=["320px"])

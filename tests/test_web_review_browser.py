@@ -19,12 +19,11 @@ and the axe-core download and helpers from test_web_browser.py.
 from __future__ import annotations
 
 import re
-import threading
-import time
 from collections.abc import Iterator
 
 import pytest
 
+from fixtures.web.live import live_site, uploaded_job
 from fixtures.web.support import ALICE, WebEnv, make_pdf
 from readablestem.core.types import ConversionOutput
 from readablestem.web.routes.review import (
@@ -33,9 +32,8 @@ from readablestem.web.routes.review import (
     PLAIN_TEXT_WORDS,
     REJECT_WORDS,
 )
-from readablestem.web.views import FIX_STATUS_LABELS, REVIEWER_ACCEPTED_LABEL
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
-from test_web_browser import axe_violations, describe, free_port, sign_in
+from test_web_browser import axe_violations, describe, sign_in
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 from test_web_review import rich_output
 
@@ -70,29 +68,13 @@ def site(tmp_path_factory) -> Iterator[WebEnv]:
     """The app served by uvicorn on a free port, converting every upload into the rich
     document. Only the HTML assembler is stubbed; review edits go through the real
     validators and speech."""
-    import uvicorn
-
     from readablestem.pipeline import assemble
 
     patch = pytest.MonkeyPatch()
     patch.setattr(assemble, "render_html", lambda **kw: "<html><body>re-rendered</body></html>")
     env = WebEnv(tmp_path_factory.mktemp("review-browser"), per_user_daily_page_quota=1000)
-    env.converter.output = review_output()
-    port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.base = f"http://127.0.0.1:{port}"
-    env.allow(ALICE)
-    yield env
-    server.should_exit = True
-    thread.join(timeout=10)
+    with live_site(env, output=review_output()):
+        yield env
     patch.undo()
 
 
@@ -100,19 +82,7 @@ def site(tmp_path_factory) -> Iterator[WebEnv]:
 def job(site, browser) -> str:
     """A finished job of the rich document, uploaded under LONG_NAME. A fresh one per test,
     because the tests change its review state."""
-    context = browser.new_context()
-    page = context.new_page()
-    sign_in(page, site.base, ALICE)
-    page.goto(f"{site.base}/app")
-    page.locator("#pdf").set_input_files(
-        files=[{"name": LONG_NAME, "mimeType": "application/pdf", "buffer": make_pdf(1)}]
-    )
-    page.get_by_role("button", name="Upload and convert").click()
-    page.wait_for_url(f"{site.base}/jobs/*")
-    job_id = page.url.rsplit("/", 1)[-1]
-    context.close()
-    assert site.run_worker() == job_id
-    return job_id
+    return uploaded_job(site, browser, make_pdf(1), name=LONG_NAME)
 
 
 def open_page(browser, site, *, viewport=WIDE, javascript: bool = True):
@@ -259,9 +229,6 @@ def test_decisions_work_without_javascript(site, browser, job):
     ).click()
     assert page.url == f"{url}?at=item-p3-e2#item-p3-e2"
     context.close()
-
-
-STATUS_WORDS = {*FIX_STATUS_LABELS.values(), REVIEWER_ACCEPTED_LABEL, *(w.state for w in REJECTED)}
 
 
 def test_job_page_breakdown_has_no_serious_or_critical_axe_violations(

@@ -12,15 +12,16 @@ import hashlib
 import io
 import os
 import re
-import socket
 import tarfile
-import threading
-import time
 from pathlib import Path
 
 import pytest
 
+from fixtures.web.live import free_port as free_port  # re-exported: the other files import it here
+from fixtures.web.live import live_site, uploaded_job
+from fixtures.web.live import sign_in as sign_in  # re-exported, as above
 from fixtures.web.support import ADMIN, ALICE, WebEnv, make_pdf
+from readablestem.web import offices
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -62,38 +63,17 @@ def axe_source() -> str:
     return source
 
 
-def free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
 @pytest.fixture(scope="module")
 def site(tmp_path_factory):
     """The app served by uvicorn on a free port (same process, so WP3/WP4 stubs that a
     review action calls can be monkeypatched)."""
-    import uvicorn
-
     from readablestem.pipeline import assemble
 
     patch = pytest.MonkeyPatch()
     patch.setattr(assemble, "render_html", lambda **kw: "<html><body>re-rendered</body></html>")
     env = WebEnv(tmp_path_factory.mktemp("browser"))
-    port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.base = f"http://127.0.0.1:{port}"
-    env.allow(ALICE)
-    yield env
-    server.should_exit = True
-    thread.join(timeout=10)
+    with live_site(env):
+        yield env
     patch.undo()
 
 
@@ -106,12 +86,6 @@ def browser():
             pytest.skip(f"Chromium unavailable ({type(exc).__name__}); run playwright install")
         yield chromium
         chromium.close()
-
-
-def sign_in(page, base: str, email: str) -> None:
-    page.goto(f"{base}/dev-login")
-    page.get_by_label("Email address").fill(email)
-    page.get_by_role("button", name="Sign in").click()
 
 
 def upload_pdf(page, base: str, pages: int = 1) -> str:
@@ -263,19 +237,7 @@ TEXT_SPACING = (
 
 @pytest.fixture(scope="module")
 def long_named_job(site, browser) -> str:
-    context = browser.new_context()
-    page = context.new_page()
-    sign_in(page, site.base, ALICE)
-    page.goto(f"{site.base}/app")
-    page.locator("#pdf").set_input_files(
-        files=[{"name": LONG_NAME, "mimeType": "application/pdf", "buffer": make_pdf(1)}]
-    )
-    page.get_by_role("button", name="Upload and convert").click()
-    page.wait_for_url(f"{site.base}/jobs/*")
-    job_id = page.url.rsplit("/", 1)[-1]
-    assert site.run_worker() == job_id
-    context.close()
-    return job_id
+    return uploaded_job(site, browser, make_pdf(1), name=LONG_NAME)
 
 
 PUBLIC = (
@@ -352,3 +314,32 @@ def test_pages_reflow_at_320_css_pixels(site, browser, long_named_job, path, spa
     )
     context.close()
     assert width[0] <= width[1], f"{path}: content is {width[0]} px wide in a {width[1]} px view"
+
+
+def test_the_one_page_summary_prints_on_one_letter_and_one_a4_page(tmp_path, browser):
+    import pymupdf
+
+    env = WebEnv(
+        tmp_path,
+        model_provider="anthropic",
+        feature_tables=True,
+        feature_image_pages=True,
+        feature_notation_memory=True,
+        analytics_enabled=True,
+        contact_email="help@readablestem.com",
+    )
+    with env.running() as client:
+        html = client.get(offices.SUMMARY_PATH).text
+    page = browser.new_page()
+    page.set_content(html)
+    for paper in ("Letter", "A4"):
+        pdf = page.pdf(format=paper, print_background=True)
+        assert pymupdf.open(stream=pdf, filetype="pdf").page_count == 1, paper
+    # The headings step down: title, section, text (computed in print).
+    page.emulate_media(media="print")
+    sizes = page.evaluate(
+        """() => ['h1', 'h2', 'p'].map(
+            t => parseFloat(getComputedStyle(document.querySelector('main ' + t)).fontSize))"""
+    )
+    page.close()
+    assert sizes[0] >= 1.4 * sizes[1] and sizes[1] >= 1.35 * sizes[2], sizes

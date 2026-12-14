@@ -15,15 +15,14 @@ Run with: uv run pytest -m browser tests/test_web_courses_browser.py
 
 from __future__ import annotations
 
-import threading
-import time
 from collections.abc import Iterator
 
 import pytest
 
+from fixtures.web.live import live_site
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv
-from test_web_browser import WCAG_TAGS, free_port, sign_in
+from test_web_browser import WCAG_TAGS, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 
@@ -36,30 +35,14 @@ LONG_COURSE = "Physics_1_Mechanics_and_Waves_Fall_Term_Section_Two_Teaching_Assi
 
 @pytest.fixture(scope="module")
 def site(tmp_path_factory) -> Iterator[WebEnv]:
-    import uvicorn
-
     env = WebEnv(
         tmp_path_factory.mktemp("courses-browser"),
         per_user_daily_page_quota=1000,
         feature_notation_memory=True,
         feature_course_grants=True,
     )
-    env.converter.output = review_output()
-    port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.base = f"http://127.0.0.1:{port}"
-    env.allow(ALICE)
-    yield env
-    server.should_exit = True
-    thread.join(timeout=10)
+    with live_site(env, output=review_output()):
+        yield env
 
 
 def open_page(browser, site, *, javascript: bool = True, viewport=None):
