@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: equation answers, speech, uncounted table searches, proof-run errors (branch w19-element-steps; owes a pipeline version and a speech version)
+## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
 
 - An equation reading with nothing printable (`{}`, `\text{}`, an empty matrix) fails as `empty` for every caller, and a model's reading that is words alone (a refusal written as `\text{...}`, plain prose) fails in the equation step and the page reader; before, both were accepted with no speech.
 - An equation with no speech (`speech_empty`, `speech_failed`) asks a person; it was an optional note. The page reader's equations follow the same row.
@@ -14,7 +14,6 @@
 - A proof run records a job whose page render or input count failed as crashed and runs the next job; before, the error ended the run. A batch's cancel is asked again after a dropped connection.
 - LaTeX holding a control character other than a newline (a backslash a JSON string ate: `\frac` read as a form feed and `rac`) is refused (`control_character`) and goes to review; before, `clean_latex` stripped a leading one and the rest converted, said as "r a c". A table cell holding one is maths that fails (`invalid_latex`), not words. LaTeX from a `.tex` or Word source or typed in the review screen has no JSON in between: its tabs and CR line ends are read as white space first (`validate.tex_white_space`), and the converter itself (gold, eval and proof scoring) is unchanged.
 - On the image-page pass a figure's or table's caption formula that does not validate asks (`inline_math_invalid`), as one in a paragraph does; it stayed in the caption as bracketed LaTeX with no ask.
-## Unreleased: the review record, download names and upload volume (branch w19-record-volume; no pipeline version owed)
 
 - The review record says what an edit changed: each edited LaTeX, alt text, description, heading or
   text row carries its before and after.
@@ -41,8 +40,6 @@
   as My documents shows them (not its name: the notice lives in the session cookie).
 - Downloads named from the uploaded file carry that name in `Content-Disposition`, the one header
   the privacy canary now allows it in.
-
-## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 
 - The printed level tags of a teacher edition ("[BL]", "[OL]", "[AL]", "[All]") stay in the
   paragraph they start, as `[Visual]` already did. Layout took them off on purpose, but a
