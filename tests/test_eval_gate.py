@@ -115,7 +115,7 @@ def judged(judge: str, rate: float) -> dict:
     return data
 
 
-def test_require_current_refuses_a_report_made_with_other_prompts(tmp_path, capsys):
+def test_require_current_refuses_a_report_made_with_other_prompts(tmp_path, capsys, monkeypatch):
     """A committed latest-<task>.json that predates a prompt change would let the change
     through without anyone re-running the eval; so would one made by an older pipeline,
     whose rules and constants are not in any prompt."""
@@ -140,6 +140,15 @@ def test_require_current_refuses_a_report_made_with_other_prompts(tmp_path, caps
     # Without the flag (comparing two historical runs) it is only a note.
     plain = ["eval", "gate", "--baseline", str(baseline), "--current"]
     assert main([*plain, str(tmp_path / "stale.json")]) == 0
+
+    # A setting the code no longer has does not make a report stale when it was unset, or at
+    # the value the code now always uses; at any other value the report is stale.
+    monkeypatch.setitem(gate.RETIRED_FLAGS, "NOW_ALWAYS_ON", True)
+    held = {"flags": {"KEPT": 1, "GONE_UNSET": None, "NOW_ALWAYS_ON": True}}
+    gate.check_current(held, {}, {}, flags={"KEPT": 1})
+    for flags in ({"GONE_SET": "x"}, {"NOW_ALWAYS_ON": False}):
+        with pytest.raises(GateRefused, match="not in the code"):
+            gate.check_current({"flags": {"KEPT": 1, **flags}}, {}, {}, flags={"KEPT": 1})
 
 
 # A numeric constant of a module that holds a bar, or what a request holds, is guarded

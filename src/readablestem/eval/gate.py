@@ -633,10 +633,28 @@ def code_flags(report: dict) -> dict[str, Any]:
     return guarded_flags(Settings.model_construct(**values))
 
 
+# Settings the code no longer has, each with the one value the code now always uses. A report
+# that recorded such a setting at that value, or unset, still describes this code: removing a
+# setting must not make every committed report stale. Add the setting here when it is deleted.
+RETIRED_FLAGS: dict[str, Any] = {}
+
+
+def _retired_and_same(name: str, recorded: dict[str, Any], current: dict[str, Any]) -> bool:
+    """The report holds a setting the code no longer has, and it was unset or at the value
+    the code now always uses."""
+    if name not in recorded or name in current:
+        return False
+    return recorded[name] is None or (
+        name in RETIRED_FLAGS and recorded[name] == RETIRED_FLAGS[name]
+    )
+
+
 def _flag_differences(recorded: dict[str, Any], current: dict[str, Any]) -> list[str]:
     """One phrase per flag whose recorded value is not the code's, both values named."""
     out = []
     for name in sorted(set(recorded) | set(current)):
+        if _retired_and_same(name, recorded, current):
+            continue
         was = recorded.get(name, "not recorded")
         now = current.get(name, "not in the code")
         if name not in recorded or name not in current or was != now:
