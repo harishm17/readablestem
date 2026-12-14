@@ -58,7 +58,18 @@ counted (`layer_unrestored`: they have no `data-src` lines to restore into):
   and pieces of equations. Two more excuses keep those out of the decisions: a whole line found once
   among the output's own unpartnered runs (a margin mark moved beside its question), and whole lines
   of a figure's labels that its description gives. Right-to-left lines are compared in reading order
-  and combining marks stay in their word.
+  and combining marks stay in their word. A stretch whose two sides hold the same letters in
+  another order (a right-to-left word the layer stores in pieces) is not a flag.
+- 3, the other way. Words of a block the layer speaks for (it cites a compared line, or one
+  stands in its box) that the layer has no partner for, or that differ from the layer's by
+  `EDIT_MIN` letters or more, are words the reading added or changed, less those the layer has
+  where it is not compared (a figure's or the margin's text, a maths run) or left unpartnered
+  elsewhere (a line the reading moved), each taken once, and less what the reading writes of its
+  own right: its LaTeX, its notes, a list's marker, an equation's label (a caption is compared
+  without its formulas said in words, a cell's or caption's LaTeX by its `\\text{}` words). A
+  run of `ADDED_MIN` such letters asks the decision `layer_words_differ` on its block, with the
+  words (and the page's, for a changed word) in a "layer" note; a block with no fix yet (a
+  heading) has it once the steps have made one (`add_checks`).
 
 The counts go on the page's reader counts like the other page checks (`record_counts`): letters
 compared, flags, restored, unrestored, the skip code, milliseconds. Never a word of the
@@ -77,14 +88,17 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
+from readablestem.core import triage
 from readablestem.core.types import (
     INLINE_MARKER_RE,
     LAYER_DECISION_REASON,
     BBox,
+    Check,
     Element,
     Fix,
     Kind,
     Note,
+    Status,
 )
 from readablestem.pipeline import image_page, layout, page_reader
 from readablestem.pipeline.image_page import Built
@@ -109,6 +123,14 @@ MAX_TOKENS: Final = 4000  # words (layer or output) past which a page is not ali
 FIGURE_SHARE: Final = 0.8  # a figure box this much of the page is the page's picture: not a figure
 DROP_MIN: Final = 20  # a flag of this many letters the check cannot restore asks a person
 LINE_SHARE: Final = 0.5  # flags of one line holding this share of its letters: the line is lost
+EDIT_MIN: Final = 2  # letters of one word of the reading that differ from the layer: a changed word
+ADDED_MIN: Final = 4  # letters of the reading's own words in one run, not the page's: a decision
+
+# The decision on words of the reading that the text layer does not have (added or changed).
+LAYER_WORDS_CHECK = "page_reader.layer_words"
+LAYER_WORDS_CODE = "layer_words_differ"
+# An element's reason while the check it is owed waits for a fix the steps make (`add_checks`).
+LAYER_WORDS_REASON = "text layer words differ"
 
 
 def _marks() -> str:
@@ -133,6 +155,7 @@ _TOKEN = re.compile(f"(?:[^\\W_]|[{_marks()}])+")
 _MATHRUN = re.compile(r"⟨[^⟩]*⟩|\^\{[^}]*\}|_\{[^}]*\}")
 _MATH_ALNUM = re.compile("[\U0001d400-\U0001d7ff]")  # letters and digits drawn as maths symbols
 _COMMAND = re.compile(r"\\[A-Za-z]+")
+_TEXT = re.compile(r"\\text\{([^{}]*)\}")
 _CITES = re.compile(r"L(\d+)(?:\s*-\s*L?(\d+))?")
 _TEXT_KINDS = frozenset({Kind.PARAGRAPH, Kind.LIST_ITEM})
 
@@ -151,6 +174,9 @@ class _Word:
     start: int  # offsets of the word in its line's text (or the element's text)
     end: int
     owner: int  # the layer line's number, or the index of the output element
+    # what an output word is: "text" (a block's own words), "cell", "caption", or a word the
+    # reading adds of its own right ("maths", "note", "marker", "label": `_READERS_OWN`)
+    kind: str = "text"
 
 
 def _words(text: str, owner: int) -> list[_Word]:
@@ -163,6 +189,9 @@ class _Layer:
     words: list[_Word]  # the words of the lines that are compared, in order
     skipped: str = ""  # why the page is not compared ("" when it is)
     boxes: dict[int, BBox] = field(default_factory=dict)  # number -> the line's box
+    # the words of the layer that are not compared (a figure's, the margins', a maths run's):
+    # a word of the reading found among them is the page's, not the reading's own
+    aside: Counter[str] = field(default_factory=Counter)
 
 
 def _right_to_left(text: str) -> bool:
@@ -234,28 +263,34 @@ def _layer(
     if total and undecoded / total > UNDECODED_SHARE:
         return _Layer({}, [], "layer_not_clean")
     words: list[_Word] = []
+    aside: Counter[str] = Counter()
     for line in lines:
         x0, y0, x1, y1 = line.bbox
-        if y1 < MARGIN_BAND * check.height or y0 > (1 - MARGIN_BAND) * check.height:
-            continue  # running head, footer or page number
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        if line.number not in cited and any(
-            a <= cx <= c and b <= cy <= d for a, b, c, d in figures
+        if (
+            y1 < MARGIN_BAND * check.height  # running head
+            or y0 > (1 - MARGIN_BAND) * check.height  # footer or page number
+            or (  # a figure's own text
+                line.number not in cited
+                and any(a <= cx <= c and b <= cy <= d for a, b, c, d in figures)
+            )
+            or any(a <= cx <= c and b <= cy <= d for a, b, c, d in furnished)  # furniture
+            or any(unknown(ch) for ch in line.text)
         ):
-            continue  # the figure's own text
-        if any(a <= cx <= c and b <= cy <= d for a, b, c, d in furnished):
-            continue  # a running head or foot, a page number, a watermark
-        if any(unknown(ch) for ch in line.text):
+            aside.update(w.folded for w in _words(line.text, line.number))
             continue
         prose = _MATHRUN.sub(lambda m: " " * len(m.group()), line.text)
         prose = _MATH_ALNUM.sub(" ", prose)  # a maths symbol in a text font is maths, not a word
         found = _words(prose, line.number)
         words += found[::-1] if _right_to_left(line.text) else found
+        aside.update(w.folded for w in _words(line.text, line.number))
+        aside.subtract(w.folded for w in found)  # (what is left: its maths runs' words)
     return _Layer(
         {line.number: line.text for line in lines},
         words,
         "" if words else "no_lines",
         {line.number: line.bbox for line in lines},
+        +aside,
     )
 
 
@@ -266,11 +301,23 @@ def _latex_words(latex: str | None, owner: int) -> list[_Word]:
     """The words of some LaTeX with its commands taken out, with no offsets in any text."""
     if not latex:
         return []
-    return [_Word(w.folded, -1, -1, owner) for w in _words(_COMMAND.sub(" ", latex), owner)]
+    return _plain_words(_COMMAND.sub(" ", latex), owner, "maths")
 
 
-def _plain_words(text: str | None, owner: int) -> list[_Word]:
-    return [_Word(w.folded, -1, -1, owner) for w in _words(text or "", owner)]
+def _mixed_words(latex: str, owner: int, kind: str) -> list[_Word]:
+    """The words of a line of LaTeX that holds words (a table cell's or caption's, its words in
+    `\\text{}`), in order: those words of `kind`, the rest maths."""
+    out: list[_Word] = []
+    at = 0
+    for found in _TEXT.finditer(latex):
+        out += _latex_words(latex[at : found.start()], owner)
+        out += _plain_words(found.group(1), owner, kind)
+        at = found.end()
+    return out + _latex_words(latex[at:], owner)
+
+
+def _plain_words(text: str | None, owner: int, kind: str) -> list[_Word]:
+    return [_Word(w.folded, -1, -1, owner, kind) for w in _words(text or "", owner)]
 
 
 def _output(built: Built) -> list[_Word]:
@@ -287,14 +334,17 @@ def _output(built: Built) -> list[_Word]:
     out: list[_Word] = []
     for index, e in enumerate(built.elements):
         if e.kind is Kind.FIGURE:  # the picture says nothing; its caption is the page's text
-            out += _plain_words(e.caption, index)
+            # (a caption's formulas are said in words in `caption`; the marked caption has a
+            # marker for each, and each is an equation of its own, which follows the figure)
+            marked = INLINE_MARKER_RE.sub(" ", e.caption_marked) if e.caption_marked else None
+            out += _plain_words(marked or e.caption, index, "caption")
             continue
         if e.kind is Kind.EQUATION:
             out += _latex_words(equations.get(e.id), index)
-            out += _plain_words(e.equation_label, index)
+            out += _plain_words(e.equation_label, index, "label")
             continue
         if e.kind is Kind.LIST_ITEM:
-            out += _plain_words(e.list_marker, index)
+            out += _plain_words(e.list_marker, index, "marker")
         # (a table's words are its cells' in the fix: the element's own `text` is what layout
         # read, and is not what the page shows when the table is kept as an image)
         text = "" if e.kind is Kind.TABLE else e.text or ""
@@ -309,14 +359,21 @@ def _output(built: Built) -> list[_Word]:
         rest = text[at:]
         out += [_Word(w.folded, w.start + at, w.end + at, index) for w in _words(rest, index)]
         for note in e.notes:  # words the reader wrote about the block are on the page
-            out += _plain_words(note.text, index)
+            out += _plain_words(note.text, index, "note")
         fix = built.fixes.get(e.id)
         if e.kind is Kind.TABLE and fix is not None and fix.table is not None:
-            for cell in fix.table.grid.cells:
-                out += _plain_words(cell.text, index)
-                out += _latex_words(cell.latex, index)
-            out += _plain_words(fix.table.grid.caption, index)
-            out += _latex_words(fix.table.grid.caption_latex, index)
+            # (a cell or caption that holds maths is its LaTeX, its words in `\text{}`: its
+            # `text` or `caption` may say the formulas in words)
+            grid = fix.table.grid
+            for cell in grid.cells:
+                if cell.latex:
+                    out += _mixed_words(cell.latex, index, "cell")
+                else:
+                    out += _plain_words(cell.text, index, "cell")
+            if grid.caption_latex:
+                out += _mixed_words(grid.caption_latex, index, "caption")
+            else:
+                out += _plain_words(grid.caption, index, "caption")
     return out
 
 
@@ -349,8 +406,22 @@ def _run(words: Sequence[str]) -> str:
     return f" {' '.join(words)} "
 
 
+_Opcode = tuple[str, int, int, int, int]
+
+
+def _opcodes(layer: Sequence[_Word], out: Sequence[_Word]) -> Sequence[_Opcode]:
+    """The layer's words aligned with the output's (`difflib` opcodes)."""
+    lf = [w.folded for w in layer]
+    of = [w.folded for w in out]
+    return difflib.SequenceMatcher(None, lf, of, autojunk=False).get_opcodes()
+
+
 def _flags(
-    layer: list[_Word], out: list[_Word], elsewhere: str, described: Collection[str] = ()
+    layer: list[_Word],
+    out: list[_Word],
+    opcodes: Sequence[_Opcode],
+    elsewhere: str,
+    described: Collection[str] = (),
 ) -> list[Flag]:
     """The stretches of the layer's words the output has no partner for, less those it can
     account for. `described`: the words of the page's figure descriptions."""
@@ -361,8 +432,6 @@ def _flags(
     lf = [w.folded for w in layer]
     of = [w.folded for w in out]
     flags: list[Flag] = []
-    matcher = difflib.SequenceMatcher(None, lf, of, autojunk=False)
-    opcodes = matcher.get_opcodes()
     # The output's words that have no partner among the layer's, page-wide (a block, a table's
     # cell or a figure's caption anywhere on the page), as the runs they stand in: a stretch the
     # layer has that one of these runs holds whole was moved or written elsewhere, not left out.
@@ -374,6 +443,8 @@ def _flags(
     for tag, i1, i2, j1, j2 in opcodes:
         if tag == "delete":
             runs = [(i1, i2, j1, True)]
+        elif tag == "replace" and _reordered(lf[i1:i2], of[j1:j2]):
+            continue
         elif tag == "replace":
             runs = [(a, b, j1, False) for a, b in _letter_gaps(lf[i1:i2], of[j1:j2], i1)]
         else:
@@ -404,6 +475,13 @@ def _flags(
                 continue  # whole lines of a figure's labels, given in its description
             flags.append(Flag(a, b, at, pure, stretch))
     return flags
+
+
+def _reordered(layer: Sequence[str], out: Sequence[str]) -> bool:
+    """The two sides of a stretch the words do not settle hold the same letters in another
+    order: the layer's drawing order (a right-to-left word it stores in pieces, the pieces in
+    the order they are drawn), not a word left out or changed."""
+    return sorted("".join(layer)) == sorted("".join(out))
 
 
 def _segments(layer: Sequence[_Word], first: int, stop: int) -> list[tuple[int, list[str]]]:
@@ -660,6 +738,203 @@ def _ask_dropped(
     return len(places)
 
 
+# ----------------------------------------------------------------- words the layer does not have
+
+# words the reading adds of its own right: its maths (LaTeX), its notes, a list's marker, an
+# equation's label
+_READERS_OWN = frozenset({"maths", "note", "marker", "label"})
+
+
+@dataclass
+class _Added:
+    """A run of the output's words that the layer does not have (added, or a changed word)."""
+
+    owner: int  # the index of the element the words are in
+    words: list[int]  # output word indices
+    letters: int  # the letters that differ from the layer's
+    page: set[int] = field(default_factory=set)  # layer word indices of the words it replaces
+
+
+def _edits(layer: Sequence[str], out: Sequence[str], base: int) -> dict[int, tuple[int, int]]:
+    """Inside a stretch the words do not settle: for each output word (numbered from `base`)
+    with letters that differ from the layer's, (letters that differ, layer index of the change).
+    A letter the layer has more or less than the word (a changed word "however" for "never")
+    counts on the word it is beside."""
+    starts: list[int] = []
+    stream = ""
+    for w in out:
+        starts.append(len(stream))
+        stream += w
+    left: list[int] = []
+    other = ""
+    for w in layer:
+        left.append(len(other))
+        other += w
+    found: dict[int, tuple[int, int]] = {}
+    matcher = difflib.SequenceMatcher(None, other, stream, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            continue
+        word = max(k for k, s in enumerate(starts) if s <= min(j1, len(stream) - 1))
+        at = max(k for k, s in enumerate(left) if s <= min(i1, len(other) - 1))
+        extra = max(0, (i2 - i1) - (j2 - j1))
+        for k in range(len(out)):
+            inside = max(0, min(j2, starts[k] + len(out[k])) - max(j1, starts[k]))
+            more = inside + (extra if k == word else 0)
+            if more:
+                n, _ = found.get(base + k, (0, at))
+                found[base + k] = (n + more, at)
+    return found
+
+
+def _held(built: Built, layer: _Layer) -> set[int]:
+    """The indices of the elements the layer can speak for: each cites a compared line, or a
+    compared line stands in its box (a table placed by its box). A block read from a part of the
+    page the layer has no compared words for (a table that is a picture) is not held."""
+    compared = {w.owner for w in layer.words}
+    held: set[int] = set()
+    for index, e in enumerate(built.elements):
+        if _cites(e.source_hint) & compared:
+            held.add(index)
+        elif e.bbox is not None:
+            x0, y0, x1, y1 = e.bbox
+            for n in compared:
+                a, b, c, d = layer.boxes[n]
+                if x0 <= (a + c) / 2 <= x1 and y0 <= (b + d) / 2 <= y1:
+                    held.add(index)
+                    break
+    return held
+
+
+def _added(
+    layer: _Layer, out: Sequence[_Word], opcodes: Sequence[_Opcode], held: Collection[int]
+) -> list[_Added]:
+    """The runs of the output's words, in one element the layer speaks for (`held`), that are
+    not the page's: words with no
+    partner in the layer, and words changed by `EDIT_MIN` letters or more, less those the
+    layer has where it is not compared (a figure's or the margin's text, a maths run) or
+    leaves without a partner elsewhere (a line the reading moved), each found once; and less
+    the words the reading writes of its own right (`_READERS_OWN`). A run is kept when its
+    letters that differ come to `ADDED_MIN` or more."""
+    lf = [w.folded for w in layer.words]
+    of = [w.folded for w in out]
+    pool = Counter(layer.aside)
+    changed: dict[int, tuple[int, set[int]]] = {}
+    for tag, i1, i2, j1, j2 in opcodes:
+        if tag in ("delete", "replace"):
+            pool.update(lf[i1:i2])
+        if tag == "insert":
+            changed.update({j: (len(of[j]), set()) for j in range(j1, j2)})
+        elif tag == "replace" and not _reordered(lf[i1:i2], of[j1:j2]):
+            for j, (n, at) in _edits(lf[i1:i2], of[j1:j2], j1).items():
+                changed[j] = (n, {i1 + at})
+    runs: list[_Added] = []
+    for j in sorted(changed):
+        n, page = changed[j]
+        word = out[j]
+        if word.kind in _READERS_OWN or n < EDIT_MIN or word.owner not in held:
+            continue
+        if pool[word.folded] > 0:  # the page's word, from where the layer is not compared
+            pool[word.folded] -= 1
+            continue
+        last = runs[-1] if runs else None
+        if last is not None and last.owner == word.owner and last.words[-1] == j - 1:
+            last.words.append(j)
+            last.letters += n
+            last.page |= page
+        else:
+            runs.append(_Added(word.owner, [j], n, set(page)))
+    return [r for r in runs if r.letters >= ADDED_MIN]
+
+
+def _said(built: Built, out: Sequence[_Word], run: _Added) -> str:
+    """The words of a run as the element writes them (a cell's or a caption's folded)."""
+    text = built.elements[run.owner].text or ""
+    return " ".join(
+        text[out[j].start : out[j].end] if out[j].start >= 0 else out[j].folded for j in run.words
+    )
+
+
+def _added_note(words: str, page: str) -> str:
+    instead = f" (the page has: {page})" if page else ""
+    return f"The page's own text does not have these words of the reading: {words}{instead}"
+
+
+def _words_check() -> Check:
+    return Check(name=LAYER_WORDS_CHECK, passed=False, severity="warning", code=LAYER_WORDS_CODE)
+
+
+# the check each deferred reason is owed (`add_checks`)
+_OWED: dict[str, Callable[[], Check]] = {LAYER_WORDS_REASON: _words_check}
+
+
+def _put(fix: Fix, check: Check) -> bool:
+    """`check` on `fix`, once, as the decision it is. Returns whether the fix newly asks."""
+    if any(c.name == check.name and c.code == check.code for c in fix.checks):
+        return False
+    fix.checks = [*fix.checks, check]
+    asked = fix.review != "required"
+    if fix.status is Status.ACCEPTED:
+        fix.status = Status.NEEDS_REVIEW
+    fix.review = triage.required(check.code or "", fix.kind, element_id=fix.element_id)
+    return asked
+
+
+def _ask(built: Built, elements: list[Element], index: int, reason: str, note: str) -> None:
+    """The decision `reason` is owed on element `index` of `elements`, with `note` for the
+    reviewer: on its fix now, or once the steps have made it (`add_checks`)."""
+    element = _noted(elements[index], note)
+    added = [r for r in (LAYER_DECISION_REASON, reason) if r not in element.reasons]
+    elements[index] = element.model_copy(update={"reasons": [*element.reasons, *added]})
+    fix = built.fixes.get(element.id)
+    if fix is not None:
+        _put(fix, _OWED[reason]())
+
+
+def _ask_added(
+    built: Built, elements: list[Element], runs: Sequence[_Added], layer: _Layer, out: list[_Word]
+) -> int:
+    """Each element holding words the layer does not have asks the decision, once, with those
+    words (and the page's, for a changed word) in a note. Returns how many elements ask."""
+    by_owner: dict[int, list[_Added]] = {}
+    for run in runs:
+        by_owner.setdefault(run.owner, []).append(run)
+    for owner, found in by_owner.items():
+        parts = []
+        for run in found:
+            page = _layer_text(layer, [layer.words[k] for k in sorted(run.page)])
+            parts.append(_added_note(_said(built, out, run), page))
+        _ask(built, elements, owner, LAYER_WORDS_REASON, "; ".join(parts))
+    return len(by_owner)
+
+
+def add_checks(elements: Iterable[Element], fixes: dict[str, Fix]) -> dict[int, Counter[str]]:
+    """After the steps have made their fixes: each decision the check owed an element that had
+    no fix at the check (a heading, a display equation) goes on its fix now; an element that
+    still has none gets a fix of its own that asks. Returns, by page, the counts for its record
+    (`layer_asked_late`, `layer_fixes_made`)."""
+    counts: dict[int, Counter[str]] = {}
+    for element in elements:
+        for reason, owed in _OWED.items():
+            if reason not in element.reasons:
+                continue
+            check = owed()
+            fix = fixes.get(element.id)
+            found = counts.setdefault(element.page, Counter())
+            if fix is None:
+                fixes[element.id] = Fix(
+                    element_id=element.id,
+                    kind=element.kind,
+                    status=Status.NEEDS_REVIEW,
+                    checks=[check],
+                    review=triage.required(check.code or "", element.kind, element_id=element.id),
+                )
+                found["layer_fixes_made"] += 1
+            elif _put(fix, check):
+                found["layer_asked_late"] += 1
+    return counts
+
+
 # ------------------------------------------------------------------------------- the notice
 
 
@@ -737,10 +1012,9 @@ def _compare(
         counts["layer_skipped_too_long"] += 1
         return
     counts["layer_letters"] += sum(len(w.folded) for w in layer.words)
-    flags = _flags(layer.words, out, elsewhere, _described(built))
+    opcodes = _opcodes(layer.words, out)
+    flags = _flags(layer.words, out, opcodes, elsewhere, _described(built))
     counts["layer_flags"] += len(flags)
-    if not flags:
-        return
     elements = list(built.elements)
     restores: dict[int, list[tuple[int, str]]] = {}
     unrestored: list[Flag] = []
@@ -763,6 +1037,11 @@ def _compare(
     # the notes on census pages (2026-12-11) 1 of 12 was a real loss, the rest words written in
     # another block, running heads and pieces of equations.
     counts["layer_unrestored"] += len(unrestored)
+    # The other way: words of the reading the page does not have (before the decisions on
+    # dropped stretches are put in, whose places move the elements' indices).
+    added = _added(layer, out, opcodes, _held(built, layer))
+    counts["layer_added"] += len(added)
+    counts["layer_asked_added"] += _ask_added(built, elements, added, layer, out)
     maths = {n for e in built.elements if e.kind is Kind.EQUATION for n in _cites(e.source_hint)}
     dropped = _lost(unrestored, layer.words, maths)
     counts["layer_asked_dropped"] += _ask_dropped(built, elements, dropped, layer, out)

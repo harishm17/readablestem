@@ -135,7 +135,16 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   counted only: in a blind check of the notes on census pages (2026-12-11) 1 of 12 was a real
   loss, the rest words the reader wrote in another block, running heads outside the margin band
   and pieces of equations. A whole line found once among the output's own unpartnered runs, and
-  whole lines of a figure's labels given in its description, are not flags. The check reports and repairs only: a page it cannot judge
+  whole lines of a figure's labels given in its description, are not flags, nor is a stretch
+  whose two sides hold the same letters in another order (a right-to-left word the layer
+  stores in pieces). The other way, words of a block the layer speaks for that the layer does
+  not have, or that differ from its word by `EDIT_MIN` letters or more, are words the reader
+  added or changed: unless the layer has them where it is not compared (a figure's or the
+  margin's text, a maths run) or left them unpartnered elsewhere (a moved line), or they are
+  the reader's own (LaTeX, notes, list markers, equation labels; a caption's formulas said in
+  words), a run of `ADDED_MIN` such letters asks `layer_words_differ` on the block, with the
+  words in a "layer" note (a heading has it once the steps have made its fix,
+  `page_reader_layer_check.add_checks`). The check reports and repairs only: a page it cannot judge
   is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
   record also counts the letters compared (`layer_letters`), the flags (`layer_flags`) and the
   time in ms (`layer_ms`).

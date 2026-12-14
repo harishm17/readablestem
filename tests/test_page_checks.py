@@ -18,6 +18,7 @@ from readablestem.pipeline.page_reader_build import (
     add_omitted_words_notes,
     build_page,
 )
+from readablestem.pipeline.page_reader_layer_check import add_checks as add_layer_checks
 from readablestem.pipeline.page_reader_layer_check import check_page as layer_check_page
 
 FEED = "Fertiliser should be applied once every season in the early spring for best growth."
@@ -134,6 +135,27 @@ def test_a_paragraph_the_reader_dropped_asks_a_person_at_its_place_with_the_page
     assert counts["layer_unrestored"] == 1
     # the words are on the decision's card, not counted as words put back
     assert notices.from_layer_notes(built.elements) == []
+
+
+def test_words_the_reader_added_that_the_page_does_not_have_ask_a_person() -> None:
+    """The reader's paragraph ends with a sentence the page does not have. The paragraph is a
+    required decision (once the steps have made its fix, if it had none), and the reviewer is
+    given the added words."""
+    added = "The reaction therefore always doubles the stated value."
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 200), FEED, fontsize=11)
+    page.insert_text((72, 240), WATER, fontsize=11)
+    built = _built(f"<page_html><p>{FEED} {added}</p><p>{WATER}</p></page_html>")
+    layer_check_page(doc.tobytes(), 0, built, "", None)
+    add_layer_checks(built.elements, built.fixes)
+    host = next(e for e in built.elements if (e.text or "").startswith("Fert"))
+    asked = built.fixes[host.id]
+    assert asked.review == "required"
+    assert "layer_words_differ" in [c.code for c in asked.checks]
+    assert "always doubles" in " ".join(n.text for n in host.notes)
+    other = next(e for e in built.elements if (e.text or "").startswith("Water"))
+    assert other.id not in built.fixes or built.fixes[other.id].review != "required"
 
 
 def test_a_table_row_the_reader_dropped_asks_a_person() -> None:

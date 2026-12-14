@@ -15,6 +15,12 @@
   compared, and whole dropped lines no equation cites ask whatever their length. Planted dropped
   rows: 4 of 5 uploads told (was 0); the unchanged replay gains one decision, a box heading the
   reading did leave out.
+- Words the page reader added or changed that the page's own text does not have now ask a
+  person (`layer_words_differ`, with the words in a reviewer note); before, the check looked
+  only for words left out. What the reader writes of its own right (maths, notes, markers,
+  labels, a caption's formulas said in words) and words the layer holds where it is not
+  compared are not asked about. Planted faults: 27 of 38 invented sentences and 24 of 39
+  substituted words told (was 0 and 0); the unchanged replay gains none.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

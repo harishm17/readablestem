@@ -446,6 +446,8 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "PAGE_NUMBER_BAND",
         "DROP_MIN",
         "LINE_SHARE",
+        "EDIT_MIN",
+        "ADDED_MIN",
     ),
     "readablestem.models.base": ("UNTRUSTED_NOTICE",),
     "readablestem.models.pricing": ("THINKING_ALLOWANCE_TOKENS",),

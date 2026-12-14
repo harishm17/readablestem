@@ -226,6 +226,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ): "The reader was not sure of something here: what it was unsure of is listed with the "
     "other way it may read. Look at the original page and correct the words or the formula if "
     "it is wrong.",
+    ("page_reader.layer_words", "layer_words_differ"): "Words here are not in the text stored "
+    "in the PDF, so the reading may have added them or changed a word. They are listed with what "
+    "the page has: compare them with the original page and correct or remove them.",
     ("page_reader.omitted_words", "words_omitted"): "Some words that are on this page may be "
     "missing from the reading. This note is about the whole page, not this item: compare "
     "the converted page with the original and add what is missing.",
