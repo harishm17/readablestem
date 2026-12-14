@@ -38,8 +38,9 @@ _FORMULA = re.compile(r"\\\((.*?)\\\)", re.DOTALL)
 _DELIMITER = re.compile(r"\\[()]")
 # `$...$` LaTeX or money: the closing `$` follows a non-space ("$5 to $10" is not a pair).
 _DOLLAR = re.compile(r"\$(?=\S)([^$]*\S)\$")
-# The display forms, which a cell reads as the inline ones (the same rule for the closing `$$`).
-_DISPLAY_DOLLAR = re.compile(r"\$\$(?=\S)([^$]*\S)\$\$")
+# The display forms, which a cell reads as the inline ones. `$$` is never money, so spaces may
+# stand inside the pair (`$$ x^2 $$`); they are dropped, as the inline pair cannot hold them.
+_DISPLAY_DOLLAR = re.compile(r"\$\$\s*([^$]*?\S)\s*\$\$")
 _DISPLAY_BRACKET = re.compile(r"\\\[(.*?)\\\]", re.DOTALL)
 _MATHS_SIGNAL = re.compile(r"[\\^_{]")
 _SEPARATOR_END = re.compile("[-/+,.;:" + chr(0x2013) + chr(0x2212) + "]$")  # (en dash, minus)

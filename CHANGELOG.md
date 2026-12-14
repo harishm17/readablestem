@@ -19,6 +19,12 @@
   180 s bound (`test_layout_pathological`); both were so before, hidden by the off defaults.
   `eval gate` does not call a report stale for naming a deleted setting at the value the code
   now always uses (`RETIRED_FLAGS`).
+- One live layout step changed, not a deleted off branch: two display-equation rules (a
+  numbered line that is mostly maths, a set-off line that is mostly maths) counted a line's
+  maths against an empty document, so on a TeX-made page they did not use the word rules the
+  rest of layout uses there. Both now get the document. Measured: 0 differences on the corpus
+  (987 PDFs, three variants each) and on 49 public fixture PDFs, where the two rules fire 38
+  times.
 
 - The second text-layer aligner is deleted: `pipeline/page_align.py` and `page_check_maths.py`,
   the report-only `PageChecks` record (`DocumentResult.page_checks`, its flag kinds), the
@@ -61,7 +67,8 @@
   word of it); the sentence no longer says the time ran out. A page layout read no text on (it
   is only its picture) and a page read from its picture do not carry the notice: they have no
   text of layout's a table could be lost in. A table cell the model writes as
-  `$$x^2$$` or `\[x^2\]` is a formula like `$x^2$` (it was unreadable, or text with `$` signs).
+  `$$x^2$$` or `\[x^2\]` is a formula like `$x^2$` (it was unreadable, or text with `$` signs),
+  with or without spaces inside the pair (`$$ x^2 $$`).
 - The page reader takes a third kind of page, route R3: a typed page with no maths that the text
   layer cannot carry whole. Three reasons, in this order: `typed_figure`, `typed_table` and
   `text_layer_gaps` (a mark for a glyph the PDF has no Unicode value for in the page's text).

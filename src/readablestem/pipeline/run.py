@@ -558,8 +558,10 @@ log = logging.getLogger(__name__)
 # job from "Ready", a printed contents list keeps its page numbers, a bold list marker stays
 # bold, a display formula in a table cell (`$$..$$`, `\[..\]`) is a formula. Route R3 (a typed
 # page with no maths that has a table, a figure or a gap in its text layer) is built behind
-# `PAGE_READER_NO_MATH_PAGES`, off: nothing is routed or stored for it. Nothing new is stored
-# with the production settings: roll back to 0.5.34 freely. With that setting on, a result
+# `PAGE_READER_NO_MATH_PAGES`, off: nothing is routed or stored for it. One thing new is stored
+# with the production settings: a contents entry's page number is a run of kind `page`, which
+# 0.5.34 refuses to load, so roll back only before the first document with a printed contents
+# list is converted (docs/deploy.md). With that setting on, a result
 # carries `page_routes` rows of route "r3" (reasons `typed_figure`, `typed_table`,
 # `text_layer_gaps`) that 0.5.34 refuses to load: after the first one, fix forward. Results from
 # 0.5.10 to 0.5.34 load unchanged (`assemble.RENDER_VERSION` 13).
