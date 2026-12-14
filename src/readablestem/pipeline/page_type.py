@@ -249,7 +249,7 @@ INK_MAX_SEGMENTS = 500_000
 INK_GUARD_S = 60.0
 INK_WORK = "work"
 INK_TIME = "time"
-# The upload probe (`document_refusal`, `count_image_pages`) runs inside the upload request, in a
+# The upload probe (`probe_pages`, `count_image_pages`) runs inside the upload request, in a
 # child that is killed after 30 s (`web.uploads.INSPECT_TIMEOUT_S`). What bounds its ink analysis
 # is work, as everywhere here (`InkBudget`): the whole document has an allowance of path items
 # (50,000, a page of dense handwriting has 35,000), and the guard is a clock only against a hang,
@@ -2480,12 +2480,6 @@ def _probe_ink(page: pymupdf.Page, budget: InkBudget) -> InkStats:
     if budget.items_left == 0:  # the allowance is spent: reading the drawings would cost more
         return InkStats(analysed=False, cause=INK_WORK, paths=1, marks=1)  # than analysing them
     return ink_stats(page, without_annotation_art(page, page.get_cdrawings()), budget)
-
-
-def document_refusal(doc: pymupdf.Document, *, budget_s: float = PROBE_GUARD_S) -> str | None:
-    """`refusal_code` for a whole open document (the upload probe): `probe_pages` without the
-    count, so the text is read only as far as the first clearly typed page."""
-    return probe_pages(doc, budget_s=budget_s)[0]
 
 
 def probe_pages(

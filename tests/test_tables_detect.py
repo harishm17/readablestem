@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import pymupdf
 import pytest
 
+from _table_models import reset_models
 from readablestem.core.types import Kind, TableCell, TableGrid
 from readablestem.pipeline import layout, table_model, tables
 from readablestem.pipeline.layout import analyze, release
@@ -29,10 +30,10 @@ BODY = 11.0
 def no_model(tmp_path, monkeypatch):
     """No SLANet-plus file: grids come from the drawn rules or PyMuPDF (as in CI)."""
     monkeypatch.setenv(table_model.MODEL_DIR_ENV, str(tmp_path / "models"))
-    tables.reset_models()
+    reset_models()
     release()
     yield
-    tables.reset_models()
+    reset_models()
     release()
 
 

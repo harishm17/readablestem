@@ -14,11 +14,12 @@ from pathlib import Path
 
 import pytest
 
+from _table_models import reset_models
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import Element, Kind, Status
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import table_model, tables
+from readablestem.pipeline import table_model
 from readablestem.pipeline.assemble_tables import TABLE_NOT_CONVERTED_ALT
 from readablestem.pipeline.layout import Layout, analyze, release
 from readablestem.pipeline.run import convert_pdf
@@ -33,10 +34,10 @@ def no_model(tmp_path_factory):
     """Module-wide, so the module's cached layouts are made without the model too."""
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv(table_model.MODEL_DIR_ENV, str(tmp_path_factory.mktemp("models")))
-        tables.reset_models()
+        reset_models()
         release()
         yield
-    tables.reset_models()
+    reset_models()
     release()
 
 

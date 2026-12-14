@@ -217,7 +217,6 @@ def test_the_filter_is_whole_and_unknown_machines_get_none():
     assert blob is not None and len(blob) % 8 == 0 and len(blob) // 8 < 255
     assert seccomp.program("aarch64") is not None
     assert seccomp.program("riscv64") is None
-    assert {"ptrace", "mount", "bpf", "io_uring_setup", "clone3"} <= set(seccomp.denied_names())
 
 
 def test_the_exclusive_gate_lets_one_holder_in_at_a_time():

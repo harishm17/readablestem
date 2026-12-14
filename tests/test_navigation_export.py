@@ -17,6 +17,7 @@ import zipfile
 import pytest
 
 import canvas_sanitizer as cs
+from _cartridge_check import check_cartridge
 from readablestem.core.types import Kind, Link
 from readablestem.pipeline import export_cartridge as cc
 from readablestem.pipeline.export_canvas import build_zip, export_canvas
@@ -83,7 +84,7 @@ def test_the_zip_and_the_cartridge_carry_it(export):
     names = zipfile.ZipFile(io.BytesIO(build_zip(export))).namelist()
     assert names[:3] == ["index.html", "canvas-page.html", "README.txt"]
     data = cc.build_cartridge(export)
-    assert cc.check_cartridge(data) == []
+    assert check_cartridge(data) == []
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         page = archive.read(f"web_resources/{FOLDER}/index.html").decode()
     # the same page, its note saying what this file is

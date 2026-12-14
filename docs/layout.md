@@ -4430,7 +4430,7 @@ content-free records on `DocumentResult.page_types` (docs/output.md). Notices:
 held at "Ready" by `states._HOLDS`) when that page has 400 or more of them, and one per kept image with
 its reason (required: its decision is the image's fix).
 
-**At upload** (`page_type.document_refusal`, in the probe child): the text of every page
+**At upload** (`page_type.probe_pages`, in the probe child): the text of every page
 is read first and the check stops at the first typed page, so only a PDF with none pays
 for the drawings and the ink analysis. Every page certainly handwritten or scanned, or
 blank, refuses it before any quota is spent: `handwritten` (hidden recognition layer),

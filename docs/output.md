@@ -143,7 +143,7 @@ pictures; nothing in the text, MathML, alt text, headings, tables or links is ch
 
 The folder is the same `<ascii title>-<first 6 characters of the job id>` as the Canvas zip,
 so two documents imported into one course do not overwrite each other. The same document
-gives the same bytes. `check_cartridge` checks a package against the rules of the CC 1.3
+gives the same bytes. `tests/_cartridge_check.py` checks a package against the rules of the CC 1.3
 profile that apply to this content (the list is in its docstring: root element and namespace,
 schema and version, a titled LOM record, one rooted-hierarchy organization, items that point
 at resources, `webcontent` resources whose `href` is one of their files, every listed file

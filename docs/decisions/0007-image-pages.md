@@ -108,7 +108,7 @@ its image exactly as before.
    per page (`DocumentResult.image_pages.per_page`: model, calls, dollars, blocks, review load,
    outcome), is in `DocumentStats.cost_usd` and counts against the job's dollar and call caps
    like every call. The upload probe, which refuses a PDF whose every page is a certain scan
-   or handwriting (`page_type.document_refusal`), lets such a PDF through when the owner checked
+   or handwriting (`page_type.probe_pages`), lets such a PDF through when the owner checked
    the upload option, and counts its scanned and handwritten pages (a file with none is not affected).
 
 8. **Omission check** (added 2026-10-21, `pipeline/image_page_omission.py`; numbers in
