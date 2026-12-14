@@ -30,7 +30,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
-import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -42,11 +41,6 @@ from readablestem.core.paths import cache_dir
 RUNS = "runs"
 DIR_MODE = 0o700
 FILE_MODE = 0o600
-# A run folder of a held-out or sealed set: its rows list items one by one, so the analysis
-# scripts refuse it (`sealed_reason`).
-SEALED_WORDS = ("heldout", "held-out", "sealed", "check")
-# A whole word of a folder or set name (`chem-heldout`, `check`), not `checkout`.
-_SEALED = re.compile(r"(?:^|[-_.])(" + "|".join(SEALED_WORDS) + r")(?:$|[-_.])")
 
 
 @dataclass(frozen=True)
@@ -234,25 +228,6 @@ def holds_nothing(directory: Path) -> bool:
 
 def discard(directory: Path) -> None:
     shutil.rmtree(directory)
-
-
-def sealed_reason(path: Path) -> str | None:
-    """Why a run folder, an items file in one, or a gold folder must not be analysed item by
-    item: it belongs to a held-out or sealed set. None when it does not."""
-    resolved = path.resolve()
-    folder = resolved if resolved.is_dir() else resolved.parent
-    info = folder / "run.json"
-    if info.is_file():
-        try:
-            name = str(json.loads(info.read_text(encoding="utf-8")).get("set", ""))
-        except (OSError, ValueError):
-            name = ""
-        if _SEALED.search(name.lower()):
-            return f"a run of the {name!r} set"
-    for part in resolved.parts:
-        if found := _SEALED.search(part.lower()):
-            return f"the path names a {found.group(1)} set"
-    return None
 
 
 def referenced_runs(repo: Path) -> set[str]:

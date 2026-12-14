@@ -77,9 +77,20 @@ line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
 
-# Registered files are kept byte for byte (their SHA-256 is in proof/PREREG-v2.sha256), so the
-# formatter and the linter leave them alone.
-extend-exclude = ["proof/selection", "proof/scorer-readiness/draw.py", "proof/scorer-readiness/make_pred.py"]
+# Registered files are kept byte for byte (their SHA-256 is in proof/PREREG-v2.sha256, and for
+# the six scripts in the REGISTRATION*.sha256 files under data/), so the formatter and the
+# linter leave them alone (scripts/README.md: "Frozen: registered measurement").
+extend-exclude = [
+    "proof/selection",
+    "proof/scorer-readiness/draw.py",
+    "proof/scorer-readiness/make_pred.py",
+    "scripts/fresh5_select.py",
+    "scripts/handwriting_accuracy.py",
+    "scripts/handwriting_eval.py",
+    "scripts/rw_notation_neutral.py",
+    "scripts/rw_spoken.py",
+    "scripts/tables_heldout2.py",
+]
 
 [tool.ruff.lint]
 select = [

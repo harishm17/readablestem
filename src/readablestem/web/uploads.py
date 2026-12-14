@@ -57,9 +57,7 @@ from readablestem.source import intake as source_intake
 from readablestem.web import archive_intake, office_convert
 from readablestem.web.pdf_probe import (
     EXIT_OUT_OF_MEMORY,
-    ProbeRejected,
     looks_like_pdf,
-    probe,
 )
 
 if TYPE_CHECKING:
@@ -310,14 +308,6 @@ def safe_filename(raw: str | None, *, limit: int = 200) -> str:
     return name or "document.pdf"
 
 
-def inspect_pdf(data: bytes, *, max_pages: int, allow_image_pages: bool = False) -> int:
-    """Return the page count, or raise UploadRejected. In-process: prefer the isolated one."""
-    try:
-        return probe(data, max_pages=max_pages, allow_image_pages=allow_image_pages)
-    except ProbeRejected as exc:
-        raise UploadRejected(exc.code, exc.pages) from None
-
-
 # --------------------------------------------------------------------------- isolation
 
 
@@ -328,7 +318,8 @@ def inspect_pdf_isolated(
     timeout_s: float = INSPECT_TIMEOUT_S,
     allow_image_pages: bool = False,
 ) -> int:
-    """`inspect_pdf` in a child process (`web.pdf_probe`); a crash or hang is "unreadable".
+    """The page count, or UploadRejected, from `web.pdf_probe.probe` in a child process; a crash
+    or hang is "unreadable".
 
     Cheap checks (empty, magic bytes) run here first so obvious junk never starts a child.
     Costs about 0.1 s per upload. Call it from a worker thread, not the event loop.

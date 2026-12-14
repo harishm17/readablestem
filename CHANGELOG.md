@@ -14,6 +14,15 @@
   prompt, a text held in Python or a model setting that no table of `scripts/eval_guard.py`
   maps is now refused with the table to add it to, instead of passing on the document report;
   the ones that were on that default are mapped to the reports that send them.
+- 35 finished measurement scripts are removed from `scripts/` (the `dev_*`, `eq_*`, `handwriting_*`,
+  `heldout_*`, `image_page*`, `figures_v2_build`/`_pool`, `fresh5_report`, `outline_labels`,
+  `tables_label`, `page_type_corpus_compare`, `chem_check_replay`, `make_social_card` and four
+  `realworld_*` ones), with their tests (`test_handwriting_own`, `test_handwriting_copy_set`,
+  `test_fresh5_run`, `test_gold_figures_v2`, the outline-label cases of `test_openstax`), what only
+  they called (`eval/outline_labels.py`, most of `gold/figures_v2.py`, `run_record.sealed_reason`,
+  `uploads.inspect_pdf`) and six data files only they read. Git keeps them at 079619a8. The six
+  registration-hashed scripts are frozen: ruff skips them. Scripts committed with a registration
+  that could not be checked stay for now (`scripts/README.md`).
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

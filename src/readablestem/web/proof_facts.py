@@ -1,13 +1,13 @@
 """The proof numbers the landing page and /limits show, read from the registered report once.
 
 The newest registered held-out result is the fifth fresh split (fresh5, 2026-11-04), written up in
-`docs/eval-equation-fresh5.md` (from `scripts/fresh5_report.py`). PROOF.md is the replayed report of
-the first registered result and is checked byte for byte against its tag
-(`proof/verify-rename.py`), so it is not where a newer result goes. The image the service runs
-from has no docs folder, so `parse()` turns the report into `proof_facts.json` beside this file
-(`uv run python -m readablestem.web.proof_facts`) and the pages read that.
-`tests/test_proof_facts.py` fails when the JSON and the report differ, so a new registered result
-cannot leave the pages on old numbers.
+`docs/eval-equation-fresh5.md` (made by `scripts/fresh5_report.py`, in git at 079619a8). PROOF.md
+is the replayed report of the first registered result and is checked byte for byte against its tag
+(`proof/verify-rename.py`), so it is not where a newer result goes. The image the service runs from
+has no docs folder, so `parse()` turns the report into `proof_facts.json` beside this file (`uv run
+python -m readablestem.web.proof_facts`) and the pages read that. `tests/test_proof_facts.py` fails
+when the JSON and the report differ, so a new registered result cannot leave the pages on old
+numbers.
 
 The comparison chart (`chart`) is read from `data/realworld/results-fresh5.json`, the same run's
 numbers, and the small headings-and-figures block (`first_test`) from the first registered test's
