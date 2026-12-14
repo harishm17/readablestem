@@ -168,7 +168,8 @@ def test_setting_a_title_remakes_the_file_and_names_everything(titled):
     assert "The title students hear is now “Calculus week 3”" in page_text(html)
     assert ">Calculus week 3</a>" in titled.browser.get("/app").text
     response = fetch(titled.browser, f"/jobs/{titled.job_id}/download")
-    assert 'filename="calculus-week-3-' in response.headers["content-disposition"]
+    # The file keeps the uploaded file's name, so it sits beside the original (finding 17).
+    assert 'filename="week3-' in response.headers["content-disposition"]
     assert "<title>Calculus week 3</title>" in response.text
 
 
