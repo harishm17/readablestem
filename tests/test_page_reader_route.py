@@ -659,8 +659,9 @@ def test_a_page_that_fails_after_calls_were_made_keeps_those_calls_and_goes_the_
     assert [c.step for c in outcomes[0].calls] == ["page_reader"]  # paid for, so on the record
 
 
-def maths_pdf() -> bytes:
-    """A typed page: sentences around one displayed formula."""
+def maths_pdf(*, footnote: bool = False) -> bytes:
+    """A typed page: sentences around one displayed formula (and a footnote that layout
+    finds, its mark raised after the first sentence)."""
     doc = pymupdf.open()
     page = doc.new_page(width=612, height=792)
     for line in range(6):
@@ -668,6 +669,10 @@ def maths_pdf() -> bytes:
     page.insert_text((72, 260), "v = d / t", fontsize=14)
     for line in range(4):
         page.insert_text((72, 300 + 22 * line), f"Then cart {line} slows on rough ground.")
+    if footnote:
+        after = 72 + pymupdf.get_text_length("Cart number 0 runs along the track.", fontsize=11)
+        page.insert_text((after, 95), "1", fontsize=7)
+        page.insert_text((72, 720), "1 The track is level and dry.", fontsize=8)
     return doc.tobytes()
 
 
@@ -677,10 +682,13 @@ MATHS_ANSWER = (
 )
 
 
-def convert_maths(answer: str, **kw: Any) -> tuple[Any, FakeVisionClient]:
+def convert_maths(
+    answer: str, *, footnote: bool = False, **kw: Any
+) -> tuple[Any, FakeVisionClient]:
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
     fake = FakeVisionClient(budget=budget, text_responders={"page_reader": lambda request: answer})
-    out = run.convert_pdf(maths_pdf(), settings=settings(**kw), client=fake, options=None)
+    pdf = maths_pdf(footnote=footnote)
+    out = run.convert_pdf(pdf, settings=settings(**kw), client=fake, options=None)
     return out.result, fake
 
 
@@ -717,6 +725,15 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     assert (failed.image_pages.fell_back, failed.image_pages.left_typed) == (0, 1)  # type: ignore[union-attr]
     assert "Cart number 0" in " ".join(e.text or "" for e in failed.elements)
     assert failed.html == off.html
+
+    # A footnote layout found is layout's: the reader numbers the page's elements again, so no
+    # part of its reading is written (and announced) as that note.
+    def notes(result: DocumentResult) -> int:
+        return len(re.findall(r'<[^>]*\brole="doc-footnote"', result.html))
+
+    longer = MATHS_ANSWER.replace("<p>\\[", "<p>Two.</p><p>Three.</p><p>Four.</p><p>\\[")
+    assert notes(convert_maths(longer, footnote=True)[0]) == 1  # layout's page: its footnote
+    assert notes(convert_maths(longer, footnote=True, feature_page_reader=True)[0]) == 0
 
 
 def test_the_reader_takes_only_typed_maths_pages_unless_it_is_told_to_take_scans():

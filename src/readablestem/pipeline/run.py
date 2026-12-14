@@ -2571,6 +2571,7 @@ def _convert(
             sizes = dict(zip(doc.pages, getattr(doc, "page_sizes", None) or [], strict=False))
             image_built: dict[int, image_page.Built] = {}
             image_summary: ImagePagesSummary | None = None
+            replaced: list[Element] = []  # layout's elements of the pages the pass read
             omitted_notes: dict[int, Counter[str]] = {}  # (the page reader's omitted-words notes)
             vector_pages: dict[int, image_page_vector.VectorPage] = {}
             # The pages the page reader takes, and why (`reader_route`): decided from what
@@ -2700,6 +2701,17 @@ def _convert(
                                 "image_page",
                                 (g for g in range(first, stop) if (page, g) not in still),
                             )
+            # Layout's notices on a page the pass read go with layout's elements there: the
+            # pass numbered the page's elements again, so a notice bound to an old id would
+            # fall on whatever now has it (a body paragraph written as a footnote), and the
+            # tables notice has no layout text left to be lost in.
+            gone = {e.id for e in replaced}
+            layout_notices = [
+                n
+                for n in doc.notices
+                if n.element_id not in gone
+                and not (n.code == TABLES_NOT_SEARCHED and n.page in image_built)
+            ]
             page_list = list(dict.fromkeys([*doc.pages, *(e.page for e in elements)]))
             # A page the probe could not draw is never opened in this process again: nothing
             # reads its tags, links or images (it has only its note).
@@ -2852,7 +2864,7 @@ def _convert(
             [p for p in page_list if p not in readable],
             _reader_labels(image_built),
         )
-        footnotes = [n.element_id for n in doc.notices if n.code == "footnote" and n.element_id]
+        footnotes = [n.element_id for n in layout_notices if n.code == "footnote" and n.element_id]
         source_facts = _source_facts(
             pdf_bytes,
             readable,
@@ -3004,8 +3016,7 @@ def _convert(
     # element, or code and page) and ordered by page and reading order.
     notices: list[Notice] = [
         *text.notices,
-        # (a page read from its picture has none of layout's text for a table to be lost in)
-        *(n for n in doc.notices if not (n.code == TABLES_NOT_SEARCHED and n.page in image_built)),
+        *layout_notices,
         *repaired,
         *image_page.notices(image_built),
         *reading_notices,

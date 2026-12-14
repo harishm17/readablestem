@@ -8,6 +8,11 @@
   zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
+- On a page the page reader read, layout's notices bound to layout's elements (a footnote, a
+  code block) are let go of with those elements. The reader numbers the page's elements again,
+  so a footnote notice fell on whatever now had its id: a body paragraph was written and
+  announced as a footnote (`run.py`; the review re-render and the combined file read the same
+  notices from the result).
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
