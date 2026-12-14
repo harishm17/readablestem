@@ -228,11 +228,6 @@ def test_everything_works_without_javascript(site, browser):
 
 
 LONG_NAME = "Physics_Chapter_02_Kinematics_and_Dynamics_Lecture_Notes_Final_Version_3.pdf"
-# WCAG 1.4.12 text spacing, applied as the bookmarklets do.
-TEXT_SPACING = (
-    "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; "
-    "word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }"
-)
 
 
 @pytest.fixture(scope="module")
@@ -286,17 +281,10 @@ def test_pages_pass_wcag22_aa_and_best_practice_at_moderate_and_above(
     assert not violations, describe(violations)
 
 
-def _reflow_params():
-    for spacing in (False,):
-        suffix = " +text-spacing" if spacing else ""
-        for path in ["/", "/app", "/admin", "/jobs/{id}"]:
-            yield pytest.param(path, spacing, id=path + suffix)
-
-
-@pytest.mark.parametrize(("path", "spacing"), list(_reflow_params()))
-def test_pages_reflow_at_320_css_pixels(site, browser, long_named_job, path, spacing):
+@pytest.mark.parametrize("path", ["/", "/app", "/admin", "/jobs/{id}"])
+def test_pages_reflow_at_320_css_pixels(site, browser, long_named_job, path):
     """WCAG 1.4.10: at 320 CSS px (400% zoom) nothing may need sideways scrolling, also
-    with a long file name and with the 1.4.12 text-spacing override.
+    with a long file name.
 
     What it took (app.css): the long file name wraps anywhere in headings and table row
     headers; the visually hidden "Delete <file>" text stays inside its .table-scroll box
@@ -307,8 +295,6 @@ def test_pages_reflow_at_320_css_pixels(site, browser, long_named_job, path, spa
     if path not in PUBLIC:
         sign_in(page, site.base, ADMIN if path == "/admin" else ALICE)
     page.goto(site.base + path.replace("{id}", long_named_job))
-    if spacing:
-        page.add_style_tag(content=TEXT_SPACING)
     width = page.evaluate(
         "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
     )

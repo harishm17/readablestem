@@ -217,13 +217,8 @@ def test_no_parse_fails_with_model_outcome(step, client, reason):
     assert (fix.equation if step == "equation" else fix.figure) is None
 
 
-@pytest.mark.parametrize(
-    "payload",
-    [
-        {**out(), "extra": "field"},
-    ],
-)
-def test_schema_is_strict(payload):
+def test_schema_is_strict():
+    payload = {**out(), "extra": "field"}
     fix = run(FakeVisionClient(defaults={"equation": payload}))
     assert fix.status == Status.FAILED and fix.reason == "model_invalid_output"
 
@@ -271,16 +266,9 @@ def test_any_symbol_difference_needs_a_decision(text_layer, latex):
     assert check.severity == "warning" and not check.passed
 
 
-@pytest.mark.parametrize(
-    ("text_layer", "latex"),
-    [
-        pytest.param("\U0001d44a\u02c6= 2", "W = 2", id="dropped-hat"),
-    ],
-)
-def test_an_accent_the_reading_dropped_or_changed_is_a_decision_with_no_second_reading(
-    text_layer, latex
-):
+def test_an_accent_the_reading_dropped_or_changed_is_a_decision_with_no_second_reading():
     # The letters agree, so the letter checks pass and a sure answer used to stand unseen.
+    text_layer, latex = ("\U0001d44a\u02c6= 2", "W = 2")
     client = by_model(main=out(latex, 0.99))
     fix = run(client, equation_element(display="inline", text=text_layer))
     assert codes(fix) == {equation_step.ACCENT_CODE}
@@ -288,13 +276,8 @@ def test_an_accent_the_reading_dropped_or_changed_is_a_decision_with_no_second_r
     assert models(client) == [MAIN_MODEL]  # the check itself asks no model
 
 
-@pytest.mark.parametrize(
-    ("text", "cause"),
-    [
-        ("\u2192", "no_usable_characters"),  # an arrow and nothing else
-    ],
-)
-def test_a_reading_the_file_has_nothing_to_hold_against_is_accepted_and_says_why(text, cause):
+def test_a_reading_the_file_has_nothing_to_hold_against_is_accepted_and_says_why():
+    text, cause = ("\u2192", "no_usable_characters")
     fix = run(by_model(main=out(r"a \to b", 0.95)), equation_element(text=text))
     assert fix.status == Status.ACCEPTED and not fix.failed_checks
     assert [c.code for c in fix.checks if c.name == "equation.not_compared"] == [cause]

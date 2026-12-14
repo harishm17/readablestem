@@ -101,16 +101,12 @@ def test_every_equation_is_a_native_equation(made):
     assert len(equations) == count(html, "math") == export.equations
 
 
-@pytest.mark.parametrize(
-    "fixture",
-    ["golden/sample"],
-)
-def test_the_note_about_this_version_is_in_every_output_once(fixture):
+def test_the_note_about_this_version_is_in_every_output_once():
     """One page, one note: the Word file, the EPUB, the Canvas page and Listen's transcript
     each carry the note's facts, said once (pandoc reads only `<main>`, F-127). Its first
     sentence names the file it is (a PDF, a LaTeX source) and the version it sits in: only
     the web page says "a web version" (SW18.6)."""
-    html = source_html(fixture)
+    html = source_html("golden/sample")
     about = re.search(r'<section id="about-conversion".*?</section>', html, re.S)
     assert about is not None
     lines = [

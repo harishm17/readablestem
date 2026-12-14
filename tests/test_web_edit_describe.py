@@ -129,13 +129,8 @@ def test_an_equation_kept_as_an_image_can_be_described(review):
     assert not any("not checked" in a for a in alts(html) if "omega" in a)
 
 
-@pytest.mark.parametrize(
-    ("typed", "problem"),
-    [
-        ("<script>alert(1)</script> omega", "was not saved"),
-    ],
-)
-def test_a_description_goes_through_the_alt_text_checks(review, typed, problem):
+def test_a_description_goes_through_the_alt_text_checks(review):
+    typed, problem = ("<script>alert(1)</script> omega", "was not saved")
     post(review, "p1-e2", action="reject")
     response = post(review, "p1-e2", action="describe", description=typed)
     fix = stored(review).fix_for("p1-e2")

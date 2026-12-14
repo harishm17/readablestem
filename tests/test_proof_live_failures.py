@@ -54,8 +54,8 @@ def _client_that_fails(outcome: str):
     return factory
 
 
-@pytest.mark.parametrize("outcome", ["api_error"])
-def test_a_run_where_every_call_fails_is_not_recorded(tmp_path, outcome):
+def test_a_run_where_every_call_fails_is_not_recorded(tmp_path):
+    outcome = "api_error"
     root = make_project(tmp_path)
     with pytest.raises(Incomplete, match="model calls failed") as caught:
         _live(root, tmp_path / "w", client_factory=_client_that_fails(outcome))

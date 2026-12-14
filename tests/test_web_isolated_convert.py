@@ -323,11 +323,8 @@ def worker_with(env, **kwargs) -> Worker:
     )
 
 
-@pytest.mark.parametrize(
-    ("fault", "code"),
-    [("abort", "conversion_crashed")],
-)
-def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env, fault, code):
+def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env):
+    fault, code = ("abort", "conversion_crashed")
     poisoned = queue_job(env, age_s=10)
     good = queue_job(env)
     converter = functools.partial(convert_isolated, fault=fault, fault_at="progress")

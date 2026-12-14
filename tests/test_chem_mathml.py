@@ -136,13 +136,8 @@ def test_a_formula_or_a_reaction_on_its_own_carries_the_intent(source: str, inte
     assert root.get("intent") == intent  # on the `math` element, where MathCAT reads it
 
 
-@pytest.mark.parametrize(
-    "latex",
-    [
-        r"\text{rate} = k[\text{NO}_2]^m",
-    ],
-)
-def test_chemistry_beside_other_maths_gets_no_intent(latex: str) -> None:
+def test_chemistry_beside_other_maths_gets_no_intent() -> None:
+    latex = r"\text{rate} = k[\text{NO}_2]^m"
     assert intent_of(tree(latex)) is None
 
 

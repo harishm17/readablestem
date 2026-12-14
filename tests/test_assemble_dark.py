@@ -202,7 +202,7 @@ def run_axe(html: str, scheme: str):
 
 @pytest.mark.browser
 @pytest.mark.parametrize("scheme", ["light", "dark"])
-@pytest.mark.parametrize("name", ["busy"])
-def test_axe_finds_no_problem_in_either_scheme(name, scheme):
+def test_axe_finds_no_problem_in_either_scheme(scheme):
+    name = "busy"
     checks = run_axe(documents()[name], scheme)
     assert [(c.name, c.severity) for c in checks if not c.passed] == []

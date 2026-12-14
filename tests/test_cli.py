@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import pymupdf
-import pytest
 
 from readablestem.cli.main import main
 
@@ -65,13 +64,8 @@ def test_parse_command_prints_elements(tmp_path: Path, capsys):
     assert elements[0]["kind"] == "equation_candidate"
 
 
-@pytest.mark.parametrize(
-    ("pages", "message"),
-    [
-        ("0", "out of range"),  # used to become index -1 and parse the last page as "p0"
-    ],
-)
-def test_parse_rejects_bad_pages(tmp_path: Path, capsys, pages, message):
+def test_parse_rejects_bad_pages(tmp_path: Path, capsys):
+    pages, message = ("0", "out of range")
     doc = pymupdf.open()
     doc.new_page()
     pdf = tmp_path / "one.pdf"

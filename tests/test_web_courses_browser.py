@@ -6,7 +6,7 @@ FEATURE_NOTATION_MEMORY on:
   question, each form with an error), the upload form with its course choice, the job
   page naming the course, and the review screen with the course line and the
   "remember" offer;
-- no sideways scrolling at 320 CSS px, also with the WCAG 1.4.12 text-spacing override;
+- no sideways scrolling at 320 CSS px;
 - the whole flow works without JavaScript: add a course and a symbol, convert for it,
   use bold omega on the review screen and remember it for the course.
 

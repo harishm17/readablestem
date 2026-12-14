@@ -41,8 +41,8 @@ def test_production_refuses_a_local_reader_without_files_and_accepts_one_with(tm
     settings(**PROD, **local(tmp_path, files=True)).check_production()
 
 
-@pytest.mark.parametrize("name", ["claude"])
-def test_production_refuses_a_reader_nothing_can_pass_to_the_child(name):
+def test_production_refuses_a_reader_nothing_can_pass_to_the_child():
+    name = "claude"
     s = settings(**PROD, **{f"math_reader_{name}_enabled": True, "image_pages_second_reader": name})
     with pytest.raises(ConfigError, match=f"IMAGE_PAGES_SECOND_READER={name} is not built"):
         s.check_production()

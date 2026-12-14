@@ -68,13 +68,8 @@ def test_caption_copy_needs_a_decision():
     assert fix.review == "required"
 
 
-@pytest.mark.parametrize(
-    ("alt", "code"),
-    [
-        ("", "empty"),
-    ],
-)
-def test_invalid_alt_fails(alt, code):
+def test_invalid_alt_fails():
+    alt, code = ("", "empty")
     fix = run(by_model(main=out(alt, 0.9)))
     assert fix.status == Status.FAILED and fix.reason == "invalid_alt"
     assert code in codes(fix) and fix.figure is None

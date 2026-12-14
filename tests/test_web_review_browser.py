@@ -146,10 +146,10 @@ def walk_states(page, site, job: str, check) -> None:
 # --------------------------------------------------------------------------- axe
 
 
-@pytest.mark.parametrize("viewport", [WIDE], ids=["1280px"])
 def test_every_review_state_has_no_serious_or_critical_axe_violations(
-    site, browser, job, axe_source, viewport
+    site, browser, job, axe_source
 ):
+    viewport = WIDE
     context, page = open_page(browser, site, viewport=viewport)
     found: dict[str, list[dict]] = {}
 

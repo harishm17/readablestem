@@ -132,15 +132,13 @@ def test_block_equation_is_display_block_mathml(sample_html):
     assert "<img" not in equation
 
 
-@pytest.mark.parametrize(
-    ("element_id", "status", "alt", "label"),
-    [
-        ("p1-e5", "failed", EQUATION_NOT_CONVERTED_ALT, "Not converted."),
-    ],
-)
-def test_not_converted_items_keep_the_original_with_a_visible_note(
-    sample_html, element_id, status, alt, label
-):
+def test_not_converted_items_keep_the_original_with_a_visible_note(sample_html):
+    element_id, status, alt, label = (
+        "p1-e5",
+        "failed",
+        EQUATION_NOT_CONVERTED_ALT,
+        "Not converted.",
+    )
     item = block(sample_html, element_id)
     assert item.startswith(f'<div class="flagged" id="{element_id}" data-status="{status}"')
     assert 'src="data:image/png;base64,' in item

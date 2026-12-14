@@ -52,8 +52,8 @@ def open_card(page, site, job: str) -> None:
     page.locator(".chips").wait_for()
 
 
-@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1440px"])
-def test_the_card_with_choices_passes_axe(site, browser, job, axe_source, viewport):
+def test_the_card_with_choices_passes_axe(site, browser, job, axe_source):
+    viewport = DESKTOP
     context, page = open_page(browser, site, viewport=viewport)
     open_card(page, site, job)
     violations = strict_axe(page, axe_source)

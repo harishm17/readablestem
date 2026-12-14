@@ -205,10 +205,10 @@ def states(site, job: str):
     }
 
 
-@pytest.mark.parametrize("viewport", [WIDE], ids=["1280px"])
 def test_new_pages_pass_wcag22_aa_and_best_practice_without_sideways_scrolling(
-    site, browser, job, axe_source, viewport
+    site, browser, job, axe_source
 ):
+    viewport = WIDE
     context, page = open_page(browser, site, viewport=viewport)
     found: dict[str, list[dict]] = {}
     overflow: dict[str, int] = {}
@@ -344,15 +344,13 @@ MEASURE_CROPS = """async () => {
 }"""
 
 
-@pytest.mark.parametrize("viewport", [WIDE], ids=["desktop"])
-def test_every_crop_has_one_scale_none_is_cut_off_and_the_button_is_in_view(
-    sized, browser, viewport
-):
+def test_every_crop_has_one_scale_none_is_cut_off_and_the_button_is_in_view(sized, browser):
     """A document with crops of very different sizes: on the accept-many page, the card and a
     tall figure's card, each crop is drawn at one scale (the shown width over the file's width is
     the same for all), unstretched, and whole: one wider than the column scrolls in a box the
     keyboard reaches and says so. The page never scrolls sideways, and the confirming button
     is on screen as the accept-many page opens."""
+    viewport = WIDE
     job_id = upload(sized, browser)
     assert sized.run_worker() == job_id
     context, page = open_page(browser, sized, viewport=viewport)

@@ -4308,8 +4308,8 @@ ring's colors from the stylesheet. What they cover and do not is in `docs/acr/`.
 `tests/test_web_browser.py` runs axe-core on every page (zero serious or critical
 violations), including an unfinished job page with JavaScript on and as a no-JS browser
 parses it; runs the WCAG 2.2 AA and best-practice rules at moderate and above; checks
-every page at 320 CSS px with a long underscored file name, with and without the WCAG
-1.4.12 text-spacing override; checks where focus goes after errors and after deleting,
+every page at 320 CSS px with a long underscored file name (no test applies the WCAG
+1.4.12 text-spacing override); checks where focus goes after errors and after deleting,
 and that following an error summary link leaves the field's label and error message in
 view, with and without JavaScript (`test_web_review_browser.py` does the same for the
 heading-level and LaTeX errors at 320 CSS px); and walks the upload-to-review flow with

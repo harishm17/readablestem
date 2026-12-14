@@ -82,13 +82,8 @@ def test_a_possible_mismatch_is_an_optional_note_never_a_decision(ok, fe):
     assert without_check_fields(fix) == without_check_fields(describe_with(figure_out()))
 
 
-@pytest.mark.parametrize(
-    "answer",
-    [
-        figure_out(confidence=0.7),  # needs review already
-    ],
-)
-def test_only_accepted_descriptions_are_checked(answer):
+def test_only_accepted_descriptions_are_checked():
+    answer = figure_out(confidence=0.7)
     verifier = FakeVerifier()
     fix = describe_with(answer, verifier, element=figure_element())
     assert verifier.requests == [] and fix.verifications == []

@@ -97,8 +97,9 @@ def test_a_broken_macro_is_a_required_decision_showing_the_tex():
     assert r"\mysterycommand{x}+y" in result.html  # shown as written, flagged
 
 
-@pytest.mark.parametrize("name", ["rich_figure"])
-def test_figures_from_the_project_go_through_the_figure_step(name):
+def test_figures_from_the_project_go_through_the_figure_step():
+    name = "rich_figure"
+
     def figure(request):
         return {
             "figure_type": "chart",

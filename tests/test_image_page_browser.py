@@ -1,8 +1,7 @@
 """The output page of a document with pages converted from images, in a real browser
 (Playwright Chromium; ADR 0007): the notice, the original page that opens and closes with
 the keyboard and without a script, no sideways scrolling at 320 CSS px, and axe-core with the
-WCAG 2.2 AA and best-practice rules (moderate and above), light and dark, with the original
-closed and open.
+WCAG 2.2 AA and best-practice rules (moderate and above), with the original open.
 
 Run with: uv run pytest -m browser tests/test_image_page_browser.py
 """
@@ -15,7 +14,7 @@ from image_page_support import block, cell, math, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import run
-from test_web_browser import TEXT_SPACING, WCAG_TAGS, describe
+from test_web_browser import WCAG_TAGS, describe
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 
@@ -106,12 +105,9 @@ def test_the_original_opens_and_closes_with_a_click_and_with_the_keyboard(browse
     context.close()
 
 
-@pytest.mark.parametrize("spacing", [False], ids=["plain"])
-def test_nothing_scrolls_sideways_at_320_css_pixels(browser, html_file, spacing):
+def test_nothing_scrolls_sideways_at_320_css_pixels(browser, html_file):
     context, page = open_page(browser, html_file, viewport={"width": 320, "height": 640})
     page.locator(".image-page-note summary").first.click()
-    if spacing:
-        page.add_style_tag(content=TEXT_SPACING)
     width = page.evaluate(
         "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
     )
@@ -119,18 +115,14 @@ def test_nothing_scrolls_sideways_at_320_css_pixels(browser, html_file, spacing)
     assert width[0] <= width[1], f"{width[0]} px of content in a {width[1]} px view"
 
 
-@pytest.mark.parametrize("scheme", ["light"])
-@pytest.mark.parametrize("opened", [True], ids=["open"])
-@pytest.mark.parametrize("width", [1280], ids=["1280px"])
-def test_the_page_passes_wcag22_aa_and_best_practice(
-    browser, html_file, axe_source, scheme, opened, width
-):
+def test_the_page_passes_wcag22_aa_and_best_practice(browser, html_file, axe_source):
+    scheme = "light"
+    width = 1280
     context, page = open_page(
         browser, html_file, viewport={"width": width, "height": 900}, scheme=scheme
     )
-    if opened:
-        for summary in page.locator(".image-page-note summary").all():
-            summary.click()
+    for summary in page.locator(".image-page-note summary").all():
+        summary.click()
     found = strict_axe(page, axe_source)
     context.close()
     assert not found, describe(found)

@@ -1,5 +1,5 @@
 """The pages outside the review screen and the job page, in a real browser (Playwright
-Chromium): axe-core at 1280 and 320 CSS px, reflow with text spacing, the pages as a
+Chromium): axe-core at 1280 CSS px, reflow at 320 CSS px, the pages as a
 browser without JavaScript sees them, and what app.js adds (local times, the upload
 check, the questions after a download, the documents list refreshing in place).
 
@@ -21,7 +21,6 @@ from readablestem.web.database import utc_today
 from readablestem.web.db import Job, QuotaDay, User, session_scope
 from test_web_browser import (
     STRICT_IMPACTS,
-    TEXT_SPACING,
     WCAG_TAGS,
     axe_violations,
     describe,
@@ -135,21 +134,19 @@ def open_page(browser, site, documents, path: str, *, width: int = 1280, **optio
     return context, page
 
 
-@pytest.mark.parametrize("width", [1280])
 @pytest.mark.parametrize("path", list(PAGES))
-def test_pages_pass_axe_at_desktop_and_phone_widths(
-    site, browser, documents, axe_source, path, width
-):
+def test_pages_pass_axe_at_desktop_width(site, browser, documents, axe_source, path):
+    width = 1280
     context, page = open_page(browser, site, documents, path, width=width, bypass_csp=True)
     violations = strict_violations(page, axe_source)
     context.close()
     assert not violations, describe(violations)
 
 
-@pytest.mark.parametrize("path", ["/app"])
 def test_pages_without_javascript_have_no_serious_axe_violations(
-    site, browser, documents, axe_source, path
+    site, browser, documents, axe_source
 ):
+    path = "/app"
     violations = no_js_violations(browser, site, path.format(**documents), axe_source)
     assert not violations, describe(violations)
 
@@ -218,10 +215,10 @@ def test_the_upload_form_refuses_a_wrong_file_before_sending_it(site, browser):
     context.close()
 
 
-@pytest.mark.parametrize("width", [1280])
-def test_a_used_up_page_limit_says_when_uploads_open_again(site, browser, axe_source, width):
+def test_a_used_up_page_limit_says_when_uploads_open_again(site, browser, axe_source):
     """UX review MF20: with no page left today, a notice replaces a form that could only
     fail. Carol, so no other test's uploads are refused."""
+    width = 1280
     carol = "carol@example.org"
     site.allow(carol)
     context = browser.new_context(viewport={"width": width, "height": 800}, bypass_csp=True)
@@ -261,15 +258,11 @@ def test_the_list_refreshes_in_place_and_keeps_focus(site, browser):
     context.close()
 
 
-@pytest.mark.parametrize("spacing", [False], ids=["plain"])
 @pytest.mark.parametrize("path", list(PAGES))
-def test_pages_reflow_at_320_css_pixels(site, browser, documents, path, spacing):
-    """WCAG 1.4.10: nothing scrolls sideways at 320 CSS px, with a long title in the list
-    and with the 1.4.12 text-spacing override. Wide admin tables scroll in their own
-    focusable box, not the page."""
+def test_pages_reflow_at_320_css_pixels(site, browser, documents, path):
+    """WCAG 1.4.10: nothing scrolls sideways at 320 CSS px, with a long title in the list.
+    Wide admin tables scroll in their own focusable box, not the page."""
     context, page = open_page(browser, site, documents, path, width=320, bypass_csp=True)
-    if spacing:
-        page.add_style_tag(content=TEXT_SPACING)
     width = page.evaluate(
         "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
     )

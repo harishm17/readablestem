@@ -299,8 +299,8 @@ def opened(html: str) -> str:
 
 
 @pytest.mark.browser
-@pytest.mark.parametrize("state", ["open"])
-def test_axe_finds_no_problems_with_a_described_figure(state):
+def test_axe_finds_no_problems_with_a_described_figure():
+    state = "open"
     pytest.importorskip("playwright.sync_api")
     from readablestem.pipeline import html_checks
 

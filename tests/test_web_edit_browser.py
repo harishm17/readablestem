@@ -5,7 +5,7 @@ maths cell read) and T3-16 (describe it in words, a page left out).
 
 - axe-core with the WCAG 2.2 AA and best-practice rules, failing on moderate and above, at
   1280 and 375 CSS px, in every state the new controls have (open, refused, confirming);
-- the page never scrolls sideways at 375 CSS px, also with the WCAG 1.4.12 text-spacing override;
+- the page never scrolls sideways at 375 CSS px;
 - everything works from the keyboard alone, and without JavaScript;
 - the added picture is in the downloaded file; the HTML is not made on the click.
 

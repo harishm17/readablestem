@@ -69,10 +69,10 @@ def walk_group_states(page, site, job: str, check) -> None:
     check("job page")
 
 
-@pytest.mark.parametrize("viewport", [WIDE], ids=["1280px"])
 def test_group_decision_states_have_no_serious_or_critical_axe_violations(
-    site, browser, job, axe_source, viewport
+    site, browser, job, axe_source
 ):
+    viewport = WIDE
     context, page = open_page(browser, site, viewport=viewport)
     found: dict[str, list[dict]] = {}
     widths: dict[str, int] = {}

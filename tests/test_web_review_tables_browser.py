@@ -6,8 +6,8 @@ an accepted one twelve columns wide.
 - axe-core with the WCAG 2.2 AA and best-practice rules, failing on moderate and above,
   at 1280 and 320 CSS px, in every state of the card (each decision, a cell's form open,
   a refused cell, a stale form refused, headers changed, the wide table, the list view);
-- no sideways scrolling of the page at 320 CSS px in any state, also with the WCAG 1.4.12
-  text-spacing override: a wide table scrolls inside its own named, focusable box;
+- no sideways scrolling of the page at 320 CSS px in any state: a wide table scrolls
+  inside its own named, focusable box;
 - the keyboard reaches everything in reading order, and choosing and changing a cell
   works from the keyboard alone (focus lands in the cell's field, then on the decision's
   heading after Save cell);
@@ -97,8 +97,8 @@ def walk(page, site, job: str, check) -> None:
     check("the list view")
 
 
-@pytest.mark.parametrize("viewport", [NARROW], ids=["320px"])
-def test_a_wide_table_scrolls_in_its_own_box(site, browser, job, viewport):
+def test_a_wide_table_scrolls_in_its_own_box(site, browser, job):
+    viewport = NARROW
     context, page = open_page(browser, site, viewport=viewport)
     page.goto(f"{site.base}/jobs/{job}/review?item=p2-e2")
     box = page.get_by_role("group", name="Proposed table 5")
@@ -147,9 +147,8 @@ def tab_until(page, stop: str, limit: int = 40) -> list[str]:
     raise AssertionError(f"never reached {stop!r}: {seen}")
 
 
-@pytest.mark.parametrize("javascript", [True], ids=["js"])
-def test_the_keyboard_reaches_everything_in_reading_order(site, browser, job, javascript):
-    context, page = open_page(browser, site, javascript=javascript)
+def test_the_keyboard_reaches_everything_in_reading_order(site, browser, job):
+    context, page = open_page(browser, site)
     page.goto(f"{site.base}/jobs/{job}/review?item=p1-e1")
     page.locator("#decision-title").focus()
     seen = tab_until(page, "button:Keep as image")

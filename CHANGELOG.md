@@ -19,6 +19,11 @@
   decision with its notice, as a paragraph or list item already was: the conservation check
   found them and then dropped every kind but those two. The heading, table or figure keeps its
   own card. The wording of the decision and the notice no longer names the kind.
+- Tests: the upload, batch and read limit tests reach their limit with a limit of 1 or 2 and 2 or
+  3 uploads or reads instead of 10, 15 or 30. The 86 parametrize decorators with one value are gone, the
+  value set in the test, and the branches they left dead with them, among them the text-spacing
+  branch the browser reflow tests kept switched off: no test applies the WCAG 1.4.12
+  text-spacing override (none has since November), and the docstrings that said so are fixed.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

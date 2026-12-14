@@ -161,13 +161,8 @@ def test_a_hostile_grid_is_judged_quickly():
 # --------------------------------------------------------------------------- links, colour, lang
 
 
-@pytest.mark.parametrize(
-    "href",
-    [
-        "https://example.org/a?b=c#d",
-    ],
-)
-def test_web_and_email_links_are_kept(href):
+def test_web_and_email_links_are_kept():
+    href = "https://example.org/a?b=c#d"
     assert is_safe_href(href)
     assert Link(start=0, end=4, kind="uri", href=href).href == href
 

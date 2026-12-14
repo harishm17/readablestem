@@ -42,13 +42,8 @@ def test_an_equilibrium_arrow_with_two_labels():
     assert not has_errors(check_latex(latex))
 
 
-@pytest.mark.parametrize(
-    "bad",
-    [
-        "CaCO3 ->[a][b][c] CaO",  # three parts
-    ],
-)
-def test_a_label_outside_the_subset_is_still_refused(bad):
+def test_a_label_outside_the_subset_is_still_refused():
+    bad = "CaCO3 ->[a][b][c] CaO"
     with pytest.raises(chem.CeError):
         chem.ce_to_latex(bad)
 

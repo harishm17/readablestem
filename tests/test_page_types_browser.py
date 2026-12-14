@@ -5,7 +5,7 @@ with the offline model client.
 
 - axe-core with the WCAG 2.2 AA and best-practice rules, failing on moderate and above,
   at 1440 and 390 CSS px, before and after the pages are kept;
-- no sideways scrolling at 320 CSS px, also with the WCAG 1.4.12 text-spacing override;
+- no sideways scrolling at 320 CSS px;
 - the group decision works without JavaScript and lands on the next decision.
 
 Run with: uv run pytest -m browser tests/test_page_types_browser.py
@@ -103,8 +103,8 @@ def walk(page, site, job: str, check) -> None:
     check("job page, decided")
 
 
-@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1440px"])
-def test_kept_pages_pass_wcag22_aa_and_best_practice(site, browser, job, axe_source, viewport):
+def test_kept_pages_pass_wcag22_aa_and_best_practice(site, browser, job, axe_source):
+    viewport = DESKTOP
     context, page = open_page(browser, site, viewport=viewport)
     found: dict[str, list[dict]] = {}
 

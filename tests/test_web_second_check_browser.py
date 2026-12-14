@@ -138,10 +138,8 @@ def _screenshot(page, name: str) -> None:
         page.screenshot(path=str(Path(target) / name), full_page=True)
 
 
-@pytest.mark.parametrize("viewport", [WIDE], ids=["1280px"])
-def test_the_note_is_an_optional_check_with_no_axe_violations(
-    site, browser, job, axe_source, viewport
-):
+def test_the_note_is_an_optional_check_with_no_axe_violations(site, browser, job, axe_source):
+    viewport = WIDE
     context, page = open_page(browser, site, viewport=viewport)
     page.goto(f"{site.base}/jobs/{job}/review/list")
     decisions = page.locator("#needs-decision-title").inner_text()

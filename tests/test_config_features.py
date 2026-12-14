@@ -29,7 +29,7 @@ def test_a_complete_microsoft_setup_turns_the_sign_in_on():
         ),
     ],
 )
-@pytest.mark.parametrize("env", ["prod"])
-def test_a_half_configured_microsoft_sign_in_is_refused_everywhere(kw, message, env):
+def test_a_half_configured_microsoft_sign_in_is_refused_everywhere(kw, message):
+    env = "prod"
     with pytest.raises(ConfigError, match=message):
         settings(env=env, **kw).check_production()
