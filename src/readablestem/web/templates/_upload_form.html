@@ -178,15 +178,15 @@
           {# ADR 0007: scanned and handwritten pages are read from an image of the page when the
              owner asks (Job.image_pages). Offered by FEATURE_IMAGE_PAGES; used only for a PDF the
              server finds scanned or handwritten pages in. The first line is the rule: a PDF that
-             is only scans is refused without the box, a mixed one keeps its scanned pages as
-             pictures. #}
+             is only scans waits without the box for one button that reads it (ux-instructor
+             row 7), a mixed one keeps its scanned pages as pictures. #}
           {% if image_pages_offered|default(false) %}
           <div class="field checkbox-field image-pages-choice">
             <input type="checkbox" id="image_pages" name="image_pages" value="on" aria-describedby="image-pages-hint"{% if pages_on %} checked{% endif %}
                    data-on="Scanned and handwritten pages converted" data-off="Scanned pages kept as pictures">
             <label for="image_pages">Convert scanned or handwritten pages</label>
-            <p class="hint" id="image-pages-hint">Needed for a PDF that is all scans or handwriting;
-              it is refused without it. In a mixed PDF, scanned pages stay pictures marked
+            <p class="hint" id="image-pages-hint">Reads a PDF that is all scans or handwriting
+              (without it, such a PDF waits for you to ask). In a mixed PDF, scanned pages stay pictures marked
               “Not converted” unless you check it. Slower; you check every converted equation
               and table. {{ image_pages_cost|default("") }}{% for m in sent_material|default([]) if m.key == "scanned_pages" %} A
               picture of each such page goes to {{ m.to|join(" and ") }}.{% endfor %}</p>

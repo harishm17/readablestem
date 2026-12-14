@@ -75,17 +75,24 @@ def test_the_probe_counts_the_pages_layout_will_keep_as_scanned_or_handwritten(n
 # ------------------------------------------------------------------------------ the upload
 
 
-def test_a_scan_is_refused_without_the_option_and_the_message_says_how_to_ask(offered):
-    response = upload(offered.browser, scan_pdf())
-    assert response.status_code == 422
-    # With the option offered the refusal says the pages were not asked for, not that the
-    # tool cannot convert them, and gives the route.
-    assert "has only scanned pages, which are read only when you ask" in response.text
-    assert "cannot convert it" not in response.text
-    assert "Convert scanned or handwritten pages" in response.text
-    assert "upload a PDF exported from the original" in " ".join(response.text.split())
+def test_a_scan_without_the_option_waits_for_one_button_that_reads_it(offered):
+    """ux-instructor row 7: a PDF of only scans sent without the box is held, not refused, and
+    its page converts it with the pages read: the file is never asked for again. Nothing is
+    converted or counted until then."""
+    client = offered.browser
+    response = upload(client, scan_pdf(2), filename="scan.pdf")
+    assert response.status_code == 303 and response.headers["location"].startswith("/uploads/")
+    held = response.headers["location"]
+    said = " ".join(client.get(held).text.split())
+    assert "has only scanned pages" in said and "Nothing is converted" in said
+    assert 'name="images" value="read"' in client.get(held).text
     with session_scope(offered.ctx.factory) as session:
-        assert session.query(Job).count() == 0  # refused: nothing was queued or counted
+        assert session.query(Job).count() == 0
+    sent = client.post(
+        held, data={"csrf_token": token(client, held), "whole": "1", "images": "read"}
+    )
+    job = job_of(sent, offered)
+    assert (job.filename, job.image_pages, job.page_count) == ("scan.pdf", True, 2)
 
 
 def test_with_the_option_a_scan_becomes_a_job_that_remembers_it(offered):

@@ -8,6 +8,13 @@
   zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
+- The job page's step that reads whole pages says "Read the pages", not "Read the scanned
+  pages": it reads typed pages too.
+- A PDF of only scanned or handwritten pages sent without "Convert scanned or handwritten
+  pages" is held, not refused, and its page converts it with one button that reads the pages:
+  the file is never asked for again. Where it cannot be held (a revised version, over the limits
+  for one document, no room for waiting files) the refusal stands. The waiting-file lists say
+  which files wait for a choice about their scanned pages, not "too large".
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

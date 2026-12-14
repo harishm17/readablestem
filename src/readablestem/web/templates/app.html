@@ -67,13 +67,14 @@
 {% endif %}
 
 {% if pending|default([]) %}
-{# T3-3: large files kept while their pages are chosen (web/pending.py). #}
+{# T3-3: files kept while their pages, or what happens to their scanned pages, are chosen
+   (web/pending.py). #}
 <section aria-labelledby="pending-heading" id="pending">
-  <h2 id="pending-heading">Large files waiting for you</h2>
-  <p>Too large for one conversion. Choose the pages to convert; nothing is counted until you do.</p>
+  <h2 id="pending-heading">Files waiting for you</h2>
+  <p>Nothing is converted or counted until you choose.</p>
   <ul>
     {% for item in pending %}
-    <li><a href="/uploads/{{ item.id }}">Choose the pages of {{ item.filename }}</a>,
+    <li>{% if item.scans %}<a href="/uploads/{{ item.id }}">Choose what happens to the scanned pages of {{ item.filename }}</a>{% else %}<a href="/uploads/{{ item.id }}">Choose the pages of {{ item.filename }}</a>, too large for one conversion{% endif %},
       {{ item.pages }} pages, {{ item.size_text }}. Kept until {{ item.retain_until|utc }}.</li>
     {% endfor %}
   </ul>

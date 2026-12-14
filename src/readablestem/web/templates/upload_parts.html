@@ -10,10 +10,10 @@
    the text box they fill is the same box the form has always sent, kept under "Type the pages
    instead" and open when there is no script or something to fix. #}
 {% set field_errors = field_errors|default({}) %}
-{% block title %}{% if errors|default([]) %}Error: {% endif %}Choose which pages to convert{% endblock %}
+{% block title %}{% if errors|default([]) %}Error: {% endif %}{{ heading }}{% endblock %}
 {% block head %}<script src="{{ static_url('parts.js') }}" defer></script>{% endblock %}
 {% block content %}
-<h1>Choose which pages to convert</h1>
+<h1>{{ heading }}</h1>
 {% include "_error_summary.html" %}
 {% if started|default([]) %}
 {% call notice_box("success", id="parts-started", attrs={"tabindex": "-1"}) %}
@@ -26,6 +26,18 @@
 {% if scans_choice %}
 {# Most pages are scans or handwriting (WS7.8): the file waits for a choice, and nothing is
    converted or counted until it is made. The words are `routes.jobs.scans_note`'s. #}
+{% if only_images %}
+{# Every page is a scan or handwriting, and the box was not checked (ux-instructor row 7): kept
+   as pictures nothing would be converted, so the one choice is reading them. #}
+<p><strong>{{ pending.filename }}</strong> {{ only_images }} ({{ pending.pages }} {{ "page" if pending.pages == 1 else "pages" }}, {{ size_text }}),
+  which are read only when you ask. Nothing is converted or counted yet.</p>
+<p id="parts-scans">{{ only_cost }}</p>
+{% call form("upload.parts", "/uploads/" ~ pending.id, {"class": "upload-form"}) %}
+  <input type="hidden" name="whole" value="1">
+  <input type="hidden" name="images" value="read">
+  <button type="submit" class="button">Read the pages and convert it</button>
+{% endcall %}
+{% else %}
 <p><strong>{{ pending.filename }}</strong> has {{ pending.pages }} pages ({{ size_text }}).
   Nothing is converted or counted yet.</p>
 <p id="parts-scans">{{ scans_note }}</p>
@@ -44,6 +56,7 @@
   </fieldset>
   <button type="submit" class="button">Convert the document</button>
 {% endcall %}
+{% endif %}
 <p class="hint">Kept until {{ pending.retain_until|utc }}, then deleted.</p>
 {% call form("upload.discard", "/uploads/" ~ pending.id ~ "/delete", {"class": "inline-form"}) %}
   <button type="submit" data-busy-label="Opening…" class="button-danger-outline">Discard this file</button>

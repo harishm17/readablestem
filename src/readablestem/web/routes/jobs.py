@@ -42,7 +42,6 @@ from readablestem.pipeline import (
     text_pass,
 )
 from readablestem.pipeline import language as languages
-from readablestem.pipeline.page_type import ImagePageCount
 from readablestem.source import envelope as source_envelope
 from readablestem.source import intake as source_intake
 from readablestem.source import latexml
@@ -706,7 +705,8 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
             if row["course"]:
                 shared_courses.setdefault((row["course"], row["owner"]), []).append(row)
         shared = [row for row in shared if not row["course"]]
-        # Large files waiting for their pages to be chosen (T3-3).
+        # Files waiting for a choice: of their pages (too large, T3-3), or about their scanned
+        # pages (WS7.8, and a file of only such pages, `_hold_only_images`).
         waiting = [
             {
                 "id": row.id,
@@ -714,6 +714,7 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
                 "pages": row.pages,
                 "size_text": pending.size_text(row.size_bytes),
                 "retain_until": as_utc(row.retain_until),
+                "scans": pending.waits_for_scans(ctx.settings, row.pages, row.scans_json),
             }
             for row in pending.live(session, user.id, now)
         ]
@@ -1025,7 +1026,7 @@ class Placed:
     estimated: bool = False  # `pages` is what the file counts as (a source), not a page count
     # Scanned and handwritten pages the box was not checked for (`page_type.ImagePageCount`
     # as a dict): kept as pictures, with the price of reading them said beside the document.
-    scans: dict[str, int] | None = None
+    scans: dict[str, int | str] | None = None
 
 
 def _storage_placed(
@@ -1256,6 +1257,25 @@ def _place_files(
             may_have = bool(s.feature_image_pages and image_pages and found.possible)
             convert_images = image_pages and may_have
         except UploadRejected as exc:
+            held = None
+            if exc.code in IMAGE_PAGE_REFUSALS and s.feature_image_pages and revises is None:
+                held = _hold_only_images(
+                    ctx,
+                    user,
+                    file.filename,
+                    data,
+                    exc.code,
+                    deadline,
+                    mode,
+                    course_id,
+                    exam,
+                    office=census.to_json() if census else None,
+                    language=language,
+                )
+            if held is not None:
+                held.office = office
+                placed.append(held)
+                continue
             placed.append(
                 Placed(
                     file.filename,
@@ -1588,6 +1608,61 @@ SOURCE_MEDIA_TYPES = {
 }
 
 
+def _hold_only_images(
+    ctx: AppContext,
+    user: CurrentUser,
+    filename: str,
+    data: bytes,
+    code: str,
+    deadline: float,
+    mode: str,
+    course_id: str | None,
+    exam: bool,
+    *,
+    office: dict | None,
+    language: str | None,
+) -> Placed | None:
+    """A file of only scanned or handwritten pages sent without the box checked (`code`, one of
+    `pdf_probe.IMAGE_PAGE_REFUSALS`) is held, as a file over the limits is (`web.pending`), and
+    its page asks for the pages to be read with one button: the file is not asked for again
+    (ux-instructor row 7). Nothing is converted or counted until then. The probe is run again
+    accepting such pages, for the count and the moved bytes that are stored. None where it
+    cannot be held (over the limits for one document, the room for waiting files full, the time
+    used up): the refusal stands, and it says what to check."""
+    s = ctx.settings
+    remaining = deadline - time.monotonic()
+    if remaining < 1.0:
+        return None
+    try:
+        pages, found, moved = inspect_upload(
+            data,
+            max_pages=s.source_page_limit,
+            timeout_s=min(INSPECT_TIMEOUT_S, remaining),
+            allow_image_pages=True,
+            count_image_pages=True,
+            max_bytes=s.upload_limit_bytes,
+        )
+    except UploadRejected:
+        return None
+    if pages > s.max_pages_per_job or len(data) > max_upload_bytes(s.max_upload_mb):
+        return None
+    scans = asdict(found) | {pending.ONLY_IMAGES: code}
+    held = _keep_for_parts(
+        ctx,
+        user,
+        UploadedFile(filename, moved),
+        pages,
+        mode,
+        course_id,
+        exam,
+        None,
+        office=office,
+        scans=scans,
+        language=language,
+    )
+    return held if held.pending_id else None
+
+
 def _keep_for_parts(
     ctx: AppContext,
     user: CurrentUser,
@@ -1599,7 +1674,7 @@ def _keep_for_parts(
     revises: str | None,
     image_pages: bool = False,
     office: dict | None = None,
-    scans: dict[str, int] | None = None,
+    scans: dict[str, int | str] | None = None,
     language: str | None = None,
 ) -> Placed:
     """A file over the page or size limit is kept for the person to choose its pages
@@ -1687,7 +1762,7 @@ def scans_note(settings: Settings, item: Placed) -> str:
     has none). The upload's answer and the batch page's row both say it, from the stored counts."""
     if not item.scans or not settings.feature_image_pages:
         return ""
-    return outcome_words.image_pages_offer(ImagePageCount(**item.scans), settings)
+    return outcome_words.image_pages_offer(pending.image_count(item.scans), settings)
 
 
 def _results_redirect(ctx: AppContext, user: CurrentUser, placed: list[Placed]) -> Response:

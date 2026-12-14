@@ -570,7 +570,8 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    upload page again, naming the file, its pages and the pages left today). The quota is
    the person's tier's (`PER_USER_DAILY_PAGE_QUOTA` for invited people,
    `OPEN_TIER_DAILY_PAGE_QUOTA` for open-tier accounts, whose message says "the N pages a new
-   account can convert today"). A file that is only scans or handwriting is refused here
+   account can convert today"). A file that is only scans or handwriting never gets here
+   without the box: it is held (`_hold_only_images`, below) or, where it cannot be, refused
    without counting a page; when the probe could not tell inside its allowance, the file
    becomes a job and the conversion's first step fails it with the same words, and its pages
    come back the same day, in the transaction that marks the job failed (`quota.give_back_pages`,
@@ -625,8 +626,14 @@ to each of its parts that has such pages); the flag only offers it.
   about 26 ms a page. The count is an estimate: a page whose picture is the template's background
   is counted by the probe and found typed by layout. A file with none is not refused and not
   changed: the request does not apply, and the job is made as if the box were not checked. Without
-  the box a PDF of only scans or handwriting is refused as before, and the message
-  (`upload_error_message`) says to upload it again with the box checked when the server offers it.
+  the box a PDF of only scans or handwriting is held, as a large file is (`web.pending`,
+  `routes/jobs._hold_only_images`: the probe is run again accepting such pages, for their count
+  and the bytes stored, with the count and the probe's refusal code in `scans_json`), and its page
+  (`/uploads/<id>`) offers one button that converts the file with those pages read: the file is
+  never asked for again, and nothing is converted or counted until the button (its pages count
+  then, as for any upload). Where it cannot be held (a revised version, over the limits for one
+  document, the room for waiting files full), it is refused as before, and the message
+  (`upload_error_message`) says to upload it again with the box checked.
 - **Said at upload.** A file with such pages and the box not checked is queued with them kept as
   pictures, and the answer says how many pages are scans or handwriting, that they stay pictures
   marked "Not converted" unless asked for, and what reading them would cost
@@ -756,8 +763,9 @@ file field and the groups. "How to convert it" (course and scanned and handwritt
 offered) and "How long to keep it" each say what
 is set now ("No course · Scanned pages kept as pictures"; "Deleted 24
 hours after you last work on it."); static/app.js rewrites that line as boxes change, and a group opens by itself when it
-holds a choice that is not its default. The scan box says first what it is for: needed for a PDF
-that is all scans or handwriting (refused without it), while a mixed PDF keeps its scanned pages
+holds a choice that is not its default. The scan box says first what it is for: it reads a PDF
+that is all scans or handwriting (without it such a PDF is held, and its page offers one button
+that reads it: `routes/jobs._hold_only_images`), while a mixed PDF keeps its scanned pages
 as pictures marked "Not converted" unless it is checked. "Main file of a zip" is offered only with
 LaTeX source on, inside a disclosure. When an upload is refused, the form comes back before the
 documents list with every choice kept (`routes/jobs.form_values`; only the file has to be chosen

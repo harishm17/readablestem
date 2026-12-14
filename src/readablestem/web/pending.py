@@ -27,6 +27,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from readablestem.config import Settings
+from readablestem.pipeline.page_type import ImagePageCount
 from readablestem.web import storage
 from readablestem.web.database import as_utc
 from readablestem.web.db import PendingUpload, utcnow
@@ -111,6 +112,34 @@ def create(
     session.add(row)
     session.flush()
     return row
+
+
+# The key of `scans_json` that says every page is a scan or handwriting: the probe's refusal
+# code (`pdf_probe.IMAGE_PAGE_REFUSALS`), kept with the count when such a file is held for the
+# person to ask for its pages to be read instead of being refused (ux-instructor row 7).
+ONLY_IMAGES = "only"
+
+
+def image_count(scans: dict | None) -> ImagePageCount:
+    """The count of scanned and handwritten pages kept with a held file (`scans_json`)."""
+    fields = {"scanned", "handwritten", "unread", "unanalysed"}
+    return ImagePageCount(**{k: int(v) for k, v in (scans or {}).items() if k in fields})
+
+
+def only_images(scans: dict | None) -> str | None:
+    """The refusal code of a held file whose every page is a scan or handwriting, else None."""
+    code = (scans or {}).get(ONLY_IMAGES)
+    return code if isinstance(code, str) else None
+
+
+def waits_for_scans(settings: Settings, pages: int, scans: dict | None) -> bool:
+    """A held file within the limits for one document waits for the person's choice about its
+    scanned and handwritten pages, not for parts: most of its pages are such pages (WS7.8), or
+    all of them were (`only_images`). The chooser page and the batch page both ask this."""
+    count = image_count(scans)
+    if not settings.feature_image_pages or not count.possible:
+        return False
+    return pages <= settings.max_pages_per_job and bool(only_images(scans) or count.mostly(pages))
 
 
 def is_expired(row: PendingUpload, now: datetime | None = None) -> bool:
