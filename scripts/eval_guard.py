@@ -210,7 +210,6 @@ PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     # The scanned and handwritten pages pass is not in the document task's sections (typed
     # PDFs), so its report is the practice-set run of the pass itself (docs/eval-handwriting.md).
     "image_page": ("latest-image-pages.json",),
-    "image_page_crops": ("latest-image-pages.json",),
     "image_page_notation": ("latest-image-pages.json",),
     # The two handwritten-expression readers (`pipeline.image_page_reconcile` reads each crop
     # with one of them): measured with the same practice-set run.

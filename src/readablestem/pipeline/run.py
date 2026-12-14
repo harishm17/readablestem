@@ -154,7 +154,6 @@ from readablestem.pipeline import (
     heading_step,
     html_checks,
     image_page,
-    image_page_check,
     image_page_reconcile,
     image_page_vector,
     layout,
@@ -2637,8 +2636,6 @@ def _image_pages_pass(
             and result.stopped is None
         ):
             image_page.recover_omissions(recording, settings, result, concurrency=concurrency)
-        if settings.image_pages_second_reading and result.stopped is None:
-            image_page.second_readings(recording, settings, result, concurrency=concurrency)
         built: dict[int, image_page.Built] = {}
         for number, outcome in sorted(reader_outcomes.items()):
             if outcome.built is not None:
@@ -2653,7 +2650,6 @@ def _image_pages_pass(
                     box=boxes.get(number, LETTER_BOX),
                     png=read.png,
                     check_omission=settings.image_pages_omission_check,
-                    verdicts=read.verdicts,
                     page_ink=read.vector if settings.image_pages_vector_checks else None,
                     typed=typed.get(number, ()),
                     fallback=image_page.read_by_fallback(read, settings),
@@ -3343,6 +3339,4 @@ def _convert(
         result.prompt_versions["page_witness"] = page_witness.PROMPT_VERSION
     if image_summary is not None:
         result.prompt_versions["image_page"] = image_page.PROMPT_VERSION
-        if settings.image_pages_second_reading:
-            result.prompt_versions["image_page_crops"] = image_page_check.PROMPT_VERSION
     return PipelineOutput(result=result, crops=run.crops, checks=checks, facts=facts)

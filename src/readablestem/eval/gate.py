@@ -435,9 +435,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "RECOVERY_MARGIN",
     ),
     "readablestem.pipeline.image_page_check": (
-        "CROPS_PER_REQUEST",
-        "MAX_CROPS_PER_PAGE",
-        "MAX_OUTPUT_TOKENS",
         "CROP_MARGIN_PX",
         "MIN_CROP_HEIGHT_PX",
     ),
@@ -639,6 +636,11 @@ RETIRED_FLAGS: dict[str, Any] = {
     "pipeline.image_page.LAYER_MAX_MISSING": 0.15,
     "pipeline.image_page.LAYER_SAME_WORD": 0.8,
     "pipeline.image_page.LAYER_FUZZY_MAX": 600,
+    # the image-page second reading (the setting, and the constants of its requests)
+    "IMAGE_PAGES_SECOND_READING": False,
+    "pipeline.image_page_check.CROPS_PER_REQUEST": 8,
+    "pipeline.image_page_check.MAX_CROPS_PER_PAGE": 40,
+    "pipeline.image_page_check.MAX_OUTPUT_TOKENS": 3000,
 }
 
 

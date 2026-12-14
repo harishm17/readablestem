@@ -339,8 +339,6 @@ REASONS: tuple[Reason, ...] = (
         "image_page",
         "read_low",
         "read_medium",
-        "second_reading_agrees",
-        "second_reading_agrees_unsure",
         "maths_checked",
         # the page check found words of the page's text left out of the reading (S3): a note on
         # the page's first paragraph, optional tier (`page_reader_build.add_omitted_words_notes`)
@@ -348,8 +346,6 @@ REASONS: tuple[Reason, ...] = (
     ),
     # (the same note where the page has no paragraph to hold it: a table, a figure or an equation)
     *_rows(NOTE, _T | _F | _E, "words_omitted"),
-    # a second reading of the block that differs: two readers (a setting that is off by default)
-    *_rows(READERS, _P, "second_reading_differs"),
     # an image page the main model could not read: the fallback model's reading stands unread
     *_rows(READERS, _P, "fallback_not_reread"),
     # the page reader said it was unsure of words or a symbol and the doubt could not be put on

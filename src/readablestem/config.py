@@ -682,11 +682,6 @@ class Settings(BaseSettings):
     # added or moved, ink no block accounts for (`image_page_vector`). Each only adds a reason
     # or an omission note; the maths stays a required decision.
     image_pages_vector_checks: bool = True
-    # Read each `medium` block that holds a formula a second time from a picture of that line
-    # alone (`pipeline.image_page_check`) and record whether the two readings agree. Costs one
-    # request for every few such lines. OFF until the measurement in docs/eval-handwriting.md
-    # decides.
-    image_pages_second_reading: bool = False
     # What a job that asked for its scanned and handwritten pages to be converted may spend, per
     # PDF page of the document, and at most per job. Measured with the main model: $0.106 a page
     # on the development pages, $0.136 on the real-world held-out papers (about $0.33 for the

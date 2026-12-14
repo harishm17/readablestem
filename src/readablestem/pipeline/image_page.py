@@ -243,9 +243,6 @@ class PageRead:
     calls: list[ModelCall] = field(default_factory=list)
     outcome: str = "ok"
     png: bytes | None = None
-    # What the second reading of each block that holds maths said (`image_page_check`), by the
-    # block's index in `output.blocks`.
-    verdicts: dict[int, second.Verdict] = field(default_factory=dict)
     # Blocks added by reading the stretches the first reading left out (`recover_omissions`).
     recovered: int = 0
     # The page's pen strokes when its ink is vector (`image_page_vector`): the pictures of lines
@@ -416,71 +413,6 @@ def _picture(
         if drawn is not None:
             return drawn
     return second.cut(png, pixels, margin=margin)
-
-
-def second_reading_crops(
-    output: ImagePageOutput, png: bytes, page: image_page_vector.VectorPage | None = None
-) -> list[second.Crop]:
-    """The lines to read a second time: each `medium` paragraph or list item that holds a
-    formula and has a usable box, cut out of the page picture (drawn from the strokes when the
-    page has them). A block of one formula only is a display equation and the equation step
-    reads its crop; `high` and `low` blocks are not asked about again (the first is an optional
-    note already, the second always required)."""
-    try:
-        ink = Ink(png)
-    except Exception as exc:  # an unreadable picture only costs the second reading
-        log.warning("image page ink failed: %s", type(exc).__name__)
-        return []
-    crops: list[second.Crop] = []
-    for index, block in enumerate(output.blocks[:MAX_BLOCKS]):
-        if block.kind not in ("paragraph", "list_item") or block.confidence != "medium":
-            continue
-        formulas = [r.value for r in block.runs[:MAX_RUNS] if r.kind == "math" and r.value.strip()]
-        units = _units(block)
-        if not formulas or units is None or lone_formula(block) is not None:
-            continue
-        picture = _picture(page, png, ink, ink.region(units))
-        if picture is None:
-            continue
-        words = "".join(r.value for r in block.runs[:MAX_RUNS] if r.kind == "text")
-        crops.append(second.Crop(index, picture, formulas, words))
-    return crops
-
-
-def second_readings(
-    client: VisionClient,
-    settings: Settings,
-    result: PassResult,
-    *,
-    concurrency: int = DEFAULT_CONCURRENCY,
-) -> None:
-    """Read the blocks that hold maths a second time, from a picture of each (in place: each
-    read's `verdicts`, its `calls` and `result.stopped`). Fail-safe: no verdict for a block the
-    second reading could not give."""
-    work = {
-        number: second_reading_crops(
-            read.output, read.png, read.vector if settings.image_pages_vector_crops else None
-        )
-        for number, read in sorted(result.reads.items())
-        if read.output is not None and read.png
-    }
-    work = {number: crops for number, crops in work.items() if crops}
-    if not work:
-        return
-
-    def one(number: int) -> tuple[int, second.CheckResult]:
-        return number, second.check(client, settings, work[number])
-
-    with ThreadPoolExecutor(
-        max_workers=max(1, concurrency), thread_name_prefix="imagepage2"
-    ) as pool:
-        outcomes = list(pool.map(one, sorted(work)))
-    for number, checked in outcomes:
-        read = result.reads[number]
-        read.verdicts = checked.verdicts
-        read.calls.extend(checked.calls)
-        if checked.stopped is not None:
-            result.stopped = result.stopped or checked.stopped
 
 
 RECOVERY_MARGIN = 15  # thousandths of the page a left-out stretch's picture is grown by
@@ -1000,23 +932,9 @@ def _prose_fix(
     block: Block,
     illegible: int,
     invalid_inline: int,
-    verdict: second.Verdict | None = None,
 ) -> Fix:
     checks, required = _tier_checks(Kind.PARAGRAPH, block.confidence, illegible, invalid_inline)
     confidence = CONFIDENCE_VALUE[block.confidence]
-    if verdict is not None:
-        agreed = verdict.agree
-        code = "second_reading_differs"
-        if agreed:
-            code = (
-                "second_reading_agrees"
-                if verdict.confidence == "high"
-                else "second_reading_agrees_unsure"
-            )
-        checks.append(
-            Check(name="image_page.second_reading", passed=agreed, severity="warning", code=code)
-        )
-        required = required or triage.asks_check(Kind.PARAGRAPH, checks[-1], element_id=element.id)
     return Fix(
         element_id=element.id,
         kind=Kind.PARAGRAPH,
@@ -1027,11 +945,7 @@ def _prose_fix(
     )
 
 
-def _add_text_block(
-    block: Block,
-    builder: _Builder,
-    verdict: second.Verdict | None = None,
-) -> bool:
+def _add_text_block(block: Block, builder: _Builder) -> bool:
     """Add the block's element; False when it holds nothing to write (no element, no id)."""
     kind = {
         "heading": Kind.HEADING,
@@ -1074,7 +988,7 @@ def _add_text_block(
     for eq in inline:
         builder.add(eq)
     if kind is not Kind.HEADING:  # a heading's fix comes from the heading step
-        builder.fixes[element_id] = _prose_fix(element, block, illegible, invalid, verdict)
+        builder.fixes[element_id] = _prose_fix(element, block, illegible, invalid)
     return True
 
 
@@ -1471,7 +1385,6 @@ def build(
     box: BBox,
     png: bytes | None,
     check_omission: bool = True,
-    verdicts: Mapping[int, second.Verdict] | None = None,
     page_ink: image_page_vector.VectorPage | None = None,
     typed: Sequence[Element] = (),
     fallback: bool = False,
@@ -1495,8 +1408,7 @@ def build(
     `fallback`. Every fix made from a block a fallback model read carries `fallback_not_reread`
     and asks, and its elements say so (`FALLBACK_REASON`) for the headings and the display
     equations the later steps make; a block's equations carry its model as `page_model`.
-    `verdicts` are the second readings of blocks (by index in `output.blocks`); a reading that
-    differs is a decision, one that agrees is a note at most (`core.triage.REASONS`)."""
+    """
     try:
         ink = Ink(png) if png else None
     except Exception as exc:  # an unreadable picture only costs the trimming
@@ -1524,7 +1436,7 @@ def build(
             _add_equation(lone, builder, skip_marker=bool(block.marker.strip()))
             block = lone
         elif block.kind in {"heading", "paragraph", "list_item"}:
-            made_text = _add_text_block(block, builder, (verdicts or {}).get(index))
+            made_text = _add_text_block(block, builder)
             if not made_text and block.kind == "list_item":
                 held_marker = _clean_literal(block.marker)  # "1." over "(i)": kept as "1. (i)"
         elif block.kind == "equation":

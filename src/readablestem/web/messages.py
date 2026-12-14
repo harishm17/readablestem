@@ -196,15 +196,6 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "symbol here and used the context to settle some, so compare it with the original page.",
     ("image_page.read_confidence", "read_low"): "Part of this was hard to read, so compare "
     "it with the original page and correct what is wrong.",
-    ("image_page.second_reading", "second_reading_differs"): "The line was read a second time "
-    "from a picture of it alone and the two readings differ, so compare this with the original "
-    "page symbol by symbol.",
-    ("image_page.second_reading", "second_reading_agrees_unsure"): "The line was read a second "
-    "time from a picture of it alone and the readings agree, but that reading was not sure of "
-    "every symbol either, so compare this with the original page.",
-    ("image_page.second_reading", "second_reading_agrees"): "The line was read a second time "
-    "from a picture of it alone and both readings agree; the page is still the only thing "
-    "that can confirm them.",
     # A second reader's reading of a handwritten equation (pipeline.image_page_reconcile)
     ("image_page.second_reader", "second_reader_differs"): "A second reader looked at the "
     "picture of this equation and read it differently, so compare it with the original page "
