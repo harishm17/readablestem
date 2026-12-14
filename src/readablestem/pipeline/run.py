@@ -567,8 +567,6 @@ _MODEL_KINDS = (Kind.EQUATION, Kind.FIGURE, Kind.TABLE)
 # Errors that mean the run itself is misconfigured, not that one element is hard: they
 # stop the run and propagate (see the module docstring).
 FATAL_ERRORS: tuple[type[Exception], ...] = (ConfigError, UnknownModelError)
-# Fix.reason of the figure that stands for a scanned page (nothing on it to convert).
-SCANNED_PAGE_REASON = page_type.SCANNED_PAGE
 # Fix reasons of what is kept as an image before any model work: a whole page, and a
 # region of handwriting on a typed page (module docstring).
 PAGE_REASONS = frozenset(
@@ -1451,9 +1449,7 @@ def _unit_scale(_element: Element) -> float:
     return 1.0
 
 
-def recrop(
-    pdf: bytes, elements: list[Element], kinds: dict[int, str] | None = None
-) -> dict[str, bytes]:
+def recrop(pdf: bytes, elements: list[Element]) -> dict[str, bytes]:
     """The pictures a conversion of `pdf` cuts for these elements, without converting
     anything: the crop of every equation, figure and table, an equation's cut sharp for the
     size it is shown at (T3-15), exactly as `_Run.crop_and_submit` does. For showing a
@@ -1462,11 +1458,6 @@ def recrop(
     scale = equation_scale.scaler(elements)
     crops: dict[str, bytes] = {}
     vector: dict[int, image_page_vector.VectorPage] = {}
-    # `kinds` (each page's `page_type` kind) is given only by a caller whose conversion drew
-    # the pictures from strokes (`IMAGE_PAGES_VECTOR_CROPS`, off by default).
-    if kinds:
-        wanted = {e.page for e in elements if image_page_vector.wants_picture(e)}
-        vector = image_page_vector.analyse(pdf, wanted, kinds)
     try:
         for element in elements:
             if element.kind not in _MODEL_KINDS or page_type.PAGE_NOT_RENDERED in element.reasons:
@@ -2535,7 +2526,6 @@ def _image_pages_pass(
     measured: list[CallFact],
     step_cache: StepCache | None = None,
     stage_progress: StageProgressFn | None = None,
-    scanned: frozenset[int] = frozenset(),
     exam: bool = False,
     reader_kept: Sequence[int] = (),
     reader_only: Sequence[int] = (),
@@ -2674,13 +2664,6 @@ def _image_pages_pass(
                 log.warning("image page build failed: %s", type(exc).__name__)
                 page_built = None
             if page_built is not None:
-                if settings.scan_layer_check and number in scanned:
-                    # a scan's layer is OCR; a tablet's is not
-                    try:
-                        layer = layout.page_words(pdf_bytes, number)
-                        page_built.layer_missing = image_page.layer_missing(layer, read.output)
-                    except Exception as exc:  # a check of the read never costs the page
-                        log.warning("image page layer check failed: %s", type(exc).__name__)
                 if number in reader_outcomes:  # the reader's answer was not used: marked
                     page_built.record = page_built.record.model_copy(
                         update={"route": "page_reader_fallback"}
@@ -2911,7 +2894,6 @@ def _convert(
                     step_cache=step_cache,
                     measured=measured,
                     stage_progress=stage_progress,
-                    scanned=frozenset(n for n in to_read if kept.get(n) == SCANNED_PAGE_REASON),
                     exam=options.exam_mode,
                     reader_kept=reader_kept,
                     reader_only=reader_only,

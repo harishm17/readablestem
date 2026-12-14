@@ -4477,24 +4477,10 @@ with no fix (`IMAGE_PAGE_ORIGINAL_REASON`). A page the model cannot read (refuse
 invalid, no usable block, a spend cap) stays in `kept_pages` and is kept as its image. Each page
 has a record in `DocumentResult.image_pages` (outcome, model, calls, tokens, dollars, blocks by
 kind, markers, decisions and notes), its cost is in `DocumentStats` and its notice
-`image_page_converted` (optional) on the job page. With `SCAN_LAYER_CHECK` on (off in code and in
-production), a scan's own text layer (an OCR program's, invisible or painted under the picture;
-not a tablet's on a handwritten page) is never sent to the model and never becomes text, but
-it checks the page read that was made anyway (`image_page.layer_missing`, `layout.page_words`,
-no extra call and no change to any request): its words of three letters or more that the read has
-no word like (within an edit or so, which a scanner's noise explains) are counted, and when they
-are 15 % or more of the layer's words (a layer of fewer than 20 words is left alone) the page
-gets the notice `image_page_layer_differs` (optional, with the count). It ships off because it
-adds a notice to the output, and a real scanner's layer has been measured only against the page's
-gold, not against a reading (O-058, measured 2026-11-29 and left off: see "Real scanner layers"
-below). The threshold was
-chosen on the tracked scans with a layer (`tests/fixtures/handwriting/scan_ocr.pdf`,
-`scan_stamp_ocr.pdf`, `scan_text_under_image.pdf`, page 4 of `mixed_course.pdf`; 58 to 68 words
-each): layer words edited once in 5 to 40 % of them left at most 0.12 without a partner in the
-read; a read cut short by a tenth gave 0.12 to 0.15, by a fifth 0.24 to 0.26, by half 0.50. Words
-the read has and the layer lacks are not counted: a layer may lack text and the read adds none to
-it (0.19 to 0.20 for a read 30 % longer than the layer, against 0.15 for the noisiest layer: too
-close to separate). When the box is checked the upload probe lets a
+`image_page_converted` (optional) on the job page. A scan's own text layer (an OCR program's, invisible or painted under the picture) is
+never sent to the model and never becomes text, and nothing checks the page read against it:
+a check of that kind (the layer's words the read has no word like, a notice at 15 % or more)
+was built, never turned on, and removed (see "Real scanner layers" below for why). When the box is checked the upload probe lets a
 PDF of scans through and counts its scanned and handwritten pages (`pdf_probe MAX_PAGES
 image_pages`, `page_type.count_image_pages`), and `worker.result_outcome` does not fail the result for
 being only scans; the job's spend allowance is wider ([web.md](web.md), "Scanned and handwritten
@@ -4507,8 +4493,8 @@ words; `layout-dev-1` (60 files, 924 pages), the development papers (25 files, 8
 scan page; the corpus (25 files, 342 pages) has 1 `scan_ocr` page and 3 `scan_no_text` pages in 3
 files, none read from its picture; olmOCR-Bench has 72 `scan_ocr` pages in 72 files, but the
 benchmark run refuses every image-page request, so none has a reading. With no document showing a
-reading that lost a line, the bar for building (3 documents) is not met and `SCAN_LAYER_CHECK`
-stays off. What the 72 benchmark pages do show about the layers: 69 have 20 words or more (the
+reading that lost a line, the bar for building (3 documents) was not met and the layer check
+(`SCAN_LAYER_CHECK`, removed in wave 18) stayed off. What the 72 benchmark pages do show about the layers: 69 have 20 words or more (the
 check's floor); the layer holds 99 % of the words of the benchmark's own "present" checks on
 long-tiny-text pages (23 pages, 1,650 words), 94 % on multi-column order checks (25 pages, 2,917
 words), 87 % on table cells (7 pages) and 83 % on the headers-and-footers pages (17 pages, 207

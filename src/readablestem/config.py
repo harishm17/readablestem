@@ -204,10 +204,6 @@ class Settings(BaseSettings):
     # sentences a non-table, and a table whose answer would pass the output limit is not asked of
     # the main model.
     table_file_facts: bool = False
-    # (d) A scan's own text layer checks the page read (never sent, never text): a read lacking
-    # 15 % of the layer's words gets the notice `image_page_layer_differs`. No request changes;
-    # a page's notices do.
-    scan_layer_check: bool = False
     # (f) The page check is given the counts code makes of the page (`<page_signals>`).
     page_check_signals: bool = False
     # WS6.12 part 3: the labels printed inside a figure go with every figure request, not only

@@ -433,10 +433,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "DEFAULT_EFFORT",
         "CONFIDENCE_VALUE",
         "RECOVERY_MARGIN",
-        "LAYER_MIN_WORDS",
-        "LAYER_MAX_MISSING",
-        "LAYER_SAME_WORD",
-        "LAYER_FUZZY_MAX",
     ),
     "readablestem.pipeline.image_page_check": (
         "CROPS_PER_REQUEST",
@@ -636,7 +632,14 @@ def code_flags(report: dict) -> dict[str, Any]:
 # Settings the code no longer has, each with the one value the code now always uses. A report
 # that recorded such a setting at that value, or unset, still describes this code: removing a
 # setting must not make every committed report stale. Add the setting here when it is deleted.
-RETIRED_FLAGS: dict[str, Any] = {}
+RETIRED_FLAGS: dict[str, Any] = {
+    # wave 18: the scan layer check (its constants were guarded values, the last ones recorded)
+    "SCAN_LAYER_CHECK": False,
+    "pipeline.image_page.LAYER_MIN_WORDS": 20,
+    "pipeline.image_page.LAYER_MAX_MISSING": 0.15,
+    "pipeline.image_page.LAYER_SAME_WORD": 0.8,
+    "pipeline.image_page.LAYER_FUZZY_MAX": 600,
+}
 
 
 def _retired_and_same(name: str, recorded: dict[str, Any], current: dict[str, Any]) -> bool:

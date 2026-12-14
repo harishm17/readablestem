@@ -72,7 +72,6 @@ from readablestem.pipeline.layout.access import (
     crop_line,
     line_across,
     page_ink,
-    page_words,
     release,
     render_page,
 )
@@ -244,7 +243,6 @@ __all__ = [
     "page_glyphs",
     "page_ink",
     "page_paint",
-    "page_words",
     "release",
     "render_page",
     "table_words",

@@ -57,7 +57,7 @@ from html.parser import HTMLParser
 from typing import Any, Final
 
 from readablestem.pipeline.maths_marks import formulas
-from readablestem.pipeline.page_reader import VOCABULARY, Vocabulary
+from readablestem.pipeline.page_reader import VOCABULARY
 
 # How deep the answer may nest and how many nodes it may hold: the answer is bounded by the
 # output limit, these only keep a hostile one from costing more than reading it.
@@ -180,7 +180,7 @@ def _wrapped(text: str) -> tuple[dict[str, str], int]:
     return found, max(0, len(text.strip()) - covered)
 
 
-def parse_answer(text: str, vocabulary: Vocabulary = VOCABULARY) -> Answer:
+def parse_answer(text: str) -> Answer:
     """The answer's two parts as an `Answer`; `AnswerRefused` when `<page_html>` is missing,
     is not closed, or is larger than the limits. An element outside the vocabulary does not
     refuse it (module docstring)."""
@@ -190,9 +190,9 @@ def parse_answer(text: str, vocabulary: Vocabulary = VOCABULARY) -> Answer:
         raise AnswerRefused("unclosed" if opened else "no_page_html")
     answer = Answer(nodes=[], report=Report(), outside_chars=outside)
     html = escape_stray_lt(escape_lt_in_maths(parts["page_html"]))
-    answer.nodes = _Tree(vocabulary, answer).read(html)
+    answer.nodes = _Tree(answer).read(html)
     if "page_report" in parts:
-        answer.report = _report(parts["page_report"], answer, vocabulary)
+        answer.report = _report(parts["page_report"], answer)
     else:
         answer.report_unreadable = True
     return answer
@@ -312,9 +312,8 @@ def _join_script(parent: Node, body: str) -> bool:
 
 
 class _Tree(HTMLParser):
-    def __init__(self, vocabulary: Vocabulary, answer: Answer) -> None:
+    def __init__(self, answer: Answer) -> None:
         super().__init__(convert_charrefs=True)
-        self._vocabulary = vocabulary
         self._answer = answer
         self._root = Node("#root")
         self._stack: list[Node] = [self._root]
@@ -361,7 +360,7 @@ class _Tree(HTMLParser):
                 if self._drop_depth == 0:
                     self._drop = None
             return
-        if tag in self._vocabulary.unwrapped or tag in VOID:
+        if tag in VOCABULARY.unwrapped or tag in VOID:
             return
         tag = ALIASES.get(tag, tag)
         if tag in _BLOCK_UNWRAPPED:
@@ -382,8 +381,7 @@ class _Tree(HTMLParser):
 
     def _start(self, tag: str, attrs: list[tuple[str, str | None]], *, closed: bool) -> Node | None:
         """An opening tag. The node it pushed on the stack, if any."""
-        vocabulary = self._vocabulary
-        if tag in vocabulary.unwrapped:
+        if tag in VOCABULARY.unwrapped:
             self._answer.unwrapped[tag] += 1
             self._label_here(attrs)
             return None  # its words stay in the parent; there is no node for it
@@ -395,7 +393,7 @@ class _Tree(HTMLParser):
             return None
         elif tag in SCRIPTS:
             return self._open_script(tag, _label_of(attrs))
-        elif tag not in vocabulary.elements:
+        elif tag not in VOCABULARY.elements:
             self._unwrap(tag)
             self._label_here(attrs)
             return None
@@ -526,20 +524,19 @@ class _Tree(HTMLParser):
     def _allow(self, node: Node, attrs: list[tuple[str, str | None]]) -> None:
         """Keep the attributes and classes the vocabulary allows on this element, with a value
         it allows; count the others by name."""
-        vocabulary = self._vocabulary
         classes: list[str] = []
         for name, raw in attrs:
             name = name.lower()
             value = (raw or "").strip()
             if name == "class":
                 for word in value.split():
-                    hosts = vocabulary.classes.get(word, frozenset())
-                    if word in vocabulary.classes and (hosts is None or node.tag in hosts):
+                    hosts = VOCABULARY.classes.get(word, frozenset())
+                    if word in VOCABULARY.classes and (hosts is None or node.tag in hosts):
                         classes.append(word)
                     else:
                         self._answer.dropped[f"class:{_safe(word)}"] += 1
                 continue
-            rule = vocabulary.attributes.get(name)
+            rule = VOCABULARY.attributes.get(name)
             if rule is None:
                 self._answer.dropped[f"attr:{_safe(name)}"] += 1
                 continue
@@ -563,7 +560,7 @@ def _entry(value: Any) -> dict[str, str]:
     return {str(k): str(v) for k, v in value.items()} if isinstance(value, dict) else {}
 
 
-def _report(text: str, answer: Answer, vocabulary: Vocabulary) -> Report:
+def _report(text: str, answer: Answer) -> Report:
     try:
         raw = json.loads(text.strip())
     except ValueError:
@@ -574,7 +571,7 @@ def _report(text: str, answer: Answer, vocabulary: Vocabulary) -> Report:
         return Report()
     report = Report()
     for key, value in raw.items():
-        if key not in vocabulary.report_keys:
+        if key not in VOCABULARY.report_keys:
             answer.dropped[f"report:{_safe(str(key))}"] += 1
         elif key == "page_label":
             report.page_label = value if isinstance(value, str) and value.strip() else None

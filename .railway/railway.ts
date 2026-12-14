@@ -241,7 +241,6 @@ const profileVariables = [
   "PAGE_ORDER_MODEL",
   "PAGE_WITNESS_MAX_OUTPUT_TOKENS",
   "REGION_TREE",
-  "SCAN_LAYER_CHECK",
   "TABLE_FILE_FACTS",
 ];
 
