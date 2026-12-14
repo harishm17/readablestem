@@ -51,6 +51,11 @@
   nuclide prefix, and a formula in a subscript makes no `intent` (`\mathrm{P}_{\mathrm{H_2}}`).
   On the 163 fixture readings 3 gain `intent` (carbon-12, uranium-235, sucrose with braced
   counts); our reading and MathCAT's are unchanged on all.
+- An upright or italic letter with a letter subscript keeps its subscript: `\mathrm{K_a}`,
+  `\mathrm{T_c}` and `\mathit{v_x}` were written `<msub><mi>Ka</mi></msub>` (a script with no
+  subscript, read "K a") because the name join ran inside the script; it now runs in rows only
+  (`mathml_shape.normal_form`). No equation of the 326 on the fixture pages or the 163 LaTeX
+  readings has the shape.
 - The summary of a figure's description says which figure when the figure has no number:
   "Description of figure 2 of 3" (or "of the figure" when it is the only one), so a list of
   buttons tells them apart; numbered figures keep "Description of Figure 2.3".

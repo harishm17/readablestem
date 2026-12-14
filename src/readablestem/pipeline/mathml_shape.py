@@ -37,7 +37,8 @@ MathML), so the speech is made from it, and again where it is written into a pag
 (`safe_html.sanitize_mathml`), so MathML stored before a rule existed is written the same
 way. It is idempotent and changes no stored record.
 
-1. A function name is one identifier. A run of single letters that spells a name of TeX's list
+1. A function name is one identifier. A run of single letters in a row (never a script's base
+   and subscript, which are two places) that spells a name of TeX's list
    (`core.tex_functions`, the one list every module reads: `sin`, `log`, `lim`, `max`) is the
    same token `\\sin` or `\\max` writes, always an
    `<mi>`; a name of two letters or more written as an `<mo>` (`\\operatorname`, `\\det`)
@@ -887,8 +888,9 @@ def normal_form(root: ET.Element) -> None:
     _bake_bold(root)
     words = root.get("intent") not in ALLOWED_INTENTS  # a formula keeps one `mi` per symbol
     for node in list(root.iter()):
-        _join_italic_words(node)
-        _join_names(node, words=words)
+        if _local(node) in _ROW_PARENTS:  # a script's or a fraction's children are places
+            _join_italic_words(node)
+            _join_names(node, words=words)
         _fold_degrees(node)
     mark_function_names(root)
     mark_quantity_products(root)

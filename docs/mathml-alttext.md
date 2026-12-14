@@ -155,7 +155,9 @@ LaTeXML source MathML at ingest:
   times" and not "cap k of" (`mathml_shape.mark_quantity_products`). A function name keeps its
   application (`f(x)`, `\max(a,b)`, `5\,\mathrm{min}(a,b)` are unchanged), and letters an
   invisible times parts are not joined into one name (`m⁢s` is metres times seconds, not
-  milliseconds).
+  milliseconds). Letters are joined only in a row: a script's base and its subscript are two
+  places, so `\mathrm{K_a}` and `\mathit{v_x}` keep their subscript ("cap K sub a"; before,
+  `<msub><mi>Ka</mi></msub>`, a script with no subscript, read "K a").
 - What the speech reads as a unit is marked for the reader: the page writer
   (`safe_html.sanitize_mathml`) runs our own reading once and writes `intent=":unit"` on each
   token whose unit name it said (`speech.unit_tokens`), so MathCAT says "metres seconds to the

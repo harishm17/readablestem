@@ -173,6 +173,15 @@ def _times_before_groups(mathml: str) -> list[str]:
             r"\begin{pmatrix} a \\ b \end{pmatrix}^{-1}",
             lambda m: [len(n) for n in _nodes(m, "msup")] == [2],
         ),
+        # a letter and its subscript are two places, not a word: `\mathrm{K_a}` lost its `a`
+        (
+            "script letters are not a name",
+            r"\mathrm{K_a} = \mathrm{K}_a,\ \mathit{v_x}",
+            lambda m: (
+                [len(n) for n in _nodes(m, "msub")] == [2, 2, 2]
+                and mathml_to_speech(m).count("sub a") == 2
+            ),
+        ),
     ],
 )
 def test_the_normal_form_has_one_rule_per_fault(rule: str, latex: str, clean) -> None:  # type: ignore[no-untyped-def]
