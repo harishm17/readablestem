@@ -262,7 +262,9 @@ def test_a_function_after_a_number_is_not_read_as_a_unit() -> None:
         (r"\operatorname{NFAtoGNFA}(M)", "NFAtoGNFA"),
         (r"T_{\text{eff}}", "eff"),
         (r"\det(A)", "det"),  # TeX's own function commands are the same token
-        (r"\operatorname*{arg\,max}_x f(x)", "argmax"),  # a star, a spacing command
+        # a star, a spacing command (not argmax: that one is said "the arg max over x of f",
+        # test_steps_speech)
+        (r"\operatorname*{ess\,sup}_x f(x)", "esssup"),
         (r"\operatorname{SHA-256}(m)", "SHA-256"),  # a hyphen, digits
         (r"\operatorname{\mathbf{rref}}(A)", "rref"),  # a font inside, or round, the name
         (r"\mathbf{\operatorname{rref}}(A)", "rref"),
