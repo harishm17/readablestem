@@ -82,9 +82,6 @@ def test_http_base_url_is_refused(env):
     assert result.returncode != 0 and "https://" in result.stderr
 
 
-MS_TENANT = "11111111-1111-4111-8111-111111111111"
-
-
 def policies(env: dict[str, str]) -> dict[str, dict]:
     return {c["policy"]["displayName"]: c["policy"] for c in calls(env) if "policy" in c}
 

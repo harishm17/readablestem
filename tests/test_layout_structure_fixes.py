@@ -278,10 +278,6 @@ def test_a_hyphen_at_a_page_break_is_repaired_like_one_at_a_line_break():
 # ------------------------------------------------ 6. inline maths across a line break
 
 
-def wrapped_maths(first_end: str = " =", second_start: str = "z", hidden: bool = False):
-    return analyze(wrapped_pdf(first_end, second_start, hidden))
-
-
 def wrapped_pdf(first_end: str, second_start: str, hidden: bool) -> bytes:
     def fill(number, page):
         x = 72.0

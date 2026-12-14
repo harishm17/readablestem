@@ -12,7 +12,6 @@ from readablestem.pipeline import layout
 from test_steps_support import use_fallback_router
 
 PNG = b"\x89PNG equation crop"
-LINE = b"\x89PNG line crop"
 
 
 @pytest.fixture(autouse=True)

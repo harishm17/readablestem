@@ -23,38 +23,6 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 PROOF = ROOT / "proof"
 HASH_FILES = ("PREREG-v2.sha256", "PREREG-after-review-v1.sha256")
-# Version 1 of three scripts named the author's home directory. Version 2 replaced exactly
-# these lines; the old path is written in pieces so that it does not appear in the repository.
-OLD_HOME = "/" + "home" + "/" + "harish"
-OLD_NAME = "a11y" + "-stem"  # the files at the tag still have it; so do the lines below
-V2_TO_V1_LINES = {
-    "selection/features.py": [
-        (
-            "REPO = Path(__file__).resolve().parents[2]\n",
-            f'REPO = Path("{OLD_HOME}/code/{OLD_NAME}")\n',
-        )
-    ],
-    "selection/scan_used.py": [
-        (
-            '    Path(p) for p in os.environ.get("A11Y_SCAN_ROOTS", "").split(os.pathsep) if p\n'
-            '] or [Path(__file__).resolve().parents[2], Path("/tmp")]\n',
-            f'    Path("{OLD_HOME}/code/{OLD_NAME}"),\n'
-            f'    Path("{OLD_HOME}/code/{OLD_NAME}-int"),\n'
-            f'    Path("{OLD_HOME}/code/a11y-research"),\n'
-            f'    Path("{OLD_HOME}/.cache/a11y-fixer"),\n'
-            f'    Path("{OLD_HOME}/.cache/final-verify-pt"),\n'
-            '    Path("/tmp"),\n'
-            "]\n",
-        )
-    ],
-    "scorer-readiness/draw.py": [
-        (
-            "gold = Path(sys.argv[2]) if len(sys.argv) > 2 else "
-            f'Path.home() / ".cache" / "{OLD_NAME}" / "heldout"\n',
-            f'gold = Path("{OLD_HOME}/code/a11y-research/proof/heldout-gold")\n',
-        )
-    ],
-}
 
 
 TAG = "proof-heldout-2026-10"

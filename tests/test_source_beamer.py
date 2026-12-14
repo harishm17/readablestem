@@ -165,18 +165,6 @@ def beamer_on(monkeypatch):
 
 
 # What LaTeXML wrote for the fixture decks (latexml.out): the Beamer binding's own complaints.
-BINDING = (
-    "Error:malformed:ltx:titlepage <ltx:titlepage> isn't allowed in <ltx:g> at deck.tex; line 8",
-    "Error:malformed:ltx:item <ltx:item> isn't allowed in <ltx:inline-block> at deck.tex; line 18",
-    "Error:malformed:ltx:itemize Closing </ltx:itemize> whose open descendents do not auto-close"
-    " at deck.tex; line 18 col 0",
-    "Error:malformed:ltx:inline-block Attempt to close </ltx:inline-block>, which isn't open"
-    " at deck.tex; line 18 col 0",
-    "Error:malformed:ltx:slidesequence <ltx:slidesequence> isn't allowed in <ltx:slidesequence>"
-    " at String; line 0 col 0",
-    "Error:unexpected:\\end{beamer@frame} Can't close environment beamer@frame;"
-    " at deck.tex; line 6 col 0",
-)
 
 
 @needs_latexml

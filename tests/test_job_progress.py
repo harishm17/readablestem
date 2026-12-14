@@ -13,7 +13,6 @@ from sqlalchemy import select
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, make_pdf, upload
 from readablestem.core.types import Element, Fix, Kind, ProgressEvent, Status
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import equation_step, figure_step, layout
 from readablestem.pipeline.layout import Layout
 from readablestem.web import worker as worker_module
 from readablestem.web.db import Job, JobStatus, session_scope
@@ -46,19 +45,6 @@ def document() -> Layout:
 def accepted(element, png, *, client, settings, context_text=None) -> Fix:
     return Fix(element_id=element.id, kind=element.kind, status=Status.ABSTAINED,
                reason="low_confidence")  # fmt: skip
-
-
-@pytest.fixture
-def fake_steps(monkeypatch):
-    def analyze(pdf, *, pages=None, max_pages=None, on_page=None):
-        for done in range(2):  # the pages whose table search is done, as `layout.analyze` tells
-            on_page(done, 2)
-        return document()
-
-    monkeypatch.setattr(layout, "analyze", analyze)
-    monkeypatch.setattr(layout, "crop", lambda pdf, element, **kw: png())
-    monkeypatch.setattr(equation_step, "transcribe", accepted)
-    monkeypatch.setattr(figure_step, "describe", accepted)
 
 
 # --------------------------------------------------------------------------- the worker

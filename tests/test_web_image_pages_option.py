@@ -126,9 +126,6 @@ def test_the_page_quota_refuses_a_scan_like_any_other_document(tmp_path):
 # ----------------------------------------------------------------------------- the job caps
 
 
-CAPPED = {"feature_image_pages": True, "max_usd_per_job": 2.0, "max_usd_per_page": 0.05}
-
-
 # ---------------------------------------------------------------------- large files in parts
 
 

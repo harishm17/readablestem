@@ -69,8 +69,6 @@ def reading(number: int, latex: str, status: Status, failed: int = 0) -> Fix:
 
 ASKED, OK = Status.NEEDS_REVIEW, Status.ACCEPTED
 WHOLE = "x = 2p + 3q"
-SUB = "<msub><mi>x</mi><mi>t</mi></msub>"
-SUP = "<msup><mi>x</mi><mi>t</mi></msup>"
 
 
 def settled(elements: list[Element], readings: dict[int, tuple]):

@@ -29,7 +29,6 @@ from readablestem.pipeline.html_checks import (
 FIXTURE = Path(__file__).parent / "fixtures" / "assemble" / "sample_document.json"
 VENDOR = Path(html_checks.__file__).parent / "vendor"
 # The word rule 7 bans, built at run time so a repo-wide grep for it stays clean.
-CLAIM = "compli" + "ant"
 
 
 def doc(body: str, *, lang: str = "en", title: str = "T", head: str = "") -> str:

@@ -293,7 +293,6 @@ def _set_state(job: Job, key: str) -> None:
 # day's budget spent and is checked after the others.
 # `being_checked` is what a reader is told of "needs_decisions": the owner's surfaces never
 # print it, and the reader page has its own test (tests/test_job_shares.py).
-WALKED = [k for k in states.TABLE if k not in {"waiting_reset", "being_checked"}]
 
 
 def test_the_owner_of_a_file_that_looks_cut_off_continues_and_is_asked_once(web):
