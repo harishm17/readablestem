@@ -15,6 +15,11 @@
   the file is never asked for again. Where it cannot be held (a revised version, over the limits
   for one document, no room for waiting files) the refusal stands. The waiting-file lists say
   which files wait for a choice about their scanned pages, not "too large".
+- A finished document whose scanned pages were kept as pictures because the box was not checked
+  has a button, "Read the pages kept as pictures", in place of "Upload it again with the box
+  checked": the same job goes back in the queue with the box checked, with its decisions kept,
+  none of the day's pages counted (the file was counted at its upload and is not sent again) and
+  a spending limit of its own, as "Convert it again" has. It is offered once.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

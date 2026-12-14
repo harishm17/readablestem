@@ -225,7 +225,7 @@ class Step:
     """A next step: its words, where it goes, and whether it is a POST form (with the CSRF
     token) rather than a link. `kind` names it for the surfaces that draw it."""
 
-    kind: str  # "review", "download", "share", "retry", "missing", "upload", "open"
+    kind: str  # "review", "download", "share", "retry", "missing", "upload", "open", "read_pages"
     label: str
     href: str
     form: bool = False
@@ -640,21 +640,40 @@ def _offer(
     job: Facts, data: dict[str, Any] | None, text: str, owner: bool, ctx: Context | None
 ) -> tuple[str, Step | None]:
     """The pages note, with the cost of reading them and the way to ask when the deployment
-    offers it, the box was not checked and the viewer owns it: upload again with the box
-    checked (the form filled in from this document). The count is `outcome.image_pages_in`."""
-    if not owner or ctx is None or not ctx.image_pages_offered or job.image_pages:
+    offers it, the box was not checked and the viewer owns it: the button that reads them
+    (`read_pages_step`). The count is `outcome.image_pages_in`."""
+    step = read_pages_step(job, ctx.settings if ctx else None) if owner else None
+    if step is None:
         return text, None
-    assert ctx.settings is not None
+    assert ctx is not None and ctx.settings is not None
     offer = words.image_pages_offer(words.image_pages_in(data), ctx.settings, listed=True)
-    if not offer:
-        return text, None
-    step = Step(
-        "upload",
-        "Upload it again with the box checked",
-        f"/app?revises={job.id}&image_pages=on#upload-heading",
-        explain="“Convert scanned or handwritten pages” is checked for you.",
-    )
     return f"{text} {offer}", step
+
+
+def read_pages_step(job: Facts, settings: Settings | None) -> Step | None:
+    """Reading the scanned and handwritten pages a finished document keeps as pictures because
+    its box was not checked (ux-instructor row 8): a form that puts the same job back in the
+    queue with the box checked (`web.retry.read_pages`), as "Convert it again" does: none of the
+    day's pages (they were counted at the upload, and the file is not uploaded again), the
+    decisions kept, and a spending limit of its own. Offered while the deployment offers the
+    box and the document has such pages; once asked, the job has the box checked and the offer
+    is gone. The job page, the route and the button read this one rule."""
+    if settings is None or not settings.feature_image_pages or job.image_pages:
+        return None
+    if job.status != JobStatus.DONE or job.deleted or job.is_sample:
+        return None
+    if job.error_code not in words.PAGES_NOT_CONVERTED:
+        return None
+    if not words.image_pages_in(dict(job.result_json or {})).possible:
+        return None
+    return Step(
+        "read_pages",
+        "Read the pages kept as pictures",
+        f"/jobs/{job.id}/read-pages",
+        form=True,
+        explain="Converts this document again with these pages read. It uses none of your "
+        "daily pages, keeps the decisions you made and has a spending limit of its own.",
+    )
 
 
 def _unanalysed_pages(result: Mapping[str, Any] | None) -> int:

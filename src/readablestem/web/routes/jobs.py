@@ -765,16 +765,13 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
 
 
 @router.get("/app")
-def app_home(request: Request, user: UserDep, revises: str = "", image_pages: str = "") -> Response:
+def app_home(request: Request, user: UserDep, revises: str = "") -> Response:
     ctx = get_ctx(request)
     if revises and _users_revision(ctx, user, revises) and _is_source_job(ctx, revises):
         return _upload_error_page(request, user, "revise_source", 400)
     context = app_context(ctx, user)
     if revises:
         context |= revision_context(ctx, user, revises)
-        if image_pages == "on" and context.get("revises"):
-            # The job page's "Upload it again with the box checked" (`states._offer`).
-            context["image_pages_default"] = True
     return render(request, "app.html", context)
 
 
@@ -2242,18 +2239,7 @@ def retry_job(request: Request, job_id: str, user: UserDep) -> Response:
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER, lock=True)
         owned_id = job.id  # the redirect is built from the owned row, not the request
-        others = int(
-            session.scalar(
-                select(func.count())
-                .select_from(Job)
-                .where(
-                    Job.user_id == user.id,
-                    Job.id != job.id,
-                    Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
-                )
-            )
-            or 0
-        )
+        others = _active_others(session, user, job)
         # A document canceled before any worker began it had its pages given back: converting
         # it counts them again (a canceled one that had begun kept them counted).
         recount = job.error_code == states.CANCELED and not job.attempts
@@ -2301,6 +2287,81 @@ def retry_job(request: Request, job_id: str, user: UserDep) -> Response:
         if started == "retry"
         else "Your document is queued to be converted again with the current version. Your "
         "decisions are kept, and nothing was counted against your daily pages.",
+        undo=False,
+        kind="success",
+    )
+    return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
+
+
+def _active_others(session: Session, user: CurrentUser, job: Job) -> int:
+    """The person's other documents waiting or converting (`access.files_per_upload` caps them)."""
+    return int(
+        session.scalar(
+            select(func.count())
+            .select_from(Job)
+            .where(
+                Job.user_id == user.id,
+                Job.id != job.id,
+                Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
+            )
+        )
+        or 0
+    )
+
+
+READ_PAGES_REFUSED = {
+    "not_offered": (
+        409,
+        "Nothing to read",
+        "This document has no pages kept as pictures that can be read now, or they are being "
+        "read already. Nothing was changed.",
+    ),
+    "too_many_active": RETRY_REFUSED["too_many_active"],
+}
+
+
+@router.post("/jobs/{job_id}/read-pages", dependencies=[limited("retry"), Depends(require_csrf)])
+@submit_once("job.retry")
+def read_pages_job(request: Request, job_id: str, user: UserDep) -> Response:
+    """ "Read the pages kept as pictures" on a finished document whose box "Convert scanned or
+    handwritten pages" was not checked (ux-instructor row 8, `web.retry.read_pages`): the same
+    job, with the file it was uploaded with, goes back in the queue with the box checked. No
+    page is counted (it is not an upload: the pages were counted when the file was), the
+    decisions are kept, and every limit holds: the job's own spend caps (counted from what it
+    had spent, with the larger cap of a job that reads such pages), the daily budget, the
+    documents waiting or converting at once and the rate limit. Offered once: after it the
+    job has the box checked."""
+    ctx = get_ctx(request)
+    enforce(request, "retry_user", user.id)
+    refused = ""
+    with session_scope(ctx.factory) as session:
+        job = job_access(session, job_id, user, OWNER, lock=True)
+        owned_id = job.id  # the redirect is built from the owned row, not the request
+        try:
+            retry_rules.read_pages(
+                job,
+                ctx.settings,
+                active_others=_active_others(session, user, job),
+                max_active=access.files_per_upload(user.access_tier),
+            )
+        except retry_rules.RetryRefused as exc:
+            refused = exc.code
+            if refused == "not_offered" and job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+                refused = "already_queued"
+        else:
+            say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
+    if refused == "already_queued":
+        flash(request, RETRY_ALREADY, undo=False)  # a second click: already what was asked
+        return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
+    if refused:
+        status, title, message = READ_PAGES_REFUSED[refused]
+        raise PageError(status, title, message, context={"job_id": job_id})
+    ctx.wake_worker()
+    log_event(logger, "job_read_pages", job_id=job_id)
+    flash(
+        request,
+        "Your document is queued to be converted again with its scanned and handwritten pages "
+        "read. Your decisions are kept, and nothing was counted against your daily pages.",
         undo=False,
         kind="success",
     )

@@ -647,10 +647,15 @@ to each of its parts that has such pages); the flag only offers it.
   per-document limits. A file whose count is "at least" gets the limits, not an estimate. A single file's answer is a notice on its job page; a batch's is a line under the
   document's row (`Placed.scans`, kept with the answer in `upload_result`). The finished job's
   "pages kept as pictures" note says the same from the stored page records
-  (`outcome.image_pages_in`, the same count function) to its owner, with "Upload it again with the
-  box checked", which opens the upload form for a revised version with the box checked
-  (`/app?revises=<id>&image_pages=on`). Until a re-read of a finished document exists, that is the
-  way to ask. A large file kept for choosing its pages says nothing at upload; each part's job
+  (`outcome.image_pages_in`, the same count function) to its owner, with one button, "Read the pages kept as pictures" (`states.read_pages_step`,
+  `POST /jobs/<id>/read-pages`, `retry.read_pages`, ux-instructor row 8): the same job, with the
+  file it was uploaded with, goes back in the queue with the box checked, as "Convert it again"
+  does. It counts none of the day's pages: pages are counted when a file is uploaded, and the file
+  is not uploaded again (the rule "Try again" and "Convert it again" follow, `web.quota`). Its spend
+  is bounded as a re-run's: the caps count from what the job had spent (`Job.cap_base_usd`), with
+  the larger cap of a job that reads such pages, and the daily cap and open pool hold. The
+  decisions made are kept (the job inherits from its own result), and once asked the job has the
+  box checked, so the offer is gone. A large file kept for choosing its pages says nothing at upload; each part's job
   page does when it is done.
 - **Quota.** Pages count against the daily quota as for any document (`intake.store_job`),
   open-tier accounts included.

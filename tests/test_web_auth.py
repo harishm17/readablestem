@@ -234,6 +234,7 @@ def test_every_state_changing_route_rejects_a_missing_csrf_token(web):
         "/jobs/{job_id}/pages/{number}/add",  # a picture or an equation the tool missed (T3-5)
         "/jobs/{job_id}/pages/{number}/omit",  # a page left out (T3-16)
         "/jobs/{job_id}/pages/{number}/restore",
+        "/jobs/{job_id}/read-pages",  # read the pages kept as pictures (ux-instructor row 8)
         "/jobs/{job_id}/report",  # a problem report to the operator
         "/jobs/{job_id}/retry",  # try a stopped document again (T3-1)
         "/jobs/{job_id}/review/{element_id}",

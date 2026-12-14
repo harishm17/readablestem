@@ -16,8 +16,13 @@ from fixtures.web.support import (
 )
 from image_page_support import scan_pdf
 from readablestem.config import Settings
+from readablestem.models import make_vision_client
+from readablestem.pipeline.run import convert_pdf
+from readablestem.web.database import utc_today
 from readablestem.web.db import Job, PendingUpload, session_scope
 from readablestem.web.pdf_probe import inspect
+from readablestem.web.quota import pages_used
+from readablestem.web.worker import Worker
 
 OFFER = "Convert scanned or handwritten pages</label>"
 IMAGE_REASONS = {"scanned_page", "handwritten_page"}
@@ -118,6 +123,33 @@ def test_a_mixed_pdf_with_the_option_converts_and_without_it_keeps_the_scans_as_
     )
     # With it, nothing is offered: the pages are being read.
     assert "scanned or handwritten (" not in offered.browser.get(asked_at.headers["location"]).text
+
+
+def test_a_finished_document_reads_its_kept_pages_with_one_button_and_no_pages_counted(offered):
+    """ux-instructor row 8: the pages a document kept as pictures, its box not checked, are read
+    by a button on its job page that queues the same job with the box checked. It counts none
+    of the day's pages (the file was counted at its upload and is not sent again)."""
+    client = offered.browser
+    job = job_of(upload(client, part_scanned_pdf()), offered)
+    worker = Worker(
+        offered.settings,
+        offered.ctx.factory,
+        converter=convert_pdf,
+        client_factory=lambda s, b: make_vision_client(s, b, fake=True),
+    )
+    assert worker.run_once() == job.id
+    assert offered.job(job.id).error_code == "pages_not_converted"
+    button = f"/jobs/{job.id}/read-pages"
+    assert f'action="{button}"' in client.get(f"/jobs/{job.id}").text
+    with session_scope(offered.ctx.factory) as session:
+        counted = pages_used(session, job.user_id, utc_today())
+    sent = client.post(button, data={"csrf_token": token(client, f"/jobs/{job.id}")})
+    assert sent.status_code == 303
+    again = offered.job(job.id)
+    assert (again.status, again.image_pages) == ("queued", True)
+    with session_scope(offered.ctx.factory) as session:
+        assert pages_used(session, job.user_id, utc_today()) == counted
+    assert f'action="{button}"' not in client.get(f"/jobs/{job.id}").text
 
 
 def test_the_page_quota_refuses_a_scan_like_any_other_document(tmp_path):
