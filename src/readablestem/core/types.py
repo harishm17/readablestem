@@ -177,7 +177,6 @@ Step = Literal[
     "page_witness",
     "page_order",
     "image_page",
-    "page_audit",
     "page_reader",
     "page_reader_figure",
 ]

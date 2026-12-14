@@ -172,7 +172,7 @@ reader, neither to find them nor as a second opinion
    a replacement dropped are read. A page is never mixed, a span at a time. A page with no
    ActualText is not read twice and does not change. Every reader of a page's characters
    (rows, `line_glyphs`, `page_glyphs` for the text pass, the page type, the page labels, the
-   tagged headings, the bold letters of equations, the page audit's words, and the review
+   tagged headings, the bold letters of equations, and the review
    probe's region text and glyph marks) adds the page's flag to its own, so no two steps
    disagree about what the page says. The choice is kept on the open document. A typed page
    that is read without it gets the optional notice `actualtext_ignored` ("Worth a look", one
@@ -5239,8 +5239,7 @@ page), fenced as untrusted context: the item text never enters the instructions
 (`models/prompts/page_order.md`). The list is cut at 30,000 characters (the longest of the 267
 development pages is about 10,600) and items beyond it are not offered (`unoffered_items`; the
 rules keep them, each behind the block that comes before it in the rules' order). The fence keeps as many characters as a
-request asks for; before this step it scanned and kept 8,000 whatever the request asked, which
-also cut the page audit's listings (allowed 30,000) without a word. Pages are asked `model_concurrency` at once,
+request asks for; before this step it scanned and kept 8,000 whatever the request asked. Pages are asked `model_concurrency` at once,
 a refusal or a service error is asked once more of the other model (`models.router`), and the
 calls count against the job's budget and its call count like any other step.
 

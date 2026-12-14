@@ -847,7 +847,7 @@ the ones `eval gate` checks.
 | `n_planned`, `n`, `complete`, `stopped_reason` | `stopped_reason` is a budget category (e.g. `budget_job_usd`) when spend ran out |
 | `metrics` | per task, as above |
 | `cost`, `latency_ms` | as above |
-| `provenance` | what made the report: `commit` and `clean` (false when the tree had changes), `pipeline_version`, `render_version` and `tools` (`pandoc`, `latexml`, `pymupdf`, `fonts`: the Noto and Liberation packages the pages are drawn with). One helper makes it (`run_record.provenance`), and every report builder calls it: `eval pipeline` (all tasks), `eval tables`, the measured records (`eval cost`, `speed`, `burden`, `order`, `outputs`, `say-once`, `parsing-bench`), the ledger and the page audit. A report made before it has none; the gate reads it as "not stamped" and prints `Made by: ...` to stderr either way. A report copied by `eval promote` keeps the provenance of the run that made it |
+| `provenance` | what made the report: `commit` and `clean` (false when the tree had changes), `pipeline_version`, `render_version` and `tools` (`pandoc`, `latexml`, `pymupdf`, `fonts`: the Noto and Liberation packages the pages are drawn with). One helper makes it (`run_record.provenance`), and every report builder calls it: `eval pipeline` (all tasks), `eval tables`, the measured records (`eval cost`, `speed`, `burden`, `order`, `outputs`, `say-once`, `parsing-bench`), and the ledger. A report made before it has none; the gate reads it as "not stamped" and prints `Made by: ...` to stderr either way. A report copied by `eval promote` keeps the provenance of the run that made it |
 | `recording` | a real run only: `run` (`<set>/runs/<timestamp>`), `sha` (commit, `+dirty` when the tree had changes) and `files` kept there: "Runs keep their recordings" |
 
 `--items PATH` also writes one JSON line per item (per page for headings and document),
@@ -1267,10 +1267,7 @@ document; `judge_*`: figures; `check_equation` and `check_figure`: that task; `t
 tables local and document; `image_page*.md`, `IMAGE_PAGES_MODEL` and
 `ANTHROPIC_EFFORT_IMAGE_PAGES`: `latest-image-pages.json`, a run of the scanned and handwritten
 pages pass (the document task reads typed PDFs and never calls that pass; the committed one is the
-36-page typed-scans run of `scripts/typed_scans_check.py`, first made at 0.5.28, docs/eval-image-pages.md); `page_audit.md`, `PAGE_AUDIT_MODEL` and
-`ANTHROPIC_EFFORT_PAGE_AUDIT`: `latest-page-audit.json`, the audit's own run (`eval page-audit`,
-below: it runs in shadow and changes no output, so the document task does not measure it; no such
-report is committed yet); any other prompt: document); a change to the Claude model pair
+36-page typed-scans run of `scripts/typed_scans_check.py`, first made at 0.5.28, docs/eval-image-pages.md; any other prompt: document); a change to the Claude model pair
 needs all four Claude reports (equations, headings, figures, document); the OpenAI pair
 needs the tables report, which records it; any other model setting needs the document
 report.
@@ -1368,7 +1365,7 @@ change). In a `models/` module every module-level string is also one, whatever i
 (`EQUATION_INSTRUCTIONS`, `FIGURE_OK`, `MATCH`). A comment, a docstring, a `raise`, an `assert`
 and a log message are not text. A change needs the reports of its task: `EQUATION*` the
 equations report, `FIGURE*` the figures report, a module `equation*`, `figure*`, `table*`,
-`image_page*`, `page_audit*` or a `math_readers` module that task's reports, any other the
+`image_page*` or a `math_readers` module that task's reports, any other the
 document report. A constant or helper a request takes from another module of those packages (`from m import
 NAME`, `m.name()`) is followed one step, into that module, and counts as `m.NAME` in the module that
 imports it, so changing the helper's text asks for the same reports as changing the importer's.
@@ -3179,7 +3176,7 @@ a sentence is not merged with the one after it.
 None of the counts sees a formula missing from a sentence or from a line of its own. The
 gold marks the tokens of a block that are not source words, but such a token is also a
 drawing's label or another column's word on the same line, so it does not say where a
-formula stands. The equations eval and the page audit count that.
+formula stands. The equations eval counts that.
 
 **How the student page is heard.** `elements_from_html` reads the page as a screen reader
 does, cut at the page markers: a block element is one element, a formula's letters and
@@ -4079,7 +4076,7 @@ pages of a document add up to the document. The report prints:
 - dollars of one page by page kind, at the median and the 95th percentile, with the mean;
 - dollars by step, over the pages the step ran on, and its mean over every page;
 - the mean of each step on each kind of page;
-- the steps of the accuracy round that are not built (page audit, text check, line-strip
+- the steps of the accuracy round that are not built (text check, line-strip
   check, table read, figure checker, structure read, cheap first read of a scan): what the
   run spent on each, which is 0 until it runs, and the estimate for one unit with what it
   rests on;
@@ -4295,7 +4292,7 @@ the counts alone and the output says "The band check was not made".
 
 **Fewer is not better by itself.** A change that stops asking about something wrong lowers
 this figure and raises the errors nobody is told about. The bar is read with the counts of
-silent errors (the lane evals and the page audit), never alone.
+silent errors (the lane evals), never alone.
 
 **The replay record, and CI.** `data/eval/burden-corpus.json` is also the record CI's eval
 gate holds a pull request to. With `--same` the bar is not "no more decisions" but "the
@@ -4519,7 +4516,7 @@ and whether each lands, the notes and the language. Words a reader hears and doe
 compared with the page it was made from. The page is compared with the stored result: every
 element has a place, in the stored order, and every open decision and kept picture is
 marked. Whether the words inside a place are the right words is the business of the lane
-evals and the page audit, and is not counted here.
+evals, and is not counted here.
 
 A count is one wrong place: a kind, the output, the page and the element id, and none of
 the document's words. Each place is counted once.
@@ -4748,74 +4745,6 @@ the usual one (`measure.record`: the split by document, the profile, the commit)
 `metrics`, the pages by share in no element and said twice at each line, the words by code,
 what layout left out by rule, and the pages over the line. It does not see wrong reading order
 (`eval order`). Exit code 0: measured; 2: nothing could be measured.
-
-## The page audit in shadow (`eval page-audit`)
-
-The page audit (steps.md, "Page audit") compares one page of the output with the page it
-came from. This command runs it over a set and writes its verdicts. "In shadow" means that
-nothing reads them: no output, stored result or decision changes. It is how the audit's
-flags are measured before any of them is acted on.
-
-```bash
-uv run readablestem eval page-audit --corpus --fake            # no model: every page "not audited"
-uv run readablestem eval page-audit --corpus --provider anthropic --max-usd 3.00 --batch
-uv run readablestem eval page-audit --corpus --answers kept.jsonl --answers-offline   # replay, $0
-uv run readablestem eval page-audit --gold-dir <a layout gold set's folder> --provider anthropic --max-usd 1.00
-uv run readablestem eval page-audit --corpus --only s15_charts_figures --rendered
-```
-
-- **`--corpus`**: each corpus upload converted under the production profile from its
-  recorded answers, as `eval cost` converts it. An upload this machine cannot replay is
-  listed under `skipped` with its reason.
-- **`--gold-dir DIR`**: the files of a layout gold set (`DIR/files/<id>.pdf`), each
-  converted with no model, so what is audited is the layout and the reading order. The
-  report goes in that folder (`DIR/page-audit.json`), so a held-out set's rows stay with
-  the set and outside the repository.
-- **`--gold-pages`** (with `--gold-dir`): audit only the pages the set's gold marks
-  (`DIR/gold/<id>.json`), so that the verdict can be set against a truth, and a run costs
-  the gold pages and not every page. A file with no gold file is left out and named under
-  `skipped` (`no_gold`). Each file is converted as `eval order --set` converts it, and that
-  one conversion is also scored by the reading-order scorer. The report then holds
-  `against_scorer`: for the page a student is given (`html`) and for what the pipeline holds
-  (`elements`), the gold pages the scorer calls right (its "pages right") and not right, each
-  split by the audit's verdict (pass, flagged, not audited), as counts. Without the flag
-  nothing changes.
-- **`--against REPORT`**: an earlier report of the same set. The command prints, and keeps
-  in the report as `against`, how many pages are in both (matched by document and page),
-  how many have another verdict now (a 3 by 3 table of the earlier verdict by the verdict
-  now), and the earlier run's model, effort and prompt version beside this one's. Reports
-  of different sets, or one made with `--gold-pages` and one without, end with exit code 2.
-- A held-out set (`side` in its registry, `data/gold/layout/<set>.json`; `--registry` names
-  another file) is printed with no document and no page: the Markdown, `against_scorer` and
-  `against` hold counts only, and only the report's `rows`, kept in the set's folder, name
-  pages. A set is printed with its names only when its registry says `development` and the
-  folder is the one that registry registers (the same files and gold, by their hashes): a
-  folder with no registry, with one the command cannot find under the folder's name, or with
-  another set's registry is treated as held out (`cli/layout_gold.held_out`, which
-  `eval order --set` asks too). When a development registry's folder does not verify, a line
-  on stderr says that is why no name is printed.
-- **`--rendered`** also sends the picture of the page's output (needs the browser group).
-- **`--answers FILE`** keeps the answers (`eval/answers.py`); with `--answers-offline`
-  nothing is sent and a page whose answer is not in the file is not audited. `--batch`
-  sends what the file cannot answer as Message Batches at half price.
-- A live run needs `--provider anthropic` and a `--max-usd` cap, and keeps its recording
-  like every other live run ("Runs keep their recordings").
-
-Exit code 0: every page has a verdict. 1: the spend cap ended the run, and the pages after
-it are `not_audited` with `cap_reached`. 2: the run could not start.
-
-The report (default `data/eval/latest-page-audit.json`) holds codes, ids, boxes, counts and
-dollars, and no text of any document: the model, effort and prompt version; `verdicts`
-(pass, flagged, not audited); `answered_by` (the model, or a test by code);
-`not_audited_by_reason`; `findings` by code and severity; `requests`, `cost_usd` and
-`usd_per_asked_page`; `stopped`; `skipped`; and one row a page with its verdict, findings,
-reason and the key of the question asked.
-
-One run's verdicts are not a measurement of the audit. Its bars (how many marked faults it
-flags, how many clean pages it flags, and the share of verdicts that differ between two
-runs of one input) are judged on pages whose faults a person marked. No live run is
-recorded yet: the first shadow recording of the corpus waits for the owner's approval of
-its cap.
 
 ## The quality ledger (`eval ledger`)
 
@@ -6130,7 +6059,6 @@ looked at.
 | `data/eval/order-corpus.json`, `data/eval/order-layout-dev-1.json` | the last reading-order records of the corpus and of the layout development set |
 | `src/readablestem/eval/ledger.py` | the quality ledger and `eval ledger`: every row from the kept records, with counts, a bound, a label and the two bars |
 | `data/eval/ledger.json`, `data/eval/ledger-bars.json` | the last ledger, and the release bars (three page rows, from the 0.5.26 run of `layout-heldout-1`, under scorer version 7; a row may hold a bar for each held-out set) |
-| `src/readablestem/pipeline/page_audit.py`, `models/prompts/page_audit.md`, `eval/page_audit_eval.py` | the page audit, its prompt, and `eval page-audit`: the audit in shadow over the corpus or a layout gold set |
 | `data/eval/cost-corpus.json` | the last cost record of the corpus (development set). The speed record, `data/eval/speed-corpus.json`, names its machine and is not kept yet (see "What a page costs and how long it takes") |
 | `src/readablestem/eval/equations_chem.py` | the chemistry scorer and the chemistry report fields (`chem_right_excl_times`, `silent_harm`) |
 | `scripts/dev_chem_classes.py` | the outcome classes of a chemistry run, what harms a listener, `--speech` |

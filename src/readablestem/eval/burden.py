@@ -38,7 +38,7 @@ higher burden.
 The bar (`judge`): against an earlier record of the same set, no page kind and not the whole
 set asks for more decisions a page than before, by more than the allowance. Fewer decisions
 is not better by itself: a fix that stops asking about something wrong lowers this figure
-and raises the silent errors, which the page audit and the lane evals count. The bar is one
+and raises the silent errors, which the lane evals count. The bar is one
 of two that are read together.
 
 The counts cannot see a decision that is no longer asked because it became optional: the

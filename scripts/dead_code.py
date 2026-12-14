@@ -98,6 +98,8 @@ KEPT: dict[str, str] = {
     "json_reply": _MATH_READER_FAKE,
     "parse_system_section": "the documented form of other systems' outputs in a proof bundle "
     "(docs/proof.md); whether the proof engine stays is the owner's call",
+    "result_of": "called by the corpus hash runner of the batch's main session "
+    "(rs-wt/tools/hashrun.py), outside the repository, to replay every upload",
     "in_progress": "the upload gate's count, read by tests/test_web_jobs.py to show the gate "
     "releases; delete it with that test line when web/ is free to change",
 }

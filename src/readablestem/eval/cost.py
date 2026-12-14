@@ -63,13 +63,6 @@ class Added:
 
 # In the order the checks stop when a cap is reached, last first (the plan's WS10.13).
 ADDED: tuple[Added, ...] = (
-    Added(
-        "page_audit",
-        "page audit",
-        "page",
-        (0.0054, 0.010),
-        "measured: $0.0054 in batch on 112 pages, $0.010 live on 37 calls",
-    ),
     Added("text_check", "text check", "page", (0.0, 0.0), "measured: local, 5 ms a page"),
     Added(
         "line_strip_check",
@@ -210,9 +203,8 @@ def report(measured: Sequence[Converted], *, open_pool_usd: float) -> dict[str, 
 
     a_document = _spread([row["usd"] / row["pages"] for row in rows])
     dense = kinds["dense_math"]["usd_page"] if "dense_math" in kinds else None
-    audit = next(item.usd for item in ADDED if item.step == "page_audit")
     strip = next(item.usd for item in ADDED if item.step == "line_strip_check")
-    assert audit is not None and strip is not None
+    assert strip is not None
     kept_typical = limits.TYPICAL_PAGE_USD
     kept_dense = limits.DENSE_PAGE_USD
     return {
@@ -240,13 +232,10 @@ def report(measured: Sequence[Converted], *, open_pool_usd: float) -> dict[str, 
         "reach": {
             "open_pool_usd": open_pool_usd,
             "typical_today": _reach(open_pool_usd, kept_typical, kept_typical)[0],
-            "typical_with_page_audit": _reach(
-                open_pool_usd, kept_typical + audit[0], kept_typical + audit[1]
-            ),
             "dense_with_every_check": _reach(
                 open_pool_usd,
-                kept_dense[0] + audit[0] + strip[0],
-                kept_dense[1] + audit[1] + strip[1],
+                kept_dense[0] + strip[0],
+                kept_dense[1] + strip[1],
             ),
         },
     }
@@ -364,8 +353,6 @@ def render(record: dict[str, Any]) -> str:
         f"what the open pool of ${reach['open_pool_usd']:.2f} a day pays for (from the kept "
         "figures; estimates where a check is not built):",
         f"  today: about {reach['typical_today']} typical pages",
-        f"  with the page audit: {reach['typical_with_page_audit'][0]} to "
-        f"{reach['typical_with_page_audit'][1]} typical pages",
         f"  with every check, pages dense with equations: {reach['dense_with_every_check'][0]} "
         f"to {reach['dense_with_every_check'][1]}",
     ]

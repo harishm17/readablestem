@@ -641,6 +641,10 @@ RETIRED_FLAGS: dict[str, Any] = {
     "pipeline.image_page_check.CROPS_PER_REQUEST": 8,
     "pipeline.image_page_check.MAX_CROPS_PER_PAGE": 40,
     "pipeline.image_page_check.MAX_OUTPUT_TOKENS": 3000,
+    # wave 18: the page audit and its settings (it ran in no job)
+    "PAGE_AUDIT_MODEL": "claude-sonnet-5-5",
+    "PAGE_AUDIT_MAX_OUTPUT_TOKENS": 1500,
+    "PAGE_CHECK_SIGNALS": False,
 }
 
 
