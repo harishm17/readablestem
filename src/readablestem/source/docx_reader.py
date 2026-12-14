@@ -115,15 +115,6 @@ OBJECTS_NOTICE = "word_objects"  # required: SmartArt, charts, embedded objects:
 CHANGES_NOTICE = "word_tracked_changes"  # required: changes were read as accepted
 FLATTENED_NOTICE = "word_table_flattened"  # required: a table too large for a grid is a list
 RTL_NOTICE = "word_rtl_text"  # optional: right-to-left paragraphs, in reading order, shown as LTR
-NOTICE_CODES = (
-    HIDDEN_NOTICE,
-    BOXES_NOTICE,
-    HEADERS_NOTICE,
-    OBJECTS_NOTICE,
-    CHANGES_NOTICE,
-    FLATTENED_NOTICE,
-    RTL_NOTICE,
-)
 FLAT_CHECK = "source.flat_equation"
 HEADER_CHECK = "source.header_unmarked"
 _FLAT = re.compile(r"[A-Za-z]\d")
@@ -1227,4 +1218,4 @@ def read(prepared: docx_package.Prepared, tree: dict[str, Any]) -> tuple[Reading
     return out, report
 
 
-__all__ = ["NOTICE_CODES", "ReadError", "Report", "read"]
+__all__ = ["ReadError", "Report", "read"]

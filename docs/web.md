@@ -2703,7 +2703,7 @@ From top to bottom:
    show (code, page or document, tier, what measures it, where it is listed, whether the record
    lists it as not checked), and `page_checks.make` is the only way a `Notice` is made: it takes
    the tier from the table and refuses a code that is not in it, so a measured fact cannot be
-   left without a line, a tier or a sentence. `NOTICE_CODES` equals the table, and
+   left without a line, a tier or a sentence. A test keeps the table equal to the message table, and
    `notices.section` and `HANDLED_CODES` read it. The sentences stay in `messages.py`.
    The rows marked `not_checked` (hidden text, attached files, Word parts left out, drawings not
    analyzed, LaTeX errors with no place, a source not compared with a compiled copy) are also

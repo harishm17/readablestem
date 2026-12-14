@@ -12,7 +12,7 @@ fails when one has no message (or when a message belongs to a code that no longe
 exists). An unknown code still gets a neutral sentence plus the code, never a blank.
 
 Notices (`DocumentResult.notices`, the job page's list beyond the review decisions) have
-their own table, `NOTICE_MESSAGES`, one entry per code in `core.types.NOTICE_CODES`.
+their own table, `NOTICE_MESSAGES`, one entry per code in `core.page_checks.TABLE`.
 """
 
 from __future__ import annotations
@@ -579,7 +579,7 @@ REASON_MESSAGES: dict[str, str] = {
 # DocumentResult.notices: one sentence per notice code for the job page's list ("Not
 # handled in this file" and "Worth a look"; core.types.Notice). Kept apart from the
 # check and fix-reason tables because a notice is not a review decision. Every code in
-# core.types.NOTICE_CODES has an entry (tests/test_web_review_messages.py).
+# core.page_checks.TABLE has an entry (tests/test_web_review_messages.py).
 NOTICE_MESSAGES: dict[str, str] = {
     "table_not_rebuilt": "A table is kept as an image of the original, so screen readers "
     "cannot read its cells.",
