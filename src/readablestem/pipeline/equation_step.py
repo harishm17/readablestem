@@ -129,9 +129,9 @@ from readablestem.pipeline import (
     file_account,
     glyph_reconcile,
     layout,
+    math_canonical,
     not_equation,
     notation_memory,
-    page_math,
     witness_reconcile,
 )
 from readablestem.pipeline.chem import expand_ce as chem_expand_ce
@@ -1533,7 +1533,7 @@ def _page_stream(element: Element) -> list[str] | None:
     flag is off, layout found the span alone, or the LaTeX does not convert)."""
     if element.page_status != "span" or not element.page_latex:
         return None
-    return page_math.latex_stream(element.page_latex)
+    return math_canonical.latex_stream(element.page_latex)
 
 
 def _agrees(candidate: _Candidate, page: list[str] | None) -> bool | None:
@@ -1543,7 +1543,7 @@ def _agrees(candidate: _Candidate, page: list[str] | None) -> bool | None:
         return None
     if candidate.output is None or not candidate.output.is_equation:
         return None
-    stream = page_math.mathml_stream(candidate.mathml)
+    stream = math_canonical.mathml_stream(candidate.mathml)
     return None if stream is None else stream == page
 
 
