@@ -111,23 +111,21 @@ def set_title(
         owned_id = job.id  # redirects are built from the owned row, not the request
         require_done(job)
         result = DocumentResult.model_validate(job.result_json or {})
-        chosen = (
-            typed if typed and typed != page_rules.suggested_title(result, job.filename) else None
-        )
+        own_title = page_rules.suggested_title(result, job.filename)
+        chosen = typed if typed and typed != own_title else None
+        # A cleared field is a choice too: say what it does, not "no change" (WCAG 3.3.2).
+        empty = f"An empty title uses the file's own title: “{own_title}”." if not typed else ""
         if chosen == job.title_override:
-            flash(request, "The title is already set to that.", undo=False)
+            same = f"{empty} That is already the title students hear." if empty else ""
+            flash(request, same or "The title is already set to that.", undo=False)
             return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
         job.title_override = chosen
         _remake_html(session, job, ctx.settings, output.TITLE)
         say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
-        now_title = chosen or page_rules.suggested_title(result, job.filename)
+        now_title = chosen or own_title
     log_event(logger, "title_set", job_id=job_id, own=chosen is not None)
-    flash(
-        request,
-        f"The title students hear is now “{now_title}”. The HTML file was made again with it.",
-        undo=False,
-        kind="success",
-    )
+    said = empty or f"The title students hear is now “{now_title}”."
+    flash(request, f"{said} The HTML file was made again with it.", undo=False, kind="success")
     return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
 
 
@@ -150,7 +148,9 @@ def set_contact(
         owned_id = job.id  # redirects are built from the owned row, not the request
         require_done(job)
         if (line or None) == job.contact_line:
-            flash(request, "The contact line is already set to that.", undo=False)
+            # An empty field with no line stored is "none" already, not "set to that".
+            same = "already set to that." if line else "already empty: the student file has none."
+            flash(request, f"The contact line is {same}", undo=False)
             return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
         job.contact_line = line or None
         _remake_html(session, job, ctx.settings, output.CONTACT)

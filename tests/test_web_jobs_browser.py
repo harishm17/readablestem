@@ -222,8 +222,7 @@ def test_the_batch_page_passes_axe_and_its_live_region_is_polite(
     page.wait_for_selector("h1")
     assert page.url.startswith(f"{site.base}/app/batch/")
     expect(page.get_by_role("heading", level=1)).to_contain_text("2 of 2 files uploaded")
-    summary = page.locator("#batch-summary")
-    expect(summary).to_have_attribute("role", "status")
+    summary = page.locator("[role=status]:has(#batch-summary)")  # in a polite live region
     expect(summary).to_have_attribute("aria-live", "polite")
     expect(summary).to_contain_text("2 documents: 2 waiting.")
     expect(page.get_by_role("table")).to_be_visible()

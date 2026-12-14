@@ -275,6 +275,22 @@
   this installation converts: one with Word and no PowerPoint converter no longer says
   PowerPoint files become a PDF. Where a Word file is read from the file itself, the form now
   takes a .docx even without LibreOffice.
+- A page that polls (the job page, My documents, a course, a batch, the parts preview) and
+  meets an ended session now remembers where it was: the sign-in page says the session ended,
+  and signing in again goes back to that page, not to My documents.
+- A poll that fails (no network, or a server error) is no longer silent: the page says, in its
+  live region, that it could not check for news and will try again, and the notice goes when a
+  poll succeeds.
+- The demo's skip link is the first stop again and sits in a banner landmark: the demo note
+  (`demo build` and `demo rerender`) goes in after it, not before it. The stored demo is
+  edited to match; its content is not converted or rendered again.
+- An emptied title says what it does ("An empty title uses the file's own title: …"), not "The
+  title is already set to that."; an emptied contact line with none stored says it is already
+  empty.
+- A draft's "Draft: N decisions are still open. Not for students." line is the first thing
+  inside the file's `main`, after the skip link, not outside every landmark (the student
+  preview, every draft download and `convert` of a draft). It is added as the file is served
+  or written, so no stored file changes.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

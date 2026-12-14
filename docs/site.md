@@ -89,7 +89,8 @@ uv run readablestem demo rerender <report.json> <source.pdf> <converted.html> [-
 ```
 
 It cuts the pictures from the PDF as a conversion does, writes the file with today's assembler
-from the stored result, puts the demo note back (`--no-note` for a fixture), and keeps the
+from the stored result, puts the demo note back (`--no-note` for a fixture) after the page's
+skip link, which stays the first stop and sits in a `header` landmark, and keeps the
 stored result as it was written (only its `html_checks` are replaced, and only if they differ).
 No page is fetched, no model is asked, nothing is paid. The result still says which pipeline
 version converted it. The 2026-10-14 Tier 3 rebuild of the public demo and the four examples was

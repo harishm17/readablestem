@@ -510,6 +510,44 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   if (document.hidden && trigger && trigger.indexOf("every") === 0) event.preventDefault();
 });
 
+/* A poll that fails (web/poll.py): the server could not be reached, or answered an error. htmx
+ * drops it silently, so a person on bad Wi-Fi believed the page was still looking. The page says
+ * so once, in its live region (_poll_failed.html, words from the server), and the notice goes
+ * when a poll succeeds. A session that ended is not a failure here: its answer sends the page to
+ * sign in (web/return_to.py) before htmx calls it an error.
+ */
+(function () {
+  "use strict";
+
+  function isPoll(event) {
+    var elt = event.detail && event.detail.elt;
+    var trigger = elt && elt.getAttribute ? elt.getAttribute("hx-trigger") : "";
+    return !!trigger && trigger.indexOf("every") === 0;
+  }
+
+  function say(failed) {
+    var box = document.querySelector("[data-poll-failed]");
+    var line = box && box.querySelector("p");
+    if (!line || box.hidden === !failed) return;
+    if (failed) {
+      box.hidden = false; // shown first, then written: a live region reads what is added
+      line.textContent = box.getAttribute("data-poll-failed");
+    } else {
+      line.textContent = "";
+      box.hidden = true;
+    }
+  }
+
+  ["htmx:sendError", "htmx:responseError"].forEach(function (name) {
+    document.addEventListener(name, function (event) {
+      if (isPoll(event)) say(true);
+    });
+  });
+  document.addEventListener("htmx:afterRequest", function (event) {
+    if (isPoll(event) && event.detail.successful) say(false);
+  });
+})();
+
 /* "Last checked" (job.html, web/poll.py). A page that polls says when it last asked, whether
  * or not the answer changed anything (a 204 changes nothing, on purpose: a screen reader is not
  * interrupted). The line sits outside the live region, so it is never read out. It goes when the

@@ -7,8 +7,12 @@
 {% block title %}{{ received }} of {{ total }} {{ "file" if total == 1 else "files" }} uploaded{% endblock %}
 {% block content %}
 <h1>{{ received }} of {{ total }} {{ "file" if total == 1 else "files" }} uploaded</h1>
-{# A stable live region: the poll rewrites its text, the node stays (a replaced node is not announced). #}
-<p id="batch-summary" class="batch-summary" role="status" aria-live="polite">{{ summary }}</p>
+{# A stable live region: the poll rewrites the summary's text, the node stays (a replaced node
+   is not announced); a failed poll is said in it too. #}
+<div role="status" aria-live="polite">
+  <p id="batch-summary" class="batch-summary">{{ summary }}</p>
+  {% if unfinished %}{% include "_poll_failed.html" %}{% endif %}
+</div>
 {% include "_batch_rows.html" %}
 {% if choose %}
 <section aria-labelledby="choose-heading">

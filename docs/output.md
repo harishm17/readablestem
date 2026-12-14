@@ -201,7 +201,7 @@ our own would be a second MathML reader to keep right.
   figure's long description (`<details class="figure-description">`) becomes its summary line
   in bold and its paragraphs, after the figure; the Contents `<details>` the same way, so its
   summary is a bold "Contents" line above the list. `<main>` is unwrapped, so a draft's banner,
-  which stands before it, is in the file; the Contents and the note "About this version" are
+  the first thing inside it, is in the file; the Contents and the note "About this version" are
   inside `<main>`. A WebP picture is written as a PNG. The page's language and title are
   passed on. Every id an in-page link names is put where pandoc writes a Word bookmark:
   pandoc keeps an id on a heading, `div`, `span`, `section`, `table`, `pre`, list item and

@@ -211,7 +211,7 @@ def test_a_run_cap_that_cannot_hold_its_steps_is_refused_and_a_stopped_run_is_a_
     assert run(pdf, "--out", out, "--max-usd", "0.04") == 0
     html = out.read_text(encoding="utf-8")
     assert '<meta name="readablestem-state" content="draft">' in html
-    assert re.search(r"<body[^>]*><p class=\"draft-mark\"[^>]*><strong>Draft:</strong>", html)
+    assert re.search(r"<main[^>]*><p class=\"draft-mark\"[^>]*><strong>Draft:</strong>", html)
     # A name the person gave is kept, and a line says why the file is a draft.
     assert "your name is kept" in capsys.readouterr().out
     # Without --out the name says it too, as a draft downloaded from the web app does.

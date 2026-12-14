@@ -154,7 +154,7 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/jobs/{id}/progress?v=` | view | The list of steps with their counts, polled on its own outside the live region (204 while unchanged); the same redirect when opened directly. A step with counts draws a `<progress>` element with its text beside it |
 | POST `/jobs/{id}/cancel` | owner | "Cancel" on a waiting or converting document (WS11.3a). A queued job stops at once (`canceled`) and its pages come back when they were counted today; a running one is asked to stop and the worker ends it at its next reservation or beat with nothing returned. The upload is kept; "Convert it" (the retry route) starts it again without using a try |
 | GET `/jobs/{id}/draft?format=&course=` | review | Asked before a draft leaves (SW21, `web/output.py`): what students would get, the banner the file will open with, "Review N decisions first" or "Download the draft anyway" for the file type asked for (`html`, `canvas`, `cartridge`, `docx`, `epub`); with none open, 303 to the finish line; 403 for a person who can only view |
-| POST `/jobs/{id}/draft` | review | "Download the draft anyway": makes the confirm token (signed with the session's secret, for this job and its current `result_version`, 10 minutes) and 303s to the download with it. Every single download of a draft without a valid token 303s to the GET above, so a typed or bookmarked address cannot skip the question; with the token the file's name ends in `-draft`, its head carries `<meta name="readablestem-state" content="draft">` and its body opens with "Draft: N decisions are still open. Not for students." (in the Word, EPUB, Canvas and Cartridge files too). A person who can only view gets a 403 from every download of a draft; the student preview (`/view`) of a draft carries the same banner |
+| POST `/jobs/{id}/draft` | review | "Download the draft anyway": makes the confirm token (signed with the session's secret, for this job and its current `result_version`, 10 minutes) and 303s to the download with it. Every single download of a draft without a valid token 303s to the GET above, so a typed or bookmarked address cannot skip the question; with the token the file's name ends in `-draft`, its head carries `<meta name="readablestem-state" content="draft">` and its `main` opens with "Draft: N decisions are still open. Not for students." (after the skip link, so a reader moving by landmark finds it) (in the Word, EPUB, Canvas and Cartridge files too). A person who can only view gets a 403 from every download of a draft; the student preview (`/view`) of a draft carries the same banner |
 | POST `/jobs/{id}/language` | owner | Confirm or change the document language (`lang`, one the control offers); lang_source becomes "user" and the HTML is made again |
 | POST `/jobs/{id}/title`, `/jobs/{id}/contact` | owner | Change the document's title or its contact line (CSRF-checked, not rate limited; the HTML is made again) |
 | POST `/jobs/{id}/keep` | owner | "Keep for 7 days": the deletion time becomes seven days from now; 429 and nothing changed when it would put the person over the 40 kept documents |
@@ -3269,6 +3269,13 @@ always went to My documents. Now:
   update. A request the browser makes for a page's picture, stylesheet or status poll
   (`Sec-Fetch-Dest` other than `document`) is not remembered, so signing in never lands on
   a picture;
+- a page that asks for a piece of itself in the background (htmx: the job page's two polls, My
+  documents, a course's documents, a batch, the parts preview) and meets an ended session is
+  sent whole to the sign-in page (401 with `HX-Redirect`). The page the browser is on (htmx's
+  `HX-Current-URL`, path and query only, through the same check) is remembered, and the
+  sign-in page opens with a focused notice: "Your session ended. A session ends when … Sign in
+  again to come back to the same page." (`return_to.signed_out_htmx`). The live check of a
+  typed equation is the exception: signed out, it answers 204 and changes nothing;
 - a decision (or Undo) posted while signed out answers "Please sign in again. Your session
   ended, so this was not saved. … Sign in again to come back to the same decision.", with
   the sign-in buttons on the page; signing in lands on that decision. When the cookie
@@ -4296,7 +4303,12 @@ would send a screen reader back to the top. The fragment of a finished job carri
 finishes") sets the tab title from `data-title` and, if the person chose "Notify me when it
 finishes" (a button shown only where the `Notification` API exists and is not blocked; the
 browser's permission question is asked only when it is used, by Enter or a click), shows one browser
-notice with `data-summary` when the tab is in the background. Nothing is sent to the server. A
+notice with `data-summary` when the tab is in the background. Nothing is sent to the server.
+A poll that fails (the server cannot be reached, or answers an error) is said once, in the
+page's polite live region (the status box on the job page, the summary on a batch, a region
+beside the documents list on My documents and a course): "This page could not check for news.
+It will try again in a few seconds." (`_poll_failed.html`, `app.js` "A poll that fails"), in
+the warning notice style; the next poll that succeeds hides it. A
 page opened after the job finished says nothing more. There is no email: the app has no mail
 provider in production. Without
 JavaScript the status page does not reload by itself, because a reload the user did not

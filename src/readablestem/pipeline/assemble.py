@@ -2180,14 +2180,16 @@ def draft_banner(open_decisions: int) -> str:
 
 _HEAD_TAG = re.compile(r"<head\b[^>]*>", re.IGNORECASE)
 _BODY_TAG = re.compile(r"<body\b[^>]*>", re.IGNORECASE)
+_MAIN_TAG = re.compile(r"<main(?:\s[^>]*)?>", re.IGNORECASE)
 
 
 def mark_draft(html: str, open_decisions: int) -> str:
     """`html` marked as a draft: the state in its head for programs, and the banner as the
-    first thing in its body, so it comes first in reading order and is said in words, not
-    colour alone. The Word, EPUB, Canvas and Cartridge files are made from the marked HTML,
-    so the banner is inside each of them as well. Without a `<head>` or `<body>` (a fragment)
-    the banner goes first."""
+    first thing in its `main`, so it comes first in reading order after the skip link, a
+    reader who moves by landmark finds it, and it is said in words, not colour alone. The
+    Word, EPUB, Canvas and Cartridge files are made from the marked HTML, so the banner is
+    inside each of them as well. Without a `<main>` the banner is the first thing in the
+    body, and without a `<body>` (a fragment) it goes first."""
     word, colon, rest = draft_banner(open_decisions).partition(":")
     banner = (
         f'<p class="{DRAFT_CLASS}" role="note" lang="en" style="border: 3px solid; '
@@ -2196,8 +2198,8 @@ def mark_draft(html: str, open_decisions: int) -> str:
     )
     if head := _HEAD_TAG.search(html):
         html = html[: head.end()] + DRAFT_STATE_META + html[head.end() :]
-    if body := _BODY_TAG.search(html):
-        return html[: body.end()] + banner + html[body.end() :]
+    if start := (_MAIN_TAG.search(html) or _BODY_TAG.search(html)):
+        return html[: start.end()] + banner + html[start.end() :]
     return banner + html
 
 

@@ -21,6 +21,7 @@
 <section aria-labelledby="jobs-heading">
   <h2 id="jobs-heading">Your documents</h2>
   {% include "_documents.html" %}
+  {% if documents.unfinished %}<div role="status">{% include "_poll_failed.html" %}</div>{% endif %}{# the list is not a live region: a failed poll is said here #}
   {% if documents.unfinished %}
   <p class="hint">This list updates by itself. <a href="/app">Refresh the list</a></p>
   {% endif %}
