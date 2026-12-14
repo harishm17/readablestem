@@ -33,12 +33,9 @@ keep, and adds to the elements without changing their text or anything a model s
   else the PDF's /Lang when the text is too short to say ("pdf"), else "en" ("default",
   notice `lang_assumed`); and `Element.lang` on a paragraph or list item confidently in
   another language (`pipeline.language`).
-- `Element.colour_runs` (only with FEATURE_COLOUR): text printed in a colour other than
-  the body's, and the notice `colour_reference` when text near coloured text refers to
-  a colour ("shown in red"). The assembler writes the colour, made dark enough for
-  4.5:1 contrast (`pipeline.contrast`, `pipeline.inline_text`). The runs are always found:
-  with the flag off they are counted, not stored, and one notice for the document,
-  `colour_used`, gives how many passages are coloured.
+- the notice `colour_used`: text printed in a colour other than the body's is found and
+  counted, not kept (the output uses its own colours), and one notice for the document
+  gives how many passages are coloured.
 - `Element.runs`, "highlight": words a Highlight annotation covers, or a colour of its own
   printed in a rectangle one line high behind them (`highlight_runs`; written as `<mark>`).
 - the notice `link_text_unclear` for a link whose text says nothing on its own ("click
@@ -153,21 +150,6 @@ _CONTEXT_WORD = re.compile(r"[^\W\d_]{2,}")
 BLACKISH_LIGHTNESS = 0.2
 GREY_CHROMA = 0.035
 WHITEISH_LIGHTNESS = 0.96
-
-# Text that refers to a colour: "in red", "shown in blue", "highlighted in yellow", "the
-# green curve", "red arrows".
-_COLOURS = r"red|blue|green|yellow|orange|purple|violet|pink|magenta|cyan|brown|grey|gray|black"
-_SHAPES = (
-    r"curves?|lines?|arrows?|text|terms?|words?|letters?|parts?|regions?|areas?|boxe?s?"
-    r"|dots?|points?|bars?|squares?|circles?|highlights?|labels?|entries|entry|cells?"
-)
-COLOUR_REFERENCE = re.compile(
-    rf"\b(?:in|by)\s+(?:the\s+)?(?:colou?r\s+)?(?:{_COLOURS})\b"
-    rf"|\b(?:{_COLOURS})(?:-coloured|-colored)?\s+(?:{_SHAPES})\b"
-    rf"|\b(?:colou?red|highlighted|shaded|printed|marked)\s+(?:{_COLOURS})\b",
-    re.IGNORECASE,
-)
-COLOUR_REFERENCE_REACH = 2  # running-text elements before or after a coloured one
 
 
 # ============================================================================ PDF reading
@@ -1026,7 +1008,7 @@ def crossrefs(
 
 def body_colour(glyphs: Iterable[Glyph]) -> tuple[int, int, int] | None:
     """The colour most of the text is printed in, when it is dark enough to read as body
-    text (else None: light body text is kept as runs and made darker)."""
+    text (else None: light body text counts as coloured)."""
     counts = Counter(g.rgb for g in glyphs)
     if not counts:
         return None
@@ -1241,21 +1223,6 @@ def highlight_runs(element: Element, aligner: _Aligner, marks: Sequence[Highligh
         if any(c.isalnum() for c in text[start:end]):
             found.append(Run(start=start, end=end, kind="highlight"))
     return found
-
-
-def _colour_reference_notices(elements: list[Element], coloured: set[str]) -> list[Notice]:
-    """`colour_reference` for running text that names a colour, on or near coloured text
-    (the same element, or one of the `COLOUR_REFERENCE_REACH` before or after it on the
-    same page)."""
-    running = [e for e in elements if e.kind in RUNNING_KINDS and e.text]
-    notices = []
-    for index, element in enumerate(running):
-        if not COLOUR_REFERENCE.search(INLINE_MARKER_RE.sub(" ", element.text or "")):
-            continue
-        reach = running[max(0, index - COLOUR_REFERENCE_REACH) : index + COLOUR_REFERENCE_REACH + 1]
-        if any(e.id in coloured and e.page == element.page for e in reach):
-            notices.append(make("colour_reference", page=element.page, element_id=element.id))
-    return notices
 
 
 # ============================================================================ comments
@@ -1677,16 +1644,15 @@ def passages(elements: Sequence[Element], document_lang: str) -> dict[str, str |
 
 @dataclass
 class TextPassResult:
-    """The elements with links, colour runs and passage languages; the document language
-    and where it came from; the pass's notices; and the PDF's link annotations count."""
+    """The elements with links and passage languages; the document language and where it
+    came from; the pass's notices; and the PDF's link annotations count."""
 
     elements: list[Element]
     lang: str
     lang_source: LangSource
     notices: list[Notice]
     annotations: int = 0
-    # Coloured passages found, whether or not they were kept (FEATURE_COLOUR off: counted, and
-    # the notice `colour_used` says so).
+    # Coloured passages found (counted, not kept: the notice `colour_used` says so).
     colour_runs: int = 0
     # Struck runs found.
     deleted_runs: int = 0
@@ -1785,7 +1751,6 @@ def annotate(
     pdf: PdfText,
     *,
     layout_lang: str = "en",
-    colour: bool = False,
     chosen_lang: str | None = None,
 ) -> TextPassResult:
     """The pass on elements and what was read from the PDF (pure; see `apply`)."""
@@ -1847,8 +1812,6 @@ def annotate(
         update: dict[str, object] = {}
         if element.id in links:
             update["links"] = links[element.id]
-        if colour and element.id in coloured:
-            update["colour_runs"] = coloured[element.id]
         marked = [*struck.get(element.id, []), *styled.get(element.id, [])]
         if element.id in bold_markers:
             update["list_marker_bold"] = True
@@ -1874,9 +1837,7 @@ def annotate(
         notices.append(make("link_scheme_dropped", page=page, element_id=owner, count=count))
     for (page, owner), count in sorted(unclear.items()):
         notices.append(make("link_text_unclear", page=page, element_id=owner, count=count))
-    if colour:
-        notices.extend(_colour_reference_notices(updated, set(coloured)))
-    elif coloured:  # found, not kept: say so once, with how many passages
+    if coloured:  # found, not kept: say so once, with how many passages
         notices.append(make("colour_used", count=sum(len(r) for r in coloured.values())))
     notices.extend(notice_rules.from_runs(updated))
     notices.extend(struck_not_kept(updated, aligner, pdf.strikes))
@@ -1905,16 +1866,14 @@ def apply(
     *,
     pages: Iterable[int],
     layout_lang: str = "en",
-    colour: bool = False,
     chosen_lang: str | None = None,
 ) -> TextPassResult:
     """The text pass for one conversion (the module docstring says what it adds).
 
     `pages` are the analysed pages (0-based), `layout_lang` the language layout reported
-    (`Layout.lang`: the PDF's /Lang, else "en"), `colour` the FEATURE_COLOUR flag in
-    force, `chosen_lang` the language the person chose at upload (`ConversionOptions.language`).
-    Never raises: a PDF that cannot be read again gives no
-    links or colours (the cross-references and the language still come from the text), and a
+    (`Layout.lang`: the PDF's /Lang, else "en"), `chosen_lang` the language the person chose at
+    upload (`ConversionOptions.language`). Never raises: a PDF that cannot be read again gives
+    no links or colours (the cross-references and the language still come from the text), and a
     failure of the pass itself leaves the elements as they were, with the language layout
     reported.
     """
@@ -1928,7 +1887,6 @@ def apply(
             elements,
             pdf,
             layout_lang=layout_lang,
-            colour=colour,
             chosen_lang=chosen_lang,
         )
     except Exception as exc:

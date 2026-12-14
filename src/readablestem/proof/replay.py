@@ -1,13 +1,13 @@
 """Record model answers in a live run; replay them, exactly, in any later run.
 
-The pipeline talks to a model only through `VisionClient.run(request, schema)` (and the
-second automated check through a `Verifier`). A live proof run wraps the real client in a
-`RecordingClient`: every request's answer is kept under a key that is a hash of everything
-the request carried (step, model, prompt version, instructions, the images, the fenced
-text, token cap, image detail). A replay run gives the pipeline a `ReplayClient` instead,
-which looks the same request up and hands back the recorded answer and the recorded
-`ModelCall` (tokens, cost, latency, outcome). Everything else, the layout analysis, the
-checks, the triage, the assembly and the scoring, runs for real on the committed PDFs.
+The pipeline talks to a model only through `VisionClient.run(request, schema)`. A live proof
+run wraps the real client in a `RecordingClient`: every request's answer is kept under a key
+that is a hash of everything the request carried (step, model, prompt version, instructions,
+the images, the fenced text, token cap, image detail). A replay run gives the pipeline a
+`ReplayClient` instead, which looks the same request up and hands back the recorded answer
+and the recorded `ModelCall` (tokens, cost, latency, outcome). Everything else, the layout
+analysis, the checks, the triage, the assembly and the scoring, runs for real on the
+committed PDFs.
 
 Images are keyed by what they show, not by how a PNG encoder wrote them: the SHA-256 of
 the decoded RGBA pixels ("px:..."). For the equations and figures tasks the replay does
@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import hashlib
 import io
-import json
 import re
 import struct
 import threading
@@ -53,15 +52,6 @@ from readablestem.models.question import (
     image_identity,
     key_of,
     request_key,
-)
-from readablestem.models.verifier import (
-    EQUATION_CHECK,
-    EQUATION_VERSION,
-    FIGURE_CHECK,
-    FIGURE_VERSION,
-    Verifier,
-    VerifierVerdict,
-    verifier_of,
 )
 from readablestem.pipeline import html_checks
 from readablestem.proof.bundle import Bundle, dump_line
@@ -98,16 +88,11 @@ def standin_png(identity: str, width: int, height: int) -> bytes:
 # ---------------------------------------------------------------------------- keys
 
 
-def verify_key(check: str, version: str, png: bytes, *texts: str | None) -> str:
-    parts = [check, version, image_identity(png), *texts]
-    return _sha(json.dumps(parts, ensure_ascii=False, separators=(",", ":")))
-
-
 # ------------------------------------------------------------------ answer storage
 
 
 class AnswerStore:
-    """What one live run answered: model calls, second-check verdicts, axe results."""
+    """What one live run answered: model calls and axe results."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -131,7 +116,6 @@ class AnswerStore:
 class ReplayStats:
     requests: int = 0
     reused: int = 0  # answered from the list again after it ran out
-    verify_requests: int = 0
     axe_requests: int = 0
     misses: list[str] = field(default_factory=list)  # content-free: "model equation 3fa9c2d1e0b4"
 
@@ -139,7 +123,6 @@ class ReplayStats:
         return {
             "requests": self.requests,
             "reused": self.reused,
-            "verify_requests": self.verify_requests,
             "axe_requests": self.axe_requests,
             "misses": len(self.misses),
         }
@@ -151,7 +134,6 @@ class AnswerSet:
     def __init__(self, rows: list[dict[str, Any]]) -> None:
         self._lock = threading.Lock()
         self._model: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        self._verify: dict[str, list[dict[str, Any]]] = defaultdict(list)
         self._axe: dict[str, list[dict[str, Any]]] = {}
         self._cursor: dict[tuple[str, str], int] = defaultdict(int)
         # What each recorded request asked (`models.question.asked`), by step: a miss is
@@ -164,7 +146,9 @@ class AnswerSet:
                 if isinstance(row.get("q"), dict):
                     self._asked[row["step"]].append(row["q"])
             elif row["t"] == "verify":
-                self._verify[row["k"]].append(row)
+                # A second automated check's verdict (recordings made before 2026-12-14): the
+                # check is gone, so nothing asks for it.
+                continue
             elif row["t"] == "axe":
                 self._axe[row["k"]] = row["checks"]
             else:
@@ -249,15 +233,6 @@ class AnswerSet:
                 self.stats.misses.append(f"model {step} {key[:12]}{reason}")
         return row
 
-    def verdict(self, key: str, check: str) -> dict[str, Any] | None:
-        with self._lock:
-            self.stats.verify_requests += 1
-        row = self._take(self._verify, "verify", key)
-        if row is None:
-            with self._lock:
-                self.stats.misses.append(f"verify {check} {key[:12]}")
-        return row
-
     def axe(self, key: str, older_key: str | None = None) -> list[dict[str, Any]] | None:
         with self._lock:
             self.stats.axe_requests += 1
@@ -272,85 +247,6 @@ class AnswerSet:
 # --------------------------------------------------------------------------- clients
 
 
-class RecordingVerifier:
-    """Passes the second check through and records each verdict."""
-
-    def __init__(self, inner: Verifier, store: AnswerStore) -> None:
-        self._inner = inner
-        self._store = store
-
-    def figure_alt(self, png: bytes, *, alt: str, caption: str | None) -> VerifierVerdict:
-        verdict = self._inner.figure_alt(png, alt=alt, caption=caption)
-        key = verify_key(FIGURE_CHECK, FIGURE_VERSION, png, alt, caption)
-        self._record(key, verdict)
-        return verdict
-
-    def equation_match(
-        self, png: bytes, *, latex: str, facts: str | None = None
-    ) -> VerifierVerdict:
-        if facts is None:
-            verdict = self._inner.equation_match(png, latex=latex)
-            self._record(verify_key(EQUATION_CHECK, EQUATION_VERSION, png, latex), verdict)
-        else:  # a request with the file's account is another question: its key says so
-            verdict = self._inner.equation_match(png, latex=latex, facts=facts)
-            self._record(verify_key(EQUATION_CHECK, EQUATION_VERSION, png, latex, facts), verdict)
-        return verdict
-
-    def _record(self, key: str, verdict: VerifierVerdict) -> None:
-        self._store.add(
-            {
-                "t": "verify",
-                "k": key,
-                "verdict": {
-                    "check": verdict.check,
-                    "probabilities": dict(verdict.probabilities),
-                    "reason_code": verdict.reason_code,
-                    "model": verdict.model,
-                    "version": verdict.version,
-                    "input_tokens": verdict.input_tokens,
-                    "cost_usd": verdict.cost_usd,
-                    "latency_ms": verdict.latency_ms,
-                },
-            }
-        )
-
-
-class ReplayVerifier:
-    """Answers the second check from the recorded verdicts. A request with no recorded
-    verdict comes back "skipped", as the real check does when it cannot answer; the miss
-    is counted and fails the proof."""
-
-    def __init__(self, answers: AnswerSet) -> None:
-        self._answers = answers
-
-    def figure_alt(self, png: bytes, *, alt: str, caption: str | None) -> VerifierVerdict:
-        key = verify_key(FIGURE_CHECK, FIGURE_VERSION, png, alt, caption)
-        return self._lookup(key, FIGURE_CHECK, FIGURE_VERSION)
-
-    def equation_match(
-        self, png: bytes, *, latex: str, facts: str | None = None
-    ) -> VerifierVerdict:
-        texts = (latex,) if facts is None else (latex, facts)
-        key = verify_key(EQUATION_CHECK, EQUATION_VERSION, png, *texts)
-        return self._lookup(key, EQUATION_CHECK, EQUATION_VERSION)
-
-    def _lookup(self, key: str, check: str, version: str) -> VerifierVerdict:
-        row = self._answers.verdict(key, check)
-        if row is None:
-            return VerifierVerdict(check, {}, "skipped", "", version)
-        v = row["verdict"]
-        return VerifierVerdict(
-            check=v["check"],
-            probabilities=dict(v["probabilities"]),
-            reason_code=v["reason_code"],
-            model=v["model"],
-            version=v["version"],
-            input_tokens=int(v["input_tokens"]),
-            cost_usd=float(v["cost_usd"]),
-            latency_ms=int(v["latency_ms"]),
-        )
-
-
 class RecordingClient:
     """Wraps the real `VisionClient` of a live run and records every answer."""
 
@@ -363,10 +259,6 @@ class RecordingClient:
         self._inner = inner
         self.store = store
         self._on_call = on_call
-        inner_verifier = verifier_of(inner)
-        self.verifier: Verifier | None = (
-            RecordingVerifier(inner_verifier, store) if inner_verifier is not None else None
-        )
 
     def run(
         self, request: VisionRequest, schema: type[T], *, is_fallback: bool = False
@@ -389,9 +281,8 @@ class RecordingClient:
 class ReplayClient:
     """A `VisionClient` that answers from a recorded run. No key, no network, no cost."""
 
-    def __init__(self, answers: AnswerSet, *, second_check: bool) -> None:
+    def __init__(self, answers: AnswerSet) -> None:
         self.answers = answers
-        self.verifier: Verifier | None = ReplayVerifier(answers) if second_check else None
 
     @property
     def stats(self) -> ReplayStats:

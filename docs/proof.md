@@ -92,7 +92,8 @@ pins -> recorded run intact -> code identity -> replay every (task, repeat)
 ```
 
 The recorded run (the bundle) holds everything the outside world told the pipeline: each
-model answer, each second-check verdict, each axe-core result, the PDFs that were printed,
+model answer (and, in a recording made before 2026-12-14, each verdict of a second check that is
+gone), each axe-core result, the PDFs that were printed,
 and the identity of every equation and figure picture. Replay runs the real pipeline and
 the real scoring code on those, so the layout analysis, the checks, the review triage, the
 HTML assembly and the metrics are computed again from scratch. Then it compares every
@@ -143,7 +144,8 @@ The recording stores the provider and the models in its code identity (`model_pr
 the effort settings, `main_model`, `cheap_model`) and in each report (`client`, `models`); a
 replay of it needs no flag and takes the provider and models from the recording, whatever
 `MODEL_PROVIDER` says. A recording made before the provider existed names none and is an
-OpenAI recording. The second automated check is not part of a Claude run. The chatbot arms follow
+OpenAI recording. An OpenAI recording made before 2026-12-14 also holds the answers of a second
+automated check that is gone (`"t": "verify"` rows); a replay skips them. The chatbot arms follow
 the provider too (`--add-systems chatbot --provider anthropic`, "Recording the other systems"
 below); without `--provider` they are the OpenAI arms and need `OPENAI_API_KEY`.
 
@@ -212,7 +214,7 @@ has a different body.
 | Path | Content |
 |---|---|
 | `bundle.json` | set, date, code identity (pipeline and prompt versions, settings, commit), runs, PDFs, spend, and the SHA-256 of every other file |
-| `answers/<task>.run<N>.jsonl` | model answers, second-check verdicts and axe-core results of one run |
+| `answers/<task>.run<N>.jsonl` | model answers and axe-core results of one run (and, before 2026-12-14, second-check verdicts) |
 | `reports/<task>.run<N>.json` | that run's report without per-item rows: the numbers a replay must reproduce |
 | `media/pdfs/` | the exact PDF every system was given |
 | `media/*.jsonl` | per equation and figure: picture identity, size, text layer, context |

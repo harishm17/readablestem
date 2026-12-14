@@ -123,7 +123,7 @@ def _judge_client(args: argparse.Namespace, settings: Any) -> tuple[Any, Any] | 
     cap = args.max_usd if args.max_usd is not None else float("inf")
     budget = JobBudget(InMemorySpendGuard(cap_usd=cap), max_calls=args.max_calls, max_usd=cap)
     try:
-        # No second check: the judge alone. The judge's own client is built on `budget`.
+        # The judge alone. The judge's own client is built on `budget`.
         judge = judge_mod.make_judge(
             settings,
             budget,

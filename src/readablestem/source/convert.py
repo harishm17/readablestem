@@ -29,12 +29,12 @@ import tempfile
 import time
 import zipfile
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from readablestem.config import Settings
 from readablestem.core import sandbox, triage
@@ -126,7 +126,6 @@ class _SourceRun(pipeline._Run):
             client=self.client,
             settings=self.settings,
             stop=self.stop,
-            tracer=self.tracer,
             observer=self.observer,
         )
         context = contextvars.copy_context()
@@ -265,7 +264,6 @@ def convert_source(
     client: VisionClient,
     pages: list[int] | None = None,
     progress: pipeline.ProgressFn | None = None,
-    tracer: Any = None,
     concurrency: int = 4,
     notice: str | None = None,
     source_note: str | None = None,
@@ -273,8 +271,6 @@ def convert_source(
     stage_progress: pipeline.StageProgressFn | None = None,
     step_cache: pipeline.StepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
-    readers: Mapping[str, Any] | None = None,
-    time_limit_s: float | None = None,
 ) -> ConversionOutput:
     """Convert the source in `blob` (`source.intake.wrap`). See the module docstring."""
     if options is None:
@@ -285,7 +281,6 @@ def convert_source(
             settings=settings,
             client=client,
             progress=progress,
-            tracer=tracer,
             concurrency=concurrency,
             notice=notice,
             source_note=source_note,
@@ -302,7 +297,6 @@ def _convert(
     settings: Settings,
     client: VisionClient,
     progress: pipeline.ProgressFn | None,
-    tracer: Any,
     concurrency: int,
     notice: str | None,
     source_note: str | None,
@@ -311,9 +305,6 @@ def _convert(
     step_cache: pipeline.StepCache | None,
     call_observer: Callable[[ModelCall], None] | None,
 ) -> ConversionOutput:
-    from readablestem.observability.tracing import NoopTracer
-
-    tracer = tracer or NoopTracer()
     started = time.perf_counter()
     watch = step_facts.Stopwatch()
     watch.stage("source")  # LaTeXML in its sandbox, then reading what it wrote
@@ -325,7 +316,6 @@ def _convert(
         settings=settings,
         client=client,
         progress=progress,
-        tracer=tracer,
         concurrency=concurrency,
         notice=notice,
         source_note=source_note,
@@ -407,7 +397,6 @@ def _finish(
     settings: Settings,
     client: VisionClient,
     progress: pipeline.ProgressFn | None,
-    tracer: Any,
     concurrency: int,
     notice: str | None,
     source_note: str | None,
@@ -426,14 +415,6 @@ def _finish(
     )
     for element in elements:  # a source has no pages to number (the reading's are estimates)
         element.page = 0
-    # Coloured text is kept only with FEATURE_COLOUR: with it off it is counted and the notice
-    # `colour_used` says so.
-    struck = sum(r.kind == "deleted" for e in elements for r in e.runs)
-    coloured = sum(len(e.colour_runs) for e in elements)
-    with pipeline._span(tracer, "runs", deleted_runs=struck):
-        if not options.colour and coloured:
-            elements = [e.model_copy(update={"colour_runs": []}) for e in elements]
-            reading.notices.append(make(ltx_reader.COLOUR_NOTICE, count=coloured))
     page_list = [0]
     counts = Counter(e.kind.value for e in elements)
     pipeline._send(stage_progress, "layout", 1, 1, dict(counts))
@@ -443,7 +424,6 @@ def _finish(
         options=options,
         stage_progress=stage_progress,
         client=client,
-        tracer=tracer,
         pages=pipeline._Pages(page_list, progress),
         contexts=pipeline.context_texts(elements),
         pool=ThreadPoolExecutor(max_workers=max(1, concurrency), thread_name_prefix="step"),

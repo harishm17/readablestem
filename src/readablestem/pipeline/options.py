@@ -2,9 +2,9 @@
 
 `run.convert_pdf` puts its options in force for the whole run (`using`), and every step
 reads them with `current()`. They travel in a context variable rather than as a step
-argument so that the step signatures, which tests and the eval harness swap in, stay
-as they are: `run` already copies the context into each pool thread (for the tracer),
-so a step on a pool thread sees the same options as the thread that started the run.
+argument so that the step signatures, which tests and the eval harness swap in, stay as they
+are: `run` copies the context into each pool thread, so a step on a pool thread sees the
+same options as the thread that started the run.
 
 Outside a conversion (a step called on its own, the eval calling a step directly)
 `current()` is the defaults: every feature off, no notation.

@@ -28,12 +28,7 @@ FACTS = Path("data/dependency_facts.toml")
 PROJECT = "readablestem"
 INDEX_URL = "https://pypi.org/pypi/{name}/{version}/json"
 NOT_STATED = "not stated"
-IMAGE, TRACING, DEVELOPMENT, BROWSER = (
-    "image",
-    "image (tracing)",
-    "development",
-    "browser checks",
-)
+IMAGE, DEVELOPMENT, BROWSER = ("image", "development", "browser checks")
 HEADER = "| Package | Version | License, as the package states it | Where | Why it is here |"
 
 
@@ -61,13 +56,12 @@ def _closure(packages: dict[str, dict], names: list[str]) -> set[str]:
 
 
 def where_installed(packages: dict[str, dict]) -> dict[str, str]:
-    """Where each locked package ends up. The image is built with `uv sync --no-dev --extra
-    tracing` (Dockerfile), so the project's dependencies and the tracing extra are in it."""
+    """Where each locked package ends up. The image is built with `uv sync --no-dev`
+    (Dockerfile), so the project's dependencies are in it."""
     project = packages[PROJECT]
     groups = project.get("dev-dependencies", {})
     order = [
         (IMAGE, [d["name"] for d in project.get("dependencies", [])]),
-        (TRACING, [d["name"] for d in project.get("optional-dependencies", {}).get("tracing", [])]),
         (DEVELOPMENT, [d["name"] for d in groups.get("dev", [])]),
         (BROWSER, [d["name"] for d in groups.get("browser", [])]),
     ]
@@ -102,7 +96,7 @@ def needed_by(packages: dict[str, dict], name: str) -> list[str]:
 def outside_image(root: Path) -> set[str]:
     """The locked packages the image does not carry (development and browser tools)."""
     where = where_installed(lock_packages(root))
-    return {name for name, label in where.items() if label not in (IMAGE, TRACING)}
+    return {name for name, label in where.items() if label != IMAGE}
 
 
 # ---------------------------------------------------------------------------- licenses
@@ -186,7 +180,7 @@ def dockerfile_installs(root: Path) -> list[dict]:
             r"FROM\s+(\S+?)(?::([^@\s]+))?(?:@(sha256:[0-9a-f]{64}))?(?:\s+AS\s+\S+)?$", line
         )
         if base:
-            if base.group(1) in {"build", "runtime", "math-reader", "uv"}:
+            if base.group(1) in {"build", "runtime", "uv"}:
                 continue  # an earlier stage of this file
             version = (
                 f"{base.group(2) or 'latest'} @ {base.group(3)[:19]}" if base.group(3) else None
@@ -376,8 +370,8 @@ def build(root: Path, *, fetch: bool = False) -> tuple[str, list[str]]:
             "",
             "## Python packages (`uv.lock`)",
             "",
-            f'{len(rows)} packages. "Where" is the first of: the image, the image\'s tracing',
-            "extra, the development tools, the browser checks.",
+            f'{len(rows)} packages. "Where" is the first of: the image, the development tools,',
+            "the browser checks.",
             "",
             HEADER,
             "|---|---|---|---|---|",

@@ -8,6 +8,39 @@
   zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
+- The second automated check is deleted (ADR 0005, superseded): the OpenAI Decisions check, the
+  Claude check, their daily canaries and `ops decisions-canary` / `ops claude-canary`, the 14
+  `DECISIONS_*`, `CLAUDE_SECOND_CHECK`, `CLAUDE_CHECK_*` and `CLAUDE_CANARY*` settings, its prompts
+  and `eval/verifier_metrics.py`. It was off in production. Stored results with `verifications`
+  and proof recordings with `"t": "verify"` rows still load; those answers are ignored.
+- The second maths readers are deleted: `models/math_readers` (the Claude, OpenAI and local
+  TexTeller readers), the step that compared their reading with the page's
+  (`pipeline/image_page_reconcile.py`), the 12 `MATH_READER_*` and `IMAGE_PAGES_SECOND_READER*`
+  settings, the Dockerfile's `INSTALL_MATH_READER` stage and `docs/math-readers.md`. They were off
+  in production. The one-click choices for a doubtful symbol on the review card stay (the page
+  reader names its own doubts); a stored result with `image_pages.second_reader` still loads.
+- Langfuse tracing is deleted: `observability/tracing.py`, the tracer passed through the
+  pipeline, the worker and the CLI, the `TRACING_ENABLED` and `LANGFUSE_*` settings, the
+  `tracing` extra and the 14 packages it locked. It was off in production. The privacy, security
+  and offices pages name the model provider and Railway only, as they did in production.
+- The colour switch is deleted: `FEATURE_COLOUR`, `ConversionOptions.colour`, the `tc-` colour
+  classes and their CSS (`student_sheet.colour`, `contrast.with_contrast`), the
+  `html.text_contrast` check and the `colour_reference` notice. It was off in production.
+  Coloured passages are still found and counted (the `colour_used` notice; the LaTeX reader now
+  counts them as it reads), and a stored result with `colour_runs` still loads; they are not
+  written.
+- The worker as its own service is deleted: `WORKER_MODE`, `WORKER_SLOTS`, the
+  `readablestem worker` command (`web/worker_service.py`) and the `ops_heartbeat` rows it shared
+  with the web process (`web/worker_rows.py`). It was never deployed; the worker is the web
+  process's thread, as in production. The `ops_heartbeat` table and the backup and cron
+  heartbeats stay; old `worker.*`, `provider` and `sandbox` rows are ignored.
+- The say-once measure and the shadow helper are deleted: `pipeline/say_once.py` (with the words
+  and set-aside ink layout recorded for it on every page), `pipeline/shadow.py`,
+  `eval/say_once_report.py`, `eval say-once` and `docs/eval-say-once.md`. The measure ran in
+  shadow and changed nothing. The conservation check stays and still records a skip as one
+  `failed` step fact (`job_shadow` now logs `failed` only); its word folding moved into
+  `output_audit`. Stored step facts with `same`/`differs` shadow rows, and kept eval runs with
+  `say_once` counts, still load.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

@@ -21,7 +21,6 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.responses import Response
 
 from readablestem.config import Settings
-from readablestem.observability.tracing import Tracer
 from readablestem.source import intake as source_intake
 from readablestem.source import pandoc as pandoc_step
 from readablestem.web import (
@@ -47,7 +46,6 @@ from readablestem.web.security import CARRIES_SECRET
 from readablestem.web.spend import DbSpendGuard
 from readablestem.web.uploads import UploadGate
 from readablestem.web.worker import ClientFactory, Converter, Worker
-from readablestem.web.worker_rows import RowReader, write_web_provider
 
 CSRF_FIELD = "csrf_token"
 SESSION_USER = "uid"
@@ -78,30 +76,22 @@ class AppContext:
     # worker claims nothing: not even the largest single model call would fit
     # (`spend.largest_reservation_usd`).
     min_headroom_usd: float = 0.0
-    # Handed to every conversion when tracing is on (`observability.tracing.make_tracer`).
-    tracer: Tracer | None = None
     # Uploads in progress (total and per user); `create_app` sizes it from settings.
     uploads: UploadGate = field(default_factory=lambda: UploadGate(limit=3))
     # Attempts per address and person on sign-in, upload and cron (`web.abuse`).
     limiter: RateLimiter = field(default_factory=RateLimiter)
     # The last sandbox probe of this process (`web.sandbox_status`): LaTeX source needs a PASS.
     sandbox: SandboxStatus = field(default_factory=SandboxStatus)
-    # With `WORKER_MODE=service`: the worker process's rows (`web.worker_rows`); None inline.
-    rows: RowReader | None = None
 
     def provider_health(self) -> ProviderHealth:
-        """The model provider as the worker's recent requests saw it: this process's own memory
-        when the worker is a thread here, the worker process's `ops_heartbeat` row when not."""
-        return HEALTH if self.rows is None else self.rows.provider()
+        """The model provider as the worker's recent requests saw it (this process's own
+        memory: the worker is a thread here)."""
+        return HEALTH
 
     def record_provider_call(self, outcome: str) -> None:
-        """A model request made in this (web) process ended with `outcome`: a reread. Inline,
-        `HEALTH` is the very memory the status page reads. With a worker service it is
-        written to this process's own provider row, which `RowReader.provider` adds to the
-        worker's."""
+        """A model request made in this (web) process ended with `outcome`: a reread. `HEALTH`
+        is the very memory the status page reads."""
         HEALTH.record(outcome)
-        if self.rows is not None:
-            write_web_provider(self.factory, HEALTH)
 
     @property
     def dev_login_enabled(self) -> bool:

@@ -102,7 +102,6 @@ _QUIET_LOGGERS = (
     "httpx2",
     "httpcore",
     "urllib3",
-    "langfuse",
     "sqlalchemy.engine",
 )
 _HANDLER_FLAG = "_readablestem_handler"
@@ -381,8 +380,8 @@ _SDK_LOG_VARIABLES = ("ANTHROPIC_LOG", "OPENAI_LOG")
 def configure_logging(settings: Settings | None = None) -> None:
     """JSON logs to stdout at `settings.log_level`. Safe to call more than once.
 
-    One root handler renders both structlog and stdlib records, so uvicorn, SQLAlchemy and
-    Langfuse warnings get the same severity mapping and privacy filter as our own lines.
+    One root handler renders both structlog and stdlib records, so uvicorn and SQLAlchemy
+    warnings get the same severity mapping and privacy filter as our own lines.
     Uvicorn's records go through it even if uvicorn configures its own logging later.
     """
     for variable in _SDK_LOG_VARIABLES:

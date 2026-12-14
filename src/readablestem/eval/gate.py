@@ -341,7 +341,6 @@ UNGUARDED_SETTINGS: dict[str, str] = {
     "ANTHROPIC_MAIN_MODEL": "a report's `models` records it and the gate compares it",
     "ANTHROPIC_CHEAP_MODEL": "a report's `models` records it and the gate compares it",
     "PAGE_IMAGE_CACHE_MB": "the size of a cache of page pictures for the review screen",
-    "FEATURE_COLOUR": "text colors in the output page: presentation",
     "MATHML_ALTTEXT": "the spoken reading as an attribute of the output math: presentation",
     "FEATURE_BATCH_ZIP": "whether the upload page takes a zip: packaging, no request, no bar",
     "FEATURE_CLASS_LINK": "sharing with a class: access, no request, no bar",
@@ -448,19 +447,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     "readablestem.models.base": ("UNTRUSTED_NOTICE",),
     "readablestem.models.pricing": ("THINKING_ALLOWANCE_TOKENS",),
     "readablestem.models.anthropic_client": ("FALLBACK_MODELS", "FALLBACK_BETA"),
-    "readablestem.models.verifier": (
-        "FIGURE_VERSION",
-        "EQUATION_VERSION",
-        "CAPTION_LIMIT",
-        "ALT_LIMIT",
-        "LATEX_LIMIT",
-    ),
-    "readablestem.models.claude_verifier": (
-        "MAX_OUTPUT_TOKENS",
-        "CAPTION_LIMIT",
-        "ALT_LIMIT",
-        "LATEX_LIMIT",
-    ),
 }
 
 # The numeric module constants of the step modules and of the modules that hold a bar or a

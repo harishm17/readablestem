@@ -96,26 +96,14 @@ def _gaps(context: GlyphContext) -> tuple[int, int]:
     return len(shown), gaps
 
 
-def account(context: GlyphContext | None, *, beside: bool = False) -> str | None:
+def account(context: GlyphContext | None) -> str | None:
     """The file's account of the box as a block of text, or None when there is nothing to say
-    (no glyphs, more gaps than `MAX_GAP_SHARE`, more glyphs than `MAX_GLYPHS`).
-
-    `beside`: also the maths glyphs on the same row to the left and right of the box, for a
-    check that asks whether the box holds the whole formula."""
+    (no glyphs, more gaps than `MAX_GAP_SHARE`, more glyphs than `MAX_GLYPHS`)."""
     if context is None or context.drawn:  # a decoded outline: drawn marks, not stored glyphs
         return None
     count, gaps = _gaps(context)
     if not count or count > MAX_GLYPHS or gaps / count > MAX_GAP_SHARE:
         return None
     lines = [f"unmapped characters in the box: {gaps} of {count}"]
-    runs = _runs(context.span_glyphs, context.how, context.lift)
-    if beside:
-        lines += ["in the box:", *runs]
-        # Stored nearest first; the left side is read from its far end towards the box.
-        left = _runs(tuple(reversed(GlyphContext.decode(context.math_before))))
-        right = _runs(GlyphContext.decode(context.math_after))
-        lines += ["left of the box:", *(left or ["(none)"])]
-        lines += ["right of the box:", *(right or ["(none)"])]
-    else:
-        lines += runs
+    lines += _runs(context.span_glyphs, context.how, context.lift)
     return "<file_characters>\n" + "\n".join(lines) + "\n</file_characters>"

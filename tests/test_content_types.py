@@ -126,6 +126,7 @@ def test_a_result_with_every_new_field_round_trips_through_json():
     )
     again = DocumentResult.model_validate_json(result.model_dump_json())
     assert again == result
+    # A colour run stored before 2026-12-14 (FEATURE_COLOUR on) still loads; it is not written.
     assert again.elements[0].colour_runs[0].rgb == (200, 0, 0)
     assert again.fixes[0].review == "none" and again.fixes[1].review == "required"
 

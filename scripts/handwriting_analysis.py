@@ -48,7 +48,6 @@ def arm_dir(arm: str, part: str) -> Path:
 def cmd_rows(args: argparse.Namespace) -> int:
     os.environ.update(
         MODEL_PROVIDER="anthropic",
-        CLAUDE_SECOND_CHECK="off",
         FEATURE_IMAGE_PAGES="true",
         IMAGE_PAGES_MODEL="claude-opus-5-5",
     )

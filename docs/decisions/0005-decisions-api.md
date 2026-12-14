@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Accepted** (Harish, 2026-10-08); in force only with `MODEL_PROVIDER=openai`, not used in production (see the update below) |
+| Status | **Superseded** 2026-12-14: the second automated check (this Decisions API check and its Claude counterpart), its settings, canaries and code were deleted; it had been off in production since the move to Claude. Accepted 2026-10-08 (Harish). Stored results and proof recordings that hold its answers still load; the answers are ignored. |
 | Date | 2026-10-08 |
 | Decider | Harish |
 

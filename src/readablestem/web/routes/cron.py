@@ -5,12 +5,6 @@ and does not call it.
 Aggregation runs first so the content-free counts survive deletion, but deletion always
 runs, even when aggregation fails (privacy beats statistics). A failed aggregation still
 answers 500 so the scheduler and monitoring see it.
-
-Then, at most once per UTC day, the Decisions API drift canary (`ops.canary`) and the
-Claude second-check canary (`ops.claude_canary`), through `canary.run_daily`, which `readablestem
-ops cron` calls too. Each is fail-open: whatever happens to
-it, the response is the aggregate-and-purge result. Its status goes in the `cron_done`
-line; drift logs its own ERROR line.
 """
 
 from __future__ import annotations
@@ -53,9 +47,6 @@ def aggregate_and_purge(
     except Exception as exc:
         log_exception(logger, "aggregate_failed", exc)
     purged = retention.purge_expired(ctx.factory, now)
-    from readablestem.ops import canary
-
-    canaries = canary.run_daily(ctx.factory, ctx.settings, ctx.guard, now)
     body = {
         "status": "ok" if aggregated is not None else "aggregate_failed",
         "jobs_aggregated": aggregated,
@@ -70,7 +61,5 @@ def aggregate_and_purge(
         jobs_deleted=purged.jobs_deleted,
         blobs_deleted=purged.blobs_deleted,
         unaggregated_deleted=purged.unaggregated_deleted,
-        decisions_canary=canaries["decisions"],
-        claude_canary=canaries["claude"],
     )
     return JSONResponse(body, status_code=200 if aggregated is not None else 500)

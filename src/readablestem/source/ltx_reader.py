@@ -64,7 +64,6 @@ from readablestem.core import inline, triage
 from readablestem.core.page_checks import make
 from readablestem.core.types import (
     Check,
-    ColourRun,
     Element,
     EquationFix,
     Fix,
@@ -394,6 +393,7 @@ class _Reader:
         self.loose: list[Node] = []
         self.in_verse = False  # inside `\\begin{verse}`: its line ends are kept (a "break" run)
         self.pictured: set[str] = set()  # figure elements made from a picture
+        self.coloured = 0  # passages printed in a colour of their own (counted, not kept)
         # LaTeXML's id of a node -> the element it became (or the first one made inside it), and
         # the links of the file to such an id (`\ref`, `\eqref`, `\cite`, a contents entry):
         # element, start, end, the id. They become links once every element exists (`link_refs`).
@@ -933,8 +933,8 @@ class _Reader:
                     inline.add(element, Run(start=start, end=end, kind="deleted"))
                 elif kind == "break":
                     inline.add(element, Run(start=start, end=end, kind="break"))
-                elif kind == "colour":
-                    _add_colour(element, start, end, extra)
+                elif kind == "colour" and _coloured_passage(element, start, end, extra):
+                    self.coloured += 1
             except ValueError:
                 continue
 
@@ -1501,23 +1501,22 @@ def _style_colour(node: Node) -> tuple[int, int, int] | None:
     return int(hexed[0:2], 16), int(hexed[2:4], 16), int(hexed[4:6], 16)
 
 
-def _add_colour(element: Element, start: int, end: int, extra: object) -> None:
-    """A colour run for text printed in a colour that is not body text (the PDF path's own
-    rule: `text_pass.is_run_colour`), trimmed of spaces and kept only when it has a letter, a
-    digit or a formula in it."""
+def _coloured_passage(element: Element, start: int, end: int, extra: object) -> bool:
+    """Is this span a passage printed in a colour that is not body text (the PDF path's own
+    rule: `text_pass.is_run_colour`), with a letter, a digit or a formula in it once trimmed
+    of spaces? Such passages are counted (`COLOUR_NOTICE`), not kept."""
     from readablestem.pipeline.text_pass import is_run_colour
 
     rgb = extra
     if not (isinstance(rgb, tuple) and len(rgb) == 3) or not is_run_colour(rgb, None):
-        return
+        return False
     text = element.text or ""
     while start < end and text[start].isspace():
         start += 1
     while end > start and text[end - 1].isspace():
         end -= 1
     piece = text[start:end]
-    if any(c.isalnum() for c in piece) or any(True for _ in _markers(piece)):
-        inline.add(element, ColourRun(start=start, end=end, rgb=rgb))
+    return any(c.isalnum() for c in piece) or any(True for _ in _markers(piece))
 
 
 def _lines(node: Node, drop: frozenset[str] = frozenset()) -> list[str]:
@@ -2189,6 +2188,8 @@ def read(
     if reader.errors:
         # required: a formula LaTeX could not read is shown as written and is a decision
         out.notices.append(make(SOURCE_ERROR_NOTICE, count=reader.errors))
+    if reader.coloured:  # optional: the converted file does not keep colour
+        out.notices.append(make(COLOUR_NOTICE, count=reader.coloured))
     return out
 
 

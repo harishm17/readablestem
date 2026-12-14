@@ -333,4 +333,4 @@ def make_judge(
         return JudgeSetup(run_client, chosen)
     from readablestem.models import make_live_client
 
-    return JudgeSetup(make_live_client(chosen, budget, second_check=False), chosen)
+    return JudgeSetup(make_live_client(chosen, budget), chosen)

@@ -12,7 +12,7 @@ import pymupdf
 import pytest
 
 from readablestem.config import Settings
-from readablestem.core.types import ConversionOptions, Element, Kind
+from readablestem.core.types import Element, Kind
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import text_pass
 from readablestem.pipeline.html_checks import axe_checks
@@ -24,12 +24,10 @@ FIXTURE = Path(__file__).parent / "fixtures" / "layout" / "latex" / "links_langu
 
 
 @cache
-def passed(colour: bool = True) -> TextPassResult:
+def passed() -> TextPassResult:
     data = FIXTURE.read_bytes()
     layout = analyze(data)
-    return text_pass.apply(
-        data, layout.elements, pages=layout.pages, layout_lang=layout.lang, colour=colour
-    )
+    return text_pass.apply(data, layout.elements, pages=layout.pages, layout_lang=layout.lang)
 
 
 def element(result: TextPassResult, starts: str) -> Element:
@@ -98,16 +96,13 @@ def test_the_french_quotation_is_marked_and_the_document_is_english():
     assert ("lang_detected", None) in [(n.code, n.element_id) for n in result.notices]
 
 
-def test_coloured_text_becomes_runs_with_the_flag():
+def test_coloured_text_is_counted_not_kept():
     result = passed()
-    paragraph = element(result, "In these notes")
-    text = paragraph.text or ""
-    runs = [(text[r.start : r.end], r.rgb) for r in paragraph.colour_runs]
-    assert runs == [
-        ("the vectors are printed in red", (255, 0, 0)),
-        ("A light grey hint follows each problem.", (210, 210, 210)),
-    ]  # the dark grey sentence reads as black: no run
-    assert ("colour_reference", paragraph.id) in [(n.code, n.element_id) for n in result.notices]
+    assert element(result, "In these notes").colour_runs == []
+    # the red words and the light grey hint; the dark grey sentence reads as black
+    assert [(n.code, n.count) for n in result.notices if n.code == "colour_used"] == [
+        ("colour_used", 2)
+    ]
 
 
 def settings(**kw) -> Settings:
@@ -115,13 +110,8 @@ def settings(**kw) -> Settings:
 
 
 @cache
-def converted(colour: bool = True):
-    return convert_pdf(
-        FIXTURE.read_bytes(),
-        settings=settings(),
-        client=FakeVisionClient(),
-        options=ConversionOptions(colour=colour),
-    ).result
+def converted():
+    return convert_pdf(FIXTURE.read_bytes(), settings=settings(), client=FakeVisionClient()).result
 
 
 @pytest.mark.browser

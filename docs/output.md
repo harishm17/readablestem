@@ -62,9 +62,7 @@ breaks it: Canvas's sanitizer keeps only http, https and relative image sources,
 removes the `<style>` block, `<main>` and `tabindex`, so the hidden "Equation" labels
 show, printed list markers double ("1. (a)") and wide equations lose their scroll box
 (read from Canvas's sanitizer allowlist, FEATURE-REVIEW "Beta 5"; not yet tried in a live
-course). Pipeline 0.4.0 output loses more: the color of colored text
-(FEATURE_COLOUR's runs are `.tc-*` rules in `<style>`, so "the terms shown in red"
-then points at nothing), the `headers` attribute (allowed on neither `td` nor `th`), so
+course). Pipeline 0.4.0 output loses more: the `headers` attribute (allowed on neither `td` nor `th`), so
 an irregular table's header associations go, and the tab stops of wide tables' and
 chart data tables' scroll boxes (`tabindex`); `details`, `summary`, `caption`,
 `colgroup` and `math` survive. Moodle's HTML purifier drops `data:` images and MathML. The app's help page
@@ -577,7 +575,7 @@ and each part's equations, figures and tables as in the part.
 - **Ids.** `p{n}-e{k}` is rewritten to the source page, which no other part has; any other
   id gets `s{part number}-` in front. The same rewrite is applied everywhere an id is named,
   including the equation markers inside text (their length changes, so the offsets of links,
-  color runs, raised and lowered runs and a glossary term's end move with them) and the pictures.
+  raised and lowered runs and a glossary term's end move with them) and the pictures.
 - **Links.** A part cannot link to what is printed in another part: its contents entry for a
   later chapter, or "Chapter 2" or "Figure 3" naming something in the next part, stay plain
   words there. After the join `pipeline/combine.join` runs the passes that made those links in
@@ -1042,7 +1040,7 @@ The assembler replaces each marker with the equation's MathML, or with the flagg
 
 All running text (paragraphs, list items, headings, captions) goes through
 `inline_text.render_inline_text`, which places the equations and, for an element's own
-stored text, writes its links and color runs. Text without either is written exactly
+stored text, writes its links and runs. Text without them is written exactly
 as before pipeline 0.4.0.
 
 ## Links and cross-references
@@ -1257,42 +1255,15 @@ A formula's own MathML is checked like any other (`mathml.*` checks) and against
 layer. A reading the model wrote as mhchem (`\ce{...}`) that the converter does not read is
 refused by the LaTeX check, so the equation stays a picture with a required decision.
 
-## Colored text (FEATURE_COLOUR)
+## Colored text
 
-With the flag on, text printed in a color other than the body's keeps a color in the
-output (`Element.colour_runs`; which colors count is in docs/layout.md "Color"). Each
-printed color gets one class, `tc-` and its hex digits, and one CSS rule added only to
-documents that have it:
-
-```html
-<style>
-...
-.tc-d2d2d2 { color: #767676; }
-.tc-ff0000 { color: #ee0000; }
-</style>
-...
-<p id="p1-e17">In these notes, <span class="tc-ff0000">the vectors are printed in
-  red</span> and scalars in black. <span class="tc-d2d2d2">A light grey hint follows
-  each problem.</span></p>
-```
-
-The rule's color reaches 4.5:1 on the white background (WCAG 1.4.3): a color that
-already does is kept exactly; any other is made darker, keeping its hue, in OKLCH
-(`pipeline.contrast.with_contrast`: lightness lowered until the contrast is reached,
-chroma lowered only as far as sRGB needs). So pure red becomes `#ee0000`, light grey
-`#767676`, yellow a dark yellow. For a reader whose browser asks for dark colors (see
-"Dark colors") each class has a second rule in the dark-scheme `@media` block: the
-printed color, lightened as far as 4.5:1 on `#121212` needs (no color reaches 4.5:1 on
-both pages). Color spans sit inside links and may wrap math (which takes the color); linked
-text itself keeps the link color.
-
-Color alone tells a screen reader nothing, so text that refers to color near colored
-text ("shown in red") gets the optional notice `colour_reference`: the instructor may want
-to add a cue that does not depend on seeing it. With the flag off, colored text is
-written in the body color, and the job gets one notice for the whole document, `colour_used`
-("Passages printed in color: 3. The converted file does not keep color. If a color carries
-a meaning here (for example, answers in red), say that meaning in words."): its count
-is the number of colored passages the PDF has, and it holds no text of the document.
+The converted file does not keep color: text printed in a color other than the body's (which
+colors count is in docs/layout.md "Color") is written in the body color, and the job gets one
+notice for the whole document, `colour_used` ("Passages printed in color: 3. The converted file
+does not keep color. If a color carries a meaning here (for example, answers in red), say that
+meaning in words."): its count is the number of colored passages the PDF has, and it holds no
+text of the document. (`FEATURE_COLOUR`, which kept the color as `tc-` classes, was deleted on
+2026-12-14; it was never on in production.)
 
 ## Struck, bold and other marked text
 
@@ -1360,8 +1331,8 @@ are runs of kind `strong`, `emphasis` and `code`, written as `<strong>`, `<em>` 
 ```
 
 They add markup and no words, so a screen reader that announces emphasis says it and one that
-does not says the same words as before; the output audit and the say-once check count the
-same words. Nesting, outermost first: link, struck, color, `<mark>`, `<strong>`, `<em>`, `<code>`, raised
+does not says the same words as before; the output audit and the conservation check count
+the same words. Nesting, outermost first: link, struck, color, `<mark>`, `<strong>`, `<em>`, `<code>`, raised
 or lowered. The text is cut at every edge of every run and each piece is wrapped in the tags of
 the runs that cover it, so any mix of links, color, struck text, raised text and bold and
 italic nests: a run that crosses a link's edge is two tags, one in the link and one outside. Bold
@@ -1431,10 +1402,9 @@ mark stands beside it, outside the link. A table cell with words and a picture s
 follows it); a cell with only a picture stays empty.
 
 Color of a Word or LaTeX source follows the PDF path: a passage in a real color is counted,
-and with `FEATURE_COLOUR` off the job gets one `colour_used` notice with the count. The Word
-reader counts it from the file's own runs (a run's `w:color`; not a hyperlink's, not "auto")
-and never carries it, so `colour_used` is raised whatever the flag says; the LaTeX reader keeps
-color runs only with the flag on and strips and counts them otherwise.
+and the job gets one `colour_used` notice with the count. The Word reader counts it from the
+file's own runs (a run's `w:color`; not a hyperlink's, not "auto"), the LaTeX reader from the
+color LaTeXML wrote on words; neither carries it.
 
 ### Highlighted text (SW51c)
 
@@ -1756,8 +1726,7 @@ beside them.
 - only in documents that have one: a figure's folded description (a bold summary with
   the browser's own marker, no new colors) and table rules.
 
-Documents with colored text (FEATURE_COLOUR) get two rules per printed color (see
-"Colored text"); documents with rebuilt tables get the table rules.
+Documents with rebuilt tables get the table rules.
 
 ### Dark colors (T3-14)
 
@@ -1772,9 +1741,7 @@ white block), and dark versions of the code block and table rules (borders `#767
 scheme. Pictures are not inverted: a figure's colors mean something. The block is
 `screen` only, so printing a file from a dark browser gives dark text on white paper.
 Features add their dark rules to their own CSS (code, tables), so a document pays for
-what it uses. The static check `html.text_contrast` reads both pages (a color class
-must reach 4.5:1 on white, and on `#121212` once the file has any dark rule), and
-`tests/test_assemble_dark.py` runs axe in both schemes in Chromium (browser suite).
+what it uses. `tests/test_assemble_dark.py` runs axe in both schemes in Chromium (browser suite).
 
 ## Checks
 
@@ -1802,7 +1769,6 @@ must reach 4.5:1 on white, and on `#121212` once the file has any dark rule), an
 | `html.link_text` | `empty_link` (an `<a>` with no text or img alt in it) |
 | `html.link_href` | `unsafe_link` (an `href` that is not http, https, mailto, or `#` and an id in the file) |
 | `html.lang_tags` | `invalid_lang` (a `lang` value that is not a well-formed BCP 47 tag) |
-| `html.text_contrast` | `low_contrast` (a `tc-` color class below 4.5:1 on white) |
 | `html.characters` | `unreadable_character` (a character that is not text, or the gap that stands for one; see "Characters that are not text") |
 | `html.sentence_holes` | `sentence_hole` (a page kept for unread content only: a lone stop or a dangling "the -x" in its text) |
 
@@ -1859,7 +1825,7 @@ draws bullets with Symbol glyphs at private-use code points); the HTML file stay
    page N.
 3. Once every crop is made and the steps are at work, on the same thread:
    `text_pass.apply` (links, cross-references, the document and passage languages, and
-   with FEATURE_COLOUR the color runs; docs/layout.md "The text pass"; it sets `lang`,
+   the count of colored passages; docs/layout.md "The text pass"; it sets `lang`,
    `lang_source` and its notices on the result, and never fails the run) and
    `heading_step.heading_fixes` on all elements (if it raises, every heading becomes
    FAILED `internal_error` and renders as a paragraph). Neither changes anything a step
@@ -1909,14 +1875,6 @@ Stats: document `latency_ms` is wall-clock time for the whole run; page `latency
 the summed time inside that page's steps (pages overlap in the pool, so per-page wall time
 would mislead). `prompt_versions` are the versions the calls actually used, else the
 step modules' `PROMPT_VERSION`.
-
-Tracer spans (`document`, `text`, `headings`, `page`, `step`, `model_call`, `assemble`) carry ids,
-pages, models, token counts, costs, statuses and reason codes only. Results are added with
-the span handle's `set(**attrs)` (WP6; `update` is accepted too) as scalars: counts per
-status are flat keys such as `fixes_accepted`, and a budget stop is `reason`. Each model
-request gets a `model_call` span opened with `model=`, which WP6 records as a Langfuse
-generation (with tokens and cost), so per-request cost shows in Langfuse's cost views. A
-`step` span carries `model` only when the step used one model.
 
 ## CLI
 

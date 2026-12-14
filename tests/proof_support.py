@@ -16,7 +16,6 @@ from readablestem.config import Settings
 from readablestem.core.budget import JobBudget
 from readablestem.models import OFFLINE_DEFAULTS
 from readablestem.models.fake import FakeVisionClient, image_key
-from readablestem.models.verifier import FakeVerifier, any_check_enabled
 from test_eval_support import (
     EQ_A,
     EQ_F,
@@ -58,7 +57,7 @@ def gold_records() -> list[dict]:
 
 def fake_client(settings: Settings, budget: JobBudget) -> FakeVisionClient:
     """Answers that differ by picture (so a replay that mixed them up would show), plus a
-    judge and the second check, all charging `budget`."""
+    judge, all charging `budget`."""
     answers = {
         EQ_V: {"is_equation": True, "latex": r"v = \frac{d}{t}", "confidence": 0.95},
         EQ_X: {"is_equation": True, "latex": "x = 3", "confidence": 0.6},
@@ -74,12 +73,7 @@ def fake_client(settings: Settings, budget: JobBudget) -> FakeVisionClient:
             "confidence": 0.8,
         },
     }
-    verifier = (
-        FakeVerifier(budget=budget, model=settings.decisions_model)
-        if any_check_enabled(settings)
-        else None
-    )
-    return FakeVisionClient(by_image=by_image, defaults=defaults, budget=budget, verifier=verifier)
+    return FakeVisionClient(by_image=by_image, defaults=defaults, budget=budget)
 
 
 def make_project(

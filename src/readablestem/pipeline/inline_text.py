@@ -1,33 +1,32 @@
-"""How `assemble` writes running text: inline equations, links, colour and language.
+"""How `assemble` writes running text: inline equations, links and language.
 
 Two seams, so the text features land here and not in `assemble.py`
 (what the output looks like: docs/output.md "Links and
-cross-references", "Language", "Coloured text"):
+cross-references", "Language"):
 
 - `render_inline_text`: the one place inline text becomes HTML (paragraphs, list items,
   headings, captions). It escapes the text, puts each inline equation at its marker,
-  and writes the element's spans (`core.inline`): links (`<a href>`), colour runs
-  (`<span class>`) and struck text (`<del>`).
+  and writes the element's spans (`core.inline`): links (`<a href>`) and struck text
+  (`<del>`).
   Offsets are into `Element.text` as stored, markers included. A span that starts or
   ends inside a marker, reaches past the text or overlaps an earlier span of its own
   kind is skipped; a web link is written only while `core.types.is_safe_href` still
   holds, and a link inside the document only to a well-formed id. Links are outermost
   and never wrap an inline equation (a wide equation is a tab stop of its own, which
-  cannot sit inside a link): a link across one is written in pieces around it. Colour
-  spans sit inside links and may wrap maths, which takes the colour too. Raised and
+  cannot sit inside a link): a link across one is written in pieces around it. Raised and
   lowered runs (`Element.script_runs`: Na+, H2O, cm3) are written as `<sup>` and `<sub>`,
   innermost; a lowered and a raised run side by side (SO4 2-, the two numbers before a
   nuclide's symbol) are written as one stacked pair (`student_sheet.SCRIPT_STACK`). Struck text
-  (`Element.runs`, kind "deleted": a cancelled date) sits inside links and outside colour
-  and `<sup>`/`<sub>` (a colour span cut in two is not heard; a struck run cut in two would
-  be said twice), and is written as `<del>` with the tool's own words "deleted:" before
-  it and "end deleted" after it, visually hidden, so a listener hears that the words are
-  struck whether or not the screen reader announces `<del>` (most do not by default), and
-  a format that keeps text but not the tag (Word keeps both) still says so.
+  (`Element.runs`, kind "deleted": a cancelled date) sits inside links and outside
+  `<sup>`/`<sub>` (a struck run cut in two would be said twice), and is written as `<del>` with
+  the tool's own words "deleted:" before it and "end deleted" after it, visually hidden, so a
+  listener hears that the words are struck whether or not the screen reader announces `<del>`
+  (most do not by default), and a format that keeps text but not the tag (Word keeps both) still
+  says so.
   Highlighted, bold, italic and fixed-pitch words (`Element.runs`, kinds "highlight",
   "strong", "emphasis" and "code") are written as `<mark>`, `<strong>`, `<em>` and `<code>`,
   in that order from the outside, inside
-  colour and outside raised and lowered text, so every combination nests: the text is cut at
+  struck text and outside raised and lowered text, so every combination nests: the text is cut at
   each edge of each run, and a piece is wrapped in the tags of the runs that cover it. The
   kinds may overlap each other (bold and italic on the same words); two runs of one kind
   that overlap are one run, the earliest. An inline equation is never inside one (a run
@@ -38,13 +37,9 @@ cross-references", "Language", "Coloured text"):
 - `passage_attrs`: ` lang="..."` on the element's own block (`<p>`, `<li>`, `<h2>`...)
   when `Element.lang` is set.
 
-Colour: each printed colour gets one class, `tc-rrggbb` after the colour as printed, and
-one CSS rule (`add_style`) with the colour made dark enough for 4.5:1 contrast on the
-output's white background, its hue kept (`pipeline.contrast`), and a second rule inside
-the dark-scheme `@media` block with the printed colour lightened as far as the dark page
-needs (no colour reaches 4.5:1 on both pages). Text without links or colour runs is written
-exactly as before these features existed, and so is text without struck runs: the `<del>`
-rule (`student_sheet.DELETED`) is added to the stylesheet only for a document that has one.
+Text without links is written exactly as before these features existed, and so is text without
+struck runs: the `<del>` rule (`student_sheet.DELETED`) is added to the stylesheet only for a
+document that has one.
 
 Rendering reads the stored element only (no options), so the review screen's re-render
 of a stored result writes the same file.
@@ -60,7 +55,6 @@ from itertools import pairwise
 from readablestem.core import inline
 from readablestem.core.types import (
     INLINE_MARKER_RE,
-    ColourRun,
     Element,
     Kind,
     Link,
@@ -69,7 +63,7 @@ from readablestem.core.types import (
     ScriptRun,
     is_safe_href,
 )
-from readablestem.pipeline import contrast, student_sheet
+from readablestem.pipeline import student_sheet
 from readablestem.pipeline.language import is_language_tag
 from readablestem.pipeline.safe_html import escape_text
 from readablestem.pipeline.table_html import AUTHORED_CLASS
@@ -81,7 +75,6 @@ EquationHtml = Callable[[str], str | None]
 AddStyle = Callable[[str, str], None]
 LinkAttrs = Callable[[Link], str]
 
-COLOUR_CLASS_PREFIX = "tc-"
 # A lowered and a raised run side by side, written one above the other as they are
 # printed (the count and the charge of SO4 2-, the mass number and the atomic number of
 # a nuclide). The two stay in the order of the text, which is the order a screen reader
@@ -144,11 +137,6 @@ STUDENT_NOTE_KINDS = frozenset({"look"})
 LINK_TARGET = re.compile(r"[A-Za-z0-9_.:\-]{1,64}")
 
 
-def colour_class(rgb: tuple[int, int, int]) -> str:
-    """The class of text printed in this colour: "tc-" and the colour's hex digits."""
-    return COLOUR_CLASS_PREFIX + contrast.hex_colour(rgb)[1:]
-
-
 def _href(link: Link) -> str | None:
     if link.kind in ("uri", "typed"):
         return link.href if link.href and is_safe_href(link.href) else None
@@ -157,7 +145,7 @@ def _href(link: Link) -> str | None:
     return None
 
 
-def _usable[S: (Link, ColourRun, ScriptRun, Run)](
+def _usable[S: (Link, ScriptRun, Run)](
     spans: Sequence[S], text: str, markers: Sequence[tuple[int, int]]
 ) -> list[S]:
     """Spans inside the text, not starting or ending inside a marker, without overlaps
@@ -182,7 +170,6 @@ class _Segment:
     end: int
     maths: str | None  # the equation's HTML when this segment is a placed marker
     link: int | None  # index into the usable links
-    colour: tuple[int, int, int] | None
     script: str | None = None  # "sup" or "sub" when this piece is a raised or lowered run
     deleted: bool = False  # inside struck text
     token: int | None = None  # index of the blank or checkbox run this piece is
@@ -200,14 +187,13 @@ def render_inline_text(
     link_attrs: LinkAttrs | None = None,
 ) -> str:
     """`text` as HTML: escaped, with inline-equation markers replaced by `equation(id)`,
-    and the element's links and colour runs written (see the module docstring).
+    and the element's spans written (see the module docstring).
 
-    `element` is the element whose stored `text` this is, or None when the text is
-    something else (a caption, a heading a reviewer retyped): only then do the offsets
-    of its links and colour runs apply. `add_style` adds the CSS colour runs need; with
-    none, colour runs are not written. `link_attrs` gives the extra attributes (with a
-    leading space, already escaped) of the `<a>` written for a link, e.g. a footnote mark's
-    role; it is called once per link that is written.
+    `element` is the element whose stored `text` this is, or None when the text is something
+    else (a caption, a heading a reviewer retyped): only then do the offsets of its spans apply.
+    `add_style` adds the CSS the written spans need. `link_attrs` gives the extra attributes
+    (with a leading space, already escaped) of the `<a>` written for a link, e.g. a footnote
+    mark's role; it is called once per link that is written.
     """
     markers = [(m.start(), m.end()) for m in INLINE_MARKER_RE.finditer(text)]
     placed: dict[int, tuple[int, str]] = {}
@@ -216,7 +202,6 @@ def render_inline_text(
         if maths is not None:  # not one of ours: leave the characters as text
             placed[match.start()] = (match.end(), maths)
     links: list[tuple[Link, str]] = []
-    runs: list[ColourRun] = []
     scripts: list[ScriptRun] = []
     struck: list[Run] = []
     tokens: list[Run] = []
@@ -231,8 +216,6 @@ def render_inline_text(
             href = _href(link)
             if href is not None:
                 links.append((link, href))
-        if add_style is not None:
-            runs = _usable(found.colours, text, markers)
         struck = _usable([r for r in found.runs if r.kind == "deleted"], text, markers)
         tokens = _usable([r for r in found.runs if r.kind in TOKEN_KINDS], text, markers)
         line_ends = [r for r in found.runs if r.kind == "break" and text[r.start : r.end].isspace()]
@@ -244,17 +227,16 @@ def render_inline_text(
             covers = [
                 *markers,
                 *((k.start, k.end) for k, _ in links),
-                *((r.start, r.end) for r in (*runs, *scripts, *struck, *tokens, *hand)),
+                *((r.start, r.end) for r in (*scripts, *struck, *tokens, *hand)),
                 *((r.start, r.end) for mine in styled.values() for r in mine),
             ]
             notes = _note_points(student_notes(found.notes), text, covers)
-    if not (links or runs or scripts or struck or tokens or styled or line_ends or hand or notes):
+    if not (links or scripts or struck or tokens or styled or line_ends or hand or notes):
         return _plain(text, placed)
     segments = _segments(
         text,
         placed,
         [k for k, _ in links],
-        runs,
         scripts,
         struck,
         tokens,
@@ -263,9 +245,6 @@ def render_inline_text(
         hand,
         [at for at, _ in notes],
     )
-    for rgb in sorted({s.colour for s in segments if s.colour is not None}):
-        if add_style is not None:
-            add_style(f"colour-{colour_class(rgb)}", student_sheet.colour(colour_class(rgb), rgb))
     if add_style is not None and _stacked(segments):
         add_style(STACK_CLASS, student_sheet.SCRIPT_STACK)
     if add_style is not None and struck:
@@ -310,7 +289,7 @@ def _note_points(
     notes: Sequence[Note], text: str, covers: Sequence[tuple[int, int]]
 ) -> list[tuple[int, Note]]:
     """Each note with where it is written, in text order: its anchor, kept inside the text and
-    moved out of whatever it would cut (a marker, a link, a colour, struck or handwritten words:
+    moved out of whatever it would cut (a marker, a link, struck or handwritten words:
     a note never sits inside one) to the end of that."""
     points: list[tuple[int, Note]] = []
     for note in notes:
@@ -361,7 +340,7 @@ def render_linked_words(text: str, links: Sequence[Link]) -> str:
 
 
 def _plain(text: str, placed: dict[int, tuple[int, str]]) -> str:
-    """Escaped text with the placed equations (the output before links and colour)."""
+    """Escaped text with the placed equations (the output before links)."""
     out, pos = [], 0
     for start in sorted(placed):
         end, maths = placed[start]
@@ -376,7 +355,6 @@ def _segments(
     text: str,
     placed: dict[int, tuple[int, str]],
     links: list[Link],
-    runs: list[ColourRun],
     scripts: Sequence[ScriptRun] = (),
     struck: Sequence[Run] = (),
     tokens: Sequence[Run] = (),
@@ -393,7 +371,6 @@ def _segments(
         cuts |= {start, end}
     for span in (
         *links,
-        *runs,
         *scripts,
         *struck,
         *tokens,
@@ -410,7 +387,6 @@ def _segments(
             (i for i, k in enumerate(links) if k.start <= start and end <= k.end and maths is None),
             None,
         )
-        colour = next((r.rgb for r in runs if r.start <= start and end <= r.end), None)
         script = next(
             (r.kind for r in scripts if r.start <= start and end <= r.end and maths is None), None
         )
@@ -436,9 +412,7 @@ def _segments(
         line_end = maths is None and any(r.start <= start and end <= r.end for r in line_ends)
         written = any(r.start <= start and end <= r.end for r in hand)
         segments.append(
-            _Segment(
-                start, end, maths, link, colour, script, deleted, token, line_end, styles, written
-            )
+            _Segment(start, end, maths, link, script, deleted, token, line_end, styles, written)
         )
     return segments
 
@@ -473,7 +447,7 @@ def _inner(text: str, segments: Sequence[_Segment], tokens: Sequence[Run] = ()) 
     while i < len(segments):
         seg = segments[i]
         if seg.token is not None:
-            # One run cut by a link, colour or struck edge is written once, whole, where it
+            # One run cut by a link or struck edge is written once, whole, where it
             # starts: its later pieces may be in another group of the callers above.
             run = tokens[seg.token]
             if seg.start == run.start:
@@ -533,7 +507,7 @@ def _struck(text: str, segments: Sequence[_Segment], tokens: Sequence[Run] = ())
         j = i
         while j < len(segments) and segments[j].deleted == segments[i].deleted:
             j += 1
-        inner = _coloured(text, segments[i:j], tokens)
+        inner = _styled(text, segments[i:j], tokens)
         if segments[i].deleted:
             inner = f"{_hidden(DELETED_BEFORE)}<del>{inner}</del>{_hidden(DELETED_AFTER)}"
         out.append(inner)
@@ -564,20 +538,6 @@ def _styled(
         tag = STYLE_TAGS[kind]
         attr = f' class="{STYLE_CLASSES[kind]}"' if kind in STYLE_CLASSES else ""
         out.append(f"<{tag}{attr}>{inner}</{tag}>" if covered else inner)
-        i = j
-    return "".join(out)
-
-
-def _coloured(text: str, segments: Sequence[_Segment], tokens: Sequence[Run] = ()) -> str:
-    out: list[str] = []
-    i = 0
-    while i < len(segments):
-        j = i
-        while j < len(segments) and segments[j].colour == segments[i].colour:
-            j += 1
-        inner = _styled(text, segments[i:j], tokens)
-        rgb = segments[i].colour
-        out.append(f'<span class="{colour_class(rgb)}">{inner}</span>' if rgb else inner)
         i = j
     return "".join(out)
 

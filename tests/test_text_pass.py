@@ -259,20 +259,21 @@ def coloured(text: str, part: str, rgb=RED) -> list[Glyph]:
     return line(text, colours={i: rgb for i in range(start, start + len(part))}) + BODY_TEXT
 
 
-def test_a_coloured_phrase_becomes_a_run_and_the_body_text_does_not():
+def test_a_coloured_phrase_is_counted_not_kept_and_the_body_text_is_not_counted():
     text = "Read the terms in red as vectors, the rest as scalars."
     glyphs = coloured(text, "terms in red as vectors")
-    result = annotate([el("p1-e0", text=text)], PdfText(glyphs={0: glyphs}), colour=True)
-    (run,) = result.elements[0].colour_runs
-    assert text[run.start : run.end] == "terms in red as vectors" and run.rgb == RED
+    result = annotate([el("p1-e0", text=text)], PdfText(glyphs={0: glyphs}))
+    assert result.colour_runs == 1 and result.elements[0].colour_runs == []
+    assert [(n.code, n.count) for n in result.notices if n.code == "colour_used"] == [
+        ("colour_used", 1)
+    ]
     # Small capitals: the page prints capitals where layout reads the lower-case letters.
     text = "Read the Lotka and Volterra terms as vectors, the rest as scalars."
     glyphs = coloured(
         text.replace("Lotka and Volterra", "LOTKA AND VOLTERRA"), "LOTKA AND VOLTERRA"
     )
-    result = annotate([el("p1-e0", text=text)], PdfText(glyphs={0: glyphs}), colour=True)
-    (run,) = result.elements[0].colour_runs
-    assert text[run.start : run.end] == "Lotka and Volterra"
+    result = annotate([el("p1-e0", text=text)], PdfText(glyphs={0: glyphs}))
+    assert result.colour_runs == 1
 
 
 # --------------------------------------------------------------------------- language
@@ -377,13 +378,11 @@ def styled_page(*, italic: bool = True) -> bytes:
     return data
 
 
-def styled(
-    pdf: bytes, *, colour: bool = False
-) -> tuple[dict[str, list[tuple[str, str]]], text_pass.TextPassResult]:
+def styled(pdf: bytes) -> tuple[dict[str, list[tuple[str, str]]], text_pass.TextPassResult]:
     """The runs (bold, italic, code, highlight) of each paragraph of `pdf` that has any, by its
     first word, as (kind, words), and the pass's result."""
     elements = layout.analyze(pdf).elements
-    result = text_pass.apply(pdf, elements, pages=[0], colour=colour)
+    result = text_pass.apply(pdf, elements, pages=[0])
     return {
         (e.text or "").split()[0]: [(r.kind, (e.text or "")[r.start : r.end]) for r in e.runs]
         for e in result.elements

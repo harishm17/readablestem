@@ -41,7 +41,6 @@ from starlette.types import ASGIApp
 from readablestem.config import ConfigError, Settings, get_settings
 from readablestem.core import sandbox
 from readablestem.observability.logging import configure_logging, request_logging_middleware
-from readablestem.observability.tracing import NoopTracer, Tracer, make_tracer
 from readablestem.ops.launch import launch_blockers
 from readablestem.pipeline import checked_words, language
 from readablestem.web import (
@@ -111,7 +110,7 @@ from readablestem.web.routes import (
     sharing,
     split,
 )
-from readablestem.web.sandbox_status import SandboxStatus, run_probe
+from readablestem.web.sandbox_status import run_probe
 from readablestem.web.security import (
     CompressionMiddleware,
     RequestSizeLimitMiddleware,
@@ -128,7 +127,6 @@ from readablestem.web.worker import (
     default_client_factory,
     default_converter,
 )
-from readablestem.web.worker_rows import RowReader
 
 logger = logging.getLogger(__name__)
 
@@ -465,17 +463,6 @@ def _session_secret(settings: Settings) -> str:
     return secrets.token_urlsafe(32)
 
 
-def _job_tracer(settings: Settings) -> Tracer | None:
-    """The tracer handed to every conversion, or None when tracing is off.
-
-    Built once per app: a Langfuse client per job would open a connection pool each
-    time. `make_tracer` falls back to no tracing (logging why) when keys or the
-    package are missing.
-    """
-    tracer = make_tracer(settings)
-    return None if isinstance(tracer, NoopTracer) else tracer
-
-
 def create_app(
     settings: Settings | None = None,
     *,
@@ -509,15 +496,8 @@ def create_app(
         ),
         oauth=make_oauth(settings),
         min_headroom_usd=conversion_headroom_usd(settings),
-        tracer=_job_tracer(settings),
         uploads=UploadGate(limit=settings.max_concurrent_uploads),
     )
-    if settings.worker_mode == "service":
-        # The worker is another process (`readablestem worker`): what it says about itself, the
-        # model provider and the sandbox probe is read from `ops_heartbeat` (`web.worker_rows`).
-        ctx.rows = RowReader(factory)
-        ctx.sandbox = SandboxStatus(read=ctx.rows.sandbox)
-    inline_worker = settings.run_worker and ctx.rows is None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
@@ -533,10 +513,10 @@ def create_app(
         # result takes 18 ms with it off). Cycles still go, only less often.
         gc.set_threshold(20_000, 20, 50)
         sandbox.make_undumpable()  # TeX of the same user cannot read our /proc/<pid>/environ
-        if settings.sandbox_probe_at_startup and ctx.rows is None:
+        if settings.sandbox_probe_at_startup:
             # In the background: neither start-up nor /healthz waits for it.
             run_probe(ctx.sandbox, timeout_s=settings.sandbox_probe_timeout_s)
-        if inline_worker:
+        if settings.run_worker:
             ctx.worker = Worker(
                 settings,
                 factory,
@@ -544,7 +524,6 @@ def create_app(
                 client_factory=ctx.client_factory,
                 guard=ctx.guard,
                 headroom_usd=ctx.min_headroom_usd,
-                tracer=ctx.tracer,
             )
             ctx.worker.start()
             restore_sigterm = stop_worker_on_sigterm(ctx.worker)
@@ -552,8 +531,7 @@ def create_app(
             logger,
             "app_started",
             env=settings.env,
-            worker=inline_worker,
-            tracing=ctx.tracer is not None,
+            worker=settings.run_worker,
             fake_models=settings.fake_models,
         )
         try:
@@ -564,8 +542,6 @@ def create_app(
                 # The host kills the process soon after SIGTERM; uvicorn waits at most
                 # `GRACEFUL_SHUTDOWN_S` for connections first (cli.serve), so keep this short.
                 await run_in_threadpool(ctx.worker.stop, WORKER_STOP_S)
-            if ctx.tracer is not None:
-                await run_in_threadpool(ctx.tracer.flush)
             engine.dispose()
 
     app = FastAPI(

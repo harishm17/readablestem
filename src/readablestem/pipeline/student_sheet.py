@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import re
 
-from readablestem.pipeline import contrast, math_font
+from readablestem.pipeline import math_font
 from readablestem.pipeline.navigation import CONTENTS_LABEL, WIDE
 
 # ---------------------------------------------------------------------------------------
@@ -333,18 +333,6 @@ p.transcriber-note { margin: 0 0 1em; padding-left: 0.75em; border-left: 3px sol
 MEDIUM = """\
 p.medium-note { margin: 1em 0 0.5em; font-style: italic; }
 """
-
-
-def colour(name: str, rgb: tuple[int, int, int]) -> str:
-    """The rules for the class `name` of text printed in `rgb`: the colour at 4.5:1 or more on
-    the white page, and, for readers who prefer dark colours, the printed colour lightened as
-    far as it needs on the dark page. No colour reaches 4.5:1 on both (that needs a luminance
-    of at most 0.18 on one and at least 0.20 on the other), so every class has both rules."""
-    shown = contrast.hex_colour(contrast.with_contrast(rgb))
-    dark = contrast.hex_colour(contrast.with_contrast(rgb, contrast.DARK_BACKGROUND))
-    return (
-        f".{name} {{ color: {shown}; }}\n{contrast.DARK_MEDIA} {{ .{name} {{ color: {dark}; }} }}\n"
-    )
 
 
 # An equation estimated at least this wide (em of the maths font) may not fit a sheet: at

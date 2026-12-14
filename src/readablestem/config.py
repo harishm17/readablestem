@@ -103,8 +103,8 @@ class Settings(BaseSettings):
     # development sets, 6-10% less per call once the cache is warm (docs/eval.md "Model cost").
     anthropic_notice_in_system: bool = True
     # The equation request carries the characters the file stores under the box, glyph by glyph,
-    # as the file's own account (`pipeline/file_account.py`, prompt `equation_file`), and the
-    # second check is given the same account (SW55 a and b). Off: every request is what it was.
+    # as the file's own account (`pipeline/file_account.py`, prompt `equation_file`) (SW55 a).
+    # Off: every request is what it was.
     # Turning it on changes the equation request, so the recorded answers of the equations with
     # glyphs stop matching; it comes with a re-recording and a PIPELINE_VERSION bump.
     # Production's value is in the profile.
@@ -149,8 +149,7 @@ class Settings(BaseSettings):
     anthropic_refusal_fallback: bool = True
     # Seconds one model send may take, at least: a send that may write a long answer gets longer
     # (`models.base.send_timeout_s`: 30 s plus its output limit, thinking included, at 60 tokens a
-    # second; a table's 16,384 tokens get about 5 minutes). The checks that must stay short are
-    # held to `claude_check_timeout_s` and `decisions_timeout_s`.
+    # second; a table's 16,384 tokens get about 5 minutes).
     model_timeout_s: float = Field(default=60.0, gt=0)
     model_max_retries: int = Field(default=2, ge=0, le=5)
     # How many equation, figure and table steps of one conversion run at once (model calls
@@ -180,65 +179,6 @@ class Settings(BaseSettings):
     model_answers_offline: bool = False
     model_answers_rekey: bool = False
     model_answers_live_usd: float | None = Field(default=None, ge=0)
-
-    # --- second automated check: the OpenAI Decisions API (ADR 0005, docs/steps.md)
-    # All the DECISIONS_* settings take effect only with MODEL_PROVIDER=openai
-    # (`models.verifier.any_check_enabled`); under anthropic they do nothing.
-    # Only gpt-6-luna serves /v1/decisions. Answers come back in ~0.15 s, so a short
-    # timeout: a slow check is skipped (fail-open), it never holds up a conversion.
-    decisions_model: str = CHEAP_MODEL
-    decisions_timeout_s: float = Field(default=10.0, gt=0)
-    # Figures: ask whether an accepted alt text matches the image. Default on: the result
-    # is only an optional note on an otherwise accepted figure (never a required decision,
-    # never a status change), any failure leaves the figure as it is today, it costs about
-    # $0.0001 per figure (2-3% of describing it), and the model's own confidence cannot
-    # tell a wrong alt text from a right one (every real figure: 0.95-0.99), so without
-    # it nothing ever points a reviewer at a factual error. Set false to turn it off.
-    decisions_figure_verify: bool = True
-    # Pre-registered rule (2026-10-08): a note when min(P(ok), 1 - P(factual error)) is
-    # below this. Not calibrated on Harish's labels yet (docs/eval.md).
-    decisions_figure_flag_below: float = Field(default=0.5, ge=0, le=1)
-    # Equations: shadow mode only. P(meaning_changing) is recorded on the fix and counted
-    # in the aggregates; it never changes a status, a confidence or a tier.
-    decisions_equation_shadow: bool = True
-    # Shadow only: P(meaning_changing) at or above this counts as "would flag" in the
-    # aggregates and the eval (research value, tuned in-sample; not a gate).
-    decisions_equation_flag_at: float = Field(default=0.2, ge=0, le=1)
-    # A daily drift canary (ops/canary.py): ~20 fixed requests, at most once per UTC day; an
-    # answer that moves by more than 0.02 logs an ERROR. Only the HTTP cron route runs it,
-    # not `ops cron`, and not with MODEL_PROVIDER=anthropic.
-    decisions_canary: bool = True
-
-    # --- second automated check on Claude (T2-20; docs/steps.md "Second check on Claude")
-    # The Decisions API above is OpenAI's, so under MODEL_PROVIDER=anthropic alt text and
-    # equations had no second look. This one asks a different Claude model (not the one
-    # that read the page), with a different prompt written as an audit (prompts
-    # `check_figure.md`, `check_equation.md`), whether the proposal matches the image.
-    #   off     - never asked. The default: the first real-model walkthrough (2026-11-09)
-    #             showed the shadow check changed no output and cost about 16% of the spend;
-    #   shadow  - asked and recorded (agreement is counted in the aggregates and the eval),
-    #             nothing about the output changes. Turn it on for a measured run;
-    #   enforce - figures only: a flagged alt text gets the optional note "a second
-    #             automated check found a possible mismatch", as the Decisions check does.
-    #             Never a required decision, never a status change. Equations stay shadow.
-    claude_second_check: Literal["off", "shadow", "enforce"] = "off"
-    # Must not be the model that read the page (the cheap and main models) for the check to
-    # be independent; sonnet is neither by default.
-    claude_check_model: str = "claude-sonnet-5-5"
-    claude_check_effort: Effort = "low"
-    # Which equations the check looks at: "accepted" (the proposals that reach a student
-    # without a person's decision, which is what a second look is for; figures are always
-    # only accepted ones) or "all" (also those already waiting for review: more spend, used
-    # to measure the check against the first pass's own doubt).
-    claude_check_scope: Literal["accepted", "all"] = "accepted"
-    # A slow check is skipped (fail-open), it never holds up a conversion; no retries.
-    claude_check_timeout_s: float = Field(default=45.0, gt=0)
-    # Daily canary of the Claude check on fixed synthetic cases with known answers
-    # (ops/claude_canary.py); about 12 requests, at most once per UTC day. Only the HTTP
-    # cron route runs it, not `ops cron` (what production runs).
-    claude_canary: bool = True
-    # More cases than this answered against their known truth is drift (an ERROR line).
-    claude_canary_max_misses: int = Field(default=1, ge=0)
 
     # --- cost and abuse limits (no defaults for the money ones on purpose)
     # MAX_USD_PER_JOB and MAX_USD_PER_PAGE: the values below are OpenAI's; with
@@ -359,15 +299,6 @@ class Settings(BaseSettings):
     # Run the background worker thread inside the web process (one web service).
     run_worker: bool = True
     worker_poll_s: float = Field(default=2.0, gt=0)
-    # Where conversions run. "inline": the web process starts the worker thread (`run_worker`),
-    # as always. "service": the web process starts none and the `readablestem worker` command,
-    # a process of its own, converts (`web.worker_service`); the web process then reads the
-    # worker's liveness, the model provider's health and the sandbox probe from `ops_heartbeat`
-    # (`web.worker_rows`). Rolling back is this one setting.
-    worker_mode: Literal["inline", "service"] = "inline"
-    # How many conversions the `worker` command runs at once (`worker_mode=service`); the web
-    # process's own worker thread is always one.
-    worker_slots: int = Field(default=1, ge=1, le=8)
     # Load the table detector and the structure model when the worker starts (production
     # only), while it waits for its first job, instead of inside that job: 4-5 s off the
     # first conversion after every start. Only for a conversion run in the web process: the
@@ -405,46 +336,6 @@ class Settings(BaseSettings):
     # currently promises no analytics); the script also runs only on readablestem.com.
     analytics_enabled: bool = False
 
-    # --- handwriting: reader B (models/math_readers, docs/math-readers.md). A second reading
-    # of one handwritten expression, made to differ from the page pass's. Both readers are OFF
-    # and the pipeline calls one only when `image_pages_second_reader` names it. Each sends the
-    # crop to a model provider, so a
-    # production start is refused while one is on and the privacy notice does not name that
-    # provider (`ops.launch.recipients_notice_problem`). Timeout and retries are
-    # `model_timeout_s` and `model_max_retries`.
-    # Claude reader (ANTHROPIC_API_KEY): another model than the page pass, a prompt of its own
-    # and one high-resolution crop of the expression, with no page text.
-    math_reader_claude_enabled: bool = False
-    math_reader_claude_model: str = "claude-sonnet-5-5"
-    math_reader_claude_effort: Effort = "medium"
-    # OpenAI reader (OPENAI_API_KEY); the model must be priced in models/pricing.py.
-    math_reader_openai_enabled: bool = False
-    math_reader_openai_model: str = "gpt-6-luna"
-    # Local reader (models/math_readers/local_reader.py): TexTeller on CPU, no key and no
-    # network. Off, and not a recipient of anything (it is not in `math_readers_on`).
-    # `math_reader_local_dir` holds the model files (`python -m
-    # readablestem.models.math_readers.local_weights` fetches them; the image does at build
-    # with INSTALL_MATH_READER=true). `_threads` caps ONNX Runtime's threads; `_time_s` is
-    # one read's time budget (a read past it returns no candidates, outcome "timeout").
-    math_reader_local_enabled: bool = False
-    math_reader_local_dir: Path | None = None
-    math_reader_local_threads: int = Field(default=2, ge=1, le=8)
-    math_reader_local_time_s: float = Field(default=20.0, gt=0, le=300)
-    # What all readers together may reserve and spend on one job, inside the job's own caps, so
-    # second readings cannot starve the conversion (`BudgetExceeded("reader_usd")`: no second
-    # reading, not a failed job).
-    math_reader_max_usd_per_job: float = Field(default=0.5, gt=0, le=100)
-    # Which reader reads each handwritten expression's crop a second time, to compare with the
-    # page reading (`pipeline.image_page_reconcile`): "off", or the name of a reader that is
-    # also enabled above. Where the two differ the review card offers the other reading as a
-    # choice; where they agree the item is still a decision. Only "local" runs in the hosted
-    # conversion child (it has no keys and no network); the others run where a caller passes
-    # readers in (`convert_pdf(readers=...)`).
-    image_pages_second_reader: Literal["off", "local", "claude", "openai"] = "off"
-    # The most wall time all second readings of one job may take together; expressions past it
-    # are left with a note and no second reading (a read has its own time budget besides).
-    image_pages_second_reader_time_s: float = Field(default=120.0, gt=0, le=1800)
-
     # --- content features. Each is off by default in code until its eval
     # says it helps (which ones production turns on: ops/production.profile.toml);
     # ConversionOptions.from_settings reads them for every conversion.
@@ -454,7 +345,6 @@ class Settings(BaseSettings):
     # Long descriptions and data tables for complex figures, and the colour-only flag.
     feature_long_descriptions: bool = False
     # Keep coloured text (colours adjusted to 4.5:1 contrast) and note colour references.
-    feature_colour: bool = False
     # Per-course notation memory: hints for the equation step, spoken readings, bold
     # letters in running text as maths, "remember for this course" on the review screen.
     feature_notation_memory: bool = False
@@ -570,12 +460,6 @@ class Settings(BaseSettings):
     # keeps nothing.
     page_image_cache_mb: int = Field(default=32, ge=0, le=512)
 
-    # --- tracing (off by default; never on for private-inputs/ runs)
-    tracing_enabled: bool = False
-    langfuse_public_key: str | None = None
-    langfuse_secret_key: SecretStr | None = None
-    langfuse_host: str | None = None
-
     log_level: str = "INFO"
 
     @field_validator("signup_mode", mode="before")
@@ -658,16 +542,6 @@ class Settings(BaseSettings):
                     f"PAGE_READER_MODEL={self.page_reader_model!r} with prompt {version}; "
                     f"the measured pairs are {pairs}"
                 )
-        return self
-
-    @model_validator(mode="after")
-    def _second_reader_enabled(self) -> Settings:
-        """A second reader that is not enabled has no model files or key to read with."""
-        name = self.image_pages_second_reader
-        if name != "off" and not getattr(self, f"math_reader_{name}_enabled"):
-            raise ValueError(
-                f"IMAGE_PAGES_SECOND_READER={name} needs MATH_READER_{name.upper()}_ENABLED=true"
-            )
         return self
 
     @model_validator(mode="after")
@@ -760,8 +634,6 @@ class Settings(BaseSettings):
 
     def anthropic_effort_for(self, model: str) -> Effort:
         """The effort to ask `model` for: the main model's, else the cheap model's."""
-        if model == self.claude_check_model and model not in {self.main_model, self.cheap_model}:
-            return self.claude_check_effort
         return (
             self.anthropic_effort_main if model == self.main_model else self.anthropic_effort_cheap
         )
@@ -792,18 +664,6 @@ class Settings(BaseSettings):
         if self.openai_api_key is None or not self.openai_api_key.get_secret_value():
             raise ConfigError("OPENAI_API_KEY is not set (put it in .env; never commit it)")
         return self.openai_api_key.get_secret_value()
-
-    @property
-    def math_readers_on(self) -> list[str]:
-        """The enabled reader B names (each sends the crop to its provider), fixed order."""
-        return [
-            name
-            for name, on in (
-                ("claude", self.math_reader_claude_enabled),
-                ("openai", self.math_reader_openai_enabled),
-            )
-            if on
-        ]
 
     def production_profile(self) -> Settings:
         """These settings with every behaviour setting at its production value (the production
@@ -857,16 +717,6 @@ class Settings(BaseSettings):
                     f"ANALYTICS_ENABLED=true is refused in production: {problem}. "
                     "Update the notice (web/templates/privacy.html) first"
                 )
-        if self.math_readers_on:
-            from readablestem.ops.launch import recipients_notice_problem
-
-            if (problem := recipients_notice_problem(self)) is not None:
-                raise ConfigError(
-                    "a handwriting reader (MATH_READER_CLAUDE_ENABLED, "
-                    f"MATH_READER_OPENAI_ENABLED) is refused in production: {problem}. "
-                    "Update the notice (web/templates/privacy.html) and the vendor sheet "
-                    "(docs/vendor-information.md) first"
-                )
         # What the settings send to a model, and what the notice says is stored and deleted:
         # every kind of material that is on must be stated on the rendered privacy notice
         # and the vendor line, with the day it was first stated, and every statement about
@@ -879,11 +729,6 @@ class Settings(BaseSettings):
                 + "; ".join(problems)
                 + ". State it on the page (web/templates/privacy.html, web/recipients.py) first"
             )
-        if self.image_pages_second_reader != "off":
-            from readablestem.ops.launch import second_reader_problem
-
-            if (problem := second_reader_problem(self)) is not None:
-                raise ConfigError(f"production start refused: {problem}")
         if self.dev_login_enabled:
             raise ConfigError("DEV_LOGIN_ENABLED must be false in production")
         if self.fake_models:

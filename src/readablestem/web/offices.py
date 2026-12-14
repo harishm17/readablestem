@@ -69,7 +69,6 @@ COMPANY_KEEPS = {
 def data_items(context: dict[str, Any]) -> list[DataItem]:
     """The data a conversion moves, from the context `offices_context` builds (the settings'
     features, the companies that receive documents, the retention times)."""
-    recipients = context["recipients"]
     hours, days = context["retention_hours"], context["opt_in_days"]
     ours = (
         f"{hours} hours after the instructor last works on it; {context['week_days']} days if "
@@ -103,14 +102,12 @@ def data_items(context: dict[str, Any]) -> list[DataItem]:
             "Until the instructor deletes the account",
         ),
     ]
-    tracing = tuple(r.name for r in recipients if "tracing" in r.purposes)
     items.append(
         DataItem(
             "Timings, counts, costs and error categories; never document text, images or "
             "file names",
-            ("Railway", *tracing),
-            "Railway keeps its standard logs for a limited time"
-            + ("; Langfuse as set in its project" if tracing else ""),
+            ("Railway",),
+            "Railway keeps its standard logs for a limited time",
         )
     )
     if context["analytics_on"]:
@@ -129,9 +126,9 @@ def received_by(items: list[DataItem], company: str) -> list[str]:
     return [item.label for item in items if company in item.sent_to]
 
 
-def offices_context(settings: Settings, *, tracer_on: bool = False) -> dict[str, Any]:
+def offices_context(settings: Settings) -> dict[str, Any]:
     """The variables both templates render with, besides the page-wide ones."""
-    context = privacy_context(settings, tracer_on=tracer_on)
+    context = privacy_context(settings)
     recipients = context["recipients"]
     model_companies = [r.name for r in recipients if r.gets_documents]
     context |= {

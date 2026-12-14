@@ -5,8 +5,7 @@ answers with the status word alone; which task is late, the storage, the sandbox
 production profile's hash are the admin's (`ops_report`, `/admin/health`, `/admin`).
 `/healthz` says the process answers and the database does. `/readyz` says the service can
 do its job: the database answers and takes a write within a second, the worker thread is
-alive and not stuck (with `WORKER_MODE=service`, the worker process's `ops_heartbeat` rows say
-so, `web.worker_rows`), and the model provider is set up. Each check is one word; nothing in the
+alive and not stuck, and the model provider is set up. Each check is one word; nothing in the
 answer comes from a setting's value, so a key or a connection string can never end up in it.
 
 The host sends SIGTERM and later kills the process. On Railway the gap is
@@ -23,16 +22,15 @@ import logging
 import signal
 import threading
 from collections.abc import Callable
-from datetime import timedelta
 from types import FrameType
 
-from sqlalchemy import select, text, update
+from sqlalchemy import text, update
 
 from readablestem.config import Settings
-from readablestem.ops import canary, heartbeat, profile
+from readablestem.ops import heartbeat, profile
 from readablestem.web import storage
 from readablestem.web.database import ping
-from readablestem.web.db import ErrorAggregate, OpsHeartbeat, session_scope, utcnow
+from readablestem.web.db import OpsHeartbeat, session_scope
 from readablestem.web.deps import AppContext
 from readablestem.web.logsafe import log_event
 
@@ -88,28 +86,6 @@ def _write_check(engine) -> str:
     return "ok"
 
 
-CANARY_DAYS = 7  # how far back the admin looks for a canary's latest result
-
-
-def canary_days(session, days: int = CANARY_DAYS) -> dict[str, dict[str, str] | None]:
-    """The latest result of each daily canary (`ops.canary.run_daily`) in the last `days` days:
-    {"decisions": {"day": ..., "status": ...}, "claude": ...}, None for one with no result (it
-    is off here, or has not run). Read from the day's counts, so it is the same whichever of the
-    HTTP cron route and `ops cron` ran it."""
-    since = (utcnow() - timedelta(days=days)).date()
-    rows = session.execute(
-        select(ErrorAggregate.day, ErrorAggregate.category)
-        .where(ErrorAggregate.step == canary.CANARY_STEP, ErrorAggregate.day >= since)
-        .order_by(ErrorAggregate.day.desc())
-    ).all()
-    found: dict[str, dict[str, str] | None] = {"decisions": None, "claude": None}
-    for day, category in rows:
-        kind, _, status = category.partition(":")
-        if kind in found and found[kind] is None and status and status != "run":
-            found[kind] = {"day": day.isoformat(), "status": status}
-    return found
-
-
 def ops_freshness(ctx: AppContext) -> tuple[bool, list[str]]:
     """(fresh, stale names): the backup ran in the last 26 hours and the cron in the last 2
     (`ops.heartbeat`). Names only. A database that does not answer is reported as
@@ -127,23 +103,19 @@ def ops_freshness(ctx: AppContext) -> tuple[bool, list[str]]:
 
 def ops_report(ctx: AppContext) -> tuple[bool, dict[str, object]]:
     """`(fresh, details)` for the admin: the status word, the stale names, the storage
-    report, the daily canaries' latest results, the sandbox probe, the worker's word (as
+    report, the sandbox probe, the worker's word (as
     `/readyz` gives it) and the production profile's hash. None of it is public
     (`/healthz/ops` gives the word only)."""
     ok, stale = ops_freshness(ctx)
-    canaries: dict[str, dict[str, str] | None] | None
     try:
         with session_scope(ctx.factory) as session:
             stored: dict[str, int | bool] | None = storage.report(session, ctx.settings)
-            canaries = canary_days(session)
     except Exception:
-        stored, canaries = None, None
+        stored = None
     details: dict[str, object] = {
         "status": "ok" if ok else "stale",
         "stale": stale,
         "storage": stored,
-        "canaries": canaries,
-        "canary_days": CANARY_DAYS,
         "sandbox": ctx.sandbox.public(),
         "worker": _worker_check(ctx),
         # The production profile's hash (ops/profile.py): it names no setting and no value,
@@ -154,10 +126,8 @@ def ops_report(ctx: AppContext) -> tuple[bool, dict[str, object]]:
 
 
 def _worker_check(ctx: AppContext) -> str:
-    if ctx.rows is not None:  # `WORKER_MODE=service`: the worker's own `ops_heartbeat` rows
-        return ctx.rows.worker()
     if not ctx.settings.run_worker:
-        return "disabled"  # another process runs the jobs
+        return "disabled"  # RUN_WORKER is off: this process runs no jobs
     worker = ctx.worker
     if worker is None:
         return "not_started"

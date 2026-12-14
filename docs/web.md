@@ -61,7 +61,7 @@ value and where that value came from. This page does not repeat those values.
 | `FEATURE_COURSE_GRANTS` | Off by default; needs `FEATURE_NOTATION_MEMORY`. Course grants (WS27.1, `web/shares.py`, `routes/courses.py`): the owner of a course gives a person, by the address they sign in with, the right to `view` or `review` every document in it, now and later. Off, the People section is not there, `/courses/{id}/people...` answer 404, and a `course_grants` row that exists gives no right. See "Course grants" below and docs/deploy-railway.md, "Before `FEATURE_COURSE_GRANTS` is turned on" |
 | `FEATURE_CLASS_LINK` | Off by default. The class link (WS27.2, `web/links.py`, `routes/class_link.py`): the owner of a ready document makes one link that opens the published student version at `/s/{token}` without a sign-in, until a last day at most 180 days away. Off, there is no section on the share page and `/s/...` answers 404. See "The class link" below and docs/deploy-railway.md, "Before `FEATURE_CLASS_LINK` is turned on" |
 | `OFFICE_INPUT_ENABLED`, `SOFFICE_PATH`, `OFFICE_TIMEOUT_S` | Word and PowerPoint uploads (T3-30). On by default but taken only where LibreOffice is installed (`SOFFICE_PATH`, else `soffice` on `PATH`); `OFFICE_TIMEOUT_S` (90) is how long LibreOffice may take for one file. See "Uploads and limits" |
-| `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS`, `FEATURE_COLOUR`, `FEATURE_NOTATION_MEMORY` | Content features, all off by default in code; which are on in production is in the production profile |
+| `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS`, `FEATURE_NOTATION_MEMORY` | Content features, all off by default in code; which are on in production is in the production profile |
 | `EQUATION_FILE_FACTS` | Equation reading flag (docs/steps.md), off by default in code; production's value is in the production profile. Turning it on needs a `PIPELINE_VERSION` bump. The line context, the glyph checks, the corrections from the glyphs and the model's page order have no switch: they always run. Layout reads every page one way (docs/layout.md): it has no switches |
 | `TABLE_FILE_FACTS`, `FIGURE_LABELS_ALWAYS` | What the file knows goes with the table and the figure (docs/steps.md, docs/tables.md, docs/layout.md), all off by default in code and in the production profile. Each one that is turned on needs a `PIPELINE_VERSION` bump: `TABLE_FILE_FACTS` and `FIGURE_LABELS_ALWAYS` change the request of their step (and its prompt). `TABLE_FILE_FACTS` on also sends the words printed in each table, so the tables row of `web/recipients.py` (the privacy page) must say so, with a new `stated` day, in the same release |
 | `FEEDBACK_QUESTIONS_ENABLED`, `EVENTS_ENABLED` | The two questions after a download, and content-free usage events (`events` table; see "Usage events"). Both on by default; the questions are stored as events, so they need both |
@@ -82,18 +82,16 @@ value and where that value came from. This page does not repeat those values.
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
 | `FEATURE_BEAMER_SOURCE` | Takes Beamer decks within LaTeX source ("LaTeX source" below). Off by default (production's value: the production profile); off, a Beamer deck is taken as a PDF and its source gets "cannot convert from source yet"; needs `FEATURE_LATEX_SOURCE` |
 | `FEATURE_BATCH_ZIP` | Takes a `.zip` of documents as a batch ("Zip of documents and the batch page" below). Off by default (production's value: the production profile) |
-| `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). The second automated check's requests count in dollars, not as model calls |
+| `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
 | `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $0.30 and 80; with `MODEL_PROVIDER=anthropic`, as in production, the dollar default is $1.00), so one dense page cannot use a long document's allowance |
-| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: a letter in the other case, a power lost, added or moved, and ink no block accounts for are flagged by comparing the reading with the strokes, docs/layout.md), `IMAGE_PAGES_SECOND_READER` (`off`, `local`, `claude`, `openai`; default `off`), `IMAGE_PAGES_SECOND_READER_TIME_S` (120) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"); the last one, the second reader (`docs/math-readers.md`, "Using a reader in the pipeline") reads the crop of each handwritten display equation and compares it with the page's reading, so the review card can offer the differences as choices (it must also be enabled with its `MATH_READER_*_ENABLED`). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
-| `DECISIONS_FIGURE_VERIFY`, `DECISIONS_EQUATION_SHADOW`, `DECISIONS_CANARY` (and thresholds) | The second automated check (ADR 0005): an optional note on accepted figures, a shadow on equations, a daily drift canary that the HTTP cron route and `readablestem ops cron` both run (docs/steps.md, docs/operations.md). All on by default in code; the Decisions ones do nothing with `MODEL_PROVIDER=anthropic` |
+| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: a letter in the other case, a power lost, added or moved, and ink no block accounts for are flagged by comparing the reading with the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
 | `MODEL_PROVIDER`, `OPENAI_API_KEY`, `MAIN_MODEL`, `CHEAP_MODEL` | Which provider answers (`openai` is the default in code; production's provider is in the production profile) and its key and models |
-| `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP`, `ANTHROPIC_REFUSAL_FALLBACK` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, how hard the models think, and the server-side refusal fallback. `MAIN_MODEL`/`CHEAP_MODEL` and the Decisions API check are then not used. docs/deploy.md, "Using Claude" |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP`, `ANTHROPIC_REFUSAL_FALLBACK` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, how hard the models think, and the server-side refusal fallback. `MAIN_MODEL`/`CHEAP_MODEL` are then not used. docs/deploy.md, "Using Claude" |
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without an OpenAI key. Refused in production |
-| `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_REKEY`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). `MODEL_ANSWERS_REKEY=true` reads a file recorded before 2026-11-11 through its older keys and writes each row found that way again under the new one (docs/eval.md, "Recorded answers"). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. With the Claude second check on (`CLAUDE_SECOND_CHECK`), its answers go into the same file (step `check`) and replay from it, offline as well; a verdict the file lacks comes back as an unanswered check, with no call. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
+| `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_REKEY`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). `MODEL_ANSWERS_REKEY=true` reads a file recorded before 2026-11-11 through its older keys and writes each row found that way again under the new one (docs/eval.md, "Recorded answers"). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | When a job is deleted: 24 h after the last activity, 7 days if the user keeps it, 30 days from upload if they also let ReadableSTEM look at the results (`web/retention.py`) |
 | `CRON_TOKEN` | Shared secret for `/internal/cron/aggregate-and-purge`, compared in constant time. Required in production, at least 32 characters, or the purge would never run; the route also guards the daily paid canaries. Every call counts against the cron rate limit, wrong tokens included |
 | `RUN_WORKER`, `WORKER_POLL_S` | Run the worker thread in this process; queue poll interval (an upload or a new part wakes the worker at once, so this is only the wait between looks at an idle queue) |
-| `WORKER_MODE`, `WORKER_SLOTS` | `inline` (the default): the web process starts the worker thread, as above. `service`: the web process starts none and only `readablestem worker` converts, `WORKER_SLOTS` jobs at once (default 1; the web process's own thread is always one). The web process then reads the worker's liveness, the AI service's health and the sandbox probe from `ops_heartbeat` rows. docs/deploy-railway.md, "The worker as its own service" |
 | `SOURCE_URL`, `CONTACT_EMAIL` | Footer "Source code" link (the AGPL source offer; the license sentence is on /terms, ADR 0003 addendum); contact on the 403, privacy and terms pages |
 
 ## Routes
@@ -115,9 +113,9 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/demo` | anyone | `web/demo/index.html` if present (served with the sandbox CSP, an `ETag` and `Cache-Control: public, max-age=3600`, and a 304 for a matching `If-None-Match`: "Security headers"), else a "being prepared" page |
 | GET `/demo/listen` | anyone | "Listen as a student" for the stored demo: the transcript of what a screen reader roughly says, with the player ("Listen as a student", below); `noindex`, read-only |
 | GET `/guides` | anyone | The list of the guides below it, each with an audience line, its summary and date (`seo.GUIDES`); in the sitemap, `llms.txt` and the footer. The comparison guide ("Choosing a tool for STEM course files") opens with a short decision list by file and need, then the table; its Inputs cell and the landing, limits, ADA, offices and privacy pages name LaTeX source only when `latex_source` is on |
-| GET `/privacy`, `/terms` | anyone | Each opens with a short summary (privacy: a retention table, `_retention_table.html`, the default and every exception, from the settings; terms: "In short"). The beta wording, describing the real behavior (hourly purge, the `backup` service's daily database dumps kept about 6 days, Langfuse only when tracing is on). `readablestem ops launch-check` lists any unfinished wording left on the public pages |
+| GET `/privacy`, `/terms` | anyone | Each opens with a short summary (privacy: a retention table, `_retention_table.html`, the default and every exception, from the settings; terms: "In short"). The beta wording, describing the real behavior (hourly purge, the `backup` service's daily database dumps kept about 6 days). `readablestem ops launch-check` lists any unfinished wording left on the public pages |
 | GET `/privacy/retention` | anyone | The retention summary, a one-page HTML download for an office (`retention_summary.html`): what is kept, for how long, who receives it and the deletion rules, from the same settings, data list (`offices.data_items`), recipients and `_deletion_rules.html` as `/privacy` and `/security`. Linked from `/privacy` and `/security` |
-| GET `/for-accessibility-offices` | anyone | The page for an accessibility or procurement office (`web/offices.py`, `offices.html`): data flow (an SVG with a described list as its text equivalent), a table by kind of data (what is sent where and for how long) at the top, written from `offices.data_items`, a pointer to the table by company on `/security#by-company` (one row per entry of `web/recipients.py`, the list `/privacy` uses, so tracing and analytics appear only when on), retention from the settings (`_retention_table.html`), no training and the `store` setting (OpenAI path only), student records (FERPA), what the tool does not do, an eight-step pilot checklist. It makes no conformance claim (`tests/test_web_offices.py`). Linked from every footer, in the sitemap and `llms.txt` |
+| GET `/for-accessibility-offices` | anyone | The page for an accessibility or procurement office (`web/offices.py`, `offices.html`): data flow (an SVG with a described list as its text equivalent), a table by kind of data (what is sent where and for how long) at the top, written from `offices.data_items`, a pointer to the table by company on `/security#by-company` (one row per entry of `web/recipients.py`, the list `/privacy` uses), retention from the settings (`_retention_table.html`), no training and the `store` setting (OpenAI path only), student records (FERPA), what the tool does not do, an eight-step pilot checklist. It makes no conformance claim (`tests/test_web_offices.py`). Linked from every footer, in the sitemap and `llms.txt` |
 | GET `/for-accessibility-offices/summary` | anyone | The same facts on one printable page, a self-contained HTML file sent as a download (`offices_summary.html`, inline style, no script, `VIEW_CSP`); not indexed. Its table of data is the page's (`offices.data_items`), the pilot is an ordered list, and it prints on one Letter or A4 page (`tests/test_web_ux2_lane_d_browser.py`) |
 | GET `/limits` | anyone | Known limits: what you can upload first (file types, size, daily limits, storage, how long it is kept), then what it handles and does not do, how much review it needs, and the measured accuracy (including tables, links, color, language and file types, as this server is set up) |
 | GET `/help` | anyone | The help pages and what each one answers (WS25.4, F-384): how to review, posting, when a LaTeX upload fails, and the known limits page (linked, not repeated). The list is `templates/_help_pages.html`, which every help page ends with as a row of links; a "Help" link is in the footers (not the sign-in pages' one-task footer) |
@@ -1000,9 +998,9 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   `\text{}`; `mathml`: LaTeXML's MathML for each formula and `<mtext>` for the words, through the
   sanitiser); a cell that does not pass is its text. The reader fills the fields of today's
   content model that the PDF path fills and it did not: `TableGrid.header_cols` (the leading
-  columns LaTeXML wrote as `th`; nothing is guessed from the look of a table) and
-  `Element.colour_runs` (a color `xcolor` set on words, by the PDF path's own rule
-  `text_pass.is_run_colour`). Runs for emphasis, line breaks, notes, roles, the language of a
+  columns LaTeXML wrote as `th`; nothing is guessed from the look of a table), and it counts
+  the color `xcolor` sets on words (by the PDF path's own rule `text_pass.is_run_colour`) for
+  the `colour_used` notice. Runs for emphasis, line breaks, notes, roles, the language of a
   span and the quotation and `babel` definitions need Element v2 (WS16.2) and WS18.2 and are not
   read yet.
 - **Beamer** (`FEATURE_BEAMER_SOURCE`, off by default, needs `FEATURE_LATEX_SOURCE`): a deck is
@@ -1829,8 +1827,7 @@ review MF16). The `utc_text` filter is the plain text, for titles and attributes
 A day with no time of day is written by one function, `web.dates.format_day` (the `day` template
 filter): "October 9, 2026", or "Oct 9, 2026" with `'short'`, from a date, a time (put in UTC
 first) or an ISO date. It is used for the day a version was made, a policy's date, the last day
-of a class link, the offices summary's "Facts as they were on ...", the admin page's day columns
-and canary days, and a quota's reset time (`format_time`, "00:00 UTC"). The pipeline's
+of a class link, the offices summary's "Facts as they were on ...", the admin page's day columns, and a quota's reset time (`format_time`, "00:00 UTC"). The pipeline's
 About-this-document date uses the same words (`checked_words.long_date`). Left as they were on
 purpose: the operator console and `ops` reports (ISO days, for sorting and pasting), machine
 `datetime` attributes and `<input type="date">` limits.
@@ -2321,17 +2318,10 @@ conservative. A model call now costs one more INSERT to hold and a SELECT and a 
 
 ## Worker (`web/worker.py`)
 
-A thread started and stopped with the app's lifespan when `RUN_WORKER=true` and `WORKER_MODE=inline`
-(the defaults). With `WORKER_MODE=service` the same `Worker` runs in `readablestem worker`
-(`web/worker_service.py`): `WORKER_SLOTS` of them in one process, no web server. Several workers
-on one database are safe: a job is claimed by one conditional UPDATE (`WHERE status = 'queued'`,
+A thread started and stopped with the app's lifespan when `RUN_WORKER=true` (the default).
+Several workers on one database are safe: a job is claimed by one conditional UPDATE (`WHERE status = 'queued'`,
 after `SELECT ... FOR UPDATE SKIP LOCKED` on Postgres), so a job goes to one of them, and a job
-whose worker died is requeued when its lease runs out, whichever worker notices first. What the
-web process reads from the worker (`web/worker_rows.py`): rows `worker.<slot>` (written every
-10 seconds: the slot's state and how long since its loop last showed life), `provider` (the AI
-service's recent requests, `web/provider_health.py`) and `sandbox` (the probe's result,
-`web/sandbox_status.py`) of `ops_heartbeat`; they hold words, numbers and times, nothing from a
-document.
+whose worker died is requeued when its lease runs out, whichever worker notices first.
 
 - **Claiming.** Fewest attempts first, so a retried job goes behind fresh ones; within
   that, people take turns (`web/fair_queue.py`): the owner whose latest job started
@@ -2378,7 +2368,7 @@ document.
   exception aborts the run. Model calls already in flight finish. The outcome is
   "discarded", not a failure.
 - **Running.** `converter(pdf_bytes, settings=..., client=client_factory(settings,
-  budget), progress=...)` (plus `tracer=` when tracing is on), where `budget` is a
+  budget), progress=...)`, where `budget` is a
   `JobBudget` over the daily `DbSpendGuard` with what is left of the job's caps
   (`worker.job_caps`: `MAX_USD_PER_JOB` and `MAX_MODEL_CALLS_PER_JOB`, lowered to the
   per-page allowances times the pages). The caps cover the job, not one attempt, and are
@@ -2545,7 +2535,7 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   crop is cut, its step is submitted, the next crop is cut) and pass page objects, which cannot
   cross a process. The child has no key, no database URL and no token (`core/childenv.py`,
   plus `TABLE_MODEL_DIR`) and asks the parent, over a socket, for everything outside: model
-  requests and the job's verifier (`VisionClient.run`), progress and stage progress, the step
+  requests (`VisionClient.run`), progress and stage progress, the step
   cache, the call observer. The parent answers with the job's real client, so spend
   accounting is unchanged: every reservation is still one conditional UPDATE on the job's row
   in the parent, against the job caps and the daily cap, and every database write is the
@@ -2592,8 +2582,6 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   `FEATURE_TABLES` the child also loads the table models, which `PRELOAD_TABLE_MODELS` no
   longer does in the web process (the models would only sit in memory there). On one vCPU the
   imports and the model load take longer (deploy.md, "Sizing": 4-5 s for the models alone).
-- *Not carried over.* Tracing (`TRACING_ENABLED`, off in production) records the worker's
-  spans only; the pipeline's inner spans are not sent from the child.
 - *Still in the web process.* Not conversions: the sample document's crops (`web/sample.py`,
   once per process, from a file shipped in the repository) and what the review screen cuts
   through `web/page_images.py`, which already uses the probe's child.
@@ -2943,8 +2931,8 @@ image itself without script).
   taken off; posted as an edit, so it goes through the same checks, and offered only
   when those checks pass and the same comparison then finds no meaning-level
   difference), the edit box open, and Accept as the secondary **Accept anyway**.
-  **A second reading** (a handwritten display equation whose second reader read it differently
-  in a few symbols; `Element.alternatives`, `web/reading_chips.py`, `pipeline/image_page_reconcile.py`):
+  **A second reading** (a symbol the page reader named as one it was unsure of, with what else it
+  may be; `Element.alternatives`, `web/reading_chips.py`, `pipeline/page_reader_build.py`):
   under the proposal, "A second reading differs" with one button for each other reading,
   grouped by the symbol of the page reading it replaces ("Where the proposal above has `X` (said
   "capital X"), the other reader had:"; "the 2nd `x`" when the symbol stands more than once). A button's words say what the choice means ("Use capital X",
@@ -2960,11 +2948,11 @@ image itself without script).
   removes transitions. They are shown only while the decision is open and only for the reading
   they were made for (`ReadingAlternatives.latex` is the fix's current LaTeX; after an edit, or an
   Undo to another reading, they are not shown), and only when there are alternatives, so nothing
-  changes with the second reader off. The crop beside it is the equation's own, as for any
+  changes for a reading with no doubts. The crop beside it is the equation's own, as for any
   equation: no box for the single symbol is stored, so the symbol is named in words and not
   outlined on the picture. A chosen reading is recorded as such in the review record
-  (`ReviewEdit.after["second_reader_choice"]`, "Edited: chose the reading a second reader gave for
-  one symbol"), only when the form says it was a choice and the LaTeX is one the card offered.
+  (`ReviewEdit.after["second_reader_choice"]`, a name kept for stored rows; "Edited: chose another
+  reading the tool offered for one symbol"), only when the form says it was a choice and the LaTeX is one the card offered.
   **The other reading** (an equation the page reader and the crop read differently;
   `EquationFix.other_latex`, `web/reading_chips.py` `other_reading_for`): under the proposal, "The other
   reading" says why the item is asked (which of the page's reading and the close-up's is the proposal), shows the other reading's formula in the same framed row as the proposal ("Other
@@ -3804,17 +3792,7 @@ works on the whole document, not on the view (below).
    "optional"`: a bold subscript, a double-struck R the PDF cannot show, a heading with
    weak evidence, a long alt text), folded into a `<details>`. Each item's summary line is
    its note in plain English (`web/messages.py`); unfolding it shows the full card, which
-   can still be edited or rejected. Nothing here counts toward "done". The second
-   automated check's note on a figure (ADR 0005: a possible mismatch between the alt
-   text and the image) is listed here by policy, but it is not something small, so the
-   page does not call it that: when there is one, the line at the top says "... optional
-   checks do not hold anything up, but 1 of them is worth a look" instead of "can be
-   looked at if you want", the intro says such figures are worth a look (a wrong alt text
-   changes what a screen reader user hears; the check is new and can be wrong, so it does
-   not hold up the document), the section's lead counts them apart from the small notes,
-   and their card says "Optional item (worth a look; it does not hold up the document)"
-   instead of "nothing to do unless you disagree" (`core.triage.second_check_note`;
-   `tests/test_web_second_check_browser.py` checks the lead).
+   can still be edited or rejected. Nothing here counts toward "done".
 3. **Your decisions** and **Accepted automatically**: everything else, folded, what the
    reviewer decided apart from what was accepted for them (UX review MF14). Each folded
    summary line names its item: "Heading 2 “Displacement Problems”, page 1: Accepted
@@ -3973,10 +3951,8 @@ The measured load is about 1.8 decisions per page (the 15 held-out sections; `/l
 because the model was not sure enough to accept them itself:
 
 - **Accept equations that passed every check**: equations still undecided
-  (`needs_review`) with a usable proposal, no failed check of any kind, no reason code, no
-  second-check answer other than "ran and found nothing" (a possible mismatch, or an answer that
-  failed open or was not judged, `flagged` not false, keeps it for a person; a fix the check never
-  looked at has nothing to doubt), and on their own (not in a group);
+  (`needs_review`) with a usable proposal, no failed check of any kind, no reason code, and on
+  their own (not in a group);
 - **Accept figures with generated alt text**: figures in the same state with a
   non-empty alt text that are not marked decorative.
 

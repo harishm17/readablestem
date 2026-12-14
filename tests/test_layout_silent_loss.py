@@ -372,8 +372,3 @@ def test_a_compare_crop_covers_a_cut_word_with_an_overbar_on_its_line_only():
     covers = pdf_probe.cut_words(page, pymupdf.Rect(0, 0, edge, page.rect.height))
     assert covers
     assert max(cover.height for cover in covers) < 3 * 11
-
-
-# --------------------------------------------------------------------------- say once
-# A17 / SW60: what the page says is counted against what the elements say, and the
-# conversion notes, in shadow and content-free, a page that lost a block.

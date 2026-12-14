@@ -18,7 +18,6 @@ def test_every_model_production_names_has_a_price():
         # "unset": the step takes the main or the cheap model, which are settings here too.
         if setting.endswith("_model") and isinstance(model, str) and model != profile.UNSET
     }
-    assert {"main_model", "cheap_model", "claude_check_model"} <= set(named)
+    assert {"main_model", "cheap_model"} <= set(named)
     for setting, model in named.items():
-        table = pricing.DECISIONS_PRICES if setting == "decisions_model" else pricing.PRICES
-        assert model in table, f"{setting.upper()}={model} has no row in models/pricing.py"
+        assert model in pricing.PRICES, f"{setting.upper()}={model} has no row in models/pricing.py"

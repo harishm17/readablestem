@@ -118,11 +118,8 @@ Rules that keep the plan honest:
    second place deleted documents live, so it would need a short lifetime (an R2 lifecycle rule
    of 3 days) and a sentence on the privacy page.
 3. **Cron: the Railway cron service (option A).** The HTTP route (`POST
-   /internal/cron/aggregate-and-purge`) and `ops cron` both run the two daily canaries, each at most
-   once per UTC day (the Claude canary, about $0.04 a run; the OpenAI Decisions canary, which is
-   off under Anthropic). In production the Claude canary does nothing until
-   `CLAUDE_SECOND_CHECK` is turned on (it is `off` in code), so no canary spends anything by
-   default. Their status goes in the cron heartbeat's note and on `/admin` ("Daily checks").
+   /internal/cron/aggregate-and-purge`) and `ops cron` do the same work and send no model
+   request.
 4. **LibreOffice in the image (Word and PowerPoint uploads).** Off by default. To turn it on:
    variable `INSTALL_LIBREOFFICE=true` on the web service and a memory allowance of 2 GB (below).
    Check `readablestem ops launch-check` first.
@@ -133,11 +130,10 @@ Rules that keep the plan honest:
 Already set by hand on the web service: `ENV=prod`, `PORT=8080`, `BASE_URL=https://readablestem.com`,
 `DATABASE_URL`, `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `SESSION_SECRET`, `CRON_TOKEN`,
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CONTACT_EMAIL`, `ADMIN_EMAILS`,
-`DAILY_SPEND_CAP_USD=10`, `PER_USER_DAILY_PAGE_QUOTA=300`, `TRUSTED_PROXY_HOPS=1`, the `FEATURE_*`, `EQUATION_*` and
-the `DECISIONS_*` variables (their production values: "Feature flags in production" below). The `DECISIONS_*` ones (`DECISIONS_CANARY`, `DECISIONS_EQUATION_SHADOW`,
-`DECISIONS_FIGURE_VERIFY`) have no effect under `MODEL_PROVIDER=anthropic`: they only control OpenAI's
-Decisions API check, which is skipped with Claude (`models.verifier.any_check_enabled`). They stay in
-`.railway/railway.ts` so the plan stays empty. `SIGNUP_MODE` and the open-tier variables in the next
+`DAILY_SPEND_CAP_USD=10`, `PER_USER_DAILY_PAGE_QUOTA=300`, `TRUSTED_PROXY_HOPS=1`, the `FEATURE_*` and `EQUATION_*`
+variables (their production values: "Feature flags in production" below). The `DECISIONS_*` variables
+of the removed second automated check (ADR 0005) left `.railway/railway.ts` on 2026-12-14: the next
+`railway config plan` lists them as deletions, and deleting them from the service changes nothing. `SIGNUP_MODE` and the open-tier variables in the next
 table are also set on web; the app starts without them, in `allowlist` mode.
 
 `PORT` must stay `8080`: the Dockerfile's start command is fixed to that port, and Railway
@@ -160,8 +156,6 @@ production if a required one is missing, and logs the reason):
 | `FEEDBACK_URL` | The footer's Feedback link. | Leave unset: it becomes an email to `CONTACT_EMAIL`. A form service is a new data processor to name on the privacy page. |
 | `ALERT_EMAIL` | Read only by `deploy/deploy.sh` (Google Cloud alert policies). The app ignores it, so setting it on Railway does nothing. | Skip. Use Railway's project notifications and the GitHub uptime checks (below). |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | Defaults 24 hours after the last activity, and 30 days for a document whose owner also lets the developer look at the results; "Keep for 7 days" is a per-upload choice with a fixed length (`web/retention.py`). Neither is named in `railway.ts`, so production uses the defaults. | Leave unset. If you set them, the cron service needs the same values (reference the web service's). |
-| `CLAUDE_SECOND_CHECK` | The Claude second check: `off` (the code default since WS10.5) skips it; `shadow` asks a second model about each equation and figure and only records its answer; `enforce` acts on it. Declared on `web` in `railway.ts`. | Production's value is in the production profile. It was set to `off` on 2026-11-09: on the first real-model walkthrough (4 OCW documents) the shadow check changed no output and cost about 16% of the spend. Turn it back on only for a measured run. |
-| `CLAUDE_CANARY` | Daily drift check of the Claude second check. The cron service (`ops cron`) and the HTTP cron route run it, at most once per UTC day, and only while `CLAUDE_SECOND_CHECK` is not `off`. | Leave unset. |
 | `INSTALL_LIBREOFFICE` | Build argument, see decision 4. | Unset. |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project (docs/web.md, "LaTeX source"; ADR 0008). Declared on `web` in `railway.ts`. | Production's value is in the production profile (it was turned on 2026-11-04 13:53 UTC, once the start-up sandbox probe passed on Railway, see "LaTeXML" below). Turn it on only after the image has LaTeXML (`INSTALL_LATEXML`) and `railway ssh -s web -- readablestem ops sandbox-probe --require-latexml` prints PASS. |
 | `FEATURE_BATCH_ZIP` | Takes a `.zip` of PDFs and LaTeX project folders as a batch of documents (docs/web.md, "Zip of documents and the batch page"). Declared on `web` in `railway.ts`. | Production's value is in the production profile; keep it off until real course sources (zips of projects) have been tried. Zips of LaTeX projects also need `FEATURE_LATEX_SOURCE` (on). |
@@ -170,9 +164,7 @@ production if a required one is missing, and logs the reason):
 | `FEATURE_COURSE_GRANTS` | Course grants: an owner gives a person every document of a course (docs/web.md, "Course grants"). Needs `FEATURE_NOTATION_MEMORY`. Declared on `web` in `railway.ts`. | Off, and stays off until the list in "Before `FEATURE_COURSE_GRANTS` is turned on" below is done. |
 | `FEATURE_BEAMER_SOURCE` | Takes Beamer decks within LaTeX source (needs `FEATURE_LATEX_SOURCE`; docs/web.md). Declared on `web` in `railway.ts`. | Production's value is in the production profile; keep it off until a few real decks have been converted and read. |
 | `INSTALL_LATEXML` | Build argument: adds LaTeXML, TeX Live's base and ImageMagick (about 270 MB; see "LaTeXML" below). Needed for LaTeX source uploads, which also need the sandbox to pass `readablestem ops sandbox-probe` on this image. Declared on `web` in `.railway/railway.ts` so that `railway config apply` keeps it. | Leave as it is: the probe passes on Railway with it. |
-| `INSTALL_MATH_READER` | Build argument: adds the local handwriting reader's model files (0.6 GB; `docs/math-readers.md`, "The local reader"). Only `IMAGE_PAGES_SECOND_READER=local` makes the pipeline call it, and both it and `MATH_READER_LOCAL_ENABLED` are off by default (production's values: the production profile). With it, allow 2 GB of memory. | Unset. |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | How long Railway waits between SIGTERM and SIGKILL for the old deployment (its documented default is 0). The worker stops claiming at once on SIGTERM and gives its running job back; uvicorn waits up to 5 s for open connections, then the worker stop up to 3 s. | `10`, set as `deploy.drainingSeconds` on `web` in `.railway/railway.ts` |
-| `TRACING_ENABLED` and the Langfuse keys | Off. | Leave off. |
 
 The Google client needs `https://readablestem.com/auth/callback` as an authorized redirect URI
 (exact match; the app sends `BASE_URL + /auth/callback`). Sessions are per host: sign in again at
@@ -494,8 +486,7 @@ Its build is not charged.
 ### Option B: the HTTP route
 
 `POST https://readablestem.com/internal/cron/aggregate-and-purge` with the header `X-Cron-Token: <CRON_TOKEN>`.
-It does the same work, logs `cron_done`, returns 200 or 500, and also runs the daily Claude canary
-(about $0.04 a run, at most once a day; set `CLAUDE_CANARY=false` to stop that). It is limited to 10 calls per 5 minutes per address.
+It does the same work, logs `cron_done` and returns 200 or 500. It is limited to 10 calls per 5 minutes per address.
 Railway has no HTTP scheduler, so a scheduler of your own has to call it. Do not put the token in a
 workflow file; use a repository secret:
 
@@ -557,8 +548,7 @@ web process plus a child of about 0.3-0.5 GB resident. Recommendation:
 **allow 2 GB, expect 0.4 to 0.9 GB resident, and do not set a limit below 1 GB** (an upload is held once while it is read and twice more by the database driver when it is stored, measured with SQLite: so one of 100 MB adds about 300 MB, and `MAX_CONCURRENT_UPLOADS=3` of them 900 MB: 1 GB was enough for 20 MB uploads); with
 `INSTALL_LIBREOFFICE=true` allow 2 GB (LibreOffice's own process holds about 190 MB while a Word file
 converts and is not running when the child peaks, so the peak is the child's: 0.41 to 0.42 GB, measured
-2026-11-19, below); with `INSTALL_MATH_READER=true` and the reader enabled, a child that has loaded it holds
-about 1.1 GB resident (measured, 74 crops), so allow 2 GB there too. Railway bills memory by use, not by what is allowed, so a higher allowance costs nothing
+2026-11-19, below). Railway bills memory by use, not by what is allowed, so a higher allowance costs nothing
 until it is used. Railway's Hobby plan lists up to 48 GB per service in its pricing page;
 a service memory limit is a setting only if you want to cap it (Settings > Resource limits, **confirm**). `.railway/railway.ts` configures no memory limit for `web` (nor CPU), so there is none to raise: leave it unset, or if you set one, set **2 GB** for `web` (three 100 MB uploads in memory at once are about 900 MB, plus the 0.5 to 0.9 GB of a conversion).
 Watch the Metrics tab during the first real conversions and the first 500-page upload.
@@ -707,63 +697,6 @@ same order, so **read the real before and after sizes from the first Railway bui
 7-picture demo page (700 KB of HTML) took 0.7 s and 248 MB resident, measured on the development box with
 pandoc 3.7; the web service lets two run at once and caps each at 2 GB of heap, so allow for about 0.5 GB
 more while two Word files are made. Check the build log for the pandoc version line.
-
-## The worker as its own service
-
-By default (`WORKER_MODE=inline`) the worker is a thread of `web`: a conversion and a request
-share one process. With `WORKER_MODE=service` a second Railway service, `worker`, runs
-`readablestem worker` (the same image; no web server) and `web` starts no worker. Measured on the
-development box with replayed 10-page documents (no model calls), four readers loading one
-review page while four conversions ran: the web process held 289 MB before and 364 MB after
-inline, and 220 MB before and 257 MB after in `service` mode; the review page's median went from
-291 to 312 ms inline (95th percentile 334 to 380) and from 252 to 273 ms (284 to 320) with the
-worker apart. The conversion itself was already a child process, so the gain is the web
-process's memory and the worker's share of its CPU, not a faster page.
-
-**Not in `railway.ts` yet.** Adding the service to the file would make the next `railway config
-apply` create and start a second service whatever `WORKER_MODE` says, so it is written here, as
-the step an operator takes, and not there. Two claimers are safe (a job is claimed by one
-conditional update, docs/web.md "Worker"), so the order is: add the service, check it, then
-switch `web`.
-
-1. Add this to `.railway/railway.ts` (next to `cron`), and `worker` to the `resources` list:
-
-   ```ts
-   // Conversions, apart from the web process (WORKER_MODE=service on web). Same image; no
-   // domain, no health check. SIGTERM to SIGKILL: the worker stops claiming and ends its
-   // running jobs' leases within 20 s (web/worker_service.py DRAIN_S), so 30 here.
-   const worker = service("worker", {
-     build: { buildEnvironment: "V3", builder: "RAILPACK" },
-     start: "readablestem worker",
-     replicas: { iad: 1 },
-     deploy: {
-       drainingSeconds: 30,
-       limitOverride: { containers: { memoryBytes: 2 * 1024 ** 3 } }, // one slot; +1 GB a slot
-     },
-     env: preserved(...appVariables, ...profileVariables, "WORKER_SLOTS"),
-   });
-   ```
-
-   Its variables are references to `web`'s (`${{web.NAME}}`), as `cron`'s are; `WORKER_MODE` and
-   the settings of `webOnlyVariables` that conversions read (the feature switches, the
-   `MAX_USD_*` caps, `EQUATION_*`, `IMAGE_PAGES_*`, ...) must
-   reach it too, so reference every name of `webOnlyVariables` except `PORT` and `MS_*`. No
-   pre-deploy command (two services migrating at once would race). Run `railway config plan`,
-   review, `railway config apply`, then `railway up --service worker`.
-2. With `web` still inline, the new service starts claiming jobs beside it. Look at its logs for
-   `worker_service_started`, and at `/readyz` after step 3.
-3. Set `WORKER_MODE=service` on `web` (`railway variable set WORKER_MODE=service --service
-   web`) and redeploy it. `/readyz` should say `"worker": "ok"` within a minute, and a test
-   upload should convert.
-
-**Rolling back is one setting:** `WORKER_MODE=inline` on `web`, then redeploy `web`; it runs its
-own worker thread again. Scale `worker` to zero or remove it afterwards so that it does not keep
-claiming (two claimers are safe, only needlessly costly).
-
-**Cost.** A second service: its memory is billed by use, about 0.3 GB resident while idle
-(about $3 a month at $10 per GB-month) and more while a conversion runs, which `web` no longer
-holds. `WORKER_SLOTS` above 1 runs that many conversions at once in the one service and needs 1 GB
-more memory for each.
 
 ## Ship a new version
 

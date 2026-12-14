@@ -4,8 +4,8 @@ A reading of handwriting can be doubtful in one symbol: `x` or `X`, `p` or `\rho
 `f^{-1}(y)`. A review can settle that with one click if it knows where the symbol is and what
 else it may be. This module makes that data from any source of "what else":
 
-- `from_reading` takes another reading of the same expression (a second reader's) and turns
-  where the two differ into spans of the stored reading, with the other reading's LaTeX as the
+- `from_reading` takes another reading of the same expression (`EquationFix.other_latex`) and
+  turns where the two differ into spans of the stored reading, with the other reading's LaTeX as the
   option;
 - `resolve_doubts` takes named doubts (a symbol, which time it stands, other LaTeX for it), as
   a reader that lists its own doubts would give them.

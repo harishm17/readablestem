@@ -75,7 +75,6 @@ __all__ = [
     "CachedClient",
     "answer_key",
     "effective_effort",
-    "keep_second_check_answers",
     "load_rows",
 ]
 
@@ -153,9 +152,6 @@ class CachedClient:
         self._lock = threading.Lock()
         self._answers = AnswerSet([row for row in load_rows(path) if not unserved(row)])
         self._local = threading.local()  # per thread: did the last first attempt only stage?
-        self.verifier = getattr(inner, "verifier", None)
-        # The second check's own `CachedClient`, when the run keeps its answers too.
-        self.second_check: CachedClient | None = None
         self.hits = 0
         self.misses = 0
         # Of the misses, those this client then answered live and wrote down (`unanswered`).
@@ -364,13 +360,7 @@ class CachedClient:
             row["usd"] += call.cost_usd
             row["steady_usd"] += steady
 
-    def summary(self) -> Mapping[str, Any]:
-        out = self._summary()
-        if self.second_check is not None:
-            out["second_check"] = dict(self.second_check._summary())
-        return out
-
-    def _summary(self) -> dict[str, Any]:
+    def summary(self) -> dict[str, Any]:
         extra: dict[str, Any] = {}
         if self.rekeyed:
             extra["answers_file_rekeyed"] = self.rekeyed
@@ -387,28 +377,3 @@ class CachedClient:
             "replayed_cost_usd": round(self.replayed_cost_usd, 6),
             **extra,
         }
-
-
-def keep_second_check_answers(client: Any, cached: CachedClient, *, offline: bool) -> None:
-    """The Claude second check asks the model too: its answers go into the same file under
-    their own step ("check"), so a replay spends nothing on it either. `client` is the real
-    client the check hangs on, `cached` the one the pipeline sees. Offline, the check is
-    handed to `cached` (whose inner client is None, so it has none of its own) behind a
-    `CachedClient` that refuses a missing verdict: the check runs as it did when recorded,
-    and a verdict the file lacks comes back as an unanswered check, with no call."""
-    from readablestem.models.claude_verifier import ClaudeVerifier
-
-    verifier = getattr(client, "verifier", None)
-    if not isinstance(verifier, ClaudeVerifier):
-        return
-
-    def wrap(inner: Any) -> Any:
-        check = CachedClient(
-            None if offline else inner, cached._path, inner.settings, rekey=cached._rekey
-        )
-        cached.second_check = check
-        return check
-
-    verifier.wrap_client(wrap)
-    if offline:
-        cached.verifier = verifier

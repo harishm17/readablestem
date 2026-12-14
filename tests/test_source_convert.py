@@ -378,7 +378,7 @@ def test_bold_italic_and_code_the_source_states_are_runs_and_colour_is_counted()
     table = next(e for e in result.elements if e.table)
     assert [c.text[r.start : r.end] for c in table.table.cells for r in c.runs] == ["closed"]
     assert "<strong>closed</strong> book" in result.html
-    # colour is kept only with its setting on: off, the notice says how many passages
+    # colour is counted, not kept: the notice says how many passages
     assert [(n.code, n.count) for n in result.notices if n.code == "colour_used"] == [
         ("colour_used", 1)
     ]

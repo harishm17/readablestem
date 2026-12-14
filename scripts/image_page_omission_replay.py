@@ -56,7 +56,6 @@ ANSWERS = {
 def environment(arm: str) -> dict[str, str]:
     env = dict(os.environ)
     env.update(
-        CLAUDE_SECOND_CHECK="off",
         FEATURE_IMAGE_PAGES="true",
         IMAGE_PAGES_MODEL="claude-opus-5-5",
         IMAGE_PAGES_OMISSION_CHECK="true" if arm == "on" else "false",

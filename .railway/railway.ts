@@ -95,10 +95,6 @@ ls -l /backups
 const shellQuote = (text: string) => "'" + text.replace(/'/g, "'\\''") + "'";
 
 // Settings shared by the web and cron services (cron has no PORT).
-// DECISIONS_CANARY, DECISIONS_EQUATION_SHADOW and DECISIONS_FIGURE_VERIFY do nothing while
-// MODEL_PROVIDER=anthropic: they only control OpenAI's Decisions API check, which is skipped
-// with Claude (`models.verifier.any_check_enabled`). They are kept so the plan stays empty;
-// removing them is an infrastructure change for a separate PR.
 const appVariables = [
   "ADMIN_EMAILS",
   "ANTHROPIC_API_KEY",
@@ -107,11 +103,7 @@ const appVariables = [
   "CRON_TOKEN",
   "DAILY_SPEND_CAP_USD",
   "DATABASE_URL",
-  "DECISIONS_CANARY",
-  "DECISIONS_EQUATION_SHADOW",
-  "DECISIONS_FIGURE_VERIFY",
   "ENV",
-  "FEATURE_COLOUR",
   "FEATURE_LONG_DESCRIPTIONS",
   "FEATURE_NOTATION_MEMORY",
   "FEATURE_TABLES",
@@ -125,14 +117,11 @@ const appVariables = [
   "PER_USER_DAILY_PAGE_QUOTA",
   "SESSION_SECRET",
   "SIGNUP_MODE",
-  "TRACING_ENABLED",
   "TRUSTED_PROXY_HOPS",
 ];
 
 // Settings only the web service holds (the image-page switch and the per-page and per-job
-// spend caps added 2026-10-22; the worker thread runs inside web unless WORKER_MODE=service,
-// docs/deploy-railway.md "The worker as its own service", where the `worker` service is described
-// and deliberately not defined here: applying it would start a second service). MS_* are the Microsoft
+// spend caps added 2026-10-22; the worker thread runs inside web). MS_* are the Microsoft
 // sign-in settings (docs/deploy-railway.md, "Microsoft sign-in on Railway"): declared before
 // they have values so a later `railway variable set` is not deleted by the next apply; the
 // app treats an unset variable as "Microsoft sign-in off", and a half-set group refuses to
@@ -141,7 +130,6 @@ const appVariables = [
 // set in the dashboard is not deleted by the next apply. The production value of each
 // behaviour setting named here is in src/readablestem/ops/production.profile.toml, not here.
 const webOnlyVariables = [
-  "CLAUDE_SECOND_CHECK",
   "EQUATION_FILE_FACTS",
   "FEATURE_BATCH_ZIP",
   "FEATURE_BEAMER_SOURCE",
@@ -152,16 +140,13 @@ const webOnlyVariables = [
   "FEATURE_PAGE_READER",
   "FEATURE_WORD_SOURCE",
   "INSTALL_LATEXML",
-  "IMAGE_PAGES_SECOND_READER",
   "IMAGE_PAGES_VECTOR_CHECKS",
-  "MATH_READER_LOCAL_DIR",
   "PAGE_READER_MODEL",
   "PAGE_READER_NO_MATH_PAGES",
   "PAGE_READER_SCANS",
   "STORAGE_GLOBAL_MAX_MB",
   "STORAGE_OPEN_TIER_MB",
   "STORAGE_PER_USER_MB",
-  "WORKER_MODE",
   "MAX_USD_PER_JOB",
   "MAX_USD_PER_PAGE",
   "MS_ALLOWED_TENANTS",
@@ -191,12 +176,6 @@ const profileVariables = [
   "ANTHROPIC_REFUSAL_FALLBACK",
   "AUTO_ACCEPT_CONFIDENCE",
   "CHEAP_MODEL",
-  "CLAUDE_CHECK_EFFORT",
-  "CLAUDE_CHECK_MODEL",
-  "CLAUDE_CHECK_SCOPE",
-  "DECISIONS_EQUATION_FLAG_AT",
-  "DECISIONS_FIGURE_FLAG_BELOW",
-  "DECISIONS_MODEL",
   "FIGURE_LABELS_ALWAYS",
   "FIGURE_MODEL_MAX_EDGE_PX",
   "IMAGE_PAGES_DPI",
@@ -205,12 +184,6 @@ const profileVariables = [
   "IMAGE_PAGES_RECOVER_OMISSIONS",
   "MAIN_MODEL",
   "MATHML_ALTTEXT",
-  "MATH_READER_CLAUDE_EFFORT",
-  "MATH_READER_CLAUDE_ENABLED",
-  "MATH_READER_CLAUDE_MODEL",
-  "MATH_READER_LOCAL_ENABLED",
-  "MATH_READER_OPENAI_ENABLED",
-  "MATH_READER_OPENAI_MODEL",
   "OFFICE_INPUT_ENABLED",
   "PAGE_IMAGE_CACHE_MB",
   "PAGE_ORDER_MAX_OUTPUT_TOKENS",

@@ -4,7 +4,7 @@
 `pipeline.run.convert_pdf` on one PDF, with every call that needs the outside world
 answered by the parent over the socket `FD`:
 
-- model requests (`VisionClient.run`, and the job's verifier), so the API keys, the spend
+- model requests (`VisionClient.run`), so the API keys, the spend
   reservations on the job's row and the daily cap stay in the parent;
 - progress, stage progress and the step cache, so every database write stays in the parent;
 - nothing else: the child has no database URL, no keys and no tokens (`core.childenv`), and
@@ -19,7 +19,7 @@ Child to parent, part 0 is JSON and the rest are raw bytes (images, crops): the 
 the process that reads the hostile file, so the parent never unpickles anything it sends.
 
 Child to parent `op`s: "model" (a `VisionRequest`'s fields; the images are the blobs),
-"verify", "progress", "stage", "cache_lookup", "cache_store", "cache_answer", "cache_keep"
+"progress", "stage", "cache_lookup", "cache_store", "cache_answer", "cache_keep"
 (each answered, by `id`),
 "observe" (a finished model call; not answered), "reported" (a pair of kind and code the closed
 list of reasons does not make a decision of, with the element's id: the child has no log, so the
@@ -279,37 +279,12 @@ def apply_fault(fault: str, memory: int) -> None:
             time.sleep(3600)
 
 
-class ProxyVerifier:
-    """`models.verifier.Verifier` answered by the parent's verifier (fail-open like it)."""
-
-    def __init__(self, link: Link) -> None:
-        self._link = link
-
-    def _ask(self, check: str, png: bytes, **fields: Any) -> Any:
-        from readablestem.models.verifier import VerifierVerdict
-
-        try:
-            return self._link.call({"op": "verify", "check": check, **fields}, [png])
-        except Exception:  # the parent's verifier never raises; if the request did, fail open
-            return VerifierVerdict(check=check, probabilities={}, reason_code="api_error")
-
-    def figure_alt(self, png: bytes, *, alt: str, caption: str | None) -> Any:
-        return self._ask("figure_alt", png, alt=alt, caption=caption)
-
-    def equation_match(self, png: bytes, *, latex: str, facts: str | None = None) -> Any:
-        if facts is None:
-            return self._ask("equation_match", png, latex=latex)
-        return self._ask("equation_match", png, latex=latex, facts=facts)
-
-
 class ProxyClient:
     """`VisionClient` whose requests are answered by the parent's real client."""
 
-    def __init__(self, link: Link, faults: _Faults, *, verifier: bool) -> None:
+    def __init__(self, link: Link, faults: _Faults) -> None:
         self._link = link
         self._faults = faults
-        if verifier:
-            self.verifier = ProxyVerifier(link)
 
     def run(self, request: VisionRequest, schema: type, *, is_fallback: bool = False) -> Any:
         self._faults.at_point("model")
@@ -578,13 +553,12 @@ def _convert(link: Link, init: dict[str, Any], faults: _Faults, convert_pdf, set
     return convert_pdf(
         init["pdf"],
         settings=settings,
-        client=ProxyClient(link, faults, verifier=init["verifier"]),
+        client=ProxyClient(link, faults),
         pages=init["pages"],
         concurrency=init["concurrency"],
         notice=init["notice"],
         source_note=init["source_note"],
         options=init["options"],
-        time_limit_s=init.get("limit_s"),
         **kwargs,
     )
 

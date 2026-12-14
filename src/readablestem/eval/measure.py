@@ -148,10 +148,6 @@ class Converted:
     # (`eval.order.BAR_VERSION`), from the same conversion, so that one run reports both.
     # None when `order` is, and in a record made before this was kept.
     order_bar: dict[str, list[dict[str, Any]]] | None = None
-    # The say-once counts of each page (`pipeline.say_once.PageMeasure.record`): words and
-    # glyphs by code, and what layout left out by name. Counts only. None when the replay
-    # did not take them (`eval.say_once_report`), and in a record made before this was kept.
-    say_once: list[dict[str, Any]] | None = None
     # How many formulas the conversion accepted with nothing to hold them against, and why
     # (`held_against_nothing`). Counts only. None in a record made before this was kept.
     not_compared: dict[str, Any] | None = None
@@ -166,6 +162,7 @@ class Converted:
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> Converted:
         fields: dict[str, Any] = dict(raw)
+        fields.pop("say_once", None)  # the say-once counts, deleted 2026-12-14; a kept run has them
         fields["facts"] = StepFacts.model_validate(raw.get("facts") or {})
         return cls(**fields)
 
@@ -500,7 +497,6 @@ def convert(upload: Upload, settings: Settings, *, outputs: bool = False) -> Con
         return Converted(upload.name, pages=page_count, error=error_code_for(exc))
     wall_s = time.monotonic() - started
     after = resource.getrusage(resource.RUSAGE_CHILDREN)
-    readers = [client, getattr(client, "second_check", None)]
     facts = output.facts or StepFacts()
     facts = facts.model_copy(update={"stages": [step_facts.start_up(facts, wall_s), *facts.stages]})
     result = output.result
@@ -520,7 +516,7 @@ def convert(upload: Upload, settings: Settings, *, outputs: bool = False) -> Con
         facts=facts,
         usd=result.stats.cost_usd,
         calls=result.stats.model_calls,
-        missed=sum(sum(r.missed_because.values()) for r in readers if r is not None),
+        missed=sum(client.missed_because.values()),
         wall_s=round(wall_s, 4),
         cpu_s=round(
             after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime,

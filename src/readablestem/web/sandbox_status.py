@@ -35,25 +35,13 @@ _WITHHELD = frozenset({"sandbox_start_error"})
 
 
 class SandboxStatus:
-    """The last sandbox probe result; safe to read from any thread.
+    """The last sandbox probe result of this process; safe to read from any thread."""
 
-    By default the result of this process's own probe. With `WORKER_MODE=service` the probe
-    runs in the worker process (where LaTeXML does): there it is built with `publish`, which
-    writes each result to an `ops_heartbeat` row, and the web process's is built with `read`,
-    which returns that row (`web.worker_rows`)."""
-
-    def __init__(
-        self,
-        *,
-        publish: Callable[[str, dict[str, str], datetime | None], None] | None = None,
-        read: Callable[[], dict[str, Any] | None] | None = None,
-    ) -> None:
+    def __init__(self) -> None:
         self._lock = threading.Lock()
         self._state = "not_run"
         self._checks: dict[str, str] = {}
         self._checked_at: datetime | None = None
-        self._publish = publish
-        self._read = read
 
     # ------------------------------------------------------------------ writing
 
@@ -62,30 +50,17 @@ class SandboxStatus:
             self._state = state
             self._checks = dict(checks or {})
             self._checked_at = datetime.now(UTC)
-            shown = (self._state, dict(self._checks), self._checked_at)
-        if self._publish is not None:
-            self._publish(*shown)
 
     def running(self) -> None:
         with self._lock:
             self._state = "running"
             self._checks = {}
             self._checked_at = None
-        if self._publish is not None:
-            self._publish("running", {}, None)
 
     # ------------------------------------------------------------------ reading
 
     def _seen(self) -> tuple[str, dict[str, str], datetime | None]:
-        """(state, checks, when): this process's probe, or the worker process's row."""
-        if self._read is not None:
-            row = self._read() or {}
-            when = row.get("checked_at")
-            return (
-                str(row.get("state", "not_run")),
-                dict(row.get("checks") or {}),
-                datetime.fromisoformat(when) if when else None,
-            )
+        """(state, checks, when) of this process's probe."""
         with self._lock:
             return self._state, dict(self._checks), self._checked_at
 

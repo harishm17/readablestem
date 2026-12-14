@@ -354,7 +354,6 @@ def _cmd_convert(args: argparse.Namespace) -> int:
 
 
 def _convert(args: argparse.Namespace) -> int:
-    from readablestem.observability.tracing import make_tracer
     from readablestem.pipeline.assemble import draft_banner, mark_draft
     from readablestem.pipeline.html_checks import axe_checks, static_checks
     from readablestem.pipeline.layout import LayoutError
@@ -406,8 +405,6 @@ def _convert(args: argparse.Namespace) -> int:
     if not args.fake:
         _check_model_setup(settings)
     client = _make_client(settings, budget, fake=args.fake)
-    # NoopTracer unless TRACING_ENABLED and the Langfuse keys are set (content-free spans).
-    tracer = make_tracer(settings)
     try:
         output = convert_pdf(
             pdf_bytes,
@@ -415,7 +412,6 @@ def _convert(args: argparse.Namespace) -> int:
             client=client,
             pages=pages,
             progress=_progress,
-            tracer=tracer,
             concurrency=concurrency,
             notice=FAKE_NOTICE if args.fake else None,
         )
@@ -433,8 +429,6 @@ def _convert(args: argparse.Namespace) -> int:
             f"cannot convert {args.pdf}: this PDF needed more memory than a conversion may use. "
             "Try splitting it into smaller parts."
         ) from None
-    finally:
-        tracer.flush()  # spans are exported in batches; send them before the process exits
 
     if census is not None:  # what the PDF route left out or kept open, as on the job page
         from readablestem.web import office_census

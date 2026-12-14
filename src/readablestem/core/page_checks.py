@@ -127,8 +127,6 @@ ROWS: tuple[CheckLine, ...] = (
     # a paragraph or list item whose words the page lacks
     _page("text_not_on_page", "required"),
     # --- the text pass
-    # text that refers to a color near a colored run
-    _page("colour_reference", "optional"),
     # passages printed in color, which the converted file does not keep
     _document("colour_used", "optional", not_checked=True),
     # a link that is not http, https or mailto
@@ -150,10 +148,6 @@ ROWS: tuple[CheckLine, ...] = (
     # --- scanned and handwritten pages read from an image
     # a page read from its image, blocks counted
     _page("image_page_converted", "optional"),
-    # equations the second reader did not read
-    _document("second_reader_unavailable", "optional"),
-    # equations left out by the second reader's cap
-    _document("second_reader_budget", "optional"),
     # a page the model's page order did not reach: the budget ran out, the rules' order stands
     _page("page_order_stopped", "optional", not_checked=True),
     # a page whose page-order answer failed its check or never came: the rules' order stands

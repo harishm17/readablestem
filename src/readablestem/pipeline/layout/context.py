@@ -15,7 +15,7 @@ from readablestem.config import ConfigError
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import Element, Notice, PageRoute, PageStageFact
 from readablestem.models.pricing import UnknownModelError
-from readablestem.pipeline import page_type, reader_route, say_once, tables
+from readablestem.pipeline import page_type, reader_route, tables
 from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.step_facts import PageTrace
 
@@ -173,9 +173,6 @@ class Layout:
     # drawn items, a search that raised: `tables.DetectorBudget.missed`): the same notice, no
     # "not finished" fact.
     tables_not_made: list[int] = field(default_factory=list)
-    # Per page read for its text, the words the page has to say and what was left out by
-    # rule (`pipeline.say_once`): the say-once measure counts them against the elements.
-    sources: dict[int, say_once.PageSource] = field(default_factory=dict)
     # The page trace: the seconds of each layout step on each page, in `PageStageFact`s (steps:
     # read, tables, rows, figures, equations, order, blocks, elements). The steps of the
     # whole document (margins, list markers, the notices) are in no page's time.

@@ -1,4 +1,4 @@
-"""The Anthropic provider as a whole: settings, the factory, routing and the second check.
+"""The Anthropic provider as a whole: settings, the factory and routing.
 
 The client itself is in test_models_anthropic_client.py; the CLI and proof parts are in
 test_eval_cli.py and test_proof_provider.py.
@@ -71,9 +71,6 @@ def test_production_needs_the_key_of_the_selected_provider_only():
 
 
 # --- factory --------------------------------------------------------------------------
-
-
-# --- the second automated check: OpenAI Decisions, or the Claude check -----------------
 
 
 # --- routing --------------------------------------------------------------------------

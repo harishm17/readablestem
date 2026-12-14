@@ -1,15 +1,13 @@
-"""pipeline.inline_text: links, colour runs and passage languages in the output.
+"""pipeline.inline_text: links, runs and passage languages in the output.
 
 Offsets are into the element's stored text, inline markers included. Links are written
-outermost and never wrap an inline equation; colour spans sit inside links; spans that
-start or end inside a marker, reach past the text or overlap are skipped. Text without
-links or colour is written exactly as before.
+outermost and never wrap an inline equation; spans that start or end inside a marker, reach
+past the text or overlap are skipped. Text without links is written exactly as before.
 """
 
 from __future__ import annotations
 
 from readablestem.core.types import (
-    ColourRun,
     Element,
     Kind,
     Link,
@@ -17,8 +15,8 @@ from readablestem.core.types import (
     ScriptRun,
     inline_marker,
 )
-from readablestem.pipeline import inline_text, student_sheet
-from readablestem.pipeline.inline_text import colour_class, passage_attrs, render_inline_text
+from readablestem.pipeline import inline_text
+from readablestem.pipeline.inline_text import passage_attrs, render_inline_text
 
 MATHS = '<math display="inline"><mi>v</mi></math>'
 
@@ -54,9 +52,6 @@ def to(start: int, end: int, target: str = "p1-e5", kind: str = "crossref") -> L
     return Link(start=start, end=end, kind=kind, target_id=target)  # type: ignore[arg-type]
 
 
-RED = (255, 0, 0)
-
-
 # --------------------------------------------------------------------------- links
 
 
@@ -72,36 +67,6 @@ def test_an_unsafe_href_never_reaches_the_output():
     internal = to(5, 9).model_construct(start=5, end=9, kind="crossref", target_id='x" onclick')
     stored = paragraph("Open this now").model_copy(update={"links": [link, internal]})
     assert html(stored) == "Open this now"
-
-
-# --------------------------------------------------------------------------- colour
-
-
-def test_a_colour_run_gets_a_class_and_one_rule_per_colour():
-    text = "Vectors are red and so is this."
-    styles = Styles()
-    element = paragraph(
-        text, colour_runs=[ColourRun(start=0, end=7, rgb=RED), ColourRun(start=20, end=30, rgb=RED)]
-    )
-    assert html(element, styles) == (
-        '<span class="tc-ff0000">Vectors</span> are red and '
-        '<span class="tc-ff0000">so is this</span>.'
-    )
-    assert styles.added == {
-        "colour-tc-ff0000": ".tc-ff0000 { color: #ee0000; }\n"
-        "@media screen and (prefers-color-scheme: dark) { .tc-ff0000 { color: #ff0000; } }\n"
-    }
-
-
-def test_colour_reaches_the_minimum_contrast():
-    assert student_sheet.colour(colour_class((210, 210, 210)), (210, 210, 210)) == (
-        ".tc-d2d2d2 { color: #767676; }\n"
-        "@media screen and (prefers-color-scheme: dark) { .tc-d2d2d2 { color: #d2d2d2; } }\n"
-    )
-    # Blue is readable on white as printed; on the dark page it is lightened.
-    light, dark = student_sheet.colour(colour_class((0, 0, 255)), (0, 0, 255)).split("\n@media", 1)
-    assert light == ".tc-0000ff { color: #0000ff; }"
-    assert "prefers-color-scheme: dark) { .tc-0000ff { color: #" in dark and "#0000ff" not in dark
 
 
 # --------------------------------------------------------------------------- language
@@ -140,7 +105,6 @@ def test_struck_text_is_written_as_del_and_said_as_deleted():
     element = paragraph(
         text,
         links=[uri(0, 7)],
-        colour_runs=[ColourRun(start=start, end=start + 7, rgb=RED)],
         runs=[
             Run(start=start, end=start + 9, kind="deleted"),
             Run(start=marker, end=text.index(" and"), kind="deleted"),  # an equation
@@ -151,10 +115,9 @@ def test_struck_text_is_written_as_del_and_said_as_deleted():
     said = '<span class="visually-hidden readablestem">deleted: </span><del>{}</del>' + (
         '<span class="visually-hidden readablestem"> end deleted</span>'
     )
-    # The struck run is said once, the colour inside it; the words stay as they were.
+    # The struck run is said once; the words stay as they were.
     assert out.startswith('<a href="https://example.org/a">Midterm</a> on ')
-    coloured = '<span class="tc-ff0000">October</span> 3'
-    assert said.format(coloured) + " October 10, see " + said.format(MATHS) in out
+    assert said.format("October 3") + " October 10, see " + said.format(MATHS) in out
     assert out.count("deleted: ") == 2 and out.endswith(" and the notes.")
     assert inline_text.DELETED_CLASS in styles.added
     # Without struck runs the text is written exactly as before, with no rule added.

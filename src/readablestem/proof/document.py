@@ -111,10 +111,13 @@ def _status(info: DocumentInfo) -> Section:
         [
             "Models",
             f"main {models.get('main_model', NA)}, cheap {models.get('cheap_model', NA)}, "
+            # Bundles recorded before 2026-12-14 on the OpenAI provider name the model of a
+            # second automated check that is gone.
             + (
-                "no second check"
-                if models.get("model_provider", "openai") != "openai"
-                else f"second check {models.get('decisions_model', NA)}"
+                f"second check {models['decisions_model']}"
+                if "decisions_model" in models
+                and models.get("model_provider", "openai") == "openai"
+                else "no second check"
             ),
         ],
         ["Prompt versions", ", ".join(f"{k} {v}" for k, v in sorted(prompts.items())) or NA],
@@ -154,11 +157,9 @@ def _status(info: DocumentInfo) -> Section:
         )
     if info.replay_stats:
         total = sum(s["requests"] for s in info.replay_stats)
-        verify = sum(s["verify_requests"] for s in info.replay_stats)
         misses = sum(s["misses"] for s in info.replay_stats)
         blocks.append(
-            f"Replayed {total:,} model requests and {verify:,} second-check requests from the "
-            f"bundle; {misses} had no recorded answer."
+            f"Replayed {total:,} model requests from the bundle; {misses} had no recorded answer."
         )
     if info.source_checks:
         rows = [

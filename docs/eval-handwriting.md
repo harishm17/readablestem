@@ -680,7 +680,12 @@ card. The eval guard now asks for `data/eval/latest-image-pages.json` when an im
 by the first such change, and the table above is the shape of its probe. The rule 7 rewrite, the
 `medium` definition and the chemistry section can be tried again alone, each with its own run.
 
-## Second reader and choices (2026-11-03; code only, not measured)
+## Second reader and choices (2026-11-03; code only, not measured; removed 2026-12-14)
+
+Removed on 2026-12-14 without ever being turned on: the readers (`models/math_readers`), the step
+and `docs/math-readers.md` are in git history (commit 079619a8 and before). The choices on the
+review card stay, filled from the doubts the page reader names. What follows is the record as
+it was written.
 
 `IMAGE_PAGES_SECOND_READER` (off by default) makes the pipeline read each handwritten display
 equation's crop with a second reader and compare it with the page's reading

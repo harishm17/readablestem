@@ -11,8 +11,6 @@ cover.
 | What | When | Where |
 |---|---|---|
 | Aggregate, then purge | Hourly at minute 7, the Railway `cron` service | `readablestem ops cron`: needs only the database, prints `aggregated_jobs=... jobs_deleted=...`, exits 1 if aggregation failed (after the purge ran). The HTTP route `POST /internal/cron/aggregate-and-purge` (header `X-Cron-Token`, logs `cron_done`) does the same work, but nothing in production calls it |
-| Decisions canary | Once per UTC day, in `ops cron` and the HTTP cron route (`ops.canary.run_daily`) | It is OpenAI's Decisions API, so under `MODEL_PROVIDER=anthropic` (production) it answers `provider_not_openai` and does nothing. See "Decisions canary" below |
-| Claude canary | Once per UTC day, in `ops cron` and the HTTP cron route (`ops.canary.run_daily`) | Does nothing while `CLAUDE_SECOND_CHECK` is `off` (its value in code and in production). By hand: `readablestem ops claude-canary --max-usd 0.25`. See docs/steps.md "Second check on Claude" |
 | Purge backstop | Hourly, the worker thread (first run 10 minutes after start) | `purge_expired` again, logged `purge_done source=worker`; `purge_backstop_deleted` (WARNING) if it found overdue jobs, i.e. the cron is late |
 | Database backup | Daily at 08:17 UTC, the Railway `backup` service | `pg_dump` to a `.part` file, checked (gzip, completion line, restore into a scratch database, every table and the schema version present), then moved into the `/backups` volume; dumps older than 5 days are deleted (the last 6 are kept); logs `backup_ok file=... tables=... alembic=...`, or `backup_failed reason=...` and exit 1. Records the `backup` heartbeat. See "Backups and restore" |
 | Failed cron or backup run | `/healthz/ops`, checked from outside by GitHub Actions `uptime.yml` every 3 hours | The backup and the cron each write a row of `ops_heartbeat` when they finish well; `/healthz/ops` answers 503 when the backup is older than 26 hours or the cron older than 150 minutes (which one is late is on the admin page, `/admin`), and the failed workflow run is emailed by GitHub. See "Health, readiness and shutdown". Railway's own deployments list still shows the failed run, and its project notifications can mail it (deploy-railway.md, "Logs and monitoring") |
@@ -29,8 +27,6 @@ The same tasks run by hand:
 DATABASE_URL=postgresql+psycopg://... uv run readablestem ops cron
 uv run readablestem ops aggregate
 uv run readablestem ops purge
-uv run --env-file .env readablestem ops decisions-canary --max-usd 0.02   # OpenAI key; no database needed
-uv run --env-file .env readablestem ops claude-canary --max-usd 0.25       # Anthropic key; no database needed
 uv run readablestem ops launch-check      # unfinished copy, demo, baseline, settings and spend limits
 uv run readablestem ops backup-check      # DATABASE_URL could run the app? ("Backups and restore")
 uv run readablestem ops restore-drill     # pg_dump, restore into a scratch database, check, drop
@@ -285,12 +281,10 @@ When a job ends `done`, the worker keeps what it took of the models and of the c
 - `job_calls` has one row for each request the job sent to a model: the step, the page,
   the model, the tokens (input, input read from the provider's prompt cache, input written
   to it, output, reasoning), the dollars, the seconds the request took, which try it was,
-  whether the fallback model answered and how it ended. The second check of an answer and
-  the second reading of an image page are rows with `counted` false: they cost money and
-  are not in `jobs.model_calls`.
+  whether the fallback model answered and how it ended.
 - `job_stages` has the wall seconds of each stage of the job, in order: `queue_wait`,
   `start_up`, the stages of the conversion (`layout`,
-  `image_pages`, `steps`, `second_readings`, `assemble`, `checks`; a LaTeX source has
+  `image_pages`, `steps`, `assemble`, `checks`; a LaTeX source has
   `source` in place of the first four) and `store`.
 - `job_not_finished` has one row for each step that stopped before it had done all of its
   work: the step, the page (empty for a step over the whole document), a reason code and
@@ -300,8 +294,7 @@ When a job ends `done`, the worker keeps what it took of the models and of the c
   `memory_limit` and `cap_reached` (the job's limit on dollars or on model calls). Written
   today: `equation`, `table` and `figure` when the job's limit stopped the steps (elements
   done of elements); `image_page`, one row for each page the limit kept from being read;
-  `second_reader`, when its time ran out (`time_limit`) or its own dollar share was spent
-  (`cap_reached`), with the equations read of those it could have read; `page_type`, one
+  `page_type`, one
   row for each page that was typed without its ink because its ink analysis stopped
   (`work_budget` when a count of work ran out, the same on every machine; `time_limit` when
   the clock guard against a hang fired; such a page may be handwriting that was not seen as
@@ -361,11 +354,10 @@ and model (`calls`, `failed`, `input_tokens`, `cached_input_tokens`, `output_tok
 `pages` and a `<stage>_s` field for each stage, and one `job_not_finished` line for each
 step that stopped early (`step`, `page`, `reason`, `done`, `of`).
 
-A step that runs in shadow (docs/steps.md, "Running a new step in shadow") adds one
-`job_shadow` line a job: its `step`, and how often it said the `same` as the answer the
-conversion kept, how often it `differs`, and how often it `failed`. These counts are in
-the log only, not in a table: they are read over many jobs. A step with many `failed` is
-broken or out of money; it has changed no document.
+A check the conversion skipped because it raised (the conservation check, docs/layout.md)
+adds one `job_shadow` line a job: its `step` and `failed`, the number of skips. The count is
+in the log only, not in a table: it is read over many jobs. The job finished without the
+check.
 
 ## Error aggregates
 
@@ -387,11 +379,7 @@ read from the `before` snapshot of its earliest review. Categories:
 | same | `tier:<tier>:<reason>` | why each required or optional fix has its tier: each failed check code, its `Fix.reason`, `heading.repeated_label` for a member of a group of repeated headings, or `below_accept` when only the confidence held it back (`core.triage.tier_reasons`) |
 | same | `decisions:required` | decisions the pipeline asked a person for: one per required fix, but one per group of repeated headings and one per group of pages kept as images for one reason (`sum(decisions:required) / sum(pages)` is the review load per page) |
 | same | `aggregate:checks_edited` | fixes whose checks could not be counted: a reviewer's edit replaced them before aggregation ran (a heading edit keeps them; checks in the earliest `before` snapshot are counted when it has them) |
-| `equation`, `figure` | `verify:<check>:<stage>:outcome:<outcome>` | answers of the second automated check (ADR 0005): `check` is `figure_alt` or `equation_match`, `stage` `final` or `cheap`, `outcome` `ok` or why there is none (`timeout`, `refused`, `budget_exceeded`, ...) |
-| same | `verify:<check>:<stage>:flagged` | answers past the threshold: a figure's optional note; an equation's "would flag" (shadow, nothing changed) |
-| same | `verify:<check>:<stage>:score:<tenth>` | the score in tenths (`0.0` to `0.9`): figures min(P(ok), 1 - P(factual error)), low = possible mismatch; equations P(meaning_changing), high = possible mismatch. Lets a new threshold be read off past days |
-| same | `verify:cost_microusd` | the check's spend (a sum; also inside the job's `cost_microusd`) |
-| `canary` | `decisions:run`, `decisions:<status>` | the day's canary claim and its result (`ok`, `drift`, `failed`, `stale`) |
+| `equation`, `figure`, `canary` | `verify:*`, `decisions:*`, `claude:*` | rows written before 2026-12-14 by a second automated check and its daily canaries, both removed (ADR 0005); they stay in the table and nothing reads them |
 | `document` | `check:<check name>:<code>` | failed static checks of the output HTML (`DocumentResult.html_checks`), e.g. `check:heading.order:skipped_level` |
 | `job` | `status:done`, `status:failed` | finished jobs |
 | `job` | `error:<code>` | `Job.error_code`, e.g. `error:encrypted`, `error:handwritten`; on done jobs the outcome code (`error:budget_daily`, `error:pages_not_converted`; `error:scanned_pages` before page types) |
@@ -442,16 +430,6 @@ FROM error_aggregates WHERE day >= current_date - 30;
 SELECT category, sum(count) FROM error_aggregates
 WHERE category LIKE 'call:%:outcome:%' GROUP BY category ORDER BY 2 DESC;
 
--- Second automated check: figure notes per checked figure, and its spend per page
-SELECT sum(count) FILTER (WHERE category = 'verify:figure_alt:final:flagged')::float
-         / nullif(sum(count) FILTER (WHERE category = 'verify:figure_alt:final:outcome:ok'), 0)
-         AS figure_flag_rate,
-       sum(count) FILTER (WHERE category = 'verify:cost_microusd') / 1e6
-         / nullif((SELECT sum(count) FROM error_aggregates
-                   WHERE step = 'job' AND category = 'pages' AND day >= current_date - 30), 0)
-         AS check_usd_per_page
-FROM error_aggregates WHERE day >= current_date - 30;
-
 -- Production cost per converted page, last 30 days
 SELECT sum(count) FILTER (WHERE category = 'cost_microusd') / 1e6
        / nullif(sum(count) FILTER (WHERE category = 'pages'), 0) AS usd_per_page
@@ -488,11 +466,7 @@ Useful filters for the service's **Logs** panel or `railway logs --service web -
 | Slow pages | `@message:request AND @latency_ms:>5000` |
 | What a job took of the models and the clock ("Step facts and the step report") | `@message:job_steps OR @message:job_stages OR @message:job_not_finished OR @message:job_shadow` (add `AND @job_id:...` for one job) |
 | Hourly cleanup (cron service) | `@message:aggregate_done OR @message:purge_done OR @message:aggregate_failed OR @message:aggregate_on_delete_failed` |
-| Tracing problems | `@message:tracing_disabled OR @message:trace_failed` |
 | Handwritten and scanned PDFs refused at upload (they never become jobs, so the `page_type` aggregates cannot count them) | `@message:upload_rejected AND (@code:handwritten OR @code:handwritten_no_text OR @code:scanned OR @code:scanned_ocr)` |
-| Decisions API (OpenAI provider only) | `@message:decision_call OR @message:verifier_unavailable` (failures are WARNING; `outcome`, `status`, `code`, `request_id`) |
-| Claude canary | `@message:claude_canary_ok OR @message:claude_canary_drift OR @message:claude_canary_incomplete OR @message:claude_canary_failed` |
-| Decisions canary | `@message:decisions_canary_ok OR @message:decisions_canary_drift OR @message:decisions_canary_incomplete OR @message:decisions_canary_failed` |
 
 ### What can never be in a log line
 
@@ -553,56 +527,6 @@ is the event name alone and the fields become top-level keys, so
 `@message:model_call AND @code:project_spend_limit_exceeded` work as written. `log_exception` adds `error_type` and `stack`, as the chain does for
 `exc_info`.
 
-## Decisions canary
-
-This applies to the OpenAI provider only (the Decisions API is OpenAI's); with production's
-provider (`MODEL_PROVIDER` in `src/readablestem/ops/production.profile.toml`) set to Anthropic, nothing here runs there. The second automated check (ADR 0005, docs/steps.md) compares the Decisions API's
-probabilities with fixed thresholds. Those thresholds mean nothing once the answers
-under them move, and the API is in beta: one model, no version pinning. Its answers are
-deterministic, so a fixed set of requests answered differently on one day is a change
-of the model or the service, seen the day it happens.
-
-- **Requests:** `src/readablestem/ops/canary_requests.json`: 20 synthetic cases (6 figure
-  checks on a bar chart and a force diagram drawn with PyMuPDF, with right, wrong and
-  generic alt texts; 6 equation checks on three drawn equations, right and wrong
-  LaTeX; 8 plain true/false statements). The figure and equation cases are built with
-  the production question builders, so they ask what the pipeline asks. No document
-  content.
-- **Expected answers:** `src/readablestem/ops/canary_expected.json`, recorded live on
-  2026-10-08 and checked on a second run the same day (20 of 20 identical). Each case
-  stores the SHA-256 of its request as sent; a run whose requests differ reports `stale`
-  for those cases, so a change of wording, framing or image is seen on the next run, not by a
-  test (the cron tests build their recording from today's requests).
-  **Stale since release 0.5.28:** the six equation cases (`equation-circle-*`, `equation-emc2-*`,
-  `equation-fma-*`) were recorded for the earlier equation question and stay stale until
-  re-recorded with an OpenAI key
-  (`readablestem ops decisions-canary --record --max-usd 0.02`). It matters only under
-  `MODEL_PROVIDER=openai`; production runs `anthropic`, where the canary does nothing.
-- **Alert:** an answer that moved by more than 0.02 (or a refusal that appeared or went
-  away) logs one ERROR line `decisions_canary_drift` with the counts, the largest move
-  and the case ids, and the command exits 1. A case that got no answer is
-  `decisions_canary_incomplete` (WARNING), not drift.
-- **In `ops cron` and the HTTP cron route** (`POST /internal/cron/aggregate-and-purge`),
-  after the purge: at most once per UTC day. The first cron run of the day claims it by inserting the
-  aggregate row (day, `canary`, `decisions:run`) if it is missing, so two instances or
-  two runs cannot both send it; a claimed day is not retried, even if the run failed.
-  Fail-open: nothing about the canary changes the cron's response or its status code.
-  Off with `DECISIONS_CANARY=false`, and never with `ENV=test`, `FAKE_MODELS` or no
-  key. It reserves through a `JobBudget` of $0.02 on the daily spend cap (dollars only:
-  Decisions requests are not model calls, and the budget allows none); a run costs
-  about $0.00075 and takes about 3 s; cases still unsent after 60 s count as failed
-  (`deadline`), so a hanging API cannot hold the cron request. `ops cron` runs it too (`ops.canary.run_daily`), through the same day claim; its status is in the cron heartbeat's note and on `/admin`.
-- **By hand:** `uv run --env-file .env readablestem ops decisions-canary --max-usd 0.02`
-  (exit 0 no drift, 1 drift, 2 could not compare). After a deliberate change (new
-  question wording, new canary cases) or a drift you have looked at and accept:
-  `... ops decisions-canary --max-usd 0.02 --record`, review the diff of
-  `canary_expected.json`, commit it with the change, and re-check the thresholds on
-  labeled data (docs/eval.md).
-
-No alert is wired to the drift line (the log-based alert policies in `deploy/deploy.sh` are
-the Cloud Run path only). To get one on Railway, run the canary somewhere that can mail
-failures, for example the weekly GitHub workflow.
-
 ## Health, readiness and shutdown
 
 | Endpoint | Answers | Used by |
@@ -610,7 +534,7 @@ failures, for example the weekly GitHub workflow.
 | `GET /healthz` | `{"status":"ok"}` when the process answers and a `SELECT 1` works, else 503 | Railway's deploy health check (`.railway/railway.ts`); the Dockerfile's HEALTHCHECK for local Docker |
 | `GET /readyz` | 200 `{"status":"ready","checks":{...}}`, or 503 `not_ready` when any check is not ok | GitHub `uptime.yml` every 5 minutes; you, with `curl` (Cloud Monitoring's uptime check is the Cloud Run path) |
 | `GET /healthz/ops` | 200 `{"status":"ok"}`, or 503 `{"status":"stale"}`: the status word and nothing else, so it says no task, setting or number to someone who is not signed in | GitHub `uptime.yml` every 3 hours, which reads the status code; you, with `curl` |
-| `GET /admin/health` | Admin only. The same status code with the detail: `{"status", "stale": ["backup"], "storage": {"stored_mb", "limit_mb", "full"}, "sandbox": {...}}`; `stale` names only the tasks that are late (`database` if the table could not be read, `storage` while full). The admin page shows the same under "Scheduled tasks, storage and sandbox", with the latest result and day of each daily canary (`canaries`; "Daily checks"), read from the day's counts | you, signed in as an admin |
+| `GET /admin/health` | Admin only. The same status code with the detail: `{"status", "stale": ["backup"], "storage": {"stored_mb", "limit_mb", "full"}, "sandbox": {...}}`; `stale` names only the tasks that are late (`database` if the table could not be read, `storage` while full). The admin page shows the same under "Scheduled tasks, storage and sandbox" | you, signed in as an admin |
 
 `/readyz` has four checks, each one word and never a setting's value (so no key, URL or
 model name can leak): `database` (`ok`, `unreachable`), `database_write` (`ok`, or `failed`
@@ -621,45 +545,6 @@ neither the loop nor a running conversion has shown life for six minutes; `not_s
 `model_provider` (`ok`; `no_key` if the selected provider's key is empty; `unpriced_model`;
 `fake` with `FAKE_MODELS`). A spent daily cap is not "not ready": the service is working
 and says so on `/status`.
-
-**The worker as its own service (`WORKER_MODE=service`).** Off by default (`inline`: the web
-process runs the worker thread, and everything above is as it was). With `WORKER_MODE=service`
-on `web` and a `worker` service running `readablestem worker` (docs/deploy-railway.md, "The
-worker as its own service"):
-
-- The web process starts no worker, so an upload waits in the queue until the `worker` service
-  claims it (within `WORKER_POLL_S`, 2 seconds, since the web process cannot wake a worker that is
-  another process). With no `worker` service running, nothing converts: `/readyz` says
-  `"worker": "not_started"` (or `stopped` once the rows are old) and the job page keeps saying
-  "waiting".
-- The worker beats a row `worker.<slot>` of `ops_heartbeat` every 10 seconds for each of
-  `WORKER_SLOTS`, and the web process's `/readyz` and `/admin` read them. `worker` is `ok` when a
-  slot has beaten in the last 30 seconds and its loop is moving; `stalled` when the beating slots
-  have shown no life for six minutes (as inline); `stopping` after SIGTERM; `stopped` when every
-  row is older than 30 seconds (the process is gone or cannot write to the database);
-  `not_started` when there is no row. Any one healthy slot makes it `ok`.
-- `/status` and the job page's "AI service not answering" line read the row `provider` (the
-  worker's last requests, written with the beat) and the row `provider.web`, which the web
-  process writes after each "Ask the model to read it again" request it sends itself (one write per request, the
-  same times and outcome words, no content), added in time order; `/admin` and `/admin/health` show the sandbox
-  probe from the row `sandbox`, which the worker writes after it ran the probe at start-up (the
-  web process runs none). LaTeX source stays switched off in effect until that row says `pass`.
-- **Stopping.** SIGTERM or SIGINT: no new job is claimed, the running conversions are cancelled
-  and their leases end at once, and the process exits within 20 seconds (`DRAIN_S`; the host's
-  draining window must be longer, 30 on `worker`). The job goes back to the queue when a worker
-  next looks (the lease is already over), and runs again from its start: the stopped attempt is given back, so any number of deploys
-  leaves the job its three attempts (three attempts end in `lease_expired`). A worker that is
-  killed instead leaves the job to the attempt rule when its lease (two minutes) runs out: that
-  attempt counts. Look for
-  `worker_service_started`, `worker_service_stopping`, `job_cancelled reason=shutdown` and
-  `worker_service_stopped`.
-- **Rolling back** is one setting: set `WORKER_MODE=inline` on `web` and redeploy it (the web
-  process runs its own worker again; stop or scale down the `worker` service so that it does not
-  keep claiming, though two claimers are safe). Nothing is migrated: the rows are ordinary rows of
-  `ops_heartbeat` and the table was there before.
-- Memory: a slot is a worker process of about 0.3 GB plus the conversion child it runs (0.4 to
-  0.9 GB, "The conversion child"), so allow 2 GB for one slot and 1 GB more for each further one.
-  The web service no longer holds conversion memory.
 
 `/healthz/ops` says the scheduled tasks ran. The `backup` service and `readablestem ops cron`
 each upsert one row of `ops_heartbeat` (name, `last_ok_at`, a short note of counts) when they
@@ -734,8 +619,7 @@ A crashed or out-of-memory child fails the job at once; it is not requeued, so o
 costs one attempt and not three lease expiries. `PRELOAD_TABLE_MODELS` has no effect while
 conversions run in a child: each child loads what it needs (a job pays about 1.4-2 s for the child's start and
 imports on the development box, more on 1 vCPU, and with `FEATURE_TABLES` on the table models
-load in about 4-5 s on 1 vCPU; docs/web.md, "The conversion runs in a child process"). Tracing records the web
-process's spans only.
+load in about 4-5 s on 1 vCPU; docs/web.md, "The conversion runs in a child process").
 
 **Error pages.** Every page that fails answers in the app's plain style with a way home:
 404 "Page not found", 500 "Something went wrong" (the same page whether the error was
@@ -884,47 +768,6 @@ tiers".
   deploy is normal. Holds are rows of `spend_holds`; a row older than a day with the worker running
   is a bug.
 
-## Tracing (Langfuse)
-
-Off unless `TRACING_ENABLED=true` and both Langfuse keys are set (the Langfuse keys are Railway variables). If the `tracing` extra is missing
-or the client cannot start, the app logs `tracing_disabled` with a `reason` and carries
-on without traces. Keep it off for any run on `private-inputs/`.
-
-Where the tracer comes from: `create_app` calls `make_tracer(settings)` once and the
-worker passes it to every `convert_pdf` (`app_started` logs `tracing=true|false`); it is
-flushed when the app shuts down. `readablestem convert` does the same for one run. With
-tracing off the converter gets no tracer at all.
-
-Retention: traces hold ids, codes, token counts and costs, never document content, but
-they live in Langfuse, outside the app's hourly purge. TODO(Harish): before turning
-tracing on in production, set the Langfuse project's data retention (Project settings >
-Data retention, if your plan has it) to match `RETENTION_HOURS` or as short as allowed,
-and make the privacy page say where traces go and for how long (it does when
-`TRACING_ENABLED=true`; check the wording).
-
-What a span can carry is an allowlist (`ALLOWED_ATTRIBUTES` in
-`observability/tracing.py`): ids, step, kind, model (or a comma-separated list of the
-models a step used), prompt version, attempt, fallback flag, status, outcome, reason,
-error type, confidence, token counts, `cost_usd`, `latency_ms`, page numbers, plus
-counts (`calls`, `model_calls`, `elements`, `tasks`, `fixes`, `count`; numbers only).
-String values must look like codes. It is enforced three times: when the span is written,
-in the Langfuse `mask` hook (inputs and outputs become `[masked]`), and in the export
-hook, which deletes any other attribute before anything leaves the process. For code
-that calls the Langfuse SDK directly, the client also drops span status descriptions,
-events and link attributes before export, renames spans whose name is not code-like, and
-has Langfuse's media upload (which would send base64 images found in a payload straight
-to Langfuse) switched off.
-
-Span handles take attributes with `.set(...)` or `.update(...)` (the same method), also
-after the span started. A span opened with `model=`, or with `step=` one of `equation`,
-`figure`, `judge`, is a Langfuse generation, so the model, tokens and `cost_usd` set on
-it later show up in Langfuse's cost views. Exceptions are recorded as level ERROR with
-the exception type only.
-
-Spans started in worker threads nest under the job's span only if each task runs in its
-own copy of the caller's context (`pool.submit(contextvars.copy_context().run, work)`);
-otherwise each step shows up as its own trace. `pipeline.run` does this.
-
 ## Sandbox probe
 
 The probe prints `backend=bwrap` or `backend=landlock`: bubblewrap when it can start, else the
@@ -990,8 +833,6 @@ Nothing it prints is document content.
 | Purge itself failing | `purge_done` missing for over an hour (from both `source=cron` and `source=worker`), or `purge_backstop_failed` | Treat as a privacy incident: run `readablestem ops purge` by hand, then fix the cause. Job pages already answer 404 once `retain_until` has passed, purged or not |
 | Too many connections | The Postgres service's connection count (`max_connections`, `SHOW max_connections`) | The web process pools up to 10 connections (5 plus 5 overflow; the routes are synchronous, so each request in a query holds one) and the cron service opens its own for a few seconds an hour, the backup's `psql` a few more once a day; Railway's Postgres allows 100 by default (`max_connections`), so one web replica uses a tenth. Two replicas would still fit, but the rate limits and the upload gate are per process |
 | The GitHub uptime run failed | The run's log (`/readyz` job or `/healthz/ops` job) | For `/readyz`: the rows above and the custom domain and certificate. For `/healthz/ops`: the two rows above for `backup` and `cron` |
-| `decisions_canary_drift` (OpenAI provider, run by hand) | The line's `drifted_cases` and `max_delta`; `readablestem ops decisions-canary --max-usd 0.02` to see each moved answer | The Decisions API's answers changed under the thresholds. Conversions are unaffected (the check is a note or a shadow and fails open); to stop the figure notes meanwhile set `DECISIONS_FIGURE_VERIFY=false`. Re-measure the thresholds (docs/eval.md), then re-record the canary |
-| Many `decision_call` WARNINGs or `verify:*:outcome:timeout` counts | `outcome`, `status`, `code` on the lines | Decisions API trouble. Nothing to do for conversions (fail-open); the check's answers are missing for those fixes |
 
 ## CI and dependency updates
 

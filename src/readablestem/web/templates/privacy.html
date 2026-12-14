@@ -121,13 +121,6 @@
   {% elif "hosting" in r.purposes %}
   <li><strong>{{ r.name }}</strong> hosts the app and its database (Railway Postgres), in its
     United States region.</li>
-  {% elif "tracing" in r.purposes %}
-  {# Tracing is off for the beta (TRACING_ENABLED=false). Before turning
-     it on, set the Langfuse project retention (docs/operations.md, "Tracing") and state it
-     in this item. #}
-  <li><strong>{{ r.name }}</strong> receives performance records of each conversion: timings,
-    model names, token counts, costs and error categories, with random ids. They never
-    contain document text, images, LaTeX, alt text, file names or your email address.</li>
   {% endif %}
   {% endfor %}
   <li>No one else. We do not use your uploads to train models, sell them or share them

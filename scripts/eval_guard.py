@@ -81,9 +81,9 @@ there every function and constant counts, by parsed value, as in `WATCHED_MODULE
 A prompt can also live in Python, and the text a request is built from is found by what reaches
 the request, not by how long a string is (`model_texts`): in the modules of `core/`, `models/`,
 `pipeline/` and `source/` (the packages `code_identity` hashes), every function that makes a
-request (`REQUEST_TYPES`: a `VisionRequest`, a `DecisionRequest`, a `TextPart`, a `Question`, a
-`Choice`) and every constant or helper such a function names, all the way down: the strings in
-nested tuples and dicts (`verifier.EQUATION_CHOICES`), f-strings and text put together by
+request (`REQUEST_TYPES`: a `VisionRequest`, a `TextPart`, a `Question`, a `Choice`) and
+every constant or helper such a function names, all the way down: the strings in
+nested tuples and dicts, f-strings and text put together by
 `+`, and the numbers that cut it (`LATEX_LIMIT`). In a module of `models/` every module-level
 string is one, whatever its length (`EQUATION_INSTRUCTIONS`). Comments, docstrings, line
 breaks and the messages of a `raise`, an `assert` or a log call are not text. A change of it
@@ -150,9 +150,6 @@ ANSWER_SETTINGS = frozenset(
         "cheap_model",
         "anthropic_main_model",
         "anthropic_cheap_model",
-        "decisions_model",
-        "claude_check_model",
-        "claude_check_effort",
         "page_order_model",
         "image_pages_model",
         "page_reader_model",
@@ -174,7 +171,7 @@ RUN_MODULE = "src/readablestem/pipeline/run.py"
 SPEECH_MODULES = re.compile(r"src/readablestem/pipeline/speech\w*\.py")
 HELPER_DIRS = ("core", "pipeline")  # where a helper of a deciding module is looked for
 TEXT_DIRS = ("core", "models", "pipeline", "source")
-REQUEST_TYPES = frozenset({"VisionRequest", "DecisionRequest", "TextPart", "Question", "Choice"})
+REQUEST_TYPES = frozenset({"VisionRequest", "TextPart", "Question", "Choice"})
 _LOGGING = frozenset({"debug", "info", "warning", "error", "exception", "critical"})
 _ANSWER_PATTERNS = (
     re.compile(r"anthropic_effort_\w+"),
@@ -195,12 +192,9 @@ PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     "equation_line": ("latest-equations.json", "latest-document.json"),
     "equation_notation": ("latest-equations.json", "latest-document.json"),
     "equation_file": ("latest-equations.json", "latest-document.json"),
-    "check_equation": ("latest-equations.json",),
-    "check_equation_file": ("latest-equations.json",),
     "figure": ("latest-figures.json", "latest-document.json"),
     "figure_exam": ("latest-figures.json", "latest-document.json"),
     "figure_long": ("latest-figures.json", "latest-document.json"),
-    "check_figure": ("latest-figures.json",),
     "judge_figure": ("latest-figures.json",),
     "judge_long_description": ("latest-figures.json",),
     "table": ("latest-tables-local.json", "latest-document.json"),
@@ -208,26 +202,20 @@ PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     # PDFs), so its report is the practice-set run of the pass itself (docs/eval-handwriting.md).
     "image_page": ("latest-image-pages.json",),
     "image_page_notation": ("latest-image-pages.json",),
-    # The two handwritten-expression readers (`pipeline.image_page_reconcile` reads each crop
-    # with one of them): measured with the same practice-set run.
-    "math_reader": ("latest-image-pages.json",),
-    "math_reader_claude": ("latest-image-pages.json",),
 }
 DEFAULT_PROMPT_REPORTS = ("latest-document.json",)
-# Text built in Python: by the start of the constant's name (`verifier.EQUATION_*` is the
-# first-pass check of an equation, as `check_equation.md` is for the second), then by the start
-# of the module's file name (`equation_step.py` builds the equation prompts). Any other is
-# measured by the document task.
+# Text built in Python: by the start of the constant's name (`EQUATION_*` an equation prompt,
+# `FIGURE_*` a figure prompt), then by the start of the module's file name (`equation_step.py`
+# builds the equation prompts). Any other is measured by the document task.
 INLINE_PROMPT_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("EQUATION", PROMPT_REPORTS["check_equation"]),
-    ("FIGURE", PROMPT_REPORTS["check_figure"]),
+    ("EQUATION", ("latest-equations.json",)),
+    ("FIGURE", ("latest-figures.json",)),
 )
 MODULE_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("equation", PROMPT_REPORTS["equation"]),
     ("figure", PROMPT_REPORTS["figure"]),
     ("table", PROMPT_REPORTS["table"]),
     ("image_page", PROMPT_REPORTS["image_page"]),
-    ("math_readers", PROMPT_REPORTS["math_reader"]),
 )
 # Model constant (name, lower case) -> the reports that record those models. The OpenAI
 # pair is recorded by the tables report (a local run, no model); the Claude pair by the

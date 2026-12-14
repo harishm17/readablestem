@@ -6,7 +6,7 @@ passed, and what the model calls cost). The assembler turns elements + fixes int
 accessible HTML. `DocumentResult` is the whole thing, serialisable to JSON.
 
 Privacy rule for this module: `Check.code`, `Fix.reason`, `ModelCall.outcome`,
-`Fix.group_key`, `Verification`, `Notice`, `SourceFacts` and `ProgressEvent` are category
+`Fix.group_key`, `Notice`, `SourceFacts` and `ProgressEvent` are category
 codes, ids or numbers (e.g. "unknown_command", "hg-p3-e7"), never document text, so they
 can be logged and aggregated after the document itself is deleted.
 
@@ -259,44 +259,6 @@ def answered_by(calls: Sequence[ModelCall]) -> str | None:
     answered = [c for c in calls if c.outcome == "ok"]
     last = answered[-1] if answered else (calls[-1] if calls else None)
     return None if last is None else last.served_model
-
-
-class Verification(BaseModel):
-    """One answer of the second automated check (`models.verifier`). Content-free.
-
-    Kept apart from `Fix.calls`: those are the attempts that produced the proposal, and
-    routing and the eval's route counts read them. This records a probability
-    question asked about the proposal afterwards (OpenAI Decisions API).
-
-    - `check`: what was asked, "figure_alt" (does the alt text match the image) or
-      "equation_match" (does the LaTeX match the equation image);
-    - `stage`: "final" (the proposal on the fix) or "cheap" (an equation's cheap-model
-      answer before it was escalated; results stored before 2026-12-05 only);
-    - `mode`: "note" (may add an optional note to an accepted fix) or "shadow" (recorded
-      only; changes nothing);
-    - `outcome`: "ok" when every question was answered, else why not (`Outcome` codes:
-      refused, timeout, api_error, invalid_output, budget_exceeded). Anything but "ok"
-      leaves the fix exactly as it would be without the check (fail-open);
-    - `probabilities`: answer code -> probability ("ok", "factual_error"; "match",
-      "cosmetic", "meaning_changing"). Not calibrated: a ranking signal, compared with
-      thresholds from settings, never shown to a reader as a confidence;
-    - `flagged`: the threshold said "possible mismatch" (None when not judged).
-
-    Codes are plain strings, not literals, so a result written by a newer release with a
-    check this one does not know still loads.
-    """
-
-    check: str
-    stage: str = "final"
-    mode: str = "note"
-    outcome: str = "ok"
-    probabilities: dict[str, float] = Field(default_factory=dict)
-    flagged: bool | None = None
-    model: str = ""
-    version: str = ""  # "<check>-<sha8>" of the question wording, like prompt versions
-    input_tokens: int = 0
-    cost_usd: float = 0.0
-    latency_ms: int = 0
 
 
 class EquationFix(BaseModel):
@@ -756,8 +718,10 @@ LANG_TAG = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")
 
 
 class ColourRun(_Span):
-    """Coloured text in an element's `text`: the colour as printed in the PDF (sRGB).
-    The assembler adjusts it to reach 4.5:1 contrast on the output background."""
+    """Coloured text in an element's `text`: the colour as printed in the PDF (sRGB). The
+    text pass makes them only to count coloured passages; none is stored now. Kept so a result
+    stored with FEATURE_COLOUR on (deleted 2026-12-14) still loads; the assembler does not
+    write a stored one."""
 
     rgb: tuple[Channel, Channel, Channel]
 
@@ -1211,7 +1175,8 @@ class Element(BaseModel):
     # PowerPoint export), cleaned. A proposal only: the figure step shows it to the model
     # as context, and offers it to a reviewer when the model has no usable description.
     source_alt: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    # Links and coloured runs in `text` (offsets into `text` as stored, markers included).
+    # Links in `text` (offsets into `text` as stored, markers included). `colour_runs` is
+    # always empty now; a stored one still loads (`ColourRun`).
     links: list[Link] = Field(default_factory=list)
     colour_runs: list[ColourRun] = Field(default_factory=list)
     # Raised and lowered runs of the text (`ScriptRun`), written as <sup> and <sub>.
@@ -1277,9 +1242,8 @@ class Fix(BaseModel):
     # size, and the review screen asks once for the whole group. None when on its own.
     group_key: str | None = None
     group_size: int | None = None
-    # The second automated check's answers about this fix (see `Verification`). Empty
-    # when it did not run, and in results stored before it existed.
-    verifications: list[Verification] = Field(default_factory=list)
+    # Results stored before 2026-12-14 may hold `verifications`, the answers of a second
+    # automated check that is gone; the key is ignored when they load.
     # Results made before the main model read every equation first only: what asking the main
     # model again did after a cheap first reading. "same" or "changed" (its LaTeX against the
     # cheap answer's, whitespace aside), "failed" (it gave no usable answer; the cheap one
@@ -1320,12 +1284,8 @@ class Fix(BaseModel):
 
     @property
     def cost_usd(self) -> float:
-        """Everything this fix cost: its model calls and its second-check requests."""
-        return sum(c.cost_usd for c in self.calls) + self.verifier_cost_usd
-
-    @property
-    def verifier_cost_usd(self) -> float:
-        return sum(v.cost_usd for v in self.verifications)
+        """Everything this fix cost: its model calls."""
+        return sum(c.cost_usd for c in self.calls)
 
     @property
     def pending(self) -> bool:
@@ -1625,22 +1585,6 @@ class PageRoute(BaseModel):
     figures: int = 0
 
 
-class SecondReaderSummary(BaseModel):
-    """What the second reader of handwritten equations did in one job (`pipeline.image_page_
-    reconcile`). Counts and seconds only, so the parent process can log it for an operator."""
-
-    reader: str
-    considered: int = 0  # handwritten display equations it could have read
-    read: int = 0  # reads that gave a reading
-    agreed: int = 0
-    differed: int = 0
-    with_choices: int = 0  # differed, and the difference became choices on the card
-    unavailable: int = 0  # no reading: an error, a timeout, an unusable answer, or no time left
-    over_budget: int = 0  # not asked: the readers' own dollar share was spent
-    seconds: float = 0.0
-    cost_usd: float = 0.0
-
-
 class ImagePagesSummary(BaseModel):
     """The image page pass for a document (ADR 0007). Content-free; `cost_usd` is also in
     `DocumentStats.cost_usd`."""
@@ -1656,7 +1600,8 @@ class ImagePagesSummary(BaseModel):
     # Pages the page reader was asked about and could not read that stay as layout read them
     # (maths pages, mixed pages): counted here, not in `fell_back`, which is pages kept as images.
     left_typed: int = Field(default=0, exclude_if=lambda v: not v)
-    second_reader: SecondReaderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Results stored before 2026-12-14 may hold `second_reader`, the counts of a second reading
+    # of handwritten equations that is gone; the key is ignored when they load.
 
 
 class SourceProblem(BaseModel):
@@ -1841,12 +1786,14 @@ class CallFact(BaseModel):
     """One request a conversion sent to a model, with the page it was about. Content-free:
     codes, counts, seconds and dollars (`pipeline.step_facts`)."""
 
-    # A `ModelCall.step`, or "second_check" (a `Verification`) or "second_reader".
+    # A `ModelCall.step` (rows stored before 2026-12-14 may also say "second_reader" or
+    # "second_check", requests of an optional second reading or check that are gone).
     step: str
     page: int | None = None  # 0-based; None for a request about the whole document
     model: str = ""
-    # Whether it is in the job's call count. A second check or second reading is not: only
-    # its dollars count toward the job's limits.
+    # Whether it is in the job's call count. Every request is now; rows stored before
+    # 2026-12-14 may hold an optional second reading or check that was not, whose dollars only
+    # counted toward the job's limits.
     counted: bool = True
     input_tokens: int = 0  # the whole prompt, cached and cache-written tokens included
     cached_input_tokens: int = 0
@@ -1905,16 +1852,16 @@ class NotFinished(BaseModel):
 
 
 class ShadowFact(BaseModel):
-    """What a step run in shadow said next to the answer the conversion kept
-    (`pipeline.shadow`). Content-free: it holds neither answer, only whether they were the
-    same, and the type of the exception when the step failed."""
+    """A check the conversion skipped because it raised (the conservation check, `pipeline.run`):
+    outcome "failed" and the exception's type. Content-free. "same", "differs", `page` and
+    `share` were the shadow steps' (the say-once measure, deleted 2026-12-14); they are kept so
+    that a stored record of one still loads."""
 
     step: str
     page: int | None = None  # 0-based; None for a step over the whole document
     outcome: Literal["same", "differs", "failed"]
     error: str = ""  # the exception's class name when the outcome is "failed"
-    # A step that measures a page (`Shadow.over_line`) says its figure: a share of the page's
-    # words, 0 to 1. None for a step that only compares two answers.
+    # The share of the page's words a measuring step found (0 to 1): stored records only.
     share: float | None = None
 
 
@@ -2007,7 +1954,6 @@ class ConversionOptions(BaseModel):
     notation: list[NotationEntry] = Field(default_factory=list)
     tables: bool = False
     long_descriptions: bool = False
-    colour: bool = False
     notation_memory: bool = False
     # Scanned and handwritten pages are read from an image of the page (ADR 0007).
     image_pages: bool = False
@@ -2028,7 +1974,6 @@ class ConversionOptions(BaseModel):
         return cls(
             tables=settings.feature_tables,
             long_descriptions=settings.feature_long_descriptions,
-            colour=settings.feature_colour,
             notation_memory=settings.feature_notation_memory,
             image_pages=settings.feature_image_pages,
         )

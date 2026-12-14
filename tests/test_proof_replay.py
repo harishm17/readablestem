@@ -75,8 +75,10 @@ def test_a_key_changes_with_anything_the_request_carried():
 
 def test_the_same_request_is_answered_in_recorded_order_then_cycles():
     req = request()
-    answers = AnswerSet([model_row(req, "first"), model_row(req, "second")])
-    client = ReplayClient(answers, second_check=False)
+    # A recording made before 2026-12-14 holds the answers of a second check that is gone.
+    old = {"t": "verify", "k": "k", "verdict": {"reason_code": "ok"}}
+    answers = AnswerSet([model_row(req, "first"), old, model_row(req, "second")])
+    client = ReplayClient(answers)
     got = [client.run(req, Answer)[0] for _ in range(3)]
     assert [g.value for g in got if g] == ["first", "second", "first"]
     assert answers.stats.requests == 3 and answers.stats.reused == 1
@@ -86,6 +88,6 @@ def test_the_same_request_is_answered_in_recorded_order_then_cycles():
 def test_a_recorded_failure_is_replayed_as_the_failure_it_was():
     req = request()
     answers = AnswerSet([model_row(req, None, outcome="refused")])
-    parsed, made = ReplayClient(answers, second_check=False).run(req, Answer)
+    parsed, made = ReplayClient(answers).run(req, Answer)
     assert parsed is None and made.outcome == "refused" and made.cost_usd == 0.01
     assert answers.stats.misses == []

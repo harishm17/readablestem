@@ -20,13 +20,12 @@ It returns one `Check` per rule, passed or not, so a report shows what was check
 | html.link_text | empty_link | an `<a>` with no text (or img alt) in it |
 | html.link_href | unsafe_link | an `<a>` href that is not http, https, mailto or a "#id" here |
 | html.lang_tags | invalid_lang | a `lang` value that is not a well-formed BCP 47 tag |
-| html.text_contrast | low_contrast | a colour class (`tc-...`) below 4.5:1 on white |
 | html.characters | unreadable_character | a character that is not text, or the gap for one |
 | html.sentence_holes | sentence_hole | a gap in a sentence of a page kept for unread content |
 
 A link in the text (`<a href>`) loads nothing, so it is not an external resource; the
-link rules check it instead. The last four rules are the text work's
-(docs/output.md "Links and cross-references", "Language", "Coloured text").
+link rules check it instead. The link and lang rules are the text work's
+(docs/output.md "Links and cross-references", "Language").
 
 The wording rule only reads text inside
 elements carrying `assemble.AUTHORED_CLASS` (the notes and the about section). Course
@@ -89,9 +88,8 @@ from typing import Any, Literal
 
 from readablestem.core.captions import TABLE_CAPTION
 from readablestem.core.types import Check, is_safe_href
-from readablestem.pipeline import contrast, output_chars
+from readablestem.pipeline import output_chars
 from readablestem.pipeline.assemble import AUTHORED_CLASS, DECORATIVE_CLASS, UNREAD_PARTS_CLASS
-from readablestem.pipeline.inline_text import COLOUR_CLASS_PREFIX
 from readablestem.pipeline.language import is_language_tag
 
 log = logging.getLogger(__name__)
@@ -110,10 +108,6 @@ LISTS = frozenset({"ul", "ol", "menu"})
 LIST_CHILDREN = frozenset({"li", "script", "template"})
 _BANNED = re.compile(r"\bcomplian(?:t|ce)\b", re.IGNORECASE)
 _CSS_EXTERNAL = re.compile(r"@import|url\(\s*['\"]?(?!data:)", re.IGNORECASE)
-# A colour class rule as `student_sheet.colour` writes it: ".tc-ff0000 { color: #ee0000; }".
-_COLOUR_RULE = re.compile(
-    rf"\.({re.escape(COLOUR_CLASS_PREFIX)}[0-9a-f]{{6}})\s*\{{\s*color:\s*#([0-9a-fA-F]{{6}})\s*;?\s*\}}"
-)
 # A gap in a sentence: punctuation straight after a space, or an article before a hyphen.
 _HOLE = re.compile(r"(?:^|(?<=\s))[.,;:](?=\s|$)|\b(?:a|an|the)\s+-[^\W\d_]", re.IGNORECASE)
 # Blocks of text the sentence-hole rule reads one by one.
@@ -121,7 +115,6 @@ _TEXT_BLOCKS = frozenset(
     {"p", "li", "dt", "dd", "td", "th", "figcaption", "h1", "h2", "h3", "h4", "h5", "h6"}
 )
 _SOMETHING = "\ufffc"  # stands for maths, a picture or the tool's words inside a sentence
-_DARK_BLOCK = re.compile(r"@media[^{}]*prefers-color-scheme\s*:\s*dark[^{}]*\{")
 
 
 def has_hole(text: str) -> bool:
@@ -178,10 +171,9 @@ class _Collector(HTMLParser):
         self._heading: tuple[int, list[str]] | None = None
         self._in_title = False
         self._in_style = False
-        # The text work's rules: each <a> as (href, its text), every lang value, the CSS.
+        # The text work's rules: each <a> as (href, its text), every lang value.
         self.links: list[tuple[str | None, str]] = []
         self.langs: list[str] = []
-        self.style: list[str] = []
         self._link: tuple[str | None, list[str]] | None = None
         # The sentence-hole rule: notes opening the text of a page kept as a picture for
         # unread content, and that text, block by block, until the picture.
@@ -222,8 +214,6 @@ class _Collector(HTMLParser):
             self.title.append(data)
         if self._in_style and _CSS_EXTERNAL.search(data):
             self.external += 1
-        if self._in_style:
-            self.style.append(data)
         if self._heading is not None:
             self._heading[1].append(data)
         if self._link is not None:
@@ -514,54 +504,8 @@ def _safe_link(href: str | None, ids: Counter[str]) -> bool:
     return is_safe_href(href)
 
 
-def _hex_rgb(digits: str) -> tuple[int, int, int]:
-    return int(digits[0:2], 16), int(digits[2:4], 16), int(digits[4:6], 16)
-
-
-def split_dark_css(css: str) -> tuple[str, str]:
-    """(the rules for every reader, the rules inside `prefers-color-scheme: dark` blocks)."""
-    plain: list[str] = []
-    dark: list[str] = []
-    position = 0
-    while match := _DARK_BLOCK.search(css, position):
-        plain.append(css[position : match.start()])
-        depth, end = 1, match.end()
-        while end < len(css) and depth:
-            depth += (css[end] == "{") - (css[end] == "}")
-            end += 1
-        dark.append(css[match.end() : end - 1])
-        position = end
-    plain.append(css[position:])
-    return "".join(plain), "".join(dark)
-
-
-def _readable_colours(css: str) -> bool:
-    """Every colour class's text colour reaches 4.5:1 on the white page and, when the
-    stylesheet has rules for the dark page, on that page too: by the class's own rule
-    inside a dark-scheme block when it has one, else by its plain rule."""
-    plain, dark = split_dark_css(css)
-    light_colours = {m.group(1): _hex_rgb(m.group(2)) for m in _COLOUR_RULE.finditer(plain)}
-    dark_colours = {m.group(1): _hex_rgb(m.group(2)) for m in _COLOUR_RULE.finditer(dark)}
-    minimum = contrast.MIN_TEXT_CONTRAST
-    if not all(
-        contrast.contrast_ratio(rgb, contrast.OUTPUT_BACKGROUND) >= minimum
-        for rgb in light_colours.values()
-    ):
-        return False
-    if not dark.strip():  # a stylesheet with no dark page: only the white one is shown
-        return True
-    return all(
-        contrast.contrast_ratio(dark_colours.get(name, rgb), contrast.DARK_BACKGROUND) >= minimum
-        for name, rgb in light_colours.items()
-    ) and all(
-        contrast.contrast_ratio(rgb, contrast.DARK_BACKGROUND) >= minimum
-        for rgb in dark_colours.values()
-    )
-
-
 def _text_checks(doc: _Collector) -> list[Check]:
-    """The text work's rules: links, lang values and the contrast of colour classes."""
-    readable = _readable_colours("".join(doc.style))
+    """The text work's rules: links and lang values."""
     return [
         _check("html.link_text", all(text.strip() for _, text in doc.links), "empty_link"),
         _check("html.link_href", all(_safe_link(h, doc.ids) for h, _ in doc.links), "unsafe_link"),
@@ -570,7 +514,6 @@ def _text_checks(doc: _Collector) -> list[Check]:
             all(is_language_tag(value.strip()) for value in doc.langs if value.strip()),
             "invalid_lang",
         ),
-        _check("html.text_contrast", readable, "low_contrast"),
     ]
 
 

@@ -189,8 +189,7 @@ assembled with the originals kept, and the fixes that could not run are flagged.
 `MODEL_PROVIDER=anthropic` answers every model request with the Claude API instead
 (`models/anthropic_client.py`); OpenAI is then not called at all. Anthropic becomes a data
 processor for the app, so the privacy page changes with the setting and
-`readablestem ops launch-check` flags a deployment whose rendered page does not name Anthropic
-(a handwriting reader from the other company adds that company the same way, `docs/math-readers.md`).
+`readablestem ops launch-check` flags a deployment whose rendered page does not name Anthropic.
 
 1. In the Anthropic Console, create a workspace for the app (for example "ReadableSTEM prod")
    and an API key inside it. **Use a workspace-scoped key.** A key that is not scoped to a
@@ -215,11 +214,6 @@ processor for the app, so the privacy page changes with the setting and
 
 Things that differ from OpenAI, all on by default and safe to leave:
 
-- The second automated check (the Decisions API, ADR 0005) is OpenAI's and is **not used**
-  with Claude: no figure note, no equation shadow, no daily canary (`DECISIONS_*` are
-  ignored; the canary command still needs an OpenAI key if you run it by hand). A deployment
-  on Claude therefore has one automated check fewer than one on OpenAI, and recorded
-  numbers from the two are not comparable on that point.
 - `claude-opus-5-5` cannot turn thinking off, and `claude-sonnet-5-5` and `claude-haiku-5-5`
   think by default; the control is `ANTHROPIC_EFFORT_MAIN` (default `medium`) and
   `ANTHROPIC_EFFORT_CHEAP` (default `low`). Thinking is billed as output, and it counts
@@ -387,9 +381,7 @@ at the next deploy: put it in the file. Choices for the beta, and why:
 | `FEATURE_LONG_DESCRIPTIONS` | on | Long descriptions and data tables for charts are what a blind student needs from a figure. Cost: figures about twice as dear ($0.13 to $0.21 for 30 pages) and one more review decision per such figure |
 | `FEATURE_NOTATION_MEMORY` | on | A course's second chapter reads its notation hints. It stores course names and notation; the privacy page says so (`launch-check` verifies) |
 | `FEATURE_TABLES` | **on** | The owner's decision of 2026-10-21 (docs/tables.md, "The decision"). Off, a table stays an image with a required decision and its formulas are lost. On: real `<table>` for $0.007 each, but the worst-case reservation rises to $0.53 a call, so the page cap must be at least $0.53 and the job cap at least $5.71 (the Claude defaults, $1.00 and $6.00, pass; `deploy/deploy.env.example` sets `MAX_USD_PER_PAGE=2.20`, which lets a one-page job hold four calls at once). Known: tables of unruled lists and of long wrapped text are missed (real-document recall 0.56), which stay as they were with the flag off |
-| `FEATURE_COLOUR` | off | No eval has turned it on |
 | Everything else | Railway only | `deploy.sh` passes only the switches in this table. The settings added later (`FEATURE_IMAGE_PAGES`, `EQUATION_FILE_FACTS`, `TABLE_FILE_FACTS`, `FIGURE_LABELS_ALWAYS`, `FEATURE_LATEX_SOURCE`, `FEATURE_BEAMER_SOURCE`, `FEATURE_BATCH_ZIP`) are not in the script's list, so a Cloud Run deployment runs with their code defaults (all off). Which are on in production: the production profile, `src/readablestem/ops/production.profile.toml` |
-| `DECISIONS_*` | off with Claude | The Decisions API is OpenAI's. With `MODEL_PROVIDER=anthropic` the script writes the three switches as `false`; the app ignores them for that provider either way |
 | `FEEDBACK_URL` | empty | The footer then links to an email to `CONTACT_EMAIL`. A form service is a new data processor; name it on the privacy page first |
 
 Flip a switch by editing the file and running `./deploy/deploy.sh service`.
@@ -914,7 +906,7 @@ on Google Cloud and how to use it.
 10 minutes. Log-based alerts email it when there is no `cron_done` for 2 hours, or on any
 `cron_refused`, `aggregate_failed`, `purge_backstop_deleted`, `purge_backstop_failed` or failed
 Cloud Scheduler attempt. The scheduler calls `POST /internal/cron/aggregate-and-purge` hourly;
-that route also runs the daily canaries (operations.md, "Decisions canary"). Run it by hand with
+Run it by hand with
 `gcloud scheduler jobs run readablestem-cron --location="$REGION" --project="$PROJECT_ID"`.
 Log queries: Logs Explorer with `resource.type="cloud_run_revision"` and
 `jsonPayload.message="..."` for the event names in operations.md.
@@ -927,9 +919,6 @@ Log queries: Logs Explorer with `resource.type="cloud_run_revision"` and
 | "cron not running" or "cron or purge problem" alert | `jsonPayload.message=("cron_done" OR "cron_refused" OR "aggregate_failed" OR "purge_backstop_deleted")`; Cloud Scheduler > job history | The worker's backstop keeps purging meanwhile; fix the scheduler anyway |
 | Cron returns 403 | `cron_refused` in logs | The scheduler's token differs from the secret, usually after a rotation: `./deploy/deploy.sh cron` |
 | Too many connections | Cloud SQL connection count (25 on db-f1-micro) | Each instance pools up to 10 connections (5 plus 5 overflow) and two instances can reach 20 of the 25: keep `--max-instances=2` (not more) or move to `db-g1-small` (50) |
-
-The `decisions_canary_drift` ERROR line has no alert policy. To be emailed, add it to the
-`$SERVICE-cron-problems` log metric in `deploy/deploy.sh`, or give it a policy of its own.
 
 **What the deploy sets up.** Cloud SQL's automated backup, daily at 08:00 UTC, of which
 `SQL_RETAINED_BACKUPS` (1) is kept, and no point-in-time recovery. That is deliberate:

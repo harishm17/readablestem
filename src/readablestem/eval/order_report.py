@@ -167,8 +167,6 @@ class PageOrderOnly:
     """A `VisionClient` that answers page order requests from the recording (or, with `live`,
     from the model for what it lacks) and refuses every other request, counting them."""
 
-    verifier = None
-
     def __init__(self, settings: Any, answers: OrderAnswers) -> None:
         from readablestem.eval.answers import CachedClient
 
@@ -176,7 +174,7 @@ class PageOrderOnly:
         if answers.max_usd is not None:
             from readablestem.models import make_live_client
 
-            inner = make_live_client(settings, _live_budget(answers.max_usd), second_check=False)
+            inner = make_live_client(settings, _live_budget(answers.max_usd))
         self.cached = CachedClient(
             inner, Path(answers.path), settings, live_limit_usd=answers.max_usd
         )

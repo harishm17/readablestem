@@ -66,7 +66,6 @@ One report per measurement, each with what was run, on what, and what it cost.
 | How well does it read real human handwriting (an answer key of ink with known LaTeX), and may the app advertise it? | [eval-handwriting.md](eval-handwriting.md) |
 | How are volunteers' hand copies of OpenStax examples collected, with answer keys from the source, and published only with consent? | [data/handwriting-copy/README.md](../data/handwriting-copy/README.md) |
 | What does the page reader do (it reads whole pages in one call), when does it run, what does it send, and what was it measured to do? | [page-reader.md](page-reader.md) |
-| What is reader B (a second reading of a handwritten expression), what does it cost, and what must change before one is turned on? | [math-readers.md](math-readers.md) |
 | Which 50 figures will long descriptions and chart data tables be judged on, how were they drawn, and what is pre-registered (draft, unsigned: no model has run on it)? | [eval-figures-long.md](eval-figures-long.md) |
 
 **Reading a page, with no model**
@@ -74,7 +73,6 @@ One report per measurement, each with what was run, on what, and what it cost.
 | Question | Read |
 |---|---|
 | How does the text path do on a public parsing benchmark (a subset of olmOCR-Bench, at no cost)? | [eval-parsing-benchmark.md](eval-parsing-benchmark.md) |
-| Which words of a page does no element say, and which are said twice (a development-set count)? | [eval-say-once.md](eval-say-once.md) |
 
 ## How it is built
 
@@ -119,7 +117,7 @@ Each decision record ends with its consequences.
 | [0002](decisions/0002-models.md) | Models |
 | [0003](decisions/0003-pdf-library-agpl.md) | The PDF library and the AGPL |
 | [0004](decisions/0004-web-stack.md) | Web stack |
-| [0005](decisions/0005-decisions-api.md) | The OpenAI Decisions API as a second automated check |
+| [0005](decisions/0005-decisions-api.md) | The OpenAI Decisions API as a second automated check (superseded 2026-12-14: deleted) |
 | [0006](decisions/0006-page-math-pass.md) | The page math pass (a proposal, withdrawn 2026-12-13) |
 | [0007](decisions/0007-image-pages.md) | Converting scanned and handwritten pages |
 | [0008](decisions/0008-latex-source.md) | LaTeX source uploads converted by LaTeXML in a sandbox (see also [web.md](web.md), "LaTeX source", and [security.md](security.md), "Running uploaded TeX") |
