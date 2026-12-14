@@ -24,7 +24,7 @@ from readablestem.pipeline import text_layer_compare as tl
 from readablestem.pipeline.equation_step import (
     transcribe,
 )
-from test_steps_support import make_settings
+from steps_support import make_settings
 
 
 def g(text: str, style: str | None = "italic") -> list[tuple[str, str | None]]:

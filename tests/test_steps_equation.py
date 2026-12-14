@@ -16,9 +16,9 @@ from readablestem.pipeline.equation_step import (
     clean_latex,
     transcribe,
 )
+from steps_support import equation_element, make_settings
 from test_steps_figure import out as figure_out
 from test_steps_figure import run as run_figure
-from test_steps_support import equation_element, make_settings
 
 PNG = b"\x89PNG equation crop"
 SETTINGS = make_settings()

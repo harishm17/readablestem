@@ -22,7 +22,7 @@ from readablestem.pipeline import glyph_reconcile as gr
 from readablestem.pipeline import table_step
 from readablestem.pipeline.equation_step import transcribe
 from readablestem.pipeline.validate import safe_latex_to_mathml
-from test_steps_support import make_settings
+from steps_support import make_settings
 
 
 def ml(latex: str, display: str = "inline") -> str:

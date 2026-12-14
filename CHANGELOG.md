@@ -13,6 +13,8 @@
 - Tests: 177 test helpers, fixtures and constants that nothing used are deleted (about 1,200
   lines, with the imports only they needed), and `tests/test_model_cost_levers.py`, which held
   no test. The collected tests are the same 3,651.
+- Tests: `tests/test_steps_support.py`, which holds no test, is `tests/steps_support.py`, as the
+  other support modules are named.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

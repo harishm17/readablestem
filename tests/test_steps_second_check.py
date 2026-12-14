@@ -17,7 +17,7 @@ from readablestem.models.verifier import EQUATION_CHECK, FakeVerifier
 from readablestem.pipeline.equation_step import transcribe
 from readablestem.pipeline.figure_step import describe
 from readablestem.web.messages import explain_check
-from test_steps_support import (
+from steps_support import (
     equation_element,
     figure_element,
     make_settings,

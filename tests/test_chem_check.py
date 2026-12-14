@@ -16,7 +16,7 @@ from readablestem.pipeline import chem_check as cc
 from readablestem.pipeline.equation_step import transcribe
 from readablestem.pipeline.validate import safe_latex_to_mathml
 from readablestem.web import edit_check
-from test_steps_support import equation_element, make_settings
+from steps_support import equation_element, make_settings
 
 SETTINGS = make_settings()
 

@@ -23,8 +23,8 @@ from readablestem.models.verifier import (
     FakeVerifier,
 )
 from readablestem.pipeline.equation_step import transcribe
+from steps_support import equation_element
 from test_models_anthropic_client import PNG, SECRET, Wire, error_body, message_body
-from test_steps_support import equation_element
 
 SONNET = "claude-sonnet-5-5"
 ALT = "Bar chart of votes: A has 2, B has 5 and C has 3."

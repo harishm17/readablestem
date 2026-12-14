@@ -27,7 +27,7 @@ from readablestem.eval.gold_scoring import iter_gold_records
 from readablestem.models.base import T, VisionRequest, fence_untrusted
 from readablestem.models.pricing import cost_usd, estimate_max_cost_usd
 from readablestem.pipeline.equation_step import transcribe
-from test_steps_support import (
+from steps_support import (
     equation_element,
     make_settings,
 )

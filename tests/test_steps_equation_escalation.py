@@ -11,7 +11,7 @@ from readablestem.core.types import Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_step
 from readablestem.pipeline.equation_step import transcribe
-from test_steps_support import equation_element, make_settings
+from steps_support import equation_element, make_settings
 
 PNG = b"\x89PNG equation crop"
 SETTINGS = make_settings()

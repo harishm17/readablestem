@@ -8,7 +8,7 @@ from readablestem.core.types import Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_images
 from readablestem.pipeline.equation_step import NO_TEXT_LAYER_CODE, transcribe
-from test_steps_support import equation_element, make_settings
+from steps_support import equation_element, make_settings
 
 PNG = b"\x89PNG picture of an equation"
 SETTINGS = make_settings()

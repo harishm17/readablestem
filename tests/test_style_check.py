@@ -27,7 +27,7 @@ from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline.equation_step import (
     transcribe,
 )
-from test_steps_support import equation_element, make_settings
+from steps_support import equation_element, make_settings
 
 BOLD_D = "\U0001d41d"  # MATHEMATICAL BOLD SMALL D
 

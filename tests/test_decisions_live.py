@@ -23,7 +23,7 @@ from readablestem.models.verifier import (
     figure_score,
 )
 from readablestem.ops.canary import REQUESTS_FILE
-from test_steps_support import make_settings
+from steps_support import make_settings
 
 pytestmark = pytest.mark.live_model
 

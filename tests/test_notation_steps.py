@@ -23,7 +23,7 @@ from readablestem.pipeline.notation_memory import (
     notation_context,
 )
 from readablestem.pipeline.run import convert_pdf
-from test_steps_support import equation_element, make_settings
+from steps_support import equation_element, make_settings
 
 PNG = b"\x89PNG equation crop"
 SETTINGS = make_settings()

@@ -19,7 +19,7 @@ from readablestem.pipeline.figure_step import (
     PROMPT_VERSION,
     describe,
 )
-from test_steps_support import figure_element, make_settings
+from steps_support import figure_element, make_settings
 
 PNG = b"\x89PNG figure crop"
 SETTINGS = make_settings()

@@ -170,7 +170,7 @@ def test_an_equation_whose_accent_differs_from_the_pdf_is_never_accepted_in_bulk
     from readablestem.models.fake import FakeVisionClient
     from readablestem.pipeline.equation_step import accent_check, transcribe
     from readablestem.pipeline.math_canonical import latex_to_mathml
-    from test_steps_support import equation_element, make_settings
+    from steps_support import equation_element, make_settings
 
     # The reading drops the hat the PDF shows; the model is sure, the letters agree.
     answer = {"is_equation": True, "latex": "W = 2", "confidence": 0.99}

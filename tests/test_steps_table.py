@@ -38,7 +38,7 @@ from readablestem.pipeline.table_step import (
     grid_from_output,
     rebuild,
 )
-from test_steps_support import make_settings
+from steps_support import make_settings
 
 PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
 

@@ -31,7 +31,7 @@ from readablestem.pipeline.figure_step import (
     long_description_missing,
 )
 from readablestem.pipeline.notices import from_fixes
-from test_steps_support import make_settings
+from steps_support import make_settings
 
 PNG = b"\x89PNG figure crop"
 SETTINGS = make_settings()
