@@ -2990,9 +2990,9 @@ As of 2026-11-11 it has 72 entries; 47 of them have reading-order labels (91 pag
   CI runner's download with "too many requests". Someone else's file is committed only
   under one of those three licenses, with its credit, and is at most 5,000,000 bytes.
 - `builder` (11 entries): a file made on demand by a builder in `tests/workflows/builders/`.
-  The builders make 71 files in all; 68 give the same bytes on every run, and their hashes
-  are in `builders/recorded.json`. The 3 encrypted ones cannot, and are checked by what
-  they contain.
+  The builders make 39 files in all; 38 give the same bytes on every run, and their hashes
+  are in `builders/recorded.json`. The encrypted one cannot, and is checked by what
+  it contains.
 
 **Rules.**
 
@@ -3031,7 +3031,7 @@ method and date for every gold file.
 ```bash
 uv run python -m readablestem.eval.corpus check            # committed and built files, no network
 uv run python -m readablestem.eval.corpus check --fetch    # also fetch the 27 public files by hash
-uv run python tests/workflows/builders/record.py list      # the 71 built files and what each shows
+uv run python tests/workflows/builders/record.py list      # the 39 built files and what each shows
 uv run pytest tests/workflows/test_corpus_manifest.py      # add -m "slow or network" for the rest
 ```
 

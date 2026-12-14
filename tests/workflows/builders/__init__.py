@@ -33,10 +33,8 @@ MODULES = (
     "hostile_sources",
     "hostile_office",
     "edge",
-    "archives",
     "pages",
     "forms",
-    "latex",
 )
 
 
