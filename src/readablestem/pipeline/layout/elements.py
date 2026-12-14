@@ -298,8 +298,6 @@ def _page_elements(
                     # offsets are into the text without the script marks
                     term_length = len(script_marks.strip_marks("".join(parts)))
             mine = _block_glyphs(block, page.number)
-            if page.number in mine and page.number in document.glyphs:  # (tags its text omits)
-                mine[page.number] -= document.glyphs[page.number].lost.get("teacher_tag", set())
             for _, inline, _ in children:
                 release(mine, page.number if inline.page is None else inline.page, inline.own)
             joined = "".join(parts)

@@ -58,7 +58,8 @@ public cases below are real overlaps in layout.
 
 Left out by layout's own rules, in glyphs: furniture 4,909 (1.6% of the corpus's glyphs) and
 7,970 (2.1% of public's), hidden text 270 and 553, a contents line's leaders and numbers 22 and
-142, OpenStax level tags ("[BL]", "[OL]") 0 and 158.
+142. (OpenStax level tags ("[BL]", "[OL]") were left out too, 0 and 158, when this was
+measured; layout reads them now, so they are no longer a reason here.)
 
 ## The reviewer's line, tested
 
@@ -108,7 +109,7 @@ and each was read against the page:
 
 Faults of the measure found while reading and fixed before these figures (each turned a page
 of the first run into a clean one): OpenStax teacher tags (`[BL][OL]`) taken off by layout
-(`teacher_tag`), the leaders of a contents line (`contents`; before 0.5.35 its page numbers too), a footnote's
+(a rule since removed: the tags are read), the leaders of a contents line (`contents`; before 0.5.35 its page numbers too), a footnote's
 mark glued to its word, a figure's caption repeating the words of the formulas in it
 (`caption_marked`), a table's caption, the rows a table claims before the page's rows are
 prepared (the key terms of a physics page), and a word broken at a row end being taken by any

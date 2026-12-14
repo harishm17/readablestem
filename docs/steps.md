@@ -1565,8 +1565,7 @@ shares its words between its pages (`Element.last_page`).
 
 Left out by layout's own rule, counted by name and never a fault: `furniture` (the running
 heads, feet, page numbers and watermarks `_MarginFilter` drops), `hidden` (text nobody can
-see, `page_type`), `contents` (the leaders of a contents line) and
-`teacher_tag` (OpenStax's "[BL]", "[OL]" level tags). Each is recorded where layout applies
+see, `page_type`), and `contents` (the leaders of a contents line). Each is recorded where layout applies
 the rule, so there is no second copy of the rule here. A page kept whole as its picture is
 not measured: it has its own decision.
 

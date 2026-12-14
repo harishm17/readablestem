@@ -2,6 +2,12 @@
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 
+- The printed level tags of a teacher edition ("[BL]", "[OL]", "[AL]", "[All]") stay in the
+  paragraph they start, as `[Visual]` already did. Layout took them off on purpose, but a
+  disability-office director and a blind student comparing the public demo with its PDF both
+  read the missing tags as dropped text and began to doubt the rest of the file. A document that
+  prints such tags now reads them. The `teacher_tag` glyph reason is gone: no stored record
+  checks a reason against the list, so older records that carry it still load.
 - The bold labels inside a worked-example box ("Solution", "Discussion", "Procedure") are bold
   text again, not headings. Since the region tree went on, each drawn box is a column of its own,
   and the rule that compared a label with its column's text edge found no edge or an inset of
