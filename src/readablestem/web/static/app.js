@@ -572,6 +572,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   "use strict";
 
   var STORE = "readablestem.review-shortcuts";
+  var OPEN = "readablestem.review-shortcuts-open";
 
   // How far to scroll along one axis so a mark at `start` (from the region's visible
   // edge) of length `size` sits a third of the way in, or as far in as it fits.
@@ -763,6 +764,19 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     }
     toggle.checked = on;
     listKeysTheCardCanUse(box);
+    // The list is closed until the reviewer opens it, and stays as they left it.
+    try {
+      box.open = window.localStorage.getItem(OPEN) === "open";
+    } catch (e) {
+      /* closed */
+    }
+    box.addEventListener("toggle", function () {
+      try {
+        window.localStorage.setItem(OPEN, box.open ? "open" : "closed");
+      } catch (e) {
+        /* private mode: it is remembered for this page only */
+      }
+    });
     toggle.addEventListener("change", function () {
       on = toggle.checked;
       try {

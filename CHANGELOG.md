@@ -8,6 +8,21 @@
   zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
+- Review screen: a figure with no alt text that is not decorative has nothing to accept. Accept
+  is no longer offered or taken for it (it kept the figure as a picture marked "Not converted"
+  without the tick "Keep without a description" asks for); "Save and accept" is the one filled
+  button.
+- Review screen: the page pane scrolls and the page picture keeps at least 60% of it, so the last
+  marks of a busy page can be reached; the marks as a list are folded under the picture.
+- Review screen: each decision's choices come after the picture, reading and fields they decide,
+  so the bar stays in view while you type (figure, equation, text, heading, group and table
+  cards).
+- Review screen: a small figure is drawn up to twice as large in its card; a whole page is not
+  repeated in its card; the "In words" part is left out of figure and page cards with no reading.
+- Review screen: keyboard shortcuts are one closed "Keyboard shortcuts" disclosure in the header,
+  remembered open or closed, and not shown once every decision is made.
+- Review screen at phone width: no empty band under the header (the bottom padding is for the page
+  body only).
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

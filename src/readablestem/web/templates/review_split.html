@@ -27,7 +27,10 @@
 {# The choices of a heading or of text read from an image: Accept, and "Reject" named for what
    it does ("Make bold text", "Keep as image"), each with what that means for students named in
    the same block, so the row of buttons and its explanation stay together when the row sticks
-   to the bottom of the window. #}
+   to the bottom of the window. Every card puts its bar after what the decision rests on (the
+   picture, the reading, the field) as a child of the card itself: `position: sticky; bottom`
+   holds a bar only above content that comes before it, so placed first it scrolled away as
+   soon as the field was reached (ux-visual-design #2). #}
 {% macro decide_row(item, form_id=None) %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
@@ -191,7 +194,6 @@
 {% set item = p.item %}
 {% set eid = item.element_id %}
 {% set anyway = p.changes_meaning %}
-{{ equation_choices(p, item, anyway) }}
 {% if p.region_url and p.compare_size %}
 <div class="compare" role="group" aria-label="PDF and proposal at the same scale">
   {# Same font size (marks.css, compare.compare_geometry); the letter shapes can differ
@@ -297,20 +299,18 @@
     <button type="submit" name="action" value="edit_anyway" class="button-secondary" data-role="anyway" aria-describedby="latex-error-{{ eid }}">Use my edit anyway<span class="visually-hidden"> for {{ item.label|lower }}</span></button>
     {% endif %}
   </details>
-  {{ keep_original(item, "If it cannot be converted") }}
 {% endcall %}
+{{ equation_choices(p, item, anyway) }}
+{{ keep_original(item, "If it cannot be converted", "decide-" ~ eid) }}
 {{ describe_box(item, "split") }}
 {% endmacro %}
 
 {% macro figure_body(p) %}
 {% set item = p.item %}
 {% set eid = item.element_id %}
-<div class="decision-bar" data-decide-form="decide-{{ eid }}">
-  {{ figure_choices(item, "decide-" ~ eid) }}
-</div>
 <figure class="figure-view">
   {% if item.crop_url %}
-  {{ crop_image(item, item.label ~ " as it is in the PDF.") }}
+  {{ crop_image(item, item.label ~ " as it is in the PDF.", zoom=true) }}
   {{ enlarge(item.crop_url, item.label|lower) }}
   {% else %}
   <p>No image of the original is available.</p>
@@ -367,8 +367,11 @@
     <label for="datatable-{{ eid }}">Remove the data table (keep the descriptions)</label>
   </div>
   {% endif %}
-  {{ figure_fallback(item) }}
 {% endcall %}
+<div class="decision-bar" role="group" aria-label="Choices for {{ item.label|lower }}" data-decide-form="decide-{{ eid }}">
+  {{ figure_choices(item, "decide-" ~ eid) }}
+</div>
+{{ figure_fallback(item, "decide-" ~ eid) }}
 {% if item.values_offered %}
 <div class="data-offer">
   {% if item.data_table and item.data_table_offered %}
@@ -394,21 +397,20 @@
 {% set item = p.item %}
 {% set eid = item.element_id %}
 {{ slips_card(p) }}
-{% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
-  {{ hidden_fields() }}
-  {{ decide_row(item) }}
-{% endcall %}
 {{ region(p) }}
 <dl class="facts">
   <div><dt>{{ item.read_label }}</dt><dd class="read-text" dir="auto"{% if item.read_lang %} lang="{{ item.read_lang }}"{% endif %}>{{ item.read_text or "(no text)" }}</dd></div>
 </dl>
 {% if p.change_href %}<p class="notice-actions"><a class="button-secondary" href="{{ p.change_href }}" data-role="change-words">Change the words<span class="visually-hidden"> of {{ item.label|lower }}</span></a></p>{% endif %}
+{% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
+  {{ hidden_fields() }}
+{% endcall %}
+{{ decide_row(item, "decide-" ~ eid) }}
 {% endmacro %}
 
 {% macro heading_body(p) %}
 {% set item = p.item %}
 {% set eid = item.element_id %}
-{{ decide_row(item, "decide-" ~ eid) }}
 {{ region(p) }}
 <dl class="facts">
   <div><dt>Text</dt><dd class="heading-text">{{ item.heading_text or "(no text)" }}</dd></div>
@@ -430,6 +432,7 @@
     </div>
   {% endcall %}
 {% endcall %}
+{{ decide_row(item, "decide-" ~ eid) }}
 {% endmacro %}
 
 {# The two direct answers for a group still waiting. The advice (web/heading_groups.py)
@@ -470,21 +473,6 @@
 {% set n = hg.waiting %}
 <p class="group-question">“{{ hg.text }}” appears {{ hg.times }} {{ hg.style }}{% if n and n != hg.size %} ({{ n }} still waiting){% endif %}.</p>
 {% if n and hg.fact %}<p class="group-fact" id="group-fact-{{ key }}"><strong>Suggested: {{ "make them bold text" if hg.suggest == "bold" else "keep them as headings" }}.</strong> {{ hg.fact }}</p>{% endif %}
-{% if n %}
-{{ field_error("group-error-" ~ key, hg.error) }}
-<div class="decision-bar" role="group" aria-label="One choice for all {{ n }}">
-  <div class="decide-row" id="group-actions-{{ key }}" tabindex="-1">
-    {% if hg.bold_first %}
-    {{ group_bold_button(hg, true) }}
-    {% if hg.keep %}{{ group_keep_button(hg, false) }}{% endif %}
-    {% else %}
-    {{ group_keep_button(hg, true) }}
-    {{ group_bold_button(hg, false) }}
-    {% endif %}
-  </div>
-  <p class="hint decide-note">Bold text leaves the outline.</p>
-</div>
-{% endif %}
 {% if hg.crops %}{{ group_crops(hg) }}{% else %}{{ region(p) }}{% endif %}
 {% if p.group_pages %}<p class="group-pages">On {{ "page" if p.group_pages|length == 1 else "pages" }} {% for pl in p.group_pages %}{% if not loop.first %}{{ " and " if loop.last else ", " }}{% endif %}<a href="{{ pl.href }}">{{ pl.number }}</a>{% endfor %}.</p>{% endif %}
 {% if n %}
@@ -507,6 +495,19 @@
     </div>
   {% endcall %}
 </details>
+{{ field_error("group-error-" ~ key, hg.error) }}
+<div class="decision-bar" role="group" aria-label="One choice for all {{ n }}">
+  <div class="decide-row" id="group-actions-{{ key }}" tabindex="-1">
+    {% if hg.bold_first %}
+    {{ group_bold_button(hg, true) }}
+    {% if hg.keep %}{{ group_keep_button(hg, false) }}{% endif %}
+    {% else %}
+    {{ group_keep_button(hg, true) }}
+    {{ group_bold_button(hg, false) }}
+    {% endif %}
+  </div>
+  <p class="hint decide-note">Bold text leaves the outline.</p>
+</div>
 {# Each heading on its own, without leaving this screen: the copy, where it is, and its own two
    choices. Deciding one brings you back here while others still wait (`stay`). #}
 {% if hg.members|length > 1 %}
@@ -564,7 +565,6 @@
 {% set key = pg.key %}
 <p class="group-question">{{ pg.lead }}</p>
 <p>{{ pg.explain }}</p>
-{{ evidence_block(p) }}
 {{ field_error("group-error-" ~ key, pg.error) }}
 {% if pg.waiting %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "inline-form"}) %}
@@ -575,7 +575,10 @@
 {% endcall %}
 {% else %}<p class="group-state">{{ pg.state }}</p>{% endif %}
 <p class="hint" id="hint-{{ key }}">{{ pg.hint }}</p>
-{{ region(p) }}
+{# Handwriting on a typed page: the piece, cut out. A whole page is the page picture itself,
+   so it is not repeated in the card (it pushed the choices below the first screen). #}
+{% if pg.reason == "handwriting_on_page" %}{{ region(p) }}
+{% elif p.region_url %}<p class="hint">The page is shown in the page picture.</p>{% endif %}
 {# "On pages 2, 3 and 5", each number a link to its page (its purpose is clear in the
    sentence; a hidden "page" in each made screen readers say "pages page 2"). #}
 {% if p.group_pages|length > 1 %}<p class="group-pages">On pages {% for pl in p.group_pages %}{% if not loop.first %}{{ " and " if loop.last else ", " }}{% endif %}<a href="{{ pl.href }}">{{ pl.number }}</a>{% endfor %}.</p>{% endif %}
@@ -614,6 +617,24 @@
     <h1>Review <span class="review-file">{{ job.filename }}</span></h1>
     <p class="review-lede">{{ headline }}</p>
     <p class="hint"><a href="/help/review">How reviewing works</a></p>
+    {# Closed until opened (app.js remembers it), and not drawn once every decision is made:
+       there are no keys left to use. Shown by app.js, as the keys need it. #}
+    {% if panel.mode != "done" %}
+    <details class="shortcuts" id="shortcuts" hidden>
+      <summary>Keyboard shortcuts</summary>
+      <div class="field checkbox-field">
+        <input type="checkbox" id="shortcuts-on">
+        <label for="shortcuts-on">Use keyboard shortcuts</label>
+      </div>
+      <dl class="keys">
+        <div data-key="n"><dt><kbd>N</kbd></dt><dd>next decision</dd></div>
+        <div data-key="p"><dt><kbd>P</kbd></dt><dd>previous decision</dd></div>
+        <div data-key="a"><dt><kbd>A</kbd></dt><dd>accept</dd></div>
+        <div data-key="e"><dt><kbd>E</kbd></dt><dd>edit (go to the field)</dd></div>
+      </dl>
+      <p class="hint">The list names only the keys this decision can use. On until you turn them off. A key does nothing while you type or hold Ctrl, Alt, Shift or Command. A never presses “Accept anyway” or a choice for a whole page: those need a press.</p>
+    </details>
+    {% endif %}
     {% if job.exam_mode %}<p class="hint">{{ exam_words.on }}</p>{% endif %}
   </div>
   <div class="review-meta">
@@ -745,21 +766,6 @@
     </nav>
     {% endif %}
     {% endif %}
-
-    <div class="shortcuts" id="shortcuts" role="group" aria-labelledby="shortcuts-title" hidden>
-      <p class="part-label" id="shortcuts-title">Keyboard shortcuts</p>
-      <div class="field checkbox-field">
-        <input type="checkbox" id="shortcuts-on">
-        <label for="shortcuts-on">Use keyboard shortcuts</label>
-      </div>
-      <dl class="keys">
-        <div data-key="n"><dt><kbd>N</kbd></dt><dd>next decision</dd></div>
-        <div data-key="p"><dt><kbd>P</kbd></dt><dd>previous decision</dd></div>
-        <div data-key="a"><dt><kbd>A</kbd></dt><dd>accept</dd></div>
-        <div data-key="e"><dt><kbd>E</kbd></dt><dd>edit (go to the field)</dd></div>
-      </dl>
-      <p class="hint">The list names only the keys this decision can use. On until you turn them off. A key does nothing while you type or hold Ctrl, Alt, Shift or Command. A never presses “Accept anyway” or a choice for a whole page: those need a press.</p>
-    </div>
   </section>
 
   <section class="optional-area" aria-labelledby="optional-summary{% if decided_lines %} decided-summary{% endif %}">
@@ -835,16 +841,18 @@
       <p class="page-note page-failed" hidden>The page image did not load. Every item is in <a href="{{ list_url }}">the list view</a>.</p>
     </div>
     {# The same marks as text, in reading order, each to the item its frame opens: for frames
-       that are small or overlap, and for a page nobody can see. #}
+       that are small or overlap, and for a page nobody can see. Folded: it repeats the marks
+       drawn on the picture (each a named link already), and open on a page of ten or more
+       marks it took the pane from the picture (ux-visual-design #1). #}
     {% if page.boxes %}
-    <section class="mark-list-box" aria-labelledby="mark-list-title">
-      <h3 id="mark-list-title" class="part-label">The marks on page {{ page.number }}, in reading order</h3>
-      <ol class="mark-list">
+    <details class="mark-list-box">
+      <summary id="mark-list-title">The marks on page {{ page.number }}, in reading order ({{ page.listed|length }})</summary>
+      <ol class="mark-list" aria-labelledby="mark-list-title">
         {% for b in page.listed %}
         <li><a href="{{ b.href }}"{% if b.current %} aria-current="true"{% endif %}>{% if b.tier != "accepted" %}<span class="line-kind">{{ b.tag }}:</span> {% endif %}{{ b.name }}{% if b.preview %}, “{{ b.preview }}”{% endif %}</a></li>
         {% endfor %}
       </ol>
-    </section>
+    </details>
     {% endif %}
     {# What the reader said about this page that the student's page does not carry: its notes
        for the reviewer, and its slip notes on every block (a block with no panel too). #}

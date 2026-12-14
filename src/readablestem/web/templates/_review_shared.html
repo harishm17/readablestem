@@ -81,12 +81,13 @@
 {% endmacro %}
 
 {# Keep the original of an equation (or any kind that only has the plain fallback): its own
-   block, apart from the choices above it, with what students get named beside the button. #}
-{% macro keep_original(item, legend) %}
+   block, apart from the choices above it, with what students get named beside the button.
+   `form_id`: the decision form it posts, when it sits after it (the review screen). #}
+{% macro keep_original(item, legend, form_id=None) %}
 {% set eid = item.element_id %}
 {% if item.can_reject %}
 <div class="fallback" role="group" aria-label="{{ legend }}">
-  <button type="submit" name="action" value="reject" class="button-secondary" data-tone="quiet" data-role="reject" aria-describedby="reject-note-{{ eid }}">{{ item.reject.button }}<span class="visually-hidden"> ({{ item.label|lower }})</span></button>
+  <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="reject" class="button-secondary" data-tone="quiet" data-role="reject" aria-describedby="reject-note-{{ eid }}">{{ item.reject.button }}<span class="visually-hidden"> ({{ item.label|lower }})</span></button>
   <p class="hint" id="reject-note-{{ eid }}">{{ item.reject.consequence }}</p>
 </div>
 {% endif %}
@@ -130,22 +131,23 @@
   <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="save" class="button-secondary" data-tone="quiet" data-role="save-later">Save, decide later<span class="visually-hidden"> ({{ name }})</span></button>
   {% endif %}
 </div>
-
+{% if item.can_accept and item.pending %}<p class="hint decide-note">Accept keeps the alt text as proposed; Save and accept keeps what is in the fields.</p>{% endif %}
 {% endmacro %}
 
 {# "Keep without a description": the one choice that takes the description away from students
    who use a screen reader. Its own block, apart from the choices above it, with the
-   consequence in words and a tick box to confirm it (the server refuses it without the tick). #}
-{% macro figure_fallback(item) %}
+   consequence in words and a tick box to confirm it (the server refuses it without the tick).
+   `form_id`: the decision form it posts, when it sits after it (the review screen). #}
+{% macro figure_fallback(item, form_id=None) %}
 {% set eid = item.element_id %}
 {% set err = item.errors.get("acknowledge") %}
 <fieldset class="{{ field_classes(err, base="fallback fallback-figure") }}">
   <legend>If you cannot describe this figure</legend>
   {{ error_line(item, "acknowledge") }}
   <div class="checkbox-field">
-    <input type="checkbox" id="acknowledge-{{ eid }}" name="acknowledge" value="on"{{ field_aria("acknowledge-error-" ~ eid, err) }}>
+    <input type="checkbox"{% if form_id %} form="{{ form_id }}"{% endif %} id="acknowledge-{{ eid }}" name="acknowledge" value="on"{{ field_aria("acknowledge-error-" ~ eid, err) }}>
     <label for="acknowledge-{{ eid }}">I understand: screen reader users get no description.<span class="visually-hidden"> ({{ item.label|lower }})</span></label>
   </div>
-  <button type="submit" name="action" value="reject" class="button-secondary" data-tone="quiet" data-role="reject" data-needs-tick="acknowledge-{{ eid }}">{{ item.reject.button }}<span class="visually-hidden"> ({{ item.label|lower }})</span></button>
+  <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="reject" class="button-secondary" data-tone="quiet" data-role="reject" data-needs-tick="acknowledge-{{ eid }}">{{ item.reject.button }}<span class="visually-hidden"> ({{ item.label|lower }})</span></button>
 </fieldset>
 {% endmacro %}

@@ -373,8 +373,11 @@ def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_whil
     context, page = open_page(browser, site)
     url = f"{site.base}/jobs/{job}/review"
     page.goto(url)
-    # On for someone who never chose, with the keys listed beside the switch (no disclosure).
+    # On for someone who never chose. The switch and the keys are in one closed disclosure in
+    # the review header; opened, it stays open on the next page (the switch is used below).
     assert page.get_by_label("Use keyboard shortcuts").is_checked()
+    assert not page.locator("#shortcuts .keys").is_visible()
+    page.get_by_text("Keyboard shortcuts", exact=True).click()
     assert page.locator("#shortcuts .keys").is_visible()
     page.locator("details.edit-box:has(#latex-p1-e2)").evaluate(
         "d => { d.open = true; }"

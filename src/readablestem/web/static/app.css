@@ -439,6 +439,11 @@ progress { width: 16rem; height: 1.1rem; }
 .crop-scroll:focus-visible { outline-offset: 0; }
 .crop-scroll .crop-image { display: block; max-width: none; max-height: none; flex: none; border: 1px solid var(--border-subtle); background: var(--paper); }
 .crop-more { margin: var(--space-1) 0 0; color: var(--ink-muted); font-size: var(--step--1); }
+/* The picture a decision card is about, drawn larger (`crop_image(..., zoom=true)`): centred in a
+   box at least 8rem tall. Auto margins, not centring, so one wider than the box still scrolls
+   from its left edge. */
+.crop-zoom .crop-scroll { display: flex; min-height: 8rem; }
+.crop-zoom .crop-image { margin: auto; }
 .crop-box[data-more]::after {
   content: ""; position: absolute; top: 0; right: 0; width: 1.5rem; height: 100%; pointer-events: none;
   background: linear-gradient(to right, transparent, var(--border-control)); opacity: 0.45;
@@ -548,8 +553,11 @@ math[intent] mi { text-transform: none; }
        app.js measures --page-top) and the offset below it, so its lower edge is in the window
        on load; with no script it is the window less two offsets. */
     max-height: calc(100vh - var(--page-top, var(--sticky-offset)) - var(--sticky-offset)); display: flex; flex-direction: column;
+    /* What is under the picture (the marks as a list, the reader's notes) scrolls with the
+       pane, and the picture keeps most of it: it shrinks no lower than 60% of the window. */
+    overflow-y: auto;
   }
-  .page-scroll { flex: 1 1 auto; min-height: 14rem; }
+  .page-scroll { flex: 1 1 auto; min-height: min(60vh, 32rem); }
 }
 /* Short windows (400% zoom on a laptop): nothing sticks, so nothing hides content. */
 @media (min-width: 64rem) and (max-height: 32rem) {
@@ -780,8 +788,10 @@ button[data-tone="quiet"]:hover { background: var(--surface); color: var(--ink);
 .decision-nav { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); }
 .decision-nav a[rel="next"] { margin-left: auto; }
 .done-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
-.shortcuts { margin-top: var(--space-4); font-size: var(--step--1); }
-.shortcuts .part-label { margin: 0 0 var(--space-1); }
+/* In the review header, under "How reviewing works": closed, one line (review_split.html). */
+.shortcuts { margin-top: var(--space-1); font-size: var(--step--1); }
+.shortcuts > summary { color: var(--ink-muted); }
+.shortcuts[open] > summary { margin-bottom: var(--space-2); }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0; }
 .keys div { display: contents; }
 .keys div[hidden] { display: none; }
@@ -923,7 +933,7 @@ fieldset.fallback > legend { padding-right: var(--space-2); }
     position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-fixed);
     padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-control);
   }
-  .wrap-review { padding-bottom: 5rem; }
+  main.wrap-review { padding-bottom: 5rem; } /* the page body, not the header row or footer that share the class */
   html:has(.view-toggle) { scroll-padding-bottom: 5rem; } /* a focused control is never under the bar */
   /* The footer's last links stay above the bar when the page is scrolled to its end. */
   body:has(.view-toggle) .site-footer { padding-bottom: calc(var(--space-4) + 4rem); }
@@ -1160,7 +1170,9 @@ section.job-group { padding-top: 0; }
 .text-lines li:first-child { border-top: 0; }
 .text-lines a[aria-current="true"] { font-weight: 700; }
 .line-kind { color: var(--ink-muted); }
-/* The page's marks as text, under the image (review_split.html). */
+/* The page's marks as text, folded under the image (review_split.html). */
+.mark-list-box { margin-top: var(--space-2); }
+.mark-list-box > summary { font-size: var(--step--1); }
 .mark-list { list-style: none; margin: var(--space-2) 0; padding: 0; }
 .mark-list li { padding: var(--space-1) 0; border-top: 1px solid var(--border-subtle); }
 .mark-list li:first-child { border-top: 0; }

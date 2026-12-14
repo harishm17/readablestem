@@ -8,11 +8,16 @@
    line under it only when there is more to see, and takes the box out of the tab order when
    there is not). Use:
    {% from "_crop.html" import crop_image %}
-   {{ crop_image(item, "The original equation from page 2 of the PDF, as an image.") }} #}
-{% macro crop_image(item, alt) -%}
-<div class="crop-box">
+   {{ crop_image(item, "The original equation from page 2 of the PDF, as an image.") }}
+   `zoom`: the one picture a decision card is about (the review screen's figure card). It is
+   drawn larger, up to twice the shared scale and no wider than about 30rem, centred in a box
+   at least 8rem tall, so a small figure is not the smallest thing in its own card. #}
+{% macro crop_image(item, alt, zoom=False) -%}
+{% set size = item.crop_size %}
+{% if zoom and size %}{% set k = [2, [1, 480 / size[0]]|max]|min %}{% set size = ((size[0] * k)|round|int, (size[1] * k)|round|int) %}{% endif %}
+<div class="crop-box{% if zoom %} crop-zoom{% endif %}">
   <div class="crop-scroll" role="group" aria-label="PDF picture of {{ item.label|lower }}" tabindex="0">
-    <img class="crop-image" src="{{ item.crop_url }}"{% if item.crop_size %} width="{{ item.crop_size[0] }}" height="{{ item.crop_size[1] }}"{% endif %} loading="lazy" alt="{{ alt }}">
+    <img class="crop-image" src="{{ item.crop_url }}"{% if size %} width="{{ size[0] }}" height="{{ size[1] }}"{% endif %} loading="lazy" alt="{{ alt }}">
   </div>
   <p class="crop-more" hidden>Wider than the screen: scroll sideways to see all of it.</p>
 </div>

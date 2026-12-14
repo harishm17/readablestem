@@ -1035,9 +1035,11 @@ class SplitBuilder:
     ) -> Evidence | None:
         """What an equation or a figure card rests on, as text: the sentence around an
         equation with its proposal read aloud in place, both readings where two disagree, the
-        sentence that refers to a figure; and, where the only evidence is the picture of the
-        page, one line that says so (`IMAGE_ONLY`). None when the card says it all already
-        (a figure's caption has its own line, an equation's text from the PDF its own)."""
+        sentence that refers to a figure; and, where an equation's only evidence is the
+        picture of the page, one line that says so (`IMAGE_ONLY`). None when there is no
+        reading: a figure card without one shows no "In words" part at all (its picture is
+        right there), and the card says the rest already (a figure's caption has its own line,
+        an equation's text from the PDF its own)."""
         no_text = self._no_text_layer(element.page)
         ev = Evidence()
         if fix.kind is Kind.EQUATION:
@@ -1053,7 +1055,6 @@ class SplitBuilder:
         else:
             if not no_text:
                 ev.reference = self._reference_to(element)
-            ev.image_only = no_text or item.kept_image or not (item.caption or ev.reference)
         return ev if (ev.sentence or ev.readings or ev.reference or ev.image_only) else None
 
     def _sentence_around(self, element: Element, said: str) -> str:
@@ -1153,7 +1154,6 @@ class SplitBuilder:
             self.item(fix)
         group = page_group_view(self.result, list(decision.fixes), self.items)
         panel.pages = group
-        panel.evidence = Evidence(image_only=True)
         panel.subtitle = group.title
         lead = decision.lead
         page = self.page_of(lead)
