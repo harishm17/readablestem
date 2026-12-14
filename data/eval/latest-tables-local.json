@@ -2,34 +2,25 @@
   "schema_version": 1,
   "task": "tables",
   "mode": "local",
-  "date": "2026-12-12",
-  "pipeline_version": "0.5.34",
+  "date": "2026-12-14",
+  "pipeline_version": "0.5.35",
   "profile": {
     "name": "development settings",
-    "sha256": "5fe450c6c1aaf794dae5c1ac667107e5d77fe2959a9aea101b67f8fe78a556b6",
+    "sha256": "d573ec3b0ba22cb5b387b4cfd07f23183b10860d5db15dc14077436f1ff8275b",
     "confirmed": false,
     "differs": [
       "CHEAP_MODEL",
       "DECISIONS_EQUATION_SHADOW",
       "DECISIONS_FIGURE_VERIFY",
-      "EQUATION_GLYPH_CHECKS",
-      "EQUATION_GLYPH_RECONCILE",
-      "EQUATION_LINE_CONTEXT",
       "FEATURE_IMAGE_PAGES",
       "FEATURE_LATEX_SOURCE",
-      "FEATURE_LAYOUT_MODEL_ORDER",
       "FEATURE_LONG_DESCRIPTIONS",
       "FEATURE_NOTATION_MEMORY",
       "FEATURE_PAGE_READER",
       "FEATURE_TABLES",
-      "LAYOUT_DISPLAY_GROUPING",
-      "LAYOUT_FIGURE_ART",
-      "LAYOUT_INLINE_JOINS",
-      "LAYOUT_JOIN_PANELS",
-      "LAYOUT_MATCHING_UNDER",
       "MAIN_MODEL",
       "MODEL_PROVIDER",
-      "REGION_TREE"
+      "PAGE_READER_SCANS"
     ],
     "counted_off": [
       "OFFICE_INPUT_ENABLED"
@@ -43,10 +34,7 @@
     "ANTHROPIC_EFFORT_FIGURE": null,
     "ANTHROPIC_EFFORT_IMAGE_PAGES": null,
     "ANTHROPIC_EFFORT_MAIN": "medium",
-    "ANTHROPIC_EFFORT_PAGE_AUDIT": null,
-    "ANTHROPIC_EFFORT_PAGE_MATH": null,
     "ANTHROPIC_EFFORT_PAGE_ORDER": null,
-    "ANTHROPIC_EFFORT_PAGE_WITNESS": null,
     "ANTHROPIC_NOTICE_IN_SYSTEM": true,
     "ANTHROPIC_REFUSAL_FALLBACK": true,
     "AUTO_ACCEPT_CONFIDENCE": 0.85,
@@ -54,60 +42,36 @@
     "CLAUDE_CHECK_MODEL": "claude-sonnet-5-5",
     "CLAUDE_CHECK_SCOPE": "accepted",
     "CLAUDE_SECOND_CHECK": "off",
-    "CONTENT_RUNS": true,
     "DECISIONS_EQUATION_FLAG_AT": 0.2,
     "DECISIONS_EQUATION_SHADOW": true,
     "DECISIONS_FIGURE_FLAG_BELOW": 0.5,
     "DECISIONS_FIGURE_VERIFY": true,
     "DECISIONS_MODEL": "gpt-6-luna",
     "EQUATION_FILE_FACTS": false,
-    "EQUATION_GLYPH_CHECKS": false,
-    "EQUATION_GLYPH_RECONCILE": false,
-    "EQUATION_LINE_CONTEXT": false,
     "FEATURE_IMAGE_PAGES": false,
-    "FEATURE_LAYOUT_MODEL_ORDER": false,
     "FEATURE_LONG_DESCRIPTIONS": false,
     "FEATURE_NOTATION_MEMORY": false,
-    "FEATURE_PAGE_MATH": false,
     "FEATURE_PAGE_READER": false,
-    "FEATURE_PAGE_WITNESS": false,
     "FEATURE_TABLES": false,
     "FIGURE_LABELS_ALWAYS": false,
     "FIGURE_MODEL_MAX_EDGE_PX": null,
-    "FONT_CODE_TABLES": true,
     "IMAGE_PAGES_DPI": 200,
     "IMAGE_PAGES_MODEL": null,
     "IMAGE_PAGES_OMISSION_CHECK": true,
     "IMAGE_PAGES_RECOVER_OMISSIONS": true,
     "IMAGE_PAGES_SECOND_READER": "off",
-    "IMAGE_PAGES_SECOND_READING": false,
     "IMAGE_PAGES_VECTOR_CHECKS": true,
-    "IMAGE_PAGES_VECTOR_CROPS": false,
-    "LAYOUT_DISPLAY_GROUPING": false,
-    "LAYOUT_FIGURE_ART": false,
-    "LAYOUT_INLINE_JOINS": false,
-    "LAYOUT_JOIN_PANELS": false,
-    "LAYOUT_MATCHING_UNDER": false,
     "MATH_READER_CLAUDE_EFFORT": "medium",
     "MATH_READER_CLAUDE_ENABLED": false,
     "MATH_READER_CLAUDE_MODEL": "claude-sonnet-5-5",
     "MATH_READER_LOCAL_ENABLED": false,
     "MATH_READER_OPENAI_ENABLED": false,
     "MATH_READER_OPENAI_MODEL": "gpt-6-luna",
-    "PAGE_AUDIT_MAX_OUTPUT_TOKENS": 1500,
-    "PAGE_AUDIT_MODEL": "claude-sonnet-5-5",
-    "PAGE_CHECK_SIGNALS": false,
-    "PAGE_MATH_AGREEMENT_LIFT": true,
-    "PAGE_MATH_MAX_OUTPUT_TOKENS": 4096,
-    "PAGE_MATH_MODEL": null,
     "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
     "PAGE_ORDER_MODEL": null,
     "PAGE_READER_MODEL": "claude-sonnet-5-5",
+    "PAGE_READER_NO_MATH_PAGES": false,
     "PAGE_READER_SCANS": false,
-    "PAGE_WITNESS_MAX_OUTPUT_TOKENS": 12288,
-    "PAGE_WITNESS_MODEL": "claude-opus-5-5",
-    "REGION_TREE": "off",
-    "SCAN_LAYER_CHECK": false,
     "TABLE_FILE_FACTS": false,
     "models.anthropic_client.FALLBACK_BETA": "server-side-fallback-2026-07-01",
     "models.anthropic_client.FALLBACK_MODELS": [
@@ -152,17 +116,10 @@
       "medium": 0.7
     },
     "pipeline.image_page.DEFAULT_EFFORT": "low",
-    "pipeline.image_page.LAYER_FUZZY_MAX": 600,
-    "pipeline.image_page.LAYER_MAX_MISSING": 0.15,
-    "pipeline.image_page.LAYER_MIN_WORDS": 20,
-    "pipeline.image_page.LAYER_SAME_WORD": 0.8,
     "pipeline.image_page.MAX_OUTPUT_TOKENS": 6144,
     "pipeline.image_page.MAX_SIDE_PX": 2576,
     "pipeline.image_page.RECOVERY_MARGIN": 15,
-    "pipeline.image_page_check.CROPS_PER_REQUEST": 8,
     "pipeline.image_page_check.CROP_MARGIN_PX": 14,
-    "pipeline.image_page_check.MAX_CROPS_PER_PAGE": 40,
-    "pipeline.image_page_check.MAX_OUTPUT_TOKENS": 3000,
     "pipeline.image_page_check.MIN_CROP_HEIGHT_PX": 48,
     "pipeline.layout.access.CROP_PAD": 2.0,
     "pipeline.layout.access.LINE_BAND": 0.8,
@@ -175,12 +132,6 @@
     "pipeline.notation_memory.BOLD_LETTER_CONFIDENCE": 0.95,
     "pipeline.notation_memory.MAX_CONTEXT_CHARS": 700,
     "pipeline.notation_memory.MAX_CONTEXT_ENTRIES": 24,
-    "pipeline.page_math.CONTEXT_CHARS": 7600,
-    "pipeline.page_math.DEFAULT_EFFORT": "medium",
-    "pipeline.page_math.MIN_PAGE_CHARS": 4,
-    "pipeline.page_math_reconcile.ATTACHED_LETTERS": 4,
-    "pipeline.page_math_reconcile.CONSISTENT_FROM": 0.8,
-    "pipeline.page_math_reconcile.RULE_MARGIN": 2.0,
     "pipeline.page_order.CONTEXT_CHARS": 30000,
     "pipeline.page_order.DEFAULT_EFFORT": "medium",
     "pipeline.page_order.EQUATION_CHARS": 200,
@@ -203,12 +154,6 @@
     "pipeline.page_reader_layer_check.MOVED_MIN": 20,
     "pipeline.page_reader_layer_check.PAGE_NUMBER_BAND": 0.15,
     "pipeline.page_reader_layer_check.UNDECODED_SHARE": 0.05,
-    "pipeline.page_witness.DEFAULT_EFFORT": "medium",
-    "pipeline.page_witness.IMAGE_DPI": 200,
-    "pipeline.page_witness.IMAGE_MAX_SIDE_PX": 2576,
-    "pipeline.page_witness.MAX_WINDOWS": 3,
-    "pipeline.page_witness.MIN_MATH_GLYPHS": 3,
-    "pipeline.page_witness.SPLIT_MIN_ROWS": 6,
     "pipeline.run.CONTEXT_CHARS": 600,
     "pipeline.table_step.BASE_OUTPUT_TOKENS": 2048,
     "pipeline.table_step.CONTEXT_CHARS": 8000,
@@ -220,16 +165,12 @@
     "pipeline.tables.CROP_PAD": 4.0,
     "pipeline.validate.ALT_MAX_CHARS": 300,
     "pipeline.validate.ALT_WARN_CHARS": 150,
-    "pipeline.validate.MAX_LATEX_CHARS": 2000,
-    "pipeline.witness_reconcile.MATH_SHARE": 0.4,
-    "pipeline.witness_reconcile.MIN_GLYPH": 1.0,
-    "pipeline.witness_reconcile.OVERLAP_SHARE": 0.5,
-    "pipeline.witness_reconcile.TIE_BELOW": 0.05
+    "pipeline.validate.MAX_LATEX_CHARS": 2000
   },
   "provenance": {
-    "commit": "459e96101317b53302ad12db12067a105c9226dc",
+    "commit": "083aba2658acb08ae82706fd870f29f46ed01dba",
     "clean": true,
-    "pipeline_version": "0.5.34",
+    "pipeline_version": "0.5.35",
     "render_version": 13,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
@@ -268,16 +209,16 @@
     "gold_data_tables": 197,
     "clusters": 86,
     "detected": 191,
-    "false_tables": 5,
+    "false_tables": 4,
     "detection_recall": 0.9695431472081218,
     "detection_recall_ci95": [
       0.9302325581395349,
       0.9949748743718593
     ],
-    "detection_precision": 0.9744897959183674,
+    "detection_precision": 0.9794871794871794,
     "detection_precision_ci95": [
-      0.9416823643692764,
-      0.9890554366917252
+      0.9484529874286286,
+      0.9919947494371267
     ],
     "teds": 0.9160700312804914,
     "teds_ci95": [
@@ -364,7 +305,7 @@
       "grid": {
         "n": 54,
         "recall": 0.9814814814814815,
-        "precision": 0.9814814814814815,
+        "precision": 1.0,
         "teds": 0.9605998717623543,
         "teds_found": 0.9787243976446629,
         "column_header_exact": 0.9259259259259259
@@ -420,31 +361,31 @@
     "page_errors": {},
     "pages_differ_from_reference": 0,
     "review_load": {
-      "required_decisions": 200,
-      "required_fixes": 200,
+      "required_decisions": 199,
+      "required_fixes": 199,
       "optional": 0,
       "none": 0,
       "required_by_kind": {
-        "table": 200
+        "table": 199
       },
       "optional_by_kind": {},
       "required_by_reason": {
-        "table_not_rebuilt": 200
+        "table_not_rebuilt": 199
       },
       "required_by_band": {
-        "1": 200
+        "1": 199
       },
       "required_by_source": {
-        "pipeline": 200
+        "pipeline": 199
       },
       "required_by_class": {
-        "doubt": 200
+        "doubt": 199
       },
       "optional_by_reason": {},
-      "tables": 200,
+      "tables": 199,
       "pdf_pages": 675,
       "required_per_table": 1.0,
-      "required_per_pdf_page": 0.2962962962962963,
+      "required_per_pdf_page": 0.2948148148148148,
       "optional_per_pdf_page": 0.0,
       "needs_review_share": 0.0,
       "kept_as_image": 0,
@@ -474,8 +415,8 @@
     "seconds_per_table_p95": 0.0
   },
   "latency_ms": {
-    "p50": 4187.0,
-    "p95": 10737.999999999984,
+    "p50": 4279.0,
+    "p95": 10952.599999999984,
     "n": 45,
     "basis": "wall-clock per document: layout, crops and the table step (no printing)"
   }
