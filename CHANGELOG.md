@@ -8,6 +8,10 @@
   zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
+- The trailing-slash and www redirects move only a plain path (letters, digits, `_ . / -`), the
+  rule the sign-in return already used. `/%5Cevil.example/` and `/%09/evil.example/` were
+  answered with a 301 that browsers followed to another site, and a CR or LF in the path made the
+  server log an error; they now answer 404.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

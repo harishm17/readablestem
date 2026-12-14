@@ -34,12 +34,12 @@ from fastapi.responses import Response
 from fastapi.routing import APIRoute
 
 from readablestem.web.deps import render, require_admin, require_user
+from readablestem.web.seo import PLAIN_PATH
 
 NEXT_KEY = "next"  # in the session: where signing in goes
 DEFAULT = "/app"
 
 _JOB = r"[0-9a-f]{32}"
-_PLAIN = re.compile(r"^/(?!/)[A-Za-z0-9_./-]*$")
 _QUERY = re.compile(r"^[A-Za-z0-9_=&-]{0,200}$")
 _DECISION = re.compile(rf"^/jobs/({_JOB})/review/([A-Za-z0-9_-]{{1,64}})$")
 _UNDO = re.compile(rf"^/jobs/({_JOB})/undo$")
@@ -70,7 +70,7 @@ def safe_return(request: Request, path: object) -> str | None:
     if not isinstance(path, str):
         return None
     page, _, query = path.partition("?")
-    if not _PLAIN.match(page) or ".." in page or not _QUERY.match(query):
+    if not PLAIN_PATH.match(page) or ".." in page or not _QUERY.match(query):
         return None
     if not any(pattern.match(page) for pattern in request.app.state.return_pages):
         return None

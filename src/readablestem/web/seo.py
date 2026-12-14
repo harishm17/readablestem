@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -496,6 +497,10 @@ def json_ld_tag(data: dict[str, Any]) -> Markup:
 # --------------------------------------------------------------------------- middleware
 
 
+# A requested path that may go into a Location header: letters, digits and `_ . / -`, never
+# "//". The one rule for every redirect built from a requested path (here and `return_to`).
+PLAIN_PATH = re.compile(r"^/(?!/)[A-Za-z0-9_./-]*$")
+
 HEAD_REQUEST = "readablestem.head"  # scope key: the request was a HEAD, served as a GET
 
 
@@ -513,7 +518,8 @@ class CrawlerRequestsMiddleware:
       out what a GET does: build the file, restart the deletion clock, record a download.
     - The www host is sent (301) to the canonical host from BASE_URL, and a path with a
       trailing slash to the same path without it, so each page has one address. The
-      showcase keeps its slashes: its folders are pages.
+      showcase keeps its slashes: its folders are pages. Both move only a plain path
+      (`PLAIN_PATH`), so neither can send a browser to another site.
     """
 
     def __init__(self, app: ASGIApp, *, base_url: str) -> None:
@@ -551,11 +557,15 @@ class CrawlerRequestsMiddleware:
         path: str = scope["path"]
         query = scope.get("query_string", b"").decode("latin-1")
         suffix = f"?{query}" if query else ""
+        if not PLAIN_PATH.match(path):
+            # The path is percent-decoded: "/%5Chost/" or "/%09/host/" put into Location is
+            # an open redirect in a browser, and CR or LF one the server refuses with an
+            # error. Only a plain path moves; any other falls through to the route (404).
+            return None
         host = Headers(scope=scope).get("host", "").split(":", 1)[0].lower()
         keep_slash = path.startswith((SHOWCASE_PREFIX, "/static/"))
         if path != "/" and path.endswith("/") and not keep_slash:
-            # "//host/" must not become a protocol-relative "//host" in Location.
-            path = "/" + path.strip("/")
+            path = path.rstrip("/")
         if self.host and host == f"www.{self.host}":
             return f"{self.base_url}{path}{suffix}"
         if path != scope["path"]:
