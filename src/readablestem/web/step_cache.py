@@ -13,7 +13,7 @@ that changed, a different course notation, another model or a new release finds 
 asks again. Failures a new try could change (the service did not answer, a budget ran out)
 are never stored (`run.reusable`).
 
-The passes that ask about a whole page (page math, the page witness, pages read from a
+The passes that ask about a whole page (page math, pages read from a
 picture) have no element to hang a fix on. Each of their answers is kept as it came, in a
 record whose slot is `ANSWER_SLOT` plus the start of the question's key
 (`models.question.question_key`), and given back to the same question on the next try. The

@@ -217,11 +217,10 @@ NOT_CHEMISTRY = [
 ]
 
 
-def test_a_formula_keeps_its_upright_letters_only_when_asked() -> None:
-    latex = ce_to_latex("2 H2 + O2 -> 2 H2O")
-    assert "mathvariant" not in convert(latex)  # a screen reader would say "normal H"
-    kept = safe_latex_to_mathml(latex, "inline", keep_upright=True)
-    assert 'mathvariant="normal"' in kept and 'intent=":chemical-equation"' in kept
+def test_a_chemical_formula_carries_its_intent_and_no_upright_style() -> None:
+    mathml = convert(ce_to_latex("2 H2 + O2 -> 2 H2O"))
+    assert 'intent=":chemical-equation"' in mathml
+    assert "mathvariant" not in mathml  # a screen reader would say "normal H"
 
 
 @pytest.mark.parametrize("latex", NOT_CHEMISTRY)

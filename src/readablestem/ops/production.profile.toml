@@ -109,7 +109,6 @@ operations = [
   "MATH_READER_LOCAL_TIME_S",
   "MATH_READER_MAX_USD_PER_JOB",
   "IMAGE_PAGES_SECOND_READER_TIME_S",
-  "PAGE_WITNESS_TIMEOUT_S",
   "IMAGE_PAGES_TIMEOUT_S",
   "IMAGE_PAGES_USD_PER_PAGE",
   "IMAGE_PAGES_MAX_USD_PER_JOB",
@@ -131,8 +130,6 @@ ANTHROPIC_EFFORT_MAIN = { value = "medium", source = "data/realworld/PREREGISTRA
 ANTHROPIC_EFFORT_CHEAP = { value = "low", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04" }
 ANTHROPIC_EFFORT_EQUATION = { value = "unset", source = "not stated; code default" }
 ANTHROPIC_EFFORT_FIGURE = { value = "unset", source = "not stated; code default" }
-ANTHROPIC_EFFORT_PAGE_MATH = { value = "unset", source = "not stated; code default" }
-ANTHROPIC_EFFORT_PAGE_WITNESS = { value = "unset", source = "not stated; code default" }
 ANTHROPIC_EFFORT_PAGE_ORDER = { value = "unset", source = "not stated; code default (medium)" }
 ANTHROPIC_EFFORT_PAGE_AUDIT = { value = "unset", source = "not stated; code default (the page audit runs in no job yet)" }
 ANTHROPIC_EFFORT_IMAGE_PAGES = { value = "unset", source = "not stated; code default" }
@@ -185,13 +182,6 @@ FEATURE_LONG_DESCRIPTIONS = { value = true, source = "docs/web.md:59 at 693cca24
 FEATURE_COLOUR = { value = false, source = "docs/web.md:59 at 693cca24, stated 2026-11-04 (not among the flags turned on)", reason = "No eval has turned it on.", eval = "none" }
 CONTENT_RUNS = { value = true, source = "turned on 2026-11-18 (content model WS16.1, F-509) after the measurement in docs/layout.md 'Struck text'; code default; off is the old shadow rollout: struck runs counted in the trace, not written", reason = "On since the struck-text measurement (F-509); off is the old shadow rollout that counts struck runs in the trace and does not write them.", eval = "docs/layout.md" }
 FEATURE_NOTATION_MEMORY = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "A course's second chapter reads its notation hints.", eval = "none" }
-FEATURE_PAGE_MATH = { value = false, source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "Off until a fresh held-out set says it helps.", eval = "docs/eval-page-math.md" }
-PAGE_MATH_MODEL = { value = "unset", source = "not stated; code default", reason = "not stated", eval = "none" }
-PAGE_MATH_AGREEMENT_LIFT = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
-PAGE_MATH_MAX_OUTPUT_TOKENS = { value = 4096, source = "not stated; code default" }
-FEATURE_PAGE_WITNESS = { value = false, source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "The development run found no accuracy gain.", eval = "docs/eval-equation-round5.md" }
-PAGE_WITNESS_MODEL = { value = "claude-opus-5-5", source = "not stated; code default", reason = "not stated", eval = "none" }
-PAGE_WITNESS_MAX_OUTPUT_TOKENS = { value = 12288, source = "not stated; code default" }
 PAGE_AUDIT_MODEL = { value = "claude-sonnet-5-5", source = "not stated; code default (the page audit runs in no job yet)", reason = "not stated", eval = "none" }
 PAGE_AUDIT_MAX_OUTPUT_TOKENS = { value = 1500, source = "not stated; code default (the page audit runs in no job yet)" }
 FEATURE_IMAGE_PAGES = { value = true, source = "docs/web.md:83 and docs/deploy-railway.md:201 at 693cca24, stated 2026-11-04", reason = "Only offers the option; a job converts scanned and handwritten pages when its owner ticks it, at a measured $0.106 to $0.136 a page.", eval = "docs/eval-image-pages.md" }

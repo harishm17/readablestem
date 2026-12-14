@@ -9,8 +9,8 @@ sure of (88% right) from the rest (48% right), and where it and the page reading
 
 This module cuts out each `medium` block that holds a formula, asks the model for the line's
 words and formulas, several lines to a request (`CROPS_PER_REQUEST`), and compares the answer
-with the page reading: the formulas by their symbols (`page_math.mathml_stream`, so notation such as
-`\\bar` and `\\overline` does not count as a difference) and the words by their letters. The
+with the page reading: the formulas by their symbols (`math_canonical.mathml_stream`, so notation
+such as `\\bar` and `\\overline` does not count as a difference) and the words by their letters. The
 verdict (`Verdict`) goes to `image_page.build`, which records it as a check on the block's fix.
 A reading that differs is a decision (two readers; `core.triage.REASONS`); one that agrees is
 a note at most. (A setting that let a block whose two readings agree be a note instead of a
@@ -38,7 +38,7 @@ from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import ModelCall
 from readablestem.models.base import VisionClient, VisionRequest
 from readablestem.models.prompts import load_prompt
-from readablestem.pipeline import equation_step, page_math
+from readablestem.pipeline import equation_step, math_canonical
 
 log = logging.getLogger(__name__)
 
@@ -128,7 +128,7 @@ def _stream(latex: str) -> tuple[str, ...] | None:
     if not cleaned.strip():
         return None
     mathml, _ = equation_step._convert(cleaned, "inline")
-    stream = page_math.mathml_stream(mathml) if mathml else None
+    stream = math_canonical.mathml_stream(mathml) if mathml else None
     return tuple(stream) if stream else None
 
 

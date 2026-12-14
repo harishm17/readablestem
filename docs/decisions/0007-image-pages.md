@@ -22,7 +22,7 @@ Two things have changed since. A whole-page vision call is cheap enough to try (
 about 5,000 input tokens), and the repository now has the machinery that makes a read of
 something with no text layer reviewable: the equation step already reads an equation that is a
 picture and, because nothing can confirm it, makes it a required decision
-(`equation_step.NO_TEXT_LAYER_CODE`); the page math pass (ADR 0006) already compares a page
+(`equation_step.NO_TEXT_LAYER_CODE`); the equation step already compares a page
 reader's LaTeX with the crop reader's and turns a disagreement into a required decision; table
 grids have structural checks; headings have a review tier. What was missing is a reader for the
 whole page and a rule for how much to trust it. This ADR adds both, and measures whether the
@@ -91,7 +91,7 @@ its image exactly as before.
    assists, and it never says that the conversion has been checked or is right.
 5. **A second reading for display equations** (`equation_step`, unchanged). The block's
    bounding box is cut from the page and the existing equation step reads the crop; its LaTeX
-   is compared with the page reader's as symbol streams (`page_math.latex_stream`, the same
+   is compared with the page reader's as symbol streams (`math_canonical.latex_stream`, the same
    comparison ADR 0006 built). Agreement raises the confidence of a usable reading, a
    disagreement asks the main model once, and a reading nobody shares is a required decision
    that names the reason. Two readings by two different calls on two different pictures of the

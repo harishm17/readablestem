@@ -19,7 +19,7 @@ import pymupdf
 from readablestem.core.tex_functions import TEX_FUNCTIONS
 from readablestem.core.types import BBox, Kind, TableGrid
 from readablestem.pipeline import chem, glyph_math, hyphens, named_links
-from readablestem.pipeline.layout.context import _PLAIN, PageStatus, _Document
+from readablestem.pipeline.layout.context import _PLAIN, _Document
 from readablestem.pipeline.layout.glyphs import (
     PICTURE_CHAR,
     _Char,
@@ -128,13 +128,6 @@ class _Row:
     # A row of a function defined by cases (`_mark_case_rows`): its columns may stand
     # twice as far apart as those of an aligned row.
     case_row: bool = False
-    # The page math pass (ADR 0006, `pipeline.page_math_reconcile`), only with a plan for
-    # the page: `page_checked` says it ran; `page_inline` are the inline spans it placed in
-    # this row (character indexes into `chars`, and its LaTeX); `page_nonmath` the stretches
-    # it called look-alikes of maths.
-    page_checked: bool = False
-    page_inline: list[tuple[int, int, str]] = field(default_factory=list)
-    page_nonmath: list[tuple[int, int]] = field(default_factory=list)
     # A step of an algorithm (`blocks._algorithm_groups`): its indent level in the whole
     # algorithm, the line number it was printed with ("3:", cut off the front of its text by
     # `algo_start` characters), and whether it goes on the line of the row before it (a
@@ -708,10 +701,6 @@ class _Inline:
     reasons: list[str]
     font_size: float
     regular: str | None = None  # `Element.regular_letters`
-    # The page math pass (ADR 0006): its LaTeX reading of this run, and whether it placed
-    # the run ("span") or only layout found it ("layout"); None without a pass.
-    page_latex: str | None = None
-    page_status: PageStatus | None = None
     # The page it is on, only when that is not its paragraph's page (the paragraph goes on
     # over a page break, `_join_page_splits`).
     page: int | None = None
@@ -887,12 +876,6 @@ class _Region:
     rules: list[_Path] = field(default_factory=list)
     labels: list[_Row] = field(default_factory=list)
     box: BBox = (0.0, 0.0, 0.0, 0.0)  # rows and rules, while lines are being stacked
-    # Placed by the page math pass instead of by the rules above: `forced`; its LaTeX
-    # reading; and, on a page that had a pass, whether the pass confirmed the region
-    # ("span") or only layout found it ("layout").
-    forced: bool = False
-    page_pass: PageStatus | None = None
-    latex: str | None = None
 
 
 @dataclass(eq=False)
@@ -1036,9 +1019,6 @@ class _Block:
     # written flat, and a notice says so (`scripts_flattened`).
     flat_scripts: bool = False
     marked: str | None = None  # headings: `text` with its raised and lowered runs marked
-    # Display equations placed by the page math pass: its LaTeX, and "span" or "layout".
-    page_latex: str | None = None
-    page_status: PageStatus | None = None
     # Paragraphs that go on over a page break: this block is the first part, `parts` the
     # later ones with their page numbers (`_join_page_splits`); a later part is `joined`,
     # stays in its page's blocks for the notices and the safety net, and makes no element.

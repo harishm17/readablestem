@@ -120,7 +120,7 @@ NAMES = (
 # whole page (a page left out); the other kinds are `core.types.Kind`.
 OUTCOME_KINDS = ("heading", "paragraph", "equation", "figure", "list_item", "table", "page")
 # kept: the proposal stood as the tool had it (a flag that was false). edited, replaced (the
-# other reading was taken: the page witness's, or a typed choice of another reader's),
+# other reading was taken: a typed choice of a second reader's),
 # replaced_crop and replaced_reader (the crop's reading, or the page reader's after "Read again",
 # was taken, `REPLACED_BY_SOURCE`), rejected (the original stays), removed: a flag that was true,
 # or, with the reason "none", a correction nobody was asked for. added: content put in by hand.

@@ -15,7 +15,7 @@ kinds of sameness hold, strongest first:
 - `SYMBOLS`: the same symbol stream, in the same order, with the same fractions, roots and
   scripts (`eval.equations_symbols`, tables flattened), letter styles included.
 - `SYMBOLS_UNSTYLED`: the same stream with the style of letters ignored (the comparison
-  `page_math` makes between two readings of one span).
+  the equation step makes between the page reader's reading of a span and its own).
 
 The kinds are not strictly nested (two formulas can sound alike with different symbols), so
 `Comparison.holds` lists every kind that holds and `kind` is the strongest, in the order above.
@@ -43,9 +43,37 @@ from enum import StrEnum
 from readablestem.core.tex_functions import TEX_FUNCTIONS
 from readablestem.eval import equations as eq
 from readablestem.eval import equations_symbols as sym
-from readablestem.pipeline import page_math
 from readablestem.pipeline.speech import mathml_to_speech
 from readablestem.pipeline.validate import rewrite_author_fonts, safe_latex_to_mathml
+
+_STYLE_PREFIX = re.compile(r"^[a-z][a-z-]*:(?=.)")
+
+
+def _unstyled(stream: list[str]) -> list[str]:
+    """The stream without the style that letters carry (`bold:d`): the two readings of a span
+    are compared for symbols, and a letter's weight is the text-layer checks' business
+    (`equation.text_layer_style`), where the PDF's own glyphs say what it is. The page reader
+    reads a bold vector as a plain letter often enough that comparing weight made it
+    disagree with a right answer."""
+    return [_STYLE_PREFIX.sub("", atom) for atom in stream]
+
+
+def latex_stream(latex: str) -> list[str] | None:
+    """The normalised symbol stream of a LaTeX reading (`eval.equations_symbols`, the
+    stream the eval's secondary scorer compares) without letter styles; None if it does not
+    convert."""
+    try:
+        return _unstyled(sym.symbols_of_latex(latex))
+    except (eq.MathMLError, ValueError, RecursionError):
+        return None
+
+
+def mathml_stream(mathml: str) -> list[str] | None:
+    """The same stream for MathML (the equation step's reading)."""
+    try:
+        return _unstyled(sym.symbols_of(mathml))
+    except (eq.MathMLError, ValueError, RecursionError):
+        return None
 
 
 class Kind(StrEnum):
@@ -449,7 +477,7 @@ def compare(
     xa, xb = _styled(ma), _styled(mb)
     if xa is not None and xa == xb:
         holds.add(Kind.SYMBOLS)
-    ua, ub = page_math.mathml_stream(ma), page_math.mathml_stream(mb)
+    ua, ub = mathml_stream(ma), mathml_stream(mb)
     if ua is not None and ua == ub:
         holds.add(Kind.SYMBOLS_UNSTYLED)
     if holds:

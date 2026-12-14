@@ -63,8 +63,6 @@ value and where that value came from. This page does not repeat those values.
 | `OFFICE_INPUT_ENABLED`, `SOFFICE_PATH`, `OFFICE_TIMEOUT_S` | Word and PowerPoint uploads (T3-30). On by default but taken only where LibreOffice is installed (`SOFFICE_PATH`, else `soffice` on `PATH`); `OFFICE_TIMEOUT_S` (90) is how long LibreOffice may take for one file. See "Uploads and limits" |
 | `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS`, `FEATURE_COLOUR`, `FEATURE_NOTATION_MEMORY` | Content features, all off by default in code; which are on in production is in the production profile |
 | `CONTENT_RUNS` | Struck text (WS16.1, F-509) stored and written as a `deleted` run (docs/output.md "Struck, bold and other marked text"). On by default since 2026-11-18; off is the old shadow rollout, where struck runs are found and counted in the trace but not written |
-| `FEATURE_PAGE_MATH`, `PAGE_MATH_MODEL`, `ANTHROPIC_EFFORT_PAGE_MATH` | The page math pass (ADR 0006, docs/eval-page-math.md): one cheap-model call per page places the equations; off by default |
-| `FEATURE_PAGE_WITNESS`, `PAGE_WITNESS_MODEL`, `PAGE_WITNESS_MAX_OUTPUT_TOKENS`, `PAGE_WITNESS_TIMEOUT_S`, `ANTHROPIC_EFFORT_PAGE_WITNESS` | The page witness (docs/steps.md): one call per math page to the model `PAGE_WITNESS_MODEL` names (`config.py`) reads every formula; disagreements and formulas only it found are required decisions. Off by default; first dev measurement in docs/eval-equation-round5.md |
 | `EQUATION_FILE_FACTS`, `EQUATION_LINE_CONTEXT`, `EQUATION_GLYPH_CHECKS`, `EQUATION_GLYPH_RECONCILE`, `LAYOUT_DISPLAY_GROUPING`, `LAYOUT_INLINE_JOINS` | Equation reading flags (docs/steps.md, docs/layout.md), all off by default in code; production's values are in the production profile. Turning `LAYOUT_DISPLAY_GROUPING` or `EQUATION_FILE_FACTS` on needs a `PIPELINE_VERSION` bump |
 | `TABLE_FILE_FACTS`, `SCAN_LAYER_CHECK`, `PAGE_CHECK_SIGNALS`, `FIGURE_LABELS_ALWAYS` | What the file knows goes with the table, the scan, the page check and the figure (docs/steps.md, docs/tables.md, docs/layout.md), all off by default in code and in the production profile. Each one that is turned on needs a `PIPELINE_VERSION` bump: `TABLE_FILE_FACTS`, `PAGE_CHECK_SIGNALS` and `FIGURE_LABELS_ALWAYS` change the request of their step (and its prompt), `SCAN_LAYER_CHECK` adds the notice `image_page_layer_differs`. `TABLE_FILE_FACTS` on also sends the words printed in each table, so the tables row of `web/recipients.py` (the privacy page) must say so, with a new `stated` day, in the same release |
 | `LAYOUT_JOIN_PANELS` | The panels of one captioned figure are one figure, and one- or two-letter panel marks near a figure are its labels (docs/layout.md "Panels of one figure"), `false` by default in code, `true` in the production profile since 0.5.18. Changing it moves figure crops, so it needs a `PIPELINE_VERSION` bump and the recorded figure answers of the pages it moves are made again |
@@ -2519,7 +2517,7 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
   new course notation (equations), exam mode (figures), another model, a changed setting, a deploy that changed
   the conversion code) asks again: a stored fix is the model's answer after the code has
   judged it, so it is good for that code only, and nobody has to remember a version bump.
-  The passes that ask about a whole page (page math, the page witness, a page read from
+  The passes that ask about a whole page (a page read from
   its picture) have no element to store a fix under. Each of their answers is stored as the
   model gave it, under the key of its question (`models.question.question_key`, the key of
   the answers file), and a retry gets it back for the same question and reads it with
@@ -2973,24 +2971,21 @@ image itself without script).
   outlined on the picture. A chosen reading is recorded as such in the review record
   (`ReviewEdit.after["second_reader_choice"]`, "Edited: chose the reading a second reader gave for
   one symbol"), only when the form says it was a choice and the LaTeX is one the card offered.
-  **The other reading** (a typed equation whose page witness read it differently,
-  `FEATURE_PAGE_WITNESS`; `EquationFix.other_latex`, `web/reading_chips.py` `other_reading_for`, docs/steps.md "Page
-  witness"): under the proposal, "The other reading" says why the item is asked (a second reading of the whole
-  page read the formula differently; which one is the proposal; when the check is `witness_extent_differs`, that
-  its boundaries differ too), shows the other reading's formula in the same framed row as the proposal ("Other
+  **The other reading** (an equation the page reader and the crop read differently;
+  `EquationFix.other_latex`, `web/reading_chips.py` `other_reading_for`): under the proposal, "The other
+  reading" says why the item is asked (which of the page's reading and the close-up's is the proposal), shows the other reading's formula in the same framed row as the proposal ("Other
   reading of equation 3", focusable, scrolls sideways), how it is read aloud, and **Use the other reading**. Where
   it differs from the proposal in a few symbols (`reading_alternatives.from_reading`) the same chips as above
   follow, "Where the proposal above has `x` (said "x"), the other reading had:", the same
   `_chips` code, so typed and handwritten cards behave alike (one differing symbol is the whole reading: no
   chip repeats the button). Same rules as the chips: submit buttons of small forms (`action=edit`, the whole LaTeX
-  the choice gives, form `origin=page_witness_choice`), nothing selected, before the edit box in tab order, 44 CSS px
+  the choice gives, form `origin=page_witness_choice`, a name kept for the stored rows), nothing selected, before the edit box in tab order, 44 CSS px
   targets, forced-colors border, ordinary checks. A choice the PDF's own text contradicts is refused like a typed
   edit, with the usual "Use my edit anyway". Shown only while the decision is open, only when the other reading
-  converts and differs from the proposal, and never with the flag off. The reading belongs to the proposal it
+  converts and differs from the proposal. The reading belongs to the proposal it
   was made against: an edit replaces the equation (it is gone), an Undo brings both back. Recorded as
   `ReviewEdit.after["page_witness_choice"]` ("Edited: chose the other reading of this equation") only when
-  the form says so and the LaTeX is one the card offered (`review.offered_latex`). A formula only the page witness
-  read (`witness_added`) has no other reading, so it shows its check's sentence and nothing more. Tests:
+  the form says so and the LaTeX is one the card offered (`review.offered_latex`). Tests:
   `tests/test_web_review_other_reading.py`.
   Items read from an image of a page (`IMAGE_PAGE_REASON`) are never part of a bulk accept
   ("Accept all equations ...", "Accept all clean tables"): `bulk_accept.is_bulk_candidate` and
@@ -3715,7 +3710,7 @@ an edit or an error, and when `tools=1`) with, in this order:
   reviewer puts the words in order with "Save the words" and then splits.
 - *In words* (WS19.7). An equation's card gives the sentence around it from the PDF's text with
   the proposal read aloud in its place (the sentence before and after for one on its own line),
-  and both readings, as speech and as LaTeX, where the page witness read it differently; a
+  and both readings, as speech and as LaTeX, where the page reader and the crop read it differently; a
   figure's card gives the sentence that refers to it by number ("Figure 2"), after the caption it
   already shows. Where the only evidence is the page's picture (a page whose content did not
   come from a text layer, a page kept as an image, an equation with no text from the PDF and no

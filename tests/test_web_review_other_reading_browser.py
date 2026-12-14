@@ -24,7 +24,7 @@ from fixtures.web.support import ALICE, WebEnv
 from test_web_browser import axe_source as axe_source
 from test_web_browser import browser as browser
 from test_web_browser import describe, free_port, sign_in
-from test_web_review_other_reading import ID, witness_output
+from test_web_review_other_reading import ID, reader_output
 from test_web_review_split_browser import (
     DESKTOP,
     LONG_NAME,
@@ -42,9 +42,8 @@ def site(tmp_path_factory) -> Iterator[WebEnv]:
     env = WebEnv(
         tmp_path_factory.mktemp("other-reading-browser"),
         per_user_daily_page_quota=1000,
-        feature_page_witness=True,
     )
-    env.converter.output = witness_output("X + y = 3")  # two symbols differ: chips too
+    env.converter.output = reader_output("X + y = 3")  # two symbols differ: chips too
     port = free_port()
     server = uvicorn.Server(
         uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")

@@ -1149,7 +1149,7 @@ def _return_stray_pieces(regions: list[_Region], members: list[list[_Line]]) -> 
     """
     for k, region in enumerate(regions):
         lines = list({id(ln): ln for ln in members[k]}.values())
-        if region.forced or len(lines) < 2:
+        if len(lines) < 2:
             continue
         piece = max(lines, key=lambda ln: ln.box[1])
         rest = [ln for ln in lines if ln is not piece]
@@ -1161,7 +1161,7 @@ def _return_stray_pieces(regions: list[_Region], members: list[list[_Line]]) -> 
             continue
         middle = (piece.box[1] + piece.box[3]) / 2
         for j, other in enumerate(regions):
-            if j == k or other.forced:
+            if j == k:
                 continue
             if any(
                 piece.size <= SCRIPT_RATIO * ln.size
@@ -1205,7 +1205,7 @@ def _merge_continued_regions(regions: list[_Region], members: list[list[_Line]])
     merged: set[int] = set()
     for j, region in enumerate(regions):
         lines = members[j]
-        if region.forced or not lines or id(region) in merged:
+        if not lines or id(region) in merged:
             continue
         top = min(ln.box[1] for ln in lines)
         band = [ln for ln in lines if ln.box[1] <= top + 0.8 * ln.size and not ln.opens_system]
@@ -1217,7 +1217,6 @@ def _merge_continued_regions(regions: list[_Region], members: list[list[_Line]])
             for i, above in enumerate(regions)
             if i != j
             and id(above) not in merged
-            and not above.forced
             and members[i][0].rows[0].column == lines[0].rows[0].column
             and not (above.labels and region.labels)
             and (
@@ -1259,11 +1258,11 @@ def _absorb_contained_regions(regions: list[_Region]) -> list[_Region]:
     merged: set[int] = set()
     for j in sorted(range(len(regions)), key=lambda k: area[k]):
         piece = regions[j]
-        if piece.forced or area[j] <= 0:
+        if area[j] <= 0:
             continue
         for i in sorted(range(len(regions)), key=lambda k: area[k]):
             host = regions[i]
-            if i == j or id(host) in merged or host.forced or area[i] <= area[j]:
+            if i == j or id(host) in merged or area[i] <= area[j]:
                 continue
             if host.labels and piece.labels:
                 continue

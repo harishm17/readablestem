@@ -165,13 +165,6 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("equation.page_reading", "reader_crop_mismatch"): "Reading the whole page and "
     "reading a close-up of this equation's box gave different answers, so compare each with "
     "the picture symbol by symbol and pick the one that is right.",
-    ("equation.witness_added", "witness_added"): "A second reading of the page found a "
-    "formula here that was not read before, so look at whether it is a formula and is read "
-    "correctly.",
-    ("equation.witness_extent", "witness_extent_differs"): "A second reading of the page "
-    "marks this formula's boundaries differently, so look at where the formula starts and ends.",
-    ("equation.witness_reading", "witness_mismatch"): "A second reading of the page reads "
-    "this formula differently, so compare both readings with the image.",
     ("equation.flag_policy", "flag_policy"): "Readings of this kind are wrong more often than "
     "others, though no check found a problem here, so compare it with the image symbol by "
     "symbol.",

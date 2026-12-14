@@ -9,8 +9,8 @@ most one `events.Outcome`: its kind, the reason code that put it in front of the
 - edited: "Save edit", "Use my edit anyway", "Save, decide later", a changed cell, level or
   description, a symbol changed on the Symbols screen, a paragraph's words, a line made a
   heading.
-- replaced: the other reading was taken (a second reader's or the page witness's choice on
-  the card, or "Use the grid read from the PDF" on a table).
+- replaced: the other reading was taken (a second reader's choice or the other reading of an
+  equation, on the card, or "Use the grid read from the PDF" on a table).
 - rejected: "Keep as image", "Keep the original", a heading kept as bold text.
 - removed: "This is not a table", "Not an equation", a page left
   out (a page put back takes it back: -1).
@@ -186,7 +186,7 @@ def _outcome(
         outcome = "edited"
         other_reading = change.after.get(CHOICE_KEY) or change.after.get(WITNESS_KEY)
         if other_reading or change.note == USE_LOCAL_NOTE:
-            # (by whose reading was taken: the witness's keeps its old code, the others' say it)
+            # (by whose reading was taken, `OTHER_SOURCE_KEY`)
             outcome = events.REPLACED_BY_SOURCE.get(
                 str(change.after.get(OTHER_SOURCE_KEY)), "replaced"
             )

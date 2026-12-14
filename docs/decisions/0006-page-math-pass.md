@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed**, behind `FEATURE_PAGE_MATH` (default off). Development sets: no effect on OpenStax (docs/eval-page-math.md). Real LaTeX PDFs (arXiv): about +2 points of exact equations on the development papers and on a fresh registered split of 18 papers, but more wrong equations nobody is asked about (+1.1 per 100 on the fresh split, registered limit +0.5), so it is not on by default (docs/eval-realworld.md) |
+| Status | **Withdrawn 2026-12-13**: the code is deleted (it was off in production, and the page reader reads typed math pages instead). It was **Proposed**, behind `FEATURE_PAGE_MATH` (default off). Development sets: no effect on OpenStax (docs/eval-page-math.md). Real LaTeX PDFs (arXiv): about +2 points of exact equations on the development papers and on a fresh registered split of 18 papers, but more wrong equations nobody is asked about (+1.1 per 100 on the fresh split, registered limit +0.5), so it is not on by default (docs/eval-realworld.md) |
 | Date | 2026-10-21 |
 | Decider | Harish |
 

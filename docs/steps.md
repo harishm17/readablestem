@@ -92,8 +92,7 @@ Why the main model reads first (2026-12-05, review 98): a cheap start added a ca
 to every equation the main model then read again for want of any other reader, and the checks
 that pass on a cheap answer (letters and digits against the text layer) say nothing of its
 structure. Only the main model's reading, or a reading a second reader agrees with, is
-accepted. The cheap model reads where it is a second reader (the page math pass, the page
-witness), as the router's fallback, and as the second check.
+accepted. The cheap model reads as the router's fallback and as the second check.
 
 **A main-model request that the fallback answered (equations, figures, tables, image pages).**
 The router tries the other model when a call fails, so a request that went to `main_model`
@@ -101,11 +100,11 @@ can come back from `cheap_model`. Such an answer is held to what a cheap answer 
 own accept bar and checks) and says so: the check `equation.fallback_reading` /
 `figure.fallback_reading` / `table.fallback_reading` / `image_page.fallback_reading`. An
 equation answer is a decision (`fallback_not_reread`) when it is the only reading
-(`equation_step._owes_main_reading`): no reading by another model agrees with it (a page pass
-or witness reading made by the fallback's own model does not count), and the layout does not already ask for it (half a fraction), whether or not
+(`equation_step._owes_main_reading`): no reading by another model agrees with it (a page reader's
+reading made by the fallback's own model does not count), and the layout does not already ask for it (half a fraction), whether or not
 the text layer was compared (that comparison checks symbols, not structure). It is a decision
 too when the cheap answer is unsure, unusable, differs from the text layer in any way or from the
-page pass (`_needs_escalation`, kept for the answers the fallback gave): the second reading
+page reader's reading (`_needs_escalation`, kept for the answers the fallback gave): the second reading
 cannot be made, since the main model has just failed and no new call is made. Otherwise the
 answer is ACCEPTED, review `optional`, with the note `fallback_answer`. A figure's, a table's
 and an image page's answer from the fallback model is a decision, whatever its checks say:
@@ -533,8 +532,7 @@ the box is not counted (the box cannot tell it from a neighboring line's).
 
 It runs in `transcribe` after the second-reading decision and before `_fix`, beside
 `no_text_layer` and `half_fraction`, so it adds no model request and applies on every
-acceptance path (a sure answer, a page-pass lift, a page-witness
-settlement). It is a failed warning with a meaning-level code: the fix needs a decision
+acceptance path (a sure answer, a page-pass lift). It is a failed warning with a meaning-level code: the fix needs a decision
 (`NEEDS_REVIEW`, review "required"), it is never accepted in bulk (`web.bulk_accept` takes only a
 fix with no failed check), and a reviewer's edit gets the same check (`web.edit_check`, a
 table cell does not: its text has no glyphs). The review card says what differs ("The PDF shows a
@@ -1035,79 +1033,42 @@ with a vector product a × that became a · anywhere counts as the swap. Signs i
   subscript before the sign (`→𝐹12 · →𝑑`), `\overrightarrow{AB}`, and inline math
   that layout cuts at the dot.
 
-## Page math pass and the second reading (equations; `FEATURE_PAGE_MATH`, off)
+## The page reader's reading and the second reading (equations)
 
-With the flag on, one cheap-model call per page (`pipeline/page_math.py`, prompt `page_math`) says
-where the page's equations are, quoting the PDF's text layer; the verified spans are laid over
-layout's own decisions (`pipeline/page_math_reconcile.py`, [ADR 0006](decisions/0006-page-math-pass.md)),
-and `Element.page_latex` is the page's reading of each span. The equation step reads the crop as
-always and then compares the two readings as symbol streams (letter weight left out):
+On a page the page reader read, `Element.page_latex` is the reader's reading of each display and
+inline equation. The equation step reads the crop as always and then compares the two readings as
+symbol streams (letter weight left out):
 
 - they agree and every check but a note passed: the confidence is lifted to 0.9
-  (`equation.page_reading`); a main-model reading is accepted at its own confidence, as without the
-  page pass. A fallback answer is spared the main model's reading only when the page pass's reading
-  was made by another model than the one that gave the fallback answer (`Element.page_model`); by
-  default the page pass is the cheap model too, so a cheap fallback answer it agrees with still asks
-  (`fallback_not_reread`);
+  (`equation.page_reading`); a main-model reading is accepted at its own confidence. A fallback
+  answer is spared the main model's reading only when the page reader's reading was made by
+  another model than the one that gave the fallback answer (`Element.page_model`), so a cheap
+  fallback answer the cheap reader agrees with still asks (`fallback_not_reread`);
 - they disagree: nobody is left to ask, so the fix is a required decision
   (`equation.page_reading` / `page_reading_mismatch`);
   (on a page the page reader built, with no text layer, the reader's reading is the proposal and the
   crop's the second reading shown beside it: `equation.page_reading` / `reader_crop_mismatch`);
-- layout found the span and the page pass did not: unchanged (the confidence is not lowered for it).
+- layout found the span and the reader did not: unchanged (the confidence is not lowered for it).
 
-Agreement never overrides a text-layer check. The pass fails open: a page it cannot answer is
-layout's. Measurements: [eval-page-math.md](eval-page-math.md).
+Agreement never overrides a text-layer check.
 
-## Page witness and the glyph-checked second reading (equations; `FEATURE_PAGE_WITNESS`, off)
+## Page math pass (removed)
 
-With the flag on, one call per math page (`pipeline/page_witness.py`, prompt `page_witness`, model
-`PAGE_WITNESS_MODEL`, default in `config.py`, output limit `PAGE_WITNESS_MAX_OUTPUT_TOKENS`, timeout `PAGE_WITNESS_TIMEOUT_S` (240 s at least; a call whose output room needs longer at 60 tokens a second, 269 s at the default limit, gets that; a timeout is charged its whole worst-case reservation), effort
-`ANTHROPIC_EFFORT_PAGE_WITNESS`, default medium) reads every formula on the page from the page image and the
-numbered text-layer rows, table cells, captions and figure labels included. Each formula is anchored by a quote
-of its text-layer row(s); `page_math.locate` and `page_math.verify` decide whether the quote holds, so a formula
-with an anchor that holds nowhere, or that overlaps one kept before it, is dropped. A math page is one on which
-layout found an equation or the text layer has at least three math glyphs (math fonts, Greek letters,
-operators); pages of prose are not asked. The call is reserved against the job budget like any other step
-(worst case about $0.3 on Opus: the 12,288-token limit plus the thinking allowance, priced at the output rate).
+The page math pass (one cheap-model call per page that placed the equations over layout's own,
+[ADR 0006](decisions/0006-page-math-pass.md)) was removed on 2026-12-13 with the layout hook, the
+`FEATURE_PAGE_MATH`, `PAGE_MATH_*` and `ANTHROPIC_EFFORT_PAGE_MATH` settings and its prompt. It was off
+in production. The confidence lift on agreement it had a setting for is plain code and always on. A
+stored result with a `page_math` summary still loads (the field is ignored). Its measurements stay in
+[eval-page-math.md](eval-page-math.md).
 
-- Dense page: rows are offered in windows that each fit the fence (7,600 characters), at most three calls with
-  the same image; rows past the last window are counted (`PageWitnessSummary.unoffered_rows`), not offered. A
-  window whose answer was invalid (it ran into the output limit) is asked again once as two halves.
-- Refusal: recorded (`PageWitnessSummary.refused`), not retried; the page keeps what layout and the crops read.
-- Budget: `BudgetExceeded` stops the pass; pages answered before it keep their formulas.
+## Page witness (removed)
 
-`pipeline/witness_reconcile.py` runs once after layout (a hook in `pipeline/run.py`). The extent of a witness
-formula is the box of the characters it quotes. An equation element gets `Element.witness_latex` and
-`witness_status`: `match` (every edge within one glyph of the witness's extent) or `extent` (overlapping, edges
-further apart). A formula no element took becomes a new equation element (`added`, reason `witness_added`) only
-with glyph evidence (at least 40% of its characters are math glyphs) and only when it lies clear of every other
-element: a formula inside a paragraph, a table, a caption or a figure is left to that element (counted as
-`inside_text`; table cells are the table step's), and one with no math glyphs (a page number, a year) is left
-out. The equation step then compares its crop reading with the witness's:
-
-- **agree** (equal after `math_canonical` notation folding, extents a `match`): a passed note
-  `equation.witness_reading`. Nothing else: no confidence lift, no lower review level, and the main model's
-  second reading is still asked for as it was; only a fallback answer that a witness of another model
-  agrees with (`Element.witness_model`) is spared it. The oracle on pooled gold (PR 95, 7,390 equations) found the
-  union of the two readings +9.3 points better than ours alone, but P(ours correct | agree and span) = 94.8%
-  [92.9, 96.5], below the 97% needed to trust agreement: the two readers' errors are correlated.
-- **disagree**: a required decision. The reading whose symbols are closer to the glyphs of the extent (Dice
-  similarity of the symbol bags of the text layer and the reading) is proposed; the other is kept as
-  `EquationFix.other_latex` with `other_source` (`crop` or `page_witness`); within 0.05 it is a tie and the crop's
-  reading stays, unless the two differ in a slash: the bag holds letters, digits and Greek letters only, so two
-  readings of one formula nearly always tie on it, and a tie is then broken by the slashes in the glyphs (a written
-  `-2/3` against a drawn fraction, `marks_dice`). Check `equation.witness_reading`, code `witness_mismatch`.
-- **extent differs** and the readings are not equal: a required decision (`witness_extent_differs`), the
-  witness's reading as the other reading.
-- **witness-only**: a new element is always a required decision (`witness_added`).
-
-The review card shows `other_latex` beside the proposal (rendered, read aloud, why it is asked, a button for the
-whole reading and chips for the symbols that differ: docs/web.md, "The other reading"). Without the flag nothing
-here runs, nothing is shown and the output is as before.
-The flag is off. The first measurement, on 12 development papers with Sonnet as the witness
-(docs/eval-equation-round5.md), found no change in any reading and no detection addition, silent errors
-2.1 per 100 gold lower (more required decisions: flag recall 0.26 to 0.41, one more decision a page, 2.4 cents
-a page), and stopped under the registered rule; Opus as the witness was not measured.
+The page witness, one call per math page that read every formula and was laid against the formulas layout found, was
+removed on 2026-12-13. It was off in production: the one measurement, on 12 development papers with Sonnet as the
+witness (docs/eval-equation-round5.md), found no change in any reading and no detection addition. The page reader
+(docs/steps.md, "The page reader") now reads typed pages that hold math in one call. A stored result that still has
+`witness_*` fields loads, and the fields are ignored. `EquationFix.other_latex` stays: the page reader's reading and
+the crop's, where they differ, are shown beside each other (docs/web.md, "The other reading").
 
 ## Course notation (equations)
 
@@ -1278,7 +1239,7 @@ and fails `lost_row` when the MathML has fewer. Every caller that has the LaTeX 
 **Identity.** The identity of a stored fix does cover the `eval/` modules that conversion and
 speech import (`pipeline.run._CONVERSION_MODULES`: `equations`, `equations_symbols`,
 `equations_v2`, `ted`), and not the scorers beside them. The same modules are the converter
-of the page-agreement path (`page_math.latex_stream` and `mathml_stream`, which
+of the page-agreement path (`math_canonical.latex_stream` and `mathml_stream`, which
 `equation_step._agrees` compares and `_lift` acts on), so a change to them can change which
 readings agree with the page; `scripts/eval_guard.py` asks for the replay record when they
 change (docs/eval.md, "Eval guard"). The MathML of a LaTeXML or Word source
@@ -1568,7 +1529,7 @@ notation that does not change what is said is written alike: `\mathrm`, `\textrm
 and `{\rm}` as `\text`, `\bm` as `\boldsymbol`, `\left(` and `\bigl(` as `(`, spacing commands,
 braces around one symbol, `x^b_a` as `x_a^b`); `spoken` (`speech.mathml_to_speech` says the same words);
 `symbols` (the symbol stream of `eval.equations_symbols`, letter styles included); `symbols_unstyled`
-(the same with styles ignored, the comparison `page_math` makes). The kinds are not strictly nested, so
+(the same with styles ignored, the comparison the page-agreement path makes). The kinds are not strictly nested, so
 `holds` lists every one that is true. When none holds, `reason` is a code (`empty_a`, `empty_b`,
 `unreadable_a`, `unreadable_b`, `order`, `symbols`) and `detail` points at the first differing
 symbol; `detail` is formula text and is never logged. It makes no model call. The registered scorer

@@ -131,10 +131,9 @@ IMAGE_PAGE_READER_PROPOSAL_REASON = "image page reader proposal"
 # the proposal, and where it differs from the reader's reading, that is the other one to choose
 # (`EquationFix.other_source` "page_reader", `equation_step.transcribe`).
 IMAGE_PAGE_READER_REREAD_REASON = "image page reader reread"
-# Whose reading `EquationFix.other_latex` is: the page witness's, the crop's (the reader's reading
-# or the witness's is the proposal), or the page reader's (the crop's reading is the proposal, after
-# "Read again").
-OtherSource = Literal["crop", "page_witness", "page_reader"]
+# Whose reading `EquationFix.other_latex` is: the crop's (the reader's reading is the proposal), or
+# the page reader's (the crop's reading is the proposal, after "Read again").
+OtherSource = Literal["crop", "page_reader"]
 # Every element read from an image page whose last reader was not the configured page model
 # (the router's fallback answered): nothing else read the page, so what was made of it asks
 # (`fallback_not_reread`).
@@ -173,8 +172,6 @@ Step = Literal[
     "judge",
     "table",
     "check",
-    "page_math",
-    "page_witness",
     "page_order",
     "image_page",
     "page_audit",
@@ -302,13 +299,11 @@ class EquationFix(BaseModel):
     speech_version: int = Field(default=0, exclude_if=lambda v: v == 0)
     display: Literal["block", "inline"] = "block"
     # The other reading of this formula when two readings differ; `latex` is the proposal and this
-    # is the one that was not chosen (`other_source` says whose it is). Two roles:
-    #  - the page witness's and the crop's readings (`pipeline.witness_reconcile`): `latex` is the
-    #    one the glyphs favour (or the crop's, on a tie);
-    #  - the page reader's reading and the crop's, on a display of a page without a text layer
-    #    (`IMAGE_PAGE_READER_PROPOSAL_REASON`): `latex` is the reader's and this is the crop's
-    #    ("crop"); after "Read again" the roles turn: `latex` is the new crop reading and this
-    #    is the reader's ("page_reader").
+    # is the one that was not chosen (`other_source` says whose it is): the page reader's reading
+    # and the crop's, on a display of a page without a text layer
+    # (`IMAGE_PAGE_READER_PROPOSAL_REASON`): `latex` is the reader's and this is the crop's
+    # ("crop"); after "Read again" the roles turn: `latex` is the new crop reading and this
+    # is the reader's ("page_reader").
     # None: no disagreement.
     other_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
     other_source: OtherSource | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -1153,28 +1148,19 @@ class Element(BaseModel):
     # is no equation (`pipeline.not_equation`): characters set in a drawing are its labels, not
     # running text. False: none (and every element made before this field).
     ink_near: bool = Field(default=False, exclude_if=lambda v: not v)
-    # Equations, only with the page math pass (ADR 0006): its LaTeX reading of this span
-    # (a second reading, never output text), and whether the pass placed the span ("span")
-    # or only layout found it on a page the pass read ("layout"). None: no pass.
+    # Equations, only on a page the page reader built: its LaTeX reading of this span (a second
+    # reading, never output text), and "span" when it has one. ("layout" was written by the
+    # page math pass, deleted 2026-12-13; stored results still carry it.) None: no reading.
     page_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
     page_status: Literal["span", "layout"] | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
-    # Equations, only with the page witness (`pipeline.witness_reconcile`): its LaTeX reading
-    # of this formula (a second witness, never output text) and how its extent stands
-    # against the element's: "match" (every edge within one glyph), "extent" (overlaps but
-    # reaches further or less), "added" (the witness found it and layout did not).
-    witness_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    witness_status: Literal["match", "extent", "added"] | None = Field(
-        default=None, exclude_if=lambda v: v is None
-    )
-    # The model that made `page_latex` and `witness_latex`, taken from the call that answered
+    # The model that made `page_latex`, taken from the call that answered
     # (`ModelCall.served_model`), not from the settings: a main-model outage sends these
     # requests to the fallback model too, and a reading the fallback model checked against its
     # own is no check (`equation_step._owes_main_reading`). None: no such reading, or an element
-    # made before these fields.
+    # made before this field.
     page_model: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    witness_model: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # A paragraph that goes on over page breaks is one element with the page and box of its
     # first part (`page`, `bbox`); this is the 0-based page of its last part. None: it ends
     # on its own page. A writer that marks page breaks writes the markers of the pages in
@@ -1520,53 +1506,6 @@ class LeftOutBlock(BaseModel):
 LangSource = Literal["pdf", "detected", "default", "user"]
 
 
-class PageMathSummary(BaseModel):
-    """What the page math pass did for one document (ADR 0006). Content-free: counts and
-    cost only. `cost_usd` is also in `DocumentStats.cost_usd`."""
-
-    pages: int = 0  # pages the model was asked about
-    failed: int = 0  # pages with no usable answer
-    calls: int = 0
-    cost_usd: float = 0.0
-    proposed: int = 0  # expressions the model proposed
-    verified: int = 0  # ... whose quotes held
-    relocated: int = 0  # ... found elsewhere in their row than stated
-    dropped: int = 0  # ... dropped, a quote that held nowhere
-    overlapped: int = 0  # ... dropped, overlapping another
-    applied_pages: int = 0  # pages where the plan was laid over layout
-    stale_pages: int = 0  # pages whose rows changed between the two layout runs
-    blocks: int = 0  # display spans placed
-    inline: int = 0  # inline spans placed
-    numbers: int = 0  # exercise or item numbers cut off
-    labels: int = 0  # equation numbers cut off
-    refused: int = 0  # display spans that would split a layout region: layout's cut is kept
-    inconsistent: int = 0  # spans whose LaTeX and quoted text disagree
-    absorbed: int = 0  # bracket rows taken into a placed region
-    stopped_by: str | None = None  # a spend cap that ended the pass early
-
-
-class PageWitnessSummary(BaseModel):
-    """What the page witness did for one document. Content-free: counts and cost only.
-    `cost_usd` is also in `DocumentStats.cost_usd`."""
-
-    pages: int = 0  # maths pages the model was asked about
-    failed: int = 0  # pages with no usable answer (refused, invalid, budget)
-    refused: int = 0  # ... of them refused
-    calls: int = 0
-    split_pages: int = 0  # dense pages asked in more than one window
-    unoffered_rows: int = 0  # rows left out of every window of a very dense page
-    cost_usd: float = 0.0
-    proposed: int = 0  # formulas the model proposed
-    verified: int = 0  # ... whose quotes held
-    dropped: int = 0  # ... dropped, a quote that held nowhere or an overlap
-    matched: int = 0  # formulas whose extent is within one glyph of an element's
-    extent_differs: int = 0  # overlapping an element, extent differs by more
-    added: int = 0  # witness-only formulas made new elements (glyph evidence)
-    no_glyph_evidence: int = 0  # witness-only formulas without maths glyphs: left out
-    inside_text: int = 0  # witness-only formulas inside another element: left to it
-    stopped_by: str | None = None  # a spend cap that ended the pass early
-
-
 class PageOrderSummary(BaseModel):
     """What the page order step did for one document (`pipeline.page_order`). Content-free:
     counts and cost only. `cost_usd` is also in `DocumentStats.cost_usd`."""
@@ -1673,67 +1612,6 @@ class PageRoute(BaseModel):
     reason: ReaderReason
     also: list[ReaderReason] = Field(default_factory=list, exclude_if=lambda v: not v)
     figures: int = 0
-
-
-# The flags the report-only page checks raise (`pipeline.page_align`, `pipeline.page_math_checks`):
-# a closed list, so a stored row is checked on load.
-PageCheckKind = Literal[
-    "omitted",
-    "unsupported",
-    "src-contradicted",
-    "script-mismatch",
-    "fraction-mismatch",
-    "style-mismatch",
-    "overline-mismatch",
-]
-
-
-# What a flag is about (`page_align.Flag.part`): the words of the page, or one structure of its
-# maths.
-PageCheckPart = Literal["words", "maths", "scripts", "fractions", "style", "overline", "src"]
-
-
-class PageCheckFlag(BaseModel):
-    """One thing a page check found. Content-free: where it is, never what the words are.
-
-    - `part`: what it is about (`PageCheckPart`); None in a result stored before it was kept;
-    - `line`: the layout line it points at ("L3", numbered as `page_math.PageRow` numbers rows:
-      one per text line, rotated and empty lines not counted), when it points at one;
-    - `span`: the maths span ("m2") it points at, when it is a maths flag;
-    - `element`: the answer block it belongs to ("b4", the block's place in the answer's order)
-      and `host`, the tag of that block ("p", "li", "td"); None for a line no block accounts for."""
-
-    kind: PageCheckKind
-    part: PageCheckPart | None = Field(default=None, exclude_if=lambda v: v is None)
-    line: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    span: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    element: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    host: str | None = Field(default=None, exclude_if=lambda v: v is None)
-
-
-class PageChecks(BaseModel):
-    """What the report-only checks found on one page the page reader read (S1e). They change
-    nothing a student sees. S3 measured them against the bar in the plan (precision at least
-    0.5, at most 0.2 false flags a page): only "omitted" with part "words" met it, so that one
-    leaves an optional note on the page (`page_reader_build.add_omitted_words_notes`) and
-    every other kind stays in the log.
-
-    - `lines`: layout lines on the page; `lines_accounted`: those a block of the answer accounts
-      for, or a declared record or furniture covers;
-    - `firm_tokens`: maths tokens tied to one glyph with certainty (the only ones the structure
-      checks use); `cannot_tell`: maths tokens left unjudged (no glyph, or more than one that
-      fits);
-    - `no_text_layer`: the page has no usable text layer, so nothing was checked;
-    - `failed`: the checks raised an error on this page (nothing else is recorded)."""
-
-    page: int = Field(ge=0)  # 0-based
-    lines: int = 0
-    lines_accounted: int = 0
-    firm_tokens: int = 0
-    cannot_tell: int = 0
-    no_text_layer: bool = Field(default=False, exclude_if=lambda v: not v)
-    failed: bool = Field(default=False, exclude_if=lambda v: not v)
-    flags: list[PageCheckFlag] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 class SecondReaderSummary(BaseModel):
@@ -1908,16 +1786,10 @@ class DocumentResult(BaseModel):
     # without a printed label. Empty for a document that is not a part.
     source_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
     # The page math pass (ADR 0006); None when the flag was off, and left out of the JSON.
-    page_math: PageMathSummary | None = Field(default=None, exclude_if=lambda v: v is None)
-    # The page witness (`pipeline.page_witness`); None when the flag was off.
-    page_witness: PageWitnessSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The page order step (`pipeline.page_order`); None when the switch was off.
     page_order: PageOrderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The pages the page reader takes and why (`PageRoute`); left out of the JSON when none.
     page_routes: list[PageRoute] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # What the report-only checks found on each page the page reader read (`PageChecks`); left
-    # out of the JSON when none, which is every result with the page reader off.
-    page_checks: list[PageChecks] = Field(default_factory=list, exclude_if=lambda v: not v)
     # The image page pass (ADR 0007); None when the flag was off, and left out of the JSON.
     image_pages: ImagePagesSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # Where the document came from: "pdf" (every result before this field), "latex" (a LaTeX
@@ -2128,10 +2000,6 @@ class ConversionOptions(BaseModel):
     # Write struck runs (CONTENT_RUNS, on by default); off, they are counted, not written.
     content_runs: bool = True
     notation_memory: bool = False
-    # A page math pass places each page's equations (ADR 0006).
-    page_math: bool = False
-    # A page witness reads every formula of a maths page (`pipeline.page_witness`).
-    page_witness: bool = False
     # Scanned and handwritten pages are read from an image of the page (ADR 0007).
     image_pages: bool = False
     # The document is an exam or graded assessment: figure alt text describes what is
@@ -2154,8 +2022,6 @@ class ConversionOptions(BaseModel):
             colour=settings.feature_colour,
             content_runs=settings.content_runs,
             notation_memory=settings.feature_notation_memory,
-            page_math=settings.feature_page_math,
-            page_witness=settings.feature_page_witness,
             image_pages=settings.feature_image_pages,
         )
 

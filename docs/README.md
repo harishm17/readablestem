@@ -48,7 +48,7 @@ One report per measurement, each with what was run, on what, and what it cost.
 | What did reading each inline equation with its line do, on a fourth registered set of papers? | [eval-equation-round3.md](eval-equation-round3.md) |
 | What did the page witness do on twelve development papers (round 5, no default changed)? | [eval-equation-round5.md](eval-equation-round5.md) |
 | Where does ReadableSTEM stand today on the 25 real-world development papers, against the recorded Opus and Haiku chatbot answers (pipeline 0.5.3, production flags)? | [eval-dev-baseline-2026-11-03.md](eval-dev-baseline-2026-11-03.md) |
-| Does the page math pass help, and what did it cost? | [eval-page-math.md](eval-page-math.md); [decisions/0006-page-math-pass.md](decisions/0006-page-math-pass.md) |
+| Did the page math pass (deleted 2026-12-13) help, and what did it cost? | [eval-page-math.md](eval-page-math.md); [decisions/0006-page-math-pass.md](decisions/0006-page-math-pass.md) |
 
 **Which equations a person is asked about**
 
@@ -120,7 +120,7 @@ Each decision record ends with its consequences.
 | [0003](decisions/0003-pdf-library-agpl.md) | The PDF library and the AGPL |
 | [0004](decisions/0004-web-stack.md) | Web stack |
 | [0005](decisions/0005-decisions-api.md) | The OpenAI Decisions API as a second automated check |
-| [0006](decisions/0006-page-math-pass.md) | The page math pass (a proposal, off by default) |
+| [0006](decisions/0006-page-math-pass.md) | The page math pass (a proposal, withdrawn 2026-12-13) |
 | [0007](decisions/0007-image-pages.md) | Converting scanned and handwritten pages |
 | [0008](decisions/0008-latex-source.md) | LaTeX source uploads converted by LaTeXML in a sandbox (see also [web.md](web.md), "LaTeX source", and [security.md](security.md), "Running uploaded TeX") |
 | [0009](decisions/0009-formats-not-offered.md) | Why there is no tagged PDF, audio file, braille file or LMS tool |

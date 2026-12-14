@@ -80,7 +80,6 @@ from readablestem.core.types import (
     Kind,
     ModelCall,
     Note,
-    PageChecks,
     ReaderDoubt,
     ReadingAlternatives,
     Run,
@@ -153,9 +152,6 @@ class Piece:
     # What the figure call did for each figure of the answer, by the node that stands in it
     # (`page_reader_figures.refine`).
     looks: dict[int, Look] = field(default_factory=dict)
-    # The `id` of each node whose printed label the build lost (`build_page` sets it), the
-    # reader's own figure's included: the page checks do not declare it (`Reading.unread`).
-    unread: set[int] = field(default_factory=set)
 
 
 @dataclass
@@ -2066,19 +2062,17 @@ def _labelled_nodes(nodes: Sequence[Node | str]) -> Iterator[Node]:
             yield from _labelled_nodes(node.children)
 
 
-def _replaced_labels(first: Node, fresh: Node | None) -> tuple[list[Node], list[tuple[Node, Node]]]:
+def _replaced_labels(first: Node, fresh: Node | None) -> list[Node]:
     """The printed labels of the reader's figure (`first`) set against the figure that replaced
-    it (`fresh`), by their words: the nodes of `first` that `fresh` does not carry, and the
-    (first, fresh) pairs of the labels both carry."""
+    it (`fresh`), by their words: the nodes of `first` that `fresh` does not carry."""
     waiting: dict[str, list[Node]] = {}
     for node in _labelled_nodes([first]):
         waiting.setdefault(image_page._clean_literal(node.attrs["data-label"]), []).append(node)
-    pairs: list[tuple[Node, Node]] = []
     for node in _labelled_nodes([fresh] if fresh is not None else []):
         same = waiting.get(image_page._clean_literal(node.attrs["data-label"]))
         if same:
-            pairs.append((same.pop(0), node))
-    return [n for nodes in waiting.values() for n in nodes], pairs
+            same.pop(0)
+    return [n for nodes in waiting.values() for n in nodes]
 
 
 def _is_note(node: Node) -> bool:
@@ -2186,15 +2180,10 @@ def build_page(
         read = walker.labels_text | walker.labels_field
         counts["labels_as_text"] += len((hosts & walker.labels_text) - walker.labels_field)
         counts["labels_lost"] += len(hosts - read)
-        # (the nodes whose label the page checks must not declare: `Piece.unread`)
-        piece.unread = hosts - read
         for look in piece.looks.values():  # (a label of the reader's figure that the
             # close-up's does not print is lost with it, and one the close-up's loses)
             if look.first is not None:
-                gone, pairs = _replaced_labels(look.first, look.fresh)
-                counts["labels_lost"] += len(gone)
-                piece.unread.update(id(n) for n in gone)
-                piece.unread.update(id(a) for a, b in pairs if id(b) in piece.unread)
+                counts["labels_lost"] += len(_replaced_labels(look.first, look.fresh))
         if tags := sum(n for name, n in dropped.items() if name.startswith("tag:")):
             counts["tags_dropped"] += tags
         # (the tags of a figure the close-up replaced count as the tags of the page's)
@@ -2369,31 +2358,22 @@ def _put_omitted_note(fix: Fix) -> None:
         fix.review = "optional"
 
 
-def add_omitted_words_notes(
-    checked: Sequence[PageChecks], built: Mapping[int, Built]
-) -> dict[int, Counter[str]]:
-    """One optional-tier note for each page the page checks found words left out of (an
-    "omitted" flag whose part is the words), or the build lost a printed label of
-    (`labels_lost`: a label has no line of its own to flag when it was handwritten, in a
-    picture, a list's marker, or on a page with no text layer), reader-on only. The flag's
-    `element` is a block of the answer ("b4"), not an element of the page, and the flag's line
-    has no box that maps to an element exactly, so the decision is the page's. It sits on the
-    page's first paragraph or
+def add_omitted_words_notes(built: Mapping[int, Built]) -> dict[int, Counter[str]]:
+    """One optional-tier note for each page the build lost a printed label of (`labels_lost`:
+    a label that was handwritten, in a picture, a list's marker, or on a page with no text
+    layer), reader-on only. The label has no element of the page that maps to it exactly, so
+    the decision is the page's. It sits on the page's first paragraph or
     list item that has a fix at build; a page with none of those has it on its first fixed
     element of any kind (a table, a figure); a page whose blocks are headings and display
     equations (their fixes are made by later steps) carries `OMITTED_WORDS_REASON` on its first
-    such block for `add_omitted_words_checks`. Every other kind of flag stays report-only in the
-    log. Returns, by page, the counts for its record: "omitted_note_placed",
-    "omitted_note_deferred", and "omitted_note_unplaced" (the page holds no block)."""
+    such block for `add_omitted_words_checks`. Returns, by page, the counts for its record:
+    "omitted_note_placed", "omitted_note_deferred", and "omitted_note_unplaced" (the page holds
+    no block)."""
     counts: dict[int, Counter[str]] = {}
-    for page in checked:
-        made = built.get(page.page)
-        if made is None:
+    for number, made in built.items():
+        if made.record.reader.get("labels_lost", 0) <= 0:
             continue
-        lost = made.record.reader.get("labels_lost", 0) > 0
-        if not lost and not any(f.kind == "omitted" and f.part == "words" for f in page.flags):
-            continue
-        found = counts.setdefault(page.page, Counter())
+        found = counts.setdefault(number, Counter())
         fixed = [(e, made.fixes[e.id]) for e in made.elements if e.id in made.fixes]
         text = [(e, f) for e, f in fixed if f.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM)]
         host = (text or fixed or [None])[0]

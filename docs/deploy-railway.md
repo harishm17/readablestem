@@ -751,7 +751,7 @@ switch `web`.
 
    Its variables are references to `web`'s (`${{web.NAME}}`), as `cron`'s are; `WORKER_MODE` and
    the settings of `webOnlyVariables` that conversions read (the feature switches, the
-   `MAX_USD_*` caps, `CONTENT_RUNS`, `EQUATION_*`, `IMAGE_PAGES_*`, `PAGE_WITNESS_MODEL`, ...) must
+   `MAX_USD_*` caps, `CONTENT_RUNS`, `EQUATION_*`, `IMAGE_PAGES_*`, ...) must
    reach it too, so reference every name of `webOnlyVariables` except `PORT` and `MS_*`. No
    pre-deploy command (two services migrating at once would race). Run `railway config plan`,
    review, `railway config apply`, then `railway up --service worker`.

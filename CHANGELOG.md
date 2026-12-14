@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- The second text-layer aligner is deleted: `pipeline/page_align.py` and `page_check_maths.py`,
+  the report-only `PageChecks` record (`DocumentResult.page_checks`, its flag kinds), the
+  `Reading` and `Frame` copies of the reader's answers (`Built.readings`, `Piece.unread`), the
+  rule data of `layout.check_page`, and the `keep_upright` argument of `safe_latex_to_mathml`.
+  The text-layer check (`page_reader_layer_check`) stays and keeps its own `unknown()`. Of the
+  aligner's flags only the "words left out" note changed a student's page; it is gone, and the
+  note for a printed label the build lost (`labels_lost`) stays. A page the aligner flagged and
+  the text-layer check did not now carries no omitted-words note. A stored result with a
+  `page_checks` list still loads (the field is ignored).
+- The page math pass is deleted: the pass and its reconciliation, the layout hook that laid its plan
+  over layout (`analyze(page_math=...)`, the row and region fields it set), `PageMathSummary`,
+  `ConversionOptions.page_math`, the `page_math` step name, the `FEATURE_PAGE_MATH`,
+  `PAGE_MATH_MODEL`, `PAGE_MATH_MAX_OUTPUT_TOKENS` and `ANTHROPIC_EFFORT_PAGE_MATH` settings, its
+  prompt, the "pictures of whole pages that hold math" row of what is sent (the page reader's row
+  covers typed math pages), `scripts/dev_spans.py`, the `--page-math`, `--page-math-tokens` and
+  `--no-agreement-lift` arms of the real-world scripts, and the tests. It was off in production.
+  `PAGE_MATH_AGREEMENT_LIFT` is gone as a setting and stays on as plain code: agreement of the
+  crop's reading with the page reader's raises the confidence. A stored result with a `page_math`
+  summary still loads (the field is ignored). No output changes.
+- The page witness is deleted: the pass, its reconciliation, the `FEATURE_PAGE_WITNESS`,
+  `PAGE_WITNESS_*` and `ANTHROPIC_EFFORT_PAGE_WITNESS` settings, its prompt, `Element.witness_*`,
+  `PageWitnessSummary`, the `page_witness` step name and the review source of that name, and the
+  three review sentences only it could raise. It was off in production and its one measurement
+  found no gain. The other reading on the review card stays: it is the page reader's reading and
+  the crop's, where they differ. A stored result with `witness_*` fields still loads (the fields are
+  ignored). No output changes. `scripts/eq_dev_run.py`, the runner of that measurement, is deleted
+  with it.
 - The page reader takes a third kind of page, route R3: a typed page with no maths that the text
   layer cannot carry whole. Three reasons, in this order: `typed_figure`, `typed_table` and
   `text_layer_gaps` (a mark for a glyph the PDF has no Unicode value for in the page's text).

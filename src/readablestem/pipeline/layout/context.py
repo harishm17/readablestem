@@ -1,6 +1,6 @@
 """The document context and the types every stage shares: `_Document` (what is known about the
-document being read, and its budgets), the result types (`Layout`, `LayoutError`,
-`PageStatus`) and the page guard that keeps one failing page from stopping a document. Part of
+document being read, and its budgets), the result types (`Layout`, `LayoutError`)
+and the page guard that keeps one failing page from stopping a document. Part of
 the layout package: pipeline/layout/__init__.py describes how a page is read.
 """
 
@@ -10,7 +10,6 @@ import logging
 from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Literal
 
 from readablestem.config import ConfigError
 from readablestem.core.budget import BudgetExceeded
@@ -101,7 +100,6 @@ class _Document:
 
 
 _PLAIN = _Document()  # never changed: the document of a caller that has none
-PageStatus = Literal["span", "layout"]  # `Element.page_status`
 
 
 class LayoutError(ValueError):

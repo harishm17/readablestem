@@ -256,7 +256,7 @@ def crop_line(
 
 def render_page(pdf_bytes: bytes, page: int, *, dpi: int = 150, max_side_px: int = 2048) -> bytes:
     """PNG of the whole page at `dpi` on white (long side capped at `max_side_px`), the picture
-    the page math pass reads. Same document cache and lock as `crop`."""
+    the model order pass and the picture checks read. Same document cache and lock as `crop`."""
     if dpi <= 0 or max_side_px < 16:
         raise ValueError("render_page needs dpi > 0 and max_side_px >= 16")
     with _LOCK:
