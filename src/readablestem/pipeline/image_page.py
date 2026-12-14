@@ -748,10 +748,12 @@ def _inline_equation(
         reasons=[IMAGE_PAGE_REASON, NO_CROP_REASON],
         image_confidence=block.confidence,
     )
+    # (a reading with no speech asks: the student would hear nothing where the formula is)
+    asks = triage.asks_check(Kind.EQUATION, speech_check, element_id=element_id)
     builder.fixes[element_id] = Fix(
         element_id=element_id,
         kind=Kind.EQUATION,
-        status=Status.ACCEPTED,
+        status=Status.NEEDS_REVIEW if asks else Status.ACCEPTED,
         confidence=CONFIDENCE_VALUE[block.confidence],
         equation=EquationFix(
             latex=cleaned,
@@ -761,7 +763,7 @@ def _inline_equation(
             display="inline",
         ),
         checks=[*checks, speech_check],
-        review="none",
+        review="required" if asks else "none",
     )
     return element
 
@@ -982,7 +984,7 @@ def lone_formula(block: Block) -> Block | None:
     if len(formulas) != 1 or any(c.isalnum() for c in words):
         return None
     latex = equation_step.read_latex(formulas[0])
-    mathml, checks = equation_step._convert(latex, "block")
+    mathml, checks = equation_step.convert_reading(latex, "block")
     if not latex.strip() or mathml is None or has_errors(checks):
         return None
     return block.model_copy(
@@ -1024,7 +1026,7 @@ def _add_equation(
     if not latex.strip():
         return
     box, usable = builder.bbox(block, skip_marker=skip_marker)
-    mathml, checks = equation_step._convert(latex, "block")
+    mathml, checks = equation_step.convert_reading(latex, "block")
     reading = mathml is not None and not has_errors(checks)
     element_id = builder.new_id()
     reasons = [equation_images.REASON, IMAGE_PAGE_REASON]
@@ -1084,10 +1086,12 @@ def _add_equation(
                     code="single_reading_no_box",
                 ),
             ]
+        # (a reading with no speech asks: the student would hear nothing where the formula is)
+        asks = triage.asks_check(Kind.EQUATION, speech_check, element_id=element_id)
         fix = Fix(
             element_id=element_id,
             kind=Kind.EQUATION,
-            status=Status.ACCEPTED,
+            status=Status.NEEDS_REVIEW if asks else Status.ACCEPTED,
             confidence=(
                 CONFIDENCE_VALUE[block.confidence]
                 if reader_reading
@@ -1101,7 +1105,7 @@ def _add_equation(
                 display="block",
             ),
             checks=[*checks, speech_check, *notes],
-            review="optional",
+            review="required" if asks else "optional",
         )
     else:
         fix = Fix(

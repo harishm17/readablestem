@@ -206,6 +206,12 @@ REASONS: tuple[Reason, ...] = (
         "not_equation_unconfirmed",  # the main model could not confirm a cheap "not an equation"
     ),
     *_rows(GEOMETRY, _E, "half_fraction"),
+    # an equation whose reading says nothing (no speech could be made, or it is empty): the
+    # student would hear nothing where the formula is
+    *_rows(NOTHING_MADE, _E, "speech_failed", "speech_empty"),
+    # a main-model reading no check could hold (`unchecked_under_line`): its confidence is all
+    # there is, as for a picture
+    *_rows(UNDER_LINE, _E, "below_accept"),
     # a table cell's equation read twice (the cell's own and the table's) with different results
     *_rows(READERS, _E, "differs_from_table_reading"),
     # --- equations: notes. A style difference is a heuristic about a font, and a picture of an
@@ -223,8 +229,6 @@ REASONS: tuple[Reason, ...] = (
         "reader_reading",
         "single_reading_crop_failed",
         "fallback_answer",
-        "speech_failed",
-        "speech_empty",
         "glyph_reconciled",
         "number_dropped",
         "slash_kept",
@@ -478,6 +482,29 @@ def asks_check(
     if check.severity == "error":
         return True
     return asks(kind, check.code or check.name, element_id=element_id)
+
+
+# The codes that say a reading was held against nothing: a picture of an equation (no text layer)
+# or a region with no characters the comparison could use (`equation_step.not_compared`).
+UNCHECKED_CODES = frozenset(
+    {"no_text_layer", "no_characters", "no_usable_characters", "unmapped_characters"}
+)
+# The check written when the page reader's reading of the same formula agrees (a second reader).
+_PAGE_READING_AGREES = "equation.page_reading"
+
+
+def unchecked_under_line(
+    kind: Kind, checks: Sequence[Check], confidence: float | None, line: float
+) -> bool:
+    """Does a reading no check could hold ask on its confidence? Where nothing in the file or a
+    second reader can be held against it (`UNCHECKED_CODES`, and no agreeing page reading), the
+    model's own confidence is all there is, as for a picture: under `line` a person decides
+    (reason `below_accept`). Anywhere else the confidence is not a reason."""
+    if confidence is None or confidence >= line or reason_of(kind, BELOW_ACCEPT) is None:
+        return False
+    if any(c.passed and c.name == _PAGE_READING_AGREES for c in checks):
+        return False
+    return any(c.code in UNCHECKED_CODES for c in checks)
 
 
 def required(

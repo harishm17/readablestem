@@ -83,6 +83,10 @@ def test_accepted_fix_has_latex_mathml_speech_checks_and_calls():
         (r"\sigma_+^2 = x^-_a", r"\sigma_+^2 = x^-_a"),
         # a wide bar written as the `bar` and `accents` packages do is the converter's overline
         (r"\widebar{AB} + \overbar{x}", r"\overline{AB} + \overline{x}"),
+        # an equation number or label the model added: no maths, and the converter refuses it
+        (r"x = 1 \tag{3.2} \label{eq:a} \nonumber", "x = 1"),
+        # a Markdown code fence around the answer
+        ("```latex\nx = 1\n```", "x = 1"),
     ],
 )
 def test_clean_latex(raw, clean):
@@ -252,6 +256,20 @@ def test_invalid_latex_fails(latex, code):
     assert fix.status == Status.FAILED and fix.reason == "invalid_latex"
     assert code in codes(fix)
     assert fix.equation is None
+
+
+@pytest.mark.parametrize(
+    "latex",
+    [
+        r"\text{I cannot read this image}",  # a refusal written as the reading: words only
+        "{}",  # prints nothing
+        r"\begin{matrix}\end{matrix}",  # prints nothing a student can hear
+    ],
+)
+def test_a_reading_with_nothing_to_say_is_never_accepted(latex):
+    # With no text layer nothing held these: each was accepted, said as the words or as nothing.
+    fix = run(by_model(main=out(latex, 0.9)), equation_element(text=None))
+    assert fix.status is not Status.ACCEPTED and fix.review == "required"
 
 
 # ------------------------------------------------------------- text-layer cross-check

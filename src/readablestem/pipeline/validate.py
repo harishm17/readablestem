@@ -322,10 +322,51 @@ def _text_argument(latex: str, end: int) -> str:
     return rest[:1]
 
 
+# What prints nothing: a text command with nothing in its argument, spacing, the style and
+# numbering switches, grouping braces, alignment marks, line breaks and white space.
+_EMPTY_TEXT = re.compile(rf"\\(?:{'|'.join(sorted(TEXT_MODE_COMMANDS))})\s*\{{\s*\}}")
+_ANY_TEXT = re.compile(rf"\\(?:{'|'.join(sorted(TEXT_MODE_COMMANDS))})\s*\{{[^{{}}]*\}}")
+_PRINTS_NOTHING = re.compile(
+    r"\\hspace\s*\{[^{}]*\}"
+    r"|\\(?:quad|qquad|enspace|thinspace|negthinspace|medspace|negmedspace|thickspace"
+    r"|negthickspace|displaystyle|textstyle|nonumber|notag|hline)(?![A-Za-z])"
+    r"|\\[,;:! ]|\\\\|(?<!\\)[{}&~]|\s"
+)
+
+
+def prints_nothing(latex: str) -> bool:
+    r"""Nothing printable is left once spacing, grouping braces and empty text arguments are
+    taken out (`{}`, `\text{}`, `\quad`): the reading has nothing to show or say."""
+    return not _PRINTS_NOTHING.sub("", _EMPTY_TEXT.sub("", latex))
+
+
+# A sentence written as maths letters: letters, spaces and sentence marks only, two words of three
+# letters or more (`I cannot read this image`). One word (`ABC`, `n!`) is a name or a product.
+_PROSE = re.compile(r"[A-Za-z][A-Za-z\s.,;:?]*")
+_LONG_WORD = re.compile(r"[A-Za-z]{3,}")
+_WORD = re.compile(r"\{[^{}]*[A-Za-z]{2}")  # a word in a text argument
+
+
+def words_only(latex: str) -> bool:
+    r"""Everything the LaTeX prints is words with no maths token: inside text arguments
+    (`\text{I cannot read this}`; a word, not a lone letter), or a sentence in maths letters
+    (`I cannot read this`). An author may write that in a formula; a model's reading of an
+    equation that is only words is no reading of it."""
+    if prints_nothing(latex):
+        return False
+    rest = _ANY_TEXT.sub("", latex)
+    if not _PRINTS_NOTHING.sub("", rest):
+        # (a letter in a text command, `\textbf{x}`, is a variable written bold)
+        return any(_WORD.search(m.group(0)) for m in _ANY_TEXT.finditer(latex))
+    rest = rest.strip()
+    return bool(_PROSE.fullmatch(rest)) and len(_LONG_WORD.findall(rest)) >= 2
+
+
 def check_latex(latex: str) -> list[Check]:
     """Allowed commands only, balanced braces/environments, no file or shell commands,
-    no comments, and nothing in a text argument that would become markup."""
-    if not latex.strip():
+    no comments, and nothing in a text argument that would become markup. LaTeX that prints
+    nothing (`prints_nothing`) is empty."""
+    if prints_nothing(latex):
         return [_check("latex.not_empty", "empty")]
     checks = [
         _check("latex.not_empty", None),
