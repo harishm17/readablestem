@@ -1,10 +1,11 @@
 """The conversion pipeline end to end.
 
-convert_pdf: layout.analyze -> per page: crops (serial, calling thread) -> equation/figure/
-table steps (thread pool); once every crop is made and the steps are at work, still on the
-calling thread: text_pass.apply and heading_fixes (they need no model, so they overlap the
-model calls instead of delaying the first one) -> assemble.render_html ->
-html_checks.static_checks.
+convert_pdf: layout.analyze -> (the page order step, when it is on) -> the pages read from a
+picture of the whole page (the page reader, the image-page pass) -> per page: crops (serial,
+calling thread) -> equation/figure/table steps (thread pool); once every crop is made and the
+steps are at work, still on the calling thread: text_pass.apply and heading_fixes (they need no
+model, so they overlap the model calls instead of delaying the first one) -> the second readings
+of handwritten equations -> assemble.render_html -> html_checks.static_checks.
 
 Design notes:
 
@@ -38,20 +39,24 @@ Design notes:
   "pg-..." and `group_size`), so a 20-page handwritten file asks once. The pages are
   listed on `DocumentResult.image_only_pages`, and every page's type on
   `DocumentResult.page_types` (content-free). The web app reports them to the user.
-- With `FEATURE_IMAGE_PAGES` (ADR 0007), the kept pages whose content is a picture or ink
-  (`page_type.image_kind`) are read from a picture of the page first, one vision call each
-  (`_image_pages_pass`). A page that is read leaves the kept pages: its blocks become
-  elements, the fixes decided without a model are put in place before any step runs, the
-  display equations are read from the crops of their boxes by the equation step (with the
-  page reader's LaTeX as a second reading), the headings go through the heading step and
-  `image_page.tier_headings`, and the page is listed in `DocumentResult.image_pages` with its
-  own cost. A page that is not read stays kept, exactly as before.
+- Pages read from a picture of the whole page (`_image_pages_pass`): with `FEATURE_IMAGE_PAGES`
+  (ADR 0007) the kept pages whose content is a picture or ink (`page_type.image_kind`) are read
+  one vision call each; with `FEATURE_PAGE_READER` the page reader (`pipeline.page_reader*`,
+  `reader_route`) reads the typed pages that hold maths, and the scanned pages too when
+  `PAGE_READER_SCANS` is on, and a page it cannot read goes the image-page way. A page that is
+  read leaves the kept pages: its blocks become elements, the fixes decided without a model are
+  put in place before any step runs, the display equations are read from the crops of their
+  boxes by the equation step (with the page reader's LaTeX as a second reading), the headings
+  go through the heading step and `image_page.tier_headings`, and the page is listed in
+  `DocumentResult.image_pages` with its own cost. A page that is not read stays kept, exactly as
+  before.
 - Run-level outcomes are recorded on the result, content-free: `stopped_by` (the
   "budget_<scope>" that stopped model work early, else None) and `html_checks`.
 - `layout` (WP2) keeps a few opened PDFs cached for cropping. Once the last crop is made
   (or the run fails) the document is released, so a long-lived worker does not keep a
   user's PDF in memory after its job.
-- Tracer spans (document, headings, page, step, model_call, assemble) carry ids, page
+- Tracer spans (document, headings, page_order, image_pages, second_readings, step, model_call,
+  assemble) carry ids, page
   numbers, models, token counts, costs, statuses and reason codes, never document text.
   Attributes are scalars only (WP6 drops anything else); each model request gets its own
   `model_call` span opened with `model=`, which WP6 records as a Langfuse generation.
@@ -66,8 +71,8 @@ Design notes:
   after layout, before any step; it sets `lang`, `lang_source` and its own notices, and
   never fails the conversion.
 - Live progress (`stage_progress`, for the job page): "layout" when analysis starts and
-  again with the pages and the elements found per kind; "pages" with the scanned pages read
-  from their pictures (`image_page.run`), on a counter of its own; "equations", "figures" and
+  again with the pages and the elements found per kind; "pages" with the pages read from
+  their pictures (`_image_pages_pass`), on a counter of its own; "equations", "figures" and
   "tables" with how many of each are done, first with their totals and then after every
   element (the receiver decides how often to store them); "assemble" and "checks" as the
   HTML is written and checked. All on the calling thread, content-free.
@@ -76,7 +81,7 @@ Design notes:
   change) is stored under a key made from the element, its crop, its nearby text, the
   options, the behaviour settings and the conversion code (`step_key`), and a later run of
   the same document finds it there instead of calling the model again. The passes that ask
-  about a whole page (page math, pages read from a picture) keep each
+  about a whole page (the page order step, pages read from a picture) keep each
   answer under the key of its question (`models.question.question_key`) and ask only for
   what a previous run did not get (`_PageAnswers`). The web app keeps both per job so that
   "Try again" on a stopped conversion pays only for what was not finished.
@@ -951,7 +956,7 @@ _KEY_SETTINGS = (
 # The packages whose code and prompts make a fix out of a model's answer.
 _CONVERSION_PACKAGES = ("core", "models", "pipeline", "source")
 # The `eval/` modules those packages import (`pipeline/speech` reads every MathML through
-# `eval.equations.normalize`; `math_canonical` and `page_math` use `equations_symbols`, which
+# `eval.equations.normalize`; `math_canonical` uses `equations_symbols`, which
 # uses `equations_v2`; `equations` uses `ted`). The scorers beside them (`pipeline_eval`,
 # `equations_printed`, `equations_chem`, ...) make no fix, so a change to them keeps every
 # stored fix. Add a module here when a conversion package starts to import it.
