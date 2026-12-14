@@ -125,7 +125,7 @@ def database_bytes(session: Session) -> int:
             values = sum(
                 (func.coalesce(func.pg_column_size(c), 0) for c in _large_columns(model)), start=0
             )
-            stored = session.scalar(select(func.coalesce(func.sum(values), 0)))
+            stored: Any = session.scalar(select(func.coalesce(func.sum(values), 0)))
             size += int(stored or 0) - int(toast or 0)
         return max(size, 0)
     if dialect == "sqlite":
