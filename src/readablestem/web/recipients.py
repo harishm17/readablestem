@@ -2,7 +2,7 @@
 
 `recipients(settings)` is built from the settings, so the privacy page, the account deletion
 notes and the launch checks (`ops.launch`) cannot disagree about it: the model provider
-(`MODEL_PROVIDER`), the host, and tracing when it is on.
+(`MODEL_PROVIDER`) and the host.
 `privacy_context` is what the /privacy route renders; `notice_text` renders that same page for
 the launch checks and strips it to text, so they test what a visitor would read.
 
@@ -51,7 +51,7 @@ MODEL_COMPANIES = {"anthropic": "Anthropic", "openai": "OpenAI"}
 class Recipient:
     """One company that receives something. `purposes` holds "model" (what `sent_material`
     lists for the model provider: cut-outs, and whole pages when a setting sends them),
-    "hosting" or "tracing"."""
+    or "hosting"."""
 
     name: str
     purposes: tuple[str, ...]
@@ -62,13 +62,12 @@ class Recipient:
         return "model" in self.purposes
 
 
-def recipients(settings: Settings, *, tracer_on: bool = False) -> list[Recipient]:
+def recipients(settings: Settings) -> list[Recipient]:
     """Every recipient the settings turn on, model provider first, one entry per company."""
-    found = [Recipient(MODEL_COMPANIES[settings.model_provider], ("model",))]
-    found.append(Recipient("Railway", ("hosting",)))
-    if tracer_on:
-        found.append(Recipient("Langfuse", ("tracing",)))
-    return found
+    return [
+        Recipient(MODEL_COMPANIES[settings.model_provider], ("model",)),
+        Recipient("Railway", ("hosting",)),
+    ]
 
 
 def model_vendor(settings: Settings) -> str:
@@ -381,15 +380,13 @@ def listen_kept_documents() -> int:
     return int(found.group(1))
 
 
-def privacy_context(settings: Settings, *, tracer_on: bool = False) -> dict[str, Any]:
+def privacy_context(settings: Settings) -> dict[str, Any]:
     """The variables /privacy renders with (besides the page-wide ones `deps.render` adds,
     which `notice_text` supplies for itself)."""
     from readablestem.web.app import SESSION_MAX_AGE_S
 
     return {
-        # The page names Langfuse only when traces are actually sent there, and usage events
-        # only when they are recorded.
-        "tracing": tracer_on,
+        # The page names usage events only when they are recorded.
         "events_on": settings.events_enabled,
         "event_days": EVENT_RETENTION_DAYS,
         # Problem reports (`web.reports`): how long one is kept after it is closed, and at most.
@@ -422,7 +419,7 @@ def privacy_context(settings: Settings, *, tracer_on: bool = False) -> dict[str,
         "outcome_min_documents": MIN_DOCUMENTS,
         "outcome_max_share": MAX_SHARE,
         # Which companies receive pictures and nearby text, and the rest of the page's list.
-        "recipients": recipients(settings, tracer_on=tracer_on),
+        "recipients": recipients(settings),
         # What each of them receives (the list above, `sent_material`).
         **material_context(settings),
     }
@@ -456,13 +453,11 @@ def html_text(page: str) -> str:
     return re.sub(r"\s+", " ", " ".join(parser.parts)).strip()
 
 
-def notice_text(
-    settings: Settings, *, tracer_on: bool = False, templates_dir: Path | None = None
-) -> str | None:
+def notice_text(settings: Settings, *, templates_dir: Path | None = None) -> str | None:
     """The privacy page as a visitor would read it with `settings`, as plain text; None when
     the template does not exist. A provider that the page would not name is not named here
     either. `templates_dir`: another folder of templates (a test's stand-in)."""
-    return _page_text("privacy.html", settings, tracer_on=tracer_on, templates_dir=templates_dir)
+    return _page_text("privacy.html", settings, templates_dir=templates_dir)
 
 
 def vendor_line_text(settings: Settings, *, templates_dir: Path | None = None) -> str | None:
@@ -471,9 +466,7 @@ def vendor_line_text(settings: Settings, *, templates_dir: Path | None = None) -
     return _page_text("_vendor_line.html", settings, templates_dir=templates_dir)
 
 
-def _page_text(
-    name: str, settings: Settings, *, tracer_on: bool = False, templates_dir: Path | None = None
-) -> str | None:
+def _page_text(name: str, settings: Settings, *, templates_dir: Path | None = None) -> str | None:
     """Template `name` rendered with `settings`, tags stripped; None when it does not exist.
     Rendered from the real template with the privacy route's own context (`privacy_context`)
     and the page-wide values the pages read."""
@@ -486,7 +479,7 @@ def _page_text(
         loader=jinja2.FileSystemLoader(folder), undefined=jinja2.ChainableUndefined
     )
     context: dict[str, Any] = {
-        **privacy_context(settings, tracer_on=tracer_on),
+        **privacy_context(settings),
         "model_vendor": model_vendor(settings),
         "contact_email": settings.contact_email,
         "retention_hours": settings.retention_hours,

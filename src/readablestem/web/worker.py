@@ -136,7 +136,6 @@ from readablestem.web.step_cache import forget as forget_steps
 if TYPE_CHECKING:
     from readablestem.core.types import ConversionOptions
     from readablestem.models.base import VisionClient
-    from readablestem.observability.tracing import Tracer
     from readablestem.pipeline.run import ProgressFn, StageProgressFn
 
 logger = logging.getLogger(__name__)
@@ -193,7 +192,7 @@ PROGRESS_WRITE_S = 2.0
 class Converter(Protocol):
     """`pipeline.run.convert_pdf`, or a fake with the same keyword arguments.
 
-    The optional arguments (`tracer`, `options`, `stage_progress`, `concurrency`, `step_cache`,
+    The optional arguments (`options`, `stage_progress`, `concurrency`, `step_cache`,
     `call_observer`, `tag_observer`) are passed
     only when set (`Worker._converter_kwargs`), so a fake without them works in every other case.
     """
@@ -206,7 +205,6 @@ class Converter(Protocol):
         settings: Settings,
         client: VisionClient,
         progress: ProgressFn | None = None,
-        tracer: Tracer | None = None,
         options: ConversionOptions | None = None,
         stage_progress: StageProgressFn | None = None,
         concurrency: int = ...,
@@ -469,7 +467,6 @@ class Worker:
         max_job_s: float | None = None,
         timeout_grace_s: float = TIMEOUT_GRACE_S,
         headroom_usd: float | None = None,
-        tracer: Tracer | None = None,
         purge: bool = True,
     ) -> None:
         self.settings = settings
@@ -489,7 +486,6 @@ class Worker:
         self.headroom_usd = (
             conversion_headroom_usd(settings) if headroom_usd is None else headroom_usd
         )
-        self.tracer = tracer  # None: the converter's own default (no tracing)
         # The dearest reservation any enabled step can hold (steps' own sizes, the optional
         # ones included): what one more concurrent step may need.
         self._largest_usd = limits.largest_reservation_usd(settings)
@@ -861,8 +857,6 @@ class Worker:
         the settings' feature flags) and `stage_progress` (live progress by stage).
         """
         kwargs: dict[str, Any] = {}
-        if self.tracer is not None:
-            kwargs["tracer"] = self.tracer
 
         # options: the job's course notation (FEATURE_NOTATION_MEMORY); without a course
         # with entries, convert_pdf uses the settings' flags as before.

@@ -21,7 +21,6 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.responses import Response
 
 from readablestem.config import Settings
-from readablestem.observability.tracing import Tracer
 from readablestem.source import intake as source_intake
 from readablestem.source import pandoc as pandoc_step
 from readablestem.web import (
@@ -78,8 +77,6 @@ class AppContext:
     # worker claims nothing: not even the largest single model call would fit
     # (`spend.largest_reservation_usd`).
     min_headroom_usd: float = 0.0
-    # Handed to every conversion when tracing is on (`observability.tracing.make_tracer`).
-    tracer: Tracer | None = None
     # Uploads in progress (total and per user); `create_app` sizes it from settings.
     uploads: UploadGate = field(default_factory=lambda: UploadGate(limit=3))
     # Attempts per address and person on sign-in, upload and cron (`web.abuse`).

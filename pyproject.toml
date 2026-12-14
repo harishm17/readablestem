@@ -39,10 +39,6 @@ dependencies = [
     "uvicorn[standard]>=0.54.0",
 ]
 
-[project.optional-dependencies]
-# Langfuse tracing (off by default; inputs are masked when on).
-tracing = ["langfuse>=4.17.0"]
-
 [project.scripts]
 readablestem = "readablestem.cli.main:main"
 

@@ -470,12 +470,6 @@ class Settings(BaseSettings):
     # keeps nothing.
     page_image_cache_mb: int = Field(default=32, ge=0, le=512)
 
-    # --- tracing (off by default; never on for private-inputs/ runs)
-    tracing_enabled: bool = False
-    langfuse_public_key: str | None = None
-    langfuse_secret_key: SecretStr | None = None
-    langfuse_host: str | None = None
-
     log_level: str = "INFO"
 
     @field_validator("signup_mode", mode="before")

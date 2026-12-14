@@ -121,11 +121,6 @@ load_config() {
       *) die "$flag must be true or false" ;;
     esac
   done
-  TRACING_ENABLED=${TRACING_ENABLED:-false}
-  if [ "$TRACING_ENABLED" = true ]; then
-    require LANGFUSE_PUBLIC_KEY
-    SECRETS="$SECRETS,LANGFUSE_SECRET_KEY=langfuse-secret-key:latest"
-  fi
   # Microsoft sign-in is optional: on when MS_CLIENT_ID is set, and then it needs the
   # directories allowed to use it (the app refuses to start with half of the settings).
   MS_CLIENT_ID=${MS_CLIENT_ID:-}
@@ -331,9 +326,6 @@ step_secrets() {
   ensure_secret session-secret SESSION_SECRET generate
   ensure_secret cron-token CRON_TOKEN generate
   ensure_database_url
-  if [ "$TRACING_ENABLED" = true ]; then
-    ensure_secret langfuse-secret-key LANGFUSE_SECRET_KEY ask
-  fi
   if [ -n "$MS_CLIENT_ID" ]; then
     ensure_secret ms-client-secret MS_CLIENT_SECRET ask
   fi
@@ -372,7 +364,6 @@ write_env_file() {
     yaml_line CONTACT_EMAIL "$CONTACT_EMAIL"
     yaml_line ADMIN_EMAILS "$ADMIN_EMAILS"
     yaml_line RUN_WORKER true
-    yaml_line TRACING_ENABLED "$TRACING_ENABLED"
     if [ "$MODEL_PROVIDER" = anthropic ]; then
       yaml_line MODEL_PROVIDER anthropic
       for name in ANTHROPIC_WORKSPACE_ID ANTHROPIC_MAIN_MODEL ANTHROPIC_CHEAP_MODEL; do
@@ -402,8 +393,7 @@ write_env_file() {
     for name in MAX_USD_PER_JOB MAX_USD_PER_PAGE MAX_MODEL_CALLS_PER_JOB \
       MAX_MODEL_CALLS_PER_PAGE MAX_PAGES_PER_JOB MAX_UPLOAD_MB MAX_LARGE_UPLOAD_MB \
       MAX_SOURCE_PAGES MAX_CONCURRENT_UPLOADS \
-      RETENTION_HOURS OPT_IN_RETENTION_DAYS WORKER_POLL_S SOURCE_URL LOG_LEVEL \
-      LANGFUSE_PUBLIC_KEY LANGFUSE_HOST; do
+      RETENTION_HOURS OPT_IN_RETENTION_DAYS WORKER_POLL_S SOURCE_URL LOG_LEVEL; do
       if [ -n "${!name:-}" ]; then yaml_line "$name" "${!name}"; fi
     done
   } >"$file"

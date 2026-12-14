@@ -41,7 +41,6 @@ from starlette.types import ASGIApp
 from readablestem.config import ConfigError, Settings, get_settings
 from readablestem.core import sandbox
 from readablestem.observability.logging import configure_logging, request_logging_middleware
-from readablestem.observability.tracing import NoopTracer, Tracer, make_tracer
 from readablestem.ops.launch import launch_blockers
 from readablestem.pipeline import checked_words, language
 from readablestem.web import (
@@ -465,17 +464,6 @@ def _session_secret(settings: Settings) -> str:
     return secrets.token_urlsafe(32)
 
 
-def _job_tracer(settings: Settings) -> Tracer | None:
-    """The tracer handed to every conversion, or None when tracing is off.
-
-    Built once per app: a Langfuse client per job would open a connection pool each
-    time. `make_tracer` falls back to no tracing (logging why) when keys or the
-    package are missing.
-    """
-    tracer = make_tracer(settings)
-    return None if isinstance(tracer, NoopTracer) else tracer
-
-
 def create_app(
     settings: Settings | None = None,
     *,
@@ -509,7 +497,6 @@ def create_app(
         ),
         oauth=make_oauth(settings),
         min_headroom_usd=conversion_headroom_usd(settings),
-        tracer=_job_tracer(settings),
         uploads=UploadGate(limit=settings.max_concurrent_uploads),
     )
     if settings.worker_mode == "service":
@@ -544,7 +531,6 @@ def create_app(
                 client_factory=ctx.client_factory,
                 guard=ctx.guard,
                 headroom_usd=ctx.min_headroom_usd,
-                tracer=ctx.tracer,
             )
             ctx.worker.start()
             restore_sigterm = stop_worker_on_sigterm(ctx.worker)
@@ -553,7 +539,6 @@ def create_app(
             "app_started",
             env=settings.env,
             worker=inline_worker,
-            tracing=ctx.tracer is not None,
             fake_models=settings.fake_models,
         )
         try:
@@ -564,8 +549,6 @@ def create_app(
                 # The host kills the process soon after SIGTERM; uvicorn waits at most
                 # `GRACEFUL_SHUTDOWN_S` for connections first (cli.serve), so keep this short.
                 await run_in_threadpool(ctx.worker.stop, WORKER_STOP_S)
-            if ctx.tracer is not None:
-                await run_in_threadpool(ctx.tracer.flush)
             engine.dispose()
 
     app = FastAPI(

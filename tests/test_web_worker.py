@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
 import logging
 import threading
@@ -392,33 +391,6 @@ def test_job_caps_cover_every_attempt_not_each_one(env):
     assert job.status == "done" and job.attempts == 2
     assert job.model_calls == 3 + 3  # earlier attempt + this one (fake result: 3 calls)
     assert job.cost_usd == pytest.approx(spent["usd"] + 0.012)
-
-
-# --------------------------------------------------------------------------- tracing
-
-
-class RecordingTracer:
-    """A tracer that keeps span names and attributes (content-free by contract)."""
-
-    def __init__(self) -> None:
-        self.spans: list[tuple[str, dict]] = []
-        self.flushed = 0
-
-    @contextlib.contextmanager
-    def span(self, name: str, **attrs):
-        record = (name, dict(attrs))
-        self.spans.append(record)
-
-        class Handle:
-            def set(self, **more) -> None:
-                record[1].update(more)
-
-            update = set
-
-        yield Handle()
-
-    def flush(self) -> None:
-        self.flushed += 1
 
 
 def operational_error() -> OperationalError:

@@ -43,7 +43,7 @@ failed at once instead of waiting for three lease expiries. A person may use "Tr
 The child's limits: address space `Settings.conversion_memory_mb` plus twice the PDF's
 size, CPU time `CPU_FACTOR` times `limit_s` (a backstop; the wall-clock limit is the
 parent's), no core file, death with the parent. Its environment has no keys or tokens
-(`core.childenv`). Tracing (off unless configured) does not reach into the child.
+(`core.childenv`).
 """
 
 from __future__ import annotations
@@ -90,7 +90,6 @@ from readablestem.web.pdf_probe import MOVE_MEMORY_PER_BYTE
 
 if TYPE_CHECKING:
     from readablestem.models.base import VisionClient
-    from readablestem.observability.tracing import Tracer
     from readablestem.pipeline.run import ProgressFn, StageProgressFn, StepCache
 
 logger = logging.getLogger(__name__)
@@ -107,9 +106,7 @@ REAP_WAIT_S = 5.0
 # Environment the child needs besides `core.childenv`: where the table model file is.
 _EXTRA_ENV = ("TABLE_MODEL_DIR", "XDG_CACHE_HOME", "HOME")
 # Settings the child does not get: where the database is, and who the people are.
-_NOT_FOR_CHILD = frozenset(
-    {"database_url", "admin_emails", "email_sender", "langfuse_public_key", "langfuse_host"}
-)
+_NOT_FOR_CHILD = frozenset({"database_url", "admin_emails", "email_sender"})
 # Bounds on what a model request from the child may ask the parent to send.
 MAX_IMAGES_PER_REQUEST = 32
 # The longest code or element id of a reported pair the parent logs.
@@ -893,7 +890,6 @@ def convert_isolated(
     client: VisionClient,
     pages: list[int] | None = None,
     progress: ProgressFn | None = None,
-    tracer: Tracer | None = None,
     concurrency: int = 4,
     notice: str | None = None,
     source_note: str | None = None,
@@ -911,10 +907,9 @@ def convert_isolated(
 
     `cancelled` is polled every `POLL_S`: once true the child is killed and
     `BudgetExceeded("cancelled")` is raised. `limit_s` is the job's time limit: the child's
-    CPU limit and a wall-clock backstop are derived from it. `tracer` is accepted and not
-    used (spans do not cross the process). `fault` ("abort", "segv", "hang", "oom", "exit",
-    "kill9") makes the child do that to itself at `fault_at` ("start", "progress", "model"):
-    a test hook, never set by the worker.
+    CPU limit and a wall-clock backstop are derived from it. `fault` ("abort", "segv", "hang",
+    "oom", "exit", "kill9") makes the child do that to itself at `fault_at` ("start",
+    "progress", "model"): a test hook, never set by the worker.
     """
     if fault is not None and (fault not in protocol.FAULTS or fault_at not in protocol.FAULT_AT):
         raise ValueError("unknown fault")

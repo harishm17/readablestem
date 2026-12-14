@@ -28,7 +28,6 @@ import threading
 from readablestem.config import Settings
 from readablestem.core import sandbox
 from readablestem.observability.logging import configure_logging
-from readablestem.observability.tracing import NoopTracer, make_tracer
 from readablestem.web import page_images, worker_rows
 from readablestem.web.database import prepare_database
 from readablestem.web.db import make_engine, make_sessionmaker
@@ -70,9 +69,6 @@ def run(
         factory, settings.daily_spend_cap_usd, open_cap_usd=settings.open_tier_daily_spend_cap_usd
     )
     headroom = conversion_headroom_usd(settings)
-    tracer = make_tracer(settings)  # as `web.app._job_tracer`: None when tracing is off
-    if isinstance(tracer, NoopTracer):
-        tracer = None
     sandbox.make_undumpable()  # TeX of the same user cannot read our /proc/<pid>/environ
     if settings.sandbox_probe_at_startup:
         # The probe runs where LaTeXML does: here, not in the web process, which reads the row.
@@ -87,7 +83,6 @@ def run(
             client_factory=client_factory or default_client_factory,
             guard=guard,
             headroom_usd=headroom,
-            tracer=tracer,
             purge=slot == 0,  # the retention backstop once an hour, not once a slot
         )
         for slot in range(settings.worker_slots)
@@ -113,8 +108,6 @@ def run(
     for thread in stoppers:
         thread.join()
     rows.stop()
-    if tracer is not None:
-        tracer.flush()
     engine.dispose()
     log_event(logger, "worker_service_stopped")
     return 0

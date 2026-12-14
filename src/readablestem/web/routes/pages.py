@@ -206,7 +206,7 @@ def _with_preview_tags(page: str, site: str) -> str:
 @router.get("/privacy")
 def privacy(request: Request) -> Response:
     ctx = get_ctx(request)
-    context = privacy_context(ctx.settings, tracer_on=ctx.tracer is not None)
+    context = privacy_context(ctx.settings)
     context["latex_source"] = _features(request)["latex_source"]
     context["word_source"] = _features(request)["word_source"]
     return public_page(request, "privacy.html", context)
@@ -224,7 +224,7 @@ def for_accessibility_offices(request: Request) -> Response:
     receives what, retention, student records, what the tool does not do, a pilot checklist.
     Public, and written from the settings (web.offices)."""
     ctx = get_ctx(request)
-    context = offices.offices_context(ctx.settings, tracer_on=ctx.tracer is not None)
+    context = offices.offices_context(ctx.settings)
     context["latex_source"] = _features(request)["latex_source"]
     context["proof_facts"] = proof_facts.load()
     return render(request, "offices.html", context)
@@ -235,7 +235,7 @@ def for_accessibility_offices_summary(request: Request) -> Response:
     """The same facts on one printable page, as a self-contained HTML file to download. It
     carries inline style and no script, and is served sandboxed like a converted document."""
     ctx = get_ctx(request)
-    context = offices.offices_context(ctx.settings, tracer_on=ctx.tracer is not None)
+    context = offices.offices_context(ctx.settings)
     context["latex_source"] = _features(request)["latex_source"]
     context["proof_facts"] = proof_facts.load()
     context["as_of"] = format_day(utcnow())
@@ -257,7 +257,7 @@ def retention_summary(request: Request) -> Response:
     HTML file to download or print. Written from the data list, the retention table and the
     deletion rules the privacy notice and the security page are written from (web.offices)."""
     ctx = get_ctx(request)
-    context = offices.offices_context(ctx.settings, tracer_on=ctx.tracer is not None)
+    context = offices.offices_context(ctx.settings)
     context["as_of"] = format_day(utcnow())
     context["style_tag"] = offices.summary_style_tag()
     return render(
@@ -307,7 +307,7 @@ def security_page(request: Request) -> Response:
     tested, how to report a problem (WS25.3). Written from the same settings as the offices
     page and the privacy notice (web.offices), and from docs/security.md."""
     ctx = get_ctx(request)
-    context = offices.offices_context(ctx.settings, tracer_on=ctx.tracer is not None)
+    context = offices.offices_context(ctx.settings)
     context["latex_source"] = _features(request)["latex_source"]
     return render(request, "security.html", context)
 

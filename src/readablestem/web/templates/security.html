@@ -78,8 +78,6 @@
         <td>{{ retention(r.name) }}</td>
         {% elif "hosting" in r.purposes %}
         <td>Daily database backups are kept about {{ backup_days }} days.</td>
-        {% elif "tracing" in r.purposes %}
-        <td>Set in the Langfuse project; see the privacy notice.</td>
         {% endif %}
       </tr>
       {% endfor %}

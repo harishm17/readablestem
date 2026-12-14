@@ -467,7 +467,6 @@ Useful filters for the service's **Logs** panel or `railway logs --service web -
 | Slow pages | `@message:request AND @latency_ms:>5000` |
 | What a job took of the models and the clock ("Step facts and the step report") | `@message:job_steps OR @message:job_stages OR @message:job_not_finished OR @message:job_shadow` (add `AND @job_id:...` for one job) |
 | Hourly cleanup (cron service) | `@message:aggregate_done OR @message:purge_done OR @message:aggregate_failed OR @message:aggregate_on_delete_failed` |
-| Tracing problems | `@message:tracing_disabled OR @message:trace_failed` |
 | Handwritten and scanned PDFs refused at upload (they never become jobs, so the `page_type` aggregates cannot count them) | `@message:upload_rejected AND (@code:handwritten OR @code:handwritten_no_text OR @code:scanned OR @code:scanned_ocr)` |
 
 ### What can never be in a log line
@@ -660,8 +659,7 @@ A crashed or out-of-memory child fails the job at once; it is not requeued, so o
 costs one attempt and not three lease expiries. `PRELOAD_TABLE_MODELS` has no effect while
 conversions run in a child: each child loads what it needs (a job pays about 1.4-2 s for the child's start and
 imports on the development box, more on 1 vCPU, and with `FEATURE_TABLES` on the table models
-load in about 4-5 s on 1 vCPU; docs/web.md, "The conversion runs in a child process"). Tracing records the web
-process's spans only.
+load in about 4-5 s on 1 vCPU; docs/web.md, "The conversion runs in a child process").
 
 **Error pages.** Every page that fails answers in the app's plain style with a way home:
 404 "Page not found", 500 "Something went wrong" (the same page whether the error was
@@ -809,47 +807,6 @@ tiers".
   holds were given back, at start-up, by the hourly backstop or when a lease ran out; one after a
   deploy is normal. Holds are rows of `spend_holds`; a row older than a day with the worker running
   is a bug.
-
-## Tracing (Langfuse)
-
-Off unless `TRACING_ENABLED=true` and both Langfuse keys are set (the Langfuse keys are Railway variables). If the `tracing` extra is missing
-or the client cannot start, the app logs `tracing_disabled` with a `reason` and carries
-on without traces. Keep it off for any run on `private-inputs/`.
-
-Where the tracer comes from: `create_app` calls `make_tracer(settings)` once and the
-worker passes it to every `convert_pdf` (`app_started` logs `tracing=true|false`); it is
-flushed when the app shuts down. `readablestem convert` does the same for one run. With
-tracing off the converter gets no tracer at all.
-
-Retention: traces hold ids, codes, token counts and costs, never document content, but
-they live in Langfuse, outside the app's hourly purge. TODO(Harish): before turning
-tracing on in production, set the Langfuse project's data retention (Project settings >
-Data retention, if your plan has it) to match `RETENTION_HOURS` or as short as allowed,
-and make the privacy page say where traces go and for how long (it does when
-`TRACING_ENABLED=true`; check the wording).
-
-What a span can carry is an allowlist (`ALLOWED_ATTRIBUTES` in
-`observability/tracing.py`): ids, step, kind, model (or a comma-separated list of the
-models a step used), prompt version, attempt, fallback flag, status, outcome, reason,
-error type, confidence, token counts, `cost_usd`, `latency_ms`, page numbers, plus
-counts (`calls`, `model_calls`, `elements`, `tasks`, `fixes`, `count`; numbers only).
-String values must look like codes. It is enforced three times: when the span is written,
-in the Langfuse `mask` hook (inputs and outputs become `[masked]`), and in the export
-hook, which deletes any other attribute before anything leaves the process. For code
-that calls the Langfuse SDK directly, the client also drops span status descriptions,
-events and link attributes before export, renames spans whose name is not code-like, and
-has Langfuse's media upload (which would send base64 images found in a payload straight
-to Langfuse) switched off.
-
-Span handles take attributes with `.set(...)` or `.update(...)` (the same method), also
-after the span started. A span opened with `model=`, or with `step=` one of `equation`,
-`figure`, `judge`, is a Langfuse generation, so the model, tokens and `cost_usd` set on
-it later show up in Langfuse's cost views. Exceptions are recorded as level ERROR with
-the exception type only.
-
-Spans started in worker threads nest under the job's span only if each task runs in its
-own copy of the caller's context (`pool.submit(contextvars.copy_context().run, work)`);
-otherwise each step shows up as its own trace. `pipeline.run` does this.
 
 ## Sandbox probe
 

@@ -19,6 +19,10 @@
   settings, the Dockerfile's `INSTALL_MATH_READER` stage and `docs/math-readers.md`. They were off
   in production. The one-click choices for a doubtful symbol on the review card stay (the page
   reader names its own doubts); a stored result with `image_pages.second_reader` still loads.
+- Langfuse tracing is deleted: `observability/tracing.py`, the tracer passed through the
+  pipeline, the worker and the CLI, the `TRACING_ENABLED` and `LANGFUSE_*` settings, the
+  `tracing` extra and the 14 packages it locked. It was off in production. The privacy, security
+  and offices pages name the model provider and Railway only, as they did in production.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

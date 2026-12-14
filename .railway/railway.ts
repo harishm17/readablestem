@@ -118,7 +118,6 @@ const appVariables = [
   "PER_USER_DAILY_PAGE_QUOTA",
   "SESSION_SECRET",
   "SIGNUP_MODE",
-  "TRACING_ENABLED",
   "TRUSTED_PROXY_HOPS",
 ];
 

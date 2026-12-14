@@ -1910,14 +1910,6 @@ the summed time inside that page's steps (pages overlap in the pool, so per-page
 would mislead). `prompt_versions` are the versions the calls actually used, else the
 step modules' `PROMPT_VERSION`.
 
-Tracer spans (`document`, `text`, `headings`, `page`, `step`, `model_call`, `assemble`) carry ids,
-pages, models, token counts, costs, statuses and reason codes only. Results are added with
-the span handle's `set(**attrs)` (WP6; `update` is accepted too) as scalars: counts per
-status are flat keys such as `fixes_accepted`, and a budget stop is `reason`. Each model
-request gets a `model_call` span opened with `model=`, which WP6 records as a Langfuse
-generation (with tokens and cost), so per-request cost shows in Langfuse's cost views. A
-`step` span carries `model` only when the step used one model.
-
 ## CLI
 
 `readablestem export epub FILE.html OUT.epub` is described under "The EPUB export" above, and
