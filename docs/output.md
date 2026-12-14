@@ -747,6 +747,14 @@ as printed (`list_marker`: "•", "a.", "(iii)"), `list_ordered` and `list_level
 - Anything else ("(a)", "3)", a gap in the numbering, mixed case) keeps the printed
   marker as text in `<span class="list-marker">` inside a list with `list-style: none`
   and `role="list"` (Safari drops the list semantics of a list without a list style).
+  A marker the page sets in bold while the item's words are not (`Element.list_marker_bold`,
+  from `text_pass.bold_marker`, under the rule of a bold run) is written in `<strong>` inside the
+  span, and a list with one is written with printed markers, since the browser's own number
+  cannot be bold.
+- The page number a printed contents entry ends in is a `<span class="page-number">` after its
+  title and a space (a `page` run), inside the entry's link when it has one. Word, EPUB,
+  Canvas and the listen view carry it as the entry's last word; none writes a word of its own
+  for it.
 - A paragraph or heading between items ends the list; a numbered list that resumes
   after it gets `start`, so the numbers stay right. A display equation between two items
   is written inside the item before it (after its text, before any nested list), so the

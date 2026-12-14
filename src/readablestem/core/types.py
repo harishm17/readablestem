@@ -777,6 +777,8 @@ class ScriptRun(_Span):
 # "break": a line end the page keeps (a poem, an address), one run over the space that stands
 # there in `text`, written as `<br>` in its place (`pipeline.inline_text`). It moves with its
 # space when a reviewer edits the words and is dropped when the space goes, like every span.
+# "page": the page number an entry of a table of contents ends in, as the file printed it
+# (`<span class="page-number">`; `layout.elements`). The entry's `text` keeps it after a space.
 # Later kinds are new values here, not new fields.
 # "unsure": words the page reader marked doubtful (`Run.alt` is what else they may be, "" for
 # "unclear on the page"). No writer shows it: the doubt is the reviewer's (`Element.runs`).
@@ -794,6 +796,7 @@ RunKind = Literal[
     "break",
     "unsure",
     "handwritten",
+    "page",
 ]
 
 
@@ -1119,6 +1122,9 @@ class Element(BaseModel):
     # List items: the marker as printed ("a.", "3)", "•"), whether the list is ordered,
     # and the nesting level (1 = top level). `text` excludes the marker.
     list_marker: str | None = None
+    # ... and whether the marker is set in bold while the item's words are not (the marker of
+    # the right answer of a quiz): `text` excludes the marker, so no run of it says so.
+    list_marker_bold: bool = Field(default=False, exclude_if=lambda v: not v)
     list_ordered: bool | None = None
     list_level: int | None = None
     caption: str | None = None  # figures: nearby "Figure N ..." text, if found

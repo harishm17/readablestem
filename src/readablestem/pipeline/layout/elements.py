@@ -103,10 +103,12 @@ def _contents_links(elements: list[Element]) -> list[Element]:
     out = []
     for e in elements:
         if CONTENTS_ENTRY in e.reasons and e.text and not e.links:
-            key = _title_key(e.text)
-            # An entry with no leaders keeps its page number as its last word.
+            # An entry keeps its page number as its last word (a run of its own, kind "page").
+            number = next((r for r in e.runs if r.kind == "page"), None)
+            title = e.text[: number.start] if number else e.text
+            key = _title_key(title)
             candidates = headings.get(key) or headings.get(_NUMBER_TAIL.sub("", key), [])
-            printed = heading_number(e.text)
+            printed = heading_number(title)
             found = [
                 h
                 for h in candidates
@@ -123,6 +125,18 @@ def _contents_links(elements: list[Element]) -> list[Element]:
                 e = e.model_copy(update={"links": [link]})
         out.append(e)
     return out
+
+
+def _page_number_run(block: _Block, text: str) -> list[Run]:
+    """The page number an entry of a table of contents ends in, as a run of its own, so it is
+    written apart from the title; none when the text no longer ends in it (a reading that made it
+    part of a formula)."""
+    page = block.rows[-1].contents_page if block.contents_level else ""
+    if not page or not text.endswith(page) or len(text) == len(page):
+        return []
+    if not text[-len(page) - 1].isspace():
+        return []
+    return [Run(start=len(text) - len(page), end=len(text), kind="page")]
 
 
 def _mark_spots(text: str, found: _FootnoteMark) -> list[int]:
@@ -325,7 +339,10 @@ def _page_elements(
                         *(r for r in block.reasons if r in TEXT_DECISIONS),
                     ],
                     script_runs=script_runs,
-                    runs=[Run(start=at, end=at + 1, kind="break") for at in line_ends],
+                    runs=[
+                        *(Run(start=at, end=at + 1, kind="break") for at in line_ends),
+                        *_page_number_run(block, text),
+                    ],
                     last_page=block.parts[-1][0] if block.parts else None,
                     owned_glyphs=held(mine),
                 )

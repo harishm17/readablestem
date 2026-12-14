@@ -17,6 +17,21 @@
   (`image_page.held_against_layer`). No version bump yet: one is owed (the routes change what a
   student gets for these pages), and so is a dated privacy notice, since the `page_reader` row
   says the reader is sent typed pages that hold math.
+- A printed contents list keeps the page numbers of its entries. Layout wrote the entries of a
+  contents page with dot leaders as their titles only, so a student told "read pages 381 to 390"
+  could not find them: on a measured page of a real typed course, 13 page numbers were lost
+  (counted as left out under `contents`). Each entry now ends in its printed page number (arabic,
+  roman, "A-3") after a space, as a run of its own (`Run` kind `page`, written
+  `<span class="page-number">`), inside its link to the heading; the leaders stay out, and the
+  glyph account counts only them under `contents`. Entries found by shape (no leaders) keep their
+  numbers as before, now as the same run. No word of the tool's is added.
+- A printed list marker set in bold keeps it. An exam page whose right option's marker ("(b)")
+  was bold wrote every marker plain, so the page no longer said which option was marked. The
+  marker is not in the item's text, so no run covered it: `Element.list_marker_bold` (new, left
+  out of the JSON when false) is set by the text pass under the rule of a bold run (all its
+  letters bold, and the item as a whole not bold enough to be the block's own style), and
+  the list is written with printed markers, `<strong>` inside `<span class="list-marker">`.
+  Owed: a pipeline version bump, for stored results made without them.
 - A typed page with maths that the page reader built, and whose words the text-layer check
   compared with the page's own text layer, is no longer presented as read from a picture. Before,
   each such page opened the student file with "This page was read from a picture of the
