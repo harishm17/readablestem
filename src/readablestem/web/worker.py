@@ -28,7 +28,8 @@ queue is safe with several workers or instances:
 - The converter is `web.isolated_convert.convert_isolated`: the conversion runs in a child
   process that this thread's converter call kills when the attempt is cancelled (so a crash,
   an out of memory or a hang in MuPDF fails the job, never the web process; a crash fails it
-  at once as "conversion_crashed" or "conversion_oom", with no retry). The conversion thread
+  at once as "conversion_crashed" or "conversion_oom", with no retry; a child killed from
+  outside twice is "conversion_interrupted", offered "Try again"). The conversion thread
   below is that call; model requests, spend reservations, progress and every database write
   stay in this process.
 - Every job has a time limit (`job_time_limit_s`). Past it the worker stops extending
@@ -70,7 +71,8 @@ queue is safe with several workers or instances:
   again from none.
 
 Failures become `Job.error_code` categories: `LayoutError.code`, "budget_<scope>",
-"timeout", "conversion_crashed", "conversion_oom", "store_failed", "model_not_configured" or
+"timeout", "conversion_crashed", "conversion_oom", "conversion_interrupted", "store_failed",
+"model_not_configured" or
 "internal_error". A finished job
 can carry a code too (`result_outcome`): "budget_<scope>" when a spend cap stopped model
 work part way (the result is partial), "pages_not_converted" when pages (or handwriting

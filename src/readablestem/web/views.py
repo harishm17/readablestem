@@ -67,6 +67,7 @@ RETRY_HINTS = {
     "timeout": "You can use “Try again”: what was already converted is kept. If it stops "
     "again, try splitting the document into smaller parts.",
     "conversion_unavailable": "Use “Try again” in a little while.",
+    "conversion_interrupted": "Use “Try again”: what was already converted is kept.",
     "store_failed": "Use “Try again”: what was already converted is kept.",
     "internal_error": "You can use “Try again”: what was already converted is kept.",
 }
@@ -88,6 +89,8 @@ JOB_ERROR_MESSAGES = {
     "again from the program that made it, or splitting it into smaller parts.",
     "conversion_unavailable": "The converter could not start. This is on our side, not a "
     "problem with your file.",
+    "conversion_interrupted": "The converter was stopped by the server twice. This is on our "
+    "side, not a problem with your file.",
     "conversion_oom": "This PDF needed more memory than a conversion may use. Try splitting "
     "it into smaller parts.",
     "store_failed": "The conversion finished but its results could not be saved.",

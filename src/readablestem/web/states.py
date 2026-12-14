@@ -156,6 +156,7 @@ RETRYABLE_FAILURES = frozenset(
         "timeout",
         "lease_expired",
         "conversion_unavailable",
+        "conversion_interrupted",
         "store_failed",
         "internal_error",
         "model_not_configured",

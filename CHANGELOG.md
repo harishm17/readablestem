@@ -9,6 +9,11 @@
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
 
+- A conversion killed from outside twice (the host short of memory for other work, an operator,
+  a stop) ends `conversion_interrupted`, said as on our side and offered "Try again" with the
+  finished steps kept, instead of `conversion_oom` ("split it", no retry). `conversion_oom` stays
+  for the child's own memory cap, and for the kernel's OOM killer taking it on both runs.
+
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
 - Layout reads one way, the way production has read since 0.5.22. The six layout switches
