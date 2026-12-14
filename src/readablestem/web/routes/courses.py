@@ -275,9 +275,11 @@ def delete_course(request: Request, course_id: str, user: UserDep, confirm: Fiel
     if confirm != "yes":
         return _confirm_delete_page(request, course_id, user)
     with session_scope(get_ctx(request).factory) as session:
-        notation.delete_course(session, _course(session, course_id, user))
+        course = _course(session, course_id, user)
+        name = course.name
+        notation.delete_course(session, course)
     log_event(logger, "course_deleted", course_id=course_id)
-    flash(request, "The course and its notation have been deleted.", kind="success")
+    flash(request, f"The course “{name}” and its notation have been deleted.", kind="success")
     return RedirectResponse("/courses", status_code=303)
 
 

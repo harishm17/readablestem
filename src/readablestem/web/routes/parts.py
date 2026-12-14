@@ -489,14 +489,16 @@ async def discard(request: Request, upload_id: str, user: UserDep) -> Response:
     if form.get("confirm") != "yes":
         return await run_in_threadpool(_confirm_page, request, upload_id, user)
 
-    def delete() -> None:
+    def delete() -> str:
         with session_scope(ctx.factory) as session:
             row = owned_pending(session, upload_id, user)
+            name = row.filename
             session.delete(row)
+            return name
 
-    await run_in_threadpool(delete)
+    name = await run_in_threadpool(delete)
     log_event(logger, "pending_discarded", reason="user")
-    flash(request, "The file was discarded.", undo=False, kind="success")
+    flash(request, f"{name} was discarded.", undo=False, kind="success")
     return RedirectResponse("/app", status_code=303)
 
 

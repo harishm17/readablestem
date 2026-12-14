@@ -363,6 +363,7 @@ def test_delete_now_removes_the_job_and_everything_derived(web):
     # The notice takes focus: a live region present at page load is not announced.
     box = re.search(r"<div[^>]*>\s*<p>[^<]*have been deleted", page)
     assert box and 'role="status"' in box.group(0) and " autofocus>" in box.group(0)
+    assert "notes.pdf" in box.group(0)  # the line names which document went
     assert web.browser.get(f"/jobs/{job_id}").status_code == 404
     # The upload's usage event stays for the counts, without the file's fingerprint.
     from readablestem.web.db import Event
