@@ -43,9 +43,10 @@ the decision on the result (`page_routes`):
   this order: `typed_figure` (layout made a figure element that is not a handwriting region or a
   page image), `typed_table` (layout made a table element) and `text_layer_gaps` (the page's
   text holds a mark for a glyph the PDF has no Unicode value for, the mark that becomes
-  "[unreadable character]" in the output). R3 pages are read only with
-  `PAGE_READER_NO_MATH_PAGES=true` (default off, and off in production: layout reads them, as
-  before the route); with it on they are read exactly like R2 pages, whatever
+  "[unreadable character]" in the output). A page is routed R3 only with
+  `PAGE_READER_NO_MATH_PAGES=true` (default off, and off in production: no row is written for
+  such a page and layout reads it, as before the route); with it on they are read exactly like
+  R2 pages, whatever
   `PAGE_READER_SCANS` and the job's choice say, and the request for one is the request for an R2
   page. A page with maths is R2 and gets no R3 reason. A page
   with an R1 reason gets the R3 reasons after it, in `also`. A plain text page with a whole
@@ -160,7 +161,8 @@ layer. `PAGE_READER_SCANS` has its own privacy row (`page_reader_scans`), so a p
 with it on before 2026-12-13 is refused.
 `PAGE_READER_NO_MATH_PAGES` (default off, off in production) lets the reader take R3 pages:
 typed pages with no maths that have a table, a figure or a gap in their text layer
-(`reader_route.Takes`, `no_maths`). It is a setting of its own because it sends pictures of
+(`reader_route.reader_routes`, `no_maths`; off, nothing new is stored, so a result reads the
+same on the version before the route). It is a setting of its own because it sends pictures of
 pages the privacy notice does not name yet: its row (`page_reader_no_math`) has no date, so a
 production start with it on is refused until the notice states it. The corpus also has no
 recorded reader answers for its 25 R3 pages (17 uploads); they are recorded when it goes on.

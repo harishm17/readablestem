@@ -169,8 +169,8 @@ def analyze(
     paragraph cut at the break: whether the pass read a page is known only after layout.
 
     `reader_takes` (given when `FEATURE_PAGE_READER` is on): the page reader takes the pages
-    `reader_route` decides on and `Takes` lets it read (R2 pages; R3 ones only with
-    `page_reader_no_math_pages`, R1 ones only with `page_reader_scans`), and what it builds
+    `reader_route` decides on and `Takes` lets it read (R2 pages; R3 ones, routed only with
+    `page_reader_no_math_pages`; R1 ones only with `page_reader_scans`), and what it builds
     replaces what layout read there, so a paragraph does not go on over a page break from or
     onto one of them, as for an image page. Which pages
     those are is decided here, before the join (`Layout.reader_routes`): the join runs on the
@@ -827,8 +827,12 @@ def _reader_routes(
             decided.setdefault(number, page_type.PAGE_READ_FAILED)
     live = [p if guard.ok(p.number) else _kept_page(doc, p.number, {}) for p in pages]
     _safety_net(doc, live, elements, decided, types, paths, margins, guard)
+    takes = document.reader_takes
     return reader_route.reader_routes(
-        {n: t for n, t in types.items() if n in selected}, decided, elements
+        {n: t for n, t in types.items() if n in selected},
+        decided,
+        elements,
+        no_maths=takes is not None and takes.no_maths,
     )
 
 

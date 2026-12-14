@@ -50,7 +50,8 @@
   layer cannot carry whole. Three reasons, in this order: `typed_figure`, `typed_table` and
   `text_layer_gaps` (a mark for a glyph the PDF has no Unicode value for in the page's text).
   R3 pages are the reader's only with the new setting `PAGE_READER_NO_MATH_PAGES` (default
-  off, off in production: layout reads them, as before); with it on they are the reader's as
+  off, off in production: no page is routed R3, nothing new is stored and layout reads them, as
+  before); with it on they are the reader's as
   typed maths pages are, whatever `PAGE_READER_SCANS` and the job's image-pages option say, a
   page with an R1 reason that also has one of them is taken as well, and a page with maths stays
   R2. The setting has its own privacy row (`page_reader_no_math`, not dated yet, so a production

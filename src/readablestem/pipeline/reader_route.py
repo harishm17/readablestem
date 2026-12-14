@@ -26,9 +26,10 @@ today's path made for it; with `feature_page_reader` off nothing is asked and no
 The decision is made once, by layout, before it joins paragraphs over page breaks (a page the
 reader takes must join with nothing on either side, `layout.joins._join_page_splits`), from the
 page's type and the elements it would write, and is recorded on the result as `PageRoute` rows.
-Whether the reader is then asked depends on the settings (R2: the reader's own; R3: that and
-`page_reader_no_math_pages`) and the job's image-pages option (R1 and the mixed pages):
-`Takes`. A page the probe could not draw has no picture to read and is not routed.
+A page with no maths is routed (R3) only with `page_reader_no_math_pages`: off, no row is
+written for it and nothing changes for it. Whether the reader is then asked depends on the
+setting (R2 and R3) and the job's image-pages option (R1 and the mixed pages): `Takes`. A page
+the probe could not draw has no picture to read and is not routed.
 """
 
 from __future__ import annotations
@@ -43,8 +44,8 @@ from readablestem.pipeline.page_type import PageTypeResult
 R1: ReaderRoute = "r1"
 R2: ReaderRoute = "r2"
 R3: ReaderRoute = "r3"
-# The routes of a typed page: the reader reads an R2 page whenever the setting is on, and an R3
-# page when `Settings.page_reader_no_math_pages` is on too (`Takes`).
+# The routes of a typed page the reader reads whenever the setting is on (a page is routed R3
+# only with `Settings.page_reader_no_math_pages`, `reader_routes`).
 TYPED_ROUTES = frozenset({R2, R3})
 
 # The closed list of reasons (`core.types.ReaderReason`, the `PageRoute.reason` codes), each with
@@ -94,27 +95,25 @@ MIXED_REASONS = frozenset({MIXED_HANDWRITING, MIXED_UNEXPLAINED})
 
 @dataclass(frozen=True)
 class Takes:
-    """Which of the routed pages the reader is asked to read in this job (the setting is on):
-    an R2 page always, and an R3 page with `no_maths` (`Settings.page_reader_no_math_pages`; a
-    page with an R1 reason that also holds maths, or with `no_maths` a figure, a table or a gap
-    in its text layer, `PageRoute.also`, is the reader's whatever the options say); an R1 page
-    and a mixed page only with `scans` (`Settings.page_reader_scans`) and the job's image-pages
-    option, as the image pages do. With `scans` off every page the reader does not take as a
-    typed page is read by the image-page pass, as with the reader off, and with `no_maths` off
-    an R3 page stays layout's. This is the one rule: layout and `run` (which hands the
-    image-page pass its pages) both ask it."""
+    """Which pages are routed and which of them the reader is asked to read in this job (the
+    setting is on). `no_maths` (`Settings.page_reader_no_math_pages`): whether a page with no
+    maths is routed at all (R3, `reader_routes`); off, no row is written for one and it stays
+    layout's. Of the routed pages the reader reads an R2 or R3 page always (a page with an R1
+    reason that also holds maths, or a routed figure, table or gap in its text layer,
+    `PageRoute.also`, is the reader's whatever the options say); an R1 page and a mixed page
+    only with `scans` (`Settings.page_reader_scans`) and the job's image-pages option, as the
+    image pages do. With `scans` off every page that is not R2's or R3's is read by the
+    image-page pass, as with the reader off. This is the one rule: layout and `run` (which
+    hands the image-page pass its pages) both ask it."""
 
     image_pages: bool = False
     scans: bool = False
     no_maths: bool = False
 
-    def _typed(self, route: ReaderRoute) -> bool:
-        return route == R2 or (route == R3 and self.no_maths)
-
     def takes(self, route: PageRoute) -> bool:
         return (
-            self._typed(route.route)
-            or any(self._typed(ROUTES[reason]) for reason in route.also)
+            route.route in TYPED_ROUTES
+            or any(ROUTES[reason] in TYPED_ROUTES for reason in route.also)
             or (self.scans and self.image_pages)
         )
 
@@ -187,7 +186,11 @@ def _r3_reasons(facts: PageFacts) -> list[ReaderReason]:
 
 
 def reasons_for(
-    result: PageTypeResult | None, kept: str | None, facts: PageFacts | None = None
+    result: PageTypeResult | None,
+    kept: str | None,
+    facts: PageFacts | None = None,
+    *,
+    no_maths: bool = False,
 ) -> list[ReaderReason]:
     """The reasons the reader takes this page, the first that holds first; none when it does
     not. `result`: the page's type (None for a page that failed, which has none); `kept`: the
@@ -195,7 +198,8 @@ def reasons_for(
     (`Layout.kept_pages`); `facts`: what its elements show. A page with an R1 reason that also
     holds maths has the maths reason after the first; one with no maths that holds a figure, a
     table or a gap in its text layer has those R3 reasons after it. A typed page with no R1
-    reason is R2's when it holds maths (R3's reasons are not added), else R3's."""
+    reason is R2's when it holds maths (R3's reasons are not added), else R3's. `no_maths`
+    off: no R3 reason is given, so a page with no maths and no R1 reason has none."""
     if kept == page_type.PAGE_NOT_RENDERED:
         return []  # no picture of it can be drawn
     if kept == page_type.PAGE_READ_FAILED:
@@ -204,6 +208,7 @@ def reasons_for(
         return []
     if facts is None:
         facts = PageFacts()
+    r3 = _r3_reasons(facts) if no_maths else []
     if kept is not None and kept == page_type.kept_reason(result):
         first: ReaderReason
         if result.kind in page_type.HANDWRITTEN_KINDS:
@@ -214,11 +219,11 @@ def reasons_for(
             first = SCAN_TYPED_LINE if page_type.keeps_text(result) else SCANNED
         else:
             first = VECTOR_INK
-        return [first, *_r3_reasons(facts)]
+        return [first, *r3]
     maths: list[ReaderReason] = []
     if facts.equations:
         maths = [MATHS_SYMBOLS if facts.maths_characters else MATHS_EXPRESSION]
-    maths = maths or _r3_reasons(facts)  # a page with maths is R2's, never also R3's
+    maths = maths or r3  # a page with maths is R2's, never also R3's
     if facts.handwriting_regions:
         return [MIXED_HANDWRITING, *maths]
     if kept == page_type.UNREAD_PAGE:  # the safety net: painted, and nothing read from it
@@ -234,14 +239,17 @@ def reader_routes(
     types: Mapping[int, PageTypeResult],
     kept: Mapping[int, str],
     elements: Iterable[Element],
+    *,
+    no_maths: bool = False,
 ) -> list[PageRoute]:
     """The pages the reader takes, in page order, each with its route and reasons. A failed
-    page is in `kept`."""
+    page is in `kept`. `no_maths` (`Settings.page_reader_no_math_pages`): pages with no maths
+    are routed too (R3)."""
     facts = facts_of(elements)
     routes: list[PageRoute] = []
     for page in sorted({*types, *kept}):
         seen = facts.get(page, PageFacts())
-        reasons = reasons_for(types.get(page), kept.get(page), seen)
+        reasons = reasons_for(types.get(page), kept.get(page), seen, no_maths=no_maths)
         if reasons:
             first, *also = reasons
             routes.append(

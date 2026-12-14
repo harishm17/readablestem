@@ -783,13 +783,14 @@ def test_a_typed_page_with_a_table_is_the_readers_when_it_is_on_and_layouts_othe
         return out.result, fake
 
     off, fake = convert_table(page_reader_scans=False)
-    assert [(r.page, r.route, r.reason) for r in off.page_routes] == [(0, "r3", "typed_table")]
+    assert off.page_routes == []
     assert not [r for r in fake.requests if r.step == "page_reader"]
     assert "Cart number 0" in " ".join(e.text or "" for e in off.elements)
 
     # the reader alone does not take a page with no maths: it is layout's, as with the reader off
     maths_only, fake = convert_table(feature_page_reader=True, page_reader_scans=False)
     assert not [r for r in fake.requests if r.step == "page_reader"]
+    assert maths_only.page_routes == []  # and nothing new is stored for it
     assert [(e.kind, e.text) for e in maths_only.elements] == [
         (e.kind, e.text) for e in off.elements
     ]
@@ -798,7 +799,7 @@ def test_a_typed_page_with_a_table_is_the_readers_when_it_is_on_and_layouts_othe
     on, fake = convert_table(
         feature_page_reader=True, page_reader_no_math_pages=True, page_reader_scans=False
     )
-    assert on.page_routes == off.page_routes
+    assert [(r.page, r.route, r.reason) for r in on.page_routes] == [(0, "r3", "typed_table")]
     assert [r.step for r in fake.requests].count("page_reader") == 1
     record = on.image_pages.per_page[0]  # type: ignore[union-attr]
     assert (record.route, record.outcome) == ("page_reader", "converted")
@@ -866,16 +867,18 @@ def test_a_typed_page_the_text_layer_cannot_carry_whole_is_the_readers_with_scan
             ink=page_type.InkStats(),
             image_coverage=1.0,
         )
-    routes = reader_route.reader_routes({0: page}, {} if kept is None else {0: kept}, elements)
+    kept_pages = {} if kept is None else {0: kept}
+    routes = reader_route.reader_routes({0: page}, kept_pages, elements, no_maths=True)
     found: list[str] = [reasons_of for r in routes for reasons_of in (r.reason, *r.also)]
     assert found == reasons
     for route in routes:
-        takes = reader_route.Takes(image_pages=False, scans=False, no_maths=True)
-        assert takes.takes(route) is scans_off_takes
-        # without the setting for pages with no maths, only a page with maths is taken
-        maths = "typed_maths_expression" in reasons
-        assert reader_route.Takes(image_pages=False, scans=False).takes(route) is maths
+        assert reader_route.Takes(image_pages=False, scans=False).takes(route) is scans_off_takes
         assert reader_route.Takes(image_pages=True, scans=True).takes(route)
+    # without the setting for pages with no maths, no reason of theirs is given
+    plain = reader_route.reader_routes({0: page}, kept_pages, elements)
+    assert [code for r in plain for code in (r.reason, *r.also)] == [
+        code for code in reasons if reader_route.ROUTES[code] != reader_route.R3
+    ]
     assert all(isinstance(r, PageRoute) for r in routes)
 
 

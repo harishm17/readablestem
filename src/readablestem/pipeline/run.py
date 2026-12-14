@@ -2565,7 +2565,12 @@ def _convert(
             routes = getattr(doc, "reader_routes", None)
             if routes is None:
                 try:
-                    routes = reader_route.reader_routes(page_types, kept, elements)
+                    routes = reader_route.reader_routes(
+                        page_types,
+                        kept,
+                        elements,
+                        no_maths=settings.page_reader_no_math_pages,
+                    )
                 except Exception as exc:  # the decision is optional
                     log.warning("page reader routing failed: %s", type(exc).__name__)
                     routes = []
