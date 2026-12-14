@@ -16,16 +16,18 @@ from fixtures import office
 from fixtures.web.support import ALICE, WebEnv, csrf_from, login
 
 # The vendor line is built from what the settings send (web/recipients.py `sent_material`);
-# its two forms, each pinned: only the cut-outs; and tables and scanned pages on (production's
-# sentence since D-008).
+# its two forms, each pinned: the cut-outs and the whole pages every conversion sends for the
+# reading order; and tables and scanned pages on (production's sentence).
 CUTOUTS_LINE = (
     "Pictures of the equations and figures in your file, with a little nearby text, go to "
-    "Anthropic's Claude models to propose readings. They are not used to train models."
+    "Anthropic's Claude models to propose readings, and so do whole pages, to say in what order "
+    "to read them. They are not used to train models."
 )
 ANTHROPIC_LINE = (
     "Pictures of the equations, figures and tables in your file, with a little nearby text, go to "
-    "Anthropic's Claude models to propose readings, and so do whole pages you ask to have read "
-    "as scans. They are not used to train models."
+    "Anthropic's Claude models to propose readings, and so do whole pages, to say in what order "
+    "to read them and whole pages you ask to have read as scans. They are not used to train "
+    "models."
 )
 TABLES_AND_SCANS = {"feature_tables": True, "feature_image_pages": True}
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -91,8 +93,8 @@ def test_a_docx_in_production_is_refused_with_what_to_do_instead(tmp_path):
 
 OPENAI_LINE = (
     "Pictures of the equations, figures and tables in your file, with a little nearby text, go to "
-    "OpenAI's models to propose readings, and so do whole pages you ask to have read as "
-    "scans. They are not used to train models."
+    "OpenAI's models to propose readings, and so do whole pages, to say in what order to read "
+    "them and whole pages you ask to have read as scans. They are not used to train models."
 )
 
 
