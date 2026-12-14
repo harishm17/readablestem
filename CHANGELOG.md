@@ -17,6 +17,14 @@
   `login_refused reason=subject_mismatch`; the first sign-in links as before, each linked
   address keeps its own account, and unlinking forgets it. Migration d2b6e8a41c57 adds the
   address to `auth_identities`.
+- Every child that parses uploaded bytes (PDF probe, outline, parts, page moves, page images,
+  the conversion child, the Word check, LibreOffice) starts confined (`sandbox.confined`: the
+  Landlock launcher with a parser seccomp filter): it can no longer read `/proc/1/environ` or
+  the web process's environ, where the keys are, or open an INET socket. `ops sandbox-probe`
+  checks it from such a child and fails when it can (`pid1_environ_readable`,
+  `parser_child_inet_socket`). LibreOffice is given its build id in the new profile, so it
+  starts once instead of restarting itself. The HTML of every `tests/fixtures` PDF and a Word
+  file is byte-identical before and after.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

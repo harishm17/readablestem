@@ -11,17 +11,21 @@ in a fresh process of its own, with nothing but the spec to go on, and in this o
    everything the program starts, watches its caller by pid and takes the group down when the
    caller is gone, and, when the program ends, kills what it left behind and reports its exit
    status. Steps 1 to 6 are the child's;
-1. change into the working folder and close every inherited file descriptor above 2;
+1. change into the working folder and close every inherited file descriptor above 2 but the ones
+   the spec keeps (`keep_fds`: the conversion child's socket to its parent);
 2. build a Landlock ruleset that handles every filesystem right of the kernel's ABI (and, from
    ABI 4, TCP bind and connect, and from ABI 6 abstract unix sockets and signals to other
    domains), and allow only what the spec lists: read and execute on the system trees, read on
    the input folders, read and write on the output folders, read on the few files of `/etc` a
-   Perl needs. Nothing else is readable or writable: not `/app`, not `/etc/passwd`, not `/proc`,
-   not other jobs' folders;
+   Perl needs, and making a Unix socket in the `sockets` folders (LibreOffice's pipe). Nothing
+   else is readable or writable: not `/app`, not `/etc/passwd`, not `/proc`, not other jobs'
+   folders;
 3. `PR_SET_NO_NEW_PRIVS`, `landlock_restrict_self`;
 4. install the seccomp filter from the spec (it also denies the `landlock_*` calls, sockets,
    `ptrace`, `setsid`, `setpgid`, ...);
-5. set the resource limits, so that this launcher's own memory does not count against them;
+5. set the resource limits, so that this launcher's own memory does not count against them
+   (without `pids` in the limits, as for `sandbox.confined`, no task limit is set or watched:
+   the program sets its own limits);
 6. `execve` the command with exactly the environment in the spec.
 
 Any failure before the exec ends the process with status 125 and a one-line reason on stderr: the
@@ -240,6 +244,7 @@ def restrict(libc, spec: dict) -> None:
         ("write", spec.get("write", []), READ | WRITE_ALL),
         ("files_rw", spec.get("files_rw", []), READ_FILE | WRITE_FILE | TRUNCATE | IOCTL_DEV),
         ("files_read", spec.get("files_read", []), READ_FILE | IOCTL_DEV),
+        ("sockets", spec.get("sockets", []), MAKE_SOCK),
     )
     for kind, paths, rights in grants:
         for path in paths:
@@ -284,7 +289,7 @@ PR_SET_PDEATHSIG = 1
 PR_SET_CHILD_SUBREAPER = 36
 
 
-def confine_and_exec(libc, spec: dict, tasks: int, supervisor: int) -> None:
+def confine_and_exec(libc, spec: dict, tasks: int | None, supervisor: int) -> None:
     """In the child: drop everything, then become the program. Never returns."""
     libc.prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0)
     if os.getppid() != supervisor:  # the supervisor is already gone
@@ -299,11 +304,12 @@ def confine_and_exec(libc, spec: dict, tasks: int, supervisor: int) -> None:
                 resource.setrlimit(which, (limits[name], limits[name]))
             except (OSError, ValueError) as exc:
                 fail(f"prlimit_{name}", getattr(exc, "errno", 0) or errno.EINVAL)
-    try:
-        tasks = min(tasks, nproc_ceiling())  # (never above the hard limit: that would be refused)
-        resource.setrlimit(resource.RLIMIT_NPROC, (tasks, tasks))
-    except (OSError, ValueError) as exc:
-        fail("prlimit_nproc", getattr(exc, "errno", 0) or errno.EINVAL)
+    if tasks is not None:
+        try:
+            tasks = min(tasks, nproc_ceiling())  # (never above the hard limit: refused)
+            resource.setrlimit(resource.RLIMIT_NPROC, (tasks, tasks))
+        except (OSError, ValueError) as exc:
+            fail("prlimit_nproc", getattr(exc, "errno", 0) or errno.EINVAL)
     try:
         os.execve(spec["cmd"][0], spec["cmd"], spec["env"])
     except OSError as exc:
@@ -368,7 +374,11 @@ def main() -> None:
     REPORT["file"] = step_file
     try:
         os.chdir(spec.get("cwd", "/"))
-        os.closerange(3, 1 << 16)
+        low = 3
+        for kept in sorted(int(fd) for fd in spec.get("keep_fds", [])):
+            os.closerange(low, kept)
+            low = kept + 1
+        os.closerange(low, 1 << 16)
     except OSError as exc:
         fail("chdir", exc.errno or 0)
     report_read, report_write = os.pipe()  # close-on-exec: the program never has either end
@@ -399,17 +409,20 @@ def main() -> None:
     # the program is the child, one of the allowance, so the program may have `pids` tasks (plus
     # slack for the user's other threads starting meanwhile) beside this supervisor.
     limits = spec["limits"]
-    # `nproc_adjust` is only ever negative (a test makes the limit one the user is already
-    # over, to see a fork refused for lack of room without filling the machine).
-    counted = count_tasks()
-    if counted is None:  # no task can be made at all: the limit cannot be worked out
-        fail("count_tasks")
-    assert counted is not None
-    tasks = counted + limits["pids"] + limits.get("slack", 0)
-    tasks += min(0, limits.get("nproc_adjust", 0))
+    tasks: int | None = None
+    allowance = 0
+    if "pids" in limits:
+        # `nproc_adjust` is only ever negative (a test makes the limit one the user is already
+        # over, to see a fork refused for lack of room without filling the machine).
+        counted = count_tasks()
+        if counted is None:  # no task can be made at all: the limit cannot be worked out
+            fail("count_tasks")
+        assert counted is not None
+        tasks = counted + limits["pids"] + limits.get("slack", 0)
+        tasks += min(0, limits.get("nproc_adjust", 0))
+        allowance = limits["pids"] + limits.get("slack", 0)
     supervisor = os.getpid()  # the child's parent, named here: the child cannot ask itself
     marker = spec.get("busy_marker", "")
-    allowance = limits["pids"] + limits.get("slack", 0)
     starved = False
     last_look = 0.0
     try:
@@ -437,7 +450,7 @@ def main() -> None:
             break
         if os.getppid() != parent:  # the caller (the process, not a thread of it) is gone
             on_term(0, None)
-        if program_tasks(os.getpid()) > allowance:
+        if tasks is not None and program_tasks(os.getpid()) > allowance:
             # More tasks than the allowance: the user's other tasks left after the limit was
             # worked out and RLIMIT_NPROC now gives room it was never meant to. The program's
             # tree is bounded here, whatever the user's other tasks do.
@@ -446,7 +459,7 @@ def main() -> None:
                     handle.write("over_tasks")
             on_term(0, None)
         now = time.monotonic()
-        if marker and not starved and now - last_look > 0.25:
+        if tasks is not None and marker and not starved and now - last_look > 0.25:
             # The machine is "busy" when the user's tasks are at the limit while the program has
             # not used its own allowance: what filled the room is not the program. This is the
             # launcher's own observation, never the program's output.

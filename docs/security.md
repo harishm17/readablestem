@@ -611,11 +611,39 @@ file that passes the probe and still crashes, exhausts memory or hangs MuPDF in 
 fails that one job and nothing else, where it used to take the whole web process (every session,
 the worker, and again on each retry) down. The child has no API key, no database URL and no
 token; it asks the parent for model requests and progress over a socket, and what it sends is
-JSON and bytes that the parent validates and never unpickles, so a compromised child can
-only do what a conversion of that document could: ask for requests under the job's spend caps
-(only models the deployment is configured with, only the steps' own schemas, a bounded number of requests, bounded frames), and return a result. The parent kills it at the job's
-time limit, when the job is deleted or taken over, and at shutdown. The exposure that remains is
-the model request itself: a compromised child could choose its text and images.
+JSON and bytes that the parent validates and never unpickles. The parent kills it at the job's
+time limit, when the job is deleted or taken over, and at shutdown.
+
+An empty environment is not enough on its own: the child runs as the same user as the web
+process, and `/proc/1/environ` (tini, the image's pid 1, is not made undumpable) and the web
+process's own environ hold the keys. So every child that parses uploaded bytes (the PDF probe,
+the outline, part and page-move children in `web/uploads.py`, the page images, the conversion
+child, the Word check and LibreOffice's child) is started through `sandbox.confined`: the
+Landlock launcher of the LaTeX sandbox (`core/landlock_exec.py`) with the parser seccomp filter
+(`core/seccomp.py`, `program(parser=True)`). Under it the child reads and runs only the system
+trees and the interpreter's folders, reads the model folder, writes only a private folder that
+is removed when it ends, cannot read another process's environ or memory (Landlock's scope: a
+process outside its domain), cannot open a socket other than AF_UNIX, cannot use the calls that
+act on another process (pidfd, `process_madvise`, `kcmp` and the like), and from Landlock ABI 6
+cannot signal a process outside its domain. LibreOffice's child may also make a Unix socket in
+`/tmp` and nothing else there: LibreOffice puts its single-instance pipe there whatever `TMPDIR`
+says and will not start without it; the parent removes it afterwards, and the profile names
+LibreOffice's build so that it does not restart itself and trip over its own pipe
+(`web/office_convert.py`, `_build_id`). What the child starts itself (the layout probes,
+LibreOffice, the LaTeX sandbox of a source job) inherits all of it. Railway has no user
+namespaces, so bubblewrap is not used here; Landlock and seccomp are what the deployed kernel
+has (the probe passed on the Landlock backend, 2026-11-04). `ops sandbox-probe` starts such a
+child and fails when it can read `/proc/1/environ` or this process's environ
+(`pid1_environ_readable`) or open an INET socket (`parser_child_inet_socket`); a machine without
+Landlock or seccomp starts the child unconfined, as before, and fails the probe.
+`tests/test_childenv_limits.py` checks the same from a test.
+
+So a compromised child can do what a conversion of that document could: ask for requests under
+the job's spend caps (only models the deployment is configured with, only the steps' own
+schemas, a bounded number of requests, bounded frames), and return a result; and it can read
+what the system trees, the interpreter's folders and the model folder hold (no keys are kept in
+files). The exposure that remains is the model request itself (a compromised child could choose
+its text and images) and what is listed under "Residual risks, accepted for the beta".
 `test_audit_uploads.py` feeds it a decompression bomb, a page tree that points at itself, a
 page count that lies, a page a million points wide, a stream length past the end of the file,
 truncated and garbage files, and files that are not PDFs; each ends in a category, never an
@@ -949,7 +977,7 @@ Triage of what the scanners reported:
 
 - Word and PowerPoint input puts LibreOffice, a large C++ program, in front of files from
   the internet. The checks, the limits and the unreachable proxy reduce that and do not remove
-  it: a bug in LibreOffice's own parsers is contained by the child's environment, limits and
+  it: a bug in LibreOffice's own parsers is contained by the child's confinement, limits and
   timeout, not prevented. Turning `OFFICE_INPUT_ENABLED` off, or not installing LibreOffice
   (the production image does not unless built with it), removes the exposure.
 - The emailed sign-in link (when it is switched on) is in a URL: Railway's request logs and
@@ -968,6 +996,17 @@ Triage of what the scanners reported:
 - Deleted documents live on in the database's dead rows and in the daily backups for up to about a week (the last 6 dumps are kept),
   and at the model provider for up to 30 days.
 - Prompt injection in a PDF can degrade a conversion (not leak or act); review catches it.
+- A compromised parser child (`sandbox.confined`, "Uploads and abuse limits") still runs as the
+  web process's user. It can connect to a pathname Unix socket that user may open (none is
+  served in the image), and LibreOffice's child can make socket files in `/tmp`; before
+  Landlock ABI 6 it could signal the user's processes; it can
+  read the system trees, the interpreter's folders and the model folder; the conversion child
+  of a LaTeX or Word source job can write in this process's cgroup folder (its own sandbox
+  makes its cgroup there). Its CPU, memory and time are bounded by its own limits, as before.
+  Where Landlock or seccomp is missing the child starts unconfined; the probe fails there.
+- pandoc run on our own HTML for the Word export (`pipeline/export_docx.py`) is not confined:
+  its input is the converted HTML, not the upload, and pandoc is written in a memory-safe
+  language.
 - The Google binding (`sub` per address) holds from the migration (d2b6e8a41c57) for a user
   with no linked address. For a user who has one, the migration cannot tell which address an
   older identity row signed in with, so each address is bound at its next Google sign-in.

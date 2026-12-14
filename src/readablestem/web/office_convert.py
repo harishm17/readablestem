@@ -466,6 +466,22 @@ def _stated_pages(archive: zipfile.ZipFile, names: set[str]) -> int | None:
 # --------------------------------------------------------------------------- LibreOffice
 
 
+def _build_id(soffice: str) -> str | None:
+    """LibreOffice's build id (`buildid` in `program/versionrc` beside the program), or None.
+    A new profile that names it in `user/extensions/buildid` starts once: without it LibreOffice
+    clears its extension cache and restarts itself (exit 81), and the restart, confined, finds
+    its own pipe still in /tmp (`uploads._office_child`) and gives up."""
+    try:
+        lines = (Path(soffice).resolve().parent / "versionrc").read_text().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    for line in lines:
+        key, _, value = line.partition("=")
+        if key.strip() == "buildid" and value.strip():
+            return value.strip()
+    return None
+
+
 def _registry_modifications() -> str:
     """The profile's settings: macros off, links never updated, and every proxy set to a
     port nothing listens on."""
@@ -525,6 +541,9 @@ def convert(data: bytes, kind: str, soffice: str, timeout_s: float) -> bytes:
         (profile / "user" / "registrymodifications.xcu").write_text(
             _registry_modifications(), encoding="utf-8"
         )
+        if (build := _build_id(soffice)) is not None:
+            (profile / "user" / "extensions").mkdir()
+            (profile / "user" / "extensions" / "buildid").write_text(build, encoding="utf-8")
         source = work / f"input.{kind}"
         source.write_bytes(data)
         env = child_env() | {"HOME": str(work), "TMPDIR": str(work)}
