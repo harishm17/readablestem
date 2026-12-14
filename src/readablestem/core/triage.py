@@ -333,7 +333,10 @@ REASONS: tuple[Reason, ...] = (
         "heading.repeated_label",
     ),
     # --- the words of a page read from its picture, and of layout's own doubts
-    *_rows(NOTHING_MADE, _P, "illegible", "inline_math_invalid"),
+    *_rows(NOTHING_MADE, _P, "illegible"),
+    # a formula of the words, or of a figure's or table's caption, that did not validate: it
+    # stays in the text as its LaTeX in brackets, unread as maths
+    *_rows(NOTHING_MADE, _P | _F | _T, "inline_math_invalid"),
     *_rows(
         NOTE,
         _P,

@@ -264,10 +264,12 @@ def test_invalid_latex_fails(latex, code):
         r"\text{I cannot read this image}",  # a refusal written as the reading: words only
         "{}",  # prints nothing
         r"\begin{matrix}\end{matrix}",  # prints nothing a student can hear
+        "\x0crac{1}{2}",  # \frac with its backslash eaten by JSON: a form feed and "rac"
     ],
 )
-def test_a_reading_with_nothing_to_say_is_never_accepted(latex):
-    # With no text layer nothing held these: each was accepted, said as the words or as nothing.
+def test_a_reading_that_cannot_be_said_right_is_never_accepted(latex):
+    # With no text layer nothing held these: each was accepted, said as the words, as nothing,
+    # or (the form feed stripped) as "r a c".
     fix = run(by_model(main=out(latex, 0.9)), equation_element(text=None))
     assert fix.status is not Status.ACCEPTED and fix.review == "required"
 

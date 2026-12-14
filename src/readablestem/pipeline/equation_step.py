@@ -158,6 +158,7 @@ from readablestem.pipeline.validate import (
     check_latex,
     check_mathml,
     escape_percent_signs,
+    has_control_character,
     has_errors,
     safe_latex_to_mathml,
     words_only,
@@ -302,7 +303,12 @@ def read_latex(latex: str) -> str:
     r"""The LaTeX of a reading as every path stores it: `\ce` written out (`expand_ce`), then
     `clean_latex`. The equation step, the table step, the image-page reader and its check,
     the review screen's edit box and the table HTML all go through this one function, so a
-    `\ce` is accepted or refused the same way everywhere."""
+    `\ce` is accepted or refused the same way everywhere. LaTeX with a control character (a
+    backslash a JSON string ate, `validate.has_control_character`) is returned as it came, not
+    cleaned: cleaning strips white space, and a form feed or a tab is white space, so the fault
+    would be hidden; `check_latex` refuses it, which sends the item to a person."""
+    if has_control_character(latex):
+        return latex
     return clean_latex(expand_ce(latex))
 
 
