@@ -194,6 +194,14 @@ Link = tuple[str, int]  # an element's role name and its index in its parent's /
 Chain = tuple[Link, ...]
 
 
+def _standard(name: str) -> bool:
+    """Whether the role `name` is a standard structure type. MuPDF's check takes the name as
+    UTF-8 text and raises on one read from the file that is not (a Latin-1 accented role,
+    `/Titre#E9`), which would lose the page's figures, headings and tables; every standard type
+    is ASCII, so such a role is none."""
+    return name.isascii() and mupdf.fz_structure_from_string(name) >= 0
+
+
 @dataclass(frozen=True, slots=True)
 class Figure:
     """What a `Figure` element says. `alt` is its alternate text ("" when it has none), `bbox`
@@ -376,11 +384,14 @@ class _Tree:
         """The standard structure type of `element`'s role, through the RoleMap."""
         name = ""
         with contextlib.suppress(Exception):
-            name = mupdf.pdf_to_name(mupdf.pdf_dict_get(element, mupdf.PDF_ENUM_NAME_S))
+            role = mupdf.pdf_dict_get(element, mupdf.PDF_ENUM_NAME_S)
+            name = mupdf.pdf_to_name(role)
             for _ in range(8):
-                if mupdf.fz_structure_from_string(name) >= 0 or self.roles is None:
+                if _standard(name) or self.roles is None:
                     break
-                mapped = mupdf.pdf_to_name(mupdf.pdf_dict_gets(self.roles, name))
+                # looked up by the name itself, not its text: a role that is no UTF-8 maps too
+                role = mupdf.pdf_dict_get(self.roles, role)
+                mapped = mupdf.pdf_to_name(role)
                 if not mapped or mapped == name:
                     break
                 name = mapped
@@ -389,7 +400,7 @@ class _Tree:
     def standard_type(self, element: Any) -> str:
         """`standard`, or "" where the role is no standard type."""
         name = self.standard(element)
-        return name if mupdf.fz_structure_from_string(name) >= 0 else ""
+        return name if _standard(name) else ""
 
     # -- the ParentTree
     def parent_values(self) -> dict[int, Any]:
@@ -894,7 +905,17 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
             return None
         with contextlib.suppress(Exception):
             table = mupdf.pdf_dict_gets(self.resources[-1], group)
-            found = mupdf.pdf_dict_gets(table, name)
+            if name.isascii():
+                found = mupdf.pdf_dict_gets(table, name)
+            else:  # MuPDF's lookup takes UTF-8 text only (`_standard`): the keys are compared
+                found = mupdf.PdfObj()  # as read, each an operator's work
+                for i in range(mupdf.pdf_dict_len(table)):
+                    self._tick()
+                    if self.over:
+                        break
+                    if mupdf.pdf_to_name(mupdf.pdf_dict_get_key(table, i)) == name:
+                        found = mupdf.pdf_dict_get_val(table, i)
+                        break
             if mupdf.pdf_is_dict(found):
                 return found
         return None

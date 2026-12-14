@@ -119,12 +119,13 @@ def _marked_page(
     resolves: bool = True,
     unlisted: tuple[int, ...] = (),
     above: str = "Div",
+    roles: str = "",
 ) -> pymupdf.Page:
     """One page whose content stream is `content(font)`; `kids` are the (type, MCID, alt text)
     elements of one Document element, in order, which sits `depth` levels below the tree's root.
     With `resolves=False` the number tree gives the page nothing; the `unlisted` kids (by MCID)
     are in the number tree but not in their parent's `/K`; the `depth` elements above are of type
-    `above`. Nothing else is in the file."""
+    `above`; `roles` is the tree's RoleMap entries. Nothing else is in the file."""
     doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((72, 100), "x")
@@ -156,7 +157,11 @@ def _marked_page(
     entry = f"0 [{' '.join(made)}]" if resolves else ""
     doc.update_object(parents, f"<< /Nums [{entry}] >>")
     first = levels[0] if levels else top
-    doc.update_object(root, f"<< /Type /StructTreeRoot /K {first} 0 R /ParentTree {parents} 0 R >>")
+    doc.update_object(
+        root,
+        f"<< /Type /StructTreeRoot /K {first} 0 R /ParentTree {parents} 0 R "
+        f"/RoleMap << {roles} >> >>",
+    )
     doc.xref_set_key(page.xref, "StructParents", "0")
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
@@ -176,6 +181,19 @@ def test_an_element_below_a_type_the_file_does_not_define_is_still_in_the_tree()
         content, [("P", 0, ""), ("Figure", 1, "A neutral figure")], depth=1, above="Lbody"
     )
     assert [f.alt for f in stated.tags(page).figures] == ["A neutral figure"]
+
+    # a role named in Latin-1, not UTF-8 ("Titre" with an accent), is mapped as any other, and
+    # costs the page none of its stated figures, headings or tables
+    def titled(f):
+        heading = f"/T << /MCID 2 >> BDC BT /{f} 11 Tf 72 720 Td (Heading words) Tj ET EMC\n"
+        return heading + content(f)
+
+    kids = [("P", 0, ""), ("Figure", 1, "A neutral figure"), ("Titre#E9", 2, "")]
+    found = stated.tags(_marked_page(titled, kids, roles="/Titre#E9 /H1"))
+    assert [f.alt for f in found.figures] == ["A neutral figure"]
+    assert found.headings == ((1, "Heading words"),)
+    latin = re.sub(rb"/S/P(?=[^A-Za-z])", b"/S/Titre#E9", table_file([_FIRST]))
+    assert [_grid(t) for t in _tables(latin)] == [_FIRST[4]]
 
 
 def test_a_page_whose_tree_cannot_be_read_gives_no_figures_and_never_raises():

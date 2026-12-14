@@ -13,8 +13,6 @@ from __future__ import annotations
 
 import time
 
-import pytest
-
 from layout_synth import dots_page, ink_document, slide_with_ink
 from readablestem.pipeline import layout, page_type
 
@@ -42,12 +40,6 @@ def test_a_document_of_over_cap_pages_is_read_in_bounded_time(monkeypatch):
     assert {e.page for e in result.elements} <= {0}  # only the typed paragraph of page 1
 
 
-@pytest.mark.xfail(
-    run=False,
-    reason="wave 18 clean-layout: the production layout (region tree, inline joins, matching under)"
-    " reads this 40,000-dot page in about 255 to 265 s (the old code with the switches on: 263 s; "
-    "with them off, about 50 s), against BOUND_S 180; not run, it takes four minutes",
-)
 def test_a_page_of_many_separate_dots_is_read_in_bounded_time():
     result, seconds = _timed(dots_page(40_000))
     assert seconds < BOUND_S

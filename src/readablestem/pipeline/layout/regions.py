@@ -57,6 +57,7 @@ LIMIT_CHARS = 8  # a limit is at most this many characters ("k=0", "x→0")
 # What a sum may stand behind in its item: "(∑", the corner of a tall bracket and the sum.
 _OPENING = "([{\u239b\u239c\u239d\u23a1\u23a2\u23a3\u23a7\u23a8\u23a9\u23aa"
 MAX_BOX_CANDIDATES = 300  # a page of shaded shapes is a chart, not a page of boxes
+TOUCH_CELL_PT = 16.0  # the side of the cells `_touching` files boxes in
 FOOT_SIZE = 0.92  # rule 5: footnote type, as a share of the body size
 FOOT_SHARE = 0.4  # ... at most this share of a column's lines
 
@@ -954,6 +955,43 @@ def _options(seq: list[int], boxes: Sequence[BBox], tree: RegionTree) -> list[in
 # -- the boxes drawn round text (rule 2) -------------------------------------------------------
 
 
+def _touching(boxes: Sequence[BBox]) -> list[list[BBox]]:
+    """`boxes` in groups of those that touch, 1 pt apart or less, directly or through others of
+    the group; the groups in the order of their last box. A box is compared only with the boxes
+    that share a TOUCH_CELL_PT cell of the page with it, so a scatter plot of 10,000 separate
+    dots costs about 10,000 lookups, not a comparison of every pair (20 s)."""
+    lead = list(range(len(boxes)))  # each box's group, as the box that leads it
+
+    def find(i: int) -> int:
+        while lead[i] != i:
+            lead[i] = lead[lead[i]]
+            i = lead[i]
+        return i
+
+    cells: dict[tuple[int, int], list[int]] = {}
+    for i, box in enumerate(boxes):
+        cols = range(int((box[0] - 1) // TOUCH_CELL_PT), int((box[2] + 1) // TOUCH_CELL_PT) + 1)
+        rows = range(int((box[1] - 1) // TOUCH_CELL_PT), int((box[3] + 1) // TOUCH_CELL_PT) + 1)
+        for cell in itertools.product(cols, rows):
+            held = cells.setdefault(cell, [])
+            for j in held:
+                q = boxes[j]
+                if (
+                    box[0] <= q[2] + 1
+                    and q[0] <= box[2] + 1
+                    and box[1] <= q[3] + 1
+                    and q[1] <= box[3] + 1
+                ):
+                    lead[find(j)] = find(i)
+            held.append(i)
+    groups: dict[int, list[BBox]] = {}
+    last: dict[int, int] = {}
+    for i, box in enumerate(boxes):
+        groups.setdefault(find(i), []).append(box)
+        last[find(i)] = i
+    return [groups[k] for k in sorted(groups, key=last.__getitem__)]
+
+
 def _boxes_of(
     paths: Sequence[_Path], page: tuple[float, float], items: Sequence[Item]
 ) -> list[BBox]:
@@ -968,25 +1006,12 @@ def _boxes_of(
         w, h = p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]
         if w >= BOX_MIN_WIDTH and h >= BOX_MIN_HEIGHT and w * h <= BOX_MAX_SHARE * area:
             found.append(p.bbox)
-    groups: list[list[BBox]] = []
-    for p in shapes:
-        if not p.filled or (p.bbox[2] - p.bbox[0]) * (p.bbox[3] - p.bbox[1]) > BOX_MAX_SHARE * area:
-            continue
-        box = p.bbox
-        hit = [
-            g
-            for g in groups
-            if any(
-                box[0] <= q[2] + 1
-                and q[0] <= box[2] + 1
-                and box[1] <= q[3] + 1
-                and q[1] <= box[3] + 1
-                for q in g
-            )
-        ]
-        merged = [box] + [q for g in hit for q in g]
-        groups = [g for g in groups if g not in hit] + [merged]
-    for g in groups:
+    fills = [
+        p.bbox
+        for p in shapes
+        if p.filled and (p.bbox[2] - p.bbox[0]) * (p.bbox[3] - p.bbox[1]) <= BOX_MAX_SHARE * area
+    ]
+    for g in _touching(fills):
         if len(g) >= 3:
             u = union(g)
             if u[2] - u[0] >= BOX_MIN_WIDTH and u[3] - u[1] >= BOX_MIN_HEIGHT:
