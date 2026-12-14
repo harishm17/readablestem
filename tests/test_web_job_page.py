@@ -8,6 +8,7 @@ shaped like them, so each page state can be checked on its own.
 
 from __future__ import annotations
 
+import base64
 import re
 from html import unescape
 
@@ -158,14 +159,16 @@ def title_field(html: str) -> str:
 
 
 def test_setting_a_title_remakes_the_file_and_names_everything(titled):
-    change(titled, "/title", title="  Calculus   week 3 ")
+    response = change(titled, "/title", title="  Calculus   week 3 ")
     job = titled.job(titled.job_id)
     assert job.title_override == "Calculus week 3"
     assert title(job.html) == "Calculus week 3"
     html = own_page(titled)
     assert "<h1>Calculus week 3</h1>" in html
     assert title_field(html) == "Calculus week 3"
-    assert "The title students hear is now “Calculus week 3”" in page_text(html)
+    # the notice lives in the session cookie, which carries no content (`deps.flash`)
+    cookie = response.headers["set-cookie"].split("=", 1)[1].split(".", 1)[0]
+    assert "Calculus" not in base64.b64decode(cookie + "=" * (-len(cookie) % 4)).decode()
     assert ">Calculus week 3</a>" in titled.browser.get("/app").text
     response = fetch(titled.browser, f"/jobs/{titled.job_id}/download")
     # The file keeps the uploaded file's name, so it sits beside the original (finding 17).

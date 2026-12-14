@@ -114,7 +114,9 @@ def set_title(
         own_title = page_rules.suggested_title(result, job.filename)
         chosen = typed if typed and typed != own_title else None
         # A cleared field is a choice too: say what it does, not "no change" (WCAG 3.3.2).
-        empty = f"An empty title uses the file's own title: “{own_title}”." if not typed else ""
+        # A notice lives in the session cookie, which carries no content (`deps.flash`), so
+        # it points at the title box, which shows the title, instead of quoting it.
+        empty = "" if typed else "An empty title uses the file's own title, now in the title box."
         if chosen == job.title_override:
             same = f"{empty} That is already the title students hear." if empty else ""
             flash(request, same or "The title is already set to that.", undo=False)
@@ -122,9 +124,8 @@ def set_title(
         job.title_override = chosen
         _remake_html(session, job, ctx.settings, output.TITLE)
         say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
-        now_title = chosen or own_title
     log_event(logger, "title_set", job_id=job_id, own=chosen is not None)
-    said = empty or f"The title students hear is now “{now_title}”."
+    said = empty or "The title students hear is now the one in the title box."
     flash(request, f"{said} The HTML file was made again with it.", undo=False, kind="success")
     return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
 

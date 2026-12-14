@@ -2,6 +2,9 @@
 
 ## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
 
+- The title notice points at the title box instead of quoting the title ("The title students hear is
+  now the one in the title box."): the title comes from the document, and a notice lives in the
+  session cookie.
 - The course notices name neither the symbol nor the course: "Symbol added.", "Symbol removed.",
   "Added 2 symbols to the course.", "Remembered for this document's course." A notice lives in the
   session cookie, which is signed but not encrypted, so it carries no user content (`deps.flash`).
