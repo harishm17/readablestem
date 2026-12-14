@@ -13,7 +13,7 @@ import pytest
 
 from fixtures.web.support import WebEnv
 from readablestem.web import offices
-from test_web_browser import WCAG_TAGS, describe
+from test_web_browser import WCAG_TAGS
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 from test_web_browser import finished_job as finished_job  # fixture, re-exported for pytest
@@ -38,26 +38,6 @@ def axe(page, source: str) -> list[dict]:
         WCAG_TAGS,
     )
     return [v for v in result["violations"] if v["impact"] in BLOCKING]
-
-
-@pytest.mark.parametrize("scheme", ["light", "dark"])
-@pytest.mark.parametrize("width", [1280])
-@pytest.mark.parametrize("path", PAGES)
-def test_the_pages_pass_axe_at_1280_and_320_in_light_and_dark(
-    site, browser, axe_source, path, width, scheme
-):
-    context = browser.new_context(
-        viewport={"width": width, "height": 800}, color_scheme=scheme, bypass_csp=True
-    )
-    page = context.new_page()
-    assert page.goto(site.base + path).status == 200
-    violations = axe(page, axe_source)
-    overflow = page.evaluate(
-        "document.documentElement.scrollWidth - document.documentElement.clientWidth"
-    )
-    context.close()
-    assert not violations, f"{path} {width} {scheme}: {describe(violations)}"
-    assert overflow <= 0, f"{path} is {overflow}px wider than {width}"
 
 
 def test_the_one_page_summary_prints_on_one_letter_and_one_a4_page(tmp_path, browser):

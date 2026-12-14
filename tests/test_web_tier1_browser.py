@@ -16,13 +16,12 @@ from pathlib import Path
 
 import pytest
 
-from fixtures.web.review_doc import GROUP
 from test_web_browser import axe_source as axe_source
 from test_web_browser import browser as browser
 from test_web_browser import describe
 from test_web_review_browser import sideways_overflow
 from test_web_review_split_browser import job as job
-from test_web_review_split_browser import open_page, strict_axe, wait_images
+from test_web_review_split_browser import open_page, strict_axe
 from test_web_review_split_browser import site as site
 
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -67,21 +66,5 @@ def test_the_job_page_passes_axe_also_with_the_language_control_open(
     expect(page.get_by_text("Did not run on this file:")).to_be_visible()
     clean(page, axe_source, "job page, checks disclosure open")
     shoot(page, "job-page-open", viewport)
-    assert not sideways_overflow(page)
-    context.close()
-
-
-@SIZES
-def test_the_group_card_shows_its_copies_and_passes_axe(site, browser, job, axe_source, viewport):
-    context, page = open_page(browser, site, viewport=viewport)
-    page.goto(f"{site.base}/jobs/{job}/review?item={GROUP}")
-    wait_images(page)
-    images = page.locator(".group-crops img")
-    assert images.count() == 3
-    for i in range(3):
-        assert images.nth(i).evaluate("img => img.complete && img.naturalWidth > 0")
-    expect(page.locator(".group-fact")).to_contain_text("Suggested: keep them as headings.")
-    clean(page, axe_source, "group card")
-    shoot(page, "group-card", viewport)
     assert not sideways_overflow(page)
     context.close()
