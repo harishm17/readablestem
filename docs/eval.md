@@ -55,7 +55,7 @@ The committed development-set reports:
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-12-12 | 0.5.34 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-12-14 | 0.5.35 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
 | `latest-equations.json` | 2026-12-08 | 0.5.28 | claude-opus-5-5, claude-haiku-5-5, code defaults (not the production profile), made on a clean tree. Not gated |
 | `latest-document.json`, `latest-figures.json` | 2026-12-12 | 0.5.34 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5), code defaults (not the production profile; long descriptions off, so the figure report runs `figure.md` only), made on clean trees (figures at `6bf9e2b7`, document at `2c22b805`). Not gated |
 | `latest-image-pages.json` | 2026-12-08 | 0.5.28 | page reader claude-opus-5-5 at effort low, 200 dpi (`scripts/typed_scans_check.py run`; docs/eval-image-pages.md, "Made again at 0.5.28"). Not gated |
@@ -67,6 +67,8 @@ more predicted equation; of the 11 predictions the gold has no equation for, 10 
 wrote as text and one is another kind, all held by the text layer: 0.968 without the first 10,
 1.000 without all 11), 0 axe and 0
 static violations, $0.200. `eval gate --require-current` passes both against their baselines.
+
+Made again at 0.5.35 (2026-12-14, headings at `186b4d39`, tables local at `083aba26`, both clean trees). The layout switches are gone (CHANGELOG 0.5.35), so both tasks now read the layout production runs; until now they called `layout.analyze` with its defaults, every switch off, whatever the settings said. Headings: 113 predicted (105 before), precision 0.850 (96 of 113; 0.914 before), recall 0.793 (96 of 121) and level accuracy 0.740 the same, F1 0.821 (0.850). The 8 more are two bold run-in labels of the worked examples, 4 each, all on weak evidence (optional notes 28 to 36, no decision). The cleanup did not make them: the commit before it (`b16462ec`) gives 105 with the eval's old call and 113 when that call is given production's six switches, so production has made these headings since the switch release of 2026-11-23 and this record is the first to measure it. The run-in label rule (`layout/joins.py`, `_mark_run_in_labels`) does not mark them under the production layout; open, briefs/wave-16/OPEN-PROBLEMS.md. The gate passes (the baseline's precision is 0.850). Tables local: one false table fewer (5 to 4), detection precision 0.974 to 0.980, required decisions 200 to 199; every other score the same. `eval gate --require-current` passes for both.
 
 Made again at 0.5.33 (2026-12-12): every headings score and every tables-local score is the same as at 0.5.32 (the label and page-check changes touch only page-reader answers, which neither task reads; only the timing percentiles moved); `eval gate --require-current` passes for both. Made again at 0.5.32 (2026-12-12): every headings score and every tables-local score is the same as at 0.5.31 (the label fix touches only page-reader answers, which neither task reads). Made again at 0.5.31 (2026-12-11): every headings score and every tables-local score is the same as at 0.5.30 (the step 2 changes touch neither task); `eval gate --require-current` passes for both. Made again at 0.5.30 (2026-12-10): every headings score and every tables-local score is
 the same as at 0.5.29 (the review-172 cell fixes change no cell of the recorded tables). Made again at 0.5.29 (2026-12-09): every headings score and every
@@ -4314,7 +4316,18 @@ upload's decisions, and passes when the record was re-made in the same pull requ
 eval guard (`eval-guard.yml`) asks for the re-made record when a change touches a rule that
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
-**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-12 at pipeline 0.5.33
+**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-14 at pipeline 0.5.35
+by `eval burden --out` on a no-key replay at `90d2d736`, production profile, with `CORPUS_CACHE`
+as below): 47 uploads, 114 pages, 28 required decisions (0.246 a page), the same decisions on the
+same pages as the 0.5.34 record (made at `19835ccd`). Before it was made, one `page_order` answer and
+one figure answer of `r20_newsletter_drp` were recorded again (contents entries keep their page
+numbers since 0.5.35, which changed the question's text; two capped live refreshes, $0.0426). The 26
+kept-out uploads owe 3,233 answers where they owed 3,216: the profile now has `PAGE_READER_SCANS`
+on, as production has had since 2026-12-13, so the three `+image_pages` uploads ask the reader for
+17 more answers, and a kept-out file is never sent to a model. Route R3 is off in the profile
+(`PAGE_READER_NO_MATH_PAGES`), so no upload asks for an R3 page.
+
+**The 0.5.33 record** (made again 2026-12-12 at pipeline 0.5.33
 by `eval burden --out` on a no-key replay at `3e93c9a0`, production profile, with `CORPUS_CACHE`
 as below): 47 uploads, 114 pages, 25 required decisions (0.219 a page). The production profile
 now has `FEATURE_PAGE_READER` on, so 13 uploads with typed maths (`d1_scripts`, `e1_mc_columns`,
