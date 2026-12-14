@@ -26,8 +26,6 @@ This file is evidence for the keyboard rows of docs/acr/ (the criteria table nam
 from __future__ import annotations
 
 import re
-import threading
-import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
@@ -44,12 +42,12 @@ from fixtures.web.keyboard import (
     wait_focus,
     walk,
 )
+from fixtures.web.live import live_site
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ADMIN, ALICE, BOB, WebEnv, fake_output, make_pdf
 from readablestem.core.types import Status
 from readablestem.web.db import Job, User, session_scope
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_browser import free_port
 from test_web_inventory import handwritten_output
 
 pytestmark = pytest.mark.browser
@@ -65,26 +63,9 @@ NARROW = {"width": 320, "height": 640}  # WCAG 1.4.10: 1280 CSS px at 400% zoom
 
 @pytest.fixture(scope="module")
 def site(tmp_path_factory) -> Iterator[WebEnv]:
-    import uvicorn
-
     env = WebEnv(tmp_path_factory.mktemp("keyboard"), per_user_daily_page_quota=1000)
-    env.converter.output = review_output()
-    port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.base = f"http://127.0.0.1:{port}"
-    for email in (ALICE, BOB, "carol@example.org"):
-        env.allow(email)
-    yield env
-    server.should_exit = True
-    thread.join(timeout=10)
+    with live_site(env, output=review_output(), allow=(ALICE, BOB, "carol@example.org")):
+        yield env
 
 
 def new_context(browser, *, viewport=DESKTOP, **options):

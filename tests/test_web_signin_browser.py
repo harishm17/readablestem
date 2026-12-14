@@ -7,17 +7,17 @@ Run with: uv run pytest -m browser tests/test_web_signin_browser.py
 from __future__ import annotations
 
 import re
-import threading
 import time
 
 import pytest
 
+from fixtures.web.live import live_site
 from fixtures.web.support import ADMIN, ALICE, OutboxSender, WebEnv
 from readablestem.web import linked_emails
 from readablestem.web.db import session_scope
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_browser import describe, free_port
+from test_web_browser import describe
 from test_web_ux_browser import strict_violations
 
 pytestmark = pytest.mark.browser
@@ -28,31 +28,16 @@ PERSONAL = "alice.personal@gmail.com"
 
 @pytest.fixture(scope="module")
 def site(tmp_path_factory):
-    import uvicorn
-
     env = WebEnv(
         tmp_path_factory.mktemp("signin-browser"),
         email_login_enabled=True,
         email_sender="outbox",
     )
-    port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.base = f"http://127.0.0.1:{port}"
-    env.allow(ALICE)
-    env.allow(ADMIN, admin=True)
-    with session_scope(env.ctx.factory) as session:
-        linked_emails.link(session, ALICE, PERSONAL)
-    yield env
-    server.should_exit = True
-    thread.join(timeout=10)
+    with live_site(env):
+        env.allow(ADMIN, admin=True)
+        with session_scope(env.ctx.factory) as session:
+            linked_emails.link(session, ALICE, PERSONAL)
+        yield env
 
 
 def request_link(page, site, address: str = ALICE) -> None:

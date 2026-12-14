@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import os
 import re
-import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -22,6 +21,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
+from fixtures.web.live import live_site
 from fixtures.web.support import (
     ALICE,
     WebEnv,
@@ -35,7 +35,7 @@ from readablestem.core.types import ConversionOutput
 from readablestem.web.db import Job, PendingUpload, QuotaDay, session_scope
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_browser import describe, free_port, sign_in
+from test_web_browser import describe, sign_in
 from test_web_carry import first_output, revised_output
 from test_web_review_browser import sideways_overflow
 from test_web_review_split_browser import open_page, strict_axe
@@ -52,8 +52,6 @@ SIZES = pytest.mark.parametrize("viewport", [WIDE], ids=["1280"])
 
 @pytest.fixture(scope="module")
 def site(tmp_path_factory) -> Iterator[WebEnv]:
-    import uvicorn
-
     env = WebEnv(
         tmp_path_factory.mktemp("jobs-browser"),
         per_user_daily_page_quota=1000,
@@ -62,24 +60,11 @@ def site(tmp_path_factory) -> Iterator[WebEnv]:
         max_large_upload_mb=5,
         max_source_pages=40,
     )
-    port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.base = f"http://127.0.0.1:{port}"
-    env.allow(ALICE)
-    env.api = env.client()  # the same app, in this process: makes the states quickly
-    login(env.api, ALICE)
-    yield env
-    env.api.close()
-    server.should_exit = True
-    thread.join(timeout=10)
+    with live_site(env):
+        env.api = env.client()  # the same app, in this process: makes the states quickly
+        login(env.api, ALICE)
+        yield env
+        env.api.close()
 
 
 @pytest.fixture(autouse=True)

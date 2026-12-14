@@ -13,12 +13,11 @@ requests (discovery, keys, token) reach the fake through Authlib's transport.
 
 from __future__ import annotations
 
-import threading
-import time
 from collections.abc import Iterator
 
 import pytest
 
+from fixtures.web.live import live_site
 from fixtures.web.oidc import (
     AUTHORIZE_URL,
     CLIENT_ID,
@@ -59,8 +58,6 @@ def browser():
 @pytest.fixture(scope="module")
 def site(tmp_path_factory) -> Iterator[WebEnv]:
     """Google and Microsoft sign-in set up, Microsoft answered by the fake."""
-    import uvicorn
-
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     env = WebEnv(
@@ -75,20 +72,8 @@ def site(tmp_path_factory) -> Iterator[WebEnv]:
     )
     env.fake = FakeMicrosoft(ALICE)
     env.fake.install(env.ctx)
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.base = base
-    env.allow(ALICE)
-    yield env
-    server.should_exit = True
-    thread.join(timeout=10)
+    with live_site(env, port=port):
+        yield env
 
 
 def university_sign_in(page, site, *, tenant: str = TENANT) -> None:
