@@ -171,6 +171,9 @@ PAGES = [
     ("job: decisions waiting", "/jobs/{decide}", ALICE, DESKTOP, False),
     ("review (split)", "/jobs/{decide}/review", ALICE, DESKTOP, False),
     ("review (split, 320 px)", "/jobs/{decide}/review", ALICE, NARROW, True),
+    # A busy page (twenty marks and the reader's notes), every disclosure open: the page pane
+    # sticks beside the decision, and nothing in it may cover the footer (2.4.11).
+    ("review (page of 20 marks)", "/jobs/{decide}/review?page=3&accepted=1", ALICE, DESKTOP, True),
     ("review (list)", "/jobs/{decide}/review/list", ALICE, DESKTOP, False),
     ("symbols", "/jobs/{symbols}/symbols?view=split", ALICE, DESKTOP, False),
     ("listen as a student", "/jobs/{ready}/listen", ALICE, DESKTOP, False),

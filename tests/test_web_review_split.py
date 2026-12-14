@@ -62,14 +62,6 @@ def panel(html: str) -> str:
     return section(html, 'id="decision"', 'class="optional-area"')
 
 
-def boxes(html: str) -> dict[str, str]:
-    """element id -> the whole mark link."""
-    return {
-        m.group(1): m.group(0)
-        for m in re.finditer(r'<a id="box-([\w-]+)" class="box[^"]*"[^>]*>.*?</a>', html, re.S)
-    }
-
-
 def stored(env) -> DocumentResult:
     return DocumentResult.model_validate(env.job(env.job_id).result_json)
 
@@ -172,18 +164,6 @@ def test_results_stored_before_page_sizes_and_tiers_still_load(split):
     assert "The marks could not be placed" not in page
     css = split.browser.get(f"/jobs/{split.job_id}/review/marks.css?page=1").text
     assert "#box-p1-e2{left:" in css
-
-
-def test_the_marks_of_a_page_are_listed_as_text_in_reading_order(split):
-    """WS19.5: under the image, every mark of the page is a text link to the item its frame
-    opens, in reading order, with the first words of the item where it has text."""
-    html = screen(split, "?page=1&accepted=1")
-    frames = boxes(html)
-    link = {i: re.search(r'href="([^"]+)"', frame) for i, frame in frames.items()}
-    in_order = sorted(frames, key=lambda i: int(i.split("-e")[1]))
-    listed = section(html, 'id="mark-list-title"', "</ol>")
-    assert re.findall(r'<a href="([^"]+)"', listed) == [link[i].group(1) for i in in_order]
-    assert "1 Vectors" in text_of(listed)  # the first words of the heading
 
 
 def test_the_reader_notes_of_a_page_are_shown_for_every_block_with_or_without_a_panel(split):

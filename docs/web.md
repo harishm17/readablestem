@@ -3311,8 +3311,12 @@ px high and the lines 12 pt apart, so numbers that would cover each other move a
 to a free place (`marks._space_tags`: in a margin one of the places one number wide that fit in
 it, nearest first; beside a frame further left; where none fits they stay), at the sizes of the
 smallest page, whatever is decided.
-Under the page image the same marks are a text list in reading order (`PageView.listed`), each
-a link to the item its frame opens, with its number, kind and first words. The marks keep their own colors in forced-colors mode
+Each mark is a named link on the picture (its number or "Note", kind and state); there is no
+second list of the marks under the image: in the sticky pane it took the room of the picture and
+ran over the footer (2.4.11), and the marks and the page tabs already do its job. The pane holds
+the page's heading, its tabs, the legend and the picture only; the page's notes (the reader's
+notes, slips and the checks against the PDF's text) follow it as `.page-notes-area`, in the
+flow of the right column on a wide screen and under the picture on a narrow one. The marks keep their own colors in forced-colors mode
 (`forced-color-adjust: none` on the page frame): the page image stays white whatever the
 theme, and system colors would make them white on white. The page itself never scrolls
 sideways (320 CSS px included).

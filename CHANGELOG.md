@@ -70,6 +70,11 @@
   picture and proposal take the page's width instead of a 75-character column.
 - Accept many at once: each item has a checkbox, ticked by default; only the ticked ones are
   accepted, none ticked accepts none, and the button reads "Accept the ticked alt texts".
+- Review screen: the list of a page's marks under the picture is gone, and the page's notes
+  (the reader's notes and the checks against the PDF's text) follow the page pane instead of
+  sitting inside it. On a page of twenty marks the pane ran past the window and its text was
+  painted over the footer, so a focused footer link could be hidden (WCAG 2.4.11); each mark on
+  the picture is already a named link.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

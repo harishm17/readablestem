@@ -175,7 +175,7 @@ FIGURE_NUMBER = re.compile(r"\s*(?:figure|fig\.?)\s*(\d+(?:\.\d+)?)", re.IGNOREC
 SAID_HERE = "\ue000"  # stands for the equation in hand while a paragraph is cut into sentences
 LINES_BOTH = "Choose both lines, or leave both empty and give the four edges."
 LINE_CHARS = 80  # of a line, in that list
-MARK_WORDS_CHARS = 60  # of an item's first words, in the list of a page's marks
+MARK_WORDS_CHARS = 60  # of a block's first words, in the page's notes
 MAX_STEPS = 12  # decisions shown as numbered steps; more become a progress bar
 # The kinds the review screen shows (marks, optional items, items): its groups.
 REVIEW_KINDS = frozenset(GROUP_KINDS)
@@ -212,8 +212,6 @@ class Box:
     # counts on), "optional" or "accepted"
     tier: str
     current: bool = False
-    order: int = 0  # the element's place in the reading order (the list under the image)
-    preview: str = ""  # its first words, where it has any
 
 
 @dataclass
@@ -259,11 +257,6 @@ class PageView:
     @property
     def placed(self) -> bool:
         return self.width is not None and self.height is not None
-
-    @property
-    def listed(self) -> list[Box]:
-        """The page's marks in reading order, for the text list under the image."""
-        return sorted(self.boxes, key=lambda b: b.order)
 
     @property
     def tiers(self) -> set[str]:
@@ -1298,8 +1291,6 @@ class SplitBuilder:
                     name,
                     tier,
                     is_current,
-                    order=element.order,
-                    preview=self.first_words(element, fix),
                 )
             )
         placed = {b.element_id for b in boxes}
@@ -1314,11 +1305,7 @@ class SplitBuilder:
                 name += " " + ", ".join(f"“{n}”" for n in place.names)
             is_current = place.key == current_note
             href = self.place_href(place)
-            home = self.elements.get(notice.element_id or "")
-            order = home.order if home is not None else 0
-            notes.append(
-                Box(notice.element_id or "", href, "Note", name, "optional", is_current, order)
-            )
+            notes.append(Box(notice.element_id or "", href, "Note", name, "optional", is_current))
         boxes = notes + boxes  # under the fixes' marks, so a paragraph takes no click from them
         if size is None:
             boxes = []
@@ -1393,7 +1380,7 @@ class SplitBuilder:
 
     def first_words(self, element: Element, fix: Fix | None) -> str:
         """The first words of an item that has text (a line, a caption, an equation's own
-        characters in the PDF), for the list of a page's marks."""
+        characters in the PDF), for the notes on a page."""
         text = friendly_text(self.result, element, fix) or element.caption or ""
         shown = " ".join(text.split())
         if len(shown) > MARK_WORDS_CHARS:

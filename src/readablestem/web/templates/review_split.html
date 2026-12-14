@@ -867,20 +867,11 @@
       {% if not page.placed %}<p class="page-note">No marks on this page. Every item is in <a href="{{ list_url }}">the list view</a>.</p>{% endif %}
       <p class="page-note page-failed" hidden>The page image did not load. Every item is in <a href="{{ list_url }}">the list view</a>.</p>
     </div>
-    {# The same marks as text, in reading order, each to the item its frame opens: for frames
-       that are small or overlap, and for a page nobody can see. Folded: it repeats the marks
-       drawn on the picture (each a named link already), and open on a page of ten or more
-       marks it took the pane from the picture (ux-visual-design #1). #}
-    {% if page.boxes %}
-    <details class="mark-list-box">
-      <summary id="mark-list-title">The marks on page {{ page.number }}, in reading order ({{ page.listed|length }})</summary>
-      <ol class="mark-list" aria-labelledby="mark-list-title">
-        {% for b in page.listed %}
-        <li><a href="{{ b.href }}"{% if b.current %} aria-current="true"{% endif %}>{% if b.tier != "accepted" %}<span class="line-kind">{{ b.tag }}:</span> {% endif %}{{ b.name }}{% if b.preview %}, “{{ b.preview }}”{% endif %}</a></li>
-        {% endfor %}
-      </ol>
-    </details>
-    {% endif %}
+  </section>
+  {# The page's notes are outside the sticky pane, in the flow beside or under it, so the
+     pane holds only the page and its tabs and never runs past the window (2.4.11). #}
+  {% if page.reader_notes or page.slips or page.layers %}
+  <div class="page-notes-area">
     {# What the reader said about this page that the student's page does not carry: its notes
        for the reviewer, and its slip notes on every block (a block with no panel too). #}
     {% if page.reader_notes or page.slips %}
@@ -908,6 +899,7 @@
       </ul>
     </section>
     {% endif %}
-  </section>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

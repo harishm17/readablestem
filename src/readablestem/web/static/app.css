@@ -553,20 +553,22 @@ math[intent] mi { text-transform: none; }
 @media (min-width: 64rem) {
   .split {
     grid-template-columns: minmax(0, 1.12fr) minmax(24rem, 1fr);
-    grid-template-areas: "page decision" "page optional";
-    grid-template-rows: auto 1fr;
+    grid-template-areas: "page decision" "page optional" "page notes";
+    grid-template-rows: auto auto 1fr;
     align-items: start;
   }
   .decision-area { grid-area: decision; }
   .optional-area { grid-area: optional; }
+  .page-notes-area { grid-area: notes; }
   .page-area {
     grid-area: page; position: sticky; top: var(--sticky-offset);
     /* The window's height less what is above the pane (the header, with the window at the top:
        app.js measures --page-top) and the offset below it, so its lower edge is in the window
        on load; with no script it is the window less two offsets. */
     max-height: calc(100vh - var(--page-top, var(--sticky-offset)) - var(--sticky-offset)); display: flex; flex-direction: column;
-    /* What is under the picture (the marks as a list, the reader's notes) scrolls with the
-       pane, and the picture keeps most of it: it shrinks no lower than 60% of the window. */
+    /* The pane holds the page, its tabs and the picture only (the page's notes follow it in
+       the flow), so it fits the window; a document with very many page tabs scrolls inside
+       it rather than running over the footer (2.4.11). The picture keeps most of it. */
     overflow-y: auto;
   }
   .page-scroll { flex: 1 1 auto; min-height: min(60vh, 32rem); }
@@ -860,7 +862,10 @@ fieldset.fallback > legend { padding-right: var(--space-2); }
 /* The page */
 .page-area { background: var(--desk); border-radius: var(--radius-frame); padding: var(--space-3) var(--space-4) var(--space-4); min-width: 0; }
 .page-area:focus { outline: none; }
-@media (max-width: 40rem) { .page-area { padding: var(--space-2); } }
+/* The page's notes: the page's own ground, in the flow after the sticky pane. */
+.page-notes-area { background: var(--desk); border-radius: var(--radius-frame); padding: var(--space-3) var(--space-4) var(--space-4); min-width: 0; overflow-wrap: anywhere; }
+.page-notes-area > .reader-notes:first-child { margin-top: 0; }
+@media (max-width: 40rem) { .page-area, .page-notes-area { padding: var(--space-2); } }
 .page-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); }
 .page-head h2 { margin: 0; }
 .page-of { font-weight: 400; color: var(--ink-muted); }
@@ -1193,12 +1198,6 @@ main.job-page #job-body > section:has(.table-scroll) { max-width: none; }
 .text-lines a[aria-current="true"] { font-weight: 700; }
 .line-kind { color: var(--ink-muted); }
 /* The page's marks as text, folded under the image (review_split.html). */
-.mark-list-box { margin-top: var(--space-2); }
-.mark-list-box > summary { font-size: var(--step--1); }
-.mark-list { list-style: none; margin: var(--space-2) 0; padding: 0; }
-.mark-list li { padding: var(--space-1) 0; border-top: 1px solid var(--border-subtle); }
-.mark-list li:first-child { border-top: 0; }
-.mark-list a[aria-current="true"] { font-weight: 700; }
 .tool-editor { margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--mark-current); background: var(--surface); border-radius: var(--radius-control); }
 .tool-editor h4 { margin: 0 0 var(--space-2); }
 .tool-editor .heading-make { margin-top: var(--space-3); }
