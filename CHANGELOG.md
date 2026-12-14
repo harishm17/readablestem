@@ -2,6 +2,9 @@
 
 ## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
 
+- The course notices name neither the symbol nor the course: "Symbol added.", "Symbol removed.",
+  "Added 2 symbols to the course.", "Remembered for this document's course." A notice lives in the
+  session cookie, which is signed but not encrypted, so it carries no user content (`deps.flash`).
 - CI, the Makefile and CONTRIBUTING.md no longer pass `--all-extras` to `uv sync`: the package has
   no extra left since the tracing extra went.
 - An equation reading with nothing printable (`{}`, `\text{}`, an empty matrix) fails as `empty` for every caller, and a model's reading that is words alone (a refusal written as `\text{...}`, plain prose) fails in the equation step and the page reader; before, both were accepted with no speech.

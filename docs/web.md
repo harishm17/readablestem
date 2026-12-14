@@ -1958,7 +1958,7 @@ notation" and docs/layout.md "Bold letters in prose".
   and a letter the course does not have yet. It is optional: nothing waits on it. The
   POST checks that the job and the course are the user's and that the course is the
   job's, adds the symbol with source "review", and goes back to the same decision with
-  "Remembered for <course>: ...".
+  "Remembered for this document's course."
 
 Course names, symbols and notes are user content: opened only by their owner (a person a
 document is shared with to review sees the course's name, the symbols the document was read

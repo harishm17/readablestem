@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 from readablestem.core.notation import canonical_symbol
 from readablestem.core.types import DocumentResult
 from readablestem.pipeline import export_docx
-from readablestem.pipeline.notation_memory import describe, phrase
+from readablestem.pipeline.notation_memory import describe
 from readablestem.web import documents, notation, shares
 from readablestem.web.db import Course, CourseNotation, Job, JobStatus, session_scope, utcnow
 from readablestem.web.deps import (
@@ -55,7 +55,9 @@ Field = Annotated[str, Form()]
 
 # A second Add for something already there (SW43): the page it would have led to, and this.
 COURSE_EXISTS = "You already have a course with this name, so nothing new was added. Here it is."
-ENTRY_EXISTS = "This course already has {what} with that meaning, so nothing new was added."
+# A notice lives in the session cookie, which holds no content (`deps.flash`): the notices
+# about a course say what was done, never the symbol or the course's name (the page has them).
+ENTRY_EXISTS = "This course already has that symbol with that meaning, so nothing new was added."
 # The same words for a course that never existed, one that was deleted and another person's
 # (like `routes.jobs.NOT_FOUND` for a document): the page must not say which.
 COURSE_NOT_FOUND = (
@@ -86,6 +88,10 @@ def _entry(course: Course, entry_id: str) -> CourseNotation:
     if row is None or not JOB_ID.match(entry_id):
         raise PageError(404, *COURSE_NOT_FOUND)
     return row
+
+
+def _symbols(count: int) -> str:
+    return "1 symbol" if count == 1 else f"{count} symbols"
 
 
 def _not_saved(reason: str) -> PageError:
@@ -397,14 +403,14 @@ def add_entry(
             if notation.same_entry(course, entry) is not None:
                 # The same symbol with the same meaning and note (often a second click):
                 # nothing to add, and no error to fix (SW43, "identical repeat").
-                flash(request, ENTRY_EXISTS.format(what=describe(entry.canonical)), undo=False)
+                flash(request, ENTRY_EXISTS, undo=False)
                 return RedirectResponse(f"/courses/{owned_id}", status_code=303)
             notation.add_entry(session, course, entry)
     except notation.NotationInvalid as exc:
         extra = _errors(exc) | {"values": exc.values}
         return _course_page(request, course_id, user, extra, status=422)
     log_event(logger, "notation_added", course_id=course_id, source="user")
-    flash(request, f"Added: {phrase(entry.canonical, entry.meaning)}.", kind="success")
+    flash(request, "Symbol added.", kind="success")
     return RedirectResponse(f"/courses/{owned_id}", status_code=303)
 
 
@@ -458,7 +464,7 @@ def save_entry(
         extra = _errors(exc) | {"values": exc.values}
         return _entry_page(request, course_id, entry_id, user, extra, status=422)
     log_event(logger, "notation_changed", course_id=course_id)
-    flash(request, f"Saved: {phrase(entry.canonical, entry.meaning)}.", kind="success")
+    flash(request, "Symbol saved.", kind="success")
     return RedirectResponse(f"/courses/{owned_id}", status_code=303)
 
 
@@ -485,11 +491,9 @@ def remove_entry(request: Request, course_id: str, entry_id: str, user: UserDep)
     with session_scope(get_ctx(request).factory) as session:
         course = _course(session, course_id, user)
         owned_id = course.id  # the redirect is built from the owned row, not the request
-        row = _entry(course, entry_id)
-        words = describe(row.canonical)
-        session.delete(row)
+        session.delete(_entry(course, entry_id))
     log_event(logger, "notation_removed", course_id=course_id)
-    flash(request, f"Removed {words}. To keep it after all, add it again below.", kind="success")
+    flash(request, "Symbol removed. To keep it after all, add it again below.", kind="success")
     return RedirectResponse(f"/courses/{owned_id}", status_code=303)
 
 
@@ -544,10 +548,8 @@ def add_suggestions(
         log_event(logger, "notation_added", course_id=course_id, source="document", n=len(added))
         if not added:
             parts = ["Nothing was added."]
-        elif len(added) <= 6:
-            parts = [f"Added to {course.name}: {'; '.join(added)}."]
         else:
-            parts = [f"Added {len(added)} symbols to {course.name}."]
+            parts = [f"Added {_symbols(len(added))} to the course."]
         if skipped:
             parts.append(f"{skipped} could not be added: already in the course, or not found.")
         flash(request, " ".join(parts), undo=False, kind="success" if added else "info")
@@ -579,7 +581,6 @@ def add_starter(
         course = _course(session, course_id, user)
         back = f"/courses/{course.id}"  # from the owned row, not the request
         added, refused = notation.add_starter(session, course, rows[: notation.MAX_ENTRIES])
-        name = course.name
     if not rows:
         flash(
             request,
@@ -591,11 +592,7 @@ def add_starter(
         log_event(logger, "notation_added", course_id=course_id, source="user", n=len(added))
         parts = []
         if added:
-            parts.append(
-                f"Added to {name}: {'; '.join(added)}."
-                if len(added) <= 6
-                else f"Added {len(added)} symbols to {name}."
-            )
+            parts.append(f"Added {_symbols(len(added))} to the course.")
         else:
             parts.append("Nothing was added.")
         if refused:
@@ -626,7 +623,6 @@ def add_documents(
         course = _course(session, course_id, user)
         back = f"/courses/{course.id}#course-documents"  # from the owned row, not the request
         count = notation.attach_documents(session, course, ids) if ids else 0
-        name = course.name
     if not ids:
         flash(
             request,
@@ -639,7 +635,7 @@ def add_documents(
         left = len(ids) - count
         flash(
             request,
-            f"Added {count} {'document' if count == 1 else 'documents'} to {name}. "
+            f"Added {count} {'document' if count == 1 else 'documents'} to the course. "
             "They were not converted again."
             + (f" {left} you chose could not be added: {NOT_ADDED}." if left else ""),
             undo=False,
@@ -708,10 +704,12 @@ def remember(
         try:
             notation.add_entry(session, course, entry, source="review")
         except notation.NotationInvalid as exc:
-            message = exc.errors[0].message  # already there, or the course is full
+            # the course is full (that message names no symbol), or it already has this one
+            full = len(course.notation) >= notation.MAX_ENTRIES
+            message = exc.errors[0].message if full else ENTRY_EXISTS
             kind = "warning"
         else:
-            message = f"Remembered for {course.name}: {phrase(canonical, meaning)}."
+            message = "Remembered for this document's course."
             kind = "success"
             log_event(logger, "notation_added", course_id=course_id, source="review")
     # Remembering is no review write: the Undo shown under a decision's notice would

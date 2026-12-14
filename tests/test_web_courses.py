@@ -376,7 +376,7 @@ def test_documents_already_converted_can_be_added_to_a_course_and_the_page_says_
     assert web.job(kept).course_id == course_id
     assert web.job(inside).course_id == other  # already in a course: left alone
     said = text_of(web.browser.get(path).text)
-    assert "Added 1 document to Physics 1. They were not converted again." in said
+    assert "Added 1 document to the course. They were not converted again." in said
     assert "2 you chose could not be added: a document joins a course only when" in said
     assert "Add converted documents" not in web.browser.get(path).text
 
