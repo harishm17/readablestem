@@ -12,7 +12,7 @@ fails when one has no message (or when a message belongs to a code that no longe
 exists). An unknown code still gets a neutral sentence plus the code, never a blank.
 
 Notices (`DocumentResult.notices`, the job page's list beyond the review decisions) have
-their own table, `NOTICE_MESSAGES`, one entry per code in `core.types.NOTICE_CODES`.
+their own table, `NOTICE_MESSAGES`, one entry per code in `core.page_checks.TABLE`.
 """
 
 from __future__ import annotations
@@ -165,13 +165,6 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("equation.page_reading", "reader_crop_mismatch"): "Reading the whole page and "
     "reading a close-up of this equation's box gave different answers, so compare each with "
     "the picture symbol by symbol and pick the one that is right.",
-    ("equation.witness_added", "witness_added"): "A second reading of the page found a "
-    "formula here that was not read before, so look at whether it is a formula and is read "
-    "correctly.",
-    ("equation.witness_extent", "witness_extent_differs"): "A second reading of the page "
-    "marks this formula's boundaries differently, so look at where the formula starts and ends.",
-    ("equation.witness_reading", "witness_mismatch"): "A second reading of the page reads "
-    "this formula differently, so compare both readings with the image.",
     ("equation.flag_policy", "flag_policy"): "Readings of this kind are wrong more often than "
     "others, though no check found a problem here, so compare it with the image symbol by "
     "symbol.",
@@ -196,15 +189,6 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "symbol here and used the context to settle some, so compare it with the original page.",
     ("image_page.read_confidence", "read_low"): "Part of this was hard to read, so compare "
     "it with the original page and correct what is wrong.",
-    ("image_page.second_reading", "second_reading_differs"): "The line was read a second time "
-    "from a picture of it alone and the two readings differ, so compare this with the original "
-    "page symbol by symbol.",
-    ("image_page.second_reading", "second_reading_agrees_unsure"): "The line was read a second "
-    "time from a picture of it alone and the readings agree, but that reading was not sure of "
-    "every symbol either, so compare this with the original page.",
-    ("image_page.second_reading", "second_reading_agrees"): "The line was read a second time "
-    "from a picture of it alone and both readings agree; the page is still the only thing "
-    "that can confirm them.",
     # A second reader's reading of a handwritten equation (pipeline.image_page_reconcile)
     ("image_page.second_reader", "second_reader_differs"): "A second reader looked at the "
     "picture of this equation and read it differently, so compare it with the original page "
@@ -579,7 +563,7 @@ REASON_MESSAGES: dict[str, str] = {
 # DocumentResult.notices: one sentence per notice code for the job page's list ("Not
 # handled in this file" and "Worth a look"; core.types.Notice). Kept apart from the
 # check and fix-reason tables because a notice is not a review decision. Every code in
-# core.types.NOTICE_CODES has an entry (tests/test_web_review_messages.py).
+# core.page_checks.TABLE has an entry (tests/test_web_review_messages.py).
 NOTICE_MESSAGES: dict[str, str] = {
     "table_not_rebuilt": "A table is kept as an image of the original, so screen readers "
     "cannot read its cells.",
@@ -599,8 +583,8 @@ NOTICE_MESSAGES: dict[str, str] = {
     "guessed from the page ({count} characters) was not used.",
     "drawings_not_analysed": "The drawings on this page were not analyzed, so handwriting on "
     "it may be missing: compare the page with the original.",
-    "tables_not_searched": "The search for tables was cut short on this page, because the "
-    "time this document has for it ran out, so a table here may be read as plain text: compare "
+    "tables_not_searched": "The search for tables was not made or not finished on this page, "
+    "so a table here may be read as plain text: compare "
     "the page with the original.",
     "hidden_text_ignored": "Some text in the PDF ({count} characters) cannot be seen when "
     "the page is shown or printed, so it was left out: if students need it, add it to your "
@@ -684,9 +668,6 @@ NOTICE_MESSAGES: dict[str, str] = {
     "image_page_converted": "A scanned or handwritten page was converted from an image of "
     "it: nothing in the PDF can confirm the reading, so compare it with the original, which "
     "is kept with the page.",
-    "image_page_layer_differs": "The text that a scanning program stored on a scanned page has "
-    "words that the reading of the page lacks, so some of the page's text may be missing: "
-    "compare the page with the original, which is kept with it.",
     "second_reader_unavailable": "A second reader could not read some handwritten equations, "
     "so they have only the first reading, and each one is still a decision for you.",
     "page_order_stopped": "The budget for this document ran out before the model could "
@@ -854,6 +835,7 @@ class Explained:
     text: str
     code: str  # e.g. "latex.allowed_commands: unknown_command", for the secondary line
     known: bool  # False when the code has no message of its own (neutral fallback)
+    counted: bool = False  # the sentence already holds the notice's count (a notice's "{count}")
 
 
 def _drawn_wording(text: str) -> str:
@@ -962,9 +944,16 @@ CONVERTED_NOTICE_MESSAGES: dict[str, str] = {
 
 
 def explain_notice(notice: Notice) -> Explained:
+    """The sentence for a notice, with its "{count}" filled: every screen that prints a notice
+    goes through here, so none shows the placeholder."""
     converted = notice.element_id is None and notice.code in CONVERTED_NOTICE_MESSAGES
     text = (CONVERTED_NOTICE_MESSAGES if converted else NOTICE_MESSAGES).get(notice.code)
-    return Explained(text or UNKNOWN_NOTICE_MESSAGE, notice.code, known=text is not None)
+    counted = text is not None and "{count}" in text
+    if text is not None and counted:
+        text = text.replace("{count}", f"{notice.count:,}")
+    return Explained(
+        text or UNKNOWN_NOTICE_MESSAGE, notice.code, known=text is not None, counted=counted
+    )
 
 
 def severity_label(check: Check) -> str:

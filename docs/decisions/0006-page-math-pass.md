@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed**, behind `FEATURE_PAGE_MATH` (default off). Development sets: no effect on OpenStax (docs/eval-page-math.md). Real LaTeX PDFs (arXiv): about +2 points of exact equations on the development papers and on a fresh registered split of 18 papers, but more wrong equations nobody is asked about (+1.1 per 100 on the fresh split, registered limit +0.5), so it is not on by default (docs/eval-realworld.md) |
+| Status | **Withdrawn 2026-12-13**: the code is deleted (it was off in production, and the page reader reads typed math pages instead). It was **Proposed**, behind `FEATURE_PAGE_MATH` (default off). Development sets: no effect on OpenStax (docs/eval-page-math.md). Real LaTeX PDFs (arXiv): about +2 points of exact equations on the development papers and on a fresh registered split of 18 papers, but more wrong equations nobody is asked about (+1.1 per 100 on the fresh split, registered limit +0.5), so it is not on by default (docs/eval-realworld.md) |
 | Date | 2026-10-21 |
 | Decider | Harish |
 
@@ -80,7 +80,7 @@ mathematics is. Layout's rules stay as the fallback and as the check.
    today; if its answer matches neither reading the fix is a required review flag. A
    layout-only span gets its confidence multiplied by `PAGE_MATH_UNCONFIRMED_FACTOR`. The
    design proposed 0.9; on the development set that sent 16 equations to a person for being
-   unconfirmed and 14 of them were right, so the default is 1.0 (the mechanism stays, off).
+   unconfirmed and 14 of them were right, so the default was 1.0, and the setting has since been removed.
 5. **Cost.** One haiku call per page (measured $0.0016 to $0.0020 at effort medium with the
    image and the text layer), plus the main-model escalations that disagreements cause. Target for the whole
    pipeline: at most about $0.017 per page on the development sets. Page-pass calls are

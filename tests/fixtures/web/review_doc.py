@@ -182,24 +182,3 @@ def review_output() -> ConversionOutput:
     )
     return ConversionOutput(result=result, crops={k: v for k, v in crops.items() if k in {
         "p1-e2", "p1-e5", "p1-e6", "p2-e2"}})  # fmt: skip
-
-
-# --------------------------------------------------------------------------- a dense page
-
-# A handout column as the real LaTeX handout has it: an inline equation on nearly every
-# line, two to a line, set 13 pt apart, under a numbered heading, and a display equation.
-# One decision (a bold w, a vector, read as a plain w), one optional note, every other
-# equation accepted: with "Show accepted" the page is as dense as review pages get.
-DENSE_LINES = [
-    ("A vector", "v", "is a list of", "n", "real numbers."),
-    ("Vectors of the same length", "u", "add component by", "i", "component."),
-    ("A body turning with angular velocity", "w", "moves a point", "r", "along."),
-    ("The length", "x", "is the square root of", "y", "and more."),
-    ("When", "A", "is square the system", "b", "has one answer."),
-    ("Each root", "c", "gives a vector", "q", "of its own."),
-    ("The product", "k", "of two", "m", "numbers."),
-    ("For every", "t", "the value", "s", "is set."),
-]
-DENSE_REQUIRED = "w"  # bold in the PDF, plain in the proposal
-DENSE_OPTIONAL = "x"
-BOLD_W = "\U0001d430"  # MATHEMATICAL BOLD SMALL W

@@ -267,6 +267,53 @@ def _plural(n: int, one: str, many: str | None = None) -> str:
     return f"{n} {one if n == 1 else (many or one + 's')}"
 
 
+_ROMAN = (
+    (1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"),
+    (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i"),
+)  # fmt: skip
+
+
+def _ol_marker(kind: str, n: int) -> str:
+    """What a browser draws before item `n` of an `<ol type=kind>` ("9", "c", "iv"); a number
+    where the type has no form for it (zero, a negative, a roman numeral over 3999)."""
+    if kind in ("a", "A") and n >= 1:
+        letters = ""
+        while n:
+            n, r = divmod(n - 1, 26)
+            letters = chr(97 + r) + letters
+        return letters.upper() if kind == "A" else letters
+    if kind in ("i", "I") and 1 <= n <= 3999:
+        roman = ""
+        for value, glyph in _ROMAN:
+            while n >= value:
+                roman, n = roman + glyph, n - value
+        return roman.upper() if kind == "I" else roman
+    return str(n)
+
+
+def _ol_markers(node: Node, entries: Sequence[Node]) -> list[str]:
+    """The marker the browser draws before each item of a numbered list ("9.", "c.", "iv."),
+    counted as HTML counts them: `start`, `reversed`, `type` and an item's own `value`. On the
+    page that number is content (an exam's question 9), and it is nowhere in the item's words.
+    A list that draws no markers has none to say: a bulleted list, and a list with
+    `role="list"` (the output writes that role on every list with `list-style: none`: one
+    whose printed markers are in its words, and an algorithm's steps)."""
+    if node.tag != "ol" or node.get("role") == "list":
+        return [""] * len(entries)
+
+    def number(text: str, otherwise: int) -> int:
+        return int(text) if re.fullmatch(r"\s*[+-]?\d+\s*", text) else otherwise
+
+    backwards = "reversed" in node.attrs
+    n = number(node.get("start"), len(entries) if backwards else 1)
+    markers = []
+    for entry in entries:
+        n = number(entry.get("value"), n)
+        markers.append(f"{_ol_marker(node.get('type'), n)}.")
+        n += -1 if backwards else 1
+    return markers
+
+
 def _language_name(tag: str) -> str:
     from readablestem.pipeline.language import language_name
 
@@ -308,6 +355,8 @@ class _Transcript:
         self.lang = ""
         self.full = False
         self._label: str | None = None  # the role the next paragraph takes ("List item 2 of 5")
+        self._marker = ""  # the number a numbered list draws before that item ("9.")
+        self._marker_at = 0  # how many items there were when that list item began
         self._details = ""  # the role of text inside a <details> ("Long description")
         self._flagged = False  # inside a block kept as an image
         self._held: set[str] = set()  # kinds met inside the text being collected
@@ -383,6 +432,8 @@ class _Transcript:
         if self._details:
             self.add(self._details, text, "figure", say=text, held=held)
         elif label:
+            if self._marker and len(self.items) == self._marker_at:  # the item's first words
+                text, self._marker = f"{self._marker} {text}", ""
             self.add(label, text, "list-item", say=text, held=held)
         else:
             self.add(role, text, kind, say=text, held=held)
@@ -686,14 +737,22 @@ class _Transcript:
         nested = ", nested" if self._lists else ""
         word = LISTEN_LABELS["list"]
         self.add(word, count + nested, "list", say=f"{word}, {count}{nested}")
-        outer = self._label
+        outer = self._label, self._marker, self._marker_at
+        markers = _ol_markers(node, entries)
         self._lists += 1
-        for k, entry in enumerate(entries, 1):
-            self._label = f"{_LIST_ITEM} {k} of {n}"
+        for k, (entry, marker) in enumerate(zip(entries, markers, strict=True), 1):
+            label = self._label = f"{_LIST_ITEM} {k} of {n}"
+            first = self._marker_at = len(self.items)
+            self._marker = marker
             self.walk(entry, depth)
-            self._label = None
+            if self._marker and not self.full and len(self.items) < MAX_ITEMS:
+                # The item starts with something that is not words (an equation, a table, a
+                # list of its own): its number is said by itself, before it.
+                self.add(label, marker, "list-item", say=marker)
+                self.items.insert(first, self.items.pop())
+            self._label, self._marker = None, ""
         self._lists -= 1
-        self._label = outer
+        self._label, self._marker, self._marker_at = outer
         for child in node.children:  # stray content between items is read, not lost
             if isinstance(child, Node) and child.tag not in ("li",):
                 self.block(child, depth + 1)

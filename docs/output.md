@@ -143,7 +143,7 @@ pictures; nothing in the text, MathML, alt text, headings, tables or links is ch
 
 The folder is the same `<ascii title>-<first 6 characters of the job id>` as the Canvas zip,
 so two documents imported into one course do not overwrite each other. The same document
-gives the same bytes. `check_cartridge` checks a package against the rules of the CC 1.3
+gives the same bytes. `tests/_cartridge_check.py` checks a package against the rules of the CC 1.3
 profile that apply to this content (the list is in its docstring: root element and namespace,
 schema and version, a titled LOM record, one rooted-hierarchy organization, items that point
 at resources, `webcontent` resources whose `href` is one of their files, every listed file
@@ -747,6 +747,14 @@ as printed (`list_marker`: "•", "a.", "(iii)"), `list_ordered` and `list_level
 - Anything else ("(a)", "3)", a gap in the numbering, mixed case) keeps the printed
   marker as text in `<span class="list-marker">` inside a list with `list-style: none`
   and `role="list"` (Safari drops the list semantics of a list without a list style).
+  A marker the page sets in bold while the item's words are not (`Element.list_marker_bold`,
+  from `text_pass.bold_marker`, under the rule of a bold run) is written in `<strong>` inside the
+  span, and a list with one is written with printed markers, since the browser's own number
+  cannot be bold.
+- The page number a printed contents entry ends in is a `<span class="page-number">` after its
+  title and a space (a `page` run), inside the entry's link when it has one. Word, EPUB,
+  Canvas and the listen view carry it as the entry's last word; none writes a word of its own
+  for it.
 - A paragraph or heading between items ends the list; a numbered list that resumes
   after it gets `start`, so the numbers stay right. A display equation between two items
   is written inside the item before it (after its text, before any nested list), so the
@@ -956,6 +964,11 @@ converted it; a page made from several results names only the code.
   (`Fix.review == "optional"`).
 
 ## Pages converted from an image (ADR 0007, `FEATURE_IMAGE_PAGES`)
+
+A typed page (route R2 or R3) that the page reader built and whose words the text-layer check compared
+(`page_reader_layer_check`, no skip) was not read from a picture: it has none of what follows
+(no note, no original, no `image_page_converted` notice, no no-text-layer checks;
+`image_page.held_against_layer`). Its blocks are tiered like those layout builds.
 
 A page `page_type` calls scanned or handwritten, with the flag on, is read by one vision call
 and written as ordinary elements (`pipeline/image_page.py`); with the flag off, or when the
@@ -1361,8 +1374,7 @@ and Listen are written from the same HTML. A text edit moves the runs with the w
 not change and takes off those whose words did, without a message (it is only the look of
 the words). Runs come from the text pass (docs/layout.md "Bold, italic and fixed-pitch
 words"); a Word or LaTeX source says them outright and gets the same runs (below).
-`CONTENT_RUNS` off finds and counts them (`strong_runs`, `emphasis_runs`, `code_runs` in the
-trace) and writes none, in a source's table cells as in its text. A font is fixed-pitch by its
+The runs are counted too (`strong_runs`, `emphasis_runs`, `code_runs` in the trace). A font is fixed-pitch by its
 name ("mono", Courier, Consolas, Menlo and the like); a name that holds "Monotype", the foundry
 (Monotype Corsiva is a script face), is not.
 
@@ -1462,10 +1474,8 @@ files: “rubric.txt”") on the job page. Neither adds a decision; the note par
 ordinary one, whose words an instructor may change. No tool takes one paragraph out: the
 page can be left out, or the PDF uploaded again without the comment.
 
-`CONTENT_RUNS` (on by default since 2026-11-18, and in the production profile) is the
-rollout switch. Off, struck runs are found and counted in the trace (`deleted_runs`,
-`deleted_runs_written: 0`) but not stored or written, and no notice is raised: the output
-is as the release before it wrote them. A result without runs is stored and
+Struck runs are always stored and written (since 2026-11-18; the shadow rollout that only
+counted them is gone). A result without runs is stored and
 written byte for byte as before (the field is left out of the JSON when empty), and a
 result with runs loads in a release that does not know them, which writes the words plain.
 
@@ -2013,7 +2023,7 @@ Keep the two in step when a limit changes.
   cleaned and checked as alt text and escaped when written. The image is still labeled "Not
   converted."
 - **Pages left out** (`DocumentResult.omitted`) are not in the file; the student note says
-  "Page 1 of the original PDF was left out of this file." (`assemble.omitted_pages_note`), and an
+  "Page 1 of the original PDF was left out of this file." (`checked_words.left_out_sentence`), and an
   internal link or cross-reference to an element on such a page is taken off at render
   (`assemble._without_dead_links`).
 - **A paragraph or list item left out** (`DocumentResult.left_out_blocks`) is not in the file,

@@ -1,8 +1,8 @@
-"""The review card of a typed equation the page witness read differently (`web.reading_chips`,
-T8): the other reading beside the proposal (rendered, and how it is said), why the item is
-asked, one button for the whole of it and chips for the symbols that differ. They are ordinary
-edits (checked, audited with their origin, undoable), nothing is chosen for the person, and
-nothing shows after the LaTeX changed.
+"""The review card of an equation the page reader and the crop read differently
+(`web.reading_chips`, T8): the other reading beside the proposal (rendered, and how it is said),
+why the item is asked, one button for the whole of it and chips for the symbols that differ.
+They are ordinary edits (checked, audited with their origin, undoable), nothing is chosen for the
+person, and nothing shows after the LaTeX changed.
 """
 
 from __future__ import annotations
@@ -30,11 +30,11 @@ CROP = {"is_equation": True, "latex": "a + b = d", "confidence": 0.9}
 PROPOSAL = "x + y = 2"
 
 
-def witness_output(
-    other: str = "x + y = 3", *, source="page_witness", code="witness_mismatch", text=None
-):
-    """`text`: the PDF's text for the equation; by default the fixture's own is dropped (no
-    text layer to compare with), so a choice is checked like any edit and passes."""
+def reader_output(other: str = "x + y = 3", *, text=None):
+    """A document whose equation the page reader read as the proposal and the crop read
+    differently (`other`). `text`: the PDF's text for the equation; by default the fixture's own
+    is dropped (no text layer to compare with), so a choice is checked like any edit and
+    passes."""
     output = review_output()
     next(e for e in output.result.elements if e.id == ID).text = text
     fix = next(f for f in output.result.fixes if f.element_id == ID)
@@ -42,10 +42,15 @@ def witness_output(
     fix.status, fix.review, fix.confidence = Status.NEEDS_REVIEW, "required", 0.9
     fix.equation = EquationFix(
         latex=PROPOSAL, mathml=mathml or "", speech="x plus y equals 2", display="block",
-        other_latex=other, other_source=source,
+        other_latex=other, other_source="crop",
     )  # fmt: skip
     fix.checks = [
-        Check(name="equation.witness_reading", passed=False, severity="warning", code=code)
+        Check(
+            name=equation_step.PAGE_READING,
+            passed=False,
+            severity="warning",
+            code=equation_step.READER_CROP_CODE,
+        )
     ]
     return output
 
@@ -66,8 +71,8 @@ def open_env(tmp_path, output, **settings):
 
 
 @pytest.fixture
-def witnessed(tmp_path):
-    env, running = open_env(tmp_path, witness_output(), feature_page_witness=True)
+def other_reading_env(tmp_path):
+    env, running = open_env(tmp_path, reader_output())
     yield env
     running.__exit__(None, None, None)
 
@@ -113,39 +118,41 @@ def other(body: str) -> str:
 # --------------------------------------------------------------------------- choosing
 
 
-def test_choosing_the_other_reading_is_an_ordinary_audited_undoable_edit(witnessed):
-    assert pick(witnessed, "x + y = 3").status_code in (200, 303)
-    fix = stored(witnessed).fix_for(ID)
+def test_choosing_the_other_reading_is_an_ordinary_audited_undoable_edit(other_reading_env):
+    assert pick(other_reading_env, "x + y = 3").status_code in (200, 303)
+    fix = stored(other_reading_env).fix_for(ID)
     assert fix is not None and fix.status is Status.EDITED and fix.reviewed
     assert fix.equation.latex == "x + y = 3" and "<math" in fix.equation.mathml  # type: ignore[union-attr]
     assert fix.equation.other_latex is None  # type: ignore[union-attr]
-    with session_scope(witnessed.ctx.factory) as session:
+    with session_scope(other_reading_env.ctx.factory) as session:
         [edit] = [e for e in session.scalars(select(ReviewEdit)).all() if e.element_id == ID]
     assert edit.action == "edit" and edit.after.get(WITNESS_KEY) is True
     assert CHOICE_KEY not in edit.after
     assert record.WITNESS_WORDS == "Edited: chose the other reading of this equation"
-    assert "other-reading" not in card(witnessed)  # hidden once decided
-    page = screen(witnessed, f"?item={ID}")
+    assert "other-reading" not in card(other_reading_env)  # hidden once decided
+    page = screen(other_reading_env, f"?item={ID}")
     version = re.search(r'name="version" value="(\d+)"', page).group(1)  # type: ignore[union-attr]
-    undone = witnessed.browser.post(
-        f"/jobs/{witnessed.job_id}/undo",
+    undone = other_reading_env.browser.post(
+        f"/jobs/{other_reading_env.job_id}/undo",
         data={
-            "csrf_token": token(witnessed.browser, f"/jobs/{witnessed.job_id}/review"),
+            "csrf_token": token(
+                other_reading_env.browser, f"/jobs/{other_reading_env.job_id}/review"
+            ),
             "version": version,
             "view": "split",
         },
     )
     assert undone.status_code in (200, 303)
-    back = stored(witnessed).fix_for(ID)
+    back = stored(other_reading_env).fix_for(ID)
     assert back is not None and back.status is Status.NEEDS_REVIEW
     assert back.equation.latex == PROPOSAL  # type: ignore[union-attr]
-    assert "other-reading" in card(witnessed)  # open again, with its other reading
+    assert "other-reading" in card(other_reading_env)  # open again, with its other reading
 
 
 def test_a_choice_the_pdfs_text_contradicts_is_refused_like_a_typed_edit_with_the_same_way_on(
     tmp_path,
 ):
-    with case(tmp_path, witness_output(text=PROPOSAL), feature_page_witness=True) as env:
+    with case(tmp_path, reader_output(text=PROPOSAL)) as env:
         refused = pick(env, "x + y = 3")
         assert refused.status_code == 422
         assert "Use my edit anyway" in refused.text  # the usual way on, with the LaTeX in the box
@@ -156,7 +163,7 @@ def test_a_choice_the_pdfs_text_contradicts_is_refused_like_a_typed_edit_with_th
 def test_a_scans_display_is_the_readers_and_the_crops_reading_is_the_other_one_to_choose(tmp_path):
     """On a page without a text layer the page reader's reading of a display is what the student
     gets (the struck term kept), and where the crop's reading differs the reviewer sees it and
-    can take it, with the reader on and the page witness off; the record says it was the choice
+    can take it, with the reader on; the record says it was the choice
     of the other reading, and the outcome says whose it was."""
     answer = (
         "<page_html>"

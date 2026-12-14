@@ -21,7 +21,7 @@ ANTHROPIC_MAIN_MODEL = "claude-opus-5-5"  # production
 class Settings:
     anthropic_cheap_model: str = ANTHROPIC_CHEAP_MODEL
     claude_check_model: str = "claude-sonnet-5-5"
-    page_math_model: str | None = None
+    page_order_model: str | None = None
     retries: int = 3
 """
 PROMPT = "src/readablestem/models/prompts/equation.md"

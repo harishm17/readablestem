@@ -33,11 +33,9 @@ def by_model(**answers) -> FakeVisionClient:
     return FakeVisionClient(responders={"equation": lambda req: table[req.model]})
 
 
-def run(client, witness: str | None = None, **element):
+def run(client, **element):
     element = {"display": "inline", "text": "x0"} | element
     el = equation_element(**element)
-    if witness is not None:  # a second reader that agrees
-        el = el.model_copy(update={"witness_latex": witness, "witness_status": "match"})
     return transcribe(el, PNG, client=client, settings=SETTINGS)
 
 

@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 RETRYABLE = {"api_error", "timeout", "invalid_output", "refused"}
 # What sends a whole-page step to the other model: a refusal or a service error. A page
 # answer that is not valid ran into its output limit, and the step has its own way to ask
-# again for that (`page_witness` splits the page).
+# again for that.
 PAGE_RETRYABLE = frozenset({"api_error", "timeout", "refused"})
 
 

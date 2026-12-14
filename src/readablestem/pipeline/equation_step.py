@@ -3,7 +3,7 @@
 Routing: the main model reads every equation, first and once. The request goes through
 `models.router.call_with_fallback`, so an outage on the main model falls back to the cheap one;
 that answer cannot be read again by the main model (it has just failed), so it is accepted only
-where something else read it (the page pass or the witness agrees, `_owes_main_reading`) and
+where something else read it (the page reader's reading agrees, `_owes_main_reading`) and
 asks otherwise (`fallback_not_reread`). A reading by the cheap model alone is never accepted,
 and two readings by the same cheap model are not an independent check, so starting cheap would
 only add a call. Every attempt's `ModelCall` ends up on the fix.
@@ -33,7 +33,7 @@ reading's species and arrows are compared as well (`chem_check`, check
 a changed state or arrow, a neighbour word in a formula, a reaction cut short; meaning-level
 too.
 
-With `EQUATION_GLYPH_CHECKS` the glyphs under the box and beside it are kept with the element
+The glyphs under the box and beside it are kept with the element
 (`Element.glyphs`) and two things are added. A reading that goes on past the box (the line
 context's) is compared with the glyphs it covers, not the box's text (`reading_layer`,
 `text_layer_compare.extend_text_layer`): every check below uses that layer. And the style of each
@@ -62,7 +62,7 @@ nothing can confirm the reading: it gets the note `equation.no_text_layer`, whic
 (`core.triage.REASONS`). The model may still answer that the picture is not an equation (rule 2);
 the main model's verdict then sends the box to the figure step. Because the note asks nobody,
 and the text-layer comparison checks symbols, not structure, a reading that only the cheap model
-made (the main model failed; no page-pass or witness reading made by another model agrees with
+made (the main model failed; no page-reader reading made by another model agrees with
 it) is owed the main model's reading (`_owes_main_reading`): it cannot be made, so the answer
 stands with the check `fallback_not_reread`, which asks.
 
@@ -129,10 +129,9 @@ from readablestem.pipeline import (
     file_account,
     glyph_reconcile,
     layout,
+    math_canonical,
     not_equation,
     notation_memory,
-    page_math,
-    witness_reconcile,
 )
 from readablestem.pipeline.chem import expand_ce as chem_expand_ce
 from readablestem.pipeline.chem_check import compare_species
@@ -165,19 +164,19 @@ PROMPT_VERSION = load_prompt(PROMPT_NAME).version
 NOTATION_PROMPT_NAME = "equation_notation"
 NOTATION_PROMPT_VERSION = load_prompt(NOTATION_PROMPT_NAME).version
 # Appended to either prompt when an inline equation comes with its line, span boxed
-# (`Settings.equation_line_context`, `layout.crop_line`); the version names both parts.
+# (`layout.crop_line`); the version names both parts.
 LINE_PROMPT_NAME = "equation_line"
 # Appended to either prompt, before the line part, when the request carries the file's account of
 # the box (`Settings.equation_file_facts`, `pipeline.file_account`); the version names it too.
 FILE_PROMPT_NAME = "equation_file"
 
-# The page math pass's second reading (ADR 0006; `Element.page_latex`). Agreement of the crop's
-# reading with it lifts a usable answer whose checks all pass to this confidence. The main
-# model reads every crop first and has no one left to ask, so a reading the page pass contradicts
-# is a required decision. Agreement with the page pass also spares the main reading a fallback
-# answer would otherwise be owed (`_owes_main_reading`), but only when the page pass's reading was
-# made by another model than the fallback's (`Element.page_model`): by default the page pass is
-# the cheap model too, and the cheap model agreeing with itself is no check.
+# The page reader's second reading (`Element.page_latex`). Agreement of the crop's reading with
+# it lifts a usable answer whose checks all pass to this confidence. The main model reads every
+# crop first and has no one left to ask, so a reading the page reader contradicts is a required
+# decision. Agreement with the page reader also spares the main reading a fallback answer would
+# otherwise be owed (`_owes_main_reading`), but only when the page reader's reading was made by
+# another model than the fallback's (`Element.page_model`): the cheap model agreeing with itself
+# is no check.
 # On a display of a page the page reader built that has no text layer
 # (`IMAGE_PAGE_READER_PROPOSAL_REASON`) the roles are swapped: the reader's reading is the
 # proposal and the crop's reading checks it (`_serve_reader_reading`).
@@ -187,18 +186,6 @@ PAGE_READING_CODE = "page_reading_mismatch"
 # The same check where the page reader's reading is the proposal and the crop's reading disagrees
 # with it (`_serve_reader_reading`): both readings are shown, so the reviewer picks one.
 READER_CROP_CODE = "reader_crop_mismatch"
-# The page witness's reading (`pipeline.witness_reconcile`, `FEATURE_PAGE_WITNESS`). Agreement
-# of a usable fallback answer with it (equal after notation folding, extents within one glyph)
-# spares the main reading it would otherwise be owed (`_owes_main_reading`) only when the
-# witness's reading was made by another model than the fallback's (`Element.witness_model`); the
-# review rules are not changed. A disagreement, a witness extent that is not the element's, and a
-# formula only the witness found are required decisions that show both readings.
-WITNESS_READING = "equation.witness_reading"
-WITNESS_MISMATCH_CODE = "witness_mismatch"
-WITNESS_EXTENT = "equation.witness_extent"
-WITNESS_EXTENT_CODE = "witness_extent_differs"
-WITNESS_ADDED = "equation.witness_added"
-WITNESS_ADDED_CODE = "witness_added"
 MAX_OUTPUT_TOKENS = 2048  # LaTeX up to 2000 chars plus reasoning tokens
 # A model that thinks within its own allowance (claude: `pricing.Price.thinking_tokens`)
 # needs the answer's room only: 2000 characters of LaTeX are about 700 tokens.
@@ -444,7 +431,7 @@ def restyle_bold_italic(latex: str, text_layer: str | None, glyphs: Sequence[Gly
     (`\boldsymbol`, `\bm`, CMMIB) is small, and every reading says `\mathbf`. The layout
     step writes the text layer's bold-italic letters as bold-italic code points, so the
     letter's face is known. A letter drawn in both faces is left as the model wrote it.
-    `glyphs` (`Element.glyphs`, with `EQUATION_GLYPH_CHECKS`) say the face of every letter,
+    `glyphs` (`Element.glyphs`) say the face of every letter,
     including those of a font whose name the text layer does not call bold italic
     (`LMMathItalic10-Bold`: bold and italic flags), and are used instead of the text."""
     if not text_layer or "\\mathbf" not in latex:
@@ -859,16 +846,6 @@ def text_layer_similarity(text_layer: str | None, mathml: str) -> float | None:
     return 2 * sum((expected & got).values()) / total if total else None
 
 
-def symbol_dice(text: str, mathml: str) -> float:
-    """Dice similarity of the symbol bags of a text and a MathML, with no minimum of symbols
-    (`text_layer_similarity` declines to judge a text of fewer than three): 1.0 when neither
-    has a letter, digit or Greek letter. For comparing two readings of the same stretch."""
-    expected = _symbol_bag(text)
-    got = _mathml_symbols(mathml)
-    total = sum(expected.values()) + sum(got.values())
-    return 2 * sum((expected & got).values()) / total if total else 1.0
-
-
 def text_layer_symbols_differ(text_layer: str | None, mathml: str) -> bool | None:
     """Do the letters, digits and Greek letters of the PDF text layer and the MathML
     differ at all (as multisets: one wrong digit, one misread Greek letter, a dropped
@@ -1070,7 +1047,7 @@ class _Candidate:
     speech: str = ""
     checks: list[Check] = field(default_factory=list)
     confidence: float | None = None
-    # `EQUATION_GLYPH_RECONCILE`: the corrections made from the PDF's glyphs (codes of
+    # The corrections made from the PDF's glyphs (codes of
     # `glyph_reconcile.CODES`), the reading before the first, and the equation number a display
     # had read into its LaTeX (`glyph_reconcile.edge_label`).
     corrections: list[str] = field(default_factory=list)
@@ -1260,7 +1237,6 @@ def _evaluate(
     *,
     course_bold: frozenset[str] = frozenset(),
     spoken: dict[str, str] | None = None,
-    reconcile: bool = False,
 ) -> _Candidate:
     """One reading, validated and checked against the PDF."""
     if output is None:
@@ -1274,7 +1250,7 @@ def _evaluate(
     candidate.latex = restyle_bold_italic(read, base.text, span)
     if candidate.latex != read:
         candidate.restyled.append("bold_italic")
-    if reconcile and element.glyphs is not None:
+    if element.glyphs is not None:
         before = candidate.latex
         candidate.latex = glyph_reconcile.restyle_script(candidate.latex, element.glyphs.scr)
         if candidate.latex != before:
@@ -1288,10 +1264,9 @@ def _evaluate(
     candidate.mathml, candidate.checks = _convert(candidate.latex, display)
     if candidate.mathml is None:
         return candidate
-    if reconcile:
-        _reconcile(candidate, element, display, base)
-        if candidate.label:  # the number is no part of the formula the glyphs are checked against
-            base = replace(base, text=glyph_reconcile.without_label(base.text, candidate.label))
+    _reconcile(candidate, element, display, base)
+    if candidate.label:  # the number is no part of the formula the glyphs are checked against
+        base = replace(base, text=glyph_reconcile.without_label(base.text, candidate.label))
     candidate.speech, speech_check = _speech(candidate.mathml, spoken)
     candidate.checks.append(speech_check)
     meaning = False  # a meaning-level difference from the text layer
@@ -1395,10 +1370,10 @@ def _evaluate(
 
 
 def _reconcile(candidate: _Candidate, element: Element, display: Display, base: TextLayer) -> None:
-    """Correct a valid reading from the glyphs where they are plain (`glyph_reconcile`, behind
-    `Settings.equation_glyph_reconcile`). Each rule that fires re-converts the reading and is kept
-    only if the result converts; the checks that follow then compare the corrected reading with
-    the PDF, so a correction that is not the PDF's is still flagged. In any doubt, nothing."""
+    """Correct a valid reading from the glyphs where they are plain (`glyph_reconcile`).
+    Each rule that fires re-converts the reading and is kept only if the result converts; the
+    checks that follow then compare the corrected reading with the PDF, so a correction that is
+    not the PDF's is still flagged. In any doubt, nothing."""
     context = element.glyphs
     if context is None or candidate.mathml is None:
         return
@@ -1488,11 +1463,11 @@ def _owes_main_reading(
     candidate: _Candidate, element: Element, agrees_with_page: bool | None, settings: Settings
 ) -> bool:
     """The fallback model's usable reading is the only reading: the main model failed, the page
-    pass made no reading of the span to compare, and the page witness has none. Accepted as it
+    pass made no reading of the span to compare. Accepted as it
     stands, it would reach a student on the cheap model's word alone. This holds when the text
     layer was compared with it too: that comparison checks the letters and digits, not the
     structure (a stray piece, a fraction put as two lines, a script on the wrong symbol pass
-    it). A reading the main model gave, or that a second reader (page pass, witness) agrees
+    it). A reading the main model gave, or that the page reader's reading agrees
     with, is not owed; nor is a box that asks whatever a second reading says (half a fraction)."""
     if candidate.output is None or not candidate.output.is_equation or not candidate.usable:
         return False
@@ -1501,9 +1476,9 @@ def _owes_main_reading(
     if layout.REASON_HALF_FRACTION in element.reasons:
         return False  # asks anyway (`HALF_FRACTION_CODE`); a second reading cannot show the rest
     # A second reading counts only when another model made it, and which model made it is what
-    # the call that made it says (`Element.page_model`, `.witness_model`), not what the settings
-    # name: in an outage the page pass and the witness fall back to the same cheap model, and the
-    # cheap model agreeing with itself is no check. A reading with no recorded model is not
+    # the call that made it says (`Element.page_model`), not what the settings name: in an
+    # outage the page reader falls back to the same cheap model, and the cheap model agreeing
+    # with itself is no check. A reading with no recorded model is not
     # known to be another model's, so it does not count.
     fallback = _served(candidate)
     page_counts = (
@@ -1511,12 +1486,7 @@ def _owes_main_reading(
         and element.page_model is not None
         and element.page_model != fallback
     )
-    witness_counts = (
-        element.witness_latex is not None
-        and element.witness_model is not None
-        and element.witness_model != fallback
-    )
-    return not page_counts and not witness_counts
+    return not page_counts
 
 
 _SINGLE_BRACED = re.compile(r"([_^])\{(\\[A-Za-z]+|[A-Za-z0-9])\}")
@@ -1533,7 +1503,7 @@ def _page_stream(element: Element) -> list[str] | None:
     flag is off, layout found the span alone, or the LaTeX does not convert)."""
     if element.page_status != "span" or not element.page_latex:
         return None
-    return page_math.latex_stream(element.page_latex)
+    return math_canonical.latex_stream(element.page_latex)
 
 
 def _agrees(candidate: _Candidate, page: list[str] | None) -> bool | None:
@@ -1543,7 +1513,7 @@ def _agrees(candidate: _Candidate, page: list[str] | None) -> bool | None:
         return None
     if candidate.output is None or not candidate.output.is_equation:
         return None
-    stream = page_math.mathml_stream(candidate.mathml)
+    stream = math_canonical.mathml_stream(candidate.mathml)
     return None if stream is None else stream == page
 
 
@@ -1561,19 +1531,17 @@ def _lift(candidate: _Candidate) -> None:
 
 
 def _compare_readings(
-    candidate: _Candidate, page: list[str], *, lift: bool = True, both_shown: bool = False
+    candidate: _Candidate, page: list[str], *, both_shown: bool = False
 ) -> bool | None:
     """Record how the reading stands against the page pass's, and flag it when the two do not
-    meet (module constants). `lift`: agreement raises the confidence
-    (`Settings.page_math_agreement_lift`). `both_shown`: the page reading is offered beside it
-    (a "Read again" of a reader's display), so the flag is `READER_CROP_CODE`. Returns whether the
-    two agree (None: nothing to compare)."""
+    meet (module constants). Agreement raises the confidence (`_lift`). `both_shown`: the page
+    reading is offered beside it (a "Read again" of a reader's display), so the flag is
+    `READER_CROP_CODE`. Returns whether the two agree (None: nothing to compare)."""
     agrees = _agrees(candidate, page)
     if agrees is None:
         return None
     if agrees:
-        if lift:
-            _lift(candidate)
+        _lift(candidate)
         candidate.checks.append(Check(name=PAGE_READING, passed=True))
         return True
     code = READER_CROP_CODE if both_shown else PAGE_READING_CODE
@@ -1586,15 +1554,13 @@ def _serve_reader_reading(
     crop: _Candidate,
     display: Display,
     *,
-    lift: bool,
     course_bold: frozenset[str],
     spoken: dict[str, str] | None,
-    reconcile: bool,
 ) -> tuple[_Candidate, tuple[str, OtherSource] | None] | None:
     """The page reader's reading as the proposal, the crop's as its check, for a display the
     reader's build marked (`IMAGE_PAGE_READER_PROPOSAL_REASON`: a page without a text layer).
 
-    The reader's candidate is built as `_settle_witness` builds its rival, from
+    The reader's candidate is built from
     `Element.page_latex`, which stays the served LaTeX exactly (the reader's doubt chips are
     offered only for that string). It keeps the crop's calls and takes the lower of the reader
     block's confidence (`Element.image_confidence`) and the crop model's own. Agreement
@@ -1636,89 +1602,18 @@ def _serve_reader_reading(
         display,
         course_bold=course_bold,
         spoken=spoken,
-        reconcile=reconcile,
     )
     if not reader.usable or reader.mathml is None or reader.latex != element.page_latex:
         return None
     reader.checks.extend(c for c in crop.checks if c.name == "equation.no_text_layer")
     if agrees:
-        if lift:
-            _lift(reader)
+        _lift(reader)
         reader.checks.append(Check(name=PAGE_READING, passed=True))
         return reader, None
     reader.checks.append(
         Check(name=PAGE_READING, passed=False, severity="warning", code=READER_CROP_CODE)
     )
     return reader, (crop.latex, "crop")
-
-
-def _settle_witness(
-    element: Element,
-    candidate: _Candidate,
-    display: Display,
-    *,
-    course_bold: frozenset[str],
-    spoken: dict[str, str] | None,
-    reconcile: bool = False,
-) -> tuple[_Candidate, tuple[str, OtherSource] | None]:
-    """Record how the final reading stands against the page witness's, and settle a
-    disagreement: the candidate whose symbols are closer to the glyphs of the extent is the
-    proposal, the other is returned as `(latex, source)` for `EquationFix.other_latex`, and
-    the fix is a required decision (a failed warning). Agreement adds a passed note."""
-    witness = witness_reconcile.reading(element)
-    other: tuple[str, OtherSource] | None = None
-    usable = (
-        candidate.usable
-        and candidate.mathml is not None
-        and candidate.output is not None
-        and candidate.output.is_equation
-    )
-    if element.witness_status == "added":
-        candidate.checks.append(
-            Check(name=WITNESS_ADDED, passed=False, severity="warning", code=WITNESS_ADDED_CODE)
-        )
-    if element.witness_latex is None or not usable or candidate.mathml is None:
-        return candidate, other
-    if witness is None:  # the extents differ: the readings are of different stretches
-        if not witness_reconcile.agrees(element.witness_latex, candidate.mathml, display=display):
-            candidate.checks.append(
-                Check(
-                    name=WITNESS_EXTENT,
-                    passed=False,
-                    severity="warning",
-                    code=WITNESS_EXTENT_CODE,
-                )
-            )
-            other = (element.witness_latex, "page_witness")
-        return candidate, other
-    if witness_reconcile.agrees(witness, candidate.mathml, display=display):
-        candidate.checks.append(Check(name=WITNESS_READING, passed=True))
-        return candidate, other
-    rival = _evaluate(
-        EquationOutput(is_equation=True, latex=witness, confidence=candidate.confidence or 0.5),
-        [],
-        element,
-        display,
-        course_bold=course_bold,
-        spoken=spoken,
-        reconcile=reconcile,
-    )
-    winner = (
-        witness_reconcile.adjudicate(evidence(element).text, candidate.mathml, rival.mathml)
-        if rival.usable and rival.mathml is not None
-        else "crop"
-    )
-    if winner == "witness":
-        other = (candidate.latex, "crop")
-        rival.calls = candidate.calls
-        rival.confidence = candidate.confidence
-        candidate = rival
-    else:
-        other = (witness, "page_witness")
-    candidate.checks.append(
-        Check(name=WITNESS_READING, passed=False, severity="warning", code=WITNESS_MISMATCH_CODE)
-    )
-    return candidate, other
 
 
 # ----------------------------------------------------------------------- status
@@ -1861,7 +1756,6 @@ def transcribe(
             display,
             course_bold=course_bold,
             spoken=spoken,
-            reconcile=settings.equation_glyph_reconcile,
         )
 
     # The main model reads first, always: a reading by the cheap model alone is never accepted,
@@ -1871,7 +1765,7 @@ def transcribe(
     calls = list(candidate.calls)
     page = _page_stream(element)  # the page pass's reading of this span, when it has one
     first_agrees = _agrees(first, page)
-    if first_agrees and settings.page_math_agreement_lift:
+    if first_agrees:
         _lift(first)
     if (
         candidate.output is not None
@@ -1915,32 +1809,16 @@ def transcribe(
         element,
         candidate,
         display,
-        lift=settings.page_math_agreement_lift,
         course_bold=course_bold,
         spoken=spoken,
-        reconcile=settings.equation_glyph_reconcile,
     )
     if served is not None:  # (the reader's reading is the proposal, the crop's the check)
         candidate, other = served
     elif page is not None:
         rereading = IMAGE_PAGE_READER_REREAD_REASON in element.reasons
-        agrees = _compare_readings(
-            candidate, page, lift=settings.page_math_agreement_lift, both_shown=rereading
-        )
+        agrees = _compare_readings(candidate, page, both_shown=rereading)
         if rereading and agrees is False and element.page_latex:
             other = (element.page_latex, "page_reader")  # (the reader's reading, still offered)
-    if element.witness_latex is not None or element.witness_status is not None:
-        # (the witness does not run on a page without a text layer, where the reader's reading
-        # is the proposal; if both made an `other`, the witness's wins)
-        candidate, witness_other = _settle_witness(
-            element,
-            candidate,
-            display,
-            course_bold=course_bold,
-            spoken=spoken,
-            reconcile=settings.equation_glyph_reconcile,
-        )
-        other = witness_other or other
     if layout.REASON_HALF_FRACTION in element.reasons:
         candidate.checks.append(
             Check(

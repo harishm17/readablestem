@@ -467,9 +467,7 @@ def convert_page(pdf: bytes, answers: Any = None) -> dict[str, Any]:
     from readablestem.models.fake import FakeVisionClient
     from readablestem.web.isolated_convert import convert_isolated
 
-    settings = order_report.set_settings(
-        model_order=answers is not None, live=answers is not None and answers.live
-    )
+    settings = order_report.set_settings(live=answers is not None and answers.live)
     client: FakeVisionClient | order_report.PageOrderOnly
     if answers is None:
         client = FakeVisionClient()  # refuses every request: no model is called
@@ -799,9 +797,7 @@ def make_record(
     if answers is not None:
         of_set["client"] = "page-order-live" if answers.live else "page-order-replay"
     metrics = score(rows, pages, categories)
-    stamped = measure.stamps(
-        [], set_settings(model_order=answers is not None), of_set=of_set, source=source
-    )
+    stamped = measure.stamps([], set_settings(), of_set=of_set, source=source)
     return stamped | {
         "benchmark": {
             "dataset": DATASET,

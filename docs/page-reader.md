@@ -2,7 +2,8 @@
 
 Code: `src/readablestem/pipeline/page_reader*.py` (the request, the answer, the build, the pass),
 `pipeline/reader_route.py` (which pages it takes); tests: `tests/test_page_reader_route.py`,
-`tests/test_page_checks.py`. The setting is `FEATURE_PAGE_READER`; it is off in production.
+`tests/test_page_checks.py`. The setting is `FEATURE_PAGE_READER`; it is on in production since 2026-12-12 UTC
+(`PAGE_READER_SCANS` since 2026-12-13 UTC).
 The measurement reports (S3 page checks, S4 graded run, OP-40 display equations) are working
 notes of wave 17 and are not in this repository; this page gives their numbers, each with its
 sample size, and says what they do not show.
@@ -31,11 +32,39 @@ the decision on the result (`page_routes`):
   into outlines under a recognition layer, a page whose reading failed. R1 pages are read only
   with `PAGE_READER_SCANS=true` and when the job asked to convert scanned or handwritten pages.
   With `PAGE_READER_SCANS` off (the default), the reader never reads an R1 page: the
-  image-page pass reads it, or leaves it as layout did, exactly as with the reader off. Only
-  an R1-reason page that also holds maths is read, as an R2 page.
+  image-page pass reads it, or leaves it as layout did, exactly as with the reader off. An
+  R1-reason page that also holds maths is read, as an R2 page (with
+  `PAGE_READER_NO_MATH_PAGES`, so is one that holds a figure, a table or a gap in its text
+  layer, as an R3 page).
 - **R2**, typed maths the equation step would read: a typed page with an equation element
   (inline or display, except a bold letter in running text). R2 pages are read whenever the
   setting is on, whatever the job's choice, so a typed page with maths is sent as a whole page.
+- **R3**, a typed page with no maths that the text layer cannot carry whole. Three reasons, in
+  this order: `typed_figure` (layout made a figure element that is not a handwriting region or a
+  page image), `typed_table` (layout made a table element) and `text_layer_gaps` (the page's
+  text holds a mark for a glyph the PDF has no Unicode value for, the mark that becomes
+  "[unreadable character]" in the output). A page is routed R3 only with
+  `PAGE_READER_NO_MATH_PAGES=true` (default off, and off in production: no row is written for
+  such a page and layout reads it, as before the route); with it on they are read exactly like
+  R2 pages, whatever
+  `PAGE_READER_SCANS` and the job's choice say, and the request for one is the request for an R2
+  page. A page with maths is R2 and gets no R3 reason. A page
+  with an R1 reason gets the R3 reasons after it, in `also`. A plain text page with a whole
+  text layer stays with layout: it is right there, and costs about $0.0006 a page against
+  about $0.024 for the reader.
+
+  Why R3 (40 real typed course pages with no maths, each built by layout and by the reader and
+  graded blind, 3 graders a page, an error counted when 2 of 3 confirmed it): of the 20 pages
+  with a table or a figure, layout had a serious error on 9 and the reader on 1 (text inside a
+  figure or screenshot left out or described wrongly, a table read wrongly or garbled, software
+  output flattened into one line), and layout cost about as much as the reader on them (mean
+  $0.048 against $0.059). Of 5 pages whose text layer had glyphs with no Unicode value, layout
+  printed unreadable-character marks on all 5 (213 on one page) and the reader on none. Two of
+  those 5 held maths that the maths route could not see for the same reason. Small samples from
+  one set of courses: they do not show the rate on other documents.
+
+A typed page the reader took (R2 or R3) whose words were held against its own text layer
+(`page_reader_layer_check`) was not read from a picture (`image_page.held_against_layer`).
 
 With the setting off, the decision is still recorded and nothing is asked. A fault in the
 decision is logged by its error type and leaves every page to today's path.
@@ -67,15 +96,14 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
 - **Doubt marks are reviewer-only.** The reader's doubts (what it was unsure of and the other
   way it may read) go on the reviewer's cards and never on the student's page: they were
   needed about a third of the time and cover few of the real trouble spots (see below).
-- **One page note for left-out words.** The report-only page checks compare the answer with the
-  page's text layer. Only "words left out" met the bar chosen for it (S3), so a page with at
-  least one such flag gets one optional note that says the note is about the page. It sits on
-  the page's first paragraph or list item; a page with none has it on its first table or figure;
+- **One page note for a printed label the build lost.** A label the page prints (an answer
+  option's number, a figure's tick) that the build could not place leaves one optional note that
+  says the note is about the page. It sits on the page's first paragraph or list item; a page with none has it on its first table or figure;
   a page of only headings and display equations has it on the first of them once the steps have
   made their cards. The page's record counts the notes placed (`omitted_note_placed`), the ones
   made later (`omitted_note_deferred`) and the ones with no place at all (`omitted_note_unplaced`,
   a page with no block, or a block whose card was not made), so a flagged page never loses the
-  decision without a count. Every other kind of flag stays in the log.
+  decision without a count.
 - **The text-layer check (OP-46 step 2, Fix 2).** `pipeline/page_reader_layer_check.py` runs at
   $0 on each page the reader built that has a visible, cleanly decoding text layer (not rotated,
   under 5% undecoded characters, no hidden, covered or unseen text). It also runs on the pages
@@ -108,8 +136,8 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
 
 A picture of each page it takes, with the page's text, and a 400 dpi close-up of a figure that
 needs one, go to the model provider (Anthropic only: the setting refuses to start with another
-provider) on `PAGE_READER_MODEL`. This includes whole typed pages with maths, not only scanned
-or handwritten ones. The privacy page, the vendor line and the offices pages state it from one
+provider) on `PAGE_READER_MODEL`. This includes whole typed pages with maths, a table, a figure or a gap in their text layer,
+not only scanned or handwritten ones. The privacy page, the vendor line and the offices pages state it from one
 row of `web/recipients.py` (`page_reader`), dated 2026-12-11 and starting 2026-12-12; a
 production start with the setting on is refused before that day. Scanned, handwritten and other
 pages that the reader takes only with `PAGE_READER_SCANS` have their own row
@@ -124,13 +152,20 @@ table row. Requests carry no file name and no email, and the PDF itself is not s
 because a blind-graded test showed the reader is much better than the image-page path on typed
 pages with maths but dropped lines on scanned pages without saying so (OP-46). OP-46 step 3 and
 the second run over the course PDFs (below) found it now does better than the image-page path
-on those pages, so it goes on in production on 2026-12-13 UTC. It matters only when
+on those pages, so it is on in production since 2026-12-13 03:00 UTC. It matters only when
 `FEATURE_PAGE_READER` is on. The rule is
 `reader_route.Takes` (`scans`); layout and `run` (which hands the image-page pass its pages)
 both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page with maths that
 also has handwriting or a picture on it, or whose text is drawn as outlines with a recognition
 layer. `PAGE_READER_SCANS` has its own privacy row (`page_reader_scans`), so a production start
 with it on before 2026-12-13 is refused.
+`PAGE_READER_NO_MATH_PAGES` (default off, off in production) lets the reader take R3 pages:
+typed pages with no maths that have a table, a figure or a gap in their text layer
+(`reader_route.reader_routes`, `no_maths`; off, nothing new is stored, so a result reads the
+same on the version before the route). It is a setting of its own because it sends pictures of
+pages the privacy notice does not name yet: its row (`page_reader_no_math`) has no date, so a
+production start with it on is refused until the notice states it. The corpus also has no
+recorded reader answers for its 25 R3 pages (17 uploads); they are recorded when it goes on.
 `PAGE_READER_MODEL` (default `claude-sonnet-5-5`) names the model. The settings refuse to start
 the reader on a (model, prompt version) pair that was not measured (`page_reader.MEASURED` and
 `page_reader_figures.MEASURED`); the pairs are Sonnet 5.5 with prompt v7 and with v8
@@ -179,8 +214,9 @@ neighbour's lines where boxes overlap (3 displays). The intervals overlap on eve
 does not show that either reading is more accurate; it is why the reader's reading is the
 served one and the crop's is a second reading that asks when they differ.
 
-**Left-out words (S3)**, the page check that became a note: it was right on 15/21 flags
-(0.714, [0.478, 0.887]; arXiv 11/16, course 4/5) with 0.10 false flags a page.
+**Left-out words (S3)**, the second text-layer aligner (deleted 2026-12-13; the text-layer check
+above does its work, from the page's own text): it was right on 15/21 flags (0.714, [0.478,
+0.887]; arXiv 11/16, course 4/5) with 0.10 false flags a page.
 
 **OP-46 step 3: hard scanned pages** (2026-12-11, 20 pages of 16 files chosen to be hard: 11 of
 handwriting, 1 of typed text and handwriting, 8 typed scans of exams, tables and other pages; arm

@@ -3,6 +3,7 @@ the child-process probe that keeps a crashing PDF from taking the process down."
 
 from __future__ import annotations
 
+import itertools
 import time
 from collections import OrderedDict
 from pathlib import Path
@@ -11,6 +12,7 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Element, Kind
+from readablestem.pipeline import tables
 from readablestem.pipeline.layout import LayoutError, access, analyze, crop, release
 
 
@@ -153,3 +155,48 @@ def test_a_page_whose_reading_kills_the_table_detector_is_read_another_way(
     assert set(read_in) == {"the page": {pages}, "nothing": set()}[detector_reads]
     if detector_reads != "nothing":
         assert any(e.kind is Kind.TABLE for e in result.elements)
+
+
+def _raises(*_args, **_kwargs):
+    raise RuntimeError("the search failed")
+
+
+@pytest.mark.parametrize(
+    ("fault", "value"),
+    [
+        (("load_detector",), lambda: False),
+        (("MAX_DETECTOR_ITEMS",), lambda: 0),
+        ((pymupdf.Page, "find_tables"), lambda: _raises),
+    ],
+    ids=["no detector", "too many drawn items", "the search raises"],
+)
+def test_a_table_search_that_cannot_be_made_is_said_like_one_the_time_refused(
+    monkeypatch, fault, value
+):
+    # Every table search not made is said (`tables_not_searched`), not only the ones the
+    # document's time refused: a table there may be read as plain text. No time limit stopped
+    # these, so the page is listed apart and no "not finished" fact follows.
+    target, name = (tables, fault[0]) if len(fault) == 1 else fault
+    monkeypatch.setattr(target, name, value())
+    slides = TABLE_SLIDES.read_bytes()
+    result = analyze(slides, pages=[0], table_search_limited=False)
+    assert result.tables_not_made == [0] and result.tables_not_searched == []
+    assert any(n.code == "tables_not_searched" and n.page == 0 for n in result.notices)
+
+
+def test_a_page_that_is_only_a_drawing_does_not_say_its_table_search_was_not_made(monkeypatch):
+    # The notice warns that a table may be read as plain text. A page layout reads no text on
+    # (here axes and a staircase, kept as a figure) has no text a table could be lost in.
+    monkeypatch.setattr(tables, "MAX_DETECTOR_ITEMS", 0)
+    doc = pymupdf.open()
+    shape = doc.new_page().new_shape()
+    points = [(150, 211), (150, 371), (400, 371)]
+    points += [(150 + 40 * (i + j), 366 - 25 * i) for i in range(6) for j in (0, 1)]
+    for start, end in itertools.pairwise(points):
+        shape.draw_line(start, end)
+        shape.finish(color=(0, 0, 0.6), width=1)
+    shape.commit()
+    result = analyze(doc.tobytes(), table_search_limited=False)
+    assert result.tables_not_made == [0]
+    assert [e.kind for e in result.elements] == [Kind.FIGURE]
+    assert not [n for n in result.notices if n.code == "tables_not_searched"]

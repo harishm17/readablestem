@@ -43,7 +43,7 @@ system.
 Two version numbers exist and they are not the same thing. `__version__` in
 `src/readablestem/__init__.py` (0.1.0) is the package's own and has not been bumped for
 pipeline changes. The version a result is measured under is the **pipeline version**,
-`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.34 as of 2026-12-12; its comment lists what
+`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.35 as of 2026-12-14; its comment lists what
 each bump changed). Every report records it as `pipeline_version`, and so does a converted
 document (`DocumentResult.pipeline_version`); `eval gate` lists a change of it under the
 table. A number in these docs is quoted with the pipeline version that produced it, and a
@@ -55,7 +55,7 @@ The committed development-set reports:
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-12-12 | 0.5.34 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-12-14 | 0.5.35 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
 | `latest-equations.json` | 2026-12-08 | 0.5.28 | claude-opus-5-5, claude-haiku-5-5, code defaults (not the production profile), made on a clean tree. Not gated |
 | `latest-document.json`, `latest-figures.json` | 2026-12-12 | 0.5.34 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5), code defaults (not the production profile; long descriptions off, so the figure report runs `figure.md` only), made on clean trees (figures at `6bf9e2b7`, document at `2c22b805`). Not gated |
 | `latest-image-pages.json` | 2026-12-08 | 0.5.28 | page reader claude-opus-5-5 at effort low, 200 dpi (`scripts/typed_scans_check.py run`; docs/eval-image-pages.md, "Made again at 0.5.28"). Not gated |
@@ -67,6 +67,8 @@ more predicted equation; of the 11 predictions the gold has no equation for, 10 
 wrote as text and one is another kind, all held by the text layer: 0.968 without the first 10,
 1.000 without all 11), 0 axe and 0
 static violations, $0.200. `eval gate --require-current` passes both against their baselines.
+
+Made again at 0.5.35 (2026-12-14, headings at `186b4d39`, tables local at `083aba26`, both clean trees). The layout switches are gone (CHANGELOG 0.5.35), so both tasks now read the layout production runs; until now they called `layout.analyze` with its defaults, every switch off, whatever the settings said. Headings: 113 predicted (105 before), precision 0.850 (96 of 113; 0.914 before), recall 0.793 (96 of 121) and level accuracy 0.740 the same, F1 0.821 (0.850). The 8 more are two bold run-in labels of the worked examples, 4 each, all on weak evidence (optional notes 28 to 36, no decision). The cleanup did not make them: the commit before it (`b16462ec`) gives 105 with the eval's old call and 113 when that call is given production's six switches, so production has made these headings since the switch release of 2026-11-23 and this record is the first to measure it. The run-in label rule (`layout/joins.py`, `_mark_run_in_labels`) does not mark them under the production layout; open, briefs/wave-16/OPEN-PROBLEMS.md. The gate passes (the baseline's precision is 0.850). Tables local: one false table fewer (5 to 4), detection precision 0.974 to 0.980, required decisions 200 to 199; every other score the same. `eval gate --require-current` passes for both.
 
 Made again at 0.5.33 (2026-12-12): every headings score and every tables-local score is the same as at 0.5.32 (the label and page-check changes touch only page-reader answers, which neither task reads; only the timing percentiles moved); `eval gate --require-current` passes for both. Made again at 0.5.32 (2026-12-12): every headings score and every tables-local score is the same as at 0.5.31 (the label fix touches only page-reader answers, which neither task reads). Made again at 0.5.31 (2026-12-11): every headings score and every tables-local score is the same as at 0.5.30 (the step 2 changes touch neither task); `eval gate --require-current` passes for both. Made again at 0.5.30 (2026-12-10): every headings score and every tables-local score is
 the same as at 0.5.29 (the review-172 cell fixes change no cell of the recorded tables). Made again at 0.5.29 (2026-12-09): every headings score and every
@@ -475,8 +477,7 @@ gains `metrics.long_descriptions` and a "Long descriptions" table:
 The long judge is not calibrated against human labels yet. The 13 gold figures are too few for a
 pass-rate claim; a 50-figure set (`data/gold-figures-v2/`, drawn by a written seeded rule from CC BY
 sources) and a draft pre-registration with the judge-calibration plan are in
-[eval-figures-long.md](eval-figures-long.md). `gold/figures_v2_table.py` scores a data table cell by
-cell against a reference table, with no model.
+[eval-figures-long.md](eval-figures-long.md).
 
 ### document
 
@@ -848,7 +849,7 @@ the ones `eval gate` checks.
 | `n_planned`, `n`, `complete`, `stopped_reason` | `stopped_reason` is a budget category (e.g. `budget_job_usd`) when spend ran out |
 | `metrics` | per task, as above |
 | `cost`, `latency_ms` | as above |
-| `provenance` | what made the report: `commit` and `clean` (false when the tree had changes), `pipeline_version`, `render_version` and `tools` (`pandoc`, `latexml`, `pymupdf`, `fonts`: the Noto and Liberation packages the pages are drawn with). One helper makes it (`run_record.provenance`), and every report builder calls it: `eval pipeline` (all tasks), `eval tables`, the measured records (`eval cost`, `speed`, `burden`, `order`, `outputs`, `say-once`, `parsing-bench`), the ledger and the page audit. A report made before it has none; the gate reads it as "not stamped" and prints `Made by: ...` to stderr either way. A report copied by `eval promote` keeps the provenance of the run that made it |
+| `provenance` | what made the report: `commit` and `clean` (false when the tree had changes), `pipeline_version`, `render_version` and `tools` (`pandoc`, `latexml`, `pymupdf`, `fonts`: the Noto and Liberation packages the pages are drawn with). One helper makes it (`run_record.provenance`), and every report builder calls it: `eval pipeline` (all tasks), `eval tables`, the measured records (`eval cost`, `speed`, `burden`, `order`, `outputs`, `say-once`, `parsing-bench`), and the ledger. A report made before it has none; the gate reads it as "not stamped" and prints `Made by: ...` to stderr either way. A report copied by `eval promote` keeps the provenance of the run that made it |
 | `recording` | a real run only: `run` (`<set>/runs/<timestamp>`), `sha` (commit, `+dirty` when the tree had changes) and `files` kept there: "Runs keep their recordings" |
 
 `--items PATH` also writes one JSON line per item (per page for headings and document),
@@ -994,12 +995,10 @@ real cost, so a fake run checks the plumbing and nothing else (all scores are 0)
 `--sections BOOK/PAGE ...` keeps only the equations, figures or pages whose "book/page" id
 contains one of the strings (`--sections latex-matrices 5-2-solve`): a slice of a set for a run
 that has to stay small, applied before `--every` and `--limit`; the report's `dataset` records
-it. `FEATURE_PAGE_MATH=true` runs the document task with the page math pass (ADR 0006); its
-cost is `cost.page_math_usd` and the pass's counts are in each item's `page_math`.
+it.
 The real-world set (arXiv papers compiled by their authors, gold from the authors' own LaTeX, a registered
 held-out split; `scripts/realworld_*.py`): [eval-realworld.md](eval-realworld.md).
-Results on the development sets and the scripts that compare runs (`scripts/dev_buckets.py`,
-`scripts/dev_spans.py`): [eval-page-math.md](eval-page-math.md). The second secondary equation
+Results of the deleted page math pass on the development sets: [eval-page-math.md](eval-page-math.md). The second secondary equation
 score (`secondary_symbols`) and what the secondary scores say about the held-out run:
 [eval-secondary-metrics.md](eval-secondary-metrics.md).
 
@@ -1268,10 +1267,7 @@ document; `judge_*`: figures; `check_equation` and `check_figure`: that task; `t
 tables local and document; `image_page*.md`, `IMAGE_PAGES_MODEL` and
 `ANTHROPIC_EFFORT_IMAGE_PAGES`: `latest-image-pages.json`, a run of the scanned and handwritten
 pages pass (the document task reads typed PDFs and never calls that pass; the committed one is the
-36-page typed-scans run of `scripts/typed_scans_check.py`, first made at 0.5.28, docs/eval-image-pages.md); `page_audit.md`, `PAGE_AUDIT_MODEL` and
-`ANTHROPIC_EFFORT_PAGE_AUDIT`: `latest-page-audit.json`, the audit's own run (`eval page-audit`,
-below: it runs in shadow and changes no output, so the document task does not measure it; no such
-report is committed yet); any other prompt: document); a change to the Claude model pair
+36-page typed-scans run of `scripts/typed_scans_check.py`, first made at 0.5.28, docs/eval-image-pages.md; any other prompt: document); a change to the Claude model pair
 needs all four Claude reports (equations, headings, figures, document); the OpenAI pair
 needs the tables report, which records it; any other model setting needs the document
 report.
@@ -1369,7 +1365,7 @@ change). In a `models/` module every module-level string is also one, whatever i
 (`EQUATION_INSTRUCTIONS`, `FIGURE_OK`, `MATCH`). A comment, a docstring, a `raise`, an `assert`
 and a log message are not text. A change needs the reports of its task: `EQUATION*` the
 equations report, `FIGURE*` the figures report, a module `equation*`, `figure*`, `table*`,
-`image_page*`, `page_audit*` or a `math_readers` module that task's reports, any other the
+`image_page*` or a `math_readers` module that task's reports, any other the
 document report. A constant or helper a request takes from another module of those packages (`from m import
 NAME`, `m.name()`) is followed one step, into that module, and counts as `m.NAME` in the module that
 imports it, so changing the helper's text asks for the same reports as changing the importer's.
@@ -2990,9 +2986,9 @@ As of 2026-11-11 it has 72 entries; 47 of them have reading-order labels (91 pag
   CI runner's download with "too many requests". Someone else's file is committed only
   under one of those three licenses, with its credit, and is at most 5,000,000 bytes.
 - `builder` (11 entries): a file made on demand by a builder in `tests/workflows/builders/`.
-  The builders make 71 files in all; 68 give the same bytes on every run, and their hashes
-  are in `builders/recorded.json`. The 3 encrypted ones cannot, and are checked by what
-  they contain.
+  The builders make 39 files in all; 38 give the same bytes on every run, and their hashes
+  are in `builders/recorded.json`. The encrypted one cannot, and is checked by what
+  it contains.
 
 **Rules.**
 
@@ -3031,7 +3027,7 @@ method and date for every gold file.
 ```bash
 uv run python -m readablestem.eval.corpus check            # committed and built files, no network
 uv run python -m readablestem.eval.corpus check --fetch    # also fetch the 27 public files by hash
-uv run python tests/workflows/builders/record.py list      # the 71 built files and what each shows
+uv run python tests/workflows/builders/record.py list      # the 39 built files and what each shows
 uv run pytest tests/workflows/test_corpus_manifest.py      # add -m "slow or network" for the rest
 ```
 
@@ -3180,7 +3176,7 @@ a sentence is not merged with the one after it.
 None of the counts sees a formula missing from a sentence or from a line of its own. The
 gold marks the tokens of a block that are not source words, but such a token is also a
 drawing's label or another column's word on the same line, so it does not say where a
-formula stands. The equations eval and the page audit count that.
+formula stands. The equations eval counts that.
 
 **How the student page is heard.** `elements_from_html` reads the page as a screen reader
 does, cut at the page markers: a block element is one element, a formula's letters and
@@ -4080,7 +4076,7 @@ pages of a document add up to the document. The report prints:
 - dollars of one page by page kind, at the median and the 95th percentile, with the mean;
 - dollars by step, over the pages the step ran on, and its mean over every page;
 - the mean of each step on each kind of page;
-- the steps of the accuracy round that are not built (page audit, text check, line-strip
+- the steps of the accuracy round that are not built (text check, line-strip
   check, table read, figure checker, structure read, cheap first read of a scan): what the
   run spent on each, which is 0 until it runs, and the estimate for one unit with what it
   rests on;
@@ -4296,7 +4292,7 @@ the counts alone and the output says "The band check was not made".
 
 **Fewer is not better by itself.** A change that stops asking about something wrong lowers
 this figure and raises the errors nobody is told about. The bar is read with the counts of
-silent errors (the lane evals and the page audit), never alone.
+silent errors (the lane evals), never alone.
 
 **The replay record, and CI.** `data/eval/burden-corpus.json` is also the record CI's eval
 gate holds a pull request to. With `--same` the bar is not "no more decisions" but "the
@@ -4320,7 +4316,18 @@ upload's decisions, and passes when the record was re-made in the same pull requ
 eval guard (`eval-guard.yml`) asks for the re-made record when a change touches a rule that
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
-**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-12 at pipeline 0.5.33
+**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-14 at pipeline 0.5.35
+by `eval burden --out` on a no-key replay at `90d2d736`, production profile, with `CORPUS_CACHE`
+as below): 47 uploads, 114 pages, 28 required decisions (0.246 a page), the same decisions on the
+same pages as the 0.5.34 record (made at `19835ccd`). Before it was made, one `page_order` answer and
+one figure answer of `r20_newsletter_drp` were recorded again (contents entries keep their page
+numbers since 0.5.35, which changed the question's text; two capped live refreshes, $0.0426). The 26
+kept-out uploads owe 3,233 answers where they owed 3,216: the profile now has `PAGE_READER_SCANS`
+on, as production has had since 2026-12-13, so the three `+image_pages` uploads ask the reader for
+17 more answers, and a kept-out file is never sent to a model. Route R3 is off in the profile
+(`PAGE_READER_NO_MATH_PAGES`), so no upload asks for an R3 page.
+
+**The 0.5.33 record** (made again 2026-12-12 at pipeline 0.5.33
 by `eval burden --out` on a no-key replay at `3e93c9a0`, production profile, with `CORPUS_CACHE`
 as below): 47 uploads, 114 pages, 25 required decisions (0.219 a page). The production profile
 now has `FEATURE_PAGE_READER` on, so 13 uploads with typed maths (`d1_scripts`, `e1_mc_columns`,
@@ -4520,7 +4527,7 @@ and whether each lands, the notes and the language. Words a reader hears and doe
 compared with the page it was made from. The page is compared with the stored result: every
 element has a place, in the stored order, and every open decision and kept picture is
 marked. Whether the words inside a place are the right words is the business of the lane
-evals and the page audit, and is not counted here.
+evals, and is not counted here.
 
 A count is one wrong place: a kind, the output, the page and the element id, and none of
 the document's words. Each place is counted once.
@@ -4750,74 +4757,6 @@ the usual one (`measure.record`: the split by document, the profile, the commit)
 what layout left out by rule, and the pages over the line. It does not see wrong reading order
 (`eval order`). Exit code 0: measured; 2: nothing could be measured.
 
-## The page audit in shadow (`eval page-audit`)
-
-The page audit (steps.md, "Page audit") compares one page of the output with the page it
-came from. This command runs it over a set and writes its verdicts. "In shadow" means that
-nothing reads them: no output, stored result or decision changes. It is how the audit's
-flags are measured before any of them is acted on.
-
-```bash
-uv run readablestem eval page-audit --corpus --fake            # no model: every page "not audited"
-uv run readablestem eval page-audit --corpus --provider anthropic --max-usd 3.00 --batch
-uv run readablestem eval page-audit --corpus --answers kept.jsonl --answers-offline   # replay, $0
-uv run readablestem eval page-audit --gold-dir <a layout gold set's folder> --provider anthropic --max-usd 1.00
-uv run readablestem eval page-audit --corpus --only s15_charts_figures --rendered
-```
-
-- **`--corpus`**: each corpus upload converted under the production profile from its
-  recorded answers, as `eval cost` converts it. An upload this machine cannot replay is
-  listed under `skipped` with its reason.
-- **`--gold-dir DIR`**: the files of a layout gold set (`DIR/files/<id>.pdf`), each
-  converted with no model, so what is audited is the layout and the reading order. The
-  report goes in that folder (`DIR/page-audit.json`), so a held-out set's rows stay with
-  the set and outside the repository.
-- **`--gold-pages`** (with `--gold-dir`): audit only the pages the set's gold marks
-  (`DIR/gold/<id>.json`), so that the verdict can be set against a truth, and a run costs
-  the gold pages and not every page. A file with no gold file is left out and named under
-  `skipped` (`no_gold`). Each file is converted as `eval order --set` converts it, and that
-  one conversion is also scored by the reading-order scorer. The report then holds
-  `against_scorer`: for the page a student is given (`html`) and for what the pipeline holds
-  (`elements`), the gold pages the scorer calls right (its "pages right") and not right, each
-  split by the audit's verdict (pass, flagged, not audited), as counts. Without the flag
-  nothing changes.
-- **`--against REPORT`**: an earlier report of the same set. The command prints, and keeps
-  in the report as `against`, how many pages are in both (matched by document and page),
-  how many have another verdict now (a 3 by 3 table of the earlier verdict by the verdict
-  now), and the earlier run's model, effort and prompt version beside this one's. Reports
-  of different sets, or one made with `--gold-pages` and one without, end with exit code 2.
-- A held-out set (`side` in its registry, `data/gold/layout/<set>.json`; `--registry` names
-  another file) is printed with no document and no page: the Markdown, `against_scorer` and
-  `against` hold counts only, and only the report's `rows`, kept in the set's folder, name
-  pages. A set is printed with its names only when its registry says `development` and the
-  folder is the one that registry registers (the same files and gold, by their hashes): a
-  folder with no registry, with one the command cannot find under the folder's name, or with
-  another set's registry is treated as held out (`cli/layout_gold.held_out`, which
-  `eval order --set` asks too). When a development registry's folder does not verify, a line
-  on stderr says that is why no name is printed.
-- **`--rendered`** also sends the picture of the page's output (needs the browser group).
-- **`--answers FILE`** keeps the answers (`eval/answers.py`); with `--answers-offline`
-  nothing is sent and a page whose answer is not in the file is not audited. `--batch`
-  sends what the file cannot answer as Message Batches at half price.
-- A live run needs `--provider anthropic` and a `--max-usd` cap, and keeps its recording
-  like every other live run ("Runs keep their recordings").
-
-Exit code 0: every page has a verdict. 1: the spend cap ended the run, and the pages after
-it are `not_audited` with `cap_reached`. 2: the run could not start.
-
-The report (default `data/eval/latest-page-audit.json`) holds codes, ids, boxes, counts and
-dollars, and no text of any document: the model, effort and prompt version; `verdicts`
-(pass, flagged, not audited); `answered_by` (the model, or a test by code);
-`not_audited_by_reason`; `findings` by code and severity; `requests`, `cost_usd` and
-`usd_per_asked_page`; `stopped`; `skipped`; and one row a page with its verdict, findings,
-reason and the key of the question asked.
-
-One run's verdicts are not a measurement of the audit. Its bars (how many marked faults it
-flags, how many clean pages it flags, and the share of verdicts that differ between two
-runs of one input) are judged on pages whose faults a person marked. No live run is
-recorded yet: the first shadow recording of the corpus waits for the owner's approval of
-its cap.
-
 ## The quality ledger (`eval ledger`)
 
 Each eval above reports its own lane on its own set. The ledger
@@ -5015,7 +4954,7 @@ Three tests hold the rule:
 
 What the corpus run found (2026-11-11, 73 uploads). The first run failed on one upload, a
 handwritten lecture converted with its image pages read. The ink analysis has 10 seconds
-of wall-clock time for a document (`page_type.INK_BUDGET_S`) and takes 5.4 of them on that
+of wall-clock time for a document (then `INK_BUDGET_S`, a constant that no longer exists) and takes 5.4 of them on that
 file at full speed. At a quarter of the speed the time ran out, one page was typed without
 its ink and so was not seen as handwriting, and its page type, elements, fixes and HTML all
 changed with nothing saying why. The stop now writes the fact (`page_type` with
@@ -6131,7 +6070,6 @@ looked at.
 | `data/eval/order-corpus.json`, `data/eval/order-layout-dev-1.json` | the last reading-order records of the corpus and of the layout development set |
 | `src/readablestem/eval/ledger.py` | the quality ledger and `eval ledger`: every row from the kept records, with counts, a bound, a label and the two bars |
 | `data/eval/ledger.json`, `data/eval/ledger-bars.json` | the last ledger, and the release bars (three page rows, from the 0.5.26 run of `layout-heldout-1`, under scorer version 7; a row may hold a bar for each held-out set) |
-| `src/readablestem/pipeline/page_audit.py`, `models/prompts/page_audit.md`, `eval/page_audit_eval.py` | the page audit, its prompt, and `eval page-audit`: the audit in shadow over the corpus or a layout gold set |
 | `data/eval/cost-corpus.json` | the last cost record of the corpus (development set). The speed record, `data/eval/speed-corpus.json`, names its machine and is not kept yet (see "What a page costs and how long it takes") |
 | `src/readablestem/eval/equations_chem.py` | the chemistry scorer and the chemistry report fields (`chem_right_excl_times`, `silent_harm`) |
 | `scripts/dev_chem_classes.py` | the outcome classes of a chemistry run, what harms a listener, `--speech` |

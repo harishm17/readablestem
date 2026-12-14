@@ -7,10 +7,9 @@ import logging
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-import structlog
 from sqlalchemy import select
 
-from readablestem.config import Settings, get_settings
+from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard
 from readablestem.core.types import Fix, Kind, Status, Verification
 from readablestem.models.decisions_client import (
@@ -188,16 +187,3 @@ def test_the_cron_canary_fails_open_and_counts_drift(factory, caplog):
 
 
 # ------------------------------------------------------------------------- the CLI
-
-
-@pytest.fixture
-def cli_state(monkeypatch):
-    root = logging.getLogger()
-    handlers, level = list(root.handlers), root.level
-    get_settings.cache_clear()
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
-    yield monkeypatch
-    get_settings.cache_clear()
-    root.handlers[:] = handlers
-    root.setLevel(level)
-    structlog.reset_defaults()

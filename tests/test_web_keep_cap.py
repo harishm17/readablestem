@@ -10,11 +10,26 @@ when two requests raced past the upload check.
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
+from html import unescape
 
 import pytest
 
-from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, make_pdf, token, upload
+from fixtures.web.review_doc import review_output, review_pdf
+from fixtures.web.support import (
+    ALICE,
+    BOB,
+    WebEnv,
+    fetch,
+    job_id_from,
+    login,
+    token,
+    upload,
+)
+from readablestem.ops.retention import purge_expired
+from readablestem.web.database import as_utc
+from readablestem.web.dates import format_when
 from readablestem.web.db import Job, JobStatus, User, session_scope, utcnow
 from readablestem.web.routes import job_settings
 
@@ -22,12 +37,13 @@ from readablestem.web.routes import job_settings
 @pytest.fixture
 def env(tmp_path):
     env = WebEnv(tmp_path)
+    env.converter.output = review_output()
     with env.running() as client:
         env.allow(ALICE)
         env.allow(BOB)
         login(client, ALICE)
         env.browser = client
-        env.job_id = job_id_from(upload(client, make_pdf(1)))
+        env.job_id = job_id_from(upload(client, review_pdf()))
         env.run_worker()
         yield env
 
@@ -86,3 +102,75 @@ def test_a_developer_look_document_is_not_extended_and_not_refused(env, monkeypa
     before = stored(env).retain_until
     assert keep(env).status_code == 303  # "already kept for longer": the same notice as before
     assert stored(env).retain_until == before
+
+
+def set_retain_until(env, moment) -> None:
+    with session_scope(env.ctx.factory) as session:
+        job = session.get(Job, env.job_id)
+        assert job is not None
+        job.retain_until = moment
+
+
+def retain_in(env) -> timedelta:
+    return as_utc(stored(env).retain_until) - utcnow()
+
+
+def test_a_download_restarts_the_clock_of_a_day_and_a_week_job(env):
+    set_retain_until(env, utcnow() + timedelta(hours=2))
+    assert fetch(env.browser, f"/jobs/{env.job_id}/download").status_code == 200
+    assert timedelta(hours=23, minutes=55) < retain_in(env) <= timedelta(hours=24)
+
+    assert keep(env).status_code == 303
+    set_retain_until(env, utcnow() + timedelta(days=1))
+    assert fetch(env.browser, f"/jobs/{env.job_id}/download").status_code == 200
+    assert timedelta(days=6, hours=23) < retain_in(env) <= timedelta(days=7)
+
+
+def test_keep_7_more_days_on_the_job_page(env):
+    html = env.browser.get(f"/jobs/{env.job_id}").text
+    until = format_when(stored(env).retain_until)
+    line = html.split('id="retention-line"', 1)[1].split("</div>", 1)[0]
+    assert until in text_of(line) and f'action="/jobs/{env.job_id}/keep"' in line
+    assert html.count(f'action="/jobs/{env.job_id}/keep"') == 1  # once, not repeated below
+    # under the status box, before the review and download group
+    assert html.index('id="retention-line"') < html.index('id="review-and-download"')
+    set_retain_until(env, utcnow() + timedelta(hours=1))
+    response = keep(env)
+    assert response.status_code == 303
+    job = stored(env)
+    assert (job.retention_mode, job.opt_in_retention) == ("week", False)
+    assert timedelta(days=6, hours=23) < retain_in(env) <= timedelta(days=7)
+    after = env.browser.get(f"/jobs/{env.job_id}").text
+    assert format_when(job.retain_until) in text_of(after)  # the notice and the line
+    assert response.headers["location"] == f"/jobs/{env.job_id}"
+
+
+def test_keeping_needs_the_csrf_token_and_the_owner(env):
+    refused = env.browser.post(f"/jobs/{env.job_id}/keep", data={})
+    assert refused.status_code == 403
+    assert stored(env).retention_mode == "day"
+    login(env.browser, BOB)
+    csrf = token(env.browser)
+    other = env.browser.post(f"/jobs/{env.job_id}/keep", data={"csrf_token": csrf})
+    assert other.status_code == 404
+    assert stored(env).retention_mode == "day"
+
+
+def test_the_purge_leaves_a_document_worked_on_since(env):
+    """The purge knows only `retain_until`: a decision moved it, so the document is not
+    deleted at the hour it would have been."""
+    set_retain_until(env, utcnow() + timedelta(hours=1))
+    csrf = token(env.browser, f"/jobs/{env.job_id}")
+    version = stored(env).result_version
+    decided = env.browser.post(
+        f"/jobs/{env.job_id}/review/p1-e2",
+        data={"csrf_token": csrf, "version": str(version), "action": "accept"},
+    )
+    assert decided.status_code == 303
+    later = utcnow() + timedelta(hours=3)
+    assert purge_expired(env.ctx.factory, later).jobs_deleted == 0
+    assert purge_expired(env.ctx.factory, utcnow() + timedelta(hours=25)).jobs_deleted == 1
+
+
+def text_of(html: str) -> str:
+    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html))).strip()

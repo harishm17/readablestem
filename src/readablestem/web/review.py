@@ -500,13 +500,14 @@ MODEL_READ_KEY = "model_read"
 # offered, so the mark is a fact about the edit and not a label a form can put on any text.
 CHOICE_KEY = "second_reader_choice"
 CHOICE_ORIGIN = "second_reader_choice"
-# The same for the other reading of an equation (`EquationFix.other_latex`: the page witness's,
-# the crop's or the page reader's): the whole reading or one of its symbols, offered by
-# `reading_chips.other_reading_for`. (The names say "witness" for the stored rows' sake.)
+# The same for the other reading of an equation (`EquationFix.other_latex`: the crop's or the
+# page reader's): the whole reading or one of its symbols, offered by
+# `reading_chips.other_reading_for`. (The names say "witness" for the stored rows' sake: the
+# page witness that first made such a reading is gone.)
 WITNESS_KEY = "page_witness_choice"
 WITNESS_ORIGIN = "page_witness_choice"
 # Whose reading it was (`EquationFix.other_source`), in `after` beside `WITNESS_KEY`: the choice of
-# the reader's reading over the crop's is told from the witness's by this, not by the key.
+# the reader's reading over the crop's is told from the crop's by this, not by the key.
 OTHER_SOURCE_KEY = "other_source"
 # A symbol changed in many equations at once from the Symbols screen (`web.inventory`): the
 # ReviewEdit's action, and the mark in its `after` (what was changed to what, in how many
@@ -538,7 +539,7 @@ def offered_latex(
     reader's (none unless the choices are for the fix's current reading:
     `ReadingAlternatives.latex`) or the other reading of the fix."""
     if origin == WITNESS_ORIGIN:
-        return reading_chips.offered_witness_latex(fix)
+        return reading_chips.offered_other_latex(fix)
     reading = element.alternatives if element is not None else None
     if reading is None or fix.equation is None or fix.equation.latex != reading.latex:
         return set()
@@ -596,7 +597,7 @@ def apply_review(
         # Not offered on the card; a stored or hand-made form is refused the same way.
         raise ReviewInvalid([FieldError(field_id("actions", element_id), NOTHING_TO_KEEP)])
     before = snapshot(fix)
-    chosen_from = (fix.equation.other_source or "page_witness") if fix.equation else None
+    chosen_from = fix.equation.other_source if fix.equation else None
     origin = form.get("origin", "")
     offered = (
         offered_latex(element, fix, origin)

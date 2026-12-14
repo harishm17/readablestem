@@ -12,9 +12,9 @@ The words of a button say what the choice means, from its kind and the way the s
 spoken ("capital X", "Greek rho", "the digit 1"), because a screen reader user chooses by what
 is heard. Below the button, how the whole equation would then be read aloud.
 
-An equation whose two readings differ (`EquationFix.other_latex`: the page witness's against the
-crop's, `pipeline.witness_reconcile`; or the page reader's against the crop's on a page without a
-text layer, `pipeline.equation_step._serve_reader_reading`) gets the same machinery:
+An equation whose two readings differ (`EquationFix.other_latex`: the page reader's against the
+crop's on a page without a text layer, `pipeline.equation_step._serve_reader_reading`) gets the
+same machinery:
 `other_reading_for` shows the other reading (rendered, and how it is said) with one button for
 the whole of it, and the symbols in which it differs (`reading_alternatives.from_reading` on the
 proposal and `other_latex`) as the same chips. Typed and handwritten cards therefore behave
@@ -39,10 +39,6 @@ from readablestem.pipeline import reading_alternatives
 from readablestem.pipeline.speech import CAP, in_full_words
 from readablestem.pipeline.validate import has_errors
 from readablestem.web.mathml import try_sanitize_mathml
-
-# The check that says the witness also read the formula's start and end differently.
-WITNESS_EXTENT_CODE = "witness_extent_differs"
-READER_CROP_CODE = "reader_crop_mismatch"
 
 
 @dataclass(frozen=True)
@@ -141,8 +137,8 @@ def chips_for(element: Element | None, fix: Fix) -> Chips | None:
 class OtherReading:
     """The reading the proposal was not chosen over, for the card: its LaTeX (posted as an
     edit by "Use the other reading"), the rendered formula, how it is said, where it came from
-    ("page_witness": the reading of the whole page; "crop": the reading of the picture of the
-    formula; "page_reader": the page reader's reading, after "Read again"), why the item is
+    ("crop": the reading of the picture of the formula; "page_reader": the page reader's
+    reading, after "Read again"), why the item is
     asked, and the symbols in which it differs as chips (None when it differs in too much for
     single symbols, or in one symbol only: then the button for the whole reading is the same
     choice)."""
@@ -155,31 +151,16 @@ class OtherReading:
     chips: Chips | None
 
 
-def _why(fix: Fix, source: str) -> str:
+def _why(source: str) -> str:
     if source == "page_reader":
         lead = (
             "The proposal above is the reading of the picture of the formula, read again. "
             "This is the page reader's reading of the whole page."
         )
-    elif source == "crop" and any(c.code == READER_CROP_CODE and not c.passed for c in fix.checks):
+    else:
         lead = (
             "The proposal above is the reading of the whole page. A close-up of this "
             "formula's box was read too and differs; this is the close-up's reading."
-        )
-    elif source == "crop":
-        lead = (
-            "A second reading, of the whole page, read this formula differently, and it is the "
-            "proposal above. This is the reading from the picture of the formula."
-        )
-    else:
-        lead = (
-            "A second reading, of the whole page, read this formula differently. The proposal "
-            "above is the reading closer to the characters in the PDF."
-        )
-    if any(c.code == WITNESS_EXTENT_CODE and not c.passed for c in fix.checks):
-        lead += (
-            " It also marks where the formula starts and ends differently, so it may cover "
-            "more or less than this item."
         )
     return lead + " Look at the picture, then choose."
 
@@ -203,7 +184,9 @@ def other_reading_for(fix: Fix) -> OtherReading | None:
     safe = try_sanitize_mathml(mathml) if mathml is not None and not has_errors(checks) else None
     if mathml is None or safe is None:
         return None
-    source = equation.other_source or "page_witness"
+    source = equation.other_source
+    if source is None:
+        return None
     chips = None
     found = reading_alternatives.from_reading(equation.latex, other, display)
     if found is not None:
@@ -215,12 +198,12 @@ def other_reading_for(fix: Fix) -> OtherReading | None:
         mathml=safe,
         speech=equation_step._speech(mathml)[0] or "",
         source=source,
-        why=_why(fix, source),
+        why=_why(source),
         chips=chips,
     )
 
 
-def offered_witness_latex(fix: Fix) -> set[str]:
+def offered_other_latex(fix: Fix) -> set[str]:
     """The whole LaTeX each choice of the other reading would give: the reading itself and
     each chip. What `web.review` checks before it records an edit as such a choice."""
     other = other_reading_for(fix)

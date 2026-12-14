@@ -229,13 +229,6 @@ def test_a_conversion_in_the_child_gives_what_convert_pdf_gives_and_spends_the_s
 # --------------------------------------------------------------------------- a bad child
 
 
-DEATHS = [
-    ("abort", ConversionCrashed),
-    ("segv", ConversionCrashed),
-    ("exit", ConversionCrashed),
-    ("oom", ConversionOom),
-    ("kill9", ConversionOom),
-]
 # (A MemoryError inside a model step is that step's failure, as it is in process: "oom" is
 # tried where it ends the run.)
 DEATH_CASES = [("segv", "progress", ConversionCrashed), ("kill9", "progress", ConversionOom)]

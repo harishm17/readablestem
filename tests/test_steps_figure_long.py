@@ -402,6 +402,8 @@ def tags(page: str, name: str) -> dict[str, str]:
         ("table_image", "table", NAME_VALUE, 2, TITLE, "mass; 2 kg", False, False),  # headers cover
         ("table_image", "table", [["1", "2"], ["3", "4"]], 0, TITLE, "3; 4", False, False),
         ("table_image", "table", note_cell("$x^2$"), 1, TITLE, "<math", False, False),
+        ("table_image", "table", note_cell("$$x^2$$"), 1, TITLE, "<math", False, False),
+        ("table_image", "table", note_cell("$$ x^2 $$"), 1, TITLE, "<math", False, False),
         ("table_image", "table", note_cell(r"$x^2$ and \(y\)"), 1, TITLE, " and ", False, False),
         ("table_image", "table", GAP, 1, TITLE, "term 1: x1", False, False),  # a gap is left out
         ("table_image", "table", note_cell(r"~5 \(\mu\)m"), 1, TITLE, "</math>5 ", False, False),
@@ -437,7 +439,9 @@ def tags(page: str, name: str) -> dict[str, str]:
         ("chart", "table", VALUES, 1, LONG, "", False, False),  # `table` of a chart: its values
     ],
     ids=[
-        "grid", "too-wide", "headers-cover", "no-headers", "dollar-maths", "dollar-and-formula",
+        "grid", "too-wide", "headers-cover", "no-headers", "dollar-maths", "display-dollar-maths",
+        "display-dollar-spaced",
+        "dollar-and-formula",
         "empty-value", "awkward-cell", "small", "large", "large-in-data-table", "marked-escape",
         "digit-group", "price-range", "maths-fails", "unmarked-as-given", "marked-subscripts",
         "command", "path", "unmarked-text", "backslash",

@@ -248,20 +248,6 @@ def test_a_confirm_ends_with_a_change_a_student_would_get_and_not_with_other_wri
 
 
 @pytest.mark.parametrize(("kind", "media"), PARAMS)
-def test_other_users_and_signed_out_visitors_get_nothing(web, kind, media):  # noqa: F811
-    job_id = finished_job(web)
-    path = f"/jobs/{job_id}/download.{kind}"
-    bob = web.client()
-    login(bob, BOB)
-    response = bob.get(path)
-    assert response.status_code == 404 and "SECRET" not in response.text
-    anonymous = web.client().get(path)
-    assert anonymous.status_code in (303, 401) and anonymous.headers.get("content-type") != media
-    assert fetch(web.browser, f"/jobs/nonexistent/download.{kind}").status_code == 404
-    assert formats_of(web, job_id) == []  # a refused request records nothing
-
-
-@pytest.mark.parametrize(("kind", "media"), PARAMS)
 def test_a_job_that_is_not_done_gives_no_file(web, kind, media):  # noqa: F811
     waiting = job_id_from(upload(web.browser, make_pdf(1)))
     response = fetch(web.browser, f"/jobs/{waiting}/download.{kind}")

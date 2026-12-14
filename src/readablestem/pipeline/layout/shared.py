@@ -17,16 +17,15 @@ from typing import TYPE_CHECKING
 import pymupdf
 
 from readablestem.core.tex_functions import TEX_FUNCTIONS
-from readablestem.core.types import BBox, Kind, TableGrid
+from readablestem.core.types import BBox, Kind, TableGrid, union
 from readablestem.pipeline import chem, glyph_math, hyphens, named_links
-from readablestem.pipeline.layout.context import _PLAIN, PageStatus, _Document
+from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.glyphs import (
     PICTURE_CHAR,
     _Char,
     _char_class,
     _clean,
     _font_family,
-    _union,
 )
 
 if TYPE_CHECKING:
@@ -70,12 +69,11 @@ _MATH_WORDS = frozenset(
     )
 )
 
-# More operator names, taken as maths words only when `analyze(inline_joins=True)`.
+# More operator names, taken as maths words (docs/layout.md "Inline formulas kept whole").
 _MORE_MATH_WORDS = frozenset(("erfi", "erfc", "supp", "diam", "codim", "coker", "arccot"))
 
 # Words of a sentence that no formula multiplies out of three italic letters: set in italic (a
-# theorem's statement), "for" and "and" are words, not the variables f, o, r. Only when
-# `analyze(inline_joins=True)`.
+# theorem's statement), "for" and "and" are words, not the variables f, o, r.
 _ITALIC_CONNECTIVES = frozenset(("for", "and", "any", "all", "the", "let", "are", "not"))
 
 
@@ -107,6 +105,9 @@ class _Row:
     # A line of a table of contents with its leaders and page number cut off
     # (`_contents_rows`): an entry of its own, at this nesting level (1 = outermost).
     contents_level: int = 0
+    # The page number an entry of a table of contents ends in, as printed (`_contents_rows`):
+    # the last characters of its text, which `elements` writes as a run of their own.
+    contents_page: str = ""
     # The last line of an entry of a table of contents whose title wraps: the first line of the
     # same entry (`_contents_rows`), which this goes on from.
     contents_wrap: _Row | None = None
@@ -125,13 +126,6 @@ class _Row:
     # A row of a function defined by cases (`_mark_case_rows`): its columns may stand
     # twice as far apart as those of an aligned row.
     case_row: bool = False
-    # The page math pass (ADR 0006, `pipeline.page_math_reconcile`), only with a plan for
-    # the page: `page_checked` says it ran; `page_inline` are the inline spans it placed in
-    # this row (character indexes into `chars`, and its LaTeX); `page_nonmath` the stretches
-    # it called look-alikes of maths.
-    page_checked: bool = False
-    page_inline: list[tuple[int, int, str]] = field(default_factory=list)
-    page_nonmath: list[tuple[int, int]] = field(default_factory=list)
     # A step of an algorithm (`blocks._algorithm_groups`): its indent level in the whole
     # algorithm, the line number it was printed with ("3:", cut off the front of its text by
     # `algo_start` characters), and whether it goes on the line of the row before it (a
@@ -495,7 +489,7 @@ def _word_lengths(
         word = "".join(c.c for c in letters).lower()
         if italic_variables and italic_text and len(letters) > 1 and word in hyphens.words():
             italic_variables = False
-        if italic_variables and document.inline_joins and word in _ITALIC_CONNECTIVES:
+        if italic_variables and word in _ITALIC_CONNECTIVES:
             italic_variables = False
         named = (
             document.tex_made
@@ -507,9 +501,7 @@ def _word_lengths(
         )
         for k in members:
             lengths[k] = 1 if italic_variables else len(members)
-            maths_word[k] = (
-                named or word in _MATH_WORDS or (document.inline_joins and word in _MORE_MATH_WORDS)
-            )
+            maths_word[k] = named or word in _MATH_WORDS or word in _MORE_MATH_WORDS
         i = j
     return lengths, maths_word
 
@@ -673,7 +665,7 @@ class _CharInfo:
     maths_words: list[bool]
 
     @classmethod
-    def of(cls, row: _Row, *, document: _Document = _PLAIN) -> _CharInfo:
+    def of(cls, row: _Row, *, document: _Document) -> _CharInfo:
         # A picture in the row (an equation drawn as outlines or pasted as an image) is maths.
         classes = ["M" if c.stacked or c.c == PICTURE_CHAR else _char_class(c) for c in row.chars]
         _code_beside_maths(row.chars, classes, among_code=row.code_run)
@@ -705,10 +697,6 @@ class _Inline:
     reasons: list[str]
     font_size: float
     regular: str | None = None  # `Element.regular_letters`
-    # The page math pass (ADR 0006): its LaTeX reading of this run, and whether it placed
-    # the run ("span") or only layout found it ("layout"); None without a pass.
-    page_latex: str | None = None
-    page_status: PageStatus | None = None
     # The page it is on, only when that is not its paragraph's page (the paragraph goes on
     # over a page break, `_join_page_splits`).
     page: int | None = None
@@ -884,12 +872,6 @@ class _Region:
     rules: list[_Path] = field(default_factory=list)
     labels: list[_Row] = field(default_factory=list)
     box: BBox = (0.0, 0.0, 0.0, 0.0)  # rows and rules, while lines are being stacked
-    # Placed by the page math pass instead of by the rules above: `forced`; its LaTeX
-    # reading; and, on a page that had a pass, whether the pass confirmed the region
-    # ("span") or only layout found it ("layout").
-    forced: bool = False
-    page_pass: PageStatus | None = None
-    latex: str | None = None
 
 
 @dataclass(eq=False)
@@ -956,9 +938,6 @@ class _Context:
     # The footnotes the file names, when it names any (`named_links`); None: it names none,
     # and a footnote is decided by its mark and its place (`_footnote`).
     notes: named_links.NamedNotes | None = None
-    # The document is read with the region tree (`regions.py`): the rules that start an entry
-    # (`entries.starts_entry`) are asked.
-    region_tree: bool = False
 
 
 @dataclass(eq=False)
@@ -992,7 +971,7 @@ class _Run:
         if not self.rows:
             self.box, self.margin = row.bbox, row.x0
         else:
-            self.box = _union([self.box, row.bbox])
+            self.box = union([self.box, row.bbox])
             self.margin = row.x0 if len(self.rows) == 1 else min(self.margin, row.x0)
         self.rows.append(row)
 
@@ -1033,9 +1012,6 @@ class _Block:
     # written flat, and a notice says so (`scripts_flattened`).
     flat_scripts: bool = False
     marked: str | None = None  # headings: `text` with its raised and lowered runs marked
-    # Display equations placed by the page math pass: its LaTeX, and "span" or "layout".
-    page_latex: str | None = None
-    page_status: PageStatus | None = None
     # Paragraphs that go on over a page break: this block is the first part, `parts` the
     # later ones with their page numbers (`_join_page_splits`); a later part is `joined`,
     # stays in its page's blocks for the notices and the safety net, and makes no element.

@@ -26,7 +26,7 @@ Both run only when the bags already agree, so they never repeat a symbol differe
   letters for capitals, are not recognised: the text layer has the capital letter, so
   nothing is flagged for them.
 
-Two more things live here, for `EQUATION_GLYPH_CHECKS` (docs/steps.md, "Glyph checks"):
+Two more things live here, for the glyph checks (docs/steps.md, "Glyph checks"):
 `extend_text_layer` finds the glyphs beside a span that a reading reaching past the span covers,
 and `compare_letter_styles` compares each letter's style in the reading's LaTeX
 (`latex_letter_styles`) with the style of its glyph (`layout.glyph_style`).

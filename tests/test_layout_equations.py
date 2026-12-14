@@ -20,6 +20,7 @@ import pytest
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline import layout
 from readablestem.pipeline.layout import analyze
+from readablestem.pipeline.layout.context import _Document
 
 BODY = 11.0
 
@@ -140,7 +141,7 @@ def test_a_brace_with_one_row_beside_it_is_not_cases():
     one = [row_of("9t", 270, 140), row_of("for t > 0", 360, 140)]
     rows = [*brace, *one]
     for row in rows:
-        layout._classify_row(row)
+        layout._classify_row(row, document=_Document())
     layout._mark_case_rows(rows)
     assert not any(r.case_row for r in rows)
 

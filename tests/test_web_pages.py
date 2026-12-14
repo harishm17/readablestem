@@ -267,3 +267,30 @@ def test_vendored_htmx_matches_its_pinned_hashes():
     base = (TEMPLATES / "base.html").read_text(encoding="utf-8")
     assert f'src="/static/vendor/htmx-2.0.11.min.js" integrity="{sri}"' in base
     assert sri in readme
+
+
+# Tables with a fixed layout that stack into blocks below 600px (app.css, `.doc-table`): they
+# never overflow, so their box is not a scrollable region and takes no tab stop.
+STACKED = {"_documents.html", "_batch_rows.html"}
+
+
+def test_every_scrolling_table_box_in_the_templates_is_focusable_and_named():
+    """axe `scrollable-region-focusable`: a `.table-scroll` needs tabindex="0" and a group or
+    region role with a name, wherever it is written (templates, the showcase site)."""
+    bad = []
+    for root in (TEMPLATES, WEB.parents[2] / "site/templates"):
+        for path in sorted(root.glob("*.html")):
+            if path.name in STACKED:
+                continue
+            for tag in re.findall(
+                r'<div[^>]*class="[^"]*\btable-scroll\b[^"]*"[^>]*>',
+                path.read_text(encoding="utf-8"),
+            ):
+                named = "aria-label=" in tag or "aria-labelledby=" in tag
+                if not (
+                    'tabindex="0"' in tag and re.search(r'role="(group|region)"', tag) and named
+                ):
+                    bad.append((path.name, tag))
+    macro = (TEMPLATES / "_table_scroll.html").read_text(encoding="utf-8")
+    assert 'tabindex="0"' in macro and 'role="group"' in macro and "aria-label" in macro
+    assert not bad, bad

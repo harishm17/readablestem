@@ -78,8 +78,10 @@ def test_each_sending_setting_moves_every_place_together(tmp_path, switch):
         assert row.what in on[name] and (row.what in base[name]) == before, name
     # The one-line notes: the drawing's description and the account deletion notes.
     short = f"{row.short} " if row.short else ""
-    assert short and short in on["offices"] and short not in base["offices"]
-    assert short in on["account"].lower() and short not in base["account"].lower()
+    # (the page order's row is always sent and shares its name with the page reader's)
+    already = row.short in {m.short for m in recipients.sent_material(base_env.settings)}
+    assert short and short in on["offices"] and (short in base["offices"]) == already
+    assert short in on["account"].lower() and (short in base["account"].lower()) == already
     for name, text in on.items():
         assert "never the whole PDF" not in text, name
     if row.whole_pages:
@@ -124,7 +126,9 @@ def silent_page(tmp_path, monkeypatch) -> None:
     "case,match",
     [
         ("no sentence", "FEATURE_TABLES sends pictures of tables but the privacy notice does not"),
-        ("no date", "FEATURE_PAGE_WITNESS sends .* has no date it was first stated"),
+        # The real row of the reader's route for typed pages with no maths: it has no date
+        # until the notice states it, and turning the setting on before that must not start.
+        ("no date", "PAGE_READER_NO_MATH_PAGES sends .* has no date it was first stated"),
     ],
 )
 def test_production_refuses_a_sending_setting_the_pages_do_not_state(
@@ -137,7 +141,7 @@ def test_production_refuses_a_sending_setting_the_pages_do_not_state(
     if case == "no sentence":
         silent_page(tmp_path, monkeypatch)
     elif case == "no date":
-        settings = prod(tmp_path, feature_page_witness=True)
+        settings = prod(tmp_path, page_reader_no_math_pages=True)
     elif case == "before its start":
         # Stated today as a coming change: the notice lists it while it is off.
         start = datetime.now(UTC).date() + timedelta(days=1)

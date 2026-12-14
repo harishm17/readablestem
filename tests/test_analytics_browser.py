@@ -12,13 +12,10 @@ Run with: uv run pytest -m browser tests/test_analytics_browser.py
 
 from __future__ import annotations
 
-import socket
-import threading
-import time
-
 import httpx
 import pytest
 
+from fixtures.web.live import live_site
 from fixtures.web.support import ALICE, WebEnv
 from readablestem.web import analytics
 
@@ -35,16 +32,8 @@ window.__token = window.posthog._i[0][0];
 NOT_AUTOMATED = "Object.defineProperty(navigator, 'webdriver', { get: () => false });"
 
 
-def free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
 @pytest.fixture(scope="module")
 def site(tmp_path_factory):
-    import uvicorn
-
     patch = pytest.MonkeyPatch()
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -58,23 +47,10 @@ def site(tmp_path_factory):
         analytics, "new_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler))
     )
     env = WebEnv(tmp_path_factory.mktemp("analytics-browser"), analytics_enabled=True)
-    port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.port = port
-    env.local = f"http://127.0.0.1:{port}"
-    env.prod = f"http://readablestem.com:{port}"
-    env.allow(ALICE)
-    yield env
-    server.should_exit = True
-    thread.join(timeout=10)
+    with live_site(env):
+        env.local = f"http://127.0.0.1:{env.port}"
+        env.prod = f"http://readablestem.com:{env.port}"
+        yield env
     patch.undo()
 
 

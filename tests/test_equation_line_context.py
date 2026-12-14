@@ -1,6 +1,4 @@
-"""Inline equations read with their line (`Settings.equation_line_context`): the line crop
-boxes the span and reaches past it, and the equation step sends both pictures under the
-line prompt; without the line nothing changes."""
+"""Inline equations read with their line: the line crop boxes the span and reaches past it."""
 
 from __future__ import annotations
 
@@ -12,7 +10,6 @@ from readablestem.pipeline import layout
 from test_steps_support import use_fallback_router
 
 PNG = b"\x89PNG equation crop"
-LINE = b"\x89PNG line crop"
 
 
 @pytest.fixture(autouse=True)

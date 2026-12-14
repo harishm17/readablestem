@@ -32,7 +32,7 @@ from readablestem.pipeline import (
     slides,
     tables,
 )
-from readablestem.pipeline.layout import outlines, ownership
+from readablestem.pipeline.layout import outlines, ownership, regions
 from readablestem.pipeline.layout.access import (
     _LOCK,
     _check_content,
@@ -87,7 +87,6 @@ from readablestem.pipeline.layout.notices import (
     _not_searched_notices,
     _turned_notices,
 )
-from readablestem.pipeline.layout.order import Gutter
 from readablestem.pipeline.layout.page import (
     _accepted,
     _covered_points,
@@ -136,14 +135,7 @@ def analyze(
     *,
     pages: list[int] | None = None,
     max_pages: int | None = None,
-    page_math: Any = None,
     page_order: Any = None,
-    display_grouping: bool = False,
-    inline_joins: bool = False,
-    region_tree: bool = False,
-    join_panels: bool = False,
-    figure_art: bool = False,
-    matching_under: bool = False,
     image_pages: bool = False,
     reader_takes: reader_route.Takes | None = None,
     table_search_limited: bool = True,
@@ -161,42 +153,10 @@ def analyze(
     the document is opened for this call only and closed again, so analysis leaves no
     user content in this module (only `crop` caches documents).
 
-    `page_math` (ADR 0006): an object with `on_page(number, rows, ordered, rules)` and
-    `after_regions(number, rows)` (`pipeline.page_math_reconcile.PageMathHook`). It is shown
-    each page's text rows before the display equations are grouped, and may return them
-    cut and marked by a verified plan. None (the default) is layout's own rules alone.
-
-    `page_order` (`pipeline.page_order.PageOrderHook`, given only with
-    `FEATURE_LAYOUT_MODEL_ORDER` on): an object with `on_rows(number,
+    `page_order` (`pipeline.page_order.PageOrderHook`): an object with `on_rows(number,
     items)` and `applied(number, said)`. It is shown each page's lines, equations, figures and
     tables in the rules' order and may answer with its own blocks and order (`page._runs_by_
     answer`). None (the default) is layout's own rules alone.
-
-    `display_grouping` (`LAYOUT_DISPLAY_GROUPING`, off): the rules of "One printed display, one
-    element" in docs/layout.md. Off, the output is what it was before they existed.
-
-    `inline_joins` (`LAYOUT_INLINE_JOINS`, off): the rules of "Inline formulas kept whole"
-    in docs/layout.md. Off, the output is what it was before they existed.
-
-    `region_tree` (`REGION_TREE`, off): the page's columns are found by a tree of regions built
-    from the unmerged lines ("The region tree" in docs/layout.md). Off, the output is what it
-    was before the tree existed.
-
-    `join_panels` (`LAYOUT_JOIN_PANELS`, off): the figures that share one caption and stand side
-    by side or in a grid are one figure, and the panel marks beside it are its labels ("Panels
-    of one figure" in docs/layout.md). Off, the output is what it was before the rule existed.
-
-    `figure_art` (`LAYOUT_FIGURE_ART`, off): the page's drawings are read without the paint that
-    no clip lets through ("Art a clip hides" in docs/layout.md), and a row the edge of a figure's
-    box cuts through is the figure's label, unless it is a list item or a line of a column of
-    text ("A row cut by a drawing's edge"), and a hand-drawn figure that typed labels name is a
-    figure, not handwriting ("Pen figures"). Off, the output is what it was before the rules
-    existed.
-
-    `matching_under` (`LAYOUT_MATCHING_UNDER`, off, with `region_tree`): a matching exercise's two
-    columns end where the numbers of their labels stop counting, and what stands under them is
-    read after them ("The region tree", rule 8, in docs/layout.md). Off, the output is what it
-    was before the rule existed.
 
     `image_pages` (the job's own choice, `ConversionOptions.image_pages`, not the deployment's
     `FEATURE_IMAGE_PAGES`, which only offers the box): the image page pass reads the pages kept
@@ -209,9 +169,10 @@ def analyze(
     paragraph cut at the break: whether the pass read a page is known only after layout.
 
     `reader_takes` (given when `FEATURE_PAGE_READER` is on): the page reader takes the pages
-    `reader_route` decides on and `Takes` lets it read (R2 pages; R1 ones only with
-    `page_reader_scans`), and what it builds replaces what layout read there, so a paragraph
-    does not go on over a page break from or onto one of them, as for an image page. Which pages
+    `reader_route` decides on and `Takes` lets it read (R2 pages; R3 ones, routed only with
+    `page_reader_no_math_pages`; R1 ones only with `page_reader_scans`), and what it builds
+    replaces what layout read there, so a paragraph does not go on over a page break from or
+    onto one of them, as for an image page. Which pages
     those are is decided here, before the join (`Layout.reader_routes`): the join runs on the
     page's own blocks, and the decision reads the elements the blocks make (which a paragraph's
     join does not change) and the safety net's reading of them. Off (None), nothing is decided
@@ -247,14 +208,7 @@ def analyze(
                 return _analyze_document(
                     doc,
                     selected,
-                    page_math,
                     _Document(
-                        grouping=display_grouping,
-                        inline_joins=inline_joins,
-                        region_tree=region_tree,
-                        panels=join_panels,
-                        figure_art=figure_art,
-                        matching_under=matching_under,
                         image_pages=image_pages,
                         reader_takes=reader_takes,
                         detector=tables.DetectorBudget(None if table_search_limited else math.inf),
@@ -437,7 +391,7 @@ def _read_page(
     raw, total = raw_glyphs(page)
     ledger = document.ledger(page.number or 0)
     ledger.total = total
-    drawn = page_type.page_drawings(page) if document.figure_art else page.get_cdrawings()
+    drawn = page_type.page_drawings(page)
     strokes = glyph_strokes.strokes(page, raw)
     # What a reviewer's annotations paint (an icon, a caret, a highlight) is not the page's art:
     # figures and handwriting are read without it. The hidden-text check is given the whole list
@@ -470,7 +424,6 @@ def _read_page(
 def _analyze_document(
     doc: pymupdf.Document,
     selected: list[int],
-    page_math: Any,
     document: _Document,
     on_page: Callable[[int, int], None] | None = None,
     unrendered: dict[int, LayoutError] | None = None,
@@ -507,9 +460,8 @@ def _analyze_document(
                 )
 
     found: dict[int, list[tables.PageTable]] = {}
-    prepared: dict[int, tuple[list[_Row], Gutter, list[_Row]]] = {}
+    prepared: dict[int, tuple[list[_Row], regions.RegionTree, list[_Row]]] = {}
     sources: dict[int, say_once.PageSource] = {}
-    refused: dict[int, list[tuple[BBox, str]]] = {}  # table proposals the region tree refused
     for number in guard.live(selected):
         with guard(number):
             lap = document.trace.lap(number)
@@ -576,7 +528,8 @@ def _analyze_document(
         text_kept.discard(number)
     guard.on_purpose = {n for n in kept if n not in text_kept}
     guard.settle()
-    not_searched: list[int] = []  # pages whose detector search was not made
+    not_searched: list[int] = []  # pages whose detector search was not made (a limit)
+    not_made: list[int] = []  # pages whose detector search could not be made
     searched = guard.live(selected)
     for done, number in enumerate(searched):
         if on_page is not None:
@@ -598,6 +551,7 @@ def _analyze_document(
             unclaimed = frags[number]
             cut: dict[int, _Row] = {}  # a line a table took part of -> what it took
             refused_before = document.detector.refused
+            not_made_before = document.detector.not_made
             lap = document.trace.lap(number)
             found[number] = (
                 []
@@ -610,31 +564,28 @@ def _analyze_document(
                     found.get(number - 1) if guard.ok(number - 1) else None,
                     document=document,
                     taken=cut,
-                    accept=(
-                        partial(
-                            _accepted,
-                            doc[number],
-                            frags=frags[number],
-                            paths=paths[number],
-                            margins=margins,
-                            refused=refused.setdefault(number, []),
-                            document=document,
-                        )
-                        if document.region_tree
-                        else None
+                    accept=partial(
+                        _accepted,
+                        doc[number],
+                        frags=frags[number],
+                        paths=paths[number],
+                        margins=margins,
+                        document=document,
                     ),
                 )
             )
             lap("tables")
             if document.detector.refused > refused_before:
                 not_searched.append(number)
+            elif document.detector.not_made > not_made_before:
+                not_made.append(number)
             sources[number] = say_once.PageSource()
             sources[number].leave_out("hidden", types[number].text.left_out)
             # the rows a table claimed are said by the table, or by the text it becomes
             still = {id(f) for f in frags[number]}
             taken_rows = [cut.get(id(f), f) for f in unclaimed]
             for row in _merge_baselines(
-                [t for f, t in zip(unclaimed, taken_rows, strict=True) if id(f) not in still], None
+                [t for f, t in zip(unclaimed, taken_rows, strict=True) if id(f) not in still]
             ):
                 sources[number].add_row(row.chars)
             prepared[number] = _prepare_rows(
@@ -658,7 +609,6 @@ def _analyze_document(
     guard.settle()
     ctx = _body_and_pitch({n: rows for n, (rows, _, _) in prepared.items()})
     ctx.notes = named_links.read(doc, [n for n in selected if n not in unrendered]) or None
-    ctx.region_tree = document.region_tree
     # The rows left out as furniture spell the document's words too: the subject in the stamp
     # up the side of a paper ("physics.ed-ph") is how a reference of the paper writes it.
     document.compounds, document.whole_words = hyphens.document_spellings(
@@ -700,7 +650,6 @@ def _analyze_document(
                     mixed_ink=types[n].kind == "mixed_ink",
                     label_keys=label_keys,
                     covers=_covered_points(doc[n], types[n]),
-                    page_math=page_math,
                     page_order=page_order,
                     source=sources.get(n),
                     document=document,
@@ -766,6 +715,7 @@ def _analyze_document(
         title = next((e.text for e in elements if levels.get(e.id) == 1), None)
     # (a failed page is its picture, not a search stop)
     not_searched = guard.live(not_searched)
+    not_made = guard.live(not_made)
     ownership.settle(document.glyphs, elements)
     with_elements = {e.page for e in elements}
     unread = {
@@ -787,17 +737,21 @@ def _analyze_document(
             + _ink_notices(types, kept)
             + _turned_notices(types)
             + _actualtext_notices(doc, types, kept)
-            + _not_searched_notices(not_searched)
+            + _not_searched_notices(
+                sorted(
+                    {*not_searched, *not_made}
+                    & {e.page for e in elements if e.kind is not Kind.FIGURE}
+                )
+            )
         ),
         page_types=types,
         kept_pages=dict(sorted(kept.items())),
         reader_routes=reader_routes,
         tables_not_searched=not_searched,
+        tables_not_made=not_made,
         sources=sources,
-        table_refusals={n: r for n, r in sorted(refused.items()) if r},
         page_steps=document.trace.facts(),
         deck_pages=dict(deck.numbers) if deck is not None else {},
-        outlines=outlines.count(elements),
         # (a page the margin filter read as a reference is no page read; a deck's earlier step
         # is no page read either, but its glyphs are on the record, as left out)
         glyphs={
@@ -873,8 +827,12 @@ def _reader_routes(
             decided.setdefault(number, page_type.PAGE_READ_FAILED)
     live = [p if guard.ok(p.number) else _kept_page(doc, p.number, {}) for p in pages]
     _safety_net(doc, live, elements, decided, types, paths, margins, guard)
+    takes = document.reader_takes
     return reader_route.reader_routes(
-        {n: t for n, t in types.items() if n in selected}, decided, elements
+        {n: t for n, t in types.items() if n in selected},
+        decided,
+        elements,
+        no_maths=takes is not None and takes.no_maths,
     )
 
 

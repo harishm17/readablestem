@@ -84,36 +84,30 @@ STOP_AFTER_BAND = 3
 
 @dataclass(frozen=True)
 class Source:
-    """One source of required decisions: what raises it, and how its decisions count."""
+    """One source of required decisions: what raises it, and how its decisions count. Each row
+    of `SOURCE_ROWS` has a comment saying what raises it."""
 
     name: str
     flag: str  # DOUBT or RULE
     band: int | None  # the band of all its decisions, or None: `risk_rank` reads the fix
     reasons: frozenset[str]  # the codes it raises; empty: whatever the pipeline's checks say
-    raised_by: str
 
 
 # A row is never removed or renamed while a stored result names it: `Fix.sources` is checked
 # against this table when a result is read, so a missing name would make an old result unreadable.
 SOURCE_ROWS = (
+    # the conversion's steps on equations, figures, tables and headings, and the reading of a
+    # scanned or handwritten page: a failed or abstained reading, a failed check, confidence
+    # under the bar, a repeated heading
+    Source(PIPELINE, DOUBT, None, frozenset()),
+    # layout doubts a paragraph or list item: right-to-left words, or option labels
+    # (`pipeline.notices.text_decisions`); or the finished page lacks its words
+    # (`pipeline.notices.not_on_page_decisions`)
     Source(
-        PIPELINE,
-        DOUBT,
-        None,
-        frozenset(),
-        "the conversion's steps on equations, figures, tables and headings, and the reading "
-        "of a scanned or handwritten page: a failed or abstained reading, a failed check, "
-        "confidence under the bar, a repeated heading",
+        "text", DOUBT, 2, frozenset({"text.rtl_order", "text.option_labels", "text.not_on_page"})
     ),
-    Source(
-        "text",
-        DOUBT,
-        2,
-        frozenset({"text.rtl_order", "text.option_labels", "text.not_on_page"}),
-        "layout doubts a paragraph or list item: right-to-left words, or option labels "
-        "(`pipeline.notices.text_decisions`); or the finished page lacks its words "
-        "(`pipeline.notices.not_on_page_decisions`)",
-    ),
+    # a LaTeX or Word source: a picture with no file, a formula the reader could not read
+    # (`source.ltx_reader`, `source.docx_reader`)
     Source(
         "source_read",
         RULE,
@@ -127,16 +121,9 @@ SOURCE_ROWS = (
                 "source_table_picture",
             }
         ),
-        "a LaTeX or Word source: a picture with no file, a formula the reader could not read "
-        "(`source.ltx_reader`, `source.docx_reader`)",
     ),
-    Source(
-        "decoration",
-        RULE,
-        2,
-        frozenset({"decoration_unproven"}),
-        "a figure called decorative that nothing proves is (`pipeline.decoration`)",
-    ),
+    # a figure called decorative that nothing proves is (`pipeline.decoration`)
+    Source("decoration", RULE, 2, frozenset({"decoration_unproven"})),
 )
 SOURCES: dict[str, Source] = {row.name: row for row in SOURCE_ROWS}
 
@@ -214,9 +201,6 @@ REASONS: tuple[Reason, ...] = (
         _E,
         "page_reading_mismatch",
         "reader_crop_mismatch",  # the page reader's reading and the crop's, both shown
-        "witness_mismatch",
-        "witness_extent_differs",
-        "witness_added",
         "fallback_not_reread",
         "second_reader_differs",
         "not_equation_unconfirmed",  # the main model could not confirm a cheap "not an equation"
@@ -352,8 +336,6 @@ REASONS: tuple[Reason, ...] = (
         "image_page",
         "read_low",
         "read_medium",
-        "second_reading_agrees",
-        "second_reading_agrees_unsure",
         "maths_checked",
         # the page check found words of the page's text left out of the reading (S3): a note on
         # the page's first paragraph, optional tier (`page_reader_build.add_omitted_words_notes`)
@@ -361,8 +343,6 @@ REASONS: tuple[Reason, ...] = (
     ),
     # (the same note where the page has no paragraph to hold it: a table, a figure or an equation)
     *_rows(NOTE, _T | _F | _E, "words_omitted"),
-    # a second reading of the block that differs: two readers (a setting that is off by default)
-    *_rows(READERS, _P, "second_reading_differs"),
     # an image page the main model could not read: the fallback model's reading stands unread
     *_rows(READERS, _P, "fallback_not_reread"),
     # the page reader said it was unsure of words or a symbol and the doubt could not be put on
@@ -603,11 +583,10 @@ def stamp(fixes: Iterable[Fix]) -> None:
 @dataclass(frozen=True)
 class StoppingLine:
     """Where the review can stop: the decisions of the bands above the line (1 to 3) still
-    open, and those below it (4 and 5) open and in all."""
+    open, and those below it (4 and 5) still open."""
 
     above_open: int
     below_open: int
-    below_total: int
 
     @property
     def reached(self) -> bool:
@@ -618,14 +597,13 @@ class StoppingLine:
 def stopping_line(fixes: Iterable[Fix]) -> StoppingLine:
     """Open decisions above and below the stopping line, each counted as one (a group of
     repeated headings is one). A decision's band is its first member's."""
-    above = below = below_total = 0
+    above = below = 0
     for unit in units(f for f in fixes if tier_for(f) == "required"):
         low = risk_rank(unit[0]) > STOP_AFTER_BAND
-        below_total += low
         if any(f.pending for f in unit):
             below += low
             above += not low
-    return StoppingLine(above, below, below_total)
+    return StoppingLine(above, below)
 
 
 def units(fixes: Iterable[Fix]) -> list[list[Fix]]:

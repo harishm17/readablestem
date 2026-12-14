@@ -39,8 +39,7 @@ little on pages with boxed callouts (OpenStax Physics 2.2, 14 pages: layout 3.9 
 which 3.2 s detection, against 2.8 s; 2.3, 13 pages: 4.3 s against 2.4 s) and about 40% of
 the layout time on lecture notes and problem sets (`scripts/bench_runtime.py convert`:
 7.1 s of CPU in layout, 4.0 s after; two-column text and runs of numbered equations pass
-the test). `layout.TABLE_PREFILTER`
-turns it off (for that comparison).
+the test).
 
 What a tighter test can and cannot do (measured 2026-11-17 on a 100-page math document:
 the test passed 81 pages, the detector found tables on 8). Counting a rule only when it is
@@ -80,7 +79,11 @@ the largest that got through the detector at all):
   with reason `time_limit` for each page cut short (`job_not_finished`, operations.md), each
   such page carries the notice `tables_not_searched` ("Worth a look"), and the job is
   not "Ready" with nothing to add until the owner has seen it. A document within the budget
-  reads exactly as it would without one. Evals and replays run without it
+  reads exactly as it would without one. A search that cannot be made at all (the layout
+  add-on is not installed, a page of more than `MAX_DETECTOR_ITEMS` drawn items, a search that
+  raises) is counted by `DetectorBudget.missed`, listed in `Layout.tables_not_made` and carries
+  the same notice, but writes no "not finished" fact: no limit stopped it, and a replay with a
+  fact of this step is counted as failed (`measure.TABLE_SEARCH_STOPPED`). Evals and replays run without it
   (`TABLE_SEARCH_UNLIMITED`, eval.md "The same file gives the same document"), so no score
   depends on the machine.
 

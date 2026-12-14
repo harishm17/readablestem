@@ -1,5 +1,144 @@
 # Changelog
 
+## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
+
+- Layout reads one way, the way production has read since 0.5.22. The six layout switches
+  (`LAYOUT_DISPLAY_GROUPING`, `LAYOUT_INLINE_JOINS`, `REGION_TREE`, `LAYOUT_JOIN_PANELS`,
+  `LAYOUT_FIGURE_ART`, `LAYOUT_MATCHING_UNDER`) and `FEATURE_LAYOUT_MODEL_ORDER`,
+  `EQUATION_LINE_CONTEXT`, `EQUATION_GLYPH_CHECKS` and `EQUATION_GLYPH_RECONCILE` are deleted
+  with their off branches (the single-gutter reading order with them): `config.py` and
+  `layout.analyze` defaulted them to off while production ran them on, so about 50 test files and
+  three evals measured a layout production had stopped running. Also deleted: the stated-groups
+  reader nothing called, dead fields and constants, 16 unused re-exports; the readers of a cached
+  page share one helper. Conversion output is the same (73 of 73 corpus uploads, byte for byte).
+  The headings eval, the tables eval in local mode and the bold-letters eval now read the
+  production layout, so their records are made again and their numbers are not comparable with
+  the ones before. Two tests of live rules fail under the production layout and are marked, not
+  weakened: a ruled table of steps with no row rules is read column by column
+  (`test_layout_column_order`), and a page of 40,000 separate dots takes about 260 s against a
+  180 s bound (`test_layout_pathological`); both were so before, hidden by the off defaults.
+  `eval gate` does not call a report stale for naming a deleted setting at the value the code
+  now always uses (`RETIRED_FLAGS`).
+- One live layout step changed, not a deleted off branch: two display-equation rules (a
+  numbered line that is mostly maths, a set-off line that is mostly maths) counted a line's
+  maths against an empty document, so on a TeX-made page they did not use the word rules the
+  rest of layout uses there. Both now get the document. Measured: 0 differences on the corpus
+  (987 PDFs, three variants each) and on 49 public fixture PDFs, where the two rules fire 38
+  times.
+
+- The second text-layer aligner is deleted: `pipeline/page_align.py` and `page_check_maths.py`,
+  the report-only `PageChecks` record (`DocumentResult.page_checks`, its flag kinds), the
+  `Reading` and `Frame` copies of the reader's answers (`Built.readings`, `Piece.unread`), the
+  rule data of `layout.check_page`, and the `keep_upright` argument of `safe_latex_to_mathml`.
+  The text-layer check (`page_reader_layer_check`) stays and keeps its own `unknown()`. Of the
+  aligner's flags only the "words left out" note changed a student's page; it is gone, and the
+  note for a printed label the build lost (`labels_lost`) stays. A page the aligner flagged and
+  the text-layer check did not now carries no omitted-words note. A stored result with a
+  `page_checks` list still loads (the field is ignored).
+- The page math pass is deleted: the pass and its reconciliation, the layout hook that laid its plan
+  over layout (`analyze(page_math=...)`, the row and region fields it set), `PageMathSummary`,
+  `ConversionOptions.page_math`, the `page_math` step name, the `FEATURE_PAGE_MATH`,
+  `PAGE_MATH_MODEL`, `PAGE_MATH_MAX_OUTPUT_TOKENS` and `ANTHROPIC_EFFORT_PAGE_MATH` settings, its
+  prompt, the "pictures of whole pages that hold math" row of what is sent (the page reader's row
+  covers typed math pages), `scripts/dev_spans.py`, the `--page-math`, `--page-math-tokens` and
+  `--no-agreement-lift` arms of the real-world scripts, and the tests. It was off in production.
+  `PAGE_MATH_AGREEMENT_LIFT` is gone as a setting and stays on as plain code: agreement of the
+  crop's reading with the page reader's raises the confidence. A stored result with a `page_math`
+  summary still loads (the field is ignored). No output changes.
+- The page witness is deleted: the pass, its reconciliation, the `FEATURE_PAGE_WITNESS`,
+  `PAGE_WITNESS_*` and `ANTHROPIC_EFFORT_PAGE_WITNESS` settings, its prompt, `Element.witness_*`,
+  `PageWitnessSummary`, the `page_witness` step name and the review source of that name, and the
+  three review sentences only it could raise. It was off in production and its one measurement
+  found no gain. The other reading on the review card stays: it is the page reader's reading and
+  the crop's, where they differ. A stored result with `witness_*` fields still loads (the fields are
+  ignored). No output changes. `scripts/eq_dev_run.py`, the runner of that measurement, is deleted
+  with it.
+- Wave 18, cleanup 4: switched-off passes go, and two silent faults are fixed. Removed, each
+  off in production and in the code defaults, so no upload's output changes: `recrop`'s `kinds`
+  parameter and `parse_answer`'s `vocabulary` parameter; the scan OCR-layer check
+  (`SCAN_LAYER_CHECK`, the `image_page_layer_differs` notice); the image-page second reading
+  (`IMAGE_PAGES_SECOND_READING`, its prompt and its three notices; the second reader stays);
+  the page audit (module, eval, `eval page-audit`, `PAGE_AUDIT_*`, `PAGE_CHECK_SIGNALS`, prompts,
+  cost lines); the vector sharp crops (`IMAGE_PAGES_VECTOR_CROPS`; the vector checks stay).
+  `FONT_CODE_TABLES` and `CONTENT_RUNS` are constants (on): their off paths go. Fixed: a table
+  search that cannot be made (no detector, a page of over 30,000 drawn items, a search that
+  raises) is now counted like a time-budget refusal, so the page carries `tables_not_searched`
+  and the job is held back from "Ready" (before, such a page read as plain text with no
+  word of it); the sentence no longer says the time ran out. A page layout read no text on (it
+  is only its picture) and a page read from its picture do not carry the notice: they have no
+  text of layout's a table could be lost in. A table cell the model writes as
+  `$$x^2$$` or `\[x^2\]` is a formula like `$x^2$` (it was unreadable, or text with `$` signs),
+  with or without spaces inside the pair (`$$ x^2 $$`).
+- The page reader takes a third kind of page, route R3: a typed page with no maths that the text
+  layer cannot carry whole. Three reasons, in this order: `typed_figure`, `typed_table` and
+  `text_layer_gaps` (a mark for a glyph the PDF has no Unicode value for in the page's text).
+  R3 pages are the reader's only with the new setting `PAGE_READER_NO_MATH_PAGES` (default
+  off, off in production: no page is routed R3, nothing new is stored and layout reads them, as
+  before); with it on they are the reader's as
+  typed maths pages are, whatever `PAGE_READER_SCANS` and the job's image-pages option say, a
+  page with an R1 reason that also has one of them is taken as well, and a page with maths stays
+  R2. The setting has its own privacy row (`page_reader_no_math`, not dated yet, so a production
+  start with it on is refused). The request for an R3
+  page is the request for an R2 page. On 40 real typed pages with no maths, graded blind, the
+  20 with a table or a figure had a serious error on 9 under layout and on 1 under the reader,
+  and 5 pages whose text layer had unmapped glyphs had unreadable-character marks under layout
+  (213 on one) and none under the reader. `text_layer_untrusted`, the rule that was never
+  switched on (`LAYER_GAP_SHARE`), is gone: `text_layer_gaps` replaces it. A page the reader took
+  (R2 or R3) whose words were held against its text layer is not "read from a picture"
+  (`image_page.held_against_layer`). Owed before it goes on in production: the dated privacy
+  notice and the recorded reader answers for the corpus's 25 R3 pages.
+- A printed contents list keeps the page numbers of its entries. Layout wrote the entries of a
+  contents page with dot leaders as their titles only, so a student told "read pages 381 to 390"
+  could not find them: on a measured page of a real typed course, 13 page numbers were lost
+  (counted as left out under `contents`). Each entry now ends in its printed page number (arabic,
+  roman, "A-3") after a space, as a run of its own (`Run` kind `page`, written
+  `<span class="page-number">`), inside its link to the heading; the leaders stay out, and the
+  glyph account counts only them under `contents`. Entries found by shape (no leaders) keep their
+  numbers as before, now as the same run. No word of the tool's is added.
+- A printed list marker set in bold keeps it. An exam page whose right option's marker ("(b)")
+  was bold wrote every marker plain, so the page no longer said which option was marked. The
+  marker is not in the item's text, so no run covered it: `Element.list_marker_bold` (new, left
+  out of the JSON when false) is set by the text pass under the rule of a bold run (all its
+  letters bold, and the item as a whole not bold enough to be the block's own style), and
+  the list is written with printed markers, `<strong>` inside `<span class="list-marker">`.
+- The review screen no longer prints a literal "{count}". 21 of the 65 notice sentences hold it
+  (for example "Some text in the PDF ({count} characters) cannot be seen"); the job page and the
+  review record filled it by hand, and the review screen's optional rows and the page-mark names
+  did not. `messages.explain_notice` now fills it for every caller. Also removed, with no change
+  to any page: the two unread `NOTICE_CODES` lists (`core.types`, `source.docx_reader`; a test now
+  keeps `page_checks.TABLE` equal to the message table) and the unread route, kind and harm
+  fields of the forms registry in `web/forms.py` (the rendered form HTML is byte-identical).
+- Code removed with no change to any conversion output or stored record: functions and modules
+  only tests called (`render_equation_png`, `cells_from_rows`, `score_chem_latex`,
+  `axe_source_sha256`, `gold/figures_v2_table`, `needs_header_ids`, `reset_models`,
+  `seccomp.denied_names`, `page_type.document_refusal`), `source/tex_compile.py` and the
+  `install_tex_witness` image fact (the profile hash changes), the ink regions and InkML code in
+  `ink_strokes`, the unread `StoppingLine.below_total`, and the `raised_by` and `measured_by`
+  strings of two tables (now comments). `check_cartridge` moved to `tests/_cartridge_check.py`.
+  `scripts/dead_code.py` now counts `src` and `scripts` as callers and not tests, and marks a
+  name only tests call; four names stay in its kept list with their reason. The eval gate no
+  longer calls a report stale for recording a setting the code no longer has when the setting
+  was unset or at the value the code now always uses (`RETIRED_FLAGS`). The CLI
+  modules share `cli/args.py` for the error line and the number and date checkers.
+
+- Removed 14 finished one-off measurement scripts that nothing runs (`page_checks_measure`,
+  `arxiv_replay`, `stated_measure`, `layout_algorithm_counts`, `reader_picture_tokens`,
+  `reader_replay`, `reader_build_replay`, `reader_student_replay`, `reader_figure_replay`,
+  `reader_route_counts`, `rw_convert`, `rw_layout_only`, `rw_notation_survey`,
+  `heldout_correct_0523`). Git holds them. No conversion output or stored record changes.
+
+- A typed page with maths that the page reader built, and whose words the text-layer check
+  compared with the page's own text layer, is no longer presented as read from a picture. Before,
+  each such page opened the student file with "This page was read from a picture of the
+  original, so small errors are possible", was listed in the about section as converted from an
+  image, gave the reviewer an `image_page_converted` notice ("nothing in the PDF can confirm the
+  reading"), and gave every block an optional no-text-layer note. On the arXiv corpus paper
+  (r17, 8 pages, $0 replay) the 6 typed pages the reader built had 6 false page notes, 6 false
+  notices and 46 optional items that were there only for the false note; all are gone (optional
+  items 73 to 27; page 1 is routed as mixed handwriting and keeps its note and notice). One
+  source of truth: a page read from a picture is one that keeps its original element
+  (`image_page.held_against_layer`, `tier_headings`).
+
 ## Pipeline 0.5.34, render 13 (2026-12-12): printed values in a figure are content, pictures of tables and writing are no longer dropped silently
 
 `PIPELINE_VERSION` is 0.5.34 and `RENDER_VERSION` stays 13. Two stored check codes are new,

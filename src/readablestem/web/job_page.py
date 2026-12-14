@@ -810,9 +810,10 @@ def _line(
         decision = "open" if fix.pending else "made"
         label = labels.get(fix.element_id, "")
     where = f"Page {notice.page + 1}" if notice.page is not None else "The whole document"
-    text, count = explain_notice(notice).text, notice.count
-    if "{count}" in text:  # the count is in the sentence (characters), not "N times"
-        text, count = text.replace("{count}", f"{notice.count:,}"), 1
+    explained = explain_notice(notice)
+    text, count = explained.text, notice.count
+    if explained.counted:  # the count is in the sentence (characters), not "N times"
+        count = 1
     found = notice_places.place_of(notice, elements or {}, fixes, labels)
     return NoticeLine(
         where,

@@ -8,14 +8,19 @@ without its hyphen. `pipeline/hyphens.py` tells them apart with a list of Englis
 from __future__ import annotations
 
 from readablestem.pipeline.layout import _line_break
+from readablestem.pipeline.layout.context import _Document
+
+
+def _joined(before: str, after: str) -> tuple[str, str]:
+    return _line_break(before, after, document=_Document())
 
 
 def test_a_soft_hyphen_always_goes_and_other_line_ends_are_joined_with_a_space():
-    assert _line_break("a soft­", "hyphen") == ("a soft", "")
-    assert _line_break("ends here", "and goes on") == ("ends here", " ")
-    assert _line_break("a range 5-", "7 m") == ("a range 5-", "")  # one number, one token
-    assert _line_break("a range 5-", "x m") == ("a range 5-", " ")  # no letter before the hyphen
-    assert _line_break("a dash \u2013", "like this") == ("a dash \u2013", " ")
+    assert _joined("a soft­", "hyphen") == ("a soft", "")
+    assert _joined("ends here", "and goes on") == ("ends here", " ")
+    assert _joined("a range 5-", "7 m") == ("a range 5-", "")  # one number, one token
+    assert _joined("a range 5-", "x m") == ("a range 5-", " ")  # no letter before the hyphen
+    assert _joined("a dash \u2013", "like this") == ("a dash \u2013", " ")
 
 
 def test_a_break_inside_an_address_the_file_links_on_both_lines_joins_without_a_space():

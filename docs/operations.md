@@ -289,7 +289,7 @@ When a job ends `done`, the worker keeps what it took of the models and of the c
   the second reading of an image page are rows with `counted` false: they cost money and
   are not in `jobs.model_calls`.
 - `job_stages` has the wall seconds of each stage of the job, in order: `queue_wait`,
-  `start_up`, the stages of the conversion (`layout`, `page_math`, `page_witness`,
+  `start_up`, the stages of the conversion (`layout`,
   `image_pages`, `steps`, `second_readings`, `assemble`, `checks`; a LaTeX source has
   `source` in place of the first four) and `store`.
 - `job_not_finished` has one row for each step that stopped before it had done all of its
@@ -308,7 +308,7 @@ When a job ends `done`, the worker keeps what it took of the models and of the c
   handwriting); `ink_strokes`, one row for each handwritten page whose strokes were not read
   for its pictures, for the same two reasons; `table_search`, one row for each page whose
   search for tables was cut short because the document's CPU time for it had run out
-  (`time_limit`; a table there may be read as text, and the job page says which pages:
+  (`time_limit`; a page whose search could not be made at all has the notice and no fact; a table there may be read as text, and the job page says which pages:
   tables.md, "Which pages are looked at").
   `web.step_facts.not_finished(session, job_id)` is the one place a page or a count reads
   them, and each is also a `job_not_finished` log line.
@@ -999,7 +999,7 @@ Nothing it prints is document content.
 
 | Job | What it checks |
 |---|---|
-| `static` (3.12, 3.14) | `ruff check`, `ruff format --check`, `ty check src`, `scripts/dead_code.py` (no function, class, method or property of the package without a caller), a compile of every Python file and an import of every module |
+| `static` (3.12, 3.14) | `ruff check`, `ruff format --check`, `ty check src`, `scripts/dead_code.py` (no function, class, method or property of the package without a caller in `src` or `scripts`; tests do not count), a compile of every Python file and an import of every module |
 | `pytest` (shards) | `pytest -n auto --shard i/3` on Python 3.12, the version production runs (offline, parallel; Postgres tests use the embedded server). Python 3.14 gets the `static` checks only. Rules and sharding: [development.md](development.md), "CI" |
 | `shard-coverage` | Every collected test ran in exactly one shard, and every route of the app gave some test its own answer (not only a refusal) |
 | `ci-passed` | Fails if any other job failed or was cancelled; the one check to require in branch protection |

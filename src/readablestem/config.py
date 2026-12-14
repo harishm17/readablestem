@@ -94,105 +94,30 @@ class Settings(BaseSettings):
     # the model's own effort above. The measurement is in docs/eval.md "Model cost".
     anthropic_effort_equation: Effort | None = None
     anthropic_effort_figure: Effort | None = None
-    # Effort of the page math pass (ADR 0006). Unset: low.
-    anthropic_effort_page_math: Effort | None = None
-    # Effort of the page witness pass (`pipeline/page_witness.py`). Unset: medium.
-    anthropic_effort_page_witness: Effort | None = None
     # Effort of the page order step (`pipeline/page_order.py`). Unset: medium.
     anthropic_effort_page_order: Effort | None = None
-    # Effort of the page audit (`pipeline/page_audit.py`). Unset: low.
-    anthropic_effort_page_audit: Effort | None = None
     # Effort of the image page pass (ADR 0007). Unset: `pipeline.image_page.DEFAULT_EFFORT`.
     anthropic_effort_image_pages: Effort | None = None
     # The fixed untrusted-text notice rides in the cached system block instead of in every
     # request's user message (T3-23). Claude only. On by default: the same answers on the
     # development sets, 6-10% less per call once the cache is warm (docs/eval.md "Model cost").
     anthropic_notice_in_system: bool = True
-    # An inline equation is also sent as its whole line with the span boxed, and the model writes
-    # the formula the box is part of (`layout.crop_line`, prompt `equation_line`): the text
-    # layer's span is cut where its characters are (a radical, an integral sign or the left side
-    # of a relation on a line object of its own), the author's formula is not. Off by
-    # default in code (docs/eval-equation-round3.md); production's value is in the profile.
-    equation_line_context: bool = False
-    # The glyphs of an equation are read with it (`layout.line_glyphs`, `Element.glyphs`): a
-    # reading that reaches past the box (the line context's) is checked against the glyphs it
-    # covers, not the box's text, and each letter's style in the reading (italic, upright, bold,
-    # bold italic, script, double-struck) against the glyph's font. Off by default in code
-    # (docs/steps.md, "Letter styles from the glyphs"); production's value is in the profile.
-    equation_glyph_checks: bool = False
-    # A reading is corrected from the PDF's own glyphs where they are plain (`pipeline/
-    # glyph_reconcile.py`, needs EQUATION_GLYPH_CHECKS): one named lookalike symbol of a TeX-made
-    # PDF, a unit the line context added after the box, a printed slash kept as a slash, a
-    # display's equation number taken out of its LaTeX, a script face written `\mathscr`, and a
-    # bold-italic letter of a table's maths cell. No request changes. Each correction is a note
-    # on the fix and keeps the reading before it. Off by default in code
-    # (docs/eval-dev-baseline-2026-11-03.md, "Reading push"); production's value is in the
-    # profile.
-    equation_glyph_reconcile: bool = False
     # The equation request carries the characters the file stores under the box, glyph by glyph,
     # as the file's own account (`pipeline/file_account.py`, prompt `equation_file`), and the
-    # second check is given the same account (SW55 a and b). Needs EQUATION_GLYPH_CHECKS, which
-    # reads the glyphs. Off: every request is what it was. Turning it on changes the equation
-    # request, so the recorded answers of the equations with glyphs stop matching; it comes with a
-    # re-recording and a PIPELINE_VERSION bump. Production's value is in the profile.
+    # second check is given the same account (SW55 a and b). Off: every request is what it was.
+    # Turning it on changes the equation request, so the recorded answers of the equations with
+    # glyphs stop matching; it comes with a re-recording and a PIPELINE_VERSION bump.
+    # Production's value is in the profile.
     equation_file_facts: bool = False
-    # One printed display, one element (`layout.analyze(display_grouping=True)`, docs/layout.md):
-    # two formulas joined by "and"/"for all", the right half of a long aligned row, a row that
-    # starts with "=", and a trailing ellipsis stay together. Off: output is byte-identical to
-    # before. Production's value is in the profile. Turning it on changes equation crops and
-    # requests on TeX papers with such displays, so PIPELINE_VERSION must be bumped in the
-    # change that enables it.
-    layout_display_grouping: bool = False
-    # Inline formulas kept whole (`layout.analyze(inline_joins=True)`, docs/layout.md "Inline
-    # formulas kept whole"): a maths word and its operand ("a mod n"), a label before a formula
-    # ("H0:") and a colon inside a bracket no longer end an inline formula. Off: output is
-    # byte-identical to before. Production's value is in the profile. Turning it on moves
-    # equation boxes, so the recorded answers of the pages it moves stop matching, and
-    # PIPELINE_VERSION must be bumped in the change that enables it.
-    layout_inline_joins: bool = False
-    # The panels of one captioned figure are one figure, and the panel marks beside it are its
-    # labels (`layout.analyze(join_panels=True)`, docs/layout.md "Panels of one figure"). Off:
-    # output is byte-identical to before. Turning it on moves figure crops, so the recorded
-    # figure answers of the pages it moves stop matching and `PIPELINE_VERSION` must be bumped
-    # in the change that enables it.
-    layout_join_panels: bool = False
-    # Which art is a figure and which rows are its labels (`layout.analyze(figure_art=True)`,
-    # docs/layout.md "Art a clip hides" and "A row cut by a drawing's edge"): the drawings of a
-    # page are read without the paint no clip lets through, and a short row the edge of a figure's
-    # box cuts through is its label unless it is a list item or a line of a column of text; a
-    # hand-drawn figure that typed labels name is a figure, not handwriting ("Pen figures"). Off:
-    # output is byte-identical to before. Production's value is in the profile (on since 0.5.22).
-    # Turning it on moves figure boxes and the text they take, so the recorded figure answers of
-    # the pages it moves stop matching; it came with a re-recording and a `PIPELINE_VERSION` bump.
-    layout_figure_art: bool = False
-    # What stands under a matching exercise is read after it (`layout.analyze(matching_under=True)`,
-    # docs/layout.md "The region tree", rule 8), with `REGION_TREE` on: the exercise's two columns
-    # end where the numbers of their labels stop counting, so the line under them ("8. ...") is no
-    # cell of the terms. Off: output is byte-identical to before. Production's value is in the
-    # profile (on since 0.5.22). Turning it on changes the text that goes with the figure or the
-    # equation under such an exercise, so the recorded answers of the pages it moves stop
-    # matching; it came with a re-recording and a `PIPELINE_VERSION` bump.
-    layout_matching_under: bool = False
     # A model groups and orders each page's text (`pipeline/page_order.py`, docs/layout.md "The
     # model's page order"): one call a page with the page picture and the items layout found,
     # whose answer is checked and then laid over layout's rules (`layout.analyze(page_order=...)`).
-    # Off: nothing is asked and output is byte-identical to before. It is a switch of the
-    # kind that sends whole pages to a model, so it is listed with what is sent
-    # (`web.recipients`); turning it on changes the text of the page the reading is made from,
-    # and `PIPELINE_VERSION` must be bumped in the change that enables it. `page_order_model`
-    # None: the cheap model.
-    feature_layout_model_order: bool = False
+    # Always on; it is listed with what is sent (`web.recipients`). `page_order_model` None: the
+    # cheap model.
     page_order_model: str | None = None
     # Output limit of one page's call, thinking included: 16,000 is what the development
     # measurement ran with (a page of a hundred lines answers with about as many numbers).
     page_order_max_output_tokens: int = Field(default=16000, ge=1024, le=32000)
-    # How the reader finds columns (`layout.analyze(region_tree=True)`, docs/layout.md "The
-    # region tree"): "off" looks for one gutter on the page and merges lines; "on" builds a
-    # tree of regions from the unmerged line fragments first and orders the pages by it. Off:
-    # output is byte-identical to before. Production's value is in the profile. A changed box
-    # changes a crop, so the recorded model answers of the pages it moves stop matching, and
-    # changing it comes with a re-recording and a `PIPELINE_VERSION` bump.
-    region_tree: Literal["off", "on"] = "off"
     # What the file knows goes with a request (SW55 parts c, d and f, WS6.12 part 3; docs/steps.md,
     # docs/tables.md). Each is its own switch because the paid run measures each arm alone. Off:
     # every request and every output is byte for byte what it was before. On, a switch that
@@ -204,12 +129,6 @@ class Settings(BaseSettings):
     # sentences a non-table, and a table whose answer would pass the output limit is not asked of
     # the main model.
     table_file_facts: bool = False
-    # (d) A scan's own text layer checks the page read (never sent, never text): a read lacking
-    # 15 % of the layer's words gets the notice `image_page_layer_differs`. No request changes;
-    # a page's notices do.
-    scan_layer_check: bool = False
-    # (f) The page check is given the counts code makes of the page (`<page_signals>`).
-    page_check_signals: bool = False
     # WS6.12 part 3: the labels printed inside a figure go with every figure request, not only
     # with long descriptions, and all three figure prompts say what they are for.
     figure_labels_always: bool = False
@@ -217,13 +136,6 @@ class Settings(BaseSettings):
     # replays only (eval.measure.replay_settings): a score must not depend on how busy the
     # machine was. A job keeps the limit; a page it stops is listed in the job's facts.
     table_search_unlimited: bool = False
-    # The codes of symbol and TeX fonts read as what the font draws, by the font's name
-    # (`pipeline/font_codes.py`, docs/layout.md): Symbol, Wingdings, MT-Extra and the APS
-    # math font, TeX's ligatures and accents at control codes, and a glyph that starts several
-    # lines as a bullet. Element text changes on the documents with these fonts, so the step keys
-    # of their elements change and answers stored for them are asked again. Off: only the two
-    # private-use bullets the code used to map by code point are mapped, as before.
-    font_code_tables: bool = True
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
@@ -543,57 +455,9 @@ class Settings(BaseSettings):
     feature_long_descriptions: bool = False
     # Keep coloured text (colours adjusted to 4.5:1 contrast) and note colour references.
     feature_colour: bool = False
-    # Write marked runs of the text (`Element.runs`: struck text as `<del>`, said as
-    # "deleted"). On since F-509 was measured (docs/layout.md "Struck text"); off is the
-    # old shadow rollout: the runs are found and counted in the trace, not written. Once it
-    # has been on in production for a release the off branch goes (content model, WS16.1).
-    content_runs: bool = True
     # Per-course notation memory: hints for the equation step, spoken readings, bold
     # letters in running text as maths, "remember for this course" on the review screen.
     feature_notation_memory: bool = False
-    # A page math pass proposes where each page's equations start and end, grounded in the
-    # PDF's text layer (ADR 0006, pipeline/page_math.py). Off until a fresh held-out set says
-    # it helps. `page_math_model` None: the cheap model.
-    feature_page_math: bool = False
-    page_math_model: str | None = None
-    # Output limit of one page's call (thinking is allowed on top of it). 4096 loses the pages
-    # that hold more than about fifty expressions: on 114 real arXiv pages the answer ran into
-    # the limit on 25 of them (docs/eval-realworld.md); a cheap model's output costs little.
-    # When the crop's reading and the page pass's agree, raise the equation's confidence to the
-    # accept bar (pipeline/equation_step.py). Both readings share the page pass's span, so
-    # agreement says the symbols are right and nothing about the span's ends: on 114 real arXiv
-    # pages it let wrong-at-the-edges equations through without a decision (docs/eval-realworld.md).
-    page_math_agreement_lift: bool = True
-    page_math_max_output_tokens: int = Field(default=4096, ge=1024, le=32000)
-    # A page witness (`pipeline/page_witness.py`, `witness_reconcile.py`): one call per maths page
-    # to a strong model with the page image and the numbered text-layer rows, which reads every
-    # formula on the page (table cells, captions and figure labels included) as LaTeX anchored
-    # in the text layer. Its readings are a second witness beside the crop's: agreement is a
-    # note only (errors are correlated: D2), a formula only the witness found becomes a new
-    # element, a disagreement is a decision showing both readings. Off: the dev run (E1,
-    # docs/eval-equation-round5.md) found no accuracy gain; nothing reads these settings while
-    # the flag is off.
-    feature_page_witness: bool = False
-    page_witness_model: str = "claude-opus-5-5"
-    # Output limit of one witness call (thinking is allowed on top of it): a dense page lists
-    # a hundred formulas or more, and a call that ends at the limit is split in two.
-    page_witness_max_output_tokens: int = Field(default=12288, ge=1024, le=32000)
-    # The page audit (`pipeline/page_audit.py`): one request a page that compares the page
-    # with its output and answers with codes and places. It runs only from `readablestem
-    # eval page-audit` in this release; no conversion reads these settings.
-    page_audit_model: str = "claude-sonnet-5-5"
-    page_audit_max_output_tokens: int = Field(default=1500, ge=256, le=8000)
-    # The most one page's audit may cost at worst (`pricing.estimate_max_cost_usd`). A page
-    # whose request could cost more is not sent and is stored as "not audited". The worst
-    # case counts every token the reply may use, thinking included: $0.05 to $0.09 for a page
-    # that costs about one cent (2026-11-11).
-    page_audit_max_usd_per_page: float = Field(default=0.10, gt=0, le=1.0)
-    # Seconds one witness call may take, at least: a call that may write a long answer gets longer
-    # (`models.base.send_timeout_s`: 30 s plus its output room, thinking included, at 60 tokens a
-    # second: 269 s at the default output limit, more than this). A dense page with thinking takes
-    # a minute or more (the E1 dev run saw 58 s answers and timeouts at `model_timeout_s`), and a
-    # timeout is charged its whole worst-case reservation.
-    page_witness_timeout_s: float = Field(default=240.0, gt=0, le=600)
     # Scanned and handwritten pages (`page_type`) can be read from an image of the page by one
     # vision call each and put into the document as elements that are all review items (ADR 0007,
     # pipeline/image_page.py). In the web app this flag only OFFERS the option: the upload form
@@ -602,9 +466,10 @@ class Settings(BaseSettings):
     # converted", as before. For the CLI and the eval it turns the pass on for the whole run.
     # `image_pages_model` None: the main model.
     feature_image_pages: bool = False
-    # The page reader (wave 16, `pipeline/page_reader*`): with it on, typed pages with maths and
-    # (with `page_reader_scans`) the pages the image-page pass would read (a scan, handwriting,
-    # a picture page) are read by one free-text call each
+    # The page reader (wave 16, `pipeline/page_reader*`): with it on, typed pages with maths,
+    # (with `page_reader_no_math_pages`) typed pages with no maths that have a table, a figure or
+    # a gap in their text layer and (with `page_reader_scans`) the pages the image-page pass
+    # would read (a scan, handwriting, a picture page) are read by one free-text call each
     # that gives the page as HTML in a closed vocabulary plus a page report, and land as one
     # `image_page.Built` per page. A page whose answer cannot be used goes the image-page way.
     # Off: nothing changes. It only matters where the image-pages pass runs
@@ -613,11 +478,17 @@ class Settings(BaseSettings):
     # and prompt version were never measured together, or a provider other than Anthropic.
     feature_page_reader: bool = False
     # Which pages the page reader takes besides typed pages with maths (route R2). Off (the
-    # default): only those; every scanned, handwritten, picture or mixed page is read by the
-    # image-page pass exactly as with the reader off, because the reader drops lines on scanned
-    # pages without saying so (OP-46). On: the reader also takes the pages the image-page pass
+    # default): every scanned, handwritten, picture or mixed page is read by the image-page pass
+    # exactly as with the reader off. On: the reader also takes the pages the image-page pass
     # would read. It matters only when `feature_page_reader` is on.
     page_reader_scans: bool = False
+    # Route R3: a typed page with no maths that has a table, a figure or a gap in its text layer
+    # (`reader_route`). Off (the default): layout reads these pages, as before the route. On: the
+    # reader takes them like typed maths pages, whatever `page_reader_scans` and the job's choice
+    # say. It sends pictures of pages the privacy notice did not name before, so it has its own
+    # row (`web.recipients`, `page_reader_no_math`) and a production start with it on is
+    # refused until that row is dated. It matters only when `feature_page_reader` is on.
+    page_reader_no_math_pages: bool = False
     # The model the page reader and its figure close-up use, not `main_model`: every
     # measurement was made on it (`pipeline.page_reader.MEASURED`). The image-page path keeps
     # `image_pages_model`.
@@ -672,23 +543,11 @@ class Settings(BaseSettings):
     # left out is converted (with its own decision) and not only flagged
     # (`image_page.recover_omissions`). Costs a request only for a page the check flags.
     image_pages_recover_omissions: bool = True
-    # OFF until measured. On a handwritten page whose ink is vector (`page_type` says
-    # handwritten and `ink_strokes` read strokes from it), draw the picture of each expression
-    # from the strokes alone, black on white at high resolution, for the model and the review
-    # screen (`pipeline.image_page_vector`). The earlier experiment found the model read clean
-    # vector renders no better than scans (0.595 against 0.662 exact, n=74), and the picture
-    # changes what the model and the student file see, so it needs a measurement on real ink
-    # first (docs/eval-handwriting.md, "Checks from strokes").
-    image_pages_vector_crops: bool = False
-    # ... and check the reading against the strokes: a letter in the other case, a script lost,
-    # added or moved, ink no block accounts for (`image_page_vector`). Each only adds a reason
-    # or an omission note; the maths stays a required decision.
+    # On a handwritten page whose ink is vector (`page_type` says handwritten and `ink_strokes`
+    # read strokes from it), check the reading against the strokes: a letter in the other case,
+    # a script lost, added or moved, ink no block accounts for (`image_page_vector`). Each only
+    # adds a reason or an omission note; the maths stays a required decision.
     image_pages_vector_checks: bool = True
-    # Read each `medium` block that holds a formula a second time from a picture of that line
-    # alone (`pipeline.image_page_check`) and record whether the two readings agree. Costs one
-    # request for every few such lines. OFF until the measurement in docs/eval-handwriting.md
-    # decides.
-    image_pages_second_reading: bool = False
     # What a job that asked for its scanned and handwritten pages to be converted may spend, per
     # PDF page of the document, and at most per job. Measured with the main model: $0.106 a page
     # on the development pages, $0.136 on the real-world held-out papers (about $0.33 for the

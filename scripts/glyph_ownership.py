@@ -72,8 +72,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from layout_identity import label, repository_pdfs
 
 LISTED = 40  # unknown glyphs and gaps listed per file, at most
-# `--switches` runs the check with every layout switch on (all are off in the code and on in
-# production), since the paths behind them drop and hold glyphs too: `switches()`.
 INLINE_MARKERS = re.compile("⟦[^⟧]*⟧")  # `core.types.INLINE_MARKER`
 SLIDE_STEP = re.compile(r" \(step \d+ of \d+\)$")  # `pipeline.slides` (STEP_REASON)
 HYPHENS = "\u2010\u2011\u2012\u2013\u2014\u2212"
@@ -176,25 +174,6 @@ def _by_design(
         absent = Counter({c: n for c, n in absent.items() if c not in BULLETS}) - drawn
     absent = absent - _letters(_script_marks(text or ""))
     return held, "".join(sorted(absent.elements()))
-
-
-def _switches() -> dict[str, Any]:
-    """The six layout switches on, as the conversion reads them (`run.layout_switches`)."""
-    from readablestem.config import Settings
-    from readablestem.pipeline import run
-
-    return run.layout_switches(
-        Settings(
-            _env_file=None,  # type: ignore[call-arg]
-            env="test",
-            layout_display_grouping=True,
-            layout_inline_joins=True,
-            region_tree="on",
-            layout_join_panels=True,
-            layout_figure_art=True,
-            layout_matching_under=True,
-        )
-    )
 
 
 def _first_in_reading_order(glyphs: list[tuple[str, tuple[float, ...]]]) -> str:
@@ -341,9 +320,8 @@ def _glyphs_of(
     return found, plain, unexplained
 
 
-def check(path: str, pages: list[int] | None = None, switches: bool = False) -> dict[str, Any]:
-    """The accounting of one PDF's glyphs, as plain data (`pages`: 0-based, all by default;
-    `switches`: with the six layout switches on)."""
+def check(path: str, pages: list[int] | None = None) -> dict[str, Any]:
+    """The accounting of one PDF's glyphs, as plain data (`pages`: 0-based, all by default)."""
     import pymupdf
 
     from readablestem.pipeline import layout
@@ -353,7 +331,7 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
         with pymupdf.open(stream=data, filetype="pdf") as probe:
             pages = [n for n in pages if n < probe.page_count]
     try:
-        result = layout.analyze(data, pages=pages, **(_switches() if switches else {}))
+        result = layout.analyze(data, pages=pages)
     except layout.LayoutError as exc:
         return {"error": exc.code}
     doc = pymupdf.open(stream=data, filetype="pdf")
@@ -497,9 +475,7 @@ def run(args: argparse.Namespace) -> int:
     pages = list(range(args.pages)) if args.pages else None
     print(f"{len(names)} PDFs -> {out}", flush=True)
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-        futures = {
-            pool.submit(check, str(p), pages, args.switches): name for name, p in names.items()
-        }
+        futures = {pool.submit(check, str(p), pages): name for name, p in names.items()}
         for done in as_completed(futures):
             name = futures[done]
             try:
@@ -603,7 +579,6 @@ def main() -> int:
     one.add_argument("--jobs", type=int, default=2)
     one.add_argument("--extra-only", action="store_true", help="only the --extra directories")
     one.add_argument("--pages", type=int, help="only the first N pages of each PDF")
-    one.add_argument("--switches", action="store_true", help="with the six layout switches on")
     one.set_defaults(run=run)
     rep = sub.add_parser("report")
     rep.add_argument("out")

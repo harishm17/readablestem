@@ -73,7 +73,7 @@
 {% endif %}
 {% endmacro %}
 
-{# One form of choices, for a second reader's chips and for the page witness's reading: each
+{# One form of choices, for a second reader's chips and for the other reading of an equation: each
    button posts the whole LaTeX its choice gives as an ordinary edit, and `origin` says which
    kind of choice it was (web.review.CHOICE_ORIGINS). #}
 {% macro chips_form(p, chips, origin, who, prefix) %}
@@ -261,8 +261,8 @@
 </section>
 {% endif %}
 {% if p.other %}
-{# An equation whose two readings differ (the page witness's, or the crop's against the page
-   reader's; web.reading_chips.other_reading_for):
+{# An equation whose two readings differ (the crop's against the page reader's;
+   web.reading_chips.other_reading_for):
    the other reading beside the proposal, why the item is asked, one button for the whole of
    it and the symbols in which it differs. Nothing is chosen until a button is pressed. #}
 {% set o = p.other %}

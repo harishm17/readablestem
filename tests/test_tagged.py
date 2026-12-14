@@ -111,92 +111,6 @@ def test_only_alt_text_that_says_something_is_kept(pdf, layout):
     assert tagged.usable_alt(found.figures[0].alt) is None  # as long, cut or not
 
 
-def _figure_pdf(*, tree: bool = True, listed: bool = True, marked: bool = True) -> bytes:
-    """A tagged page: a paragraph, a Figure holding three thin rules and the character x, a
-    paragraph. `tree=False` leaves the content marked but the structure tree out; `marked=False`
-    leaves the marks out too (a file that states nothing); `listed=False` leaves the Figure out
-    of its parent's kids, so the file's tree and the page disagree."""
-    doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_text((72, 100), "Before")
-    font = next(iter(page.get_fonts()))[4]
-    stream = (
-        f"/P << /MCID 0 >> BDC BT /{font} 11 Tf 72 700 Td (Before the figure) Tj ET EMC\n"
-        "/Figure << /MCID 1 >> BDC 0 g 100 600 20 0.6 re f 100 590 20 0.6 re f "
-        f"100 580 20 0.6 re f BT /{font} 11 Tf 130 600 Td (x) Tj ET EMC\n"
-        f"/P << /MCID 2 >> BDC BT /{font} 11 Tf 72 540 Td (After the figure) Tj ET EMC\n"
-    )
-    if not marked:
-        stream = re.sub(r"/\w+ << /MCID \d >> BDC |EMC", "", stream)
-    doc.update_stream(page.get_contents()[0], stream.encode())
-    if tree:
-        root, top, first, figure, last, parents = (doc.get_new_xref() for _ in range(6))
-        at = f"/Pg {page.xref} 0 R"
-        doc.update_object(first, f"<< /Type /StructElem /S /P /P {top} 0 R {at} /K 0 >>")
-        doc.update_object(
-            figure,
-            f"<< /Type /StructElem /S /Figure /P {top} 0 R {at} /K 1 /Alt (A neutral formula) "
-            "/A << /O /Layout /BBox [100 190 130 215] /Placement /Block >> >>",
-        )
-        doc.update_object(last, f"<< /Type /StructElem /S /P /P {top} 0 R {at} /K 2 >>")
-        kids = [first, figure, last] if listed else [first, last]
-        doc.update_object(
-            top,
-            f"<< /Type /StructElem /S /Document /P {root} 0 R "
-            f"/K [{' '.join(f'{k} 0 R' for k in kids)}] >>",
-        )
-        doc.update_object(parents, f"<< /Nums [0 [{first} 0 R {figure} 0 R {last} 0 R]] >>")
-        doc.update_object(
-            root, f"<< /Type /StructTreeRoot /K {top} 0 R /ParentTree {parents} 0 R >>"
-        )
-        doc.xref_set_key(page.xref, "StructParents", "0")
-        doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
-        doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
-    return doc.tobytes()
-
-
-def test_the_figure_the_file_states_is_a_group_of_its_own_drawings_and_characters():
-    data = _figure_pdf()
-    page = runnable_page(data)
-    statement = stated.read_page(page)
-    assert (statement.level, statement.why) == (stated.TREE, "")
-    figure = next(g for g in statement.groups if g.standard == "Figure")
-    assert len(figure.paths) == 3 and _text(statement, figure) == "x"
-    assert figure.figure is not None
-    assert (figure.figure.alt, figure.figure.placement) == ("A neutral formula", "Block")
-    # the paragraphs around it hold the other characters and none of the figure's drawings
-    others = [g for g in statement.groups if g is not figure]
-    assert not {*figure.chars} & {i for g in others for i in g.chars}
-    assert not {*figure.paths} & {i for g in others for i in g.paths}
-    assert [(f.page, f.alt) for f in tagged.read(data, [0]).figures] == [(0, "A neutral formula")]
-
-    # the same content without its tree: the marks still say where the figure is
-    marks = stated.read_page(runnable_page(_figure_pdf(tree=False)))
-    assert (marks.level, marks.why) == (stated.MARKED, stated.NO_TREE)
-    mark = next(g for g in marks.groups if g.standard == "Figure")
-    assert len(mark.paths) == 3 and _text(marks, mark) == "x"
-
-    # and without the marks: one run of the drawings in the file's order
-    bare = stated.read_page(runnable_page(_figure_pdf(tree=False, marked=False)))
-    assert (bare.level, bare.why) == (stated.ORDER, stated.NO_TREE)
-    assert [len(g.paths) for g in bare.groups] == [3]
-
-    # a tree that leaves out an element the page paints fails conservation, and says why
-    torn = stated.read_page(runnable_page(_figure_pdf(listed=False)))
-    assert (torn.level, torn.why) == (stated.MARKED, stated.MCID)
-
-
-def _text(statement, group) -> str:
-    return "".join(statement.chars[i][1] for i in group.chars)
-
-
-def _in_no_group(statement) -> int:
-    """The characters of the plain reading that no group, artifact, unmarked or masked holds."""
-    held = [c for g in (*statement.groups, statement.artifact, statement.unmarked, statement.masked)
-            for c in g.chars]  # fmt: skip
-    return len(statement.chars) - len(set(held))
-
-
 def _marked_page(
     content,
     kids: list[tuple[str, int, str]],
@@ -249,44 +163,6 @@ def _marked_page(
     return runnable_page(doc.tobytes())
 
 
-def test_what_is_painted_after_an_element_is_not_the_elements_unless_it_is_marked_as_its_own():
-    # A figure without alt text, then an artifact (a footer rule and a page number), between
-    # two paragraphs: the figure and the first paragraph keep only what their own content paints.
-    def content(f):
-        return (
-            f"/P << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td (AAAA) Tj ET EMC\n"
-            "/Figure << /MCID 1 >> BDC 0 g 100 600 20 0.6 re f EMC\n"
-            f"/Artifact BMC BT /{f} 11 Tf 300 50 Td (77) Tj ET 50 50 400 0.5 re f EMC\n"
-            f"/P << /MCID 2 >> BDC BT /{f} 11 Tf 72 500 Td (BBBB) Tj ET EMC\n"
-        )
-
-    statement = stated.read_page(
-        _marked_page(content, [("P", 0, ""), ("Figure", 1, ""), ("P", 2, "")])
-    )
-    assert (statement.level, statement.why) == (stated.TREE, "")
-    figure = next(g for g in statement.groups if g.standard == "Figure")
-    assert len(figure.paths) == 1 and figure.chars == ()
-    assert [_text(statement, g) for g in statement.groups if g.standard == "P"] == ["AAAA", "BBBB"]
-
-
-def test_an_artifact_that_is_given_an_mcid_is_still_an_artifact():
-    # Some producers number their artifacts and give them an element of type Artifact that the
-    # tree does not list under its parent.
-    def content(f):
-        return (
-            f"/P << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td (AAAA) Tj ET EMC\n"
-            f"/Artifact << /MCID 1 >> BDC BT /{f} 11 Tf 300 50 Td (77) Tj ET EMC\n"
-            f"/P << /MCID 2 >> BDC BT /{f} 11 Tf 72 500 Td (BBBB) Tj ET EMC\n"
-        )
-
-    statement = stated.read_page(
-        _marked_page(content, [("P", 0, ""), ("Artifact", 1, ""), ("P", 2, "")], unlisted=(1,))
-    )
-    assert (statement.level, statement.why) == (stated.TREE, "")
-    assert [_text(statement, g) for g in statement.groups if g.standard == "P"] == ["AAAA", "BBBB"]
-    assert len(statement.artifact.chars) == 2
-
-
 def test_an_element_below_a_type_the_file_does_not_define_is_still_in_the_tree():
     # A type that is neither standard nor in the RoleMap is one MuPDF does not report, so the
     # chains it gives for the elements below it are one level short of the tree's.
@@ -299,32 +175,10 @@ def test_an_element_below_a_type_the_file_does_not_define_is_still_in_the_tree()
     page = _marked_page(
         content, [("P", 0, ""), ("Figure", 1, "A neutral figure")], depth=1, above="Lbody"
     )
-    statement = stated.read_page(page)
-    assert (statement.level, statement.why) == (stated.TREE, "")
-    assert [f.alt for f in stated.figures(page)] == ["A neutral figure"]
-    assert [_text(statement, g) for g in statement.groups if g.standard == "P"] == ["AAAA"]
+    assert [f.alt for f in stated.tags(page).figures] == ["A neutral figure"]
 
 
-def test_text_after_text_that_also_clips_is_in_its_own_element():
-    # Render mode 4 paints and clips. The characters after it were counted one call late
-    # and went to the element before theirs.
-    def content(f):
-        return (
-            f"/P << /MCID 0 >> BDC q BT 4 Tr /{f} 11 Tf 72 700 Td (AAAA) Tj ET Q EMC\n"
-            f"/H1 << /MCID 1 >> BDC BT /{f} 11 Tf 72 500 Td (BBBB) Tj ET EMC\n"
-            f"/H2 << /MCID 2 >> BDC BT /{f} 11 Tf 72 400 Td (DDDD) Tj ET EMC\n"
-        )
-
-    statement = stated.read_page(
-        _marked_page(content, [("P", 0, ""), ("H1", 1, ""), ("H2", 2, "")])
-    )
-    assert (statement.level, statement.why) == (stated.TREE, "")
-    texts = {g.standard: _text(statement, g) for g in statement.groups if g.chars}
-    assert (texts["H1"], texts["H2"]) == ("BBBB", "DDDD")
-    assert set(texts["P"]) == {"A"}  # the text layer reads the clipping text again: still the P's
-
-
-def test_a_page_that_cannot_be_read_at_the_tree_level_says_why_and_never_raises():
+def test_a_page_whose_tree_cannot_be_read_gives_no_figures_and_never_raises():
     def content(f):
         return (
             f"/P << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td (AAAA) Tj ET EMC\n"
@@ -332,19 +186,13 @@ def test_a_page_that_cannot_be_read_at_the_tree_level_says_why_and_never_raises(
         )
 
     kids = [("P", 0, ""), ("Figure", 1, "A neutral figure")]
-    # the page states its tree key and the number tree gives it nothing: not a file without a tree
-    lost = stated.read_page(_marked_page(content, kids, resolves=False))
-    assert (lost.level, lost.why) == (stated.MARKED, stated.UNRESOLVED)
     # an element deeper than the reader follows is more work than a page may take
     deep_page = _marked_page(content, kids, depth=100)
-    deep = stated.read_page(deep_page)
-    assert (deep.level, deep.why) == (stated.MARKED, stated.UNRESOLVED)
-    assert stated.figures(deep_page) == []
-    # a page of a document that is closed is an error the reader names, not one it raises
+    assert stated.tags(deep_page).figures == ()
+    # a page of a document that is closed gives none, and does not raise
     page = _marked_page(content, kids)
     page.parent.close()
-    assert stated.read_page(page).why == stated.ERROR
-    assert stated.figures(page) == []
+    assert stated.tags(page).figures == ()
 
 
 def _book(pages: int = 6, *, tagged_from: int = 0, weight: int = 0) -> bytes:
@@ -453,7 +301,6 @@ def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
     assert [(h.page, h.text) for h in found.headings] == [(0, "Chapter 4"), (1, "Chapter 5")]
     assert [(f.page, f.alt) for f in found.figures] == [(0, "Figure 4"), (1, "Figure 5")]
     parts = pymupdf.open(stream=part)
-    assert [stated.read_page(parts[i]).level for i in (0, 1)] == [stated.TREE, stated.TREE]
     # the tree names only the part's pages, so the other pages are not kept alive by it
     assert len(part) < 2.5 * 60_000
     # its outline is the book's entries that land on it, and a link to a page it does not hold
@@ -581,29 +428,8 @@ def test_a_part_whose_pages_the_tree_does_not_cover_does_not_say_it_is_tagged():
 
 
 def test_two_elements_painting_at_the_same_point_keep_their_own_characters(monkeypatch):
-    # Two overprinted lines of different elements: each character goes to the element whose
-    # glyph it is. Where two glyphs are the same character at the same point the page cannot
-    # say whose each is, and it does not say.
-    def over(first, second):
-        def content(f):
-            return (
-                f"/P << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td ({first}) Tj ET EMC\n"
-                f"/H1 << /MCID 1 >> BDC BT /{f} 11 Tf 72.2 700 Td ({second}) Tj ET EMC\n"
-            )
-
-        return stated.read_page(_marked_page(content, [("P", 0, ""), ("H1", 1, "")]))
-
-    distinct = over("AB", "XY")
-    assert (distinct.level, distinct.why) == (stated.TREE, "")
-    assert {g.standard: _text(distinct, g) for g in distinct.groups if g.chars} == {
-        "P": "AB",
-        "H1": "XY",
-    }
-    same = over("AB", "AB")
-    assert (same.level, same.why) == (stated.ORDER, stated.CHARS)
-
-    # A page that cannot be stated for that still gives the headings whose own characters are
-    # theirs; the one whose characters are another element's too is left out, and counted.
+    # Two overprinted lines of different elements: a heading whose characters another element
+    # painted too is left out, and counted. The heading whose own characters are its own is kept.
     def fallen(f):
         return (
             f"/H1 << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td (Title) Tj ET EMC\n"
@@ -612,7 +438,6 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters(monke
         )
 
     kids = [("H1", 0, ""), ("P", 1, ""), ("H2", 2, "")]
-    assert stated.read_page(_marked_page(fallen, kids)).level == stated.ORDER
     found = stated.tags(_marked_page(fallen, kids))
     assert (found.headings, found.left_out) == (((1, "Title"),), 1)
 
@@ -646,60 +471,6 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters(monke
                 0,
                 [0],
             )
-    # A space two elements set at one place goes to the element of the character before it,
-    # so each keeps its own word boundaries.
-    spaced = over("A B", "X Y")
-    assert (spaced.level, spaced.why) == (stated.TREE, "")
-    assert {g.standard: _text(spaced, g) for g in spaced.groups if g.chars} == {
-        "P": "A B",
-        "H1": "X Y",
-    }
-
-    def outside(f):
-        return (
-            f"/P << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td (AB) Tj ET EMC\n"
-            f"/Artifact BMC BT /{f} 11 Tf 72 600 Td (CD) Tj ET EMC\n"
-            f"BT /{f} 11 Tf 72.2 600 Td (CD) Tj ET\n"
-        )
-
-    # What is outside every element (an artifact over unmarked text) is not told apart: it does
-    # not stop the page being read, the text is the unmarked's (content wins over an artifact),
-    # and the element keeps its own.
-    unmarked = stated.read_page(_marked_page(outside, [("P", 0, "")]))
-    assert (unmarked.level, unmarked.why) == (stated.TREE, "")
-    assert [_text(unmarked, g) for g in unmarked.groups if g.standard == "P"] == ["AB"]
-    assert (_text(unmarked, unmarked.unmarked), _text(unmarked, unmarked.artifact)) == ("CDCD", "")
-
-    # Text the page shows only as a clip (it paints nothing) belongs to the marked content it
-    # was shown in, not to the element whose text came before it: an artifact's clip text after
-    # an element's words stays out of the element's. Where the page shows such text in more than
-    # one place the page cannot say which is which, and does not say.
-    def clipped(*shows):
-        def content(f):
-            return f"/P << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td (Hi) Tj ET EMC\n" + "".join(
-                shows
-            ).replace("FONT", f)
-
-        return stated.read_page(_marked_page(content, [("P", 0, ""), ("H1", 1, "")]))
-
-    watermark = "/Artifact BMC BT 7 Tr /FONT 11 Tf 72 650 Td (WM) Tj ET EMC\n"
-    after = clipped(watermark)
-    assert (after.level, after.why) == (stated.TREE, "")
-    assert [_text(after, g) for g in after.groups if g.standard == "P"] == ["Hi"]
-    assert (_text(after, after.artifact), _text(after, after.unmarked)) == ("WM", "")
-    heading = "/H1 << /MCID 1 >> BDC BT 7 Tr /FONT 11 Tf 72 600 Td (Cl) Tj ET EMC\n"
-    both = clipped(watermark, heading)
-    assert (both.level, both.why) == (stated.ORDER, stated.CHARS)
-    # The same on the element's own line, in its font, where MuPDF puts both in one span: the
-    # clip text does not take the owner of the character before it (the space MuPDF puts
-    # between the two is the element's).
-    beside = "/Artifact BMC BT 7 Tr /FONT 11 Tf 84.2 700 Td (WM) Tj ET EMC\n"
-    line = clipped(beside)
-    assert (line.level, line.why) == (stated.TREE, "")
-    assert [_text(line, g).strip() for g in line.groups if g.standard == "P"] == ["Hi"]
-    assert (_text(line, line.artifact), _text(line, line.unmarked)) == ("WM", "")
-    # no character of any page read is left in no group
-    assert [_in_no_group(s) for s in (distinct, spaced, unmarked, after, line)] == [0] * 5
 
 
 def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(monkeypatch):
@@ -731,7 +502,7 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     data = doc.tobytes()
     start = time.monotonic()
     found = tagged.read(data, [0])
-    stated.read_page(runnable_page(data))
+    stated.tags(runnable_page(data))
     assert time.monotonic() - start < 5
     assert [x.alt for x in found.figures] in ([], ["pic"])  # a page too much work says nothing
     # The same cost from the other side: one element that is not of a standard type holds all
@@ -836,7 +607,7 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     assert found.headings == [tagged.TaggedHeading(0, 1, "Heading words")]
     found = tagged.read(pattern_cell_pdf("Figure"), [0])
     assert found.alt_count == 1
-    assert len(stated.figures(runnable_page(pattern_cell_pdf("Figure")))) == 1
+    assert len(stated.tags(runnable_page(pattern_cell_pdf("Figure"))).figures) == 1
     # a Table drawn only so is built from its stated grid too, whether the pattern is in the
     # page's own resources or in those of a form the page paints
     for through in ("page", "form"):
@@ -984,7 +755,7 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     assert re.findall(r"<([0-9A-F]+)>", value)[1:] == [ident]
     start = time.monotonic()
     found = tagged.read(moved, [0])
-    stated.read_page(runnable_page(moved))
+    stated.tags(runnable_page(moved))
     assert time.monotonic() - start < 20  # 3.2 s under the slot; an entry read per form is hours
     assert found.figures == []
 
@@ -1009,12 +780,12 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     doc.xref_set_key(page.xref, "Contents", f"{stream} 0 R")
     moved = structure_move.move(doc.tobytes(deflate=True))
     start = time.monotonic()
-    found = stated.read_page(runnable_page(moved))
+    found = stated.tags(runnable_page(moved))
     # The outcome is the point: with the failed walk made once the page is read to its end (1.8 s
     # under the slot) and says its sequences name no element; made again for each sequence it
     # runs into the work limit instead (3.2 s). The time only has to say the work is bounded.
     assert time.monotonic() - start < 10
-    assert (found.level, found.why) == (stated.MARKED, stated.UNRESOLVED)
+    assert found.figures == ()
 
 
 def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_content():
@@ -1043,8 +814,6 @@ def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
     part = pymupdf.open(stream=pdf_probe.extract(doc.tobytes(), [0]))
-    statement = stated.read_page(part[0])
-    assert (statement.level, statement.why) == (stated.TREE, "")
     # the paragraph of the cut Div keeps the sequence it names and not the bare number, which
     # in the part would be sequence 0 of the kept page
     kids = [

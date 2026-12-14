@@ -68,7 +68,7 @@ log = logging.getLogger(__name__)
 NOTE = "image_page.second_reader"
 AGREES = "second_reader_agrees"
 DIFFERS = "second_reader_differs"
-UNAVAILABLE = "second_reader_unavailable"  # notice codes (core.types.NOTICE_CODES)
+UNAVAILABLE = "second_reader_unavailable"  # notice codes (core.page_checks.TABLE)
 BUDGET = "second_reader_budget"
 # Seconds kept for everything after the second readings (the output, the checks) when the
 # job's own time limit is known: a share never runs into them.

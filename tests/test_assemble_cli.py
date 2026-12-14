@@ -72,7 +72,7 @@ class Pipeline:
         self.analyze_pages: list[int] | None = None
         self.max_calls_seen: int | None = None
 
-    def analyze(self, pdf_bytes, *, pages=None, max_pages=None) -> Layout:
+    def analyze(self, pdf_bytes, *, pages=None, max_pages=None, **_) -> Layout:
         self.analyze_pages = pages
         page = (pages or [0])[0]
         box = (72.0, 72.0, 200.0, 90.0)
@@ -99,7 +99,7 @@ class Pipeline:
             if e.kind is Kind.HEADING
         ]
 
-    def transcribe(self, element, png, *, client, settings, context_text=None) -> Fix:
+    def transcribe(self, element, png, *, client, settings, context_text=None, **_) -> Fix:
         request = VisionRequest(
             step="equation",
             model=settings.main_model,

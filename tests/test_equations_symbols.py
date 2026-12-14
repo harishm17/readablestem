@@ -57,11 +57,6 @@ def row(*cells: str) -> str:
 # ---------------------------------------------------------- what must stay different
 
 
-def test_an_unparseable_prediction_scores_zero_with_the_error():
-    score = sym.score_symbols("<math><mi>x</mi>", mml("<mi>x</mi>"))
-    assert not score.exact and score.similarity == 0.0 and score.error
-
-
 # --------------------------------------------------------------- the document task
 
 

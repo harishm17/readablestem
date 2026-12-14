@@ -8,8 +8,6 @@ around it.
 from __future__ import annotations
 
 import functools
-import io
-import zipfile
 import zlib
 
 import pymupdf
@@ -67,22 +65,3 @@ def write_pdf(objects: list[bytes]) -> bytes:
         table,
     )
     return bytes(out)
-
-
-def write_zip(entries: list[tuple[str, bytes]], *, stored: bool = False) -> bytes:
-    """A zip of these entries with a fixed date and mode on each, so the bytes repeat."""
-    out = io.BytesIO()
-    method = zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
-    with zipfile.ZipFile(out, "w", method) as archive:
-        for name, data in entries:
-            info = zipfile.ZipInfo(name, date_time=ZIP_DATE)
-            info.compress_type = method
-            info.external_attr = 0o644 << 16
-            archive.writestr(info, data)
-    return out.getvalue()
-
-
-def rezip(data: bytes) -> bytes:
-    """The same archive with the fixed date on every entry (a .docx is a zip)."""
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        return write_zip([(info.filename, archive.read(info)) for info in archive.infolist()])

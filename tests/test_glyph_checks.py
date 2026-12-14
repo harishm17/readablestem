@@ -395,8 +395,7 @@ OUTLINED_READINGS = [
 def test_a_formula_drawn_as_outlines_is_checked_against_the_characters_it_draws(
     outlined, row, latex, outcome
 ):
-    # (the production profile: the glyphs are read, and a display's number is taken out)
-    fix = run(outlined[row], latex, equation_glyph_checks=True, equation_glyph_reconcile=True)
+    fix = run(outlined[row], latex)
     codes = failed_codes(fix) - {"number_dropped"}  # the display's number: a note, not a check
     if outcome == "passes":
         assert codes == set()

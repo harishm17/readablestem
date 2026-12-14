@@ -93,7 +93,7 @@ and the equations in the table cells.
 
 Measured, no model call (2026-11-03, branch `chem/layout-spans`; the recording of the
 2026-10-26 development run, `--answers` with `--answers-offline`, `FEATURE_TABLES` and
-`EQUATION_LINE_CONTEXT` on, the 12 chemistry documents, 443 gold):
+the line context on, the 12 chemistry documents, 443 gold):
 
 - **Identity** (`scripts/layout_identity.py`, 143 PDFs): 135 are identical and 8 differ: the two
   prints each of 12.3, 14.1, 16.3 and 16.4 of OpenStax Chemistry. Nothing that is not chemistry
@@ -123,8 +123,7 @@ arms' recorded LaTeX, whose numbers must not move.
 
 `read_latex` is the one entry on every path that takes LaTeX from a model or a person: the
 equation step, the table step (cells), the image-page reader and its second reading
-(`image_page`, `image_page_check`), the page-math spans (`page_math`, mathematics only), the
-table HTML's words-and-formulas cells, and the review screen's edit box for an equation and for a
+(`image_page`, `image_page_check`), the table HTML's words-and-formulas cells, and the review screen's edit box for an equation and for a
 table cell (`web.edit_check`). Each stores the converted LaTeX, so an edited `\ce{H2O}` is
 saved, shown and exported as `\text{H}_2\text{O}`. A `\ce` outside the subset stays as it is and
 fails the LaTeX check with the code `unsupported_ce` (check `latex.allowed_commands`; any other
@@ -404,7 +403,7 @@ symbols, and the scorers do not see it.
 
 A student's screen reader follows the MathML, so the shape decides what is said. The converter
 (`validate.safe_latex_to_mathml`, the one place MathML is made from LaTeX for equations, table
-cells, page math, review edits and the notation memory) now rewrites a converted tree in two
+cells, review edits and the notation memory) now rewrites a converted tree in two
 steps: `pipeline/mathml_shape.py` for all math and `pipeline/chem_mathml.py` for chemistry.
 MathCAT's chemistry rules (`src/chemistry.rs` of the version the oracle builds) decide the
 chemistry shape:

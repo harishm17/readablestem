@@ -19,8 +19,8 @@ a running head aloud, cut a paragraph in two, run two paragraphs together, or pu
 on the wrong picture: `faultless` is `right` with none of those (`eval.order`). So pages
 right is never printed alone: beside it stand the faultless pages, the pages with furniture
 left in, and each further count. A formula missing from a sentence is not counted by any of
-them (the gold does not mark where a formula stands); the equations eval and the page audit
-count that. How often the page check flags a page that is wrong here is not measured yet.
+them (the gold does not mark where a formula stands); the equations eval
+counts that. How often the page check flags a page that is wrong here is not measured yet.
 
 The groups are the manifest's (`labels.group`): `real` pages of published documents,
 labeled by hand; `self-made` pages built from a source that carries each block's role;
@@ -123,20 +123,16 @@ def set_stamp(registry: Mapping[str, Any], names: Iterable[str]) -> dict[str, An
     return {"set": registry["set"], "split": chosen.stamp(registry["side"])}
 
 
-def set_settings(*, model_order: bool = False, live: bool = False) -> Any:
+def set_settings(*, live: bool = False) -> Any:
     """Production's behavior settings for a conversion that asks no model, with a job's
     own limits: a document longer than a job may be is not measured, and is named.
 
-    `model_order` turns the model's page order on (`pipeline.page_order`, off in production);
     `live` starts from the environment's settings, which hold the key a live run asks with."""
     from readablestem.config import Settings, get_settings
     from readablestem.ops import profile
 
     base = get_settings() if live else Settings(_env_file=None, env="test")  # type: ignore[call-arg]
-    settings = profile.load().apply(base)
-    if model_order:
-        settings = settings.model_copy(update={"feature_layout_model_order": True})
-    return settings
+    return profile.load().apply(base)
 
 
 @dataclass(frozen=True)
@@ -258,7 +254,7 @@ def _set_document(
     if answers is None:
         output = convert_document(pdf)
     else:
-        settings = set_settings(model_order=True, live=answers.live)
+        settings = set_settings(live=answers.live)
         client = PageOrderOnly(settings, answers)
         output = _convert(pdf, settings, client)
     if isinstance(output, str):

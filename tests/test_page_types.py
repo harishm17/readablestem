@@ -34,7 +34,7 @@ def classify(path: Path, **kwargs) -> list[page_type.PageTypeResult]:
 
 def refusal(path: Path, **kwargs) -> str | None:
     with pymupdf.open(path) as doc:
-        return page_type.document_refusal(doc, **kwargs)
+        return page_type.probe_pages(doc, **kwargs)[0]
 
 
 @pytest.mark.parametrize(

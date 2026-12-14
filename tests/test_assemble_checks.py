@@ -29,7 +29,6 @@ from readablestem.pipeline.html_checks import (
 FIXTURE = Path(__file__).parent / "fixtures" / "assemble" / "sample_document.json"
 VENDOR = Path(html_checks.__file__).parent / "vendor"
 # The word rule 7 bans, built at run time so a repo-wide grep for it stays clean.
-CLAIM = "compli" + "ant"
 
 
 def doc(body: str, *, lang: str = "en", title: str = "T", head: str = "") -> str:
@@ -125,7 +124,7 @@ def test_vendored_axe_matches_the_recorded_checksum():
     readme = (VENDOR / "README.md").read_text(encoding="utf-8")
     assert AXE_SHA256 in readme and f"axe-core {AXE_VERSION}" in readme
     assert (VENDOR / "axe-core-LICENSE.txt").read_text().startswith("Mozilla Public License")
-    assert html_checks.axe_source_sha256() == AXE_SHA256
+    assert hashlib.sha256(html_checks.axe_source().encode()).hexdigest() == AXE_SHA256
 
 
 # --------------------------------------------------------------------------- browser

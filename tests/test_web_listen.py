@@ -57,6 +57,26 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
     assert items[spoken.index("List, 3 items")].role == "List"
 
 
+def test_a_numbered_list_says_the_number_the_page_draws_before_each_item():
+    # An exam's "9." is drawn by the browser from `start`, so it is in no item's words: a
+    # listener heard question 9 with no number. Printed markers (role="list") are already words.
+    spoken = said(
+        listen.build_transcript(
+            doc(
+                '<main><ol start="9"><li>Which mask?<ol type="a"><li>8 bits</li>'
+                '<li value="4">16 bits</li></ol></li>'
+                '<li><math display="block"><mi>x</mi></math>Solve it.</li></ol>'
+                '<ol class="printed-markers" role="list"><li><span class="list-marker">(i)</span>'
+                " Sketch.</li></ol><ul><li>plain</li></ul></main>"
+            )
+        )
+    )
+    assert "9. Which mask?" in spoken and "a. 8 bits" in spoken and "d. 16 bits" in spoken
+    # An item that starts with an equation: its number comes first, by itself.
+    assert spoken.index("10.") < spoken.index("Solve it.")
+    assert "(i) Sketch." in spoken and "plain" in spoken
+
+
 def test_block_equation_is_spoken_with_its_label_never_as_latex():
     mathml = (
         '<math display="block"><mrow><mi>v</mi><mo>=</mo><mfrac><mi>d</mi><mi>t</mi></mfrac>'

@@ -1,10 +1,9 @@
-"""The region tree: a page cut into regions before its lines are made (`REGION_TREE`).
+"""The region tree: a page cut into regions before its lines are made.
 
-The reader of `order.py` finds one gutter for the page and then merges the lines. This module
-builds the tree first, from the lines' fragments (not yet merged), the page's raster pictures
-and the boxes drawn round text, and merges baselines only inside one leaf, so a line never
-runs across a column, a picture or a box. The page is read by the tree: `RegionTree` stands
-where the gutter stood, and `order._reading_order` hands it the boxes to order.
+This module builds the tree first, from the lines' fragments (not yet merged), the page's raster
+pictures and the boxes drawn round text, and merges baselines only inside one leaf, so a line never
+runs across a column, a picture or a box. The page is read by the tree: `RegionTree.order`
+gets the boxes to order.
 
 How the tree is cut (docs/layout.md "The region tree"):
 
@@ -18,7 +17,6 @@ How the tree is cut (docs/layout.md "The region tree"):
   filled is a notes column: its blocks are read after the body block they stand beside.
 - Pictures occupy space, so the text on both sides of a photo is not one row.
 
-Nothing here is read with `REGION_TREE` off.
 """
 
 from __future__ import annotations
@@ -32,7 +30,7 @@ from dataclasses import dataclass, field
 
 import pymupdf
 
-from readablestem.core.types import BBox
+from readablestem.core.types import BBox, union
 from readablestem.pipeline.layout import entries
 from readablestem.pipeline.layout import figures as _figures
 from readablestem.pipeline.layout.context import _Document
@@ -86,15 +84,6 @@ class _Node:
     column: str = "L"  # the name rows of this leaf carry (`_Row.column`)
     boxes: list[tuple[BBox, _Node]] = field(default_factory=list)  # leaf: text boxes in it
     cells: list[BBox] = field(default_factory=list)  # grid: the cells in reading order
-
-
-def _union(boxes: Sequence[BBox]) -> BBox:
-    return (
-        min(b[0] for b in boxes),
-        min(b[1] for b in boxes),
-        max(b[2] for b in boxes),
-        max(b[3] for b in boxes),
-    )
 
 
 def _inside(inner: BBox, outer: BBox, tol: float = 1.0) -> bool:
@@ -255,10 +244,8 @@ class _Build:
         slide: bool,
         pitch: float,
         rects: Sequence[BBox],
-        matching_under: bool = False,
     ) -> None:
         self.items = items
-        self.matching_under = matching_under
         self.slide = slide
         self.pitch = pitch
         self.rects = list(rects)
@@ -270,7 +257,7 @@ class _Build:
 
     def build(self, idx: list[int], column: str, depth: int = 0) -> _Node:
         items = self.items
-        box = _union([items[i][0] for i in idx]) if idx else (0.0, 0.0, 0.0, 0.0)
+        box = union([items[i][0] for i in idx]) if idx else (0.0, 0.0, 0.0, 0.0)
         if len(idx) < 2 or depth > MAX_DEPTH:
             return _Node("leaf", box, column=column)
         local: list[tuple[BBox, _Node, int]] = []
@@ -368,7 +355,7 @@ class _Build:
         depth: int,
     ) -> _Node:
         items = self.items
-        box = _union([items[i][0] for i in idx])
+        box = union([items[i][0] for i in idx])
         inner = _interior(chans, items, idx)
         if not inner:
             return _Node("leaf", box, column=column)
@@ -427,7 +414,7 @@ class _Build:
         above = {i for i in idx if (items[i][0][1] + items[i][0][3]) / 2 < top}
         under = [i for i in idx if i not in above]
         lcol, rcol = [i for i in left if i in above], [i for i in right if i in above]
-        box = _union([items[i][0] for i in above])
+        box = union([items[i][0] for i in above])
         cols = _Node(
             "cols",
             box,
@@ -438,7 +425,7 @@ class _Build:
             channel=channel,
         )
         cut = (box[3] + min(items[i][0][1] for i in under)) / 2
-        whole = _union([items[i][0] for i in idx])
+        whole = union([items[i][0] for i in idx])
         return _Node(
             "stack", whole, [cols, self.build(under, column, depth + 1)], [cut], column=column
         )
@@ -483,12 +470,7 @@ class _Build:
             return None
         runs = _run(lc), _run(rc)
         first = [cells[0][0][0] if cells[0][0] else "" for cells in (lc, rc)]
-        if (
-            self.matching_under
-            and first[0] != first[1]
-            and min(runs) >= 2
-            and (runs[0] < len(lc) or runs[1] < len(rc))
-        ):
+        if first[0] != first[1] and min(runs) >= 2 and (runs[0] < len(lc) or runs[1] < len(rc)):
             # terms 1. 2. 3. beside definitions A. B. C., then a labeled line that does not
             # count on (question 8): each column's labels end where its count ends
             ends = [cells[n] for cells, n in ((lc, runs[0]), (rc, runs[1])) if n < len(cells)]
@@ -507,8 +489,8 @@ class _Build:
         if vals != list(range(vals[0], vals[0] + len(vals))):
             return None
         cells = sorted(lc + rc, key=lambda c: c[0][1] if c[0] else 0)
-        node = _Node("grid", _union([items[i][0] for i in idx]), column=column)
-        node.cells = [_union([items[i][0] for i in m]) for _, m in cells]
+        node = _Node("grid", union([items[i][0] for i in idx]), column=column)
+        node.cells = [union([items[i][0] for i in m]) for _, m in cells]
         return node
 
     def _grid_above(
@@ -627,7 +609,7 @@ def _nearest_cell(cells: Sequence[BBox], box: BBox) -> int:
 
 @dataclass
 class RegionTree:
-    """What `_prepare_rows` makes in place of a gutter: the page's tree, its footnote zones
+    """What `_prepare_rows` makes: the page's tree, its footnote zones
     and the text of its lines (`order._Ordering`)."""
 
     root: _Node
@@ -999,7 +981,7 @@ def _boxes_of(
         groups = [g for g in groups if g not in hit] + [merged]
     for g in groups:
         if len(g) >= 3:
-            u = _union(g)
+            u = union(g)
             if u[2] - u[0] >= BOX_MIN_WIDTH and u[3] - u[1] >= BOX_MIN_HEIGHT:
                 found.append(u)
     # one rectangle drawn twice (a fill and a border) is one box
@@ -1057,7 +1039,7 @@ def _footnote_zones(root: _Node, frags: Sequence[_Row], body_size: float) -> lis
                     if _NOTE_MARK.match(first.clean or "") or (
                         above is not None and top - above > 0.6 * first.size
                     ):
-                        zones.append(_union([f.bbox for f in run]))
+                        zones.append(union([f.bbox for f in run]))
         for c in n.children:
             walk(c)
         if n.kind == "leaf":
@@ -1114,7 +1096,7 @@ def _tree_of(
     items += _pictures(page, height)
     items += [(t, "") for t in tables if _takes_room(t, page.rect.width, height)]
     rects = _boxes_of(paths, (page.rect.width, height), items)
-    build = _Build(items, document.slide_deck, pitch, rects, document.matching_under)
+    build = _Build(items, document.slide_deck, pitch, rects)
     root = build.build(list(range(len(items))), "S")
     lines = [(f.bbox, f.clean) for f in kept if not f.vertical]
     foot = _footnote_zones(root, body, body_size)
@@ -1163,15 +1145,15 @@ def prepare(
         groups.setdefault((id(leaf), cell), []).append(f)
     rows: list[_Row] = []
     for frags in groups.values():
-        rows.extend(_merge_baselines(frags, None, rules))
+        rows.extend(_merge_baselines(frags, rules))
     vertical = [f for f in kept if f.vertical]
     if vertical:
-        rows.extend(_merge_baselines(vertical, None, rules))
+        rows.extend(_merge_baselines(vertical, rules))
     index = entries.INDEX_PAGE if _is_index(kept, page.rect.height) else ""
     for row in rows:
         if not row.vertical:
             row.column = tree.column_of(row.bbox) + index
-    return rows, tree, _merge_baselines(dropped, None)
+    return rows, tree, _merge_baselines(dropped)
 
 
 # -- table proposals (WS15.2) -----------------------------------------------------------------

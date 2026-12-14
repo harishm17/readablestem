@@ -9,8 +9,6 @@ import pytest
 
 from readablestem.eval import handwriting_set as hw
 
-needs_font = pytest.mark.skipif(not hw.FONT_PATH.is_file(), reason="DejaVu Serif not installed")
-
 
 def inkml(label: str, *, method: str = "human", sample_id: str = "0123456789abcdef") -> str:
     traces = "\n".join(

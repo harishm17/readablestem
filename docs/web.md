@@ -62,16 +62,8 @@ value and where that value came from. This page does not repeat those values.
 | `FEATURE_CLASS_LINK` | Off by default. The class link (WS27.2, `web/links.py`, `routes/class_link.py`): the owner of a ready document makes one link that opens the published student version at `/s/{token}` without a sign-in, until a last day at most 180 days away. Off, there is no section on the share page and `/s/...` answers 404. See "The class link" below and docs/deploy-railway.md, "Before `FEATURE_CLASS_LINK` is turned on" |
 | `OFFICE_INPUT_ENABLED`, `SOFFICE_PATH`, `OFFICE_TIMEOUT_S` | Word and PowerPoint uploads (T3-30). On by default but taken only where LibreOffice is installed (`SOFFICE_PATH`, else `soffice` on `PATH`); `OFFICE_TIMEOUT_S` (90) is how long LibreOffice may take for one file. See "Uploads and limits" |
 | `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS`, `FEATURE_COLOUR`, `FEATURE_NOTATION_MEMORY` | Content features, all off by default in code; which are on in production is in the production profile |
-| `CONTENT_RUNS` | Struck text (WS16.1, F-509) stored and written as a `deleted` run (docs/output.md "Struck, bold and other marked text"). On by default since 2026-11-18; off is the old shadow rollout, where struck runs are found and counted in the trace but not written |
-| `FEATURE_PAGE_MATH`, `PAGE_MATH_MODEL`, `ANTHROPIC_EFFORT_PAGE_MATH` | The page math pass (ADR 0006, docs/eval-page-math.md): one cheap-model call per page places the equations; off by default |
-| `FEATURE_PAGE_WITNESS`, `PAGE_WITNESS_MODEL`, `PAGE_WITNESS_MAX_OUTPUT_TOKENS`, `PAGE_WITNESS_TIMEOUT_S`, `ANTHROPIC_EFFORT_PAGE_WITNESS` | The page witness (docs/steps.md): one call per math page to the model `PAGE_WITNESS_MODEL` names (`config.py`) reads every formula; disagreements and formulas only it found are required decisions. Off by default; first dev measurement in docs/eval-equation-round5.md |
-| `EQUATION_FILE_FACTS`, `EQUATION_LINE_CONTEXT`, `EQUATION_GLYPH_CHECKS`, `EQUATION_GLYPH_RECONCILE`, `LAYOUT_DISPLAY_GROUPING`, `LAYOUT_INLINE_JOINS` | Equation reading flags (docs/steps.md, docs/layout.md), all off by default in code; production's values are in the production profile. Turning `LAYOUT_DISPLAY_GROUPING` or `EQUATION_FILE_FACTS` on needs a `PIPELINE_VERSION` bump |
-| `TABLE_FILE_FACTS`, `SCAN_LAYER_CHECK`, `PAGE_CHECK_SIGNALS`, `FIGURE_LABELS_ALWAYS` | What the file knows goes with the table, the scan, the page check and the figure (docs/steps.md, docs/tables.md, docs/layout.md), all off by default in code and in the production profile. Each one that is turned on needs a `PIPELINE_VERSION` bump: `TABLE_FILE_FACTS`, `PAGE_CHECK_SIGNALS` and `FIGURE_LABELS_ALWAYS` change the request of their step (and its prompt), `SCAN_LAYER_CHECK` adds the notice `image_page_layer_differs`. `TABLE_FILE_FACTS` on also sends the words printed in each table, so the tables row of `web/recipients.py` (the privacy page) must say so, with a new `stated` day, in the same release |
-| `LAYOUT_JOIN_PANELS` | The panels of one captioned figure are one figure, and one- or two-letter panel marks near a figure are its labels (docs/layout.md "Panels of one figure"), `false` by default in code, `true` in the production profile since 0.5.18. Changing it moves figure crops, so it needs a `PIPELINE_VERSION` bump and the recorded figure answers of the pages it moves are made again |
-| `LAYOUT_FIGURE_ART` | A page's drawings are read without the paint no clip lets through, and a short row the edge of a figure's box cuts through is that figure's label, unless it is a list item or a line of a column of text; a hand-drawn figure that typed labels name is a figure, not handwriting (docs/layout.md "Art a clip hides", "A row cut by a drawing's edge", "Pen figures"), `false` by default in code, `true` in the production profile since 0.5.22. Changing it moves figure crops, so it needs a `PIPELINE_VERSION` bump and the recorded figure answers of the pages it moves are made again |
-| `LAYOUT_MATCHING_UNDER` | The two columns of a matching exercise end where the numbers of their labels stop counting (terms 1. 2. 3. beside definitions A. B. C.), so the line under them ("8. ...") is read after the exercise, not between its terms and its definitions (docs/layout.md "The region tree", rule 8; needs `REGION_TREE` `on`), `false` by default in code, `true` in the production profile since 0.5.22. Changing it changes the text that goes with the figure or equation under such an exercise, so the recorded answers of the pages it moves stop matching: it needs a re-recording and a `PIPELINE_VERSION` bump |
-| `REGION_TREE` | Reading order from a tree of regions instead of one gutter (docs/layout.md "The region tree"), `off` or `on`, `off` by default in code, `on` in the production profile since 0.5.18. Changing it changes the order of some pages, so it needs a `PIPELINE_VERSION` bump |
-| `FONT_CODE_TABLES` | The codes of symbol and TeX fonts read as what the font draws, by font name (`pipeline/font_codes.py`, docs/layout.md "Font code tables"). **On by default in code**; set `false` on `web` to turn it off without a deploy. It changes element text on documents with these fonts, so stored step answers for them are asked again. Production's value is in the production profile |
+| `EQUATION_FILE_FACTS` | Equation reading flag (docs/steps.md), off by default in code; production's value is in the production profile. Turning it on needs a `PIPELINE_VERSION` bump. The line context, the glyph checks, the corrections from the glyphs and the model's page order have no switch: they always run. Layout reads every page one way (docs/layout.md): it has no switches |
+| `TABLE_FILE_FACTS`, `FIGURE_LABELS_ALWAYS` | What the file knows goes with the table and the figure (docs/steps.md, docs/tables.md, docs/layout.md), all off by default in code and in the production profile. Each one that is turned on needs a `PIPELINE_VERSION` bump: `TABLE_FILE_FACTS` and `FIGURE_LABELS_ALWAYS` change the request of their step (and its prompt). `TABLE_FILE_FACTS` on also sends the words printed in each table, so the tables row of `web/recipients.py` (the privacy page) must say so, with a new `stated` day, in the same release |
 | `FEEDBACK_QUESTIONS_ENABLED`, `EVENTS_ENABLED` | The two questions after a download, and content-free usage events (`events` table; see "Usage events"). Both on by default; the questions are stored as events, so they need both |
 | `ANALYTICS_ENABLED` | Product analytics (see "Product analytics"): PostHog loaded and sent through this app's own `/m/` proxy, page views plus a few named funnel events. **Off by default**: the privacy notice's "Cookies" section says there are no analytics. Production refuses to start with it on until the notice (`web/templates/privacy.html`) names PostHog and no longer says "no analytics" (`ops.launch.analytics_notice_problem`; `launch-check` lists the same). The notice has no version number, so the check reads its text |
 | `FEEDBACK_URL` | Where the footer's "Send feedback" link goes (http or https only). Unset: an email to `CONTACT_EMAIL`. A form service here is a new data processor: name it in the privacy notice first |
@@ -92,7 +84,7 @@ value and where that value came from. This page does not repeat those values.
 | `FEATURE_BATCH_ZIP` | Takes a `.zip` of documents as a batch ("Zip of documents and the batch page" below). Off by default (production's value: the production profile) |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). The second automated check's requests count in dollars, not as model calls |
 | `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $0.30 and 80; with `MODEL_PROVIDER=anthropic`, as in production, the dollar default is $1.00), so one dense page cannot use a long document's allowance |
-| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CROPS` (default off, unmeasured: on a handwritten page whose ink is vector, the pictures of expressions are drawn from the pen strokes) and `IMAGE_PAGES_VECTOR_CHECKS` (default on: a letter in the other case, a power lost, added or moved, and ink no block accounts for are flagged by comparing the reading with the strokes, docs/layout.md), `IMAGE_PAGES_SECOND_READING` (default off), `IMAGE_PAGES_SECOND_READER` (`off`, `local`, `claude`, `openai`; default `off`), `IMAGE_PAGES_SECOND_READER_TIME_S` (120) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; the second reading reads each `medium` block with a formula again from a picture of its line and records whether the two agree (off: docs/eval-handwriting.md, "Root causes and fixes"; a reading that differs is a decision, one that agrees is a note at most; the setting that once let an agreeing block be a note was removed 2026-12-05); the last one, the second reader (`docs/math-readers.md`, "Using a reader in the pipeline") reads the crop of each handwritten display equation and compares it with the page's reading, so the review card can offer the differences as choices (it must also be enabled with its `MATH_READER_*_ENABLED`). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
+| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: a letter in the other case, a power lost, added or moved, and ink no block accounts for are flagged by comparing the reading with the strokes, docs/layout.md), `IMAGE_PAGES_SECOND_READER` (`off`, `local`, `claude`, `openai`; default `off`), `IMAGE_PAGES_SECOND_READER_TIME_S` (120) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"); the last one, the second reader (`docs/math-readers.md`, "Using a reader in the pipeline") reads the crop of each handwritten display equation and compares it with the page's reading, so the review card can offer the differences as choices (it must also be enabled with its `MATH_READER_*_ENABLED`). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
 | `DECISIONS_FIGURE_VERIFY`, `DECISIONS_EQUATION_SHADOW`, `DECISIONS_CANARY` (and thresholds) | The second automated check (ADR 0005): an optional note on accepted figures, a shadow on equations, a daily drift canary that the HTTP cron route and `readablestem ops cron` both run (docs/steps.md, docs/operations.md). All on by default in code; the Decisions ones do nothing with `MODEL_PROVIDER=anthropic` |
 | `MODEL_PROVIDER`, `OPENAI_API_KEY`, `MAIN_MODEL`, `CHEAP_MODEL` | Which provider answers (`openai` is the default in code; production's provider is in the production profile) and its key and models |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP`, `ANTHROPIC_REFUSAL_FALLBACK` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, how hard the models think, and the server-side refusal fallback. `MAIN_MODEL`/`CHEAP_MODEL` and the Decisions API check are then not used. docs/deploy.md, "Using Claude" |
@@ -366,8 +358,8 @@ A form that saves, adds, starts or deletes something is answered once, however o
 sent: a double click, a tap on a slow phone, Back and send again, a retry by the browser.
 
 - **The form.** `form(key, action, attrs)` (`components/forms.html`, imported `with context`)
-  draws a POST form of the registry's form `key` (`web.forms.FORMS`: one row per route, with
-  its kind, its busy label and what a repeat did before the rule). It writes the CSRF token
+  draws a POST form of the registry's form `key` (`web.forms.FORMS`: one row per form, with
+  its busy label and whether it carries a request token). It writes the CSRF token
   and a **request token**, `secrets.token_urlsafe(24)`, minted for that drawing of the form.
   The upload reads its body itself, so its token also rides in the action's query string
   (`token_in_action`). `submit_button(label, busy)` draws a button with its own busy label
@@ -563,7 +555,7 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    "Pixel budget"), a PDF with a page whose drawing instructions inflate past 32 MiB, or a
    document past 128 MiB (`content_too_large`; counted through decoders that stop at the
    budget, before anything parses a page; docs/security.md, "Content budget"), a PDF
-   whose every page is handwritten or scanned (`pipeline.page_type.document_refusal`: `handwritten` with a hidden recognition layer,
+   whose every page is handwritten or scanned (`pipeline.page_type.probe_pages`: `handwritten` with a hidden recognition layer,
    `handwritten_no_text` without one, `scanned` with no text, `scanned_ocr` with a hidden
    OCR layer; text nobody sees never counts; each message says what the PDF is, that its
    hidden text is not used, that nothing was taken from the daily pages, and to upload a
@@ -996,7 +988,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   (required: LaTeX reported errors the reader could not tie to a place, counted; the job is held
   at "Ready" with its sentence), `source_figure_missing` (required: pictures the source names
   that are not in the upload or cannot be read, counted) and `source_not_compared` (worth
-  checking): no compile witness runs for a job (`source.tex_compile` is called by none) and
+  checking): no compile witness runs for a job and
   nothing prints a Word source, so the text was not compared with its printed pages, and the job
   page says so, in one sentence for both kinds, instead of "Every part the tool found was
   converted". A job stored before this has no such line and reads as before.
@@ -2519,7 +2511,7 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
   new course notation (equations), exam mode (figures), another model, a changed setting, a deploy that changed
   the conversion code) asks again: a stored fix is the model's answer after the code has
   judged it, so it is good for that code only, and nobody has to remember a version bump.
-  The passes that ask about a whole page (page math, the page witness, a page read from
+  The passes that ask about a whole page (a page read from
   its picture) have no element to store a fix under. Each of their answers is stored as the
   model gave it, under the key of its question (`models.question.question_key`, the key of
   the answers file), and a retry gets it back for the same question and reads it with
@@ -2703,7 +2695,7 @@ From top to bottom:
    show (code, page or document, tier, what measures it, where it is listed, whether the record
    lists it as not checked), and `page_checks.make` is the only way a `Notice` is made: it takes
    the tier from the table and refuses a code that is not in it, so a measured fact cannot be
-   left without a line, a tier or a sentence. `NOTICE_CODES` equals the table, and
+   left without a line, a tier or a sentence. A test keeps the table equal to the message table, and
    `notices.section` and `HANDLED_CODES` read it. The sentences stay in `messages.py`.
    The rows marked `not_checked` (hidden text, attached files, Word parts left out, drawings not
    analyzed, LaTeX errors with no place, a source not compared with a compiled copy) are also
@@ -2973,24 +2965,21 @@ image itself without script).
   outlined on the picture. A chosen reading is recorded as such in the review record
   (`ReviewEdit.after["second_reader_choice"]`, "Edited: chose the reading a second reader gave for
   one symbol"), only when the form says it was a choice and the LaTeX is one the card offered.
-  **The other reading** (a typed equation whose page witness read it differently,
-  `FEATURE_PAGE_WITNESS`; `EquationFix.other_latex`, `web/reading_chips.py` `other_reading_for`, docs/steps.md "Page
-  witness"): under the proposal, "The other reading" says why the item is asked (a second reading of the whole
-  page read the formula differently; which one is the proposal; when the check is `witness_extent_differs`, that
-  its boundaries differ too), shows the other reading's formula in the same framed row as the proposal ("Other
+  **The other reading** (an equation the page reader and the crop read differently;
+  `EquationFix.other_latex`, `web/reading_chips.py` `other_reading_for`): under the proposal, "The other
+  reading" says why the item is asked (which of the page's reading and the close-up's is the proposal), shows the other reading's formula in the same framed row as the proposal ("Other
   reading of equation 3", focusable, scrolls sideways), how it is read aloud, and **Use the other reading**. Where
   it differs from the proposal in a few symbols (`reading_alternatives.from_reading`) the same chips as above
   follow, "Where the proposal above has `x` (said "x"), the other reading had:", the same
   `_chips` code, so typed and handwritten cards behave alike (one differing symbol is the whole reading: no
   chip repeats the button). Same rules as the chips: submit buttons of small forms (`action=edit`, the whole LaTeX
-  the choice gives, form `origin=page_witness_choice`), nothing selected, before the edit box in tab order, 44 CSS px
+  the choice gives, form `origin=page_witness_choice`, a name kept for the stored rows), nothing selected, before the edit box in tab order, 44 CSS px
   targets, forced-colors border, ordinary checks. A choice the PDF's own text contradicts is refused like a typed
   edit, with the usual "Use my edit anyway". Shown only while the decision is open, only when the other reading
-  converts and differs from the proposal, and never with the flag off. The reading belongs to the proposal it
+  converts and differs from the proposal. The reading belongs to the proposal it
   was made against: an edit replaces the equation (it is gone), an Undo brings both back. Recorded as
   `ReviewEdit.after["page_witness_choice"]` ("Edited: chose the other reading of this equation") only when
-  the form says so and the LaTeX is one the card offered (`review.offered_latex`). A formula only the page witness
-  read (`witness_added`) has no other reading, so it shows its check's sentence and nothing more. Tests:
+  the form says so and the LaTeX is one the card offered (`review.offered_latex`). Tests:
   `tests/test_web_review_other_reading.py`.
   Items read from an image of a page (`IMAGE_PAGE_REASON`) are never part of a bulk accept
   ("Accept all equations ...", "Accept all clean tables"): `bulk_accept.is_bulk_candidate` and
@@ -3171,7 +3160,7 @@ plain ω where the PDF has a bold one, was saved without a word and the warning 
 for the decision went away. Now an edit gets what the equation step runs on a proposal:
 the same cleaning, the LaTeX validators, the conversion, the MathML checks, the spoken
 version, and the cross-checks against the PDF's own text (letters, digits and Greek
-letters; letter styles, such as a vector's bold, and with `EQUATION_GLYPH_CHECKS` the style of each letter against its glyph's font; signs and relations; a reading that goes on past the box is compared with the glyphs it covers, `docs/steps.md`), with the step's
+letters; letter styles, such as a vector's bold, and the style of each letter against its glyph's font; signs and relations; a reading that goes on past the box is compared with the glyphs it covers, `docs/steps.md`), with the step's
 check names and codes. With FEATURE_NOTATION_MEMORY and a job read for a course, the
 check runs with that course's notation in force (`web.notation.in_force`, the options
 the run had): a letter the course writes bold is evidence for the style check where the
@@ -3715,7 +3704,7 @@ an edit or an error, and when `tools=1`) with, in this order:
   reviewer puts the words in order with "Save the words" and then splits.
 - *In words* (WS19.7). An equation's card gives the sentence around it from the PDF's text with
   the proposal read aloud in its place (the sentence before and after for one on its own line),
-  and both readings, as speech and as LaTeX, where the page witness read it differently; a
+  and both readings, as speech and as LaTeX, where the page reader and the crop read it differently; a
   figure's card gives the sentence that refers to it by number ("Figure 2"), after the caption it
   already shows. Where the only evidence is the page's picture (a page whose content did not
   come from a text layer, a page kept as an image, an equation with no text from the PDF and no

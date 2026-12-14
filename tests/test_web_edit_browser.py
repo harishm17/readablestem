@@ -15,17 +15,16 @@ Run with: uv run pytest -m browser tests/test_web_edit_browser.py
 from __future__ import annotations
 
 import re
-import threading
-import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 
 import pytest
 
+from fixtures.web.live import live_site, uploaded_job
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv
 from readablestem.core.types import ConversionOutput, Link, Notice
 from readablestem.models.fake import FakeVisionClient
-from test_web_browser import WCAG_TAGS, describe, free_port, sign_in
+from test_web_browser import WCAG_TAGS, describe, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 from test_web_review_browser import sideways_overflow, unfold_everything
@@ -51,29 +50,6 @@ def doc_output() -> ConversionOutput:
     return output
 
 
-def serve(env: WebEnv) -> Callable[[], None]:
-    import uvicorn
-
-    port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.base = f"http://127.0.0.1:{port}"
-    env.allow(ALICE)
-
-    def stop() -> None:
-        server.should_exit = True
-        thread.join(timeout=10)
-
-    return stop
-
-
 def model(env: WebEnv) -> None:
     env.ctx.client_factory = lambda settings, budget: FakeVisionClient(
         budget=budget,
@@ -86,25 +62,12 @@ def doc_site(tmp_path_factory) -> Iterator[WebEnv]:
     env = WebEnv(tmp_path_factory.mktemp("edit-browser"), per_user_daily_page_quota=1000)
     env.converter.output = doc_output()
     model(env)
-    stop = serve(env)
-    yield env
-    stop()
+    with live_site(env):
+        yield env
 
 
 def new_job(site: WebEnv, browser, pdf: bytes) -> str:
-    context = browser.new_context()
-    page = context.new_page()
-    sign_in(page, site.base, ALICE)
-    page.goto(f"{site.base}/app")
-    page.locator("#pdf").set_input_files(
-        files=[{"name": "notes.pdf", "mimeType": "application/pdf", "buffer": pdf}]
-    )
-    page.get_by_role("button", name="Upload and convert").click()
-    page.wait_for_url(f"{site.base}/jobs/*")
-    job_id = page.url.rsplit("/", 1)[-1]
-    context.close()
-    assert site.run_worker() == job_id
-    return job_id
+    return uploaded_job(site, browser, pdf)
 
 
 @pytest.fixture

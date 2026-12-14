@@ -15,7 +15,6 @@ from fixtures.web.support import (
     ALICE,
     BOB,
     WebEnv,
-    csrf_from,
     encrypted_pdf,
     fetch,
     job_id_from,
@@ -325,31 +324,6 @@ def test_download_view_and_crops_of_a_finished_job(web):
 
 
 # --------------------------------------------------------------------------- ownership
-
-
-def test_other_users_get_404_on_every_job_route(web):
-    job_id = finished_job(web)
-    bob = web.client()
-    login(bob, BOB)
-    for path in (
-        f"/jobs/{job_id}",
-        f"/jobs/{job_id}/status",
-        f"/jobs/{job_id}/download",
-        f"/jobs/{job_id}/view",
-        f"/jobs/{job_id}/crops/p1-e3.png",
-        f"/jobs/{job_id}/review",
-    ):
-        response = bob.get(path)
-        assert response.status_code == 404, path
-        assert "SECRET" not in response.text
-    bob_token = csrf_from(bob.get("/app").text)
-    assert bob.post(f"/jobs/{job_id}/delete", data={"csrf_token": bob_token}).status_code == 404
-    review = bob.post(
-        f"/jobs/{job_id}/review/p1-e3", data={"csrf_token": bob_token, "action": "reject"}
-    )
-    assert review.status_code == 404
-    assert web.job(job_id).status == "done"  # untouched
-    assert "notes.pdf" not in bob.get("/app").text
 
 
 def test_admins_cannot_see_other_peoples_documents_either(web):

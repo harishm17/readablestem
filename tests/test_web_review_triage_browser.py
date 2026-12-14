@@ -14,15 +14,14 @@ Run with: uv run pytest -m browser tests/test_web_review_triage_browser.py
 from __future__ import annotations
 
 import re
-import threading
-import time
 from collections.abc import Iterator
 
 import pytest
 
-from fixtures.web.support import ALICE, WebEnv, make_pdf
+from fixtures.web.live import live_site, uploaded_job
+from fixtures.web.support import WebEnv, make_pdf
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
-from test_web_browser import axe_violations, describe, free_port, sign_in
+from test_web_browser import axe_violations, describe
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 from test_web_review_browser import NARROW, WIDE, open_page, sideways_overflow, unfold_everything
 from test_web_review_triage import GROUP, triage_output
@@ -37,47 +36,19 @@ LONG_NAME = "Physics_Unit_2_Relative_Motion_Distance_and_Displacement_Teacher_Ed
 def site(tmp_path_factory) -> Iterator[WebEnv]:
     """The app on a free port, converting every upload into `triage_output()`. Only the
     HTML assembler is stubbed."""
-    import uvicorn
-
     from readablestem.pipeline import assemble
 
     patch = pytest.MonkeyPatch()
     patch.setattr(assemble, "render_html", lambda **kw: "<html><body>re-rendered</body></html>")
     env = WebEnv(tmp_path_factory.mktemp("triage-browser"), per_user_daily_page_quota=1000)
-    env.converter.output = triage_output()
-    port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.base = f"http://127.0.0.1:{port}"
-    env.allow(ALICE)
-    yield env
-    server.should_exit = True
-    thread.join(timeout=10)
+    with live_site(env, output=triage_output()):
+        yield env
     patch.undo()
 
 
 @pytest.fixture
 def job(site, browser) -> str:
-    context = browser.new_context()
-    page = context.new_page()
-    sign_in(page, site.base, ALICE)
-    page.goto(f"{site.base}/app")
-    page.locator("#pdf").set_input_files(
-        files=[{"name": LONG_NAME, "mimeType": "application/pdf", "buffer": make_pdf(3)}]
-    )
-    page.get_by_role("button", name="Upload and convert").click()
-    page.wait_for_url(f"{site.base}/jobs/*")
-    job_id = page.url.rsplit("/", 1)[-1]
-    context.close()
-    assert site.run_worker() == job_id
-    return job_id
+    return uploaded_job(site, browser, make_pdf(3), name=LONG_NAME)
 
 
 def walk_group_states(page, site, job: str, check) -> None:

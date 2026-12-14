@@ -19,7 +19,7 @@ Page furniture is dropped before anything is grouped: page-wide rules, evenly sp
 parallel lines (ruled and squared paper), dashed lines, exactly axis-aligned frames and
 cells, dot grids, and filled backgrounds. Colour is never a reason to drop a stroke, so
 pastel ink survives a pastel template. The result keeps paint order (the pen order), the
-colour and opacity, and groups strokes into lines and regions by proximity.
+colour and opacity.
 
 Limits (measured on synthetic ink only; the first real exports are for the probe to
 settle): the stroke direction of an outline is a guess (the outline's first point is taken
@@ -56,10 +56,7 @@ Point = tuple[float, float]
 # The caps and the budget are the page-type analysis's (one definition, `InkBudget`): a page
 # with more drawings, path items or pieces of path than they allow is not read, and neither is
 # one whose analysis the clock guard stops.
-MAX_STROKES = 20_000  # strokes before grouping; more is not handwriting (or is hostile)
-GRID_MAX_CELLS = 256  # a box over more grid cells than this is compared with every other
-GRID_MAX_BIG = 2000  # ... and a page with more such boxes than this is not grouped
-GRID_MAX_CELL = 1000  # boxes in one grid cell: real ink never piles this deep
+MAX_STROKES = 20_000  # strokes; more is not handwriting (or is hostile)
 
 FLATTEN_STEP = 1.5  # pt: a Bezier is cut into pieces about this long
 POINT_EPS = 0.05  # pt: points closer than this are one point
@@ -91,13 +88,6 @@ LATTICE_GRID = 0.3  # pt: coordinates are compared at this resolution
 HIGHLIGHT_WIDTH = 5.0
 HIGHLIGHT_OPACITY = 0.85
 
-# Grouping, in units of s, the median stroke size.
-LINE_GAP = 4.0  # horizontal gap that still joins two strokes in a line
-LINE_OVERLAP = 0.3  # share of the shorter stroke's height that must overlap vertically
-MIN_HEIGHT = 0.3  # a flat stroke (a bar) counts this tall
-REGION_GAP = 0.5  # vertical gap that still joins two lines into one region
-MIN_SIZE = 3.0  # pt: floor for s
-
 
 # ---------------------------------------------------------------------------- result
 
@@ -124,54 +114,10 @@ class Stroke:
         return self.width >= HIGHLIGHT_WIDTH and self.opacity <= HIGHLIGHT_OPACITY
 
 
-@dataclass(frozen=True)
-class InkRegion:
-    """A block of writing: strokes close together (an expression, a line, a few lines)."""
-
-    bbox: BBox
-    strokes: tuple[Stroke, ...]  # pen order
-    lines: tuple[tuple[int, ...], ...]  # indices into strokes: rows top to bottom, left to right
-
-    def normalised(self, size: float = 1000.0) -> list[list[Point]]:
-        """Each stroke's points with the region's top left at (0, 0), scaled evenly so its
-        longer side is `size`. One list per stroke, in pen order."""
-        k, x0, y0 = self._scale(size)
-        return [[((x - x0) * k, (y - y0) * k) for x, y in s.points] for s in self.strokes]
-
-    def _scale(self, size: float) -> tuple[float, float, float]:
-        x0, y0, x1, y1 = self.bbox
-        return size / max(x1 - x0, y1 - y0, 1.0), x0, y0
-
-    def to_inkml(self, size: float = 1000.0) -> str:
-        """InkML (W3C) for the region: one trace per stroke in pen order, coordinates as in
-        `normalised`, one brush per colour."""
-        brushes: dict[tuple[str, float], str] = {}
-        for s in self.strokes:
-            brushes.setdefault((s.colour, s.opacity), f"b{len(brushes)}")
-        out = [
-            '<ink xmlns="http://www.w3.org/2003/InkML"><definitions><context><inkSource>'
-            '<traceFormat><channel name="X" type="decimal"/><channel name="Y" type="decimal"/>'
-            "</traceFormat></inkSource></context>"
-        ]
-        for (colour, opacity), ident in brushes.items():
-            out.append(
-                f'<brush xml:id="{ident}"><brushProperty name="color" value="{colour}"/>'
-                f'<brushProperty name="transparency" value="{round((1 - opacity) * 255)}"/>'
-                "</brush>"
-            )
-        out.append("</definitions><traceGroup>")
-        for s, pts in zip(self.strokes, self.normalised(size), strict=True):
-            data = ", ".join(f"{x:.2f} {y:.2f}" for x, y in pts)
-            out.append(f'<trace brushRef="#{brushes[(s.colour, s.opacity)]}">{data}</trace>')
-        out.append("</traceGroup></ink>")
-        return "".join(out)
-
-
 @dataclass
 class PageInk:
     strokes: list[Stroke] = field(default_factory=list)  # writing and drawing, pen order
     highlights: list[Stroke] = field(default_factory=list)  # wide see-through strokes
-    regions: list[InkRegion] = field(default_factory=list)  # reading order
     dropped: dict[str, int] = field(default_factory=dict)  # furniture removed, by reason
     analysed: bool = True  # False: the page was over the caps and nothing was read
     cause: str = ""  # ... why: `page_type.INK_WORK` (a count) or `INK_TIME` (the clock guard)
@@ -211,7 +157,7 @@ def extract_ink(
     max_items: int = INK_MAX_ITEMS,
     max_strokes: int = MAX_STROKES,
 ) -> PageInk:
-    """Strokes, regions and what was dropped for one page. `drawings` is
+    """Strokes and what was dropped for one page. `drawings` is
     `page.get_cdrawings()` without what annotations paint (`without_annotation_art`),
     when the caller has the list already. `budget` is the ink-analysis
     budget (`InkBudget`, a fresh one when not given: it is counted per page, so a fresh one
@@ -237,7 +183,6 @@ def extract_ink(
         result.dropped = dict(dropped)
         result.strokes = [s for s in strokes if not s.highlight]
         result.highlights = [s for s in strokes if s.highlight]
-        result.regions = group_regions(result.strokes, budget=budget, frame=tuple(page.rect))
     except InkOverrun as stop:
         return PageInk(analysed=False, cause=stop.cause)
     return result
@@ -721,154 +666,4 @@ def _outline(p: Prim) -> Stroke | None:
         max(width, 0.0),
         p.order,
         "outline",
-    )
-
-
-# ---------------------------------------------------------------------------- grouping
-
-
-class _Sets:
-    def __init__(self, n: int) -> None:
-        self.parent = list(range(n))
-
-    def find(self, i: int) -> int:
-        while self.parent[i] != i:
-            self.parent[i] = self.parent[self.parent[i]]
-            i = self.parent[i]
-        return i
-
-    def union(self, a: int, b: int) -> None:
-        self.parent[self.find(a)] = self.find(b)
-
-
-def _union_near(
-    boxes: Sequence[BBox],
-    pad_x: float,
-    pad_y: float,
-    cell: float,
-    sets: _Sets,
-    budget: InkBudget | None,
-    test: Any = None,
-) -> None:
-    """Union every pair of boxes that intersect once either is grown by (pad_x, pad_y) and
-    pass `test`. A grid hash: each box sits in the cells it covers, and looks only in the
-    cells its grown box covers. A box over GRID_MAX_CELLS cells is compared with all boxes
-    (more than GRID_MAX_BIG of them is an overrun). Pairs are taken once, j after i.."""
-    cx, cy = max(cell, pad_x, 1e-6), max(cell, pad_y, 1e-6)
-    grid: dict[tuple[int, int], list[int]] = {}
-    big: list[int] = []
-
-    for i, (x0, y0, x1, y1) in enumerate(boxes):
-        nx = int(x1 // cx - x0 // cx) + 1
-        ny = int(y1 // cy - y0 // cy) + 1
-        if nx * ny > GRID_MAX_CELLS:
-            big.append(i)
-            continue
-        for gx in range(int(x0 // cx), int(x1 // cx) + 1):
-            for gy in range(int(y0 // cy), int(y1 // cy) + 1):
-                grid.setdefault((gx, gy), []).append(i)
-        if not i & 1023:
-            _tick(budget)
-    if any(len(v) > GRID_MAX_CELL for v in grid.values()) or len(big) > GRID_MAX_BIG:
-        raise InkOverrun(INK_WORK)
-    big_set = set(big)
-    work = 0
-    for i, (x0, y0, x1, y1) in enumerate(boxes):
-        ex0, ey0, ex1, ey1 = x0 - pad_x, y0 - pad_y, x1 + pad_x, y1 + pad_y
-        nx = int(ex1 // cx - ex0 // cx) + 1
-        ny = int(ey1 // cy - ey0 // cy) + 1
-        if i in big_set or nx * ny > GRID_MAX_CELLS:
-            candidates: Any = range(len(boxes))  # a wide box: compare with all
-        else:
-            found: set[int] = set(big_set)
-            for gx in range(int(ex0 // cx), int(ex1 // cx) + 1):
-                for gy in range(int(ey0 // cy), int(ey1 // cy) + 1):
-                    found.update(grid.get((gx, gy), ()))
-            candidates = found
-        for j in candidates:
-            work += 1
-            if not work & 4095:
-                _tick(budget)
-            if j <= i:
-                continue
-            b = boxes[j]
-            near = ex0 <= b[2] and b[0] <= ex1 and ey0 <= b[3] and b[1] <= ey1
-            if near and sets.find(i) != sets.find(j) and (test is None or test(i, j)):
-                sets.union(i, j)
-
-
-def group_regions(
-    strokes: Sequence[Stroke],
-    *,
-    budget: InkBudget | None = None,
-    frame: BBox | None = None,
-) -> list[InkRegion]:
-    """Lines by proximity (strokes that overlap vertically and sit within a few stroke sizes
-    of each other horizontally), then regions (lines that stack closely and overlap
-    horizontally: a fraction, a matrix, a multi-line equation). Sizes are relative to the
-    median stroke, so small and large writing group alike. Regions come in reading order.
-    Neighbours are found with a grid hash, so the cost is near linear in the strokes.
-    A region's box is clipped to `frame` (the page) when given."""
-    if not strokes:
-        return []
-    boxes = [s.bbox for s in strokes]
-    size = max(MIN_SIZE, float(np.median([max(b[2] - b[0], b[3] - b[1]) for b in boxes])))
-    flat = MIN_HEIGHT * size
-    spans = []
-    for b in boxes:
-        h = b[3] - b[1]
-        mid = (b[1] + b[3]) / 2
-        half = max(h, flat) / 2
-        spans.append((mid - half, mid + half))
-    lines = _Sets(len(boxes))
-
-    def same_line(i: int, j: int) -> bool:
-        overlap = min(spans[i][1], spans[j][1]) - max(spans[i][0], spans[j][0])
-        shorter = min(spans[i][1] - spans[i][0], spans[j][1] - spans[j][0])
-        return overlap >= LINE_OVERLAP * shorter
-
-    line_boxes = [(b[0], sp[0], b[2], sp[1]) for b, sp in zip(boxes, spans, strict=True)]
-    _union_near(line_boxes, LINE_GAP * size, 0.0, size, lines, budget, same_line)
-    rows: dict[int, list[int]] = {}
-    for i in range(len(boxes)):
-        rows.setdefault(lines.find(i), []).append(i)
-    row_list = list(rows.values())
-    row_boxes = [_union([boxes[i] for i in r]) for r in row_list]
-    stacks = _Sets(len(row_list))
-    gap = REGION_GAP * size
-    _union_near(row_boxes, size, gap, size, stacks, budget)
-    groups: dict[int, list[int]] = {}
-    for r in range(len(row_list)):
-        groups.setdefault(stacks.find(r), []).append(r)
-    regions = []
-    for members in groups.values():
-        idx = sorted(i for r in members for i in row_list[r])  # strokes arrive in pen order
-        member_strokes = tuple(strokes[i] for i in idx)
-        position = {i: k for k, i in enumerate(idx)}
-        row_order = sorted(
-            members, key=lambda r: (row_boxes[r][1] + row_boxes[r][3], row_boxes[r][0])
-        )
-        region_lines = tuple(
-            tuple(position[i] for i in sorted(row_list[r], key=lambda i: boxes[i][0]))
-            for r in row_order
-        )
-        box = _union([boxes[i] for i in idx])
-        if frame is not None:
-            box = (
-                max(box[0], frame[0]),
-                max(box[1], frame[1]),
-                min(box[2], frame[2]),
-                min(box[3], frame[3]),
-            )
-        regions.append(InkRegion(box, member_strokes, region_lines))
-    regions.sort(key=lambda r: (r.bbox[1], r.bbox[0]))
-    return regions
-
-
-def _union(boxes: Sequence[BBox]) -> BBox:
-    return (
-        min(b[0] for b in boxes),
-        min(b[1] for b in boxes),
-        max(b[2] for b in boxes),
-        max(b[3] for b in boxes),
     )

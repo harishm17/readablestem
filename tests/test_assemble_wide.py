@@ -168,19 +168,3 @@ def test_axe_finds_no_problems_with_wide_equations():
     if len(checks) == 1 and checks[0].code == "skipped":
         pytest.skip("axe-core needs Playwright and its Chromium")
     assert [c.name for c in checks] == ["axe"] and checks[0].passed
-
-
-PAPER = """() => {
-  const sheet = window.innerWidth;
-  const table = document.querySelector('table').getBoundingClientRect();
-  const noted = (box) => box.classList.contains('pw')
-    && getComputedStyle(box, '::after').display !== 'none';
-  return {
-    pageScrolls: document.documentElement.scrollWidth > sheet,
-    tableInside: table.left >= 0 && table.right <= sheet + 1,
-    // Each equation is inside the sheet or says on paper that it is not.
-    equations: [...document.querySelectorAll('.equation')].map((box) =>
-      box.querySelector('math').getBoundingClientRect().right <= sheet + 1 || noted(box)),
-    notes: [...document.querySelectorAll('.equation')].map(noted),
-  };
-}"""

@@ -109,11 +109,9 @@ operations = [
   "MATH_READER_LOCAL_TIME_S",
   "MATH_READER_MAX_USD_PER_JOB",
   "IMAGE_PAGES_SECOND_READER_TIME_S",
-  "PAGE_WITNESS_TIMEOUT_S",
   "IMAGE_PAGES_TIMEOUT_S",
   "IMAGE_PAGES_USD_PER_PAGE",
   "IMAGE_PAGES_MAX_USD_PER_JOB",
-  "PAGE_AUDIT_MAX_USD_PER_PAGE",
   "TRACING_ENABLED",
   "LANGFUSE_PUBLIC_KEY",
   "LANGFUSE_SECRET_KEY",
@@ -131,30 +129,14 @@ ANTHROPIC_EFFORT_MAIN = { value = "medium", source = "data/realworld/PREREGISTRA
 ANTHROPIC_EFFORT_CHEAP = { value = "low", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04" }
 ANTHROPIC_EFFORT_EQUATION = { value = "unset", source = "not stated; code default" }
 ANTHROPIC_EFFORT_FIGURE = { value = "unset", source = "not stated; code default" }
-ANTHROPIC_EFFORT_PAGE_MATH = { value = "unset", source = "not stated; code default" }
-ANTHROPIC_EFFORT_PAGE_WITNESS = { value = "unset", source = "not stated; code default" }
 ANTHROPIC_EFFORT_PAGE_ORDER = { value = "unset", source = "not stated; code default (medium)" }
-ANTHROPIC_EFFORT_PAGE_AUDIT = { value = "unset", source = "not stated; code default (the page audit runs in no job yet)" }
 ANTHROPIC_EFFORT_IMAGE_PAGES = { value = "unset", source = "not stated; code default" }
 ANTHROPIC_NOTICE_IN_SYSTEM = { value = true, source = "not stated; code default", reason = "The same answers on the development sets and 6-10% less per call once the cache is warm.", eval = "docs/eval.md" }
-EQUATION_LINE_CONTEXT = { value = true, source = "docs/web.md:62 at 693cca24, stated 2026-11-04; config.py:111, on since 2026-11-03", reason = "On fresh4 it raised 14 of the 15 papers and lowered none.", eval = "docs/eval-equation-round3.md" }
-EQUATION_GLYPH_CHECKS = { value = true, source = "docs/web.md:62 at 693cca24, stated 2026-11-04; config.py:117, on since 2026-11-03", reason = "Checks a reading that reaches past the box, and each letter's style, against the PDF's own glyphs; measured on recorded runs with no model call.", eval = "docs/eval-equation-glyph-checks.md" }
-EQUATION_GLYPH_RECONCILE = { value = true, source = "docs/web.md:62 at 693cca24, stated 2026-11-04; config.py:125, on since 2026-11-04", reason = "Corrects a reading from the PDF's own glyphs where they are plain; measured on the 25 development papers.", eval = "docs/eval-dev-baseline-2026-11-03.md" }
 EQUATION_FILE_FACTS = { value = false, source = "not stated; code default (new in port/equation-file-facts, off until the paid arm-B measurement, docs/steps.md \"The file's characters in the request\")", reason = "Off because it changes the equation request, so the recorded equation answers of the files with glyphs stop matching; turning it on comes with the measurement, a re-recording and a pipeline version bump.", eval = "none" }
-LAYOUT_DISPLAY_GROUPING = { value = true, source = "the switch release of 2026-11-23 (pipeline 0.5.18); before it the code default, off", reason = "measured 2026-11-23 at 0.5.17 (box score of the 21 development papers): displays kept whole 803 to 904 of 1,004, 103 formulas made whole and 1 made not whole, no paper worse; on from 0.5.18 with the corpus re-recorded under it.", eval = "docs/eval.md" }
-LAYOUT_INLINE_JOINS = { value = true, source = "the switch release of 2026-11-23 (pipeline 0.5.18); before it the code default, off", reason = "measured 2026-11-23 at 0.5.17 (box score of the 21 development papers): 96 formulas made whole and 1 made not whole, no paper worse; with display grouping 8,989 to 9,186 of 11,258 whole; on from 0.5.18 with the corpus re-recorded under it.", eval = "docs/eval.md" }
-LAYOUT_JOIN_PANELS = { value = true, source = "the switch release of 2026-11-23 (pipeline 0.5.18); before it the code default, off", reason = "measured 2026-11-20 and 2026-11-22 (O-422): figures 1,611 to 1,320 on the public files, captioned figures unchanged; with the three other switches the reading order of layout-dev-1 is 161 of 267 right, none made wrong; on from 0.5.18 with the corpus re-recorded under it.", eval = "docs/eval.md" }
-LAYOUT_FIGURE_ART = { value = true, source = "the switch release of 2026-11-26 (pipeline 0.5.22); before it the code default, off", reason = "measured 2026-11-26 at 0.5.21 with no model call: to page 25 of each paper 50 of 547 public files (95 pages) change, figures 3,806 to 3,784 and captioned figures 1,907 unchanged, 23 files read better, 26 the same and one page of one file slightly worse (2504.14923 page 11, a page-tall figure that was wrong before), no word leaves the elements of any of the 95 pages; on the papers' 3,915 pages past 25, 20 more pages of 12 papers change, 8 better, 11 the same and one slightly worse (2501.06896 page 31, a four-panel figure read as three); layout-dev-1 pages right in the page a student is given 182 to 183 of 267 (os_calculus_volume_1 page 10), none made wrong; 2 formulas made whole and none made not whole; on from 0.5.22 with the corpus re-recorded under it.", eval = "docs/eval.md" }
-FEATURE_LAYOUT_MODEL_ORDER = { value = true, source = "the switch release of 2026-11-27 (pipeline 0.5.23); before it the code default, off", reason = "measured on layout-dev-1 (267 pages, the recorded answers replayed through the product; 2026-11-26, and again in the 0.5.23 record of 2026-11-27): in the page a student is given 184 pages right against the rules' 183 and 140 faultless against 94, furniture read aloud on 17 pages against 30, a paragraph cut on 41 against 81, paragraphs run together on 33 against 63; about $0.0011 a page. Held-out (layout-heldout-1, one run for 0.5.23, 2026-11-27, against 0.5.22): 192 of 247 pages right against 191, 140 faultless against 113, 21 of 49 documents against 20, furniture on 13 pages against 20, a paragraph cut on 36 against 52, paragraphs run together on 30 against 68; $0.8895 for 1,013 pages. On from 0.5.23 with the corpus re-recorded under it.", eval = "docs/eval.md" }
 PAGE_ORDER_MODEL = { value = "unset", source = "not stated; code default (the cheap model)", reason = "not stated", eval = "none" }
 PAGE_ORDER_MAX_OUTPUT_TOKENS = { value = 16000, source = "not stated; code default" }
-LAYOUT_MATCHING_UNDER = { value = true, source = "the switch release of 2026-11-26 (pipeline 0.5.22); before it the code default, off", reason = "measured 2026-11-26 at 0.5.21 with no model call: no page of the 547 public files and none of layout-dev-1 moves, the corpus pages right go 83 to 84 of 91 (the self-made e1_mc_columns page 1), nothing is made wrong; on from 0.5.22 with the corpus re-recorded under it.", eval = "docs/eval.md" }
-REGION_TREE = { value = "on", source = "the switch release of 2026-11-23 (pipeline 0.5.18); before it the code default, off", reason = "measured 2026-11-23 at 0.5.17 (layout-dev-1, 267 pages): 141 to 159 right and 72 to 80 faultless, 18 pages made right and none made wrong; on from 0.5.18 with the corpus re-recorded under it.", eval = "docs/eval.md" }
 TABLE_FILE_FACTS = { value = false, source = "not stated; code default (new in port/table-figure-scan-facts, off until a measurement and a re-recording, docs/tables.md)", reason = "Off because it changes every table request (the words printed in the box go with the crop and the prompt is another), so the recorded table answers stop matching; turning it on comes with a re-recording and a pipeline version bump.", eval = "none" }
-SCAN_LAYER_CHECK = { value = false, source = "not stated; code default (new in port/table-figure-scan-facts, docs/layout.md \"Scanned and handwritten pages\")", reason = "Off because its 15% bar was chosen on scans with a generated text layer and no real scanner layer has been measured; it sends nothing new, but it adds a notice to the pages it flags.", eval = "none" }
-PAGE_CHECK_SIGNALS = { value = false, source = "not stated; code default (new in port/table-figure-scan-facts, docs/steps.md \"Page check\")", reason = "Off because it changes every page-check request (the counts code made of the page go with it), so the recorded page-check answers stop matching; turning it on comes with a measurement and a pipeline version bump.", eval = "none" }
 FIGURE_LABELS_ALWAYS = { value = false, source = "not stated; code default (new in port/table-figure-scan-facts, docs/steps.md \"Figures\")", reason = "Off because it changes every figure request (the labels printed in the figure go with it and the prompts say what they are for), so the recorded figure answers stop matching; turning it on comes with a re-recording and a pipeline version bump.", eval = "none" }
-FONT_CODE_TABLES = { value = true, source = "not stated; code default (new in fix/font-code-tables 3db4e23c, no value set in Railway per docs/deploy-railway.md, 2026-11-11)", reason = "Reads the codes of symbol and TeX fonts as what the font draws; off keeps only the two old private-use bullet rules.", eval = "none" }
 FIGURE_MODEL_MAX_EDGE_PX = { value = "unset", source = "not stated; code default" }
 ACCEPT_CONFIDENCE_BY_MODEL = { value = {}, source = "not stated; code default" }
 ANTHROPIC_REFUSAL_FALLBACK = { value = true, source = "not stated; code default", reason = "A request a safety classifier declines is re-run by Anthropic on the model it recommends, not returned as a refusal.", eval = "none" }
@@ -183,17 +165,7 @@ IMAGE_PAGES_SECOND_READER = { value = "off", source = "docs/deploy-railway.md:17
 FEATURE_TABLES = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "The owner's decision of 2026-10-21 after the development-set measurement: real tables for about $0.007 each, where off keeps a table as an image with a required decision.", eval = "docs/tables.md" }
 FEATURE_LONG_DESCRIPTIONS = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "Long descriptions and data tables for charts are what a blind student needs from a figure, at about twice the cost of a figure.", eval = "docs/eval-figures-long.md" }
 FEATURE_COLOUR = { value = false, source = "docs/web.md:59 at 693cca24, stated 2026-11-04 (not among the flags turned on)", reason = "No eval has turned it on.", eval = "none" }
-CONTENT_RUNS = { value = true, source = "turned on 2026-11-18 (content model WS16.1, F-509) after the measurement in docs/layout.md 'Struck text'; code default; off is the old shadow rollout: struck runs counted in the trace, not written", reason = "On since the struck-text measurement (F-509); off is the old shadow rollout that counts struck runs in the trace and does not write them.", eval = "docs/layout.md" }
 FEATURE_NOTATION_MEMORY = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "A course's second chapter reads its notation hints.", eval = "none" }
-FEATURE_PAGE_MATH = { value = false, source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "Off until a fresh held-out set says it helps.", eval = "docs/eval-page-math.md" }
-PAGE_MATH_MODEL = { value = "unset", source = "not stated; code default", reason = "not stated", eval = "none" }
-PAGE_MATH_AGREEMENT_LIFT = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
-PAGE_MATH_MAX_OUTPUT_TOKENS = { value = 4096, source = "not stated; code default" }
-FEATURE_PAGE_WITNESS = { value = false, source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "The development run found no accuracy gain.", eval = "docs/eval-equation-round5.md" }
-PAGE_WITNESS_MODEL = { value = "claude-opus-5-5", source = "not stated; code default", reason = "not stated", eval = "none" }
-PAGE_WITNESS_MAX_OUTPUT_TOKENS = { value = 12288, source = "not stated; code default" }
-PAGE_AUDIT_MODEL = { value = "claude-sonnet-5-5", source = "not stated; code default (the page audit runs in no job yet)", reason = "not stated", eval = "none" }
-PAGE_AUDIT_MAX_OUTPUT_TOKENS = { value = 1500, source = "not stated; code default (the page audit runs in no job yet)" }
 FEATURE_IMAGE_PAGES = { value = true, source = "docs/web.md:83 and docs/deploy-railway.md:201 at 693cca24, stated 2026-11-04", reason = "Only offers the option; a job converts scanned and handwritten pages when its owner ticks it, at a measured $0.106 to $0.136 a page.", eval = "docs/eval-image-pages.md" }
 FEATURE_LATEX_SOURCE = { value = true, source = "docs/web.md:78 and docs/deploy-railway.md:166 at 693cca24, on since 2026-11-04 13:53 UTC", reason = "Accepted as 'build it, sandboxed' and turned on once the sandbox probe passed on the deployed image.", eval = "docs/decisions/0008-latex-source.md" }
 # Before this is turned on: a zip with one unsupported file is refused whole, a .txt is
@@ -206,14 +178,13 @@ FEATURE_CLASS_LINK = { value = false, source = "not stated; code default, off un
 FEATURE_COURSE_GRANTS = { value = false, source = "not stated; code default, off until the list in docs/deploy-railway.md is done", reason = "Kept off until the public pages say who can see a document.", eval = "none" }
 IMAGE_PAGES_MODEL = { value = "unset", source = "not stated; code default", reason = "not stated", eval = "none" }
 FEATURE_PAGE_READER = { value = true, source = "set on the web service 2026-12-12 00:22 UTC (railway variables), the privacy row page_reader's start", reason = "On a blind-graded run over 11 real course PDFs the reader had a high-severity error on 2 of 45 typed maths pages against 10 of 45 before.", eval = "none" }
-PAGE_READER_SCANS = { value = false, source = "not stated; code default", reason = "Goes on 2026-12-13 UTC, the privacy row page_reader_scans's start (a production start before then is refused): on the 31 pages of 11 real course PDFs the switch moves (27 scanned, 2 mixed, 2 others), blind graders found a high-severity error on 19 pages with it against 21 without, and preferred it on 20 of the 29 pages they did not tie (docs/page-reader.md). This row changes to true that day.", eval = "none" }
+PAGE_READER_SCANS = { value = true, source = "set on the web service 2026-12-13 03:00 UTC (railway variables), the privacy row page_reader_scans's start", reason = "On the 31 pages of 11 real course PDFs the switch moves (27 scanned, 2 mixed, 2 others), blind graders found a high-severity error on 19 pages with it against 21 without, and preferred it on 20 of the 29 pages they did not tie (docs/page-reader.md).", eval = "none" }
+PAGE_READER_NO_MATH_PAGES = { value = false, source = "not stated; code default", reason = "Route R3 (a typed page with no maths that has a table, a figure or a gap in its text layer) is built and measured: on 40 real typed pages with no maths, graded blind, the 20 with a table or a figure had a serious error on 9 under layout and on 1 under the reader (docs/page-reader.md). It stays off until the decision to turn it on: it sends pictures of pages the privacy notice does not name yet (the row page_reader_no_math has no date, so a production start with it on is refused), and the corpus has no recorded reader answers for its 25 pages.", eval = "none" }
 PAGE_READER_MODEL = { value = "claude-sonnet-5-5", source = "not stated; code default", reason = "not stated", eval = "none" }
 IMAGE_PAGES_DPI = { value = 200, source = "not stated; code default" }
 IMAGE_PAGES_OMISSION_CHECK = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
 IMAGE_PAGES_RECOVER_OMISSIONS = { value = true, source = "not stated; code default", reason = "Reads a stretch the first reading left out from a picture of just that part, so it is converted and not only flagged.", eval = "none" }
-IMAGE_PAGES_VECTOR_CROPS = { value = false, source = "not stated; code default", reason = "Off until measured: the model read clean vector renders no better than scans (0.595 against 0.662 exact, n=74).", eval = "docs/eval-handwriting.md" }
 IMAGE_PAGES_VECTOR_CHECKS = { value = true, source = "not stated; code default", reason = "Each check adds a reason or an omission note; the letter and power checks ask a person to decide only where the closed list of reasons says so.", eval = "docs/eval-handwriting.md" }
-IMAGE_PAGES_SECOND_READING = { value = false, source = "not stated; code default", reason = "Off until the measurement in the handwriting report decides.", eval = "docs/eval-handwriting.md" }
 MATHML_ALTTEXT = { value = false, source = "not stated; code default", reason = "Off until a person has checked it with NVDA and MathCAT (and ideally JAWS and VoiceOver): some screen readers read it in place of the maths structure.", eval = "none" }
 PAGE_IMAGE_CACHE_MB = { value = 32, source = "not stated; code default" }
 
@@ -226,7 +197,6 @@ PAGE_IMAGE_CACHE_MB = { value = 32, source = "not stated; code default" }
 # This table must stay the last one in the file: the build replaces it to the end.
 [image_facts]
 tex = "unknown"
-install_tex_witness = "unknown"
 latexml = "unknown"
 pandoc = "unknown"
 libreoffice = "unknown"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from readablestem.eval import equations_symbols, equations_v2
 from readablestem.eval.equations import (
     canonical,
     score_latex,
@@ -105,7 +106,27 @@ def test_lenient_forgives_token_type_and_trailing_period():
     assert score.teds == pytest.approx(1 - 3 / 12)
 
 
-def test_unparseable_prediction_scores_zero_with_error():
+def _primary():
     score = score_mathml("<math><mi>x</math>", OPENSTAX_DELTA_T)
-    assert score.error is not None
-    assert score.teds == 0.0 and not score.exact_strict
+    return score.error, score.exact_strict, score.teds
+
+
+def _stream():
+    score = equations_v2.score_stream("<math><mi>x</mi>", "<math><mi>x</mi></math>")
+    return score.error, score.exact, score.similarity
+
+
+def _stream_latex():
+    score = equations_v2.score_stream_latex(r"\frac{", "<math><mi>x</mi></math>")
+    return score.error, score.exact, score.similarity
+
+
+def _symbols():
+    score = equations_symbols.score_symbols("<math><mi>x</mi>", "<math><mi>x</mi></math>")
+    return score.error, score.exact, score.similarity
+
+
+@pytest.mark.parametrize("scorer", [_primary, _stream, _stream_latex, _symbols])
+def test_unparseable_prediction_scores_zero_with_error(scorer):
+    error, exact, similarity = scorer()
+    assert error and not exact and similarity == 0.0

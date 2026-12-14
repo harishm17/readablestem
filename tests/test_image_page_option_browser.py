@@ -8,18 +8,17 @@ Run with: uv run pytest -m browser tests/test_image_page_option_browser.py
 
 from __future__ import annotations
 
-import threading
-import time
 from collections.abc import Iterator
 
 import pytest
 
+from fixtures.web.live import live_site
 from fixtures.web.support import ALICE, WebEnv
 from image_page_support import block, cell, math, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline.run import convert_pdf
-from test_web_browser import WCAG_TAGS, describe, free_port, sign_in
+from test_web_browser import WCAG_TAGS, describe, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 
@@ -70,29 +69,13 @@ def converted():
 
 @pytest.fixture(scope="module")
 def site(tmp_path_factory) -> Iterator[WebEnv]:
-    import uvicorn
-
     env = WebEnv(
         tmp_path_factory.mktemp("image-option-browser"),
         feature_image_pages=True,
         per_user_daily_page_quota=1000,
     )
-    env.converter.output = converted()
-    port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.base = f"http://127.0.0.1:{port}"
-    env.allow(ALICE)
-    yield env
-    server.should_exit = True
-    thread.join(timeout=10)
+    with live_site(env, output=converted()):
+        yield env
 
 
 def open_page(browser, site, *, viewport=DESKTOP, javascript: bool = True):

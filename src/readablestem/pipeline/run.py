@@ -1,10 +1,11 @@
 """The conversion pipeline end to end.
 
-convert_pdf: layout.analyze -> per page: crops (serial, calling thread) -> equation/figure/
-table steps (thread pool); once every crop is made and the steps are at work, still on the
-calling thread: text_pass.apply and heading_fixes (they need no model, so they overlap the
-model calls instead of delaying the first one) -> assemble.render_html ->
-html_checks.static_checks.
+convert_pdf: layout.analyze -> (the page order step, when it is on) -> the pages read from a
+picture of the whole page (the page reader, the image-page pass) -> per page: crops (serial,
+calling thread) -> equation/figure/table steps (thread pool); once every crop is made and the
+steps are at work, still on the calling thread: text_pass.apply and heading_fixes (they need no
+model, so they overlap the model calls instead of delaying the first one) -> the second readings
+of handwritten equations -> assemble.render_html -> html_checks.static_checks.
 
 Design notes:
 
@@ -38,20 +39,24 @@ Design notes:
   "pg-..." and `group_size`), so a 20-page handwritten file asks once. The pages are
   listed on `DocumentResult.image_only_pages`, and every page's type on
   `DocumentResult.page_types` (content-free). The web app reports them to the user.
-- With `FEATURE_IMAGE_PAGES` (ADR 0007), the kept pages whose content is a picture or ink
-  (`page_type.image_kind`) are read from a picture of the page first, one vision call each
-  (`_image_pages_pass`). A page that is read leaves the kept pages: its blocks become
-  elements, the fixes decided without a model are put in place before any step runs, the
-  display equations are read from the crops of their boxes by the equation step (with the
-  page reader's LaTeX as a second reading), the headings go through the heading step and
-  `image_page.tier_headings`, and the page is listed in `DocumentResult.image_pages` with its
-  own cost. A page that is not read stays kept, exactly as before.
+- Pages read from a picture of the whole page (`_image_pages_pass`): with `FEATURE_IMAGE_PAGES`
+  (ADR 0007) the kept pages whose content is a picture or ink (`page_type.image_kind`) are read
+  one vision call each; with `FEATURE_PAGE_READER` the page reader (`pipeline.page_reader*`,
+  `reader_route`) reads the typed pages that hold maths, and the scanned pages too when
+  `PAGE_READER_SCANS` is on, and a page it cannot read goes the image-page way. A page that is
+  read leaves the kept pages: its blocks become elements, the fixes decided without a model are
+  put in place before any step runs, the display equations are read from the crops of their
+  boxes by the equation step (with the page reader's LaTeX as a second reading), the headings
+  go through the heading step and `image_page.tier_headings`, and the page is listed in
+  `DocumentResult.image_pages` with its own cost. A page that is not read stays kept, exactly as
+  before.
 - Run-level outcomes are recorded on the result, content-free: `stopped_by` (the
   "budget_<scope>" that stopped model work early, else None) and `html_checks`.
 - `layout` (WP2) keeps a few opened PDFs cached for cropping. Once the last crop is made
   (or the run fails) the document is released, so a long-lived worker does not keep a
   user's PDF in memory after its job.
-- Tracer spans (document, headings, page, step, model_call, assemble) carry ids, page
+- Tracer spans (document, headings, page_order, image_pages, second_readings, step, model_call,
+  assemble) carry ids, page
   numbers, models, token counts, costs, statuses and reason codes, never document text.
   Attributes are scalars only (WP6 drops anything else); each model request gets its own
   `model_call` span opened with `model=`, which WP6 records as a Langfuse generation.
@@ -66,8 +71,8 @@ Design notes:
   after layout, before any step; it sets `lang`, `lang_source` and its own notices, and
   never fails the conversion.
 - Live progress (`stage_progress`, for the job page): "layout" when analysis starts and
-  again with the pages and the elements found per kind; "pages" with the scanned pages read
-  from their pictures (`image_page.run`), on a counter of its own; "equations", "figures" and
+  again with the pages and the elements found per kind; "pages" with the pages read from
+  their pictures (`_image_pages_pass`), on a counter of its own; "equations", "figures" and
   "tables" with how many of each are done, first with their totals and then after every
   element (the receiver decides how often to store them); "assemble" and "checks" as the
   HTML is written and checked. All on the calling thread, content-free.
@@ -76,7 +81,7 @@ Design notes:
   change) is stored under a key made from the element, its crop, its nearby text, the
   options, the behaviour settings and the conversion code (`step_key`), and a later run of
   the same document finds it there instead of calling the model again. The passes that ask
-  about a whole page (page math, the page witness, pages read from a picture) keep each
+  about a whole page (the page order step, pages read from a picture) keep each
   answer under the key of its question (`models.question.question_key`) and ask only for
   what a previous run did not get (`_PageAnswers`). The web app keeps both per job so that
   "Try again" on a stopped conversion pays only for what was not finished.
@@ -125,12 +130,9 @@ from readablestem.core.types import (
     ModelCall,
     NotFinished,
     Notice,
-    PageChecks,
-    PageMathSummary,
     PageOrderSummary,
     PageStageFact,
     PageStats,
-    PageWitnessSummary,
     ProgressEvent,
     SourceFacts,
     Stage,
@@ -150,26 +152,20 @@ from readablestem.pipeline import (
     equation_step,
     equation_twice,
     figure_step,
-    font_codes,
     heading_step,
     html_checks,
     image_page,
-    image_page_check,
     image_page_reconcile,
     image_page_vector,
     layout,
     not_equation,
     output_audit,
-    page_check_maths,
     page_labels,
-    page_math,
-    page_math_reconcile,
     page_order,
     page_reader_build,
     page_reader_layer_check,
     page_reader_pass,
     page_type,
-    page_witness,
     reader_route,
     say_once,
     shadow,
@@ -180,11 +176,11 @@ from readablestem.pipeline import (
     tables,
     tagged,
     text_pass,
-    witness_reconcile,
 )
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline import source_facts as pdf_facts
+from readablestem.pipeline.layout.notices import TABLES_NOT_SEARCHED
 from readablestem.source import envelope as source_envelope
 
 log = logging.getLogger(__name__)
@@ -253,7 +249,7 @@ log = logging.getLogger(__name__)
 # formula stops with a code that names the cause. PDFs are unchanged. Results from 0.5.9 load
 # unchanged and are not judged again.
 # 0.5.11 (2026-11-11): the text and figure boxes of a PDF page change. Codes of symbol and TeX
-# fonts are read as what the font draws (`font_codes`, behind FONT_CODE_TABLES, on): TeX's
+# fonts are read as what the font draws (`font_codes`): TeX's
 # ligatures and accents at control codes, Symbol's Greek, Wingdings bullets. A vector chart's
 # figure takes its outer labels (axis values, category names, a rotated or centered axis title),
 # so its crop grows to them; a small drawing on a typed page is handwriting only with pen
@@ -280,7 +276,7 @@ log = logging.getLogger(__name__)
 # 0.5.12 (2026-11-19): the rest of the wave that 0.5.11 began, raised once more because reports
 # and records were made at 0.5.11 before it (CHANGELOG.md has each change). What a PDF's result
 # holds moves: words in bold, italic, a fixed-pitch face or under a highlight, struck text,
-# blanks and checkboxes are runs (`Element.runs`, CONTENT_RUNS on), and so is a kept line end
+# blanks and checkboxes are runs (`Element.runs`), and so is a kept line end
 # ("break": a poem, an address); a name in small capitals is text in its own case; a formula's
 # ActualText is chosen by page; an equation number at the far edge stays with its equation; a
 # slide deck is found by its pages and a file may hold several; "Abstract" alone on its line is
@@ -551,7 +547,25 @@ log = logging.getLogger(__name__)
 # allowed: it costs extra required cards for those chart figures and log noise, nothing else.
 # Nothing else new is stored. Results from 0.5.10 to 0.5.33 load unchanged
 # (`assemble.RENDER_VERSION` 13).
-PIPELINE_VERSION = "0.5.34"
+# 0.5.35 (2026-12-14): the cleanup of wave 18 and what it found. Deleted, each off in production
+# or reaching no student page: the page math pass, the page witness, the second text-layer
+# aligner (its report-only `page_checks` and its "words left out" note), the page audit, the
+# second reading of image pages, the vector sharp crops; the six layout switches and the page
+# order, line context and glyph settings are plain code (the values production ran). A stored
+# result with `page_checks`, a `page_math` summary or `witness_*` fields still loads (ignored).
+# What a conversion says differently: a table search that could not be made (no detector, over
+# 30,000 drawn items, a search that raises) puts `tables_not_searched` on the page and holds the
+# job from "Ready", a printed contents list keeps its page numbers, a bold list marker stays
+# bold, a display formula in a table cell (`$$..$$`, `\[..\]`) is a formula. Route R3 (a typed
+# page with no maths that has a table, a figure or a gap in its text layer) is built behind
+# `PAGE_READER_NO_MATH_PAGES`, off: nothing is routed or stored for it. One thing new is stored
+# with the production settings: a contents entry's page number is a run of kind `page`, which
+# 0.5.34 refuses to load, so roll back only before the first document with a printed contents
+# list is converted (docs/deploy.md). With that setting on, a result
+# carries `page_routes` rows of route "r3" (reasons `typed_figure`, `typed_table`,
+# `text_layer_gaps`) that 0.5.34 refuses to load: after the first one, fix forward. Results from
+# 0.5.10 to 0.5.34 load unchanged (`assemble.RENDER_VERSION` 13).
+PIPELINE_VERSION = "0.5.35"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
@@ -567,8 +581,6 @@ _MODEL_KINDS = (Kind.EQUATION, Kind.FIGURE, Kind.TABLE)
 # Errors that mean the run itself is misconfigured, not that one element is hard: they
 # stop the run and propagate (see the module docstring).
 FATAL_ERRORS: tuple[type[Exception], ...] = (ConfigError, UnknownModelError)
-# Fix.reason of the figure that stands for a scanned page (nothing on it to convert).
-SCANNED_PAGE_REASON = page_type.SCANNED_PAGE
 # Fix reasons of what is kept as an image before any model work: a whole page, and a
 # region of handwriting on a typed page (module docstring).
 PAGE_REASONS = frozenset(
@@ -957,7 +969,7 @@ _KEY_SETTINGS = (
 # The packages whose code and prompts make a fix out of a model's answer.
 _CONVERSION_PACKAGES = ("core", "models", "pipeline", "source")
 # The `eval/` modules those packages import (`pipeline/speech` reads every MathML through
-# `eval.equations.normalize`; `math_canonical` and `page_math` use `equations_symbols`, which
+# `eval.equations.normalize`; `math_canonical` uses `equations_symbols`, which
 # uses `equations_v2`; `equations` uses `ted`). The scorers beside them (`pipeline_eval`,
 # `equations_printed`, `equations_chem`, ...) make no fix, so a change to them keeps every
 # stored fix. Add a module here when a conversion package starts to import it.
@@ -1223,7 +1235,7 @@ class _Task:
     element: Element
     png: bytes
     context_text: str | None
-    # An inline equation's line with its span boxed (`Settings.equation_line_context`).
+    # An inline equation's line with its span boxed (`layout.crop_line`).
     line_png: bytes | None = None
     # A table's words with their places in its crop (`layout.table_words`, `TABLE_FILE_FACTS`);
     # empty when the setting is off or the PDF prints none in the box.
@@ -1352,23 +1364,18 @@ def _text_pass(
     layout_lang: str,
     options: ConversionOptions,
     tracer: Tracer,
-    figure_art: bool = False,
 ) -> text_pass.TextPassResult:
     """Links, cross-references, language, (with FEATURE_COLOUR) colour runs and (with
-    CONTENT_RUNS; counted either way) struck runs on the elements, before any step
+    struck and styled runs) on the elements, before any step
     (`text_pass.apply`; it never raises)."""
-    with _span(
-        tracer, "text", elements=len(elements), colour=options.colour, runs=options.content_runs
-    ) as span:
+    with _span(tracer, "text", elements=len(elements), colour=options.colour) as span:
         text = text_pass.apply(
             pdf_bytes,
             elements,
             pages=pages,
             layout_lang=layout_lang,
             colour=options.colour,
-            runs=options.content_runs,
             chosen_lang=options.language,
-            figure_art=figure_art,
         )
         _annotate(span, lang_source=text.lang_source, **text.counts())
     return text
@@ -1451,9 +1458,7 @@ def _unit_scale(_element: Element) -> float:
     return 1.0
 
 
-def recrop(
-    pdf: bytes, elements: list[Element], kinds: dict[int, str] | None = None
-) -> dict[str, bytes]:
+def recrop(pdf: bytes, elements: list[Element]) -> dict[str, bytes]:
     """The pictures a conversion of `pdf` cuts for these elements, without converting
     anything: the crop of every equation, figure and table, an equation's cut sharp for the
     size it is shown at (T3-15), exactly as `_Run.crop_and_submit` does. For showing a
@@ -1461,12 +1466,6 @@ def recrop(
     paid. An element whose crop fails has none."""
     scale = equation_scale.scaler(elements)
     crops: dict[str, bytes] = {}
-    vector: dict[int, image_page_vector.VectorPage] = {}
-    # `kinds` (each page's `page_type` kind) is given only by a caller whose conversion drew
-    # the pictures from strokes (`IMAGE_PAGES_VECTOR_CROPS`, off by default).
-    if kinds:
-        wanted = {e.page for e in elements if image_page_vector.wants_picture(e)}
-        vector = image_page_vector.analyse(pdf, wanted, kinds)
     try:
         for element in elements:
             if element.kind not in _MODEL_KINDS or page_type.PAGE_NOT_RENDERED in element.reasons:
@@ -1477,17 +1476,6 @@ def recrop(
                     png = layout.crop(
                         pdf, element, dpi=equation_scale.crop_dpi(scale(element)), tag_dpi=True
                     )
-                    png = (
-                        image_page_vector.element_picture(
-                            vector,
-                            element,
-                            dpi=equation_scale.crop_dpi(scale(element)),
-                            tag_dpi=True,
-                        )
-                        or png
-                    )
-                elif (drawn := image_page_vector.element_picture(vector, element)) is not None:
-                    png = drawn
             except Exception as exc:
                 log.warning("crop failed: %s", type(exc).__name__)
                 continue
@@ -1543,9 +1531,6 @@ class _Run:
     observer: Callable[[ModelCall], None] | None = None
     # The scale an equation's picture is shown at in the student file (T3-15).
     eq_scale: Callable[[Element], float] = field(default_factory=lambda: _unit_scale)
-    # Pen strokes of the handwritten vector pages read as images: the pictures of their lines
-    # are drawn from these (`image_page_vector`), by 0-based page.
-    vector: dict[int, image_page_vector.VectorPage] = field(default_factory=dict)
     # The paragraph (or list item, figure) each inline equation sits in, by id.
     parents: dict[str, Element] = field(default_factory=dict)
     # The equations that are a table's cells, and the boxes the main model said are no equation
@@ -1604,13 +1589,6 @@ class _Run:
         failed: the ordinary crop is used then)."""
         if element.kind is not Kind.EQUATION:
             return None
-        if element.page in self.vector:
-            return image_page_vector.element_picture(
-                self.vector,
-                element,
-                dpi=equation_scale.crop_dpi(self.eq_scale(element)),
-                tag_dpi=True,
-            )
         try:
             return layout.crop(
                 self.pdf_bytes,
@@ -1623,12 +1601,8 @@ class _Run:
             return None
 
     def line_crop(self, element: Element) -> bytes | None:
-        """The line of an inline equation with its span boxed, when the setting is on."""
-        if not (
-            self.settings.equation_line_context
-            and element.kind is Kind.EQUATION
-            and element.display == "inline"
-        ):
+        """The line of an inline equation with its span boxed."""
+        if not (element.kind is Kind.EQUATION and element.display == "inline"):
             return None
         parent = self.parents.get(element.parent_id or "")
         across = layout.line_across(parent, element)
@@ -1644,8 +1618,6 @@ class _Run:
         text there, or a failed read (the step then works as it did)."""
         if not self.settings.table_file_facts or element.kind is not Kind.TABLE:
             return ()
-        if element.page in self.vector:
-            return ()  # (a handwritten page's strokes are drawn: its picture is not the PDF's)
         try:
             return tuple(layout.table_words(self.pdf_bytes, element, png))
         except Exception as exc:
@@ -1653,17 +1625,17 @@ class _Run:
             return ()
 
     def read_glyphs(self, element: Element) -> None:
-        """Keep the glyphs under an equation and beside it with the element, when the setting
-        is on (`Element.glyphs`): the evidence of every check of a reading against the PDF.
-        The neighbours are only read for an inline equation read with its line."""
-        if not (self.settings.equation_glyph_checks and element.kind is Kind.EQUATION):
+        """Keep the glyphs under an equation and beside it with the element
+        (`Element.glyphs`): the evidence of every check of a reading against the PDF.
+        The neighbours are only read for an inline equation, which is read with its line."""
+        if element.kind is not Kind.EQUATION:
             return
         # (a picture equation whose outline decode is complete has no text and still has the
         # characters its marks are)
         decoded = element.outline is not None and element.outline.complete
         if element.glyphs is not None or not (element.text or decoded):
             return
-        reach = self.settings.equation_line_context and element.display == "inline"
+        reach = element.display == "inline"
         parent = self.parents.get(element.parent_id or "")
         across = layout.line_across(parent, element)
         try:
@@ -1692,11 +1664,7 @@ class _Run:
             return
         # The student file shows an unconverted equation at the size of its text, cut
         # sharp for that size (T3-15); the model is sent the same crop as ever, and the
-        # review screen shows this one. Any other crop is as it was. On a vector page of
-        # handwriting the picture is drawn from the strokes, for the model and the person alike.
-        drawn = image_page_vector.element_picture(self.vector, element)
-        if drawn is not None:
-            png = drawn
+        # review screen shows this one. Any other crop is as it was.
         self.crops[element.id] = self.sharp_equation(element) or png
         if element.id in self.fixes or image_page.is_original(element):
             return  # decided before any model work: a scanned page, a converted page's picture
@@ -1762,8 +1730,7 @@ class _Run:
         except Exception as exc:
             log.warning("crop failed: %s", type(exc).__name__)
             return
-        drawn = image_page_vector.element_picture(self.vector, element)
-        self.crops[element.id] = self.sharp_equation(element) or drawn or png
+        self.crops[element.id] = self.sharp_equation(element) or png
 
     def collect(self, *, block: bool) -> None:
         """Record finished tasks; cancel the queue once the budget is gone."""
@@ -2238,6 +2205,16 @@ def _second_readings(
         return None
 
 
+def _reader_takes(settings: Settings, image_pages: bool) -> reader_route.Takes:
+    """The one rule for which routed pages the reader reads, from the settings and the job's
+    image-pages choice: layout (before its joins) and the passes after it use the same one."""
+    return reader_route.Takes(
+        image_pages=image_pages,
+        scans=settings.page_reader_scans,
+        no_maths=settings.page_reader_no_math_pages,
+    )
+
+
 def layout_switches(settings: Settings) -> dict[str, Any]:
     """The layout switches of `settings`, and of the job's own options in force
     (`pipeline.options.current()`), as `layout.analyze` takes them: every layout run of a
@@ -2245,18 +2222,6 @@ def layout_switches(settings: Settings) -> dict[str, Any]:
     with the same ones. The one list of them: a tool that reads a document as a job does calls
     this under `run_options.using(...)` and does not keep a list of its own."""
     switches: dict[str, Any] = {}
-    if settings.layout_display_grouping:
-        switches["display_grouping"] = True
-    if settings.layout_inline_joins:
-        switches["inline_joins"] = True
-    if settings.region_tree == "on":
-        switches["region_tree"] = True
-    if settings.layout_join_panels:
-        switches["join_panels"] = True
-    if settings.layout_figure_art:
-        switches["figure_art"] = True
-    if settings.layout_matching_under:
-        switches["matching_under"] = True
     if run_options.current().image_pages:
         # The job's own choice, not the deployment's offer (`FEATURE_IMAGE_PAGES`): only a job
         # whose pass will run keeps a paragraph from going on to a page the pass reads.
@@ -2264,99 +2229,10 @@ def layout_switches(settings: Settings) -> dict[str, Any]:
     if settings.feature_page_reader:
         # The page reader's pages are decided inside layout, before it joins paragraphs over page
         # breaks (`reader_route`): a page the reader takes joins with nothing on either side.
-        switches["reader_takes"] = reader_route.Takes(
-            image_pages=run_options.current().image_pages, scans=settings.page_reader_scans
-        )
+        switches["reader_takes"] = _reader_takes(settings, run_options.current().image_pages)
     if settings.table_search_unlimited:
         switches["table_search_limited"] = False
     return switches
-
-
-def _page_math_pass(
-    pdf_bytes: bytes,
-    doc: Any,
-    collector: page_math_reconcile.PageMathHook,
-    *,
-    client: VisionClient,
-    settings: Settings,
-    pages: list[int] | None,
-    concurrency: int,
-    tracer: Tracer,
-    measured: list[CallFact],
-    order_collector: page_order.PageOrderHook | None = None,
-) -> tuple[Any, PageMathSummary, page_math_reconcile.PageMathHook]:
-    """The page math pass (ADR 0006) and the second layout run that lays its verified plan
-    over layout's rules; the hook with the plan is returned too (with no plan when the second
-    run did not happen). Fails open: a page the model could not answer, a cap that stopped
-    the pass, or a second run that fails leaves the pages as the first run has them.
-    `ConfigError` and `UnknownModelError` propagate like they do from every step.
-    `order_collector` is shown the second run's items too: the page order step asks about the
-    page as the plan leaves it."""
-    kept = set(getattr(doc, "kept_pages", None) or {})
-    offered = {
-        number: (rows, partial(layout.render_page, pdf_bytes, number))
-        for number, rows in collector.rows.items()
-        if number not in kept
-    }
-    with _span(tracer, "page_math", pages=len(offered)) as span:
-        result = page_math.run(client, settings, offered, concurrency=concurrency)
-        plan = result.plan
-        calls = result.calls
-        for number, asked in plan.pages.items():
-            measured.extend(step_facts.of_calls(asked.calls, number))
-        applied = page_math_reconcile.PageMathHook(plan)
-        answered = [n for n, p in plan.pages.items() if p.failed is None]
-        if answered:
-            grouping = layout_switches(settings)
-            first_items = None
-            if order_collector is not None:
-                grouping["page_order"] = order_collector
-                first_items = dict(order_collector.items)
-            try:
-                doc = layout.analyze(
-                    pdf_bytes,
-                    pages=pages,
-                    max_pages=settings.max_pages_per_job,
-                    page_math=applied,
-                    **grouping,
-                )
-            except Exception as exc:  # the first run's pages stand
-                log.warning("page math: the second layout run failed: %s", type(exc).__name__)
-                applied = page_math_reconcile.PageMathHook()
-                if order_collector is not None and first_items is not None:
-                    # and so do the items the page order asks about (a page the failed run
-                    # reached would be asked about as that run had it, and then be stale)
-                    order_collector.items = first_items
-        stats, hook = plan.stats, applied.stats
-        summary = PageMathSummary(
-            pages=len(plan.pages),
-            failed=sum(p.failed is not None for p in plan.pages.values()),
-            calls=len(calls),
-            cost_usd=round(sum(c.cost_usd for c in calls), 8),
-            proposed=stats.proposed,
-            verified=stats.verified,
-            relocated=stats.relocated,
-            dropped=stats.dropped,
-            overlapped=stats.overlapped,
-            applied_pages=hook.pages_applied,
-            stale_pages=hook.pages_stale,
-            blocks=hook.blocks,
-            inline=hook.inline,
-            numbers=hook.numbers,
-            labels=hook.labels,
-            refused=hook.refused,
-            inconsistent=hook.inconsistent,
-            absorbed=hook.absorbed,
-            stopped_by=result.stopped.scope if result.stopped is not None else None,
-        )
-        _annotate(
-            span,
-            cost_usd=summary.cost_usd,
-            calls=summary.calls,
-            verified=summary.verified,
-            dropped=summary.dropped,
-        )
-    return doc, summary, applied
 
 
 def _page_order_pass(
@@ -2370,14 +2246,12 @@ def _page_order_pass(
     concurrency: int,
     tracer: Tracer,
     measured: list[CallFact],
-    page_math_hook: page_math_reconcile.PageMathHook | None = None,
 ) -> tuple[Any, PageOrderSummary]:
     """The page order step (`pipeline/page_order.py`) and the layout run that lays its verified
     answers over layout's rules. Fails open: a page the model could not answer, an answer that
     did not hold, a cap that stopped the pass, or a layout run that fails leaves the pages as the
-    run before has them. `page_math_hook` is the page math pass's hook when it laid a plan over
-    layout: the run here lays it again, so a page keeps its maths. `ConfigError` and
-    `UnknownModelError` propagate like they do from every step."""
+    run before has them. `ConfigError` and `UnknownModelError` propagate like they do from every
+    step."""
     kept = set(getattr(doc, "kept_pages", None) or {})
     sizes = dict(zip(doc.pages, getattr(doc, "page_sizes", None) or [], strict=False))
     offered = {
@@ -2394,9 +2268,6 @@ def _page_order_pass(
         applied = page_order.PageOrderHook(plan)
         answered = [n for n, p in plan.pages.items() if p.answer is not None]
         if answered:
-            more: dict[str, Any] = {}
-            if page_math_hook is not None and page_math_hook.plan is not None:
-                more["page_math"] = page_math_hook
             try:
                 doc = layout.analyze(
                     pdf_bytes,
@@ -2404,7 +2275,6 @@ def _page_order_pass(
                     max_pages=settings.max_pages_per_job,
                     page_order=applied,
                     **layout_switches(settings),
-                    **more,
                 )
             except Exception as exc:  # the earlier run's pages stand
                 log.warning("page order: the layout run failed: %s", type(exc).__name__)
@@ -2441,85 +2311,6 @@ def _page_order_pass(
     return doc, summary
 
 
-def _page_witness_pass(
-    pdf_bytes: bytes,
-    doc: Any,
-    collector: page_math_reconcile.PageMathHook,
-    *,
-    client: VisionClient,
-    settings: Settings,
-    concurrency: int,
-    tracer: Tracer,
-    measured: list[CallFact],
-) -> tuple[list[Element], PageWitnessSummary]:
-    """The page witness (`pipeline/page_witness.py`) over the document's maths pages and its
-    reconciliation with the elements layout found (`pipeline/witness_reconcile.py`): the
-    elements back, each equation with its witness reading and any formula only the witness
-    found as a new element. Fails open: a page the model could not answer, a cap that stopped
-    the pass, or a reconciliation that fails leaves the elements as layout has them.
-    `ConfigError` and `UnknownModelError` propagate like they do from every step."""
-    elements: list[Element] = list(doc.elements)
-    kept = set(getattr(doc, "kept_pages", None) or {})
-    equations = Counter(e.page for e in elements if e.kind is Kind.EQUATION)
-    offered = {
-        number: (collector.rows[number], partial(_witness_image, pdf_bytes, number))
-        for number in collector.rows
-        if number not in kept
-        and page_witness.is_maths_page(
-            collector.objects.get(number, {}), equations=equations.get(number, 0)
-        )
-    }
-    with _span(tracer, "page_witness", pages=len(offered)) as span:
-        result = page_witness.run(client, settings, offered, concurrency=concurrency)
-        plan = result.plan
-        calls = result.calls
-        for number, asked in plan.pages.items():
-            measured.extend(step_facts.of_calls(asked.calls, number))
-        reconciled = witness_reconcile.ReconcileStats()
-        try:
-            done = witness_reconcile.reconcile(elements, plan, collector.rows, collector.objects)
-            elements, reconciled = done.elements, done.stats
-        except Exception as exc:  # the elements as layout has them stand
-            log.warning("page witness: reconciliation failed: %s", type(exc).__name__)
-        stats = plan.stats
-        summary = PageWitnessSummary(
-            pages=len(plan.pages),
-            failed=sum(p.failed is not None for p in plan.pages.values()),
-            refused=stats.refused,
-            calls=len(calls),
-            split_pages=sum(p.stats.windows > 1 or p.stats.splits > 0 for p in plan.pages.values()),
-            unoffered_rows=stats.unoffered_rows,
-            cost_usd=round(sum(c.cost_usd for c in calls), 8),
-            proposed=stats.proposed,
-            verified=stats.verified,
-            dropped=stats.dropped + stats.overlapped,
-            matched=reconciled.matched,
-            extent_differs=reconciled.extent_differs,
-            added=reconciled.added,
-            no_glyph_evidence=reconciled.no_glyph_evidence,
-            inside_text=reconciled.inside_text,
-            stopped_by=result.stopped.scope if result.stopped is not None else None,
-        )
-        _annotate(
-            span,
-            cost_usd=summary.cost_usd,
-            calls=summary.calls,
-            verified=summary.verified,
-            added=summary.added,
-        )
-    return elements, summary
-
-
-def _witness_image(pdf_bytes: bytes, number: int) -> bytes:
-    """The page's picture for the witness: as large as the vision models read it."""
-    return layout.render_page(
-        pdf_bytes,
-        number,
-        dpi=page_witness.IMAGE_DPI,
-        max_side_px=page_witness.IMAGE_MAX_SIDE_PX,
-    )
-
-
 def _image_pages_pass(
     pdf_bytes: bytes,
     pages: list[int],
@@ -2535,7 +2326,6 @@ def _image_pages_pass(
     measured: list[CallFact],
     step_cache: StepCache | None = None,
     stage_progress: StageProgressFn | None = None,
-    scanned: frozenset[int] = frozenset(),
     exam: bool = False,
     reader_kept: Sequence[int] = (),
     reader_only: Sequence[int] = (),
@@ -2640,15 +2430,13 @@ def _image_pages_pass(
                 if number in reader_only and outcome.built is None:
                     left_typed.add(number)  # the budget stopped it: it stays as layout read it
         for number, read in result.reads.items():
-            read.vector = vector.get(number)  # (empty when both vector settings are off)
+            read.vector = vector.get(number)  # (empty when IMAGE_PAGES_VECTOR_CHECKS is off)
         if (
             settings.image_pages_omission_check
             and settings.image_pages_recover_omissions
             and result.stopped is None
         ):
             image_page.recover_omissions(recording, settings, result, concurrency=concurrency)
-        if settings.image_pages_second_reading and result.stopped is None:
-            image_page.second_readings(recording, settings, result, concurrency=concurrency)
         built: dict[int, image_page.Built] = {}
         for number, outcome in sorted(reader_outcomes.items()):
             if outcome.built is not None:
@@ -2663,7 +2451,6 @@ def _image_pages_pass(
                     box=boxes.get(number, LETTER_BOX),
                     png=read.png,
                     check_omission=settings.image_pages_omission_check,
-                    verdicts=read.verdicts,
                     page_ink=read.vector if settings.image_pages_vector_checks else None,
                     typed=typed.get(number, ()),
                     fallback=image_page.read_by_fallback(read, settings),
@@ -2674,13 +2461,6 @@ def _image_pages_pass(
                 log.warning("image page build failed: %s", type(exc).__name__)
                 page_built = None
             if page_built is not None:
-                if settings.scan_layer_check and number in scanned:
-                    # a scan's layer is OCR; a tablet's is not
-                    try:
-                        layer = layout.page_words(pdf_bytes, number)
-                        page_built.layer_missing = image_page.layer_missing(layer, read.output)
-                    except Exception as exc:  # a check of the read never costs the page
-                        log.warning("image page layer check failed: %s", type(exc).__name__)
                 if number in reader_outcomes:  # the reader's answer was not used: marked
                     page_built.record = page_built.record.model_copy(
                         update={"route": "page_reader_fallback"}
@@ -2727,7 +2507,6 @@ def _convert(
     pdf_bytes = layout.access.runnable(pdf_bytes)
     tracer = tracer or NoopTracer()
     started = time.perf_counter()
-    font_codes.configure(settings.font_code_tables)
     # What this conversion measures of itself (`pipeline.step_facts`): each stage's wall
     # time, and every request to a model with its page.
     watch = step_facts.Stopwatch()
@@ -2755,19 +2534,8 @@ def _convert(
         try:
             _send(stage_progress, "layout")
             watch.stage("layout")
-            collector = (
-                page_math_reconcile.PageMathHook()
-                if options.page_math or options.page_witness
-                else None
-            )
-            # (`page_math` only when asked for: stand-ins for `analyze` take no such argument,
-            # and none takes `page_order` unless the switch is on)
-            extra: dict[str, Any] = {} if collector is None else {"page_math": collector}
-            order_collector = (
-                page_order.PageOrderHook() if settings.feature_layout_model_order else None
-            )
-            if order_collector is not None:
-                extra["page_order"] = order_collector
+            order_collector = page_order.PageOrderHook()
+            extra: dict[str, Any] = {"page_order": order_collector}
             extra.update(layout_switches(settings))
             if stage_progress is not None:
                 # the table search is most of the layout's time: its pages are the count
@@ -2780,74 +2548,28 @@ def _convert(
             )
             ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
             tables_late.update(getattr(doc, "tables_not_searched", None) or ())
-            # (the second layout run of the page math pass is not in the trace)
             page_steps.extend(getattr(doc, "page_steps", None) or [])
-            page_math_summary: PageMathSummary | None = None
-            order_summary: PageOrderSummary | None = None
-            math_hook: page_math_reconcile.PageMathHook | None = None
-            witness_summary: PageWitnessSummary | None = None
-            witnessed: list[Element] | None = None
-            if collector is not None and options.page_math:
-                watch.stage("page_math")
-                doc, page_math_summary, math_hook = _page_math_pass(
-                    pdf_bytes,
-                    doc,
-                    collector,
-                    client=page_client,
-                    settings=settings,
-                    pages=pages,
-                    concurrency=concurrency,
-                    tracer=tracer,
-                    measured=measured,
-                    order_collector=order_collector,
-                )
-                # (the pass lays the plan over a second layout run, which types the pages again)
-                ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
-                tables_late.update(getattr(doc, "tables_not_searched", None) or ())
-            if order_collector is not None:
-                # With the page math pass on, its second layout run is the run the items were
-                # last collected from: the page order step asks about the page as that run
-                # leaves it, and its own run lays the maths plan over layout again.
-                watch.stage("page_order")
-                doc, order_summary = _page_order_pass(
-                    pdf_bytes,
-                    doc,
-                    order_collector,
-                    client=page_client,
-                    settings=settings,
-                    pages=pages,
-                    concurrency=concurrency,
-                    tracer=tracer,
-                    measured=measured,
-                    page_math_hook=math_hook,
-                )
-                ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
-                tables_late.update(getattr(doc, "tables_not_searched", None) or ())
-            if collector is not None and options.page_witness:
-                watch.stage("page_witness")
-                witnessed, witness_summary = _page_witness_pass(
-                    pdf_bytes,
-                    doc,
-                    collector,
-                    client=page_client,
-                    settings=settings,
-                    concurrency=concurrency,
-                    tracer=tracer,
-                    measured=measured,
-                )
+            watch.stage("page_order")
+            doc, order_summary = _page_order_pass(
+                pdf_bytes,
+                doc,
+                order_collector,
+                client=page_client,
+                settings=settings,
+                pages=pages,
+                concurrency=concurrency,
+                tracer=tracer,
+                measured=measured,
+            )
+            ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
+            tables_late.update(getattr(doc, "tables_not_searched", None) or ())
             watch.stage("layout")
-            elements = sorted(
-                doc.elements if witnessed is None else witnessed, key=lambda e: e.order
-            )
-            elements = page_math_reconcile.with_models(
-                elements, math_hook.plan if math_hook is not None else None
-            )
+            elements = sorted(doc.elements, key=lambda e: e.order)
             if not options.tables:  # a table kept as its picture has no cell to write maths in
                 elements = table_math.without_cell_equations(elements)
             kept: dict[int, str] = dict(getattr(doc, "kept_pages", None) or {})
             sizes = dict(zip(doc.pages, getattr(doc, "page_sizes", None) or [], strict=False))
             image_built: dict[int, image_page.Built] = {}
-            checked_pages: list[PageChecks] = []
             image_summary: ImagePagesSummary | None = None
             omitted_notes: dict[int, Counter[str]] = {}  # (the page reader's omitted-words notes)
             vector_pages: dict[int, image_page_vector.VectorPage] = {}
@@ -2861,18 +2583,21 @@ def _convert(
             routes = getattr(doc, "reader_routes", None)
             if routes is None:
                 try:
-                    routes = reader_route.reader_routes(page_types, kept, elements)
+                    routes = reader_route.reader_routes(
+                        page_types,
+                        kept,
+                        elements,
+                        no_maths=settings.page_reader_no_math_pages,
+                    )
                 except Exception as exc:  # the decision is optional
                     log.warning("page reader routing failed: %s", type(exc).__name__)
                     routes = []
             to_read = image_page.kept_reads(kept, page_types) if options.image_pages else []
             # The reader's pages among them (`reader_kept`), and those only it reads
             # (`reader_only`, never also image-page pages). The rest of `to_read` is the
-            # image-page pass's alone: with `page_reader_scans` off, every page but a typed one
-            # with maths.
-            takes = reader_route.Takes(
-                image_pages=options.image_pages, scans=settings.page_reader_scans
-            )
+            # image-page pass's alone: with `page_reader_scans` off, every page the reader does
+            # not take as a typed page.
+            takes = _reader_takes(settings, options.image_pages)
             reader_kept, reader_only = (
                 takes.split(routes, to_read) if settings.feature_page_reader else ([], [])
             )
@@ -2892,7 +2617,7 @@ def _convert(
                 for e in elements:
                     if e.page in to_read:
                         typed.setdefault(e.page, []).append(e)
-                if settings.image_pages_vector_crops or settings.image_pages_vector_checks:
+                if settings.image_pages_vector_checks:
                     page_kinds = {n: r.kind for n, r in page_types.items()}
                     vector_pages = image_page_vector.analyse(
                         pdf_bytes, to_read, page_kinds, stopped=strokes_late
@@ -2911,7 +2636,6 @@ def _convert(
                     step_cache=step_cache,
                     measured=measured,
                     stage_progress=stage_progress,
-                    scanned=frozenset(n for n in to_read if kept.get(n) == SCANNED_PAGE_REASON),
                     exam=options.exam_mode,
                     reader_kept=reader_kept,
                     reader_only=reader_only,
@@ -2935,18 +2659,19 @@ def _convert(
                         page_types,
                         ledgers,
                     )
-                    # report-only: nothing a student sees depends on it (but one reviewer note)
-                    checked_pages = page_check_maths.run_checks(
-                        pdf_bytes,
-                        {n: b.readings for n, b in image_built.items() if b.readings},
-                        ledgers,
-                    )
-                    # the one kind of flag that is a decision: words left out of a page
-                    omitted_notes = page_reader_build.add_omitted_words_notes(
-                        checked_pages, image_built
-                    )
+                    # a page whose build lost a printed label gets the omitted-words note
+                    omitted_notes = page_reader_build.add_omitted_words_notes(image_built)
                     for number, found in layer_counts.items():
                         omitted_notes.setdefault(number, Counter()).update(found)
+                    # A typed page the reader took (R2 or R3) whose words were held against its
+                    # own text layer was not read from a picture (`image_page.held_against_layer`).
+                    typed_pages = {r.page for r in routes if r.route in reader_route.TYPED_ROUTES}
+                    for number, found in layer_counts.items():
+                        checked = found["layer_letters"] > 0 and not any(
+                            k.startswith("layer_skipped_") for k in found
+                        )
+                        if number in typed_pages and checked:
+                            image_page.held_against_layer(image_built[number])
                 replaced = [e for e in elements if e.page in image_built]
                 elements = sorted(
                     [
@@ -3016,7 +2741,6 @@ def _convert(
                 futures={},
                 cache=step_cache,
                 observer=call_observer,
-                vector=vector_pages if settings.image_pages_vector_crops else {},
                 trace=crop_trace,
             )
             # The text pass adds links, colour runs and passage languages to the elements
@@ -3034,7 +2758,6 @@ def _convert(
                         doc.lang,
                         options,
                         tracer,
-                        settings.layout_figure_art,
                     )
                 )
                 for fix in _heading_fixes(made[0].elements, tracer, settings):
@@ -3232,27 +2955,12 @@ def _convert(
                     ],
                 }
             )
-        if page_math_summary is not None:
-            stats = stats.model_copy(
-                update={
-                    "cost_usd": round(stats.cost_usd + page_math_summary.cost_usd, 8),
-                    "model_calls": stats.model_calls + page_math_summary.calls,
-                }
-            )
-        if order_summary is not None:
-            stats = stats.model_copy(
-                update={
-                    "cost_usd": round(stats.cost_usd + order_summary.cost_usd, 8),
-                    "model_calls": stats.model_calls + order_summary.calls,
-                }
-            )
-        if witness_summary is not None:
-            stats = stats.model_copy(
-                update={
-                    "cost_usd": round(stats.cost_usd + witness_summary.cost_usd, 8),
-                    "model_calls": stats.model_calls + witness_summary.calls,
-                }
-            )
+        stats = stats.model_copy(
+            update={
+                "cost_usd": round(stats.cost_usd + order_summary.cost_usd, 8),
+                "model_calls": stats.model_calls + order_summary.calls,
+            }
+        )
         if reading_cost:
             stats = stats.model_copy(update={"cost_usd": round(stats.cost_usd + reading_cost, 8)})
         if image_summary is not None:
@@ -3296,15 +3004,12 @@ def _convert(
     # element, or code and page) and ordered by page and reading order.
     notices: list[Notice] = [
         *text.notices,
-        *doc.notices,
+        # (a page read from its picture has none of layout's text for a table to be lost in)
+        *(n for n in doc.notices if not (n.code == TABLES_NOT_SEARCHED and n.page in image_built)),
         *repaired,
         *image_page.notices(image_built),
         *reading_notices,
-        *(
-            page_order.notices(order_summary.stopped_pages, order_summary.unchecked_pages)
-            if order_summary is not None
-            else []
-        ),
+        *page_order.notices(order_summary.stopped_pages, order_summary.unchecked_pages),
     ]
     derived = [
         *notice_rules.from_fixes(elements, ordered, long_descriptions=options.long_descriptions),
@@ -3334,24 +3039,14 @@ def _convert(
             for page, kind in sorted((getattr(doc, "page_types", None) or {}).items())
         ],
         page_routes=routes,
-        page_checks=checked_pages,
         page_glyphs=[
             ledger.record(page)
             for page, ledger in sorted((getattr(doc, "glyphs", None) or {}).items())
         ],
-        page_math=page_math_summary,
         page_order=order_summary,
-        page_witness=witness_summary,
         image_pages=image_summary,
     )
-    if page_math_summary is not None:
-        result.prompt_versions["page_math"] = page_math.PROMPT_VERSION
-    if order_summary is not None:
-        result.prompt_versions["page_order"] = page_order.PROMPT_VERSION
-    if witness_summary is not None:
-        result.prompt_versions["page_witness"] = page_witness.PROMPT_VERSION
+    result.prompt_versions["page_order"] = page_order.PROMPT_VERSION
     if image_summary is not None:
         result.prompt_versions["image_page"] = image_page.PROMPT_VERSION
-        if settings.image_pages_second_reading:
-            result.prompt_versions["image_page_crops"] = image_page_check.PROMPT_VERSION
     return PipelineOutput(result=result, crops=run.crops, checks=checks, facts=facts)

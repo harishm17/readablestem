@@ -3,8 +3,8 @@ The package itself is tested in test_export_cartridge.py."""
 
 from __future__ import annotations
 
+from _cartridge_check import check_cartridge
 from fixtures.web.support import BOB, fetch, job_id_from, login, make_pdf, upload
-from readablestem.pipeline import export_cartridge
 from readablestem.web.security import VIEW_CSP
 from test_web_canvas_download import finished_job, folder_of, ready_job, web, zip_of  # noqa: F401
 
@@ -18,7 +18,7 @@ def test_a_finished_job_downloads_as_a_common_cartridge(web):  # noqa: F811
         f'attachment; filename="{folder_of(job_id)}.imscc"'
     )
     assert response.headers["content-security-policy"] == VIEW_CSP
-    assert export_cartridge.check_cartridge(response.content) == []
+    assert check_cartridge(response.content) == []
     archive = zip_of(response)
     assert archive.namelist()[0] == "imsmanifest.xml"
     page = archive.read(f"web_resources/{folder_of(job_id)}/index.html").decode()

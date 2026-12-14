@@ -15,31 +15,13 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import DateTime, Float, Integer, String, func, select
+from sqlalchemy import func, select
 
 from readablestem.core.types import ProgressEvent
 from readablestem.ops.retention import erase_user
 from readablestem.web import db
 
 GOOGLE_ISSUER = "https://accounts.google.com"
-EVENT_COLUMNS = {
-    "id": Integer,
-    "user_id": String,
-    "name": String,
-    "job_ref": String,
-    "code": String,
-    "value": Float,
-    "created_at": DateTime,
-    # A decision outcome's columns: codes from closed lists (`events.make`), never text.
-    "kind": String,
-    "reason": String,
-    "outcome": String,
-    "origin": String,
-    "source": String,
-    "mode": String,
-    "write_mode": String,
-    "release": String,
-}
 
 
 @pytest.fixture

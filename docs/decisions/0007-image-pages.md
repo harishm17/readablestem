@@ -22,7 +22,7 @@ Two things have changed since. A whole-page vision call is cheap enough to try (
 about 5,000 input tokens), and the repository now has the machinery that makes a read of
 something with no text layer reviewable: the equation step already reads an equation that is a
 picture and, because nothing can confirm it, makes it a required decision
-(`equation_step.NO_TEXT_LAYER_CODE`); the page math pass (ADR 0006) already compares a page
+(`equation_step.NO_TEXT_LAYER_CODE`); the equation step already compares a page
 reader's LaTeX with the crop reader's and turns a disagreement into a required decision; table
 grids have structural checks; headings have a review tier. What was missing is a reader for the
 whole page and a rule for how much to trust it. This ADR adds both, and measures whether the
@@ -91,7 +91,7 @@ its image exactly as before.
    assists, and it never says that the conversion has been checked or is right.
 5. **A second reading for display equations** (`equation_step`, unchanged). The block's
    bounding box is cut from the page and the existing equation step reads the crop; its LaTeX
-   is compared with the page reader's as symbol streams (`page_math.latex_stream`, the same
+   is compared with the page reader's as symbol streams (`math_canonical.latex_stream`, the same
    comparison ADR 0006 built). Agreement raises the confidence of a usable reading, a
    disagreement asks the main model once, and a reading nobody shares is a required decision
    that names the reason. Two readings by two different calls on two different pictures of the
@@ -108,7 +108,7 @@ its image exactly as before.
    per page (`DocumentResult.image_pages.per_page`: model, calls, dollars, blocks, review load,
    outcome), is in `DocumentStats.cost_usd` and counts against the job's dollar and call caps
    like every call. The upload probe, which refuses a PDF whose every page is a certain scan
-   or handwriting (`page_type.document_refusal`), lets such a PDF through when the owner checked
+   or handwriting (`page_type.probe_pages`), lets such a PDF through when the owner checked
    the upload option, and counts its scanned and handwritten pages (a file with none is not affected).
 
 8. **Omission check** (added 2026-10-21, `pipeline/image_page_omission.py`; numbers in
@@ -145,7 +145,7 @@ its image exactly as before.
     out of the page picture and read with the same prompt; the blocks that come back join the page in
     reading order, so the stretch is converted (with its own confidence and decision) and no longer
     flagged. A stretch that gives nothing stays flagged. A request only for a page the check flags.
-11. **Second reading of lines with math, off by default** (2026-10-22,
+11. **Second reading of lines with math, off by default; removed in wave 18** (2026-10-22,
     `pipeline/image_page_check.py`, `IMAGE_PAGES_SECOND_READING`; `IMAGE_PAGES_ACCEPT_AGREED`, removed 2026-12-05, once let an agreeing block be a note). Each
     `medium` paragraph or list item that holds a formula is cut out and read alone, several lines to a
     request (`image_page_crops` prompt); the verdict (formulas the same by their symbols, words the

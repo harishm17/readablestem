@@ -20,18 +20,22 @@ Run with: uv run pytest -m browser tests/test_web_review_split_browser.py
 from __future__ import annotations
 
 import re
-import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from typing import NamedTuple
 
 import pytest
 
+from fixtures.web.live import live_site, uploaded_job
 from fixtures.web.review_doc import GROUP, review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv
-from test_web_browser import TEXT_SPACING, WCAG_TAGS, describe, free_port, sign_in
+from fixtures.web.table_doc import table_pdf
+from test_web_browser import TEXT_SPACING, WCAG_TAGS, describe, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 from test_web_review_browser import sideways_overflow, unfold_everything
+from test_web_review_tables_browser import site as tables_site  # noqa: F401  (a fixture)
+from test_web_review_tables_browser import walk as table_walk
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -47,43 +51,15 @@ LONG_NAME = "Physics_Unit_2_Vectors_and_Scalars_Teacher_Edition_With_Worked_Exam
 def site(tmp_path_factory) -> Iterator[WebEnv]:
     """The app on a free port, converting every upload into the review document. Nothing
     is stubbed: real validators, assembler and page renderer."""
-    import uvicorn
-
     env = WebEnv(tmp_path_factory.mktemp("split-browser"), per_user_daily_page_quota=1000)
-    env.converter.output = review_output()
-    port = free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(env.app, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert server.started, "uvicorn did not start"
-    env.base = f"http://127.0.0.1:{port}"
-    env.allow(ALICE)
-    yield env
-    server.should_exit = True
-    thread.join(timeout=10)
+    with live_site(env, output=review_output()):
+        yield env
 
 
 @pytest.fixture
 def job(site, browser) -> str:
     """A fresh finished job (the tests change its review state)."""
-    context = browser.new_context()
-    page = context.new_page()
-    sign_in(page, site.base, ALICE)
-    page.goto(f"{site.base}/app")
-    page.locator("#pdf").set_input_files(
-        files=[{"name": LONG_NAME, "mimeType": "application/pdf", "buffer": review_pdf()}]
-    )
-    page.get_by_role("button", name="Upload and convert").click()
-    page.wait_for_url(f"{site.base}/jobs/*")
-    job_id = page.url.rsplit("/", 1)[-1]
-    context.close()
-    assert site.run_worker() == job_id
-    return job_id
+    return uploaded_job(site, browser, review_pdf(), name=LONG_NAME)
 
 
 def open_page(browser, site, *, viewport=DESKTOP, javascript: bool = True, **options):
@@ -142,9 +118,31 @@ def walk(page, site, job: str, check) -> None:
     check("all decided")
 
 
-@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1440px"])
-def test_every_state_passes_wcag22_aa_and_best_practice(site, browser, job, axe_source, viewport):
-    context, page = open_page(browser, site, viewport=viewport)
+# The review screen and the table card: the same two checks over the states of each. A walk
+# calls `check(name)` in every state of its page.
+TABLES = {"width": 1280, "height": 900}
+
+
+class Walk(NamedTuple):
+    site: str  # the name of the fixture that serves the document
+    states: Callable  # `walk(page, site, job, check)`
+    pdf: Callable[[], bytes]
+    name: str
+    viewport: dict
+    count: int  # the states it visits, each checked folded and unfolded
+
+
+WALKS = [
+    pytest.param(Walk("site", walk, review_pdf, LONG_NAME, DESKTOP, 14), id="review"),
+    pytest.param(Walk("tables_site", table_walk, table_pdf, "motion.pdf", TABLES, 18), id="tables"),
+]
+
+
+@pytest.mark.parametrize("case", WALKS)
+def test_every_state_passes_wcag22_aa_and_best_practice(request, browser, axe_source, case):
+    site = request.getfixturevalue(case.site)
+    job = uploaded_job(site, browser, case.pdf(), name=case.name)
+    context, page = open_page(browser, site, viewport=case.viewport)
     found: dict[str, list[dict]] = {}
 
     def check(state: str) -> None:
@@ -152,15 +150,18 @@ def test_every_state_passes_wcag22_aa_and_best_practice(site, browser, job, axe_
         unfold_everything(page)
         found[state + " (unfolded)"] = strict_axe(page, axe_source)
 
-    walk(page, site, job, check)
+    case.states(page, site, job, check)
     context.close()
-    assert len(found) == 14
+    assert len(found) == case.count
     failures = {state: describe(v) for state, v in found.items() if v}
     assert not failures, "\n".join(f"[{s}]\n{d}" for s, d in failures.items())
 
 
+@pytest.mark.parametrize("case", WALKS)
 @pytest.mark.parametrize("spacing", [False], ids=["plain"])
-def test_no_state_scrolls_sideways_at_320_css_px(site, browser, job, spacing):
+def test_no_state_scrolls_sideways_at_320_css_px(request, browser, case, spacing):
+    site = request.getfixturevalue(case.site)
+    job = uploaded_job(site, browser, case.pdf(), name=case.name)
     context, page = open_page(browser, site, viewport=NARROW)
     widths: dict[str, int] = {}
 
@@ -170,7 +171,7 @@ def test_no_state_scrolls_sideways_at_320_css_px(site, browser, job, spacing):
         unfold_everything(page)
         widths[state] = sideways_overflow(page)
 
-    walk(page, site, job, check)
+    case.states(page, site, job, check)
     context.close()
     assert widths == dict.fromkeys(widths, 0), widths
 
@@ -361,18 +362,7 @@ def advised_bold_job(site, browser) -> str:
         if fix.group_key == GROUP and fix.heading is not None:
             fix.heading.text = "Solution"
     site.converter.output = output
-    context = browser.new_context()
-    page = context.new_page()
-    sign_in(page, site.base, ALICE)
-    page.goto(f"{site.base}/app")
-    page.locator("#pdf").set_input_files(
-        files=[{"name": LONG_NAME, "mimeType": "application/pdf", "buffer": review_pdf()}]
-    )
-    page.get_by_role("button", name="Upload and convert").click()
-    page.wait_for_url(f"{site.base}/jobs/*")
-    job_id = page.url.rsplit("/", 1)[-1]
-    context.close()
-    assert site.run_worker() == job_id
+    job_id = uploaded_job(site, browser, review_pdf(), name=LONG_NAME)
     site.converter.output = review_output()
     return job_id
 
@@ -436,39 +426,3 @@ def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_whil
     assert page.url == group_url
     assert keep.evaluate("e => e === document.activeElement")
     context.close()
-
-
-@pytest.fixture
-def abstained_job(site, browser) -> str:
-    """A fresh finished job whose block equation (p1-e5) the tool abstained on: no proposal."""
-    from readablestem.core.types import Status
-    from readablestem.models.fake import FakeVisionClient
-
-    output = review_output()
-    fix = output.result.fix_for("p1-e5")
-    assert fix is not None
-    fix.status, fix.equation, fix.reason, fix.review = (
-        Status.ABSTAINED,
-        None,
-        "low_confidence",
-        "required",
-    )
-    site.converter.output = output
-    answer = {"is_equation": True, "latex": "d_0 = 0", "confidence": 0.99}
-    site.ctx.client_factory = lambda settings, budget: FakeVisionClient(
-        budget=budget, defaults={"equation": answer}
-    )
-    context = browser.new_context()
-    page = context.new_page()
-    sign_in(page, site.base, ALICE)
-    page.goto(f"{site.base}/app")
-    page.locator("#pdf").set_input_files(
-        files=[{"name": LONG_NAME, "mimeType": "application/pdf", "buffer": review_pdf()}]
-    )
-    page.get_by_role("button", name="Upload and convert").click()
-    page.wait_for_url(f"{site.base}/jobs/*")
-    job_id = page.url.rsplit("/", 1)[-1]
-    context.close()
-    assert site.run_worker() == job_id
-    site.converter.output = review_output()
-    return job_id

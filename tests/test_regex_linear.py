@@ -3,7 +3,6 @@ py/polynomial-redos): a long run that never completes a match must not take quad
 
 from __future__ import annotations
 
-import re
 import time
 
 import pytest
@@ -29,17 +28,9 @@ def test_alt_text_checks_are_linear(text: str) -> None:
 
 
 # The pattern `_has_file_name` replaced; it must give the same answer on any text.
-_OLD_FILE_EXTENSION = re.compile(
-    r"\b[\w\-]+\.(png|jpe?g|gif|svg|bmp|tiff?|webp|heic|pdf|eps|emf|wmf|ai|psd)\b", re.I
-)
 
 
 # The pattern `_is_file_stem` replaced.
-_OLD_FILE_STEM = re.compile(
-    r"^(img|dsc|dscn|dcim|pxl|image|fig|figure|scan|screenshot|pic|photo)[\W_]*\d[\w\-]*$"
-    r"|^\w+_\w+$",
-    re.I,
-)
 
 
 @pytest.mark.parametrize("text", ["a_" * N + "!", "dsc0" + "0" * N + "!", "IMG" + "_" * N])

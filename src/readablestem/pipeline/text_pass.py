@@ -43,8 +43,7 @@ keep, and adds to the elements without changing their text or anything a model s
   printed in a rectangle one line high behind them (`highlight_runs`; written as `<mark>`).
 - the notice `link_text_unclear` for a link whose text says nothing on its own ("click
   here", a long bare URL with next to no text around it).
-- `Element.runs`, "deleted" (written with CONTENT_RUNS, on by default; off, they are found and
-  counted in the trace, not written): text the page strikes through, a cancelled date on a
+- `Element.runs`, "deleted": text the page strikes through, a cancelled date on a
   syllabus, with the notice `struck_text`. A thin horizontal line or bar crosses glyphs
   of one row where a strikeout does (`struck_glyphs`), or a StrikeOut annotation covers
   them. A line under the baseline is an underline and a line under blanks is a blank to
@@ -373,7 +372,7 @@ def embedded_files(doc: pymupdf.Document) -> tuple[list[str], int]:
         return [], 0
 
 
-def read_pdf(pdf_bytes: bytes, pages: Iterable[int], *, figure_art: bool = False) -> PdfText:
+def read_pdf(pdf_bytes: bytes, pages: Iterable[int]) -> PdfText:
     """/Lang, links and glyphs of the analysed pages (0-based).
 
     Glyphs are read on every page: they carry the colour, weight, slant and pitch of each
@@ -411,7 +410,7 @@ def read_pdf(pdf_bytes: bytes, pages: Iterable[int], *, figure_art: bool = False
                     links = _pdf_links(doc, number, annotations, in_doc)
                     if links:
                         found.links[number] = links
-                    strikes, lit = layout.page_paint(doc[number], figure_art=figure_art)
+                    strikes, lit = layout.page_paint(doc[number])
                     found.glyphs[number] = layout.page_glyphs(doc[number])
                     if lit:
                         found.highlights[number] = lit
@@ -1142,6 +1141,28 @@ def style_runs(element: Element, aligner: _Aligner) -> list[Run]:
     return sorted(found, key=lambda r: (r.start, r.end))
 
 
+def bold_marker(element: Element, aligner: _Aligner) -> bool:
+    """Is the printed marker of this list item ("(b)", "2.") set in bold while the item's words
+    are not? The marker is not in `text`, so `style_runs` never sees it: its glyphs are the ones
+    in the item's box that no word of the text took. Bold under the same rule as a run: its
+    letters and digits are all bold, and the item as a whole (marker and words) is not bold
+    enough to be the block's own style (`STYLE_SHARE`). A bullet has no letters: never bold."""
+    marker = element.list_marker or ""
+    if element.kind is not Kind.LIST_ITEM or not element.text:
+        return False
+    if not any(c.isalnum() for c in marker):
+        return False
+    glyphs, alignment = aligner.of(element)
+    placed = [i for i in alignment if i is not None]
+    taken = set(placed)
+    spare = [i for i in range(len(glyphs)) if i not in taken]
+    mine = [spare[k] for k in align(marker, [glyphs[i] for i in spare]) if k is not None]
+    letters = [i for i in mine if glyphs[i].c.isalnum()]
+    if not letters or not all(glyphs[i].bold for i in letters):
+        return False
+    return sum(glyphs[i].bold for i in (*placed, *mine)) < STYLE_SHARE * (len(placed) + len(mine))
+
+
 # A filled rectangle behind text is a highlight when it hugs one line: no taller than this many
 # times the size of the glyphs it holds (a padded box, a shaded callout, a table's shaded
 # cell, a theorem's frame are taller or wider than their words need) and no shorter than this
@@ -1667,7 +1688,7 @@ class TextPassResult:
     # Coloured passages found, whether or not they were kept (FEATURE_COLOUR off: counted, and
     # the notice `colour_used` says so).
     colour_runs: int = 0
-    # Struck runs found, whether or not they were written (CONTENT_RUNS off: shadow).
+    # Struck runs found.
     deleted_runs: int = 0
     # Bold, italic, fixed-pitch and highlighted runs found, by kind, whether or not written.
     style_runs: dict[str, int] = field(default_factory=dict)
@@ -1765,7 +1786,6 @@ def annotate(
     *,
     layout_lang: str = "en",
     colour: bool = False,
-    runs: bool = False,
     chosen_lang: str | None = None,
 ) -> TextPassResult:
     """The pass on elements and what was read from the PDF (pure; see `apply`)."""
@@ -1807,6 +1827,7 @@ def annotate(
         if found_struck := deleted_runs(element, aligner, strikes, inline_equations):
             struck[element.id] = found_struck
     styled: dict[str, list[Run]] = {}
+    bold_markers: set[str] = set()
     marks = {page: highlight_marks(found_marks) for page, found_marks in pdf.highlights.items()}
     for element in elements:
         if element.kind not in RUNNING_KINDS or not element.text:
@@ -1817,6 +1838,8 @@ def annotate(
         ]
         if own:
             styled[element.id] = sorted(own, key=lambda r: (r.start, r.end))
+        if bold_marker(element, aligner):
+            bold_markers.add(element.id)
     lang, source, lang_notices = _document_language(elements, pdf.lang, layout_lang, chosen_lang)
     langs = passages(elements, lang)
     updated = []
@@ -1826,8 +1849,9 @@ def annotate(
             update["links"] = links[element.id]
         if colour and element.id in coloured:
             update["colour_runs"] = coloured[element.id]
-        marked = [*(struck[element.id] if runs and element.id in struck else [])]
-        marked += styled[element.id] if runs and element.id in styled else []
+        marked = [*struck.get(element.id, []), *styled.get(element.id, [])]
+        if element.id in bold_markers:
+            update["list_marker_bold"] = True
         if element.kind in LINK_KINDS:
             marked += token_runs(element, pdf.fields.get(element.page, ()))
         if marked:
@@ -1855,8 +1879,7 @@ def annotate(
     elif coloured:  # found, not kept: say so once, with how many passages
         notices.append(make("colour_used", count=sum(len(r) for r in coloured.values())))
     notices.extend(notice_rules.from_runs(updated))
-    if runs:
-        notices.extend(struck_not_kept(updated, aligner, pdf.strikes))
+    notices.extend(struck_not_kept(updated, aligner, pdf.strikes))
     if form := sum(len(v) for v in pdf.fields.values()):
         notices.append(make("form_fields", count=form))
     notices.extend(lang_notices)
@@ -1883,24 +1906,20 @@ def apply(
     pages: Iterable[int],
     layout_lang: str = "en",
     colour: bool = False,
-    runs: bool = False,
     chosen_lang: str | None = None,
-    figure_art: bool = False,
 ) -> TextPassResult:
     """The text pass for one conversion (the module docstring says what it adds).
 
     `pages` are the analysed pages (0-based), `layout_lang` the language layout reported
     (`Layout.lang`: the PDF's /Lang, else "en"), `colour` the FEATURE_COLOUR flag in
-    force, `runs` the CONTENT_RUNS flag (off: struck runs are counted, not written),
-    `chosen_lang` the language the person chose at upload (`ConversionOptions.language`),
-    `figure_art` `LAYOUT_FIGURE_ART` (strikes and highlights are read from the drawings a clip
-    lets through, as layout reads them). Never raises: a PDF that cannot be read again gives no
+    force, `chosen_lang` the language the person chose at upload (`ConversionOptions.language`).
+    Never raises: a PDF that cannot be read again gives no
     links or colours (the cross-references and the language still come from the text), and a
     failure of the pass itself leaves the elements as they were, with the language layout
     reported.
     """
     try:
-        pdf = read_pdf(pdf_bytes, pages, figure_art=figure_art)
+        pdf = read_pdf(pdf_bytes, pages)
     except Exception as exc:  # a reading problem never fails the conversion
         log.warning("text pass could not read the PDF: %s", type(exc).__name__)
         pdf = PdfText()
@@ -1910,7 +1929,6 @@ def apply(
             pdf,
             layout_lang=layout_lang,
             colour=colour,
-            runs=runs,
             chosen_lang=chosen_lang,
         )
     except Exception as exc:

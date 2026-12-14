@@ -17,13 +17,13 @@ from itertools import pairwise
 
 from readablestem.core.mathchars import base_char, char_variant, styled_char
 from readablestem.core.notation import canonical_from_parts
-from readablestem.core.types import BBox, Kind
+from readablestem.core.types import BBox, Kind, union
 from readablestem.pipeline import equation_images, hyphens, say_once, script_marks
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline.layout.access import CROP_PAD
 from readablestem.pipeline.layout.apart import MATHS_DASHES, NUMBER_GAP, set_apart
-from readablestem.pipeline.layout.context import _PLAIN, _Document
+from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.drawings import _OPENING_BRACES, FORMULA_GAP
 from readablestem.pipeline.layout.figures import (
     CAPTION,
@@ -32,7 +32,7 @@ from readablestem.pipeline.layout.figures import (
     _continues,
     _RightEdges,
 )
-from readablestem.pipeline.layout.glyphs import _TEXT_MAP, _Char, _clean, _regular_letters, _union
+from readablestem.pipeline.layout.glyphs import _TEXT_MAP, _Char, _clean, _regular_letters
 from readablestem.pipeline.layout.inline_runs import (
     CAPTION_MAX_GAP,
     PICTURE_CHAR,
@@ -668,31 +668,49 @@ CONTENTS_ENTRY = "contents entry"
 LEADER_DOTS = frozenset(".\u00b7\u2219\u22c5\u2026")
 MIN_LEADER_DOTS = 4  # dots in a leader; an ellipsis character counts as three
 MIN_CONTENTS_LEADER_ROWS = 2  # lines with leaders that make a page a contents page
-_PAGE_NUMBER = re.compile(r"\d{1,4}|[ivxlcdm]{1,7}", re.IGNORECASE)
+# A page number as printed: arabic, roman, or an appendix's ("A-3").
+_PAGE_NUMBER = re.compile(r"(?:[A-Z]-)?\d{1,4}|[ivxlcdm]{1,7}", re.IGNORECASE)
 
 
-def _leader_split(row: _Row, *, bare: bool = False) -> list[_Char] | None:
+def _page_start(chars: Sequence[_Char], end: int) -> int:
+    """Where the word that ends at `end` starts: its letters and digits, with the "A-" of an
+    appendix's page number ("A-3") when a capital and a hyphen stand in front of them."""
+    start = end
+    while start and chars[start - 1].c.isalnum():
+        start -= 1
+    if (
+        start >= 2
+        and chars[start - 1].c == "-"
+        and chars[start - 2].c.isupper()
+        and (start == 2 or not chars[start - 3].c.isalnum())
+    ):
+        start -= 2
+    return start
+
+
+def _leader_split(row: _Row, *, bare: bool = False) -> tuple[list[_Char], list[_Char]] | None:
     """The characters of the title of a line like "1.1 Drop times . . . . 4" (dot leaders,
     or ellipses, and then a page number, which may be a line of its own at the right
-    margin instead); None for any other line. With `bare`, the line has no leaders: its title
-    runs on up to its page number ("D Ablation study on a long title 21"), which it must
-    have."""
+    margin instead), and those of its page number (none when it stands apart); None for any
+    other line. With `bare`, the line has no leaders: its title runs on up to its page number
+    ("D Ablation study on a long title 21"), which it must have."""
     chars = row.chars
     end = len(chars)
     while end and chars[end - 1].blank:
         end -= 1
-    start = end
-    while start and chars[start - 1].c.isalnum():
-        start -= 1
-    numbered = bool(_PAGE_NUMBER.fullmatch("".join(c.c for c in chars[start:end])))
+    start = _page_start(chars, end)
+    page = chars[start:end]
+    numbered = bool(_PAGE_NUMBER.fullmatch("".join(c.c for c in page)))
     if numbered:
         end = start
+    else:
+        page = []
     if bare:
         title = chars[:end]
         while title and title[-1].blank:
             title = title[:-1]
         letters = sum(c.c.isalpha() for c in title)
-        return title if numbered and letters >= MIN_TITLE_LETTERS else None
+        return (title, page) if numbered and letters >= MIN_TITLE_LETTERS else None
     cut, dots = end, 0
     while cut and (chars[cut - 1].blank or chars[cut - 1].c in LEADER_DOTS):
         dots += 0 if chars[cut - 1].blank else 3 if chars[cut - 1].c == "\u2026" else 1
@@ -700,7 +718,7 @@ def _leader_split(row: _Row, *, bare: bool = False) -> list[_Char] | None:
     title = chars[:cut]
     if dots < MIN_LEADER_DOTS or not any(c.c.isalpha() for c in title):
         return None
-    return title
+    return title, page
 
 
 CONTENTS_SHAPE_LINES = 3  # lines that end in a page number, at one right edge: a contents list
@@ -927,9 +945,9 @@ def _contents_rows(rows: list[_Row], number: int = 0) -> list[_Row]:
             and row.kind == "text"
             and abs(row.x1 - edge) <= 1.5 * row.size
             and any(abs(row.x0 - x) <= 0.6 * row.size for x in indents)
-            and (title := _leader_split(row, bare=True))
+            and (found := _leader_split(row, bare=True))
         ):
-            split[id(row)] = title
+            split[id(row)] = found
     entries: list[tuple[_Row, _Row]] = []  # (the line, the line it becomes)
     dropped: set[int] = set()
     heads = {
@@ -955,11 +973,22 @@ def _contents_rows(rows: list[_Row], number: int = 0) -> list[_Row]:
     for row, twin in pairs:
         aligned = twin is not None and abs(twin.x1 - edge) <= 1.5 * row.size
         if id(row) in split:
-            new = _Row(split[id(row)], column=row.column)
-        elif aligned and row.kind == "text" and len(split) >= 1:
-            new = row
+            title, page = split[id(row)]
+            new = _Row(title, column=row.column)
+            if page:  # the number stands on the line, after the leaders
+                new = _join_rows(new, _Row(page, column=row.column))
+                printed = "".join(c.c for c in page)
+            elif aligned and twin is not None:  # ... or on a line of its own at the margin
+                new = _join_rows(new, twin)
+                printed = twin.clean
+            else:
+                printed = ""
+        elif aligned and twin is not None and row.kind == "text" and len(split) >= 1:
+            new = replace(row, chars=_join_rows(row, twin).chars)
+            printed = twin.clean
         else:
             continue
+        new.contents_page = printed
         head = _title_head(row, heads, right, rows, listed)
         if head and _wraps(head, row, labelled=labelled, shapes=shapes):
             new.contents_wrap = head
@@ -974,9 +1003,7 @@ def _contents_rows(rows: list[_Row], number: int = 0) -> list[_Row]:
 def _ends_in_number(row: _Row) -> bool:
     """Does the line end in a page number, after a blank or a leader dot?"""
     chars = [c for c in row.chars if not c.blank]
-    start = len(chars)
-    while start and chars[start - 1].c.isalnum():
-        start -= 1
+    start = _page_start(chars, len(chars))
     return (
         0 < start < len(chars)
         and bool(_PAGE_NUMBER.fullmatch("".join(c.c for c in chars[start:])))
@@ -1070,7 +1097,9 @@ def _shaped_rows(rows: list[_Row], number: int) -> list[_Row]:
     dropped: set[int] = set()
     for block in _shape_entries(rows, number):
         for row, twin in block:
-            entries.append((row, row if twin is None else _join_rows(row, twin)))
+            new = row if twin is None else _join_rows(row, twin)
+            new.contents_page = (_numbered_line(row) or "") if twin is None else twin.clean
+            entries.append((row, new))
             if twin is not None:
                 dropped.add(id(twin))
     return _leveled(rows, entries, dropped)
@@ -1534,7 +1563,7 @@ def _step_kind(
     line number is one of the rows just below."""
     anchor, caption, group = steps.anchor, steps.caption, steps.rows
     region = row.region
-    free = row.kind == "math" and (region is None or not (region.forced or region.labels))
+    free = row.kind == "math" and (region is None or not region.labels)
     single = free and (region is None or len(region.rows) == 1)
     if (
         group
@@ -2759,7 +2788,7 @@ def _wrapped_maths(prev: _Row, row: _Row, run: _Run, ctx: _Context, *, document:
     its marker; slides only). A numbered or multi-line equation is never one.
     """
     region = row.region
-    if region is None or region.forced or region.labels or len(region.rows) != 1:
+    if region is None or region.labels or len(region.rows) != 1:
         return False
     first = run.rows[0]
     left = first.marker.x if first.marker is not None and document.slide_deck else run.box[0]
@@ -2847,8 +2876,6 @@ def _equation_block(
     labels = sorted(region.labels, key=lambda r: (r.y0, r.x0)) if region else []
     if labels:
         reasons.append("equation number")
-    if region is not None and region.page_pass is not None:
-        reasons.append(PAGE_SPAN_REASON if region.page_pass == "span" else PAGE_LAYOUT_ONLY_REASON)
     return _Block(
         Kind.EQUATION,
         box,
@@ -2859,8 +2886,6 @@ def _equation_block(
         reasons=reasons,
         label=" ".join(r.clean for r in labels) or None,
         regular=_regular_letters(ink),
-        page_latex=region.latex if region is not None else None,
-        page_status=region.page_pass if region is not None else None,
         taken=tuple(c for r in labels for c in r.chars),
     )
 
@@ -2872,7 +2897,7 @@ _SAID_TEXT = frozenset({"heading", "paragraph", "list_item", "caption", "footnot
 
 def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
     rows = run.rows
-    box = _union(r.bbox for r in rows)
+    box = union(r.bbox for r in rows)
     size = _dominant_size(rows)
     ink = [c for r in rows for c in r.ink]
     if run.contents:
@@ -3090,7 +3115,7 @@ def _joined(
     return [" ", *step]
 
 
-def _line_break(before: str, after: str, *, document: _Document = _PLAIN) -> tuple[str, str]:
+def _line_break(before: str, after: str, *, document: _Document) -> tuple[str, str]:
     """(`before` with any hyphen removed, separator) for joining two lines of a paragraph.
 
     "veloc-" + "ity" -> "velocity": a letter, a hyphen at the line end and a lowercase
@@ -3160,7 +3185,7 @@ def _merge_style_splits(blocks: list[_Block], runs: list[_Run]) -> list[_Block]:
         ):
             prev = out[-1]
             prev.rows.extend(block.rows)
-            prev.bbox = _union([prev.bbox, block.bbox])
+            prev.bbox = union([prev.bbox, block.bbox])
             prev.font_size = _dominant_size(prev.rows)
             prev.bold = prev.bold and block.bold
             out_runs[-1].block_end = run.block_end
@@ -3187,7 +3212,7 @@ def _merge_chapter_numbers(blocks: list[_Block]) -> list[_Block]:
         ):
             prev.text = f"{prev.text} {block.text}"
             prev.rows.extend(block.rows)
-            prev.bbox = _union([prev.bbox, block.bbox])
+            prev.bbox = union([prev.bbox, block.bbox])
             continue
         out.append(block)
     return out
@@ -3235,50 +3260,6 @@ def _marked(chars: list[_Char], kinds: list[ScriptKind | None], start: int, end:
         text.append(c.c)
         marks.append(kinds[k])
     return script_marks.wrap(text, marks)
-
-
-# `Element.reasons` the page math pass leaves on what it placed and on what it did not confirm.
-PAGE_SPAN_REASON = "page pass span"
-PAGE_LAYOUT_ONLY_REASON = "page pass did not confirm"
-
-
-def _carry_page_math(old: _Row, new: _Row, offset: int, keep: int = 0) -> None:
-    """The page math marks of `old` on `new`, a row made of `old.chars[:keep]` and
-    `old.chars[offset:]`."""
-    new.page_checked = old.page_checked
-    cut = offset - keep
-    new.page_inline = [
-        (a - cut if a >= offset else a, b - cut, t)
-        for a, b, t in old.page_inline
-        if a >= offset or b <= keep
-    ]
-    new.page_nonmath = [
-        (a - cut if a >= offset else a, b - cut)
-        for a, b in old.page_nonmath
-        if a >= offset or b <= keep
-    ]
-
-
-def _with_page_spans(
-    row: _Row, runs: list[tuple[int, int, list[str]]]
-) -> tuple[list[tuple[int, int, list[str]]], dict[tuple[int, int], str]]:
-    """Layout's inline runs of a row with the page pass's spans laid over them.
-
-    A run that touches a span the pass placed is replaced by that span (the pass settles
-    where the maths starts and ends); a run inside a stretch the pass called a look-alike of
-    maths is dropped; the other runs stay, marked as not confirmed. The pass's own spans
-    come with their LaTeX."""
-    spans = sorted(row.page_inline)
-    out: list[tuple[int, int, list[str]]] = []
-    for start, end, reasons in runs:
-        if any(start < b and a < end for a, b, _ in spans):
-            continue
-        if any(start < b and a < end for a, b in row.page_nonmath):
-            continue
-        out.append((start, end, [*reasons, PAGE_LAYOUT_ONLY_REASON]))
-    latex = {(a, b): t for a, b, t in spans}
-    out += [(a, b, [PAGE_SPAN_REASON]) for a, b, _ in spans]
-    return sorted(out, key=lambda r: (r[0], r[1])), latex
 
 
 _NO_SPACE_BEFORE = frozenset(",.;:!?)]}\u2019\u201d")
@@ -3453,7 +3434,6 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
     if block.marker is not None and block.marker.end:
         first, marker = rows[0], block.marker
         rows[0] = _Row(first.chars[: marker.start] + first.chars[marker.end :], column=first.column)
-        _carry_page_math(first, rows[0], marker.end, marker.start)
     lone = {  # a line number alone in its row: the step is what joins it (`_lone_number`)
         i for i, row in enumerate(rows) if block.algo and row.algo_start >= len(row.chars) > 0
     }
@@ -3461,7 +3441,6 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
         for i, row in enumerate(rows):
             if row.algo_start and i not in lone:
                 rows[i] = _Row(row.chars[row.algo_start :], column=row.column)
-                _carry_page_math(row, rows[i], row.algo_start)
     letters = _BoldLetters.start()
     steps: list[list[str | _Inline]] = []
     for i, row in enumerate(rows):
@@ -3473,9 +3452,6 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
         info = _CharInfo.of(row, document=document)
         raw, kinds = _script_glyphs(row, info, document=document)
         runs = _inline_runs(row, info, kinds, document=document)
-        page_latex: dict[tuple[int, int], str] = {}
-        if row.page_checked:
-            runs, page_latex = _with_page_spans(row, runs)
         found = _bold_letter_runs(row, runs, letters, document=document)
         found = _with_stretches(row, info, found)
         if _loose_scripts(row, info, raw, kinds, found):
@@ -3491,10 +3467,7 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
             ink = [c for c in chars if not c.blank]
             fonts = sorted({c.font for c in ink})
             score, _ = equation_score(text, fonts, any(c.flags & _SUPERSCRIPT_FLAG for c in ink))
-            box = _clear_of_punctuation(_union((c.x0, c.y0, c.x1, c.y1) for c in ink), row, end)
-            status = (
-                ("span" if (start, end) in page_latex else "layout") if row.page_checked else None
-            )
+            box = _clear_of_punctuation(union((c.x0, c.y0, c.x1, c.y1) for c in ink), row, end)
             row_pieces.append(
                 _Inline(
                     box,
@@ -3503,8 +3476,6 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
                     reasons,
                     _dominant_size([row]),
                     _regular_letters(ink),
-                    page_latex.get((start, end)),
-                    status,
                     pictures=tuple(c.picture for c in chars if c.picture is not None),
                     typed=tuple(c for c in chars if c.c != PICTURE_CHAR),
                     before=tuple(c for c in row.chars[cursor:start] if not c.blank)
@@ -3684,7 +3655,7 @@ def _wrapped_inline(pieces: list[str | _Inline], row_pieces: list[str | _Inline]
     words = [first.text, connector, second.text]
     pieces[index:] = [
         _Inline(
-            _union([first.bbox, second.bbox]),
+            union([first.bbox, second.bbox]),
             _clean(" ".join(w for w in words if w)),
             max(first.score, second.score),
             [
@@ -3694,8 +3665,6 @@ def _wrapped_inline(pieces: list[str | _Inline], row_pieces: list[str | _Inline]
             ],
             first.font_size,
             (first.regular or "") + (second.regular or "") or None,
-            None,
-            None,
             first.page,
             first.pictures + second.pictures,
             wrapped=first.own + _connector_chars(first, second, connector) + second.own,

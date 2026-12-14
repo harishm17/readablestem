@@ -73,10 +73,16 @@ from readablestem.pipeline.image_page import Built
 from readablestem.pipeline.layout import access
 from readablestem.pipeline.layout.furniture import MARGIN_BAND, box_zone, is_page_digits
 from readablestem.pipeline.layout.ownership import PageLedger
-from readablestem.pipeline.page_align import unknown
+from readablestem.pipeline.output_chars import GAP
 from readablestem.pipeline.page_type import PageTypeResult
 
 log = logging.getLogger(__name__)
+
+
+def unknown(ch: str) -> bool:
+    """A glyph the text layer cannot name (U+FFFD, the gap mark, private use, unassigned)."""
+    return ch in ("�", GAP) or unicodedata.category(ch) in ("Co", "Cn", "Cc")
+
 
 LETTERS_MIN: Final = 3  # a stretch with no partner shorter than this is not a flag (a digit is)
 MOVED_MIN: Final = 20  # a stretch this long found whole elsewhere in the document was moved
@@ -134,8 +140,7 @@ PAGE_NUMBER_BAND: Final = 0.15  # a page number alone on its line this near the 
 def _furniture_boxes(check: layout.CheckPage, furniture: Collection[int]) -> list[tuple]:
     """The boxes of the page's rows that layout let go of as furniture (a running head or foot,
     a page number, a watermark: `layout.furniture._MarginFilter`, the ledger's "furniture"
-    glyphs), and of a page number alone in the head or foot band (the rule the alignment of the
-    answer uses too, `page_align.PageUnits`)."""
+    glyphs), and of a page number alone in the head or foot band."""
     boxes = []
     for row in check.rows:
         ink = [c for c in row.chars if not c.blank and c.gid >= 0]

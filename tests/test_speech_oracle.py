@@ -20,22 +20,13 @@ NS = 'xmlns="http://www.w3.org/1998/Math/MathML"'
 needs_mathcat = pytest.mark.skipif(
     "mathcat" in so.missing_engines(), reason=f"MathCAT not built: run {so.BUILD_SCRIPT}"
 )
-needs_sre = pytest.mark.skipif(
-    "sre" in so.missing_engines(), reason=f"SRE not installed: run {so.BUILD_SCRIPT}"
-)
 
 
 def math(body: str) -> str:
     return f"<math {NS}>{body}</math>"
 
 
-WATER_MI = math(
-    '<msub><mi mathvariant="normal">H</mi><mn>2</mn></msub><mi mathvariant="normal">O</mi>'
-)
 HALF = math("<mfrac><mn>1</mn><mn>2</mn></mfrac>")
-THIRD = math("<mfrac><mn>1</mn><mn>3</mn></mfrac>")
-ROOT2 = math("<msqrt><mn>2</mn></msqrt>")
-SQUARED = math("<msup><mi>x</mi><mn>2</mn></msup>")
 TABLE = math("<mtable><mtr><mtd><mn>1</mn></mtd></mtr><mtr><mtd><mn>2</mn></mtd></mtr></mtable>")
 BROKEN = "<math><mi>"
 

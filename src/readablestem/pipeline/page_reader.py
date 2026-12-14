@@ -17,7 +17,7 @@ free_text`, `models.base.TextClient.run_text`). This module is the request side:
 - `read_page`: one request, and one resend if the provider refuses the picture as too large.
 
 Where this differs from what the product's other page steps send: they number layout rows
-(`page_math.context_text`) and cap the picture by its long edge alone (`layout.access.
+(`page_order`) and cap the picture by its long edge alone (`layout.access.
 render_page`); neither gives the bytes the recorded answers were made from, so the picture
 and the text layer are built here the way the prototype that recorded them built them. The
 text layer is the file's own text, i.e. untrusted: it travels inside `<text_layer>` and the

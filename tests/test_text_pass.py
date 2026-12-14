@@ -383,7 +383,7 @@ def styled(
     """The runs (bold, italic, code, highlight) of each paragraph of `pdf` that has any, by its
     first word, as (kind, words), and the pass's result."""
     elements = layout.analyze(pdf).elements
-    result = text_pass.apply(pdf, elements, pages=[0], runs=True, colour=colour)
+    result = text_pass.apply(pdf, elements, pages=[0], colour=colour)
     return {
         (e.text or "").split()[0]: [(r.kind, (e.text or "")[r.start : r.end]) for r in e.runs]
         for e in result.elements
@@ -477,7 +477,7 @@ def test_struck_text_is_marked_deleted_and_underlines_and_blanks_are_not():
     # F-509: a cancelled date was read as live text, so a student heard both dates.
     pdf = struck_page()
     elements = layout.analyze(pdf).elements
-    result = text_pass.apply(pdf, elements, pages=[0], runs=True)
+    result = text_pass.apply(pdf, elements, pages=[0])
     struck = [
         (e.text or "")[r.start : r.end]
         for e in result.elements
@@ -499,12 +499,6 @@ def test_struck_text_is_marked_deleted_and_underlines_and_blanks_are_not():
     assert [(n.element_id, n.review) for n in result.notices if n.code == "struck_not_kept"] == [
         (table.id, "optional")
     ]
-    # CONTENT_RUNS off (the shadow rollout): found and counted, not written.
-    shadow = text_pass.apply(pdf, elements, pages=[0])
-    assert shadow.counts()["deleted_runs"] == 3 and shadow.counts()["deleted_runs_written"] == 0
-    assert not any(r.kind == "deleted" for e in shadow.elements for r in e.runs)
-    assert not any(n.code == "struck_text" for n in shadow.notices)
-    assert not any(n.code == "struck_not_kept" for n in shadow.notices)
 
 
 def reviewed_page() -> bytes:
@@ -554,7 +548,7 @@ def test_a_reviewers_comments_are_notes_after_the_text_they_mark_and_attached_fi
     # student heard the stale text alone.
     pdf = reviewed_page()
     layout_result = layout.analyze(pdf)
-    result = text_pass.apply(pdf, layout_result.elements, pages=[0], runs=True)
+    result = text_pass.apply(pdf, layout_result.elements, pages=[0])
     texts = [e.text or "" for e in result.elements]
     note = "Note on the page: "
     assert [t for t in texts if t.startswith(note)] == [

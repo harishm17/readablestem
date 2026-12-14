@@ -380,22 +380,6 @@ def cells_from_grid(grid: TableGrid) -> list[Cell]:
     return out
 
 
-def cells_from_rows(rows: Iterable[dict]) -> list[Cell]:
-    """table-bench prediction cells ({r, c, rs, cs, text, header}) -> cells. A header
-    there is a boolean (its tools only know header rows), so it becomes "col"."""
-    return [
-        Cell(
-            row=int(x["r"]),
-            col=int(x["c"]),
-            row_span=int(x.get("rs", 1)),
-            col_span=int(x.get("cs", 1)),
-            text=str(x.get("text", "")),
-            header="col" if x.get("header") else None,
-        )
-        for x in rows
-    ]
-
-
 def grid_rows(cells: Sequence[Cell]) -> list[list[Cell]]:
     """Cells grouped by anchor row (rows only covered by spans from above have none)."""
     rows: dict[int, list[Cell]] = defaultdict(list)

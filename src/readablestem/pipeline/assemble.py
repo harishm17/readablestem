@@ -888,6 +888,9 @@ def _list_style(items: list[Element]) -> _ListStyle:
     # An outer label ("1. a.", "2. •") is printed with the marker; the browser would
     # number "a." only, or draw a bullet in place of "2.".
     outer = any(len((item.list_marker or "").split()) > 1 for item in items)
+    # A marker the page sets in bold is written as text, so it can be bold: the browser's own
+    # number is not.
+    outer = outer or any(item.list_marker_bold for item in items)
     if family == ("bullet",):
         return _ListStyle("ul", family, printed=outer)
     parts = [_marker_parts(item.list_marker or "") for item in items]
@@ -1602,11 +1605,10 @@ class _Renderer:
             attrs += ' class="printed-markers" role="list"'
         lis = []
         for item, inner in zip(items, nested, strict=True):
-            marker = (
-                f'<span class="list-marker">{_escape(item.list_marker or "")}</span> '
-                if style.printed
-                else ""
-            )
+            shown = _escape(item.list_marker or "")
+            if item.list_marker_bold:  # set in bold on the page, as a bold run of its words is
+                shown = f"<strong>{shown}</strong>"
+            marker = f'<span class="list-marker">{shown}</span> ' if style.printed else ""
             text = self.rich(item.text or "", item)
             item_attrs = self.id_attr(item.id) + inline_text.passage_attrs(item)
             page = self.page_mark(item)  # a list that runs over a page boundary

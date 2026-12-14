@@ -55,9 +55,17 @@ def predictions(rows: list[dict]) -> list[T.PredTable]:
     out = []
     for p in rows:
         cells = [
-            dict(r=r, c=c, rs=rs, cs=cs, text=t, header=h) for r, c, rs, cs, t, h in p["cells"]
+            T.Cell(
+                row=r,
+                col=c,
+                row_span=rs,
+                col_span=cs,
+                text=t,
+                header="col" if h else None,
+            )
+            for r, c, rs, cs, t, h in p["cells"]
         ]
-        out.append(T.PredTable(doc=p["doc"], page=p["page"], cells=T.cells_from_rows(cells)))
+        out.append(T.PredTable(doc=p["doc"], page=p["page"], cells=cells))
     return out
 
 

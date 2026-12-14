@@ -61,12 +61,6 @@ def test_real_differences_stay_different(pred, gold):
     assert not exact(pred, gold)
 
 
-def test_an_unparseable_prediction_scores_zero_with_the_error():
-    score = v2.score_stream("<math><mi>x</mi>", mml("<mi>x</mi>"))
-    assert (score.exact, score.similarity) == (False, 0.0) and score.error
-    assert v2.score_stream_latex(r"\frac{", mml("<mi>x</mi>")).error
-
-
 # ------------------------------------------------------ pipeline integration
 
 

@@ -1,5 +1,5 @@
-"""The model's page order (`pipeline/page_order.py`, off by default): what becomes of a reply, and
-a conversion with the switch on."""
+"""The model's page order (`pipeline/page_order.py`): what becomes of a reply, and
+a conversion."""
 
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ def test_reply_becomes_an_answer_or_no_answer(reply: dict, expected: dict | str)
         assert (answer, reason) == (expected, None)
 
 
-def _convert(*, on: bool) -> tuple[object, list[str]]:
+def _convert() -> tuple[object, list[str]]:
     asked: list[str] = []
 
     def reply(request: object) -> dict:
@@ -115,7 +115,7 @@ def _convert(*, on: bool) -> tuple[object, list[str]]:
             "furniture": [0],
         }
 
-    settings = Settings(_env_file=None, env="test", feature_layout_model_order=on)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, env="test")  # type: ignore[call-arg]
     output = convert_pdf(
         TWO_COLUMNS.read_bytes(),
         settings=settings,
@@ -126,18 +126,13 @@ def _convert(*, on: bool) -> tuple[object, list[str]]:
     return output.result, asked
 
 
-def test_switch_on_changes_the_page_and_off_asks_nothing() -> None:
-    off, asked_off = _convert(on=False)
-    on, asked_on = _convert(on=True)
+def test_the_model_is_asked_once_a_page_and_its_order_changes_the_page() -> None:
+    on, asked_on = _convert()
 
-    assert asked_off == [] and off.page_order is None  # type: ignore[attr-defined]
     assert len(asked_on) == 1  # one request for the one page
 
-    texts_off = [e.text or "" for e in off.elements]  # type: ignore[attr-defined]
     texts_on = [e.text or "" for e in on.elements]  # type: ignore[attr-defined]
-    assert any(t.startswith("2.4 Free Fall") for t in texts_off)
     assert not any(t.startswith("2.4 Free Fall") for t in texts_on)  # the model left it out
-    assert texts_on != texts_off
 
     summary = on.page_order  # type: ignore[attr-defined]
     assert (summary.pages, summary.applied_pages, summary.failed) == (1, 1, 0)
@@ -147,7 +142,7 @@ def test_switch_on_changes_the_page_and_off_asks_nothing() -> None:
 
 def test_a_model_block_of_a_question_and_its_options_stays_a_question_and_its_options() -> None:
     """The model may hold a question and its options in one block; the page keeps each printed
-    option as its own item, as it does with the switch off."""
+    option as its own item."""
     import pymupdf
 
     document = pymupdf.open()
@@ -162,7 +157,7 @@ def test_a_model_block_of_a_question_and_its_options_stays_a_question_and_its_op
         count = len(request.context_text.split("\n"))  # type: ignore[attr-defined]
         return {"blocks": [{"kind": "paragraph", "items": list(range(count))}], "furniture": []}
 
-    settings = Settings(_env_file=None, env="test", feature_layout_model_order=True)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, env="test")  # type: ignore[call-arg]
     output = convert_pdf(
         pdf,
         settings=settings,
@@ -193,7 +188,7 @@ def test_a_model_block_across_a_column_break_is_one_block_in_the_models_order() 
         left = [n for n, line in enumerate(lines) if "left column" in line]
         return {"blocks": [{"kind": "paragraph", "items": right + left}], "furniture": []}
 
-    settings = Settings(_env_file=None, env="test", feature_layout_model_order=True)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, env="test")  # type: ignore[call-arg]
     output = convert_pdf(
         pdf,
         settings=settings,
@@ -237,7 +232,7 @@ def test_a_page_the_model_order_did_not_reach_keeps_the_rules_and_the_job_page_s
     page lists the page, linked to its review, as worth a look."""
     if image is not None:
         monkeypatch.setattr(layout, "render_page", image)
-    settings = Settings(_env_file=None, env="test", feature_layout_model_order=True)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, env="test")  # type: ignore[call-arg]
     result = convert_pdf(
         TWO_COLUMNS.read_bytes(),
         settings=settings,

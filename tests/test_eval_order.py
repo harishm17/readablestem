@@ -142,22 +142,6 @@ def test_two_blocks_read_as_one_element_are_merged_and_a_heading_among_them_is_n
     assert (row["merged"], row["heading_merged"]) == (1, 1) and not row["faultless"]
 
 
-_INDEX = {
-    # the same words twice in the gold, told apart only by the page number
-    "same words": (["mass 3", "mass 7", "matter 9"], ["mass 3 mass 7", "matter 9"]),
-    # the second of two entries with the same words, joined to the entry after it
-    "twin and next": (
-        ["mass 3", "mass 7", "matter 9"],
-        ["mass 3", "mass 7 matter 9"],
-    ),
-    # a letter heading whose word starts the entry after it
-    "letter heading": (
-        ["A", "A prime 142", "abacus 12", "abc 15"],
-        ["A A prime 142", "abacus 12", "abc 15"],
-    ),
-}
-
-
 _SURVEY = {
     "opening": "the survey asked every household how often the bus ran in the evening",
     "tail": (

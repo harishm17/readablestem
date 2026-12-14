@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 
-from readablestem.core.types import BBox
+from readablestem.core.types import BBox, union
 from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.drawings import (
     _OPENING_BRACES,
@@ -22,7 +22,7 @@ from readablestem.pipeline.layout.drawings import (
     _rule_rows,
     is_equation_number,
 )
-from readablestem.pipeline.layout.glyphs import _SIGNS, _Char, _clean, _union
+from readablestem.pipeline.layout.glyphs import _SIGNS, _Char, _clean
 from readablestem.pipeline.layout.inline_runs import (
     _CONNECTIVES,
     JOINED_REASON,
@@ -115,17 +115,17 @@ def _split_labels(rows: list[_Row], *, document: _Document) -> list[_Row]:
 NUMBERED_REASON = "equation number beside it"
 NUMBERED_SHARE = 0.45  # share of a numbered line's characters that must read as maths
 NUMBERED_INDENT = 1.5  # x font size: how far a display stands in from its column's text edge
-# `LAYOUT_DISPLAY_GROUPING`: a number set far from its line (at the margin, a display's own
+# A number set far from its line (at the margin, a display's own
 # distance from it) is better evidence than one a word space away, so the line needs less.
 NUMBERED_FAR_GAP = 4.0  # x font size: the space between the line and a number set off from it
 NUMBERED_FAR_SHARE = 0.35
 NUMBERED_FAR_INDENT = 1.0
-# `LAYOUT_DISPLAY_GROUPING`: a bracketed number this far (x font size) right of a line that ends in
+# A bracketed number this far (x font size) right of a line that ends in
 # "+" or a relation is the display's number, not the line's right-hand side ("x = (2)" is never
 # set so far off): the first row of a display set in several rows, its number level with it.
 NUMBERED_TRAILING_GAP = 3.0
 TRAILING_ROW_GAP = 1.5  # x font size: the most blank between that row and the display's next one
-# `LAYOUT_DISPLAY_GROUPING`: a number on a row of its own above the display, at its left edge.
+# A number on a row of its own above the display, at its left edge.
 NUMBER_ABOVE_GAP = 1.0  # x font size: the most blank between the number's row and the display
 
 
@@ -140,7 +140,7 @@ def _promote_numbered_lines(rows: list[_Row], *, document: _Document) -> None:
     and stands in from the text edge of its column (a last line of prose that ends in a mark
     such as "(5)" starts at the edge). Only a bracketed number does this, not a bare "2.4".
 
-    With `LAYOUT_DISPLAY_GROUPING`, a number set `NUMBERED_FAR_GAP` font sizes or more from its
+    A number set `NUMBERED_FAR_GAP` font sizes or more from its
     line, on either side ("(3)" at the left margin of a centered line), asks less of the line:
     `NUMBERED_FAR_SHARE` of it maths, `NUMBERED_FAR_INDENT` in from the text edge.
     """
@@ -159,10 +159,7 @@ def _promote_numbered_lines(rows: list[_Row], *, document: _Document) -> None:
             if r is not number
             and not r.absorbed
             and not r.vertical
-            and (
-                r.x1 <= number.x0
-                or (document.grouping and number.x1 + NUMBERED_FAR_GAP * size <= r.x0)
-            )
+            and (r.x1 <= number.x0 or number.x1 + NUMBERED_FAR_GAP * size <= r.x0)
             and _number_beside(number, r.bbox, max(r.size, number.size))
         ]
         line = min(beside, key=lambda r: _gap_between(number, r), default=None)
@@ -175,10 +172,10 @@ def _promote_numbered_lines(rows: list[_Row], *, document: _Document) -> None:
             or line.score < EQUATION_THRESHOLD
         ):
             continue
-        far = document.grouping and _gap_between(number, line) >= NUMBERED_FAR_GAP * size
+        far = _gap_between(number, line) >= NUMBERED_FAR_GAP * size
         share = NUMBERED_FAR_SHARE if far else NUMBERED_SHARE
         indent = NUMBERED_FAR_INDENT if far else NUMBERED_INDENT
-        info = _CharInfo.of(line)
+        info = _CharInfo.of(line, document=document)
         counted = [i for i, c in enumerate(line.chars) if not c.blank and c.c not in ",.;:"]
         if not counted or sum(info.mathy(i) for i in counted) < share * len(counted):
             continue
@@ -200,9 +197,9 @@ SET_OFF_INDENT = 2.5  # x font size: least space on each side of the line inside
 NEAR_LINES = 1.5  # x font size: how far above and below the lines that give the left edge are
 
 
-def _promote_set_off_lines(rows: list[_Row]) -> None:
+def _promote_set_off_lines(rows: list[_Row], *, document: _Document) -> None:
     """Make a printed line that is mostly maths, has a few words in it and is set off from the
-    text of its column a display equation (`LAYOUT_DISPLAY_GROUPING`).
+    text of its column a display equation.
 
     "Diam(C) = sup ...", "Pr[...] <= 2 exp(...)", "f(q) <= p iff q <= g(p)", a system's
     "... in Omega x (0, T)" each read as text because of the word, so the formula was cut
@@ -263,7 +260,7 @@ def _promote_set_off_lines(rows: list[_Row]) -> None:
             continue
         if _tight_under_text(line, around, size):
             continue
-        infos = [(r, _CharInfo.of(r)) for r in line]
+        infos = [(r, _CharInfo.of(r, document=document)) for r in line]
         counted = mathy = words = 0
         for r, info in infos:
             ink = [k for k, c in enumerate(r.chars) if not c.blank and c.c not in ",.;:"]
@@ -589,7 +586,7 @@ class _Line:
 
     @cached_property
     def box(self) -> BBox:
-        return _union([*(r.bbox for r in self.rows), *(p.bbox for p in self.rules)])
+        return union([*(r.bbox for r in self.rows), *(p.bbox for p in self.rules)])
 
     @cached_property
     def size(self) -> float:
@@ -810,8 +807,7 @@ def _equation_regions(
         _Line(members, list({id(p): p for r in members for p in on_rule.get(id(r), [])}.values()))
         for members in groups.values()
     ]
-    if document.grouping:
-        lines = _join_connectives(lines, rows)
+    lines = _join_connectives(lines, rows)
     # Numbers beside a line first, then the far ones (`_Row.far_number`), which go only to a
     # line with no number yet, and not to one level with a numbered line (it would split that
     # equation): a number that fits none was never maths.
@@ -824,7 +820,7 @@ def _equation_regions(
             and not (label.far_number and _level_with_numbered(line, lines))
             and not line.goes_on_after_ink  # "x =   2.4": its right-hand side
         ]
-        if not beside and document.grouping:
+        if not beside:
             # only a row that goes on stands beside it: the first row of a display in several,
             # level with its number, with no number yet, and with something after it
             beside = [
@@ -849,7 +845,7 @@ def _equation_regions(
             label.kind, label.far_number = "text", False
         elif under := _line_over_number(label, lines):
             under.labels.append(label)
-        elif document.grouping and (below := _line_below_number(label, lines)):
+        elif below := _line_below_number(label, lines):
             below.labels.append(label)
         else:
             lines.append(_Line([label], []))  # a number inside the maths, not beside it
@@ -871,7 +867,7 @@ def _line_over_number(label: _Row, lines: list[_Line]) -> _Line | None:
 
 def _trailing_number(label: _Row, line: _Line) -> bool:
     """Is `label`, level with a line that ends in a sign that goes on, a bracketed number set
-    `NUMBERED_TRAILING_GAP` font sizes or more to its right (`LAYOUT_DISPLAY_GROUPING`)?"""
+    `NUMBERED_TRAILING_GAP` font sizes or more to its right?"""
     return bool(EQUATION_NUMBER.match(label.clean)) and label.x0 - line.box[
         2
     ] >= NUMBERED_TRAILING_GAP * max(label.size, line.size)
@@ -908,7 +904,7 @@ def _goes_on(label: _Row, line: _Line, lines: list[_Line], rows: list[_Row]) -> 
 
 def _line_below_number(label: _Row, lines: list[_Line]) -> _Line | None:
     """The line whose number `label` is, when it is set on a row of its own right above the
-    display at the display's left edge ("(10.18)" over its equation; `LAYOUT_DISPLAY_GROUPING`):
+    display at the display's left edge ("(10.18)" over its equation):
     the nearest line with no number yet that starts under it, within `NUMBER_ABOVE_GAP` font
     sizes of blank, and that the number does not stand beyond."""
     size = max(label.size, 1.0)
@@ -1012,8 +1008,6 @@ def _joins_line(
     box: BBox,
     line: _Line,
     earlier: Sequence[_Line] = (),
-    *,
-    grouping: bool = False,
 ) -> bool:
     """Does `line` continue the display equation whose last line is `above` (box `box`)?
 
@@ -1038,7 +1032,7 @@ def _joins_line(
         return True  # beside the equation: rows of a brace, a matrix or an array
     if min(above.size, line.size) <= SCRIPT_RATIO * size:
         return True  # limits under a big operator ("i = 1" under a sum) or over it
-    if grouping and (_limits_of(above, line, size) or _limits_of(line, above, size)):
+    if _limits_of(above, line, size) or _limits_of(line, above, size):
         return True  # the same at the size of the row (a paper that sets limits at 7 pt)
     for peer in (above, *earlier):  # one row of the equation to line up with is enough
         if _table_rows(peer, line, box, size):
@@ -1102,11 +1096,7 @@ def _stack_lines(lines: list[_Line], *, document: _Document) -> list[_Region]:
         reach = line.box[1] - 2 * MAX_LINE_GAP * line.size  # beyond any _joins_line reach
         active = [k for k in active if regions[k].box[3] >= reach]
         host = next(
-            (
-                k
-                for k in reversed(active)
-                if _joins_line(last[k], regions[k].box, line, peers[k], grouping=document.grouping)
-            ),
+            (k for k in reversed(active) if _joins_line(last[k], regions[k].box, line, peers[k])),
             None,
         )
         if host is None:
@@ -1121,14 +1111,13 @@ def _stack_lines(lines: list[_Line], *, document: _Document) -> list[_Region]:
         region.rules.extend(p for p in line.rules if p not in region.rules)
         region.labels.extend(line.labels)
         peers[host].append(line)
-        region.box = _union([region.box, line.box])
+        region.box = union([region.box, line.box])
         if any(c.c.isalnum() for c in line.ink) or not last[host].ink:
             last[host] = line  # a stray mark does not stand for the line above
-    if document.grouping:
-        members = [[f, *p] for f, p in zip(first, peers, strict=True)]
-        _return_stray_pieces(regions, members)
-        regions = _merge_continued_regions(regions, members)
-        regions = _absorb_contained_regions(regions)
+    members = [[f, *p] for f, p in zip(first, peers, strict=True)]
+    _return_stray_pieces(regions, members)
+    regions = _merge_continued_regions(regions, members)
+    regions = _absorb_contained_regions(regions)
     for region in regions:
         for row in [*region.rows, *region.labels]:
             row.region = region
@@ -1149,7 +1138,7 @@ def _return_stray_pieces(regions: list[_Region], members: list[list[_Line]]) -> 
     """
     for k, region in enumerate(regions):
         lines = list({id(ln): ln for ln in members[k]}.values())
-        if region.forced or len(lines) < 2:
+        if len(lines) < 2:
             continue
         piece = max(lines, key=lambda ln: ln.box[1])
         rest = [ln for ln in lines if ln is not piece]
@@ -1161,7 +1150,7 @@ def _return_stray_pieces(regions: list[_Region], members: list[list[_Line]]) -> 
             continue
         middle = (piece.box[1] + piece.box[3]) / 2
         for j, other in enumerate(regions):
-            if j == k or other.forced:
+            if j == k:
                 continue
             if any(
                 piece.size <= SCRIPT_RATIO * ln.size
@@ -1175,10 +1164,10 @@ def _return_stray_pieces(regions: list[_Region], members: list[list[_Line]]) -> 
                 kept = {id(p) for ln in rest for p in ln.rules}
                 region.rows = [r for r in region.rows if id(r) not in moved]
                 region.rules = [p for p in region.rules if id(p) in kept]
-                region.box = _union([ln.box for ln in rest])
+                region.box = union([ln.box for ln in rest])
                 other.rows.extend(piece.rows)
                 other.rules.extend(p for p in piece.rules if p not in other.rules)
-                other.box = _union([other.box, piece.box])
+                other.box = union([other.box, piece.box])
                 members[k] = rest
                 members[j].append(piece)
                 break
@@ -1205,7 +1194,7 @@ def _merge_continued_regions(regions: list[_Region], members: list[list[_Line]])
     merged: set[int] = set()
     for j, region in enumerate(regions):
         lines = members[j]
-        if region.forced or not lines or id(region) in merged:
+        if not lines or id(region) in merged:
             continue
         top = min(ln.box[1] for ln in lines)
         band = [ln for ln in lines if ln.box[1] <= top + 0.8 * ln.size and not ln.opens_system]
@@ -1217,7 +1206,6 @@ def _merge_continued_regions(regions: list[_Region], members: list[list[_Line]])
             for i, above in enumerate(regions)
             if i != j
             and id(above) not in merged
-            and not above.forced
             and members[i][0].rows[0].column == lines[0].rows[0].column
             and not (above.labels and region.labels)
             and (
@@ -1236,7 +1224,7 @@ def _merge_continued_regions(regions: list[_Region], members: list[list[_Line]])
         target.rows.extend(region.rows)
         target.rules.extend(p for p in region.rules if p not in target.rules)
         target.labels.extend(region.labels)
-        target.box = _union([target.box, region.box])
+        target.box = union([target.box, region.box])
         members[host].extend(lines)
         merged.add(id(region))
     return [r for r in regions if id(r) not in merged]
@@ -1259,11 +1247,11 @@ def _absorb_contained_regions(regions: list[_Region]) -> list[_Region]:
     merged: set[int] = set()
     for j in sorted(range(len(regions)), key=lambda k: area[k]):
         piece = regions[j]
-        if piece.forced or area[j] <= 0:
+        if area[j] <= 0:
             continue
         for i in sorted(range(len(regions)), key=lambda k: area[k]):
             host = regions[i]
-            if i == j or id(host) in merged or host.forced or area[i] <= area[j]:
+            if i == j or id(host) in merged or area[i] <= area[j]:
                 continue
             if host.labels and piece.labels:
                 continue

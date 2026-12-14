@@ -108,7 +108,7 @@ and each was read against the page:
 
 Faults of the measure found while reading and fixed before these figures (each turned a page
 of the first run into a clean one): OpenStax teacher tags (`[BL][OL]`) taken off by layout
-(`teacher_tag`), the page numbers and leaders of a contents line (`contents`), a footnote's
+(`teacher_tag`), the leaders of a contents line (`contents`; before 0.5.35 its page numbers too), a footnote's
 mark glued to its word, a figure's caption repeating the words of the formulas in it
 (`caption_marked`), a table's caption, the rows a table claims before the page's rows are
 prepared (the key terms of a physics page), and a word broken at a row end being taken by any

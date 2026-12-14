@@ -14,16 +14,12 @@ import sys
 from pathlib import Path
 
 from readablestem.cli import heldout as heldout_cli
+from readablestem.cli.args import error as _error
 from readablestem.core.paths import cache_dir
 from readablestem.gold import devset as ds
 from readablestem.gold import devset_build as build
 
 DEFAULT_SELECTION = "selection.json"
-
-
-def _error(message: str) -> int:
-    print(f"error: {message}", file=sys.stderr)
-    return 2
 
 
 def data_root(path: Path | None = None) -> Path:

@@ -307,21 +307,6 @@ def test_typed_text_survives_the_session_ending(site, browser, job):
     context.close()
 
 
-# A browser whose storage has no room left for a draft (only drafts: the page's own use of
-# storage is left alone).
-FULL = """() => {
-  const set = Storage.prototype.setItem;
-  window.__setItem = set;
-  Storage.prototype.setItem = function (name, value) {
-    if (String(name).startsWith('readablestem.draft:')) {
-      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
-    }
-    return set.call(this, name, value);
-  };
-}"""
-ROOM = "() => { Storage.prototype.setItem = window.__setItem; }"
-
-
 def test_signing_out_in_the_tab_forgets_its_drafts(site, browser, job):
     context, page = open_page(browser, site)
     url = f"{site.base}/jobs/{job}/review?item=p1-e6"
