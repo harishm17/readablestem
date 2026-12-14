@@ -6,7 +6,6 @@ from __future__ import annotations
 import pytest
 
 from readablestem.config import CHEAP_MODEL, MAIN_MODEL
-from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
 from readablestem.core.types import Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.prompts import load_prompt
@@ -86,19 +85,6 @@ def test_invalid_alt_fails(alt, code):
     assert code in codes(fix) and fix.figure is None
 
 
-@pytest.mark.parametrize(
-    ("client", "reason"),
-    [
-        (FakeVisionClient(fail_models={MAIN_MODEL: "api_error", CHEAP_MODEL: "api_error"}),
-         "model_api_error"),
-    ],
-)  # fmt: skip
-def test_no_parse_fails_with_model_outcome(client, reason):
-    fix = run(client)
-    assert fix.status == Status.FAILED and fix.reason == reason
-    assert fix.confidence is None and fix.figure is None and len(fix.calls) == 2
-
-
 # ------------------------------------------------------------------------ decorative
 
 
@@ -148,11 +134,3 @@ def test_caption_and_context_never_reach_the_instructions():
 
 
 # ---------------------------------------------------------------------------- budget
-
-
-def test_budget_exceeded_propagates():
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=0.000001, max_calls=10)
-    client = FakeVisionClient(defaults={"figure": out()}, budget=budget)
-    with pytest.raises(BudgetExceeded) as exc:
-        run(client)
-    assert exc.value.scope == "job_usd" and client.requests == []

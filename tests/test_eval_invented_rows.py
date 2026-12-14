@@ -18,13 +18,6 @@ DERIVATION = (
     "</mtable></math>"
 )
 # 4-6 Determinants: a 3 x 3 determinant read from a picture, three digits to a row.
-MATRIX = (
-    "<math display='block'><mo>|</mo><mtable>"
-    "<mtr><mtd><mn>3</mn></mtd><mtd><mo>-</mo><mn>5</mn></mtd><mtd><mn>4</mn></mtd></mtr>"
-    "<mtr><mtd><mn>5</mn></mtd><mtd><mn>2</mn></mtd><mtd><mn>1</mn></mtd></mtr>"
-    "<mtr><mtd><mn>2</mn></mtd><mtd><mn>3</mn></mtd><mtd><mo>-</mo><mn>2</mn></mtd></mtr>"
-    "</mtable><mo>|</mo></math>"
-)
 
 PAGE = """Combine like terms. Add the p terms together and the q terms together.
 18p + 15p + 6q + 5q

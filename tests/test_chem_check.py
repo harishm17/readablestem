@@ -44,7 +44,6 @@ PBCRO4_TEX = (
     r"\text{PbCrO}_4\text{(s)}"
 )
 WATER = "H2 O(𝑔) −→H2 O(𝑙)"
-WATER_TEX = r"\text{H}_2\text{O}\text{(g)} \longrightarrow \text{H}_2\text{O}\text{(l)}"
 
 
 # ------------------------------------------------------------------ right readings
@@ -85,9 +84,7 @@ IONIZATION_TEX = (
     r"2\text{HO}\text{(l)} \rightleftharpoons \text{H}^+\text{(aq)} + \text{OH}^-\text{(aq)}"
 )
 SPLIT = "2 H2 O(𝑙) −→2 H2 (𝑔) + O2 (𝑔)"
-SPLIT_TEX = r"\text{H}_2\text{O}\text{(l)} \rightarrow 2\text{H}_2\text{(g)} + \text{O}_2\text{(g)}"
 HF = "HF(aq) ⇌H+ (aq) + F−(aq)"
-HF_TEX = r"\text{HF}\text{(aq)} \rightarrow \text{H}^+\text{(aq)} + \text{F}^-\text{(aq)}"
 PEROXIDE = "H2 O2 (l) −→H2 O(l) + O2 (g)"
 PEROXIDE_TEX = (
     r"\text{H}_2\text{O}\text{(l)} \rightarrow \text{H}_2\text{O}\text{(l)} + \text{O}_2\text{(g)}"

@@ -268,7 +268,3 @@ def docx_with_equation() -> bytes:
         .replace("<w:sectPr>", math + "<w:sectPr>", 1)
     )
     return rebuild(parts, replace={"word/document.xml": document})
-
-
-_M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
-_REVISION = 'w:id="{n}" w:author="A. Author" w:date="2026-01-01T00:00:00Z"'

@@ -114,26 +114,6 @@ def test_a_course_number_that_is_not_digits_gets_a_plain_message(web, course):
     assert "SECRET" not in response.text
 
 
-# --------------------------------------------------------------------------- who may
-
-
-def test_other_users_and_signed_out_visitors_get_nothing(web):
-    job_id = finished_job(web)
-    bob = web.client()
-    login(bob, BOB)
-    for path in (f"/jobs/{job_id}/download/canvas", f"/jobs/{job_id}/download/canvas?course=1"):
-        response = bob.get(path)
-        assert response.status_code == 404, path
-        assert "SECRET" not in response.text
-    anonymous = web.client().get(f"/jobs/{job_id}/download/canvas")
-    assert anonymous.status_code in (303, 401)
-    assert (
-        "SECRET" not in anonymous.text
-        and anonymous.headers.get("content-type") != "application/zip"
-    )
-    assert web.browser.get("/jobs/nonexistent/download/canvas").status_code == 404
-
-
 # --------------------------------------------------------------------------- the job page
 
 

@@ -17,10 +17,11 @@ from html import unescape
 import pytest
 from sqlalchemy import select
 
-from fixtures.web.review_doc import review_output, review_pdf
+from fixtures.web.review_doc import GROUP, review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
 from readablestem.core.types import DocumentResult
 from readablestem.web.db import Job, ReviewEdit, session_scope
+from readablestem.web.review import FIGURE_KEEP_ACK
 
 
 @pytest.fixture
@@ -211,3 +212,29 @@ def test_the_reader_notes_of_a_page_are_shown_for_every_block_with_or_without_a_
     links = re.findall(r'<a href="[^"]*item=p1-e0[^"]*"', card)
     assert links and "p1-e4" not in card  # a link to the heading's panel, none for the paragraph
     assert "The reader's notes for page 2" not in screen(split, "?page=2")
+
+
+def test_keeping_a_figure_without_a_description_needs_the_acknowledgement(split):
+    refused = post(split, "p1-e6", action="reject", view="split")
+    assert refused.status_code == 422
+    assert FIGURE_KEEP_ACK in text_of(refused.text)
+    assert 'id="acknowledge-error-p1-e6"' in refused.text
+    assert 'href="#acknowledge-p1-e6"' in refused.text  # the error summary reaches the box
+    assert stored(split).fix_for("p1-e6").status.value == "needs_review"
+    done = post(split, "p1-e6", action="reject", acknowledge="on", view="split")
+    assert done.status_code == 303
+    assert stored(split).fix_for("p1-e6").status.value == "rejected"
+
+
+def test_a_repeated_heading_can_be_decided_one_by_one_on_the_review_screen(split):
+    body = screen(split, f"?item={GROUP}")
+    assert 'id="group-members"' in body
+    assert len(re.findall(rf'name="stay" value="{GROUP}"', body)) == 3
+    assert "Decide them one by one in the list view" not in body
+    first = post(split, "p1-e7", action="reject", stay=GROUP, view="split")
+    assert first.status_code == 303
+    assert first.headers["location"].endswith(f"?item={GROUP}#group-members")
+    assert stored(split).fix_for("p1-e7").status.value == "rejected"
+    assert stored(split).fix_for("p2-e0").status.value != "rejected"
+    # the group's own card now asks about the two that still wait
+    assert "Decide them one by one (2)" in text_of(screen(split, f"?item={GROUP}"))

@@ -74,13 +74,16 @@ def test_the_list_is_the_owners_only(web):
 # --------------------------------------------------------------------------- deleted
 
 
-def test_someone_elses_live_document_is_a_plain_not_found(web):
+def test_a_document_that_is_not_yours_to_open_gets_neutral_help_that_does_not_say_which_case(web):
     job_id = finish(web)
     bob = web.client()
     login(bob, BOB)
-    flat = text(bob.get(f"/jobs/{job_id}").text)
-    assert "There is no document at this address that this account can open." in flat
-    assert "has been deleted" not in flat and "not yours to see" not in flat
+    page = text(bob.get(f"/jobs/{job_id}").text)
+    missing = text(bob.get("/jobs/" + "0" * 32).text)
+    assert "that this account can open" in page and "Check the address and your account" in page
+    assert "ask the sender" in page
+    # identical for a document that never existed
+    assert page == missing or page.replace(job_id, "") == missing
 
 
 # --------------------------------------------------------------------------- uploads

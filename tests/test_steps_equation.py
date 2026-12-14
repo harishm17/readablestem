@@ -16,6 +16,8 @@ from readablestem.pipeline.equation_step import (
     clean_latex,
     transcribe,
 )
+from test_steps_figure import out as figure_out
+from test_steps_figure import run as run_figure
 from test_steps_support import equation_element, make_settings, use_fallback_router
 
 PNG = b"\x89PNG equation crop"
@@ -200,18 +202,24 @@ def test_main_outage_falls_back_to_cheap():
 
 
 @pytest.mark.parametrize(
-    ("client", "reason"),
+    ("step", "client", "reason"),
     [
-        (FakeVisionClient(fail_models={MAIN_MODEL: "api_error", CHEAP_MODEL: "api_error"}),
+        ("equation",
+         FakeVisionClient(fail_models={MAIN_MODEL: "api_error", CHEAP_MODEL: "api_error"}),
          "model_api_error"),
-        (FakeVisionClient(defaults={"equation": {"latex": "x"}}), "model_invalid_output"),
+        ("equation",
+         FakeVisionClient(defaults={"equation": {"latex": "x"}}),
+         "model_invalid_output"),
+        ("figure",
+         FakeVisionClient(fail_models={MAIN_MODEL: "api_error", CHEAP_MODEL: "api_error"}),
+         "model_api_error"),
     ],
 )  # fmt: skip
-def test_no_parse_fails_with_model_outcome(client, reason):
-    fix = run(client)
+def test_no_parse_fails_with_model_outcome(step, client, reason):
+    fix = (run if step == "equation" else run_figure)(client)
     assert fix.status == Status.FAILED and fix.reason == reason
-    assert fix.confidence is None and fix.equation is None
-    assert len(fix.calls) == 2  # main + fallback
+    assert fix.confidence is None and len(fix.calls) == 2  # main + fallback
+    assert (fix.equation if step == "equation" else fix.figure) is None
 
 
 @pytest.mark.parametrize(
@@ -335,12 +343,17 @@ def test_context_text_goes_only_into_context_text():
 # --------------------------------------------------------------------------- budget
 
 
-def test_budget_exceeded_propagates():
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=0.0), max_usd=1.0, max_calls=10)
-    client = FakeVisionClient(defaults={"equation": out()}, budget=budget)
+@pytest.mark.parametrize(
+    ("step", "guard_cap", "max_usd", "scope"),
+    [("equation", 0.0, 1.0, "daily"), ("figure", 1.0, 0.000001, "job_usd")],
+)
+def test_budget_exceeded_propagates(step, guard_cap, max_usd, scope):
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=guard_cap), max_usd=max_usd, max_calls=10)
+    answer = out() if step == "equation" else figure_out()
+    client = FakeVisionClient(defaults={step: answer}, budget=budget)
     with pytest.raises(BudgetExceeded) as exc:
-        run(client)
-    assert exc.value.scope == "daily" and client.requests == []
+        (run if step == "equation" else run_figure)(client)
+    assert exc.value.scope == scope and client.requests == []
 
 
 # -------------------------------------------------------------------------- privacy

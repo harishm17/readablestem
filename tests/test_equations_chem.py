@@ -11,11 +11,6 @@ from readablestem.pipeline.validate import safe_latex_to_mathml
 
 # What the authored document's gold has for `\mathrm{H_2O}`: the converter's shape before pipeline
 # 0.5.2 (one upright `mi` per letter, stored as it was made).
-AUTHORED_WATER = (
-    '<math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow>'
-    '<msub><mi mathvariant="normal">H</mi><mn>2</mn></msub><mi mathvariant="normal">O</mi>'
-    "</mrow></math>"
-)
 
 
 def mml(body: str) -> str:

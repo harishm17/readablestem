@@ -24,7 +24,6 @@ def page(*cells: str, outside: str = "") -> str:
 
 
 X1 = math("<mi>x</mi><mo>=</mo><mn>1</mn>")
-Y2 = math("<mi>y</mi><mo>=</mo><mn>2</mn>")
 
 
 def test_pairs_are_one_to_one():

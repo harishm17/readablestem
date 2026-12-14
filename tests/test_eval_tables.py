@@ -56,9 +56,6 @@ def pred(cells: list[T.Cell], page: int = 0, **kw) -> T.PredTable:
     return T.PredTable(doc="d", page=page, cells=cells, **kw)
 
 
-KEY_TERMS = grid_cells([["accuracy", "ampere", "constant"], ["meter", "second", "slope"]], 0)
-
-
 def test_a_missed_table_scores_zero_and_keeps_its_header_and_maths_denominators():
     rows, _, _ = T.score_documents([gold("g", GOLD)], [])
     (row,) = rows

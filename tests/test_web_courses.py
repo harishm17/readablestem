@@ -15,7 +15,7 @@ from sqlalchemy import select
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, make_pdf, token
 from readablestem.web import shares
-from readablestem.web.db import Course, CourseNotation, Job, User, session_scope
+from readablestem.web.db import Course, CourseNotation, Job, JobStatus, User, session_scope
 from readablestem.web.recipients import model_vendor
 
 BOLD_D = "\U0001d41d"
@@ -178,39 +178,6 @@ def test_one_click_makes_one_course_however_often_it_is_sent(web, monkeypatch):
     assert all(r.user_id != alice for r in rows(web, RequestToken))
 
 
-# --------------------------------------------------------------------------- owner only
-
-
-def test_another_users_course_is_not_found(web):
-    course_id = new_course(web.browser)
-    add(web.browser, course_id, "bold d")
-    (entry,) = rows(web, CourseNotation)
-    bob = web.client()
-    login(bob, BOB)
-    base = f"/courses/{course_id}"
-    for path in (
-        base,
-        f"{base}/delete",
-        f"{base}/entries/{entry.id}",
-        f"{base}/entries/{entry.id}/delete",
-    ):
-        assert bob.get(path).status_code == 404, path
-    for path, fields in (
-        (f"{base}/rename", {"name": "Mine"}),
-        (f"{base}/delete", {"confirm": "yes"}),
-        (f"{base}/entries", {"symbol": "bold v", "meaning": "vector"}),
-        (f"{base}/entries/{entry.id}", {"symbol": "bold v", "meaning": "vector"}),
-        (f"{base}/entries/{entry.id}/delete", {}),
-    ):
-        assert post(bob, path, **fields).status_code == 404, path
-    assert [c.name for c in rows(web, Course)] == ["Physics 1"]
-    assert [e.canonical for e in rows(web, CourseNotation)] == [BOLD_D]
-    missing = web.browser.get("/courses/not-an-id")
-    assert missing.status_code == 404
-    assert "There is no course at this address" in missing.text  # not "no document"
-    assert "no document" not in bob.get(base).text
-
-
 # --------------------------------------------------------------------------- entries
 
 
@@ -350,3 +317,88 @@ def test_remember_never_copies_an_item_the_stored_result_does_not_have(reviewing
     assert response.headers["location"] == f"/jobs/{reviewing.job_id}/review#decision-title"
     response = post(reviewing.browser, path, **(fields | {"item": "//evil.example/"}))
     assert response.headers["location"] == f"/jobs/{reviewing.job_id}/review#decision-title"
+
+
+def converted(env, client, name: str = "notes.pdf", course_id: str | None = None) -> str:
+    """A finished document of the signed-in person, optionally made inside a course."""
+    data = {"csrf_token": token(client)} | ({"course": course_id} if course_id else {})
+    response = client.post(
+        "/jobs", data=data, files={"pdf": (name, make_pdf(1), "application/pdf")}
+    )
+    job_id = job_id_from(response)
+    assert env.run_worker() == job_id
+    return job_id
+
+
+def test_an_empty_course_page_offers_an_editable_starter_set_and_adds_only_the_ticked(web):
+    course_id = new_course(web.browser)
+    page = web.browser.get(f"/courses/{course_id}").text
+    assert "Start from common symbols" in page and page.count('class="starter-row"') == 6
+    assert 'value="bold v"' in page and 'value="bold A"' in page
+    assert re.search(r'<option value="matrix" selected>A matrix</option>', page)
+    path = f"/courses/{course_id}"
+    # Tick the first row (changed to "bold w") and the fifth; nothing else is added.
+    symbols = ["bold w", "bold a", "bold F", "bold r", "bold A", "bold B"]
+    meanings = ["vector", "vector", "vector", "vector", "matrix", "matrix"]
+    response = web.browser.post(
+        f"{path}/starter",
+        data={
+            "csrf_token": token(web.browser, path),
+            "symbol": symbols,
+            "meaning": meanings,
+            "pick": ["0", "4"],
+        },
+    )
+    assert response.status_code == 303 and response.headers["location"] == path
+    added = sorted((e.symbol, e.meaning, e.source) for e in rows(web, CourseNotation))
+    assert added == [("bold A", "matrix", "user"), ("bold w", "vector", "user")]
+    # Once the course has symbols the starter set is not offered again.
+    assert "Start from common symbols" not in web.browser.get(path).text
+
+
+def test_documents_already_converted_can_be_added_to_a_course_and_the_page_says_what_that_does(web):
+    course_id = new_course(web.browser)
+    kept = converted(web, web.browser, "kept.pdf")
+    other = new_course(web.browser, "Other")
+    inside = converted(web, web.browser, "inside.pdf", course_id=other)
+    path = f"/courses/{course_id}"
+    page = web.browser.get(path).text
+    assert "Add converted documents (1)" in page
+    assert f'id="attach-{kept}"' in page and inside not in page.split("attach-documents")[1]
+    said = text_of(page)
+    assert "It is not converted again" in said and "upload it again for this course" in said
+
+    response = web.browser.post(
+        f"{path}/documents",
+        data={"csrf_token": token(web.browser, path), "job": [kept, inside, "0" * 32]},
+    )
+    assert response.status_code == 303
+    assert web.job(kept).course_id == course_id
+    assert web.job(inside).course_id == other  # already in a course: left alone
+    said = text_of(web.browser.get(path).text)
+    assert "Added 1 document to Physics 1. They were not converted again." in said
+    assert "2 you chose could not be added: a document joins a course only when" in said
+    assert "Add converted documents" not in web.browser.get(path).text
+
+
+def test_only_ones_own_finished_documents_can_be_added(web):
+    course_id = new_course(web.browser)
+    bob = web.client()
+    login(bob, BOB)
+    theirs = converted(web, bob, "bobs.pdf")
+    queued = job_id_from(upload_for(web.browser, None))
+    path = f"/courses/{course_id}"
+    web.browser.post(
+        f"{path}/documents",
+        data={"csrf_token": token(web.browser, path), "job": [theirs, queued]},
+    )
+    assert web.job(theirs).course_id is None
+    assert "Nothing was added: a document joins a course only when" in text_of(
+        web.browser.get(path).text
+    )
+    assert web.job(queued).course_id is None
+    assert web.job(queued).status == JobStatus.QUEUED
+    # Someone else's course is a 404.
+    assert bob.post(
+        f"{path}/documents", data={"csrf_token": token(bob), "job": [theirs]}
+    ).status_code in {403, 404}

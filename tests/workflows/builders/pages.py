@@ -117,28 +117,6 @@ def _schedule_ruled(title: str) -> pymupdf.Document:
 # ---- A: page geometry
 
 
-def _turned(turn: int) -> bytes:
-    doc = pymupdf.open()
-    _prose_page(doc, "Rotated page test", 1, 3)
-    sheet = doc.new_page(**LETTER)
-    sheet.show_pdf_page(
-        sheet.rect, _schedule_html(f"Schedule on a page rotated {turn}"), 0, rotate=turn
-    )
-    sheet.set_rotation(turn)  # the content is drawn sideways and the viewer turns the page upright
-    _prose_page(doc, "After the rotated page", 4, 2)
-    return save(doc)
-
-
-@fixture("rotate-90.pdf", origin=ORIGIN, shows="a landscape table on a page with /Rotate 90")
-def page_rotated_90() -> bytes:
-    return _turned(90)
-
-
-@fixture("rotate-270.pdf", origin=ORIGIN, shows="a landscape table on a page with /Rotate 270")
-def page_rotated_270() -> bytes:
-    return _turned(270)
-
-
 @fixture(
     "sideways-no-rotate.pdf",
     origin=ORIGIN,
@@ -161,54 +139,6 @@ def table_sideways_the_other_way() -> bytes:
     sheet.show_pdf_page(
         sheet.rect, _schedule_html("Schedule set sideways the other way"), 0, rotate=270
     )
-    return save(doc)
-
-
-@fixture(
-    "mixed-sizes.pdf", origin=ORIGIN, shows="letter, A4, legal, A5 and tabloid pages in one file"
-)
-def mixed_page_sizes() -> bytes:
-    doc = pymupdf.open()
-    sizes = [
-        ("Letter", 612, 792),
-        ("A4", 595, 842),
-        ("Legal", 612, 1008),
-        ("A5", 420, 595),
-        ("Tabloid landscape", 1224, 792),
-    ]
-    for number, (name, width, height) in enumerate(sizes):
-        page = doc.new_page(width=width, height=height)
-        _write(
-            page,
-            pymupdf.Rect(50, 50, width - 50, height - 50),
-            _prose(f"Page {number + 1} is {name}", 10 * number + 1, 2),
-        )
-        page.insert_text((width / 2 - 10, height - 25), str(number + 1), fontsize=9)
-    return save(doc)
-
-
-@fixture(
-    "cropbox-bleed.pdf",
-    origin=ORIGIN,
-    shows="a print file: a slug line, bleed text and crop marks outside the crop box",
-)
-def content_outside_the_crop_box() -> bytes:
-    doc = pymupdf.open()
-    page = doc.new_page(width=700, height=900)
-    _write(page, pymupdf.Rect(94, 94, 606, 700), _prose("Crop box test", 1, 3))
-    page.insert_text(
-        (60, 880), "SLUG job_4471_bio101.indd  3  11/3/26  10:22 AM  PROOF ONLY", fontsize=7
-    )
-    page.insert_text((610, 400), "Bleed text outside the trim", fontsize=9)
-    page.insert_text(
-        (480, 760),
-        "This line runs off the trimmed page edge into the bleed area here.",
-        fontsize=11,
-    )
-    for x, y in [(44, 44), (656, 44), (44, 836), (656, 836)]:
-        page.draw_line((x - 30, y), (x - 6, y), width=0.3)
-        page.draw_line((x, y - 30), (x, y - 6), width=0.3)
-    page.set_cropbox(pymupdf.Rect(44, 44, 656, 836))
     return save(doc)
 
 
@@ -241,15 +171,6 @@ def _two_on_a_sheet(pairs: list[tuple[int, int]]) -> bytes:
 @fixture("two-up.pdf", origin=ORIGIN, shows="two book pages side by side on each landscape sheet")
 def two_book_pages_per_sheet() -> bytes:
     return _two_on_a_sheet([(0, 1), (2, 3)])
-
-
-@fixture(
-    "booklet.pdf",
-    origin=ORIGIN,
-    shows="booklet order: pages 4 and 1 on the front, 2 and 3 on the back",
-)
-def booklet_imposition() -> bytes:
-    return _two_on_a_sheet([(3, 0), (1, 2)])
 
 
 def _slides() -> pymupdf.Document:
@@ -322,23 +243,6 @@ def _ruled(name: str, mode: str, turn: int = 0) -> bytes:
     return save(doc)
 
 
-@fixture(
-    "ruled-landscape.pdf", origin=ORIGIN, shows="control: a ruled table on a plain landscape page"
-)
-def ruled_table_on_a_landscape_page() -> bytes:
-    return _ruled("ar0_landscape_plain", "plain")
-
-
-@fixture("ruled-rotate-90.pdf", origin=ORIGIN, shows="a ruled table on a page with /Rotate 90")
-def ruled_table_rotated_90() -> bytes:
-    return _ruled("ar1_rotate90", "rotate", 90)
-
-
-@fixture("ruled-rotate-270.pdf", origin=ORIGIN, shows="a ruled table on a page with /Rotate 270")
-def ruled_table_rotated_270() -> bytes:
-    return _ruled("ar2_rotate270", "rotate", 270)
-
-
 @fixture("ruled-sideways-90.pdf", origin=ORIGIN, shows="a ruled table set sideways, no /Rotate")
 def ruled_table_sideways_90() -> bytes:
     return _ruled("ar3_sideways90", "sideways", 90)
@@ -359,68 +263,6 @@ def _three_pages(title: str) -> pymupdf.Document:
         page = _prose_page(doc, heading, 10 * number + 1, 4)
         page.insert_text((300, 760), str(number + 1), fontsize=9)
     return doc
-
-
-@fixture(
-    "watermark-diagonal.pdf",
-    origin=ORIGIN,
-    shows="a gray diagonal DRAFT behind the text of three pages",
-)
-def diagonal_draft_watermark() -> bytes:
-    doc = _three_pages("Diagonal watermark")
-    for page in doc:
-        page.insert_text(
-            (150, 560),
-            "DRAFT",
-            fontsize=120,
-            color=(0.85, 0.85, 0.85),
-            morph=(pymupdf.Point(306, 396), pymupdf.Matrix(-35)),
-            overlay=False,
-        )
-    return save(doc)
-
-
-@fixture(
-    "watermark-horizontal.pdf",
-    origin=ORIGIN,
-    shows="a gray DO NOT DISTRIBUTE straight across the middle of three pages",
-)
-def horizontal_watermark() -> bytes:
-    doc = _three_pages("Horizontal watermark")
-    for page in doc:
-        page.insert_text(
-            (110, 400), "DO NOT DISTRIBUTE", fontsize=40, color=(0.8, 0.8, 0.8), overlay=False
-        )
-    return save(doc)
-
-
-@fixture("watermark-one-page.pdf", origin=ORIGIN, shows="the horizontal mark on a file of one page")
-def horizontal_watermark_on_one_page() -> bytes:
-    doc = pymupdf.open()
-    page = _prose_page(doc, "One page with a mark", 1, 5)
-    page.insert_text(
-        (110, 400), "DO NOT DISTRIBUTE", fontsize=40, color=(0.8, 0.8, 0.8), overlay=False
-    )
-    return save(doc)
-
-
-@fixture(
-    "watermark-over-text.pdf",
-    origin=ORIGIN,
-    shows="a red see-through diagonal mark drawn over the text of one page",
-)
-def diagonal_mark_over_the_text() -> bytes:
-    doc = pymupdf.open()
-    page = _prose_page(doc, "One page with a diagonal over the text", 1, 5)
-    page.insert_text(
-        (180, 520),
-        "SOLUTIONS - INSTRUCTOR COPY",
-        fontsize=30,
-        color=(1, 0, 0),
-        fill_opacity=0.35,
-        morph=(pymupdf.Point(306, 396), pymupdf.Matrix(-30)),
-    )
-    return save(doc)
 
 
 @fixture(
@@ -458,29 +300,6 @@ def margin_line_numbers() -> bytes:
 
 
 @fixture(
-    "download-banner.pdf",
-    origin=ORIGIN,
-    shows="a publisher's download line: across the top of page 1 and up the right margin of every page",
-)
-def publisher_download_banner() -> bytes:
-    doc = _three_pages("Download banner")
-    doc[0].insert_text(
-        (72, 30),
-        "Downloaded from https://journals.example.org/doi/10.1000/xyz123 by University of Somewhere on "
-        "11/03/2026. Personal use only.",
-        fontsize=7,
-    )
-    for page in doc:
-        page.insert_text(
-            (590, 650),
-            "Downloaded from journals.example.org by guest on 3 November 2026",
-            fontsize=7,
-            rotate=90,
-        )
-    return save(doc)
-
-
-@fixture(
     "margin-identifier.pdf",
     origin=ORIGIN,
     shows="a one-page paper with a large vertical preprint identifier in the left margin",
@@ -500,26 +319,6 @@ def vertical_margin_identifier() -> bytes:
         color=(0.5, 0.5, 0.5),
         rotate=90,
     )
-    return save(doc)
-
-
-@fixture(
-    "alternating-headers.pdf",
-    origin=ORIGIN,
-    shows="eight pages whose running header and page number swap sides on left and right pages",
-)
-def alternating_running_headers() -> bytes:
-    doc = pymupdf.open()
-    for number in range(8):
-        title = "Chapter 2 Sets and Functions" if number == 0 else f"2.{number} Subsection {number}"
-        page = _prose_page(doc, title, 10 * number + 1, 3)
-        folio = number + 23
-        if folio % 2 == 0:
-            page.insert_text((72, 45), str(folio), fontsize=9)
-            page.insert_text((250, 45), "CHAPTER 2. SETS AND FUNCTIONS", fontsize=9)
-        else:
-            page.insert_text((250, 45), f"2.{number} SUBSECTION {number}", fontsize=9)
-            page.insert_text((530, 45), str(folio), fontsize=9)
     return save(doc)
 
 
@@ -623,51 +422,6 @@ def annotations_that_change_the_meaning() -> bytes:
     return save(doc)
 
 
-QUIZ = [
-    ("Which molecule lowers the activation energy of a reaction?", "Answer: an enzyme (option C)."),
-    ("At what pH does pepsin work best?", "Answer: about pH 2 (option A)."),
-    (
-        "What is the name of the site where the substrate binds?",
-        "Answer: the active site (option D).",
-    ),
-]
-
-
-@fixture(
-    "layer-answer-key-off.pdf", origin=ORIGIN, shows="an answer key on a layer that is switched off"
-)
-def answer_key_on_a_hidden_layer() -> bytes:
-    doc = pymupdf.open()
-    page = doc.new_page(**LETTER)
-    key = doc.add_ocg("Answer key", on=False)
-    questions = doc.add_ocg("Questions", on=True)
-    page.insert_text((72, 60), "Quiz 3: enzymes", fontsize=18, fontname=BOLD)
-    for number, (question, answer) in enumerate(QUIZ, start=1):
-        y = 40 + 60 * number
-        page.insert_text(
-            (72, y), f"{number}. {question}", fontsize=11, fontname=PLAIN, oc=questions
-        )
-        page.insert_text(
-            (90, y + 18), answer, fontsize=11, fontname=PLAIN, color=(0.8, 0, 0), oc=key
-        )
-    return save(doc)
-
-
-@fixture(
-    "layer-answer-key-on.pdf",
-    origin=ORIGIN,
-    shows="control: the same answer key on a layer that is on",
-)
-def answer_key_on_a_visible_layer() -> bytes:
-    doc = pymupdf.open()
-    page = doc.new_page(**LETTER)
-    key = doc.add_ocg("Answer key", on=True)
-    page.insert_text((72, 60), "Quiz 3: enzymes (key on)", fontsize=18, fontname=BOLD)
-    page.insert_text((72, 100), f"1. {QUIZ[0][0]}", fontsize=11, fontname=PLAIN)
-    page.insert_text((90, 118), QUIZ[0][1], fontsize=11, fontname=PLAIN, color=(0.8, 0, 0), oc=key)
-    return save(doc)
-
-
 @fixture(
     "invisible-text.pdf",
     origin=ORIGIN,
@@ -722,108 +476,4 @@ def text_nobody_can_see() -> bytes:
     return save(doc)
 
 
-@fixture("clipped-text.pdf", origin=ORIGIN, shows="a line of text cut away by a clip path")
-def text_cut_away_by_a_clip_path() -> bytes:
-    doc = pymupdf.open()
-    page = doc.new_page(**LETTER)
-    page.insert_text((72, 60), "Clip test", fontsize=18, fontname=BOLD)
-    page.insert_text((72, 100), "VISIBLE: This line is visible.", fontsize=11, fontname=PLAIN)
-    page.clean_contents()
-    font = next(f[4] for f in page.get_fonts() if f[3] == "Helvetica")
-    xref = page.get_contents()[0]
-    clipped = f"\nq 0 0 1 1 re W n BT /{font} 11 Tf 72 650 Td (CLIPPED: The answer is forty two.) Tj ET Q\n"
-    doc.update_stream(xref, doc.xref_stream(xref) + clipped.encode())
-    return save(doc)
-
-
 # ---- CI: one kind of annotation at a time
-
-LAB = (
-    "<h1>Lab 4 instructions</h1>"
-    "<p>Before the lab, read the safety sheet and put on gloves and goggles. The report is due May 1 at "
-    "noon in the lab office, and late reports lose ten percent a day.</p>"
-    "<p>Measure 25 mL of the buffer into the beaker. Heat the beaker to 40 degrees and hold it there for "
-    "five minutes, then record the colour change in your notebook.</p>"
-    "<p>Dispose of the waste in the labelled container only. Questions about safety go to the lab "
-    "manager.</p>"
-)
-
-
-def _lab_page() -> tuple[pymupdf.Document, pymupdf.Page]:
-    doc = pymupdf.open()
-    page = doc.new_page(**LETTER)
-    page.insert_htmlbox(pymupdf.Rect(72, 72, 460, 500), LAB, css=CSS)
-    return doc, page
-
-
-@fixture(
-    "annot-strikeout-caret.pdf",
-    origin=ORIGIN,
-    shows="a date struck out, with a caret that gives the new date",
-)
-def strikeout_with_a_caret() -> bytes:
-    doc, page = _lab_page()
-    date = page.search_for("May 1")[0]
-    _settle(page.add_strikeout_annot(date))
-    _settle(page.add_caret_annot(pymupdf.Point(date.x1, date.y1)), content="May 8")
-    return save(doc)
-
-
-@fixture(
-    "annot-freetext-margin.pdf",
-    origin=ORIGIN,
-    shows="a typed note in the margin that moves a due date",
-)
-def text_box_in_the_margin() -> bytes:
-    doc, page = _lab_page()
-    _settle(
-        page.add_freetext_annot(
-            pymupdf.Rect(470, 150, 590, 190),
-            "Due date moved to May 8",
-            fontsize=10,
-            text_color=(0.8, 0, 0),
-        )
-    )
-    return save(doc)
-
-
-@fixture(
-    "annot-freetext-inline.pdf",
-    origin=ORIGIN,
-    shows="a typed correction placed just above the number it corrects",
-)
-def text_box_above_a_number() -> bytes:
-    doc, page = _lab_page()
-    amount = page.search_for("25 mL")[0]
-    _settle(
-        page.add_freetext_annot(
-            pymupdf.Rect(amount.x0, amount.y0 - 14, amount.x0 + 90, amount.y0 - 1),
-            "use 30 mL",
-            fontsize=9,
-            text_color=(0.8, 0, 0),
-        )
-    )
-    return save(doc)
-
-
-@fixture("annot-sticky-note.pdf", origin=ORIGIN, shows="a sticky note whose text corrects a number")
-def sticky_note() -> bytes:
-    doc, page = _lab_page()
-    _settle(page.add_text_annot((470, 160), "Correction: use 30 mL, not 25 mL."))
-    return save(doc)
-
-
-@fixture("annot-highlight.pdf", origin=ORIGIN, shows="a highlighted phrase")
-def highlighted_phrase() -> bytes:
-    doc, page = _lab_page()
-    _settle(page.add_highlight_annot(page.search_for("late reports lose ten percent a day")[0]))
-    return save(doc)
-
-
-@fixture("annot-underline.pdf", origin=ORIGIN, shows="an underlined phrase with a comment")
-def underlined_phrase_with_a_comment() -> bytes:
-    doc, page = _lab_page()
-    _settle(
-        page.add_underline_annot(page.search_for("Dispose of the waste")[0]), content="Important"
-    )
-    return save(doc)

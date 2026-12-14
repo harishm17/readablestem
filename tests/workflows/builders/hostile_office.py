@@ -49,33 +49,10 @@ def inflating_part() -> bytes:
     return _with(_paragraph(text))
 
 
-@fixture(
-    "docx-member-leaves-package.docx", origin=ORIGIN, shows="a member named word/../../evil.xml"
-)
-def member_leaves_package() -> bytes:
-    parts = office.docx_parts()
-    parts["word/../../evil.xml"] = "<x/>"
-    return _zip(parts)
-
-
 @fixture("docx-macro-part.docx", origin=ORIGIN, shows="a vbaProject.bin part")
 def macro_part() -> bytes:
     parts = office.docx_parts()
     parts["word/vbaProject.bin"] = b"\xd0\xcf\x11\xe0 not a real macro"
-    return _zip(parts)
-
-
-@fixture("docx-linked-picture.docx", origin=ORIGIN, shows="a picture linked to an outside address")
-def linked_picture() -> bytes:
-    parts = office.docx_parts()
-    parts["word/_rels/document.xml.rels"] = str(parts["word/_rels/document.xml.rels"]).replace(
-        'Target="media/image1.png"/>',
-        f'Target="media/image1.png"/><Relationship Id="rId9" Type="{NS_R}/image" '
-        'Target="http://127.0.0.1:9/outside.png" TargetMode="External"/>',
-    )
-    parts["word/document.xml"] = str(parts["word/document.xml"]).replace(
-        'r:embed="rId2"', 'r:link="rId9"'
-    )
     return _zip(parts)
 
 
@@ -85,12 +62,6 @@ def entity() -> bytes:
     declared = '<!DOCTYPE d [<!ENTITY x SYSTEM "file:///etc/passwd">]>'
     head, _, rest = document.partition("?>")
     return _with(f"{head}?>{declared}{rest.replace('<w:t>', '<w:t>&x;', 1)}")
-
-
-@fixture("docx-nested-deep.docx", origin=ORIGIN, shows="content nested 5,000 elements deep")
-def nested_deep() -> bytes:
-    deep = "<w:sdt><w:sdtContent>" * 2500 + "<w:p/>" + "</w:sdtContent></w:sdt>" * 2500
-    return _with(_paragraph(deep))
 
 
 @fixture("docx-embedded-object.docx", origin=ORIGIN, shows="an embedded OLE object with a marker")

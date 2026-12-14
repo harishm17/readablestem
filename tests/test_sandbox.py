@@ -7,6 +7,11 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
 import time
 
 import pytest
@@ -30,6 +35,37 @@ def perl(code: str, tmp_path, **kwargs):
     return outcome, log.read_text() if log.exists() else ""
 
 
+needs_landlock = pytest.mark.skipif(
+    not (
+        sandbox.landlock_abi() >= sandbox.LANDLOCK_MIN_ABI
+        and seccomp.supported()
+        and sys.platform == "linux"
+    ),
+    reason="needs Landlock ABI 6 or later",
+)
+BACKENDS = [
+    pytest.param("bwrap", marks=needs_sandbox),
+    pytest.param("landlock", marks=needs_landlock),
+]
+
+
+def run_perl(backend: str, code: str, tmp_path, **kwargs):
+    """Run Perl on the named backend, with a writable output folder as `$ARGV[0]`."""
+    out = tmp_path / "out"
+    out.mkdir(exist_ok=True)
+    log = tmp_path / "log"
+    outcome = sandbox._run(
+        backend,
+        [PERL, "-e", code, "/out" if backend == "bwrap" else str(out)],
+        rw=((out, "/out"),),
+        env={"HOME": "/tmp"},
+        log=log,
+        cgroup=False,
+        **kwargs,
+    )
+    return outcome, log.read_text() if log.exists() else ""
+
+
 def test_missing_bubblewrap_is_refused_not_bypassed(monkeypatch):
     monkeypatch.setattr(sandbox.shutil, "which", lambda name: None)
     with pytest.raises(sandbox.SandboxUnavailable):
@@ -41,41 +77,6 @@ def test_missing_bubblewrap_is_refused_not_bypassed(monkeypatch):
     finally:
         monkeypatch.undo()
         sandbox.backend.cache_clear()
-
-
-@needs_sandbox
-def test_environment_is_empty_and_secrets_stay_out(tmp_path, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-secret")
-    monkeypatch.setenv("SESSION_SECRET", "another-secret")
-    outcome, text = perl(
-        'print join(",", sort keys %ENV), "\\n"; print join("", values %ENV), "\\n";', tmp_path
-    )
-    assert outcome.ok
-    assert "secret" not in text
-    assert "ANTHROPIC" not in text and "SESSION" not in text
-
-
-@needs_sandbox
-def test_host_files_outside_the_mounts_cannot_be_read(tmp_path):
-    secret = tmp_path / "private.txt"
-    secret.write_text("do not read")
-    _outcome, text = perl(
-        f'print((-e "{secret}") ? "visible" : "absent");',
-        tmp_path,
-    )
-    assert "absent" in text
-
-
-@needs_sandbox
-def test_no_network(tmp_path):
-    _outcome, text = perl(
-        "use Socket; my $r = 'nosocket';"
-        "if (socket(S, PF_INET, SOCK_STREAM, 0)) "
-        '{ $r = connect(S, sockaddr_in(80, inet_aton("1.1.1.1"))) ? "reached" : "unreachable"; }'
-        "print $r;",
-        tmp_path,
-    )
-    assert text in ("unreachable", "nosocket")
 
 
 @needs_sandbox
@@ -122,22 +123,9 @@ def _syscall_errno(tmp_path, number_expr: str) -> str:
     return text
 
 
-DENIED = [
-    "ptrace", "mount", "umount2", "pivot_root", "keyctl", "add_key", "request_key", "bpf",
-    "perf_event_open", "userfaultfd", "unshare", "setns", "kexec_load", "kexec_file_load",
-    "init_module", "finit_module", "process_vm_readv", "process_vm_writev", "io_uring_setup",
-    "io_uring_enter", "io_uring_register", "chroot", "reboot", "open_by_handle_at",
-]  # fmt: skip
 needs_filter = pytest.mark.skipif(
     not seccomp.supported(), reason="the filter knows x86-64 and arm64 only"
 )
-
-
-@needs_sandbox
-@needs_filter
-@pytest.mark.parametrize("name", DENIED)
-def test_the_denied_calls_answer_eperm_inside_the_sandbox(tmp_path, name):
-    assert _syscall_errno(tmp_path, f"{seccomp.number(name)}, 0, 0, 0, 0") == "EPERM"
 
 
 @needs_sandbox
@@ -148,27 +136,6 @@ def test_a_fork_bomb_stops_at_the_task_limit(tmp_path):
     )
     _outcome, text = perl(program, tmp_path, limits=sandbox.Limits(wall_s=30, pids=16))
     assert text.isdigit() and int(text) <= 16
-
-
-@needs_sandbox
-def test_killing_the_caller_leaves_no_sandboxed_process():
-    import signal
-    import subprocess
-    import sys
-    import time
-
-    marker = f"sleep {os.getpid()}1"
-    inner = (
-        "from readablestem.core import sandbox as s;"
-        f"s.run(['/bin/sh', '-c', {marker!r}], limits=s.Limits(wall_s=60))"
-    )
-    caller = subprocess.Popen([sys.executable, "-I", "-c", inner], start_new_session=True)
-    time.sleep(2)
-    os.killpg(caller.pid, signal.SIGKILL)
-    caller.wait()
-    time.sleep(1)
-    survivors = subprocess.run(["pgrep", "-f", marker], capture_output=True, text=True).stdout
-    assert survivors.strip() == ""
 
 
 @needs_sandbox
@@ -228,3 +195,121 @@ def test_the_exclusive_gate_lets_one_holder_in_at_a_time():
         pass
     with sandbox.exclusive("test-gate", 1):  # free again
         pass
+
+
+# ---------------------------------------------------- the same contracts on both backends
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_the_environment_is_empty_and_secrets_stay_out(backend, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-secret")
+    monkeypatch.setenv("SESSION_SECRET", "another-secret")
+    code = (
+        'print join(",", sort grep { !/^(PATH|HOME|TMPDIR|PWD)$/ } keys %ENV), "|"; '
+        'print((join("", values %ENV) =~ /secret/) ? "visible" : "absent");'
+    )
+    outcome, text = run_perl(backend, code, tmp_path)
+    assert outcome.ok and text == "|absent"
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_files_of_the_host_outside_the_grants_cannot_be_read(backend, tmp_path):
+    secret = tmp_path.parent / f"{tmp_path.name}-secret.txt"
+    secret.write_text("TOPSECRET")
+    # Bubblewrap does not mount the folder at all; Landlock only refuses the opening.
+    exists = f' print "secret:", ((-e "{secret}") ? "visible" : "absent");'
+    try:
+        code = (
+            f"for my $p ('/etc/shadow', '/app/pyproject.toml', '{secret}', \"$ENV{{HOME}}/x\") "
+            '{ print "$p:", (open(F,"<",$p) ? "READ" : "no"), "\\n" }'
+            + (exists if backend == "bwrap" else "")
+        )
+        outcome, text = run_perl(backend, code, tmp_path)
+    finally:
+        secret.unlink()
+    assert outcome.ok
+    assert "READ" not in text and "visible" not in text and "TOPSECRET" not in text
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_no_network_not_even_a_local_port(backend, tmp_path):
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    port = server.getsockname()[1]
+    hits: list[int] = []
+    threading.Thread(
+        target=lambda: hits.append(1) if server.accept() else None, daemon=True
+    ).start()
+    code = (
+        "use Socket; my $r = socket(S, PF_INET, SOCK_STREAM, 0) ? 'socket' : 'nosocket:'.($!+0);"
+        " if ($r eq 'socket') { $r = connect(S, sockaddr_in("
+        f"{port}, inet_aton('127.0.0.1'))) ? 'CONNECTED' : 'refused' }}"
+        " print $r;"
+    )
+    outcome, text = run_perl(backend, code, tmp_path)
+    server.close()
+    assert outcome.ok and "CONNECTED" not in text
+    assert hits == []
+
+
+BWRAP_DENIED = [
+    "ptrace", "mount", "umount2", "pivot_root", "keyctl", "add_key", "request_key", "bpf",
+    "perf_event_open", "userfaultfd", "unshare", "setns", "kexec_load", "kexec_file_load",
+    "init_module", "finit_module", "process_vm_readv", "process_vm_writev", "io_uring_setup",
+    "io_uring_enter", "io_uring_register", "chroot", "reboot", "open_by_handle_at",
+]  # fmt: skip
+LANDLOCK_DENIED = [
+    "ptrace", "mount", "unshare", "setns", "bpf", "io_uring_setup", "keyctl", "socket",
+    "connect", "bind", "listen", "accept", "socketpair", "setsid", "setpgid",
+    "landlock_create_ruleset", "landlock_add_rule", "landlock_restrict_self",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("backend", "name"),
+    [
+        *(
+            pytest.param("bwrap", name, marks=[needs_sandbox, needs_filter])
+            for name in BWRAP_DENIED
+        ),
+        *(pytest.param("landlock", name, marks=needs_landlock) for name in LANDLOCK_DENIED),
+    ],
+)
+def test_the_denied_calls_answer_eperm_inside_the_sandbox(backend, name, tmp_path):
+    code = (
+        f"my $r = syscall({seccomp.number(name)}, 0, 0, 0, 0, 0); use Errno qw(EPERM);"
+        'print(($r < 0 && $! == EPERM) ? "denied" : "allowed:$r:".($!+0));'
+    )
+    outcome, text = run_perl(backend, code, tmp_path)
+    assert outcome.ok and text == "denied", text
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_killing_the_caller_leaves_no_sandboxed_process(backend, tmp_path):
+    marks = ("sleep 883", "sleep 884")
+    inner = (
+        "import sys; from pathlib import Path; from readablestem.core import sandbox as s;"
+        "o = Path(sys.argv[2]); o.mkdir(exist_ok=True);"
+        "s._run(sys.argv[1], ['/bin/sh', '-c', 'sleep 883 & sleep 884'], rw=((o, '/out'),),"
+        " limits=s.Limits(wall_s=60), cgroup=False)"
+    )
+    proc = subprocess.Popen(
+        [sys.executable, "-c", inner, backend, str(tmp_path / "o")],
+        start_new_session=True,
+        env={**os.environ},
+    )
+    for _ in range(50):
+        time.sleep(0.2)
+        ps = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
+        if marks[1] in ps:
+            break
+    assert marks[1] in ps
+    os.kill(proc.pid, signal.SIGKILL)  # what a deadline does to a conversion child
+    proc.wait()
+    for _ in range(30):
+        time.sleep(0.2)
+        ps = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
+        if not any(mark in ps for mark in marks):
+            break
+    assert not any(mark in ps for mark in marks)

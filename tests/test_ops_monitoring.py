@@ -4,11 +4,9 @@ replay, per-user daily spend, the sign-up cap warning, and the larger connection
 from __future__ import annotations
 
 import csv
-import logging
 from datetime import UTC, datetime
 
 import pytest
-import structlog
 from sqlalchemy import select
 
 from fixtures.web.support import ADMIN, WebEnv, login
@@ -77,23 +75,6 @@ def test_healthz_ops_is_503_with_the_status_word_and_the_admin_sees_the_database
 
 
 # --------------------------------------------------------------------------- cron CLI
-
-
-@pytest.fixture
-def cli_database(tmp_path, monkeypatch):
-    url = f"sqlite:///{tmp_path}/cli.db"
-    monkeypatch.setenv("DATABASE_URL", url)
-    engine = db.make_engine(url)
-    db.create_all(engine)
-    root = logging.getLogger()
-    handlers, level = list(root.handlers), root.level
-    get_settings.cache_clear()
-    yield db.make_sessionmaker(engine)
-    get_settings.cache_clear()
-    root.handlers[:] = handlers
-    root.setLevel(level)
-    structlog.reset_defaults()
-    engine.dispose()
 
 
 # --------------------------------------------------------------------------- erasure ledger

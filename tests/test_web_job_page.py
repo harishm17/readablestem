@@ -13,7 +13,18 @@ from html import unescape
 
 import pytest
 
-from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, make_pdf, upload
+from fixtures.web.review_doc import review_output, review_pdf
+from fixtures.web.support import (
+    ALICE,
+    BOB,
+    WebEnv,
+    fetch,
+    job_id_from,
+    login,
+    make_pdf,
+    token,
+    upload,
+)
 from readablestem.core.types import Status
 from readablestem.web import states
 from readablestem.web.db import Job, session_scope
@@ -111,3 +122,70 @@ def test_the_job_page_shows_no_model_cost(web):
     html = web.browser.get(f"/jobs/{job_id}").text
     assert "Model cost" not in html and "$0.012" not in html
     assert html.count("$0.50") == 1 and 'id="settled-cost"' in html
+
+
+@pytest.fixture
+def titled(tmp_path):
+    output = review_output()
+    output.result.title = "1 Derivatives"
+    env = WebEnv(tmp_path)
+    env.converter.output = output
+    with env.running() as client:
+        env.allow(ALICE)
+        env.allow(BOB)
+        login(client, ALICE)
+        env.browser = client
+        env.job_id = job_id_from(upload(client, review_pdf(), filename="week3.pdf"))
+        env.run_worker()
+        yield env
+
+
+def change(env, path: str, **fields):
+    csrf = token(env.browser, f"/jobs/{env.job_id}")
+    response = env.browser.post(f"/jobs/{env.job_id}{path}", data={"csrf_token": csrf} | fields)
+    assert response.status_code == 303, (response.status_code, response.text[:300])
+    return response
+
+
+def own_page(env) -> str:
+    response = env.browser.get(f"/jobs/{env.job_id}")
+    assert response.status_code == 200, response.status_code
+    return response.text
+
+
+def title_field(html: str) -> str:
+    return unescape(re.search(r'<input type="text" id="title"[^>]*value="([^"]*)"', html).group(1))
+
+
+def test_setting_a_title_remakes_the_file_and_names_everything(titled):
+    change(titled, "/title", title="  Calculus   week 3 ")
+    job = titled.job(titled.job_id)
+    assert job.title_override == "Calculus week 3"
+    assert title(job.html) == "Calculus week 3"
+    html = own_page(titled)
+    assert "<h1>Calculus week 3</h1>" in html
+    assert title_field(html) == "Calculus week 3"
+    assert "The title students hear is now “Calculus week 3”" in page_text(html)
+    assert ">Calculus week 3</a>" in titled.browser.get("/app").text
+    response = fetch(titled.browser, f"/jobs/{titled.job_id}/download")
+    assert 'filename="calculus-week-3-' in response.headers["content-disposition"]
+    assert "<title>Calculus week 3</title>" in response.text
+
+
+def test_a_title_is_escaped_in_the_page_and_the_file(titled):
+    change(titled, "/title", title='A <b>bold</b> & "odd" title')
+    assert "<b>bold</b>" not in own_page(titled)
+    assert "<b>bold</b>" not in titled.job(titled.job_id).html
+
+
+def test_the_contact_line_goes_in_the_student_footer(titled):
+    change(titled, "/contact", contact="prof.lee@example.edu")
+    html = titled.job(titled.job_id).html
+    footer = html[html.index('<section id="about-conversion"') :]
+    assert 'tell your instructor: <a href="mailto:prof.lee@example.edu?subject=' in footer
+    assert "(prof.lee@example.edu)." in footer
+    page = own_page(titled)
+    assert 'id="contact"' in page and 'value="prof.lee@example.edu"' in page
+    assert "added to the student file" in page_text(page)
+    downloaded = fetch(titled.browser, f"/jobs/{titled.job_id}/download").text
+    assert 'href="mailto:prof.lee@example.edu?subject=' in downloaded
