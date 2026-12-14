@@ -193,7 +193,7 @@ def test_schema_cascades_job_deletion(tmp_path):
 
 
 def test_a_request_that_is_not_a_model_call_holds_dollars_only():
-    # The second automated check (ADR 0005): every dollar cap applies, the call cap not.
+    # An optional second reading (count_call=False): every dollar cap applies, the call cap not.
     guard = InMemorySpendGuard(cap_usd=0.03)
     budget = JobBudget(guard=guard, max_usd=0.05, max_calls=1)
     budget.settle(budget.reserve(0.01), 0.01)  # the job's one model call

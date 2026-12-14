@@ -203,9 +203,7 @@ LaTeXML source MathML at ingest:
   first, and `check_mathml(mathml, latex)` fails a table with fewer rows than the LaTeX
   (`lost_row`).
   `\mathrm{Cov}` and `\mathbf{LUx}` stay one `mi` per letter, because TeX does not say whether
-  they are a name; the equation checks name that case (`check_equation.md`, `verifier.py`): the
-  same name written as plain letters or in `\mathrm` is a name written as separate letters, and
-  `\text` against `\mathrm` on a plain word is ignored.
+  they are a name.
 - Digits are never styled: no `𝟏𝟎` and no `mathvariant="bold"` on `mn` (the double-struck digit
   symbol stays).
 - A converter attribute that no engine or MathML Core uses is dropped (`mathvariant` on `mo`).

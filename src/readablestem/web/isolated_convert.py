@@ -6,7 +6,7 @@ default_converter`). It starts `web.conversion_child`, which runs the whole conv
 answers what the child asks of the outside world on the calling thread and a thread per
 model request:
 
-- Model requests, the job's verifier, the spend reservations behind them: the parent's real
+- Model requests and the spend reservations behind them: the parent's real
   client, with the job's `JobBudget` on the job's row. The child holds no key, so spend
   accounting is exactly what it was; a model call that is still running when the child is
   killed finishes and settles in the parent as an abandoned conversion's did.
@@ -114,8 +114,8 @@ _NOT_FOR_CHILD = frozenset(
 MAX_IMAGES_PER_REQUEST = 32
 # The longest code or element id of a reported pair the parent logs.
 MAX_REPORTED_CHARS = 120
-# Requests the child may have open at once: twice the steps it runs at once (a step's own
-# verifier request is made on its thread, a pass has its own pool), at least this many; more
+# Requests the child may have open at once: twice the steps it runs at once (a pass has its
+# own pool), at least this many; more
 # is not the pipeline, and each costs a thread here.
 MIN_IN_FLIGHT = 4
 # What the parent holds of the child's output at once (queued, being read, being handled).
@@ -403,8 +403,6 @@ class _Conversion:
     # ------------------------------------------------------------------ the child
 
     def start(self) -> None:
-        from readablestem.models.verifier import verifier_of
-
         # bytes that are not vouched for are moved by the child (`core.structure_move`): it has
         # the room the upload's move child has for them (`pdf_probe.move_limit`)
         per_byte = 2 if self.moved else MOVE_MEMORY_PER_BYTE
@@ -442,7 +440,6 @@ class _Conversion:
             "step_cache": self.step_cache is not None,
             "call_observer": self.call_observer is not None,
             "tag_observer": self.tag_observer is not None,
-            "verifier": verifier_of(self.client) is not None,
             "fault": self.fault,
             "fault_at": self.fault_at,
             "moved": self.moved,
@@ -628,11 +625,10 @@ class _Conversion:
     ) -> Callable[[], ConversionOutput | None]:
         """Check one frame and say what to do about it (a function to call): nothing here
         calls out. Raises `_Protocol`, or what reading a missing or misshapen field raises."""
-        if op in ("model", "verify"):
+        if op == "model":
             if not isinstance(header["id"], int):
                 raise _Protocol("id")
-            target = self._model if op == "model" else self._verify
-            return lambda: self._spawn(target, header, blobs)
+            return lambda: self._spawn(self._model, header, blobs)
         if op == "progress":
             done, total, ident = header["done"], header["total"], header["id"]
             ok = all(isinstance(n, int) and not isinstance(n, bool) for n in (done, total, ident))
@@ -834,38 +830,6 @@ class _Conversion:
                 schema = resolve_schema(header["schema"])
                 value = self.client.run(request, schema, is_fallback=bool(header["is_fallback"]))
         except Exception as exc:  # BudgetExceeded and ConfigError reach the child as such
-            self._reply(ident, error=protocol.error_to_wire(exc))
-            return
-        self._reply(ident, value=value)
-
-    def _verify(self, header: dict[str, Any], blobs: list[bytes]) -> None:
-        from readablestem.models.verifier import verifier_of
-
-        ident = header.get("id")
-        if not isinstance(ident, int):
-            return
-        try:
-            verifier = verifier_of(self.client)
-            if verifier is None or len(blobs) != 1:
-                raise _Protocol("verify")
-            if header["check"] == "figure_alt":
-                caption = header["caption"]
-                value = verifier.figure_alt(
-                    blobs[0],
-                    alt=str(header["alt"]),
-                    caption=caption if isinstance(caption, str) else None,
-                )
-            elif header["check"] == "equation_match":
-                facts = header.get("facts")
-                if isinstance(facts, str):
-                    value = verifier.equation_match(
-                        blobs[0], latex=str(header["latex"]), facts=facts
-                    )
-                else:
-                    value = verifier.equation_match(blobs[0], latex=str(header["latex"]))
-            else:
-                raise _Protocol("verify")
-        except Exception as exc:
             self._reply(ident, error=protocol.error_to_wire(exc))
             return
         self._reply(ident, value=value)

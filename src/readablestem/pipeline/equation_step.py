@@ -1851,18 +1851,4 @@ def transcribe(
                 )
             }
         )
-    # Second automated check, shadow mode (ADR 0005): records P(meaning_changing) for the
-    # final proposal; changes nothing else.
-    from readablestem.pipeline import equation_shadow
-
-    return equation_shadow.record(
-        fix,
-        png,
-        client=client,
-        settings=settings,
-        facts=(
-            file_account.account(element.glyphs, beside=True)
-            if settings.equation_file_facts
-            else None
-        ),
-    )
+    return fix

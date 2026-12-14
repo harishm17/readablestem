@@ -52,8 +52,8 @@ queue is safe with several workers or instances:
   job and the totals stay under the caps; settling replaces the hold with the actual
   cost. An attempt that dies mid-call leaves its holds counted (erring on the side of
   spending less, like the daily cap), so a retry never gets more than what is left and
-  the job's totals are always current. A second-check request (ADR 0005) reserves with
-  `count_call=False`: it is held against the dollar caps but adds nothing to
+  the job's totals are always current. An optional second reading (`models.math_readers`)
+  reserves with `count_call=False`: it is held against the dollar caps but adds nothing to
   `jobs.model_calls` and is never refused by the call cap (`core.budget`).
 - Retention backstop: once an hour the worker loop runs the purge itself
   (`ops.retention.purge_expired`, logged as `purge_done source=worker`). The hourly
@@ -242,18 +242,16 @@ def default_client_factory(settings: Settings, budget: JobBudget) -> VisionClien
     client = make_vision_client(settings, budget, fake=settings.fake_models)
     if settings.model_answers_file is None or settings.fake_models:
         return client
-    from readablestem.eval.answers import CachedClient, keep_second_check_answers
+    from readablestem.eval.answers import CachedClient
 
     offline = settings.model_answers_offline
-    cached = CachedClient(
+    return CachedClient(
         None if offline else client,
         settings.model_answers_file,
         settings,
         rekey=settings.model_answers_rekey,
         live_limit_usd=settings.model_answers_live_usd,
     )
-    keep_second_check_answers(client, cached, offline=offline)
-    return cached
 
 
 def error_code_for(exc: BaseException) -> str:
@@ -382,7 +380,7 @@ class _AttemptBudget(JobBudget):
     """`JobBudget` that also holds every reservation on the job's database row.
 
     `hold_on_job(amount, calls)` runs first: it adds the hold (and `calls`, 1 for a model
-    call, 0 for a second-check request) to the job's totals if the job is still this
+    call, 0 for an optional second reading) to the job's totals if the job is still this
     attempt's and stays under its caps, else raises `JobCancelled` or `BudgetExceeded`.
     If the in-memory or the daily cap then refuses, `release_on_job(amount, calls)`
     takes the hold off again. `settle_on_job(delta)` replaces the hold with the actual
@@ -669,8 +667,8 @@ class Worker:
     # ------------------------------------------------------------------ spend on the job row
 
     def _hold_on_job(self, attempt: _Attempt, amount_usd: float, calls: int = 1) -> None:
-        """Add one reservation (`amount_usd`, and `calls` model calls: 1, or 0 for a
-        second-check request) to the job's totals, or raise.
+        """Add one reservation (`amount_usd`, and `calls` model calls: 1, or 0 for an
+        optional second reading) to the job's totals, or raise.
 
         One conditional UPDATE: the job must still be running under this attempt, and its
         totals (every attempt's settled spend plus open holds) must stay under the job's

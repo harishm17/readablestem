@@ -10,9 +10,6 @@ The Anthropic rows (`claude-*`) are from the Claude API model and pricing table
 on `ANTHROPIC_PRICES_CHECKED`; see the block above them for the cache rules. Thinking tokens
 are billed as output tokens and are included in `output_tokens`. Change the rows only from a
 new reading of that table, and update the date with them.
-
-The Decisions API (the second automated check, `models.decisions_client`) has a price
-list of its own, `DECISIONS_PRICES`, at the end of this module.
 """
 
 from __future__ import annotations
@@ -88,7 +85,7 @@ PRICES: dict[str, Price] = {
 # $0.50 up to 100K tokens, $0.50 / $2.50 beyond, with the same multipliers.
 #
 # Sonnet 5.5's cache reads were $0.20 here until 2026-11-11, twice the published rate, so
-# the cached part of a second check was overstated; nothing was understated.
+# the cached part of a Sonnet request was overstated; nothing was understated.
 #
 # claude-fable-5-2 has a row so that a ladder with it can be costed from a recording. No
 # step is set to it, and the client's requests have not been tried against it: by the API
@@ -399,68 +396,3 @@ def reservation_usd(
     if max_output_tokens is not None and sized_for is not None and max_output_tokens > sized_for:
         measured += (max_output_tokens - sized_for) * price_for(model).output / 1_000_000
     return min(worst_case_usd, measured)
-
-
-# --- Decisions API (POST /v1/decisions; ADR 0005) --------------------------------------
-#
-# Its own price list: the endpoint bills input tokens only (no output, cache-read or
-# cache-write charge), at a rate specific to /v1/decisions, and serves gpt-6-luna only.
-# Checked 2026-10-08 (https://developers.openai.com/api/docs/guides/decisions and the
-# pricing page). Input above DECISIONS_LONG_CONTEXT_TOKENS is billed at twice the rate.
-DECISIONS_PRICES_CHECKED = "2026-10-08"
-DECISIONS_PRICES: dict[str, Price] = {
-    "gpt-6-luna": Price(input=0.10, cached_input=0.10, output=0.0),
-}
-DECISIONS_LONG_CONTEXT_TOKENS = 272_000
-# The shared input is billed once per request; each answered question adds a hidden
-# prompt of about 140-150 tokens plus its own text (measured 2026-10-08: +149 to +151
-# tokens per one-line question, +184 per question of the figure check's length). So the
-# reservation is per question: this overhead plus the question's own characters at the
-# generous MAX_TEXT_TOKENS_PER_CHAR, never a flat number.
-DECISIONS_QUESTION_OVERHEAD_TOKENS = 160
-# Message framing around the shared input (role, part separators).
-DECISIONS_INPUT_OVERHEAD_TOKENS = 50
-
-
-def decisions_price_for(model: str) -> Price:
-    try:
-        return DECISIONS_PRICES[model]
-    except KeyError:
-        raise UnknownModelError(
-            f"no Decisions price for model {model!r}; add it to readablestem/models/pricing.py"
-        ) from None
-
-
-def _decisions_usd(model: str, input_tokens: int) -> float:
-    price = decisions_price_for(model)
-    rate = price.input * (2 if input_tokens > DECISIONS_LONG_CONTEXT_TOKENS else 1)
-    return max(0, input_tokens) * rate / 1_000_000
-
-
-def decisions_cost_usd(model: str, input_tokens: int) -> float:
-    """Actual cost of one Decisions request from its usage (input tokens only)."""
-    return _decisions_usd(model, input_tokens)
-
-
-def decisions_question_tokens(question_chars: int) -> int:
-    """Upper bound of the tokens one answered question adds: the hidden per-question
-    prompt plus its own text (instructions, name, choice values and descriptions)."""
-    return DECISIONS_QUESTION_OVERHEAD_TOKENS + int(question_chars * MAX_TEXT_TOKENS_PER_CHAR)
-
-
-def estimate_decisions_max_cost_usd(
-    model: str, *, n_images: int, text_chars: int, question_chars: list[int]
-) -> float:
-    """Worst-case cost of one Decisions request, for the reservation made before sending.
-
-    The shared input (images at detail "high", which `MAX_IMAGE_TOKENS` bounds, and the
-    text parts) is counted once; every question adds `decisions_question_tokens` of its
-    own length.
-    """
-    input_tokens = (
-        DECISIONS_INPUT_OVERHEAD_TOKENS
-        + n_images * MAX_IMAGE_TOKENS
-        + int(text_chars * MAX_TEXT_TOKENS_PER_CHAR)
-        + sum(decisions_question_tokens(chars) for chars in question_chars)
-    )
-    return _decisions_usd(model, input_tokens)

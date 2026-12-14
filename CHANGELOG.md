@@ -8,6 +8,11 @@
   zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
+- The second automated check is deleted (ADR 0005, superseded): the OpenAI Decisions check, the
+  Claude check, their daily canaries and `ops decisions-canary` / `ops claude-canary`, the 14
+  `DECISIONS_*`, `CLAUDE_SECOND_CHECK`, `CLAUDE_CHECK_*` and `CLAUDE_CANARY*` settings, its prompts
+  and `eval/verifier_metrics.py`. It was off in production. Stored results with `verifications`
+  and proof recordings with `"t": "verify"` rows still load; those answers are ignored.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

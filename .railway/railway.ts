@@ -95,10 +95,6 @@ ls -l /backups
 const shellQuote = (text: string) => "'" + text.replace(/'/g, "'\\''") + "'";
 
 // Settings shared by the web and cron services (cron has no PORT).
-// DECISIONS_CANARY, DECISIONS_EQUATION_SHADOW and DECISIONS_FIGURE_VERIFY do nothing while
-// MODEL_PROVIDER=anthropic: they only control OpenAI's Decisions API check, which is skipped
-// with Claude (`models.verifier.any_check_enabled`). They are kept so the plan stays empty;
-// removing them is an infrastructure change for a separate PR.
 const appVariables = [
   "ADMIN_EMAILS",
   "ANTHROPIC_API_KEY",
@@ -107,9 +103,6 @@ const appVariables = [
   "CRON_TOKEN",
   "DAILY_SPEND_CAP_USD",
   "DATABASE_URL",
-  "DECISIONS_CANARY",
-  "DECISIONS_EQUATION_SHADOW",
-  "DECISIONS_FIGURE_VERIFY",
   "ENV",
   "FEATURE_COLOUR",
   "FEATURE_LONG_DESCRIPTIONS",
@@ -141,7 +134,6 @@ const appVariables = [
 // set in the dashboard is not deleted by the next apply. The production value of each
 // behaviour setting named here is in src/readablestem/ops/production.profile.toml, not here.
 const webOnlyVariables = [
-  "CLAUDE_SECOND_CHECK",
   "EQUATION_FILE_FACTS",
   "FEATURE_BATCH_ZIP",
   "FEATURE_BEAMER_SOURCE",
@@ -191,12 +183,6 @@ const profileVariables = [
   "ANTHROPIC_REFUSAL_FALLBACK",
   "AUTO_ACCEPT_CONFIDENCE",
   "CHEAP_MODEL",
-  "CLAUDE_CHECK_EFFORT",
-  "CLAUDE_CHECK_MODEL",
-  "CLAUDE_CHECK_SCOPE",
-  "DECISIONS_EQUATION_FLAG_AT",
-  "DECISIONS_FIGURE_FLAG_BELOW",
-  "DECISIONS_MODEL",
   "FIGURE_LABELS_ALWAYS",
   "FIGURE_MODEL_MAX_EDGE_PX",
   "IMAGE_PAGES_DPI",

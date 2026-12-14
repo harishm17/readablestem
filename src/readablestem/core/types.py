@@ -6,7 +6,7 @@ passed, and what the model calls cost). The assembler turns elements + fixes int
 accessible HTML. `DocumentResult` is the whole thing, serialisable to JSON.
 
 Privacy rule for this module: `Check.code`, `Fix.reason`, `ModelCall.outcome`,
-`Fix.group_key`, `Verification`, `Notice`, `SourceFacts` and `ProgressEvent` are category
+`Fix.group_key`, `Notice`, `SourceFacts` and `ProgressEvent` are category
 codes, ids or numbers (e.g. "unknown_command", "hg-p3-e7"), never document text, so they
 can be logged and aggregated after the document itself is deleted.
 
@@ -259,44 +259,6 @@ def answered_by(calls: Sequence[ModelCall]) -> str | None:
     answered = [c for c in calls if c.outcome == "ok"]
     last = answered[-1] if answered else (calls[-1] if calls else None)
     return None if last is None else last.served_model
-
-
-class Verification(BaseModel):
-    """One answer of the second automated check (`models.verifier`). Content-free.
-
-    Kept apart from `Fix.calls`: those are the attempts that produced the proposal, and
-    routing and the eval's route counts read them. This records a probability
-    question asked about the proposal afterwards (OpenAI Decisions API).
-
-    - `check`: what was asked, "figure_alt" (does the alt text match the image) or
-      "equation_match" (does the LaTeX match the equation image);
-    - `stage`: "final" (the proposal on the fix) or "cheap" (an equation's cheap-model
-      answer before it was escalated; results stored before 2026-12-05 only);
-    - `mode`: "note" (may add an optional note to an accepted fix) or "shadow" (recorded
-      only; changes nothing);
-    - `outcome`: "ok" when every question was answered, else why not (`Outcome` codes:
-      refused, timeout, api_error, invalid_output, budget_exceeded). Anything but "ok"
-      leaves the fix exactly as it would be without the check (fail-open);
-    - `probabilities`: answer code -> probability ("ok", "factual_error"; "match",
-      "cosmetic", "meaning_changing"). Not calibrated: a ranking signal, compared with
-      thresholds from settings, never shown to a reader as a confidence;
-    - `flagged`: the threshold said "possible mismatch" (None when not judged).
-
-    Codes are plain strings, not literals, so a result written by a newer release with a
-    check this one does not know still loads.
-    """
-
-    check: str
-    stage: str = "final"
-    mode: str = "note"
-    outcome: str = "ok"
-    probabilities: dict[str, float] = Field(default_factory=dict)
-    flagged: bool | None = None
-    model: str = ""
-    version: str = ""  # "<check>-<sha8>" of the question wording, like prompt versions
-    input_tokens: int = 0
-    cost_usd: float = 0.0
-    latency_ms: int = 0
 
 
 class EquationFix(BaseModel):
@@ -1277,9 +1239,8 @@ class Fix(BaseModel):
     # size, and the review screen asks once for the whole group. None when on its own.
     group_key: str | None = None
     group_size: int | None = None
-    # The second automated check's answers about this fix (see `Verification`). Empty
-    # when it did not run, and in results stored before it existed.
-    verifications: list[Verification] = Field(default_factory=list)
+    # Results stored before 2026-12-14 may hold `verifications`, the answers of a second
+    # automated check that is gone; the key is ignored when they load.
     # Results made before the main model read every equation first only: what asking the main
     # model again did after a cheap first reading. "same" or "changed" (its LaTeX against the
     # cheap answer's, whitespace aside), "failed" (it gave no usable answer; the cheap one
@@ -1320,12 +1281,8 @@ class Fix(BaseModel):
 
     @property
     def cost_usd(self) -> float:
-        """Everything this fix cost: its model calls and its second-check requests."""
-        return sum(c.cost_usd for c in self.calls) + self.verifier_cost_usd
-
-    @property
-    def verifier_cost_usd(self) -> float:
-        return sum(v.cost_usd for v in self.verifications)
+        """Everything this fix cost: its model calls."""
+        return sum(c.cost_usd for c in self.calls)
 
     @property
     def pending(self) -> bool:
@@ -1841,12 +1798,12 @@ class CallFact(BaseModel):
     """One request a conversion sent to a model, with the page it was about. Content-free:
     codes, counts, seconds and dollars (`pipeline.step_facts`)."""
 
-    # A `ModelCall.step`, or "second_check" (a `Verification`) or "second_reader".
+    # A `ModelCall.step`, or "second_reader".
     step: str
     page: int | None = None  # 0-based; None for a request about the whole document
     model: str = ""
-    # Whether it is in the job's call count. A second check or second reading is not: only
-    # its dollars count toward the job's limits.
+    # Whether it is in the job's call count. A second reading is not: only its dollars count
+    # toward the job's limits.
     counted: bool = True
     input_tokens: int = 0  # the whole prompt, cached and cache-written tokens included
     cached_input_tokens: int = 0

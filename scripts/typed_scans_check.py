@@ -38,7 +38,6 @@ SECTIONS = [
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    os.environ["CLAUDE_SECOND_CHECK"] = "off"
     os.environ["FEATURE_IMAGE_PAGES"] = "true"
     os.environ["IMAGE_PAGES_MODEL"] = "claude-opus-5-5"
     os.environ.pop("IMAGE_PAGES_DPI", None)

@@ -118,11 +118,8 @@ Rules that keep the plan honest:
    second place deleted documents live, so it would need a short lifetime (an R2 lifecycle rule
    of 3 days) and a sentence on the privacy page.
 3. **Cron: the Railway cron service (option A).** The HTTP route (`POST
-   /internal/cron/aggregate-and-purge`) and `ops cron` both run the two daily canaries, each at most
-   once per UTC day (the Claude canary, about $0.04 a run; the OpenAI Decisions canary, which is
-   off under Anthropic). In production the Claude canary does nothing until
-   `CLAUDE_SECOND_CHECK` is turned on (it is `off` in code), so no canary spends anything by
-   default. Their status goes in the cron heartbeat's note and on `/admin` ("Daily checks").
+   /internal/cron/aggregate-and-purge`) and `ops cron` do the same work and send no model
+   request.
 4. **LibreOffice in the image (Word and PowerPoint uploads).** Off by default. To turn it on:
    variable `INSTALL_LIBREOFFICE=true` on the web service and a memory allowance of 2 GB (below).
    Check `readablestem ops launch-check` first.
@@ -133,11 +130,10 @@ Rules that keep the plan honest:
 Already set by hand on the web service: `ENV=prod`, `PORT=8080`, `BASE_URL=https://readablestem.com`,
 `DATABASE_URL`, `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `SESSION_SECRET`, `CRON_TOKEN`,
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CONTACT_EMAIL`, `ADMIN_EMAILS`,
-`DAILY_SPEND_CAP_USD=10`, `PER_USER_DAILY_PAGE_QUOTA=300`, `TRUSTED_PROXY_HOPS=1`, the `FEATURE_*`, `EQUATION_*` and
-the `DECISIONS_*` variables (their production values: "Feature flags in production" below). The `DECISIONS_*` ones (`DECISIONS_CANARY`, `DECISIONS_EQUATION_SHADOW`,
-`DECISIONS_FIGURE_VERIFY`) have no effect under `MODEL_PROVIDER=anthropic`: they only control OpenAI's
-Decisions API check, which is skipped with Claude (`models.verifier.any_check_enabled`). They stay in
-`.railway/railway.ts` so the plan stays empty. `SIGNUP_MODE` and the open-tier variables in the next
+`DAILY_SPEND_CAP_USD=10`, `PER_USER_DAILY_PAGE_QUOTA=300`, `TRUSTED_PROXY_HOPS=1`, the `FEATURE_*` and `EQUATION_*`
+variables (their production values: "Feature flags in production" below). The `DECISIONS_*` variables
+of the removed second automated check (ADR 0005) left `.railway/railway.ts` on 2026-12-14: the next
+`railway config plan` lists them as deletions, and deleting them from the service changes nothing. `SIGNUP_MODE` and the open-tier variables in the next
 table are also set on web; the app starts without them, in `allowlist` mode.
 
 `PORT` must stay `8080`: the Dockerfile's start command is fixed to that port, and Railway
@@ -160,8 +156,6 @@ production if a required one is missing, and logs the reason):
 | `FEEDBACK_URL` | The footer's Feedback link. | Leave unset: it becomes an email to `CONTACT_EMAIL`. A form service is a new data processor to name on the privacy page. |
 | `ALERT_EMAIL` | Read only by `deploy/deploy.sh` (Google Cloud alert policies). The app ignores it, so setting it on Railway does nothing. | Skip. Use Railway's project notifications and the GitHub uptime checks (below). |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | Defaults 24 hours after the last activity, and 30 days for a document whose owner also lets the developer look at the results; "Keep for 7 days" is a per-upload choice with a fixed length (`web/retention.py`). Neither is named in `railway.ts`, so production uses the defaults. | Leave unset. If you set them, the cron service needs the same values (reference the web service's). |
-| `CLAUDE_SECOND_CHECK` | The Claude second check: `off` (the code default since WS10.5) skips it; `shadow` asks a second model about each equation and figure and only records its answer; `enforce` acts on it. Declared on `web` in `railway.ts`. | Production's value is in the production profile. It was set to `off` on 2026-11-09: on the first real-model walkthrough (4 OCW documents) the shadow check changed no output and cost about 16% of the spend. Turn it back on only for a measured run. |
-| `CLAUDE_CANARY` | Daily drift check of the Claude second check. The cron service (`ops cron`) and the HTTP cron route run it, at most once per UTC day, and only while `CLAUDE_SECOND_CHECK` is not `off`. | Leave unset. |
 | `INSTALL_LIBREOFFICE` | Build argument, see decision 4. | Unset. |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project (docs/web.md, "LaTeX source"; ADR 0008). Declared on `web` in `railway.ts`. | Production's value is in the production profile (it was turned on 2026-11-04 13:53 UTC, once the start-up sandbox probe passed on Railway, see "LaTeXML" below). Turn it on only after the image has LaTeXML (`INSTALL_LATEXML`) and `railway ssh -s web -- readablestem ops sandbox-probe --require-latexml` prints PASS. |
 | `FEATURE_BATCH_ZIP` | Takes a `.zip` of PDFs and LaTeX project folders as a batch of documents (docs/web.md, "Zip of documents and the batch page"). Declared on `web` in `railway.ts`. | Production's value is in the production profile; keep it off until real course sources (zips of projects) have been tried. Zips of LaTeX projects also need `FEATURE_LATEX_SOURCE` (on). |
@@ -494,8 +488,7 @@ Its build is not charged.
 ### Option B: the HTTP route
 
 `POST https://readablestem.com/internal/cron/aggregate-and-purge` with the header `X-Cron-Token: <CRON_TOKEN>`.
-It does the same work, logs `cron_done`, returns 200 or 500, and also runs the daily Claude canary
-(about $0.04 a run, at most once a day; set `CLAUDE_CANARY=false` to stop that). It is limited to 10 calls per 5 minutes per address.
+It does the same work, logs `cron_done` and returns 200 or 500. It is limited to 10 calls per 5 minutes per address.
 Railway has no HTTP scheduler, so a scheduler of your own has to call it. Do not put the token in a
 workflow file; use a repository secret:
 

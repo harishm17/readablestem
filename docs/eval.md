@@ -553,31 +553,14 @@ heading. Figures and unmatched equations have no answer key in these tasks: they
 in the load, not in the flags. A gold heading the pipeline missed is not an item a
 person could be asked about, so it is not in flag recall (it is in heading recall).
 
-### Second automated check (figures, equations, document)
+### Second automated check (removed)
 
-The Decisions API check of ADR 0005 (docs/steps.md "Second automated check") runs in
-every real eval when its settings are on (the default; `DECISIONS_FIGURE_VERIFY=false`
-or `DECISIONS_EQUATION_SHADOW=false` turn it off for a run). Code:
-`eval/verifier_metrics.py`. Per item in the JSONL: `verifier_*` (figures) or `shadow_*`
-(equations; `shadow_cheap_*` for the cheap answer before escalation), plus
-`verifier_cost_usd`, `verifier_latency_ms`, `verifier_requests`. Report:
-`metrics.second_check` and, in `cost`, `verifier_usd`, `verifier_per_item_usd`
-(document: `verifier_per_pdf_page_usd`). Its cost is part of `pipeline_usd` and
-`per_item_usd`: the app pays it too.
-
-| Metric | Task | Definition |
-|---|---|---|
-| `answered`, `outcomes` | figures | accepted figures the check answered; outcome codes of every check that ran (`ok`, `timeout`, `refused`, ...) |
-| `flagged`, `flag_rate` | figures | answered figures with min(P(ok), 1 - P(factual error)) below `DECISIONS_FIGURE_FLAG_BELOW` (0.5): the ones that get the optional note; flagged / answered |
-| `agreement_with_judge` | figures | over figures with both an answer and a judge verdict, flag against judge fail: `raw_agreement`, `kappa` (Cohen's), `confusion`, and `auroc_score_vs_judge_fail` (how well 1 - score ranks the judge's failures above its passes; threshold-free) |
-| `final.auroc_vs_wrong` | equations | AUROC of P(meaning_changing) on the final proposal against wrong (not `exact_lenient`); `..._excluding_scorer_gaps` without the 5 known scorer gaps |
-| `final.would_flag`, `would_flag_precision`, `would_flag_recall` | equations | proposals at or above `DECISIONS_EQUATION_FLAG_AT` (0.2) and how many of them are wrong / how many wrong ones they include. Shadow: nothing was flagged in the app |
-| `cheap_stage` | equations | answers on the cheap model's answer before escalation: how many, how many would flag, mean P(meaning_changing). The cheap answer is not kept on the fix, so it is not scored against gold |
-| `equations_matched` | document | the same as `final`, over the equations matched to gold |
-| `figure_checked`, `figure_flagged`, `equation_checked`, `equation_would_flag` | document | counts over every fix of the converted pages |
-
-Agreement with the judge is agreement between two models, not validity: only Harish's
-labels (`eval calibrate`) can say which one is right.
+The second automated check of ADR 0005 was removed on 2026-12-14 (docs/steps.md, "Second
+automated check (removed)"), with `eval/verifier_metrics.py`. Reports and JSONL items recorded
+before then carry its numbers (`metrics.second_check`, `verifier_*`, `shadow_*`, and in `cost`
+`verifier_usd` and its kin); a report made now has none. An older item's `verifier_cost_usd` is
+still counted in `pipeline_usd`, as it was when it was recorded. Its measurements are in
+"Second automated check (2026-10-08, ADR 0005)" below.
 
 ### Speech under screen-reader engines (`--speech`, `scripts/screenreader_speech.py`)
 
@@ -947,9 +930,7 @@ the report partial.
 With `--provider anthropic` (key `ANTHROPIC_API_KEY`) the same run is made with Claude:
 `--main-model` and `--cheap-model` choose the models (defaults `claude-opus-5-5` and
 `claude-haiku-5-5`; for example `--cheap-model claude-sonnet-5-5`), the report's `client` is
-`anthropic` and `models` holds the Claude ids, and `--max-usd` works the same. The second
-automated check does not run (it is OpenAI's), so the verifier numbers of a Claude report are
-empty. A reservation is larger because it covers thinking (8,192 tokens above the step's
+`anthropic` and `models` holds the Claude ids, and `--max-usd` works the same. A reservation is larger because it covers thinking (8,192 tokens above the step's
 output limit) and a large image: about $0.29 on claude-opus-5-5, $0.12 on claude-sonnet-5-5
 and $0.006 on claude-haiku-5-5 for one image and 1,024 output tokens, so keep `--max-usd`
 well above one main-model reservation (the actual cost of a call is far less; a real
@@ -1054,7 +1035,7 @@ figure judge) on the original development set (`data/gold`), and promoted with
 change to prompts, models or code that lowers a tracked metric. The gate reads only the
 original set; dev-v2 reports go to `.local/eval/dev-v2/` and are not gated. Each run was made
 once, live, with every model answer kept in `.local/answers-baseline.jsonl` (git-ignored), so a
-replay with `--answers-offline` is free (the second check's answers excepted, see below).
+replay with `--answers-offline` is free.
 
 | Task | Run | Cost of the run |
 |---|---|---|
@@ -1097,12 +1078,6 @@ only under the older key is answered from that row, and the row is appended unde
 with its parts (`answers_file.answers_file_rekeyed` counts them). Run it once, with the code and settings
 the file was recorded with, then drop the flag; a request that changed since the recording is
 a miss either way.
-The Claude second check (off by default since WS10.5; `CLAUDE_SECOND_CHECK=shadow` turns it on) asks the model as well; from 2026-10-14 its
-answers are kept in the same file (the report's `answers_file.second_check`), so a replay and
-`--answers-offline` spend nothing on it. The baselines of "Baselines and the gate" were
-recorded before that, so their check answers are not in `.local/answers-baseline.jsonl`: the
-first replay with the check on pays for them once (about $0.13). A `--batch` run leaves the
-check live.
 
 ```
 uv run readablestem eval pipeline --task equations --provider anthropic --max-usd 2 --answers .local/answers.jsonl
@@ -1254,7 +1229,7 @@ installed as in `ci.yml`, and the OpenStax pages are fetched on the run.
 ### Eval guard (`eval-guard.yml`)
 
 A pull request that changes a setting in `src/readablestem/config.py` that decides what a
-model answers (the model ids such as `ANTHROPIC_MAIN_MODEL` or `claude_check_model`, the
+model answers (the model ids such as `ANTHROPIC_MAIN_MODEL` or `page_reader_model`, the
 `*_effort*` settings, `*max_output_tokens`, thinking and reasoning settings; an explicit list
 in `scripts/eval_guard.py`, compared by parsed value, so reformatting is not a change;
 timeouts, retries, concurrency and call limits are not on it) or a prompt (a `.md` file under
@@ -1356,13 +1331,13 @@ given without the guard asking.
 
 Text held in Python and sent to a model is found by what reaches a request, not by its length
 (`model_texts`). In the modules of `core/`, `models/`, `pipeline/` and `source/`, a function
-that makes a `VisionRequest`, `DecisionRequest`, `TextPart`, `Question` or `Choice` is a
+that makes a `VisionRequest`, `TextPart`, `Question` or `Choice` is a
 root: what it puts into the request and into the local names that go in is text, and so is
 every module-level constant and helper function that text names, all the way down, with
-the numbers that cut it (`LATEX_LIMIT`). Nested tuples and dicts (`verifier.EQUATION_CHOICES`),
+the numbers that cut it (`LATEX_LIMIT`). Nested tuples and dicts,
 f-strings and text added together are all compared by their text (a re-wrapped line is no
 change). In a `models/` module every module-level string is also one, whatever its length
-(`EQUATION_INSTRUCTIONS`, `FIGURE_OK`, `MATCH`). A comment, a docstring, a `raise`, an `assert`
+(a constant such as `EQUATION_INSTRUCTIONS`). A comment, a docstring, a `raise`, an `assert`
 and a log message are not text. A change needs the reports of its task: `EQUATION*` the
 equations report, `FIGURE*` the figures report, a module `equation*`, `figure*`, `table*`,
 `image_page*` or a `math_readers` module that task's reports, any other the
@@ -6077,7 +6052,6 @@ looked at.
 | `src/readablestem/models/prompts/judge_long_description.md` | the long-description and data-table rubric (versioned by hash) |
 | `data/eval/figures-long-descriptions.json` | the figures report with long descriptions on (2026-10-09) |
 | `data/eval/document-flags-on.json` | the document report with every content flag on (pipeline 0.4.0, 2026-10-12) |
-| `src/readablestem/eval/verifier_metrics.py` | the second automated check's eval metrics |
 | `src/readablestem/models/prompts/judge_figure.md` | judge instructions (versioned by hash) |
 | `src/readablestem/eval/calibration.py` | kappa, bootstrap CI, label template, bias probes |
 | `src/readablestem/eval/gate.py` | regression gate (comparability, judge and stale-report checks) |

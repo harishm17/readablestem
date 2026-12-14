@@ -119,7 +119,7 @@ Each decision record ends with its consequences.
 | [0002](decisions/0002-models.md) | Models |
 | [0003](decisions/0003-pdf-library-agpl.md) | The PDF library and the AGPL |
 | [0004](decisions/0004-web-stack.md) | Web stack |
-| [0005](decisions/0005-decisions-api.md) | The OpenAI Decisions API as a second automated check |
+| [0005](decisions/0005-decisions-api.md) | The OpenAI Decisions API as a second automated check (superseded 2026-12-14: deleted) |
 | [0006](decisions/0006-page-math-pass.md) | The page math pass (a proposal, withdrawn 2026-12-13) |
 | [0007](decisions/0007-image-pages.md) | Converting scanned and handwritten pages |
 | [0008](decisions/0008-latex-source.md) | LaTeX source uploads converted by LaTeXML in a sandbox (see also [web.md](web.md), "LaTeX source", and [security.md](security.md), "Running uploaded TeX") |

@@ -1,8 +1,8 @@
 """What a conversion measures of itself: every request it sent to a model, with the page it
 was about, and how long each stage took.
 
-Content-free by construction: a fact is made from a call record (`ModelCall`, `Verification`,
-`ReaderCall`), which holds codes, counts, seconds and dollars, and from a page number. No
+Content-free by construction: a fact is made from a call record (`ModelCall`, `ReaderCall`),
+which holds codes, counts, seconds and dollars, and from a page number. No
 document text and nobody's id can reach it.
 
 The facts travel on `ConversionOutput.facts`, not in the stored result. The web worker keeps
@@ -49,7 +49,6 @@ from readablestem.core.types import (
 
 # Steps whose requests are not in a job's call count: they are asked about an answer the
 # job already has, and only their dollars count toward its limits (`core.budget.JobBudget`).
-SECOND_CHECK = "second_check"
 SECOND_READER = "second_reader"
 # The two steps the ink analysis's budget can stop: typing a page, and reading the strokes
 # of a handwritten page for its pictures.
@@ -165,21 +164,8 @@ def of_calls(calls: Iterable[ModelCall], page: int | None) -> list[CallFact]:
 
 
 def of_fix(fix: Fix, page: int | None) -> list[CallFact]:
-    """The requests behind one fix: the calls that made its proposal, then the second
-    checks asked about it."""
-    return of_calls(fix.calls, page) + [
-        CallFact(
-            step=SECOND_CHECK,
-            page=page,
-            model=check.model,
-            counted=False,
-            input_tokens=check.input_tokens,
-            cost_usd=check.cost_usd,
-            seconds=check.latency_ms / 1000,
-            outcome=check.outcome,
-        )
-        for check in fix.verifications
-    ]
+    """The requests behind one fix: the calls that made its proposal."""
+    return of_calls(fix.calls, page)
 
 
 def of_reader_call(call: Any, page: int | None) -> CallFact:

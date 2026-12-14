@@ -20,7 +20,6 @@ MAIN_MODEL = "gpt-6.1-sol"
 ANTHROPIC_MAIN_MODEL = "claude-opus-5-5"  # production
 class Settings:
     anthropic_cheap_model: str = ANTHROPIC_CHEAP_MODEL
-    claude_check_model: str = "claude-sonnet-5-5"
     page_order_model: str | None = None
     retries: int = 3
 """
@@ -311,32 +310,32 @@ def test_an_unrelated_module_does_not_block_the_waiver_of_an_inline_prompt(
 def test_a_prompt_held_in_python_and_the_converter_checks_are_watched(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """`verifier.EQUATION_INSTRUCTIONS` is prompt text and `validate.py` decides what is flagged
+    """`checks.EQUATION_INSTRUCTIONS` is prompt text and `validate.py` decides what is flagged
     though it sets no `Status`: both need their reports; re-wrapping the text needs nothing."""
-    verifier = repo / "src/readablestem/models/verifier.py"
+    checks = repo / "src/readablestem/models/checks.py"
     validate = repo / "src/readablestem/pipeline/validate.py"
     words = "Compare the mathematics they express and ignore font, spacing and size. "
     instructions = f'EQUATION_INSTRUCTIONS = ("{words}" "A name written as letters differs.")\n'
     check_source = "def check_mathml(root):\n    return [x for x in root if x == 1]\n"
-    verifier.parent.mkdir(parents=True, exist_ok=True)
-    verifier.write_text(instructions)
+    checks.parent.mkdir(parents=True, exist_ok=True)
+    checks.write_text(instructions)
     validate.write_text(check_source)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "the two modules")
 
-    verifier.write_text(
+    checks.write_text(
         f'EQUATION_INSTRUCTIONS = ("{words}"\n    "A name written as letters differs."\n)\n'
     )
     validate.write_text("# a comment\n" + check_source.replace("[x ", "[ x "))
     _git(repo, "commit", "-qam", "re-wrapped")
     assert guard.main(["--base", "HEAD~1"]) == 0  # the same text and the same code
 
-    verifier.write_text(instructions.replace("differs", "is different"))
+    checks.write_text(instructions.replace("differs", "is different"))
     validate.write_text(check_source.replace("== 1", "== 2"))
     _git(repo, "commit", "-qam", "reworded, and another check")
     assert guard.main(["--base", "HEAD~2"]) == 1
     out = capsys.readouterr().out
-    assert "latest-equations.json: inline prompt models/verifier.py: EQUATION_INSTRUCTIONS" in out
+    assert "latest-equations.json: inline prompt models/checks.py: EQUATION_INSTRUCTIONS" in out
     assert "burden-corpus.json: acceptance rule pipeline/validate.py: check_mathml()" in out
 
     (repo / "data/eval/latest-equations.json").write_text('{"made": "again"}')
@@ -500,7 +499,7 @@ def test_the_text_a_request_is_built_from_is_found_by_what_reaches_it(
 ) -> None:
     """Nested tuples (`EQUATION_CHOICES`), an f-string and text put together in a function are
     sent to a model, however short; the codes, a log line and a regex beside them are not."""
-    verifier = "src/readablestem/models/verifier.py"
+    checks = "src/readablestem/models/checks.py"
     step = "src/readablestem/pipeline/figure_step.py"
     choices = 'CHOICES = (("a", "Same."), ("b", ("A difference", "that matters.")))\nMATCH = "a"\n'
     request = (
@@ -514,7 +513,7 @@ def test_the_text_a_request_is_built_from_is_found_by_what_reaches_it(
     code, out = _moved(
         repo,
         {
-            verifier: (choices, choices.replace("Same.", "The same.")),
+            checks: (choices, choices.replace("Same.", "The same.")),
             step: (
                 request,
                 request.replace("'sending %s', 'one'", "'sent'").replace(
@@ -524,7 +523,7 @@ def test_the_text_a_request_is_built_from_is_found_by_what_reaches_it(
         },
         capsys,
     )
-    assert code == 1 and "inline prompt models/verifier.py: CHOICES" in out
+    assert code == 1 and "inline prompt models/checks.py: CHOICES" in out
     assert "figure_request()" not in out and "CODE" not in out  # log text and a code: not sent
     code, out = _moved(repo, {step: (request, request.replace(" Done.", " Finished."))}, capsys)
     assert code == 1 and "latest-figures.json: inline prompt pipeline/figure_step.py: TAIL" in out

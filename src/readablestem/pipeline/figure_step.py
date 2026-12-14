@@ -153,24 +153,6 @@ A decorative answer that contradicts itself (a chart, diagram or table image; a 
 with a caption; or a non-empty alt) fails the warning check
 `figure.decorative_consistency` (code `decorative_conflict`), so it is never ACCEPTED on
 confidence alone.
-
-Second automated check (`second_check`, ADR 0005): once a figure is ACCEPTED with alt
-text, the job's verifier (the Decisions API, `models.verifier`) is asked whether the alt
-text matches the image. When min(P(ok), 1 - P(factual error)) is below
-settings.decisions_figure_flag_below, the warning check `figure.second_check` fails with
-code `second_check_mismatch`, a note: the figure stays ACCEPTED and becomes review
-"optional" ("A second automated check found a possible mismatch between the alt text and
-the image"). It never makes a figure required and never changes its status or
-confidence. If the check is off, has no answer (an error, a timeout, a refusal, no
-budget left) or the figure is not an accepted description, the fix is exactly what it
-would be without it; the answer, or why there is none, is recorded on
-`Fix.verifications` either way.
-
-With the Anthropic provider the job's verifier is the Claude check (`models.claude_verifier`,
-T2-20): another Claude model, an audit prompt, yes/no answers. In shadow mode
-(CLAUDE_SECOND_CHECK=shadow; the default is off) the answer is recorded with mode "shadow"
-and nothing else happens: no check, no note, no change of review. Only
-CLAUDE_SECOND_CHECK=enforce gives the note above, from the same threshold.
 """
 
 from __future__ import annotations
@@ -205,7 +187,6 @@ from readablestem.models.base import T, VisionClient, VisionRequest
 from readablestem.models.images import shrink_png
 from readablestem.models.pricing import RESERVATION_OUTPUT_TOKENS, output_token_limit
 from readablestem.models.prompts import Prompt, load_prompt
-from readablestem.models.verifier import figure_check_mode, figure_score, verifier_of
 from readablestem.pipeline import cell_intake, figure_details, table_step
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
@@ -261,8 +242,7 @@ LONG_RETRY_MAX_OUTPUT_TOKENS = 3 * LONG_MAX_OUTPUT_TOKENS
 # `core.types.INFORMATIVE_ROLES` and `COMPLEX_ROLES`: the notices key on the role.)
 # Which failed warning checks do not change what the description says (the fix is still
 # ACCEPTED, review "optional") is the closed list `core.triage.REASONS`: a long alt text, a
-# redundant "image of", the second automated check's flag (an optional tier only, its thresholds
-# are not calibrated on human labels yet), a long description the model was unsure of, and a data
+# redundant "image of", a long description the model was unsure of, and a data
 # table with values read from the image (it is not in the student file until a reviewer adds it).
 # A caption copy is not a note: it describes nothing.
 
@@ -928,50 +908,6 @@ def _fix(
     return make(Status.NEEDS_REVIEW, proposal=True)
 
 
-def second_check(
-    fix: Fix, element: Element, png: bytes, *, client: VisionClient, settings: Settings
-) -> Fix:
-    """Ask the job's verifier about an accepted alt text (see the module docstring).
-
-    Only an ACCEPTED, non-decorative figure with alt text is checked: anything else
-    already needs a decision or has nothing to compare. Returns the fix with the answer
-    recorded and, when it flags, a failed `figure.second_check` note and review
-    "optional". Never raises (the verifier fails open).
-    """
-    verifier = verifier_of(client)
-    mode = figure_check_mode(settings)
-    figure = fix.figure
-    if (
-        verifier is None
-        or mode == "off"
-        or fix.status is not Status.ACCEPTED
-        or figure is None
-        or figure.decorative
-        or not figure.alt
-    ):
-        return fix
-    verdict = verifier.figure_alt(png, alt=figure.alt, caption=element.caption)
-    score = figure_score(verdict.probabilities) if verdict.answered else None
-    flagged = None if score is None else score < settings.decisions_figure_flag_below
-    update: dict[str, Any] = {
-        "verifications": [
-            *fix.verifications,
-            verdict.record(stage="final", mode=mode, flagged=flagged),
-        ]
-    }
-    if flagged is not None and mode == "note":
-        check = Check(
-            name="figure.second_check",
-            passed=not flagged,
-            severity="warning",
-            code="second_check_mismatch" if flagged else None,
-        )
-        update["checks"] = [*fix.checks, check]
-        if flagged:
-            update["review"] = "optional"
-    return fix.model_copy(update=update)
-
-
 def describe(
     element: Element,
     png: bytes,
@@ -1001,7 +937,7 @@ def describe(
     tiny = is_tiny(element)
     context = figure_context(element, context_text, labels=long or always)
     # The model reads a reduced copy when `figure_model_max_edge_px` is set; `png` itself is
-    # what the second check and everything a person sees keep using.
+    # what everything a person sees keeps using.
     sent = shrink_png(png, settings.figure_model_max_edge_px)
 
     def attempt(
@@ -1080,8 +1016,7 @@ def describe(
                 code="fallback_not_reread",
             )
         )
-    fix = _fix(element, candidate, calls, settings)
-    return second_check(fix, element, png, client=client, settings=settings)
+    return _fix(element, candidate, calls, settings)
 
 
 # --------------------------------------------------------------------------- notices

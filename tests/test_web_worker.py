@@ -9,7 +9,6 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import timedelta
-from pathlib import Path
 
 import pytest
 from pydantic import BaseModel
@@ -393,13 +392,6 @@ def test_job_caps_cover_every_attempt_not_each_one(env):
     assert job.status == "done" and job.attempts == 2
     assert job.model_calls == 3 + 3  # earlier attempt + this one (fake result: 3 calls)
     assert job.cost_usd == pytest.approx(spent["usd"] + 0.012)
-
-
-# ------------------------------------------------- the second automated check and the caps
-
-
-LECTURE_NOTES = Path(__file__).parent / "fixtures" / "layout" / "lecture_notes.pdf"
-ALARM = {"match": 0.01, "cosmetic": 0.01, "meaning_changing": 0.98}
 
 
 # --------------------------------------------------------------------------- tracing

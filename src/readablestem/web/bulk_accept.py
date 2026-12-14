@@ -4,16 +4,15 @@ A document with 300 pages asks for about 540 single decisions (`docs/web.md`, "R
 scale"). Two groups of them are waiting only because the model was not sure enough to
 accept them itself, while every automatic check passed:
 
-- *equations* whose proposal failed no check, had no reason to be set aside and was not
-  flagged by the second automated check ("Accept all remaining equations whose checks
-  passed");
+- *equations* whose proposal failed no check and had no reason to be set aside ("Accept all
+  remaining equations whose checks passed");
 - *figures* that have generated alt text (not marked decorative, not empty) and failed no
   check ("Accept all figures that have generated alt text").
 
 Only an undecided fix (`needs_review`) in exactly those states is touched. Each one goes
 through the ordinary Accept (`web.review.apply_review`), so each is recorded as a
 `ReviewEdit` marked `bulk` and the whole action is one write that one Undo takes back.
-Nothing is decided for a fix with a failed check, a flagged one, a heading group, or a
+Nothing is decided for a fix with a failed check, a heading group, or a
 page kept as an image: those stay for a person.
 """
 
@@ -70,17 +69,9 @@ BULK_KINDS = {
 }
 
 
-def _flagged(fix: Fix) -> bool:
-    """The second automated check found a possible mismatch, or did not give an answer
-    (`flagged` None: it failed open or was not judged). Only "ran, found nothing" counts as
-    passed, so neither is accepted in bulk. A fix the check never looked at (no entry) has
-    no second-check result to doubt."""
-    return any(v.flagged is not False for v in fix.verifications)
-
-
 def is_bulk_candidate(fix: Fix, slug: str, element: Element | None = None) -> bool:
     """Whether the bulk action for `slug` accepts this fix: undecided, a usable proposal,
-    nothing failed, nothing flagged, and on its own (not in a group). Never an item read from
+    nothing failed, and on its own (not in a group). Never an item read from
     an image of a page (`element`): handwritten and scanned maths is always its own decision,
     whatever its checks say. Never one asked in band 1 to 3 either: a reading made again that
     passes every check keeps the band of the failure it replaced."""
@@ -91,7 +82,7 @@ def is_bulk_candidate(fix: Fix, slug: str, element: Element | None = None) -> bo
         return False
     if fix.group_key or fix.reason or is_kept_image(fix) or asked_in_a_high_band(fix):
         return False
-    if fix.failed_checks or _flagged(fix) or not can_accept(fix):
+    if fix.failed_checks or not can_accept(fix):
         return False
     if fix.kind is Kind.EQUATION:
         return fix.equation is not None and bool(fix.equation.latex.strip())

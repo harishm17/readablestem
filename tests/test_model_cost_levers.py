@@ -1,5 +1,5 @@
 """The model-cost settings (T3-22, T3-24, T2-19): each is off by default, changes
-only what it names, and leaves the full-size picture to review and the second check."""
+only what it names, and leaves the full-size picture to review."""
 
 from __future__ import annotations
 

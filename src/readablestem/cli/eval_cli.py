@@ -177,7 +177,7 @@ def _cached(args: argparse.Namespace, settings: Any, client: Any) -> Any:
     path = getattr(args, "answers", None)
     if path is None:
         return client
-    from readablestem.eval.answers import CachedClient, keep_second_check_answers
+    from readablestem.eval.answers import CachedClient
 
     rekey = bool(getattr(args, "answers_rekey", False))
     if getattr(args, "batch", False):
@@ -189,9 +189,7 @@ def _cached(args: argparse.Namespace, settings: Any, client: Any) -> Any:
         staging.owner = cached
         return cached
     offline = bool(getattr(args, "answers_offline", False))
-    cached = CachedClient(None if offline else client, path, settings, rekey=rekey)
-    keep_second_check_answers(client, cached, offline=offline)
-    return cached
+    return CachedClient(None if offline else client, path, settings, rekey=rekey)
 
 
 def _make_client(args: argparse.Namespace, settings: Any) -> tuple[Any, Any, str] | str:
@@ -219,10 +217,7 @@ def _make_client(args: argparse.Namespace, settings: Any) -> tuple[Any, Any, str
     from readablestem.models import make_live_client
 
     try:
-        # Checks the key before any work, not on the first call. The OpenAI client carries
-        # the second automated check on the same budget, as in the app
-        # (DECISIONS_FIGURE_VERIFY, DECISIONS_EQUATION_SHADOW turn it off); the Claude
-        # client carries the Claude check (CLAUDE_SECOND_CHECK, off by default).
+        # Checks the key before any work, not on the first call.
         client = make_live_client(settings, budget)
     except ConfigError as exc:
         return str(exc)

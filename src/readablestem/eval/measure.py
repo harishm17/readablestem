@@ -500,7 +500,6 @@ def convert(upload: Upload, settings: Settings, *, outputs: bool = False) -> Con
         return Converted(upload.name, pages=page_count, error=error_code_for(exc))
     wall_s = time.monotonic() - started
     after = resource.getrusage(resource.RUSAGE_CHILDREN)
-    readers = [client, getattr(client, "second_check", None)]
     facts = output.facts or StepFacts()
     facts = facts.model_copy(update={"stages": [step_facts.start_up(facts, wall_s), *facts.stages]})
     result = output.result
@@ -520,7 +519,7 @@ def convert(upload: Upload, settings: Settings, *, outputs: bool = False) -> Con
         facts=facts,
         usd=result.stats.cost_usd,
         calls=result.stats.model_calls,
-        missed=sum(sum(r.missed_because.values()) for r in readers if r is not None),
+        missed=sum(client.missed_because.values()),
         wall_s=round(wall_s, 4),
         cpu_s=round(
             after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime,

@@ -131,7 +131,6 @@ class StagingClient:
     def __init__(self, builder: AnthropicVisionClient, pool: PendingPool) -> None:
         self._builder = builder
         self._pool = pool
-        self.verifier = None
         self.owner: Any = None  # the `CachedClient` in front of this one (its `record`)
         self.stages = True  # tells `CachedClient` its answers are placeholders
 

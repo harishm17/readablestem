@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -42,7 +41,6 @@ COLS = ("a_n", "a_bad", "u_n", "u_bad")
 
 def rs_html(part: str, tag: str = "rs") -> dict[str, str]:
     """ReadableSTEM's output HTML per paper, from the recorded answers (replayed, offline)."""
-    os.environ["CLAUDE_SECOND_CHECK"] = "off"
     from readablestem.cli import eval_cli
     from readablestem.cli.main import build_parser
     from readablestem.pipeline import run

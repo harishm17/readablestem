@@ -34,7 +34,7 @@ def test_the_report_gives_each_step_and_stage_by_page_and_by_percentile():
                 call("describe", 1.0, 0.01),
                 call("describe", 2.0, 0.02, cached=50),
                 call("describe", 10.0, 0.03, cached=100, outcome="timeout"),
-                call("second_check", 0.5, 0.004, counted=False),
+                call("second_reader", 0.5, 0.004, counted=False),
             ],
             stages=stages(queue_wait=30.0, layout=1.0, steps=3.0),
         ),
@@ -69,7 +69,7 @@ def test_the_report_gives_each_step_and_stage_by_page_and_by_percentile():
     assert (describe.call_s_p50, describe.call_s_p95) == (2.0, 10.0)
     assert describe.call_usd_p99 == 0.03
     assert describe.usd_per_page == pytest.approx(0.016)
-    assert (check.step, check.calls, check.cache_read) == ("second_check", 1, 0.0)
+    assert (check.step, check.calls, check.cache_read) == ("second_reader", 1, 0.0)
 
     wait, layout, steps = made.stages
     assert (wait.stage, wait.jobs, wait.s_p95, wait.share) == ("queue_wait", 1, 30.0, None)

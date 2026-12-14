@@ -194,7 +194,7 @@ def reason_codes() -> frozenset[str]:
 
     codes = {c for pair in CHECK_MESSAGES for c in pair} | set(REASON_MESSAGES)
     codes |= set(TABLE_CHECK_PARTS)
-    codes |= {triage.BELOW_ACCEPT, triage.REPEATED_LABEL, triage.SECOND_CHECK_MISMATCH}
+    codes |= {triage.BELOW_ACCEPT, triage.REPEATED_LABEL}
     return frozenset(c for c in codes if _CODE.fullmatch(c)) | {NO_REASON, OTHER_REASON}
 
 

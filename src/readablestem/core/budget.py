@@ -14,12 +14,12 @@ Flow for one call: `reservation = budget.reserve(estimate)` -> call the model ->
 releases the hold (the provider may still bill a failed call; the estimate is an upper
 bound, so settling at the real usage when it is known is preferred).
 
-A request that is not a model call, the second automated check (`models.verifier`,
-ADR 0005), reserves with `count_call=False`: it is held against every dollar cap like any
-call, but it neither needs nor uses one of the job's model calls. The call cap was sized
-for the steps' own calls; if the checks counted, an equation-heavy document that fits
-today would run out of calls part way and its last elements would fail, so an optional
-check (and the equation shadow, which must change nothing) would change other elements.
+A request that is not one of the steps' own calls, an optional second reading
+(`models.math_readers`), reserves with `count_call=False`: it is held against every dollar
+cap like any call, but it neither needs nor uses one of the job's model calls. The call cap
+was sized for the steps' own calls; if the readings counted, an equation-heavy document that
+fits today would run out of calls part way and its last elements would fail, so an optional
+reading would change other elements.
 """
 
 from __future__ import annotations
@@ -130,8 +130,8 @@ class JobBudget:
         self, amount_usd: float, *, count_call: bool = True, wait: bool = True
     ) -> Reservation:
         """Hold `amount_usd` against the job's and the daily dollar caps, and one of the
-        job's model calls unless `count_call` is False (a second-check request, which
-        is not a model call: see the module docstring). Raises BudgetExceeded.
+        job's model calls unless `count_call` is False (an optional second reading,
+        not one of the steps' own calls: see the module docstring). Raises BudgetExceeded.
 
         A dollar cap is never smaller than what is spent plus what the calls in flight hold,
         and a call refused for a dollar cap while others of this job are in flight is not

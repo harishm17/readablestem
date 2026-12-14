@@ -115,8 +115,7 @@ load_config() {
   # The content features are true/false; anything else the app would refuse at start.
   local flag
   for flag in FEATURE_TABLES FEATURE_LONG_DESCRIPTIONS FEATURE_COLOUR FEATURE_NOTATION_MEMORY \
-    DECISIONS_FIGURE_VERIFY DECISIONS_EQUATION_SHADOW DECISIONS_CANARY EVENTS_ENABLED \
-    FEEDBACK_QUESTIONS_ENABLED; do
+    EVENTS_ENABLED FEEDBACK_QUESTIONS_ENABLED; do
     case "${!flag:-}" in
       "" | true | false) ;;
       *) die "$flag must be true or false" ;;
@@ -390,19 +389,6 @@ write_env_file() {
       FEATURE_NOTATION_MEMORY FEEDBACK_URL FEEDBACK_QUESTIONS_ENABLED EVENTS_ENABLED; do
       if [ -n "${!name:-}" ]; then yaml_line "$name" "${!name}"; fi
     done
-    # The second check is OpenAI's: written out as off with Claude so it is plain in the
-    # service's settings (the app ignores it for that provider either way).
-    if [ "$MODEL_PROVIDER" = anthropic ]; then
-      yaml_line DECISIONS_FIGURE_VERIFY false
-      yaml_line DECISIONS_EQUATION_SHADOW false
-      yaml_line DECISIONS_CANARY false
-    else
-      for name in DECISIONS_MODEL DECISIONS_TIMEOUT_S DECISIONS_FIGURE_VERIFY \
-        DECISIONS_FIGURE_FLAG_BELOW DECISIONS_EQUATION_SHADOW DECISIONS_EQUATION_FLAG_AT \
-        DECISIONS_CANARY; do
-        if [ -n "${!name:-}" ]; then yaml_line "$name" "${!name}"; fi
-      done
-    fi
     for name in ANTHROPIC_EFFORT_MAIN ANTHROPIC_EFFORT_CHEAP ANTHROPIC_REFUSAL_FALLBACK \
       MODEL_TIMEOUT_S MODEL_MAX_RETRIES; do
       if [ -n "${!name:-}" ]; then yaml_line "$name" "${!name}"; fi

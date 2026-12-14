@@ -24,9 +24,7 @@ Layout (see `web.review` for the rules), in three sections:
 2. "Optional items (M)": fixes accepted automatically with a note (a cosmetic style
    difference, a heading with weak evidence, a long alt text), folded away in a
    <details>, each note in plain English. Nothing there blocks "done"; each can still be
-   edited or rejected. A note of the second automated check (a possible mismatch between
-   the alt text and the image) is listed there too, by policy, but the page says it is
-   worth a look instead of calling it small.
+   edited or rejected.
 3. "Accepted or decided": everything else, folded away.
 
 A decision is one transaction: lock the job row, apply the decision to the stored result
@@ -505,7 +503,6 @@ class ReviewItem:
     # None when there is no crop.
     crop_size: tuple[int, int] | None = None
     optional: bool = False  # accepted automatically with optional notes (`checks`)
-    second_check: bool = False  # ... one of them the second automated check's
     errors: dict[str, str] = field(default_factory=dict)  # field prefix -> message
     notices: list[Notice] = field(default_factory=list)  # changes elsewhere, shown above
     changed: list[str] = field(default_factory=list)  # changes to this fix, shown inside
@@ -1037,7 +1034,6 @@ def _item(
         can_accept=can_accept(fix) and fix.status is not Status.ACCEPTED and not moved,
         values=values,
         optional=optional,
-        second_check=triage.second_check_note(fix),
         table=table,
         **details,
         reject=reject_words(fix.kind, element, fix, origin),
@@ -1829,7 +1825,6 @@ def _page(
         "optional": optional,
         "optional_shown": parts.shown("optional"),
         "optional_open": any(item.open for item in parts.shown("optional")),
-        "second_checks": sum(item.second_check for item in optional),
         "mine": mine,
         "mine_shown": parts.shown("decided"),
         "mine_open": any(item.open for item in parts.shown("decided")),

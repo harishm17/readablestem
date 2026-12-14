@@ -7,7 +7,7 @@
     $R chat-items --part dev --arm chatbot-haiku-purdue
 
 Arms: `rs` is ReadableSTEM at its current settings (provider anthropic, the settings' main and
-cheap models, no second check) through the document task (`eval pipeline
+cheap models) through the document task (`eval pipeline
 --task document`, reached through the CLI's own code with this set's media); `chat` is the chatbot
 recipe of the proof (`proof.chatbot.record_arms`: the PDF, a 150 dpi PNG of every page and the
 verbatim Purdue sentence, no system prompt). Every model answer is recorded under ROOT/runs and a
@@ -77,7 +77,6 @@ PARTS = ("dev", "dev2", "heldout", "fresh", "fresh2", "fresh3", "fresh4", *FRESH
 _FRESH5_COMMON = {
     "FEATURE_TABLES": "true",
     "FEATURE_NOTATION_MEMORY": "true",
-    "CLAUDE_SECOND_CHECK": "off",
     "ANTHROPIC_MAIN_MODEL": "claude-opus-5-5",
     "ANTHROPIC_CHEAP_MODEL": "claude-haiku-5-5",
     "ANTHROPIC_EFFORT_MAIN": "medium",
@@ -311,9 +310,6 @@ def cmd_rs(args: argparse.Namespace) -> int:
         if args.part not in FRESH5_PARTS:
             raise SystemExit("--settings is for the fresh5 folders")
         apply_registered_settings(args.settings)
-    # No second automated check: it is shadow-only (it changes no output) and costs model calls,
-    # and the registered OpenStax run had none either.
-    os.environ["CLAUDE_SECOND_CHECK"] = "off"
     if args.tables:
         os.environ["FEATURE_TABLES"] = "true"
     if args.notation_memory:

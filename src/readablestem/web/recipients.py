@@ -133,8 +133,8 @@ class Material:
 # Every kind of material a conversion or a review sends to a model, in the order the lists
 # print them. Adding a kind is one row here: the privacy page, the vendor line, the offices
 # page, its summary and drawing, the deletion notes and the launch check all read this list.
-# Senders (grep the callers of `VisionClient.run`): equation_step, figure_step and the second
-# check (models.verifier, models.claude_verifier) send the cut-outs; table_step the tables;
+# Senders (grep the callers of `VisionClient.run`): equation_step and figure_step send the
+# cut-outs; table_step the tables;
 # notation_memory adds to the equation request; image_page the scanned
 # pages; page_reader and page_reader_figures (`page_reader_pass`) the reader's pages and the
 # 400 dpi figure close-ups; models.math_readers

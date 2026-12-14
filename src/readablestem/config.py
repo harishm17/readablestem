@@ -103,8 +103,8 @@ class Settings(BaseSettings):
     # development sets, 6-10% less per call once the cache is warm (docs/eval.md "Model cost").
     anthropic_notice_in_system: bool = True
     # The equation request carries the characters the file stores under the box, glyph by glyph,
-    # as the file's own account (`pipeline/file_account.py`, prompt `equation_file`), and the
-    # second check is given the same account (SW55 a and b). Off: every request is what it was.
+    # as the file's own account (`pipeline/file_account.py`, prompt `equation_file`) (SW55 a).
+    # Off: every request is what it was.
     # Turning it on changes the equation request, so the recorded answers of the equations with
     # glyphs stop matching; it comes with a re-recording and a PIPELINE_VERSION bump.
     # Production's value is in the profile.
@@ -149,8 +149,7 @@ class Settings(BaseSettings):
     anthropic_refusal_fallback: bool = True
     # Seconds one model send may take, at least: a send that may write a long answer gets longer
     # (`models.base.send_timeout_s`: 30 s plus its output limit, thinking included, at 60 tokens a
-    # second; a table's 16,384 tokens get about 5 minutes). The checks that must stay short are
-    # held to `claude_check_timeout_s` and `decisions_timeout_s`.
+    # second; a table's 16,384 tokens get about 5 minutes).
     model_timeout_s: float = Field(default=60.0, gt=0)
     model_max_retries: int = Field(default=2, ge=0, le=5)
     # How many equation, figure and table steps of one conversion run at once (model calls
@@ -180,65 +179,6 @@ class Settings(BaseSettings):
     model_answers_offline: bool = False
     model_answers_rekey: bool = False
     model_answers_live_usd: float | None = Field(default=None, ge=0)
-
-    # --- second automated check: the OpenAI Decisions API (ADR 0005, docs/steps.md)
-    # All the DECISIONS_* settings take effect only with MODEL_PROVIDER=openai
-    # (`models.verifier.any_check_enabled`); under anthropic they do nothing.
-    # Only gpt-6-luna serves /v1/decisions. Answers come back in ~0.15 s, so a short
-    # timeout: a slow check is skipped (fail-open), it never holds up a conversion.
-    decisions_model: str = CHEAP_MODEL
-    decisions_timeout_s: float = Field(default=10.0, gt=0)
-    # Figures: ask whether an accepted alt text matches the image. Default on: the result
-    # is only an optional note on an otherwise accepted figure (never a required decision,
-    # never a status change), any failure leaves the figure as it is today, it costs about
-    # $0.0001 per figure (2-3% of describing it), and the model's own confidence cannot
-    # tell a wrong alt text from a right one (every real figure: 0.95-0.99), so without
-    # it nothing ever points a reviewer at a factual error. Set false to turn it off.
-    decisions_figure_verify: bool = True
-    # Pre-registered rule (2026-10-08): a note when min(P(ok), 1 - P(factual error)) is
-    # below this. Not calibrated on Harish's labels yet (docs/eval.md).
-    decisions_figure_flag_below: float = Field(default=0.5, ge=0, le=1)
-    # Equations: shadow mode only. P(meaning_changing) is recorded on the fix and counted
-    # in the aggregates; it never changes a status, a confidence or a tier.
-    decisions_equation_shadow: bool = True
-    # Shadow only: P(meaning_changing) at or above this counts as "would flag" in the
-    # aggregates and the eval (research value, tuned in-sample; not a gate).
-    decisions_equation_flag_at: float = Field(default=0.2, ge=0, le=1)
-    # A daily drift canary (ops/canary.py): ~20 fixed requests, at most once per UTC day; an
-    # answer that moves by more than 0.02 logs an ERROR. Only the HTTP cron route runs it,
-    # not `ops cron`, and not with MODEL_PROVIDER=anthropic.
-    decisions_canary: bool = True
-
-    # --- second automated check on Claude (T2-20; docs/steps.md "Second check on Claude")
-    # The Decisions API above is OpenAI's, so under MODEL_PROVIDER=anthropic alt text and
-    # equations had no second look. This one asks a different Claude model (not the one
-    # that read the page), with a different prompt written as an audit (prompts
-    # `check_figure.md`, `check_equation.md`), whether the proposal matches the image.
-    #   off     - never asked. The default: the first real-model walkthrough (2026-11-09)
-    #             showed the shadow check changed no output and cost about 16% of the spend;
-    #   shadow  - asked and recorded (agreement is counted in the aggregates and the eval),
-    #             nothing about the output changes. Turn it on for a measured run;
-    #   enforce - figures only: a flagged alt text gets the optional note "a second
-    #             automated check found a possible mismatch", as the Decisions check does.
-    #             Never a required decision, never a status change. Equations stay shadow.
-    claude_second_check: Literal["off", "shadow", "enforce"] = "off"
-    # Must not be the model that read the page (the cheap and main models) for the check to
-    # be independent; sonnet is neither by default.
-    claude_check_model: str = "claude-sonnet-5-5"
-    claude_check_effort: Effort = "low"
-    # Which equations the check looks at: "accepted" (the proposals that reach a student
-    # without a person's decision, which is what a second look is for; figures are always
-    # only accepted ones) or "all" (also those already waiting for review: more spend, used
-    # to measure the check against the first pass's own doubt).
-    claude_check_scope: Literal["accepted", "all"] = "accepted"
-    # A slow check is skipped (fail-open), it never holds up a conversion; no retries.
-    claude_check_timeout_s: float = Field(default=45.0, gt=0)
-    # Daily canary of the Claude check on fixed synthetic cases with known answers
-    # (ops/claude_canary.py); about 12 requests, at most once per UTC day. Only the HTTP
-    # cron route runs it, not `ops cron` (what production runs).
-    claude_canary: bool = True
-    # More cases than this answered against their known truth is drift (an ERROR line).
-    claude_canary_max_misses: int = Field(default=1, ge=0)
 
     # --- cost and abuse limits (no defaults for the money ones on purpose)
     # MAX_USD_PER_JOB and MAX_USD_PER_PAGE: the values below are OpenAI's; with
@@ -760,8 +700,6 @@ class Settings(BaseSettings):
 
     def anthropic_effort_for(self, model: str) -> Effort:
         """The effort to ask `model` for: the main model's, else the cheap model's."""
-        if model == self.claude_check_model and model not in {self.main_model, self.cheap_model}:
-            return self.claude_check_effort
         return (
             self.anthropic_effort_main if model == self.main_model else self.anthropic_effort_cheap
         )

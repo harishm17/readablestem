@@ -479,9 +479,8 @@ def answers_cost(path: Path) -> float:
     return total
 
 
-# The registered settings of the handwriting evaluation: Opus reads the pages, no second check.
+# The registered settings of the handwriting evaluation: Opus reads the pages.
 PIPELINE_ENV = {
-    "CLAUDE_SECOND_CHECK": "off",
     "FEATURE_IMAGE_PAGES": "true",
     "IMAGE_PAGES_MODEL": "claude-opus-5-5",
 }

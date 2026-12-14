@@ -68,7 +68,7 @@
    model alone, outside the marks list: it can drop lines as furniture, bounded by
    `FURNITURE_SHARE`, and asks nobody.) The
    cheap model reads as the router's fallback when a main call fails, and as a second reader
-   (the page math pass, the page witness) and the second check. A reading only the fallback
+   (the page math pass, the page witness). A reading only the fallback
    model made, which no second reader of another model agrees with (the cheap model agreeing
    with itself is no check), carries `fallback_not_reread` and asks
    (equations whether or not the text layer was compared: that comparison checks symbols, not

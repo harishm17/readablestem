@@ -960,11 +960,6 @@ _KEY_SETTINGS = (
     "model_provider",
     "main_model",
     "cheap_model",
-    "decisions_model",
-    "decisions_figure_verify",
-    "decisions_equation_shadow",
-    "claude_check_model",
-    "claude_check_scope",
 )
 # The packages whose code and prompts make a fix out of a model's answer.
 _CONVERSION_PACKAGES = ("core", "models", "pipeline", "source")

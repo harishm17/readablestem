@@ -163,11 +163,7 @@ class AnthropicVisionClient:
     inject an `anthropic.Anthropic`; without it the SDK client is created on first use from
     `settings.require_anthropic_key()` (so constructing this object never needs a key), with
     the workspace header when `settings.anthropic_workspace_id` is set. `http_client` is
-    passed to that SDK client (tests give it a scripted transport). `verifier` is the job's
-    second automated check, if any (`models.claude_verifier`, T2-20); `count_calls=False`
-    makes the client reserve dollars only, which is how the check's own client is built, and
-    `fixed_timeout=True` keeps `settings.model_timeout_s` as the send's whole limit instead of
-    letting the output room lengthen it (`models.base.send_timeout_s`).
+    passed to that SDK client (tests give it a scripted transport).
     """
 
     def __init__(
@@ -177,17 +173,7 @@ class AnthropicVisionClient:
         *,
         client: anthropic.Anthropic | None = None,
         http_client: httpx2.Client | None = None,
-        verifier: Any = None,
-        count_calls: bool = True,
-        fixed_timeout: bool = False,
     ) -> None:
-        self.verifier = verifier
-        # True: a send's limit is exactly `settings.model_timeout_s`, however long an answer
-        # the request allows (the second check's client: it is optional and fails open).
-        self._fixed_timeout = fixed_timeout
-        # False: every send holds dollars only, not one of the job's model calls (the
-        # second check's client, `models.claude_verifier`).
-        self._count_calls = count_calls
         self._settings = settings
         self._budget = budget
         self._given_client = client
@@ -231,9 +217,7 @@ class AnthropicVisionClient:
         started = time.perf_counter()
         gate = rate_gate("anthropic")
         gate.wait()  # after a 429 anywhere in this process, wait out its retry-after
-        reservation = self._budget.reserve(
-            estimate, count_call=self._count_calls
-        )  # BudgetExceeded: nothing was sent
+        reservation = self._budget.reserve(estimate)  # BudgetExceeded: nothing was sent
         replies: list[_Reply] = []
         charged = 0.0
         unseen = 0.0  # the part of `charged` that is the reservation, not a cost
@@ -246,7 +230,7 @@ class AnthropicVisionClient:
             if not reply.retryable or len(replies) > self._settings.model_max_retries:
                 break
             try:
-                reservation = self._budget.reserve(estimate, count_call=self._count_calls)
+                reservation = self._budget.reserve(estimate)
             except BudgetExceeded as exc:
                 log_fields(
                     log,
@@ -417,7 +401,6 @@ class AnthropicVisionClient:
             self._settings.model_timeout_s,
             params["max_tokens"],
             own_s=request.timeout_s,
-            fixed=self._fixed_timeout,
         )
         if schema is None:  # a free-text request sets its own timeout (`_exchange_text`)
             return self._exchange_text(sdk, request, params)
@@ -468,7 +451,6 @@ class AnthropicVisionClient:
             self._settings.model_timeout_s,
             params["max_tokens"],
             own_s=request.timeout_s,
-            fixed=self._fixed_timeout,
         )
         # The SDK's timeout is per read: a stream that keeps sending events (pings too) never
         # trips it. So the same number is also the whole answer's limit (`deadline`), checked

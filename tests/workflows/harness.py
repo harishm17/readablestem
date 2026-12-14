@@ -352,8 +352,6 @@ class ReplaySite:
     def _client(self, settings: Settings, budget: Any) -> Any:
         client = default_client_factory(settings, budget)
         self._clients.append(client)
-        if getattr(client, "second_check", None) is not None:
-            self._clients.append(client.second_check)
         return client
 
     def owed(self, entry_id: str) -> int:

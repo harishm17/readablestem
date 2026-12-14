@@ -48,7 +48,7 @@ from markupsafe import Markup
 from pydantic import TypeAdapter
 from sqlalchemy import select
 
-from readablestem.core import triage, uid
+from readablestem.core import uid
 from readablestem.core.types import INLINE_MARKER_RE, DocumentResult, Element, Fix, Kind, Status
 from readablestem.pipeline import table_math
 from readablestem.pipeline.validate import ALT_WARN_CHARS
@@ -189,8 +189,6 @@ SHORT_NOTES = {
     "heading.list_like": "Starts like a list item.",
     "too_long": "The alt text is long.",
     "redundant_prefix": "The alt text starts with words like “image of”.",
-    "second_check_mismatch": f"{strings.WORTH_A_LOOK}: a second automated check doubts the "
-    "alt text.",
 }
 
 # --------------------------------------------------------------------------- view model
@@ -619,8 +617,6 @@ def _tier(fix: Fix) -> str:
 
 
 def _first_note(fix: Fix, compare: EquationCompare | None = None) -> str:
-    if triage.second_check_note(fix):  # the one note worth a look comes first
-        return SHORT_NOTES[triage.SECOND_CHECK_MISMATCH]
     for check in fix.failed_checks:
         code = check.code or check.name
         if (

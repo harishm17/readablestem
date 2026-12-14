@@ -43,11 +43,6 @@ operations = [
   "MODEL_ANSWERS_OFFLINE",
   "MODEL_ANSWERS_REKEY",
   "MODEL_ANSWERS_LIVE_USD",
-  "DECISIONS_TIMEOUT_S",
-  "DECISIONS_CANARY",
-  "CLAUDE_CHECK_TIMEOUT_S",
-  "CLAUDE_CANARY",
-  "CLAUDE_CANARY_MAX_MISSES",
   "DAILY_SPEND_CAP_USD",
   "PER_USER_DAILY_PAGE_QUOTA",
   "OPEN_TIER_DAILY_PAGE_QUOTA",
@@ -142,15 +137,6 @@ ACCEPT_CONFIDENCE_BY_MODEL = { value = {}, source = "not stated; code default" }
 ANTHROPIC_REFUSAL_FALLBACK = { value = true, source = "not stated; code default", reason = "A request a safety classifier declines is re-run by Anthropic on the model it recommends, not returned as a refusal.", eval = "none" }
 AUTO_ACCEPT_CONFIDENCE = { value = 0.85, source = "not stated; code default" }
 ABSTAIN_CONFIDENCE = { value = 0.4, source = "not stated; code default" }
-DECISIONS_MODEL = { value = "gpt-6-luna", source = "not stated; code default", reason = "Only gpt-6-luna serves the Decisions API.", eval = "docs/decisions/0005-decisions-api.md" }
-DECISIONS_FIGURE_VERIFY = { value = false, source = "railway variables as recorded for the audit server of 2026-11-09; does nothing while MODEL_PROVIDER=anthropic (.railway/railway.ts:98)", reason = "Does nothing while MODEL_PROVIDER=anthropic, because the Decisions API is OpenAI's; written false so the plan stays empty.", eval = "none" }
-DECISIONS_FIGURE_FLAG_BELOW = { value = 0.5, source = "not stated; code default" }
-DECISIONS_EQUATION_SHADOW = { value = false, source = "railway variables as recorded for the audit server of 2026-11-09; does nothing while MODEL_PROVIDER=anthropic (.railway/railway.ts:98)", reason = "Does nothing while MODEL_PROVIDER=anthropic, because the Decisions API is OpenAI's; written false so the plan stays empty.", eval = "none" }
-DECISIONS_EQUATION_FLAG_AT = { value = 0.2, source = "not stated; code default" }
-CLAUDE_SECOND_CHECK = { value = "off", source = ".railway/railway.ts:136-138 and docs/deploy-railway.md:163 at 693cca24, off since 2026-11-09", reason = "On the first real-model walkthrough (2026-11-09) the shadow check changed no output and cost about 16% of the spend.", eval = "none" }
-CLAUDE_CHECK_MODEL = { value = "claude-sonnet-5-5", source = "not stated; code default", reason = "It must not be the model that read the page for the check to be independent, and sonnet is neither the main nor the cheap model.", eval = "none" }
-CLAUDE_CHECK_EFFORT = { value = "low", source = "not stated; code default" }
-CLAUDE_CHECK_SCOPE = { value = "accepted", source = "not stated; code default", reason = "The proposals that reach a student without a person's decision are what a second look is for.", eval = "none" }
 # Word and PowerPoint uploads work only where the image has the converter. Before an image
 # that has it goes to production: equations typed as plain text are lost and the pages say
 # "Your PDF" for a Word source (audit findings F-030, F-060).

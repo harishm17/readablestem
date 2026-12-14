@@ -1516,7 +1516,6 @@ def _document_item(cfg: TablesConfig, doc: TableDocument, pdf: bytes) -> dict:
         needs_review=sum(1 for f in table_fixes if f.status.value == "needs_review"),
     )
     item.update(pe._calls_summary(calls))
-    item["verifier_cost_usd"] = sum(f.verifier_cost_usd for f in table_fixes)
     item["table_latency_ms"] = [sum(c.latency_ms for c in f.calls) for f in table_fixes]
     item["wall_ms"] = round((time.perf_counter() - started) * 1000)
     return item
@@ -1630,9 +1629,9 @@ def tables_metrics(items: Sequence[dict]) -> dict:
 
 def tables_cost(items: Sequence[dict], budget: JobBudget | None) -> dict:
     """Dollars and seconds per table, per document and per PDF page."""
-    cost = sum(i.get("cost_usd", 0.0) for i in items) + sum(
-        i.get("verifier_cost_usd", 0.0) for i in items
-    )
+    # Items stored before 2026-12-14 may carry `verifier_cost_usd`, the spend of a second
+    # automated check that is gone; it was part of what the pipeline spent.
+    cost = sum(i.get("cost_usd", 0.0) + i.get("verifier_cost_usd", 0.0) for i in items)
     tables = sum(len(i.get("predicted", [])) for i in items)
     pdf_pages = sum(i.get("pdf_pages", 0) for i in items)
     latencies = [ms for i in items for ms in i.get("table_latency_ms", [])]

@@ -7,7 +7,6 @@ in for the outside world:
 - model client: live uses the real client of the chosen provider (`OpenAIVisionClient`, or
   `AnthropicVisionClient` with `--provider anthropic`), wrapped to record every answer;
   replay uses `ReplayClient`, which answers from the recording;
-- second automated check: the real Decisions API, recorded; or the recorded verdicts;
 - section PDFs: printed by headless Chromium; or the PDFs held in the bundle;
 - equation and figure pictures: rendered or downloaded; or stand-ins that declare the
   recorded image identity;
@@ -52,11 +51,6 @@ from readablestem.eval import pipeline_eval as pe
 from readablestem.eval.render import RenderError
 from readablestem.models import make_live_client, make_vision_client
 from readablestem.models.base import VisionClient
-from readablestem.models.verifier import (
-    EQUATION_VERSION,
-    FIGURE_VERSION,
-    any_check_enabled,
-)
 from readablestem.observability.logging import FIELDS_ATTR
 from readablestem.pipeline import html_checks, run
 from readablestem.proof import goldinfo
@@ -89,11 +83,6 @@ IDENTITY_SETTINGS = (
     "cheap_model",
     "auto_accept_confidence",
     "abstain_confidence",
-    "decisions_model",
-    "decisions_figure_verify",
-    "decisions_figure_flag_below",
-    "decisions_equation_shadow",
-    "decisions_equation_flag_at",
     "max_pages_per_job",
     "model_max_retries",
     "feature_tables",
@@ -175,7 +164,6 @@ def code_identity(settings: Settings) -> dict[str, Any]:
     return {
         "pipeline_version": run.PIPELINE_VERSION,
         "prompts": dict(sorted(code_versions().items())),
-        "second_check": {"figure": FIGURE_VERSION, "equation": EQUATION_VERSION},
         "settings": values,
     }
 
@@ -189,8 +177,10 @@ def check_identity(recorded: dict[str, Any], current: dict[str, Any]) -> list[st
             f"pipeline version {recorded.get('pipeline_version')} was recorded, "
             f"this checkout is {current['pipeline_version']}"
         )
+    # "second_check": the versions of a second automated check that is gone (recordings made
+    # before 2026-12-14); a recording that names them differs from this checkout.
     for group in ("prompts", "second_check"):
-        was, now = recorded.get(group, {}), current[group]
+        was, now = recorded.get(group, {}), current.get(group, {})
         for key in sorted(set(was) | set(now)):
             if was.get(key) != now.get(key):
                 out.append(f"{group} {key}: recorded {was.get(key)}, this checkout {now.get(key)}")
@@ -353,7 +343,7 @@ def replay_arm(
     recorded = [(str(r["task"]), int(r["repeat"])) for r in bundle.runs]
     for task, repeat in recorded or pset.runs():
         answers = AnswerSet.load(bundle, task, repeat)
-        client = ReplayClient(answers, second_check=any_check_enabled(settings))
+        client = ReplayClient(answers)
         cfg = _config(
             task,
             pset=pset,
@@ -394,15 +384,11 @@ def replay_arm(
 
 
 def live_client(settings: Settings, budget: JobBudget, *, fake: bool) -> VisionClient:
-    """The real client of the settings' provider (or the offline one). With the OpenAI
-    provider it carries the second check on the same budget; with Anthropic there is none
-    in a proof, whatever CLAUDE_SECOND_CHECK says: a recording must replay exactly, and the
-    replay (`ReplayClient`) carries no Claude check."""
+    """The real client of the settings' provider (or the offline one)."""
     if fake:
-        quiet = settings.model_copy(update={"claude_second_check": "off"})
-        return make_vision_client(quiet, budget, fake=True)
+        return make_vision_client(settings, budget, fake=True)
     # Checks the key before any work.
-    return make_live_client(settings, budget, second_check=any_check_enabled(settings))
+    return make_live_client(settings, budget)
 
 
 def refuse_unsafe_live(
@@ -475,16 +461,10 @@ class CallTally(logging.Handler):
 def failed_calls(rows: list[dict[str, Any]]) -> tuple[int, int, Counter[str]]:
     """(model calls that failed, model calls in all, failures by outcome) in a run's answers."""
     model = [r for r in rows if r["t"] == "model"]
-    verify = [r for r in rows if r["t"] == "verify"]
     by_outcome: Counter[str] = Counter(
         r["call"]["outcome"] for r in model if r["call"]["outcome"] in FAILED_CALL_OUTCOMES
     )
-    by_outcome.update(
-        f"second check {r['verdict']['reason_code']}"
-        for r in verify
-        if r["verdict"].get("reason_code") in FAILED_CALL_OUTCOMES
-    )
-    return sum(by_outcome.values()), len(model) + len(verify), by_outcome
+    return sum(by_outcome.values()), len(model), by_outcome
 
 
 def require_answers(stem: str, rows: list[dict[str, Any]], tally: CallTally | None) -> None:

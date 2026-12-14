@@ -100,7 +100,7 @@ flowchart LR
   L --> E[Equations: crop, LaTeX, checks against the text layer, MathML, speech text]
   L --> F[Figures: classify, short alt text, checks]
   E & F --> R[Router: cheap model for simple inline equations, main model otherwise, escalation on doubt]
-  R --> M[Anthropic Claude API: the cheap and main models set in config.py; second check off by default]
+  R --> M[Anthropic Claude API: the cheap and main models set in config.py]
   H & E & F --> A[Assemble one HTML file and a report]
   A --> C[Static and axe-core checks]
   A --> V[Review screen: accept, edit or reject]
