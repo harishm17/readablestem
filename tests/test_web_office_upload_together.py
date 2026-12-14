@@ -148,7 +148,12 @@ def test_the_conversions_of_one_upload_share_a_time_budget(web, monkeypatch):
     monkeypatch.setattr(jobs_routes, "OFFICE_BUDGET_S", 4.0)  # under the 5 s a conversion needs
     response = send(
         web.alice,
-        [("a.docx", office.docx()), ("b.pdf", make_pdf(1)), ("c.docx", office.docx())],
+        # two different Word files: the same file twice in one upload is converted once
+        [
+            ("a.docx", office.docx()),
+            ("b.pdf", make_pdf(1)),
+            ("c.docx", office.docx_with_equation()),
+        ],
     )
     page = results(web.alice, response)
     assert [j.filename for j in jobs_of(web)] == ["b.pdf"]
