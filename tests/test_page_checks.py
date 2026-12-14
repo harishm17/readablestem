@@ -9,6 +9,7 @@ import pytest
 
 from readablestem.core.types import Fix, Kind, Status
 from readablestem.pipeline import notices
+from readablestem.pipeline.page_reader import ReaderPage
 from readablestem.pipeline.page_reader_answer import parse_answer
 from readablestem.pipeline.page_reader_build import (
     OMITTED_WORDS_CHECK,
@@ -97,6 +98,39 @@ def test_the_note_is_never_lost_on_a_page_with_no_paragraph() -> None:
     clean = Fix(element_id=held.id, kind=Kind.HEADING, status=Status.ACCEPTED)
     assert add_omitted_words_checks(built.elements, {clean.element_id: clean}) == {}
     assert clean.optional_note  # a clean fix lists no card unless the note raises its tier
+
+
+def test_ink_on_a_scan_that_no_block_of_the_reader_holds_leaves_the_page_one_note() -> None:
+    """The image-page pass's ink check runs on a page the reader read from its picture: ink no
+    block's box holds is the same optional page note (not a decision while the check is
+    unmeasured on reader pages, `READER_INK_CHECK_REQUIRED`); a reading that holds it all
+    leaves none."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    for top in (120, 520):
+        for k in range(3):
+            page.insert_text((72, top + k * 22), FEED, fontsize=12)
+    pix = page.get_pixmap(dpi=100)
+    scale = pix.width / page.rect.width
+    boxes = [
+        ",".join(str(round(v * scale)) for v in (66, top - 14, 560, top + 50)) for top in (120, 520)
+    ]
+    request = ReaderPage(None, (pix.width, pix.height), 0, whole_size=(pix.width, pix.height))  # type: ignore[arg-type]
+    for kept, notes in ((boxes[:1], 1), (boxes, 0)):
+        blocks = "".join(f'<p data-src="box:{b}">{FEED}</p>' for b in kept)
+        built = build_page(
+            0,
+            [Piece(parse_answer(f"<page_html>{blocks}{END}"), request)],
+            box=(0.0, 0.0, 612.0, 792.0),
+            png=pix.tobytes("png"),
+            model="m",
+        )
+        assert built is not None
+        add_omitted_words_notes({0: built})
+        placed = [
+            c for f in built.fixes.values() for c in f.checks if c.name == OMITTED_WORDS_CHECK
+        ]
+        assert len(placed) == notes and not built.record.required
 
 
 def test_a_list_item_that_holds_only_a_nested_list_keeps_its_printed_label() -> None:

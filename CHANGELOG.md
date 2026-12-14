@@ -20,6 +20,13 @@
   report and a figure table with no grid now reach the page record and the existing
   omitted-words note (a fenced report is read). The 39 recorded answers build to the same
   elements except one figure long description, whose table cells now have spaces between them.
+- The ink omission check runs on pages the page reader read from their picture alone
+  (simplify-pipeline batch 10, first half; branch w19-reader-parse; owes a pipeline version):
+  `image_page.omitted_regions` takes the blocks' boxes and is the one check both routes call.
+  On reader pages a region is counted (`ink_regions`, `ink_unjudged` when a block has no box)
+  and gives the existing optional omitted-words note; `READER_INK_CHECK_REQUIRED = False` keeps
+  it from being a required decision until `scripts/page_reader_ink_replay.py` ($0) shows at
+  least 2 of the 3 OP-46 loss blocks caught with at most 2 false flags on the 14 clean pages.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
