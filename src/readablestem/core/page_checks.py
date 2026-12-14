@@ -232,8 +232,8 @@ ROWS: tuple[CheckLine, ...] = (
     _document(
         "source_figure_missing", "required", "pictures named in the source, not found or read"
     ),
-    # No compile witness runs for a source job yet (source.tex_compile is called by no job), so
-    # every source job has this line: its text was not compared with a compiled copy.
+    # No compile witness runs for a source job, so every source job has this line: its text was
+    # not compared with a compiled copy.
     _document(
         "source_not_compared",
         "optional",

@@ -53,7 +53,6 @@ UNKNOWN = "unknown"
 ABSENT = "none"
 IMAGE_FACTS = (
     "tex",
-    "install_tex_witness",
     "latexml",
     "pandoc",
     "libreoffice",
@@ -308,8 +307,6 @@ def measure_image_facts() -> dict[str, str]:
     names = len(distribution_names())
     return {
         "tex": tex,
-        # Not a build argument on main: nothing can measure it yet.
-        "install_tex_witness": UNKNOWN,
         "latexml": tool_version("latexml", "--VERSION"),
         "pandoc": tool_version("pandoc", "--version"),
         "libreoffice": "present" if shutil.which("soffice") else ABSENT,

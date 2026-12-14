@@ -23,12 +23,9 @@ through this module:
    the tmpfs mounts have fixed sizes. When bubblewrap is missing the compile is refused: there
    is no unsandboxed fallback.
 
-The product has its own, smaller compile (`source.tex_compile.compile_tex`): one `pdflatex` pass
-in the product's sandbox, which either backend runs. This one stays because the gold sets need
-what that one does not do: `latexmk` for as many passes as references and bibliographies take,
-`xelatex` and Tectonic besides `pdflatex`, and a project folder compiled from its own
-subfolder. A new caller in the product uses `source.tex_compile`; development tooling that builds
-a gold document uses this one.
+The product compiles no TeX in a job; this compile is development tooling for the gold sets. It
+runs `latexmk` for as many passes as references and bibliographies take, `xelatex` and Tectonic
+besides `pdflatex`, and a project folder compiled from its own subfolder.
 """
 
 from __future__ import annotations

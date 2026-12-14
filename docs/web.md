@@ -996,7 +996,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   (required: LaTeX reported errors the reader could not tie to a place, counted; the job is held
   at "Ready" with its sentence), `source_figure_missing` (required: pictures the source names
   that are not in the upload or cannot be read, counted) and `source_not_compared` (worth
-  checking): no compile witness runs for a job (`source.tex_compile` is called by none) and
+  checking): no compile witness runs for a job and
   nothing prints a Word source, so the text was not compared with its printed pages, and the job
   page says so, in one sentence for both kinds, instead of "Every part the tool found was
   converted". A job stored before this has no such line and reads as before.
