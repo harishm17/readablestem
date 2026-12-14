@@ -185,19 +185,19 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     # A page converted from an image (pipeline.image_page, ADR 0007)
     ("image_page.no_text_layer", "image_page"): "This was read from an image of the page, so "
     "nothing in the PDF can confirm it: compare it with the original page.",
-    ("image_page.read_confidence", "read_medium"): "The reader was not sure of every word or "
+    ("image_page.read_confidence", "read_medium"): "The tool was not sure of every word or "
     "symbol here and used the context to settle some, so compare it with the original page.",
     ("image_page.read_confidence", "read_low"): "Part of this was hard to read, so compare "
     "it with the original page and correct what is wrong.",
     # A second reader's reading of a handwritten equation (pipeline.image_page_reconcile)
-    ("image_page.second_reader", "second_reader_differs"): "A second reader looked at the "
-    "picture of this equation and read it differently, so compare it with the original page "
+    ("image_page.second_reader", "second_reader_differs"): "A second reading of the "
+    "picture of this equation differs from the first, so compare it with the original page "
     "symbol by symbol.",
-    ("image_page.second_reader", "second_reader_agrees"): "A second reader looked at the "
-    "picture of this equation and read it the same way; the original page is still the only "
+    ("image_page.second_reader", "second_reader_agrees"): "A second reading of the "
+    "picture of this equation matches the first; the original page is still the only "
     "thing that can confirm it.",
     ("image_page.maths_always_checked", "maths_checked"): "This was read from an image and holds "
-    "math, and every such block is checked, however sure the reader was: compare each formula "
+    "math, and every such block is checked, however sure the tool was: compare each formula "
     "with the original page symbol by symbol.",
     ("image_page.illegible", "illegible"): "Some of this could not be read and is marked "
     "[illegible]: look at the original page and write what it says.",
@@ -208,10 +208,10 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "the page could not be found, so it was read once, from the whole page, and not read "
     "again from its own picture: compare it with the original page symbol by symbol.",
     ("equation.reader_reading", "reader_reading"): "This equation was read from the page by the "
-    "page reader, which had the PDF's text beside the picture, and was not read again from a "
+    "tool, which had the PDF's text beside the picture, and was not read again from a "
     "picture of the equation alone: compare it with the original page symbol by symbol.",
-    ("image_page.single_reading", "single_reading_reader"): "This equation has one reading, the "
-    "page reader's, and no second reading from its own picture: compare it with the original "
+    ("image_page.single_reading", "single_reading_reader"): "This equation has one reading, from "
+    "the whole page, and no second reading from its own picture: compare it with the original "
     "page symbol by symbol.",
     ("image_page.single_reading", "single_reading_crop_failed"): "The picture cut out for this "
     "equation did not show an equation (its place on the page may be off), so this is the "
@@ -223,13 +223,13 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     (
         "page_reader.doubt",
         "reader_doubt",
-    ): "The reader was not sure of something here: what it was unsure of is listed with the "
+    ): "The tool was not sure of something here: what it was unsure of is listed with the "
     "other way it may read. Look at the original page and correct the words or the formula if "
     "it is wrong.",
     ("page_reader.omitted_words", "words_omitted"): "Some words that are on this page may be "
     "missing from the reading. This note is about the whole page, not this item: compare "
     "the converted page with the original and add what is missing.",
-    ("page_reader.not_enough", "description_not_enough"): "The reader says a description cannot "
+    ("page_reader.not_enough", "description_not_enough"): "The tool says a description cannot "
     "give a student what this picture is for. Look at the original page: add what is missing, "
     "or ask for a tactile or data version.",
     ("image_page.case_check", "case_mismatch"): "A letter here is written taller or shorter than "
@@ -668,8 +668,8 @@ NOTICE_MESSAGES: dict[str, str] = {
     "image_page_converted": "A scanned or handwritten page was converted from an image of "
     "it: nothing in the PDF can confirm the reading, so compare it with the original, which "
     "is kept with the page.",
-    "second_reader_unavailable": "A second reader could not read some handwritten equations, "
-    "so they have only the first reading, and each one is still a decision for you.",
+    "second_reader_unavailable": "The second reading could not be made for some handwritten "
+    "equations, so they have only the first reading, and each one is still a decision for you.",
     "page_order_stopped": "The budget for this document ran out before the model could "
     "check the reading order of this page, so the page keeps the order this tool's rules "
     "found. Check that its columns, notes and headers are read in the right order.",
@@ -677,7 +677,7 @@ NOTICE_MESSAGES: dict[str, str] = {
     "answer did not pass this tool's check, or the page could not be sent to it), so the page "
     "keeps the order this tool's rules found. Check that its columns, notes and headers are "
     "read in the right order.",
-    "second_reader_budget": "The second reader's share of this document's budget ran out before "
+    "second_reader_budget": "The second reading's share of this document's budget ran out before "
     "some handwritten equations, so they have only the first reading, and each one is still a "
     "decision for you.",
     "page_omitted": "You left this page out of the student file and of the review, and the "

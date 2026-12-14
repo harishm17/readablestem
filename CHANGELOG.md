@@ -42,6 +42,9 @@
 - Review screen: a table with no header cell that the check judged not a table of data (a matching
   exercise in two columns) has "This grid is not a table" as its one filled choice, before the
   header choices; its finding offers the same choice instead of "Change the table".
+- Review screens, messages, the record and the "who receives the pictures" list call the model
+  "the tool" (and its other reading "the second reading"), never "the reader" or "the page
+  reader". What is sent and to whom is unchanged.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

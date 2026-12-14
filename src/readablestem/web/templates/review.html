@@ -104,7 +104,7 @@
     {# Long descriptions on: what students will also get. A data table whose values were
        read from the image is not in the student file: an optional extra, added below. #}
     {% if item.not_enough %}
-    <p class="part-label">The reader says a description cannot be enough</p>
+    <p class="part-label">The tool says a description cannot be enough</p>
     <p class="needs-proposal">{{ item.needs or "It did not say what the student must do with it." }}</p>
     {% endif %}
     {% if item.description_html %}

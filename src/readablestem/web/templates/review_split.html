@@ -53,16 +53,16 @@
 {% if p.doubts %}
 {% set eid = p.item.element_id %}
 <section class="chips reader-notes" aria-labelledby="doubts-title-{{ eid }}">
-  <h3 id="doubts-title-{{ eid }}" class="part-label">The reader was unsure</h3>
-  <p class="hint">Each line is what the reader wrote and the other way it may read. The student's page has the first: check it against the picture.</p>
+  <h3 id="doubts-title-{{ eid }}" class="part-label">The tool was unsure</h3>
+  <p class="hint">Each line is what the tool wrote and the other way it may read. The student's page has the first: check it against the picture.</p>
   <ul>{% for note in p.doubts %}<li>{{ note }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
 {% if p.slips %}
 {% set eid = p.item.element_id %}
 <section class="chips reader-notes" aria-labelledby="slips-title-{{ eid }}">
-  <h3 id="slips-title-{{ eid }}" class="part-label">The reader's notes</h3>
-  <p class="hint">The reader marked {{ "this" if p.slips|length == 1 else "these" }} while reading the picture. {{ "It is" if p.slips|length == 1 else "They are" }} not in the student's page: look at the picture, and add the words yourself if students need them.</p>
+  <h3 id="slips-title-{{ eid }}" class="part-label">The tool's notes</h3>
+  <p class="hint">The tool marked {{ "this" if p.slips|length == 1 else "these" }} while reading the picture. {{ "It is" if p.slips|length == 1 else "They are" }} not in the student's page: look at the picture, and add the words yourself if students need them.</p>
   <ul>{% for note in p.slips %}<li>{{ note }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
@@ -258,8 +258,8 @@
    selected, and nothing happens until one is pressed. #}
 <section class="chips" aria-labelledby="chips-title-{{ eid }}">
   <h3 id="chips-title-{{ eid }}" class="part-label">A second reading differs</h3>
-  <p class="hint" id="chips-hint-{{ eid }}">Another reader read this picture differently. Look at the picture, then choose a reading, or leave this and edit the LaTeX below. Nothing is chosen for you.</p>
-  {{ chips_form(p, p.chips, "second_reader_choice", "the other reader", "chip-group") }}
+  <p class="hint" id="chips-hint-{{ eid }}">A second reading of this picture differs. Look at the picture, then choose a reading, or leave this and edit the LaTeX below. Nothing is chosen for you.</p>
+  {{ chips_form(p, p.chips, "second_reader_choice", "the second reading", "chip-group") }}
 </section>
 {% endif %}
 {% if p.other %}
@@ -332,8 +332,8 @@
 {% if item.needs or item.not_enough %}
 <div class="figure-needs">
   <p class="part-label">What the student must do with it</p>
-  <p>{{ item.needs or "The reader did not say." }}</p>
-  {% if item.not_enough %}<p><strong>The reader says a description cannot be enough for this.</strong> Keep the picture, or write a description you judge enough.</p>{% endif %}
+  <p>{{ item.needs or "The tool did not say." }}</p>
+  {% if item.not_enough %}<p><strong>The tool says a description cannot be enough for this.</strong> Keep the picture, or write a description you judge enough.</p>{% endif %}
 </div>
 {% endif %}
 {# The longer description and the facts as students get them: lists as lists, maths as maths. #}
@@ -858,8 +858,8 @@
        for the reviewer, and its slip notes on every block (a block with no panel too). #}
     {% if page.reader_notes or page.slips %}
     <section class="chips reader-notes page-reader-notes" aria-labelledby="page-reader-notes-title">
-      <h3 id="page-reader-notes-title" class="part-label">The reader's notes for page {{ page.number }}</h3>
-      <p class="hint">The reader wrote these while reading the picture of this page. Students do not see them. Check each one against the picture, and if students need what a note says, add it to the page.</p>
+      <h3 id="page-reader-notes-title" class="part-label">The tool's notes for page {{ page.number }}</h3>
+      <p class="hint">The tool wrote these while reading the picture of this page. Students do not see them. Check each one against the picture, and if students need what a note says, add it to the page.</p>
       {% if page.reader_notes %}
       <p class="part-label">About the page</p>
       <ul class="reader-notes-page">{% for note in page.reader_notes %}<li>{{ note }}</li>{% endfor %}</ul>

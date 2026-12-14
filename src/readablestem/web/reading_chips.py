@@ -155,7 +155,7 @@ def _why(source: str) -> str:
     if source == "page_reader":
         lead = (
             "The proposal above is the reading of the picture of the formula, read again. "
-            "This is the page reader's reading of the whole page."
+            "This is the tool's reading of the whole page."
         )
     else:
         lead = (
