@@ -1,6 +1,6 @@
 """The conversion pipeline end to end.
 
-convert_pdf: layout.analyze -> (the page order step, when it is on) -> the pages read from a
+convert_pdf: layout.analyze -> (page order, bar the reader's pages) -> the pages read from a
 picture of the whole page (the page reader, the image-page pass) -> per page: crops (serial,
 calling thread) -> equation/figure/table steps (thread pool); once every crop is made and the
 steps are at work, still on the calling thread: text_pass.apply and heading_fixes (they need no
@@ -102,7 +102,7 @@ import threading
 import time
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Generator, Iterable, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -2235,6 +2235,17 @@ def layout_switches(settings: Settings) -> dict[str, Any]:
     return switches
 
 
+@dataclass
+class _PageOrderAsked:
+    """What the page order step has asked so far (`result`, its passes joined), the hook of the
+    last layout run that laid its answers (the summary's counts), and the pages the first pass
+    held back because the page reader takes them (`withheld`)."""
+
+    result: page_order.PassResult
+    hook: page_order.PageOrderHook
+    withheld: frozenset[int] = frozenset()
+
+
 def _page_order_pass(
     pdf_bytes: bytes,
     doc: Any,
@@ -2246,39 +2257,59 @@ def _page_order_pass(
     concurrency: int,
     tracer: Tracer,
     measured: list[CallFact],
-) -> tuple[Any, PageOrderSummary]:
+    before: _PageOrderAsked | None = None,
+    only: Collection[int] = (),
+) -> tuple[Any, PageOrderSummary, _PageOrderAsked]:
     """The page order step (`pipeline/page_order.py`) and the layout run that lays its verified
     answers over layout's rules. Fails open: a page the model could not answer, an answer that
     did not hold, a cap that stopped the pass, or a layout run that fails leaves the pages as the
     run before has them. `ConfigError` and `UnknownModelError` propagate like they do from every
-    step."""
+    step.
+
+    The first pass (`before` None) does not ask about the pages the page reader takes
+    (`Layout.reader_routes`): the reader builds them from their text layer and their picture, so
+    the model's order would be used there only where the reader's read cannot be. Those pages
+    are `withheld`. The later pass (`before` given) asks about `only`, the withheld pages the
+    reader did not build, and lays every answer so far in one more layout run. A pass runs
+    layout again only when it has an answer of its own."""
     kept = set(getattr(doc, "kept_pages", None) or {})
     sizes = dict(zip(doc.pages, getattr(doc, "page_sizes", None) or [], strict=False))
+    if before is None:
+        taken = _reader_taken(doc, settings)
+        withheld = frozenset(n for n in collector.items if n in taken and n not in kept)
+        asking = set(collector.items) - withheld
+    else:
+        withheld = before.withheld
+        asking = set(only)
     offered = {
         number: (items, sizes[number], partial(layout.render_page, pdf_bytes, number))
         for number, items in collector.items.items()
-        if number not in kept and number in sizes
+        if number not in kept and number in sizes and number in asking
     }
     with _span(tracer, "page_order", pages=len(offered)) as span:
         result = page_order.run(client, settings, offered, concurrency=concurrency)
+        for number, asked in result.plan.pages.items():
+            measured.extend(step_facts.of_calls(asked.calls, number))
+        laid = any(p.answer is not None for p in result.plan.pages.values())
+        if before is not None:
+            result = before.result.joined(result)
         plan = result.plan
         calls = result.calls
-        for number, asked in plan.pages.items():
-            measured.extend(step_facts.of_calls(asked.calls, number))
-        applied = page_order.PageOrderHook(plan)
+        applied = before.hook if before is not None else page_order.PageOrderHook(plan)
         answered = [n for n, p in plan.pages.items() if p.answer is not None]
-        if answered:
+        if laid:
+            laying = page_order.PageOrderHook(plan)
             try:
                 doc = layout.analyze(
                     pdf_bytes,
                     pages=pages,
                     max_pages=settings.max_pages_per_job,
-                    page_order=applied,
+                    page_order=laying,
                     **layout_switches(settings),
                 )
+                applied = laying
             except Exception as exc:  # the earlier run's pages stand
                 log.warning("page order: the layout run failed: %s", type(exc).__name__)
-                applied = page_order.PageOrderHook(plan)
         failed = Counter(p.failed for p in plan.pages.values() if p.failed is not None)
         hook = applied.stats
         summary = PageOrderSummary(
@@ -2308,7 +2339,15 @@ def _page_order_pass(
             answered=len(answered),
             failed=summary.failed,
         )
-    return doc, summary
+    return doc, summary, _PageOrderAsked(result, applied, withheld)
+
+
+def _reader_taken(doc: Any, settings: Settings) -> set[int]:
+    """The pages the page reader takes in this job, as layout decided them (`reader_route`)."""
+    if not settings.feature_page_reader:
+        return set()
+    takes = _reader_takes(settings, run_options.current().image_pages)
+    return {r.page for r in getattr(doc, "reader_routes", None) or [] if takes.takes(r)}
 
 
 def _image_pages_pass(
@@ -2550,7 +2589,7 @@ def _convert(
             tables_late.update(getattr(doc, "tables_not_searched", None) or ())
             page_steps.extend(getattr(doc, "page_steps", None) or [])
             watch.stage("page_order")
-            doc, order_summary = _page_order_pass(
+            doc, order_summary, order_asked = _page_order_pass(
                 pdf_bytes,
                 doc,
                 order_collector,
@@ -2640,6 +2679,30 @@ def _convert(
                     reader_kept=reader_kept,
                     reader_only=reader_only,
                 )
+                if order_asked.withheld - image_built.keys():
+                    # A page the reader took and did not build stays as layout reads it: it is
+                    # asked the page order now, as every other typed page was before the reader.
+                    watch.stage("page_order")
+                    ordered, order_summary, order_asked = _page_order_pass(
+                        pdf_bytes,
+                        doc,
+                        order_collector,
+                        client=page_client,
+                        settings=settings,
+                        pages=pages,
+                        concurrency=concurrency,
+                        tracer=tracer,
+                        measured=measured,
+                        before=order_asked,
+                        only=order_asked.withheld - image_built.keys(),
+                    )
+                    if ordered is not doc:  # laid again: the pages not built are read from it
+                        doc = ordered
+                        elements = sorted(doc.elements, key=lambda e: e.order)
+                        if not options.tables:
+                            elements = table_math.without_cell_equations(elements)
+                        ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
+                        tables_late.update(getattr(doc, "tables_not_searched", None) or ())
                 watch.stage("layout")
                 for number in image_built:
                     kept.pop(number, None)  # read: no longer an image kept whole

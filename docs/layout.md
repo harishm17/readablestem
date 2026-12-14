@@ -5242,7 +5242,19 @@ the rules on them, so kinds, markers and checks are still layout's. An answer wh
 changed in between (the item fingerprint differs) is not applied (`stale_pages`). The second
 run is a whole layout run: on the 100-page bench document (`scripts/bench_runtime.py`, offline
 client, production profile, one core, 2026-11-27) the conversion took 54.7 s and 568 MB peak
-with the step on and 30.8 s and 523 MB with it off, the layout runs 20.2 s and 18.8 s.
+with the step on and 30.8 s and 523 MB with it off, the layout runs 20.2 s and 18.8 s. The
+second run is made only when a page was answered. Each page is asked as soon as its picture is
+drawn (on the calling thread), so the pictures of the next pages are drawn while the calls are
+out.
+
+**The page reader's pages.** With `FEATURE_PAGE_READER` on, the step does not ask about the
+pages the reader takes (`Layout.reader_routes`, before the reader runs): the reader builds them
+from their text layer and their picture, not from layout's order, so an answer there would be
+used only on a page whose read cannot be. Those pages are asked after the reader, and only those
+the reader did not build (its answer could not be used, or a cap stopped it); if one of them is
+answered, layout runs once more with every answer so far. Such a page keeps the model's order as
+before; a document whose reader pages are all built makes no page order call and no layout run
+for them.
 
 **A block that holds several items.** The model may name a question and its options, or a
 slide's title and its bullets, as one block. `_item_pieces` cuts a block's piece at each row

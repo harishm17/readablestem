@@ -30,7 +30,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -275,6 +275,16 @@ class PassResult:
         failed = {n for n, p in self.plan.pages.items() if p.failed is not None}
         return sorted(failed | set(self.errored_pages))
 
+    def joined(self, later: PassResult) -> PassResult:
+        """This pass and a later one over other pages of the same document, as one."""
+        return PassResult(
+            OrderPlan({**self.plan.pages, **later.plan.pages}),
+            self.stopped or later.stopped,
+            [*self.stopped_pages, *later.stopped_pages],
+            [*self.errored_pages, *later.errored_pages],
+            [*self.calls, *later.calls],
+        )
+
 
 def run(
     client: VisionClient,
@@ -285,29 +295,17 @@ def run(
 ) -> PassResult:
     """The step for the pages given: `{page: (items, size, render)}` where `size` is the page's
     width and height in the frame of the items' boxes and `render()` makes the page's PNG
-    (called on this thread: PyMuPDF is not thread-safe). A page with no item is skipped: there
-    is nothing to order. A page whose render fails keeps the rules' order and is named in
-    `errored_pages`, as a page whose call failed is (`unchecked_pages`). A budget refusal stops
-    the pass; the pages answered before it stay."""
+    (called on this thread: PyMuPDF is not thread-safe). Each page is asked as soon as its
+    picture is made, so the next pictures are drawn while the calls are out. A page with no item
+    is skipped: there is nothing to order. A page whose render fails keeps the rules' order and
+    is named in `errored_pages`, as a page whose call failed is (`unchecked_pages`). A budget
+    refusal stops the pass; the pages answered before it stay."""
     plan = OrderPlan()
     result = PassResult(plan)
-    work: dict[int, tuple[Sequence[Mapping[str, Any]], Size, bytes]] = {}
-    for number, (items, size, render) in sorted(pages.items()):
-        if not items or min(size) <= 0:
-            continue
-        try:
-            png = render()
-        except Exception as exc:  # a page image is never worth failing the conversion for
-            log.warning("page image failed: %s", type(exc).__name__)
-            result.errored_pages.append(number)
-            continue
-        if png:
-            work[number] = (items, size, png)
-        else:  # no image: the model cannot be asked, and the page keeps the rules' order
-            result.errored_pages.append(number)
 
-    def one(number: int) -> tuple[int, PagePlan | None, Exception | None]:
-        items, size, png = work[number]
+    def one(
+        number: int, items: Sequence[Mapping[str, Any]], size: Size, png: bytes
+    ) -> tuple[int, PagePlan | None, Exception | None]:
         try:
             return number, run_page(client, settings, items, size, png), None
         except (BudgetExceeded, ConfigError, UnknownModelError) as exc:
@@ -316,8 +314,22 @@ def run(
             log.warning("page order failed: %s", type(exc).__name__)
             return number, None, None
 
+    asked: list[Future[tuple[int, PagePlan | None, Exception | None]]] = []
     with ThreadPoolExecutor(max(1, concurrency), thread_name_prefix="pageorder") as pool:
-        outcomes = list(pool.map(one, sorted(work)))
+        for number, (items, size, render) in sorted(pages.items()):
+            if not items or min(size) <= 0:
+                continue
+            try:
+                png = render()
+            except Exception as exc:  # a page image is never worth failing the conversion for
+                log.warning("page image failed: %s", type(exc).__name__)
+                result.errored_pages.append(number)
+                continue
+            if png:
+                asked.append(pool.submit(one, number, items, size, png))
+            else:  # no image: the model cannot be asked, and the page keeps the rules' order
+                result.errored_pages.append(number)
+        outcomes = [future.result() for future in asked]
     made: list[ModelCall] = []
     for number, page_plan, error in outcomes:
         if isinstance(error, (ConfigError, UnknownModelError)):

@@ -8,6 +8,10 @@
   zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
+- The page order step no longer asks about the pages the page reader takes: the reader builds
+  them from their text layer and picture, so the answer was used there only when the read could
+  not be. A page the reader took and did not build is asked after the reader, and layout runs
+  once more only if it is answered. Pages are asked as soon as their picture is drawn.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
