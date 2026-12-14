@@ -125,17 +125,6 @@ def test_anything_but_a_usable_rebuilt_table_keeps_the_image(fix, reason):
         assert "data-reason" not in html
 
 
-def text_fix(rows: list[list[str]], caption: str | None = None) -> Fix:
-    cells = [
-        TableCell(row=r, col=c, text=t) for r, row in enumerate(rows) for c, t in enumerate(row)
-    ]
-    grid = TableGrid(
-        rows=len(rows), cols=len(rows[0]), cells=cells, is_data=False, source="local",
-        caption=caption,
-    )  # fmt: skip
-    return table_fix(table=TableFix(grid=grid), review="optional")
-
-
 def continued_part(*, header: bool, cols: int = 2) -> tuple[Element, Fix]:
     """The part of a table on the next page, as the table step wrote it: no header row unless
     the page printed it again."""

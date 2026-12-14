@@ -128,9 +128,3 @@ def test_a_picture_over_the_pixel_budget_is_refused_before_it_is_decoded():
 
 
 # ======================================================================= browser
-
-
-@pytest.fixture(scope="module")
-def chromium():
-    with render.ChromiumRenderer() as renderer:
-        yield renderer

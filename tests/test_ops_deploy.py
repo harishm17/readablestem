@@ -14,7 +14,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "deploy" / "deploy.sh"
 FAKE = ROOT / "tests" / "fixtures" / "ops" / "fake_gcloud.py"
-CRON_TOKEN = "fake-cron-token-0123456789abcdef"
 
 OPENAI_KEY = "sk-test-0penai-should-never-print"
 GOOGLE_SECRET = "GOCSPX-should-never-print"
@@ -72,18 +71,10 @@ def calls(env: dict[str, str]) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
-def commands(env: dict[str, str]) -> list[str]:
-    return [" ".join(c["argv"]) for c in calls(env)]
-
-
 def test_http_base_url_is_refused(env):
     env["BASE_URL"] = "http://a11y.example.org"
     result = run(env)
     assert result.returncode != 0 and "https://" in result.stderr
-
-
-def policies(env: dict[str, str]) -> dict[str, dict]:
-    return {c["policy"]["displayName"]: c["policy"] for c in calls(env) if "policy" in c}
 
 
 def test_a_claude_page_cap_that_cannot_hold_a_call_stops_the_deploy_before_anything(env):

@@ -18,33 +18,6 @@ LONG_ALT = (
 )
 
 
-def _figure(fid: str, alt: str = LONG_ALT, **extra: object) -> dict:
-    return {
-        "kind": "figure",
-        "id": fid,
-        "caption_has_math": False,
-        "images": [{"url": "https://openstax.org/apps/archive/x/resources/abc", "alt": alt}],
-        **extra,
-    }
-
-
-def _pool(n_per_stratum: int = 12, books: int = 4) -> list[fv.Candidate]:
-    out = []
-    for stratum in fv.STRATA:
-        for i in range(n_per_stratum):
-            book = f"book-{i % books}"
-            out.append(
-                fv.Candidate(
-                    id=f"openstax/{book}/{stratum}-page-{i}/fig-000",
-                    stratum=stratum,
-                    source="openstax",
-                    source_key=book,
-                    page_key=f"{stratum}-page-{i}",
-                )
-            )
-    return out
-
-
 # ---------------------------------------------------------------- exclusion and gates
 
 

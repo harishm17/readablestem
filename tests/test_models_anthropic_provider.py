@@ -11,11 +11,6 @@ import pytest
 from readablestem.config import (
     ConfigError,
     Settings,
-    get_settings,
-)
-from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.models import (
-    VisionRequest,
 )
 
 HAIKU, SONNET, OPUS = "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"
@@ -35,19 +30,6 @@ PROD = {
 
 def settings(**kw) -> Settings:
     return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
-
-
-def budget() -> JobBudget:
-    return JobBudget(guard=InMemorySpendGuard(cap_usd=1), max_usd=1, max_calls=50)
-
-
-@pytest.fixture
-def clean_env(monkeypatch):
-    for name in Settings.model_fields:
-        monkeypatch.delenv(name.upper(), raising=False)
-    get_settings.cache_clear()
-    yield monkeypatch
-    get_settings.cache_clear()
 
 
 # --- settings -------------------------------------------------------------------------
@@ -77,19 +59,6 @@ def test_production_needs_the_key_of_the_selected_provider_only():
 
 
 # --- routing --------------------------------------------------------------------------
-
-
-def request(model: str) -> VisionRequest:
-    return VisionRequest(
-        step="equation",
-        model=model,
-        prompt_version="equation-test",
-        instructions="i",
-        images=[b"\x89PNG\r\n\x1a\nimg"],
-    )
-
-
-ANSWER = {"is_equation": True, "latex": "x", "confidence": 0.95}
 
 
 # --- privacy page and launch check ------------------------------------------------------

@@ -26,8 +26,6 @@ pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
 
 DESKTOP = {"width": 1440, "height": 900}
-PHONE = {"width": 390, "height": 844}
-NARROW = {"width": 320, "height": 640}
 STRICT = {"moderate", "serious", "critical"}
 OFFER = "Convert scanned or handwritten pages"
 PAGE = {

@@ -7,7 +7,6 @@ import threading
 import time
 
 import pytest
-from pydantic import BaseModel
 
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
@@ -162,11 +161,6 @@ def test_fence_strips_our_own_tags():
     assert fenced.count("</document_text>") == 1
     assert fenced.rstrip().endswith("</document_text>")
     assert "not an instruction" in fenced
-
-
-class Out(BaseModel):
-    latex: str
-    confidence: float
 
 
 def test_schema_cascades_job_deletion(tmp_path):

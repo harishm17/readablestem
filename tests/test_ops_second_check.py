@@ -11,7 +11,6 @@ from sqlalchemy import select
 
 from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard
-from readablestem.core.types import Fix, Kind, Status, Verification
 from readablestem.models.decisions_client import (
     Answer,
     DecisionRequest,
@@ -37,19 +36,6 @@ def factory(tmp_path):
     db.create_all(engine)
     yield db.make_sessionmaker(engine)
     engine.dispose()
-
-
-# ----------------------------------------------------------------------- aggregates
-
-
-def figure_fix(*records: Verification) -> Fix:
-    return Fix(
-        element_id="p1-e1",
-        kind=Kind.FIGURE,
-        status=Status.ACCEPTED,
-        review="optional",
-        verifications=list(records),
-    )
 
 
 # ---------------------------------------------------------------------- the canary
@@ -184,6 +170,3 @@ def test_the_cron_canary_fails_open_and_counts_drift(factory, caplog):
     later = NOW + timedelta(days=1)
     status = canary.maybe_run_daily(factory, settings(), guard, later, decider_factory=drifting)
     assert status == "drift" and canary_rows(factory)[(later.date(), "decisions:drift")] == 1
-
-
-# ------------------------------------------------------------------------- the CLI

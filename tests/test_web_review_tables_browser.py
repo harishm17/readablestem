@@ -37,7 +37,6 @@ sync_api = pytest.importorskip("playwright.sync_api")
 
 DESKTOP = {"width": 1280, "height": 900}
 NARROW = {"width": 320, "height": 640}
-STRICT = {"moderate", "serious", "critical"}
 
 
 @pytest.fixture(scope="module")
@@ -173,15 +172,6 @@ def test_the_keyboard_reaches_everything_in_reading_order(site, browser, job, ja
         "select", "button", "input", "input", "button",
     ], inside  # fmt: skip
     context.close()
-
-
-def _wait_focus(page, element_id: str, timeout_s: float = 5.0) -> None:
-    """`autofocus` applies at the next rendering opportunity after load."""
-    deadline = time.monotonic() + timeout_s
-    while (now := page.evaluate("document.activeElement.id")) != element_id:
-        if time.monotonic() > deadline:
-            raise AssertionError(f"focus is on #{now!r}, not #{element_id}")
-        time.sleep(0.05)
 
 
 def test_the_table_decisions_can_be_made_without_javascript(site, browser, job):

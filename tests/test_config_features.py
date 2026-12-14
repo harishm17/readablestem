@@ -7,18 +7,10 @@ import pytest
 from readablestem.config import ConfigError, Settings
 
 TENANT = "72f988bf-86f1-41af-91ab-2d7cd011db47"
-OTHER_TENANT = "00000000-0000-0000-0000-000000000001"
 
 
 def settings(**kw) -> Settings:
     return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
-
-
-@pytest.fixture
-def clean_env(monkeypatch):
-    for name in Settings.model_fields:
-        monkeypatch.delenv(name.upper(), raising=False)
-    return monkeypatch
 
 
 def test_a_complete_microsoft_setup_turns_the_sign_in_on():

@@ -4,23 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from readablestem.core.types import (
-    Element,
-    Kind,
-)
 from readablestem.eval import prose_wer
 
 # ------------------------------------------------------------------------------ words
-
-
-def naive(a: list[str], b: list[str]) -> int:
-    row = list(range(len(b) + 1))
-    for i, x in enumerate(a, 1):
-        new = [i]
-        for j, y in enumerate(b, 1):
-            new.append(min(row[j] + 1, new[j - 1] + 1, row[j - 1] + (x != y)))
-        row = new
-    return row[-1]
 
 
 def test_the_word_error_rate_counts_substitutions_deletions_and_insertions():
@@ -34,10 +20,6 @@ def test_the_word_error_rate_counts_substitutions_deletions_and_insertions():
 
 
 # ------------------------------------------------------------------------- prediction
-
-
-def element(eid: str, kind: Kind, order: int, **kw) -> Element:
-    return Element(id=eid, kind=kind, page=0, bbox=(0, 0, 1, 1), order=order, **kw)
 
 
 def test_the_bag_of_words_scores_recall_and_precision_without_order():

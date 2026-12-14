@@ -10,6 +10,9 @@
   headings are the same.
 - Tests: the equation, figure, table, notation and style step tests run the production model
   router; the stand-in written while the router was a stub, and its 21 fixtures, are gone.
+- Tests: 177 test helpers, fixtures and constants that nothing used are deleted (about 1,200
+  lines, with the imports only they needed), and `tests/test_model_cost_levers.py`, which held
+  no test. The collected tests are the same 3,651.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

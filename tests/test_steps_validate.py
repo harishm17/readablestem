@@ -13,7 +13,6 @@ import defusedxml.ElementTree as DET
 import pytest
 from latex2mathml.converter import convert
 
-from readablestem.eval.gold_scoring import iter_gold_records
 from readablestem.pipeline import validate
 from readablestem.pipeline.validate import (
     LatexConversionError,
@@ -25,8 +24,6 @@ from readablestem.pipeline.validate import (
     safe_latex_to_mathml,
 )
 
-REPO = Path(__file__).resolve().parents[1]
-GOLD = {r["id"]: r for r in iter_gold_records(REPO / "data" / "gold", kind="equation")}
 SAMPLE_LATEX = [
     json.loads(line)
     for line in (Path(__file__).parent / "fixtures" / "sample_latex_predictions.jsonl")

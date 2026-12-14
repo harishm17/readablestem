@@ -34,7 +34,6 @@ sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
 
 WIDE = {"width": 1280, "height": 800}
-NARROW = {"width": 320, "height": 640}
 
 
 def output():
@@ -243,7 +242,6 @@ def test_forced_colors_and_reduced_motion_keep_the_controls_visible_and_still(si
 
 
 BOXES = [(40, 14), (120, 30), (300, 60), (520, 40), (150, 200), (60, 12), (640, 300), (80, 24)]
-PHONE = {"width": 430, "height": 800}
 
 
 def _crop_png(width_pt: float, height_pt: float) -> bytes:

@@ -4,19 +4,16 @@ fail-open, once a day, the counts and the CLI."""
 from __future__ import annotations
 
 import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import select
 
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.models.verifier import FIGURE_CHECK, FakeVerifier
 from readablestem.ops import claude_canary
 from readablestem.web import db
-from readablestem.web.db import ErrorAggregate, session_scope
 
-DAY = date(2026, 10, 14)
 NOW = datetime(2026, 10, 14, 13, 0, tzinfo=UTC)
 GOOD_FIGURE = {"ok": 1.0, "factual_error": 0.0}
 BAD_FIGURE = {"ok": 1.0, "factual_error": 1.0}
@@ -62,12 +59,6 @@ def test_a_refused_reservation_stops_the_run():
     result = claude_canary.run_canary(perfect(budget=budget), settings())
     assert result.status == "failed"
     assert {r for _, r in result.failed} == {"budget_exceeded"} and len(result.failed) == 12
-
-
-def rows(factory) -> dict[tuple[date, str], int]:
-    with session_scope(factory) as s:
-        found = s.execute(select(ErrorAggregate).where(ErrorAggregate.step == "canary")).scalars()
-        return {(r.day, r.category): r.count for r in found}
 
 
 def test_a_canary_problem_never_fails_the_cron(factory, caplog):

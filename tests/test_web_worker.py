@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
 import logging
 import threading
 import time
 from collections.abc import Callable
 from datetime import timedelta
-from pathlib import Path
 
 import pytest
 from pydantic import BaseModel
@@ -395,38 +393,7 @@ def test_job_caps_cover_every_attempt_not_each_one(env):
     assert job.cost_usd == pytest.approx(spent["usd"] + 0.012)
 
 
-# ------------------------------------------------- the second automated check and the caps
-
-
-LECTURE_NOTES = Path(__file__).parent / "fixtures" / "layout" / "lecture_notes.pdf"
-ALARM = {"match": 0.01, "cosmetic": 0.01, "meaning_changing": 0.98}
-
-
 # --------------------------------------------------------------------------- tracing
-
-
-class RecordingTracer:
-    """A tracer that keeps span names and attributes (content-free by contract)."""
-
-    def __init__(self) -> None:
-        self.spans: list[tuple[str, dict]] = []
-        self.flushed = 0
-
-    @contextlib.contextmanager
-    def span(self, name: str, **attrs):
-        record = (name, dict(attrs))
-        self.spans.append(record)
-
-        class Handle:
-            def set(self, **more) -> None:
-                record[1].update(more)
-
-            update = set
-
-        yield Handle()
-
-    def flush(self) -> None:
-        self.flushed += 1
 
 
 def operational_error() -> OperationalError:

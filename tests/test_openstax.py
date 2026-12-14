@@ -18,13 +18,11 @@ from readablestem.eval.outline_labels import (
 from readablestem.gold import openstax
 from readablestem.gold.openstax import (
     LicenseError,
-    extract_elements,
     fetch_gold,
 )
 
 FIXTURE = (Path(__file__).parent / "fixtures" / "openstax_page.xhtml").read_text(encoding="utf-8")
 ARCHIVE = "/apps/archive/20990101.000000"
-CONTENT_URL = f"https://openstax.org{ARCHIVE}/contents/book-uuid@v1:page-uuid.json"
 
 CC_BY = "http://creativecommons.org/licenses/by/4.0/"
 CC_BY_NC_SA = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
@@ -118,11 +116,6 @@ class FakeFetcher:
 
 
 # ------------------------------------------------------------------------ extraction
-
-
-@pytest.fixture(scope="module")
-def records() -> list[dict]:
-    return extract_elements(FIXTURE, CONTENT_URL)
 
 
 OUTLINE_PAGE = """<div xmlns="http://www.w3.org/1999/xhtml" xmlns:m="http://www.w3.org/1998/Math/MathML">

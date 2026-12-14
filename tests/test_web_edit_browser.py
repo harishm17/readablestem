@@ -33,7 +33,6 @@ pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
 
 DESKTOP = {"width": 1280, "height": 900}
-NARROW = {"width": 375, "height": 700}
 STRICT = {"moderate", "serious", "critical"}
 PARAGRAPH = "p1-e4"
 VIEWPORTS = [pytest.param(DESKTOP, id="1280px")]

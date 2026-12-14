@@ -4,8 +4,6 @@ No network: the Messages client is a scripted stand-in with the batch calls."""
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -16,7 +14,6 @@ from readablestem.proof import chatbot, chatbot_batch
 from readablestem.proof.chatbot_batch import record_arms_batch
 
 OPUS = chatbot.ARM_BY_ID["chatbot-opus-purdue"]
-HAIKU = chatbot.ARM_BY_ID["chatbot-haiku-purdue"]
 HTML = "```html\n<h2>Speed</h2>\n```"
 
 
@@ -88,10 +85,6 @@ def one_pdf(tmp_path, monkeypatch):
         doc.new_page().insert_text((72, 72), "A short test page about velocity.")
         doc.save(path)
     return {"book/page": path}
-
-
-def meta(out: Path, arm: chatbot.ChatArm, stem: str = "book__page.run1") -> dict:
-    return json.loads((out / arm.id / f"{stem}.json").read_text(encoding="utf-8"))
 
 
 def test_a_recorded_job_is_not_sent_and_the_cap_refuses_what_it_cannot_hold(one_pdf, tmp_path):

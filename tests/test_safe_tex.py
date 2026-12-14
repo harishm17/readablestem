@@ -166,7 +166,6 @@ def test_a_timeout_kills_the_whole_process_group(tmp_path):
 
 
 needs_bwrap = pytest.mark.skipif(not BWRAP, reason="needs bubblewrap")
-TECTONIC = safe_tex.tectonic_path() is not None and safe_tex.tectonic_cache().is_dir()
 
 
 def sh(tmp_path: Path, script: str, **kwargs):

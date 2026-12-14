@@ -29,17 +29,6 @@ def item(index: int, marker: str, text: str, *, level: int = 1, ordered=None) ->
     )
 
 
-def paragraph(index: int, text: str) -> Element:
-    return Element(
-        id=f"p1-e{index}",
-        kind=Kind.PARAGRAPH,
-        page=0,
-        bbox=(72, 0, 300, 10),
-        order=index,
-        text=text,
-    )
-
-
 def equation(index: int, *, display: str = "block", parent: str | None = None, label=None):
     return Element(
         id=f"p1-e{index}",

@@ -112,9 +112,6 @@ def openai(script: list, budget: JobBudget | None = None, **kw: Any):
     return OpenAIReader(make_settings(**kw), budget, transport=transport), transport, budget
 
 
-READERS = [claude, openai]
-
-
 # ------------------------------------------------------------------ request and answer
 
 

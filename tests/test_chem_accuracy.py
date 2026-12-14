@@ -12,20 +12,6 @@ from readablestem.pipeline import equation_step as es
 from readablestem.pipeline.validate import check_latex, has_errors
 
 
-def _element():
-    from readablestem.core.types import Element, Kind
-
-    return Element(
-        id="p1-e0",
-        kind=Kind.EQUATION,
-        page=1,
-        bbox=(0, 0, 10, 10),
-        order=0,
-        text="x",
-        display="block",
-    )
-
-
 def _tokens(mathml: str) -> list[str]:
     root = ET.fromstring(mathml)
     return [

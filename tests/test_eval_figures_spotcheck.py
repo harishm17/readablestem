@@ -67,13 +67,3 @@ def test_the_sheet_is_blind_and_the_key_holds_the_verdicts(tmp_path):
     # fails are not listed first: the sheet order is the seeded mix
     groups = [verdicts[r["id"]]["group"] for r in rows]
     assert groups != sorted(groups)
-
-
-def label(item_id: str, accurate="yes", complete="yes", invented="no", table=""):
-    return {
-        "id": item_id,
-        "human_accurate": accurate,
-        "human_complete": complete,
-        "human_invented_values": invented,
-        "human_table_values_ok": table,
-    }

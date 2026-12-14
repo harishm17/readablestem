@@ -196,23 +196,6 @@ def test_a_paragraph_with_a_role_is_written_as_a_sidebar_or_a_quotation():
     assert Element.model_validate(elements[1].model_dump(mode="json")).role == "aside"
 
 
-def heading(eid: str, order: int, level: int, status=Status.ACCEPTED) -> tuple[Element, Fix]:
-    element = Element(
-        id=eid, kind=Kind.HEADING, page=0, bbox=(0, 0, 10, 10), order=order, text=f"H {eid}"
-    )
-    fix = Fix(
-        element_id=eid,
-        kind=Kind.HEADING,
-        status=status,
-        heading=HeadingFix(level=level, text=f"H {eid}"),
-    )
-    return element, fix
-
-
-def outline(html: str) -> list[str]:
-    return [tag for tag, _ in re.findall(r'<(h\d|p) id="([a-z])"', html)]
-
-
 # --------------------------------------------------------------------------- escaping
 
 

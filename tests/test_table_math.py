@@ -10,7 +10,6 @@ test, grids and fixes written by hand.
 from __future__ import annotations
 
 import pymupdf
-import pytest
 
 from glyph_support import assert_every_glyph_accounted_for
 from readablestem.config import Settings
@@ -26,9 +25,8 @@ from readablestem.core.types import (
     TableGrid,
 )
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import equation_step, figure_step, layout, run, table_math, table_step
+from readablestem.pipeline import run, table_math
 from readablestem.pipeline.layout import (
-    Layout,
     analyze,
 )
 
@@ -201,33 +199,6 @@ def png() -> bytes:
     pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 20), False)
     pixmap.set_rect(pixmap.irect, (30, 30, 30))
     return pixmap.tobytes("png")
-
-
-@pytest.fixture
-def steps(monkeypatch) -> list[str]:
-    """The ids the equation step is asked about; layout hands over a table with a cell formula."""
-    asked: list[str] = []
-
-    def transcribe(element, png, *, client, settings, context_text=None, **_) -> Fix:
-        asked.append(element.id)
-        return equation_fix().model_copy(update={"element_id": element.id})
-
-    def rebuild(element, png, *, client, settings, context_text=None) -> Fix:
-        return table_fix(model_grid())
-
-    document = Layout(
-        elements=[table(local_cells()), cell_equation()],
-        page_count=1,
-        pages=[0],
-        title="T",
-        lang="en",
-    )
-    monkeypatch.setattr(layout, "analyze", lambda pdf, *, pages=None, max_pages=None, **_: document)
-    monkeypatch.setattr(layout, "crop", lambda pdf, element, **kw: png())
-    monkeypatch.setattr(equation_step, "transcribe", transcribe)
-    monkeypatch.setattr(figure_step, "describe", lambda *a, **k: None)
-    monkeypatch.setattr(table_step, "rebuild", rebuild)
-    return asked
 
 
 def convert(pdf: bytes = b"%PDF-", **flags):

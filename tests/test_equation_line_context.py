@@ -7,8 +7,6 @@ import pymupdf
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline import layout
 
-PNG = b"\x89PNG equation crop"
-
 
 def line_pdf() -> bytes:
     doc = pymupdf.open()
@@ -40,7 +38,3 @@ def test_line_crop_boxes_the_span_and_reaches_past_it():
     assert line.height > alone.height  # and some height above and below it
     assert red(pymupdf.Pixmap(layout.crop(pdf, span))) == 0  # the span's own crop is unmarked
     layout.release()
-
-
-def answer(req):
-    return {"is_equation": True, "latex": r"T = 2\pi\sqrt{m/k}", "confidence": 0.95}

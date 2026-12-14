@@ -9,16 +9,12 @@ import pytest
 from test_web_browser import (
     ALICE,
     axe_violations,
-    browser,
     describe,
-    finished_job,
     sign_in,
-    site,
 )
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 
 pytestmark = pytest.mark.browser
-_ = (browser, finished_job, site)
 
 PHONE = {"width": 390, "height": 844}
 SMALL = {"width": 320, "height": 640}

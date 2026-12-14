@@ -23,16 +23,12 @@ from readablestem.models.verifier import (
     FakeVerifier,
 )
 from readablestem.pipeline.equation_step import transcribe
-from readablestem.pipeline.figure_step import describe
 from test_models_anthropic_client import PNG, SECRET, Wire, error_body, message_body
-from test_steps_support import equation_element, figure_element
+from test_steps_support import equation_element
 
 SONNET = "claude-sonnet-5-5"
 ALT = "Bar chart of votes: A has 2, B has 5 and C has 3."
 GOOD_FIGURE = '{"conveys_key_information": true, "contradicts_image": false, "problem": "none"}'
-BAD_FIGURE = (
-    '{"conveys_key_information": true, "contradicts_image": true, "problem": "wrong_value"}'
-)
 MATCH = '{"verdict": "match", "difference": "none"}'
 CHANGED = '{"verdict": "meaning_changing", "difference": "exponent"}'
 
@@ -112,20 +108,11 @@ def test_a_missing_key_is_skipped_not_raised():
 
 # ---------------------------------------------------------------- in the steps
 
-FIGURE_ANSWER = {"figure_type": "chart", "decorative": False, "alt": ALT, "confidence": 0.95}
 EQUATION_ANSWER = {"is_equation": True, "latex": "F = m a", "confidence": 0.95}
 
 
 def fake_check(**kw) -> FakeVerifier:
     return FakeVerifier(reported_model=SONNET, **kw)
-
-
-def describe_with(settings: Settings, check: FakeVerifier):
-    client = FakeVisionClient(responders={"figure": lambda r: FIGURE_ANSWER}, verifier=check)
-    return describe(figure_element(caption="Figure 1."), PNG, client=client, settings=settings)
-
-
-BAD = {"ok": 1.0, "factual_error": 1.0}
 
 
 def test_equations_are_shadow_even_when_enforcing():

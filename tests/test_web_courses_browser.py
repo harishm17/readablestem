@@ -132,14 +132,6 @@ def test_without_javascript_a_course_symbol_and_a_remembered_letter(site, browse
     context.close()
 
 
-def with_notation(output):
-    """The review document with notation in the equation that `v = d / t` was."""
-    for fix in output.result.fixes:
-        if fix.equation is not None and fix.equation.latex == "v = d / t":
-            fix.equation.latex = r"\mathbf{d} \in \mathbb{R}^3, \ \vec{v} = \hat{x}"
-    return output
-
-
 def test_the_people_section_passes_axe_empty_filled_and_with_an_error(site, browser, axe_source):
     """The course page's People section (FEATURE_COURSE_GRANTS), plus the remove question."""
     context, page = open_page(browser, site)

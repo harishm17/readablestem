@@ -10,7 +10,6 @@ on made-up page views.
 
 from __future__ import annotations
 
-from functools import cache
 from pathlib import Path
 
 import pymupdf
@@ -21,11 +20,6 @@ from readablestem.pipeline import layout, slides
 from readablestem.pipeline.layout import analyze
 
 LATEX = Path(__file__).parent / "fixtures" / "layout" / "latex"
-
-
-@cache
-def load(name: str) -> layout.Layout:
-    return analyze((LATEX / f"{name}.pdf").read_bytes())
 
 
 # ------------------------------------------------------------------ the pure rules

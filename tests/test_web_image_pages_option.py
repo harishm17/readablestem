@@ -15,16 +15,10 @@ from fixtures.web.support import (
     upload,
 )
 from image_page_support import scan_pdf
-from readablestem.config import Settings
 from readablestem.web.db import Job, PendingUpload, session_scope
 from readablestem.web.pdf_probe import inspect
 
-OFFER = "Convert scanned or handwritten pages</label>"
 IMAGE_REASONS = {"scanned_page", "handwritten_page"}
-
-
-def settings(**kw) -> Settings:
-    return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
 
 
 def mixed_pdf() -> bytes:
@@ -121,9 +115,6 @@ def test_the_page_quota_refuses_a_scan_like_any_other_document(tmp_path):
         response = upload(client, scan_pdf(3), image_pages=True)
         assert response.status_code == 429
         assert "you can convert" in response.text or "pages" in response.text
-
-
-# ----------------------------------------------------------------------------- the job caps
 
 
 # ---------------------------------------------------------------------- large files in parts

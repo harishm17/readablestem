@@ -25,9 +25,6 @@ PROOF = ROOT / "proof"
 HASH_FILES = ("PREREG-v2.sha256", "PREREG-after-review-v1.sha256")
 
 
-TAG = "proof-heldout-2026-10"
-
-
 def _lines(name: str) -> list[tuple[str, str]]:
     out = []
     for line in (PROOF / name).read_text(encoding="utf-8").splitlines():

@@ -35,14 +35,3 @@ def write(tmp_path: Path, label: str, **kw: str) -> Path:
 def test_read_ink_refuses_machine_ink(tmp_path: Path) -> None:
     with pytest.raises(hw.InkError):
         hw.read_ink(write(tmp_path, "x", method="boundingBoxes"))
-
-
-def _pool(tmp_path: Path, n: int = 60) -> hw.Pool:
-    items = []
-    for i in range(n):
-        sample = f"{i:016x}"
-        label = f"x_{{{i % 9}}}+y^{{{i % 7}}}=z"
-        cand = hw.candidate(hw.read_ink(write(tmp_path, label, sample_id=sample)))
-        assert cand is not None
-        items.append(cand)
-    return hw.Pool(items)

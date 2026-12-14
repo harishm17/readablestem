@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import io
 import re
 
@@ -10,10 +9,6 @@ import pytest
 
 from readablestem.core.types import Element, Fix, HeadingFix, Kind, Status
 from readablestem.pipeline import assemble, html_checks
-
-PNG = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-)
 
 
 def _heading(eid: str, order: int, text: str, level: int) -> tuple[Element, Fix]:
@@ -151,27 +146,3 @@ def test_anything_that_is_not_an_email_or_web_address_is_left_out(contact):
     html = render("T", contact=contact)
     assert f"<p>{assemble.CONTACT}</p>" in footer(html)
     assert "<script>x" not in html and "javascript:" not in html
-
-
-# --------------------------------------------------------------------------- not-converted notes
-
-
-def unconverted(contact, audience=assemble.STUDENT) -> str:
-    """Two pages; an equation on page 2 that could not be converted, with text we must not
-    send anywhere."""
-    heading, fix = _heading("p1-e0", 0, "Motion", 1)
-    equation = Element(
-        id="p2-e1", kind=Kind.EQUATION, page=1, bbox=(72, 100, 172, 120), order=2,
-        text="SECRET = mc2", equation_label="(7)",
-    )  # fmt: skip
-    failed = Fix(element_id="p2-e1", kind=Kind.EQUATION, status=Status.FAILED, reason="refused")
-    return assemble.render_html(
-        title="Physics notes",
-        title_set=True,
-        lang="en",
-        elements=[heading, equation],
-        fixes=[fix, failed],
-        crops={"p2-e1": PNG},
-        contact=contact,
-        audience=audience,
-    )

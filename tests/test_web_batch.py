@@ -33,8 +33,6 @@ from readablestem.web.db import (
 )
 from source_support import make_zip
 
-ARTICLE = "\\documentclass{article}\n\\begin{document}\nHello $x$.\n\\end{document}\n"
-
 
 def text_of(html: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()

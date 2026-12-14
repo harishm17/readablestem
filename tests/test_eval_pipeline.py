@@ -10,7 +10,6 @@ import pytest
 
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
-    Check,
     ConversionOutput,
     DocumentResult,
     DocumentStats,
@@ -268,11 +267,6 @@ def test_figure_eval_describes_then_judges_blind(monkeypatch, tmp_path):
 
 
 # ------------------------------------------------------------------------- document
-
-
-# WP4's html_checks.axe_checks result when axe could not run (its own Playwright session
-# failed to start, for one), verbatim.
-AXE_ERROR = Check(name="axe", passed=False, severity="warning", code="axe_error")
 
 
 def converted(html: str = "<html></html>") -> ConversionOutput:

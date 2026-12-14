@@ -3,8 +3,6 @@ the bracket-script grouping, and the MathML a converted species ends up as."""
 
 from __future__ import annotations
 
-import xml.etree.ElementTree as ET
-
 import pytest
 
 from readablestem.core.latex_groups import group_delimited_scripts
@@ -90,11 +88,3 @@ def test_an_unconverted_ce_does_not_pass_the_latex_check():
 )
 def test_bracket_scripts_are_grouped(latex, grouped):
     assert group_delimited_scripts(latex) == grouped
-
-
-def local(node: ET.Element) -> str:
-    return node.tag.rsplit("}", 1)[-1]
-
-
-def parse(latex: str) -> ET.Element:
-    return ET.fromstring(safe_latex_to_mathml(latex, "inline"))

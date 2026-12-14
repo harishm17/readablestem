@@ -688,12 +688,3 @@ def misread(cell: dict) -> None:
     old = cell[field][at]
     new = {"9": "8", "z": "y", "Z": "Y"}.get(old, chr(ord(old) + 1))
     cell[field] = cell[field][:at] + new + cell[field][at + 1 :]
-
-
-# --------------------------------------------------------------------------- split rows
-
-SPLIT = [
-    ["Length (m)", "Phenomenon"],
-    ["10^21", "Diameter of the Milky Way Galaxy"],
-    ["10^26", "Distance from Earth to the edges of the known universe"],
-]

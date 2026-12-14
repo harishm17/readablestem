@@ -223,16 +223,6 @@ def _bar_chart(bars: list[tuple[str, int]], title: str, axis: str) -> bytes:
     return page.get_pixmap(dpi=150).tobytes("png")
 
 
-def _triangle() -> bytes:
-    doc = pymupdf.open()
-    page = doc.new_page(width=300, height=220)
-    corners = [(40, 190), (240, 190), (40, 60)]
-    page.draw_polyline([*corners, corners[0]], color=(0, 0, 0), width=2)
-    page.insert_text((120, 210), "base = 6 cm", fontsize=11)
-    page.insert_text((4, 130), "h = 4 cm", fontsize=11)
-    return page.get_pixmap(dpi=150).tobytes("png")
-
-
 def _figure_page(
     title: str, lead: str, picture: bytes, where: pymupdf.Rect
 ) -> tuple[pymupdf.Document, pymupdf.Page]:

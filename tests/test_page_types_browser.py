@@ -35,8 +35,6 @@ sync_api = pytest.importorskip("playwright.sync_api")
 
 COURSE = Path(__file__).parent / "fixtures" / "handwriting" / "mixed_course.pdf"
 DESKTOP = {"width": 1440, "height": 900}
-PHONE = {"width": 390, "height": 844}
-NARROW = {"width": 320, "height": 640}
 STRICT = {"moderate", "serious", "critical"}
 
 

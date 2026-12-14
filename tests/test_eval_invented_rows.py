@@ -4,7 +4,7 @@ re-measurement audit that are printed as text, and the matrix pictures that must
 
 from __future__ import annotations
 
-from readablestem.eval.invented import read, score
+from readablestem.eval.invented import score
 from readablestem.eval.invented import text as T
 
 # 1.5 Properties of Real Numbers: two steps of a derivation, the text layer puts the lesson's
@@ -30,11 +30,6 @@ That is the sum of two simpler fractions with the same denominator 109.
 """
 
 REFERENCE = T.Reference.from_pages([PAGE])
-
-
-def scored(mathml: str) -> score.Score:
-    html = f"<!doctype html><html lang='en'><body><p>{mathml}</p></body></html>"
-    return score.score_output(REFERENCE, read.read_html(html))
 
 
 def test_the_same_derivation_is_supported_row_by_row_in_whatever_order_the_rows_come():

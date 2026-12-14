@@ -34,13 +34,6 @@ def three_finished_parts(web) -> tuple[str, list[Job]]:  # noqa: F811
     return upload_id, jobs
 
 
-def change(web, job: Job, **fields) -> None:  # noqa: F811
-    with session_scope(web.ctx.factory) as session:
-        row = session.get(Job, job.id)
-        for name, value in fields.items():
-            setattr(row, name, value)
-
-
 def combine(web, job: Job, client=None):  # noqa: F811
     return (client or web.alice).get(f"/jobs/{job.id}/combine")
 

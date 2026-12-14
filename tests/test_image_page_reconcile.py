@@ -50,11 +50,6 @@ class FakeReader:
         return ReadResult([Candidate(item)], ReaderCall("local", "fake", cost_usd=0.001))
 
 
-def settings(**kw: Any) -> Settings:
-    base: dict[str, Any] = {"math_reader_local_enabled": True, "image_pages_second_reader": "local"}
-    return Settings(_env_file=None, **{**base, **kw})  # type: ignore[call-arg]
-
-
 def equation(eid: str, latex: str, *, reasons: tuple[str, ...] = (IMAGE_PAGE_REASON,)):
     mathml, _ = equation_step._convert(latex, "block")
     element = Element(

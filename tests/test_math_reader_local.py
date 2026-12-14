@@ -17,15 +17,12 @@ import pytest
 from PIL import Image, ImageDraw, ImageFont
 
 from readablestem.config import Settings
-from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.models.math_readers import ReadRequest, local_weights
 from readablestem.models.math_readers.local_reader import (
     LocalReader,
     _Model,
 )
 from readablestem.observability.logging import FIELDS_ATTR
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def png(width: int = 200, height: int = 60, *, ink_box=(20, 10, 120, 40), mode="RGB") -> bytes:
@@ -113,10 +110,6 @@ def test_read_logs_codes_and_counts_never_the_latex(caplog):
 
 def settings(**kw: Any) -> Settings:
     return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
-
-
-def budget() -> JobBudget:
-    return JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=1)
 
 
 def test_it_is_not_a_recipient_of_anything(tmp_path):

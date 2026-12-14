@@ -3,8 +3,6 @@ pixels per CSS pixel (T3-15)."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pymupdf
 import pytest
 
@@ -89,37 +87,3 @@ def sharp_width(data: bytes) -> int:
     size = es.png_size(data)
     assert size is not None
     return size[0]
-
-
-# --------------------------------------------------------------------------- in the file
-
-
-def sizes(html: str) -> list[tuple[int, int]]:
-    import re
-
-    return [
-        (int(w), int(h)) for w, h in re.findall(r'<img [^>]*width="(\d+)" height="(\d+)"', html)
-    ]
-
-
-# --------------------------------------------------------------------------- the pipeline
-
-FIXTURES = Path(__file__).parent / "fixtures" / "layout" / "latex"
-
-
-def converted(name: str):
-    from readablestem.config import Settings
-    from readablestem.core.budget import InMemorySpendGuard, JobBudget
-    from readablestem.core.types import ConversionOptions
-    from readablestem.models.fake import FakeVisionClient
-    from readablestem.pipeline.run import convert_pdf
-
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
-    client = FakeVisionClient(budget=budget)
-    output = convert_pdf(
-        (FIXTURES / f"{name}.pdf").read_bytes(),
-        settings=Settings(_env_file=None),  # type: ignore[call-arg]
-        client=client,
-        options=ConversionOptions(),
-    )
-    return output, client
