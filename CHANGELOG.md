@@ -53,6 +53,9 @@
   split would give and has "Split into one part per option" as its filled button (the page tools'
   split, in one step). "Looks right" says students get the text as the PDF has it, and a list
   item no longer offers "Keep the original", which gave students the same file.
+- Review screens: the status line above a decision keeps the height of the "Accepted … Undo"
+  notice, so the buttons do not move after the first decision; on the list and bulk screens the
+  picture and proposal take the page's width instead of a 75-character column.
 - Accept many at once: each item has a checkbox, ticked by default; only the ticked ones are
   accepted, none ticked accepts none, and the button reads "Accept the ticked alt texts".
 

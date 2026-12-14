@@ -188,6 +188,9 @@ main:focus { outline: none; }
 
 main { padding-bottom: var(--space-6); }
 main :is(p, li, dd) { max-width: 75ch; }
+/* A card on the list and bulk screens pairs the picture with the proposal: it takes the page's
+   width, and its sentences keep the measure above (ux-office 16). */
+main :is(.fix-list, .done-list, .bulk-preview) > li { max-width: none; }
 .lede { font-size: var(--step-2); line-height: 1.5; color: var(--ink); }
 
 /* Buttons (primary, secondary, danger, small, disabled, link) are in controls.css, shared with
@@ -590,8 +593,15 @@ math[intent] mi { text-transform: none; }
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4);
 }
 .decision-notice p { margin: 0; }
-/* The status line when nothing was saved: empty, and a note only when a key had nothing to do. */
+/* The status line when nothing was saved: a quiet placeholder beside a decision, and a note when
+   a key had nothing to do.
+   It keeps the notice's height (one line with its 44px Undo), so the buttons below are in the
+   same place before the first decision and after it (ux-office 18). */
+.decision-notice, .decision-status:has(.status-idle) { box-sizing: border-box; min-height: calc(44px + 2 * var(--space-2) + 2px); margin: 0 0 var(--space-4); }
 .decision-status { margin: 0; }
+.decision-status:has(.status-idle) { display: flex; align-items: center; padding: var(--space-2) var(--space-3); border: 1px dashed var(--border-subtle); border-radius: var(--radius-control); }
+.status-idle { color: var(--ink-muted); font-size: var(--step--1); }
+.decision-status:has([data-key-note]:not(:empty)) .status-idle { display: none; }
 .decision-status:has([data-key-note]:not(:empty)) { margin: 0 0 var(--space-4); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-control); background: var(--surface); border-radius: var(--radius-control); }
 @media (forced-colors: active) { .decision-status:has([data-key-note]:not(:empty)) { border: 2px solid CanvasText; } }
 .undo-form { margin: 0; }

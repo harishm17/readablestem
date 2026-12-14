@@ -718,7 +718,7 @@
     </div>
     {% else %}
     {# The same status line when nothing was saved: a key that has nothing to act on says so here (app.js). #}
-    <p class="decision-status" id="decision-notice" role="status"></p>
+    <p class="decision-status" id="decision-notice" role="status">{% if panel.mode in ("decision", "item", "notice") %}<span class="status-idle">What you decide shows here, with Undo.</span>{% endif %}</p>
     {% endif %}
     {# Notation memory: "Remember for <course>: bold ω is a vector", under the notice of
        the decision that settled the letter. #}
