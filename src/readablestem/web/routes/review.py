@@ -1034,7 +1034,9 @@ def _item(
         heading_shown=place.written if place is not None and moved else None,
         heading_in_document=place is not None and place.in_document,
         # Accepting a level the output moves is refused (web.review), so not offered.
-        can_accept=can_accept(fix) and fix.status is not Status.ACCEPTED and not moved,
+        can_accept=can_accept(fix)
+        and fix.status not in (Status.ACCEPTED, Status.EDITED)
+        and not moved,
         values=values,
         optional=optional,
         second_check=triage.second_check_note(fix),

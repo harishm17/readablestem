@@ -331,6 +331,15 @@ def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
     assert 'aria-invalid="true"' in response.text
     assert result(web) == before and edits(web) == []
     assert web.pipeline.rendered == []
+    # A bracket the converter would take the next symbol for (`\right =` swallows the "=")
+    # is refused the same way, in words.
+    fence = post(web, "p1-e3", action="edit", latex="\\left( \\frac{a}{b} \\right = 1")
+    assert fence.status_code == 422
+    assert "\\right needs a bracket, a bar or a dot right after it" in unescape(fence.text)
+    assert result(web) == before and edits(web) == []
+    # A saved edit is decided: Accept (keep the tool's proposal) is not offered on it again.
+    assert post(web, "p1-e3", action="edit", latex="y + 1").status_code == 303
+    assert 'value="accept"' not in card(review_page(web), "p1-e3")
 
 
 def test_figure_needs_alt_text_or_decorative(web):
