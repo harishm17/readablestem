@@ -306,7 +306,7 @@ class ReplaySite:
         stopped with everything it started after `limit_s` seconds. It only replays: it never
         asks a model, even in a live refresh (a hostile file states the parts it leaves
         unanswered), and the key is not written to its settings file."""
-        # Every secret the site holds (a key of a provider, the tracing key, the session and sign-in
+        # Every secret the site holds (a key of a provider, the session and sign-in
         # secrets, found by their type, so one added later is covered too) is replaced in the copy
         # the process reads; the model keys are also taken out of its environment.
         replay = {
