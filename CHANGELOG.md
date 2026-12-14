@@ -36,6 +36,16 @@
   is unchanged on all 326.
 - Letters an invisible times parts are not joined into one name: `m⁢s^{-2}` was "per
   millisecond squared" and is metres per second squared (`mathml_shape._join_names`).
+- A table with no caption has a name a screen reader can tell apart: the part of a table that
+  goes on from a captioned table on the page before is "<caption>, continued", any other is
+  "Table 2 of 4", counted as sidebars are (`assemble_tables.table_names`). Before, every one
+  was "Table", or had no name when it was narrow.
+- A blank in a table cell or a caption is said "blank" with its underscores hidden, as in a
+  paragraph (`inline_text.render_words`, `table_html.content`): a matching exercise in a table
+  was read as raw underscores.
+- The summary of a figure's description says which figure when the figure has no number:
+  "Description of figure 2 of 3" (or "of the figure" when it is the only one), so a list of
+  buttons tells them apart; numbered figures keep "Description of Figure 2.3".
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

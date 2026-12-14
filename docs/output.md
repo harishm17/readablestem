@@ -665,10 +665,11 @@ right after the figure, folded, by `pipeline/figure_details.py render_details`:
   be the figure's first or last child, and a long description inside the figcaption
   would become the figure's accessible name, read in full on entering it.
 - The summary names the figure from its caption ("Description of Figure 2.3", "Data for
-  Figure 2.3" when there is only a table); a figure without a number is "the figure" ("Description
-  of the figure"). The summary never quotes the alt text, which stands on the picture just above
-  (F-118), so several unnumbered figures share the same summary words; their order tells them
-  apart. The data table's caption names the figure the same way. It works without
+  Figure 2.3" when there is only a table); figures without a number are counted among
+  themselves, as sidebars are ("Description of figure 2 of 3"), so a screen reader's list of
+  buttons tells them apart, and one alone is "the figure". The summary never quotes the alt
+  text, which stands on the picture just above (F-118). The data table's caption names the
+  figure the same way. It works without
   scripts.
 - Each line of the long description is a `<p>`; everything the model wrote is escaped.
 - The data table goes through `table_html.render_table` like a rebuilt table, in a box

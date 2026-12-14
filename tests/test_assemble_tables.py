@@ -7,6 +7,8 @@ are written exactly as before (no table CSS either).
 
 from __future__ import annotations
 
+import re
+
 import pymupdf
 import pytest
 
@@ -68,6 +70,21 @@ def render(elements: list[Element], fixes: list[Fix], crops: dict[str, bytes] | 
     return render_html(title="Tables", lang="en", elements=elements, fixes=fixes, crops=crops or {})
 
 
+def heard(html: str) -> str:
+    """The page's words as a screen reader gets them: no tags, nothing aria-hidden."""
+    shown = re.sub(r'<(\w+)[^>]*aria-hidden="true"[^>]*>.*?</\1>', "", html, flags=re.S)
+    return re.sub(r"<[^>]+>", "", shown)
+
+
+def table_names(html: str) -> list[str | None]:
+    """What a screen reader calls each table: its caption, else its label."""
+    names = []
+    for table in re.finditer(r"<table([^>]*)>(?:<caption[^>]*>(.*?)</caption>)?", html, re.S):
+        label = re.search(r'aria-label="([^"]*)"', table.group(1))
+        names.append(table.group(2) or (label.group(1) if label else None))
+    return names
+
+
 # --------------------------------------------------------------------------- rebuilt tables
 
 
@@ -88,6 +105,11 @@ def test_a_rebuilt_table_is_a_table_in_a_scroll_box():
     assert '<th scope="col">Time (s)</th>' in html
     assert all(c.passed for c in static_checks(html)), static_checks(html)
     assert "could not be converted" not in html  # the student note: nothing is a picture
+    # A blank in a cell is said "blank" and its underscores are not read, as in a paragraph.
+    cells = [*grid().cells[:3], TableCell(row=1, col=1, text="1. ____ Decomposer")]
+    blank = grid().model_copy(update={"cells": cells})
+    html = render([table_element()], [table_fix(table=TableFix(grid=blank))])
+    assert heard(html).count("1. blank Decomposer") == 1
 
 
 # --------------------------------------------------------------------------- kept as an image
@@ -164,6 +186,8 @@ def test_a_table_that_goes_on_from_the_page_before_names_its_columns(header, col
     fixes = [table_fix(table=TableFix(grid=grid())), second_fix]
     html = render([first, second], fixes)
     assert html.count('<th scope="col">Time (s)</th>') == named
+    # The part is named as the table it goes on from, not a second bare "Table".
+    assert table_names(html) == ["Table 1 Free fall.", "Table 1 Free fall., continued"]
     codes = [n.code for n in from_fixes([first, second], fixes, long_descriptions=False)]
     assert ("table_header_missing" in codes) is said
     # The review card shows the part's own grid, so a carried header is said there too.

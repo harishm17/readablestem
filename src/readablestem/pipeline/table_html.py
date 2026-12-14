@@ -32,6 +32,10 @@ Follows the W3C WAI tables tutorial (https://www.w3.org/WAI/tutorials/tables/):
   nearest block above it, top to bottom) and its row headers (the nearest block to its
   left, left to right).
 
+A blank or a printed checkbox in a cell or the caption (`inline_text.token_runs_in`, three
+underscores or a ballot box) is written as in a page's text: "blank" said, the printed marks
+hidden from a screen reader.
+
 Untrusted content: cell text and the caption are escaped (`safe_html.escape_text`) and
 never read as markup; a maths cell's MathML is written only after `safe_html
 .sanitize_mathml` rebuilt it from an allowlisted tree, else the cell's text is shown.
@@ -48,7 +52,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from readablestem.core.types import Element, EquationFix, Kind, TableCell, TableGrid
+from readablestem.core.types import EquationFix, TableCell, TableGrid
 from readablestem.pipeline.equation_step import read_latex
 from readablestem.pipeline.safe_html import (
     Display,
@@ -204,9 +208,11 @@ def render_table(
     math_display: Display = "inline",
     math_alttext: bool = False,
     marked: frozenset[tuple[int, int]] = frozenset(),
+    name: str | None = None,
 ) -> str:
     """The grid as one `<table>` element (see the module docstring). `id_prefix` must be
     unique in the document (e.g. the element id); every id written starts with it.
+    `name`: what a table with no caption is called (`assemble_tables.table_names`), said.
     `math_alttext`: write each formula's reading as its `alttext`, as the text's equations are
     (`Settings.mathml_alttext`). `marked` is for the review card only: the (row, column) of
     cells that get `class="cell-differs"`; no output of the document passes it."""
@@ -221,6 +227,8 @@ def render_table(
     caption = _caption_html(grid, writer) if grid.caption and grid.caption.strip() else None
     named = caption is not None and "<math" in caption
     label = f' aria-label="{escape_text(" ".join((grid.caption or "").split()))}"' if named else ""
+    if caption is None and name:
+        label = f' aria-label="{escape_text(name)}"'
     parts = [f"<table{label}>"]
     if caption is not None:
         parts.append(f'<caption id="{id_prefix}-caption">{caption}</caption>')
@@ -257,12 +265,10 @@ def _caption_html(grid: TableGrid, writer: _Writer) -> str:
         mixed = writer.words_and_maths_of(grid.caption_latex)
         if mixed is not None and "<math" in mixed:
             return mixed
-    words = " ".join((grid.caption or "").split())
-    if grid.caption_links and words == grid.caption:
-        from readablestem.pipeline.inline_text import render_linked_words  # it imports us
+    from readablestem.pipeline.inline_text import render_words  # it imports us
 
-        return render_linked_words(words, grid.caption_links)
-    return escape_text(words)
+    words = " ".join((grid.caption or "").split())
+    return render_words(words, grid.caption_links if words == grid.caption else ())
 
 
 def _layout_table(layout: _Layout, math_display: Display, math_alttext: bool) -> str:
@@ -357,11 +363,10 @@ class _Writer:
             mathml = self.math(cell.mathml)
             if mathml is not None:
                 return mathml + "".join(inline_text.note_block(n) for n in notes)
-        if cell.runs or cell.links or notes:  # a cell's bold, italic, code, links and notes
-            holder = Element(
-                id="cell", kind=Kind.PARAGRAPH, page=0, bbox=(0, 0, 0, 0), order=0,
-                text=cell.text, runs=cell.runs, links=cell.links, notes=cell.notes,
-            )  # fmt: skip
+        # a cell's bold, italic, code, links, notes, and blanks and checkboxes as a page's
+        if cell.runs or cell.links or notes or inline_text.TOKEN_RE.search(cell.text):
+            holder = inline_text.words_holder(cell.text, cell.links, cell.runs)
+            holder = holder.model_copy(update={"notes": cell.notes})
             return inline_text.render_inline_text(
                 cell.text, element=holder, equation=lambda _id: None
             )
@@ -376,13 +381,15 @@ class _Writer:
     def words_and_maths_of(self, latex: str | None) -> str | None:
         """`words_and_maths` for one line of LaTeX with its words in `\\text{}` (a cell's, or a
         caption's: `TableGrid.caption_latex`)."""
+        from readablestem.pipeline import inline_text  # it imports us
+
         pieces = cell_pieces(latex)
         if pieces is None:
             return None
         parts: list[str] = []
         for piece in pieces:
             if piece.kind == "text":
-                parts.append(escape_text(piece.value))
+                parts.append(inline_text.render_words(piece.value))  # a blank is said "blank"
                 continue
             latex = read_latex(piece.value)
             if has_errors(check_latex(latex)):
