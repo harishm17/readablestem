@@ -37,13 +37,6 @@ from readablestem.pipeline.parse import equation_score
 
 LOWERED_CELL_REASON = "lowered text in cells"  # a table with a subscript, written flat
 
-# Run the table detector only on pages that could hold a table (`tables.may_hold_table`).
-# The result is the same either way; switched off, only to check that.
-TABLE_PREFILTER = True
-# A tagged page's `Table` elements are the tables the file states; each is claimed from its
-# stated grid where the page bears it out (`stated_claim`). Switched off, the detector alone.
-STATED_TABLES = True
-
 
 def _claim_tables(
     page: pymupdf.Page,
@@ -72,23 +65,21 @@ def _claim_tables(
     at a word gap, whole words to the side that holds most of their width); a line that runs
     past both sides of the box is not taken at all. `taken`, when given, gets for each line
     that was cut (by the `id` of its row) the row of what was taken."""
-    stated = (
-        stated_claim.run(
-            page,
-            number,
-            frags[number],
-            paths[number],
-            clean=_clean,
-            document=document,
-            accept=accept,
-            prefilter=TABLE_PREFILTER,
-        )
-        if STATED_TABLES
-        else None
+    # A tagged page's `Table` elements are the tables the file states; each is claimed from its
+    # stated grid where the page bears it out (`stated_claim`).
+    stated = stated_claim.run(
+        page,
+        number,
+        frags[number],
+        paths[number],
+        clean=_clean,
+        document=document,
+        accept=accept,
     )
     if stated is not None:
         found = stated
-    elif TABLE_PREFILTER and not tables.may_hold_table(page, frags[number], paths[number]):
+    # The detector runs only on pages that could hold a table (`tables.may_hold_table`).
+    elif not tables.may_hold_table(page, frags[number], paths[number]):
         found = []  # nothing the detector could find would be kept (`may_hold_table`)
     else:
         found = tables.find(

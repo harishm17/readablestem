@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 from readablestem.config import ConfigError
 from readablestem.core.budget import BudgetExceeded
-from readablestem.core.types import BBox, Element, Notice, PageRoute, PageStageFact
+from readablestem.core.types import Element, Notice, PageRoute, PageStageFact
 from readablestem.models.pricing import UnknownModelError
 from readablestem.pipeline import page_type, reader_route, say_once, tables
 from readablestem.pipeline.layout.ownership import PageLedger
@@ -170,20 +170,6 @@ class _PageGuard:
 
 
 @dataclass
-class OutlineCounts:
-    """What the outline decode did in one document (`outlines.count`), counted from the
-    elements: the picture equations that carry a decode (`outlined`), how many are `complete`,
-    how many are not for each cause (an element with two causes is in both), the characters
-    decoded (`marks`) and the marks refused (`refused`)."""
-
-    outlined: int = 0
-    complete: int = 0
-    incomplete: dict[str, int] = field(default_factory=dict)
-    marks: int = 0
-    refused: int = 0
-
-
-@dataclass
 class Layout:
     elements: list[Element]
     page_count: int  # pages in the file
@@ -216,9 +202,6 @@ class Layout:
     # Per page read for its text, the words the page has to say and what was left out by
     # rule (`pipeline.say_once`): the say-once measure counts them against the elements.
     sources: dict[int, say_once.PageSource] = field(default_factory=dict)
-    # Per page, the table proposals the region tree refused (`REGION_TREE`, WS15.2): the box of
-    # each and why (`regions.REFUSED_*`). Codes and boxes only; their text stays in the page.
-    table_refusals: dict[int, list[tuple[BBox, str]]] = field(default_factory=dict)
     # The page trace: the seconds of each layout step on each page, in `PageStageFact`s (steps:
     # read, tables, rows, figures, equations, order, blocks, elements). The steps of the
     # whole document (margins, list markers, the notices) are in no page's time.
@@ -227,9 +210,6 @@ class Layout:
     # several decks or a deck with a title, a page kept whole as its image included: the
     # headings read from such a page later (`pipeline.image_page`) are put in that deck.
     deck_pages: dict[int, int] = field(default_factory=dict)
-    # The trace of the outline decode: how many picture equations were decoded, completely or
-    # not, and the marks it named and refused (`outlines.count`).
-    outlines: OutlineCounts = field(default_factory=OutlineCounts)
     # Per analysed page whose text was read, the glyphs of its text layer and what layout let go of
     # (`ownership.PageLedger`): `Element.owned_glyphs` holds the rest.
     glyphs: dict[int, PageLedger] = field(default_factory=dict)

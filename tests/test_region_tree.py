@@ -107,4 +107,3 @@ def test_a_ruled_table_that_spans_the_columns_on_purpose_is_kept():
     _lines(page, "D", 320, 420, 12, 44)
     result = layout.analyze(doc.tobytes(), region_tree=True)
     assert [e.kind.value for e in result.elements].count("table") == 1
-    assert not result.table_refusals

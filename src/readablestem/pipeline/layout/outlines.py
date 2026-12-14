@@ -44,13 +44,11 @@ from typing import TYPE_CHECKING
 from readablestem.core.types import (
     GLYPH_STYLE_CODES,
     BBox,
-    Element,
     OutlineCause,
     OutlineDecode,
     OutlineMark,
 )
 from readablestem.pipeline.layout import outline_table as table_of
-from readablestem.pipeline.layout.context import OutlineCounts
 from readablestem.pipeline.layout.drawings import RULE_THICKNESS, _text_ink
 from readablestem.pipeline.layout.figures import (
     _formula_picture_box,
@@ -798,20 +796,3 @@ def _within(box: BBox, outer: BBox) -> BBox:
     if box[3] - box[1] > outer[3] - outer[1]:
         dy = 0.0
     return (box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy)
-
-
-def count(elements: Iterable[Element]) -> OutlineCounts:
-    """The trace of the decode: the elements that carry one, how many are complete, how many are
-    not for each cause, the marks decoded and the marks refused."""
-    counts = OutlineCounts()
-    for e in elements:
-        if e.outline is None:
-            continue
-        counts.outlined += 1
-        counts.marks += len(e.outline.marks)
-        counts.refused += e.outline.refused
-        if e.outline.complete:
-            counts.complete += 1
-        for cause in e.outline.causes:
-            counts.incomplete[cause] = counts.incomplete.get(cause, 0) + 1
-    return counts

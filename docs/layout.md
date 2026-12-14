@@ -899,8 +899,6 @@ table is an item yet) and `regions.table_refusal` judges each proposal against i
   by the tree like any other line. The tree that reads the page is built after the judging,
   from the accepted tables only, so the tree a proposal was judged against is not the tree that
   reads the page: it differs by the room the accepted tables take. Verdicts are not made again.
-- The refusals are on `Layout.table_refusals` (page, box and reason code; no text). The page
-  trace holds seconds only, so this is where they are kept.
 - The next page's continued-table check (`find_continued`) is given only the accepted tables.
 - `_text_block_dropped` and the "box extended along rules" growth (`REASON_EXTENDED`) are not
   changed: they run on the raw page and take no region argument; that belongs to the second

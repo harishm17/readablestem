@@ -200,7 +200,6 @@ def _accepted(
     frags: list[_Row],
     paths: Sequence[_Path],
     margins: _MarginFilter,
-    refused: list[tuple[BBox, str]],
     *,
     document: _Document,
 ) -> list[tables.PageTable]:
@@ -209,7 +208,7 @@ def _accepted(
     from every fragment of the page, the proposals' lines among them; `regions.table_refusal`
     judges each proposal against it. A refused one stays in the page's text (nothing is taken
     out for it, and the tree that reads the page is built after this, with the accepted tables
-    only) and is added to `refused` with its reason: a box and a code, no text."""
+    only)."""
     if not proposals:
         return proposals
     kept = _split_furniture(page, frags, margins, paths)[0]
@@ -218,11 +217,8 @@ def _accepted(
     accepted = []
     for table in proposals:
         lines = [(frags[i].bbox, frags[i].clean) for i in sorted(table.lines) if i < len(frags)]
-        why = regions.table_refusal(tree, lines, table.bbox, taken)
-        if why is None:
+        if regions.table_refusal(tree, lines, table.bbox, taken) is None:
             accepted.append(table)
-        else:
-            refused.append((table.bbox, why))
     return accepted
 
 

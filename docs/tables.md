@@ -39,8 +39,7 @@ little on pages with boxed callouts (OpenStax Physics 2.2, 14 pages: layout 3.9 
 which 3.2 s detection, against 2.8 s; 2.3, 13 pages: 4.3 s against 2.4 s) and about 40% of
 the layout time on lecture notes and problem sets (`scripts/bench_runtime.py convert`:
 7.1 s of CPU in layout, 4.0 s after; two-column text and runs of numbered equations pass
-the test). `layout.TABLE_PREFILTER`
-turns it off (for that comparison).
+the test).
 
 What a tighter test can and cannot do (measured 2026-11-17 on a 100-page math document:
 the test passed 81 pages, the detector found tables on 8). Counting a rule only when it is

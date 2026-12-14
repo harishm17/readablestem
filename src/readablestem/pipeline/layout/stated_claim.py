@@ -610,7 +610,6 @@ def run(
     clean: Callable[[str], str],
     document: _Document,
     accept: Callable[[list[tables.PageTable]], list[tables.PageTable]] | None,
-    prefilter: bool,
 ) -> list[tables.PageTable] | None:
     """The page's tables where its file states a table the page can be read for, else None (the
     page's tables are then the detector's, as they were: byte for byte). Never raises."""
@@ -623,7 +622,6 @@ def run(
             clean=clean,
             document=document,
             accept=accept,
-            prefilter=prefilter,
         )
     except Exception as exc:
         log.warning("stated tables: a page was left to the detector: %s", type(exc).__name__)
@@ -639,7 +637,6 @@ def _run(
     clean: Callable[[str], str],
     document: _Document,
     accept: Callable[[list[tables.PageTable]], list[tables.PageTable]] | None,
-    prefilter: bool,
 ) -> list[tables.PageTable] | None:
     if tables._page_turn(frags):  # the stated boxes are the page's own, not the turned copy's
         return None
@@ -672,7 +669,7 @@ def _run(
     # the detector reads a page the prefilter would leave to the text as it does the page's own
     # search: not at all (`layout.tables._claim_tables`)
     detected: list[tables.Proposal] = []
-    if not prefilter or tables.may_hold_table(page, frags, paths):
+    if tables.may_hold_table(page, frags, paths):
         detected = tables._detected(page, document.detector, source)
     page_area = width * height
 
@@ -865,9 +862,7 @@ def _run(
     left_lines = [k for k in range(len(frags)) if k not in used_lines and k not in hidden_lines]
     left_paths = [k for k in range(len(paths)) if k not in used_paths]
     rest: list[tables.PageTable] = []
-    if not prefilter or tables.may_hold_table(
-        page, [frags[k] for k in left_lines], [paths[k] for k in left_paths]
-    ):
+    if tables.may_hold_table(page, [frags[k] for k in left_lines], [paths[k] for k in left_paths]):
         rest = tables.find(
             page,
             [frags[k] for k in left_lines],

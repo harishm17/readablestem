@@ -501,7 +501,6 @@ def _analyze_document(
     found: dict[int, list[tables.PageTable]] = {}
     prepared: dict[int, tuple[list[_Row], Gutter, list[_Row]]] = {}
     sources: dict[int, say_once.PageSource] = {}
-    refused: dict[int, list[tuple[BBox, str]]] = {}  # table proposals the region tree refused
     for number in guard.live(selected):
         with guard(number):
             lap = document.trace.lap(number)
@@ -611,7 +610,6 @@ def _analyze_document(
                             frags=frags[number],
                             paths=paths[number],
                             margins=margins,
-                            refused=refused.setdefault(number, []),
                             document=document,
                         )
                         if document.region_tree
@@ -796,10 +794,8 @@ def _analyze_document(
         tables_not_searched=not_searched,
         tables_not_made=not_made,
         sources=sources,
-        table_refusals={n: r for n, r in sorted(refused.items()) if r},
         page_steps=document.trace.facts(),
         deck_pages=dict(deck.numbers) if deck is not None else {},
-        outlines=outlines.count(elements),
         # (a page the margin filter read as a reference is no page read; a deck's earlier step
         # is no page read either, but its glyphs are on the record, as left out)
         glyphs={
