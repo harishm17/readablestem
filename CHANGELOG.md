@@ -11,6 +11,7 @@
 - The spoken-equal scorer reads `\text{if $$x$$ ...}` as `\text{if $x$ ...}`.
 - A table whose grid cannot be read counts its page as a search not made (`tables_not_searched`), once a page; it was dropped with only a log line.
 - A replay counts as stopped only for a table-search fact with the reason `time_limit`, and a measure run refuses to start where the table detector cannot be loaded (`measure.NoTableDetector`).
+- A proof run records a job whose page render or input count failed as crashed and runs the next job; before, the error ended the run. A batch's cancel is asked again after a dropped connection.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

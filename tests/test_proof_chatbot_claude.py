@@ -26,8 +26,10 @@ class FakeMessages:
         input_tokens: int = 1000,
         output_tokens: int = 2000,
         count_fail: int = 0,
+        count_error: Exception | None = None,
     ):
         self.count_fail = count_fail
+        self.count_error = count_error
         self.text = text
         self.stop = stop
         self.fail = fail or []
@@ -39,6 +41,8 @@ class FakeMessages:
 
     def count_tokens(self, **kwargs):
         self.counted.append(kwargs)
+        if self.count_error is not None:
+            raise self.count_error
         if self.count_fail:
             self.count_fail -= 1
             raise anthropic.APIConnectionError(request=httpx.Request("POST", "https://x"))
@@ -123,6 +127,15 @@ def test_an_infrastructure_error_is_retried_and_the_input_it_may_have_cost_is_ch
     reply = (1000 * 4.00 + 2000 * 20.00) / 1e6
     assert meta["cost_usd"] == pytest.approx(reply + 2 * 1000 * 4.00 / 1e6)
     assert meta["cost_estimated"] is True
+
+    # A count that cannot be made (an input too large) is that job's crash, on record; the
+    # next job still runs.
+    too_large = httpx.Response(413, request=httpx.Request("POST", "https://x"))
+    broken = _client(count_error=anthropic.APIStatusError("x", response=too_large, body=None))
+    chatbot.record_arms(one_pdf, tmp_path / "b", arms=[OPUS], max_usd=20, client=broken, say=print)
+    runs = [_meta(tmp_path / "b", OPUS, f"book__page.run{n}") for n in (1, 2)]
+    assert [m["status"] for m in runs] == ["crashed", "crashed"]
+    assert broken.messages.calls == 0
 
 
 def test_a_run_the_cap_cannot_hold_is_refused_before_any_call(one_pdf, tmp_path):

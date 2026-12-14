@@ -283,7 +283,8 @@ class BatchRunner:
                 )
                 return
             if time.monotonic() - started > self._timeout_s:
-                sdk.messages.batches.cancel(batch_id)
+                # a dropped connection must not leave the batch running (and billed)
+                with_retries(lambda: sdk.messages.batches.cancel(batch_id))
                 raise TimeoutError(f"batch {batch_id} did not end in {self._timeout_s:.0f} s")
             self._sleep(self._poll_s)
 
