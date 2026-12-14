@@ -31,6 +31,14 @@
   On SQLite a read that asks for a row lock begins with `BEGIN IMMEDIATE`, so two review tabs
   that change different items both save (one was lost before).
 
+- The whole-service storage cap counts the database, not only the uploads: every table, results,
+  step records, events and documents the purge has not yet deleted (`pg_database_size`, with the
+  room a purge freed inside the upload tables left out; on SQLite the file less its free pages).
+  The default stays 2000 MB, now written as 40% of the 5000 MB volume, because the daily backup
+  check restores a second copy on it. `/admin` calls the line "Database size". The restore
+  runbook is six numbered steps into a new database (drill: not yet done), and no longer says to
+  pipe a dump into `$PGURL`, which is the live database.
+
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
 - Layout reads one way, the way production has read since 0.5.22. The six layout switches

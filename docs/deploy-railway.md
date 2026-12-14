@@ -45,9 +45,8 @@ What the first deploy found, and how production is actually configured:
   picks up on its own. Keep the Dockerfile at the repository root.
 - **Backups.** Railway's own scheduled backups need a Pro workspace, so the `backup` service
   above does the daily copy inside the same project. The privacy page's "kept for about 6 days"
-  matches it. To restore: `railway ssh --service backup`, then
-  `gunzip -c /backups/readablestem-<date>.sql.gz | psql "$PGURL"` into an empty database.
-  Every run also restores the new dump into a scratch database `restore_check`, checks it against
+  matches it. To restore: the six steps in docs/operations.md, "Restoring for real" (never into
+  `$PGURL`, which is the live database). Every run also restores the new dump into a scratch database `restore_check`, checks it against
   the live database (every table, the same `alembic_version`), drops it and logs
   `backup_ok file=... tables=... alembic=...`; a dump that is cut short, does not restore or lacks a
   table fails the run and is not kept (`backup_failed reason=...`, docs/operations.md). First
@@ -152,7 +151,7 @@ production if a required one is missing, and logs the reason):
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_ALLOWED_TENANTS` | Microsoft sign-in. All three or none. | Next section: "Microsoft sign-in on Railway". |
 | `OPEN_TIER_DAILY_PAGE_QUOTA` | Pages a day for an account that signed itself up. Invited people keep `PER_USER_DAILY_PAGE_QUOTA` (300). | **`150`** (one full-size 100-page document and some handouts a day; the default). |
 | `OPEN_TIER_DAILY_REREADS` | Model reads from the review screen (a marked equation, a table cell) a day for such an account. Each costs model spend that no page count bounds. | **`30`** (the default). |
-| `STORAGE_PER_USER_MB`, `STORAGE_OPEN_TIER_MB`, `STORAGE_GLOBAL_MAX_MB` | Stored-bytes caps (docs/operations.md, "How much the uploads weigh"): per invited person, per open-tier person, and for all uploads together. The database volume is 5000 MB and the nightly backup check restores a second copy on it. | Leave unset: the defaults are **300**, **250** and **2000**. |
+| `STORAGE_PER_USER_MB`, `STORAGE_OPEN_TIER_MB`, `STORAGE_GLOBAL_MAX_MB` | Stored-bytes caps (docs/operations.md, "How much the uploads weigh"): per invited person, per open-tier person, and for the database as a whole. The database volume is 5000 MB and the nightly backup check restores a second copy on it, so the whole-service cap is 40% of it. | Leave unset: the defaults are **300**, **250** and **2000**. |
 | `MAX_NEW_ACCOUNTS_PER_DAY` | Accounts open sign-up may make per UTC day, for the whole service. When it is used up, new sign-ins get "Sign-ups are full for today"; people with accounts are not affected. `0` pauses sign-up. | **`100`** (the default). |
 | `OPEN_TIER_DAILY_SPEND_CAP_USD` | The part of `DAILY_SPEND_CAP_USD` that documents of such accounts may use together; invited people are not held back when it is spent. It is inside the daily cap, not added to it. | **`4`** (the default; $4 of the $10 day, so strangers can never take the instructors' whole budget). |
 | `SOURCE_URL` | The footer's link to the source (AGPL). The default is the public repository, `https://github.com/harishm17/readablestem`, which has to exist before the first sign-in. | Leave unset, or set it to the deployed commit's URL. |
@@ -242,7 +241,7 @@ Limits in production (each equals the code default in `config.py`, except the pe
 spend cap, which are set on `web`): 100 pages and 50 MB per upload (`MAX_PAGES_PER_JOB`, `MAX_UPLOAD_MB`); a file of up
 to 500 pages and 100 MB is kept for choosing pages (`MAX_SOURCE_PAGES`, `MAX_LARGE_UPLOAD_MB`);
 open tier 150 pages a day; invited 300 pages a day (`PER_USER_DAILY_PAGE_QUOTA`); stored-upload caps
-of 250 MB per open-tier person, 300 MB per invited person and 2000 MB for everybody
+of 250 MB per open-tier person, 300 MB per invited person and a 2000 MB database
 (`STORAGE_*_MB`; these cap what is stored at a time, not what is uploaded per day); a spend cap of
 $6 per job and $10 a day for the site, of which open-tier accounts may use $4.
 
@@ -516,13 +515,11 @@ into a scratch database, checks it against the live database and logs
 records the heartbeat that `/healthz/ops` reads. It keeps the last 6 dumps. The privacy page's "about 6 days" matches that (decision 1). Railway's own
 volume backups (docs.railway.com/volumes/backups) are not switched on.
 
-Restore into an empty database with `railway ssh --service backup`, then
-`gunzip -c /backups/readablestem-<date>.sql.gz | psql "$PGURL"`. A restore also brings back
-documents that retention had already deleted: run the cron right after (redeploy the `cron`
-service). Then `readablestem ops replay-erasures` erases again the accounts that were erased
-after the dump was made (export the current `erasure_ledger` first if the old database can still
-be reached; docs/operations.md, "Backups and restore"). Check the restored copy with
-`readablestem ops backup-check`.
+Restore with the six steps in docs/operations.md, "Restoring for real" (drill: not yet done):
+stop `web` and `cron`, `CREATE DATABASE restored`, `gunzip -c … | psql` into that database,
+`readablestem ops replay-erasures`, `readablestem ops backup-check`, then point `DATABASE_URL` (and
+the backup's `PGURL`) at it and scale back up. Inside the `backup` service `$PGURL` is the live
+database: piping a dump into it restores over production.
 
 Check that it runs: `/healthz/ops` (and the GitHub uptime job that calls it), or the `backup`
 service's latest deployment log, which should show today's `backup_ok` line. A run that fails

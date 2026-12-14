@@ -91,27 +91,31 @@ person), which were 20 and 30 before 2026-11-03. The database is on a 5000 MB vo
   go over is refused with "You are storing N MB of the M MB you can keep" and the advice to delete
   documents; no pages are taken. Open sign-up makes up to 100 accounts a day, so the person cap
   alone is not enough (100 x 250 MB is 25 GB): the global one is the bound.
-- **Whole service**: `STORAGE_GLOBAL_MAX_MB` (2000) of stored upload bytes. Over it new
-  uploads get a 503 page ("Uploads are paused while storage catches up", logged as
+- **Whole service**: `STORAGE_GLOBAL_MAX_MB` (2000, 40% of the 5000 MB volume) of database
+  (`storage.database_bytes`): every table and index, so results, step records, events and
+  documents past their time that the purge has not deleted yet count as well as uploads; the
+  room a purge frees inside the upload tables (reused by new rows, kept by the file) does not.
+  Over it new uploads get a 503 page ("Uploads are paused while storage catches up", logged as
   `upload_rejected code=storage_full`) and `/healthz/ops` answers 503 (`/admin/health` names `"stale": ["storage"]`
-  and gives `"storage": {"stored_mb", "limit_mb", "full"}`); the GitHub uptime job reads the status code. Why
-  2000 and not 60% of the volume: the daily backup restores its dump into a second database on
-  the same volume (`restore_check`), so the volume holds about twice the data for those minutes.
-  Raise it only with the volume (`allowOnlineResize` is on), and set the three variables in the
+  and gives `"storage": {"stored_mb", "limit_mb", "full"}`; `/admin` shows it as "Database
+  size"); the GitHub uptime job reads the status code. Why 40% of the volume: the daily backup
+  restores its dump into a second database on the same volume (`restore_check`), so the volume
+  holds the database twice for those minutes, plus the write-ahead log. Raise it only with the
+  volume (`config.POSTGRES_VOLUME_MB`; `allowOnlineResize` is on), and set the three variables in the
   Railway `web` service (declared in `webOnlyVariables`).
 
-**How retention frees space, and how fast.** A document stops counting at its `retain_until`
-(`RETENTION_HOURS` after the person last worked on it, 24 by default), before the purge runs,
-so uploads resume as soon as enough documents pass their time, not at the next purge. The
-hourly cron (minute 7) then deletes the rows (`blobs`, `pending_uploads`, `jobs`: the large
+**How retention frees space, and how fast.** A person's documents stop counting toward their
+own cap at `retain_until` (`RETENTION_HOURS` after the person last worked on it, 24 by default),
+before the purge runs; the service's cap counts them until the purge deletes them, so uploads
+refused by it resume at the next purge (the 503 asks for an hour). The hourly cron (minute 7) then deletes the rows (`blobs`, `pending_uploads`, `jobs`: the large
 bytes are in `blobs.content` and `pending_uploads.content`, deleted with their rows, and
 Postgres deletes their TOAST rows with them), and when it deleted anything it runs a plain
 `VACUUM` of those three tables (`ops.retention.vacuum_after_purge`, log `vacuum_done`). That
 makes the space reusable by new uploads at once, instead of after autovacuum's 20% of dead
 rows, and returns empty pages at the end of a file to the volume. It does not shrink the
 files: **the volume's usage in Railway's Metrics stays near its high-water mark**, which the
-global cap keeps bounded; the live data is what the cap counts. If the Metrics number keeps
-rising while the stored total is flat, that is bloat: run `VACUUM FULL blobs` in a quiet hour
+global cap keeps bounded; the live data is what the cap counts (`/admin`, "Database size").
+If the Metrics number keeps rising while that is flat, that is bloat: run `VACUUM FULL blobs` in a quiet hour
 (it locks the table for its length and needs room for a copy), or `pg_repack`. After a burst
 the stored total falls by what was uploaded 24 hours earlier, an hour at a time. A person can
 free their own space at once by deleting documents ("Delete" on My documents).
@@ -796,12 +800,35 @@ service's latest deployment in Railway and look for a `backup_ok` line from toda
 and `alembic=` as expected (`ls -l /backups` at the end of the log lists the dumps kept). A run
 that failed shows in the deployments list and as `backup_failed reason=...`.
 
-**Restoring for real.** Restore into an empty database, never over the live one without a
-decision (deploy-railway.md, "As deployed", has the commands: `railway ssh --service backup`, then
-`gunzip -c /backups/readablestem-<date>.sql.gz | psql "$PGURL"`). Then run the cron right after
-(redeploy the `cron` service): the restore brings back documents that retention had already
-deleted, and the purge removes them again. Then replay the erasures (next paragraphs), run
-`uv run readablestem ops backup-check` against the restored database and sign in.
+**Restoring for real** (drill: not yet done; write the date and the minutes it took here when
+it is). Restore into a new database on the same server, never over the live one. Inside the
+`backup` service `$PGURL` *is* the live database: never pipe a dump into it.
+
+1. **Stop every writer.** Scale `web` and `cron` to 0 replicas (each service's Settings, Replicas,
+   or `railway scale --service web <region>=0`, the region as `.railway/railway.ts` names it).
+   Otherwise the worker and the purge keep writing to the old database while you restore.
+2. **Make the empty database.** `railway ssh --service backup`, then
+   `psql "$PGURL" -c "CREATE DATABASE restored"`. The volume then holds two copies, as during the
+   daily check; the storage cap (`STORAGE_GLOBAL_MAX_MB`, 40% of the volume) leaves room for it.
+3. **Restore the dump into it.** Still in the `backup` service:
+   `restored=$(echo "$PGURL" | sed 's#/[^/?]*\([?].*\)\{0,1\}$#/restored\1#')` (the live URL with
+   the database name changed, as the backup script's `db_url` does), then
+   `gunzip -c /backups/readablestem-<date>.sql.gz | psql -v ON_ERROR_STOP=1 "$restored"`. It takes
+   about as long as the restore in the daily check. Any error: drop `restored` and start again.
+4. **Erase again the accounts erased after the dump.** From a machine with the repository, through
+   the Postgres service's public TCP proxy (add it for this, remove it afterwards):
+   `DATABASE_URL=<proxy URL, database restored> uv run readablestem ops replay-erasures`, with
+   `--ledger-csv ledger.csv` when the old database could be read (export its ledger first; next
+   paragraphs).
+5. **Check the copy.** `DATABASE_URL=<the same URL> uv run readablestem ops backup-check`: it
+   exits 1 unless the schema is at the migration head, every table exists and an admin can sign
+   in.
+6. **Switch and start again.** Set `DATABASE_URL` on `web` and `cron`, and `PGURL` on `backup`,
+   to the internal URL with the database `restored` (the variables are preserved by
+   `.railway/railway.ts`, so a deploy keeps them). Scale `web` and `cron` back to 1 and run the
+   cron once (`railway cron`): the restore brought back documents that retention had already
+   deleted, and the purge removes them again. Sign in. Drop the old database once the restored
+   one has served a day; until then it still holds the documents it had.
 
 **Accounts erased after the backup come back with it.** Erasing an account (the Account page,
 `readablestem users delete`) writes a row to `erasure_ledger`: a SHA-256 of the user id and the
@@ -810,8 +837,8 @@ ran, so its newer entries are missing. To erase the people who asked after the b
 
 1. **If the current database can still be reached**, before restoring, export its ledger:
    `psql "$OLD_DATABASE_URL" -c "\copy erasure_ledger to 'ledger.csv' csv header"`.
-2. Restore the dump (above).
-3. Replay, against the restored database:
+2. Restore the dump (above, steps 1 to 3).
+3. Replay, against the restored database (step 4):
    `DATABASE_URL=... uv run readablestem ops replay-erasures --ledger-csv ledger.csv`
    (leave the option out when there is no export). It merges the file into the ledger, then erases
    every account whose hashed id is in it, with the same code as a deletion request, and prints

@@ -11,9 +11,10 @@ later):
   crops and the results. A new upload that would take them over is refused, in the same
   transaction as the job (`intake.store_job`, `pending.create`), with the person's row locked
   on Postgres so two uploads of one person cannot both pass;
-- global (`STORAGE_GLOBAL_MAX_MB`): stored upload bytes (source PDFs, crops and kept large
-  files) of everybody. Over it new uploads get a plain 503 until the purge has caught up;
-  `/healthz/ops` lists "storage" among the stale names while it is over.
+- global (`STORAGE_GLOBAL_MAX_MB`): the database itself (`database_bytes`): every table,
+  the results, step records and events as well as the uploads, and the documents past their
+  time that the purge has not yet deleted. Over it new uploads get a plain 503 until the purge
+  has caught up; `/healthz/ops` lists "storage" among the stale names while it is over.
 
 Counts are bytes of content only; nothing here logs a name or a text.
 """
@@ -22,8 +23,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import Text, cast, func, select, text
+from sqlalchemy import JSON, LargeBinary, String, Text, cast, func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -36,8 +38,8 @@ MB = 1024 * 1024
 # expected within the hour. Said and sent by `quota.retry_after`.
 FULL_WAIT_S = 3600
 
-# What a stored document is counted as, by every figure here (`user_bytes`, `total_bytes`
-# and `finished_job_bytes`). Text lengths are characters, near enough to bytes for a cap in
+# What a stored document is counted as, by the person's figures (`user_bytes` and
+# `finished_job_bytes`). Text lengths are characters, near enough to bytes for a cap in
 # megabytes.
 _BLOB_BYTES = func.length(Blob.content)
 _HTML_BYTES = func.coalesce(func.length(Job.html), 0)
@@ -86,32 +88,60 @@ def user_bytes(session: Session, user_id: str, now: datetime | None = None) -> i
     return int(blobs or 0) + int(texts or 0) + int(pending or 0)
 
 
-def total_bytes(session: Session, now: datetime | None = None) -> int:
-    """Stored upload bytes of everybody: blobs of documents not yet past deletion (the sample
-    too: it is stored) and kept large files. `length` of a bytea is read from the row's
-    header on Postgres, not by reading the value."""
-    moment = now or utcnow()
-    blobs = session.scalar(
-        select(func.coalesce(func.sum(_BLOB_BYTES), 0))
-        .select_from(Blob)
-        .join(Job, Job.id == Blob.job_id)
-        .where(Job.retain_until > moment)
-    )
-    pending = session.scalar(
-        select(func.coalesce(func.sum(PendingUpload.size_bytes), 0)).where(
-            PendingUpload.retain_until > moment
-        )
-    )
-    return int(blobs or 0) + int(pending or 0)
+# The tables the uploads and what is made from them live in: their large values are counted
+# one by one (`database_bytes`).
+_UPLOAD_TABLES = (Blob, PendingUpload, Job)
 
 
-def global_full(session: Session, settings: Settings, now: datetime | None = None) -> bool:
-    return total_bytes(session, now) >= settings.storage_global_max_mb * MB
+def _large_columns(model: type[Blob] | type[PendingUpload] | type[Job]) -> list[Any]:
+    """The columns of a table whose values can be stored out of line (Postgres TOAST)."""
+    return [
+        column
+        for column in model.__table__.columns
+        if isinstance(column.type, (Text, LargeBinary, JSON))
+        or (isinstance(column.type, String) and column.type.length is None)
+    ]
 
 
-def check_global(session: Session, settings: Settings, now: datetime | None = None) -> None:
+def database_bytes(session: Session) -> int:
+    """What the database takes on its volume, less the room it already has for new rows.
+
+    Postgres: `pg_database_size`, every table and index, with the out-of-line part of the
+    upload tables counted as the stored size of the values in them now (`pg_column_size`, read
+    from each value's header): deleting a document frees room inside those tables that the
+    file keeps (a plain `VACUUM` does not shrink it), and new uploads take that room first.
+    SQLite: the file, less its free pages."""
+    dialect = session.get_bind().dialect.name
+    if dialect == "postgresql":
+        size = int(session.scalar(text("SELECT pg_database_size(current_database())")) or 0)
+        for model in _UPLOAD_TABLES:
+            toast = session.scalar(
+                text(
+                    "SELECT pg_relation_size(reltoastrelid) FROM pg_class "
+                    "WHERE oid = to_regclass(:name) AND reltoastrelid <> 0"
+                ),
+                {"name": model.__tablename__},
+            )
+            values = sum(
+                (func.coalesce(func.pg_column_size(c), 0) for c in _large_columns(model)), start=0
+            )
+            stored = session.scalar(select(func.coalesce(func.sum(values), 0)))
+            size += int(stored or 0) - int(toast or 0)
+        return max(size, 0)
+    if dialect == "sqlite":
+        pages = int(session.scalar(text("PRAGMA page_count")) or 0)
+        free = int(session.scalar(text("PRAGMA freelist_count")) or 0)
+        return (pages - free) * int(session.scalar(text("PRAGMA page_size")) or 0)
+    return 0
+
+
+def global_full(session: Session, settings: Settings) -> bool:
+    return database_bytes(session) >= settings.storage_global_max_mb * MB
+
+
+def check_global(session: Session, settings: Settings) -> None:
     """Raise `StorageFull` when the service holds its limit."""
-    if global_full(session, settings, now):
+    if global_full(session, settings):
         raise StorageFull
 
 
@@ -122,7 +152,7 @@ def check_room(
     the person. Locks the person's row first (a no-op on SQLite), so two uploads of one
     person are counted one after the other."""
     session.execute(select(User.id).where(User.id == user_id).with_for_update()).first()
-    check_global(session, settings, now)
+    check_global(session, settings)
     cap = access.storage_limit_mb(settings, access.tier_of(session, user_id))
     used = user_bytes(session, user_id, now)
     if used + incoming > cap * MB:
@@ -130,8 +160,9 @@ def check_room(
 
 
 def report(session: Session, settings: Settings) -> dict[str, int | bool]:
-    """For `/healthz/ops`: stored and limit in MB, and whether new uploads are refused."""
-    total = total_bytes(session)
+    """For `/healthz/ops`: the database's size and the limit in MB, and whether new uploads
+    are refused."""
+    total = database_bytes(session)
     return {
         "stored_mb": total // MB,
         "limit_mb": settings.storage_global_max_mb,
