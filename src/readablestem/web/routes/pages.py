@@ -67,7 +67,6 @@ def _features(request: Request) -> dict[str, object]:
         "tables_on": settings.feature_tables,
         "image_pages_on": settings.feature_image_pages,
         "long_on": settings.feature_long_descriptions,
-        "colour_on": settings.feature_colour,
         "notation_on": settings.feature_notation_memory,
         "office_on": bool(office_convert.input_kinds(settings)),
         "word_export": export_docx.available(),  # Word downloads need pandoc on the server

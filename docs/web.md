@@ -61,7 +61,7 @@ value and where that value came from. This page does not repeat those values.
 | `FEATURE_COURSE_GRANTS` | Off by default; needs `FEATURE_NOTATION_MEMORY`. Course grants (WS27.1, `web/shares.py`, `routes/courses.py`): the owner of a course gives a person, by the address they sign in with, the right to `view` or `review` every document in it, now and later. Off, the People section is not there, `/courses/{id}/people...` answer 404, and a `course_grants` row that exists gives no right. See "Course grants" below and docs/deploy-railway.md, "Before `FEATURE_COURSE_GRANTS` is turned on" |
 | `FEATURE_CLASS_LINK` | Off by default. The class link (WS27.2, `web/links.py`, `routes/class_link.py`): the owner of a ready document makes one link that opens the published student version at `/s/{token}` without a sign-in, until a last day at most 180 days away. Off, there is no section on the share page and `/s/...` answers 404. See "The class link" below and docs/deploy-railway.md, "Before `FEATURE_CLASS_LINK` is turned on" |
 | `OFFICE_INPUT_ENABLED`, `SOFFICE_PATH`, `OFFICE_TIMEOUT_S` | Word and PowerPoint uploads (T3-30). On by default but taken only where LibreOffice is installed (`SOFFICE_PATH`, else `soffice` on `PATH`); `OFFICE_TIMEOUT_S` (90) is how long LibreOffice may take for one file. See "Uploads and limits" |
-| `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS`, `FEATURE_COLOUR`, `FEATURE_NOTATION_MEMORY` | Content features, all off by default in code; which are on in production is in the production profile |
+| `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS`, `FEATURE_NOTATION_MEMORY` | Content features, all off by default in code; which are on in production is in the production profile |
 | `EQUATION_FILE_FACTS` | Equation reading flag (docs/steps.md), off by default in code; production's value is in the production profile. Turning it on needs a `PIPELINE_VERSION` bump. The line context, the glyph checks, the corrections from the glyphs and the model's page order have no switch: they always run. Layout reads every page one way (docs/layout.md): it has no switches |
 | `TABLE_FILE_FACTS`, `FIGURE_LABELS_ALWAYS` | What the file knows goes with the table and the figure (docs/steps.md, docs/tables.md, docs/layout.md), all off by default in code and in the production profile. Each one that is turned on needs a `PIPELINE_VERSION` bump: `TABLE_FILE_FACTS` and `FIGURE_LABELS_ALWAYS` change the request of their step (and its prompt). `TABLE_FILE_FACTS` on also sends the words printed in each table, so the tables row of `web/recipients.py` (the privacy page) must say so, with a new `stated` day, in the same release |
 | `FEEDBACK_QUESTIONS_ENABLED`, `EVENTS_ENABLED` | The two questions after a download, and content-free usage events (`events` table; see "Usage events"). Both on by default; the questions are stored as events, so they need both |
@@ -999,9 +999,9 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   `\text{}`; `mathml`: LaTeXML's MathML for each formula and `<mtext>` for the words, through the
   sanitiser); a cell that does not pass is its text. The reader fills the fields of today's
   content model that the PDF path fills and it did not: `TableGrid.header_cols` (the leading
-  columns LaTeXML wrote as `th`; nothing is guessed from the look of a table) and
-  `Element.colour_runs` (a color `xcolor` set on words, by the PDF path's own rule
-  `text_pass.is_run_colour`). Runs for emphasis, line breaks, notes, roles, the language of a
+  columns LaTeXML wrote as `th`; nothing is guessed from the look of a table), and it counts
+  the color `xcolor` sets on words (by the PDF path's own rule `text_pass.is_run_colour`) for
+  the `colour_used` notice. Runs for emphasis, line breaks, notes, roles, the language of a
   span and the quotation and `babel` definitions need Element v2 (WS16.2) and WS18.2 and are not
   read yet.
 - **Beamer** (`FEATURE_BEAMER_SOURCE`, off by default, needs `FEATURE_LATEX_SOURCE`): a deck is

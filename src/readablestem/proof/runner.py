@@ -87,7 +87,6 @@ IDENTITY_SETTINGS = (
     "model_max_retries",
     "feature_tables",
     "feature_long_descriptions",
-    "feature_colour",
     "feature_notation_memory",
 )
 # Report keys that depend on the machine or on how the run was funded, not on the answers.

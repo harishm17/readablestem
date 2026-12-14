@@ -62,7 +62,7 @@ Design notes:
 - Content features hook in here: TABLE elements go to
   `table_step.rebuild` like equations and figures go to their steps; `stage_progress`
   receives `ProgressEvent`s; notices and source facts go on the result. The text pass
-  (links, cross-references, the document and passage languages, colour runs) runs once
+  (links, cross-references, the document and passage languages, coloured text counted) runs once
   after layout, before any step; it sets `lang`, `lang_source` and its own notices, and
   never fails the conversion.
 - Live progress (`stage_progress`, for the job page): "layout" when analysis starts and
@@ -1238,15 +1238,13 @@ def _text_pass(
     layout_lang: str,
     options: ConversionOptions,
 ) -> text_pass.TextPassResult:
-    """Links, cross-references, language, (with FEATURE_COLOUR) colour runs and (with
-    struck and styled runs) on the elements, before any step
-    (`text_pass.apply`; it never raises)."""
+    """Links, cross-references, language, and struck and styled runs on the elements,
+    before any step (`text_pass.apply`; it never raises)."""
     text = text_pass.apply(
         pdf_bytes,
         elements,
         pages=pages,
         layout_lang=layout_lang,
-        colour=options.colour,
         chosen_lang=options.language,
     )
     return text
@@ -2539,7 +2537,7 @@ def _convert(
             observer=call_observer,
             trace=crop_trace,
         )
-        # The text pass adds links, colour runs and passage languages to the elements
+        # The text pass adds links, runs and passage languages to the elements
         # without touching their text or anything a step reads, and the heading
         # decisions need no model: both are done once the steps are at work, not
         # before the first one starts (they were 2-3% of a job's wall time).

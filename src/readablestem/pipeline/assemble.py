@@ -30,7 +30,7 @@ it apart from the instructor's text.
 
 Extension points: TABLE elements are written by
 `assemble_tables.render_table_element`, and inline text (with its markers, and later its
-links, colours and language) by `inline_text.render_inline_text`, so features that change
+links and language) by `inline_text.render_inline_text`, so features that change
 those land in their own modules. CSS a feature needs is added only to documents that use
 it (`_Renderer.add_style`), so documents without those features are written exactly as
 before.
@@ -1335,7 +1335,7 @@ class _Renderer:
         """Escaped text with inline-equation markers replaced by maths (or a flag).
 
         `element` is given when `text` is that element's stored text, so its links and
-        colour runs can apply (`inline_text.render_inline_text`)."""
+        runs can apply (`inline_text.render_inline_text`)."""
         if element is not None and text != element.text:
             element = None
         return inline_text.render_inline_text(

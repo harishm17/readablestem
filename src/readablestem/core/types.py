@@ -718,8 +718,10 @@ LANG_TAG = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")
 
 
 class ColourRun(_Span):
-    """Coloured text in an element's `text`: the colour as printed in the PDF (sRGB).
-    The assembler adjusts it to reach 4.5:1 contrast on the output background."""
+    """Coloured text in an element's `text`: the colour as printed in the PDF (sRGB). The
+    text pass makes them only to count coloured passages; none is stored now. Kept so a result
+    stored with FEATURE_COLOUR on (deleted 2026-12-14) still loads; the assembler does not
+    write a stored one."""
 
     rgb: tuple[Channel, Channel, Channel]
 
@@ -1173,7 +1175,8 @@ class Element(BaseModel):
     # PowerPoint export), cleaned. A proposal only: the figure step shows it to the model
     # as context, and offers it to a reviewer when the model has no usable description.
     source_alt: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    # Links and coloured runs in `text` (offsets into `text` as stored, markers included).
+    # Links in `text` (offsets into `text` as stored, markers included). `colour_runs` is
+    # always empty now; a stored one still loads (`ColourRun`).
     links: list[Link] = Field(default_factory=list)
     colour_runs: list[ColourRun] = Field(default_factory=list)
     # Raised and lowered runs of the text (`ScriptRun`), written as <sup> and <sub>.
@@ -1951,7 +1954,6 @@ class ConversionOptions(BaseModel):
     notation: list[NotationEntry] = Field(default_factory=list)
     tables: bool = False
     long_descriptions: bool = False
-    colour: bool = False
     notation_memory: bool = False
     # Scanned and handwritten pages are read from an image of the page (ADR 0007).
     image_pages: bool = False
@@ -1972,7 +1974,6 @@ class ConversionOptions(BaseModel):
         return cls(
             tables=settings.feature_tables,
             long_descriptions=settings.feature_long_descriptions,
-            colour=settings.feature_colour,
             notation_memory=settings.feature_notation_memory,
             image_pages=settings.feature_image_pages,
         )

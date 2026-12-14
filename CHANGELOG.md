@@ -23,6 +23,12 @@
   pipeline, the worker and the CLI, the `TRACING_ENABLED` and `LANGFUSE_*` settings, the
   `tracing` extra and the 14 packages it locked. It was off in production. The privacy, security
   and offices pages name the model provider and Railway only, as they did in production.
+- The colour switch is deleted: `FEATURE_COLOUR`, `ConversionOptions.colour`, the `tc-` colour
+  classes and their CSS (`student_sheet.colour`, `contrast.with_contrast`), the
+  `html.text_contrast` check and the `colour_reference` notice. It was off in production.
+  Coloured passages are still found and counted (the `colour_used` notice; the LaTeX reader now
+  counts them as it reads), and a stored result with `colour_runs` still loads; they are not
+  written.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

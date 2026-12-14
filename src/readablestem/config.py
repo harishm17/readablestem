@@ -354,7 +354,6 @@ class Settings(BaseSettings):
     # Long descriptions and data tables for complex figures, and the colour-only flag.
     feature_long_descriptions: bool = False
     # Keep coloured text (colours adjusted to 4.5:1 contrast) and note colour references.
-    feature_colour: bool = False
     # Per-course notation memory: hints for the equation step, spoken readings, bold
     # letters in running text as maths, "remember for this course" on the review screen.
     feature_notation_memory: bool = False

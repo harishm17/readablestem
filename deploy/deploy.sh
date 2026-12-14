@@ -114,7 +114,7 @@ load_config() {
   SECRETS="$SECRETS,DATABASE_URL=database-url:latest"
   # The content features are true/false; anything else the app would refuse at start.
   local flag
-  for flag in FEATURE_TABLES FEATURE_LONG_DESCRIPTIONS FEATURE_COLOUR FEATURE_NOTATION_MEMORY \
+  for flag in FEATURE_TABLES FEATURE_LONG_DESCRIPTIONS FEATURE_NOTATION_MEMORY \
     EVENTS_ENABLED FEEDBACK_QUESTIONS_ENABLED; do
     case "${!flag:-}" in
       "" | true | false) ;;
@@ -376,7 +376,7 @@ write_env_file() {
     fi
     # Content features (docs/deploy.md, "Content features"): the beta defaults are set in
     # deploy.env.example, and an unset name here leaves the app's own default (off).
-    for name in FEATURE_TABLES FEATURE_LONG_DESCRIPTIONS FEATURE_COLOUR \
+    for name in FEATURE_TABLES FEATURE_LONG_DESCRIPTIONS \
       FEATURE_NOTATION_MEMORY FEEDBACK_URL FEEDBACK_QUESTIONS_ENABLED EVENTS_ENABLED; do
       if [ -n "${!name:-}" ]; then yaml_line "$name" "${!name}"; fi
     done

@@ -1,8 +1,7 @@
 """The student file in a reader's dark-colour preference (T3-14).
 
 Static: every colour pair the stylesheet declares reaches its contrast in both schemes
-(text 4.5:1, borders 3:1), colour classes get a dark-page rule when they need one, and the
-static check reads both. Browser: Chromium asks for each scheme, axe finds no colour-contrast
+(text 4.5:1, borders 3:1). Browser: Chromium asks for each scheme, axe finds no colour-contrast
 problem, and MathML, borders and the page take the scheme's colours.
 """
 
@@ -15,7 +14,6 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import (
-    ColourRun,
     Element,
     EquationFix,
     Fix,
@@ -25,11 +23,9 @@ from readablestem.core.types import (
 from readablestem.pipeline import (
     contrast,
     html_checks,
-    inline_text,
     student_sheet,
 )
 from readablestem.pipeline.assemble import render_html
-from readablestem.pipeline.html_checks import split_dark_css
 
 GOLDEN = Path(__file__).parent / "fixtures" / "assemble" / "golden"
 
@@ -45,6 +41,26 @@ def declared(css: str, selector: str, prop: str) -> tuple[int, int, int]:
     value = re.search(re.escape(prop) + r":\s*(?:[^;#]*\s)?#([0-9a-fA-F]{6})", block.group(1))
     assert value, (selector, prop)
     return rgb(value.group(1))
+
+
+_DARK_BLOCK = re.compile(r"@media[^{}]*prefers-color-scheme\s*:\s*dark[^{}]*\{")
+
+
+def split_dark_css(css: str) -> tuple[str, str]:
+    """(the rules for every reader, the rules inside `prefers-color-scheme: dark` blocks)."""
+    plain: list[str] = []
+    dark: list[str] = []
+    position = 0
+    while match := _DARK_BLOCK.search(css, position):
+        plain.append(css[position : match.start()])
+        depth, end = 1, match.end()
+        while end < len(css) and depth:
+            depth += (css[end] == "{") - (css[end] == "}")
+            end += 1
+        dark.append(css[match.end() : end - 1])
+        position = end
+    plain.append(css[position:])
+    return "".join(plain), "".join(dark)
 
 
 def ratio(a, b) -> float:
@@ -93,21 +109,6 @@ def test_highlighted_words_reach_contrast_in_both_schemes_and_show_in_forced_col
     assert "forced-colors: active" in light and "border-bottom-color: CanvasText" in light
 
 
-@pytest.mark.parametrize(
-    "printed",
-    [(255, 0, 0), (0, 0, 255), (255, 235, 59), (210, 210, 210), (0, 100, 0), (128, 0, 128)],
-)
-def test_every_printed_colour_is_readable_on_both_pages(printed):
-    css = student_sheet.colour(inline_text.colour_class(printed), printed)
-    plain, dark = split_dark_css(css)
-    light_colour = declared(plain, "." + inline_text.colour_class(printed), "color")
-    assert ratio(light_colour, contrast.OUTPUT_BACKGROUND) >= 4.5
-    dark_colour = (
-        declared(dark, "." + inline_text.colour_class(printed), "color") if dark else light_colour
-    )
-    assert ratio(dark_colour, contrast.DARK_BACKGROUND) >= 4.5
-
-
 # --------------------------------------------------------------------------- browser
 
 
@@ -118,7 +119,7 @@ def png(width: int = 60, height: int = 20) -> bytes:
 
 
 def busy_document() -> str:
-    """Colours, code, a flagged equation and a kept-as-image block, a converted equation,
+    """Text, code, a flagged equation and a kept-as-image block, a converted equation,
     and a table: every colour the stylesheet can set."""
     text = "red words then light grey words then blue words."
     elements = [
@@ -129,11 +130,6 @@ def busy_document() -> str:
             bbox=(0, 0, 10, 10),
             order=0,
             text=text,
-            colour_runs=[
-                ColourRun(start=0, end=9, rgb=(255, 0, 0)),
-                ColourRun(start=15, end=30, rgb=(210, 210, 210)),
-                ColourRun(start=36, end=46, rgb=(0, 0, 255)),
-            ],
         ),
         Element(
             id="p1-e1",

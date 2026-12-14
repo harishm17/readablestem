@@ -17,7 +17,7 @@ of their boxes. The code is deterministic: the same PDF always gives the same el
 | `page_glyphs(page) -> list[Glyph]` | every visible character of an open page with its box (display space), span color and size, and its face's weight, slant and pitch, for the text pass |
 | `page_paint(page) -> (list[Strike], list[Highlight])` | thin horizontal rules and bars, and StrikeOut annotation quads, of an open page, with its Highlight annotation quads and filled rectangles within 36 × 600 pt (display space), from one read of its drawings, for the text pass |
 | `heading_step.heading_fixes(elements) -> list[Fix]` | one `HeadingFix` per heading, outline repaired, with checks and confidence |
-| `text_pass.apply(pdf_bytes, elements, *, pages, layout_lang, colour, runs) -> TextPassResult` | the elements with links, color runs, struck runs and passage languages, the document language and its source, and the pass's notices (see "The text pass") |
+| `text_pass.apply(pdf_bytes, elements, *, pages, layout_lang, chosen_lang) -> TextPassResult` | the elements with links, struck runs and passage languages, the count of colored passages, the document language and its source, and the pass's notices (see "The text pass") |
 
 Element conventions:
 
@@ -4790,7 +4790,8 @@ MathWriting ink drawn as paths and no real GoodNotes ink has been tried.
 
 After layout and before any step, `run` calls `text_pass.apply` once. It reads the PDF
 again for what layout does not keep (link annotations, `/Lang`, the color of each
-glyph) and adds links, cross-references, color runs and languages to the elements. It
+glyph) and adds links, cross-references and languages to the elements, counting colored
+text. It
 never changes an element's text and sends nothing to a model; URLs are never fetched. It
 never fails a conversion either: a PDF it cannot read again gives no links or colors
 (cross-references and the language still come from the text), and an error inside the
@@ -4809,7 +4810,7 @@ element's box (1.5 pt slack), and aligns the element's text with them
 markers are left out of the text side). The alignment is monotonic, so a dehyphenated
 word, an extra glyph from another block inside a merged box or an inline equation's
 glyphs only leave characters unplaced; an unplaced character never starts or ends a link
-or a color run on its own. Alignment runs only for elements a link rectangle touches,
+or a colored passage on its own. Alignment runs only for elements a link rectangle touches,
 and for elements that have glyphs in a run color, a style (bold, italic or fixed pitch) or
 a strike; text over 20,000 characters is not aligned.
 
@@ -4945,37 +4946,30 @@ under a millisecond per paragraph. It unpacks its model through a temporary file
 that cannot be written (a full temporary directory) the model is unpacked in memory
 instead. If the detector still cannot run, the document gets the default language with
 `lang_assumed` and no passage is marked, and the rest of the pass (links,
-cross-references, color runs) is kept: only the language depends on it.
+cross-references, the color count) is kept: only the language depends on it.
 
-### Color (FEATURE_COLOUR)
+### Color
 
-With the flag on, a paragraph or list item gets `Element.colour_runs`: maximal stretches
-of placed characters printed in one run color, from the first to the last such
-character, across an inline equation when the text on both sides has the color, minus
-any linked text (a link is written in the link color), trimmed of spaces, and only with
-a letter, a digit or math in them. A color is a run color unless:
+Colored text is found and counted, not kept: the converted file uses its own colors. A colored
+passage is a maximal stretch of placed characters in a paragraph or list item printed in one
+run color, from the first to the last such character, across an inline equation when the text
+on both sides has the color, minus any linked text (a link has the link color), trimmed of
+spaces, and only with a letter, a digit or math in it. A color is a run color unless:
 
 - it is the body color: the commonest glyph color of the analyzed pages, when it reaches
-  4.5:1 on white (a light body color is not one, so light body text is kept and made
-  darker);
+  4.5:1 on white (a light body color is not one, so light body text counts as colored);
 - it is near black (OKLCH lightness below 0.2, whatever its tint) or a readable grey
   (chroma below 0.035 and 4.5:1 or more on white): it reads as body text;
 - it is near white (lightness 0.96 or more): it was printed on a dark fill the output
-  does not have, so it becomes body text.
+  does not have, so it is body text.
 
-A light grey is a run (it is a contrast problem: the output darkens it); so is any real
-color. Headings get no color runs. Running text that names a color ("in red", "shown
-in blue", "highlighted in yellow", "the green curve", "red arrows") on or within two
-paragraphs of colored text on the same page gets the optional notice
-`colour_reference`.
-
-With the flag off the color runs are still found (the same rules, from the glyphs already
-read) and counted (`colour_runs` in the trace), but not stored or written: the text is in the
-body color, and the job gets one notice for the whole document, `colour_used`, with the number
-of colored passages as its count and no text of the document. It tells the instructor that the
-converted file does not keep color, so a meaning that only color carried (answers in red) has
-to be said in words. No color is named: the pass has no table of color names. `colour_reference`
-is made only with the flag on.
+A light grey counts; so does any real color. Headings are not counted. The count is
+`colour_runs` in the trace, and the job gets one notice for the whole document, `colour_used`,
+with the number of colored passages as its count and no text of the document. It tells the
+instructor that the converted file does not keep color, so a meaning that only color carried
+(answers in red) has to be said in words. No color is named: the pass has no table of color
+names. (`FEATURE_COLOUR`, which kept these passages as `Element.colour_runs` and wrote them in
+a darkened color, was deleted on 2026-12-14; it was never on in production.)
 
 ### Bold, italic and fixed-pitch words (F-510)
 

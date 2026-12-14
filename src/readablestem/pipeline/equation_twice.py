@@ -40,7 +40,7 @@ without it (`docs/steps.md`, "One formula in two boxes"): that is a fault of lay
 does not mend.
 
 The kept marker stands in the window's place, so the spaces around it stay as they were. The
-paragraph's links, colours and runs move with the text (`core.inline`). A decision stays asked
+paragraph's links and runs move with the text (`core.inline`). A decision stays asked
 wherever the reading kept is not accepted; one asked about the dropped copy only is gone with it.
 What the dropped copy cost is handed back by the caller, so the document's cost and call counts
 stay what was spent. A change that would leave a paragraph empty is not made.

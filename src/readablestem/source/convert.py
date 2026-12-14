@@ -415,12 +415,6 @@ def _finish(
     )
     for element in elements:  # a source has no pages to number (the reading's are estimates)
         element.page = 0
-    # Coloured text is kept only with FEATURE_COLOUR: with it off it is counted and the notice
-    # `colour_used` says so.
-    coloured = sum(len(e.colour_runs) for e in elements)
-    if not options.colour and coloured:
-        elements = [e.model_copy(update={"colour_runs": []}) for e in elements]
-        reading.notices.append(make(ltx_reader.COLOUR_NOTICE, count=coloured))
     page_list = [0]
     counts = Counter(e.kind.value for e in elements)
     pipeline._send(stage_progress, "layout", 1, 1, dict(counts))

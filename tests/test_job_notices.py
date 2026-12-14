@@ -17,15 +17,15 @@ def test_merge_keeps_one_notice_per_code_and_element_and_adds_page_counts():
         [Notice(code="colour_only", page=0, element_id="p1-e1")],
         [
             Notice(code="colour_only", page=0, element_id="p1-e1", review="none"),
-            Notice(code="colour_reference", page=2, count=2),
-            Notice(code="colour_reference", page=2, count=3),
-            Notice(code="colour_reference", page=1),
+            Notice(code="link_scheme_dropped", page=2, count=2),
+            Notice(code="link_scheme_dropped", page=2, count=3),
+            Notice(code="link_scheme_dropped", page=1),
         ],
     )
     assert [(n.code, n.page, n.element_id, n.count, n.review) for n in merged] == [
         ("colour_only", 0, "p1-e1", 1, "optional"),
-        ("colour_reference", 2, None, 5, "optional"),
-        ("colour_reference", 1, None, 1, "optional"),
+        ("link_scheme_dropped", 2, None, 5, "optional"),
+        ("link_scheme_dropped", 1, None, 1, "optional"),
     ]
 
 

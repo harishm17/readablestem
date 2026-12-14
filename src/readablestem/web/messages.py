@@ -441,8 +441,6 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "or a place in the document itself.",
     ("html.lang_tags", "invalid_lang"): "A language marked in the document is not a valid "
     "language code.",
-    ("html.text_contrast", "low_contrast"): "Some colored text is too light to read easily "
-    "on the white background.",
     ("html.characters", "unreadable_character"): "Some characters in the document are not "
     "text (a symbol the PDF gives no letter for, or a damaged character), so a screen reader "
     'would say nothing or "question mark" there. Students see "[unreadable character]" in '
@@ -591,8 +589,6 @@ NOTICE_MESSAGES: dict[str, str] = {
     "indentation, without highlighting.",
     "footnote": "A footnote is kept where it falls in the text; its mark in the text links "
     "to it where the mark could be found.",
-    "colour_reference": "The text refers to a color (for example, shown in red), so add "
-    "a cue that does not depend on seeing the color.",
     "colour_used": "Passages printed in color: {count}. The converted file does not keep "
     "color. If a color carries a meaning here (for example, answers in red), say that "
     "meaning in words.",

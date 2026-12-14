@@ -127,8 +127,6 @@ ROWS: tuple[CheckLine, ...] = (
     # a paragraph or list item whose words the page lacks
     _page("text_not_on_page", "required"),
     # --- the text pass
-    # text that refers to a color near a colored run
-    _page("colour_reference", "optional"),
     # passages printed in color, which the converted file does not keep
     _document("colour_used", "optional", not_checked=True),
     # a link that is not http, https or mailto
