@@ -16,7 +16,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from fixtures.web.support import (
     ADMIN,
@@ -29,7 +29,7 @@ from fixtures.web.support import (
 )
 from readablestem.ops import heartbeat
 from readablestem.web import health, worker_rows, worker_service
-from readablestem.web.db import OpsHeartbeat, session_scope, utcnow
+from readablestem.web.db import Job, OpsHeartbeat, User, session_scope, utcnow
 
 SECRET_KEY = "sk-never-in-the-output-0123456789"
 
@@ -86,6 +86,25 @@ def test_the_health_routes_with_stale_tasks_and_under_a_held_write_lock(tmp_path
         public = anonymous.get("/healthz/ops")
         assert (public.status_code, public.json()) == (200, {"status": "ok"})
         assert admin.get("/admin/health").json()["stale"] == []
+
+        # A document that could start has waited 31 minutes: the queue is stuck, and the
+        # owner hears of it through the same 503.
+        with session_scope(env.ctx.factory) as session:
+            owner = session.scalar(select(User.id).where(User.email == ADMIN))
+            late = utcnow() - timedelta(minutes=31)
+            session.add(
+                Job(
+                    user_id=owner,
+                    filename="a.pdf",
+                    page_count=1,
+                    created_at=late,
+                    retain_until=late + timedelta(days=1),
+                )
+            )
+        assert anonymous.get("/healthz/ops").status_code == 503
+        assert admin.get("/admin/health").json()["stale"] == ["queue"]
+        with session_scope(env.ctx.factory) as session:
+            session.execute(update(Job).values(status="done"))
 
         # The backup is past its 26 hours and the cron past its 2: both named for the admin,
         # and the public body is still the status word and nothing else.

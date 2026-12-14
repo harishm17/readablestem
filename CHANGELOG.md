@@ -14,6 +14,13 @@
   finished steps kept, instead of `conversion_oom` ("split it", no retry). `conversion_oom` stays
   for the child's own memory cap, and for the kernel's OOM killer taking it on both runs.
 
+- The owner and the user can see a stuck queue. `/status` has a "Conversions" line from the
+  worker's own word ("Running", or "paused by a problem on our side"), and a waiting or converting
+  document's page says the same while it lasts. `/healthz/ops` (and so the uptime email) also
+  fails when a document that could start has waited 30 minutes or more than 3 stopped on our
+  side in an hour; `/admin` shows both numbers. The uptime workflow fails from day 51 without a
+  commit, before GitHub turns its schedule off at 60.
+
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
 - Layout reads one way, the way production has read since 0.5.22. The six layout switches

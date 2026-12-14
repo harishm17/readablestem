@@ -226,6 +226,13 @@ def failed_message(code: str, *, image_pages_offered: bool = False, cost: str = 
     return FAILED_MESSAGES.get(code)
 
 
+# The worker is stuck or stopped (`health.worker_paused`): said on `/status` and on the page
+# of a document that is waiting or converting.
+CONVERSIONS_PAUSED = (
+    "Conversions are paused by a problem on our side. We are alerted and the service restarts "
+    "itself; documents that are waiting keep their place and nothing is lost."
+)
+
 # A queued job held back because today's budget is spent (the worker claims nothing then).
 WAITING_BUDGET = (
     "Today's conversion budget has been used up, so conversions start again after 00:00 UTC. "

@@ -105,6 +105,7 @@ from readablestem.web.deps import (
     say_new_time,
 )
 from readablestem.web.forms import submit_once
+from readablestem.web.health import worker_paused
 from readablestem.web.intake import (  # noqa: F401  (re-exported: the caps are documented here)
     MAX_LIVE_JOBS_PER_USER,
     QuotaRefused,
@@ -1858,11 +1859,17 @@ def status_context(request: Request, job: JobView) -> dict[str, Any]:
     down = get_ctx(request).provider_health().is_down()
     if down:
         version += "-down"
+    # The worker is stuck or stopped (`health.worker_paused`): said beside a waiting or
+    # converting document's state, and heard when it starts and stops, as the provider is.
+    paused = not job.finished and worker_paused(get_ctx(request))
+    if paused:
+        version += "-paused"
     return {
         "job": job,
         "state": state,
         "status_version": version,
         "provider_down": down,
+        "paused_sentence": outcome_words.CONVERSIONS_PAUSED if paused else "",
         "conversion_event": analytics.conversion_props(job),  # product analytics, if enabled
     }
 

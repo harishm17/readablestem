@@ -22,7 +22,7 @@ from readablestem.web.database import ping
 from readablestem.web.dates import format_day
 from readablestem.web.db import Job, JobStatus, session_scope, utcnow
 from readablestem.web.deps import SESSION_FLASH, current_user, get_ctx, render
-from readablestem.web.health import ops_freshness, readiness
+from readablestem.web.health import ops_freshness, readiness, worker_paused
 from readablestem.web.quota import next_day_start
 from readablestem.web.recipients import privacy_context
 from readablestem.web.sample import DEMO_DIR
@@ -384,13 +384,16 @@ def status(request: Request) -> Response:
     """Public service status: is it up, are conversions open today, how long is the queue.
 
     Numbers and states only, nothing about anyone's documents. "Up" here means the page
-    rendered and the database answered.
+    rendered and the database answered; "Conversions" says whether the worker is converting
+    (`health.worker_paused`), the thing a person sent here by a slow document wants to know.
     """
     ctx = get_ctx(request)
     database_ok = ping(ctx.engine)
     provider = ctx.provider_health()
     context: dict[str, object] = {
         "database_ok": database_ok,
+        "conversions_paused": worker_paused(ctx),
+        "paused_sentence": outcome.CONVERSIONS_PAUSED,
         "conversions_open": None,
         "waiting": None,
         "converting": None,
