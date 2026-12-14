@@ -8,6 +8,10 @@
   zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
+- A tagged PDF whose role or resource names are not UTF-8 (a Latin-1 accented style name such
+  as `/Titre#E9`) keeps its page's stated figures, headings and tables. MuPDF's name calls
+  raised on such a name and the page's tags were lost with only a log line; a role is now
+  mapped through the RoleMap by the name itself, and is no standard type unless it maps to one.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
