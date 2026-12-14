@@ -235,7 +235,7 @@ def picture_both_ways() -> bytes:
 
 def test_a_picture_the_tree_holds_by_marks_and_by_reference_is_one_picture():
     data = picture_both_ways()
-    assert [f.alt for f in stated.figures(runnable_page(data))] == ["A cart"]
+    assert [f.alt for f in stated.tags(runnable_page(data)).figures] == ["A cart"]
     assert [(f.page, f.alt) for f in tagged.read(data, [0]).figures] == [(0, "A cart")]
     facts = counted(data, [0])
     assert (facts.images, facts.images_with_alt) == (2, 1)  # not "2 of 2 have alt text"

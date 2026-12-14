@@ -3953,9 +3953,8 @@ its own elements for the headings, the `Figure` elements for the figures), used 
   (`heading_levels`) and the evidence is strong (confidence 0.90, no weak-evidence note).
   A tag over text that layout split or joined differently changes nothing. A heading's text is
   the characters its own marked sequences own, read with the page's figures in one read
-  (`stated.tags`); it does not need the page to be stated at the tree level, so a page that
-  falls back (a character two elements may both have painted) still gives the headings whose
-  characters are their own. A heading with such a character is left out and counted
+  (`stated.tags`); a page where a character two elements may both have painted still gives
+  the headings whose characters are their own. A heading with such a character is left out and counted
   (`TaggedPdf.headings_left_out`, a loss); one whose element holds no text is counted apart
   (`TaggedPdf.headings_empty`, nothing to say). Both counts and the pages not read (`TagFacts`)
   are told to the worker as soon as the tags are read (`convert_pdf(tag_observer=)`, a message of
