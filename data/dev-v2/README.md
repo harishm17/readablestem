@@ -56,6 +56,8 @@ uv run readablestem gold devset verify [--overlap]      # files vs manifest, arc
 uv run readablestem eval pipeline --task document --set dev-v2 --fake
 uv run readablestem eval pipeline --task headings --set dev-v2 --part check --max-usd 5
 uv run readablestem eval equations --set dev-v2 --self-check
-uv run python data/dev-v2/authored/build_authored.py --out /tmp/pool     # authored documents
-uv run readablestem gold devset build --authored-pool /tmp/pool --date 2026-10-14 --force
 ```
+
+The set was built by `gold devset select` and `gold devset build`, which were removed on
+2026-12-14 (in git at 079619a8). `authored/build_authored.py` still writes the authored
+documents.

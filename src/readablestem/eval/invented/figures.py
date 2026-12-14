@@ -18,9 +18,9 @@ Three things are done here, none of them by a model except the last:
   the rate's Wilson interval and what the judge cost (its list price, from the
   `ModelCall`s; never added to any system's cost).
 
-The judge is a model and is not calibrated against human labels yet (`eval calibrate`
-measures that). A rate from it is "agreement with a model judge reading the image",
-never accuracy. A description with no image to judge against is counted, not judged.
+The judge is a model and is not calibrated against human labels. A rate from it is
+"agreement with a model judge reading the image", never accuracy. A description with no
+image to judge against is counted, not judged.
 """
 
 from __future__ import annotations

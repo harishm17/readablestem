@@ -1,7 +1,7 @@
 """Bold letters in running text (FEATURE_NOTATION_MEMORY): a lone bold letter becomes an
 inline equation only with evidence; labels, bold words, sentence-initial capitals and
 letters without evidence stay text exactly as before (docs/layout.md "Bold letters in
-prose"). Measured on the LaTeX fixtures by `eval/bold_letters.py`."""
+prose")."""
 
 from __future__ import annotations
 

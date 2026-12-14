@@ -1,4 +1,4 @@
-"""CLI: readablestem eval pipeline|gate|calibrate|render|invented, demo build (WP7).
+"""CLI: readablestem eval pipeline|gate|render|invented, demo build (WP7).
 
 Commands that can call a model take `--max-usd` (a hard cap enforced by an
 `InMemorySpendGuard` before each request) or `--fake` (an offline `FakeVisionClient`
@@ -16,7 +16,6 @@ import argparse
 import datetime as dt
 import json
 import math
-import subprocess
 import sys
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -42,7 +41,6 @@ EVAL_DIR = Path("data/eval")
 EVAL_CACHE = Path(".cache/eval")
 OPENSTAX_CACHE = Path(".cache/openstax")
 DEMO_DIR = Path("src/readablestem/web/demo")
-WEEKLY_DIR = Path(".local") / "eval" / "weekly"  # git-ignored; commit a report on purpose
 # Known-correct LaTeX for every sample equation (`make eval-latex-check`): an equation it
 # still fails is a scorer gap, left out of the "excluding scorer gaps" review flags.
 SCORER_CHECK = Path("tests/fixtures/sample_latex_predictions.jsonl")
@@ -474,38 +472,6 @@ def _run_with_notation(args: argparse.Namespace, gold_dir: Path, out: Path) -> i
         )
 
 
-def _cmd_sample(args: argparse.Namespace) -> int:
-    """The weekly sample (eval.sample): a seeded share of the gold set, scored as usual."""
-    import tempfile
-
-    from readablestem.eval.sample import iso_week, sample_gold
-
-    gold_dir = args.gold or _default(GOLD_DIR)
-    if not gold_dir.is_dir():
-        return _error(f"gold dir not found: {gold_dir}")
-    if message := heldout_cli.unselected(gold_dir):
-        return _error(message)
-    week = args.week or iso_week(args.date_value)
-    out = args.out or _default(WEEKLY_DIR / f"{week}-{args.task}.json")
-    with tempfile.TemporaryDirectory(prefix="readablestem-sample-") as tmp:
-        try:
-            sample = sample_gold(
-                gold_dir, Path(tmp), task=args.task, fraction=args.fraction, seed=week
-            )
-        except ValueError as exc:
-            return _error(str(exc))
-        if not sample["units_sampled"]:
-            return _error(f"the gold set has nothing for task {args.task}")
-        print(
-            f"weekly sample {week}: {sample['units_sampled']} of {sample['units_total']} "
-            f"{args.task} units ({args.fraction:.0%})"
-        )
-        label = f"{_shown(gold_dir)} (sample {week}, {args.fraction:.0%})"
-        return _run_pipeline(
-            args, Path(tmp), out, gold_label=label, extra={"sample": sample}, keep=_gold_keep()
-        )
-
-
 def _run_pipeline(
     args: argparse.Namespace,
     gold_dir: Path,
@@ -753,43 +719,6 @@ def _run_tables_in(
 
 
 # ======================================================================== classes
-
-
-def _cmd_classes(args: argparse.Namespace) -> int:
-    """`eval classes --set dev-v2`: the scorers for the dev-v2 classes that have gold but
-    no equation, heading or table scorer (prose scripts, code blocks, glossary entries,
-    hyphenated line ends; `eval.prose_classes`). `--self-check` scores HTML rendered from
-    the gold itself (every metric must be 1.0); `--html-dir` scores converted pages saved
-    as `<book>__<page>.html`. The document task reports the same under `prose_classes`."""
-    from readablestem.cli import devset as devset_cli
-    from readablestem.eval import prose_classes
-    from readablestem.eval.pipeline_eval import group_pages, load_gold
-
-    if args.gold_set != "dev-v2":
-        return _error("eval classes works on the extended development set: add --set dev-v2")
-    if args.part != "dev":
-        return _error("eval classes --part check is not available (item by item output)")
-    found = devset_cli.resolve_eval("dev", args.devset_dir, None, None)
-    if isinstance(found, str):
-        return _error(found)
-    records = [r for r in load_gold(found[0]) if r.get("kind") in prose_classes.KINDS]
-    if args.self_check:
-        summary = prose_classes.self_check(records)
-    else:
-        if not args.html_dir.is_dir():
-            return _error(f"html dir not found: {args.html_dir}")
-        items = []
-        for page in group_pages(records):
-            name = f"{page[0]['book_slug']}__{page[0]['page_slug']}.html"
-            path = args.html_dir / name
-            html = path.read_text(encoding="utf-8") if path.is_file() else ""
-            items.append(prose_classes.score_page(html, page))
-        summary = prose_classes.summarize(items)
-    if args.report:
-        args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
-    return 0
 
 
 # =========================================================================== prune
@@ -1251,29 +1180,6 @@ def _live_order_problem(max_usd: float) -> str | None:
     return None
 
 
-def _bench_answers(args: argparse.Namespace, run_dir: Path) -> Any:
-    """`eval parsing-bench --model-order`: where the page order step's answers come from, or
-    the error (a str) that says why the options do not make a run. The recording is replayed
-    (default `<run folder>/page-order-answers.jsonl`); `--live` asks the model for what it
-    lacks, up to `--max-usd` dollars for the whole run."""
-    from readablestem.eval import order_report
-
-    if not args.model_order:
-        if args.live or args.order_answers is not None or args.max_usd is not None:
-            return "--live, --order-answers and --max-usd are for --model-order"
-        return None
-    if args.live and args.max_usd is None:
-        return "--live asks the model: it needs --max-usd (a cap in dollars for the run)"
-    if not args.live and args.max_usd is not None:
-        return "--max-usd is for --live"
-    path = args.order_answers or run_dir / "page-order-answers.jsonl"
-    if not args.live and not path.is_file():
-        return f"no recording at {path}: replay needs one (--order-answers FILE)"
-    if args.live and (problem := _live_order_problem(args.max_usd)):
-        return problem
-    return order_report.OrderAnswers(str(path), args.max_usd if args.live else None)
-
-
 def _order_answers_path(args: argparse.Namespace) -> Path:
     """Beside the set's folder: `<cache>/layout-gold/<set>-order-answers.jsonl`. Answers are
     kept outside the repository and outside the set's own folder."""
@@ -1327,43 +1233,6 @@ def _note_release_run(listed: Path, name: str) -> tuple[str, bool] | str:
     except OSError as exc:
         return f"cannot write {path}: {exc}"
     return source
-
-
-def _cmd_parsing_bench(args: argparse.Namespace) -> int:
-    """`eval parsing-bench`: the reader on the categories of olmOCR-Bench that need no model,
-    scored by the benchmark's own checker (`eval.olmocr_bench`). Spends nothing unless
-    `--model-order --live`. The benchmark is fetched outside the repository (`--fetch`) and a
-    run keeps one file per page there; `--run-dir` resumes or repeats a run from them."""
-    from readablestem.eval import olmocr_bench
-
-    folder = args.folder or olmocr_bench.default_folder()
-    if args.fetch:
-        olmocr_bench.fetch(folder, said=lambda line: print(line, file=sys.stderr, flush=True))
-    if not (folder / "bench_data").is_dir():
-        return _error(f"no benchmark at {folder}: run with --fetch")
-    run_dir = args.run_dir or olmocr_bench.new_run_dir(folder)
-    answers = _bench_answers(args, run_dir)
-    if isinstance(answers, str):
-        return _error(f"parsing-bench: {answers}")
-
-    def said(line: str) -> None:
-        print(line, file=sys.stderr, flush=True)
-
-    try:
-        record = olmocr_bench.run(
-            folder,
-            run_dir,
-            at_once=args.at_once,
-            only=args.only,
-            limit=args.limit,
-            said=said,
-            answers=answers,
-        )
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-        return _error(f"parsing-bench: {exc}")
-    _write_record(args.out, record)
-    print(olmocr_bench.render(record))
-    return 0
 
 
 def _cmd_order(args: argparse.Namespace) -> int:
@@ -1438,31 +1307,6 @@ def _cmd_outputs(args: argparse.Namespace) -> int:
     print(outputs.render(record))
     if not metrics["whole"]["uploads"] and not metrics["answers_missing"]["uploads"]:
         return _error("no upload could be measured")
-    return 0
-
-
-def _cmd_pictures(args: argparse.Namespace) -> int:
-    """`eval pictures`: A18's count over a replay of the corpus (the same replay as `eval
-    outputs`): the pictures not converted by reason, the content pictures with empty alt, the
-    regions called handwriting against the truth list (`eval.pictures`). Spends nothing and
-    gates nothing. Exit code 0: measured; 2: nothing could be counted."""
-    from readablestem.eval import measure, pictures
-
-    path = args.truth or pictures.TRUTH
-    try:
-        truth = pictures.read_truth(path) if path.is_file() else []
-    except (ValueError, KeyError, TypeError) as exc:
-        return _error(f"cannot read {path}: {exc}")
-    measured = _measured(args, runs=1, outputs=True)
-    if isinstance(measured, int):
-        return measured
-    (run,), settings, source = measured[0][:1], measured[1], measured[2]
-    metrics = pictures.report(run, truth)
-    record = measure.record(run, settings, metrics, source=source)
-    _write_record(args.out, record)
-    print(pictures.render(record))
-    if not metrics["uploads"]["counted"]:
-        return _error("no upload could be counted (a record kept before `eval pictures` has none)")
     return 0
 
 
@@ -1555,135 +1399,9 @@ def _cmd_promote(args: argparse.Namespace) -> int:
 # ======================================================================= calibrate
 
 
-def _cmd_calibrate(args: argparse.Namespace) -> int:
-    from readablestem.eval import calibration as cal
-
-    if args.probes:
-        return _calibrate_probes(args)
-    if args.judge_provider or args.judge_model:
-        return _error("--judge-provider and --judge-model go with --probes (the calls it makes)")
-    if args.write_template and not args.judge:
-        return _error("--write-template needs --judge judged.jsonl (from eval pipeline)")
-    if not args.write_template and not (args.judge and args.labels):
-        return _error("give --judge and --labels, or --write-template, or --probes")
-    try:
-        judged = cal.load_judged(args.judge)
-        if args.write_template:
-            count = cal.write_label_template(judged.values(), args.write_template)
-            print(f"wrote {count} rows to {args.write_template} (fill human_pass and notes)")
-            return 0
-        report = cal.agreement_report(
-            judged, cal.load_labels(args.labels), n_boot=args.n_boot, seed=args.seed
-        )
-    except FileNotFoundError as exc:
-        return _error(f"file not found: {exc.filename}")
-    except ValueError as exc:
-        return _error(str(exc))
-    if args.out:
-        _write_json(report, args.out)
-    print(cal.format_agreement(report), end="")
-    return 0
-
-
-def _calibrate_probes(args: argparse.Namespace) -> int:
-    with _recording(args, _gold_keep()) as rec:
-        return _calibrate_probes_in(args, rec)
-
-
-def _calibrate_probes_in(args: argparse.Namespace, rec: Any) -> int:
-    from readablestem.eval import calibration as cal
-    from readablestem.eval import run_record
-    from readablestem.eval.pipeline_eval import load_gold, write_items
-
-    gold_dir = args.gold or _default(GOLD_DIR)
-    if not gold_dir.is_dir():
-        return _error(f"gold dir not found: {gold_dir}")
-    if message := heldout_cli.unselected(gold_dir):
-        return _error(message)
-    source = run_record.source_state()  # before the probes: the stamp names their code
-    settings = _settings_for(args)
-    if isinstance(settings, str):
-        return _error(settings)
-    made = _make_client(args, settings)
-    if isinstance(made, str):
-        return _error(made)
-    client, budget, label = made
-    judge = _make_judge(args, settings, client, budget, label=label)
-    if isinstance(judge, str):
-        return _error(judge)
-    paraphrases = cal.load_paraphrases(args.paraphrases) if args.paraphrases else None
-    figures = cal.probe_figures(load_gold(gold_dir), args.limit)
-    images = None
-    # The figures eval judges with the image attached; probe the same instrument. A fake
-    # client never looks at images, so a plumbing run does not download them.
-    if not args.text_only and not args.fake:
-        from readablestem.eval import render
-
-        cache = render.ImageCache(_default(EVAL_CACHE) / "images")
-        try:
-            images = {f["id"]: cache.png(cal.probe_image_url(f)) for f in figures}
-        except render.RenderError as exc:
-            return _error(f"could not get a figure image (no model calls made): {exc}")
-    report, items = cal.run_probes(
-        figures,
-        client=judge.client,
-        settings=judge.settings,
-        paraphrases=paraphrases,
-        images=images,
-    )
-    report["judge"] = judge.describe()
-    report["provenance"] = run_record.provenance(source=run_record.source_at_write(source))
-    _finish_recording(rec, args, report)
-    if args.out:
-        _write_json(report, args.out)
-    if args.items:
-        write_items(items, args.items)
-    print(cal.format_probes(report), end="")
-    _copy_report(rec, report)
-    return 0
-
-
 def _write_json(data: dict, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-
-def _cmd_figures_spotcheck(args: argparse.Namespace) -> int:
-    """Offline: draw the sheet a person reads (every long-judge fail, some passes), or score
-    their labels against the key. Calls no model."""
-    from readablestem.eval import figures_spotcheck as spot
-
-    try:
-        if args.items:
-            if not args.sheet:
-                return _error("--items needs --sheet (where to write the labelling sheet)")
-            key_path = args.key or args.sheet.with_suffix(".key.json")
-            counts = spot.write_sheet(
-                spot.load_items(args.items),
-                args.sheet,
-                key_path,
-                passes=args.passes,
-                seed=args.seed,
-            )
-            print(
-                f"wrote {counts['judge_fails'] + counts['passes_sampled']} rows to {args.sheet} "
-                f"({counts['judge_fails']} judge fails, {counts['passes_sampled']} of "
-                f"{counts['judge_passes']} passes; {counts['not_judged']} figures not graded) "
-                f"and the key to {key_path}"
-            )
-            print("Fill human_accurate, human_complete, human_invented_values (yes/no).")
-            return 0
-        if args.key and args.labels:
-            rep = spot.report(spot.load_key(args.key), spot.load_labels(args.labels))
-            if args.out:
-                _write_json(rep, args.out)
-            print(spot.format_report(rep), end="")
-            return 0
-    except FileNotFoundError as exc:
-        return _error(f"file not found: {exc.filename}")
-    except (ValueError, json.JSONDecodeError) as exc:
-        return _error(str(exc))
-    return _error("give --items and --sheet, or --key and --labels")
 
 
 # ========================================================================== render
@@ -2169,26 +1887,6 @@ def register(
     )
     pipeline.set_defaults(func=_cmd_pipeline)
 
-    classes = group.add_parser(
-        "classes",
-        help="score the dev-v2 classes without an equation scorer: prose scripts, code "
-        "blocks, glossary entries, hyphenated line ends",
-    )
-    heldout_cli.add_set_arguments(classes)
-    what = classes.add_mutually_exclusive_group(required=True)
-    what.add_argument(
-        "--self-check",
-        action="store_true",
-        help="score HTML rendered from the gold itself: every metric must be 1.0",
-    )
-    what.add_argument(
-        "--html-dir",
-        type=Path,
-        help="converted pages saved as <book>__<page>.html (a missing page scores as all lost)",
-    )
-    classes.add_argument("--report", type=Path, help="also write the summary as JSON")
-    classes.set_defaults(func=_cmd_classes)
-
     prune = group.add_parser(
         "prune",
         help="delete kept run recordings older than an age (not those a committed report names)",
@@ -2377,50 +2075,6 @@ def register(
     )
     order.set_defaults(func=_cmd_order)
 
-    parsing = group.add_parser(
-        "parsing-bench",
-        help="the reader on the olmOCR-Bench categories that need no model, scored by the "
-        "benchmark's own checker (spends nothing)",
-    )
-    parsing.add_argument("--fetch", action="store_true", help="fetch the benchmark first")
-    parsing.add_argument("--folder", type=Path, help="the fetched benchmark (outside the repo)")
-    parsing.add_argument(
-        "--run-dir", type=Path, help="a run's folder: pages already converted there are kept"
-    )
-    parsing.add_argument(
-        "--at-once", type=_positive_int, default=2, help="conversions at once (3 at most)"
-    )
-    parsing.add_argument("--only", action="append", help="one category (repeat); default: all")
-    parsing.add_argument("--limit", type=_positive_int, help="the first N PDFs of each category")
-    parsing.add_argument("--out", type=Path, help="write the run record as JSON")
-    parsing.add_argument(
-        "--model-order",
-        action="store_true",
-        help="convert with the model's page order on, its answers replayed from a recording "
-        "(--order-answers); every other model step stays refused. A page the recording lacks "
-        "keeps the rules' order and is counted as missed. Spends nothing unless --live",
-    )
-    parsing.add_argument(
-        "--order-answers",
-        type=Path,
-        metavar="FILE",
-        help="the page order's recording (default: <run folder>/page-order-answers.jsonl)",
-    )
-    parsing.add_argument(
-        "--live",
-        action="store_true",
-        help="with --model-order: ask the model for the answers the recording lacks and add "
-        "them to it, one page at a time; it needs --max-usd. Not for a builder",
-    )
-    parsing.add_argument(
-        "--max-usd",
-        type=float,
-        metavar="USD",
-        help="with --live: the cap in dollars for the whole run; once spent, the pages left "
-        "keep the rules' order and are counted as missed",
-    )
-    parsing.set_defaults(func=_cmd_parsing_bench)
-
     outputs = group.add_parser(
         "outputs",
         help="the files a student is given, built from a replay of the corpus, read and "
@@ -2428,20 +2082,6 @@ def register(
     )
     _add_measure_args(outputs, at_once=4)
     outputs.set_defaults(func=_cmd_outputs)
-
-    pictures = group.add_parser(
-        "pictures",
-        help="A18's count over a replay of the corpus: pictures not converted by reason, "
-        "content pictures with empty alt, regions called handwriting against the truth "
-        "list (spends nothing, gates nothing)",
-    )
-    _add_measure_args(pictures, at_once=4)
-    pictures.add_argument(
-        "--truth",
-        type=Path,
-        help="the list of regions seen as pen strokes or not (default: data/eval/pen-truth.json)",
-    )
-    pictures.set_defaults(func=_cmd_pictures)
 
     say_once = group.add_parser(
         "say-once",
@@ -2464,67 +2104,6 @@ def register(
     promote.add_argument("--as", dest="kind", choices=["baseline", "latest"], required=True)
     promote.add_argument("--out-dir", type=Path, help="default: data/eval")
     promote.set_defaults(func=_cmd_promote)
-
-    sample = group.add_parser(
-        "sample", help="weekly drift check: score a seeded random share of the gold set"
-    )
-    sample.add_argument("--task", required=True, choices=TASKS)
-    _add_spend_args(sample)
-    _add_judge_args(sample)
-    sample.add_argument("--fraction", type=float, default=0.05, help="share of units (0.05)")
-    sample.add_argument("--week", help="ISO week used as the seed, e.g. 2026-W41 (default: now)")
-    sample.add_argument("--gold", type=Path, help="gold dir (default: data/gold)")
-    sample.add_argument(
-        "--out", type=Path, help="report JSON (default: .local/eval/weekly/<week>-<task>.json)"
-    )
-    sample.add_argument("--items", type=Path, help="also write per-item rows as JSONL")
-    sample.add_argument("--date", type=_iso_date, default=today, help="run date to record")
-    sample.add_argument("--cache", type=Path, help="render cache (default: .cache/eval)")
-    sample.add_argument("--paper", choices=["Letter", "A4"], default="Letter")
-    sample.add_argument("--concurrency", type=_positive_int, default=4)
-    sample.set_defaults(func=_cmd_sample, date_value=dt.date.today())
-
-    calibrate = group.add_parser(
-        "calibrate", help="judge vs human labels (kappa), label template, bias probes"
-    )
-    calibrate.add_argument("--judge", type=Path, help="judged.jsonl from eval pipeline --items")
-    calibrate.add_argument("--labels", type=Path, help="labels JSONL or CSV (id, human_pass)")
-    calibrate.add_argument(
-        "--write-template", type=Path, help="write a labelling sheet (.csv or .jsonl)"
-    )
-    calibrate.add_argument(
-        "--probes", action="store_true", help="run the judge bias probes on gold figures"
-    )
-    _add_spend_args(calibrate)
-    _add_judge_args(calibrate)
-    calibrate.add_argument("--gold", type=Path, help="gold dir for --probes")
-    calibrate.add_argument(
-        "--text-only",
-        action="store_true",
-        help="--probes: judge without the figure image (the older text-only instrument)",
-    )
-    calibrate.add_argument("--limit", type=_positive_int, help="--probes: first N figures")
-    calibrate.add_argument(
-        "--paraphrases", type=Path, help="--probes: hand-written verbose texts (id, text)"
-    )
-    calibrate.add_argument("--n-boot", type=_positive_int, default=2000)
-    calibrate.add_argument("--seed", type=int, default=0)
-    calibrate.add_argument("--out", type=Path, help="write the report as JSON")
-    calibrate.add_argument("--items", type=Path, help="--probes: per-judgement rows (JSONL)")
-    calibrate.set_defaults(func=_cmd_calibrate)
-
-    spotcheck = group.add_parser(
-        "figures-spotcheck",
-        help="offline: sheet of every long-judge fail plus sampled passes for a person to check",
-    )
-    spotcheck.add_argument("--items", type=Path, help="judged.jsonl from a long-description run")
-    spotcheck.add_argument("--sheet", type=Path, help="labelling sheet to write (.csv or .jsonl)")
-    spotcheck.add_argument("--key", type=Path, help="key file (default: <sheet>.key.json)")
-    spotcheck.add_argument("--labels", type=Path, help="the filled sheet, to score against --key")
-    spotcheck.add_argument("--passes", type=int, default=10, help="judge passes to sample (10)")
-    spotcheck.add_argument("--seed", default="figures-spotcheck", help="seed for the draw")
-    spotcheck.add_argument("--out", type=Path, help="write the report as JSON")
-    spotcheck.set_defaults(func=_cmd_figures_spotcheck)
 
     render = group.add_parser("render", help="print a gold page to PDF or pre-render equations")
     render.add_argument("--page", help="OpenStax page slug, e.g. 2-2-speed-and-velocity")

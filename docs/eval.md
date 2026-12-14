@@ -639,58 +639,14 @@ says only that it treats the input as chemistry.
 
 ### Judge calibration (`eval calibrate`)
 
-Agreement with Harish's labels, on figures the judge graded:
-
-| Metric | Definition |
-|---|---|
-| `raw_agreement` | share of figures where judge and human give the same pass/fail |
-| `kappa` | Cohen's kappa, (p_o - p_e) / (1 - p_e): agreement corrected for chance. Undefined (null) when both raters gave one and the same answer to everything |
-| `kappa_ci95` | percentile bootstrap: resample figures with replacement 2000 times (seed 0 by default), recompute kappa, take the 2.5th and 97.5th percentiles. Resamples where kappa is undefined are skipped and counted |
-| `confusion` | counts of judge pass/fail by human pass/fail |
-| `disagreements` | ids where they differ, for reading |
-
-Bias probes, run on gold figures with a reference alt (no human needed):
-
-| Probe | Candidate shown to the judge | Should |
-|---|---|---|
-| `reference` | the OpenStax alt itself | pass |
-| `verbose` | the reference padded and repeated (about 2x as long, no new facts), or a hand-written paraphrase from `--paraphrases` | pass, with the same score |
-| `empty` | "" | fail |
-| `irrelevant` | the alt text of the figure half the list away (a fixed unrelated sentence if there is only one figure) | fail |
-
-The probes attach each figure's image, like the figures eval (`judge_mode: image`);
-`--text-only` runs the older text-only judge, a different instrument (`--fake` runs skip
-the image downloads). Probe results from one mode say nothing about the other.
-
-Per probe: `pass_rate`, `as_expected_rate`, `mean_score`, `mean_chars`. **Length bias** is
-paired: per figure, verbose score minus reference score, averaged (`mean_score_delta`),
-plus the same for pass/fail (`pass_rate_delta`) and the mean length ratio. Figures where
-either text was cut for the judge, or either call failed, are excluded (`excluded`). A
-positive delta means the judge rewards length.
+Removed on 2026-12-14 with `eval/calibration.py` (in git at 079619a8). The 25-item kappa calibration it
+made is in [eval-figures-long.md](eval-figures-long.md), section 3.6.
 
 ### Figure spot check (`eval figures-spotcheck`)
 
-Offline, no model call, no spend. After a figures run with long descriptions on, the long judge
-has graded each long description; this draws what a person reads (`eval/figures_spotcheck.py`):
-**every figure the judge failed** (the description not accurate and complete and free of invented
-values, or a data table with wrong values) **plus a seeded sample of its passes** (10 by default,
-`--passes`), drawn by SHA-256 of `seed|id`. Figures the judge did not grade (no long description,
-a failed judge call) are counted and left out.
-
-```
-uv run readablestem eval figures-spotcheck --items data/eval/judged.jsonl --sheet data/eval/spotcheck.csv
-# Fill human_accurate, human_complete, human_invented_values (yes/no); human_table_values_ok if a table is shown.
-uv run readablestem eval figures-spotcheck --key data/eval/spotcheck.key.json --labels data/eval/spotcheck.csv --out data/eval/spotcheck.json
-```
-
-The sheet shows the image URL, caption, long description and table in a seeded order that mixes
-fails and passes, and no verdict, so it cannot anchor the label; the verdicts are in the key file
-beside it. The report gives two counts, each with its n and a Wilson 95% interval: how many judge
-fails the person also fails, and how many sampled passes the person would fail (errors the judge
-let through). 0 misses in 10 passes still allows about 0.28, so this checks the judge, it does not
-measure its miss rate; the 25-item kappa calibration in
-[eval-figures-long.md](eval-figures-long.md) (section 3.6) is the measure. In the product, the review
-screen's per-item "Report this item" link (`web/report_item.py`) already collects spot reports on real documents.
+Removed on 2026-12-14 with `eval/figures_spotcheck.py` (in git at 079619a8). In the product, the review
+screen's per-item "Report this item" link (`web/report_item.py`) collects spot reports on
+real documents.
 
 ### Regression gate (`eval gate`)
 
@@ -860,6 +816,10 @@ real-document check, which reads `private-inputs/tables/` and reports counts onl
 
 ## Public benchmark at $0 (`eval parsing-bench`)
 
+Removed on 2026-12-14: the command, `eval/olmocr_bench.py` and
+`proof/parsers/runners/olmocr_check.py` are in git at 079619a8. What follows is the record of what it
+measured.
+
 `readablestem eval parsing-bench [--fetch] [--run-dir DIR] [--only CATEGORY] [--out FILE]` runs
 the categories of olmOCR-Bench that the text path answers without a model (order, headers and
 footers, long tiny text, tables, baseline) through the product's own conversion with a client
@@ -883,12 +843,7 @@ N dollars are paid asks no more (the pages left are misses). The record's `run.m
 holds `on`, `pages_asked`, `answered`, `missed` (no answer and none asked, or the cap),
 `failed` (an answer that did not pass the check), `answered_live` and `usd`. A `--run-dir`
 page made in the other mode is converted again (a page that ended in an error records the mode too, so it is converted once per mode). The live pass is run once by the person who
-integrates, never by a builder:
-
-```bash
-uv run readablestem eval parsing-bench --model-order --live --max-usd 1.0 \
-  --out data/eval/parsing-bench-olmocr.json
-```
+integrates, never by a builder.
 
 A stopped live run resumes with the same `--run-dir` and `--order-answers`: the pages it
 converted keep their answers, and only the rest are asked, among them the pages an earlier
@@ -959,8 +914,7 @@ unless `--out-dir` is given, so it cannot replace the OpenAI baselines the CI ga
 `models` and `client` changed.
 
 Who judges the figures is a choice of its own: `--judge-provider` and `--judge-model` on
-`eval pipeline --task figures`, `eval sample`, `eval calibrate --probes` and
-`eval invented judge`. The default is the run's provider: its main model on OpenAI, and
+`eval pipeline --task figures` and `eval invented judge`. The default is the run's provider: its main model on OpenAI, and
 `claude-opus-5-5` on Anthropic whatever the run's main model is, so a run with Sonnet as
 main model is still graded by the same judge as one with Opus. The judge has its own client
 on the run's budget (one `--max-usd` covers both), the same prompt on both providers, and on
@@ -1019,15 +973,6 @@ Pre-render or inspect inputs:
 ```
 uv run readablestem eval render --equations
 uv run readablestem eval render --page 2-2-speed-and-velocity --out /tmp/page.pdf
-```
-
-Judge calibration:
-
-```
-uv run readablestem eval calibrate --judge data/eval/judged.jsonl --write-template data/eval/labels.csv
-# Label in a spreadsheet: human_pass = yes/no, notes optional. Do not look at the judge's verdict.
-uv run readablestem eval calibrate --judge data/eval/judged.jsonl --labels data/eval/labels.csv --out data/eval/calibration.json
-uv run readablestem eval calibrate --probes --max-usd 0.50 --out data/eval/probes.json
 ```
 
 Baselines and the gate: after reviewing a full run, promote it and commit the file
@@ -1122,18 +1067,6 @@ chatbot arms and the figure judge of a proof take `--batch` too
 (`proof --add-systems chatbot --provider anthropic --batch`, `proof/chatbot_batch.py`): the
 same message per section, `billed_usd` beside `cost_usd` (list price) in each record.
 
-Weekly sample (drift check between full runs): a 5% share of the gold units, seeded by
-the ISO week, scored like any other run (`eval/sample.py`). Reports go to
-`.local/eval/weekly/<week>-<task>.json` (git-ignored):
-
-```
-uv run readablestem eval sample --task equations --max-usd 0.10
-uv run readablestem eval sample --task figures --fraction 0.05 --week 2026-W41 --max-usd 0.10
-```
-
-The scheduled run of `eval-live.yml` (below) does not use this sample. Whether opted-in
-production pages should join a sample once their review labels exist as gold is not decided.
-
 Public demo:
 
 A provisional demo is committed: OpenStax *Physics* 2.3 "Position vs. Time Graphs" (13 PDF
@@ -1163,8 +1096,7 @@ gold set are looked up live and pass the same license gate as `gold fetch`.
 
 A run that calls a real model leaves its recording behind, so its numbers can be scored again and
 its classes replayed without paying twice (the 2026-10-21 chemistry held-out run did not, and its
-answers could not be recovered). `eval pipeline` (every task and set), `eval sample` and
-`eval calibrate --probes` write
+answers could not be recovered). `eval pipeline` (every task and set) writes
 
 ```
 ~/.cache/readablestem/<set>/runs/<UTC timestamp>/
@@ -2134,11 +2066,8 @@ paragraphs; `tables.find_continued` now finds it (docs/tables.md, "Continued tab
 ## Page types (2026-10-09, no model)
 
 `pipeline.page_type` decides whether a page's text layer can be trusted and whether it
-is handwritten or scanned (docs/layout.md "Hidden text and page types"). Its scorer:
-
-```bash
-uv run python -m readablestem.eval.page_types --labels LABELS.json [--labels ...] [--out rows.json]
-```
+is handwritten or scanned (docs/layout.md "Hidden text and page types"). Its scorer,
+`eval/page_types.py`, was removed on 2026-12-14 (in git at 079619a8); this is what it did:
 
 A labels file is a JSON list of `{"file", "page" (1-based), "label" (a page kind),
 "split", "group"}`; relative file names are read from the labels file's folder or the
@@ -2402,10 +2331,10 @@ editions are accepted by the decision of 2026-10-13
 The held-out sections' archive pages are read from `~/.cache/readablestem/heldout/openstax` only
 to compute these numbers; none is stored in the repository or its caches.
 
-**How the sections are chosen** (`gold/devset.py`, `gold devset select`, deterministic and
+**How the sections were chosen** (`gold devset select`, removed on 2026-12-14 and in git at 079619a8; deterministic and
 pinned to archive 20260604.144757): candidates are the numbered sections of the candidate
 books with at least 300 words and overlap below 0.05, not used in earlier development. Each
-candidate's items are classified (`gold/devset_classify.py`: MathML shape, the sup and sub
+candidate's items were classified (by the classifier removed with it: MathML shape, the sup and sub
 elements of the page, heading text, `dl`/`pre` blocks). A greedy rule takes the section with
 the most still-needed items per printed page until the class targets in `selection.json` are
 met, prints each winner first (Chromium, as `eval render` does) and drops one longer than
@@ -2461,12 +2390,10 @@ uv run readablestem eval equations --set dev-v2 --self-check
 uv run readablestem eval pipeline --task document --set dev-v2 --fake
 uv run readablestem eval pipeline --task headings --set dev-v2 --part check --max-usd 2
 uv run readablestem eval pipeline --task tables --set dev-v2 --fake
-uv run readablestem eval classes --set dev-v2 --self-check     # scripts, code, glossary, hyphens
-uv run readablestem eval classes --set dev-v2 --html-dir DIR   # converted pages <book>__<page>.html
-# rebuild (needs network for the OpenStax archive, Chromium; the authored pool first):
-uv run python data/dev-v2/authored/build_authored.py --out /tmp/pool --tectonic PATH
-uv run readablestem gold devset build --authored-pool /tmp/pool --date 2026-10-14 --force
 ```
+
+The commands that built the set (`gold devset select` and `build`) and `eval classes` were
+removed on 2026-12-14 (in git at 079619a8).
 
 `--set dev-v2` works on `eval pipeline` (equations, headings, figures, document and tables;
 reports go to `.local/eval/dev-v2/` for dev, not to `data/eval/`), `eval equations`
@@ -2481,8 +2408,7 @@ superscript runs in prose (`prose_unit_power`, `prose_chem_script`, `prose_nucli
 `prose_script_other`), code blocks, glossary entries and words hyphenated at a line end.
 They read the converted HTML of the document task (`DocumentResult.html`) and report
 `metrics.prose_classes` there (a per-page `prose_classes` in `--items`; the key is absent
-without such gold, so the committed reports are unchanged); `eval classes --set dev-v2
---html-dir DIR` scores saved pages and `--self-check` scores HTML rendered from the gold.
+without such gold, so the committed reports are unchanged).
 
 | Class | Results (the first is the right one) |
 |---|---|
@@ -3465,11 +3391,12 @@ under `~/.cache/readablestem/layout-gold/<set>/`). The repository keeps the set'
 
 ```bash
 uv run readablestem gold layout verify --set layout-dev-1
-uv run readablestem gold layout sample --set layout-dev-1 --seed check-1 --out ~/layout-check
-uv run readablestem gold layout agreement ~/layout-check/sheet.jsonl
 ```
 
-`sample` draws 1 page in 10 of each kind by a seeded hash and writes each page's picture
+The builders and the commands that drew, registered and sampled a set (`draw-papers`,
+`draw-books`, `draw-course`, `register`, `sample`, `agreement`) were removed on 2026-12-14
+(in git at 079619a8); `gold/layout_gold.py` keeps what `eval order` reads and `verify`. What they did:
+`sample` drew 1 page in 10 of each kind by a seeded hash and writes each page's picture
 with the gold blocks drawn and numbered, and `sheet.jsonl` with one row per block. A person
 sets `ok` on each row: true when the block is one whole unit of the page, has the right
 role and stands in its place. `agreement` reads the sheet: a kind whose checked blocks are
@@ -3483,7 +3410,7 @@ matcher is fixed.
 | `layout-heldout-2` | 28 arXiv papers, 2 OpenStax books, 15 course handouts | 176 | 2,139 | held-out |
 
 `layout-dev-1` was built in the second measuring round of November 2026 by research scripts,
-and `layout_gold.py` rebuilds all of it value for value from the kept sources. Half of it
+and the builders rebuilt all of it value for value from the kept sources. Half of it
 was scored once as a sealed half and its failing pages were then used as cases, so all of it
 is development now.
 
@@ -4670,11 +4597,9 @@ made with `eval outputs --records` before this existed has no counts and is repo
 counted"), so it spends nothing and gates nothing, and it reads what the conversion wrote and
 nothing else.
 
-```bash
-uv run readablestem eval pictures --out data/eval/pictures-corpus.json
-uv run readablestem eval pictures --from kept.json        # report on a kept replay
-uv run readablestem eval pictures --truth my-truth.json   # read the regions against another list
-```
+The counts stay in each result of `eval outputs` (`pictures.count_document`); the command, its
+audit-set split and its truth-list reading were removed on 2026-12-14 (in git at 079619a8). The baseline
+below is its last report.
 
 What it counts, per upload and added up:
 
@@ -4691,8 +4616,7 @@ What it counts, per upload and added up:
 
 **The 39 audit documents** (AQ4, plan WS6.10 and A18) are the corpus's `r` and `s` files as the
 corpus held them when the audit was made: `r01` to `r21` and `s01` to `s18` with `s12a` and
-`s12b`, not `s05_form_acroform` (added later). The set is a rule in `eval/pictures.py`
-(`audit_set`). The report names them "audit" and the other uploads "rest".
+`s12b`, not `s05_form_acroform` (added later). The set was a rule of the removed command. The report names them "audit" and the other uploads "rest".
 
 **Uploads whose recording lacks answers are kept apart**, as in `eval outputs`: a figure the
 replay has no recorded answer for is kept as a picture, and shows `model_refused` (the
@@ -6071,7 +5995,7 @@ looked at.
 | `src/readablestem/eval/cost.py`, `eval/speed.py`, `eval/burden.py` | `eval cost`, `eval speed` and `eval burden`: the reports made from a measured replay, and the speed and review-load bars |
 | `src/readablestem/pipeline/output_audit.py`, `eval/outputs.py` | the output audit (a reader for each file a student is given, and the counts) and `eval outputs`, which builds the files from a measured replay and reports the counts |
 | `data/eval/outputs-corpus.json` | the last output-audit record of the corpus (development set) |
-| `src/readablestem/eval/pictures.py` | `eval pictures`: A18's count (pictures not converted by reason, content pictures with empty alt, regions called handwriting) from the measured replay, and the reading of those regions against the truth list |
+| `src/readablestem/eval/pictures.py` | A18's count (pictures not converted by reason, content pictures with empty alt, regions called handwriting), kept in each `eval outputs` result |
 | `data/eval/pictures-corpus.json`, `data/eval/pen-truth.json` | the last pictures record of the corpus, and the regions seen as pen strokes or not |
 | `src/readablestem/eval/order.py`, `eval/order_report.py` | the reading-order scorer, and `eval order`: its figures on the measured replay or on a layout gold set, and the bar that no right page is made wrong |
 | `data/eval/order-corpus.json`, `data/eval/order-layout-dev-1.json` | the last reading-order records of the corpus and of the layout development set |
@@ -6086,25 +6010,20 @@ looked at.
 | `data/eval/document-flags-on.json` | the document report with every content flag on (pipeline 0.4.0, 2026-10-12) |
 | `src/readablestem/eval/verifier_metrics.py` | the second automated check's eval metrics |
 | `src/readablestem/models/prompts/judge_figure.md` | judge instructions (versioned by hash) |
-| `src/readablestem/eval/calibration.py` | kappa, bootstrap CI, label template, bias probes |
 | `src/readablestem/eval/gate.py` | regression gate (comparability, judge and stale-report checks) |
-| `src/readablestem/eval/sample.py` | the weekly seeded sample of the gold set |
-| `src/readablestem/eval/bold_letters.py` | bold letters in running text: found against the LaTeX and OpenStax sources (offline) |
-| `src/readablestem/eval/notation_flags.py` | course notation as style evidence: new flags on stored answers, with and without the text layer's styles (offline) |
-| `src/readablestem/cli/eval_cli.py` | `eval pipeline/gate/calibrate/render`, `demo build` |
+| `src/readablestem/cli/eval_cli.py` | `eval pipeline/gate/render` and the other `eval` commands, `demo build` |
 | `src/readablestem/gold/heldout.py` | the pre-registered held-out set: its 15 sections, registered hashes and page counts, pinned fetch, `verify_gold` |
 | `src/readablestem/cli/heldout.py` | `--set heldout`: where its files live (outside the repository), the guards |
 | `tests/test_heldout.py` | held-out registration, fetch, verification and CLI (offline; one `network` test rebuilds the registered gold) |
-| `src/readablestem/gold/devset.py`, `devset_classify.py`, `devset_build.py` | the extended development set: classes, selection against the held-out text, parts, seal, verification, build |
+| `src/readablestem/gold/devset.py`, `devset_classify.py` | the extended development set: its classes, parts, seal and verification |
 | `src/readablestem/cli/devset.py`, `src/readablestem/eval/devset_media.py` | `gold devset ...`, `--set dev-v2`; authored PDFs as eval inputs |
 | `data/dev-v2/` | the extended development set (`README.md` there): dev gold, authored documents and their builder, sealed check archive, seal, selection |
-| `tests/test_devset*.py` | classes, selection, seal and the committed set (offline) |
+| `tests/test_devset*.py` | parts, seal and the committed set (offline) |
 | `src/readablestem/eval/tables.py` | the tables task: documents, page assignment, matching, TEDS, headers, math, fidelity, review load, real documents, report |
 | `src/readablestem/eval/ted.py` | tree edit distance with a relabel-cost hook (equations, table TEDS) |
 | `data/gold/tables/` | table gold: 13 OpenStax pages (CC BY), `reference_pages.json` |
 | `data/authored/tables/` | authored table documents (MIT): sources, PDFs, gold, `make_authored.py` |
 | `tests/fixtures/tables/table_bench_excerpt.json` | table-bench predictions and its scores on five documents |
-| `src/readablestem/eval/page_types.py` | the page-type scorer: confusion matrices, actions, errors, time (no model) |
 | `data/eval/tolerances.json` | gate tolerances |
 | `src/readablestem/eval/invented/` | the invented-content rate for any system's output, with its audit and a planted-inventions check (docs/eval-invented.md); `eval invented ...` |
 | `tests/test_eval_*.py` | offline tests; `-m browser` runs the Chromium ones |

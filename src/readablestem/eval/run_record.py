@@ -3,12 +3,11 @@
 A live run costs money and cannot be made again the same way, and the numbers in a report
 cannot be re-scored without the rows behind them. The 2026-10-21 chemistry held-out run left
 only a report: its answers were not written anywhere, so its classes could not be replayed.
-So `eval pipeline`, `eval sample` and `eval calibrate --probes` write, for every run that
-calls a real model, a folder
+So `eval pipeline` writes, for every run that calls a real model, a folder
 
     <set root>/runs/<UTC timestamp>/
         answers.jsonl   every model answer (`eval.answers`; replay it with --answers)
-        items.jsonl     the per-item rows (what `scripts/dev_chem_classes.py` reads)
+        items.jsonl     the per-item rows
         report.json     a copy of the report
         run.json        the commit the code was at, and whether the tree was clean
 

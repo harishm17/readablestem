@@ -23,6 +23,18 @@
   `uploads.inspect_pdf`) and six data files only they read. Git keeps them at 079619a8. The six
   registration-hashed scripts are frozen: ruff skips them. Scripts committed with a registration
   that could not be checked stay for now (`scripts/README.md`).
+- The eval commands of finished measurements are removed: `eval sample`, `calibrate`,
+  `figures-spotcheck`, `parsing-bench`, `pictures` and `classes` (`eval/sample.py`,
+  `calibration.py`, `figures_spotcheck.py`, `olmocr_bench.py`, `proof/parsers/runners/olmocr_check.py`;
+  the `pictures` counts stay in `eval outputs` and the scorers stay in `prose_classes`), the five
+  `python -m` one-offs (`eval/bold_letters`, `structure_check`, `table_search`, `notation_flags`,
+  `page_types`), and the dataset builders `gold devset select/build` (`gold/devset_build.py` and
+  the page classifier of `devset_classify.py`) and `gold layout draw-*/register/sample/agreement`
+  (`gold/layout_sources.py` and the builders of `gold/layout_gold.py`). `gold devset
+  summary/verify`, `gold layout verify`, `eval bar`, `outputs`, `order` and `ledger` stay. Their
+  tests go (`test_eval_calibration`, `test_eval_figures_spotcheck`, `test_bench_adapter`,
+  `test_eval_notation_flags`); the writers the dev-v2 test fixture needs moved into
+  `tests/devset_support.py`. docs/eval.md marks each removed command. Git keeps them at 079619a8.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

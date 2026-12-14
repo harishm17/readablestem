@@ -3,8 +3,9 @@
 Why a judge: alt text has no exact-match metric. Two good descriptions of one graph can
 share few words, so string overlap (BLEU, ROUGE) mostly measures phrasing. The judge
 answers two narrow questions instead (does the candidate carry the key information; does
-it state anything false) plus a 1-5 usefulness score. `eval calibrate` measures how far
-those answers can be trusted against Harish's own labels before any number is published.
+it state anything false) plus a 1-5 usefulness score. It is not checked against Harish's
+own labels (the `eval calibrate` command that measured that was removed; it is in git at
+079619a8).
 
 Design choices:
 - The image, when given. The figures eval passes the figure's PNG (`image=`), and the
