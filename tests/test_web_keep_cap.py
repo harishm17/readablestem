@@ -132,9 +132,13 @@ def test_keep_7_more_days_on_the_job_page(env):
     line = html.split('id="retention-line"', 1)[1].split("</div>", 1)[0]
     assert until in text_of(line) and f'action="/jobs/{env.job_id}/keep"' in line
     assert html.count(f'action="/jobs/{env.job_id}/keep"') == 1  # once, not repeated below
-    # under the status box, before the review and download group
-    assert html.index('id="retention-line"') < html.index('id="review-and-download"')
+    # in "Settings and sharing"; under the status box, before the review and download group,
+    # once it is deleted within a few hours
+    assert html.index('id="settings-heading"') < html.index('id="retention-line"')
     set_retain_until(env, utcnow() + timedelta(hours=1))
+    soon = env.browser.get(f"/jobs/{env.job_id}").text
+    assert soon.count('id="retention-line"') == 1
+    assert soon.index('id="retention-line"') < soon.index('id="review-and-download"')
     response = keep(env)
     assert response.status_code == 303
     job = stored(env)

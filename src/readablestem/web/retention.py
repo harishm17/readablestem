@@ -37,6 +37,9 @@ from readablestem.web.db import Job, utcnow
 
 Mode = Literal["day", "week", "dev"]
 WEEK_DAYS = 7
+# Under this long left, the job page says when it is deleted right under the status box; with
+# more, the line sits in "Settings and sharing" (ux-visual-design #3).
+SOON = timedelta(hours=6)
 # The documents list marks a document as ending soon when this little of its time is left
 # (a quarter of the shortest window, `retention_hours` by default).
 LAST_HOURS = timedelta(hours=6)
@@ -101,6 +104,12 @@ def clock_after_link(job: Job, settings: Settings, now: datetime) -> None:
 def can_keep_longer(job: Job) -> bool:
     """The job page offers "Keep for 7 days" unless the developer's 30 days apply."""
     return job.retention_mode != "dev"
+
+
+def soon(retain_until: datetime | None, now: datetime | None = None) -> bool:
+    """Whether the document is deleted in under `SOON` from now."""
+    current = as_utc(retain_until)
+    return current is not None and current - (now or utcnow()) < SOON
 
 
 def keep_offer(

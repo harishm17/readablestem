@@ -9,18 +9,27 @@
    the finished page replaces the waiting one without a reload (web/poll.py, SW8). #}
 {% set field_errors = field_errors|default({}) %}
 {% set typed = typed|default({}) %}
-{# When the document is kept until and why, with the way to keep it longer, right under the
-   status box on a state that has something to keep (web/retention.py, `_job_retention.html`);
-   a state with nothing to keep has the same line in the Delete group at the end. #}
-{% if state.keeps and job.is_owner %}{% include "_job_retention.html" %}{% endif %}
+{% set owns = job.is_owner and not job.is_sample %}
+{# When the document is kept until and why, with the way to keep it longer
+   (web/retention.py, `_job_retention.html`). On a state that has something to keep it is in
+   "Settings and sharing", and right under the status box only when it is deleted within six
+   hours (`retention.soon`); a waiting job has it under Cancel, any other state in the Delete
+   group at the end. #}
+{% set retention_here = state.keeps and job.is_owner and retention_soon|default(false) %}
+{% if retention_here %}{% include "_job_retention.html" %}{% endif %}
+{# The exam choice: in "Settings and sharing" on a finished document of the owner's, here on
+   any other. #}
+{% if not (job.status == "done" and job.summary and job.page and owns) %}{% include "_job_exam.html" %}{% endif %}
 {% if not job.finished %}
-{# How long it has been, outside the live region (ux2-lane-a, `_wait_note.html`). #}
-{% if job.waiting_since %}
+{# How long it has been, outside the live region (ux2-lane-a, `_wait_note.html`). Once it is
+   stopping, the status box says so and the count and steps are gone: they would say it is
+   still going. #}
+{% if job.waiting_since and state.key != "stopping" %}
 {% with wait_lead = "Waiting for" if state.tone == "waiting" else "Converting for", wait_tail = "", wait_text = job.waited_text, wait_since = job.waiting_since.isoformat(), wait_slow_after = job.slow_after_s, wait_slow = job.slow, wait_live = true %}
 {% include "_wait_note.html" %}
 {% endwith %}
 {% endif %}
-{% include "_job_progress.html" %}
+{% if state.key != "stopping" %}{% include "_job_progress.html" %}{% endif %}
 {% if job.is_owner and state.key != "stopping" %}
 {# Stops a document that is waiting (at once, its pages back) or converting (at its next step).
    The upload is kept either way (web/routes/jobs.py `cancel_job`). #}
@@ -28,6 +37,12 @@
   <p id="cancel-explain" class="hint">Cancel stops it. Your file is kept, so you can convert it later or delete it.</p>
   <button type="submit" class="button-secondary" aria-describedby="cancel-explain">Cancel</button>
 {% endcall %}
+{% endif %}
+{# Deleting a document that is still waiting or converting: one link to the confirmation page,
+   not a section with a button of its own (the one action here is Cancel). #}
+{% if job.is_owner %}
+<p id="delete-link"><a href="/jobs/{{ job.id }}/delete">Delete this document</a></p>
+{% include "_job_retention.html" %}
 {% endif %}
 {# Opt-in browser notice when the conversion finishes (static/app.js "When a job finishes").
    Hidden until the script finds the Notification API; nothing is asked until the button is
@@ -54,7 +69,6 @@
 {% set review_url = "/jobs/" ~ job.id ~ "/review" ~ ("?item=" ~ pg.first_open if pg.first_open else "") %}
 {# ux2-lane-a: five groups, each under one heading, with links to them under the status. What
    was found and checked sits after the first group and has its own link. #}
-{% set owns = job.is_owner and not job.is_sample %}
 <nav class="jump-links" aria-label="On this page">
   <ul>
     <li><a href="#review-and-download">Review and download</a></li>
@@ -76,7 +90,8 @@
 <section aria-labelledby="decisions-heading">
   <h2 id="decisions-heading">{{ state.task }}</h2>
   <ul class="actions" id="next-actions">
-    {% if job.can_review %}<li><a class="button" href="{{ review_url }}">Review {{ c.decisions }} {{ "decision" if c.decisions == 1 else "decisions" }}</a></li>{% endif %}
+    {# The review button is the status box's next step; a sample has its own box. #}
+    {% if job.can_review and job.is_sample %}<li><a class="button" href="{{ review_url }}">Review {{ c.decisions }} {{ "decision" if c.decisions == 1 else "decisions" }}</a></li>{% endif %}
     <li><a href="/jobs/{{ job.id }}/view" data-ph-event="result_opened">Preview the student version</a></li>
     <li><a href="/jobs/{{ job.id }}/listen">{{ "Listen as a student" if job.is_owner else "Listen to it" }}</a></li>
     {# A person who can only view is never offered a draft (SW21); the route refuses it too. #}
@@ -134,10 +149,6 @@
      on the review screen and in My documents. Items are not counted; a group of repeated
      headings is one decision. #}
   <p id="results-line">{{ pg.found }}</p>
-  {# The owner's, once the job is done: what the document has cost in all, from the stored
-     total (after a re-run, both runs). Nothing while it runs, and no one it was shared with
-     sees it (WS10.9). #}
-  {% if job.is_owner %}<p id="settled-cost">Converting this document has cost {{ job.cost_usd|usd }} in all.</p>{% endif %}
   <details class="more-detail" id="counts-detail">
   <summary>Counts in detail</summary>
   <dl class="summary-list">
@@ -204,6 +215,8 @@
 {% if owns %}
 <div class="job-group" id="settings">
   <h2 id="settings-heading">Settings and sharing</h2>
+  {% if state.keeps and not retention_here %}{% include "_job_retention.html" %}{% endif %}
+  {% include "_job_exam.html" %}
   <ul class="link-cards">
     {% with hl = 3 %}{% include "_job_sharing.html" %}{% endwith %}
     {% if not job.summary or job.summary.checked.origin == "pdf" %}{# a source file has no revised version yet (WS18.8) #}
@@ -240,7 +253,7 @@
 {# Last on the page (MF17): deleting now, which is confirmed on its own page
    (/jobs/{id}/delete). The deletion time is explained once (`_job_retention.html`,
    web/retention.py): under the status box, or here for a state with nothing to keep. #}
-{% if job.is_owner %}
+{% if job.is_owner and job.finished %}
 <section aria-labelledby="delete-heading" class="job-group">
   <h2 id="delete-heading">Delete this document</h2>
   {% if not state.keeps %}{% include "_job_retention.html" %}{% endif %}

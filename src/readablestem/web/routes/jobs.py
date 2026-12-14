@@ -1895,6 +1895,7 @@ def job_page_context(
     context["keep_until"] = keep_until
     context["keep_hint"] = retention.keep_hint(keep_until) if keep_until else ""
     context["keep_label"] = retention.keep_label()
+    context["retention_soon"] = retention.soon(job.retain_until)
     link_until = None
     if settings.feature_class_link and job.is_owner:  # the class link that decides the time
         with session_scope(get_ctx(request).factory) as session:
@@ -2244,10 +2245,12 @@ def cancel_job(request: Request, job_id: str, user: UserDep) -> Response:
     enforce(request, "retry_user", user.id)
     now = utcnow()
     gave_back = False
+    at_once = False
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER, lock=True)
         owned_id = job.id
         if job.status == JobStatus.QUEUED:
+            at_once = True
             job.status = JobStatus.FAILED
             job.error_code = states.CANCELED
             job.finished_at = now
@@ -2268,12 +2271,17 @@ def cancel_job(request: Request, job_id: str, user: UserDep) -> Response:
             context={"job_id": job_id},
         )
     log_event(logger, "job_cancel_requested", job_id=owned_id, pages_given_back=gave_back)
-    flash(
-        request,
-        "Canceled. Your file is kept; you can convert it later or delete it.",
-        undo=False,
-        kind="success",
-    )
+    # A converting document stops at its next step, not now: the notice says what is
+    # happening (neutral), so it agrees with the status box ("Stopping") until it has.
+    if at_once:
+        flash(
+            request,
+            "Canceled. Your file is kept; you can convert it later or delete it.",
+            undo=False,
+            kind="success",
+        )
+    else:
+        flash(request, "Stopping. Your file is kept.", undo=False, kind="info")
     return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
 
 

@@ -23,6 +23,22 @@
   remembered open or closed, and not shown once every decision is made.
 - Review screen at phone width: no empty band under the header (the bottom padding is for the page
   body only).
+- Document page: the title, one muted line (file, version and date), then the status box with
+  the next step ("Review N decisions" or "Download the HTML file") at the end of its row; the
+  retention line and the exam choice are in "Settings and sharing" (the retention line stays
+  under the status box when the document is deleted within six hours).
+- Document page: the cost line ("Converting this document has cost ... in all") is on the
+  document's Record page, for the owner only, and not printed.
+- Document page: one filled download button; the other formats are one plain list of links with a
+  note each, and "(recommended)" is said in words instead of a tag.
+- Document page: a notice that repeats on several pages is one line naming the pages, each a link.
+- Document page: prose, forms, the status box and cards are one 48rem column; summary lists are
+  plain (no tinted tiles, values in normal weight); the decision card has no shadow.
+- Converting, Waiting, Stopping and Canceled are drawn in ink; the warning colour means only
+  "needs you". Progress bars use the accent colour.
+- Cancel on a converting document says "Stopping. Your file is kept." as a neutral notice, and the
+  elapsed time and steps are hidden once it is stopping; a waiting or converting document has one
+  "Delete this document" link under Cancel instead of a delete section.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

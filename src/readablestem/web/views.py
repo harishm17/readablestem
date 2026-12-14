@@ -354,7 +354,6 @@ class JobView:
     retain_until: datetime | None
     opt_in: bool
     error_code: str | None
-    cost_usd: float
     model_calls: int
     queue_ahead: int = 0
     # A stopped source job: the files and commands that stopped it (`Job.error_detail`).
@@ -793,7 +792,6 @@ def job_view(
         opt_in=job.opt_in_retention,
         error_code=job.error_code,
         error_detail=job.error_detail if job.status == JobStatus.FAILED else None,
-        cost_usd=job.settled_usd,  # spent; what its calls in flight hold is `job.held_usd`
         model_calls=job.model_calls,
         queue_ahead=ahead,
         retries=job.retries or 0,

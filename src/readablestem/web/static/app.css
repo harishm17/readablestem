@@ -389,24 +389,33 @@ tbody th { font-weight: 700; }
 }
 .status-done, .fix-accepted, .fix-edited { border-color: var(--ok); color: var(--ok); }
 .status-failed, .fix-failed { border-color: var(--err); color: var(--err); }
-.status-running, .fix-needs_review { border-color: var(--warn); color: var(--warn); }
+/* Converting, Waiting, Stopping and Canceled are drawn in ink, like any plain word: the warning
+   color means only "needs you" (decisions, a part left, a fix to review). */
+.fix-needs_review { border-color: var(--warn); color: var(--warn); }
 .status-decisions, .status-partial { border-color: var(--warn); color: var(--warn); }
 .status-sample { border-color: var(--ink-muted); color: var(--ink-muted); }
 
-.job-status { padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+.job-status { padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); }
 .job-status p { margin: var(--space-1) 0; }
+/* One row: the tag, the words beside it (a second line starts under the words, not the tag),
+   and the next step at the end; on a phone the button wraps under them. */
+.status-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.status-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); flex: 1 1 20rem; min-width: 0; }
+.status-line .status-badge { flex: none; }
+.status-text { flex: 1 1 12rem; min-width: 0; } /* under the tag only when there is no room beside it */
+.status-next { flex: none; }
 .progress-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .progress-row label { font-weight: 700; }
-progress { width: 16rem; height: 1.1rem; }
+progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
 
 .summary-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--space-2) var(--space-4); margin: var(--space-2) 0 var(--space-4); }
-.summary-list div { background: var(--surface); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); }
+/* Plain: a rule over each pair, the label muted, the value in normal weight (no tinted tiles). */
+.summary-list div { border-top: 1px solid var(--border-subtle); padding: var(--space-2) 0 0; }
 .summary-list dt { color: var(--ink-muted); }
-.summary-list dd { margin: 0; font-weight: 700; }
+.summary-list dd { margin: 0; }
 /* An address or a file name: the full row, normal weight, breaking only at its <wbr> points. */
 .summary-list .summary-long { grid-column: 1 / -1; }
 .summary-list .summary-long dd { font-weight: 400; overflow-wrap: break-word; }
-@media (forced-colors: active) { .summary-list div { border: 1px solid CanvasText; } }
 /* A state's symbol (✓ fine, ⚠ needs attention, – not known) beside its word: the shape says it
    without color, and the word still says it to a screen reader (the symbol is aria-hidden). */
 .state { margin-right: var(--space-1); }
@@ -567,7 +576,7 @@ math[intent] mi { text-transform: none; }
 /* The decision */
 .decision-area {
   background: var(--bg); border: 2px solid var(--border-subtle); border-radius: var(--radius-frame);
-  padding: var(--space-4) var(--space-5) var(--space-4); box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  padding: var(--space-4) var(--space-5) var(--space-4);
   overflow-wrap: anywhere;
 }
 @media (max-width: 40rem) { .decision-area { padding: var(--space-4) var(--space-4) var(--space-4); } }
@@ -1129,15 +1138,18 @@ section.job-group { padding-top: 0; }
 #counts-detail { margin: 0 0 var(--space-4); }
 #counts-detail .summary-list { margin-top: var(--space-3); }
 
-/* "Where will you post it?": one flat list, each way with its own link, the recommended one
-   first. */
-.routes { list-style: none; margin: var(--space-2) 0 var(--space-5); padding: 0; max-width: var(--prose-max); }
-.route { border-top: 1px solid var(--border-subtle); padding: var(--space-3) 0; }
-.route:last-child { border-bottom: 1px solid var(--border-subtle); }
-.route h4 { margin: 0 0 var(--space-1); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
-.route p { margin: 0 0 var(--space-2); }
-.route .canvas-download { margin: var(--space-3) 0 0; }
-.route form.canvas-download { margin: 0; }
+/* "Other formats" (_job_ready.html): one plain list of links, each with its one-line note. */
+.format-list { list-style: none; margin: var(--space-2) 0 var(--space-5); padding: 0; }
+.format-list > li { border-top: 1px solid var(--border-subtle); padding: var(--space-2) 0; }
+.format-list > li:last-child { border-bottom: 1px solid var(--border-subtle); }
+.canvas-course { margin-top: var(--space-1); }
+.canvas-course .canvas-download { margin: var(--space-2) 0 0; }
+
+/* The document page is an Operate screen: prose, forms, the status box, cards and the rules
+   between groups are one column (`--column-max`) on the left; a table that is wider scrolls in
+   its own box, and the section that holds one may run wider. */
+main.job-page > *, main.job-page #job-body > * { max-width: var(--column-max); }
+main.job-page #job-body > section:has(.table-scroll) { max-width: none; }
 
 /* How long a document has been waiting, and the plain note when it is longer than usual. */
 .wait-note { margin: var(--space-2) 0 var(--space-3); }
