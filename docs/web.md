@@ -366,8 +366,8 @@ A form that saves, adds, starts or deletes something is answered once, however o
 sent: a double click, a tap on a slow phone, Back and send again, a retry by the browser.
 
 - **The form.** `form(key, action, attrs)` (`components/forms.html`, imported `with context`)
-  draws a POST form of the registry's form `key` (`web.forms.FORMS`: one row per route, with
-  its kind, its busy label and what a repeat did before the rule). It writes the CSRF token
+  draws a POST form of the registry's form `key` (`web.forms.FORMS`: one row per form, with
+  its busy label and whether it carries a request token). It writes the CSRF token
   and a **request token**, `secrets.token_urlsafe(24)`, minted for that drawing of the form.
   The upload reads its body itself, so its token also rides in the action's query string
   (`token_in_action`). `submit_button(label, busy)` draws a button with its own busy label
