@@ -154,6 +154,10 @@ IMAGE_PAGE_FALLBACK_REASON = "image page read by the fallback model"
 # accounts for (`pipeline.image_page_omission`): its region is cropped, and it is a required
 # decision that says the reading left something out.
 IMAGE_PAGE_OMISSION_REASON = "image page omission"
+# An element the page reader's text-layer check made a decision of (`page_reader_layer_check`):
+# its notes of kind "layer" list the page's own words for that decision, and are not words the
+# check put back (`notices.from_layer_notes` counts only those).
+LAYER_DECISION_REASON = "text layer decision"
 
 # `Fix.reason` of a heading fix that is not a heading: its text is the same as the heading
 # directly above it (a box title repeated under the section's own heading), so it is

@@ -124,10 +124,15 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   is the reviewer's: it is on the review screen ("Checked against the page's own text") and
   never in the student's file, and the job page counts the pages that have one
   (`layer_words_noted`, optional). The note prints the words put back, a power as `x^2` and
-  never as LaTeX. Every other stretch is counted (`layer_unrestored`) and not noted: in a blind
-  check of the notes on census pages (2026-12-11) 1 of 12 was a real loss, the rest words the
-  reader wrote in another block, running heads outside the margin band and pieces of
-  equations. The check reports and repairs only: a page it cannot judge
+  never as LaTeX. Every other stretch is counted (`layer_unrestored`). Stretches sharing layer
+  lines are one group, and a group of `DROP_MIN` (20) letters or more, one stretch or stretches
+  holding `LINE_SHARE` of their lines' letters, is a lost passage: it becomes the required
+  "writing the reading left out" decision (`omitted_region`) at its place, with a "layer" note
+  of the page's words for the reviewer (not counted as words put back). Shorter groups are
+  counted only: in a blind check of the notes on census pages (2026-12-11) 1 of 12 was a real
+  loss, the rest words the reader wrote in another block, running heads outside the margin band
+  and pieces of equations. A whole line found once among the output's own unpartnered runs, and
+  whole lines of a figure's labels given in its description, are not flags. The check reports and repairs only: a page it cannot judge
   is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
   record also counts the letters compared (`layer_letters`), the flags (`layer_flags`) and the
   time in ms (`layer_ms`).

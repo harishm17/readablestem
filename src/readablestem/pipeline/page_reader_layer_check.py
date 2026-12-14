@@ -45,10 +45,18 @@ counted (`layer_unrestored`: they have no `data-src` lines to restore into):
   LaTeX braces). The notes are the reviewer's: they are on the review screen and never in the
   student's file (`inline_text.STUDENT_NOTE_KINDS` is the "look" kind only), and the job page
   says how many pages have one (`notices.LAYER_WORDS_NOTED`).
-- 2b, every other flag is counted (`layer_unrestored`) and not noted. In a blind check of the
-  notes on census pages (2026-12-11) 1 of 12 was a real loss; the rest were words the reader
-  wrote in another block (a margin note, a table read row by row), running heads outside the
-  margin band and pieces of equations.
+- 2b, every other flag is counted (`layer_unrestored`). Flags sharing layer lines are one group;
+  a group of `DROP_MIN` letters or more (one stretch, or stretches holding `LINE_SHARE` of their
+  lines' letters) is a dropped stretch and becomes the required decision the product has for
+  writing the reading left out (`image_page.omitted_region`) at its place in the reading, with
+  a "layer" note of the layer's words for the reviewer (`LAYER_DECISION_REASON`: those words
+  were not put back). Shorter groups are counted only: in a blind check of the notes on census
+  pages (2026-12-11) 1 of 12 was a real loss; the rest were words the reader wrote in another
+  block, running heads outside the margin band and pieces of equations. Two more excuses keep
+  those out of the decisions: a whole line found once among the output's own unpartnered runs
+  (a margin mark moved beside its question), and whole lines of a figure's labels that its
+  description gives. Right-to-left lines are compared in reading order and combining marks
+  stay in their word.
 
 The counts go on the page's reader counts like the other page checks (`record_counts`): letters
 compared, flags, restored, unrestored, the skip code, milliseconds. Never a word of the
@@ -63,12 +71,20 @@ import re
 import time
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Final
 
-from readablestem.core.types import INLINE_MARKER_RE, Element, Fix, Kind, Note
-from readablestem.pipeline import layout, page_reader
+from readablestem.core.types import (
+    INLINE_MARKER_RE,
+    LAYER_DECISION_REASON,
+    BBox,
+    Element,
+    Fix,
+    Kind,
+    Note,
+)
+from readablestem.pipeline import image_page, layout, page_reader
 from readablestem.pipeline.image_page import Built
 from readablestem.pipeline.layout import access
 from readablestem.pipeline.layout.furniture import MARGIN_BAND, box_zone, is_page_digits
@@ -89,8 +105,29 @@ MOVED_MIN: Final = 20  # a stretch this long found whole elsewhere in the docume
 UNDECODED_SHARE: Final = 0.05  # share of the layer's characters it cannot name: not a clean layer
 MAX_TOKENS: Final = 4000  # words (layer or output) past which a page is not aligned
 FIGURE_SHARE: Final = 0.8  # a figure box this much of the page is the page's picture: not a figure
+DROP_MIN: Final = 20  # a flag of this many letters the check cannot restore asks a person
+LINE_SHARE: Final = 0.5  # flags of one line holding this share of its letters: the line is lost
 
-_TOKEN = re.compile(r"[^\W_]+")
+
+def _marks() -> str:
+    """The combining marks `\\w` does not match (an accent typed as its own character, an
+    Arabic or Devanagari vowel sign), as the body of a character class: a mark belongs to the
+    word it sits on, so "Cafe" and a combining acute are one word, as "Café" is."""
+    marks = [
+        c
+        for c in map(chr, range(0x300, 0x10000))
+        if unicodedata.category(c).startswith("M") and not re.match(r"\w", c)
+    ]
+    ranges: list[list[str]] = []
+    for c in marks:
+        if ranges and ord(c) == ord(ranges[-1][1]) + 1:
+            ranges[-1][1] = c
+        else:
+            ranges.append([c, c])
+    return "".join(re.escape(a) if a == b else f"{re.escape(a)}-{re.escape(b)}" for a, b in ranges)
+
+
+_TOKEN = re.compile(f"(?:[^\\W_]|[{_marks()}])+")
 _MATHRUN = re.compile(r"⟨[^⟩]*⟩|\^\{[^}]*\}|_\{[^}]*\}")
 _MATH_ALNUM = re.compile("[\U0001d400-\U0001d7ff]")  # letters and digits drawn as maths symbols
 _COMMAND = re.compile(r"\\[A-Za-z]+")
@@ -123,6 +160,15 @@ class _Layer:
     lines: dict[int, str]  # number -> the line's text as the reader was shown it
     words: list[_Word]  # the words of the lines that are compared, in order
     skipped: str = ""  # why the page is not compared ("" when it is)
+    boxes: dict[int, BBox] = field(default_factory=dict)  # number -> the line's box
+
+
+def _right_to_left(text: str) -> bool:
+    """A line mostly in a right-to-left script (Arabic, Hebrew): the text layer gives its words
+    in the order they are drawn, left to right, which is the reverse of the order they are
+    read."""
+    kinds = [unicodedata.bidirectional(c) for c in text]
+    return sum(k in ("R", "AL") for k in kinds) > sum(k == "L" for k in kinds)
 
 
 def _cites(hint: str | None) -> set[int]:
@@ -184,8 +230,14 @@ def _layer(pdf_bytes: bytes, page: int, furniture: Collection[int] = ()) -> _Lay
             continue
         prose = _MATHRUN.sub(lambda m: " " * len(m.group()), line.text)
         prose = _MATH_ALNUM.sub(" ", prose)  # a maths symbol in a text font is maths, not a word
-        words += _words(prose, line.number)
-    return _Layer({line.number: line.text for line in lines}, words, "" if words else "no_lines")
+        found = _words(prose, line.number)
+        words += found[::-1] if _right_to_left(line.text) else found
+    return _Layer(
+        {line.number: line.text for line in lines},
+        words,
+        "" if words else "no_lines",
+        {line.number: line.bbox for line in lines},
+    )
 
 
 # ----------------------------------------------------------------------------- the output
@@ -278,7 +330,11 @@ def _run(words: Sequence[str]) -> str:
     return f" {' '.join(words)} "
 
 
-def _flags(layer: list[_Word], out: list[_Word], elsewhere: str) -> list[Flag]:
+def _flags(
+    layer: list[_Word], out: list[_Word], elsewhere: str, described: Collection[str] = ()
+) -> list[Flag]:
+    """The stretches of the layer's words the output has no partner for, less those it can
+    account for. `described`: the words of the page's figure descriptions."""
     ostream = _run([w.folded for w in out])
     by_line: dict[int, list[str]] = {}
     for w in layer:
@@ -294,6 +350,8 @@ def _flags(layer: list[_Word], out: list[_Word], elsewhere: str) -> list[Flag]:
     spare: list[tuple[int, str]] = [
         (j1, _run(of[j1:j2])) for tag, _i1, _i2, j1, j2 in opcodes if tag in ("insert", "replace")
     ]
+    # The same runs, each taken once by the lines it accounts for (`_take`).
+    untaken = list(spare)
     for tag, i1, i2, j1, j2 in opcodes:
         if tag == "delete":
             runs = [(i1, i2, j1, True)]
@@ -319,8 +377,45 @@ def _flags(layer: list[_Word], out: list[_Word], elsewhere: str) -> list[Flag]:
                 start != j1 and _run(lf[a:b]) in text for start, text in spare
             ):
                 continue  # the page has these words as a run elsewhere, with no partner there
+            segments = _segments(layer, a, b)
+            whole = all(words == by_line[line] for line, words in segments)
+            if whole and _take(untaken, j1, [words for _, words in segments]):
+                continue  # each of its whole lines stands elsewhere on the page, unpartnered
+            if whole and described and all(w in described for w in lf[a:b]):
+                continue  # whole lines of a figure's labels, given in its description
             flags.append(Flag(a, b, at, pure, stretch))
     return flags
+
+
+def _segments(layer: Sequence[_Word], first: int, stop: int) -> list[tuple[int, list[str]]]:
+    """The words of a stretch, line by line: (line number, its words in the stretch)."""
+    out: list[tuple[int, list[str]]] = []
+    for k in range(first, stop):
+        if k == first or layer[k].owner != layer[k - 1].owner:
+            out.append((layer[k].owner, []))
+        out[-1][1].append(layer[k].folded)
+    return out
+
+
+def _take(untaken: list[tuple[int, str]], at: int, segments: Sequence[Sequence[str]]) -> bool:
+    """Whether every line's words of a stretch (each the whole of its line, the caller's check)
+    stand as a run in one of the output's runs that
+    have no partner in the layer (not the one at the stretch's own place, `at`), each run of
+    words taken once: a short line moved to its place in the reading (a mark in the margin
+    read beside its question) is accounted for by its own words, and a dropped line is not
+    accounted for by words another line of the layer already explains. On success the runs
+    are taken out of `untaken`."""
+    left = list(untaken)
+    for words in segments:
+        run = _run(words)
+        for n, (start, text) in enumerate(left):
+            if start != at and run in text:
+                left[n] = (start, text.replace(run, " ", 1))
+                break
+        else:
+            return False
+    untaken[:] = left
+    return True
 
 
 def _letter_gaps(layer: Sequence[str], out: Sequence[str], base: int) -> list[tuple[int, int]]:
@@ -431,6 +526,115 @@ def _insert(element: Element, at: int, words: str) -> Element:
     )
 
 
+# ----------------------------------------------------------------------------- the decisions
+
+
+def _described(built: Built) -> frozenset[str]:
+    """The words of the page's figure descriptions (short, long and the facts): a figure's
+    labels that the layer holds outside the figure's box are written there, not dropped."""
+    found: set[str] = set()
+    for fix in built.fixes.values():
+        figure = fix.figure
+        if figure is None:
+            continue
+        texts = [figure.alt, figure.long_description or "", *(f.text for f in figure.facts)]
+        found.update(w.folded for t in texts for w in _words(t, -1))
+    return frozenset(found)
+
+
+def _layer_text(layer: _Layer, words: Sequence[_Word]) -> str:
+    """The layer's own characters for some of its words, line by line, as printed text."""
+    parts: list[str] = []
+    for line in dict.fromkeys(w.owner for w in words):
+        own = [w for w in words if w.owner == line]
+        text = layer.lines[line]
+        if _right_to_left(text):  # its words in the order they are read, not drawn
+            parts.append(" ".join(text[w.start : w.end] for w in own))
+        else:
+            parts.append(text[min(w.start for w in own) : max(w.end for w in own)])
+    return _printed(" ".join(parts))
+
+
+def _next_id(page: int, elements: Sequence[Element]) -> Callable[[], str]:
+    """A maker of element ids of the page's form ("p{page+1}-e{n}") that no element holds."""
+    taken = [int(m.group(1)) for e in elements if (m := re.fullmatch(rf"p{page + 1}-e(\d+)", e.id))]
+    numbers = iter(range(max(taken, default=-1) + 1, 1 << 30))
+    return lambda: f"p{page + 1}-e{next(numbers)}"
+
+
+def _after(elements: Sequence[Element], index: int) -> int:
+    """Where a block goes that follows element `index` in the reading (-1: the page's first
+    block): after it and the inline formulas that stand in its text, and after the page's
+    original picture."""
+    at = index + 1
+    while at < len(elements) and (
+        elements[at].display == "inline" or image_page.is_original(elements[at])
+    ):
+        at += 1
+    return at
+
+
+def _lost(flags: Sequence[Flag], layer: Sequence[_Word]) -> list[list[Flag]]:
+    """The flags that say words of the page are lost, in groups that touch the same layer
+    lines: a group of `DROP_MIN` letters or more, made of one stretch, or of stretches that
+    hold `LINE_SHARE` of the letters of the lines they touch (a dropped line whose words partly
+    align with words elsewhere on the page is cut into several short stretches, while a line
+    the reader wrote with a few letters read differently is not lost)."""
+    groups: list[tuple[set[int], list[Flag]]] = []
+    for flag in flags:
+        lines = {layer[k].owner for k in range(flag.first, flag.stop)}
+        joined = [g for g in groups if g[0] & lines]
+        for g in joined:
+            groups.remove(g)
+            lines |= g[0]
+        groups.append((lines, [f for g in joined for f in g[1]] + [flag]))
+    letters: Counter[int] = Counter()
+    for w in layer:
+        letters[w.owner] += len(w.folded)
+    lost = []
+    for lines, group in groups:
+        found = sum(len(f.stretch) for f in group)
+        if found < DROP_MIN:
+            continue
+        if len(group) == 1 or found >= LINE_SHARE * sum(letters[n] for n in lines):
+            lost.append(sorted(group, key=lambda f: f.first))
+    return lost
+
+
+def _ask_dropped(
+    built: Built,
+    elements: list[Element],
+    groups: Sequence[Sequence[Flag]],
+    layer: _Layer,
+    out: Sequence[_Word],
+) -> int:
+    """Each stretch of the layer the reading left out and the check could not put back, as
+    the required decision the product has for writing the reading left out
+    (`image_page.omitted_region`): a picture of those lines, at their place in the reading,
+    with the layer's words in a note for the reviewer. Stretches at the same place are one
+    decision. Returns how many it made; `elements` gets them, in place."""
+    places: dict[int, list[Flag]] = {}
+    for group in groups:
+        at = group[0].at
+        places.setdefault(_owner(list(out), at) if at > 0 else -1, []).extend(group)
+    new_id = _next_id(built.page, elements)
+    for index in sorted(places, reverse=True):  # right to left: earlier places stand
+        words = [layer.words[k] for f in places[index] for k in range(f.first, f.stop)]
+        boxes = [layer.boxes[n] for n in dict.fromkeys(w.owner for w in words)]
+        bbox: BBox = (
+            min(b[0] for b in boxes),
+            min(b[1] for b in boxes),
+            max(b[2] for b in boxes),
+            max(b[3] for b in boxes),
+        )
+        element, fix = image_page.omitted_region(new_id(), built.page, bbox)
+        element = _noted(element, _dropped_note(_layer_text(layer, words)), at=0)
+        element = element.model_copy(update={"reasons": [*element.reasons, LAYER_DECISION_REASON]})
+        elements.insert(_after(elements, index), element)
+        built.fixes[element.id] = fix
+    return len(places)
+
+
 # ------------------------------------------------------------------------------- the notice
 
 
@@ -448,6 +652,10 @@ def _printed(text: str) -> str:
 
 def _restored_note(words: str) -> str:
     return f"Restored from the page's own text, which the reading had left out: {_printed(words)}"
+
+
+def _dropped_note(words: str) -> str:
+    return f"The page's own text has these words here, and the reading left them out: {words}"
 
 
 def _noted(element: Element, text: str, at: int | None = None) -> Element:
@@ -502,7 +710,7 @@ def _compare(
         counts["layer_skipped_too_long"] += 1
         return
     counts["layer_letters"] += sum(len(w.folded) for w in layer.words)
-    flags = _flags(layer.words, out, elsewhere)
+    flags = _flags(layer.words, out, elsewhere, _described(built))
     counts["layer_flags"] += len(flags)
     if not flags:
         return
@@ -523,12 +731,14 @@ def _compare(
                 at=at + len(words),
             )
             counts["layer_restored"] += 1
-    # A flag that is not restored is counted, not noted: in a blind check of the notes on
-    # census pages (2026-12-11) 1 of 12 was a real loss, the rest words written in another
-    # block, running heads and pieces of equations. Only a restore, which puts the page's own
-    # words back between two words that align, is noted.
+    # A flag that is not restored is counted. One of `DROP_MIN` letters or more is a required
+    # decision at its place (`_ask_dropped`); a shorter one is only counted: in a blind check of
+    # the notes on census pages (2026-12-11) 1 of 12 was a real loss, the rest words written in
+    # another block, running heads and pieces of equations.
     counts["layer_unrestored"] += len(unrestored)
-    built.elements[:] = elements
+    dropped = _lost(unrestored, layer.words)
+    counts["layer_asked_dropped"] += _ask_dropped(built, elements, dropped, layer, out)
+    built.elements[:] = [e.model_copy(update={"order": i}) for i, e in enumerate(elements)]
 
 
 def check_pages(

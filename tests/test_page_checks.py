@@ -7,7 +7,7 @@ from __future__ import annotations
 import pymupdf
 import pytest
 
-from readablestem.core.types import Fix, Kind, Status
+from readablestem.core.types import IMAGE_PAGE_OMISSION_REASON, Fix, Kind, Status
 from readablestem.pipeline import notices
 from readablestem.pipeline.page_reader_answer import parse_answer
 from readablestem.pipeline.page_reader_build import (
@@ -113,6 +113,27 @@ def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text() -> None:
     assert counts["layer_restored"] == 1 and counts["layer_unrestored"] == 0
     # the restore is noted for the reviewer and counted on the job page
     assert [n.code for n in notices.from_layer_notes(built.elements)] == ["layer_words_noted"]
+
+
+def test_a_paragraph_the_reader_dropped_asks_a_person_at_its_place_with_the_pages_words() -> None:
+    """The reader leaves out a whole paragraph the text layer has. Words cannot be put back
+    there, so its place in the reading is a required decision (the one for writing the reading
+    left out), and the reviewer is given the layer's words."""
+    harvest = "Harvest the ripe tomatoes in the late afternoon when the fruit is dry and warm."
+    doc = pymupdf.open()
+    page = doc.new_page()
+    for y, line in ((200, FEED), (240, WATER), (280, harvest)):
+        page.insert_text((72, y), line, fontsize=11)
+    built = _built(f"<page_html><p>{FEED}</p><p>{harvest}</p></page_html>")
+    counts = layer_check_page(doc.tobytes(), 0, built, "", None)
+    blocks = [e for e in built.elements if e.text or IMAGE_PAGE_OMISSION_REASON in e.reasons]
+    assert [e.text or "" for e in blocks] == [FEED, "", harvest]
+    asked = built.fixes[blocks[1].id]
+    assert asked.review == "required" and [c.code for c in asked.checks] == ["omitted_region"]
+    assert WATER.rstrip(".") in " ".join(n.text for n in blocks[1].notes)
+    assert counts["layer_unrestored"] == 1
+    # the words are on the decision's card, not counted as words put back
+    assert notices.from_layer_notes(built.elements) == []
 
 
 def test_a_word_dropped_between_two_inline_equations_comes_back_in_its_own_place() -> None:

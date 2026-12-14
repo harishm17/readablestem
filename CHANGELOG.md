@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
+
+- A passage the page reader left out that the text-layer check cannot put back (20 letters or
+  more, or most of a line) is now a required decision at its place, "writing the reading left
+  out", with the page's own words in a reviewer note; before, it was only counted. On the planted
+  faults 22 of 22 counted dropped paragraphs are told (was 0); the unchanged replay gains none.
+  Right-to-left lines are compared in reading order, combining accents stay in their word, a
+  margin mark the reader moved beside its question and a figure's labels given in its description
+  are no longer flags.
+
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 
 - The bold labels inside a worked-example box ("Solution", "Discussion", "Procedure") are bold
