@@ -742,12 +742,16 @@
     {% else %}
     <p><a href="/jobs/{{ job.id }}">Back to the results</a></p>
     {% endif %}
+    {% if next_document %}
+    {# The document "Review next" on My documents opens, this one aside. #}
+    <p class="next-document"><a href="/jobs/{{ next_document.id }}/review">Next document that needs you<span class="visually-hidden">: {{ next_document.name }}</span></a> ({{ next_document.open_decisions }} {{ "decision" if next_document.open_decisions == 1 else "decisions" }})</p>
+    {% endif %}
     {% elif panel.mode == "page" %}
     {# "Fix something on a page" (WS19.6): the page's tools are the panel. #}
     {% include "_page_tools.html" %}
     {% else %}
     {% if panel.why %}<p class="why">{{ panel.why }}</p>{% endif %}
-    {% if panel.mode == "item" and panel.status_class == "pill-optional" %}<p class="hint">It was accepted: nothing to do unless you disagree.</p>{% endif %}
+    {% if panel.mode == "item" and panel.status_class == "pill-optional" %}<p class="hint">It was accepted: nothing to change unless you disagree.{% if panel.item and panel.item.can_check %} Looks right records that you checked it.{% endif %}</p>{% endif %}
     {% if panel.show_on_page %}<p class="on-page"><a href="{{ panel.show_on_page }}">Show on the page</a></p>{% endif %}
     {% if panel.notice %}{{ notice_body(panel) }}
     {% elif panel.group %}{{ group_body(panel) }}

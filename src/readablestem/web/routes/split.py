@@ -55,6 +55,7 @@ from readablestem.pipeline.notices import OPTION_LABELS_REASON
 from readablestem.pipeline.validate import ALT_WARN_CHARS
 from readablestem.web import (
     bulk_accept,
+    documents,
     events,
     inventory,
     marks,
@@ -83,13 +84,14 @@ from readablestem.web.compare import (
     region_pixels,
     suggest_fix,
 )
-from readablestem.web.db import Blob, session_scope, upload_of
+from readablestem.web.db import Blob, session_scope, upload_of, utcnow
 from readablestem.web.deps import (
     ELEMENT_ID,
     CsrfFailed,
     CurrentUser,
     PageError,
     UserDep,
+    conversions_closed,
     csrf_valid,
     current_user,
     get_ctx,
@@ -1658,6 +1660,17 @@ def _group_state(kept: int, bold: int, size: int) -> str:
     return f"{kept} kept as headings, {bold} made bold text."
 
 
+def _next_document(
+    request: Request, user: CurrentUser, job_id: str
+) -> documents.DocumentRow | None:
+    """What "Review next" on My documents opens (`DocumentList.review_next`), this one aside."""
+    ctx = get_ctx(request)
+    closed = conversions_closed(ctx, user) is not None
+    with session_scope(ctx.factory) as session:
+        listing = documents.documents(session, user.id, now=utcnow(), budget_closed=closed)
+        return listing.next_to_review(besides=job_id)
+
+
 def headline(open_count: int, total: int, optional: int) -> str:
     """The one short line at the top. Counts decisions, never fixes."""
     if total == 0:
@@ -1775,6 +1788,8 @@ def split_page(
     mark_pages = [(n, page_marks(builder.result, builder.sizes, n - 1).tag()) for n in shown]
     open_count = sum(d.open for d in builder.queue)
     notices = builder.notice_lines(number if page_mode else None)
+    # Done here: the next document of this person's with decisions waiting ("Review next").
+    next_document = _next_document(request, user, builder.job_id) if panel.mode == "done" else None
     optional = builder.optional_lines(number if page_mode else None) + notices
     # "N of M notes checked": the count the job page's "notes not opened" comes from.
     load = triage.review_load(builder.result.fixes)
@@ -1797,6 +1812,7 @@ def split_page(
         "notes_checked": load.checked_notes,
         "notes_total": load.notes,
         "notice_count": len(notices),
+        "next_document": next_document,
         "optional_open": panel.mode == "item" and panel.status_class == "pill-optional",
         "notice": notice,
         "focus_decision": bool(flashes) and not errors,

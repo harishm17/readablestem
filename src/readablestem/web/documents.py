@@ -178,8 +178,12 @@ class DocumentList:
 
     @property
     def review_next(self) -> DocumentRow | None:
-        rows = [row for row in self.group(states.NEEDS).rows if row.decide]
-        return rows[0] if rows else None
+        return self.next_to_review()
+
+    def next_to_review(self, besides: str = "") -> DocumentRow | None:
+        """The first document with decisions waiting ("Review next"), other than `besides`."""
+        rows = self.group(states.NEEDS).rows
+        return next((row for row in rows if row.decide and row.id != besides), None)
 
     @property
     def summary(self) -> str:

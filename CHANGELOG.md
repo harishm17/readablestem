@@ -63,6 +63,8 @@
 - Review screens: "You changed the alt text" and the other unsaved-change refusals name the save
   button the card shows ("Save and accept", "Save changes" or "Save edit"), and the keyboard
   shortcut list names the item's own accept button ("Looks right", "Accept").
+- Review screen: the finished panel links to the next document that needs a decision, the one
+  "Review next" on My documents opens.
 - Review screens: the status line above a decision keeps the height of the "Accepted … Undo"
   notice, so the buttons do not move after the first decision; on the list and bulk screens the
   picture and proposal take the page's width instead of a 75-character column.
