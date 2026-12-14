@@ -78,6 +78,9 @@
 - Forms: the "There is a problem" summary and the out-of-date-page notice no longer carry
   `role="alert"`. They take focus as the page loads, which reads them; the alert as well could
   make a screen reader read them twice. Every page with a form error has it.
+- Review screens: the alt text and description hints no longer say "(this has N)". The count was
+  fixed when the page was drawn, so it was wrong as soon as the text changed; the field's
+  1,000-character limit and the checks on save still apply.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

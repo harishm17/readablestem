@@ -629,10 +629,6 @@ class ReviewItem:
         return bool(self.changed or self.errors)
 
     @property
-    def alt_chars(self) -> int:
-        return len(self.values.get("alt", ""))
-
-    @property
     def notes(self) -> str:
         """The optional notes as one line of plain English (for a folded summary)."""
         return " ".join(c.text for c in self.checks)

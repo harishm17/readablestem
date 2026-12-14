@@ -102,7 +102,7 @@
 {% set err = item.errors.get("alt") %}
 <div class="{{ field_classes(err) }}">
   <label for="alt-{{ eid }}">{% if item.omitted_writing %}What the writing says<span class="visually-hidden"> ({{ item.label|lower }})</span>{% else %}Alt text for {{ item.label|lower }}{% endif %}</label>
-  <p class="hint" id="alt-hint-{{ eid }}">{{ item.alt_guidance }} {{ alt_guideline }} characters at most{% if item.values.get("alt") %} (this has {{ item.alt_chars }}){% endif %}.</p>
+  <p class="hint" id="alt-hint-{{ eid }}">{{ item.alt_guidance }} {{ alt_guideline }} characters at most.</p>
   {{ error_line(item, "alt") }}
   <textarea id="alt-{{ eid }}" name="alt" rows="3" maxlength="1000" class="prose-input" data-edit-field
             {{ field_aria("alt-error-" ~ eid, err, "alt-hint-" ~ eid) }}>{{ item.values.get("alt", "") }}</textarea>
