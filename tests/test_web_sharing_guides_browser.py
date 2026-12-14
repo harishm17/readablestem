@@ -12,7 +12,10 @@ from test_web_browser import (
     describe,
     sign_in,
 )
-from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
+from test_web_browser import axe_source as axe_source  # fixtures, re-exported for pytest
+from test_web_browser import browser as browser
+from test_web_browser import finished_job as finished_job
+from test_web_browser import site as site
 
 pytestmark = pytest.mark.browser
 
