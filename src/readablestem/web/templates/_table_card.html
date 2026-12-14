@@ -271,17 +271,17 @@
 {# The choices come after what they are about (the two tables, the findings, the way to
    correct it), so the bar's sticky bottom holds it in view while those are read. #}
 {{ error_line(item, "actions") }}
-{% if t.proposal and (item.can_accept or t.needs_headers) %}
+{% if t.proposal and (item.offers_accept or t.needs_headers) %}
 <div class="decision-bar" role="group" aria-label="Choices for {{ name }}">
   <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
     {% if t.needs_headers %}
     {# No cell is a header: a person chooses (WS5.2): the first row, the first column, both, or
        not a table. Accepting without headers is not one of the answers. #}
     {{ header_choice(item, "split") }}
-    {% elif item.can_accept %}
+    {% elif item.offers_accept %}
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
       {{ table_fields("split") }}
-      <button type="submit" name="action" value="accept" class="button" data-role="accept">Accept<span class="visually-hidden"> {{ name }}</span></button>
+      <button type="submit" name="action" value="accept" class="button" data-role="accept">{{ item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
     {% endcall %}
     {% endif %}
   </div>
@@ -344,10 +344,10 @@
   <div class="button-row" id="actions-{{ eid }}" tabindex="-1">
     {% if t.proposal and t.needs_headers %}
     {{ header_choice(item, "list") }}
-    {% elif t.proposal and item.can_accept %}
+    {% elif t.proposal and item.offers_accept %}
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
       {{ table_fields("list") }}
-      <button type="submit" name="action" value="accept" class="button">Accept<span class="visually-hidden"> {{ name }}</span></button>
+      <button type="submit" name="action" value="accept" class="button">{{ item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
     {% endcall %}
     {% endif %}
     {# Also for a grid written as text (the model said it is not a data table): the

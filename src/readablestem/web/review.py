@@ -241,6 +241,15 @@ class ReviewChange:
     also: list[ReviewChange] = field(default_factory=list)
 
     @property
+    def checked_note(self) -> bool:
+        """An optional note the tool accepted, now checked by a person ("Looks right")."""
+        return (
+            self.action == "accept"
+            and self.before.get("status") == Status.ACCEPTED.value
+            and not self.before.get("reviewed")
+        )
+
+    @property
     def element_id(self) -> str:
         return self.fix.element_id
 
@@ -441,6 +450,34 @@ def next_to_review(result: DocumentResult, element_id: str) -> str | None:
     later = [e for e in heads if here is not None and (place(e) or here) > here]
     remaining = later or heads
     return remaining[0] if remaining else None
+
+
+def next_note(result: DocumentResult, element_id: str, *, same_page: bool) -> str | None:
+    """The next optional note nobody has checked after `element_id` in page and reading
+    order, wrapping round (`same_page`: on its page only); None when none is left. Where a
+    reviewer lands after deciding something that was not a decision: among the notes."""
+    elements = {e.id: e for e in result.elements}
+    here = elements.get(element_id)
+
+    def place(fix: Fix) -> tuple[int, int] | None:
+        element = elements.get(fix.element_id)
+        return None if element is None else (element.page, element.order)
+
+    notes = sorted(
+        (
+            (at, f.element_id)
+            for f in result.fixes
+            if f.optional_note
+            and f.kind in GROUP_KINDS
+            and f.element_id != element_id
+            and (at := place(f)) is not None
+            and (not same_page or here is None or at[0] == here.page)
+        ),
+    )
+    if not notes:
+        return None
+    start = (here.page, here.order) if here is not None else (-1, -1)
+    return next((eid for at, eid in notes if at > start), notes[0][1])
 
 
 def review_anchor(result: DocumentResult, element_id: str) -> str:
@@ -739,7 +776,20 @@ def _written_through(
     return []
 
 
-UNSAVED = "Choose Save edit to use your change, or {undo} to accept the proposal."
+UNSAVED = "Choose {save} to use your change, or {undo} to keep the proposal."
+
+
+def save_label(fix: Fix) -> str:
+    """The save button on this item's card: a figure's "Save and accept" while it waits,
+    else "Save changes"; "Save edit" on every other card."""
+    if fix.figure is not None:
+        return "Save and accept" if fix.pending else "Save changes"
+    return "Save edit"
+
+
+def _unsaved(fix: Fix, undo: str) -> str:
+    """`UNSAVED`, naming the save button the item's card shows."""
+    return UNSAVED.format(save=save_label(fix), undo=undo)
 
 
 def _same_text(typed: str, stored: str) -> bool:
@@ -760,7 +810,7 @@ def _refuse_unsaved_change(fix: Fix, form: Mapping[str, str]) -> None:
     if fix.equation is not None and "latex" in form:
         typed = form["latex"]
         if not _same_text(typed, fix.equation.latex):
-            message = "You changed the LaTeX. " + UNSAVED.format(undo="undo it")
+            message = "You changed the LaTeX. " + _unsaved(fix, "undo it")
             raise ReviewInvalid([FieldError(field_id("latex", eid), message)], {"latex": typed})
     if fix.figure is not None and "alt" in form:
         from readablestem.pipeline import validate
@@ -769,14 +819,14 @@ def _refuse_unsaved_change(fix: Fix, form: Mapping[str, str]) -> None:
         decorative = form.get("decorative") in {"on", "true", "1"}
         values = {"alt": alt, "decorative": "on" if decorative else "", **_details_values(form)}
         if decorative != fix.figure.decorative:
-            message = "You changed “Decorative”. " + UNSAVED.format(undo="change it back")
+            message = "You changed “Decorative”. " + _unsaved(fix, "change it back")
             raise ReviewInvalid([FieldError(field_id("decorative", eid), message)], values)
         if not decorative and alt != validate.clean_alt(fix.figure.alt):
-            message = "You changed the alt text. " + UNSAVED.format(undo="undo it")
+            message = "You changed the alt text. " + _unsaved(fix, "undo it")
             raise ReviewInvalid([FieldError(field_id("alt", eid), message)], values)
         _refuse_unsaved_details(fix, form, values)
     if fix.heading is not None and "level" in form and form["level"] != str(fix.heading.level):
-        message = "You changed the level. " + UNSAVED.format(undo="set it back")
+        message = "You changed the level. " + _unsaved(fix, "set it back")
         raise ReviewInvalid([FieldError(field_id("level", eid), message)], {"level": form["level"]})
 
 
@@ -1151,15 +1201,15 @@ def _refuse_unsaved_details(fix: Fix, form: Mapping[str, str], values: dict[str,
     if "long_description" in form:
         typed = figure_details.clean_long_description(form["long_description"])
         if typed != (figure.long_description or ""):
-            message = "You changed the longer description. " + UNSAVED.format(undo="undo it")
+            message = "You changed the longer description. " + _unsaved(fix, "undo it")
             raise ReviewInvalid([FieldError(field_id("longdesc", eid), message)], values)
     if "facts" in form and [f.text for f in _typed_facts(figure, form["facts"])] != [
         f.text for f in figure.facts
     ]:
-        message = "You changed the facts. " + UNSAVED.format(undo="undo it")
+        message = "You changed the facts. " + _unsaved(fix, "undo it")
         raise ReviewInvalid([FieldError(field_id("facts", eid), message)], values)
     if form.get("remove_data_table") in _CHECKED and figure_details.data_table_shown(figure):
-        message = "You chose to remove the data table. " + UNSAVED.format(undo="uncheck it")
+        message = "You chose to remove the data table. " + _unsaved(fix, "uncheck it")
         raise ReviewInvalid([FieldError(field_id("datatable", eid), message)], values)
 
 

@@ -125,15 +125,15 @@
 {{ error_line(item, "actions") }}
 {% if item.status == "edited" %}<p class="saved-state" id="saved-{{ eid }}">Saved and accepted.</p>{% endif %}
 <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
-  {% if item.can_accept %}
-  <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="accept" class="button" data-role="accept">Accept<span class="visually-hidden"> {{ name }}</span></button>
+  {% if item.offers_accept %}
+  <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="accept" class="button" data-role="accept">{{ item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
   {% endif %}
-  <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="edit" class="{{ 'button-secondary' if item.can_accept else 'button' }}" data-role="save">{{ "Save and accept" if item.pending else "Save changes" }}<span class="visually-hidden"> ({{ name }})</span></button>
+  <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="edit" class="{{ 'button-secondary' if item.offers_accept else 'button' }}" data-role="save">{{ item.save_label }}<span class="visually-hidden"> ({{ name }})</span></button>
   {% if item.pending %}
   <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="save" class="button-secondary" data-tone="quiet" data-role="save-later">Save, decide later<span class="visually-hidden"> ({{ name }})</span></button>
   {% endif %}
 </div>
-{% if item.can_accept and item.pending %}<p class="hint decide-note">Accept keeps {{ "the words" if item.omitted_writing else "the alt text" }} as proposed; Save and accept keeps what is in the fields.</p>{% endif %}
+{% if item.offers_accept and item.pending %}<p class="hint decide-note">Accept keeps {{ "the words" if item.omitted_writing else "the alt text" }} as proposed; Save and accept keeps what is in the fields.</p>{% endif %}
 {% endmacro %}
 
 {# "Keep without a description": the one choice that takes the description away from students

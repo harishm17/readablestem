@@ -226,6 +226,26 @@ def test_keeping_a_figure_without_a_description_needs_the_acknowledgement(split)
     assert stored(split).fix_for("p1-e6").status.value == "rejected"
 
 
+def test_an_optional_note_can_be_checked_and_the_reviewer_stays_on_its_page(split):
+    """An accepted note offers the accept ("Looks right"), which records it as checked; a
+    note decided is not a decision, so the screen stays among the page's notes instead of
+    jumping to the first open decision."""
+    assert 'value="accept"' in panel(screen(split, "?item=p1-e5"))
+    done = post(split, "p1-e5", action="accept", view="split")
+    assert done.status_code == 303
+    assert "item=p1-e5" in done.headers["location"]  # the page's only note: it stays
+    fix = stored(split).fix_for("p1-e5")
+    assert fix.reviewed and fix.status.value == "accepted"
+
+
+def test_accept_with_a_changed_field_names_the_save_button_on_the_card(split):
+    refused = post(split, "p1-e6", action="accept", alt="A different description.", view="split")
+    assert refused.status_code == 422
+    card = panel(refused.text)
+    save = re.search(r'data-role="save"[^>]*>([^<]+)<', card)
+    assert save and f"Choose {save.group(1)} to use your change" in text_of(refused.text)
+
+
 def test_a_repeated_heading_can_be_decided_one_by_one_on_the_review_screen(split):
     body = screen(split, f"?item={GROUP}")
     assert 'id="group-members"' in body

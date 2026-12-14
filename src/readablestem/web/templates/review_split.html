@@ -47,12 +47,12 @@
     {% elif parts and split.change_href %}
     <a class="button-secondary" href="{{ split.change_href }}" data-role="split-options">Split into one part per option<span class="visually-hidden"> ({{ name }}), in the page tools</span></a>
     {% endif %}
-    {% if item.can_accept %}
+    {% if item.offers_accept %}
     <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="accept" class="{{ 'button-secondary' if parts > 1 else 'button' }}" data-role="accept" aria-describedby="accept-note-{{ eid }}">{{ item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
     {% endif %}
     {% if item.can_reject %}<button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="reject" class="button-secondary" data-role="reject" data-tone="quiet" aria-describedby="reject-note-{{ eid }}">{{ item.reject.button }}<span class="visually-hidden"> ({{ name }})</span></button>{% endif %}
   </div>
-  {% if item.can_accept %}<p class="hint decide-note" id="accept-note-{{ eid }}">{{ item.accept_note or item.accept_label ~ " keeps it as proposed." }}</p>{% endif %}
+  {% if item.offers_accept %}<p class="hint decide-note" id="accept-note-{{ eid }}">{{ item.accept_note or item.accept_label ~ " keeps it as proposed." }}</p>{% endif %}
   {% if item.can_reject %}<p class="hint decide-note" id="reject-note-{{ eid }}">{{ item.reject.consequence }}</p>{% endif %}
 </div>
 {% endmacro %}
@@ -159,7 +159,7 @@
 {% macro equation_choices(p, item, anyway) %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
-{% if p.suggestion or item.can_accept or item.can_read_again or item.can_not_equation %}
+{% if p.suggestion or item.offers_accept or item.can_read_again or item.can_not_equation %}
 <div class="decision-bar" role="group" aria-label="Choices for {{ name }}" data-decide-form="decide-{{ eid }}">
   {{ error_line(item, "actions") }}
   {% if anyway and not p.suggestion %}<p class="bar-lead">The proposal changes the meaning.</p>{% endif %}
@@ -167,13 +167,13 @@
     {% if p.suggestion %}
     <button type="submit" form="suggest-{{ eid }}" class="button" data-role="suggest" aria-describedby="suggest-hint-{{ eid }}">{{ p.suggestion.label }}<span class="visually-hidden"> in {{ name }}</span></button>
     {% endif %}
-    {% if item.can_accept %}
-    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="{{ 'button-secondary' if (anyway or p.suggestion) else 'button' }}" data-role="accept"{% if anyway %} data-tone="caution" data-anyway{% endif %} {% if anyway %}aria-describedby="accept-note-{{ eid }}"{% endif %}>Accept{% if anyway %} anyway{% endif %}<span class="visually-hidden"> {{ name }}</span></button>
+    {% if item.offers_accept %}
+    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="{{ 'button-secondary' if (anyway or p.suggestion) else 'button' }}" data-role="accept"{% if anyway %} data-tone="caution" data-anyway{% endif %} {% if anyway %}aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ "Accept anyway" if anyway else item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
     {% endif %}
     {{ own_choices(item, "decide-" ~ eid) }}
   </div>
   {% if p.suggestion %}<p class="hint decide-note" id="suggest-hint-{{ eid }}">Saves and rechecks.</p>{% endif %}
-  {% if item.can_accept and anyway %}<p class="hint decide-note" id="accept-note-{{ eid }}">Accept anyway keeps the differing meaning.</p>{% endif %}
+  {% if item.offers_accept and anyway %}<p class="hint decide-note" id="accept-note-{{ eid }}">Accept anyway keeps the differing meaning.</p>{% endif %}
   {{ own_notes(item) }}
 </div>
 {% else %}
@@ -302,7 +302,7 @@
   <details class="edit-box"{% if item.errors.get("latex") or (anyway and not p.suggestion) or (item.values.get("latex") if item.no_proposal else not item.values.get("latex")) or (stale and stale.kept) %} open{% endif %}>
     <summary>Edit the LaTeX</summary>
     {{ latex_field(item, live=True) }}
-    {{ save_button(item, main=(anyway or not item.can_accept) and not p.suggestion) }}
+    {{ save_button(item, main=(anyway or not item.offers_accept) and not p.suggestion) }}
     {% if item.override %}
     {# Offered only after Save edit was refused because the LaTeX differs from the PDF
        where that changes the meaning (web.edit_check). #}
@@ -652,7 +652,7 @@
       <dl class="keys">
         <div data-key="n"><dt><kbd>N</kbd></dt><dd>next decision</dd></div>
         <div data-key="p"><dt><kbd>P</kbd></dt><dd>previous decision</dd></div>
-        <div data-key="a"><dt><kbd>A</kbd></dt><dd>accept</dd></div>
+        <div data-key="a"><dt><kbd>A</kbd></dt><dd>{% if panel.item %}{{ panel.item.accept_label }}{% elif panel.group %}Keep as headings{% else %}accept{% endif %}</dd></div>
         <div data-key="e"><dt><kbd>E</kbd></dt><dd>edit (go to the field)</dd></div>
       </dl>
       <p class="hint">The list names only the keys this decision can use. On until you turn them off. A key does nothing while you type or hold Ctrl, Alt, Shift or Command. A never presses “Accept anyway” or a choice for a whole page: those need a press.</p>
@@ -794,14 +794,14 @@
   <section class="optional-area" aria-labelledby="optional-summary{% if decided_lines %} decided-summary{% endif %}">
     {% if optional %}
     <details class="optional-box"{% if optional_open %} open{% endif %}>
-      <summary id="optional-summary">{{ strings.OPTIONAL_ITEMS }} ({{ optional|length }})</summary>
-      <p class="hint">Accepted automatically with a small note. Nothing to do unless you disagree.</p>
+      <summary id="optional-summary">{{ strings.OPTIONAL_ITEMS }}: {% if notes_total %}{{ notes_checked }} of {{ notes_total }} {{ "note" if notes_total == 1 else "notes" }} checked{% if notice_count %}, {% endif %}{% endif %}{% if notice_count %}{{ notice_count }} {{ "notice" if notice_count == 1 else "notices" }}{% endif %}</summary>
+      <p class="hint">Accepted automatically with a small note. Nothing to do unless you disagree; Looks right records a note as checked.</p>
       <ul class="optional-list">
         {% for line in optional %}{{ item_line(line) }}{% endfor %}
       </ul>
     </details>
     {% else %}
-    <p class="optional-none" id="optional-summary">No optional items.</p>
+    <p class="optional-none" id="optional-summary">{% if notes_total %}All {{ notes_total }} optional {{ "note" if notes_total == 1 else "notes" }} checked.{% else %}No optional items.{% endif %}</p>
     {% endif %}
     {% if decided_lines %}
     {# What the reviewer decided, kept apart from what was accepted automatically. #}

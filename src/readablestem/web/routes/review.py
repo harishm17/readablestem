@@ -162,11 +162,13 @@ from readablestem.web.review import (
     kept_images_apart,
     kind_for_slug,
     needs_attention,
+    next_note,
     next_to_review,
     page_group_members,
     reject_keeps,
     restorable,
     review_anchor,
+    save_label,
     undo_last,
 )
 from readablestem.web.routes.jobs import (
@@ -226,6 +228,8 @@ EDIT_ANYWAY = "edit_anyway"  # the action of "Use my edit anyway"
 TEXT_LAYER_LABEL = "Text as the PDF gives it"
 LOOKS_RIGHT = "Looks right"
 TEXT_AS_PDF = "Looks right: students get the text as the PDF has it."
+NOTE_CHECKED = "Checked: students get it as it is."
+NOTE_CHECK_NOTE = "Looks right records that you checked it: students get it as it is."
 ANYWAY_DONE = "Your edit was saved as you wrote it, although it differs from the PDF."
 
 
@@ -361,6 +365,8 @@ def done_message(change: ReviewChange, element: Element | None, origin: str = "p
         return DESCRIPTION_REMOVED
     if change.anyway:
         return ANYWAY_DONE
+    if change.checked_note:
+        return NOTE_CHECKED
     writing = is_omitted_writing(element)
     if change.kept_open:
         return WRITING_SAVED_OPEN if writing else FIGURE_SAVED_OPEN
@@ -574,6 +580,10 @@ class ReviewItem:
     read_lang: str = ""
     reason_lead: str = "Not converted"  # "Check this" for a text decision: the words are there
     accept_label: str = "Accept"  # "Looks right" for a text decision: the words are right
+    # An optional note the tool accepted that nobody has checked: "Looks right" records it as
+    # checked (the accept path sets `reviewed`), apart from `can_accept`.
+    can_check: bool = False
+    save_label: str = "Save edit"  # `web.review.save_label`: named by `UNSAVED` too
     # The line under the accept button: what students get. Empty: "<label> keeps it as proposed."
     accept_note: str = ""
     # What a screen reader gets from the PDF for an equation: its text layer ("" when
@@ -606,6 +616,11 @@ class ReviewItem:
     can_not_equation: bool = False
     # ... and the tool read no equation from it: the card says what it can do instead.
     no_proposal: bool = False
+
+    @property
+    def offers_accept(self) -> bool:
+        """The accept button is offered: Accept, or "Looks right" on an optional note."""
+        return self.can_accept or self.can_check
 
     @property
     def open(self) -> bool:
@@ -1010,6 +1025,7 @@ def _item(
     place = place if fix.kind is Kind.HEADING else None
     moved = place is not None and place.moved
     optional = fix.optional_note
+    check = optional and can_accept(fix) and not moved
     details = _figure_details(fix, element)
     values: dict[str, str] = {}
     if fix.equation is not None:
@@ -1060,6 +1076,8 @@ def _item(
         heading_in_document=place is not None and place.in_document,
         # Accepting a level the output moves is refused (web.review), so not offered.
         can_accept=can_accept(fix) and fix.status is not Status.ACCEPTED and not moved,
+        can_check=check,
+        save_label=save_label(fix),
         values=values,
         optional=optional,
         second_check=triage.second_check_note(fix),
@@ -1072,8 +1090,14 @@ def _item(
         read_text=_read_text(fix, element),
         read_label=TEXT_LAYER_LABEL if fix.reason in TEXT_NOTICE_OF else ReviewItem.read_label,
         read_lang=(element.lang or "") if element is not None else "",
-        accept_label=LOOKS_RIGHT if fix.reason in TEXT_NOTICE_OF else ReviewItem.accept_label,
-        accept_note=TEXT_AS_PDF if fix.reason in TEXT_NOTICE_OF else "",
+        accept_label=LOOKS_RIGHT
+        if check or fix.reason in TEXT_NOTICE_OF
+        else ReviewItem.accept_label,
+        accept_note=TEXT_AS_PDF
+        if fix.reason in TEXT_NOTICE_OF
+        else NOTE_CHECK_NOTE
+        if check
+        else "",
         reason_lead="Look at this" if fix.reason in TEXT_NOTICE_OF else ReviewItem.reason_lead,
         text_layer=(element.text or "").strip()
         if element is not None and fix.kind is Kind.EQUATION
@@ -1862,6 +1886,8 @@ def _page(
         "optional_shown": parts.shown("optional"),
         "optional_open": any(item.open for item in parts.shown("optional")),
         "second_checks": sum(item.second_check for item in optional),
+        # "N of M notes checked": the count the job page's "notes not opened" comes from.
+        "notes_load": triage.review_load(result.fixes),
         "mine": mine,
         "mine_shown": parts.shown("decided"),
         "mine_open": any(item.open for item in parts.shown("decided")),
@@ -1955,6 +1981,11 @@ def _split_redirect(owned_id: str, result: DocumentResult, after: str | None) ->
 
     decisions = queue.decisions(result)
     current = queue.find(decisions, after) if after else None
+    if after and current is None and result.fix_for(after) is not None:
+        # Not a decision (an optional note, an accepted item): the reviewer stays on its
+        # page, on the next note there nobody has checked, else on the item itself.
+        item = next_note(result, after, same_page=True) or after
+        return RedirectResponse(review_url(owned_id, item=item), status_code=303)
     landing = queue.next_open(decisions, current)
     item = landing.key if landing is not None else None
     return RedirectResponse(review_url(owned_id, item=item), status_code=303)
@@ -2368,6 +2399,11 @@ def keep_filter(response: Response, flt: str) -> Response:
 
 
 def _landing(owned_id: str, result: DocumentResult, element_id: str) -> str:
+    fix = result.fix_for(element_id)
+    if fix is not None and triage.tier_for(fix) != "required":
+        # Not a decision: the next note nobody has checked, else the item itself.
+        note = next_note(result, element_id, same_page=False) or element_id
+        return list_url(owned_id, review_anchor(result, note))
     landing = next_to_review(result, element_id)
     anchor = review_anchor(result, landing) if landing else "review-progress"
     return list_url(owned_id, anchor)

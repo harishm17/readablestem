@@ -53,6 +53,16 @@
   split would give and has "Split into one part per option" as its filled button (the page tools'
   split, in one step). "Looks right" says students get the text as the PDF has it, and a list
   item no longer offers "Keep the original", which gave students the same file.
+- Review screens: an optional note the tool accepted has a "Looks right" button that records it
+  as checked, and the optional list says "N of M notes checked" with the count the document
+  page's "notes not opened" comes from (`triage.review_load`); the page notices are counted apart,
+  so the three screens no longer give three numbers for the notes.
+- Review screens: checking or saving an optional note (anything that is not a decision) keeps
+  the reviewer on its page, on the next note there nobody has checked, else on the same item; it
+  used to jump to the first open decision or the finished panel. The list view does the same.
+- Review screens: "You changed the alt text" and the other unsaved-change refusals name the save
+  button the card shows ("Save and accept", "Save changes" or "Save edit"), and the keyboard
+  shortcut list names the item's own accept button ("Looks right", "Accept").
 - Review screens: the status line above a decision keeps the height of the "Accepted … Undo"
   notice, so the buttons do not move after the first decision; on the list and bulk screens the
   picture and proposal take the page's width instead of a 75-character column.

@@ -1561,7 +1561,8 @@ class SplitBuilder:
 
     def optional_lines(self, page: int | None = None) -> list[OptionalLine]:
         """Accepted automatically with a note nobody has acted on yet, in page and reading
-        order; `page` (1-based): those on that page only."""
+        order; `page` (1-based): those on that page only. The notices follow them in the
+        list (`notice_lines`)."""
         far = (1 << 30, 1 << 30)
         rank = {e.id: (e.page, e.order) for e in self.result.elements}
         notes = sorted(
@@ -1583,7 +1584,7 @@ class SplitBuilder:
                 else None
             )
             out.append(self._line(fix, _first_note(fix, compare), href))
-        return out + self.notice_lines(page)
+        return out
 
     def _line(self, fix: Fix, note: str, href: str) -> OptionalLine:
         page = self.page_of(fix)
@@ -1773,7 +1774,10 @@ def split_page(
     # for as long as the page's marks are the same: a decision on the same page asks for nothing.
     mark_pages = [(n, page_marks(builder.result, builder.sizes, n - 1).tag()) for n in shown]
     open_count = sum(d.open for d in builder.queue)
-    optional = builder.optional_lines(number if page_mode else None)
+    notices = builder.notice_lines(number if page_mode else None)
+    optional = builder.optional_lines(number if page_mode else None) + notices
+    # "N of M notes checked": the count the job page's "notes not opened" comes from.
+    load = triage.review_load(builder.result.fixes)
     flashes = pop_flash(request)
     notice = _notice(flashes, builder.result, builder.labels, open_count)
     target = _flash_target(flashes)
@@ -1790,6 +1794,9 @@ def split_page(
         "headline": headline(open_count, len(builder.queue), len(optional)),
         "stopping_line": queue.stopping_words(builder.result.fixes),
         "optional": optional,
+        "notes_checked": load.checked_notes,
+        "notes_total": load.notes,
+        "notice_count": len(notices),
         "optional_open": panel.mode == "item" and panel.status_class == "pill-optional",
         "notice": notice,
         "focus_decision": bool(flashes) and not errors,
