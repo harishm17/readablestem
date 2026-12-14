@@ -300,6 +300,7 @@ def _ol_markers(node: Node, entries: Sequence[Node]) -> list[str]:
     whose printed markers are in its words, and an algorithm's steps)."""
     if node.tag != "ol" or node.get("role") == "list":
         return [""] * len(entries)
+
     def number(text: str, otherwise: int) -> int:
         return int(text) if re.fullmatch(r"\s*[+-]?\d+\s*", text) else otherwise
 
