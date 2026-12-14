@@ -1065,6 +1065,20 @@ def demo_note_html(
     )
 
 
+# The skip link a converted page opens with (`pipeline.navigation.skip_link`, maybe with lang).
+_LEAD_SKIP_LINK = re.compile(r'\s*(<a class="skip-link\b[^>]*>[^<]*</a>)')
+
+
+def _skip_link_first(body: str) -> tuple[str, str]:
+    """The page's skip link in a banner landmark, to go before the demo note, and the body
+    without it. Behind the note the link was neither the first stop nor in a landmark (WCAG
+    2.4.1); it still goes to the same place. ("", body) when the body has none."""
+    match = _LEAD_SKIP_LINK.match(body)
+    if match is None:
+        return "", body
+    return f"<header>{match.group(1)}</header>\n", body[match.end() :]
+
+
 def wrap_demo_html(
     converted_html: str,
     page: PageSource,
@@ -1073,7 +1087,8 @@ def wrap_demo_html(
     source_url: str | None = None,
     placeholder: bool = False,
 ) -> str:
-    """Insert the demo note at the start of <body>; wrap a bare fragment in a document."""
+    """Insert the demo note at the start of <body>, after the page's skip link; wrap a bare
+    fragment in a document."""
     note = demo_note_html(
         page,
         date=date,
@@ -1092,9 +1107,11 @@ def wrap_demo_html(
             match = _BODY_OPEN.search(converted_html)
             assert match is not None
             style = ""
-        return converted_html[: match.end()] + "\n" + style + note + converted_html[match.end() :]
+        skip, rest = _skip_link_first(converted_html[match.end() :])
+        return converted_html[: match.end()] + "\n" + style + skip + note + rest
     title = html.escape(f"Demo: {page.page_title}")
+    skip, rest = _skip_link_first(converted_html)
     return (
         f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>{title}'
-        f"</title>{style}</head><body>\n{note}{converted_html}\n</body></html>\n"
+        f"</title>{style}</head><body>\n{skip}{note}{rest}\n</body></html>\n"
     )

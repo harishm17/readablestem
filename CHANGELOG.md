@@ -14,6 +14,9 @@
 - A poll that fails (no network, or a server error) is no longer silent: the page says, in its
   live region, that it could not check for news and will try again, and the notice goes when a
   poll succeeds.
+- The demo's skip link is the first stop again and sits in a banner landmark: the demo note
+  (`demo build` and `demo rerender`) goes in after it, not before it. The stored demo is
+  edited to match; its content is not converted or rendered again.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
