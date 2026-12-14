@@ -45,7 +45,7 @@ def _claim_tables(
     previous: list[tables.PageTable] | None,
     *,
     document: _Document,
-    accept: Callable[[list[tables.PageTable]], list[tables.PageTable]] | None = None,
+    accept: Callable[[list[tables.PageTable]], list[tables.PageTable]],
     taken: dict[int, _Row] | None = None,
 ) -> list[tables.PageTable]:
     """Find the page's data tables (`pipeline.tables`) and take their lines (cells and
@@ -55,7 +55,7 @@ def _claim_tables(
     Only pages the probe passed get here (`analyze` probes every selected page first).
     `previous` is the page before's tables, when it was analysed: a table that goes on
     from its last one is marked, and the end of a row the page break split is joined to
-    that row (`tables.join_split_row`). `accept` (with the region tree on) is asked about what
+    that row (`tables.join_split_row`). `accept` (the page's region tree) is asked about what
     the detector proposes, before anything is taken out of the page: the tree is built from the
     whole page, and a proposal it refuses (WS15.2) is left where it is.
 
@@ -89,8 +89,7 @@ def _claim_tables(
             budget=document.detector,
             detector=document.detector_sources.get(number, "page"),
         )
-        if accept is not None:
-            found = accept(found)
+        found = accept(found)
     if previous and not (found and tables.continues(previous[-1], found[0], page.rect.width)):
         # The rest of an unruled table has too few lines to be found on its own page.
         rest = tables.find_continued(
@@ -102,7 +101,7 @@ def _claim_tables(
             clean=_clean,
             budget=document.detector,
         )
-        if rest is not None and accept is not None:
+        if rest is not None:
             rest = next(iter(accept([rest])), None)
         if rest is not None:
             found = [rest, *found]
@@ -120,7 +119,7 @@ def _claim_tables(
         rows = [_part(frags[number][i], table.picks[i]) for i in order]
         # A cell keeps a raised mark as a superscript character (`tables._marked`) but not a
         # lowered one: it is written flat, and the notice `scripts_flattened` says so.
-        cells = _merge_baselines(rows, None)
+        cells = _merge_baselines(rows)
         if any(
             "sub" in _script_glyphs(row, document=document)[0] for row in cells if not row.vertical
         ):

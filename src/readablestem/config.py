@@ -130,43 +130,6 @@ class Settings(BaseSettings):
     # request, so the recorded answers of the equations with glyphs stop matching; it comes with a
     # re-recording and a PIPELINE_VERSION bump. Production's value is in the profile.
     equation_file_facts: bool = False
-    # One printed display, one element (`layout.analyze(display_grouping=True)`, docs/layout.md):
-    # two formulas joined by "and"/"for all", the right half of a long aligned row, a row that
-    # starts with "=", and a trailing ellipsis stay together. Off: output is byte-identical to
-    # before. Production's value is in the profile. Turning it on changes equation crops and
-    # requests on TeX papers with such displays, so PIPELINE_VERSION must be bumped in the
-    # change that enables it.
-    layout_display_grouping: bool = False
-    # Inline formulas kept whole (`layout.analyze(inline_joins=True)`, docs/layout.md "Inline
-    # formulas kept whole"): a maths word and its operand ("a mod n"), a label before a formula
-    # ("H0:") and a colon inside a bracket no longer end an inline formula. Off: output is
-    # byte-identical to before. Production's value is in the profile. Turning it on moves
-    # equation boxes, so the recorded answers of the pages it moves stop matching, and
-    # PIPELINE_VERSION must be bumped in the change that enables it.
-    layout_inline_joins: bool = False
-    # The panels of one captioned figure are one figure, and the panel marks beside it are its
-    # labels (`layout.analyze(join_panels=True)`, docs/layout.md "Panels of one figure"). Off:
-    # output is byte-identical to before. Turning it on moves figure crops, so the recorded
-    # figure answers of the pages it moves stop matching and `PIPELINE_VERSION` must be bumped
-    # in the change that enables it.
-    layout_join_panels: bool = False
-    # Which art is a figure and which rows are its labels (`layout.analyze(figure_art=True)`,
-    # docs/layout.md "Art a clip hides" and "A row cut by a drawing's edge"): the drawings of a
-    # page are read without the paint no clip lets through, and a short row the edge of a figure's
-    # box cuts through is its label unless it is a list item or a line of a column of text; a
-    # hand-drawn figure that typed labels name is a figure, not handwriting ("Pen figures"). Off:
-    # output is byte-identical to before. Production's value is in the profile (on since 0.5.22).
-    # Turning it on moves figure boxes and the text they take, so the recorded figure answers of
-    # the pages it moves stop matching; it came with a re-recording and a `PIPELINE_VERSION` bump.
-    layout_figure_art: bool = False
-    # What stands under a matching exercise is read after it (`layout.analyze(matching_under=True)`,
-    # docs/layout.md "The region tree", rule 8), with `REGION_TREE` on: the exercise's two columns
-    # end where the numbers of their labels stop counting, so the line under them ("8. ...") is no
-    # cell of the terms. Off: output is byte-identical to before. Production's value is in the
-    # profile (on since 0.5.22). Turning it on changes the text that goes with the figure or the
-    # equation under such an exercise, so the recorded answers of the pages it moves stop
-    # matching; it came with a re-recording and a `PIPELINE_VERSION` bump.
-    layout_matching_under: bool = False
     # A model groups and orders each page's text (`pipeline/page_order.py`, docs/layout.md "The
     # model's page order"): one call a page with the page picture and the items layout found,
     # whose answer is checked and then laid over layout's rules (`layout.analyze(page_order=...)`).
@@ -180,13 +143,6 @@ class Settings(BaseSettings):
     # Output limit of one page's call, thinking included: 16,000 is what the development
     # measurement ran with (a page of a hundred lines answers with about as many numbers).
     page_order_max_output_tokens: int = Field(default=16000, ge=1024, le=32000)
-    # How the reader finds columns (`layout.analyze(region_tree=True)`, docs/layout.md "The
-    # region tree"): "off" looks for one gutter on the page and merges lines; "on" builds a
-    # tree of regions from the unmerged line fragments first and orders the pages by it. Off:
-    # output is byte-identical to before. Production's value is in the profile. A changed box
-    # changes a crop, so the recorded model answers of the pages it moves stop matching, and
-    # changing it comes with a re-recording and a `PIPELINE_VERSION` bump.
-    region_tree: Literal["off", "on"] = "off"
     # What the file knows goes with a request (SW55 parts c, d and f, WS6.12 part 3; docs/steps.md,
     # docs/tables.md). Each is its own switch because the paid run measures each arm alone. Off:
     # every request and every output is byte for byte what it was before. On, a switch that

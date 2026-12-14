@@ -115,17 +115,17 @@ def _split_labels(rows: list[_Row], *, document: _Document) -> list[_Row]:
 NUMBERED_REASON = "equation number beside it"
 NUMBERED_SHARE = 0.45  # share of a numbered line's characters that must read as maths
 NUMBERED_INDENT = 1.5  # x font size: how far a display stands in from its column's text edge
-# `LAYOUT_DISPLAY_GROUPING`: a number set far from its line (at the margin, a display's own
+# A number set far from its line (at the margin, a display's own
 # distance from it) is better evidence than one a word space away, so the line needs less.
 NUMBERED_FAR_GAP = 4.0  # x font size: the space between the line and a number set off from it
 NUMBERED_FAR_SHARE = 0.35
 NUMBERED_FAR_INDENT = 1.0
-# `LAYOUT_DISPLAY_GROUPING`: a bracketed number this far (x font size) right of a line that ends in
+# A bracketed number this far (x font size) right of a line that ends in
 # "+" or a relation is the display's number, not the line's right-hand side ("x = (2)" is never
 # set so far off): the first row of a display set in several rows, its number level with it.
 NUMBERED_TRAILING_GAP = 3.0
 TRAILING_ROW_GAP = 1.5  # x font size: the most blank between that row and the display's next one
-# `LAYOUT_DISPLAY_GROUPING`: a number on a row of its own above the display, at its left edge.
+# A number on a row of its own above the display, at its left edge.
 NUMBER_ABOVE_GAP = 1.0  # x font size: the most blank between the number's row and the display
 
 
@@ -140,7 +140,7 @@ def _promote_numbered_lines(rows: list[_Row], *, document: _Document) -> None:
     and stands in from the text edge of its column (a last line of prose that ends in a mark
     such as "(5)" starts at the edge). Only a bracketed number does this, not a bare "2.4".
 
-    With `LAYOUT_DISPLAY_GROUPING`, a number set `NUMBERED_FAR_GAP` font sizes or more from its
+    A number set `NUMBERED_FAR_GAP` font sizes or more from its
     line, on either side ("(3)" at the left margin of a centered line), asks less of the line:
     `NUMBERED_FAR_SHARE` of it maths, `NUMBERED_FAR_INDENT` in from the text edge.
     """
@@ -159,10 +159,7 @@ def _promote_numbered_lines(rows: list[_Row], *, document: _Document) -> None:
             if r is not number
             and not r.absorbed
             and not r.vertical
-            and (
-                r.x1 <= number.x0
-                or (document.grouping and number.x1 + NUMBERED_FAR_GAP * size <= r.x0)
-            )
+            and (r.x1 <= number.x0 or number.x1 + NUMBERED_FAR_GAP * size <= r.x0)
             and _number_beside(number, r.bbox, max(r.size, number.size))
         ]
         line = min(beside, key=lambda r: _gap_between(number, r), default=None)
@@ -175,7 +172,7 @@ def _promote_numbered_lines(rows: list[_Row], *, document: _Document) -> None:
             or line.score < EQUATION_THRESHOLD
         ):
             continue
-        far = document.grouping and _gap_between(number, line) >= NUMBERED_FAR_GAP * size
+        far = _gap_between(number, line) >= NUMBERED_FAR_GAP * size
         share = NUMBERED_FAR_SHARE if far else NUMBERED_SHARE
         indent = NUMBERED_FAR_INDENT if far else NUMBERED_INDENT
         info = _CharInfo.of(line)
@@ -202,7 +199,7 @@ NEAR_LINES = 1.5  # x font size: how far above and below the lines that give the
 
 def _promote_set_off_lines(rows: list[_Row]) -> None:
     """Make a printed line that is mostly maths, has a few words in it and is set off from the
-    text of its column a display equation (`LAYOUT_DISPLAY_GROUPING`).
+    text of its column a display equation.
 
     "Diam(C) = sup ...", "Pr[...] <= 2 exp(...)", "f(q) <= p iff q <= g(p)", a system's
     "... in Omega x (0, T)" each read as text because of the word, so the formula was cut
@@ -810,8 +807,7 @@ def _equation_regions(
         _Line(members, list({id(p): p for r in members for p in on_rule.get(id(r), [])}.values()))
         for members in groups.values()
     ]
-    if document.grouping:
-        lines = _join_connectives(lines, rows)
+    lines = _join_connectives(lines, rows)
     # Numbers beside a line first, then the far ones (`_Row.far_number`), which go only to a
     # line with no number yet, and not to one level with a numbered line (it would split that
     # equation): a number that fits none was never maths.
@@ -824,7 +820,7 @@ def _equation_regions(
             and not (label.far_number and _level_with_numbered(line, lines))
             and not line.goes_on_after_ink  # "x =   2.4": its right-hand side
         ]
-        if not beside and document.grouping:
+        if not beside:
             # only a row that goes on stands beside it: the first row of a display in several,
             # level with its number, with no number yet, and with something after it
             beside = [
@@ -849,7 +845,7 @@ def _equation_regions(
             label.kind, label.far_number = "text", False
         elif under := _line_over_number(label, lines):
             under.labels.append(label)
-        elif document.grouping and (below := _line_below_number(label, lines)):
+        elif below := _line_below_number(label, lines):
             below.labels.append(label)
         else:
             lines.append(_Line([label], []))  # a number inside the maths, not beside it
@@ -871,7 +867,7 @@ def _line_over_number(label: _Row, lines: list[_Line]) -> _Line | None:
 
 def _trailing_number(label: _Row, line: _Line) -> bool:
     """Is `label`, level with a line that ends in a sign that goes on, a bracketed number set
-    `NUMBERED_TRAILING_GAP` font sizes or more to its right (`LAYOUT_DISPLAY_GROUPING`)?"""
+    `NUMBERED_TRAILING_GAP` font sizes or more to its right?"""
     return bool(EQUATION_NUMBER.match(label.clean)) and label.x0 - line.box[
         2
     ] >= NUMBERED_TRAILING_GAP * max(label.size, line.size)
@@ -908,7 +904,7 @@ def _goes_on(label: _Row, line: _Line, lines: list[_Line], rows: list[_Row]) -> 
 
 def _line_below_number(label: _Row, lines: list[_Line]) -> _Line | None:
     """The line whose number `label` is, when it is set on a row of its own right above the
-    display at the display's left edge ("(10.18)" over its equation; `LAYOUT_DISPLAY_GROUPING`):
+    display at the display's left edge ("(10.18)" over its equation):
     the nearest line with no number yet that starts under it, within `NUMBER_ABOVE_GAP` font
     sizes of blank, and that the number does not stand beyond."""
     size = max(label.size, 1.0)
@@ -1012,8 +1008,6 @@ def _joins_line(
     box: BBox,
     line: _Line,
     earlier: Sequence[_Line] = (),
-    *,
-    grouping: bool = False,
 ) -> bool:
     """Does `line` continue the display equation whose last line is `above` (box `box`)?
 
@@ -1038,7 +1032,7 @@ def _joins_line(
         return True  # beside the equation: rows of a brace, a matrix or an array
     if min(above.size, line.size) <= SCRIPT_RATIO * size:
         return True  # limits under a big operator ("i = 1" under a sum) or over it
-    if grouping and (_limits_of(above, line, size) or _limits_of(line, above, size)):
+    if _limits_of(above, line, size) or _limits_of(line, above, size):
         return True  # the same at the size of the row (a paper that sets limits at 7 pt)
     for peer in (above, *earlier):  # one row of the equation to line up with is enough
         if _table_rows(peer, line, box, size):
@@ -1102,11 +1096,7 @@ def _stack_lines(lines: list[_Line], *, document: _Document) -> list[_Region]:
         reach = line.box[1] - 2 * MAX_LINE_GAP * line.size  # beyond any _joins_line reach
         active = [k for k in active if regions[k].box[3] >= reach]
         host = next(
-            (
-                k
-                for k in reversed(active)
-                if _joins_line(last[k], regions[k].box, line, peers[k], grouping=document.grouping)
-            ),
+            (k for k in reversed(active) if _joins_line(last[k], regions[k].box, line, peers[k])),
             None,
         )
         if host is None:
@@ -1124,11 +1114,10 @@ def _stack_lines(lines: list[_Line], *, document: _Document) -> list[_Region]:
         region.box = union([region.box, line.box])
         if any(c.c.isalnum() for c in line.ink) or not last[host].ink:
             last[host] = line  # a stray mark does not stand for the line above
-    if document.grouping:
-        members = [[f, *p] for f, p in zip(first, peers, strict=True)]
-        _return_stray_pieces(regions, members)
-        regions = _merge_continued_regions(regions, members)
-        regions = _absorb_contained_regions(regions)
+    members = [[f, *p] for f, p in zip(first, peers, strict=True)]
+    _return_stray_pieces(regions, members)
+    regions = _merge_continued_regions(regions, members)
+    regions = _absorb_contained_regions(regions)
     for region in regions:
         for row in [*region.rows, *region.labels]:
             row.region = region

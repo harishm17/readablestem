@@ -120,9 +120,6 @@ from readablestem.pipeline.layout.joins import (
     REASON_NUMBERED_UNCONFIRMED,
     REASON_RUN_IN_LABEL,
 )
-from readablestem.pipeline.layout.order import (
-    _reading_order,
-)
 from readablestem.pipeline.layout.page import (
     REASON_HALF_FRACTION,
 )
@@ -191,7 +188,6 @@ __all__ = [
     "_meaningful_title",
     "_page_paths",
     "_page_rows",
-    "_reading_order",
     "_regular_letters",
     "analyze",
     "check_page",

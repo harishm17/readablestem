@@ -1346,7 +1346,6 @@ def _text_pass(
     layout_lang: str,
     options: ConversionOptions,
     tracer: Tracer,
-    figure_art: bool = False,
 ) -> text_pass.TextPassResult:
     """Links, cross-references, language, (with FEATURE_COLOUR) colour runs and (with
     struck and styled runs) on the elements, before any step
@@ -1359,7 +1358,6 @@ def _text_pass(
             layout_lang=layout_lang,
             colour=options.colour,
             chosen_lang=options.language,
-            figure_art=figure_art,
         )
         _annotate(span, lang_source=text.lang_source, **text.counts())
     return text
@@ -2200,18 +2198,6 @@ def layout_switches(settings: Settings) -> dict[str, Any]:
     with the same ones. The one list of them: a tool that reads a document as a job does calls
     this under `run_options.using(...)` and does not keep a list of its own."""
     switches: dict[str, Any] = {}
-    if settings.layout_display_grouping:
-        switches["display_grouping"] = True
-    if settings.layout_inline_joins:
-        switches["inline_joins"] = True
-    if settings.region_tree == "on":
-        switches["region_tree"] = True
-    if settings.layout_join_panels:
-        switches["join_panels"] = True
-    if settings.layout_figure_art:
-        switches["figure_art"] = True
-    if settings.layout_matching_under:
-        switches["matching_under"] = True
     if run_options.current().image_pages:
         # The job's own choice, not the deployment's offer (`FEATURE_IMAGE_PAGES`): only a job
         # whose pass will run keeps a paragraph from going on to a page the pass reads.
@@ -2755,7 +2741,6 @@ def _convert(
                         doc.lang,
                         options,
                         tracer,
-                        settings.layout_figure_art,
                     )
                 )
                 for fix in _heading_fixes(made[0].elements, tracer, settings):

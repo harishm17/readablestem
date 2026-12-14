@@ -69,12 +69,11 @@ _MATH_WORDS = frozenset(
     )
 )
 
-# More operator names, taken as maths words only when `analyze(inline_joins=True)`.
+# More operator names, taken as maths words (docs/layout.md "Inline formulas kept whole").
 _MORE_MATH_WORDS = frozenset(("erfi", "erfc", "supp", "diam", "codim", "coker", "arccot"))
 
 # Words of a sentence that no formula multiplies out of three italic letters: set in italic (a
-# theorem's statement), "for" and "and" are words, not the variables f, o, r. Only when
-# `analyze(inline_joins=True)`.
+# theorem's statement), "for" and "and" are words, not the variables f, o, r.
 _ITALIC_CONNECTIVES = frozenset(("for", "and", "any", "all", "the", "let", "are", "not"))
 
 
@@ -490,7 +489,7 @@ def _word_lengths(
         word = "".join(c.c for c in letters).lower()
         if italic_variables and italic_text and len(letters) > 1 and word in hyphens.words():
             italic_variables = False
-        if italic_variables and document.inline_joins and word in _ITALIC_CONNECTIVES:
+        if italic_variables and word in _ITALIC_CONNECTIVES:
             italic_variables = False
         named = (
             document.tex_made
@@ -502,9 +501,7 @@ def _word_lengths(
         )
         for k in members:
             lengths[k] = 1 if italic_variables else len(members)
-            maths_word[k] = (
-                named or word in _MATH_WORDS or (document.inline_joins and word in _MORE_MATH_WORDS)
-            )
+            maths_word[k] = named or word in _MATH_WORDS or word in _MORE_MATH_WORDS
         i = j
     return lengths, maths_word
 
@@ -941,9 +938,6 @@ class _Context:
     # The footnotes the file names, when it names any (`named_links`); None: it names none,
     # and a footnote is decided by its mark and its place (`_footnote`).
     notes: named_links.NamedNotes | None = None
-    # The document is read with the region tree (`regions.py`): the rules that start an entry
-    # (`entries.starts_entry`) are asked.
-    region_tree: bool = False
 
 
 @dataclass(eq=False)

@@ -577,7 +577,7 @@ def _equation_cells(
     def math_centres() -> list[tuple[float, float]]:
         copies = [_Row(list(line.chars), line.vertical, diagonal=line.diagonal) for line in frags]
         found = []
-        for row in _merge_baselines(copies, None):
+        for row in _merge_baselines(copies):
             _classify_row(row, document=document)
             if (
                 row.kind == "math"
@@ -609,7 +609,7 @@ def run(
     *,
     clean: Callable[[str], str],
     document: _Document,
-    accept: Callable[[list[tables.PageTable]], list[tables.PageTable]] | None,
+    accept: Callable[[list[tables.PageTable]], list[tables.PageTable]],
 ) -> list[tables.PageTable] | None:
     """The page's tables where its file states a table the page can be read for, else None (the
     page's tables are then the detector's, as they were: byte for byte). Never raises."""
@@ -636,7 +636,7 @@ def _run(
     *,
     clean: Callable[[str], str],
     document: _Document,
-    accept: Callable[[list[tables.PageTable]], list[tables.PageTable]] | None,
+    accept: Callable[[list[tables.PageTable]], list[tables.PageTable]],
 ) -> list[tables.PageTable] | None:
     if tables._page_turn(frags):  # the stated boxes are the page's own, not the turned copy's
         return None
@@ -755,7 +755,7 @@ def _run(
     for table in built.values():
         table.at_top = tables._at_top(view, table)
         table.at_foot = tables._at_foot(view, table)
-    if accept is not None and built:  # the page's region tree, asked of these as of any table
+    if built:  # the page's region tree, asked of these as of any table
         kept = accept(list(built.values()))
         for i in [i for i, t in built.items() if not any(t is k for k in kept)]:
             refused.append(i)
@@ -846,8 +846,7 @@ def _run(
             t.paths = {drawn[k] for k in t.paths}
             if t.grid.header_rows == 0:  # a straddling box's header rows are evidence, not a grid
                 _header_from(t, straddling[i])
-        if accept is not None:
-            got = accept(got)
+        got = accept(got)
         if got:
             hidden_lines |= mine
         else:  # a refused table the search of its own part finds nothing in is the page's again
@@ -876,8 +875,7 @@ def _run(
             t.lines = {left_lines[k] for k in t.lines}
             t.picks = {left_lines[k]: v for k, v in t.picks.items()}
             t.paths = {left_paths[k] for k in t.paths}
-        if accept is not None:
-            rest = accept(rest)
+        rest = accept(rest)
     out: list[tables.PageTable] = []
     for t in sorted([*accepted_tables, *found_here, *rest], key=lambda t: (t.bbox[1], t.bbox[0])):
         if any(tables._overlaps(t.bbox, o.bbox) for o in out):

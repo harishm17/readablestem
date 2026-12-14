@@ -42,19 +42,6 @@ class _Document:
     inside a line, words it writes whole.
     `link_cuts`: where the file's own link annotations run across a line break inside a printed
     address (`hyphens.link_cut`), for the join of that break (`hyphens.joins_inside_token`).
-    `grouping`: `analyze(display_grouping=...)`.
-    `inline_joins`: `analyze(inline_joins=...)`: the rules that keep the whole inline formula in one
-    run (docs/layout.md "Inline formulas kept whole").
-    `region_tree`: `analyze(region_tree=...)`: the pages are read with a tree of regions
-    (`regions.py`) in place of one gutter.
-    `panels`: `analyze(join_panels=...)`: the panels of one captioned figure are one figure
-    (`figures._join_panels`).
-    `figure_art`: `analyze(figure_art=...)`: a page's drawings are read without the paint no clip
-    lets through (`page_type.page_drawings`), and a row the edge of a figure's box cuts through
-    is the figure's label (`figures._cut_by`), and a pen drawing typed labels name is a figure
-    (`page._pen_figures`).
-    `matching_under`: `analyze(matching_under=...)`: the columns of a matching exercise end where
-    their labels stop counting (`regions._Build._grid`).
     `image_pages`: `analyze(image_pages=...)`, the job's choice of the image page pass: a
     paragraph does not go on over a page break from or onto a page the pass reads
     (`joins._join_page_splits`).
@@ -73,12 +60,6 @@ class _Document:
     compounds: frozenset[str] = frozenset()
     whole_words: frozenset[str] = frozenset()
     link_cuts: frozenset[tuple[str, str]] = frozenset()
-    grouping: bool = False
-    inline_joins: bool = False
-    region_tree: bool = False
-    panels: bool = False
-    figure_art: bool = False
-    matching_under: bool = False
     image_pages: bool = False
     reader_takes: reader_route.Takes | None = None
     # Where each page's time goes. `analyze` makes one that times; the default times nothing.

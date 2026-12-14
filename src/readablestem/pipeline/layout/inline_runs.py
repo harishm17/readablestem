@@ -680,7 +680,7 @@ def _classify_row(row: _Row, *, document: _Document = _PLAIN) -> None:
         row.score = max(row.score, EQUATION_THRESHOLD)
     elif prose == 0 and row.score >= EQUATION_THRESHOLD and ratio >= 0.5:
         row.kind = "math"
-    elif document.grouping and prose >= 1 and ratio >= 0.5 and _joined_formulas(row, info):
+    elif prose >= 1 and ratio >= 0.5 and _joined_formulas(row, info):
         row.kind = "math"  # "P(A) = 1 and P(B) = 2": two formulas of one display
         row.reasons = [*row.reasons, JOINED_REASON]
     elif prose == 0 and ratio >= 0.6 and len(ink) <= 40:
@@ -740,7 +740,7 @@ def _inline_runs(
                 or (c == ":" and i + 1 < n and chars[i + 1].c == "=")  # ":=", from \\coloneqq
                 or _separator_in_bracket(chars, info, i, depth, document=document)
                 or (
-                    (document.tex_made or (document.inline_joins and _TEX_FACE.match(c_font)))
+                    (document.tex_made or _TEX_FACE.match(c_font))
                     and glyph_math.script_punctuation(chars, info.script, i)
                 )
                 or (
@@ -774,8 +774,7 @@ def _inline_runs(
             if reasons:
                 runs.append((start, end, reasons))
     runs = _outside_addresses(chars, runs)
-    if document.inline_joins:
-        runs = _joined_labels(chars, info, runs)
+    runs = _joined_labels(chars, info, runs)
     joined = _with_simple_maths(row, info, _join_signatures(chars, runs), document=document)
     found = _with_chemistry(row, kinds, _with_nuclides(row, kinds, joined))
     return _clear_of_entry_numbers(row, found) if row.contents_level else found
@@ -1308,8 +1307,6 @@ def _math_word_joins(
     "a \\equiv b mod n" is one formula: the space before "mod" and the one after it are the
     author's `\\bmod` and `\\pmod` spacing, not the end of a formula. The run so far must be maths
     on its own evidence, and the word must not be the first thing of the run."""
-    if not document.inline_joins:
-        return False
     before = next((k for k in range(i - 1, start - 1, -1) if not chars[k].blank), None)
     after = next((k for k in range(i + 1, len(chars)) if not chars[k].blank), None)
     if before is None or after is None:
@@ -1330,7 +1327,7 @@ def _separator_in_bracket(
     """Is the colon or semicolon at `i` an argument separator inside a bracket the run opened
     ("I(A : B)", "P(n; m)") that closes on this row with maths in between? Ending the run there
     left the bracket open in one formula and its closing half in the next."""
-    if not (document.inline_joins and document.tex_made and chars[i].c in ";:" and depth > 0):
+    if not (document.tex_made and chars[i].c in ";:" and depth > 0):
         return False
     for k in range(i + 1, min(len(chars), i + 40)):
         c = chars[k]
@@ -1454,10 +1451,7 @@ def _trim_run(
         changed = False
         while end > start and (
             chars[end - 1].blank
-            or (
-                chars[end - 1].c in ",.;:"
-                and not (document.grouping and _trailing_ellipsis(chars, start, end))
-            )
+            or (chars[end - 1].c in ",.;:" and not _trailing_ellipsis(chars, start, end))
         ):
             end -= 1
             changed = True

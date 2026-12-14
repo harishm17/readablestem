@@ -1,6 +1,6 @@
-"""Columns and reading order: the gutter between columns, full-width lines, section breaks and
-the order rows are read in.
-"""
+"""The parts of reading order that the region tree (`regions.py`) asks: top-down order inside a
+region, the section break, and the gutter of a page (`_find_gutter`), which only the blanks of a
+page ask (`page._mark_blanks`) before the tree is made."""
 
 from __future__ import annotations
 
@@ -8,30 +8,8 @@ import bisect
 import itertools
 import statistics
 from collections.abc import Iterable, Sequence
-from typing import Protocol
 
 from readablestem.core.types import BBox
-from readablestem.pipeline.layout.furniture import _margin_zone
-from readablestem.pipeline.layout.rows import _column_of
-from readablestem.pipeline.layout.shared import _Row
-
-
-class _Ordering(Protocol):
-    """What stands in place of a gutter when the page is read by a region tree
-    (`regions.RegionTree`): it orders the boxes itself."""
-
-    def order(
-        self,
-        boxes: Sequence[BBox],
-        body: float,
-        context: Sequence[BBox] = (),
-        *,
-        blocks: bool = False,
-        earlier: bool = False,
-    ) -> list[int]: ...
-
-
-Gutter = tuple[float, float] | _Ordering | None
 
 MIN_GUTTER = 8.0  # narrowest white gap between two text columns
 MAX_GUTTER_CROSSINGS = 24  # lines that may cross a gutter (centred titles, captions)
@@ -56,7 +34,7 @@ MAX_BREAK_LINES = 3
 MIN_RUN_LINES = 5
 
 
-def _find_gutter(boxes: list[BBox], *, slide: bool = False) -> tuple[float, float] | None:
+def _find_gutter(boxes: list[BBox]) -> tuple[float, float] | None:
     """The white vertical gap between two text columns, or None for one column.
 
     Looks for an x-interval near the middle that (almost) no narrow line touches, with at
@@ -64,15 +42,15 @@ def _find_gutter(boxes: list[BBox], *, slide: bool = False) -> tuple[float, floa
     and whose rows are long enough to be prose (two table columns are not text columns).
     A couple of lines may cross it: a centred title or caption does not undo the columns.
     """
-    if len(boxes) < (4 if slide else 6):
+    if len(boxes) < 6:
         return None
     left, right = min(b[0] for b in boxes), max(b[2] for b in boxes)
     width = right - left
     if width < 150:
         return None
     narrow = [b for b in boxes if b[2] - b[0] <= 0.55 * width]
-    gutter = _gutter_of(narrow, left, width, slide)
-    if gutter is not None or slide:
+    gutter = _gutter_of(narrow, left, width)
+    if gutter is not None:
         return gutter
     # A first page: a title, the authors and their affiliations, an abstract across the page,
     # the columns under it. The centred lines of that head cross the gutter more often than a
@@ -91,7 +69,7 @@ def _find_gutter(boxes: list[BBox], *, slide: bool = False) -> tuple[float, floa
             across = None
     for top in stops[:MAX_HEAD_STOPS]:
         under = [b for b in narrow if b[1] >= top - 1.0]
-        gutter = _gutter_of(under, left, width, slide)
+        gutter = _gutter_of(under, left, width)
         if gutter is not None:
             sides = (
                 [b for b in under if b[2] <= gutter[0] + 0.5],
@@ -168,9 +146,7 @@ def _columns_run(
     return len(rows) >= MIN_RUN_LINES * (len(breaks) + 1)
 
 
-def _gutter_of(
-    narrow: list[BBox], left: float, width: float, slide: bool
-) -> tuple[float, float] | None:
+def _gutter_of(narrow: list[BBox], left: float, width: float) -> tuple[float, float] | None:
     """The gutter of these narrow lines: the gap that fewest of them cross, with the columns'
     lines on both sides (`_gutter_with`)."""
     events = sorted([(b[0], 1) for b in narrow] + [(b[2], -1) for b in narrow])
@@ -178,7 +154,7 @@ def _gutter_of(
     # of the longest left-column lines. A gutter crossed by more than MAX_GUTTER_CROSSINGS
     # lines is no gutter (and the cap keeps a page of thousands of rows linear).
     for allowed in range(min(max(2, len(narrow) // 10), MAX_GUTTER_CROSSINGS) + 1):
-        gutter = _gutter_with(narrow, events, allowed, left, width, slide)
+        gutter = _gutter_with(narrow, events, allowed, left, width)
         if gutter is not None:
             return gutter
     return None
@@ -190,7 +166,6 @@ def _gutter_with(
     allowed: int,
     left: float,
     width: float,
-    slide: bool = False,
 ) -> tuple[float, float] | None:
     best: tuple[float, float] | None = None
     for gap0, gap1 in _sparse_intervals(events, allowed):
@@ -203,34 +178,16 @@ def _gutter_with(
         return None
     lefts = [b for b in narrow if b[2] <= best[0] + 0.5]
     rights = [b for b in narrow if b[0] >= best[1] - 0.5]
-    # A slide's column has two or three short lines (a heading and a bullet), whose left edges
-    # line up two by two (a bullet's text, its continuation); a page's has three.
-    wanted = 2 if slide else 3
     for side in (lefts, rights):
-        if len(side) < wanted:
+        if len(side) < 3:
             return None
-        if slide:
-            aligned = max(sum(abs(b[0] - a[0]) <= 2.5 for b in side) for a in side)
-        else:
-            edge = min(b[0] for b in side)
-            aligned = sum(b[0] <= edge + 2.5 for b in side)
-        if aligned < wanted:
+        edge = min(b[0] for b in side)
+        aligned = sum(b[0] <= edge + 2.5 for b in side)
+        if aligned < 3:
             return None
-        if statistics.median(_line_widths(side)) < (0.15 if slide else 0.3) * width:
+        if statistics.median(_line_widths(side)) < 0.3 * width:
             return None
     return best
-
-
-def _words_both_sides(rows: Sequence[_Row], gutter: tuple[float, float], height: float) -> bool:
-    """Each side of `gutter` has a row with a word of three letters or more."""
-    split = (gutter[0] + gutter[1]) / 2
-    has = {"L": False, "R": False}
-    for row in rows:
-        if row.vertical or _margin_zone(row, height) is not None:
-            continue
-        if any(w.isalpha() and len(w) >= 3 for w in row.clean.split()):
-            has["L" if (row.x0 + row.x1) / 2 < split else "R"] = True
-    return has["L"] and has["R"]
 
 
 def _sparse_intervals(events: list[tuple[float, int]], allowed: int) -> list[tuple[float, float]]:
@@ -270,60 +227,6 @@ def _visual_lines(boxes: list[BBox]) -> list[list[float]]:
 def _line_widths(boxes: list[BBox]) -> list[float]:
     """Widths of the visual lines (`_visual_lines`)."""
     return [x1 - x0 for x0, _, x1, _ in _visual_lines(boxes)]
-
-
-def _reading_order(
-    boxes: Sequence[BBox],
-    gutter: Gutter,
-    body: float,
-    context: Sequence[BBox] = (),
-    *,
-    blocks: bool = False,
-    earlier: bool = False,
-) -> list[int]:
-    """Indices of `boxes` in reading order.
-
-    Two columns: left column, then right column, segment by segment, where full-width
-    items close a segment: items crossing the gutter, and narrow items at a section break
-    across both columns (see `_section_break`). `context` boxes (e.g. figures while
-    ordering text) shape the column extents but are not returned. A region tree in place of
-    the gutter orders the boxes itself; `blocks` says they are blocks, not rows; `earlier` is
-    `_top_down`'s.
-    """
-    if gutter is not None and not isinstance(gutter, tuple):
-        return gutter.order(boxes, body, context, blocks=blocks, earlier=earlier)
-    if gutter is None:
-        return _top_down(boxes, range(len(boxes)), earlier=earlier)
-    everything = list(boxes) + list(context)
-    columns = [_column_of(b, gutter) for b in everything]
-    sides = {
-        side: _ColumnExtent(
-            [b for b, c in zip(everything, columns, strict=True) if c == side], body
-        )
-        for side in ("L", "R")
-    }
-    for i, (box, column) in enumerate(zip(everything, columns, strict=True)):
-        if column != "S" and _section_break(
-            box, sides[column], sides["R" if column == "L" else "L"], body
-        ):
-            columns[i] = "S"
-    spanning = sorted(
-        (i for i in range(len(boxes)) if columns[i] == "S"),
-        key=lambda i: (boxes[i][1], boxes[i][0]),
-    )
-    starts = [boxes[i][1] for i in spanning]
-    segments: dict[tuple[int, str], list[int]] = {}
-    for i in range(len(boxes)):
-        if columns[i] != "S":
-            segment = bisect.bisect_right(starts, boxes[i][1])
-            segments.setdefault((segment, columns[i]), []).append(i)
-    order: list[int] = []
-    for segment in range(len(spanning) + 1):
-        for side in ("L", "R"):
-            order.extend(_top_down(boxes, segments.get((segment, side), []), earlier=earlier))
-        if segment < len(spanning):
-            order.append(spanning[segment])
-    return order
 
 
 class _ColumnExtent:
@@ -396,7 +299,7 @@ def _top_down(boxes: Sequence[BBox], members: Iterable[int], *, earlier: bool = 
     inside or beside it) would otherwise pull everything it spans into one "line" and
     order it by x instead of top to bottom.
 
-    With `earlier` (`LAYOUT_FIGURE_ART`) an item that misses the last line because its height is
+    With `earlier` an item that misses the last line because its height is
     more than three times that of the line's first item (or the other way round), and that
     starts above the bottom of that first item (it stands beside it, not under it), goes to
     the line before that one if it fits there (one line back, no further). Three figures side

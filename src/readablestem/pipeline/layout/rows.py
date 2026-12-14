@@ -937,8 +937,7 @@ _ITEM_NUMBER = re.compile(r"^\d{1,4}\s?[.)]\s")  # opens an item, in the next co
 def _starts_item(current: _Row, frag: _Row, gap: float) -> bool:
     """Does `frag` open with an item number ("212 . Using the graph") after a gap wider than a
     word space? On a baseline shared by two columns it is the next column's item, not the
-    end of `current`'s line (a gutter narrower than 4 x the size is no gutter to
-    `_merge_baselines`, which has none for a page it reads whole). Only after words or
+    end of `current`'s line. Only after words or
     punctuation: the 2 of "√2." that ends a formula is no item number."""
     tail = current.clean[-1:]
     return (
@@ -948,10 +947,9 @@ def _starts_item(current: _Row, frag: _Row, gap: float) -> bool:
     )
 
 
-def _merge_baselines(
-    frags: list[_Row], gutter: tuple[float, float] | None, rules: Sequence[_Path] = ()
-) -> list[_Row]:
-    """Merge fragments that share a baseline into rows, never across the column gutter."""
+def _merge_baselines(frags: list[_Row], rules: Sequence[_Path] = ()) -> list[_Row]:
+    """Merge fragments that share a baseline into rows. The rows are of one column: the columns
+    of a page are the region tree's (`regions.prepare` reads each leaf's fragments apart)."""
     frags = _lift_stacked_pairs(_lift_stacked_fractions(frags, rules))
     rows: list[_Row] = []
     horizontal = sorted((f for f in frags if not f.vertical), key=lambda f: f.baseline)
@@ -967,12 +965,7 @@ def _merge_baselines(
         current = band[0]
         for frag in band[1:]:
             gap = frag.x0 - current.x1
-            crosses = (
-                gutter is not None and current.x1 <= gutter[0] + 1 and frag.x0 >= gutter[1] - 1
-            )
-            lead, rest = (
-                _leading_script(frag, current.size) if gap < 0 and not crosses else (None, None)
-            )
+            lead, rest = _leading_script(frag, current.size) if gap < 0 else (None, None)
             if lead is not None and _stacked_tail(current, lead):
                 # The lowered half of a stacked pair (the 4 of SO4 2-) under the raised half
                 # that ends the row: it goes in beside it, not after the row's text.
@@ -987,11 +980,10 @@ def _merge_baselines(
             if (
                 (
                     -0.5 * current.size <= gap <= 4 * max(current.size, frag.size)
-                    and not crosses
                     and not _starts_item(current, frag, gap)
                 )
-                or (gap < 0 and not crosses and _label_over_arrow(current, frag))
-                or (not crosses and gap >= 0 and _half_reaction_label(current, frag))
+                or (gap < 0 and _label_over_arrow(current, frag))
+                or (gap >= 0 and _half_reaction_label(current, frag))
             ):
                 current = _join_rows(current, frag)
             else:
@@ -1000,7 +992,7 @@ def _merge_baselines(
         rows.append(current)
     rows.extend(f for f in frags if f.vertical)
     for row in rows:
-        row.column = _column_of(row.bbox, gutter)
+        row.column = "L"
     return _attach_big_operators(_attach_scripts(rows))
 
 
@@ -1420,15 +1412,6 @@ def _stacked_tail(row: _Row, frag: _Row) -> bool:
     )
 
 
-def _column_of(box: BBox, gutter: tuple[float, float] | None) -> str:
-    if gutter is None:
-        return "L"
-    split = (gutter[0] + gutter[1]) / 2
-    if box[0] < split - 2 and box[2] > split + 2:
-        return "S"
-    return "L" if (box[0] + box[2]) / 2 < split else "R"
-
-
 def _text_char(c: _Char) -> bool:
     """A letter or digit of upright text: not italic, not in a maths font, not a maths
     alphanumeric. The base of H2O, Na+, cm3, 226Ra; a variable (an italic x, a letter in
@@ -1528,9 +1511,7 @@ def _quads(annot: pymupdf.Annot, display: _Display) -> list[BBox]:
     return boxes
 
 
-def page_paint(
-    page: pymupdf.Page, *, figure_art: bool = False
-) -> tuple[list[Strike], list[Highlight]]:
+def page_paint(page: pymupdf.Page) -> tuple[list[Strike], list[Highlight]]:
     """The marks on `page` that may strike text through and the ones that may highlight it,
     for the text pass, from one read of the page's drawings and annotations.
 
@@ -1538,9 +1519,9 @@ def page_paint(
     bar no thicker than `STRIKE_MAX_PT`, and the quads of every StrikeOut annotation.
     Highlights: the quads of every Highlight annotation, and every visible filled rectangle
     within `HIGHLIGHT_MAX_PT`, with its colour. A page too complex to read its drawings
-    (`page_type.too_complex`) gives its annotations only. With `figure_art` (`LAYOUT_FIGURE_ART`)
-    the drawings are read as layout reads them (`page_type.page_drawings`): a line or a fill that
-    a clip lets nowhere through is no strike and no highlight. The caller holds `_LOCK`."""
+    (`page_type.too_complex`) gives its annotations only. The drawings are read as layout
+    reads them (`page_type.page_drawings`): a line or a fill that a clip lets nowhere through is
+    no strike and no highlight. The caller holds `_LOCK`."""
     display = _Display.of(page)
     marks: list[Strike] = []
     lit: list[Highlight] = []
@@ -1548,7 +1529,7 @@ def page_paint(
         marks.extend(Strike(box, True) for box in _quads(annot, display))
     for annot in page.annots(types=[pymupdf.mupdf.PDF_ANNOT_HIGHLIGHT]) or ():
         lit.extend(Highlight(box) for box in _quads(annot, display))
-    drawings = page_type.page_drawings(page) if figure_art else page.get_cdrawings()
+    drawings = page_type.page_drawings(page)
     if page_type.too_complex(drawings):
         return marks, lit
     seen = page_type.paint_visibility(drawings)

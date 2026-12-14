@@ -78,7 +78,6 @@ _FRESH5_COMMON = {
     "FEATURE_TABLES": "true",
     "FEATURE_NOTATION_MEMORY": "true",
     "EQUATION_LINE_CONTEXT": "true",
-    "LAYOUT_DISPLAY_GROUPING": "false",
     "CLAUDE_SECOND_CHECK": "off",
     "ANTHROPIC_MAIN_MODEL": "claude-opus-5-5",
     "ANTHROPIC_CHEAP_MODEL": "claude-haiku-5-5",

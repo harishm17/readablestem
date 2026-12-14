@@ -1,5 +1,5 @@
-"""The region tree (`REGION_TREE`, docs/layout.md "The region tree"): pages the one-gutter reading
-order gets wrong and the tree gets right.
+"""The region tree (docs/layout.md "The region tree"): pages a single gutter cannot read and the
+tree reads in order.
 
 Each page is generated here: lines of text in a few blocks whose first word is a tag (a letter and
 two digits). The reading order is the tags' letters, with a run of one letter counted once, so
@@ -26,9 +26,9 @@ def _lines(page: pymupdf.Page, tag: str, x: float, top: float, count: int, width
         page.insert_text((x, top + 13 * i), f"{tag}{i:02d} {WORDS}"[:width], fontsize=9)
 
 
-def _read(doc: pymupdf.Document, pattern: re.Pattern[str] = TAG, *, on: bool) -> str:
+def _read(doc: pymupdf.Document, pattern: re.Pattern[str] = TAG) -> str:
     """The letters of the tags in reading order, a run of one letter counted once."""
-    result = layout.analyze(doc.tobytes(), region_tree=on)
+    result = layout.analyze(doc.tobytes())
     words = [
         w
         for e in result.elements
@@ -43,16 +43,15 @@ def _page() -> tuple[pymupdf.Document, pymupdf.Page]:
     return doc, doc.new_page(width=595, height=842)
 
 
-def _right_only_on(doc: pymupdf.Document, wanted: str, pattern: re.Pattern[str] = TAG) -> None:
-    assert _read(doc, pattern, on=False) != wanted
-    assert _read(doc, pattern, on=True) == wanted
+def _reads(doc: pymupdf.Document, wanted: str, pattern: re.Pattern[str] = TAG) -> None:
+    assert _read(doc, pattern) == wanted
 
 
 def test_a_notes_column_is_read_after_the_body():
     doc, page = _page()
     _lines(page, "A", 40, 100, 30, 58)
     _lines(page, "N", 440, 100, 12, 20)
-    _right_only_on(doc, "AN")
+    _reads(doc, "AN")
 
 
 def test_text_on_both_sides_of_a_picture_is_two_columns():
@@ -62,7 +61,7 @@ def test_text_on_both_sides_of_a_picture_is_two_columns():
     pixels = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 100, 200), False)
     pixels.set_rect(pixels.irect, (120, 160, 200))
     page.insert_image(pymupdf.Rect(250, 120, 350, 400), pixmap=pixels)
-    _right_only_on(doc, "AB")
+    _reads(doc, "AB")
 
 
 def test_a_boxed_region_is_read_whole_after_the_text_that_wraps_it():
@@ -72,26 +71,25 @@ def test_a_boxed_region_is_read_whole_after_the_text_that_wraps_it():
     _lines(page, "B", 338, 205, 5, 40)
     _lines(page, "P", 40, 191, 7, 66)
     _lines(page, "Q", 40, 296, 5, 140)
-    _right_only_on(doc, "PBQ")
+    _reads(doc, "PBQ")
 
 
 SELFMADE = Path(__file__).parent / "workflows" / "corpus" / "selfmade"
 
 
-def _tables(name: str, page: int, *, on: bool = True) -> tuple[list, layout.Layout]:
-    result = layout.analyze((SELFMADE / f"{name}.pdf").read_bytes(), region_tree=on)
+def _tables(name: str, page: int) -> tuple[list, layout.Layout]:
+    result = layout.analyze((SELFMADE / f"{name}.pdf").read_bytes())
     return [e for e in result.elements if e.page == page and e.kind.value == "table"], result
 
 
-def test_two_text_columns_are_no_table_with_the_tree_on_or_off():
+def test_two_text_columns_are_no_table():
     # The text boxes of a syllabus's body and of its sidebar paired at their sentence ends are
     # read as a grid: most of its lines hold one cell, so it is two columns of text
-    # (`tables._text_block_dropped`), tree on or off. The grading table, in one column, is kept.
-    for on in (True, False):
-        tables, result = _tables("s02_syllabus_sidebar", 0, on=on)
-        assert [t.bbox[2] < 400 for t in tables] == [True]
-        texts = {e.text for e in result.elements if e.page == 0 and e.kind.value == "heading"}
-        assert {"Learning Outcomes", "Key Dates"} <= texts
+    # (`tables._text_block_dropped`). The grading table, in one column, is kept.
+    tables, result = _tables("s02_syllabus_sidebar", 0)
+    assert [t.bbox[2] < 400 for t in tables] == [True]
+    texts = {e.text for e in result.elements if e.page == 0 and e.kind.value == "heading"}
+    assert {"Learning Outcomes", "Key Dates"} <= texts
 
 
 def test_a_ruled_table_that_spans_the_columns_on_purpose_is_kept():
@@ -105,5 +103,5 @@ def test_a_ruled_table_that_spans_the_columns_on_purpose_is_kept():
     grid_table(page, rows, x0=40, y0=260, widths=[170.0, 170.0, 170.0], height=20)
     _lines(page, "C", 40, 420, 12, 44)
     _lines(page, "D", 320, 420, 12, 44)
-    result = layout.analyze(doc.tobytes(), region_tree=True)
+    result = layout.analyze(doc.tobytes())
     assert [e.kind.value for e in result.elements].count("table") == 1

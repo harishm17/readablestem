@@ -2050,8 +2050,7 @@ def _label_owners(
                     continue
                 gap = _stroke_gap(row.bbox, figure, held[id(figure)])
                 if (
-                    document.figure_art
-                    and not inside
+                    not inside
                     and _cut_by(row.bbox, figure.drawing)
                     and not _text_of_page(row, rows)
                 ):
@@ -2524,7 +2523,7 @@ def _starts_block(
 
     The signals, each of a kind of start that the geometry of a paragraph's lines does not
     show (SW34): an entry of a glossary or a list of terms (a lead term), the "Keywords:"
-    line, and with the region tree an entry of an index or an outline (`entries`); a note
+    line, an entry of an index or an outline (`entries`); a note
     or an affiliation (a raised digit or sign at the line start, in smaller type than the
     body, after a line that does not go on); a theorem, definition, proof or example (its
     label, at the end of a sentence or in another style than the line above; a numbered one
@@ -2533,7 +2532,7 @@ def _starts_block(
     the line numbers of the margin of a passage, `_margin_number`). The signals that need the
     page's line ends (`edges`) are not applied without them."""
     text = row.clean
-    if ctx.region_tree and entries.starts_entry(prev, row, run):
+    if entries.starts_entry(prev, row, run):
         return True
     if _KEYWORDS_LINE.match(text) is not None:
         return True
