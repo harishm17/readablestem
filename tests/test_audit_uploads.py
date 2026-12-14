@@ -27,7 +27,7 @@ from fixtures.web.support import (
     token,
     upload,
 )
-from readablestem.core import structure_move
+from readablestem.core import sandbox, structure_move
 from readablestem.pipeline.layout import analyze
 from readablestem.web import page_images, pdf_probe, uploads
 from readablestem.web.db import Blob, Job, QuotaDay, session_scope
@@ -304,13 +304,15 @@ def test_the_probe_child_gets_no_secrets_from_the_environment(monkeypatch):
     for name in ("SESSION_SECRET", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DATABASE_URL"):
         monkeypatch.setenv(name, "not-a-real-value")
     seen = {}
-    real_run = uploads.subprocess.run
+    real = uploads.subprocess.Popen
 
-    def spy(*args, **kwargs):
+    def spy(argv, *args, **kwargs):
         seen.update(kwargs.get("env") or {"INHERITED": "all"})
-        return real_run(*args, **kwargs)
+        if str(sandbox.LAUNCHER) in argv:  # confined: the program's own is in the launcher's spec
+            seen.update(json.loads(argv[-1])["env"])
+        return real(argv, *args, **kwargs)
 
-    monkeypatch.setattr(uploads.subprocess, "run", spy)
+    monkeypatch.setattr(uploads.subprocess, "Popen", spy)
     assert inspect_pdf_isolated(make_pdf(1), max_pages=5) == 1
     assert seen and "INHERITED" not in seen, "the child inherited the whole environment"
     assert "not-a-real-value" not in seen.values()

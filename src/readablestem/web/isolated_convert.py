@@ -330,16 +330,9 @@ def self_check(timeout_s: float = CHECK_TIMEOUT_S) -> bool:
     command = [sys.executable, "-m", "readablestem.web.conversion_child", "--check"]
     try:
         # confined as a conversion is: this also checks that the confinement lets it start
-        with sandbox.confined(command, child_environment(), read=child_reads()) as (argv, env):
-            done = subprocess.run(
-                argv,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                env=env,
-                timeout=timeout_s,
-                check=False,
-            )
+        done = sandbox.run_confined(
+            command, child_environment(), b"", timeout_s, read=child_reads()
+        )
     except (OSError, subprocess.TimeoutExpired) as exc:
         log_event(
             logger, "conversion_child_check_failed", logging.ERROR, error_type=type(exc).__name__
@@ -541,9 +534,10 @@ class _Conversion:
             pass  # the child was killed while the request ran
 
     def kill_group(self) -> None:
+        """End the child and everything it started (`sandbox.stop`: its supervisor kills and
+        reaps them, the group kill is the backstop), and reap it."""
         if self.proc is not None:
-            with suppress(ProcessLookupError, PermissionError):
-                os.killpg(self.proc.pid, signal.SIGKILL)
+            sandbox.stop(self.proc, group=True)
 
     def reap(self) -> int | None:
         """Kill the child's process group, wait for the child, close the socket. Returns

@@ -24,7 +24,9 @@
   the web process's environ, where the keys are, or open an INET socket. `ops sandbox-probe`
   checks it from such a child and fails when it can (`pid1_environ_readable`,
   `parser_child_inet_socket`). LibreOffice is given its build id in the new profile, so it
-  starts once instead of restarting itself. The HTML of every `tests/fixtures` PDF and a Word
+  starts once instead of restarting itself. A confined child that runs too long or is cancelled
+  is stopped through its launcher, which reaps what the program started, and a program killed by
+  SIGKILL is reported as killed (the launcher had exited 125). The HTML of every `tests/fixtures` PDF and a Word
   file is byte-identical before and after.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said

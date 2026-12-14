@@ -466,6 +466,14 @@ def _stated_pages(archive: zipfile.ZipFile, names: set[str]) -> int | None:
 # --------------------------------------------------------------------------- LibreOffice
 
 
+def install_folder(soffice: str) -> Path:
+    """What a confined Office child must execute and read to run `soffice`
+    (`uploads._office_child`): LibreOffice's install folder (the one holding `program/`, as
+    under /usr/lib or /opt), else the program file alone."""
+    program = Path(soffice).resolve()
+    return program.parent.parent if program.parent.name == "program" else program
+
+
 def _build_id(soffice: str) -> str | None:
     """LibreOffice's build id (`buildid` in `program/versionrc` beside the program), or None.
     A new profile that names it in `user/extensions/buildid` starts once: without it LibreOffice

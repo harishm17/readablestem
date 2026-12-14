@@ -225,6 +225,8 @@ BACKEND_ENV = "READABLESTEM_SANDBOX_BACKEND"  # "bwrap" or "landlock": try only 
 # keep a signal or an abstract unix socket inside the sandbox (6).
 LANDLOCK_MIN_ABI = 6
 LAUNCHER = Path(__file__).with_name("landlock_exec.py")
+# The interpreter the Landlock launcher runs in: this process's own, as it started.
+_INTERPRETER = sys.executable
 # Shown in place of a file of the system that must look absent (`hide`), on the Landlock backend:
 # an executable that does nothing, first on PATH.
 _STUB = "#!/bin/sh\nexit 0\n"
@@ -640,13 +642,15 @@ def confined(
     keep_fds: tuple[int, ...] = (),
     source: bool = False,
     sockets: tuple[str, ...] = (),
+    programs: tuple[Path, ...] = (),
 ):
     """`(argv, env)` to start `command` (with `env`, its whole environment) as a child that parses
     uploaded bytes: through the Landlock launcher (`core/landlock_exec.py`), so a code-execution
     bug in MuPDF or LibreOffice cannot read the keys or reach the network.
 
     The child reads and executes the system trees and the interpreter's folders (`_python_trees`),
-    reads `read` and `_CONFINED_READS`, and writes only a private folder made for this run (its
+    reads `read` and `_CONFINED_READS`, reads and executes `command[0]` and `programs` (files or
+    folders: a configured LibreOffice), and writes only a private folder made for this run (its
     `TMPDIR` and working folder, removed when the block ends). It cannot read another process's
     environment or memory (Landlock: a process outside its domain), open a socket other than
     AF_UNIX, or act on another process of the user (`seccomp.program(parser=True)`). From ABI 6
@@ -685,7 +689,8 @@ def confined(
     spec = {
         "min_abi": 1,
         "cwd": str(scratch),
-        "exec": [*trees, *_python_trees(), str(scratch)],
+        "exec": [*trees, *_python_trees(), str(scratch), str(Path(command[0]).resolve())]
+        + [str(path) for path in programs],
         "read": [*reads, *_CONFINED_READS, *(str(path) for path in read)],
         "write": write,
         "files_rw": files_rw,
@@ -700,7 +705,7 @@ def confined(
     }
     try:
         yield (
-            [sys.executable, "-I", "-S", str(LAUNCHER), json.dumps(spec)],
+            [_INTERPRETER, "-I", "-S", str(LAUNCHER), json.dumps(spec)],
             {"PATH": "/usr/bin:/bin"},
         )
     finally:
@@ -708,14 +713,52 @@ def confined(
 
 
 def run_confined(
-    command: list[str], env: dict[str, str], data: bytes, timeout_s: float
+    command: list[str],
+    env: dict[str, str],
+    data: bytes,
+    timeout_s: float,
+    *,
+    read: tuple[Path, ...] = (),
 ) -> subprocess.CompletedProcess[bytes]:
-    """`command` run to its end as a `confined` child, with `data` on its stdin and its stdout
-    and stderr captured; raises what `subprocess.run` raises (`TimeoutExpired`, `OSError`)."""
-    with confined(command, env) as (argv, environment):
-        return subprocess.run(
-            argv, input=data, capture_output=True, timeout=timeout_s, check=False, env=environment
-        )
+    """`command` run to its end as a `confined` child (reading `read` too), with `data` on its
+    stdin and its stdout and stderr captured; raises what `subprocess.run` raises
+    (`TimeoutExpired`, once `stop` has ended it, and `OSError`)."""
+    with (
+        confined(command, env, read=read) as (argv, environment),
+        subprocess.Popen(
+            argv,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=environment,
+        ) as proc,
+    ):
+        try:
+            out, err = proc.communicate(data, timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            stop(proc)
+            raise
+        return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+
+
+def stop(proc: subprocess.Popen, *, group: bool = False) -> None:
+    """End a child started with `confined` and reap it. SIGTERM first: the launcher's supervisor
+    answers it by killing and reaping everything the program started, so nothing is left as a
+    zombie or an orphan. Then SIGKILL, to its process group with `group` (a child started with
+    `start_new_session`), the backstop for one that did not end. Where the child is the program
+    itself (no confinement on this machine) the SIGTERM goes to the program."""
+    if proc.poll() is None:
+        with contextlib.suppress(ProcessLookupError):
+            proc.send_signal(signal.SIGTERM)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=TERM_GRACE_SECONDS)
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        if group:
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        proc.wait(timeout=TERM_GRACE_SECONDS)
 
 
 def _landlock_spec(
@@ -813,7 +856,7 @@ def _run(
             scratch=scratch, stubs=stubs, program=program, busy_marker=str(marker),
             step_file=str(marker_dir / "step"),
         )  # fmt: skip
-        argv = [sys.executable, "-I", "-S", str(LAUNCHER), json.dumps(spec)]
+        argv = [_INTERPRETER, "-I", "-S", str(LAUNCHER), json.dumps(spec)]
         rw_hosts = (*(host for host, _ in rw), scratch)
     else:
         program = filters.program() if seccomp else None

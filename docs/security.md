@@ -621,8 +621,9 @@ the outline, part and page-move children in `web/uploads.py`, the page images, t
 child, the Word check and LibreOffice's child) is started through `sandbox.confined`: the
 Landlock launcher of the LaTeX sandbox (`core/landlock_exec.py`) with the parser seccomp filter
 (`core/seccomp.py`, `program(parser=True)`). Under it the child reads and runs only the system
-trees and the interpreter's folders, reads the model folder, writes only a private folder that
-is removed when it ends, cannot read another process's environ or memory (Landlock's scope: a
+trees, the interpreter's folders, its own program and LibreOffice's install folder (wherever
+`SOFFICE_PATH` puts it), reads the model folder, writes only a private folder that is removed
+when it ends, cannot read another process's environ or memory (Landlock's scope: a
 process outside its domain), cannot open a socket other than AF_UNIX, cannot use the calls that
 act on another process (pidfd, `process_madvise`, `kcmp` and the like), and from Landlock ABI 6
 cannot signal a process outside its domain. LibreOffice's child may also make a Unix socket in
@@ -630,7 +631,10 @@ cannot signal a process outside its domain. LibreOffice's child may also make a 
 says and will not start without it; the parent removes it afterwards, and the profile names
 LibreOffice's build so that it does not restart itself and trip over its own pipe
 (`web/office_convert.py`, `_build_id`). What the child starts itself (the layout probes,
-LibreOffice, the LaTeX sandbox of a source job) inherits all of it. Railway has no user
+LibreOffice, the LaTeX sandbox of a source job) inherits all of it. A child that runs too long
+or is cancelled is stopped through its launcher (`sandbox.stop`: SIGTERM, which the launcher
+answers by killing and reaping everything the program started; then SIGKILL to the group as the
+backstop), so nothing it started is left behind. Railway has no user
 namespaces, so bubblewrap is not used here; Landlock and seccomp are what the deployed kernel
 has (the probe passed on the Landlock backend, 2026-11-04). `ops sandbox-probe` starts such a
 child and fails when it can read `/proc/1/environ` or this process's environ

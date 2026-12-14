@@ -450,7 +450,7 @@ def _read_moved(
 
     def expire() -> None:
         fired.set()
-        child.kill()
+        sandbox.stop(child)
 
     stop = threading.Timer(timeout_s, expire)
     stop.start()
@@ -476,8 +476,7 @@ def _read_moved(
         status = child.wait()
     finally:
         stop.cancel()
-        child.kill()  # one that is done is not touched; one still running is stopped
-        child.wait()
+        sandbox.stop(child)  # one that is done is not touched; one still running is stopped
         feeder.join()
     if fired.is_set() or status != 0:  # a child that died has not said it all, whatever it said
         raise UploadRejected(
@@ -688,7 +687,7 @@ def _run_office_child(
     data: bytes, soffice: str, timeout_s: float
 ) -> tuple[bytes, office_convert.Census]:
     command = [sys.executable, "-m", "readablestem.web.office_convert", soffice, str(timeout_s)]
-    out = _office_child(command, data, timeout_s + OFFICE_OVERHEAD_S, libreoffice=True)
+    out = _office_child(command, data, timeout_s + OFFICE_OVERHEAD_S, soffice=soffice)
     header, _, body = out.partition(b"\n")
     try:
         answer = json.loads(header.decode("utf-8"))
@@ -724,16 +723,18 @@ def _office_pipes() -> set[str]:
 
 
 def _office_child(
-    command: list[str], data: bytes, timeout_s: float, *, libreoffice: bool = False
+    command: list[str], data: bytes, timeout_s: float, *, soffice: str | None = None
 ) -> bytes:
     """The stdout of an Office child (`web.office_convert`) given `data`, confined
-    (`sandbox.confined`: LibreOffice writes only its private folder, and with `libreoffice` makes
-    its pipe in `_OFFICE_PIPE_DIR`, removed here), in a process group of its own that is killed
-    when it ends; `UploadRejected("office_failed")` where it cannot start or does not end in
-    `timeout_s`."""
+    (`sandbox.confined`: LibreOffice writes only its private folder; with `soffice`, the program
+    it runs, its install is executable and it makes its pipe in `_OFFICE_PIPE_DIR`, removed
+    here), in a process group of its own that is ended with it (`sandbox.stop`);
+    `UploadRejected("office_failed")` where it cannot start or does not end in `timeout_s`."""
+    libreoffice = soffice is not None
     sockets = (_OFFICE_PIPE_DIR,) if libreoffice else ()
+    programs = (office_convert.install_folder(soffice),) if soffice is not None else ()
     before = _office_pipes() if libreoffice else set()
-    with sandbox.confined(command, child_env(), sockets=sockets) as (argv, env):
+    with sandbox.confined(command, child_env(), sockets=sockets, programs=programs) as (argv, env):
         try:
             child = subprocess.Popen(
                 argv,
@@ -748,10 +749,9 @@ def _office_child(
         try:
             out, _ = child.communicate(data, timeout=timeout_s)
         except (subprocess.TimeoutExpired, OSError):
-            office_convert.kill_group(child)
             raise UploadRejected("office_failed") from None
         finally:
-            office_convert.kill_group(child)
+            sandbox.stop(child, group=True)  # LibreOffice starts helpers
             for pipe in (_office_pipes() - before) if libreoffice else ():
                 with contextlib.suppress(OSError):
                     os.unlink(pipe)

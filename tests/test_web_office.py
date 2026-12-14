@@ -7,6 +7,7 @@ for `soffice`; the ones that run the real program are skipped where it is not in
 
 from __future__ import annotations
 
+import json
 import stat
 import sys
 from pathlib import Path
@@ -17,6 +18,7 @@ from sqlalchemy import select
 
 from fixtures import office
 from fixtures.web.support import ALICE, WebEnv, csrf_from, job_id_from, login, make_pdf
+from readablestem.core import sandbox
 from readablestem.web import office_convert, uploads
 from readablestem.web.db import Blob, Job, QuotaDay, session_scope
 
@@ -33,7 +35,7 @@ def fake_soffice(tmp_path: Path, pages: int = 1) -> str:
     script.write_text(
         f"#!{sys.executable}\nimport sys\nargs = sys.argv[1:]\n"
         "out = args[args.index('--outdir') + 1]\n"
-        f"open(out + '/input.pdf', 'wb').write(open({str(pdf)!r}, 'rb').read())\n"
+        f"open(out + '/input.pdf', 'wb').write({pdf.read_bytes()!r})\n"  # (confined)
     )
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
     return str(script)
@@ -147,9 +149,11 @@ def test_the_child_that_reads_the_file_gets_no_secrets(web, monkeypatch):
     seen = []
     real = subprocess.Popen
 
-    def watching(*args, **kwargs):
+    def watching(argv, *args, **kwargs):
         seen.append(kwargs.get("env"))
-        return real(*args, **kwargs)
+        if str(sandbox.LAUNCHER) in argv:  # confined: the program's own is in the launcher's spec
+            seen.append(json.loads(argv[-1])["env"])
+        return real(argv, *args, **kwargs)
 
     monkeypatch.setattr(uploads.subprocess, "Popen", watching)
     assert send(web.browser, office.docx(), "notes.docx").status_code == 303
