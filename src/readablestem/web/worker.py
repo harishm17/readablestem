@@ -85,6 +85,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import os
 import re
 import threading
 import time
@@ -169,6 +170,8 @@ STORE_RETRY_DELAY_S = 1.0
 # The retention backstop: first run this long after the loop starts, then this often.
 PURGE_FIRST_S = 600.0
 PURGE_EVERY_S = 3600.0
+# How often the watchdog (`Worker._watch`) looks at when the loop last showed life.
+WATCH_S = 30.0
 DISCARDED = "discarded"
 _CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 # Float sums of many small costs drift by ~1e-16; this keeps an exact fit under a cap.
@@ -453,6 +456,9 @@ class _Attempt:
     # The course symbols this attempt's conversion was handed (`_converter_kwargs`), kept with
     # the result (`web.notation.applied_record`). User content: never logged.
     notation: list[NotationEntry] = field(default_factory=list)
+    # Whether each region carry-over asks about looks the same in the earlier file and the new
+    # one, drawn before the result is stored (`Worker._compare_ahead`), keyed by (page, box).
+    compared: dict[tuple[int, carry_edits.Box | None], bool] = field(default_factory=dict)
 
 
 @dataclass
@@ -1196,6 +1202,7 @@ class Worker:
 
     def _store(self, attempt: _Attempt, output: ConversionOutput, seconds: float) -> str:
         job_id = attempt.claim.job_id
+        attempt.compared = self._compare_ahead(attempt)
         try:
             stored = self._write_result_retrying(attempt, output)
         except Exception as exc:
@@ -1312,7 +1319,7 @@ class Worker:
                     )
                 )
             if earlier is not None:
-                self._carry_decisions(session, job, result, output.crops, earlier)
+                self._carry_decisions(session, job, result, output.crops, earlier, attempt.compared)
             # A part of a longer file: its pages are numbered as in that file, and the file
             # is made again from the result (lazily, `current_html`) to say so.
             combine_rules.number_part_pages(job, result)
@@ -1369,7 +1376,9 @@ class Worker:
 
     # ------------------------------------------------------------------ earlier decisions
 
-    def _earlier_version(self, session: Session, job: Job) -> Earlier | None:
+    def _earlier_version(
+        self, session: Session, job: Job, *, keep_snapshot: bool = False
+    ) -> Earlier | None:
         """The result whose decisions this one inherits, with its crops, or None.
 
         A job being tried again inherits from its own earlier result (T3-1: the decisions
@@ -1377,14 +1386,15 @@ class Worker:
         earlier version the upload said it revises (T3-2, `web.carry`), if it is still the
         owner's, finished and not past its deletion time. When it is not (deleted, or past
         its time, while this one waited or converted) the snapshot taken at the upload is
-        used (`web.carry_snapshot`); it is removed here either way, its use being over."""
+        used (`web.carry_snapshot`); it is removed here either way, its use being over, unless
+        `keep_snapshot` (a look ahead of the store, `_compare_ahead`)."""
         if (job.retries or job.rerun_version) and job.result_json:
             source, own = job, True
         elif job.revises_job_id:
             source, own = session.get(Job, job.revises_job_id), False
         else:
             return None
-        snapshot = None if own else carry_snapshot.pop(session, job.id)
+        snapshot = None if own else carry_snapshot.peek(session, job.id, remove=not keep_snapshot)
         if (
             source is None
             or source.user_id != job.user_id
@@ -1398,6 +1408,38 @@ class Worker:
 
     def _upload_of(self, session: Session, job_id: str) -> bytes | None:
         return upload_of(session, job_id)
+
+    def _compare_ahead(self, attempt: _Attempt) -> dict[tuple[int, carry_edits.Box | None], bool]:
+        """Draw and compare, before the store's transaction, every region carry-over will ask
+        about (`carry_edits.regions_compared`), with the lease beaten as it goes: two drawings
+        a region for a revised upload, so a long list held the job's row lock for minutes and
+        let the lease run out under it. The store looks the answers up and draws only what
+        changed meanwhile (`_carry_decisions`). Never fails the conversion: a problem leaves
+        the answers to be drawn in the store, as before."""
+        answers: dict[tuple[int, carry_edits.Box | None], bool] = {}
+        try:
+            with session_scope(self.factory) as session:
+                job = session.get(Job, attempt.claim.job_id)
+                earlier = (
+                    None if job is None else self._earlier_version(session, job, keep_snapshot=True)
+                )
+                if job is None or earlier is None or earlier.own:
+                    return answers
+                same = self._unchanged(session, job, earlier)
+                regions = carry_edits.regions_compared(
+                    carry_edits.with_omitted_back(earlier.result)
+                )
+            beaten = time.monotonic()
+            for page, box in regions:
+                if attempt.cancelled.is_set():
+                    break
+                answers[(page, box)] = same(page, box)
+                if time.monotonic() - beaten >= self.lease_s / 3:
+                    self._beat(attempt)
+                    beaten = time.monotonic()
+        except Exception as exc:
+            log_exception(logger, "carry_compare_failed", exc, job_id=attempt.claim.job_id)
+        return answers
 
     def _unchanged(self, session: Session, job: Job, earlier: Earlier) -> carry_edits.Unchanged:
         """Does a page, or a region of it, look the same in the earlier file and in the new
@@ -1440,6 +1482,7 @@ class Worker:
         result: DocumentResult,
         crops: dict[str, bytes],
         earlier: Earlier,
+        compared: dict[tuple[int, carry_edits.Box | None], bool],
     ) -> None:
         """Put the earlier result's decisions and edits on the new result
         (`carry.carry_decisions`, `carry_edits`) and make the HTML file again from it. For a
@@ -1457,7 +1500,16 @@ class Worker:
             # The earlier file with its omitted pages back, so what was decided or edited
             # on a page before it was left out is found like anything else.
             old = carry_edits.with_omitted_back(earlier.result)
-            unchanged = self._unchanged(session, job, earlier)
+            drawn: list[carry_edits.Unchanged] = []
+
+            def unchanged(page: int, box: carry_edits.Box | None) -> bool:
+                # Drawn ahead (`_compare_ahead`), or now for a region not drawn then.
+                if (page, box) in compared:
+                    return compared[(page, box)]
+                if not drawn:
+                    drawn.append(self._unchanged(session, job, earlier))
+                return drawn[0](page, box)
+
             edits = carry_edits.carry_structure(
                 old,
                 earlier.crops,
@@ -1611,6 +1663,8 @@ class Worker:
         self._thread = threading.Thread(target=self._loop, name="readablestem-worker", daemon=True)
         self._thread.start()
         log_event(logger, "worker_started")
+        if self.settings.env == "prod":
+            threading.Thread(target=self._watch, name="readablestem-watchdog", daemon=True).start()
         # Holds left by a process that died (a restart, a crash) are given back now, not at
         # midnight. Those of a job still marked running are released when its lease runs out,
         # by attempt (`release_holds(attempts=...)`), so a hold that has no attempt (made by a
@@ -1654,6 +1708,20 @@ class Worker:
         long conversion beats every `lease_s / 3`, so a value past `lease_s` means the
         thread is stuck (a database call that never returns, say)."""
         return time.monotonic() - self._seen_at
+
+    def _watch(self) -> None:
+        """End the process when the loop has shown no life for `health.STALLED_AFTER_S` (a
+        database call that never returns, say): nothing else would restart it, and the host
+        restarts a process that exits. The running job's lease then runs out and it is
+        queued again (`requeue_expired`), its finished steps kept. Ends with `stop`."""
+        from readablestem.web.health import STALLED_AFTER_S
+
+        while not self._stop.wait(WATCH_S):
+            quiet_s = time.monotonic() - self._seen_at
+            if quiet_s > STALLED_AFTER_S and not self._stop.is_set():
+                log_event(logger, "worker_stalled_exit", logging.CRITICAL, seconds=round(quiet_s))
+                logging.shutdown()
+                os._exit(1)
 
     def begin_shutdown(self, timeout: float = 6.0) -> None:
         """Start `stop` on another thread and return at once. Called from the SIGTERM

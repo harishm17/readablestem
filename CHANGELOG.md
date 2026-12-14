@@ -21,6 +21,16 @@
   side in an hour; `/admin` shows both numbers. The uptime workflow fails from day 51 without a
   commit, before GitHub turns its schedule off at 60.
 
+- Nothing waits on the database without an end. On Postgres a connection is given up after 10 s,
+  TCP keepalives find a dead one within about a minute, a row lock is waited for 15 s
+  (`lock_timeout`) and a transaction left idle is ended after 10 minutes. A worker whose loop
+  shows no life for 6 minutes ends its process (`worker_stalled_exit`) so the host restarts it
+  and the running job is queued again. The job page makes a stale file again with no lock held
+  and stores it only if no review write came meanwhile. A revised upload's region comparisons
+  are drawn before the result's transaction, with the lease kept, not under the job's row lock.
+  On SQLite a read that asks for a row lock begins with `BEGIN IMMEDIATE`, so two review tabs
+  that change different items both save (one was lost before).
+
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
 - Layout reads one way, the way production has read since 0.5.22. The six layout switches

@@ -1985,7 +1985,7 @@ structural review edits, a digest of how each region carry-over compares looked 
 PDF (so "this page looks the same" can be answered without that PDF), and the earlier file's
 name. Nothing about the earlier document's deletion time is changed by taking it. If it cannot
 be taken the upload goes through as before. The worker removes it in the same transaction as
-the carry (`carry_snapshot.pop`), whether or not anything carried; every deletion of a job
+the carry (`carry_snapshot.peek`), whether or not anything carried; every deletion of a job
 (`ops.retention.delete_jobs`: owner delete, purge, account erasure) deletes all its blobs, so
 it goes with the job too. A job that fails keeps it until the job is deleted. It counts in the
 person's stored bytes like any blob.
@@ -2017,7 +2017,8 @@ made before a page was left out is found.
   made again (`_apply_words` returns each kind it made), never one.
 - **Pictures and equations added by hand** come back only on the same page, where the region
   looks exactly as it did (both PDFs drawn the same way and compared; a file that is the same
-  bytes needs no drawing), and where the tool has not found something new in that place (a
+  bytes needs no drawing; the worker draws and compares before the store's transaction, its
+  lease kept meanwhile, `worker.Worker._compare_ahead`), and where the tool has not found something new in that place (a
   caption that was there before does not count). The equation keeps its read and what was
   decided about it.
 - **A description in words** travels with the rejection it belongs to
@@ -3906,8 +3907,10 @@ and `Fix.reviewed` in `result_json`, mark the HTML file out of date (`jobs.html_
 and count the write (`jobs.result_version`). The file is made again with
 `pipeline.assemble.render_html`, and its static checks re-run (`result_json.html_checks`,
 listed on the job page), when somebody asks for it: download, view, the Canvas version or
-the job page (`routes.jobs.current_html`, under the job's row lock, so a click that comes
-meanwhile waits and marks it again). A run of clicks therefore costs one render, not one
+the job page (`routes.jobs.current_html`). The render runs with no lock held, and the
+file is stored only if no write came meanwhile (`result_version` and the attempt unchanged);
+otherwise it is made again from the newer result, up to three times, so a slow render never
+makes a review click wait. A run of clicks therefore costs one render, not one
 each, and the figure images in it are kept per crop (`pipeline.figure_images`, 15 minutes,
 64 MB); measured on a 12-page document with 52 crops, a click went from 210 ms of CPU to
 58 ms (`scripts/bench_runtime.py review`). The student note's date is the day of the last
@@ -4376,6 +4379,14 @@ test fails when a table with a user id is added without it.
   revision this release does not know (a newer release migrated it) is accepted and
   logged as `schema_ahead`, so traffic can roll back to an older revision; see
   deploy.md, "Roll back".
+- Every wait on Postgres has an end (`db.POSTGRES_BOUNDS`): 10 s to connect, TCP
+  keepalives that find a dead connection within about a minute, 15 s for a row lock
+  (`lock_timeout`), 10 minutes for a transaction left idle. A request or job step that hits
+  one fails alone instead of holding a connection for ever.
+- SQLite has no row locks. A read that asks for one (`with_for_update`) begins its
+  transaction with `BEGIN IMMEDIATE`, which takes the database's write lock, so two writers
+  that read a row before changing it run one after the other, as on Postgres; two review
+  tabs both save. Plain reads begin no transaction and never wait on a writer.
 - A local SQLite database made by start-up cannot then be upgraded with Alembic (its
   tables already exist). Delete `.local/readablestem.db` if you need to test migrations.
 - `7c1d9a4e2b60` adds `jobs.retention_mode` (server default `day`; old opt-in rows become

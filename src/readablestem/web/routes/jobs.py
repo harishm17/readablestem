@@ -27,8 +27,9 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
 from readablestem.config import Settings
 from readablestem.core import sandbox, uid
@@ -74,7 +75,7 @@ from readablestem.web import job_page as page_rules
 from readablestem.web import outcome as outcome_words
 from readablestem.web import retry as retry_rules
 from readablestem.web import storage as stored_bytes
-from readablestem.web.database import as_utc, utc_today
+from readablestem.web.database import as_utc, rowcount, utc_today
 from readablestem.web.db import (
     SOURCE_MEDIA_PREFIX,
     Blob,
@@ -589,15 +590,26 @@ def _out_of_date(job: Job) -> bool:
     return job.has_html and (job.html_version or 0) < assemble.RENDER_VERSION
 
 
+# A render that finds the result changed under it (a review write came meanwhile) is made again
+# from the new result, at most this many times in all; the last one is then served unstored.
+RENDER_TRIES = 3
+
+
 def current_html(ctx: AppContext, session: Session, job: Job) -> Job:
     """`job` with its HTML file up to date.
 
     A review write changes the stored result and only marks the file out of date
     (`Job.html_stale`): a run of clicks costs one render, made here when somebody asks for
-    the file or for the checks of it (download, view, Canvas, the job page). The row is
-    locked for the rewrite, so a review write that comes meanwhile waits, then marks the
-    file out of date again. The student note's date is the day of the last decision, not
-    of the render.
+    the file or for the checks of it (download, view, Canvas, the job page). The student
+    note's date is the day of the last decision, not of the render.
+
+    The render holds no lock on the row (a dense 100-page document takes seconds, a scanned
+    one twenty, and every write to the job and every other render of it would wait that long,
+    each holding a pooled connection). It is stored by one conditional UPDATE, only while the
+    row still holds the result it was made from (the same `result_version` and `attempts`).
+    A review write or a new conversion that came meanwhile wins: the page is made again from
+    what is stored now, and after `RENDER_TRIES` renders the last one is served without
+    being stored (the next request makes it again).
 
     A page made by an older renderer is out of date too (`assemble.RENDER_VERSION`, written
     in the page's head): it is made again once from the stored result, so a fix to the
@@ -605,12 +617,12 @@ def current_html(ctx: AppContext, session: Session, job: Job) -> Job:
     stored elements and decisions are not touched; the stored checks become those of the
     new page. If that fails, the stored page is served as it is and the failure is logged
     (`older_page_not_remade`): a release must not turn a document that opened into an error."""
-    if job.status != JobStatus.DONE or not _out_of_date(job):
-        return job
     from readablestem.web.review import rerender_job_html
 
-    session.refresh(job, with_for_update=True)
-    if _out_of_date(job):
+    for tries_left in range(RENDER_TRIES, 0, -1):
+        if job.status != JobStatus.DONE or not _out_of_date(job):
+            return job
+        version, attempts = job.result_version or 0, job.attempts or 0
         try:
             result = DocumentResult.model_validate(job.result_json or {})
             with notation.in_force(ctx.factory, ctx.settings, job.id):
@@ -628,9 +640,32 @@ def current_html(ctx: AppContext, session: Session, job: Job) -> Job:
             # is served as it was before pages were made again; the failure is ours to read.
             log_exception(logger, "older_page_not_remade", exc, job_id=job.id)
             return job
-        job.html = html
-        job.result_json = result.model_dump(mode="json", exclude={"html"})
-        job.html_stale = False
+        made = {
+            "html": html,
+            "html_version": assemble.render_version(html),
+            "result_json": result.model_dump(mode="json", exclude={"html"}),
+            "html_stale": False,
+        }
+        stored = rowcount(
+            session.execute(
+                update(Job)
+                .where(
+                    Job.id == job.id,
+                    Job.status == JobStatus.DONE,
+                    Job.result_version == version,
+                    Job.attempts == attempts,
+                )
+                .values(**made)
+                .execution_options(synchronize_session=False)
+            )
+        )
+        if stored or tries_left == 1:
+            # What was stored (or, after the last try, what is served): the row object says
+            # it without being written again.
+            for name, value in made.items():
+                set_committed_value(job, name, value)
+            return job
+        session.refresh(job)
     return job
 
 
