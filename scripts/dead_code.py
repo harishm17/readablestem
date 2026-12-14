@@ -89,13 +89,7 @@ CALLED_BY_A_BASE = {
     "__call__": "a Protocol's call signature",
 }
 # name -> why it stays with no caller in src/ or scripts/.
-_MATH_READER_FAKE = (
-    "the test fake of the second math readers (models/math_readers); it goes if the owner "
-    "deletes those readers"
-)
 KEPT: dict[str, str] = {
-    "FakeTransport": _MATH_READER_FAKE,
-    "json_reply": _MATH_READER_FAKE,
     "parse_system_section": "the documented form of other systems' outputs in a proof bundle "
     "(docs/proof.md); whether the proof engine stays is the owner's call",
     "result_of": "called by the corpus hash runner of the batch's main session "

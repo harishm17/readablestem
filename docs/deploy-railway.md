@@ -164,7 +164,6 @@ production if a required one is missing, and logs the reason):
 | `FEATURE_COURSE_GRANTS` | Course grants: an owner gives a person every document of a course (docs/web.md, "Course grants"). Needs `FEATURE_NOTATION_MEMORY`. Declared on `web` in `railway.ts`. | Off, and stays off until the list in "Before `FEATURE_COURSE_GRANTS` is turned on" below is done. |
 | `FEATURE_BEAMER_SOURCE` | Takes Beamer decks within LaTeX source (needs `FEATURE_LATEX_SOURCE`; docs/web.md). Declared on `web` in `railway.ts`. | Production's value is in the production profile; keep it off until a few real decks have been converted and read. |
 | `INSTALL_LATEXML` | Build argument: adds LaTeXML, TeX Live's base and ImageMagick (about 270 MB; see "LaTeXML" below). Needed for LaTeX source uploads, which also need the sandbox to pass `readablestem ops sandbox-probe` on this image. Declared on `web` in `.railway/railway.ts` so that `railway config apply` keeps it. | Leave as it is: the probe passes on Railway with it. |
-| `INSTALL_MATH_READER` | Build argument: adds the local handwriting reader's model files (0.6 GB; `docs/math-readers.md`, "The local reader"). Only `IMAGE_PAGES_SECOND_READER=local` makes the pipeline call it, and both it and `MATH_READER_LOCAL_ENABLED` are off by default (production's values: the production profile). With it, allow 2 GB of memory. | Unset. |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | How long Railway waits between SIGTERM and SIGKILL for the old deployment (its documented default is 0). The worker stops claiming at once on SIGTERM and gives its running job back; uvicorn waits up to 5 s for open connections, then the worker stop up to 3 s. | `10`, set as `deploy.drainingSeconds` on `web` in `.railway/railway.ts` |
 | `TRACING_ENABLED` and the Langfuse keys | Off. | Leave off. |
 
@@ -550,8 +549,7 @@ web process plus a child of about 0.3-0.5 GB resident. Recommendation:
 **allow 2 GB, expect 0.4 to 0.9 GB resident, and do not set a limit below 1 GB** (an upload is held once while it is read and twice more by the database driver when it is stored, measured with SQLite: so one of 100 MB adds about 300 MB, and `MAX_CONCURRENT_UPLOADS=3` of them 900 MB: 1 GB was enough for 20 MB uploads); with
 `INSTALL_LIBREOFFICE=true` allow 2 GB (LibreOffice's own process holds about 190 MB while a Word file
 converts and is not running when the child peaks, so the peak is the child's: 0.41 to 0.42 GB, measured
-2026-11-19, below); with `INSTALL_MATH_READER=true` and the reader enabled, a child that has loaded it holds
-about 1.1 GB resident (measured, 74 crops), so allow 2 GB there too. Railway bills memory by use, not by what is allowed, so a higher allowance costs nothing
+2026-11-19, below). Railway bills memory by use, not by what is allowed, so a higher allowance costs nothing
 until it is used. Railway's Hobby plan lists up to 48 GB per service in its pricing page;
 a service memory limit is a setting only if you want to cap it (Settings > Resource limits, **confirm**). `.railway/railway.ts` configures no memory limit for `web` (nor CPU), so there is none to raise: leave it unset, or if you set one, set **2 GB** for `web` (three 100 MB uploads in memory at once are about 900 MB, plus the 0.5 to 0.9 GB of a conversion).
 Watch the Metrics tab during the first real conversions and the first 500-page upload.

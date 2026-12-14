@@ -281,11 +281,10 @@ When a job ends `done`, the worker keeps what it took of the models and of the c
 - `job_calls` has one row for each request the job sent to a model: the step, the page,
   the model, the tokens (input, input read from the provider's prompt cache, input written
   to it, output, reasoning), the dollars, the seconds the request took, which try it was,
-  whether the fallback model answered and how it ended. The second reading of an image page
-  is a row with `counted` false: it costs money and is not in `jobs.model_calls`.
+  whether the fallback model answered and how it ended.
 - `job_stages` has the wall seconds of each stage of the job, in order: `queue_wait`,
   `start_up`, the stages of the conversion (`layout`,
-  `image_pages`, `steps`, `second_readings`, `assemble`, `checks`; a LaTeX source has
+  `image_pages`, `steps`, `assemble`, `checks`; a LaTeX source has
   `source` in place of the first four) and `store`.
 - `job_not_finished` has one row for each step that stopped before it had done all of its
   work: the step, the page (empty for a step over the whole document), a reason code and
@@ -295,8 +294,7 @@ When a job ends `done`, the worker keeps what it took of the models and of the c
   `memory_limit` and `cap_reached` (the job's limit on dollars or on model calls). Written
   today: `equation`, `table` and `figure` when the job's limit stopped the steps (elements
   done of elements); `image_page`, one row for each page the limit kept from being read;
-  `second_reader`, when its time ran out (`time_limit`) or its own dollar share was spent
-  (`cap_reached`), with the equations read of those it could have read; `page_type`, one
+  `page_type`, one
   row for each page that was typed without its ink because its ink analysis stopped
   (`work_budget` when a count of work ran out, the same on every machine; `time_limit` when
   the clock guard against a hang fired; such a page may be handwriting that was not seen as

@@ -495,9 +495,10 @@ ANYWAY_KEY = "anyway"
 # accepted in one action (T3-11), and a table cell the model read at the person's request.
 BULK_KEY = "bulk"
 MODEL_READ_KEY = "model_read"
-# `True` in `after` of an edit made by pressing one of a second reader's choices on the card
-# (`web.reading_chips`): the form says so (`CHOICE_ORIGIN`) and the LaTeX must be one the card
-# offered, so the mark is a fact about the edit and not a label a form can put on any text.
+# `True` in `after` of an edit made by pressing one of the choices for a doubtful symbol on the
+# card (`web.reading_chips`; the name is kept for stored rows): the form says so
+# (`CHOICE_ORIGIN`) and the LaTeX must be one the card offered, so the mark is a fact about the
+# edit and not a label a form can put on any text.
 CHOICE_KEY = "second_reader_choice"
 CHOICE_ORIGIN = "second_reader_choice"
 # The same for the other reading of an equation (`EquationFix.other_latex`: the crop's or the

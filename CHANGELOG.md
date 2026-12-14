@@ -13,6 +13,12 @@
   `DECISIONS_*`, `CLAUDE_SECOND_CHECK`, `CLAUDE_CHECK_*` and `CLAUDE_CANARY*` settings, its prompts
   and `eval/verifier_metrics.py`. It was off in production. Stored results with `verifications`
   and proof recordings with `"t": "verify"` rows still load; those answers are ignored.
+- The second maths readers are deleted: `models/math_readers` (the Claude, OpenAI and local
+  TexTeller readers), the step that compared their reading with the page's
+  (`pipeline/image_page_reconcile.py`), the 12 `MATH_READER_*` and `IMAGE_PAGES_SECOND_READER*`
+  settings, the Dockerfile's `INSTALL_MATH_READER` stage and `docs/math-readers.md`. They were off
+  in production. The one-click choices for a doubtful symbol on the review card stay (the page
+  reader names its own doubts); a stored result with `image_pages.second_reader` still loads.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

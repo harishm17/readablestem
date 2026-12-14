@@ -1339,8 +1339,8 @@ f-strings and text added together are all compared by their text (a re-wrapped l
 change). In a `models/` module every module-level string is also one, whatever its length
 (a constant such as `EQUATION_INSTRUCTIONS`). A comment, a docstring, a `raise`, an `assert`
 and a log message are not text. A change needs the reports of its task: `EQUATION*` the
-equations report, `FIGURE*` the figures report, a module `equation*`, `figure*`, `table*`,
-`image_page*` or a `math_readers` module that task's reports, any other the
+equations report, `FIGURE*` the figures report, a module `equation*`, `figure*`, `table*`
+or `image_page*` that task's reports, any other the
 document report. A constant or helper a request takes from another module of those packages (`from m import
 NAME`, `m.name()`) is followed one step, into that module, and counts as `m.NAME` in the module that
 imports it, so changing the helper's text asks for the same reports as changing the importer's.

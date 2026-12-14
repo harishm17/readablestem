@@ -144,16 +144,15 @@ class ReadBudget(JobBudget):
     job_max_usd: float = 0.0
     job_max_calls: int = 0
 
-    def _reserve(self, amount_usd: float, *, count_call: bool = True) -> Reservation:
+    def _reserve(self, amount_usd: float) -> Reservation:
         # One attempt, as `_AttemptBudget` does: the hold goes on the row only when it is this
         # reservation's turn in the job's line (`JobBudget.reserve`), and comes off again when the
         # attempt is refused, so a waiting one does not inflate the row.
-        calls = 1 if count_call else 0
-        self._hold(amount_usd, calls)
+        self._hold(amount_usd)
         try:
-            return super()._reserve(amount_usd, count_call=count_call)
+            return super()._reserve(amount_usd)
         except BaseException:
-            self._adjust(-amount_usd, -calls)
+            self._adjust(-amount_usd, -1)
             raise
 
     def settle(self, reservation: Reservation, actual_usd: float) -> None:
@@ -162,17 +161,18 @@ class ReadBudget(JobBudget):
         self._adjust(max(0.0, actual_usd) - reservation.amount_usd, 0)
         super().settle(reservation, actual_usd)
 
-    def _hold(self, amount_usd: float, calls: int) -> None:
+    def _hold(self, amount_usd: float) -> None:
         assert self.factory is not None
-        under = [Job.cost_usd + amount_usd <= self.job_max_usd + _EPSILON]
-        if calls:
-            under.append(Job.model_calls + calls <= self.job_max_calls)
+        under = [
+            Job.cost_usd + amount_usd <= self.job_max_usd + _EPSILON,
+            Job.model_calls + 1 <= self.job_max_calls,
+        ]
         with session_scope(self.factory) as session:
             won = rowcount(
                 session.execute(
                     update(Job)
                     .where(Job.id == self.job_id, Job.status == JobStatus.DONE, *under)
-                    .values(cost_usd=Job.cost_usd + amount_usd, model_calls=Job.model_calls + calls)
+                    .values(cost_usd=Job.cost_usd + amount_usd, model_calls=Job.model_calls + 1)
                     .execution_options(synchronize_session=False)
                 )
             )
@@ -187,7 +187,7 @@ class ReadBudget(JobBudget):
             return
         if used is None:
             raise BudgetExceeded("cancelled", "the document is gone")
-        if calls and int(used.model_calls or 0) + calls > self.job_max_calls:
+        if int(used.model_calls or 0) + 1 > self.job_max_calls:
             raise BudgetExceeded("job_calls", f"document call cap {self.job_max_calls} reached")
         raise BudgetExceeded("job_usd", f"document spend cap ${self.job_max_usd:.2f} reached")
 

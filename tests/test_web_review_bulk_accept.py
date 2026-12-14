@@ -315,8 +315,8 @@ def kept_page_output() -> ConversionOutput:
 
 def test_an_item_read_from_an_image_is_never_a_bulk_candidate_whatever_its_checks_say():
     """ADR 0007, point 12: handwritten and scanned maths and tables are each their own decision,
-    also when nothing failed and a second reader agreed (the failed check that normally keeps
-    them out is not what the rule rests on)."""
+    also when nothing failed (the failed check that normally keeps them out is not what the
+    rule rests on)."""
     from readablestem.core.types import IMAGE_PAGE_REASON, Check
     from readablestem.web.review import is_clean_table, is_image_page_item
 
@@ -325,7 +325,7 @@ def test_an_item_read_from_an_image_is_never_a_bulk_candidate_whatever_its_check
     fix = result.fix_for("p1-e2")
     assert fix is not None and bulk_accept.is_bulk_candidate(fix, "equations", element)
     element.reasons = [*element.reasons, IMAGE_PAGE_REASON]
-    fix.checks = [Check(name="image_page.second_reader", passed=True, code="second_reader_agrees")]
+    fix.checks = [Check(name="equation.no_text_layer", passed=True, code="no_text_layer")]
     assert is_image_page_item(element)
     assert not bulk_accept.is_bulk_candidate(fix, "equations", element)
     assert "p1-e2" not in [f.element_id for f in bulk_accept.candidates(result, "equations")]

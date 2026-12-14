@@ -150,10 +150,6 @@ ROWS: tuple[CheckLine, ...] = (
     # --- scanned and handwritten pages read from an image
     # a page read from its image, blocks counted
     _page("image_page_converted", "optional"),
-    # equations the second reader did not read
-    _document("second_reader_unavailable", "optional"),
-    # equations left out by the second reader's cap
-    _document("second_reader_budget", "optional"),
     # a page the model's page order did not reach: the budget ran out, the rules' order stands
     _page("page_order_stopped", "optional", not_checked=True),
     # a page whose page-order answer failed its check or never came: the rules' order stands

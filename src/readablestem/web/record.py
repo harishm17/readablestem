@@ -104,7 +104,7 @@ ACTION_WORDS = {
     UNDO_ACTION: "Undid the decision before",
 }
 # A decision with a mark in its `after` (web.review.BULK_KEY, MODEL_READ_KEY) says more.
-CHOICE_WORDS = "Edited: chose the reading a second reader gave for one symbol"
+CHOICE_WORDS = "Edited: chose another reading the tool offered for one symbol"
 WITNESS_WORDS = "Edited: chose the other reading of this equation"
 BULK_WORDS = "Accepted, together with the other clean tables, in one action"
 # The bulk accepts of equations and figures (web.bulk_accept) keep their kind under BULK_KEY.

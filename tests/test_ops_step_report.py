@@ -34,6 +34,7 @@ def test_the_report_gives_each_step_and_stage_by_page_and_by_percentile():
                 call("describe", 1.0, 0.01),
                 call("describe", 2.0, 0.02, cached=50),
                 call("describe", 10.0, 0.03, cached=100, outcome="timeout"),
+                # a row stored before 2026-12-14: a request that was not a counted model call
                 call("second_reader", 0.5, 0.004, counted=False),
             ],
             stages=stages(queue_wait=30.0, layout=1.0, steps=3.0),

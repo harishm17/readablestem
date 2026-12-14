@@ -189,13 +189,6 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "symbol here and used the context to settle some, so compare it with the original page.",
     ("image_page.read_confidence", "read_low"): "Part of this was hard to read, so compare "
     "it with the original page and correct what is wrong.",
-    # A second reader's reading of a handwritten equation (pipeline.image_page_reconcile)
-    ("image_page.second_reader", "second_reader_differs"): "A second reader looked at the "
-    "picture of this equation and read it differently, so compare it with the original page "
-    "symbol by symbol.",
-    ("image_page.second_reader", "second_reader_agrees"): "A second reader looked at the "
-    "picture of this equation and read it the same way; the original page is still the only "
-    "thing that can confirm it.",
     ("image_page.maths_always_checked", "maths_checked"): "This was read from an image and holds "
     "math, and every such block is checked, however sure the reader was: compare each formula "
     "with the original page symbol by symbol.",
@@ -533,11 +526,6 @@ REASON_MESSAGES: dict[str, str] = {
     "budget_job_usd": "This document's spending limit was reached before this item was converted.",
     "budget_job_calls": "This document's limit on model calls was reached before this item "
     "was converted.",
-    # The handwriting readers' own share of the budget (models.math_readers.engine.ReaderBudget).
-    # A note on a fix that stands, never the reason of a failed one: `run._budget_scope` stops the
-    # job on a failed fix with a budget_ reason.
-    "budget_reader_usd": "The second reading of this expression was skipped because its share of "
-    "this document's budget was used, so the first reading stands and still needs your decision.",
     "budget_cancelled": "The conversion was stopped before this item was converted.",
     "budget_unknown": "A spending limit was reached before this item was converted.",
     # Pages and handwriting kept as images before any model work (pipeline.page_type).
@@ -666,8 +654,6 @@ NOTICE_MESSAGES: dict[str, str] = {
     "image_page_converted": "A scanned or handwritten page was converted from an image of "
     "it: nothing in the PDF can confirm the reading, so compare it with the original, which "
     "is kept with the page.",
-    "second_reader_unavailable": "A second reader could not read some handwritten equations, "
-    "so they have only the first reading, and each one is still a decision for you.",
     "page_order_stopped": "The budget for this document ran out before the model could "
     "check the reading order of this page, so the page keeps the order this tool's rules "
     "found. Check that its columns, notes and headers are read in the right order.",
@@ -675,9 +661,6 @@ NOTICE_MESSAGES: dict[str, str] = {
     "answer did not pass this tool's check, or the page could not be sent to it), so the page "
     "keeps the order this tool's rules found. Check that its columns, notes and headers are "
     "read in the right order.",
-    "second_reader_budget": "The second reader's share of this document's budget ran out before "
-    "some handwritten equations, so they have only the first reading, and each one is still a "
-    "decision for you.",
     "page_omitted": "You left this page out of the student file and of the review, and the "
     "file says that it is not there.",
     # "{count}" is the number of paragraphs or list items left out of this page.

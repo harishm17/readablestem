@@ -9,8 +9,8 @@ most one `events.Outcome`: its kind, the reason code that put it in front of the
 - edited: "Save edit", "Use my edit anyway", "Save, decide later", a changed cell, level or
   description, a symbol changed on the Symbols screen, a paragraph's words, a line made a
   heading.
-- replaced: the other reading was taken (a second reader's choice or the other reading of an
-  equation, on the card, or "Use the grid read from the PDF" on a table).
+- replaced: the other reading was taken (a choice for a doubtful symbol or the other reading of
+  an equation, on the card, or "Use the grid read from the PDF" on a table).
 - rejected: "Keep as image", "Keep the original", a heading kept as bold text.
 - removed: "This is not a table", "Not an equation", a page left
   out (a page put back takes it back: -1).

@@ -1582,22 +1582,6 @@ class PageRoute(BaseModel):
     figures: int = 0
 
 
-class SecondReaderSummary(BaseModel):
-    """What the second reader of handwritten equations did in one job (`pipeline.image_page_
-    reconcile`). Counts and seconds only, so the parent process can log it for an operator."""
-
-    reader: str
-    considered: int = 0  # handwritten display equations it could have read
-    read: int = 0  # reads that gave a reading
-    agreed: int = 0
-    differed: int = 0
-    with_choices: int = 0  # differed, and the difference became choices on the card
-    unavailable: int = 0  # no reading: an error, a timeout, an unusable answer, or no time left
-    over_budget: int = 0  # not asked: the readers' own dollar share was spent
-    seconds: float = 0.0
-    cost_usd: float = 0.0
-
-
 class ImagePagesSummary(BaseModel):
     """The image page pass for a document (ADR 0007). Content-free; `cost_usd` is also in
     `DocumentStats.cost_usd`."""
@@ -1613,7 +1597,8 @@ class ImagePagesSummary(BaseModel):
     # Pages the page reader was asked about and could not read that stay as layout read them
     # (maths pages, mixed pages): counted here, not in `fell_back`, which is pages kept as images.
     left_typed: int = Field(default=0, exclude_if=lambda v: not v)
-    second_reader: SecondReaderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Results stored before 2026-12-14 may hold `second_reader`, the counts of a second reading
+    # of handwritten equations that is gone; the key is ignored when they load.
 
 
 class SourceProblem(BaseModel):
@@ -1798,12 +1783,14 @@ class CallFact(BaseModel):
     """One request a conversion sent to a model, with the page it was about. Content-free:
     codes, counts, seconds and dollars (`pipeline.step_facts`)."""
 
-    # A `ModelCall.step`, or "second_reader".
+    # A `ModelCall.step` (rows stored before 2026-12-14 may also say "second_reader" or
+    # "second_check", requests of an optional second reading or check that are gone).
     step: str
     page: int | None = None  # 0-based; None for a request about the whole document
     model: str = ""
-    # Whether it is in the job's call count. A second reading is not: only its dollars count
-    # toward the job's limits.
+    # Whether it is in the job's call count. Every request is now; rows stored before
+    # 2026-12-14 may hold an optional second reading or check that was not, whose dollars only
+    # counted toward the job's limits.
     counted: bool = True
     input_tokens: int = 0  # the whole prompt, cached and cache-written tokens included
     cached_input_tokens: int = 0

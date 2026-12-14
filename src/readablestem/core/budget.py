@@ -13,13 +13,6 @@ Flow for one call: `reservation = budget.reserve(estimate)` -> call the model ->
 `budget.settle(reservation, actual_cost)`. If the call raises, `settle(reservation, 0)`
 releases the hold (the provider may still bill a failed call; the estimate is an upper
 bound, so settling at the real usage when it is known is preferred).
-
-A request that is not one of the steps' own calls, an optional second reading
-(`models.math_readers`), reserves with `count_call=False`: it is held against every dollar
-cap like any call, but it neither needs nor uses one of the job's model calls. The call cap
-was sized for the steps' own calls; if the readings counted, an equation-heavy document that
-fits today would run out of calls part way and its last elements would fail, so an optional
-reading would change other elements.
 """
 
 from __future__ import annotations
@@ -126,12 +119,9 @@ class JobBudget:
     _line: deque[object] = field(default_factory=deque, repr=False)
     _lock: threading.Condition = field(default_factory=threading.Condition, repr=False)
 
-    def reserve(
-        self, amount_usd: float, *, count_call: bool = True, wait: bool = True
-    ) -> Reservation:
+    def reserve(self, amount_usd: float, *, wait: bool = True) -> Reservation:
         """Hold `amount_usd` against the job's and the daily dollar caps, and one of the
-        job's model calls unless `count_call` is False (an optional second reading,
-        not one of the steps' own calls: see the module docstring). Raises BudgetExceeded.
+        job's model calls. Raises BudgetExceeded.
 
         A dollar cap is never smaller than what is spent plus what the calls in flight hold,
         and a call refused for a dollar cap while others of this job are in flight is not
@@ -150,7 +140,7 @@ class JobBudget:
         wait on its own holds: it passes `wait=False` (`models.anthropic_batch`, the eval CLI's
         batch), which makes one plain attempt, with no line and no wait."""
         if not wait:
-            return self._reserve(amount_usd, count_call=count_call)
+            return self._reserve(amount_usd)
         deadline = time.monotonic() + SETTLE_WAIT_ROUNDS * SETTLE_WAIT_S
         place = object()
         with self._lock:
@@ -164,7 +154,7 @@ class JobBudget:
                 with self._lock:
                     settled_before = self._settled
                 try:
-                    return self._reserve(amount_usd, count_call=count_call)
+                    return self._reserve(amount_usd)
                 except BudgetExceeded as exc:
                     if exc.scope not in _SETTLING_HELPS:
                         raise
@@ -181,16 +171,15 @@ class JobBudget:
                 self._line.remove(place)
                 self._lock.notify_all()
 
-    def _reserve(self, amount_usd: float, *, count_call: bool = True) -> Reservation:
+    def _reserve(self, amount_usd: float) -> Reservation:
         """One attempt at `reserve`."""
         with self._lock:
-            if count_call and self.calls + 1 > self.max_calls:
+            if self.calls + 1 > self.max_calls:
                 raise BudgetExceeded("job_calls", f"document call cap {self.max_calls} reached")
             if self.spent_usd + self._held + amount_usd > self.max_usd + 1e-12:
                 raise BudgetExceeded("job_usd", f"document spend cap ${self.max_usd:.2f} reached")
             reservation = self.guard.reserve(amount_usd)  # may raise "daily"
-            if count_call:
-                self.calls += 1
+            self.calls += 1
             self._held += amount_usd
             self._open += 1
             return reservation

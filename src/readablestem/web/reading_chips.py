@@ -1,12 +1,13 @@
 """One-click choices for a doubtful symbol on the review card (`Element.alternatives`).
 
-When a second reader read a handwritten equation differently in a few symbols
-(`pipeline.image_page_reconcile`), the card offers each other reading as a button: "Use capital
-X". Each button posts an ordinary edit with the whole LaTeX that choice gives, so it goes
-through the same checks, audit record and undo as typed LaTeX. Nothing is chosen for the
-person, and the buttons appear only while the decision is open and only for the reading they
-were made for (`ReadingAlternatives.latex` is the fix's current LaTeX: after an edit, or an
-undo to another reading, they would point at the wrong characters and are not shown).
+When the page reader names a symbol it was unsure of and what else it may be
+(`pipeline.page_reader_build`, through `reading_alternatives.resolve_doubts`), the card offers
+each other reading as a button: "Use capital X". Each button posts an ordinary edit with the
+whole LaTeX that choice gives, so it goes through the same checks, audit record and undo as
+typed LaTeX. Nothing is chosen for the person, and the buttons appear only while the decision is
+open and only for the reading they were made for (`ReadingAlternatives.latex` is the fix's
+current LaTeX: after an edit, or an undo to another reading, they would point at the wrong
+characters and are not shown).
 
 The words of a button say what the choice means, from its kind and the way the symbol is
 spoken ("capital X", "Greek rho", "the digit 1"), because a screen reader user chooses by what

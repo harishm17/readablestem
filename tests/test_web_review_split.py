@@ -150,7 +150,9 @@ def test_the_review_colours_have_enough_contrast():
 
 
 def _make_old(env) -> None:
-    """Store the result as it was before tiers and page sizes existed."""
+    """Store the result as it was before tiers and page sizes existed, with the fields of the
+    second automated check and the second maths reader that were deleted on 2026-12-14."""
+    gone = {"check": "equation_match", "outcome": "ok", "probabilities": {"match": 0.9}}
     with session_scope(env.ctx.factory) as session:
         job = session.get(Job, env.job_id)
         assert job is not None and job.result_json is not None
@@ -158,8 +160,11 @@ def _make_old(env) -> None:
         data.pop("page_sizes", None)
         data["fixes"] = [
             {k: v for k, v in fix.items() if k not in {"review", "group_key", "group_size"}}
+            | {"verifications": [gone]}
             for fix in data["fixes"]
         ]
+        if data.get("image_pages") is not None:
+            data["image_pages"] = data["image_pages"] | {"second_reader": {"reader": "local"}}
         job.result_json = data
 
 

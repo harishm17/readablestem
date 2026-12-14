@@ -4,8 +4,8 @@ convert_pdf: layout.analyze -> (the page order step, when it is on) -> the pages
 picture of the whole page (the page reader, the image-page pass) -> per page: crops (serial,
 calling thread) -> equation/figure/table steps (thread pool); once every crop is made and the
 steps are at work, still on the calling thread: text_pass.apply and heading_fixes (they need no
-model, so they overlap the model calls instead of delaying the first one) -> the second readings
-of handwritten equations -> assemble.render_html -> html_checks.static_checks.
+model, so they overlap the model calls instead of delaying the first one) ->
+assemble.render_html -> html_checks.static_checks.
 
 Design notes:
 
@@ -55,7 +55,7 @@ Design notes:
 - `layout` (WP2) keeps a few opened PDFs cached for cropping. Once the last crop is made
   (or the run fails) the document is released, so a long-lived worker does not keep a
   user's PDF in memory after its job.
-- Tracer spans (document, headings, page_order, image_pages, second_readings, step, model_call,
+- Tracer spans (document, headings, page_order, image_pages, step, model_call,
   assemble) carry ids, page
   numbers, models, token counts, costs, statuses and reason codes, never document text.
   Attributes are scalars only (WP6 drops anything else); each model request gets its own
@@ -142,7 +142,6 @@ from readablestem.core.types import (
 )
 from readablestem.models import question
 from readablestem.models.base import T, VisionClient, VisionRequest
-from readablestem.models.math_readers.base import MathReader
 from readablestem.models.pricing import UnknownModelError
 from readablestem.observability.tracing import NoopTracer, Tracer
 from readablestem.pipeline import (
@@ -155,7 +154,6 @@ from readablestem.pipeline import (
     heading_step,
     html_checks,
     image_page,
-    image_page_reconcile,
     image_page_vector,
     layout,
     not_equation,
@@ -2098,8 +2096,6 @@ def convert_pdf(
     step_cache: StepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
     tag_observer: Callable[[TagFacts], None] | None = None,
-    readers: Mapping[str, MathReader] | None = None,
-    time_limit_s: float | None = None,
 ) -> ConversionOutput:
     """Convert one PDF (0-based `pages`, all by default) into a `PipelineOutput`.
 
@@ -2128,12 +2124,6 @@ def convert_pdf(
     `tag_observer` is told what reading the file's tags left unsaid, once, as soon as the tags
     are read (and not at all where nothing was left unsaid): a conversion that ends in an error
     or is stopped later has said it already.
-
-    `readers` are the second readers of handwriting (`models.math_readers.build_readers`) for
-    `Settings.image_pages_second_reader`; without them the local reader is built when it is
-    the chosen one (`image_page_reconcile.default_readers`), which is all the conversion child
-    can do (it has no keys and no network). `time_limit_s` is the job's own wall-clock limit when
-    the caller has one: the second readings are kept inside what it leaves.
     """
     if source_envelope.is_envelope(pdf_bytes):  # a LaTeX source job (`readablestem.source`)
         from readablestem.source.convert import convert_source
@@ -2170,34 +2160,7 @@ def convert_pdf(
             step_cache=step_cache,
             call_observer=call_observer,
             tag_observer=tag_observer,
-            readers=readers,
-            time_limit_s=time_limit_s,
         )
-
-
-def _second_readings(
-    elements: list[Element],
-    run: _Run,
-    settings: Settings,
-    readers: Mapping[str, MathReader] | None,
-    *,
-    share_s: float,
-) -> image_page_reconcile.Summary | None:
-    """Compare each handwritten equation's reading with the second reader's, when one is
-    chosen and can be built. Optional: whatever goes wrong here leaves every item as it was."""
-    try:
-        pool = readers if readers is not None else image_page_reconcile.default_readers(settings)
-        reader = image_page_reconcile.chosen(settings, pool)
-        if reader is None:
-            # (a reader that only the parent can build, with no way to reach it from here)
-            log.warning("second_reader_not_built: %s", settings.image_pages_second_reader)
-            return None
-        return image_page_reconcile.reconcile(
-            elements, run.fixes, run.crops, reader, settings, share_s=share_s
-        )
-    except Exception as exc:
-        log.warning("second readings failed: %s", type(exc).__name__)
-        return None
 
 
 def _reader_takes(settings: Settings, image_pages: bool) -> reader_route.Takes:
@@ -2492,8 +2455,6 @@ def _convert(
     step_cache: StepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
     tag_observer: Callable[[TagFacts], None] | None = None,
-    readers: Mapping[str, MathReader] | None = None,
-    time_limit_s: float | None = None,
 ) -> ConversionOutput:
     """`convert_pdf`'s body, with its options already in force. `pdf_bytes` is first made into
     bytes MuPDF may run (`core.structure_move`: bytes are moved here unless `move` made them in
@@ -2775,43 +2736,7 @@ def _convert(
                 page_reader_build.add_to_records(image_summary.per_page, omitted_notes)
         if settings.image_pages_vector_checks and vector_pages and image_built:
             image_page_vector.add_checks(elements, run.fixes, vector_pages)
-        reading_cost = 0.0
-        reading_notices: list[Notice] = []
         stops: list[NotFinished] = []
-        if image_built and settings.image_pages_second_reader != "off":
-            watch.stage("second_readings")
-            with _span(tracer, "second_readings") as reading_span:
-                share = image_page_reconcile.share_s(
-                    settings, time_limit_s, time.perf_counter() - started
-                )
-                reconciled = _second_readings(elements, run, settings, readers, share_s=share)
-                if reconciled is not None:
-                    reading_cost = reconciled.cost_usd
-                    measured.extend(
-                        step_facts.of_reader_call(call, page) for page, call in reconciled.calls
-                    )
-                    reading_notices = reconciled.notices()
-                    asked = reconciled.considered
-                    stops += step_facts.stopped(
-                        step_facts.SECOND_READER,
-                        "time_limit",
-                        done=asked - reconciled.out_of_time,
-                        of=asked,
-                    ) + step_facts.stopped(
-                        step_facts.SECOND_READER,
-                        "cap_reached",
-                        done=asked - reconciled.over_budget,
-                        of=asked,
-                    )
-                    if image_summary is not None:
-                        image_summary.second_reader = reconciled.record()
-                    _annotate(
-                        reading_span,
-                        considered=reconciled.considered,
-                        agreed=reconciled.agreed,
-                        differed=reconciled.differed,
-                        cost_usd=reconciled.cost_usd,
-                    )
         watch.stage("assemble")
         elements, run.fixes = table_math.settle(elements, run.fixes)
         # A box the main model says is no equation goes back to what the PDF has there: words
@@ -2956,8 +2881,6 @@ def _convert(
                 "model_calls": stats.model_calls + order_summary.calls,
             }
         )
-        if reading_cost:
-            stats = stats.model_copy(update={"cost_usd": round(stats.cost_usd + reading_cost, 8)})
         if image_summary is not None:
             costs = {r.page: r.cost_usd for r in image_summary.per_page}
             stats = stats.model_copy(
@@ -3003,7 +2926,6 @@ def _convert(
         *(n for n in doc.notices if not (n.code == TABLES_NOT_SEARCHED and n.page in image_built)),
         *repaired,
         *image_page.notices(image_built),
-        *reading_notices,
         *page_order.notices(order_summary.stopped_pages, order_summary.unchecked_pages),
     ]
     derived = [

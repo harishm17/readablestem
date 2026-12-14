@@ -345,46 +345,6 @@ class Settings(BaseSettings):
     # currently promises no analytics); the script also runs only on readablestem.com.
     analytics_enabled: bool = False
 
-    # --- handwriting: reader B (models/math_readers, docs/math-readers.md). A second reading
-    # of one handwritten expression, made to differ from the page pass's. Both readers are OFF
-    # and the pipeline calls one only when `image_pages_second_reader` names it. Each sends the
-    # crop to a model provider, so a
-    # production start is refused while one is on and the privacy notice does not name that
-    # provider (`ops.launch.recipients_notice_problem`). Timeout and retries are
-    # `model_timeout_s` and `model_max_retries`.
-    # Claude reader (ANTHROPIC_API_KEY): another model than the page pass, a prompt of its own
-    # and one high-resolution crop of the expression, with no page text.
-    math_reader_claude_enabled: bool = False
-    math_reader_claude_model: str = "claude-sonnet-5-5"
-    math_reader_claude_effort: Effort = "medium"
-    # OpenAI reader (OPENAI_API_KEY); the model must be priced in models/pricing.py.
-    math_reader_openai_enabled: bool = False
-    math_reader_openai_model: str = "gpt-6-luna"
-    # Local reader (models/math_readers/local_reader.py): TexTeller on CPU, no key and no
-    # network. Off, and not a recipient of anything (it is not in `math_readers_on`).
-    # `math_reader_local_dir` holds the model files (`python -m
-    # readablestem.models.math_readers.local_weights` fetches them; the image does at build
-    # with INSTALL_MATH_READER=true). `_threads` caps ONNX Runtime's threads; `_time_s` is
-    # one read's time budget (a read past it returns no candidates, outcome "timeout").
-    math_reader_local_enabled: bool = False
-    math_reader_local_dir: Path | None = None
-    math_reader_local_threads: int = Field(default=2, ge=1, le=8)
-    math_reader_local_time_s: float = Field(default=20.0, gt=0, le=300)
-    # What all readers together may reserve and spend on one job, inside the job's own caps, so
-    # second readings cannot starve the conversion (`BudgetExceeded("reader_usd")`: no second
-    # reading, not a failed job).
-    math_reader_max_usd_per_job: float = Field(default=0.5, gt=0, le=100)
-    # Which reader reads each handwritten expression's crop a second time, to compare with the
-    # page reading (`pipeline.image_page_reconcile`): "off", or the name of a reader that is
-    # also enabled above. Where the two differ the review card offers the other reading as a
-    # choice; where they agree the item is still a decision. Only "local" runs in the hosted
-    # conversion child (it has no keys and no network); the others run where a caller passes
-    # readers in (`convert_pdf(readers=...)`).
-    image_pages_second_reader: Literal["off", "local", "claude", "openai"] = "off"
-    # The most wall time all second readings of one job may take together; expressions past it
-    # are left with a note and no second reading (a read has its own time budget besides).
-    image_pages_second_reader_time_s: float = Field(default=120.0, gt=0, le=1800)
-
     # --- content features. Each is off by default in code until its eval
     # says it helps (which ones production turns on: ops/production.profile.toml);
     # ConversionOptions.from_settings reads them for every conversion.
@@ -601,16 +561,6 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _second_reader_enabled(self) -> Settings:
-        """A second reader that is not enabled has no model files or key to read with."""
-        name = self.image_pages_second_reader
-        if name != "off" and not getattr(self, f"math_reader_{name}_enabled"):
-            raise ValueError(
-                f"IMAGE_PAGES_SECOND_READER={name} needs MATH_READER_{name.upper()}_ENABLED=true"
-            )
-        return self
-
-    @model_validator(mode="after")
     def _provider_limits(self) -> Settings:
         """A job cap the environment did not set takes the provider's default. Written to
         `__dict__` so it does not count as set: `with_provider` then lets a switch back to
@@ -731,18 +681,6 @@ class Settings(BaseSettings):
             raise ConfigError("OPENAI_API_KEY is not set (put it in .env; never commit it)")
         return self.openai_api_key.get_secret_value()
 
-    @property
-    def math_readers_on(self) -> list[str]:
-        """The enabled reader B names (each sends the crop to its provider), fixed order."""
-        return [
-            name
-            for name, on in (
-                ("claude", self.math_reader_claude_enabled),
-                ("openai", self.math_reader_openai_enabled),
-            )
-            if on
-        ]
-
     def production_profile(self) -> Settings:
         """These settings with every behaviour setting at its production value (the production
         profile, `ops/production.profile.toml`); secrets, addresses and limits are kept. Evals
@@ -795,16 +733,6 @@ class Settings(BaseSettings):
                     f"ANALYTICS_ENABLED=true is refused in production: {problem}. "
                     "Update the notice (web/templates/privacy.html) first"
                 )
-        if self.math_readers_on:
-            from readablestem.ops.launch import recipients_notice_problem
-
-            if (problem := recipients_notice_problem(self)) is not None:
-                raise ConfigError(
-                    "a handwriting reader (MATH_READER_CLAUDE_ENABLED, "
-                    f"MATH_READER_OPENAI_ENABLED) is refused in production: {problem}. "
-                    "Update the notice (web/templates/privacy.html) and the vendor sheet "
-                    "(docs/vendor-information.md) first"
-                )
         # What the settings send to a model, and what the notice says is stored and deleted:
         # every kind of material that is on must be stated on the rendered privacy notice
         # and the vendor line, with the day it was first stated, and every statement about
@@ -817,11 +745,6 @@ class Settings(BaseSettings):
                 + "; ".join(problems)
                 + ". State it on the page (web/templates/privacy.html, web/recipients.py) first"
             )
-        if self.image_pages_second_reader != "off":
-            from readablestem.ops.launch import second_reader_problem
-
-            if (problem := second_reader_problem(self)) is not None:
-                raise ConfigError(f"production start refused: {problem}")
         if self.dev_login_enabled:
             raise ConfigError("DEV_LOGIN_ENABLED must be false in production")
         if self.fake_models:

@@ -202,10 +202,6 @@ PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     # PDFs), so its report is the practice-set run of the pass itself (docs/eval-handwriting.md).
     "image_page": ("latest-image-pages.json",),
     "image_page_notation": ("latest-image-pages.json",),
-    # The two handwritten-expression readers (`pipeline.image_page_reconcile` reads each crop
-    # with one of them): measured with the same practice-set run.
-    "math_reader": ("latest-image-pages.json",),
-    "math_reader_claude": ("latest-image-pages.json",),
 }
 DEFAULT_PROMPT_REPORTS = ("latest-document.json",)
 # Text built in Python: by the start of the constant's name (`EQUATION_*` an equation prompt,
@@ -220,7 +216,6 @@ MODULE_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("figure", PROMPT_REPORTS["figure"]),
     ("table", PROMPT_REPORTS["table"]),
     ("image_page", PROMPT_REPORTS["image_page"]),
-    ("math_readers", PROMPT_REPORTS["math_reader"]),
 )
 # Model constant (name, lower case) -> the reports that record those models. The OpenAI
 # pair is recorded by the tables report (a local run, no model); the Claude pair by the

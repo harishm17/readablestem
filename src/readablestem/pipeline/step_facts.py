@@ -32,7 +32,6 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
-from typing import Any
 
 from readablestem.core.types import (
     CallFact,
@@ -47,9 +46,6 @@ from readablestem.core.types import (
     StepFacts,
 )
 
-# Steps whose requests are not in a job's call count: they are asked about an answer the
-# job already has, and only their dollars count toward its limits (`core.budget.JobBudget`).
-SECOND_READER = "second_reader"
 # The two steps the ink analysis's budget can stop: typing a page, and reading the strokes
 # of a handwritten page for its pictures.
 PAGE_TYPE = "page_type"
@@ -166,22 +162,6 @@ def of_calls(calls: Iterable[ModelCall], page: int | None) -> list[CallFact]:
 def of_fix(fix: Fix, page: int | None) -> list[CallFact]:
     """The requests behind one fix: the calls that made its proposal."""
     return of_calls(fix.calls, page)
-
-
-def of_reader_call(call: Any, page: int | None) -> CallFact:
-    """A second reader's read of one equation (`models.math_readers.base.ReaderCall`)."""
-    return CallFact(
-        step=SECOND_READER,
-        page=page,
-        model=call.model,
-        counted=False,
-        input_tokens=call.input_tokens,
-        output_tokens=call.output_tokens,
-        cost_usd=call.cost_usd,
-        seconds=call.latency_ms / 1000,
-        attempt=max(1, call.sends),
-        outcome=call.outcome,
-    )
 
 
 def capped(fixes: Iterable[Fix]) -> list[NotFinished]:

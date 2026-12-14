@@ -5,12 +5,11 @@ page anyone can open), a missing or placeholder demo, and a missing eval baselin
 gate skips without one). Given the settings, it also lists what a setting turns on that
 the public pages do not describe yet (Microsoft sign-in and the privacy notice; open
 sign-up, which makes an account at the first sign-in, and the privacy notice that must say
-so and how to delete it; a handwriting reader, which sends crops to a model provider, and the
-notice that must name that provider), and whether the production settings are complete and
-the spend limits fit the model provider
-(`ops.limits`: the same errors that stop a production start, plus warnings). A Microsoft
-sign-in left half set is listed too: a client id or secret alone is refused, tenants alone
-would leave the button quietly off.
+so and how to delete it; the model provider, which the notice must name), and whether the
+production settings are complete and the spend limits fit the model provider (`ops.limits`:
+the same errors that stop a production start, plus warnings). A Microsoft sign-in left half set
+is listed too: a client id or secret alone is refused, tenants alone would leave the button
+quietly off.
 `readablestem ops launch-check` prints the list and exits 1 while it is not empty; the web
 app logs `launch_blockers` with the count at a production start.
 
@@ -101,9 +100,8 @@ def analytics_notice_problem(settings: Settings) -> str | None:
 
 def unnamed_recipients(settings: Settings) -> list[tuple[str, str]] | None:
     """(company, what it receives) for each company that gets pictures from a document with
-    these settings (the model provider and each handwriting reader that is on; the list is
-    `web.recipients.recipients`) that the rendered privacy notice does not name. None when
-    the template is missing."""
+    these settings (the model provider; the list is `web.recipients.recipients`) that the
+    rendered privacy notice does not name. None when the template is missing."""
     from readablestem.web.recipients import recipients
 
     text = rendered_notice(settings)
@@ -113,24 +111,8 @@ def unnamed_recipients(settings: Settings) -> list[tuple[str, str]] | None:
     for r in recipients(settings):
         if not r.gets_documents or r.name in text:
             continue
-        what = []
-        if "model" in r.purposes:
-            what.append(f"MODEL_PROVIDER={settings.model_provider} sends document images")
-        if "handwriting" in r.purposes:
-            what.append("a handwriting reader sends crops of handwritten expressions")
-        found.append((r.name, " and ".join(what)))
+        found.append((r.name, f"MODEL_PROVIDER={settings.model_provider} sends document images"))
     return found
-
-
-def recipients_notice_problem(settings: Settings) -> str | None:
-    """Why the privacy notice does not name every company that receives pictures from a
-    document with these settings, or None when it does."""
-    missing = unnamed_recipients(settings)
-    if missing is None:
-        return "web/templates/privacy.html is missing"
-    if missing:
-        return "the privacy notice does not name " + ", ".join(name for name, _ in missing)
-    return None
 
 
 def sent_material_problems(settings: Settings, *, today: date | None = None) -> list[str]:
@@ -333,32 +315,6 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
             "in the browser is not sent to the server"
         )
     return problems
-
-
-def second_reader_problem(settings: Settings) -> str | None:
-    """Why `IMAGE_PAGES_SECOND_READER` cannot work with these settings, or None. Only the local
-    reader runs in the conversion child (no keys, no network); a Claude or OpenAI reader needs
-    the parent to read crops for the child, which is not built, so choosing one would
-    silently read nothing. The local reader needs its model files in place: without them every
-    equation would only get a "no second reading" notice."""
-    name = settings.image_pages_second_reader
-    if name == "off":
-        return None
-    if name != "local":
-        return (
-            f"IMAGE_PAGES_SECOND_READER={name} is not built: only 'local' runs in the "
-            'conversion child (docs/math-readers.md, "Which reader runs where")'
-        )
-    from readablestem.models.math_readers.local_reader import LocalReader
-
-    if settings.math_reader_local_dir is None:
-        return "IMAGE_PAGES_SECOND_READER=local but MATH_READER_LOCAL_DIR is not set"
-    if not LocalReader.from_settings(settings).available():
-        return (
-            "IMAGE_PAGES_SECOND_READER=local but the model files are not in "
-            "MATH_READER_LOCAL_DIR (build with INSTALL_MATH_READER=true)"
-        )
-    return None
 
 
 def launch_blockers(

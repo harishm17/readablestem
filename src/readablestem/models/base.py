@@ -211,8 +211,7 @@ def resend_after_timeout(timeout_s: float, default_s: float) -> bool:
     return timeout_s <= default_s
 
 
-# The request header that names the Anthropic workspace a call is billed to. Here and not in
-# `anthropic_client`, so the HTTP math reader can use it without loading the SDKs.
+# The request header that names the Anthropic workspace a call is billed to.
 WORKSPACE_HEADER = "anthropic-workspace-id"
 
 UNTRUSTED_NOTICE = (

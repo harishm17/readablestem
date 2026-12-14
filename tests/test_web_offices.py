@@ -63,14 +63,13 @@ def page(tmp_path_factory):
 
 
 def test_the_table_has_one_row_per_recipient_in_the_privacy_pages_order(tmp_path):
-    env = WebEnv(tmp_path, model_provider="anthropic", math_reader_openai_enabled=True)
+    env = WebEnv(tmp_path, model_provider="anthropic")
     with env.running() as client:
         html = client.get("/security").text
         privacy = client.get("/privacy").text
     found = recipients(env.settings)
     table = recipients_table(html)
     assert re.findall(r'<th scope="row">([^<]+)</th>', table) == [r.name for r in found]
-    assert "Anthropic and OpenAI" in text_of(html)
     for r in found:
         assert r.name in privacy
 

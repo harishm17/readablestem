@@ -52,9 +52,7 @@ queue is safe with several workers or instances:
   job and the totals stay under the caps; settling replaces the hold with the actual
   cost. An attempt that dies mid-call leaves its holds counted (erring on the side of
   spending less, like the daily cap), so a retry never gets more than what is left and
-  the job's totals are always current. An optional second reading (`models.math_readers`)
-  reserves with `count_call=False`: it is held against the dollar caps but adds nothing to
-  `jobs.model_calls` and is never refused by the call cap (`core.budget`).
+  the job's totals are always current.
 - Retention backstop: once an hour the worker loop runs the purge itself
   (`ops.retention.purge_expired`, logged as `purge_done source=worker`). The hourly
   cron (the Railway `cron` service) stays the primary path; this keeps the 24-hour deletion
@@ -379,28 +377,26 @@ class JobCancelled(BudgetExceeded):
 class _AttemptBudget(JobBudget):
     """`JobBudget` that also holds every reservation on the job's database row.
 
-    `hold_on_job(amount, calls)` runs first: it adds the hold (and `calls`, 1 for a model
-    call, 0 for an optional second reading) to the job's totals if the job is still this
-    attempt's and stays under its caps, else raises `JobCancelled` or `BudgetExceeded`.
-    If the in-memory or the daily cap then refuses, `release_on_job(amount, calls)`
-    takes the hold off again. `settle_on_job(delta)` replaces the hold with the actual
-    cost.
+    `hold_on_job(amount)` runs first: it adds the hold (and one model call) to the job's
+    totals if the job is still this attempt's and stays under its caps, else raises
+    `JobCancelled` or `BudgetExceeded`. If the in-memory or the daily cap then refuses,
+    `release_on_job(amount)` takes the hold off again. `settle_on_job(delta)` replaces the
+    hold with the actual cost.
     """
 
-    hold_on_job: Callable[[float, int], None] | None = field(default=None, repr=False)
-    release_on_job: Callable[[float, int], None] | None = field(default=None, repr=False)
+    hold_on_job: Callable[[float], None] | None = field(default=None, repr=False)
+    release_on_job: Callable[[float], None] | None = field(default=None, repr=False)
     # (the call's cost, what it held)
     settle_on_job: Callable[[float, float], None] | None = field(default=None, repr=False)
 
-    def _reserve(self, amount_usd: float, *, count_call: bool = True) -> Reservation:
-        calls = 1 if count_call else 0
+    def _reserve(self, amount_usd: float) -> Reservation:
         if self.hold_on_job is not None:
-            self.hold_on_job(amount_usd, calls)
+            self.hold_on_job(amount_usd)
         try:
-            return super()._reserve(amount_usd, count_call=count_call)
+            return super()._reserve(amount_usd)
         except BaseException:
             if self.release_on_job is not None:
-                self.release_on_job(amount_usd, calls)
+                self.release_on_job(amount_usd)
             raise
 
     def settle(self, reservation: Reservation, actual_usd: float) -> None:
@@ -666,23 +662,21 @@ class Worker:
 
     # ------------------------------------------------------------------ spend on the job row
 
-    def _hold_on_job(self, attempt: _Attempt, amount_usd: float, calls: int = 1) -> None:
-        """Add one reservation (`amount_usd`, and `calls` model calls: 1, or 0 for an
-        optional second reading) to the job's totals, or raise.
+    def _hold_on_job(self, attempt: _Attempt, amount_usd: float) -> None:
+        """Add one reservation (`amount_usd` and one model call) to the job's totals, or raise.
 
         One conditional UPDATE: the job must still be running under this attempt, and its
         totals (every attempt's settled spend plus open holds) must stay under the job's
         caps. JobCancelled if the job is no longer ours, BudgetExceeded("job_usd" or
-        "job_calls") if a cap would be passed. With `calls=0` the call cap is not read.
+        "job_calls") if a cap would be passed.
         """
         if attempt.cancelled.is_set():
             raise JobCancelled()
         under_caps = [
             Job.cost_usd + amount_usd <= attempt.max_usd + _EPSILON,
             Job.cancel_requested_at.is_(None),  # "Cancel" pressed: no more model calls
+            Job.model_calls + 1 <= attempt.max_calls,
         ]
-        if calls:
-            under_caps.append(Job.model_calls + calls <= attempt.max_calls)
         with session_scope(self.factory) as session:
             won = rowcount(
                 session.execute(
@@ -691,7 +685,7 @@ class Worker:
                     .values(
                         cost_usd=Job.cost_usd + amount_usd,
                         held_usd=Job.held_usd + amount_usd,
-                        model_calls=Job.model_calls + calls,
+                        model_calls=Job.model_calls + 1,
                     )
                     .execution_options(synchronize_session=False)
                 )
@@ -710,7 +704,7 @@ class Worker:
             self._finish_failed(attempt, CANCELED)
             self._cancel(attempt, "canceled")
             raise JobCancelled()
-        if calls and int(row.model_calls or 0) + calls > attempt.max_calls:
+        if int(row.model_calls or 0) + 1 > attempt.max_calls:
             raise BudgetExceeded("job_calls", f"document call cap {attempt.max_calls} reached")
         raise BudgetExceeded("job_usd", f"document spend cap ${attempt.max_usd:.2f} reached")
 
@@ -810,10 +804,8 @@ class Worker:
             guard=self._guard_for(pool, claim.job_id, user_id, claim.attempt),
             max_usd=max(0.0, max_usd - prior_usd),
             max_calls=max(0, max_calls - prior_calls),
-            hold_on_job=lambda amount, calls: self._hold_on_job(attempt, amount, calls),
-            release_on_job=lambda amount, calls: self._adjust_job(
-                attempt, -amount, -calls, -amount
-            ),
+            hold_on_job=lambda amount: self._hold_on_job(attempt, amount),
+            release_on_job=lambda amount: self._adjust_job(attempt, -amount, -1, -amount),
             settle_on_job=lambda actual, held: self._adjust_job(attempt, actual - held, 0, -held),
         )
         return attempt
@@ -1220,27 +1212,6 @@ class Worker:
         )
         if attempt.facts is not None:
             step_facts.log_job(job_id, result.stats.pages, attempt.facts)
-        reading = result.image_pages.second_reader if result.image_pages is not None else None
-        if reading is not None:
-            # The conversion child's own logs do not reach the operator: its counts come back
-            # in the result and are logged here (content-free: counts, seconds, dollars).
-            log_event(
-                logger,
-                "second_reader_job",
-                # no reading at all out of some equations: the operator should see it
-                logging.WARNING if reading.considered and not reading.read else logging.INFO,
-                job_id=job_id,
-                reader=reading.reader,
-                considered=reading.considered,
-                read=reading.read,
-                agreed=reading.agreed,
-                differed=reading.differed,
-                with_choices=reading.with_choices,
-                unavailable=reading.unavailable,
-                over_budget=reading.over_budget,
-                seconds=reading.seconds,
-                cost_usd=reading.cost_usd,
-            )
         return JobStatus.DONE
 
     def _facts(self, attempt: _Attempt, job: Job, output: ConversionOutput) -> StepFacts | None:

@@ -186,7 +186,7 @@ def dockerfile_installs(root: Path) -> list[dict]:
             r"FROM\s+(\S+?)(?::([^@\s]+))?(?:@(sha256:[0-9a-f]{64}))?(?:\s+AS\s+\S+)?$", line
         )
         if base:
-            if base.group(1) in {"build", "runtime", "math-reader", "uv"}:
+            if base.group(1) in {"build", "runtime", "uv"}:
                 continue  # an earlier stage of this file
             version = (
                 f"{base.group(2) or 'latest'} @ {base.group(3)[:19]}" if base.group(3) else None

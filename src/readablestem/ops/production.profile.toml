@@ -99,11 +99,6 @@ operations = [
   "FEEDBACK_QUESTIONS_ENABLED",
   "EVENTS_ENABLED",
   "ANALYTICS_ENABLED",
-  "MATH_READER_LOCAL_DIR",
-  "MATH_READER_LOCAL_THREADS",
-  "MATH_READER_LOCAL_TIME_S",
-  "MATH_READER_MAX_USD_PER_JOB",
-  "IMAGE_PAGES_SECOND_READER_TIME_S",
   "IMAGE_PAGES_TIMEOUT_S",
   "IMAGE_PAGES_USD_PER_PAGE",
   "IMAGE_PAGES_MAX_USD_PER_JOB",
@@ -141,13 +136,6 @@ ABSTAIN_CONFIDENCE = { value = 0.4, source = "not stated; code default" }
 # that has it goes to production: equations typed as plain text are lost and the pages say
 # "Your PDF" for a Word source (audit findings F-030, F-060).
 OFFICE_INPUT_ENABLED = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
-MATH_READER_CLAUDE_ENABLED = { value = false, source = "not stated; code default", reason = "A reader sends a crop to a model provider, so a production start is refused while one is on and the privacy notice does not name that provider.", eval = "docs/math-readers.md" }
-MATH_READER_CLAUDE_MODEL = { value = "claude-sonnet-5-5", source = "not stated; code default", reason = "not stated", eval = "none" }
-MATH_READER_CLAUDE_EFFORT = { value = "medium", source = "not stated; code default" }
-MATH_READER_OPENAI_ENABLED = { value = false, source = "not stated; code default", reason = "A reader sends a crop to a model provider, so a production start is refused while one is on and the privacy notice does not name that provider.", eval = "docs/math-readers.md" }
-MATH_READER_OPENAI_MODEL = { value = "gpt-6-luna", source = "not stated; code default", reason = "not stated", eval = "none" }
-MATH_READER_LOCAL_ENABLED = { value = false, source = "docs/deploy-railway.md:170 at 693cca24, written 2026-11-03", reason = "Needs the local reader's model files in the image (0.6 GB, INSTALL_MATH_READER), which production does not build.", eval = "docs/math-readers.md" }
-IMAGE_PAGES_SECOND_READER = { value = "off", source = "docs/deploy-railway.md:170 at 693cca24, written 2026-11-03", reason = "Only the local reader runs in the hosted conversion child, and its model files are not in the production image.", eval = "docs/eval-handwriting.md" }
 FEATURE_TABLES = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "The owner's decision of 2026-10-21 after the development-set measurement: real tables for about $0.007 each, where off keeps a table as an image with a required decision.", eval = "docs/tables.md" }
 FEATURE_LONG_DESCRIPTIONS = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "Long descriptions and data tables for charts are what a blind student needs from a figure, at about twice the cost of a figure.", eval = "docs/eval-figures-long.md" }
 FEATURE_COLOUR = { value = false, source = "docs/web.md:59 at 693cca24, stated 2026-11-04 (not among the flags turned on)", reason = "No eval has turned it on.", eval = "none" }

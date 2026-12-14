@@ -28,7 +28,7 @@ CFG = "src/readablestem/config.py"
 STEP = "src/readablestem/pipeline/equation_step.py"
 RECORD = "data/eval/burden-corpus.json"
 TRIAGE = "src/readablestem/core/triage.py"
-RECONCILE = "src/readablestem/pipeline/image_page_reconcile.py"
+ASKER = "src/readablestem/pipeline/image_page.py"
 TRIAGE_SOURCE = """
 REASONS = ("cell_text", "style_mismatch")
 
@@ -36,7 +36,7 @@ REASONS = ("cell_text", "style_mismatch")
 def asks(kind, code):
     return code in REASONS
 """
-RECONCILE_SOURCE = """
+ASKER_SOURCE = """
 from readablestem.core import triage
 
 BAR = 0.5
@@ -124,7 +124,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         (STEP, STEP_SOURCE),
         (RECORD, "{}"),
         (TRIAGE, TRIAGE_SOURCE),
-        (RECONCILE, RECONCILE_SOURCE),
+        (ASKER, ASKER_SOURCE),
     )
     for rel, text in files:
         path = tmp_path / rel
@@ -348,7 +348,7 @@ def test_the_closed_list_and_a_module_that_asks_it_are_acceptance_rules(repo: Pa
     """A row of `core/triage.py` moves what a person is asked to decide, and so does a module
     that only calls `triage` for a tier: both need the replay record; a comment in them does not."""
     (repo / TRIAGE).write_text("# a comment\n" + TRIAGE_SOURCE)
-    (repo / RECONCILE).write_text(RECONCILE_SOURCE + "\n# only a comment\n")
+    (repo / ASKER).write_text(ASKER_SOURCE + "\n# only a comment\n")
     _git(repo, "commit", "-qam", "comments")
     assert guard.main(["--base", "main"]) == 0
 
@@ -359,7 +359,7 @@ def test_the_closed_list_and_a_module_that_asks_it_are_acceptance_rules(repo: Pa
     _git(repo, "commit", "-qam", "re-make the record")
     assert guard.main(["--base", "main"]) == 0
 
-    (repo / RECONCILE).write_text(RECONCILE_SOURCE.replace("0.5", "0.6"))
+    (repo / ASKER).write_text(ASKER_SOURCE.replace("0.5", "0.6"))
     _git(repo, "commit", "-qam", "a bar of a module that asks the list")
     assert guard.main(["--base", "HEAD~1"]) == 1
 

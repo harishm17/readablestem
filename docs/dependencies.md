@@ -91,7 +91,7 @@ extra, the development tools, the browser checks.
 | `markupsafe` | 3.0.4 | BSD-3-Clause | image | escaping of text placed into HTML |
 | `networkx` | 3.7 | BSD-3-Clause | image | needed by pymupdf-layout |
 | `numpy` | 2.5.4 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | image | image arrays for the table models; required by py3langid |
-| `onnxruntime` | 1.31.0 | MIT License | image | runs the layout models, SLANet-plus and the optional local math reader on the CPU |
+| `onnxruntime` | 1.31.0 | MIT License | image | runs the layout models and SLANet-plus on the CPU |
 | `openai` | 3.35.1 | Apache-2.0 | image | the client for OpenAI models (models/openai_client.py) |
 | `opentelemetry-api` | 1.45.2 | Apache-2.0 | image | needed by anthropic, fastapi, langfuse and 4 more |
 | `opentelemetry-exporter-http-transport` | 0.66b1 | Apache-2.0 | image (tracing) | needed by opentelemetry-exporter-otlp-proto-http |
@@ -160,7 +160,5 @@ extra, the development tools, the browser checks.
 | `pandoc` | Debian package | 3.1.11.1+ds-2 | GPL-2.0-or-later; only ever run as a child process | always | writes the Word download from the finished HTML (pipeline/export_docx.py); reads an uploaded Word file into a tree (source/pandoc.py, source/docx_reader.py) when FEATURE_WORD_SOURCE is on |
 | `tini` | Debian package | not fixed: Debian's security updates for trixie; the build prints its version | MIT | always | pid 1 of the container: forwards signals and reaps what a killed sandbox leaves behind |
 | `util-linux` | Debian package | not fixed: Debian's security updates for trixie; part of the base system | GPL-2.0-or-later and others; only ever run as a child process | INSTALL_LATEXML=true | prlimit, which sets the limits of a sandboxed child |
-| `onnx` | Python package (build stage) | 1.23.2 | Apache-2.0 | INSTALL_MATH_READER=true | checks the optional local math reader's model files at build (math-reader stage); not in the runtime image |
-| `onnxruntime` | Python package (build stage) | 1.31.0 | MIT | INSTALL_MATH_READER=true | the same stage; the version the lock pins |
 | `ghcr.io/astral-sh/uv` | base image | 0.13.4 @ sha256:9f130421e930 | Apache-2.0 OR MIT | always | the installer of the build stage; not in the runtime image |
 | `python` | base image | 3.12-slim-trixie @ sha256:a6e34c598f24 | PSF-2.0 (CPython); Debian's packages under their own free licenses | always | the base image of every stage: Debian trixie (slim) with CPython 3.12 |

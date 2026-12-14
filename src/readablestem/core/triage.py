@@ -196,7 +196,6 @@ REASONS: tuple[Reason, ...] = (
         "page_reading_mismatch",
         "reader_crop_mismatch",  # the page reader's reading and the crop's, both shown
         "fallback_not_reread",
-        "second_reader_differs",
         "not_equation_unconfirmed",  # the main model could not confirm a cheap "not an equation"
     ),
     *_rows(GEOMETRY, _E, "half_fraction"),
@@ -223,7 +222,6 @@ REASONS: tuple[Reason, ...] = (
         "number_dropped",
         "slash_kept",
         "unit_dropped",
-        "second_reader_agrees",
         "flag_policy",  # withdrawn: only stored results carry it
         # passed checks that say a reading was held against nothing
         "bold_letter",

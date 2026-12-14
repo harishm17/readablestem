@@ -437,7 +437,7 @@ class Panel:
     # one-click fix, else the edit box, open), and Accept is the secondary "Accept anyway".
     changes_meaning: bool = False
     suggestion: Suggestion | None = None
-    # A second reader's other readings of a doubtful symbol, as one-click choices
+    # The other readings of a symbol the reader was unsure of, as one-click choices
     # (`web.reading_chips`); None when there are none, so nothing changes without them.
     chips: Chips | None = None
     # The other reading of an equation (the crop's or the page reader's, whichever is not the
