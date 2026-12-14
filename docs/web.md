@@ -3988,7 +3988,10 @@ for the reviewer.
 "All items as a list" on the review screen, only while there is something to accept. A link
 opens `GET /jobs/{id}/accept/{equations|figures}`: the count, a sentence saying what is and is
 not included, the list (each item's label, page, the original crop beside the proposal as the card shows
-it, and a link to decide it on its own), the **Accept these N equations** button and **Cancel**. Nothing is
+it, a checkbox ticked by default, and a link to decide it on its own), the **Accept the ticked equations**
+button and **Cancel**. The form posts the ticked ids (`ids`) and every id listed (`shown`): none ticked
+accepts none, and the items left unticked come back unticked (`?out=`) when the next page of the list
+opens; a form without `shown` (an older page) accepts every id it sends, as before. Nothing is
 written by looking. The button is at the top of the list and at the bottom, so it is on screen when the page
 opens (at 1,280 and at 430 px, measured: 372 and 457 px from the top where it was 7,587 and 11,704 px down
 with 31 equations). The list is paged, `bulk_accept.PAGE_SIZE` (20) items a page, with Previous page and Next

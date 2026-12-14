@@ -53,6 +53,8 @@
   split would give and has "Split into one part per option" as its filled button (the page tools'
   split, in one step). "Looks right" says students get the text as the PDF has it, and a list
   item no longer offers "Keep the original", which gave students the same file.
+- Accept many at once: each item has a checkbox, ticked by default; only the ticked ones are
+  accepted, none ticked accepts none, and the button reads "Accept the ticked alt texts".
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

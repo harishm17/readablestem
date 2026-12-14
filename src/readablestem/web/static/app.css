@@ -1228,6 +1228,9 @@ main.job-page #job-body > section:has(.table-scroll) { max-width: none; }
 .bulk-preview { padding-left: var(--space-5); }
 .bulk-preview li { margin: 0 0 var(--space-4); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
 .bulk-preview li p { margin: 0 0 var(--space-1); }
+.bulk-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-1); }
+.bulk-pick input { width: 1.5rem; height: 1.5rem; margin: 0; }
+.bulk-pick label { cursor: pointer; }
 .report-link { margin: var(--space-3) 0 0; font-size: var(--step-0); }
 .report-link a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .report-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }

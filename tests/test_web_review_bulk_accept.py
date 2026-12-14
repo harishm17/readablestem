@@ -226,6 +226,18 @@ def test_accepting_changes_only_the_listed_items_in_one_write_marked_bulk(scaled
     assert all(fixes[e].reviewed for e in EQUATION_CANDIDATES)
 
 
+def test_an_item_left_unticked_is_not_accepted(scaled):
+    page = scaled.browser.get(f"/jobs/{scaled.job_id}/accept/equations?view=list").text
+    assert all(f'name="ids" value="{eid}"' in page for eid in EQUATION_CANDIDATES)
+    before = statuses(scaled)
+    none = accept(scaled, "equations", shown=EQUATION_CANDIDATES)
+    assert none.status_code == 303 and statuses(scaled) == before  # none ticked: none accepted
+    response = accept(scaled, "equations", shown=EQUATION_CANDIDATES, ids=["p2-e7"])
+    assert response.status_code == 303
+    after = statuses(scaled)
+    assert after["p2-e7"] == "accepted" and after["p1-e2"] == before["p1-e2"]
+
+
 def test_undo_takes_the_whole_action_back_as_one_step(scaled):
     original = statuses(scaled)
     accept(scaled, "equations")
