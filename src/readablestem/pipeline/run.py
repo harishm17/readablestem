@@ -2267,9 +2267,10 @@ def _page_order_pass(
     step.
 
     The first pass (`before` None) does not ask about the pages the page reader takes
-    (`Layout.reader_routes`): the reader builds them from their text layer and their picture, so
-    the model's order would be used there only where the reader's read cannot be. Those pages
-    are `withheld`. The later pass (`before` given) asks about `only`, the withheld pages the
+    (`Layout.reader_routes`): the reader builds them from their text layer and their picture,
+    not from layout's order. Their routes (and layout's notices for them) are then layout's
+    without the model's order (docs/layout.md "The page reader's pages"). Those pages are
+    `withheld`. The later pass (`before` given) asks about `only`, the withheld pages the
     reader did not build, and lays every answer so far in one more layout run. A pass runs
     layout again only when it has an answer of its own."""
     kept = set(getattr(doc, "kept_pages", None) or {})
