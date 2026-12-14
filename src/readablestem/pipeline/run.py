@@ -2947,14 +2947,14 @@ def _convert(
                     )
                     for number, found in layer_counts.items():
                         omitted_notes.setdefault(number, Counter()).update(found)
-                    # A typed page with maths (R2) whose words were held against its own text
-                    # layer was not read from a picture (`image_page.held_against_layer`).
-                    typed_maths = {r.page for r in routes if r.route == "r2"}
+                    # A typed page the reader took (R2 or R3) whose words were held against its
+                    # own text layer was not read from a picture (`image_page.held_against_layer`).
+                    typed_pages = {r.page for r in routes if r.route in reader_route.TYPED_ROUTES}
                     for number, found in layer_counts.items():
                         checked = found["layer_letters"] > 0 and not any(
                             k.startswith("layer_skipped_") for k in found
                         )
-                        if number in typed_maths and checked:
+                        if number in typed_pages and checked:
                             image_page.held_against_layer(image_built[number])
                 replaced = [e for e in elements if e.page in image_built]
                 elements = sorted(
