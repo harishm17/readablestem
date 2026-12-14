@@ -87,7 +87,7 @@ STAGE_ORDER = ("layout", "pages", "equations", "figures", "tables", "assemble", 
 # announces a change per step.
 STAGE_SENTENCES = {
     "layout": "Reading the layout of your PDF.",
-    "pages": "Reading the scanned pages.",
+    "pages": "Reading the pages.",
     "equations": "Reading the equations and checking each against your PDF's text.",
     "figures": "Describing the figures.",
     "tables": "Looking at the tables.",
@@ -185,9 +185,9 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
     if pages is not None and _count(pages, "total"):
         done, total = _count(pages, "done"), _count(pages, "total")
         if _finished(pages):
-            lines.append(StageLine(f"Read the scanned pages: {plural(total, 'page')}", "done"))
+            lines.append(StageLine(f"Read the pages: {plural(total, 'page')}", "done"))
         else:
-            read = f"Reading the scanned pages: {done} of {plural(total, 'page')}"
+            read = f"Reading the pages: {done} of {plural(total, 'page')}"
             lines.append(StageLine(read, "now", done, total))
     for stage, verb in (
         ("equations", "read and checked against your PDF's text"),
