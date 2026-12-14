@@ -231,12 +231,12 @@ def test_download_all_zips_what_is_ready_and_says_what_was_left_out(web):
         )
     archive = open_zip(web.alice.get("/app/download"))
     names = archive.namelist()
-    assert len(names) == 2 and names[-1] == "contents.txt"
-    html_name = next(n for n in names if n.endswith(".html"))
-    assert html_name.endswith(f"-{first.id[:6]}.html")
+    html_name = f"{first.filename.removesuffix('.pdf')}-{first.id[:6]}.html"
+    record = f"records/{html_name.removesuffix('.html')}.csv"
+    assert sorted(names) == sorted([html_name, record, "contents.txt"])
     assert b"<html" in archive.read(html_name)
     contents = archive.read("contents.txt").decode()
-    assert html_name in contents
+    assert f"{html_name}  from {first.filename}" in contents
     assert "Not included: 1 document with decisions still to make" in contents
     # Downloaded is recorded for the one document in the zip, and the clock restarted.
     with session_scope(web.ctx.factory) as session:

@@ -53,7 +53,6 @@ from xml.etree.ElementTree import ParseError
 import defusedxml.ElementTree as SafeET
 from defusedxml import DefusedXmlException
 
-from readablestem import __version__
 from readablestem.config import get_settings
 from readablestem.core import inline
 from readablestem.core.types import (
@@ -2416,9 +2415,9 @@ def render_html(
     student must not be told ("Check it against the original.").
 
     `pipeline_version` is the version of the pipeline that converted the result the page is
-    made from (`DocumentResult.pipeline_version`), which the generator tag names beside the
-    version of this code, since the two differ when a stored result is rendered again; a page
-    joined from several results names each version its parts were converted at
+    made from (`DocumentResult.pipeline_version`), which the generator tag names (the render
+    tag says which code made the page: the two differ when a stored result is rendered
+    again); a page joined from several results names each version its parts were converted at
     (`combine.Joined.pipeline_version`); None names only this code.
 
     `fixes` are matched to elements by id (the first fix for an id wins, as in
@@ -2555,7 +2554,7 @@ def render_html(
             "<head>",
             '<meta charset="utf-8">',
             '<meta name="viewport" content="width=device-width, initial-scale=1">',
-            f'<meta name="generator" content="ReadableSTEM {_escape(__version__)}'
+            f'<meta name="generator" content="ReadableSTEM'
             f'{f", pipeline {_escape(pipeline_version)}" if pipeline_version else ""}">',
             f'<meta name="{RENDER_META}" content="{RENDER_VERSION}">',
             *(

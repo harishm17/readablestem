@@ -208,9 +208,17 @@ def test_download_all_is_offered_when_nothing_is_waiting_and_gives_this_batches_
     import io
     import zipfile
 
+    ids = {j.filename: j.id[:6] for j in jobs(web)}
     with zipfile.ZipFile(io.BytesIO(zipped.content)) as archive:
-        assert sorted(n for n in archive.namelist() if n != "contents.txt") != []
-        assert len([n for n in archive.namelist() if n.endswith(".html")]) == 2
+        # Each file is named from the uploaded one, with its review record beside it, and
+        # contents.txt says which upload each came from.
+        names = [f"{stem}-{ids[f'{stem}.pdf']}" for stem in ("a", "b")]
+        assert sorted(archive.namelist()) == sorted(
+            [*(f"{n}.html" for n in names), *(f"records/{n}.csv" for n in names), "contents.txt"]
+        )
+        contents = archive.read("contents.txt").decode()
+        assert f"a-{ids['a.pdf']}.html" in contents and "a.pdf" in contents
+        assert archive.read(f"records/a-{ids['a.pdf']}.csv").decode().count("section") == 1
 
 
 # --------------------------------------------------------------------------- who may open it

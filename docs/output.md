@@ -11,7 +11,7 @@ on it. The pipeline that feeds it is in docs/steps.md.
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="generator" content="ReadableSTEM 0.1.0">
+<meta name="generator" content="ReadableSTEM, pipeline 0.5.35">
 <meta name="readablestem-render" content="6">   (assemble.RENDER_VERSION: an older page is made again)
 <meta name="readablestem-version" content="b9487b-12">   (the version id, only when the caller gives one)
 <meta name="dcterms.modified" content="2026-11-10">      (the day of the last change, UTC)
@@ -927,9 +927,10 @@ known, so `g = 9.8 m/s2` can be one. Without usable text (none, no letter or dig
 and label are unchanged. The evaluations that read the PDF's text back out of the alt text
 (`assemble.equation_alt_text`) strip both forms. In a document in another language the alt
 text is marked `lang="en"`, as the other fixed words are. The page's `generator` tag names the
-pipeline that converted the result the page is made from beside the version of the code
-(`ReadableSTEM <package version>, pipeline <PIPELINE_VERSION>`), so a stored file made again still says which pipeline
-converted it; a page made from several results names only the code.
+pipeline that converted the result the page is made from (`ReadableSTEM, pipeline
+<PIPELINE_VERSION>`), so a stored file made again still says which pipeline converted it; a
+page made from several results names each version its parts were converted at. Pages made
+before 2026-12-14 say "ReadableSTEM 0.1.0", a package version that was never bumped.
 
 - The flag is a dashed border **and** a text label, never color alone (WCAG 1.4.1). The
   border survives forced-colors mode and printing.

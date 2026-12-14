@@ -31,7 +31,6 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
-from readablestem import __version__
 from readablestem.core import page_checks, triage
 from readablestem.core.types import (
     DocumentResult,
@@ -188,6 +187,12 @@ ALWAYS_NOT_CHECKED = (
 )
 
 
+def tool_line(pipeline_version: str | None) -> str:
+    """The release that converted the file, as a release is named: by its pipeline version
+    (the package's own version is never bumped, `readablestem.__init__`)."""
+    return f"ReadableSTEM, pipeline {pipeline_version}" if pipeline_version else "ReadableSTEM"
+
+
 def source_not_checked(origin: str) -> str:
     """The last fixed fact: the file this one was made from was not checked either."""
     noun = checked_words.source_noun(origin)
@@ -215,6 +220,7 @@ class DecisionRow:
     by_file: str = ""  # as the CSV names them: it leaves the app, so there is no "you"
     refs: tuple[ItemRef, ...] = ()  # the items `item` names, each with its link
     more: int = 0  # items past the ones named
+    detail: str = ""  # what an edit changed, before and after (`change_detail`)
 
 
 @dataclass(frozen=True)
@@ -236,7 +242,7 @@ class CheckRow:
 class Record:
     title: str
     filename: str
-    job_ref: str
+    version: str  # the version id the file itself shows ("183ec7-3", `output.version_id`)
     pages: int
     converted_at: datetime | None
     made_at: datetime
@@ -371,11 +377,61 @@ def _left_out_words(edit: Any) -> str:
     return _clipped((held or {}).get("text"))
 
 
-def _clipped(words: object) -> str:
+def _clipped(words: object, limit: int = MAX_LEFT_OUT_CHARS) -> str:
     text = " ".join(str(words or "").split())
-    if len(text) > MAX_LEFT_OUT_CHARS:
-        text = text[:MAX_LEFT_OUT_CHARS].rsplit(" ", 1)[0] + "…"
+    if len(text) > limit:
+        text = text[:limit].rsplit(" ", 1)[0] + "…"
     return text
+
+
+# What an edit changed, read from the snapshots its `ReviewEdit` keeps (a fix's fields, or a
+# structural capture of the element and its fix): the part's name, and where it is in a fix.
+CHANGED_PARTS = (
+    ("LaTeX", ("equation", "latex")),
+    ("Alt text", ("figure", "alt")),
+    ("Long description", ("figure", "long_description")),
+    ("Description in words", ("described",)),
+    ("Heading words", ("heading", "text")),
+    ("Heading level", ("heading", "level")),
+)
+MAX_CHANGED_CHARS = 2000  # each side of a change; a spreadsheet cell holds 32,767
+
+
+def _sides(snapshot: object, element_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The fix and the element one side of an edit holds: a decision keeps the fix's fields, a
+    structural edit keeps captures of both (`page_edits.capture`)."""
+    side = snapshot if isinstance(snapshot, dict) else {}
+    structure = side.get(STRUCTURE_KEY)
+    if not isinstance(structure, dict):
+        return side, {}
+    fix = (structure.get("fixes") or {}).get(element_id)
+    element = (structure.get("elements") or {}).get(element_id)
+    return (fix if isinstance(fix, dict) else {}), (element if isinstance(element, dict) else {})
+
+
+def _part(fix: dict[str, Any], path: tuple[str, ...]) -> str:
+    value: object = fix
+    for key in path:
+        value = value.get(key) if isinstance(value, dict) else None
+    return "" if value is None else _clipped(value, MAX_CHANGED_CHARS)
+
+
+def change_detail(edit: Any) -> str:
+    """What an edit changed, before and after: the LaTeX, alt text, description, heading or
+    words, each part that differs ("LaTeX before: x^2. After: x^3."). Empty for a decision that
+    changed no content (an accept, a page left out) and for a paragraph left out, whose words
+    the decision itself names."""
+    if edit.action in LEFT_OUT_ACTIONS:
+        return ""
+    old_fix, old_element = _sides(edit.before, edit.element_id)
+    new_fix, new_element = _sides(edit.after, edit.element_id)
+    changed = [(name, _part(old_fix, path), _part(new_fix, path)) for name, path in CHANGED_PARTS]
+    changed.append(("Words", _part(old_element, ("text",)), _part(new_element, ("text",))))
+    return " ".join(
+        f"{name} before: {was or 'none'}. After: {now or 'none'}."
+        for name, was, now in changed
+        if was != now
+    )
 
 
 def _relabel_mark(edit: Any) -> dict[str, Any] | None:
@@ -580,7 +636,7 @@ def build(
     review_url: str | None,
     filename: str,
     title: str,
-    job_ref: str,
+    version: str,
     converted_at: datetime | None,
     made_at: datetime,
     title_chosen: bool,
@@ -636,6 +692,7 @@ def build(
                 by=who.get(edit.user_id, owner),
                 by_file=file_who.get(edit.user_id, owner),
                 refs=(ref(item, edit.element_id),),
+                detail=change_detail(edit),
             )
         )
     decisions.extend(_relabel_rows(relabeled, labels, who, file_who, owner, ref))
@@ -670,11 +727,11 @@ def build(
     return Record(
         title=title,
         filename=filename,
-        job_ref=job_ref,
+        version=version,
         pages=result.stats.pages,
         converted_at=converted_at,
         made_at=made_at,
-        tool=f"ReadableSTEM {__version__}, pipeline {result.pipeline_version}",
+        tool=tool_line(result.pipeline_version),
         owner=owner,
         csv_actors=csv_actors,
         language=job_page.language_line(result),
@@ -766,7 +823,7 @@ def to_csv(record: Record) -> str:
     if record.checked.origin == "pdf":  # a source has no pictures to describe: no choice
         row("document", "Exam or quiz", detail=exam.words(record.exam_mode))
     row("document", "Record made on", when=iso_when(record.made_at))
-    row("document", "Reference", detail=record.job_ref)
+    row("document", "Version", detail=record.version)
     if record.state:
         row("document", "State", detail=record.state)
     if record.downloaded is not None:
@@ -802,7 +859,16 @@ def to_csv(record: Record) -> str:
     for title, text in record.gaps:
         row("summary", title, detail=text)
     for d in record.decisions:
-        row("decision", d.item, d.page or "", d.tool_had, d.decision, d.by_file, iso_when(d.when))
+        row(
+            "decision",
+            d.item,
+            d.page or "",
+            d.tool_had,
+            d.decision,
+            d.by_file,
+            iso_when(d.when),
+            d.detail,
+        )
     for item in record.open_items:
         row("open", item.text, decision="Waiting for a decision")
     for i in record.kept_as_images:

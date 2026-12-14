@@ -66,7 +66,8 @@ def zip_name(label: str, file_type: str = "html") -> str:
 class _Ready:
     """The ready documents of a person in one file type, made once for a zip."""
 
-    items: list[tuple[str, str, str | bytes]] = field(default_factory=list)  # title, name, file
+    # (uploaded file and title, file name, file), as `contents.txt` names them
+    items: list[tuple[str, str, str | bytes]] = field(default_factory=list)
     taken: list[str] = field(default_factory=list)  # job ids, in the order of `items`
     held_back: int = 0  # a decision still open
     failed: int = 0  # could not be made as this file type
@@ -122,7 +123,8 @@ def _ready_files(
                 continue
             job = current_html(ctx, session, job)
             title = documents.document_title(job).text
-            name = download_filename(title, job.id).removesuffix(".html") + _ENDING[file_type]
+            name = download_filename(job.filename, title, job.id).removesuffix(".html")
+            name += _ENDING[file_type]
             if file_type == "html":
                 content: str | bytes = job.html or ""
             else:
@@ -146,7 +148,7 @@ def _ready_files(
                     )
                     ready.failed += 1
                     continue
-            ready.items.append((title, name, content))
+            ready.items.append((f"from {job.filename} ({title})", name, content))
             ready.taken.append(job.id)
             retention.restart_clock(job, ctx.settings)
     return ready
@@ -179,12 +181,18 @@ def _zip_response(
         return head_reply("application/zip", zip_name(label, file_type))
     enforce(request, "zip_user", user.id)  # building a zip is the cost; a HEAD builds none
     ready = _ready_files(request, user, course_id, file_type, job_ids)
+    # Each document's record goes with it (built for the owner: only they get this zip).
+    records = {
+        name: record_csv_file(request, job_id, user)[0]
+        for job_id, (_, name, _) in zip(ready.taken, ready.items, strict=True)
+    }
     made = bundle.build(
         ready.items,
         held_back=ready.held_back,
         failed=ready.failed,
         left_out=ready.over_cap,
         file_type=file_type,
+        records=records,
     )
     # Only the documents that are in the zip count as downloaded.
     in_zip = {name for _, name in made.included}
@@ -277,7 +285,7 @@ def download_everything(request: Request, user: UserDep) -> Response:
     enforce(request, "zip_user", user.id)
     files: list[tuple[str, bytes]] = []
     notes: list[str] = []
-    record_ids: list[str] = []
+    record_ids: list[tuple[str, str]] = []  # (job id, the document's HTML file name)
     for file_type in bundle.FORMATS:
         ready = _ready_files(request, user, None, file_type)
         folder = _FOLDERS[file_type]
@@ -286,7 +294,9 @@ def download_everything(request: Request, user: UserDep) -> Response:
             files.append((f"documents/{folder}/{name}", raw))
         _count_downloads(request, user, ready.taken, file_type)
         if file_type == "html":
-            record_ids = ready.taken
+            record_ids = [
+                (j, name) for j, (_, name, _) in zip(ready.taken, ready.items, strict=True)
+            ]
         if ready.held_back and file_type == "html":
             notes.append(
                 f"Not included: {ready.held_back} document(s) with decisions still to make."
@@ -300,9 +310,8 @@ def download_everything(request: Request, user: UserDep) -> Response:
                 f"Not included as {folder}: {ready.over_cap} more document(s), because one zip "
                 f"holds at most {bundle.limit(file_type)} of them. Download them one by one."
             )
-    for job_id in record_ids:
-        raw, name = record_csv_file(request, job_id, user)
-        files.append((f"records/{name}", raw))
+    for job_id, name in record_ids:
+        files.append((bundle.record_path(name), record_csv_file(request, job_id, user)[0]))
     courses = _courses_json(request, user)
     if courses is not None:
         files.append(("courses.json", courses))

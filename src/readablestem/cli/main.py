@@ -16,7 +16,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from readablestem import __version__
 from readablestem.cli import convert, eval_cli, ops, serve
 from readablestem.cli import devset as devset_cli_reg
 from readablestem.cli import export as export_cli
@@ -25,6 +24,7 @@ from readablestem.cli import layout_gold as layout_gold_cli
 from readablestem.cli import proof as proof_cli
 from readablestem.cli.args import error as _error
 from readablestem.cli.args import positive_int as _positive_int
+from readablestem.pipeline.run import PIPELINE_VERSION
 
 GOLD_DIR = Path("data/gold")
 CACHE_DIR = Path(".cache/openstax")
@@ -320,7 +320,9 @@ def _cmd_parse(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="readablestem", description=__doc__)
-    parser.add_argument("--version", action="version", version=f"readablestem {__version__}")
+    parser.add_argument(
+        "--version", action="version", version=f"readablestem pipeline {PIPELINE_VERSION}"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     gold = sub.add_parser("gold", help="OpenStax gold set").add_subparsers(
