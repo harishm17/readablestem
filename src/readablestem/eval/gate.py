@@ -646,6 +646,9 @@ RETIRED_FLAGS: dict[str, Any] = {
     "PAGE_AUDIT_MODEL": "claude-sonnet-5-5",
     "PAGE_AUDIT_MAX_OUTPUT_TOKENS": 1500,
     "PAGE_CHECK_SIGNALS": False,
+    # wave 18: two settings that became constants (always on)
+    "FONT_CODE_TABLES": True,
+    "CONTENT_RUNS": True,
 }
 
 

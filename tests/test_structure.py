@@ -803,7 +803,7 @@ def quiz_pdf() -> bytes:
 
 def test_a_printed_list_marker_set_in_bold_is_written_in_bold():
     pdf = quiz_pdf()
-    elements = text_pass.apply(pdf, analyze(pdf).elements, pages=[0], runs=True).elements
+    elements = text_pass.apply(pdf, analyze(pdf).elements, pages=[0]).elements
     html = render_html(title="T", lang="en", elements=elements, fixes={}, crops={})
     bold = '<span class="list-marker"><strong>({})</strong></span>'
     assert bold.format("b") in html and bold.format("c") in html

@@ -1374,8 +1374,7 @@ and Listen are written from the same HTML. A text edit moves the runs with the w
 not change and takes off those whose words did, without a message (it is only the look of
 the words). Runs come from the text pass (docs/layout.md "Bold, italic and fixed-pitch
 words"); a Word or LaTeX source says them outright and gets the same runs (below).
-`CONTENT_RUNS` off finds and counts them (`strong_runs`, `emphasis_runs`, `code_runs` in the
-trace) and writes none, in a source's table cells as in its text. A font is fixed-pitch by its
+The runs are counted too (`strong_runs`, `emphasis_runs`, `code_runs` in the trace). A font is fixed-pitch by its
 name ("mono", Courier, Consolas, Menlo and the like); a name that holds "Monotype", the foundry
 (Monotype Corsiva is a script face), is not.
 
@@ -1475,10 +1474,8 @@ files: “rubric.txt”") on the job page. Neither adds a decision; the note par
 ordinary one, whose words an instructor may change. No tool takes one paragraph out: the
 page can be left out, or the PDF uploaded again without the comment.
 
-`CONTENT_RUNS` (on by default since 2026-11-18, and in the production profile) is the
-rollout switch. Off, struck runs are found and counted in the trace (`deleted_runs`,
-`deleted_runs_written: 0`) but not stored or written, and no notice is raised: the output
-is as the release before it wrote them. A result without runs is stored and
+Struck runs are always stored and written (since 2026-11-18; the shadow rollout that only
+counted them is gone). A result without runs is stored and
 written byte for byte as before (the field is left out of the JSON when empty), and a
 result with runs loads in a release that does not know them, which writes the words plain.
 

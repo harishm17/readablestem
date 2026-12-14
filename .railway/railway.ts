@@ -142,7 +142,6 @@ const appVariables = [
 // behaviour setting named here is in src/readablestem/ops/production.profile.toml, not here.
 const webOnlyVariables = [
   "CLAUDE_SECOND_CHECK",
-  "CONTENT_RUNS",
   "EQUATION_FILE_FACTS",
   "EQUATION_GLYPH_CHECKS",
   "EQUATION_GLYPH_RECONCILE",
@@ -156,7 +155,6 @@ const webOnlyVariables = [
   "FEATURE_PAGE_READER",
   "FEATURE_PAGE_WITNESS",
   "FEATURE_WORD_SOURCE",
-  "FONT_CODE_TABLES",
   "INSTALL_LATEXML",
   "IMAGE_PAGES_SECOND_READER",
   "IMAGE_PAGES_VECTOR_CHECKS",

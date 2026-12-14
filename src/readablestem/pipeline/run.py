@@ -150,7 +150,6 @@ from readablestem.pipeline import (
     equation_step,
     equation_twice,
     figure_step,
-    font_codes,
     heading_step,
     html_checks,
     image_page,
@@ -252,7 +251,7 @@ log = logging.getLogger(__name__)
 # formula stops with a code that names the cause. PDFs are unchanged. Results from 0.5.9 load
 # unchanged and are not judged again.
 # 0.5.11 (2026-11-11): the text and figure boxes of a PDF page change. Codes of symbol and TeX
-# fonts are read as what the font draws (`font_codes`, behind FONT_CODE_TABLES, on): TeX's
+# fonts are read as what the font draws (`font_codes`): TeX's
 # ligatures and accents at control codes, Symbol's Greek, Wingdings bullets. A vector chart's
 # figure takes its outer labels (axis values, category names, a rotated or centered axis title),
 # so its crop grows to them; a small drawing on a typed page is handwriting only with pen
@@ -279,7 +278,7 @@ log = logging.getLogger(__name__)
 # 0.5.12 (2026-11-19): the rest of the wave that 0.5.11 began, raised once more because reports
 # and records were made at 0.5.11 before it (CHANGELOG.md has each change). What a PDF's result
 # holds moves: words in bold, italic, a fixed-pitch face or under a highlight, struck text,
-# blanks and checkboxes are runs (`Element.runs`, CONTENT_RUNS on), and so is a kept line end
+# blanks and checkboxes are runs (`Element.runs`), and so is a kept line end
 # ("break": a poem, an address); a name in small capitals is text in its own case; a formula's
 # ActualText is chosen by page; an equation number at the far edge stays with its equation; a
 # slide deck is found by its pages and a file may hold several; "Abstract" alone on its line is
@@ -1352,18 +1351,15 @@ def _text_pass(
     figure_art: bool = False,
 ) -> text_pass.TextPassResult:
     """Links, cross-references, language, (with FEATURE_COLOUR) colour runs and (with
-    CONTENT_RUNS; counted either way) struck runs on the elements, before any step
+    struck and styled runs) on the elements, before any step
     (`text_pass.apply`; it never raises)."""
-    with _span(
-        tracer, "text", elements=len(elements), colour=options.colour, runs=options.content_runs
-    ) as span:
+    with _span(tracer, "text", elements=len(elements), colour=options.colour) as span:
         text = text_pass.apply(
             pdf_bytes,
             elements,
             pages=pages,
             layout_lang=layout_lang,
             colour=options.colour,
-            runs=options.content_runs,
             chosen_lang=options.language,
             figure_art=figure_art,
         )
@@ -2677,7 +2673,6 @@ def _convert(
     pdf_bytes = layout.access.runnable(pdf_bytes)
     tracer = tracer or NoopTracer()
     started = time.perf_counter()
-    font_codes.configure(settings.font_code_tables)
     # What this conversion measures of itself (`pipeline.step_facts`): each stage's wall
     # time, and every request to a model with its page.
     watch = step_facts.Stopwatch()

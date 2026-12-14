@@ -43,8 +43,7 @@ keep, and adds to the elements without changing their text or anything a model s
   printed in a rectangle one line high behind them (`highlight_runs`; written as `<mark>`).
 - the notice `link_text_unclear` for a link whose text says nothing on its own ("click
   here", a long bare URL with next to no text around it).
-- `Element.runs`, "deleted" (written with CONTENT_RUNS, on by default; off, they are found and
-  counted in the trace, not written): text the page strikes through, a cancelled date on a
+- `Element.runs`, "deleted": text the page strikes through, a cancelled date on a
   syllabus, with the notice `struck_text`. A thin horizontal line or bar crosses glyphs
   of one row where a strikeout does (`struck_glyphs`), or a StrikeOut annotation covers
   them. A line under the baseline is an underline and a line under blanks is a blank to
@@ -1689,7 +1688,7 @@ class TextPassResult:
     # Coloured passages found, whether or not they were kept (FEATURE_COLOUR off: counted, and
     # the notice `colour_used` says so).
     colour_runs: int = 0
-    # Struck runs found, whether or not they were written (CONTENT_RUNS off: shadow).
+    # Struck runs found.
     deleted_runs: int = 0
     # Bold, italic, fixed-pitch and highlighted runs found, by kind, whether or not written.
     style_runs: dict[str, int] = field(default_factory=dict)
@@ -1787,7 +1786,6 @@ def annotate(
     *,
     layout_lang: str = "en",
     colour: bool = False,
-    runs: bool = False,
     chosen_lang: str | None = None,
 ) -> TextPassResult:
     """The pass on elements and what was read from the PDF (pure; see `apply`)."""
@@ -1851,9 +1849,8 @@ def annotate(
             update["links"] = links[element.id]
         if colour and element.id in coloured:
             update["colour_runs"] = coloured[element.id]
-        marked = [*(struck[element.id] if runs and element.id in struck else [])]
-        marked += styled[element.id] if runs and element.id in styled else []
-        if runs and element.id in bold_markers:
+        marked = [*struck.get(element.id, []), *styled.get(element.id, [])]
+        if element.id in bold_markers:
             update["list_marker_bold"] = True
         if element.kind in LINK_KINDS:
             marked += token_runs(element, pdf.fields.get(element.page, ()))
@@ -1882,8 +1879,7 @@ def annotate(
     elif coloured:  # found, not kept: say so once, with how many passages
         notices.append(make("colour_used", count=sum(len(r) for r in coloured.values())))
     notices.extend(notice_rules.from_runs(updated))
-    if runs:
-        notices.extend(struck_not_kept(updated, aligner, pdf.strikes))
+    notices.extend(struck_not_kept(updated, aligner, pdf.strikes))
     if form := sum(len(v) for v in pdf.fields.values()):
         notices.append(make("form_fields", count=form))
     notices.extend(lang_notices)
@@ -1910,7 +1906,6 @@ def apply(
     pages: Iterable[int],
     layout_lang: str = "en",
     colour: bool = False,
-    runs: bool = False,
     chosen_lang: str | None = None,
     figure_art: bool = False,
 ) -> TextPassResult:
@@ -1918,8 +1913,7 @@ def apply(
 
     `pages` are the analysed pages (0-based), `layout_lang` the language layout reported
     (`Layout.lang`: the PDF's /Lang, else "en"), `colour` the FEATURE_COLOUR flag in
-    force, `runs` the CONTENT_RUNS flag (off: struck runs are counted, not written),
-    `chosen_lang` the language the person chose at upload (`ConversionOptions.language`),
+    force, `chosen_lang` the language the person chose at upload (`ConversionOptions.language`),
     `figure_art` `LAYOUT_FIGURE_ART` (strikes and highlights are read from the drawings a clip
     lets through, as layout reads them). Never raises: a PDF that cannot be read again gives no
     links or colours (the cross-references and the language still come from the text), and a
@@ -1937,7 +1931,6 @@ def apply(
             pdf,
             layout_lang=layout_lang,
             colour=colour,
-            runs=runs,
             chosen_lang=chosen_lang,
         )
     except Exception as exc:

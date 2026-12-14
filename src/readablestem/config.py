@@ -209,13 +209,6 @@ class Settings(BaseSettings):
     # replays only (eval.measure.replay_settings): a score must not depend on how busy the
     # machine was. A job keeps the limit; a page it stops is listed in the job's facts.
     table_search_unlimited: bool = False
-    # The codes of symbol and TeX fonts read as what the font draws, by the font's name
-    # (`pipeline/font_codes.py`, docs/layout.md): Symbol, Wingdings, MT-Extra and the APS
-    # math font, TeX's ligatures and accents at control codes, and a glyph that starts several
-    # lines as a bullet. Element text changes on the documents with these fonts, so the step keys
-    # of their elements change and answers stored for them are asked again. Off: only the two
-    # private-use bullets the code used to map by code point are mapped, as before.
-    font_code_tables: bool = True
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
@@ -535,11 +528,6 @@ class Settings(BaseSettings):
     feature_long_descriptions: bool = False
     # Keep coloured text (colours adjusted to 4.5:1 contrast) and note colour references.
     feature_colour: bool = False
-    # Write marked runs of the text (`Element.runs`: struck text as `<del>`, said as
-    # "deleted"). On since F-509 was measured (docs/layout.md "Struck text"); off is the
-    # old shadow rollout: the runs are found and counted in the trace, not written. Once it
-    # has been on in production for a release the off branch goes (content model, WS16.1).
-    content_runs: bool = True
     # Per-course notation memory: hints for the equation step, spoken readings, bold
     # letters in running text as maths, "remember for this course" on the review screen.
     feature_notation_memory: bool = False

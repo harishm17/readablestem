@@ -22,9 +22,7 @@ markers, maths detection and every output see the mapped character:
 
 Nothing here guesses at a glyph's shape. A code with no row stays as it was, and
 `glyph_names.mark_gaps` then makes it a gap mark, for the text checks to report. A glyph the
-font names is read by `glyph_names` before this module runs. With `FONT_CODE_TABLES` off
-(`configure(False)`), only the two private-use bullets the code used to map by code alone are
-mapped, whatever the font.
+font names is read by `glyph_names` before this module runs.
 """
 
 from __future__ import annotations
@@ -36,19 +34,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import cache
 from typing import Any
-
-_ENABLED = True
-
-
-def configure(enabled: bool) -> None:
-    """Switch the tables on or off for the process (`Settings.font_code_tables`)."""
-    global _ENABLED
-    _ENABLED = enabled
-
-
-# What the code mapped by code point alone before the tables: Word's Symbol bullet and
-# Wingdings' small square. Used only when the tables are off.
-_CODE_ONLY = {"": "•", "": "▪"}
 
 # TeX text encodings: the codes below 0x20. OT1 (Computer Modern as plain TeX and old LaTeX
 # set it) and T1 (the "Cork" encoding, `\usepackage[T1]{fontenc}`).
@@ -344,8 +329,8 @@ def _mapped(table: _Table, c: str) -> str | None:
 
 def table_reading(font: str, c: str) -> str | None:
     """The character the font's own table (`_TABLES`) has for the code `c` that `remap` reads, or
-    None: the font has no table, the table has no row for it, or tables are off."""
-    table = _table(font) if _ENABLED else None
+    None: the font has no table or the table has no row for it."""
+    table = _table(font)
     return None if table is None else _mapped(table, c)
 
 
@@ -355,28 +340,15 @@ def named(font: str, char: str, names: set[str]) -> str | None:
     private-use code; one object is the right one, `glyph_names.recover` cannot tell which).
     Taken when the names that the table knows agree on one character, and never for a `char`
     that has a row of its own."""
-    table = _table(font) if _ENABLED else None
+    table = _table(font)
     if table is None or not table.named or _mapped(table, char) is not None:
         return None
     known = {table.named[name] for name in names if name in table.named}
     return known.pop() if len(known) == 1 else None
 
 
-def _remap_code_only(blocks: list[dict[str, Any]]) -> None:
-    for block in blocks:
-        if block.get("type") == 0:
-            for line in block["lines"]:
-                for span in line["spans"]:
-                    for char in span["chars"]:
-                        if char["c"] in _CODE_ONLY:
-                            char["c"] = _CODE_ONLY[char["c"]]
-
-
 def remap(blocks: list[dict[str, Any]]) -> None:
     """Rewrite the characters of one page's raw text blocks in place (module docstring)."""
-    if not _ENABLED:
-        _remap_code_only(blocks)
-        return
     spans: list[tuple[dict[str, Any], dict[str, Any]]] = [
         (line, span)
         for block in blocks

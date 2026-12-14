@@ -238,11 +238,6 @@ or `none`); "not stated" means the repository gives no reason. /admin shows both
 setting that differs. They are not in the hash, and the file's header says one person owns every
 switch.
 
-`FONT_CODE_TABLES` is new: on by default in code, with no value set in Railway (the profile says
-so). Set it to `false` on `web`, and in the profile, to go back to the old private-use bullet rules
-without a deploy; element text changes on documents with symbol fonts, so their stored step answers
-are asked again.
-
 Limits in production (each equals the code default in `config.py`, except the per-user page quota and the daily
 spend cap, which are set on `web`): 100 pages and 50 MB per upload (`MAX_PAGES_PER_JOB`, `MAX_UPLOAD_MB`); a file of up
 to 500 pages and 100 MB is kept for choosing pages (`MAX_SOURCE_PAGES`, `MAX_LARGE_UPLOAD_MB`);
@@ -751,7 +746,7 @@ switch `web`.
 
    Its variables are references to `web`'s (`${{web.NAME}}`), as `cron`'s are; `WORKER_MODE` and
    the settings of `webOnlyVariables` that conversions read (the feature switches, the
-   `MAX_USD_*` caps, `CONTENT_RUNS`, `EQUATION_*`, `IMAGE_PAGES_*`, `PAGE_WITNESS_MODEL`, ...) must
+   `MAX_USD_*` caps, `EQUATION_*`, `IMAGE_PAGES_*`, `PAGE_WITNESS_MODEL`, ...) must
    reach it too, so reference every name of `webOnlyVariables` except `PORT` and `MS_*`. No
    pre-deploy command (two services migrating at once would race). Run `railway config plan`,
    review, `railway config apply`, then `railway up --service worker`.

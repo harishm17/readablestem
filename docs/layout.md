@@ -1788,7 +1788,7 @@ page (size, PDF page label, text rows, big pictures) and the file's `/Creator`.
   lint (`html_checks`) fails on it as it does on U+FFFD, and the sign check reads it as an
   unnamed glyph that may be any sign (`signs._unnamed`). To rebuild the table:
   `scripts/make_glyph_names.py` (source and license: `pipeline/data/README.md`).
-- **Font code tables** (`pipeline/font_codes.py`, `FONT_CODE_TABLES`, on; every file). A font with
+- **Font code tables** (`pipeline/font_codes.py`; every file). A font with
   no usable ToUnicode gives its codes as control characters, private-use code points or plain
   letters that are not what is printed. `_text_blocks` rewrites them, before rows, markers, math
   detection or any output read the page, so this module is the one place a code is mapped. Tables,
@@ -1815,8 +1815,7 @@ page (size, PDF page label, text rows, big pictures) and the file's `/Creator`.
   and an unreadable glyph that starts two or more lines of a page, set off from the text by a gap
   and nowhere inside a line, is a bullet. A code with no row stays as it was (and is a gap
   mark by the end of `_text_blocks`). Left out: Wingdings 2 and 3, Webdings, ZapfDingbats, MSAM, the other MathTime fonts (MT2BMIS, MT2EXE and any not named above), and MSBM, whose
-  double-struck letters `_Char.styled` already gives equation text (`_LETTER_STYLE_FONTS`). With the setting
-  off, only U+F0B7 and U+F0A7 are mapped (to `•` and `▪`), whatever the font.
+  double-struck letters `_Char.styled` already gives equation text (`_LETTER_STYLE_FONTS`).
 
 Known gaps: Beamer's ball and circle bullets (Warsaw, Madrid and the other infolines themes) are
 small pictures, not drawn shapes, so a list in those themes is one paragraph (the default theme's
@@ -4980,7 +4979,7 @@ converted file does not keep color, so a meaning that only color carried (answer
 to be said in words. No color is named: the pass has no table of color names. `colour_reference`
 is made only with the flag on.
 
-### Bold, italic and fixed-pitch words (F-510, `CONTENT_RUNS`)
+### Bold, italic and fixed-pitch words (F-510)
 
 Each glyph the text pass reads carries its face's weight, slant and pitch (`Glyph.bold`,
 `italic` and `mono`, set once per span by `glyphs.face_traits`: the tests `_Char` makes for
@@ -5005,7 +5004,7 @@ whole-line evidence heading detection uses. Corpus counts (996 files) are in the
 The Word and LaTeX readers write the same runs from what the source says, with the same 70% rule
 (docs/output.md "From a Word or LaTeX source").
 
-### Highlighted words (SW51c, `CONTENT_RUNS`)
+### Highlighted words (SW51c)
 
 A highlight is a run of kind `highlight`, written as `<mark>`, on a paragraph or list item.
 Two marks make one, both read with the strikes in `layout.page_paint` (one read of the page's
@@ -5035,10 +5034,9 @@ The glyphs map onto the text the way struck glyphs do (`labelled_runs`, `across_
 a run stops at an inline equation), trimmed of spaces and kept only with a letter or a digit in
 them. Table cells, headings, program code and glossary entries get none, because only
 paragraphs and list items take runs. The color of the mark is not kept: the page's own
-stylesheet writes every `<mark>` the same way (docs/output.md "Highlighted text"). `CONTENT_RUNS`
-off finds and counts them (`highlight_runs` in the trace) and writes none.
+stylesheet writes every `<mark>` the same way (docs/output.md "Highlighted text").
 
-### Struck text (F-509, `CONTENT_RUNS`)
+### Struck text (F-509)
 
 Text struck through on the page is kept and marked as a `deleted` run (`Element.runs`), so
 "October 3 October 10" with the first date struck is not read as two live dates. The marks
@@ -5067,8 +5065,7 @@ text. Only marks that cross glyphs are rendered. And an inline equation the page
 through (a majority of its glyphs struck) is a run that is its marker alone (`deleted_runs`).
 A struck table cell and a struck display equation carry no runs (a cell has no offsets into
 glyphs, an equation is read by a model), so the strike cannot be kept; the table or equation
-gets the optional notice `struck_not_kept` (`text_pass.struck_not_kept`, with `CONTENT_RUNS`
-on), which says the words read as plain text. An equation counts when most of its glyphs are
+gets the optional notice `struck_not_kept` (`text_pass.struck_not_kept`), which says the words read as plain text. An equation counts when most of its glyphs are
 struck (a fraction bar or a line over a symbol also crosses glyphs); a table when a mark as
 short as a cell (an annotation, or a drawn rule under 60% of the table's width) crosses two
 letters or digits of the table's own size. On the tracked PDFs (332 files, 2,598 pages) the
@@ -5078,9 +5075,8 @@ rule is measured on generated pages only. `layout.page_paint` still lists marks 
 page clips away or covers (`layout.py`, `page_paint`: it reads `get_cdrawings()` without the
 clip entries), which is why the text pass renders the ones that matter.
 
-With `CONTENT_RUNS` off (the shadow rollout, the default until 2026-11-18) the runs are found and counted
-(`TextPassResult.deleted_runs`, trace `deleted_runs` and `deleted_runs_written: 0`) but not
-stored, and no notice is raised. The LaTeX path follows the same switch for its `\sout` runs.
+The runs are found, counted (`TextPassResult.deleted_runs`, trace `deleted_runs`) and written. Until
+2026-11-18 a switch (`CONTENT_RUNS`) kept them as a count only; it is gone.
 
 ### Annotation comments and attached files (F-541, F-362)
 
