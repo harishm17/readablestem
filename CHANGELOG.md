@@ -36,6 +36,17 @@
   `test_eval_notation_flags`); the writers the dev-v2 test fixture needs moved into
   `tests/devset_support.py`. Git keeps them at 079619a8; docs/eval.md still names them until the
   docs cleanup.
+- CI runs less on each pull request. The 3.14 `static` leg and CodeQL run on `main`, weekly and by
+  hand (`ci.yml` gains a Monday schedule); `proof.yml` no longer runs on a pull request, and
+  `tests/test_proof_interim.py` is marked `slow` so the main suite skips it while proof.yml's
+  `interim` job runs it with `-m slow`. The `latex source` job is folded into the workflow suite
+  job, which already installed LaTeXML and bubblewrap (sandbox probe and source tests, with
+  `READABLESTEM_REQUIRE_SANDBOX_TESTS=1`). The `make site` job is removed: `tests/test_site_build.py`
+  now builds the site twice and compares the bytes, and the `docker` job runs `site/build.py`.
+  `eval-live.yml`, the weekly paid run, is deleted with its test; the five `baseline-*.json`
+  files stay (the gate and docs/eval.md read them). docs/development.md's CI section says what
+  runs where; docs/eval.md, deploy.md and operations.md still name `eval-live.yml` until the docs
+  cleanup.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

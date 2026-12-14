@@ -19,7 +19,7 @@ from readablestem.source import latexml
 
 FIXTURES = Path(__file__).parent / "fixtures" / "source"
 
-# CI's `latex source` job sets this: there a missing LaTeXML or sandbox is a failure to see, not
+# CI's workflow-suite job sets this: there a missing LaTeXML or sandbox is a failure to see, not
 # a skip to scroll past.
 REQUIRED = bool(os.environ.get("READABLESTEM_REQUIRE_SANDBOX_TESTS"))
 

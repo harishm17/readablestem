@@ -14,25 +14,9 @@ name: Proof
 #   fetches it) skips that test. This job fetches the key, with the tag's own code (`make
 #   heldout-gold-at-tag`: network to OpenStax only, no model, no key, no cost), and runs the
 #   file with PROOF_INTERIM_REQUIRE_GOLD set, so a missing key or tag fails here instead of
-#   skipping. It also runs on a pull request that touches what the report reads.
+#   skipping. Weekly and by hand, like `replay`; in the main suite the file is marked `slow`.
 
 on:
-  pull_request:
-    paths:
-      - "proof/**"
-      - "tests/test_proof_interim.py"
-      - "tests/test_proof_registered.py"
-      - "src/readablestem/eval/**"
-      - "src/readablestem/proof/**"
-      - "src/readablestem/core/**"
-      - "src/readablestem/gold/**"
-      - "src/readablestem/pipeline/validate.py"
-      - "src/readablestem/pipeline/equation_step.py"
-      - "src/readablestem/pipeline/figure_details.py"
-      - "pyproject.toml"
-      - "uv.lock"
-      - "Makefile"
-      - ".github/workflows/proof.yml"
   schedule:
     - cron: "17 5 * * 1" # weekly, Monday 05:17 UTC: dependencies and OpenStax's archive can drift
   workflow_dispatch:
@@ -42,14 +26,13 @@ permissions:
 
 concurrency:
   group: proof-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 # Actions are pinned to full commit SHAs, the same ones as ci.yml (tag in the comment).
 
 jobs:
   replay:
     name: make proof at the tag (replay of the recorded run)
-    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -129,4 +112,5 @@ jobs:
           done
           exit 1
       - name: Test the interim report
-        run: uv run pytest tests/test_proof_interim.py -v -rs
+        # `-m slow`: the file is marked slow, which the default options deselect.
+        run: uv run pytest tests/test_proof_interim.py -m slow -v -rs
