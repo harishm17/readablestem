@@ -24,8 +24,9 @@ from xml.etree.ElementTree import ParseError
 import defusedxml.ElementTree as SafeET
 from defusedxml import DefusedXmlException
 
-from readablestem.core.mathml_intent import CASES, TYPED_EMPTY_CELL, intent_allowed
+from readablestem.core.mathml_intent import CASES, TYPED_EMPTY_CELL, UNIT_INTENT, intent_allowed
 from readablestem.pipeline.mathml_shape import ALIGNED_ROWS, normal_form
+from readablestem.pipeline.speech import unit_tokens
 
 Display = Literal["block", "inline"]
 
@@ -88,6 +89,7 @@ def split_tag(tag: str) -> tuple[str, str]:
 class _MathWriter:
     nodes: int = 0
     has_text: bool = False
+    units: frozenset[int] = frozenset()  # `id` of each token the reading takes as a unit
 
     def text(self, value: str | None) -> str:
         if not value:
@@ -110,7 +112,8 @@ class _MathWriter:
             return "" if first is None else self.element(first, depth + 1)
         if name not in MATHML_ELEMENTS or name == "math":
             raise _Unusable("element not allowed")
-        return f"<{name}{_attributes(node)}>{self.children(node, depth)}</{name}>"
+        unit = f' intent="{UNIT_INTENT}"' if id(node) in self.units else ""
+        return f"<{name}{_attributes(node)}{unit}>{self.children(node, depth)}</{name}>"
 
     def children(self, node: XmlElement, depth: int) -> str:
         parts = [self.text(node.text)]
@@ -173,6 +176,10 @@ def sanitize_mathml(
         return None
     if not writer.has_text:  # nothing a screen reader could speak
         return None
+    units = unit_tokens(root)  # what Listen reads as a unit, MathCAT is told is one
+    if units:
+        writer = _MathWriter(units=frozenset(map(id, units)))
+        inner = writer.children(root, depth=1)
     id_attr = f' id="{escape_text(element_id)}"' if element_id else ""
     alt_attr = f' alttext="{escape_text(alttext)}"' if alttext and alttext.strip() else ""
     intent = root.get("intent", "")

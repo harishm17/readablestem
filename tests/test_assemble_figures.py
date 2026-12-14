@@ -89,6 +89,33 @@ def test_a_long_description_follows_the_figure_folded():
     assert all(c.passed for c in static_checks(html))
 
 
+@pytest.mark.parametrize(
+    ("captions", "summaries"),
+    [
+        # Figures with no number are counted, as sidebars are, so a screen reader's list of
+        # buttons tells their summaries apart; one alone is "the figure".
+        (
+            [None, "Figure 4 Speed.", "A car on a ramp."],
+            ["figure 1 of 2", "Figure 4", "figure 2 of 2"],
+        ),
+        ([None], ["the figure"]),
+    ],
+)
+def test_each_description_summary_says_which_figure(captions, summaries):
+    elements = [
+        figure_element(caption).model_copy(update={"id": f"p1-e{i}", "order": i})
+        for i, caption in enumerate(captions)
+    ]
+    fixes = [
+        figure_fix(long_description=LONG).model_copy(update={"element_id": e.id}) for e in elements
+    ]
+    html = render_html(
+        title="T", lang="en", elements=elements, fixes=fixes, crops={e.id: png() for e in elements}
+    )
+    said = re.findall(r'<summary class="readablestem">Description of ([^<]*)</summary>', html)
+    assert said == summaries
+
+
 def test_a_table_read_from_the_image_is_not_written_until_a_reviewer_adds_it():
     # An optional extra: kept on the fix, offered on the review screen, not in the file.
     offered = figure_fix(long_description=LONG, data_table=grid(), data_values_from_text=False)

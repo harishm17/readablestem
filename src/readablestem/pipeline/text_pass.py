@@ -91,7 +91,7 @@ from readablestem.core.types import (
     Run,
     is_safe_href,
 )
-from readablestem.pipeline import contrast, language, layout, page_links, page_type
+from readablestem.pipeline import contrast, inline_text, language, layout, page_links, page_type
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline.baseline_rules import STRIKE_X_SLACK, Ink, classify
 from readablestem.pipeline.layout import FormField, Glyph, Highlight, Strike
@@ -1451,11 +1451,6 @@ def _shows(page: pymupdf.Page, box: BBox) -> bool:
     return inked >= STRIKE_DRAWN_SHARE * width
 
 
-# A blank typed as underscores (three or more, the way a drawn blank is written into the text
-# by `layout._mark_blanks`) and a printed checkbox: ballot box, with check, with X.
-TOKEN_RE = re.compile(r"_{3,}|[\u2610\u2611\u2612]")
-
-
 def token_runs(element: Element, fields: Sequence[FormField] = ()) -> list[Run]:
     """The element's blanks and printed checkboxes as runs (SW36), found in its text. The
     drawn blanks and the empty fields are in the text already, as underscores, and a field's
@@ -1465,10 +1460,7 @@ def token_runs(element: Element, fields: Sequence[FormField] = ()) -> list[Run]:
     text = element.text or ""
     if not text or any(r.kind in ("blank", "checkbox") for r in element.runs):
         return []
-    found = [
-        Run(start=m.start(), end=m.end(), kind="checkbox" if m.group()[0] != "_" else "blank")
-        for m in TOKEN_RE.finditer(text)
-    ]
+    found = inline_text.token_runs_in(text)  # the one rule, as words with no element get it
     for f in fields:
         if not f.value or not _overlaps(f.box, element.bbox, BOX_SLACK):
             continue

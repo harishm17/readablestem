@@ -192,6 +192,57 @@
   `IMAGE_PAGES_OMISSION_CHECK` switches it on both routes; `scripts/image_page_omission_replay.py
   replay --reader` replays a recorded set with the page reader on and prints the reader pages
   checked, not judged, flagged and their regions.
+- On a page the page reader read, layout's notices bound to layout's elements (a footnote, a
+  code block) are let go of with those elements. The reader numbers the page's elements again,
+  so a footnote notice fell on whatever now had its id: a body paragraph was written and
+  announced as a footnote (`run.py`; the review re-render and the combined file read the same
+  notices from the result).
+- A page marker comes once per page in a nested list over a page break (numbered questions
+  with lettered parts). The lists nested in an item were written before the item asked for its
+  marker, so "Page 1" and "Page 2" were each said twice and the EPUB page list named them twice
+  (`assemble.py`, `lists`).
+- The Word file no longer numbers a list whose items print their own markers: an exam option
+  was read "2. (B) Mitochondrion". The list stays a Word list (indent, list semantics) with a
+  numbering that writes nothing (`export_docx.py`, `_unnumber`); HTML, EPUB and Canvas already
+  hid the browser's number.
+- A unit or species before a bracket in a quantity is multiplied, not applied: MathCAT read
+  "4.7 g K (1 mol / 39.10 g)" as "cap k of"; an invisible times now stands before the bracket
+  ("cap k times"; 4 of 4 conversion lines in r15). Function names keep "of"
+  (`mathml_shape.mark_quantity_products`).
+- A degree sign and its scale are one unit: "25 °C" was read "25 cap c pre super degrees" by
+  MathCAT and is "25 degrees celsius"; a degree on an empty base goes onto its number
+  (`mathml_shape._fold_degrees`).
+- Units carry `intent=":unit"` on the page where our own reading says a unit's name, so MathCAT
+  says "metres divided by seconds squared", "newtons" and "kilo-grams" instead of "m divided by
+  s squared", "cap n" and "kg"; a token our reading says as a letter is not marked ("0.12 mol K",
+  moles of potassium, stays "moles cap k" and is no kelvin) (`speech.unit_tokens`, written by `safe_html.sanitize_mathml`; dropped in the EPUB, whose
+  schema refuses `intent`). 33 of 326 corpus equations read better in MathCAT; our own reading
+  is unchanged on all 326.
+- Letters an invisible times parts are not joined into one name: `m⁢s^{-2}` was "per
+  millisecond squared" and is metres per second squared (`mathml_shape._join_names`).
+- A table with no caption has a name a screen reader can tell apart: the part of a table that
+  goes on from a captioned table on the page before is "<caption>, continued", any other is
+  "Table 2 of 4", counted as sidebars are (`assemble_tables.table_names`). Before, every one
+  was "Table", or had no name when it was narrow.
+- A blank in a table cell or a caption is said "blank" with its underscores hidden, as in a
+  paragraph (`inline_text.render_words`, `table_html.content`): a matching exercise in a table
+  was read as raw underscores.
+- Every spelling of a formula is the same MathML with the same `intent`: `\mathrm{H}_2\mathrm{O}`
+  had no `intent` and a group round each letter while `\mathrm{H_2O}` was `:chemical-formula`,
+  likewise `\mathrm{CO}_2`, `\mathrm{SO}_4^{2-}`, `\mathrm{NH}_4^+` and `\mathrm{Na}^{+}`
+  (`chem_mathml._ungrouped`, before the evidence check). A count of 0 or 1 is no evidence
+  (`\mathrm{H_0}` and `\mathrm{B_0}` lose a wrong `:chemical-formula`), a degree sign is no
+  nuclide prefix, and a formula in a subscript makes no `intent` (`\mathrm{P}_{\mathrm{H_2}}`).
+  On the 163 fixture readings 3 gain `intent` (carbon-12, uranium-235, sucrose with braced
+  counts); our reading and MathCAT's are unchanged on all.
+- An upright or italic letter with a letter subscript keeps its subscript: `\mathrm{K_a}`,
+  `\mathrm{T_c}` and `\mathit{v_x}` were written `<msub><mi>Ka</mi></msub>` (a script with no
+  subscript, read "K a") because the name join ran inside the script; it now runs in rows only
+  (`mathml_shape.normal_form`). No equation of the 326 on the fixture pages or the 163 LaTeX
+  readings has the shape.
+- The summary of a figure's description says which figure when the figure has no number:
+  "Description of figure 2 of 3" (or "of the figure" when it is the only one), so a list of
+  buttons tells them apart; numbered figures keep "Description of Figure 2.3".
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

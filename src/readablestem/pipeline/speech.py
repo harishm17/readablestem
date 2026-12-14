@@ -59,6 +59,7 @@ conventions, kept short:
 
 from __future__ import annotations
 
+import copy
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -84,7 +85,7 @@ from readablestem.core.tex_functions import (
     TEX_LIMIT_FUNCTIONS,
 )
 from readablestem.core.types import EquationFix
-from readablestem.eval.equations import APPLIED, SPACED, normalize
+from readablestem.eval.equations import APPLIED, SOURCE, SPACED, TIMES, normalize
 from readablestem.pipeline import speech_chem
 from readablestem.pipeline.mathml_shape import normal_form
 from readablestem.pipeline.speech_nuclides import ELEMENTS, nuclide_words
@@ -266,6 +267,11 @@ def _parse(mathml: str) -> ET.Element:
         )
     except (ET.ParseError, defusedxml.DefusedXmlException) as exc:
         raise SpeechError(f"MathML could not be parsed ({type(exc).__name__})") from None
+    return _prepare(root)
+
+
+def _prepare(root: ET.Element) -> ET.Element:
+    """A parsed `math` tree, depth-capped, in the normal form and the scorer's normalisation."""
     stack = [(root, 1)]
     while stack:
         elem, depth = stack.pop()
@@ -1451,7 +1457,8 @@ def _unit_string(node: ET.Element, *, first: bool) -> str | None:
     if node.get(APPLIED):
         return None
     tag, text = node.tag, _text_of(node)
-    gap = " " if node.get(SPACED) else ""  # a space after a unit is a product ("kg m")
+    # a space after a unit, or the invisible times, is a product ("kg m", "m s")
+    gap = " " if node.get(SPACED) or node.get(TIMES) else ""
     if tag == "mi":
         upright = node.get("mathvariant") == "normal" or len(text) > 1
         return text + gap if upright and text.replace("°", "").isalpha() else None
@@ -1990,6 +1997,8 @@ def _speak_children(node: ET.Element) -> list[str]:
         if found is None:
             found = _measured_unit(kids, i)
             measured_to = i + found[1] if found else measured_to
+            if found:
+                _note_units(kids[i:measured_to], " ".join(found[0]))
         if found is None and i == measured_to and _is_unit_letter(kids, i):
             found = [_text_of(kids[i])], 1  # `5\,\mathrm{J/kg\ K}`: the letter, no "cap"
         if found is None and chemistry and i + 1 < len(kids) and _measured_unit(kids, i + 1):
@@ -2107,7 +2116,57 @@ def mathml_to_speech(mathml: str, *, readings: Mapping[str, str] | None = None) 
 
     `readings` (notation key -> word, from the course notation) reads a styled letter by
     its meaning: {"\U0001d41d": "vector"} makes a bold d "vector d" instead of "bold d"."""
-    root = _parse(mathml)
+    return _say(_parse(mathml), readings)
+
+
+def unit_tokens(root: ET.Element) -> list[ET.Element]:
+    """The identifiers of `root`, a `math` tree, that its reading takes as a unit of a
+    measurement (`_measured_unit`: the `g` of `4.7\\,\\mathrm{g}`, the `m` and `s` of
+    `9.81\\,\\mathrm{m\\,s^{-2}}`), so the page can say so in its MathML (`intent=":unit"`, which
+    MathCAT reads as the unit's name) and a screen reader and Listen agree. None in a chemical
+    formula or equation, and none when the reading fails: the page keeps what it has."""
+    if root.get("intent") in ALLOWED_INTENTS:
+        return []
+    tokens = [node for node in root.iter() if _local_name(node) == "mi"]
+    if not tokens:
+        return []
+    marked = copy.deepcopy(root)
+    for index, node in enumerate(n for n in marked.iter() if _local_name(n) == "mi"):
+        node.set(SOURCE, str(index))
+    found: set[int] = set()
+    units = _UNITS.set(found)
+    try:
+        _say(_prepare(marked), None)
+    except Exception:  # a fault in a rule leaves the page as it was
+        return []
+    finally:
+        _UNITS.reset(units)
+    return [tokens[index] for index in sorted(found)]
+
+
+def _local_name(node: ET.Element) -> str:
+    return node.tag.rsplit("}", 1)[-1]
+
+
+# The units a reading found (`unit_tokens`), by `SOURCE`; None when no one is asking.
+_UNITS: ContextVar[set[int] | None] = ContextVar("speech_units", default=None)
+
+
+def _note_units(nodes: Iterable[ET.Element], said: str) -> None:
+    """Note the tokens of `nodes` whose unit name the reading `said`: in "0.12 moles K" (moles of
+    potassium) the `mol`, not the `K`, which MathCAT would then call kelvins."""
+    found = _UNITS.get()
+    if found is None:
+        return
+    heard = said.lower()
+    for node in nodes:
+        for token in node.iter("mi"):
+            name = unit_words(_text_of(token), "1")
+            if (token.get(SOURCE) or "").isdigit() and name and name.lower() in heard:
+                found.add(int(token.get(SOURCE, "")))
+
+
+def _say(root: ET.Element, readings: Mapping[str, str] | None) -> str:
     _drop_trailing_punctuation(root)
     _mark_rows(root)
     plain, continued = _mark_followed(root)

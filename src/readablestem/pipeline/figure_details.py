@@ -345,11 +345,13 @@ def figure_label(caption: str | None) -> str | None:
     return f"Figure {match.group(1)}" if match else None
 
 
-def figure_name(caption: str | None) -> str:
-    """Which figure: "Figure 2.3" from its caption, "the figure" without one. Never the
-    alt text: the summary and the table caption sit next to a picture that already has it
-    (F-118), and a screen reader read it twice."""
-    return figure_label(caption) or "the figure"
+def figure_name(caption: str | None, name: str | None = None) -> str:
+    """Which figure: "Figure 2.3" from its caption; without one `name`, the place the page
+    gives it among the figures with no number ("figure 2 of 5", so a screen reader's list of
+    buttons tells their summaries apart), else "the figure". Never the alt text: the summary
+    and the table caption sit next to a picture that already has it (F-118), and a screen
+    reader read it twice."""
+    return figure_label(caption) or name or "the figure"
 
 
 def data_table_shown(figure: FigureFix | None) -> bool:
@@ -418,21 +420,22 @@ def values_offered(figure: FigureFix | None) -> bool:
     )
 
 
-def summary_text(figure: FigureFix, caption: str | None) -> str:
+def summary_text(figure: FigureFix, caption: str | None, name: str | None = None) -> str:
     """The `<summary>` of the details after a figure: says what is inside and which
     figure it belongs to ("Description of Figure 2.3"; "Text of Figure 2.3" when the
-    figure is a picture of writing and the text is what it says, `FigureFix.transcribed`)."""
-    name = figure_name(caption)
+    figure is a picture of writing and the text is what it says, `FigureFix.transcribed`).
+    `name`: an unnumbered figure's (`figure_name`)."""
+    name = figure_name(caption, name)
     if paragraphs(figure.long_description):
         return f"Text of {name}" if figure.transcribed else f"Description of {name}"
     return f"Description of {name}" if facts_shown(figure) else f"Data for {name}"
 
 
-def table_caption(figure: FigureFix, caption: str | None) -> str:
+def table_caption(figure: FigureFix, caption: str | None, name: str | None = None) -> str:
     """The data table's caption: says when the values were read from the image. A picture of a
     table is its cells as printed (a reviewer who adds the table only chooses to write it), so
-    its caption never says the values are approximate."""
-    name = figure_name(caption)
+    its caption never says the values are approximate. `name`: an unnumbered figure's."""
+    name = figure_name(caption, name)
     if figure.data_basis == "printed" or figure.role == "table-image":
         return f"Data shown in {name}"
     return f"Data read from {name}; the values are approximate"
@@ -597,21 +600,23 @@ def render_details(
     table_id: str | None,
     authored_class: str,
     math_alttext: bool = False,
+    name: str | None = None,
 ) -> str:
-    """The `<details>` written right after a figure: the long description as paragraphs and
+    """The `<details>` written right after a figure (`name`: an unnumbered figure's,
+    `figure_name`): the long description as paragraphs and
     lists with its maths as maths, then the facts as a list, then the data table when it is
     shown (`data_table_shown`) and `table_id`, a unique id prefix for it, is given, in a
     box that scrolls sideways and takes focus, named by its caption. Everything the model
     wrote is escaped (maths rebuilt from an allowlist); the summary and the table caption
     are the tool's own words. The picture stays in the figure before it."""
+    summary = escape_text(summary_text(figure, caption, name))
     parts = [
-        f'<details class="figure-description">'
-        f'<summary class="{authored_class}">{escape_text(summary_text(figure, caption))}</summary>'
+        f'<details class="figure-description"><summary class="{authored_class}">{summary}</summary>'
     ]
     parts.append(description_html(figure, math_alttext=math_alttext))
     grid = figure.data_table if data_table_shown(figure) else None
     if grid is not None and table_id is not None:
-        grid = grid.model_copy(update={"caption": table_caption(figure, caption)})
+        grid = grid.model_copy(update={"caption": table_caption(figure, caption, name)})
         table = render_table(grid, id_prefix=table_id, math_alttext=math_alttext)
         parts.append(
             f'<div class="table-scroll" role="group" aria-labelledby="{table_id}-caption" '

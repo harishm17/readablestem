@@ -37,7 +37,8 @@ MathML), so the speech is made from it, and again where it is written into a pag
 (`safe_html.sanitize_mathml`), so MathML stored before a rule existed is written the same
 way. It is idempotent and changes no stored record.
 
-1. A function name is one identifier. A run of single letters that spells a name of TeX's list
+1. A function name is one identifier. A run of single letters in a row (never a script's base
+   and subscript, which are two places) that spells a name of TeX's list
    (`core.tex_functions`, the one list every module reads: `sin`, `log`, `lim`, `max`) is the
    same token `\\sin` or `\\max` writes, always an
    `<mi>`; a name of two letters or more written as an `<mo>` (`\\operatorname`, `\\det`)
@@ -66,6 +67,19 @@ way. It is idempotent and changes no stored record.
    a guess, `_guess_aligned`: columns aligned right and left or centered in a table that is the
    whole equation, or a cell that starts with a relation. A cell the writer typed empty in an
    entry table is `data-typed-empty` (`mark_typed_empty_cells`).
+6. A degree sign is on what it measures. `25\\,^\\circ\\mathrm{C}` puts it on an empty base,
+   which MathCAT (NVDA, JAWS) reads "25 cap c pre super degrees": a degree sign on an empty
+   base before C or F is one upright token with the letter (`<mi>°C</mi>`, "degrees
+   celsius"), and one after a number (and a space) is the number's superscript, as
+   `30^\\circ` writes it ("30 degrees") (`_fold_degrees`). Kelvin takes no degree sign, and a
+   nuclide's numbers on an empty base (`{}^{12}\\mathrm{C}`) stay: both engines read them.
+7. Nothing in a quantity is a function. A unit or species written upright or as text, with a
+   number and a space before it (`4.7\\,\\mathrm{g}\\,\\mathrm{K}`, `28.35 g glycine`), and a
+   group right after it, is multiplied by the group: the invisible times U+2062 goes between
+   them (`mark_quantity_products`). MathCAT reads a word, or a letter before a one-term
+   group, as a function of it ("cap k of", "glycine of"); the speech here reads both the same
+   either way. `f(x)`, `N(t)` and `\\mathrm{Var}(X)`, with no quantity before them, are left
+   as they are.
 
 What was checked and needs no change: `mtable` rows and columns (pmatrix, bmatrix, vmatrix,
 cases, aligned) are spoken as matrices, determinants, cases and lines by both engines, and
@@ -355,7 +369,8 @@ def _join_italic_words(parent: ET.Element) -> None:
 def _join_names(parent: ET.Element, *, words: bool) -> None:
     """Join the runs of single letters in `parent`'s row into one `mi` each: a function name
     (`\\sin`, `\\mathrm{min}`) and, with `words`, any upright word of two letters or more
-    (`\\mathrm{mol}`, `\\mathrm{Fe}`) except a chemical formula. Upright is how a word is written
+    (`\\mathrm{mol}`, `\\mathrm{Fe}`) except a chemical formula, or letters an invisible times
+    parts (`m⁢s`, a product of units). Upright is how a word is written
     in one `\\mathrm{...}` (the converter's `mrow` per group keeps neighbouring groups apart), and
     MathML's own convention is that a multi-letter `mi` is upright, so the token needs no style."""
     kids = list(parent)
@@ -369,7 +384,11 @@ def _join_names(parent: ET.Element, *, words: bool) -> None:
             i += 1
             continue
         joined = word in FUNCTION_NAMES and (upright or (word.islower() and len(word) >= 3))
-        if joined or (words and upright and len(word) >= 2 and not _is_formula(word)):
+        # an invisible times says the letters are multiplied (`m⁢s` is metres times seconds):
+        # only a function name is joined across it, as LaTeXML writes `\sin` typed in letters
+        multiplied = any(_is_invisible_times(kid) for kid in kids[i:end])
+        word_like = upright and len(word) >= 2 and not _is_formula(word) and not multiplied
+        if joined or (words and word_like):
             first = kids[i]
             name = ET.Element(first.tag[: len(first.tag) - len(_local(first))] + "mi")
             name.text = word
@@ -570,6 +589,127 @@ def mark_function_names(root: ET.Element) -> None:
         _mark_function_names(node)
 
 
+def _is_gap(node: ET.Element) -> bool:
+    """A space the writer typed: a positive `mspace`, or a token of nothing but spaces (the
+    `<mtext> </mtext>` the converter writes for `\\ ` and a book writes in `4.7 g`)."""
+    if _is_space(node):
+        return True
+    text = node.text or ""
+    return _local(node) in {"mtext", "mi"} and not len(node) and bool(text) and not text.strip()
+
+
+def _quantity_word(node: ET.Element) -> bool:
+    """Is `node` a unit or species as a quantity writes it: an upright letter, a word, or text
+    (`g`, `K`, `mol`, `Cu`, `glycine`), alone, wrapped, struck out (`\\cancel`) or with a power
+    (`\\mathrm{cm}^3`)? A function name is not: it is applied (rule 1)."""
+    while len(node) and (
+        (_local(node) in _SCRIPTS) or (_local(node) in _WRAPPERS | {"menclose"} and len(node) == 1)
+    ):
+        node = node[0]
+    text = (node.text or "").strip()
+    if len(node) or not text or text in FUNCTION_NAMES:
+        return False
+    tag = _local(node)
+    return tag == "mtext" or (
+        tag == "mi" and (node.get("mathvariant") == "normal" or len(text) > 1)
+    )
+
+
+def _in_quantity(before: list[ET.Element]) -> bool:
+    """Does a quantity stand right before: a number, a space, then only spaces, units and
+    species (`4.7\\,\\mathrm{g}\\,`)?"""
+    index = len(before) - 1
+    while index >= 0 and (_is_gap(before[index]) or _quantity_word(before[index])):
+        index -= 1
+    return 0 <= index < len(before) - 1 and _is_number(before[index]) and _is_gap(before[index + 1])
+
+
+def _mark_quantity_products(parent: ET.Element) -> None:
+    if _local(parent) not in _ROW_PARENTS:
+        return
+    kids = list(parent)
+    out: list[ET.Element] = []
+    for index, kid in enumerate(kids):
+        out.append(kid)
+        if (
+            index + 1 < len(kids)
+            and _opens_group(kids[index + 1])
+            and _quantity_word(kid)
+            and _in_quantity(kids[:index])
+        ):
+            times = ET.Element(_as_operator(kid))
+            times.text = INVISIBLE_TIMES
+            out.append(times)
+    if len(out) != len(kids):
+        parent[:] = out
+
+
+def mark_quantity_products(root: ET.Element) -> None:
+    """Write the invisible times between a unit or species of a quantity and a group right
+    after it (normal form rule 7), in place. A chemical formula or equation (`intent`) is read
+    by its own rules."""
+    if root.get("intent") in ALLOWED_INTENTS:
+        return
+    for node in list(root.iter()):
+        _mark_quantity_products(node)
+
+
+def _degree_base(node: ET.Element) -> ET.Element | None:
+    """The base of a degree sign (or of the ring the converter writes for `^\\circ`) as a
+    superscript: a number (`30^\\circ`), nothing, or the space typed before it (`25\\,^\\circ`)."""
+    if _local(node) != "msup" or len(node) != 2:
+        return None
+    base, sign = node[0], _only_child(node[1])
+    if _local(sign) not in {"mo", "mi"} or (sign.text or "").strip() not in {DEGREE, RING}:
+        return None
+    empty = not len(base) and not (base.text or "").strip()
+    return base if empty or _is_number(base) else None
+
+
+def _scale_letter(node: ET.Element | None) -> str | None:
+    """The C or F of a temperature scale, as a letter or as text (`C`, `\\text{C}`)."""
+    if node is None:
+        return None
+    node = _only_child(node)
+    letter = (node.text or "").strip()
+    known = _local(node) in {"mi", "mtext"} and not len(node) and letter in {"C", "F"}
+    return letter if known else None
+
+
+def _fold_degrees(parent: ET.Element) -> None:
+    """Normal form rule 6, in one row."""
+    if _local(parent) not in _ROW_PARENTS:
+        return
+    kids = list(parent)
+    out: list[ET.Element] = []
+    index = 0
+    while index < len(kids):
+        kid = kids[index]
+        base = _degree_base(kid)
+        if base is None:
+            out.append(kid)
+            index += 1
+            continue
+        letter = _scale_letter(kids[index + 1] if index + 1 < len(kids) else None)
+        if letter:
+            if _is_number(base) or _is_space(base):
+                out.append(base)
+            unit = ET.Element(_as_identifier(kid), {"mathvariant": "normal"})
+            unit.text = DEGREE + letter
+            out.append(unit)
+            index += 2
+            continue
+        if not _is_number(base):
+            if len(out) >= 2 and _is_gap(out[-1]) and _is_number(out[-2]):
+                out.pop()
+            if out and _is_number(out[-1]):
+                kid[0] = out.pop()
+        out.append(kid)
+        index += 1
+    if len(out) != len(kids) or any(a is not b for a, b in zip(out, kids, strict=True)):
+        parent[:] = out
+
+
 def _is_application(node: ET.Element) -> bool:
     return _local(node) == "mo" and (node.text or "").strip() == FUNCTION_APPLICATION
 
@@ -748,9 +888,12 @@ def normal_form(root: ET.Element) -> None:
     _bake_bold(root)
     words = root.get("intent") not in ALLOWED_INTENTS  # a formula keeps one `mi` per symbol
     for node in list(root.iter()):
-        _join_italic_words(node)
-        _join_names(node, words=words)
+        if _local(node) in _ROW_PARENTS:  # a script's or a fraction's children are places
+            _join_italic_words(node)
+            _join_names(node, words=words)
+        _fold_degrees(node)
     mark_function_names(root)
+    mark_quantity_products(root)
     for node in root.iter():
         tag = _local(node)
         if tag == "mn":

@@ -61,6 +61,24 @@ def _marked(mathml: str) -> list[bool]:
     return [n.get("data-aligned-rows") == "true" for n in _nodes(mathml, "mtable")]
 
 
+def _degree_on_nothing(mathml: str) -> bool:
+    """A degree sign as the superscript of nothing: MathCAT says "pre super degrees"."""
+    return any(
+        len(n) == 2 and not "".join(n[0].itertext()).strip() and "°" in "".join(n[1].itertext())
+        for n in _nodes(mathml, "msup")
+    )
+
+
+def _times_before_groups(mathml: str) -> list[str]:
+    """The token before each invisible times: what MathCAT multiplies by the group after it."""
+    return [
+        "".join(row[k - 1].itertext())
+        for row in ET.fromstring(mathml).iter()
+        for k in range(1, len(row))
+        if (row[k].text or "") == "⁢"
+    ]
+
+
 @pytest.mark.parametrize(
     ("rule", "latex", "clean"),
     [
@@ -131,10 +149,38 @@ def _marked(mathml: str) -> list[bool]:
             ),
         ),
         ("escaped backslash", r"a \\underline{~}", lambda m: tokens(m)[0] == "a"),
+        # a degree sign is on what it measures: one token with the scale, or on the number
+        (
+            "degree sign",
+            r"25\,^\circ\mathrm{C} = 77^\circ F,\ \angle A = 30\,^\circ,\ {}^{12}\mathrm{C}",
+            lambda m: (
+                not _degree_on_nothing(m)
+                and mathml_to_speech(m)
+                == "25 degrees Celsius equals 77 degrees Fahrenheit comma"
+                " angle cap A equals 30 degrees comma carbon 12"
+            ),
+        ),
+        # a unit or species of a quantity is multiplied by the group after it, not applied to
+        # it; a letter with no quantity before it is left to the reader
+        (
+            "quantity before a group",
+            r"4.7\,\mathrm{g}\,\mathrm{K}\left(\frac{1\,\mathrm{mol}}{39.10\,\mathrm{g}}\right)"
+            r" + f(x) + 2\,\mathrm{min}(a, b)",
+            lambda m: _times_before_groups(m) == ["K"] and "⁡" not in m,
+        ),
         (
             "script on a matrix",
             r"\begin{pmatrix} a \\ b \end{pmatrix}^{-1}",
             lambda m: [len(n) for n in _nodes(m, "msup")] == [2],
+        ),
+        # a letter and its subscript are two places, not a word: `\mathrm{K_a}` lost its `a`
+        (
+            "script letters are not a name",
+            r"\mathrm{K_a} = \mathrm{K}_a,\ \mathit{v_x}",
+            lambda m: (
+                [len(n) for n in _nodes(m, "msub")] == [2, 2, 2]
+                and mathml_to_speech(m).count("sub a") == 2
+            ),
         ),
     ],
 )

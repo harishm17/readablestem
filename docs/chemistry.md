@@ -438,11 +438,30 @@ A row is chemistry only with evidence: a symbol with a count or a charge, a nucl
 or more symbols side by side that spell elements, or a state after `(aq)` (the reading of a row
 follows `speech_chem.is_species`, above; this paragraph is the converter's shape). A lone
 `\text{H}` (hydrogen or a variable), `\text{No}`, `\text{Pa}` or `\mathrm{d}x` is left as it was.
+A count is 2 or more: no formula writes 0 or 1, so `\mathrm{B}_0`, `\mathrm{H_0}` and
+`\mathrm{C}_1` are constants; a prefix of a nuclide is numbers (`{}^{14}_{6}`), never a degree
+sign (`37\,{}^\circ\mathrm{C}`); and a formula below a letter (the partial pressure
+`\mathrm{P}_{\mathrm{H_2}}`) is reshaped but makes no `intent`.
+
+Every spelling of a formula is the same MathML. The converter writes `\mathrm{H}_{2}\mathrm{O}`
+as an `mrow` round each letter and round the count (the braces, and the braces
+`_rewrite_upright_letters` adds to keep one upright letter upright), `\mathrm{CO}_2` with the
+count on the group `CO`, and `\mathrm{H_2O}` inside an `mrow` of its own. Before a row is
+checked for evidence, `chem_mathml._ungrouped` takes off a group of one token, reads a script's
+base of upright letters that spell symbols all the way (`CO`, `SO`, `NH`, `Na`) as that formula,
+and a chemistry group with no bracket inside a chemistry row joins the row; all on copies, so
+a row that is not chemistry is left as it was. `\mathrm{H}_2\mathrm{O}`, `\mathrm{H_2O}` and
+`\text{H}_2\text{O}` then carry the same `intent` and the same tree (before, only the last two
+had `intent`: a reader that follows it heard water in one spelling and letters in the other).
+On the 163 LaTeX readings of the w19 fixtures, three more take `intent` (`{}^{12}\mathrm{C}`,
+`{}^{235}_{92}\mathrm{U}`, `\mathrm{C_{12}H_{22}O_{11}}`, whose braced counts hid them), 26
+change shape only, and neither our reading nor MathCAT's changes on any.
 Chemistry beside other math (`rate = k[NO2]^m`, `K_w = [H3O+][OH-]`, `ΔG°`) is reshaped but gets no
 `intent`: MathCAT would read the whole expression as one formula, and an `intent` on a part of a
 row is ignored. The two `intent` values are the only ones any allowlist accepts, and only on
 `math` (`core/mathml_intent.py`; `validate.check_mathml`, `safe_html.sanitize_mathml` and
-`web.mathml.sanitize_mathml` refuse anything else; `tests/test_chem_mathml.py`). `intent` does not
+`web.mathml.sanitize_mathml` refuse anything else in what they are given; the page writer adds
+`:unit` to unit tokens itself, docs/mathml-alttext.md; `tests/test_chem_mathml.py`). `intent` does not
 change how a formula is spelled aloud ("cap h, sub 2 cap o" either way); it makes MathCAT take the
 expression as chemistry, with the state words and arrow phrases that follow.
 

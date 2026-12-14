@@ -807,9 +807,14 @@ first as a paragraph, and nothing is flagged.
 `assemble_tables.render_table_element` writes a usable proposal with `render_table`
 inside `<div class="table-scroll">`, which scrolls sideways on a narrow screen (WCAG
 1.4.10: the table scrolls, not the page). Only a table that may be wider than a 320 CSS px
-screen is a tab stop, named by its caption (else "Table") with `role="group"`: a
+screen is a tab stop, named by its caption with `role="group"`: a
 keyboard user can only scroll a box that takes focus, and a tab stop on every small
-table would make a long document tedious. The width estimate (`estimate_min_width_em`:
+table would make a long document tedious. A table with no caption is named on the table
+and on its box (`assemble_tables.table_names`), never with an invented caption: a part
+that goes on from a captioned table on the page before is "<caption>, continued", any
+other is "Table 2 of 4", counted over the tables written as tables ("Table" when there is
+one), as sidebars are counted, so a screen reader's list of tables and regions tells them
+apart. The width estimate (`estimate_min_width_em`:
 per column the longest word at 0.6 em a character, or a math cell's estimated width,
 plus 1.4 em of padding and borders a cell; tab stop from 13 em of the 16 em available)
 errs wide: measured in Chromium on the 59 bench tables, none overflowed without being a

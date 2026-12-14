@@ -964,6 +964,22 @@ def _name_sidebars(chunks: list[str]) -> list[str]:
     return out
 
 
+# The number of figures with a description and no number of their own, until the page is
+# written (`_count_figures`): a private-use character, in the tool's own words only.
+_FIGURE_TOTAL = "\ue00f"
+_UNNUMBERED_FIGURE = re.compile(r"figure (\d+) of " + _FIGURE_TOTAL)
+
+
+def _count_figures(chunks: list[str], total: int) -> list[str]:
+    """A description's summary is told apart by a screen reader's list of buttons as
+    sidebars are: a figure with no number of its own is "figure 2 of 5" in its summary and
+    its data table's caption, "the figure" when it is the only one."""
+    if not total:
+        return chunks
+    name = "the figure" if total == 1 else rf"figure \1 of {total}"
+    return [_UNNUMBERED_FIGURE.sub(name, chunk) for chunk in chunks]
+
+
 def is_entry(element: Element) -> bool:
     """A glossary entry that is written as a term and its definition."""
     text = element.text or ""
@@ -1146,6 +1162,10 @@ class _Renderer:
     placed: set[str] = field(default_factory=set)  # equations rendered inside text
     # A table that goes on from the page before, with that table's header rows on top.
     carried: dict[str, TableGrid] = field(default_factory=dict)
+    # What a table with no caption is called (`assemble_tables.table_names`).
+    table_names: dict[str, str] = field(default_factory=dict)
+    # Figures with a description and no number written so far (`_count_figures`).
+    unnumbered_figures: int = 0
     flagged: set[str] = field(default_factory=set)  # ids shown as originals
     outline: Outline = field(default_factory=Outline)
     # CSS a feature added for this document (`add_style`), by name.
@@ -1466,7 +1486,11 @@ class _Renderer:
             return self.figure(element)
         if element.kind is Kind.TABLE:
             return assemble_tables.render_table_element(
-                element, self.fixes.get(element.id), self, self.carried.get(element.id)
+                element,
+                self.fixes.get(element.id),
+                self,
+                self.carried.get(element.id),
+                self.table_names.get(element.id),
             )
         return ""
 
@@ -1574,9 +1598,12 @@ class _Renderer:
             out, i = [], start
             while i < len(items) and levels[i] == level:
                 family = _family(items[i])
-                members: list[tuple[Element, str]] = []
+                members: list[tuple[Element, str, str]] = []
                 while i < len(items) and levels[i] == level and _family(items[i]) == family:
                     item, i = items[i], i + 1
+                    # (its page marker is asked before the lists nested in it are written,
+                    # so the markers come in reading order: once per page)
+                    mark = self.page_mark(item)
                     nested = "".join(
                         self.block_equation(e) + self.block_notes(e)
                         for e in inside.get(item.id, [])
@@ -1584,8 +1611,8 @@ class _Renderer:
                     if i < len(items) and levels[i] > level:
                         deeper, i = build(i, level + 1)
                         nested += deeper
-                    members.append((item, nested))
-                out.append(self.one_list([m for m, _ in members], [n for _, n in members]))
+                    members.append((item, mark, nested))
+                out.append(self.one_list(members))
             return "".join(out), i
 
         html, i = "", 0
@@ -1594,24 +1621,25 @@ class _Renderer:
             html += chunk
         return html
 
-    def one_list(self, items: list[Element], nested: list[str]) -> str:
-        style = _list_style(items)
+    def one_list(self, members: list[tuple[Element, str, str]]) -> str:
+        """One list of siblings: each item with the page marker written before it (a list
+        that runs over a page boundary) and what is nested in it."""
+        style = _list_style([item for item, _, _ in members])
         attrs = ""
         if style.type:
             attrs += f' type="{style.type}"'
         if style.start is not None:
             attrs += f' start="{style.start}"'
         if style.printed:
-            attrs += ' class="printed-markers" role="list"'
+            attrs += f' class="{PRINTED_MARKERS_CLASS}" role="list"'
         lis = []
-        for item, inner in zip(items, nested, strict=True):
+        for item, page, inner in members:
             shown = _escape(item.list_marker or "")
             if item.list_marker_bold:  # set in bold on the page, as a bold run of its words is
                 shown = f"<strong>{shown}</strong>"
             marker = f'<span class="list-marker">{shown}</span> ' if style.printed else ""
             text = self.rich(item.text or "", item)
             item_attrs = self.id_attr(item.id) + inline_text.passage_attrs(item)
-            page = self.page_mark(item)  # a list that runs over a page boundary
             lis.append(f"<li{item_attrs}>{page}{marker}{text}{inner}</li>")
         return f"<{style.tag}{attrs}>{''.join(lis)}</{style.tag}>"
 
@@ -1739,10 +1767,10 @@ class _Renderer:
             return self.image_page_note(element)
         fix = self.fixes.get(element.id)
         caption_text = element.caption_marked or element.caption
-        if caption_text and element.caption_links and caption_text == element.caption:
-            words = inline_text.render_linked_words(caption_text, element.caption_links)
-        else:
-            words = self.rich(caption_text) if caption_text else ""
+        # the caption's links (a Word or LaTeX source's), blanks and checkboxes, as a page's
+        links = element.caption_links if caption_text == element.caption else []
+        holder = inline_text.words_holder(caption_text or "", links)
+        words = self.rich(caption_text, holder) if caption_text else ""
         caption = (
             f"<figcaption>{words}</figcaption>" if caption_text and caption_text.strip() else ""
         )
@@ -1812,12 +1840,17 @@ class _Renderer:
                     table_id = None  # an id already used (a layout bug): no table
                 else:
                     self.add_style("table", student_sheet.TABLE)
+            name = None
+            if figure_details.figure_label(element.caption) is None:
+                self.unnumbered_figures += 1  # its place among them; the total comes last
+                name = f"figure {self.unnumbered_figures} of {_FIGURE_TOTAL}"
             details = figure_details.render_details(
                 proposal,
                 element.caption,
                 table_id=table_id,
                 authored_class=AUTHORED_CLASS,
                 math_alttext=self.math_alttext,
+                name=name,
             )
             return html + details
         figure = f"<figure>{picture(FIGURE_NOT_DESCRIBED_ALT)}{caption}</figure>"
@@ -2236,6 +2269,9 @@ MEDIUM_CLASS = "medium-note"
 # letter with its mark ("a.", "b)"), then a space or the end of the line.
 _STEP_MARKER = re.compile(r"^\s*(?P<marker>(?P<number>\d{1,3})[:.)]?|[A-Za-z][:.)])(?=\s|$)")
 ALGORITHM_CLASS = "algorithm"
+# A list whose items keep their printed markers ("(a)", "3)") as text: nothing numbers it
+# again (the sheet's `list-style: none`, the Word export's unnumbered list).
+PRINTED_MARKERS_CLASS = "printed-markers"
 
 
 # The tool's own words (notes, labels, the student note) are English. In a document in
@@ -2490,7 +2526,9 @@ def render_html(
     )
     renderer.unread_parts = _unread_parts(ordered, first_fix, renderer.placed)
     renderer.carried = assemble_tables.carry_headers(ordered, first_fix)[0]
+    renderer.table_names = assemble_tables.table_names(ordered, first_fix)
     body = _name_sidebars(renderer.fill_backlinks(renderer.render_all(ordered)))
+    body = _count_figures(body, renderer.unnumbered_figures)
     kept_pages = [
         e.page
         for e in ordered

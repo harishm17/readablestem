@@ -96,6 +96,9 @@ DELETED_CLASS = "deleted-run"
 # blank is heard as "blank" and a box as "Checkbox, not checked:" (SW36). A format that keeps
 # text but not the tags (Word) shows both, which still says what the line is.
 TOKEN_KINDS = ("blank", "checkbox")
+# A blank typed as underscores (three or more, the way a drawn blank is written into the text
+# by `layout._mark_blanks`) and a printed checkbox: ballot box, with check, with X.
+TOKEN_RE = re.compile(r"_{3,}|[☐☑☒]")
 BLANK_WORDS = "blank"
 FILLED_WORDS = "blank, filled in: "  # a form field that has a value (SW39)
 CHECKBOX_WORDS = {"not checked": "Checkbox, not checked: ", "checked": "Checkbox, checked: "}
@@ -327,15 +330,34 @@ def note_block(note: Note) -> str:
     )
 
 
-def render_linked_words(text: str, links: Sequence[Link]) -> str:
-    """`text` as HTML with `links` (offsets into `text`) written: a caption of a Word or LaTeX
-    source, which holds words and links and nothing else. Escaped text when there is no link."""
-    if not links:
-        return escape_text(text)
-    holder = Element(
+def token_runs_in(text: str) -> list[Run]:
+    """The blanks and printed checkboxes `text` shows, as runs (SW36). The one rule: for an
+    element's text (`text_pass.token_runs`) and for words that have no element of their own
+    (a table's cells and caption, a figure's caption)."""
+    return [
+        Run(start=m.start(), end=m.end(), kind="checkbox" if m.group()[0] != "_" else "blank")
+        for m in TOKEN_RE.finditer(text)
+    ]
+
+
+def words_holder(text: str, links: Sequence[Link] = (), runs: Sequence[Run] = ()) -> Element:
+    """An element for words that have none of their own (a caption, a table cell), so they
+    are written as an element's text is: its `links` and `runs` (offsets into `text`), and
+    the blanks and checkboxes it shows (`token_runs_in`)."""
+    marked = sorted([*runs, *token_runs_in(text)], key=lambda r: (r.start, r.end))
+    return Element(
         id="words", kind=Kind.PARAGRAPH, page=0, bbox=(0, 0, 0, 0), order=0,
-        text=text, links=list(links),
+        text=text, links=list(links), runs=marked,
     )  # fmt: skip
+
+
+def render_words(text: str, links: Sequence[Link] = ()) -> str:
+    """`text`, words with no element of their own (a caption, a table cell), as HTML: escaped,
+    with `links` (offsets into `text`, a Word or LaTeX source's caption) and its blanks and
+    checkboxes written as an element's are."""
+    if not links and not TOKEN_RE.search(text):
+        return escape_text(text)
+    holder = words_holder(text, links)
     return render_inline_text(text, element=holder, equation=lambda _id: None)
 
 

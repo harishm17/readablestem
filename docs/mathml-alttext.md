@@ -144,6 +144,28 @@ LaTeXML source MathML at ingest:
   coulombs) and the element when it is tight against a whole number (`2\mathrm{C}` is two
   carbon); a pure element (`Fe`, `Na`, `Mg`) is never a unit. A script on a name that takes
   limits is said (`\max^2 f`: "the maximum squared of f").
+- A degree sign before a scale is one unit: `25\,^\circ\mathrm{C}` and `98.6^\circ F` are the
+  number and `<mi mathvariant="normal">°C</mi>`, which MathCAT says "25 degrees celsius" (it
+  said "cap c pre super degrees": the converter writes the degree as a script on an empty base
+  or a space). A degree on an empty base with no scale after it goes onto the number before it
+  (`30\,^\circ` is "30 degrees"); an isotope's empty base (`{}^{12}\mathrm{C}`) is not touched.
+- Nothing in a quantity is a function: after a number, a space and unit or species words, an
+  upright token before a bracket gets an invisible times U+2062 (`<mo>&#x2062;</mo>`), so
+  `4.7\,\mathrm{g}\,\mathrm{K}\left(\frac{1\,\mathrm{mol}}{39.10\,\mathrm{g}}\right)` is "cap k
+  times" and not "cap k of" (`mathml_shape.mark_quantity_products`). A function name keeps its
+  application (`f(x)`, `\max(a,b)`, `5\,\mathrm{min}(a,b)` are unchanged), and letters an
+  invisible times parts are not joined into one name (`m⁢s` is metres times seconds, not
+  milliseconds). Letters are joined only in a row: a script's base and its subscript are two
+  places, so `\mathrm{K_a}` and `\mathit{v_x}` keep their subscript ("cap K sub a"; before,
+  `<msub><mi>Ka</mi></msub>`, a script with no subscript, read "K a").
+- What the speech reads as a unit is marked for the reader: the page writer
+  (`safe_html.sanitize_mathml`) runs our own reading once and writes `intent=":unit"` on each
+  token whose unit name it said (`speech.unit_tokens`), so MathCAT says "metres seconds to the
+  negative 2 power" and "kilo-grams" where it said "m s" and "kg"; a token our reading says as
+  a letter is not marked (the `K` of "0.12 moles K", potassium, which MathCAT would call
+  kelvins, and the letter of `5\,\mathrm{J/kg\ K}`). The mark is the writer's
+  own: `:unit` in stored or model MathML is refused like any intent other than the chemistry
+  two, and the EPUB drops every `intent` in maths (epubcheck refuses the attribute).
 - A row is chemistry only with evidence: two or more species, a reaction arrow between species,
   `(aq)` or two state symbols after species (one `(s)`, `(l)` or `(g)` is not
   evidence), a charge, `\ce`, or the chemistry intent. One upright capital
