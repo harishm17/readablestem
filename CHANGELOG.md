@@ -11,7 +11,8 @@
 - The trailing-slash and www redirects move only a plain path (letters, digits, `_ . / -`), the
   rule the sign-in return already used. `/%5Cevil.example/` and `/%09/evil.example/` were
   answered with a 301 that browsers followed to another site, and a CR or LF in the path made the
-  server log an error; they now answer 404.
+  server log an error; they now answer 404. A repeated form answer goes back to the Referer only
+  when it is such a plain path (`forms._back`).
 - Once an address has signed in with a Google account, a Google sign-in for it with another
   account (another `sub`: a deleted and re-created account) is refused with a short page and
   `login_refused reason=subject_mismatch`; the first sign-in links as before, each linked
