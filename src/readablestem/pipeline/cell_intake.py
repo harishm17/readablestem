@@ -11,7 +11,8 @@ a path; the `^`, `_` and braces of unmarked notation only as the model gave them
    formula that converts is maths. One the converter calls "not maths" (`50\\%`, `\\text{N/A}`,
    `3{,}000`, `1.5\\,\\text{kg}`) is only words, `table_step.plain_text` of it; if a backslash
    or a brace is left in them, or a formula that is maths does not convert, the cell is
-   unreadable.
+   unreadable. A cell has no display maths: `\\[...\\]` and `$$...$$` read as `\\(...\\)` and
+   `$...$` do.
 2. In the words, `\\%`, `\\&`, `\\#`, `\\$` and `\\_` are the character, and `\\,` is nothing
    between two digits (`5\\,000` is `5000`, one number) and a space anywhere else.
 3. A token of the words (whitespace apart, a trailing `,.;:` aside) with no backslash is words,
@@ -37,6 +38,9 @@ _FORMULA = re.compile(r"\\\((.*?)\\\)", re.DOTALL)
 _DELIMITER = re.compile(r"\\[()]")
 # `$...$` LaTeX or money: the closing `$` follows a non-space ("$5 to $10" is not a pair).
 _DOLLAR = re.compile(r"\$(?=\S)([^$]*\S)\$")
+# The display forms, which a cell reads as the inline ones (the same rule for the closing `$$`).
+_DISPLAY_DOLLAR = re.compile(r"\$\$(?=\S)([^$]*\S)\$\$")
+_DISPLAY_BRACKET = re.compile(r"\\\[(.*?)\\\]", re.DOTALL)
 _MATHS_SIGNAL = re.compile(r"[\\^_{]")
 _SEPARATOR_END = re.compile("[-/+,.;:" + chr(0x2013) + chr(0x2212) + "]$")  # (en dash, minus)
 # the text escapes of the words: a character, and `\,` (nothing between digits, else a space)
@@ -126,6 +130,7 @@ def _marked(text: str) -> str | None:
     """The cell with every formula marked (or turned into its words), or None when it is
     unreadable."""
     out: list[str] = []
+    text = _DISPLAY_BRACKET.sub(lambda m: f"\\({m.group(1)}\\)", text)
     for i, piece in enumerate(_FORMULA.split(text)):
         if i % 2:
             read = _formula(piece)
@@ -134,7 +139,8 @@ def _marked(text: str) -> str | None:
             out.append(read[1])
             continue
         pending: list[str] = []
-        for j, part in enumerate(_DOLLAR.split(_held(piece))):
+        held = _DISPLAY_DOLLAR.sub(lambda m: f"${m.group(1)}$", _held(piece))
+        for j, part in enumerate(_DOLLAR.split(held)):
             if j % 2 == 0:
                 pending.append(part)
             elif _is_formula_dollar(part):
