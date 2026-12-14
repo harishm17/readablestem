@@ -48,7 +48,7 @@ jobs:
       # binaries are installed, so tests that need Chromium stay deselected by the `browser`
       # marker.
       - name: Install (locked)
-        run: uv sync --locked --all-extras --group browser
+        run: uv sync --locked --group browser
       - name: Ruff lint
         run: uv run ruff check .
       - name: Ruff format check
@@ -91,7 +91,7 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - name: Install (locked)
-        run: uv sync --locked --all-extras --group browser
+        run: uv sync --locked --group browser
       # The Word export (tests/test_export_docx.py, test_web_exports.py) runs pandoc; the
       # tests skip without it, so the step checks it is there.
       # The version production runs (3.1.11.1), not the runner's distribution package (3.1.3):
@@ -169,7 +169,7 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - name: Install (locked)
-        run: uv sync --locked --all-extras
+        run: uv sync --locked
       # The answers were recorded with the SLANet-plus table-structure model present, as in
       # the deployed image. Without it tables use PyMuPDF's grid, the questions differ and
       # the replay stops on answers it does not hold. The key names the pinned checksum.
@@ -273,7 +273,7 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - name: Install (locked)
-        run: uv sync --locked --all-extras
+        run: uv sync --locked
       # tests/test_ops_backup.py runs pg_dump and pg_restore against the service container
       # (locally pgserver ships them). The client major version must match the service's
       # (postgres:18, as the backup image in .railway/railway.ts). Ubuntu 24.04 packages 16,
@@ -315,7 +315,7 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - name: Install (locked, with the browser group)
-        run: uv sync --locked --all-groups --all-extras
+        run: uv sync --locked --all-groups
       # Chromium's download is cached by Playwright version (the lock pins it). On a hit
       # `playwright install` finds the browser and only installs the system libraries.
       - name: Cache the Playwright browsers
@@ -382,7 +382,7 @@ jobs:
           IGNORE=(
             # --ignore-vuln PYSEC-0000-0000  # example: no fix released; <reason>; remove when fixed
           )
-          uv export --frozen --all-groups --all-extras --no-emit-project --no-hashes \
+          uv export --frozen --all-groups --no-emit-project --no-hashes \
             --output-file "$RUNNER_TEMP/audit-requirements.txt"
           uvx pip-audit==2.10.1 --no-deps --disable-pip --strict \
             -r "$RUNNER_TEMP/audit-requirements.txt" "${IGNORE[@]}"
@@ -439,7 +439,7 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - name: Install (locked)
-        run: uv sync --locked --all-extras
+        run: uv sync --locked
       - name: Fail if a no-model report was not made by this code, or regressed
         run: |
           set -euo pipefail

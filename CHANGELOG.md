@@ -2,6 +2,8 @@
 
 ## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
 
+- CI, the Makefile and CONTRIBUTING.md no longer pass `--all-extras` to `uv sync`: the package has
+  no extra left since the tracing extra went.
 - An equation reading with nothing printable (`{}`, `\text{}`, an empty matrix) fails as `empty` for every caller, and a model's reading that is words alone (a refusal written as `\text{...}`, plain prose) fails in the equation step and the page reader; before, both were accepted with no speech.
 - An equation with no speech (`speech_empty`, `speech_failed`) asks a person; it was an optional note. The page reader's equations follow the same row.
 - A main-model reading of an equation no check can hold (no text layer, no agreeing page reading) asks when its stated confidence is under `abstain_confidence`, as a figure's does (`triage.unchecked_under_line`).

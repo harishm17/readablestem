@@ -9,7 +9,7 @@ are left out on purpose.
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer.
 
 ```
-uv sync --all-groups --all-extras
+uv sync --all-groups
 make check          # ruff, ruff format --check, then the offline tests
 make ci-local       # what CI's static and pytest jobs run; static also on Python 3.14
 ```

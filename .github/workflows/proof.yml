@@ -94,7 +94,7 @@ jobs:
       # A uv.lock change that shifts this report's output is meant to fail this check: the
       # registered record must stay reproducible with the locked dependencies.
       - name: Install (locked)
-        run: uv sync --locked --all-extras
+        run: uv sync --locked
       # The key is rebuilt byte for byte from OpenStax's pinned archive and checked against the
       # registered manifest hash (e9e7e429...), so the cache key names that hash.
       - name: Cache the held-out answer key (as the tag's code fetches it)
