@@ -267,8 +267,8 @@ ROWS: tuple[Row, ...] = (
         goal=1,
         eval="whole",
         read=_silent,
-        owed="the page audit over held-out whole documents, with a hand-read sample of the "
-        "pages it passed",
+        owed="blind graders reading held-out whole documents against the page pictures, with a "
+        "hand-read sample of the pages they passed",
     ),
     Row(
         "whole.documents_clean",
