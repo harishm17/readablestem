@@ -547,7 +547,23 @@ log = logging.getLogger(__name__)
 # allowed: it costs extra required cards for those chart figures and log noise, nothing else.
 # Nothing else new is stored. Results from 0.5.10 to 0.5.33 load unchanged
 # (`assemble.RENDER_VERSION` 13).
-PIPELINE_VERSION = "0.5.34"
+# 0.5.35 (2026-12-14): the cleanup of wave 18 and what it found. Deleted, each off in production
+# or reaching no student page: the page math pass, the page witness, the second text-layer
+# aligner (its report-only `page_checks` and its "words left out" note), the page audit, the
+# second reading of image pages, the vector sharp crops; the six layout switches and the page
+# order, line context and glyph settings are plain code (the values production ran). A stored
+# result with `page_checks`, a `page_math` summary or `witness_*` fields still loads (ignored).
+# What a conversion says differently: a table search that could not be made (no detector, over
+# 30,000 drawn items, a search that raises) puts `tables_not_searched` on the page and holds the
+# job from "Ready", a printed contents list keeps its page numbers, a bold list marker stays
+# bold, a display formula in a table cell (`$$..$$`, `\[..\]`) is a formula. Route R3 (a typed
+# page with no maths that has a table, a figure or a gap in its text layer) is built behind
+# `PAGE_READER_NO_MATH_PAGES`, off: nothing is routed or stored for it. Nothing new is stored
+# with the production settings: roll back to 0.5.34 freely. With that setting on, a result
+# carries `page_routes` rows of route "r3" (reasons `typed_figure`, `typed_table`,
+# `text_layer_gaps`) that 0.5.34 refuses to load: after the first one, fix forward. Results from
+# 0.5.10 to 0.5.34 load unchanged (`assemble.RENDER_VERSION` 13).
+PIPELINE_VERSION = "0.5.35"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)

@@ -1,6 +1,24 @@
 # Changelog
 
-## Unreleased
+## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
+
+- Layout reads one way, the way production has read since 0.5.22. The six layout switches
+  (`LAYOUT_DISPLAY_GROUPING`, `LAYOUT_INLINE_JOINS`, `REGION_TREE`, `LAYOUT_JOIN_PANELS`,
+  `LAYOUT_FIGURE_ART`, `LAYOUT_MATCHING_UNDER`) and `FEATURE_LAYOUT_MODEL_ORDER`,
+  `EQUATION_LINE_CONTEXT`, `EQUATION_GLYPH_CHECKS` and `EQUATION_GLYPH_RECONCILE` are deleted
+  with their off branches (the single-gutter reading order with them): `config.py` and
+  `layout.analyze` defaulted them to off while production ran them on, so about 50 test files and
+  three evals measured a layout production had stopped running. Also deleted: the stated-groups
+  reader nothing called, dead fields and constants, 16 unused re-exports; the readers of a cached
+  page share one helper. Conversion output is the same (73 of 73 corpus uploads, byte for byte).
+  The headings eval, the tables eval in local mode and the bold-letters eval now read the
+  production layout, so their records are made again and their numbers are not comparable with
+  the ones before. Two tests of live rules fail under the production layout and are marked, not
+  weakened: a ruled table of steps with no row rules is read column by column
+  (`test_layout_column_order`), and a page of 40,000 separate dots takes about 260 s against a
+  180 s bound (`test_layout_pathological`); both were so before, hidden by the off defaults.
+  `eval gate` does not call a report stale for naming a deleted setting at the value the code
+  now always uses (`RETIRED_FLAGS`).
 
 - The second text-layer aligner is deleted: `pipeline/page_align.py` and `page_check_maths.py`,
   the report-only `PageChecks` record (`DocumentResult.page_checks`, its flag kinds), the
@@ -44,8 +62,6 @@
   is only its picture) and a page read from its picture do not carry the notice: they have no
   text of layout's a table could be lost in. A table cell the model writes as
   `$$x^2$$` or `\[x^2\]` is a formula like `$x^2$` (it was unreadable, or text with `$` signs).
-  No version bump yet: the notice on pages whose search could not be made changes what a
-  conversion says for those pages.
 - The page reader takes a third kind of page, route R3: a typed page with no maths that the text
   layer cannot carry whole. Three reasons, in this order: `typed_figure`, `typed_table` and
   `text_layer_gaps` (a mark for a glyph the PDF has no Unicode value for in the page's text).
@@ -78,7 +94,6 @@
   out of the JSON when false) is set by the text pass under the rule of a bold run (all its
   letters bold, and the item as a whole not bold enough to be the block's own style), and
   the list is written with printed markers, `<strong>` inside `<span class="list-marker">`.
-  Owed: a pipeline version bump, for stored results made without them.
 - The review screen no longer prints a literal "{count}". 21 of the 65 notice sentences hold it
   (for example "Some text in the PDF ({count} characters) cannot be seen"); the job page and the
   review record filled it by hand, and the review screen's optional rows and the page-mark names
