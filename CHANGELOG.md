@@ -43,6 +43,14 @@
 - A blank in a table cell or a caption is said "blank" with its underscores hidden, as in a
   paragraph (`inline_text.render_words`, `table_html.content`): a matching exercise in a table
   was read as raw underscores.
+- Every spelling of a formula is the same MathML with the same `intent`: `\mathrm{H}_2\mathrm{O}`
+  had no `intent` and a group round each letter while `\mathrm{H_2O}` was `:chemical-formula`,
+  likewise `\mathrm{CO}_2`, `\mathrm{SO}_4^{2-}`, `\mathrm{NH}_4^+` and `\mathrm{Na}^{+}`
+  (`chem_mathml._ungrouped`, before the evidence check). A count of 0 or 1 is no evidence
+  (`\mathrm{H_0}` and `\mathrm{B_0}` lose a wrong `:chemical-formula`), a degree sign is no
+  nuclide prefix, and a formula in a subscript makes no `intent` (`\mathrm{P}_{\mathrm{H_2}}`).
+  On the 163 fixture readings 3 gain `intent` (carbon-12, uranium-235, sucrose with braced
+  counts); our reading and MathCAT's are unchanged on all.
 - The summary of a figure's description says which figure when the figure has no number:
   "Description of figure 2 of 3" (or "of the figure" when it is the only one), so a list of
   buttons tells them apart; numbered figures keep "Description of Figure 2.3".
