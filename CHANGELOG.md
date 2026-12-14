@@ -34,7 +34,8 @@
   summary/verify`, `gold layout verify`, `eval bar`, `outputs`, `order` and `ledger` stay. Their
   tests go (`test_eval_calibration`, `test_eval_figures_spotcheck`, `test_bench_adapter`,
   `test_eval_notation_flags`); the writers the dev-v2 test fixture needs moved into
-  `tests/devset_support.py`. docs/eval.md marks each removed command. Git keeps them at 079619a8.
+  `tests/devset_support.py`. Git keeps them at 079619a8; docs/eval.md still names them until the
+  docs cleanup.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
