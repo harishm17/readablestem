@@ -957,7 +957,7 @@ converted it; a page made from several results names only the code.
 
 ## Pages converted from an image (ADR 0007, `FEATURE_IMAGE_PAGES`)
 
-A typed page with maths that the page reader built and whose words the text-layer check compared
+A typed page (route R2 or R3) that the page reader built and whose words the text-layer check compared
 (`page_reader_layer_check`, no skip) was not read from a picture: it has none of what follows
 (no note, no original, no `image_page_converted` notice, no no-text-layer checks;
 `image_page.held_against_layer`). Its blocks are tiered like those layout builds.
