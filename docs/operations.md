@@ -308,7 +308,7 @@ When a job ends `done`, the worker keeps what it took of the models and of the c
   handwriting); `ink_strokes`, one row for each handwritten page whose strokes were not read
   for its pictures, for the same two reasons; `table_search`, one row for each page whose
   search for tables was cut short because the document's CPU time for it had run out
-  (`time_limit`; the fact also lists a page whose search could not be made at all; a table there may be read as text, and the job page says which pages:
+  (`time_limit`; a page whose search could not be made at all has the notice and no fact; a table there may be read as text, and the job page says which pages:
   tables.md, "Which pages are looked at").
   `web.step_facts.not_finished(session, job_id)` is the one place a page or a count reads
   them, and each is also a `job_not_finished` log line.

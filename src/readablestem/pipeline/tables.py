@@ -206,9 +206,11 @@ MAX_DETECTOR_ITEMS = 30_000
 # lists the pages (`DetectorBudget.refused`, `Layout.tables_not_searched`), the conversion
 # writes the "not finished" fact `table_search` with `time_limit` for each, and each page
 # carries the notice `tables_not_searched`. A search that cannot be made at all (no detector, a
-# page of more than MAX_DETECTOR_ITEMS drawn items, a search that raises) is listed and said the
-# same way (`DetectorBudget.missed`). A document that stays within it reads exactly as
-# without the budget; evals and replays run without it (`TABLE_SEARCH_UNLIMITED`). Sized from
+# page of more than MAX_DETECTOR_ITEMS drawn items, a search that raises) is listed and carries
+# the same notice (`DetectorBudget.missed`, `Layout.tables_not_made`), but no fact: no limit
+# stopped it, and a replay that is stopped by a limit is no measure. A document that stays
+# within the budget reads exactly as without it; evals and replays run without it
+# (`TABLE_SEARCH_UNLIMITED`). Sized from
 # the recorded searches of two sets of papers so that none is stopped at four times their cost
 # (`eval.table_search`: the first stop comes at 4.85 times; 60 s of wall time, the limit
 # before, stopped 2 of 70 and 1 of 91 at twice).
@@ -220,14 +222,16 @@ DETECTOR_EXCESS_S = 360.0
 
 class DetectorBudget:
     """What is left of a document's slow-search CPU time (`DETECTOR_EXCESS_S`), and how many
-    searches were not made (`refused`): the ones it refused once that was used up, the ones of
-    pages the detector may not read (`_detected`, "none"), and the ones that could not be made
-    (`missed`: no detector, too many drawn items, a search that raised)."""
+    searches were not made (`refused`): the ones it refused once that was used up, and the
+    ones of pages the detector may not read (`_detected`, "none"). `not_made` counts the ones
+    that could not be made whatever the time (no detector, too many drawn items, a search that
+    raised): the same on every machine, so no time limit is to blame for them."""
 
     def __init__(self, excess_s: float | None = None, free_s: float | None = None) -> None:
         self.left = DETECTOR_EXCESS_S if excess_s is None else excess_s
         self.free = DETECTOR_FREE_S if free_s is None else free_s
         self.refused = 0
+        self.not_made = 0
 
     def open(self) -> bool:
         """May a search start? A refusal is counted: the page it was for is not searched."""
@@ -241,8 +245,9 @@ class DetectorBudget:
 
     def missed(self) -> None:
         """A search that was not made, or did not finish, for a reason other than the time:
-        counted as a refusal is, so the page is listed and carries `tables_not_searched`."""
-        self.refused += 1
+        the page is listed (`Layout.tables_not_made`) and carries `tables_not_searched`, but no
+        "not finished" fact says a limit stopped it."""
+        self.not_made += 1
 
 
 def _missed(budget: DetectorBudget | None) -> None:
@@ -737,7 +742,8 @@ def _detected(
     if source == "page":
         return propose(page, budget)
     # a search that is not made, said as the budget's own are
-    _missed(budget)
+    if budget is not None:
+        budget.refused += 1
     _warn_once("detector_unread", "table detection skipped on a page the detector cannot read")
     return []
 

@@ -5509,10 +5509,10 @@ page the detector's time budget refused is said: `tables._detected` counts the s
 was not made (`DetectorBudget.refused`), so the page is in `Layout.tables_not_searched`, the
 conversion writes the "not finished" fact `table_search` for it and the page carries the
 notice `tables_not_searched`; tables are still proposed from the page's own lines and
-rules. The detector's own ways out are counted the same way (`DetectorBudget.missed`): a page
-over `MAX_DETECTOR_ITEMS`, the add-on not installed, a search that raises or gives nothing, a
-continued-table search that raises. A page the clock left that the detector would not have read
-anyway is listed too: said once too often, never too seldom.
+rules. The detector's own ways out are counted apart (`DetectorBudget.missed`, listed in
+`Layout.tables_not_made`): a page over `MAX_DETECTOR_ITEMS`, the add-on not installed, a search
+that raises or gives nothing, a continued-table search that raises. Such a page carries the same
+notice and no "not finished" fact, since no limit stopped it.
 A page the table step never takes to the detector (one kept as its image, one
 `may_hold_table` passes over) is not listed, whatever its answer. The children have the
 probe's memory cap and environment. There is no limit on their number but the time. The log
