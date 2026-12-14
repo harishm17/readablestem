@@ -60,7 +60,7 @@ def pages_used(env) -> int:
 
 def test_an_oversized_body_is_refused_before_the_pdf_is_opened(web, monkeypatch):
     opened = []
-    monkeypatch.setattr(uploads, "probe", lambda *a, **k: opened.append(1))
+    monkeypatch.setattr(uploads, "_probe", lambda *a, **k: opened.append(1))  # the child
     monkeypatch.setattr(
         "readablestem.web.routes.jobs.inspect_upload", lambda *a, **k: opened.append(1)
     )
