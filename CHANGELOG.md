@@ -75,6 +75,9 @@
   sitting inside it. On a page of twenty marks the pane ran past the window and its text was
   painted over the footer, so a focused footer link could be hidden (WCAG 2.4.11); each mark on
   the picture is already a named link.
+- Forms: the "There is a problem" summary and the out-of-date-page notice no longer carry
+  `role="alert"`. They take focus as the page loads, which reads them; the alert as well could
+  make a screen reader read them twice. Every page with a form error has it.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
