@@ -23,6 +23,7 @@ from readablestem.pipeline.layout.blocks import (
 )
 from readablestem.pipeline.layout.furniture import _is_page_number
 from readablestem.pipeline.layout.page import FOOTNOTE_SIZE
+from readablestem.pipeline.layout.regions import in_text_box
 from readablestem.pipeline.layout.shared import _Block, _Context, _Inline, _PageBlocks, _Row
 
 # A bold body-size label that repeats ("Solution" under every example): bold text, not a
@@ -74,7 +75,7 @@ _CITATION_THEN_PUNCTUATION = re.compile(r"\[\d+(?:\s*[,–-]\s*\d+)*\][.,;)]")  
 RUN_IN_LABELS = frozenset({"solution", "answer", "discussion", "procedure", "proof", "hint"})
 MIN_LABEL_COPIES = 2  # a label word that repeats this often is a label
 LABEL_SIZE_TOLERANCE = 0.05  # of the body size: "exactly body size"
-LABEL_INSET = 3.0  # pt a label sits in from its page's text edge: inside a box, not a section
+LABEL_INSET = 3.0  # pt a label sits in from its column's text edge: inside a box, not a section
 MIN_EDGE_LINES = 3  # lines that start at one x before it is a column's text edge (`_line_edges`)
 
 
@@ -126,24 +127,28 @@ def _mark_run_in_labels(pages: Sequence[_PageBlocks], ctx: _Context) -> None:
     would stop at each. The rule is narrow on purpose (docs/layout.md "Run-in labels"): a
     heading found only by the bold body-size rule (no larger font, no number, no tag), one
     line, at body size, whose text is one of `RUN_IN_LABELS` (a trailing full stop or colon
-    aside), set in from its column's text edge (`LABEL_INSET`: inside a box, where an author
-    sets labels; a section heading sits at the margin, as LaTeX's `\\subsubsection*{Solution}`
-    and a Word heading style do), and the same label at least `MIN_LABEL_COPIES` times in
-    the document."""
+    aside), inside a box (a rectangle drawn round text, which the region tree makes a column of
+    its own: `in_text_box`; where no box is drawn, set in from its column's text edge by
+    `LABEL_INSET`, since an author sets labels inside a box and a section heading sits at the
+    margin, as LaTeX's `\\subsubsection*{Solution}` and a Word heading style do), and the same
+    label at least `MIN_LABEL_COPIES` times in the document."""
     found: dict[str, list[_Block]] = {}
     for page in pages:
         edges = _text_edges(page)
         for block in page.blocks:
-            edge = edges.get(block.rows[0].column) if block.rows else None
+            column = block.rows[0].column if block.rows else None
+            edge = edges.get(column) if column is not None else None
             if (
-                edge is not None
+                column is not None
                 and block.kind == Kind.HEADING
                 and block.reasons[:1] == [REASON_BOLD_BODY]
                 and REASON_LARGER_FONT not in block.reasons
                 and len(block.rows) == 1
                 and block.font_size is not None
                 and abs(block.font_size / ctx.body - 1) <= LABEL_SIZE_TOLERANCE
-                and block.bbox[0] - edge > LABEL_INSET
+                and (
+                    in_text_box(column) or (edge is not None and block.bbox[0] - edge > LABEL_INSET)
+                )
             ):
                 label = (block.text or "").strip().rstrip(".:").strip().casefold()
                 if label in RUN_IN_LABELS:

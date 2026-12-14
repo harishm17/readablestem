@@ -52,6 +52,7 @@ WIDE_GAP = 2.5  # rule 6: line pitches of white that close a segment of side-by-
 BOX_MIN_WIDTH, BOX_MIN_HEIGHT, BOX_MAX_SHARE = 40.0, 18.0, 0.8  # rule 2
 PICTURE_MIN_PT, PICTURE_MAX_SHARE = 24.0, 0.85
 MAX_DEPTH = 10
+BOX_MARK = "#"  # in a column's name: the rows are in a drawn box (`_text_boxes`, `in_text_box`)
 LIMIT_CHARS = 8  # a limit is at most this many characters ("k=0", "x→0")
 # What a sum may stand behind in its item: "(∑", the corner of a tall bracket and the sum.
 _OPENING = "([{\u239b\u239c\u239d\u23a1\u23a2\u23a3\u23a7\u23a8\u23a9\u23aa"
@@ -84,6 +85,12 @@ class _Node:
     column: str = "L"  # the name rows of this leaf carry (`_Row.column`)
     boxes: list[tuple[BBox, _Node]] = field(default_factory=list)  # leaf: text boxes in it
     cells: list[BBox] = field(default_factory=list)  # grid: the cells in reading order
+
+
+def in_text_box(column: str) -> bool:
+    """Do rows named `column` stand in a rectangle drawn round text (rule 2)? The tree names
+    each such box a column of its own, after the column it stands in."""
+    return BOX_MARK in column
 
 
 def _inside(inner: BBox, outer: BBox, tol: float = 1.0) -> bool:
@@ -339,7 +346,7 @@ class _Build:
             taken.update(m)
             self.used.add(r)
             self.boxes += 1
-            node = self.build(m, f"{column}#{self.boxes}", depth + 1)
+            node = self.build(m, f"{column}{BOX_MARK}{self.boxes}", depth + 1)
             items.append((r, " ".join(items[i][1] for i in m)))
             local.append((r, node, len(items) - 1))
             self.weight[len(items) - 1] = len(m)
