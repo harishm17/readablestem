@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased: the review record, download names and upload volume (branch w19-record-volume; no pipeline version owed)
+
+- The review record says what an edit changed: each edited LaTeX, alt text, description, heading or
+  text row carries its before and after.
+- The review record names the file's version (`183ec7-3`, as on the job page) in place of a bare
+  reference.
+- The owner's review record CSV gives the owner's address where the page says "you"; a reader's CSV
+  still has no "by" column and no address.
+- The record, the generator tag and `readablestem --version` name the pipeline version;
+  "ReadableSTEM 0.1.0", a package version never bumped, is gone (`__version__` deleted).
+- Accept is no longer offered on an item a person already edited.
+- Downloads are named from the uploaded file (`Lab-3_kinematics-183ec7.html`), the title only when
+  the name has no letter or digit: HTML, Word, EPUB, Canvas (and its Files folder), Cartridge, the
+  record and the zip entries.
+- Every zip (batch, course, all documents, account export) holds each document's review record as
+  `records/<name>.csv`, and `contents.txt` maps each file to its upload.
+- Invited and office accounts may upload 60 files in 10 minutes; open sign-up keeps 15. The refusal
+  says the rule and when it clears, and the upload form's file-type details state it once.
+- The same file twice in one upload (or one zip) is converted once and its pages counted once; the
+  upload page warns when two chosen files have the same name.
+- The exam hint names the file whose name suggested it.
+- A LaTeX edit with a `\left` or `\right` not followed by a bracket, bar or dot (`\right =` lost the
+  "=") is refused in words, as other failed checks are.
+- Deleting a document, a course or a waiting file names it in the message that confirms it.
+
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 
 - The bold labels inside a worked-example box ("Solution", "Discussion", "Procedure") are bold
