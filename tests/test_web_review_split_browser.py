@@ -21,17 +21,21 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from typing import NamedTuple
 
 import pytest
 
 from fixtures.web.live import live_site, uploaded_job
 from fixtures.web.review_doc import GROUP, review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv
+from fixtures.web.table_doc import table_pdf
 from test_web_browser import TEXT_SPACING, WCAG_TAGS, describe, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 from test_web_review_browser import sideways_overflow, unfold_everything
+from test_web_review_tables_browser import site as tables_site  # noqa: F401  (a fixture)
+from test_web_review_tables_browser import walk as table_walk
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -114,9 +118,31 @@ def walk(page, site, job: str, check) -> None:
     check("all decided")
 
 
-@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1440px"])
-def test_every_state_passes_wcag22_aa_and_best_practice(site, browser, job, axe_source, viewport):
-    context, page = open_page(browser, site, viewport=viewport)
+# The review screen and the table card: the same two checks over the states of each. A walk
+# calls `check(name)` in every state of its page.
+TABLES = {"width": 1280, "height": 900}
+
+
+class Walk(NamedTuple):
+    site: str  # the name of the fixture that serves the document
+    states: Callable  # `walk(page, site, job, check)`
+    pdf: Callable[[], bytes]
+    name: str
+    viewport: dict
+    count: int  # the states it visits, each checked folded and unfolded
+
+
+WALKS = [
+    pytest.param(Walk("site", walk, review_pdf, LONG_NAME, DESKTOP, 14), id="review"),
+    pytest.param(Walk("tables_site", table_walk, table_pdf, "motion.pdf", TABLES, 18), id="tables"),
+]
+
+
+@pytest.mark.parametrize("case", WALKS)
+def test_every_state_passes_wcag22_aa_and_best_practice(request, browser, axe_source, case):
+    site = request.getfixturevalue(case.site)
+    job = uploaded_job(site, browser, case.pdf(), name=case.name)
+    context, page = open_page(browser, site, viewport=case.viewport)
     found: dict[str, list[dict]] = {}
 
     def check(state: str) -> None:
@@ -124,15 +150,18 @@ def test_every_state_passes_wcag22_aa_and_best_practice(site, browser, job, axe_
         unfold_everything(page)
         found[state + " (unfolded)"] = strict_axe(page, axe_source)
 
-    walk(page, site, job, check)
+    case.states(page, site, job, check)
     context.close()
-    assert len(found) == 14
+    assert len(found) == case.count
     failures = {state: describe(v) for state, v in found.items() if v}
     assert not failures, "\n".join(f"[{s}]\n{d}" for s, d in failures.items())
 
 
+@pytest.mark.parametrize("case", WALKS)
 @pytest.mark.parametrize("spacing", [False], ids=["plain"])
-def test_no_state_scrolls_sideways_at_320_css_px(site, browser, job, spacing):
+def test_no_state_scrolls_sideways_at_320_css_px(request, browser, case, spacing):
+    site = request.getfixturevalue(case.site)
+    job = uploaded_job(site, browser, case.pdf(), name=case.name)
     context, page = open_page(browser, site, viewport=NARROW)
     widths: dict[str, int] = {}
 
@@ -142,7 +171,7 @@ def test_no_state_scrolls_sideways_at_320_css_px(site, browser, job, spacing):
         unfold_everything(page)
         widths[state] = sideways_overflow(page)
 
-    walk(page, site, job, check)
+    case.states(page, site, job, check)
     context.close()
     assert widths == dict.fromkeys(widths, 0), widths
 

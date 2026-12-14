@@ -27,10 +27,10 @@ import pytest
 from fixtures.web.live import live_site, uploaded_job
 from fixtures.web.support import ALICE, WebEnv
 from fixtures.web.table_doc import table_output, table_pdf
-from test_web_browser import TEXT_SPACING, WCAG_TAGS, describe, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_review_browser import sideways_overflow, unfold_everything
+from test_web_browser import sign_in
+from test_web_review_browser import sideways_overflow
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -62,16 +62,6 @@ def open_page(browser, site, *, viewport=DESKTOP, javascript: bool = True):
     page = context.new_page()
     sign_in(page, site.base, ALICE)
     return context, page
-
-
-def strict_axe(page, axe_source: str) -> list[dict]:
-    page.add_script_tag(content=axe_source)
-    results = page.evaluate(
-        "async (tags) => await axe.run(document, "
-        "{runOnly: {type: 'tag', values: tags}, resultTypes: ['violations']})",
-        WCAG_TAGS,
-    )
-    return [v for v in results["violations"] if v["impact"] in STRICT]
 
 
 def walk(page, site, job: str, check) -> None:
@@ -106,39 +96,6 @@ def walk(page, site, job: str, check) -> None:
     check("the wide table")
     page.goto(f"{url}/list")
     check("the list view")
-
-
-@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1280px"])
-def test_every_state_passes_wcag22_aa_and_best_practice(site, browser, job, axe_source, viewport):
-    context, page = open_page(browser, site, viewport=viewport)
-    found: dict[str, list[dict]] = {}
-
-    def check(state: str) -> None:
-        found[state] = strict_axe(page, axe_source)
-        unfold_everything(page)
-        found[state + " (unfolded)"] = strict_axe(page, axe_source)
-
-    walk(page, site, job, check)
-    context.close()
-    assert len(found) == 18
-    failures = {state: describe(v) for state, v in found.items() if v}
-    assert not failures, "\n".join(f"[{s}]\n{d}" for s, d in failures.items())
-
-
-@pytest.mark.parametrize("spacing", [False], ids=["plain"])
-def test_no_state_scrolls_sideways_at_320_css_px(site, browser, job, spacing):
-    context, page = open_page(browser, site, viewport=NARROW)
-    widths: dict[str, int] = {}
-
-    def check(state: str) -> None:
-        if spacing:
-            page.add_style_tag(content=TEXT_SPACING)
-        unfold_everything(page)
-        widths[state] = sideways_overflow(page)
-
-    walk(page, site, job, check)
-    context.close()
-    assert widths == dict.fromkeys(widths, 0), widths
 
 
 @pytest.mark.parametrize("viewport", [NARROW], ids=["320px"])
