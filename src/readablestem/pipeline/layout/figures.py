@@ -943,6 +943,7 @@ def _formulas_in_a_box(
     # overline, an underline); a list bullet is the box's.
     outlined = _outline_glyphs(members)
     glyphs = [g for g in outlined if not _list_bullet(g, index, inside, outlined)]
+    outlines = {id(g) for g in glyphs}  # made once: a page of 10,000 dots is 10,000 members
     glyphs += [
         p
         for p in members
@@ -953,7 +954,7 @@ def _formulas_in_a_box(
             and not p.frame
             and max(_size(p.bbox)) <= FORMULA_RULE_PT
         )
-        or (_grown_bracket(p) and id(p) not in {id(g) for g in glyphs})
+        or (_grown_bracket(p) and id(p) not in outlines)
     ]
     formulas: list[list[_Path]] = []
     left_out = {id(g) for g in glyphs}  # the marks the box's text leaves out
@@ -967,12 +968,8 @@ def _formulas_in_a_box(
         for p in members
         if _inside(whole, p.bbox) or _frame_side(p.bbox, whole) or _shades_a_row(p, whole, inside)
     }
-    dividers = [
-        p
-        for p in members
-        if id(p) not in structure
-        and _box_divider(p, whole, inside, [q for q in members if id(q) not in structure])
-    ]
+    unframed = [q for q in members if id(q) not in structure]
+    dividers = [p for p in unframed if _box_divider(p, whole, inside, unframed)]
     if len(dividers) == 1:  # one rule under a heading; two or more are the rules of a table
         structure.add(id(dividers[0]))
     others = [p for p in members if id(p) not in structure]
