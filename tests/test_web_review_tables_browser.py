@@ -157,11 +157,11 @@ def test_the_keyboard_reaches_everything_in_reading_order(site, browser, job, ja
     stops = [s for s in seen if not s.startswith("a:Decision") and s != "a:"]
     assert stops[:7] == [
         "a:Show on the page",
-        "button:Accept",  # the choices come first after the heading
         "a:Enlarge",
         "div:Proposed table 1",
         "a:Change the table",  # the finding's correction
         "summary:Change the table",  # the grid read from the PDF is inside it
+        "button:Accept",  # the choices follow what they decide (DESIGN.md)
         "button:Keep as image",
     ], seen
     # Open "Change the table" from the keyboard: the cell list, then the header boxes.
