@@ -242,9 +242,9 @@ def replacement(text: str | None, original: Node) -> tuple[Node, Counter[str]] |
         return None
     if answer.marked or any(name.startswith("tag:") for name in answer.dropped):
         return None
-    if len(answer.nodes) != 1 or answer.nodes[0].tag != "figure":
+    node = answer.nodes[0] if len(answer.nodes) == 1 else None
+    if not isinstance(node, Node) or node.tag != "figure":
         return None
-    node = answer.nodes[0]
     if (
         node.attrs.get("data-role") == "decoration"
         and original.attrs.get("data-role") != "decoration"

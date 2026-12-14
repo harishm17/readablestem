@@ -22,6 +22,7 @@ from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import (
     output_chars,
+    page_reader,
     page_reader_build,
     page_reader_pass,
     page_type,
@@ -30,6 +31,7 @@ from readablestem.pipeline import (
 )
 from readablestem.pipeline.export_docx import export_docx
 from readablestem.pipeline.export_epub import export_epub
+from readablestem.pipeline.image_page import Built
 from readablestem.pipeline.page_reader import ReaderPage
 from readablestem.pipeline.page_reader_answer import AnswerRefused, parse_answer
 from readablestem.web import listen, page_edits, review
@@ -53,8 +55,8 @@ CLEAN = PAGE_HTML.replace(LINK, "")
 
 def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_losing_it_costs():
     """Raised text is rewritten into maths when its base is unambiguous and otherwise kept under
-    a decision (unwrapped, 10<sup>5</sup> would read "105"); scripts go with their bodies, a
-    `math` or `img` leaves a decision; any other tag keeps its words, apart from the paragraph
+    a decision (unwrapped, 10<sup>5</sup> would read "105"); a script, a `math` or an `img` goes
+    with its body and leaves a decision; any other tag keeps its words, apart from the paragraph
     before it. A printed label the build has no field for (an option's number on a table cell,
     or on a paragraph in one) is kept as the first words of what it labels, where the build
     reads them; a raised text's follows it, so its base and it are still one formula."""
@@ -86,7 +88,7 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert text[1] == "A note1 in prose."  # a word is no base: kept, with a decision
     assert "var" not in text[2] and "q" not in text[2]  # the script's body and the math's go
     assert text[3:5] == ["Before", "quoted words"]  # the quote does not merge into the paragraph
-    assert answer.marked == 2
+    assert answer.marked == 3  # (the sup with a word for base, the script, the math)
     assert answer.unwrapped["sup"] == 3 and answer.unwrapped["blockquote"] == 1
     assert answer.unwrapped["u"] == 1  # <u>: the words stay
     with pytest.raises(AnswerRefused):  # an answer with no closed <page_html> is no page
@@ -114,7 +116,7 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert "Area \\(x^{2}\\) here" in [n.text() for n in answer.nodes]
     assert (reader["labels_as_text"], reader["labels_lost"]) == (7, 2)
     asking = [f for f in built.fixes.values() if any(c.code == "reader_doubt" for c in f.checks)]
-    assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 2
+    assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 3
 
 
 def test_a_less_than_sign_that_is_not_markup_does_not_open_a_tag():
@@ -125,13 +127,89 @@ def test_a_less_than_sign_that_is_not_markup_does_not_open_a_tag():
         "<page_html><p>If \\(a<b\\) and \\(c>d\\) then \\(x<y_1\\) holds.</p>"
         "<p>Next \\[u < v\\] and <em>kept</em> markup.</p>"
         '<pre data-kind="program">if a<b: x=1\nfor (i=0;i<n && j>0;i++) {}</pre>'
-        "<p>after</p></page_html><page_report>{}</page_report>"
+        "<p>after</p>"
+        # a name that is no HTML tag, and any tag but an inline one inside code, is text
+        "<pre>#include <iostream>\nstd::vector<int> v; <p>x</pre><p>Use <foo>bar</foo>.</p>"
+        "</page_html><page_report>{}</page_report>"
     )
-    assert [n.tag for n in answer.nodes] == ["p", "p", "pre", "p"]
+    assert [n.tag for n in answer.nodes] == ["p", "p", "pre", "p", "pre", "p"]
+    assert answer.nodes[4].text() == "#include <iostream>\nstd::vector<int> v; <p>x"
+    assert answer.nodes[5].text() == "Use <foo>bar</foo>."
     assert answer.nodes[0].text() == "If \\(a<b\\) and \\(c>d\\) then \\(x<y_1\\) holds."
     assert answer.nodes[1].text() == "Next \\[u < v\\] and kept markup."
     assert answer.nodes[2].text() == "if a<b: x=1\nfor (i=0;i<n && j>0;i++) {}"
     assert not answer.unwrapped and not answer.dropped
+
+
+def _said(built: Built) -> list[str]:
+    """Everything a built page says, as "kind: words": each element's text or caption, an
+    equation's LaTeX with its display, a figure's alt, long description and facts, a cell's
+    words."""
+    said: list[str] = []
+    for e in built.elements:
+        if e.kind is Kind.EQUATION:
+            said.append(f"{e.display}: {e.page_latex}")
+        said.extend(f"{e.kind.value}: {t}" for t in (e.text, e.caption) if t)
+    for f in built.fixes.values():
+        if f.figure is not None:
+            facts = [x.text for x in f.figure.facts]
+            said.extend(f"figure: {t}" for t in (f.figure.alt, f.figure.long_description, *facts))
+        if f.table is not None:
+            said.extend(f"cell: {c.text}" for c in f.table.grid.cells)
+    return said
+
+
+@pytest.mark.parametrize(
+    ("html", "kept"),
+    [
+        # words standing on the page outside every block
+        ("<ul><li>a</li></ul>and the result is 42 joules.", ["paragraph: and the result is 42"]),
+        # a block in a list item is a block of the item, its code kept as it is printed
+        (
+            "<ol><li>What does this print?<pre>for i in range(3):\n    print(i)</pre></li></ol>",
+            ["list_item: What does this print?", "paragraph: for i in range(3):\n    print(i)"],
+        ),
+        # display maths that ends an item is a display
+        ("<ol><li>Show that \\[a^2+b^2=c^2\\]</li><li>Next</li></ol>", ["block: a^2+b^2=c^2"]),
+        # paragraphs in a cell keep a space between them
+        (
+            "<table><tr><th>Step</th></tr><tr><td><p>Heat it.</p><p>Wait.</p></td></tr></table>",
+            ["cell: Heat it. Wait."],
+        ),
+        # a plain table in a described figure is a table, and the figure keeps its description
+        (
+            '<figure data-role="plot"><p class="summary">A rising line.</p>'
+            '<ul class="facts"><li>peak 9</li></ul>'
+            "<table><tr><th>t</th></tr><tr><td>1</td></tr></table></figure>",
+            ["figure: A rising line.", "figure: peak 9", "cell: t"],
+        ),
+        # any other part of a figure is a line of its long description
+        (
+            '<figure data-role="diagram"><p class="summary">A cycle.</p>'
+            "<h3>Stages</h3><ol><li>First</li><li>Then</li></ol></figure>",
+            ["figure: Stages\n1. First"],
+        ),
+        # a caption beside its table or figure is its caption
+        (
+            "<caption>Table 1: values</caption><table><tr><td>1</td></tr></table>"
+            '<figure data-role="diagram"><p class="summary">A box.</p></figure>'
+            "<figcaption>Figure 3: the box</figcaption>",
+            ["table: Table 1: values", "figure: Figure 3: the box"],
+        ),
+    ],
+    ids=["root", "li-block", "li-display", "td-blocks", "figure-table", "figure-parts", "caption"],
+)
+def test_no_word_of_the_answer_is_lost_wherever_the_reader_puts_it(html: str, kept: list[str]):
+    built = page_reader_build.build_page(
+        0,
+        [page_reader_build.Piece(parse_answer(f"<page_html>{html}</page_html>"), None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    said = "\n".join(_said(built))
+    assert all(words in said for words in kept), said
 
 
 def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_converts():
@@ -292,6 +370,7 @@ def test_every_note_in_an_answer_is_placed_once_wherever_it_stands():
     assert built is not None
     reader = built.record.reader
     assert (reader["notes_found"], reader["notes_placed"], reader["notes_lost"]) == (8, 8, 0)
+    assert reader["notes_look"] == 1  # a paragraph note may say its kind
     notes: dict[Kind, list[str]] = {}
     for e in built.elements:
         notes.setdefault(e.kind, []).extend(n.text for n in e.notes)
@@ -361,6 +440,20 @@ def test_a_scanned_page_is_read_by_the_reader_and_a_bad_answer_goes_the_image_pa
     record = result.image_pages.per_page[0]  # type: ignore[union-attr]
     assert record.route == "page_reader_fallback" and record.outcome == "converted"
     assert any(r.step == "image_page" for r in fake.requests)  # today's path read it
+
+    # The image-page pass's ink check runs on the reader's scan: the seven lines below the
+    # paragraph's box are ink no block holds, which gives the page its optional note (not yet
+    # a decision on reader pages: `READER_INK_CHECK_REQUIRED`).
+    width, height = page_reader.picture_of(scan_pdf(), 0).size
+    top = f"0,{round(80 / 792 * height)},{width},{round(165 / 792 * height)}"
+    result, _ = convert(
+        f'<page_html><p data-src="box:{top}">Scanned 0 on 0 Scanned 1 on 0 Scanned 2 on 0</p>'
+        "</page_html><page_report>{}</page_report>"
+    )
+    record = result.image_pages.per_page[0]  # type: ignore[union-attr]
+    assert record.route == "page_reader" and record.reader["ink_regions"] >= 1
+    codes = [c.code for f in result.fixes for c in f.checks]
+    assert codes.count(page_reader_build.OMITTED_WORDS_CODE) == 1 and not record.required
 
 
 class OverrunThenHalves:

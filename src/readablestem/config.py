@@ -430,7 +430,9 @@ class Settings(BaseSettings):
     # Claude stops scaling a picture down).
     image_pages_dpi: int = Field(default=200, ge=72, le=400)
     # Compare each converted page's ink with the regions its blocks account for, and make
-    # a stretch the reading left out a required decision (`pipeline.image_page_omission`).
+    # a stretch the reading left out a required decision (`pipeline.image_page_omission`). On a
+    # page the page reader read from its picture the same check gives an optional note until it
+    # is measured there (`page_reader_build.READER_INK_CHECK_REQUIRED`).
     image_pages_omission_check: bool = True
     # ... and read the stretch from a picture of just that part, so that what the first reading
     # left out is converted (with its own decision) and not only flagged

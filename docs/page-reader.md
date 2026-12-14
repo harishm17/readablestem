@@ -96,14 +96,33 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
 - **Doubt marks are reviewer-only.** The reader's doubts (what it was unsure of and the other
   way it may read) go on the reviewer's cards and never on the student's page: they were
   needed about a third of the time and cover few of the real trouble spots (see below).
-- **One page note for a printed label the build lost.** A label the page prints (an answer
-  option's number, a figure's tick) that the build could not place leaves one optional note that
-  says the note is about the page. It sits on the page's first paragraph or list item; a page with none has it on its first table or figure;
+- **One page note for words the build could not place.** A label the page prints (an answer
+  option's number, a figure's tick) that the build could not place, words the reader wrote
+  outside its two answer parts (`outside_chars`), a chart's table that makes no grid or a second
+  one (`words_unplaced`), and a report that is missing or cannot be read (`report_unreadable`: what
+  the reader said it left out is unknown) each leave the same one optional note, which says it is
+  about the page. Everything else the reader writes is kept somewhere: words between blocks are a
+  paragraph, a block inside a list item or definition is a block after the item's words, blocks
+  in a cell are its lines, any part of a figure is a line of its long description, a caption
+  beside a table or figure is its caption (else a paragraph), a plain table in a figure with a
+  description is a table after the figure, and an element the build drops (a script, a `math`)
+  leaves a doubt mark. It sits on the page's first paragraph or list item; a page with none has it on its first table or figure;
   a page of only headings and display equations has it on the first of them once the steps have
   made their cards. The page's record counts the notes placed (`omitted_note_placed`), the ones
   made later (`omitted_note_deferred`) and the ones with no place at all (`omitted_note_unplaced`,
   a page with no block, or a block whose card was not made), so a flagged page never loses the
   decision without a count.
+- **The ink check on a page read from its picture.** The image-page pass's check for ink no
+  block accounts for (`image_page.omitted_regions`, one function for both routes) runs on each
+  page the reader built from its picture alone (no text layer lines sent): the blocks' boxes
+  are the page's elements' boxes, and a page with a block that has no box of its own is not
+  judged (`ink_unjudged`). On reader scans the check caught 0 of 3 real loss blocks with 12 and
+  16 false flags (OP-46 step 1), so a region is counted (`ink_regions`) and gives the page the
+  optional note above, not a decision; `page_reader_build.READER_INK_CHECK_REQUIRED` makes each
+  region the image-page pass's required decision (`omitted_region`) once a replay of recorded
+  reader answers (`scripts/page_reader_ink_replay.py`, $0) catches at least 2 of the 3 known
+  losses with at most 2 false flags on the 14 clean pages. `IMAGE_PAGES_OMISSION_CHECK=false`
+  turns it off here as on the image-page pass.
 - **The text-layer check (OP-46 step 2, Fix 2).** `pipeline/page_reader_layer_check.py` runs at
   $0 on each page the reader built that has a visible, cleanly decoding text layer (not rotated,
   under 5% undecoded characters, no hidden, covered or unseen text). It also runs on the pages

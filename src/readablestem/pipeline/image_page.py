@@ -453,7 +453,9 @@ def recover_omissions(
         try:
             ink = Ink(read.png)
             regions = omitted_regions(
-                blocks, ink, read.vector if settings.image_pages_vector_checks else None
+                [_units(b) for b in blocks],
+                ink,
+                read.vector if settings.image_pages_vector_checks else None,
             )
             for region in regions:
                 grown = (
@@ -1284,12 +1286,16 @@ def _original_figure(builder: _Builder) -> Element:
 
 
 def omitted_regions(
-    blocks: Sequence[Block], ink: Ink | None, page: image_page_vector.VectorPage | None = None
+    boxes: Sequence[tuple[int, int, int, int] | None],
+    ink: Ink | None,
+    page: image_page_vector.VectorPage | None = None,
 ) -> list[omission.Region]:
     """The stretches of ink no block accounts for (`image_page_omission`; on a page with vector
-    ink, the strokes' own groups, `image_page_vector.leftover`, which see pale ink too). A page
-    with a block that has no usable box cannot be judged: none."""
-    boxes = [_units(b) for b in blocks]
+    ink, the strokes' own groups, `image_page_vector.leftover`, which see pale ink too).
+    `boxes`: the page's blocks' boxes in thousandths of the page, None for a block with no
+    usable box; such a page cannot be judged: none. The one check for every page built from a
+    picture: this pass's (`_add_omissions`, the recovery read) and the page reader's
+    (`page_reader_build.ink_omissions`)."""
     if not boxes or any(u is None for u in boxes):
         return []
     units = [u for u in boxes if u is not None]
@@ -1306,17 +1312,21 @@ def _add_omissions(
     """Make each stretch of ink that no block accounts for (`image_page_omission`) a figure
     element with a required decision, placed after the last block above it. A page with a
     block that has no usable box cannot be judged and is left as it is."""
-    x0, y0, x1, y1 = builder.box
-    width, height = x1 - x0, y1 - y0
-    for region in omitted_regions(blocks, builder.ink, page):
-        bbox: BBox = (
-            round(x0 + region.x0 / 1000 * width, 2),
-            round(y0 + region.y0 / 1000 * height, 2),
-            round(x0 + region.x1 / 1000 * width, 2),
-            round(y0 + region.y1 / 1000 * height, 2),
-        )
-        add_omitted_region(builder, bbox)
+    for region in omitted_regions([_units(b) for b in blocks], builder.ink, page):
+        add_omitted_region(builder, region_bbox(builder.box, region))
     builder.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(builder.elements)]
+
+
+def region_bbox(box: BBox, region: omission.Region) -> BBox:
+    """An omitted region (thousandths of the page) as a box on the page `box`."""
+    x0, y0, x1, y1 = box
+    width, height = x1 - x0, y1 - y0
+    return (
+        round(x0 + region.x0 / 1000 * width, 2),
+        round(y0 + region.y0 / 1000 * height, 2),
+        round(x0 + region.x1 / 1000 * width, 2),
+        round(y0 + region.y1 / 1000 * height, 2),
+    )
 
 
 def add_omitted_region(builder: _Builder, bbox: BBox) -> None:

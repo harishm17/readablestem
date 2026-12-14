@@ -14,14 +14,14 @@ output like every other text. Markup the vocabulary has no place for cannot reac
      letter, a closing bracket, or the end of a formula, with a short plain script) and
      otherwise kept as a doubt mark (`mark.unsure`, the other reading "raised" or "lowered"):
      the reviewer decides, because unwrapping 10<sup>5</sup> would read "105";
-  2. `DROPPED` elements go with their content (`script`, `style`, `iframe`, ...; Python's
-     `HTMLParser` hands the body of `script` and `style` to `handle_data`, so a skip depth
-     keeps it out). `math`, `svg`, `img` and `input` (`LOSSY`) lose what a reader would have
-     had: a doubt mark with an empty reading stands where it was, and `Answer.marked` counts it;
-  3. any other tag is unwrapped: its words stay in place and the tag is counted
+  2. `DROPPED` elements go with their content (`script`, `style`, `iframe`, `math`, `svg`,
+     `img`, ...; Python's `HTMLParser` hands the body of `script` and `style` to
+     `handle_data`, so a skip depth keeps it out). Each loses what a reader may have had (on a
+     page that teaches HTML a `script` is printed words): a doubt mark with an empty reading
+     stands where it was, and `Answer.marked` counts it;
+  3. any other HTML element is unwrapped: its words stay in place and the tag is counted
      (`Answer.unwrapped`, by tag). A block-level one closes an open `p` first, as
-     `_CLOSES_P` does, and at the top of the page holds its words in a `div` (words there
-     belong to no block and would be lost).
+     `_CLOSES_P` does, and at the top of the page holds its words in a `div`.
   A tag, attribute, class or report key named in a mark or a count is limited to
   `[a-z0-9_-]{1,20}`, else "other" (the model chose it). The marks are the product's own
   words, never added to the model's `reviewer_notes`. `u` is unwrapped as before
@@ -35,12 +35,19 @@ output like every other text. Markup the vocabulary has no place for cannot reac
   `on*` are no part of the vocabulary, so they are always dropped;
 - a raw `<` inside a formula (`\\(a<b\\)`) is less-than, not markup: it is written `&lt;` before
   the parser reads the answer (`escape_lt_in_maths`), so the formula is one piece of text;
-  elsewhere a `<` that begins no tag (`if a<b:` in code) is written `&lt;` too
-  (`escape_stray_lt`);
+  elsewhere a `<` that begins no tag (`if a<b:` in code) is written `&lt;` too, and so is one
+  whose name is no HTML element (`#include <iostream>`, `vector<int>`, `List<T>`) or, inside
+  `pre` and `code`, any opening tag but the marks a line of code may carry
+  (`escape_stray_lt`): code that loses its brackets looks right and is wrong;
+- words at the top of `<page_html>`, outside any element (a sentence that goes on after a list
+  that closed its `p`), are kept as nodes of the page: the build makes them a paragraph;
 - the wrappers must be there and closed: no `<page_html>` or one never closed is
-  "no_page_html" / "unclosed"; text outside the two wrappers is dropped and counted;
-- `<page_report>` is JSON; a report that is not a JSON object is empty and counted
-  (`report_unreadable`), as the page's words do not depend on it. Keys outside the
+  "no_page_html" / "unclosed"; text outside the two wrappers, and a second wrapper of either
+  name, is not read and its characters are counted (`Answer.outside_chars`; the page then
+  carries the omitted-words note, `page_reader_build.add_omitted_words_notes`);
+- `<page_report>` is JSON (a code fence around it is taken off); a report that is not a JSON
+  object, or none, is empty and counted (`report_unreadable`): what the reader said it could
+  not read is lost with it, so the page carries the omitted-words note too. Keys outside the
   vocabulary are dropped and counted.
 
 Counts only ever name tags, attributes and classes (words of the vocabulary or the model's own
@@ -69,6 +76,7 @@ KIND_BY_HOST: Final = {
     "pre": frozenset({"program", "algorithm"}),
     "li": frozenset({"label", "entity", "relation", "value"}),
     "span": frozenset({"slip", "look"}),
+    "p": frozenset({"slip", "look"}),  # (a note that is the only content of its own `p`)
 }
 # Opening one of these closes a `p` or `li` that is still open (HTML's own rule, as the model
 # sometimes leaves a `</p>` out).
@@ -79,11 +87,11 @@ _CLOSES_P: Final = frozenset(
 # Elements outside the vocabulary, tier 1: aliases that keep their meaning.
 ALIASES: Final = {"i": "em", "b": "strong", "s": "del", "strike": "del"}
 SCRIPTS: Final = {"sup": "^", "sub": "_"}
-# Tier 2: dropped with their content. `LOSSY` ones lose what a reader would have had (a doubt
-# mark stands in their place). `img`, `input` and `embed` have no content of their own.
-LOSSY: Final = frozenset({"math", "svg", "img", "input"})
-DROPPED: Final = (
-    frozenset({"script", "style", "iframe", "object", "embed", "template", "noscript"}) | LOSSY
+# Tier 2: dropped with their content; a doubt mark stands in their place. `img`, `input` and
+# `embed` have no content of their own.
+DROPPED: Final = frozenset(
+    {"script", "style", "iframe", "object", "embed", "template", "noscript"}
+    | {"math", "svg", "img", "input"}
 )
 _VOID_DROPPED: Final = frozenset({"img", "input", "embed"})
 # Tier 3 elements that are blocks: they end the paragraph before them.
@@ -92,6 +100,32 @@ _BLOCK_UNWRAPPED: Final = frozenset(
     | {"fieldset", "form", "center", "hgroup", "body", "html", "menu", "legend"}
 )
 _TAG_NAME: Final = re.compile(r"[a-z0-9_-]{1,20}")
+# The names HTML gives elements (the living standard's, and the obsolete ones a model may still
+# write). A `<name>` that is none of them is text: `#include <iostream>`, `vector<int>`, `List<T>`.
+HTML_ELEMENTS: Final = VOCABULARY.elements | frozenset(
+    {"a", "abbr", "address", "area", "article", "aside", "audio", "b", "base", "bdi", "bdo"}
+    | {"blockquote", "body", "br", "button", "canvas", "caption", "cite", "code", "col"}
+    | {"colgroup", "data", "datalist", "dd", "del", "details", "dfn", "dialog", "div", "dl"}
+    | {"dt", "em", "embed", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2"}
+    | {"h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html", "i", "iframe"}
+    | {"img", "input", "ins", "kbd", "label", "legend", "li", "link", "main", "map", "mark"}
+    | {"menu", "meta", "meter", "nav", "noscript", "object", "ol", "optgroup", "option"}
+    | {"output", "p", "param", "picture", "pre", "progress", "q", "rp", "rt", "ruby", "s"}
+    | {"samp", "script", "search", "section", "select", "slot", "small", "source", "span"}
+    | {"strong", "style", "sub", "summary", "sup", "table", "tbody", "td", "template"}
+    | {"textarea", "tfoot", "th", "thead", "time", "title", "tr", "track", "u", "ul", "var"}
+    | {"video", "wbr", "math", "svg"}
+    # (obsolete)
+    | {"acronym", "applet", "basefont", "big", "blink", "center", "dir", "font", "frame"}
+    | {"frameset", "listing", "marquee", "nobr", "noframes", "plaintext", "strike", "tt"}
+    | {"xmp"}
+)
+# Inside `pre` and `code` only these open a tag (the marks a line of code may carry); any other
+# `<name ...>` there is code (`template<class T>`, `vector<span>`).
+_IN_CODE: Final = frozenset(
+    {"em", "strong", "span", "mark", "del", "code", "br", "sup", "sub", "i", "b", "s", "strike"}
+    | {"u"}
+)
 # Only a short plain script on a base with no other reading is rewritten into maths.
 _SCRIPT_TEXT: Final = re.compile(r"[+\-−]?\d{1,4}|[A-Za-z][+\-−]?\d?|[+\-−*]")
 _BASE_NUMBER: Final = re.compile(r"(?<![A-Za-z0-9.])\d+(?:\.\d+)?$")
@@ -144,7 +178,7 @@ class Report:
 
 @dataclass
 class Answer:
-    nodes: list[Node]
+    nodes: list[Node | str]  # the page's blocks, and the words that stand between them
     report: Report
     # Counts of what the parser saw and did, by name (content-free).
     seen: Counter[str] = field(default_factory=Counter)  # tag name -> how many
@@ -154,7 +188,8 @@ class Answer:
     # tag name -> how many: an alias, a `sup` / `sub` (rewritten or kept) or an unwrapped tag,
     # by the tag the model wrote (`[a-z0-9_-]{1,20}`, else "other")
     unwrapped: Counter[str] = field(default_factory=Counter)
-    outside_chars: int = 0  # characters outside the two wrappers
+    # characters (not counting spaces) no wrapper read: outside the two, or a second of a name
+    outside_chars: int = 0
     # Doubt marks the parser made (`mark.unsure`): a raised or lowered text kept as words, or
     # the place of dropped content (`LOSSY`). Each is a decision for the reviewer, so a figure
     # close-up that has any may not replace the reader's figure.
@@ -171,13 +206,22 @@ _WRAPPER = re.compile(
 
 
 def _wrapped(text: str) -> tuple[dict[str, str], int]:
-    """The text of each wrapper (the first of each) and the characters outside them."""
+    """The text of each wrapper (the first of each) and the characters, not counting spaces,
+    that no wrapper read: outside them, or in a second wrapper of a name (a draft and then the
+    final page: the first is read, and the rest is counted rather than lost unseen)."""
     found: dict[str, str] = {}
-    covered = 0
+    unread: list[str] = []
+    at = 0
     for match in _WRAPPER.finditer(text):
-        covered += match.end() - match.start()
-        found.setdefault(match.group(1).lower(), match.group(2))
-    return found, max(0, len(text.strip()) - covered)
+        unread.append(text[at : match.start()])
+        at = match.end()
+        name = match.group(1).lower()
+        if name in found:
+            unread.append(match.group(0))
+        else:
+            found[name] = match.group(2)
+    unread.append(text[at:])
+    return found, sum(len(re.sub(r"\s", "", piece)) for piece in unread)
 
 
 def parse_answer(text: str) -> Answer:
@@ -214,20 +258,36 @@ _TAG_START: Final = re.compile(
     r"(?:\s+[A-Za-z_:][-\w:.]*(?:\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s\"'<>=`]+))?)*"
     r"\s*/?>"
 )
+_NAME: Final = re.compile(r"</?([A-Za-z][A-Za-z0-9-]*)")
 
 
 def escape_stray_lt(html: str) -> str:
     """`html` with each `<` that does not begin a tag written as `&lt;`, outside maths as
     `escape_lt_in_maths` does inside it. `HTMLParser` reads `if a<b: x` in a `pre` as a tag
     `b:`, which swallows the rest of the code and nests the next block inside it; the
-    less-than reads back as `<`."""
+    less-than reads back as `<`. A tag whose name is no HTML element (`<iostream>`,
+    `vector<int>`) is text too, and so, inside `pre` or `code`, is any opening tag but the
+    marks a line of code may carry (`_IN_CODE`): `template<class T>` is code. There an end tag
+    of the vocabulary still ends what it ends, so a `pre` the model left open does not
+    swallow the page."""
     if "<" not in html:
         return html
     pieces: list[str] = []
     at = 0
+    code = 0  # how deep in `pre` and `code` elements
     for found in re.finditer("<", html):
-        if _TAG_START.match(html, found.start()):
-            continue
+        tag = _TAG_START.match(html, found.start())
+        name = _NAME.match(html, found.start())
+        if tag is not None and name is not None:
+            word = name.group(1).lower()
+            closing = tag.group().startswith("</")
+            ends_block = closing and word in VOCABULARY.elements and word not in _IN_CODE
+            if word in HTML_ELEMENTS and (not code or word in _IN_CODE or ends_block):
+                if ends_block:
+                    code = 0
+                elif word in {"pre", "code"} and not tag.group().endswith("/>"):
+                    code = max(0, code - 1) if closing else code + 1
+                continue
         pieces.append(html[at : found.start()])
         pieces.append("&lt;")
         at = found.end()
@@ -326,14 +386,12 @@ class _Tree(HTMLParser):
         # paragraph it ended (0: it ended none).
         self._wrapped: list[tuple[str, Node | None, int]] = []
 
-    def read(self, html: str) -> list[Node]:
+    def read(self, html: str) -> list[Node | str]:
         self.feed(html)
         self.close()
         self._pop_to(1)  # an open `sup` / `sub` is read as if it were closed
-        for child in self._root.children:
-            if isinstance(child, str):  # words between blocks belong to no block: counted
-                self._answer.outside_chars += len(child.strip())
-        return [c for c in self._root.children if isinstance(c, Node)]
+        # (words between blocks are kept: the build makes a paragraph of them, `_Walker._loose`)
+        return [c for c in self._root.children if isinstance(c, Node) or c.strip()]
 
     # -- the parser's events -------------------------------------------------------------
 
@@ -420,11 +478,10 @@ class _Tree(HTMLParser):
             self._stack[-1].children.append(Node("span", {"data-label": label}))
 
     def _drop_element(self, tag: str, *, closed: bool) -> None:
-        """Tier 2: the element and what it holds go. Content a reader would have had (`LOSSY`)
-        leaves a doubt mark where it was."""
+        """Tier 2: the element and what it holds go, and a doubt mark stands where it was: what
+        it held may have been words of the page."""
         self._answer.dropped[f"tag:{_safe(tag)}"] += 1
-        if tag in LOSSY:
-            self._mark([], f"content of a {_safe(tag)} mark was not kept")
+        self._mark([], f"content of a {_safe(tag)} mark was not kept")
         if tag not in _VOID_DROPPED and not closed:
             self._drop, self._drop_depth = tag, 1
 
@@ -560,9 +617,13 @@ def _entry(value: Any) -> dict[str, str]:
     return {str(k): str(v) for k, v in value.items()} if isinstance(value, dict) else {}
 
 
+_FENCE: Final = re.compile(r"\A\s*```[A-Za-z]*\s*(.*?)\s*```\s*\Z", re.DOTALL)
+
+
 def _report(text: str, answer: Answer) -> Report:
+    fenced = _FENCE.match(text)  # (a code fence around the JSON is no part of it)
     try:
-        raw = json.loads(text.strip())
+        raw = json.loads((fenced.group(1) if fenced else text).strip())
     except ValueError:
         answer.report_unreadable = True
         return Report()

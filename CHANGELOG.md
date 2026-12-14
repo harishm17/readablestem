@@ -68,15 +68,16 @@
   prompt, a text held in Python or a model setting that no table of `scripts/eval_guard.py`
   maps is now refused with the table to add it to, instead of passing on the document report;
   the ones that were on that default are mapped to the reports that send them.
-- 35 finished measurement scripts are removed from `scripts/` (the `dev_*`, `eq_*`, `handwriting_*`,
-  `heldout_*`, `image_page*`, `figures_v2_build`/`_pool`, `fresh5_report`, `outline_labels`,
+- 34 finished measurement scripts are removed from `scripts/` (the `dev_*`, `eq_*`, `handwriting_*`,
+  `heldout_*`, `image_pages_*`, `figures_v2_build`/`_pool`, `fresh5_report`, `outline_labels`,
   `tables_label`, `page_type_corpus_compare`, `chem_check_replay`, `make_social_card` and two
   `realworld_*` ones), with their tests (`test_handwriting_own`, `test_handwriting_copy_set`,
   `test_fresh5_run`, `test_gold_figures_v2`, the outline-label cases of `test_openstax`), what only
   they called (`eval/outline_labels.py`, most of `gold/figures_v2.py`, `run_record.sealed_reason`,
   `uploads.inspect_pdf`) and six data files only they read. Git keeps them at 079619a8. The six
   registration-hashed scripts are frozen: ruff skips them. Scripts committed with a registration
-  that could not be checked stay for now (`scripts/README.md`).
+  that could not be checked stay for now (`scripts/README.md`). `image_page_omission_replay.py`
+  stays: the page reader's ink check waits on its `replay --reader` measurement.
 - The eval commands of finished measurements are removed: `eval sample`, `calibrate`,
   `figures-spotcheck`, `parsing-bench`, `pictures` and `classes` (`eval/sample.py`,
   `calibration.py`, `figures_spotcheck.py`, `olmocr_bench.py`, `proof/parsers/runners/olmocr_check.py`;
@@ -169,6 +170,28 @@
   check restores a second copy on it. `/admin` calls the line "Database size". The restore
   runbook is six numbered steps into a new database (drill: not yet done), and no longer says to
   pipe a dump into `$PGURL`, which is the live database.
+- The page reader's answer is parsed and built without silent loss (wave 19 reader-route review,
+  findings 3-9, 14, 17, 19; branch w19-reader-parse; owes a pipeline version): words between or
+  after blocks are kept as paragraphs; `<iostream>`, `vector<int>` and any tag but an inline one
+  inside code are text; every dropped element leaves a doubt mark; `data-kind` is allowed on a
+  note paragraph; blocks in a list item, definition or cell keep their own place (code, a table
+  or figure after the item's words, a display that ends an item as a display, a cell's paragraphs
+  a space apart); a plain table in a described figure is a table after it and the figure keeps its
+  description; a figure's other parts are lines of its long description; a caption beside its
+  table or figure is its caption. Words outside the answer's wrappers, a missing or unreadable
+  report and a figure table with no grid now reach the page record and the existing
+  omitted-words note (a fenced report is read). The 39 recorded answers build to the same
+  elements except one figure long description, whose table cells now have spaces between them.
+- The ink omission check runs on pages the page reader read from their picture alone
+  (simplify-pipeline batch 10, first half; branch w19-reader-parse; owes a pipeline version):
+  `image_page.omitted_regions` takes the blocks' boxes and is the one check both routes call.
+  On reader pages a region is counted (`ink_regions`, `ink_unjudged` when a block has no box)
+  and gives the existing optional omitted-words note; `READER_INK_CHECK_REQUIRED = False` keeps
+  it from being a required decision until `scripts/page_reader_ink_replay.py` ($0) shows at
+  least 2 of the 3 OP-46 loss blocks caught with at most 2 false flags on the 14 clean pages.
+  `IMAGE_PAGES_OMISSION_CHECK` switches it on both routes; `scripts/image_page_omission_replay.py
+  replay --reader` replays a recorded set with the page reader on and prints the reader pages
+  checked, not judged, flagged and their regions.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

@@ -22,6 +22,7 @@ from readablestem.pipeline.page_reader_layer_check import check_page as layer_ch
 
 FEED = "Fertiliser should be applied once every season in the early spring for best growth."
 WATER = "Water the seedlings gently after planting and keep the soil moist but not soaked."
+END = "</page_html><page_report>{}</page_report>"
 
 
 def _built(answer: str):
@@ -54,13 +55,25 @@ def _built(answer: str):
         ),
         # a label the build reads where the page prints it is not lost
         ('<table><tr><td data-label="Figure 3">week 1</td></tr></table>', 0),
+        # words outside the answer's wrappers, a report that cannot be read, and a chart's
+        # table that makes no grid have no place in the page: the same one note
+        (f"{END} and the last line of the page", 1),
+        ('</page_html><page_report>{"left_out": [</page_report>', 1),
+        (
+            '<figure data-role="plot"><p class="summary">A line.</p>'
+            '<table class="data"><caption>Speeds by week</caption></table></figure>',
+            1,
+        ),
+        # a report in a code fence is read
+        ("</page_html><page_report>```json\n{}\n```</page_report>", 0),
     ],
-    ids=["table", "handwritten-table", "decoration", "read"],
+    ids=["table", "handwritten-table", "decoration", "read", "outside", "report", "grid", "fence"],
 )
 def test_a_printed_label_the_build_loses_leaves_the_page_one_note_and_one_it_reads_leaves_none(
     markup: str, notes: int
 ) -> None:
-    built = _built(f"<page_html><p>{WATER}</p>{markup}</page_html>")
+    tail = "" if "</page_html>" in markup else END
+    built = _built(f"<page_html><p>{WATER}</p>{markup}{tail}")
     counts = add_omitted_words_notes({0: built})
     assert dict(counts.get(0, {})) == ({"omitted_note_placed": 1} if notes else {})
     placed = [c for f in built.fixes.values() for c in f.checks if c.name == OMITTED_WORDS_CHECK]
