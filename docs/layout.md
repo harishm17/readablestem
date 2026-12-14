@@ -38,7 +38,7 @@ Element conventions:
   numbered line of the other column is another equation); a number that fits none
   stays text. A number of one column does not go to the math of the other when text of its
   own column stands within two lines of it. Equation pieces that
-  `display_grouping` does not join keep a number each, or none. A bracketed number set less
+  the display rules do not join keep a number each, or none. A bracketed number set less
   than a font size from its equation (a `multline`'s, `CLOSE_NUMBER_GAP` at the least) is cut
   off when it ends at the right edge of its column's text and what stands before it reads as
   math on its own (`_closes_display`); elsewhere it stays in the equation's text. A number
@@ -98,13 +98,13 @@ tests import), so `from readablestem.pipeline import layout` and `layout.analyze
 | `drawings` | the vector paths of a page: lines, turns, boxes, radicals, rules, axes |
 | `figures` | raster images and their budgets, vector clusters, diagrams, plots, labels and their owners, page furniture bands |
 | `furniture` | margins: running heads, page numbers, margin notes |
-| `order` | columns, the gutter, full-width lines and reading order |
+| `order` | the page's gutter (asked for the blanks only), top-down order and the section break the region tree uses |
 | `inline_runs` | inline math, math pictures, chemistry and nuclides |
 | `display` | display equations and the number beside them |
 | `lists` | list markers and levels |
 | `blocks` | rows grouped into paragraphs, headings, list items, captions, code, contents lists, entries, with their text |
 | `tables` | table claims: the cells of a found table taken out of the page, their math and key terms |
-| `regions` | the region tree (`REGION_TREE`, off): the page cut into regions before its lines are made, and the reading order taken from it ("The region tree") |
+| `regions` | the region tree: the page cut into regions before its lines are made, and the reading order taken from it ("The region tree") |
 | `page` | one page, from its rows to its blocks (`_page_blocks`); figure labels, pen marks, drawn rules, footnote marks |
 | `joins` | passes over the whole document: run-in labels, numbered headings, paragraphs that go on over a page break |
 | `bold` | bold-letter runs and glossary entries |
@@ -119,9 +119,9 @@ makes a step fail patches it in the module that calls it, not in `layout`.
 deck, how it spells its compounds, whether its displays are grouped) and the ink and detector
 budgets are one `_Document`, made by `analyze` and passed as `document=` to the steps that read
 it. Nothing about a document is kept in a module, so two documents read at once (one in the
-middle of the other, through the page-math hook) cannot change each other. `_PLAIN`, the
-document with none of these set, is what a caller outside a read gets by default. `_LOCK`
-guards PyMuPDF, its warning store and the caches, nothing else.
+middle of the other, through the page-math hook) cannot change each other. Every step that
+takes a `document` takes it as a required argument (a caller outside a read makes a
+`_Document()`). `_LOCK` guards PyMuPDF, its warning store and the caches, nothing else.
 
 **The page trace.** `analyze` times each step on each page (`step_facts.PageTrace`, on
 `_Document.trace`) and returns the seconds as `Layout.page_steps`: `read` (text, drawings and
@@ -647,14 +647,15 @@ switches, the source with the rule (`800165e7`) against the same source without 
   arXiv 2305.00609 page 20, where a reference breaks "[physics.ed-" and "ph]" and keeps its
   hyphen because the stamp spells the subject.
 
-### The region tree (`REGION_TREE`, off in code, on in production since 0.5.18)
+### The region tree
 
-`pipeline/layout/regions.py` (and `entries.py`). The reader above finds one gutter for the page,
-merges the page's fragments into lines and then orders the lines. A page with three columns, a
-notes column, text on both sides of a picture or a boxed sidebar has no one gutter, so its lines
-are read across the columns. With `REGION_TREE=on` the page is cut into regions first and read
-from the tree; with `off` (the default) none of this code runs and the output is byte-identical
-(a hash of `layout.analyze` over 996 PDF-and-variant pairs: 0 differences).
+`pipeline/layout/regions.py` (and `entries.py`). The page is cut into regions first and read
+from the tree. Until 2026-12 a second reader found one gutter for the page, merged the page's
+fragments into lines and then ordered the lines; a page with three columns, a notes column, text
+on both sides of a picture or a boxed sidebar has no one gutter, so that reader read its lines
+across the columns. The tree has been what production runs since 0.5.18, and the gutter reader
+and the switch (`REGION_TREE`) that chose it are gone (wave 18): the figures below that count
+pages "off" and "on" are the measurements that made the change.
 
 **What a region is.** A node of a tree, with four kinds. A `leaf` holds lines read top to bottom
 (and, in a leaf, baselines are merged: a line never runs across a column, a picture or a box,
@@ -776,10 +777,9 @@ changed nothing in production.
    Name line; of the 332 PDFs counted (public files, the layout development set, the real-world
    development parts, the workflow corpus), only that page has a column with two kinds, and the
    two matching exercises (`e1_mc_columns`, `s04_worksheet`) are cut as before.
-   What stands under a matching exercise (`LAYOUT_MATCHING_UNDER`, off in code, on in the
-   production profile since 0.5.22, with `REGION_TREE` on): the line under it that goes on in a column ("8."
-   under terms 1. 2. 3.) was a fourth term and was read between the terms and the definitions.
-   With the switch on, each column's labels end where their count stops (`_run`: the first
+   What stands under a matching exercise (on in production since 0.5.22): the line under it that
+   goes on in a column ("8." under terms 1. 2. 3.) was a fourth term and was read between the
+   terms and the definitions. Each column's labels end where their count stops (`_run`: the first
    label, then the next number or letter of the same kind; at least two in each column, the two
    columns of different kinds), and the exercise is a `cols` node over a stack with what stands
    under it (`_Build._matching`), read after it. It covers both shapes: a full-width line with
@@ -787,12 +787,11 @@ changed nothing in production.
    (a), (b). Limit: a line under the exercise that goes on counting ("4." under terms 1. 2. 3.)
    is not told from a fourth term. Moving what is read before a figure or an equation under the
    exercise moves the text of its request, so the recorded answer of such an item stops
-   matching: that is why the switch stayed off until the corpus was re-recorded under it.
+   matching: that is why it stayed behind a switch until the corpus was re-recorded under it.
    Measured on 2026-11-26 at 0.5.21 (docs/eval.md "The switch release of 2026-11-26"): on the 547
    public files and layout-dev-1 no page moves; `e1_mc_columns` page 1 becomes right (corpus
    gold pages right 83 to 84 of 91).
-9. Index pages (`entries.starts_entry`, asked by `figures._continues` with `_Context.region_tree`
-   on): on a page of 20 or more lines, half ending in a page number, median line seven words or
+9. Index pages (`entries.starts_entry`, asked by `figures._continues`): on a page of 20 or more lines, half ending in a page number, median line seven words or
    fewer, a line at the entry margin after a line that ends in a number starts a new entry.
 10. Entry lists: a line at the first line's edge starts a new paragraph when the run hangs (a
     glossary: the line before it ends short of the right edge by a size and a half, because a
@@ -818,16 +817,14 @@ adding it changed none. Rule 13 was not ported, and rule 12's page check was not
 tree on (1 of the corpus gold pages made wrong, below, and none of the development pages), none
 asks for them.
 
-**How it is wired.** `RegionTree` stands where the gutter stood: `order._Ordering` is a protocol,
-`Gutter` is `tuple | _Ordering | None`, and `order._reading_order` hands the boxes to
-`gutter.order(...)` when it is not a pair. `page._prepare_rows` returns the tree when
-`_Document.region_tree` is set; the row-level and the block-level calls differ (`blocks=True` only
-on the final block-level order of `_page_blocks`). Row `column` names are the tree's
-(`L`, `R`, `LL`, a `#k` suffix for a box, `~index` on an index page). The setting is
-`Settings.region_tree` (`off` or `on`), passed by `run.py` and the say-once report as
-`layout.analyze(region_tree=True)`. The blanks (`_mark_blanks`) are marked with the page's
-gutter as with the tree off, so a rule that heads one column is never the blank of a line in the
-other; the tables found on the page (`_claim_tables`) are handed to the tree as boxes.
+**How it is wired.** `page._prepare_rows` returns the tree with the rows, and the page's steps
+order their boxes with `RegionTree.order`; the row-level and the block-level calls differ
+(`blocks=True` and `earlier=True` only on the final block-level orders of `_page_blocks` and
+`_runs_by_answer`). Row `column` names are the tree's (`L`, `R`, `LL`, a `#k` suffix for a box,
+`~index` on an index page). The blanks (`_mark_blanks`) are marked with the page's gutter
+(`order._find_gutter`, the one place a gutter is still looked for), so a rule that heads one
+column is never the blank of a line in the other; the tables found on the page
+(`_claim_tables`) are handed to the tree as boxes.
 
 **Measured** (`eval order --set layout-dev-1` and the corpus gold pages, no model, scored on
 the elements; 2026-11-20, 0.5.14): 267 development pages, 137 right off, 156 on (19 made right,
@@ -899,8 +896,6 @@ table is an item yet) and `regions.table_refusal` judges each proposal against i
   by the tree like any other line. The tree that reads the page is built after the judging,
   from the accepted tables only, so the tree a proposal was judged against is not the tree that
   reads the page: it differs by the room the accepted tables take. Verdicts are not made again.
-- The refusals are on `Layout.table_refusals` (page, box and reason code; no text). The page
-  trace holds seconds only, so this is where they are kept.
 - The next page's continued-table check (`find_continued`) is given only the accepted tables.
 - `_text_block_dropped` and the "box extended along rules" growth (`REASON_EXTENDED`) are not
   changed: they run on the raw page and take no region argument; that belongs to the second
@@ -1137,7 +1132,7 @@ purpose: MSBM (double-struck), EUSM and RSFS (script), EUFM (fraktur), CMSY
 style and is not listed. On the two-column handout: `𝐯 ∈ Rn` gives `n` (R is MSBM), the
 bold omega gives nothing.
 
-**Glyph evidence** (`Element.glyphs`, `layout.line_glyphs`; only with `EQUATION_GLYPH_CHECKS`). For
+**Glyph evidence** (`Element.glyphs`, `layout.line_glyphs`). For
 the checks of a reading against the PDF the glyphs under an equation's box are kept with it, each as its
 character (as `Element.text` writes it) and the style its font gives a letter (`glyph_style`: italic,
 upright, bold, bold italic, script, double-struck, fraktur, or none). For an inline equation read with its
@@ -1145,7 +1140,7 @@ line, the glyphs left and right of the box on its row (within half the box's hei
 nearest first) in the region of `crop_line` too (`_line_clip` is the one rule for that region, so the glyphs
 kept are what the model saw): a reading that goes past the box is compared with them. A turned page, and an
 equation with no glyph under its box (a picture), have none. Display equations keep their own glyphs only.
-With `EQUATION_GLYPH_RECONCILE` the context also says whether the PDF is TeX-made with every non-ASCII
+The context also says whether the PDF is TeX-made with every non-ASCII
 glyph of the span in a TeX font (`tex`), the equation numbers printed at an edge of the box (`labels`) and
 the capitals drawn in an RSFS or EUSM face (`scr`): `docs/steps.md`, "Corrections from the glyphs".
 With `EQUATION_FILE_FACTS` it also says how each glyph's character was recovered (`how`: name, font table or guess), whether it sits raised or lowered off the baseline (`lift`) and the math glyphs on each side of the box on its row (`math_before`, `math_after`); with the switch off these stay empty and are not written: `docs/steps.md`, "The file's characters in the request".
@@ -1431,7 +1426,7 @@ math font, stay math.
   other side of the bar gets the reason `"half a fraction"` (`_flag_half_fractions`). The
   equation step adds the warning `equation.region: half_fraction` and never accepts
   without a decision (a listed reason, `core.triage.REASONS`).
-- **One printed display, one element (`LAYOUT_DISPLAY_GROUPING`, off in code, on in production since 0.5.18; changing it needs a `PIPELINE_VERSION` bump).** Seven patterns cut one printed
+- **One printed display, one element (on in production since 0.5.18; changing it needs a `PIPELINE_VERSION` bump).** Seven patterns cut one printed
   formula into several elements, and each is joined on evidence from the page; anything less
   clear keeps the old behavior.
   1. *Two formulas and a word.* "P_A = ... and P_B = ...", "0 < p < 1 for all i": a connective
@@ -1530,7 +1525,7 @@ math font, stay math.
   other 14 are no cluster, and none was built. The label that moved from the brace to the
   rows on 2210.13562 page 2 is a display cut into a brace, a paragraph and rows: the display
   rules cut it, not the number rules.
-  Two more shapes taken (wave 5, `LAYOUT_DISPLAY_GROUPING`; the count of 94 papers run again with
+  Two more shapes taken (wave 5; the count of 94 papers run again with
   the four switches on, a number that is an equation of its own or a paragraph of its own): a
   bracketed number set `NUMBERED_TRAILING_GAP` (3) font sizes or more right of a row that ends in
   "+" or a relation was its row's right-hand side, so it became an equation of its own ("(D4)",
@@ -1555,13 +1550,13 @@ math font, stay math.
   row); a display set with function names in a text font (`PMI`, `Unif` in Times) is still
   cut at the word, and an equation number set above the first row of a tall display is still
   an element of its own.
-- **Inline formulas kept whole (`LAYOUT_INLINE_JOINS`, off in code, on in production since 0.5.18; changing it needs a `PIPELINE_VERSION` bump).** Four rules for the places where an inline run ended inside one printed formula, all behind `analyze(inline_joins=True)`; with the switch off the output is byte for byte what it was (the layout of 996 files, hashed before and after). Measured on the position truth of 21 development papers (a development box score kept outside the repository; 11,258 formulas, 8,990 whole before), each rule alone, and none made a paper worse:
+- **Inline formulas kept whole (on in production since 0.5.18; changing it needs a `PIPELINE_VERSION` bump).** Four rules for the places where an inline run ended inside one printed formula; when they were added behind a switch the output with it off was byte for byte what it was (the layout of 996 files, hashed before and after). Measured on the position truth of 21 development papers (a development box score kept outside the repository; 11,258 formulas, 8,990 whole before), each rule alone, and none made a paper worse:
   1. *Operator names* (`_MORE_MATH_WORDS` in `shared.py`): `erfi`, `erfc`, `supp`, `diam`, `codim`, `coker` and `arccot` count as math words, like `sin` or `max`. +2 whole, none lost.
   2. *A colon or semicolon inside a bracket* (`_separator_in_bracket`): "I(A : B)", "W(P; G)". A TeX-made page's separator inside a bracket the run opened, with math in between and the bracket closing on the same row, does not end the run. +76 whole, none lost.
   3. *A math word between formulas* (`_math_word_joins`): "a = b mod n". A word space next to a math word, with math on the other side, does not end the run: the spaces around `\bmod` and `\pmod` are the author's. The run before it must be math on its own evidence. +3 whole, none lost.
   4. *A label joins the run after it* (`_joined_labels`): "H0:" and "f :=". A short label (four glyphs or fewer, letters and digits only) that ends in a colon right before a run, and carries an index or a ":=", is the left side of that formula and joins it. A bare letter before a colon ("A:") is as often a list heading and stays out. +6 whole, none lost.
-  All four together: 9,077 whole (+87), none lost; with `LAYOUT_DISPLAY_GROUPING` also on, 9,118 (+128), none lost.
-  Two more rules, added after the box score of the merged head (wave 4, builder 05); both behind the same switch:
+  All four together: 9,077 whole (+87), none lost; with the display rules also on, 9,118 (+128), none lost.
+  Two more rules, added after the box score of the merged head (wave 4, builder 05); both added with the same switch:
   5. *Italic words of a sentence* (`_ITALIC_CONNECTIVES` in `shared.py`): "for", "and", "any", "all", "the", "let", "are" and "not", three italic letters between blanks in a row that has upright letters or a relation, were read as the variables f, o, r (a theorem's statement is set in italic), so a line such as "x ≥ 2, for j = 1, ..., d and k = 3" was one math row and its box took the words with it. They are words now; the formulas around them are boxes of their own. With the first four rules and `LAYOUT_DISPLAY_GROUPING` on: 9,174 whole before, 9,183 after (+10 gained, 1 lost: a numbered display that ends in ", for any u in V" is now a formula and a sentence tail, its "for any" outside the box).
   6. *A colon inside a Computer Modern index* (`_TEX_FACE`): the colon of "dx_{1:T}" ended the formula after the "1" when the file's producer field does not say TeX (a paper re-written by a viewer or a converter, `data/real-tables/2407.13734.pdf`), because `glyph_math.script_punctuation` only ran for a file typeset by TeX. A glyph of a Computer Modern or Latin Modern face is TeX's whatever the producer says. No box of the 21 development papers changes (their producer says TeX); the public file's "dx1:T" is whole.
 
@@ -2465,10 +2460,9 @@ math by the document's evidence; the equation step's own tiers then decide it.
   pairs of neighboring pixels differ by more than 16 levels, and what is seen, alpha
   above 13, covers all of it or nothing: a transparent spacer, a one-color block, a
   smooth gradient). Before 2026-10-12 any image under 24 px on a side was dropped.
-- **`LAYOUT_FIGURE_ART`** (`layout.analyze(figure_art=True)`, off in code, on in the production
-  profile since 0.5.22) holds the two rules below that moved a recorded figure request on the corpus, "Art a
-  clip hides" and "A row cut by a drawing's edge", and "Pen figures", which is for the pages the
-  first of them turns into ink pages. Off, the output is what it was before them.
+- **Figure art** (on in production since 0.5.22) is the two rules below that moved a recorded
+  figure request on the corpus, "Art a clip hides" and "A row cut by a drawing's edge", and
+  "Pen figures", which is for the pages the first of them turns into ink pages.
   Measured by replay on the 73 uploads of the corpus against release 5d081fcc (0.5.18): with it
   off, 0 uploads differ (the whole result's hash is the same on all 73); with it on, one upload
   differs in a request (w_lecture_5111 page 4, counted from 0 as the corpus pages in this
@@ -2509,8 +2503,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
     corpus files no page changes its kind with the clip read (1 public page has a probe
     candidate with hidden art, and it stays the same kind). It would need the switch carried
     through `web/uploads.py`'s child process and `web/pdf_probe.py` to `_probe_ink`.
-- **Art a clip hides** is no figure and no ink (`page_type.page_drawings`; behind
-  `LAYOUT_FIGURE_ART`). A
+- **Art a clip hides** is no figure and no ink (`page_type.page_drawings`). A
   PDF that carries a figure's art on every page (an editor's export) clips each page to its
   own part; the rest is in the page's drawings, painted nowhere. `get_cdrawings()` does not
   say so, so a drawing was read as painted and the figure rules boxed it with the body text
@@ -2531,7 +2524,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   page (2407.20815 page 4: 138 pen-like strokes of which 19 are painted) is read from the
   painted strokes: that page is now mixed ink; its pen-drawn sphere and page 2's world lines
   are figures again ("Pen figures").
-- **Pen figures** (`page._pen_figures`; behind `LAYOUT_FIGURE_ART`). On a `mixed_ink` page the pen drawings are cut out of
+- **Pen figures** (`page._pen_figures`). On a `mixed_ink` page the pen drawings are cut out of
   the figure rules (`document.py` holds them back in `pen`), and a handwriting region comes
   from the pen strokes alone, so the typed labels of a hand-drawn figure cut its region short
   (2407.20815 page 4: the sphere lost its top, y518-605 for y461-617) and the drawing was
@@ -2540,7 +2533,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   (`_label_owners`), the result is a figure with its whole extent, claims its labels, and the
   region is dropped. A drawing that no typed label names stays handwriting, and so does
   handwriting with no typed label in it.
-  Why it is behind the switch (review 25, 2026-11-23): with the switch off the two pages it was
+  Why it was behind a switch (review 25, 2026-11-23): with it off the two pages it was
   written for read the same with or without it (page 29 of that paper is no ink page until the
   hidden art is left out), and the label rule takes more than a figure's labels. A typed row
   that lies mostly inside the region's box, or a short one within a font size of a stroke, is
@@ -2578,7 +2571,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   should take). The other 13 are boxes of 5 to 16 rows of running text beside one picture
   (an example box, a slide's side panel); their rows are paragraphs and not labels, so
   leaving them alone is what the limit is for. The limit stays.
-- **A row cut by a drawing's edge** (behind `LAYOUT_FIGURE_ART`) belongs to that drawing when at
+- **A row cut by a drawing's edge** belongs to that drawing when at
   least a quarter of it lies inside and its center is between the drawing's sides
   (`figures._cut_by`; 2407.09859 page 3: an axis title straddling the figure's bottom edge once
   the hidden art no longer extended it). It counts at the longest reach only, so a figure with a
@@ -3170,8 +3163,8 @@ math by the document's evidence; the equation step's own tiers then decide it.
   heading. The rule is as designed here and the scorer's student-page source cannot place
   a block whose words are in a picture; neither was changed, as the scorer version fixes
   every record's numbers. Left open: the three other pages above are not looked into.
-- **Panels of one figure** (`_join_panels`, `LAYOUT_JOIN_PANELS`, off in code, on in
-  production since 0.5.18; changing it needs a `PIPELINE_VERSION` bump). A figure printed as panels
+- **Panels of one figure** (`_join_panels`; on in production since 0.5.18; changing it needs
+  a `PIPELINE_VERSION` bump). A figure printed as panels
   (a), (b), (c) under one caption was found as one figure for each panel, and only the one
   nearest the caption took the caption (`_attach_captions`), so the others were figures
   with a picture and no words: a reader got one description for each panel and the caption
@@ -3953,9 +3946,8 @@ its own elements for the headings, the `Figure` elements for the figures), used 
   (`heading_levels`) and the evidence is strong (confidence 0.90, no weak-evidence note).
   A tag over text that layout split or joined differently changes nothing. A heading's text is
   the characters its own marked sequences own, read with the page's figures in one read
-  (`stated.tags`); it does not need the page to be stated at the tree level, so a page that
-  falls back (a character two elements may both have painted) still gives the headings whose
-  characters are their own. A heading with such a character is left out and counted
+  (`stated.tags`); a page where a character two elements may both have painted still gives
+  the headings whose characters are their own. A heading with such a character is left out and counted
   (`TaggedPdf.headings_left_out`, a loss); one whose element holds no text is counted apart
   (`TaggedPdf.headings_empty`, nothing to say). Both counts and the pages not read (`TagFacts`)
   are told to the worker as soon as the tags are read (`convert_pdf(tag_observer=)`, a message of
@@ -5184,13 +5176,12 @@ text beside it).
 pages of an open PyMuPDF document (hold layout's lock): `SourceFacts.links`. The pass
 also returns the same count for the analyzed pages as `TextPassResult.annotations`.
 
-## The model's page order (`pipeline/page_order.py`, `FEATURE_LAYOUT_MODEL_ORDER`, on in production)
+## The model's page order (`pipeline/page_order.py`)
 
 A model groups and orders each page's text; layout's rules then run on its answer. It is the
 shape of the page math pass that was deleted on 2026-12-13 ([ADR 0006](decisions/0006-page-math-pass.md)): a
 collecting first pass, one call a page, a verified plan, an applying second pass. On in production since
-pipeline 0.5.23 (`production.profile.toml`; the code default stays off, and with the switch
-off nothing is asked and every file converts as at 0.5.22).
+pipeline 0.5.23; it has no switch (wave 18), and every conversion asks.
 
 **The first pass.** `layout.analyze(page_order=hook)` calls `hook.on_rows(number, items)` for
 each page once the rules have its lines, equations, figures and tables, in the rules' reading

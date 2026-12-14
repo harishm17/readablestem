@@ -38,6 +38,18 @@ if TYPE_CHECKING:
 
 BBox = tuple[float, float, float, float]  # x0, y0, x1, y1 in PDF points
 
+
+def union(boxes: Iterable[BBox]) -> BBox:
+    """The smallest box that holds every one of `boxes` (at least one)."""
+    items = list(boxes)
+    return (
+        min(b[0] for b in items),
+        min(b[1] for b in items),
+        max(b[2] for b in items),
+        max(b[3] for b in items),
+    )
+
+
 # Inline equations sit inside a paragraph. The paragraph's `text` holds this marker where
 # the equation goes, and the equation element's `parent_id` is the paragraph id.
 INLINE_MARKER = "\u27e6{id}\u27e7"  # rendered e.g. "⟦p1-e7⟧"
@@ -306,7 +318,7 @@ class EquationFix(BaseModel):
     # None: no disagreement.
     other_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
     other_source: OtherSource | None = Field(default=None, exclude_if=lambda v: v is None)
-    # `EQUATION_GLYPH_RECONCILE`: the model's reading before the equation step corrected it from
+    # The model's reading before the equation step corrected it from
     # the PDF's own glyphs (`pipeline.glyph_reconcile`; the fix's `equation.pdf_correction` note
     # says which rule). `latex` is the corrected reading. None: nothing was corrected.
     model_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -961,11 +973,11 @@ class GlyphContext(BaseModel):
     span: str = ""
     before: str = ""
     after: str = ""
-    # For `EQUATION_GLYPH_RECONCILE` (`pipeline.glyph_reconcile`): `tex`, the PDF is TeX-made and
-    # every non-ASCII glyph of the span is in a TeX font, so the text layer names its symbols
-    # exactly; `labels`, the equation numbers "(N)" printed at an edge of the box apart from the
-    # formula, space-separated; `scr`, the capitals drawn in an RSFS or EUSM script face
-    # (`\mathscr`, not CMSY's `\mathcal`). Empty or False when layout found none.
+    # For the corrections from the glyphs (`pipeline.glyph_reconcile`): `tex`, the PDF is
+    # TeX-made and every non-ASCII glyph of the span is in a TeX font, so the text layer names
+    # its symbols exactly; `labels`, the equation numbers "(N)" printed at an edge of the box
+    # apart from the formula, space-separated; `scr`, the capitals drawn in an RSFS or EUSM
+    # script face (`\mathscr`, not CMSY's `\mathcal`). Empty or False when layout found none.
     tex: bool = Field(default=False, exclude_if=lambda v: not v)
     labels: str = Field(default="", exclude_if=lambda v: not v)
     scr: str = Field(default="", exclude_if=lambda v: not v)

@@ -93,7 +93,7 @@ and the equations in the table cells.
 
 Measured, no model call (2026-11-03, branch `chem/layout-spans`; the recording of the
 2026-10-26 development run, `--answers` with `--answers-offline`, `FEATURE_TABLES` and
-`EQUATION_LINE_CONTEXT` on, the 12 chemistry documents, 443 gold):
+the line context on, the 12 chemistry documents, 443 gold):
 
 - **Identity** (`scripts/layout_identity.py`, 143 PDFs): 135 are identical and 8 differ: the two
   prints each of 12.3, 14.1, 16.3 and 16.4 of OpenStax Chemistry. Nothing that is not chemistry

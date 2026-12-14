@@ -174,7 +174,7 @@ MATERIALS: tuple[Material, ...] = (
     ),
     Material(
         key="reading_order",
-        switches=("feature_layout_model_order",),
+        switches=(),
         what="A picture of each whole page, with its lines of text as a numbered list, so a "
         "model can say which lines belong together and in what order to read them.",
         stored="Only the grouping and the order that come back are used; the text of your "

@@ -11,17 +11,16 @@ from dataclasses import replace
 
 import pymupdf
 
-from readablestem.core.types import BBox, Kind, TableGrid
+from readablestem.core.types import BBox, Kind, TableGrid, union
 from readablestem.pipeline import tables
 from readablestem.pipeline.layout import stated_claim
 from readablestem.pipeline.layout.blocks import _contents_lines, _dominant_size
-from readablestem.pipeline.layout.context import _PLAIN, _Document
+from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.glyphs import (
     _MATH_SYMBOL_FONT,
     _Char,
     _clean,
     _regular_letters,
-    _union,
 )
 from readablestem.pipeline.layout.inline_runs import _inline_runs, _script_glyphs
 from readablestem.pipeline.layout.rows import _merge_baselines
@@ -37,13 +36,6 @@ from readablestem.pipeline.parse import equation_score
 
 LOWERED_CELL_REASON = "lowered text in cells"  # a table with a subscript, written flat
 
-# Run the table detector only on pages that could hold a table (`tables.may_hold_table`).
-# The result is the same either way; switched off, only to check that.
-TABLE_PREFILTER = True
-# A tagged page's `Table` elements are the tables the file states; each is claimed from its
-# stated grid where the page bears it out (`stated_claim`). Switched off, the detector alone.
-STATED_TABLES = True
-
 
 def _claim_tables(
     page: pymupdf.Page,
@@ -53,7 +45,7 @@ def _claim_tables(
     previous: list[tables.PageTable] | None,
     *,
     document: _Document,
-    accept: Callable[[list[tables.PageTable]], list[tables.PageTable]] | None = None,
+    accept: Callable[[list[tables.PageTable]], list[tables.PageTable]],
     taken: dict[int, _Row] | None = None,
 ) -> list[tables.PageTable]:
     """Find the page's data tables (`pipeline.tables`) and take their lines (cells and
@@ -63,7 +55,7 @@ def _claim_tables(
     Only pages the probe passed get here (`analyze` probes every selected page first).
     `previous` is the page before's tables, when it was analysed: a table that goes on
     from its last one is marked, and the end of a row the page break split is joined to
-    that row (`tables.join_split_row`). `accept` (with the region tree on) is asked about what
+    that row (`tables.join_split_row`). `accept` (the page's region tree) is asked about what
     the detector proposes, before anything is taken out of the page: the tree is built from the
     whole page, and a proposal it refuses (WS15.2) is left where it is.
 
@@ -72,23 +64,21 @@ def _claim_tables(
     at a word gap, whole words to the side that holds most of their width); a line that runs
     past both sides of the box is not taken at all. `taken`, when given, gets for each line
     that was cut (by the `id` of its row) the row of what was taken."""
-    stated = (
-        stated_claim.run(
-            page,
-            number,
-            frags[number],
-            paths[number],
-            clean=_clean,
-            document=document,
-            accept=accept,
-            prefilter=TABLE_PREFILTER,
-        )
-        if STATED_TABLES
-        else None
+    # A tagged page's `Table` elements are the tables the file states; each is claimed from its
+    # stated grid where the page bears it out (`stated_claim`).
+    stated = stated_claim.run(
+        page,
+        number,
+        frags[number],
+        paths[number],
+        clean=_clean,
+        document=document,
+        accept=accept,
     )
     if stated is not None:
         found = stated
-    elif TABLE_PREFILTER and not tables.may_hold_table(page, frags[number], paths[number]):
+    # The detector runs only on pages that could hold a table (`tables.may_hold_table`).
+    elif not tables.may_hold_table(page, frags[number], paths[number]):
         found = []  # nothing the detector could find would be kept (`may_hold_table`)
     else:
         found = tables.find(
@@ -99,8 +89,7 @@ def _claim_tables(
             budget=document.detector,
             detector=document.detector_sources.get(number, "page"),
         )
-        if accept is not None:
-            found = accept(found)
+        found = accept(found)
     if previous and not (found and tables.continues(previous[-1], found[0], page.rect.width)):
         # The rest of an unruled table has too few lines to be found on its own page.
         rest = tables.find_continued(
@@ -112,7 +101,7 @@ def _claim_tables(
             clean=_clean,
             budget=document.detector,
         )
-        if rest is not None and accept is not None:
+        if rest is not None:
             rest = next(iter(accept([rest])), None)
         if rest is not None:
             found = [rest, *found]
@@ -130,7 +119,7 @@ def _claim_tables(
         rows = [_part(frags[number][i], table.picks[i]) for i in order]
         # A cell keeps a raised mark as a superscript character (`tables._marked`) but not a
         # lowered one: it is written flat, and the notice `scripts_flattened` says so.
-        cells = _merge_baselines(rows, None)
+        cells = _merge_baselines(rows)
         if any(
             "sub" in _script_glyphs(row, document=document)[0] for row in cells if not row.vertical
         ):
@@ -249,7 +238,7 @@ def _symbol_glyphs_only(ink: Sequence[_Char]) -> bool:
 
 
 def _cell_maths(
-    grid: TableGrid, rows: Sequence[_Row], *, document: _Document = _PLAIN
+    grid: TableGrid, rows: Sequence[_Row], *, document: _Document
 ) -> dict[tuple[int, int], _Inline]:
     """The cells of a table whose whole content is one inline formula, by the glyphs.
 
@@ -315,7 +304,7 @@ def _cell_maths(
             text, sorted({c.font for c in shown}), any(c.flags & _SUPERSCRIPT_FLAG for c in shown)
         )
         found[(cell.row, cell.col)] = _Inline(
-            _union((c.x0, c.y0, c.x1, c.y1) for c in shown),
+            union((c.x0, c.y0, c.x1, c.y1) for c in shown),
             text,
             score,
             [CELL_MATHS_REASON, *runs[0][2]],
@@ -454,5 +443,5 @@ def _term_pieces(rows: Sequence[_Row]) -> list[tuple[BBox, str, list[_Char]]]:
             if not text or len(text.split()) > MAX_TERM_WORDS:
                 return []
             held = [c for c in row.chars if chars[0].x0 <= c.x0 <= chars[-1].x0]
-            found.append((_union((c.x0, c.y0, c.x1, c.y1) for c in chars), text, held))
+            found.append((union((c.x0, c.y0, c.x1, c.y1) for c in chars), text, held))
     return found if spread else []

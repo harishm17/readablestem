@@ -1,5 +1,5 @@
 # ruff: noqa: RUF001, RUF003
-"""Corrections of a reading from the PDF's own glyphs (`EQUATION_GLYPH_RECONCILE`).
+"""Corrections of a reading from the PDF's own glyphs.
 
 The cases are the ones the reading diagnosis found in the development papers (2305.06353,
 2412.12319, 2404.15495, 2505.11658, 2501.06896, 2503.00937, 2503.02792, 2404.14123), with their
@@ -54,13 +54,13 @@ def equation(text: str, glyphs: GlyphContext | None, display: str = "inline", **
     )
 
 
-def run(element: Element, latex: str, *, reconcile: bool = True):
+def run(element: Element, latex: str):
     client = FakeVisionClient(
         responders={
             "equation": lambda req: {"is_equation": True, "latex": latex, "confidence": 0.95}
         }
     )
-    settings = make_settings(equation_glyph_reconcile=reconcile)
+    settings = make_settings()
     return transcribe(element, b"\x89PNG", client=client, settings=settings)
 
 

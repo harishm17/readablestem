@@ -430,16 +430,6 @@ def _char_class(ch: _Char, *, code: bool = True) -> str:
     return "P"
 
 
-def _union(boxes: Iterable[BBox]) -> BBox:
-    boxes = list(boxes)
-    return (
-        min(b[0] for b in boxes),
-        min(b[1] for b in boxes),
-        max(b[2] for b in boxes),
-        max(b[3] for b in boxes),
-    )
-
-
 def _rounded(box: BBox) -> BBox:
     return (round(box[0], 2), round(box[1], 2), round(box[2], 2), round(box[3], 2))
 

@@ -1,5 +1,5 @@
 # (the Greek letters and relation signs of the PDF's text layer are what is mapped here)
-"""Corrections of a reading from the PDF's own glyphs (`EQUATION_GLYPH_RECONCILE`).
+"""Corrections of a reading from the PDF's own glyphs.
 
 The equation step compares a reading with the glyphs under its box and flags a difference
 (`equation_step._evaluate`). Some differences have one answer, and the glyphs hold it: a PDF made

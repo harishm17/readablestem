@@ -208,7 +208,7 @@ def steps(monkeypatch) -> list[str]:
     """The ids the equation step is asked about; layout hands over a table with a cell formula."""
     asked: list[str] = []
 
-    def transcribe(element, png, *, client, settings, context_text=None) -> Fix:
+    def transcribe(element, png, *, client, settings, context_text=None, **_) -> Fix:
         asked.append(element.id)
         return equation_fix().model_copy(update={"element_id": element.id})
 
@@ -222,7 +222,7 @@ def steps(monkeypatch) -> list[str]:
         title="T",
         lang="en",
     )
-    monkeypatch.setattr(layout, "analyze", lambda pdf, *, pages=None, max_pages=None: document)
+    monkeypatch.setattr(layout, "analyze", lambda pdf, *, pages=None, max_pages=None, **_: document)
     monkeypatch.setattr(layout, "crop", lambda pdf, element, **kw: png())
     monkeypatch.setattr(equation_step, "transcribe", transcribe)
     monkeypatch.setattr(figure_step, "describe", lambda *a, **k: None)

@@ -62,7 +62,7 @@ def test_the_signature_of_a_map_is_one_formula():
     assert _join_signatures(chars, runs) == [(0, 7, ["a", "b"])]
 
 
-def typeset(sentence: str, producer: str, **switches) -> list[str]:
+def typeset(sentence: str, producer: str) -> list[str]:
     """The inline formulas of one line: `_x_` is an italic letter, `~0~` a lowered digit, the
     rest is upright text."""
 
@@ -77,7 +77,7 @@ def typeset(sentence: str, producer: str, **switches) -> list[str]:
             page.insert_text((x, 100 + lift), text, fontsize=size, fontname=font)
             x += pymupdf.get_text_length(text, fontname=font, fontsize=size)
 
-    elements: list[Element] = analyze(one_page(fill, producer), **switches).elements
+    elements: list[Element] = analyze(one_page(fill, producer)).elements
     return [e.text or "" for e in elements if e.kind == Kind.EQUATION]
 
 
@@ -88,9 +88,6 @@ def test_an_index_with_a_colon_stays_in_its_formula_in_a_converted_file():
 
     pdf = (Path(__file__).parent.parent / "data/real-tables/2407.13734.pdf").read_bytes()
 
-    def texts(**switches) -> list[str]:
-        elements = analyze(pdf, pages=[0], **switches).elements
-        return [e.text or "" for e in elements if e.kind == Kind.EQUATION]
-
-    assert not any(t.endswith("dx1:T") for t in texts())
-    assert any(t.endswith("dx1:T") for t in texts(inline_joins=True))
+    elements = analyze(pdf, pages=[0]).elements
+    texts = [e.text or "" for e in elements if e.kind == Kind.EQUATION]
+    assert any(t.endswith("dx1:T") for t in texts)

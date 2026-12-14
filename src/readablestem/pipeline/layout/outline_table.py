@@ -59,7 +59,7 @@ def dist(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def aspect_ok(a: float, b: float) -> bool:
-    return abs(a - b) <= 0.05 * max(a, 0.2) + 0.02
+    return abs(a - b) <= aspect_band(a)
 
 
 def points_ok(n_pdf: int, n_font: int) -> bool:

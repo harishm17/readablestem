@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 from readablestem.config import ConfigError
 from readablestem.core.budget import BudgetExceeded
-from readablestem.core.types import BBox, Element, Notice, PageRoute, PageStageFact
+from readablestem.core.types import Element, Notice, PageRoute, PageStageFact
 from readablestem.models.pricing import UnknownModelError
 from readablestem.pipeline import page_type, reader_route, say_once, tables
 from readablestem.pipeline.layout.ownership import PageLedger
@@ -42,19 +42,6 @@ class _Document:
     inside a line, words it writes whole.
     `link_cuts`: where the file's own link annotations run across a line break inside a printed
     address (`hyphens.link_cut`), for the join of that break (`hyphens.joins_inside_token`).
-    `grouping`: `analyze(display_grouping=...)`.
-    `inline_joins`: `analyze(inline_joins=...)`: the rules that keep the whole inline formula in one
-    run (docs/layout.md "Inline formulas kept whole").
-    `region_tree`: `analyze(region_tree=...)`: the pages are read with a tree of regions
-    (`regions.py`) in place of one gutter.
-    `panels`: `analyze(join_panels=...)`: the panels of one captioned figure are one figure
-    (`figures._join_panels`).
-    `figure_art`: `analyze(figure_art=...)`: a page's drawings are read without the paint no clip
-    lets through (`page_type.page_drawings`), and a row the edge of a figure's box cuts through
-    is the figure's label (`figures._cut_by`), and a pen drawing typed labels name is a figure
-    (`page._pen_figures`).
-    `matching_under`: `analyze(matching_under=...)`: the columns of a matching exercise end where
-    their labels stop counting (`regions._Build._grid`).
     `image_pages`: `analyze(image_pages=...)`, the job's choice of the image page pass: a
     paragraph does not go on over a page break from or onto a page the pass reads
     (`joins._join_page_splits`).
@@ -65,20 +52,13 @@ class _Document:
     `trace`: the page trace (`step_facts.PageTrace`): the time of each step on each page.
     `ink`, `detector`: what the ink analysis (`page_type.InkBudget`) and the table detector
     (`tables.DetectorBudget`) may still spend on this document. Only `_read_page` and
-    `_claim_tables` use them, and they take the document of the call: `_PLAIN` is for the
-    functions that outside code calls on a row or a grid, and nothing spends from it."""
+    `_claim_tables` use them, and they take the document of the call."""
 
     tex_made: bool = False
     slide_deck: bool = False
     compounds: frozenset[str] = frozenset()
     whole_words: frozenset[str] = frozenset()
     link_cuts: frozenset[tuple[str, str]] = frozenset()
-    grouping: bool = False
-    inline_joins: bool = False
-    region_tree: bool = False
-    panels: bool = False
-    figure_art: bool = False
-    matching_under: bool = False
     image_pages: bool = False
     reader_takes: reader_route.Takes | None = None
     # Where each page's time goes. `analyze` makes one that times; the default times nothing.
@@ -92,14 +72,8 @@ class _Document:
     glyphs: dict[int, PageLedger] = field(default_factory=dict)
 
     def ledger(self, page: int) -> PageLedger:
-        """The page's ledger of dropped glyphs. `_PLAIN` keeps none: a step run on it (a caller
-        outside `analyze`) gets a ledger nobody reads."""
-        if self is _PLAIN:
-            return PageLedger()
+        """The page's ledger of dropped glyphs."""
         return self.glyphs.setdefault(page, PageLedger())
-
-
-_PLAIN = _Document()  # never changed: the document of a caller that has none
 
 
 class LayoutError(ValueError):
@@ -170,20 +144,6 @@ class _PageGuard:
 
 
 @dataclass
-class OutlineCounts:
-    """What the outline decode did in one document (`outlines.count`), counted from the
-    elements: the picture equations that carry a decode (`outlined`), how many are `complete`,
-    how many are not for each cause (an element with two causes is in both), the characters
-    decoded (`marks`) and the marks refused (`refused`)."""
-
-    outlined: int = 0
-    complete: int = 0
-    incomplete: dict[str, int] = field(default_factory=dict)
-    marks: int = 0
-    refused: int = 0
-
-
-@dataclass
 class Layout:
     elements: list[Element]
     page_count: int  # pages in the file
@@ -216,9 +176,6 @@ class Layout:
     # Per page read for its text, the words the page has to say and what was left out by
     # rule (`pipeline.say_once`): the say-once measure counts them against the elements.
     sources: dict[int, say_once.PageSource] = field(default_factory=dict)
-    # Per page, the table proposals the region tree refused (`REGION_TREE`, WS15.2): the box of
-    # each and why (`regions.REFUSED_*`). Codes and boxes only; their text stays in the page.
-    table_refusals: dict[int, list[tuple[BBox, str]]] = field(default_factory=dict)
     # The page trace: the seconds of each layout step on each page, in `PageStageFact`s (steps:
     # read, tables, rows, figures, equations, order, blocks, elements). The steps of the
     # whole document (margins, list markers, the notices) are in no page's time.
@@ -227,9 +184,6 @@ class Layout:
     # several decks or a deck with a title, a page kept whole as its image included: the
     # headings read from such a page later (`pipeline.image_page`) are put in that deck.
     deck_pages: dict[int, int] = field(default_factory=dict)
-    # The trace of the outline decode: how many picture equations were decoded, completely or
-    # not, and the marks it named and refused (`outlines.count`).
-    outlines: OutlineCounts = field(default_factory=OutlineCounts)
     # Per analysed page whose text was read, the glyphs of its text layer and what layout let go of
     # (`ownership.PageLedger`): `Element.owned_glyphs` holds the rest.
     glyphs: dict[int, PageLedger] = field(default_factory=dict)

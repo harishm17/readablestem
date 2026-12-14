@@ -1,9 +1,9 @@
-"""Where a list of entries starts a new one (`REGION_TREE`, rules 9 and 10 of the second round).
+"""Where a list of entries starts a new one (rules 9 and 10 of the region tree's second round).
 
 An index, a glossary, a list of key terms and a chapter outline set one entry per line or per few
 lines with no blank between them, so the geometry that joins the lines of a paragraph (the same
 size, the next baseline, the same left edge) joins the entries. `starts_entry` is asked by
-`figures._continues` and only with `_Context.region_tree` on; it says that `row` starts a new
+`figures._continues`; it says that `row` starts a new
 entry, never that it continues the run.
 
 - Rule 9, index pages. On a page of 20 or more lines where half end in a page number and the

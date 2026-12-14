@@ -644,6 +644,18 @@ RETIRED_FLAGS: dict[str, Any] = {
     # wave 18: two settings that became constants (always on)
     "FONT_CODE_TABLES": True,
     "CONTENT_RUNS": True,
+    # wave 18: the six layout switches (production ran them on; layout reads one way)
+    "LAYOUT_DISPLAY_GROUPING": True,
+    "LAYOUT_INLINE_JOINS": True,
+    "LAYOUT_JOIN_PANELS": True,
+    "LAYOUT_FIGURE_ART": True,
+    "LAYOUT_MATCHING_UNDER": True,
+    "REGION_TREE": "on",
+    # wave 18: the page order and three equation settings (always on, as production ran them)
+    "FEATURE_LAYOUT_MODEL_ORDER": True,
+    "EQUATION_LINE_CONTEXT": True,
+    "EQUATION_GLYPH_CHECKS": True,
+    "EQUATION_GLYPH_RECONCILE": True,
 }
 
 

@@ -65,7 +65,6 @@ is finished so its content does not stay in memory even that long.
 from __future__ import annotations
 
 from readablestem.pipeline.layout.access import (
-    _CACHE,
     _LOCK,
     CROP_PAD,
     crop,
@@ -85,20 +84,14 @@ from readablestem.pipeline.layout.blocks import (
     REASON_OPTION_LABELS,
     REASON_RTL_ORDER,
     _line_break,
-    _strip_teacher_tags,
-    _wraps_here,
 )
 from readablestem.pipeline.layout.context import (
     Layout,
     LayoutError,
-    _Document,
 )
 from readablestem.pipeline.layout.display import (
-    _beside_row,
     _equation_regions,
-    _Line,
     _mark_case_rows,
-    _merge_continued_regions,
 )
 from readablestem.pipeline.layout.document import (
     REASON_IMAGE_HEADING,
@@ -112,40 +105,23 @@ from readablestem.pipeline.layout.drawings import (
     MIN_IMAGE_PT,
     _page_paths,
 )
-from readablestem.pipeline.layout.elements import (
-    _footnote_links,
-)
-from readablestem.pipeline.layout.figures import (
-    _cluster,
-    _cluster_scan,
-)
 from readablestem.pipeline.layout.glyphs import (
     _BOLD_FONT,
     _TEXT_MAP,
     _Char,
     _regular_letters,
-    _union,
-    glyph_style,
 )
 from readablestem.pipeline.layout.inline_runs import (
     _classify_row,
     _inline_runs,
     _join_signatures,
-    _trim_run,
 )
 from readablestem.pipeline.layout.joins import (
     REASON_NUMBERED_UNCONFIRMED,
     REASON_RUN_IN_LABEL,
 )
-from readablestem.pipeline.layout.notices import (
-    _FootnoteMark,
-)
-from readablestem.pipeline.layout.order import (
-    _reading_order,
-)
 from readablestem.pipeline.layout.page import (
     REASON_HALF_FRACTION,
-    _loose_strokes,
 )
 from readablestem.pipeline.layout.rows import (
     CheckPage,
@@ -164,12 +140,10 @@ from readablestem.pipeline.layout.rows import (
 from readablestem.pipeline.layout.shared import (
     REASON_DRAWING_FRAGMENTS,
     _CharInfo,
-    _Inline,
     _Region,
     _Row,
 )
 from readablestem.pipeline.layout.tables import (
-    TABLE_PREFILTER,
     _cell_maths,
 )
 
@@ -190,9 +164,7 @@ __all__ = [
     "REASON_RTL_ORDER",
     "REASON_RUN_IN_LABEL",
     "REASON_TAGGED",
-    "TABLE_PREFILTER",
     "_BOLD_FONT",
-    "_CACHE",
     "_LOCK",
     "_TEXT_MAP",
     "CheckPage",
@@ -204,39 +176,23 @@ __all__ = [
     "Strike",
     "_Char",
     "_CharInfo",
-    "_Document",
-    "_FootnoteMark",
-    "_Inline",
-    "_Line",
     "_Region",
     "_Row",
-    "_beside_row",
     "_cell_maths",
     "_classify_row",
-    "_cluster",
-    "_cluster_scan",
     "_equation_regions",
-    "_footnote_links",
     "_inline_runs",
     "_join_signatures",
     "_line_break",
-    "_loose_strokes",
     "_mark_case_rows",
     "_meaningful_title",
-    "_merge_continued_regions",
     "_page_paths",
     "_page_rows",
-    "_reading_order",
     "_regular_letters",
-    "_strip_teacher_tags",
-    "_trim_run",
-    "_union",
-    "_wraps_here",
     "analyze",
     "check_page",
     "crop",
     "crop_line",
-    "glyph_style",
     "heading_levels",
     "line_across",
     "line_glyphs",

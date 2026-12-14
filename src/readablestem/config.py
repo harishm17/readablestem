@@ -102,91 +102,22 @@ class Settings(BaseSettings):
     # request's user message (T3-23). Claude only. On by default: the same answers on the
     # development sets, 6-10% less per call once the cache is warm (docs/eval.md "Model cost").
     anthropic_notice_in_system: bool = True
-    # An inline equation is also sent as its whole line with the span boxed, and the model writes
-    # the formula the box is part of (`layout.crop_line`, prompt `equation_line`): the text
-    # layer's span is cut where its characters are (a radical, an integral sign or the left side
-    # of a relation on a line object of its own), the author's formula is not. Off by
-    # default in code (docs/eval-equation-round3.md); production's value is in the profile.
-    equation_line_context: bool = False
-    # The glyphs of an equation are read with it (`layout.line_glyphs`, `Element.glyphs`): a
-    # reading that reaches past the box (the line context's) is checked against the glyphs it
-    # covers, not the box's text, and each letter's style in the reading (italic, upright, bold,
-    # bold italic, script, double-struck) against the glyph's font. Off by default in code
-    # (docs/steps.md, "Letter styles from the glyphs"); production's value is in the profile.
-    equation_glyph_checks: bool = False
-    # A reading is corrected from the PDF's own glyphs where they are plain (`pipeline/
-    # glyph_reconcile.py`, needs EQUATION_GLYPH_CHECKS): one named lookalike symbol of a TeX-made
-    # PDF, a unit the line context added after the box, a printed slash kept as a slash, a
-    # display's equation number taken out of its LaTeX, a script face written `\mathscr`, and a
-    # bold-italic letter of a table's maths cell. No request changes. Each correction is a note
-    # on the fix and keeps the reading before it. Off by default in code
-    # (docs/eval-dev-baseline-2026-11-03.md, "Reading push"); production's value is in the
-    # profile.
-    equation_glyph_reconcile: bool = False
     # The equation request carries the characters the file stores under the box, glyph by glyph,
     # as the file's own account (`pipeline/file_account.py`, prompt `equation_file`), and the
-    # second check is given the same account (SW55 a and b). Needs EQUATION_GLYPH_CHECKS, which
-    # reads the glyphs. Off: every request is what it was. Turning it on changes the equation
-    # request, so the recorded answers of the equations with glyphs stop matching; it comes with a
-    # re-recording and a PIPELINE_VERSION bump. Production's value is in the profile.
+    # second check is given the same account (SW55 a and b). Off: every request is what it was.
+    # Turning it on changes the equation request, so the recorded answers of the equations with
+    # glyphs stop matching; it comes with a re-recording and a PIPELINE_VERSION bump.
+    # Production's value is in the profile.
     equation_file_facts: bool = False
-    # One printed display, one element (`layout.analyze(display_grouping=True)`, docs/layout.md):
-    # two formulas joined by "and"/"for all", the right half of a long aligned row, a row that
-    # starts with "=", and a trailing ellipsis stay together. Off: output is byte-identical to
-    # before. Production's value is in the profile. Turning it on changes equation crops and
-    # requests on TeX papers with such displays, so PIPELINE_VERSION must be bumped in the
-    # change that enables it.
-    layout_display_grouping: bool = False
-    # Inline formulas kept whole (`layout.analyze(inline_joins=True)`, docs/layout.md "Inline
-    # formulas kept whole"): a maths word and its operand ("a mod n"), a label before a formula
-    # ("H0:") and a colon inside a bracket no longer end an inline formula. Off: output is
-    # byte-identical to before. Production's value is in the profile. Turning it on moves
-    # equation boxes, so the recorded answers of the pages it moves stop matching, and
-    # PIPELINE_VERSION must be bumped in the change that enables it.
-    layout_inline_joins: bool = False
-    # The panels of one captioned figure are one figure, and the panel marks beside it are its
-    # labels (`layout.analyze(join_panels=True)`, docs/layout.md "Panels of one figure"). Off:
-    # output is byte-identical to before. Turning it on moves figure crops, so the recorded
-    # figure answers of the pages it moves stop matching and `PIPELINE_VERSION` must be bumped
-    # in the change that enables it.
-    layout_join_panels: bool = False
-    # Which art is a figure and which rows are its labels (`layout.analyze(figure_art=True)`,
-    # docs/layout.md "Art a clip hides" and "A row cut by a drawing's edge"): the drawings of a
-    # page are read without the paint no clip lets through, and a short row the edge of a figure's
-    # box cuts through is its label unless it is a list item or a line of a column of text; a
-    # hand-drawn figure that typed labels name is a figure, not handwriting ("Pen figures"). Off:
-    # output is byte-identical to before. Production's value is in the profile (on since 0.5.22).
-    # Turning it on moves figure boxes and the text they take, so the recorded figure answers of
-    # the pages it moves stop matching; it came with a re-recording and a `PIPELINE_VERSION` bump.
-    layout_figure_art: bool = False
-    # What stands under a matching exercise is read after it (`layout.analyze(matching_under=True)`,
-    # docs/layout.md "The region tree", rule 8), with `REGION_TREE` on: the exercise's two columns
-    # end where the numbers of their labels stop counting, so the line under them ("8. ...") is no
-    # cell of the terms. Off: output is byte-identical to before. Production's value is in the
-    # profile (on since 0.5.22). Turning it on changes the text that goes with the figure or the
-    # equation under such an exercise, so the recorded answers of the pages it moves stop
-    # matching; it came with a re-recording and a `PIPELINE_VERSION` bump.
-    layout_matching_under: bool = False
     # A model groups and orders each page's text (`pipeline/page_order.py`, docs/layout.md "The
     # model's page order"): one call a page with the page picture and the items layout found,
     # whose answer is checked and then laid over layout's rules (`layout.analyze(page_order=...)`).
-    # Off: nothing is asked and output is byte-identical to before. It is a switch of the
-    # kind that sends whole pages to a model, so it is listed with what is sent
-    # (`web.recipients`); turning it on changes the text of the page the reading is made from,
-    # and `PIPELINE_VERSION` must be bumped in the change that enables it. `page_order_model`
-    # None: the cheap model.
-    feature_layout_model_order: bool = False
+    # Always on; it is listed with what is sent (`web.recipients`). `page_order_model` None: the
+    # cheap model.
     page_order_model: str | None = None
     # Output limit of one page's call, thinking included: 16,000 is what the development
     # measurement ran with (a page of a hundred lines answers with about as many numbers).
     page_order_max_output_tokens: int = Field(default=16000, ge=1024, le=32000)
-    # How the reader finds columns (`layout.analyze(region_tree=True)`, docs/layout.md "The
-    # region tree"): "off" looks for one gutter on the page and merges lines; "on" builds a
-    # tree of regions from the unmerged line fragments first and orders the pages by it. Off:
-    # output is byte-identical to before. Production's value is in the profile. A changed box
-    # changes a crop, so the recorded model answers of the pages it moves stop matching, and
-    # changing it comes with a re-recording and a `PIPELINE_VERSION` bump.
-    region_tree: Literal["off", "on"] = "off"
     # What the file knows goes with a request (SW55 parts c, d and f, WS6.12 part 3; docs/steps.md,
     # docs/tables.md). Each is its own switch because the paid run measures each arm alone. Off:
     # every request and every output is byte for byte what it was before. On, a switch that

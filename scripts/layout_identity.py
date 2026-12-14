@@ -21,9 +21,8 @@ sealed check part of the development set (`data/dev-v2/check*`, `~/.cache/readab
 dev-v2/check-*`) and `proof/` are never read. `--extra DIR` adds the PDFs under DIR
 (each is written under a name made from its path).
 
-`LAYOUT_DISPLAY_GROUPING=true` in the environment runs the snapshot with the display-grouping
-rules on, and `LAYOUT_INLINE_JOINS=true` with the inline-join rules on (both off by default, as in
-production). `LAYOUT_IMAGE_PAGES=true` runs it as a job that ticked the image page box
+The snapshot reads every page the one way layout reads it (there are no layout switches).
+`LAYOUT_IMAGE_PAGES=true` in the environment runs it as a job that ticked the image page box
 (`analyze(image_pages=True)`: no paragraph joins onto a page the pass reads).
 
 The ink analysis is bounded per page by counts of work (`page_type.InkBudget`), the same on
@@ -86,16 +85,8 @@ def describe(path: str) -> dict[str, Any]:
 
     started = time.perf_counter()
     try:
-        # The one list of switches that is not `run.layout_switches`: this snapshot is run
-        # against older source trees (`PYTHONPATH=<tree>/src`) to compare them with the head, and
-        # a tree from before that function has no other way to be read the same.
         result = layout.analyze(
             Path(path).read_bytes(),
-            display_grouping=os.environ.get("LAYOUT_DISPLAY_GROUPING", "").lower() == "true",
-            inline_joins=os.environ.get("LAYOUT_INLINE_JOINS", "").lower() == "true",
-            join_panels=os.environ.get("LAYOUT_JOIN_PANELS", "").lower() == "true",
-            figure_art=os.environ.get("LAYOUT_FIGURE_ART", "").lower() == "true",
-            matching_under=os.environ.get("LAYOUT_MATCHING_UNDER", "").lower() == "true",
             image_pages=os.environ.get("LAYOUT_IMAGE_PAGES", "").lower() == "true",
         )
     except layout.LayoutError as exc:

@@ -24,7 +24,7 @@ import pymupdf
 from pymupdf import mupdf
 
 from readablestem.core import structure_move
-from readablestem.core.types import MAX_TABLE_CELLS, MAX_TABLE_COLS, MAX_TABLE_ROWS, BBox
+from readablestem.core.types import MAX_TABLE_CELLS, MAX_TABLE_COLS, MAX_TABLE_ROWS, BBox, union
 from readablestem.pipeline import page_type
 from readablestem.pipeline.layout import stated
 
@@ -227,15 +227,6 @@ def _grid(st: STable, els: list[_El]) -> list[list[int]] | None:
     return rows
 
 
-def _union(boxes: Sequence[BBox]) -> BBox:
-    return (
-        min(b[0] for b in boxes),
-        min(b[1] for b in boxes),
-        max(b[2] for b in boxes),
-        max(b[3] for b in boxes),
-    )
-
-
 def read(page: pymupdf.Page) -> list[STable] | None:
     """The outermost `Table`s the page paints, each as its stated grid with the page's evidence:
     None where the file is not tagged, has no tree, or the page names no `Table`. The page is read
@@ -430,9 +421,9 @@ def _read(page: pymupdf.Page, tree: stated._Tree) -> list[STable] | None:
             if 0 <= c < count and top[c] >= 0:
                 tables[index_of[top[c]]].spoiled = True
     for (t, k), bs in per_cell.items():
-        tables[t].cells[k].box = _union(bs)
+        tables[t].cells[k].box = union(bs)
     for t, bs in owned_by.items():
-        tables[t].region = _union(bs)
+        tables[t].region = union(bs)
     # one box for each Figure the tables hold: the union of the drawings it owns
     rm = page.rotation_matrix
     figure_boxes: dict[int, BBox] = {}
@@ -447,7 +438,7 @@ def _read(page: pymupdf.Page, tree: stated._Tree) -> list[STable] | None:
             if strayed[f]:
                 tables[index_of[top[f]]].stray = True
             figure_boxes[f] = (
-                _union([figure_boxes[f], *rects]) if f in figure_boxes else _union(rects)
+                union([figure_boxes[f], *rects]) if f in figure_boxes else union(rects)
             )
     for f, box in figure_boxes.items():
         tables[index_of[top[f]]].figures.append(box)
@@ -685,7 +676,7 @@ def build_lattice(
         return xs if isinstance(xs, str) else str(ys)
     if outer is not None:
         held = [c.box for c in cells if c.box is not None]
-        reach = _union(held)
+        reach = union(held)
         xs = _fit_outer(xs, column_bands, (outer[0], outer[2]), (reach[0], reach[2]), vrules)
         ys = _fit_outer(ys, row_bands, (outer[1], outer[3]), (reach[1], reach[3]), hrules)
     for c in cells:

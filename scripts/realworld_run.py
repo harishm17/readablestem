@@ -77,23 +77,15 @@ PARTS = ("dev", "dev2", "heldout", "fresh", "fresh2", "fresh3", "fresh4", *FRESH
 _FRESH5_COMMON = {
     "FEATURE_TABLES": "true",
     "FEATURE_NOTATION_MEMORY": "true",
-    "EQUATION_LINE_CONTEXT": "true",
-    "LAYOUT_DISPLAY_GROUPING": "false",
     "CLAUDE_SECOND_CHECK": "off",
     "ANTHROPIC_MAIN_MODEL": "claude-opus-5-5",
     "ANTHROPIC_CHEAP_MODEL": "claude-haiku-5-5",
     "ANTHROPIC_EFFORT_MAIN": "medium",
     "ANTHROPIC_EFFORT_CHEAP": "low",
 }
-FRESH5_SETTINGS = {
-    "fresh5-control": _FRESH5_COMMON
-    | {
-        "EQUATION_GLYPH_CHECKS": "false",
-        "EQUATION_GLYPH_RECONCILE": "false",
-    },
-    "fresh5-candidate": _FRESH5_COMMON
-    | {"EQUATION_GLYPH_CHECKS": "true", "EQUATION_GLYPH_RECONCILE": "true"},
-}
+# (the two arms differed only in the glyph checks and the glyph corrections, which are no longer
+# settings: the code always runs them, so both names hold the same settings)
+FRESH5_SETTINGS = {"fresh5-control": _FRESH5_COMMON, "fresh5-candidate": _FRESH5_COMMON}
 # What a registered fresh5 run may carry from its environment besides its settings.
 ENV_KEEP = ("PATH", "HOME", "ANTHROPIC_API_KEY", "LANG", "TMPDIR", "UV_CACHE_DIR", "VIRTUAL_ENV")
 
@@ -326,12 +318,6 @@ def cmd_rs(args: argparse.Namespace) -> int:
         os.environ["FEATURE_TABLES"] = "true"
     if args.notation_memory:
         os.environ["FEATURE_NOTATION_MEMORY"] = "true"
-    if args.line_context:
-        os.environ["EQUATION_LINE_CONTEXT"] = "true"
-    if args.glyph_checks:
-        os.environ["EQUATION_GLYPH_CHECKS"] = "true"
-    if args.glyph_reconcile:
-        os.environ["EQUATION_GLYPH_RECONCILE"] = "true"
     from readablestem.cli import eval_cli
     from readablestem.cli.main import build_parser
 
@@ -699,11 +685,6 @@ def main() -> int:
             p.add_argument("--tag", default="rs")
             p.add_argument("--offline", action="store_true")
             p.add_argument("--tables", action="store_true", help="FEATURE_TABLES on")
-            p.add_argument("--line-context", action="store_true", help="EQUATION_LINE_CONTEXT on")
-            p.add_argument("--glyph-checks", action="store_true", help="EQUATION_GLYPH_CHECKS on")
-            p.add_argument(
-                "--glyph-reconcile", action="store_true", help="EQUATION_GLYPH_RECONCILE on"
-            )
             p.add_argument(
                 "--notation-memory", action="store_true", help="FEATURE_NOTATION_MEMORY on"
             )

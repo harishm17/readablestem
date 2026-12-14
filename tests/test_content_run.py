@@ -71,7 +71,7 @@ class Recorder:
             self.threads[element.id] = threading.current_thread().name
             self.contexts[element.id] = context_text
 
-    def transcribe(self, element, png, *, client, settings, context_text=None) -> Fix:
+    def transcribe(self, element, png, *, client, settings, context_text=None, **_) -> Fix:
         self.note(element, context_text)
         return Fix(element_id=element.id, kind=element.kind, status=Status.ABSTAINED,
                    reason="low_confidence")  # fmt: skip
@@ -97,7 +97,9 @@ REAL_REBUILD = table_step.rebuild
 @pytest.fixture
 def recorder(monkeypatch) -> Recorder:
     rec = Recorder()
-    monkeypatch.setattr(layout, "analyze", lambda pdf, *, pages=None, max_pages=None: document())
+    monkeypatch.setattr(
+        layout, "analyze", lambda pdf, *, pages=None, max_pages=None, **_: document()
+    )
     monkeypatch.setattr(layout, "crop", lambda pdf, element, **kw: png())
     monkeypatch.setattr(equation_step, "transcribe", rec.transcribe)
     monkeypatch.setattr(figure_step, "describe", rec.describe)

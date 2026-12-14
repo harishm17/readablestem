@@ -1,42 +1,24 @@
-"""What a PDF states about which of its marks belong together: the page's stated groups.
+"""What a PDF states about its figures and headings: the file's own structure tree, read for a page.
 
-A stated group is a set of the drawings and characters layout already holds, in the file's
-order, with the evidence for it and what the file says about it. It is made at one of three
-levels, and the page says which it used (`Statement.level`) and, when a better level failed, why
-(`Statement.why`):
-
-- `TREE`: a structure element of the file's structure tree. A tagged PDF (Word, PowerPoint,
-  Prince, InDesign) names each paragraph, heading, list, table cell and picture as an element
-  of its tree, and says which marked-content sequences of the page are its content (the
-  tree's `ParentTree`). A group is one element, with its role as the file spells it (`role`)
-  and as the standard types name it (`standard`), its depth and parent, its place in the
-  tree's reading order and, for a `Figure`, its alternate text, `BBox` and `Placement`
-  (`Figure`). A group holds the paths and characters painted directly in its element; those of
-  its descendants are in `Statement.subtree`.
-- `MARKED`: the marked-content sequences themselves (a file split by qpdf or printed through
-  Ghostscript keeps them and loses its tree; so does a part cut with no tree left). A group is
-  one `BDC`/`BMC` sequence, with its tag as `role` (and as `standard` when the tag is a
-  standard structure type), its nesting as depth and parent, and, for a `Figure` sequence, the
-  alternate text its property list carries. There is no tree, so no reading order beyond the
-  stream's and no `BBox`.
-- `ORDER`: an unbroken run of glyph paths in MuPDF's drawing sequence, with no text, image or
-  other path between (a file without tags, or a page that failed the check). A glyph path is a
-  drawing every contour of which the outline table names, a thin rule included. What a single
-  mark is (a bullet, a leader dot, a frame) is for layout to decide. Its groups hold no
-  characters.
+A tagged PDF (Word, PowerPoint, Prince, InDesign) names each paragraph, heading, list, table cell
+and picture as an element of its tree, and says which marked-content sequences of the page are
+its content (the tree's `ParentTree`). This module reads that tree, and the marked-content
+sequences of the page, for what a caller can use: the `Figure` elements with their alternate
+text, `BBox` and `Placement` (`Figure`, `tags`), the headings the tree states with the text
+their own characters spell (`tags`), and the elements `stated_tables` reads tables from. It
+decides nothing about what a mark is for; layout's own rules do that.
 
 Where a mark belongs. A painting call belongs to a structure element or sequence only while a
 marked-content sequence that names it is open: one whose `MCID` the file's `ParentTree` gives
-to that element (tree level), or any sequence (marked level). The reader never searches for an
+to that element. The reader never searches for an
 element: a sequence is the element at its `MCID` in the array the `ParentTree` holds under the
 key of its content stream (`_Tree.element_at`), or no one's. A sequence whose `MCID` is not a
 non-negative integer, or that has no slot of its own in that array (no entry under the key, an
 array too short for the number, a value that is no element), leaves the sequence unowned, and
-what it paints is stated as unmarked. Painting inside `/Artifact` (a running head, a page number,
-a rule) is stated as artifact; painting outside every sequence, inside one that has no owner, or
-by an annotation or widget, as unmarked; and painting made while a soft mask is drawn as masked.
-These are `Statement.artifact`, `.unmarked` and `.masked`, groups of their own that no element's
-group holds.
+what it paints is no element's. Painting inside `/Artifact` (a running head, a page number, a
+rule) is the artifact's; painting outside every sequence, inside one that has no owner, or by an
+annotation or widget, is the unmarked's; and painting made while a soft mask is drawn is the
+mask's. None of these is any element's.
 
 Where the tree is. MuPDF never runs a page of a file whose catalog has a `/StructTreeRoot`: the
 tree is moved to the private key `RSStructTreeRoot` (`core.structure_move`) before any page is
@@ -47,7 +29,7 @@ parent's `/K` (`_Tree.chain_of`); an element's standard type, its `RoleMap` appl
 reader's (`_Tree.standard`), so the figures and headings it states are the tree's own elements.
 
 What the members are. A path is an index into `page.get_cdrawings()`, the list layout's paths
-index (`_Path.source`). A character is an ordinal into `Statement.chars`: the characters of
+index (`_Path.source`). A character is an ordinal into the characters of
 `page.get_text("rawdict", flags=TEXT_FLAGS | actualtext_flag(page))` as that call returns them,
 in block, line, span, character order, before layout's own changes (`font_codes`, the glyphs of
 drawing fonts taken out, hidden or covered text left out). Each is given with its `origin_key`,
@@ -60,12 +42,11 @@ a drawing, of a text-trace span). The device runs the page's contents, its annot
 widgets one after the other, and the processor only the contents. The painting operators are
 turned into the calls MuPDF makes for them (a filled and stroked path is two, text shown between
 two operators that flush it is one) and the device's calls for the contents, soft-mask content
-left out, must be that list in length and kind. A page where they are not is read at the order
-level with `ALIGN` as the cause: the reader never guesses where an element ends.
+left out, must be that list in length and kind. A page where they are not fails with `ALIGN` as
+the cause: the reader never guesses where an element ends.
 
-What a level states, it states for the whole page. The tree and marked levels are stated only
-when every character and every painting call of the page is matched to exactly one owner, by
-evidence that cannot be satisfied two ways:
+A page's painting is attributed to owners only when every character and every painting call of
+the page is matched to exactly one owner, by evidence that cannot be satisfied two ways:
 
 - a drawing is matched to the call of its kind that its `seqno` names, and every path call to
   one drawing (PyMuPDF leaves a path with no segment out of its drawings and numbers the rest
@@ -92,18 +73,17 @@ evidence that cannot be satisfied two ways:
   content it was shown in, the one the processor saw (`shown`), and where it was shown in more
   than one the page cannot say whose it is (`CHARS`), so an artifact's clip text on an element's
   line, in its font, is never the element's;
-- at the tree level every sequence that paints and has an owner resolves through the `ParentTree`
-  to an element whose `/P` links reach the root and that its parent's `/K` lists (else `MCID`),
-  and at least one sequence of the page has an owner (else `NO_MARKS`, `NO_KEY` or `UNRESOLVED`,
-  as the page says). There is no second account to compare with: MuPDF is not asked which
-  element a call is in.
+- every sequence that paints and has an owner resolves through the `ParentTree` to an element
+  whose `/P` links reach the root and that its parent's `/K` lists (else `MCID`). There is no
+  second account to compare with: MuPDF is not asked which element a call is in.
 
-A page that fails is read at the next level with the cause as `why` (the constants below say
-what each cause means).
+A page that fails is read for what it can give (figures from its sequences alone; the headings
+it names are left out and counted), with the cause logged (the constants below say what each
+cause means).
 
-What it does not do. It does not decide which groups are formulas, apply any filter of what a
+What it does not do. It does not decide which elements are formulas, apply any filter of what a
 single mark is, read geometry or clip regions, or change anything layout makes. A page it cannot
-read gives the order level and a reason; it never raises and it never fails a conversion.
+read gives nothing and says so (`unread`); it never raises and it never fails a conversion.
 
 Work is bounded. Every loop over what the file controls (the tree and what an element lists,
 the `ParentTree`, a page's resources, the processor's operators, MuPDF's calls) counts every
@@ -128,16 +108,14 @@ painting calls and operators of a page cost until the page has finished (they ar
 it has, and a page may make `MAX_CALLS` and `MAX_OPS` of them).
 
 Not read: a form XObject that is itself the content of a structure element (`/StructParent` on
-a form; its painting is stated as unmarked), the content of an annotation's appearance stream
-(stated as unmarked), and text drawn by a Type 3 font or a pattern (the page fails the
-alignment and is read at the order level).
+a form; its painting is the unmarked's), the content of an annotation's appearance stream
+(the unmarked's), and text drawn by a Type 3 font or a pattern (the page fails the alignment).
 """
 
 from __future__ import annotations
 
 import contextlib
 import logging
-import math
 import re
 import unicodedata
 from collections.abc import Sequence
@@ -149,32 +127,12 @@ import pymupdf
 from readablestem.core import structure_move
 from readablestem.core.types import BBox
 from readablestem.pipeline import glyph_boxes, page_type
-from readablestem.pipeline.layout import outline_table, outlines
 
 log = logging.getLogger(__name__)
 mupdf = pymupdf.mupdf
 
-TREE = "tree"
-MARKED = "marked"
-ORDER = "order"
-
-# The class of what is painted outside every element (`Statement.artifact`, `.unmarked`,
-# `.masked`).
-ARTIFACT = "artifact"
-UNMARKED = "unmarked"
-MASKED = "masked"
-
-# Why a page is not read at a better level. `NO_TREE`, `NO_MARKS` and `NO_KEY` are no failure of
-# the reader: the file has no structure tree; it has one and this page paints nothing in a
-# sequence that names an element; or it has one and the page's tagged painting sits where no
-# `ParentTree` key is stated (a page, or a form, with no `/StructParents`). `UNRESOLVED` is a
-# file with a tree and a page that states tagged content under a key where none of it resolves to
-# an element (a tree with no `ParentTree`, a `ParentTree` whose values name objects the file
-# lacks, a page cut from a book that kept the keys and lost the values). The others are failures.
-NO_TREE = "no_tree"
-NO_MARKS = "no_marks"
-NO_KEY = "no_key"
-UNRESOLVED = "unresolved"
+# Why a page's painting cannot be attributed. The causes are failures of the reader, not of the
+# file's tagging.
 CALLS = "calls"  # a drawing did not land on the path call it names, or two claimed one
 UNCLAIMED = "unclaimed"  # a path call that no drawing holds
 ALIGN = "align"  # the painting operators and MuPDF's calls are not the same list
@@ -189,7 +147,6 @@ CHARS = "chars"
 NO_CHAR = "no_char"
 MCID = "mcid"  # the ParentTree gives a sequence an element whose `/P` chain does not reach the root
 LIMIT = "limit"  # more work than a page may take (a hostile file), or too many paths
-ERROR = "error"  # MuPDF could not run the page
 
 MAX_ELEMENTS = 250_000  # structure elements walked on one page: a hostile file is not read
 MAX_DEPTH = 64  # a chain, or a form inside a form
@@ -232,7 +189,6 @@ _KIND_OF = {
 }  # fmt: skip
 # Not registered: clips paint nothing, and text used as a clip is no call PyMuPDF numbers.
 _TEXT_MODES = {0: 1, 1: 1, 2: 2, 3: 1, 4: 1, 5: 1, 6: 2, 7: 0}  # calls a text object makes
-_PATH_KINDS = frozenset({"fill-path", "stroke-path"})
 
 Link = tuple[str, int]  # an element's role name and its index in its parent's /K
 Chain = tuple[Link, ...]
@@ -252,55 +208,6 @@ class Figure:
     bbox: BBox | None
     placement: str | None
     alt_cut: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class Group:
-    """One stated group. `paths` and `chars` are in the file's order (see the module text). The
-    rest is the tree level's (the marked level fills `role`, `standard`, `depth`, `parent`,
-    `reading` and `figure` from the sequences): `parent` is the index of the parent group in
-    `Statement.groups` (-1 for the root), `reading` the group's rank in the reading order
-    (`groups` is sorted by it), `figure` what a `Figure` element states."""
-
-    evidence: str
-    paths: tuple[int, ...]
-    chars: tuple[int, ...] = ()
-    role: str = ""
-    standard: str = ""
-    depth: int = 0
-    parent: int = -1
-    reading: int = 0
-    figure: Figure | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Statement:
-    """`level` is TREE, MARKED or ORDER; `why` is "" at the tree level, else NO_TREE or the cause
-    of the failure of the level above. `chars` holds `(origin_key, text)` per ordinal of the
-    plain reading (tree and marked level); `figures` every `Figure` the tree names on the page,
-    whatever the level; `artifact`, `unmarked` and `masked` what the page paints outside every
-    element (see the module text). At the tree and marked levels every ordinal of `chars` is a
-    member of exactly one of `groups`, `artifact`, `unmarked` and `masked`: no character is in
-    none, and where two owners claim one the module text says which wins."""
-
-    level: str
-    why: str
-    groups: tuple[Group, ...]
-    chars: tuple[tuple[tuple[int, int], str], ...] = ()
-    figures: tuple[Figure, ...] = ()
-    artifact: Group = field(default_factory=lambda: Group(ARTIFACT, ()))
-    unmarked: Group = field(default_factory=lambda: Group(UNMARKED, ()))
-    masked: Group = field(default_factory=lambda: Group(MASKED, ()))
-
-    def subtree(self, index: int) -> tuple[tuple[int, ...], tuple[int, ...]]:
-        """The paths and the characters of group `index` and everything under it."""
-        wanted = {index}
-        for i, g in enumerate(self.groups):  # a parent comes before its children
-            if g.parent in wanted:
-                wanted.add(i)
-        paths = sorted(p for i in wanted for p in self.groups[i].paths)
-        chars = sorted(c for i in wanted for c in self.groups[i].chars)
-        return tuple(paths), tuple(chars)
 
 
 class _Failed(Exception):
@@ -1267,17 +1174,6 @@ class Tags:
     empty: int = 0
 
 
-def figures(page: pymupdf.Page, statement: Statement | None = None) -> list[Figure]:
-    """The `Figure` elements the page's structure tree names and the page paints, in the object
-    order of the file (the same list as `Statement.figures`). A caller that already holds the
-    page's `Statement` passes it and the page is not run again. Never raises; none for a file
-    with no tree, for a page that is too much work (`LIMIT`) and for one MuPDF cannot run
-    (`unread` says which pages were not read)."""
-    if statement is not None:
-        return list(statement.figures)
-    return list(_read_tags(page, headings=False).figures)
-
-
 def tags(page: pymupdf.Page) -> Tags:
     """The page's figures and headings from one read of its tree. The figures are `figures`'.
     A heading is an outermost element whose standard type (the `RoleMap` applied) is `H1` to `H6`
@@ -1762,18 +1658,6 @@ def _resolve(marks: _Marks, nodes: _Nodes, tree: _Tree) -> list[int]:
     return resolved
 
 
-def _check_reported(run: _Run, owners: list[int]) -> None:
-    """Every sequence that paints resolves to an element the file's tree has (`-3` is a sequence
-    whose element the `ParentTree` gives and whose `/P` links lead nowhere). MuPDF's own account
-    of which element a call is in is not compared with it: MuPDF reports an element lazily, so
-    the text a sequence ends with is in the element before it."""
-    for paint in run.paint_of:
-        if paint >= 0:
-            seq = run.marks.seqs_of[paint]
-            if seq >= 0 and owners[seq] == -3:
-                raise _Failed(MCID)
-
-
 # Owners that are no element: what is painted outside every sequence (or by one that resolves to
 # no element, or by an annotation), inside `/Artifact`, and while a soft mask is drawn.
 _UNMARKED, _ARTIFACT, _MASKED = -1, -2, -4
@@ -1869,292 +1753,10 @@ def _attribute(
     return paths, owned, doubt
 
 
-def _collect(
-    facts: _Facts, owner: Any, shown: set[int]
-) -> tuple[dict[int, list[int]], dict[int, list[int]]]:
-    """The drawings and the characters by owner (`_attribute`). Raises `_Failed(CHARS)` where a
-    character is one the page cannot give to an owner: a statement of the page has none."""
-    paths, owned, doubt = _attribute(facts, owner, shown)
-    if doubt:
-        raise _Failed(CHARS)
-    chars: dict[int, list[int]] = {}
-    for ordinal in sorted(owned):
-        chars.setdefault(owned[ordinal], []).append(ordinal)
-    return paths, chars
-
-
-def _outside(
-    paths: dict[int, list[int]], chars: dict[int, list[int]]
-) -> tuple[Group, Group, Group]:
-    def group(evidence: str, owner: int) -> Group:
-        return Group(evidence, tuple(paths.get(owner, ())), tuple(chars.get(owner, ())))
-
-    return group(ARTIFACT, _ARTIFACT), group(UNMARKED, _UNMARKED), group(MASKED, _MASKED)
-
-
-def _tree_statement(
-    page: pymupdf.Page, run: _Run, tree: _Tree, facts: _Facts, figs: tuple[Figure, ...]
-) -> Statement:
-    """The tree level. Raises `_Failed` where the tree and the page disagree."""
-    nodes, owners = run.nodes, run.owners
-    _check_reported(run, owners)
-    paths, chars = _collect(
-        facts, lambda call: _owner_of_call(run, owners, call), _shown_owners(run, owners)
-    )
-    tree.spend(len(nodes.links))  # the chains and the reading order
-    chains = nodes.chains()
-    order = sorted(range(len(chains)), key=lambda n: tuple(i for _, i in chains[n]))
-    rank = {node: r for r, node in enumerate(order)}
-    groups: list[Group] = []
-    for node in order:
-        element = nodes.elements[node]
-        name = tree.standard_type(element)
-        groups.append(
-            Group(
-                TREE,
-                tuple(paths.get(node, ())),
-                tuple(chars.get(node, ())),
-                role=chains[node][-1][0],
-                standard=name,
-                depth=len(chains[node]) - 1,
-                parent=rank.get(nodes.parents[node], -1),
-                reading=rank[node],
-                figure=tree.figure_of(element, page) if name == "Figure" else None,
-            )
-        )
-    artifact, unmarked, masked = _outside(paths, chars)
-    return Statement(TREE, "", tuple(groups), tuple(facts.plain), figs, artifact, unmarked, masked)
-
-
-def _marked_statement(
-    run: _Run, facts: _Facts, why: str, figs: tuple[Figure, ...]
-) -> Statement | None:
-    """The marked level: the sequences are the groups. None when the page has none that holds
-    painting."""
-    marks = run.marks
-    kind: list[int] = []  # per sequence: -2 artifact, -1 none, else the group's own number
-    own: list[int] = []
-    for seq in marks.seqs:
-        if seq.tag == "Artifact":
-            kind.append(-2)
-        elif seq.tag == "OC" or seq.objr >= 0 or not seq.tag:
-            kind.append(-1)  # a layer, or a picture's own sequence: the sequence around it
-        else:
-            kind.append(len(own))
-            own.append(len(kind) - 1)
-    resolved: list[int] = []
-    above: list[int] = []  # per sequence: the nearest sequence around it that is a group
-    levels: list[int] = []  # per sequence: how many groups are around it
-    for s, seq in enumerate(marks.seqs):
-        inner = resolved[seq.parent] if seq.parent >= 0 else -1
-        resolved.append(kind[s] if kind[s] != -1 else inner)
-        up = seq.parent if seq.parent < 0 or kind[seq.parent] >= 0 else above[seq.parent]
-        above.append(up)
-        levels.append(levels[up] + 1 if up >= 0 else 0)
-    paths, chars = _collect(
-        facts, lambda call: _marked_owner(run, resolved, call), _shown_owners(run, resolved)
-    )
-    held = {g for g in (*paths, *chars) if g >= 0}
-    for s in range(len(marks.seqs) - 1, -1, -1):  # a group that holds something: so do those above
-        if kind[s] in held and above[s] >= 0:
-            held.add(kind[above[s]])
-    if not held:
-        return None
-    order = sorted(held)
-    index = {g: i for i, g in enumerate(order)}
-    groups: list[Group] = []
-    for g in order:
-        s = own[g]
-        seq = marks.seqs[s]
-        up = above[s]
-        standard = seq.tag if mupdf.fz_structure_from_string(seq.tag) >= 0 else ""
-        figure = Figure(0, seq.alt, None, None, seq.alt_cut) if seq.tag == "Figure" else None
-        groups.append(
-            Group(
-                MARKED,
-                tuple(paths.get(g, ())),
-                tuple(chars.get(g, ())),
-                role=seq.tag,
-                standard=standard,
-                depth=levels[s],
-                parent=index.get(kind[up], -1) if up >= 0 else -1,
-                reading=index[g],
-                figure=figure,
-            )
-        )
-    artifact, unmarked, masked = _outside(paths, chars)
-    return Statement(
-        MARKED, why, tuple(groups), tuple(facts.plain), figs, artifact, unmarked, masked
-    )
-
-
-def _marked_owner(run: _Run, resolved: list[int], call: int) -> int:
-    if run.device.nested[call]:
-        return _MASKED
-    paint = run.paint_of[call]
-    seq = run.marks.seqs_of[paint] if paint >= 0 else -1
-    return resolved[seq] if seq >= 0 else _UNMARKED
-
-
 # ----------------------------------------------------------------------------- order level
 
 
-def is_glyph(table: outline_table.OutlineTable, drawing: dict) -> bool:
-    """Whether every contour of the drawing is one the outline table names (a glyph, or a thin
-    rule), and there is at least one."""
-    marks = list(outlines._marks_of(table, drawing.get("items") or [], False, drawing))
-    return bool(marks) and not any(isinstance(m, outlines.Left) for m in marks)
-
-
-def _bbox_empty(box: Any) -> bool:
-    """MuPDF bounds a path with no segment by the empty rectangle, whose corners are the
-    largest numbers it has."""
-    try:
-        x0, y0, x1, y1 = (float(v) for v in box)
-    except Exception:
-        return False
-    return x0 > x1 or y0 > y1 or not all(math.isfinite(v) for v in (x0, y0, x1, y1))
-
-
-def _read_order(
-    page: pymupdf.Page, drawings: Sequence[dict], why: str, tags: tuple[Figure, ...]
-) -> Statement:
-    if page_type.too_complex(list(drawings)):
-        return Statement(ORDER, LIMIT, (), figures=tags)
-    calls = page.get_bboxlog()
-    kinds = [
-        _FILL if k == "fill-path" else _STROKE if k == "stroke-path" else _TEXT for k, _ in calls
-    ]
-    empty = [k in _PATH_KINDS and _bbox_empty(box) for k, box in calls]
-    try:
-        first, second = _reconcile(kinds, empty, drawings)
-    except _Failed as failure:
-        return Statement(ORDER, failure.why, (), figures=tags)
-    at = {call: index for index, call in enumerate(first)}
-    table = outline_table.load()
-    runs: list[list[int]] = []
-    run: list[int] = []
-    for s, (kind, _box) in enumerate(calls):
-        if s in at and is_glyph(table, drawings[at[s]]):
-            run.append(at[s])
-        elif s in second or kind == "ignore-text" or empty[s]:
-            continue  # nothing is painted that would end the run
-        elif run:
-            runs.append(run)
-            run = []
-    if run:
-        runs.append(run)
-    return Statement(ORDER, why, tuple(Group(ORDER, tuple(r)) for r in runs), figures=tags)
-
-
 # ----------------------------------------------------------------------------------- reading
-
-
-def _has_marks(page: pymupdf.Page, tree: _Tree) -> bool:
-    """Whether the page's content, or a form it draws, holds a marked-content operator."""
-    with contextlib.suppress(Exception):
-        doc = mupdf.pdf_document_from_fz_document(cast("pymupdf.Document", page.parent).this)
-        pdf_page = mupdf.pdf_page_from_fz_page(page.this)
-        page_key = _struct_key(pdf_page.obj(), "StructParents")
-        probe = _Marks(doc, tree, page_key, emit=False, probe=True)
-        resources = mupdf.pdf_page_resources(pdf_page)
-        probe.resources.append(resources)
-        try:
-            contents = mupdf.pdf_dict_get(pdf_page.obj(), mupdf.PDF_ENUM_NAME_Contents)
-            mupdf.pdf_process_contents(  # ty: ignore[missing-argument]
-                probe, doc, resources, contents, probe.cookie
-            )
-        except Exception:
-            if not probe.over:  # a stop is how the probe ends
-                raise
-        finally:
-            mupdf.pdf_close_processor(probe)
-            tree.charge(probe.ops * OP_COST)
-        return probe.found
-    return False
-
-
-def _unreached(run: _Run) -> str:
-    """Why a file with a tree has no element for the page's painting: MuPDF reported none.
-    `NO_MARKS`: the page paints nothing inside a sequence that names an element. `NO_KEY`: it
-    does, where no `ParentTree` key is stated (a page, or a form, with no `/StructParents`).
-    `UNRESOLVED`: it does under a key, and the number tree gives that key no element."""
-    marks = run.marks
-    tagged: list[bool] = []  # per sequence: it, or one around it, has an MCID (no artifact)
-    for seq in marks.seqs:
-        own = seq.mcid >= 0 and seq.tag != "Artifact"
-        tagged.append(own or (seq.parent >= 0 and tagged[seq.parent] and seq.tag != "Artifact"))
-    keys = {
-        marks.seqs[s].key
-        for s in {marks.seqs_of[p] for p in run.paint_of if p >= 0 and marks.seqs_of[p] >= 0}
-        if tagged[s]
-    }
-    if not keys:
-        return NO_MARKS
-    return UNRESOLVED if any(key >= 0 for key in keys) else NO_KEY
-
-
-def _statement(
-    page: pymupdf.Page, drawings: Sequence[dict], run: _Run, tree: _Tree, figs: tuple[Figure, ...]
-) -> Statement:
-    """The tree level, else the marked level. Raises `_Failed` with the cause where neither."""
-    facts = _conserve(page, drawings, run)
-    why = NO_TREE
-    if tree.root is not None:
-        if any(owner >= 0 for owner in run.owners):  # the reader found an owner on this page
-            try:
-                return _tree_statement(page, run, tree, facts, figs)
-            except _Failed as failure:
-                if failure.why not in (MCID, CHARS):
-                    raise
-                why = failure.why
-        else:
-            why = _unreached(run)
-    marked = _marked_statement(run, facts, why, figs)
-    if marked is None:
-        raise _Failed(why)
-    return marked
-
-
-def read_page(page: pymupdf.Page) -> Statement:
-    """The page's stated groups. A page it cannot read at the tree level is read at the marked
-    level, one it cannot read there at the order level, with the cause in `why`. Never raises.
-    Holds layout's PyMuPDF lock where the caller does."""
-    try:
-        return _read(page)
-    except Exception as exc:
-        log.warning("stated: a page could not be read: %s", type(exc).__name__)
-        return Statement(ORDER, ERROR, ())
-
-
-def _read(page: pymupdf.Page) -> Statement:
-    tree = _tree_of(page)
-    try:
-        tree.begin_page()
-    except _Failed:  # the document has spent its work: this page is not read
-        return Statement(ORDER, LIMIT, ())
-    page_type.turn_page(page)
-    drawings: list[dict] = page.get_cdrawings()
-    tree.charge(len(drawings) * DRAWING_COST)
-    why = NO_TREE
-    tags: tuple[Figure, ...] = ()
-    if tree.root is not None or _has_marks(page, tree):
-        try:
-            run = _scan(page, tree)
-            if tree.root is not None:
-                run.owners = _resolve(run.marks, run.nodes, tree)
-                tags = _figures_of(run.nodes, run.marks, tree, page)
-            return _statement(page, drawings, run, tree, tags)
-        except _Failed as failure:
-            why = failure.why
-        except Exception as exc:  # a page MuPDF cannot read: its order is read
-            log.warning("stated: a page could not be run: %s", type(exc).__name__)
-            why = ERROR
-    try:
-        return _read_order(page, drawings, why, tags)
-    except Exception as exc:
-        log.warning("stated: a page's order could not be read: %s", type(exc).__name__)
-        return Statement(ORDER, ERROR, (), figures=tags)
 
 
 _HEADING = re.compile(r"H([1-6])")

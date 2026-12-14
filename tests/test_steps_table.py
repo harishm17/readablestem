@@ -626,7 +626,7 @@ def test_a_conversion_with_tables_on_writes_the_rebuilt_table(monkeypatch):
     intro = Element(id="p1-e0", kind=Kind.PARAGRAPH, page=0, bbox=(72, 100, 400, 120), order=0,
                     text="Speeds are below.")  # fmt: skip
     doc = Layout(elements=[intro, table], page_count=1, pages=[0], title="Fall", lang="en")
-    monkeypatch.setattr(layout, "analyze", lambda pdf, *, pages=None, max_pages=None: doc)
+    monkeypatch.setattr(layout, "analyze", lambda pdf, *, pages=None, max_pages=None, **_: doc)
     monkeypatch.setattr(layout, "crop", lambda pdf, el, **kw: PNG)
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=10)
     client = by_model(main=free_fall())

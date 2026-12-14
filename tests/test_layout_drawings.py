@@ -32,12 +32,6 @@ PARAS = [
     "Current is the rate at which charge flows past a point. In a series circuit the same "
     "current flows through every component, and the voltages across them add up.",
 ]
-PRODUCTION_LAYOUT = {
-    "display_grouping": True,
-    "inline_joins": True,
-    "region_tree": True,
-    "join_panels": True,
-}  # the four switches that are on in production
 
 
 # --------------------------------------------------------------------------- builders
@@ -641,7 +635,7 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
             _path(page, [head], colour=None, fill=BLACK, close=True)
             drawn.append((x - 1, top + 70, x + 1, top + 130))
     _running_text(page, top + 230, 1, start=1)
-    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    out = layout.analyze(doc.tobytes())
     assert all(_kept(out, box) for box in drawn)
     assert not any(f.bbox[2] - f.bbox[0] < 12 for f in _figures(out) if drawing == "arrows")
     assert "0 1 2 3 4 5" not in _text_of(out)  # a number line's labels are not stray text
@@ -680,7 +674,7 @@ def test_formulas_drawn_as_outlines_in_a_sentence_are_equations_there_and_marks_
     shape.commit()
     _label(page, (72, 180), "A list item with a bullet drawn before it.", 11)
     _running_text(page, 220, 1)
-    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    out = layout.analyze(doc.tobytes())
     equations = [e for e in out.elements if e.kind is Kind.EQUATION]
     assert len(equations) == 2 and all(equation_images.REASON in e.reasons for e in equations)
     assert all(e.bbox[1] < 125 for e in equations)  # both are the ones in the first line
@@ -754,7 +748,7 @@ def _panel(page, x0: float, top: float, mark: str, w=140, h=100) -> None:
     _label(page, (x0 - 22, top - 2), mark, 12)
 
 
-def test_panels_under_one_caption_are_one_figure_when_they_are_joined():
+def test_panels_under_one_caption_are_one_figure():
     # The caption took the figure nearest to it, and the other panel stood as a picture with
     # no words, a description of its own and its letter a paragraph.
     doc = pymupdf.open()
@@ -770,10 +764,7 @@ def test_panels_under_one_caption_are_one_figure_when_they_are_joined():
         10,
     )
     _running_text(page, top + 180, 1, start=2)
-    pdf = doc.tobytes()
-    apart = _figures(layout.analyze(pdf))
-    assert len(apart) == 2 and sum(f.caption is not None for f in apart) == 1
-    out = layout.analyze(pdf, join_panels=True)
+    out = layout.analyze(doc.tobytes())
     (figure,) = _figures(out)
     assert _holds(figure, (78, top - 10, 410, top + 114))
     assert figure.caption and figure.caption.startswith("Figure 3")

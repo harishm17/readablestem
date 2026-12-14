@@ -17,16 +17,15 @@ from typing import TYPE_CHECKING
 import pymupdf
 
 from readablestem.core.tex_functions import TEX_FUNCTIONS
-from readablestem.core.types import BBox, Kind, TableGrid
+from readablestem.core.types import BBox, Kind, TableGrid, union
 from readablestem.pipeline import chem, glyph_math, hyphens, named_links
-from readablestem.pipeline.layout.context import _PLAIN, _Document
+from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.glyphs import (
     PICTURE_CHAR,
     _Char,
     _char_class,
     _clean,
     _font_family,
-    _union,
 )
 
 if TYPE_CHECKING:
@@ -70,12 +69,11 @@ _MATH_WORDS = frozenset(
     )
 )
 
-# More operator names, taken as maths words only when `analyze(inline_joins=True)`.
+# More operator names, taken as maths words (docs/layout.md "Inline formulas kept whole").
 _MORE_MATH_WORDS = frozenset(("erfi", "erfc", "supp", "diam", "codim", "coker", "arccot"))
 
 # Words of a sentence that no formula multiplies out of three italic letters: set in italic (a
-# theorem's statement), "for" and "and" are words, not the variables f, o, r. Only when
-# `analyze(inline_joins=True)`.
+# theorem's statement), "for" and "and" are words, not the variables f, o, r.
 _ITALIC_CONNECTIVES = frozenset(("for", "and", "any", "all", "the", "let", "are", "not"))
 
 
@@ -491,7 +489,7 @@ def _word_lengths(
         word = "".join(c.c for c in letters).lower()
         if italic_variables and italic_text and len(letters) > 1 and word in hyphens.words():
             italic_variables = False
-        if italic_variables and document.inline_joins and word in _ITALIC_CONNECTIVES:
+        if italic_variables and word in _ITALIC_CONNECTIVES:
             italic_variables = False
         named = (
             document.tex_made
@@ -503,9 +501,7 @@ def _word_lengths(
         )
         for k in members:
             lengths[k] = 1 if italic_variables else len(members)
-            maths_word[k] = (
-                named or word in _MATH_WORDS or (document.inline_joins and word in _MORE_MATH_WORDS)
-            )
+            maths_word[k] = named or word in _MATH_WORDS or word in _MORE_MATH_WORDS
         i = j
     return lengths, maths_word
 
@@ -669,7 +665,7 @@ class _CharInfo:
     maths_words: list[bool]
 
     @classmethod
-    def of(cls, row: _Row, *, document: _Document = _PLAIN) -> _CharInfo:
+    def of(cls, row: _Row, *, document: _Document) -> _CharInfo:
         # A picture in the row (an equation drawn as outlines or pasted as an image) is maths.
         classes = ["M" if c.stacked or c.c == PICTURE_CHAR else _char_class(c) for c in row.chars]
         _code_beside_maths(row.chars, classes, among_code=row.code_run)
@@ -942,9 +938,6 @@ class _Context:
     # The footnotes the file names, when it names any (`named_links`); None: it names none,
     # and a footnote is decided by its mark and its place (`_footnote`).
     notes: named_links.NamedNotes | None = None
-    # The document is read with the region tree (`regions.py`): the rules that start an entry
-    # (`entries.starts_entry`) are asked.
-    region_tree: bool = False
 
 
 @dataclass(eq=False)
@@ -978,7 +971,7 @@ class _Run:
         if not self.rows:
             self.box, self.margin = row.bbox, row.x0
         else:
-            self.box = _union([self.box, row.bbox])
+            self.box = union([self.box, row.bbox])
             self.margin = row.x0 if len(self.rows) == 1 else min(self.margin, row.x0)
         self.rows.append(row)
 

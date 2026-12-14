@@ -17,13 +17,13 @@ from itertools import pairwise
 
 from readablestem.core.mathchars import base_char, char_variant, styled_char
 from readablestem.core.notation import canonical_from_parts
-from readablestem.core.types import BBox, Kind
+from readablestem.core.types import BBox, Kind, union
 from readablestem.pipeline import equation_images, hyphens, say_once, script_marks
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline.layout.access import CROP_PAD
 from readablestem.pipeline.layout.apart import MATHS_DASHES, NUMBER_GAP, set_apart
-from readablestem.pipeline.layout.context import _PLAIN, _Document
+from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.drawings import _OPENING_BRACES, FORMULA_GAP
 from readablestem.pipeline.layout.figures import (
     CAPTION,
@@ -32,7 +32,7 @@ from readablestem.pipeline.layout.figures import (
     _continues,
     _RightEdges,
 )
-from readablestem.pipeline.layout.glyphs import _TEXT_MAP, _Char, _clean, _regular_letters, _union
+from readablestem.pipeline.layout.glyphs import _TEXT_MAP, _Char, _clean, _regular_letters
 from readablestem.pipeline.layout.inline_runs import (
     CAPTION_MAX_GAP,
     PICTURE_CHAR,
@@ -2897,7 +2897,7 @@ _SAID_TEXT = frozenset({"heading", "paragraph", "list_item", "caption", "footnot
 
 def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
     rows = run.rows
-    box = _union(r.bbox for r in rows)
+    box = union(r.bbox for r in rows)
     size = _dominant_size(rows)
     ink = [c for r in rows for c in r.ink]
     if run.contents:
@@ -3115,7 +3115,7 @@ def _joined(
     return [" ", *step]
 
 
-def _line_break(before: str, after: str, *, document: _Document = _PLAIN) -> tuple[str, str]:
+def _line_break(before: str, after: str, *, document: _Document) -> tuple[str, str]:
     """(`before` with any hyphen removed, separator) for joining two lines of a paragraph.
 
     "veloc-" + "ity" -> "velocity": a letter, a hyphen at the line end and a lowercase
@@ -3185,7 +3185,7 @@ def _merge_style_splits(blocks: list[_Block], runs: list[_Run]) -> list[_Block]:
         ):
             prev = out[-1]
             prev.rows.extend(block.rows)
-            prev.bbox = _union([prev.bbox, block.bbox])
+            prev.bbox = union([prev.bbox, block.bbox])
             prev.font_size = _dominant_size(prev.rows)
             prev.bold = prev.bold and block.bold
             out_runs[-1].block_end = run.block_end
@@ -3212,7 +3212,7 @@ def _merge_chapter_numbers(blocks: list[_Block]) -> list[_Block]:
         ):
             prev.text = f"{prev.text} {block.text}"
             prev.rows.extend(block.rows)
-            prev.bbox = _union([prev.bbox, block.bbox])
+            prev.bbox = union([prev.bbox, block.bbox])
             continue
         out.append(block)
     return out
@@ -3467,7 +3467,7 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
             ink = [c for c in chars if not c.blank]
             fonts = sorted({c.font for c in ink})
             score, _ = equation_score(text, fonts, any(c.flags & _SUPERSCRIPT_FLAG for c in ink))
-            box = _clear_of_punctuation(_union((c.x0, c.y0, c.x1, c.y1) for c in ink), row, end)
+            box = _clear_of_punctuation(union((c.x0, c.y0, c.x1, c.y1) for c in ink), row, end)
             row_pieces.append(
                 _Inline(
                     box,
@@ -3655,7 +3655,7 @@ def _wrapped_inline(pieces: list[str | _Inline], row_pieces: list[str | _Inline]
     words = [first.text, connector, second.text]
     pieces[index:] = [
         _Inline(
-            _union([first.bbox, second.bbox]),
+            union([first.bbox, second.bbox]),
             _clean(" ".join(w for w in words if w)),
             max(first.score, second.score),
             [

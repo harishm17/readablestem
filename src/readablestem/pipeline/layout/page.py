@@ -15,7 +15,7 @@ from typing import Any, cast
 
 import pymupdf
 
-from readablestem.core.types import BBox, Kind
+from readablestem.core.types import BBox, Kind, union
 from readablestem.pipeline import baseline_rules, named_links, page_type, say_once, tables
 from readablestem.pipeline.layout import entries, outlines, regions
 from readablestem.pipeline.layout.blocks import (
@@ -103,19 +103,13 @@ from readablestem.pipeline.layout.furniture import (
     _rotated_key,
     box_zone,
 )
-from readablestem.pipeline.layout.glyphs import _MATH_SYMBOL_FONT, NOTE_MARK_FLAG, _Char, _union
+from readablestem.pipeline.layout.glyphs import _MATH_SYMBOL_FONT, NOTE_MARK_FLAG, _Char
 from readablestem.pipeline.layout.inline_runs import (
     _classify_row,
     _equation_pictures,
     _mark_code_runs,
 )
-from readablestem.pipeline.layout.order import (
-    Gutter,
-    _find_gutter,
-    _reading_order,
-    _words_both_sides,
-)
-from readablestem.pipeline.layout.rows import _merge_baselines
+from readablestem.pipeline.layout.order import _find_gutter
 from readablestem.pipeline.layout.shared import (
     _Block,
     _box_key,
@@ -200,16 +194,15 @@ def _accepted(
     frags: list[_Row],
     paths: Sequence[_Path],
     margins: _MarginFilter,
-    refused: list[tuple[BBox, str]],
     *,
     document: _Document,
 ) -> list[tables.PageTable]:
-    """The proposals of `tables.find` that the page's region tree accepts (WS15.2, `REGION_TREE`
-    on). The proposals are made on the raw page, before it has columns, so the tree is built
+    """The proposals of `tables.find` that the page's region tree accepts (WS15.2).
+    The proposals are made on the raw page, before it has columns, so the tree is built
     from every fragment of the page, the proposals' lines among them; `regions.table_refusal`
     judges each proposal against it. A refused one stays in the page's text (nothing is taken
     out for it, and the tree that reads the page is built after this, with the accepted tables
-    only) and is added to `refused` with its reason: a box and a code, no text."""
+    only)."""
     if not proposals:
         return proposals
     kept = _split_furniture(page, frags, margins, paths)[0]
@@ -218,11 +211,8 @@ def _accepted(
     accepted = []
     for table in proposals:
         lines = [(frags[i].bbox, frags[i].clean) for i in sorted(table.lines) if i < len(frags)]
-        why = regions.table_refusal(tree, lines, table.bbox, taken)
-        if why is None:
+        if regions.table_refusal(tree, lines, table.bbox, taken) is None:
             accepted.append(table)
-        else:
-            refused.append((table.bbox, why))
     return accepted
 
 
@@ -235,9 +225,9 @@ def _prepare_rows(
     *,
     tables: Sequence[BBox] = (),
     document: _Document,
-) -> tuple[list[_Row], Gutter, list[_Row]]:
+) -> tuple[list[_Row], regions.RegionTree, list[_Row]]:
     """The page's rows without its running headers, footers, page numbers and watermarks,
-    its column gutter, and the rows so dropped (a figure may claim some back as labels:
+    its region tree, and the rows so dropped (a figure may claim some back as labels:
     `_figure_labels`). `source` gets what the say-once measure counts: the words of the rows
     kept, and the glyphs of the rows left out as `furniture`."""
     height = page.rect.height
@@ -245,38 +235,19 @@ def _prepare_rows(
     document.ledger(cast(int, page.number)).drop(
         "furniture", (c.gid for f in frags if id(f) in gone or id(f) in placed for c in f.chars)
     )
-    if document.region_tree:  # the page's regions, from the fragments (regions.py)
-        # No gutter orders the page here, but a rule at the head of one column must still not
-        # become the blank of a line in the other (it would reach across the channel).
-        body = [f.bbox for f in kept if not f.vertical and _margin_zone(f, height) is None]
-        _mark_blanks(kept, rules, _find_gutter(body))
-        rows, tree, rest = regions.prepare(
-            page, kept, dropped, rules, tables=tables, document=document
-        )
-        if source is not None:
-            for row in rows:
-                source.add_row(row.chars)
-            out = [f for f in frags if id(f) in gone or id(f) in placed]
-            source.leave_out("furniture", sum(1 for f in out for c in f.chars if not c.blank))
-        return rows, tree, rest
-    # Margin lines (an unrepeated header, a centred footer) say nothing about columns.
+    # The page's regions, from the fragments (regions.py). No gutter orders the page here, but a
+    # rule at the head of one column must still not become the blank of a line in the other (it
+    # would reach across the channel). Margin lines (an unrepeated header, a centred footer) say
+    # nothing about columns.
     body = [f.bbox for f in kept if not f.vertical and _margin_zone(f, height) is None]
-    gutter = _find_gutter(body)
-    if gutter is None and document.slide_deck:
-        # A slide's columns are short (`_find_gutter`, `slide`), so they must also hold words:
-        # the brace and the cases of a piecewise function are not two columns of text.
-        gutter = _find_gutter(body, slide=True)
-        if gutter is not None and not _words_both_sides(kept, gutter, height):
-            gutter = None
-    # Before the lines are made: a blank is part of its gap's width.
-    _mark_blanks(kept, rules, gutter)
-    merged = _merge_baselines(kept, gutter, rules)
+    _mark_blanks(kept, rules, _find_gutter(body))
+    rows, tree, rest = regions.prepare(page, kept, dropped, rules, tables=tables, document=document)
     if source is not None:
-        for row in merged:
+        for row in rows:
             source.add_row(row.chars)
         out = [f for f in frags if id(f) in gone or id(f) in placed]
         source.leave_out("furniture", sum(1 for f in out for c in f.chars if not c.blank))
-    return merged, gutter, _merge_baselines(dropped, gutter)
+    return rows, tree, rest
 
 
 BLANK_LOW_LINES = 5  # a blank to fill in is written as this many underscores
@@ -429,7 +400,7 @@ def _page_blocks(
     page: pymupdf.Page,
     number: int,
     rows: list[_Row],
-    gutter: Gutter,
+    tree: regions.RegionTree,
     ctx: _Context,
     paths: list[_Path],
     margins: _MarginFilter,
@@ -468,8 +439,7 @@ def _page_blocks(
     rules = [p for p in paths if p.kind in ("hrule", "radical")]
     used_rules = _resolve_fragments(rows, rules)
     _promote_numbered_lines(rows, document=document)
-    if document.grouping:
-        _promote_set_off_lines(rows)
+    _promote_set_off_lines(rows, document=document)
     lap("rows")
     used = {id(rule) for rule in used_rules}
     loose = [p for p in paths if id(p) not in used]
@@ -508,10 +478,9 @@ def _page_blocks(
     figures = [f for f in figures if not _backdrop(f, rows, ctx, page.parent, document=document)]
     _panels(figures, paths)
     _claim_labels(figures, rows, ctx, document=document)
-    if document.figure_art:
-        figures, ink = _pen_figures(
-            figures, ink, pen_paths, loose, rows, page_rect, ctx, document=document
-        )
+    figures, ink = _pen_figures(
+        figures, ink, pen_paths, loose, rows, page_rect, ctx, document=document
+    )
     # Formulas drawn as outlines in a line of text are small drawings; the ones placed in a
     # line are equations there, and no small drawing any more.
     formulas = _inline_formulas(small, _RowIndex([r for r in rows if not r.vertical]), document)
@@ -531,7 +500,7 @@ def _page_blocks(
         # no picture took.
         rest = [(m, [p for p in m if id(p) not in taken]) for _, m in small]
         small[:] = [
-            (box if len(left) == len(m) else _union(p.bbox for p in left), left)
+            (box if len(left) == len(m) else union(p.bbox for p in left), left)
             for (box, _), (m, left) in zip(small, rest, strict=True)
             if left
         ]
@@ -547,7 +516,7 @@ def _page_blocks(
     placed = [f.bbox for f in figures] + [t.bbox for t in page_tables]
     _equation_regions(text_rows, used_rules, document=document)
     lap("equations")
-    order = _reading_order([r.bbox for r in text_rows], gutter, ctx.body, placed)
+    order = tree.order([r.bbox for r in text_rows], ctx.body, placed)
     ordered = _contiguous_regions([text_rows[i] for i in order])
     lap("order")
     runs = _runs(ordered, ctx, document=document)
@@ -561,7 +530,7 @@ def _page_blocks(
             runs,
             figures,
             page_tables,
-            gutter,
+            tree,
             ctx,
             source,
             document=document,
@@ -593,10 +562,9 @@ def _page_blocks(
         if block.kind == Kind.EQUATION and region is not None:
             _add_rules(block, region.rules)
     _attach_captions(blocks, figures, document=document)
-    if document.panels:
-        taken = {b.text: b.bbox for b in blocks if b.kind == "attached" and b.text is not None}
-        figures = _join_panels(figures, taken, rows, ctx, document=document, blocks=blocks)
-        blocks = [b for b in blocks if not (b.rows and all(r.absorbed for r in b.rows))]
+    taken = {b.text: b.bbox for b in blocks if b.kind == "attached" and b.text is not None}
+    figures = _join_panels(figures, taken, rows, ctx, document=document, blocks=blocks)
+    blocks = [b for b in blocks if not (b.rows and all(r.absorbed for r in b.rows))]
     captions = [b.bbox for b in blocks if b.kind == "attached"]
     blocks = [b for b in blocks if b.kind != "attached"]
     for figure in figures:
@@ -683,14 +651,7 @@ def _page_blocks(
     lap("figures")
     # A caption held by its figure still fills its column: without it the column looks empty
     # beside the next line of the other column, which then reads as a heading across both.
-    order = _reading_order(
-        [b.bbox for b in blocks],
-        gutter,
-        ctx.body,
-        captions,
-        blocks=True,
-        earlier=document.figure_art,
-    )
+    order = tree.order([b.bbox for b in blocks], ctx.body, captions, blocks=True, earlier=True)
     lap("order")
     in_order = [blocks[i] for i in order]
     if places or figure_places:
@@ -888,7 +849,7 @@ def _runs_by_answer(
     runs: list[_Run],
     figures: Sequence[_Figure],
     page_tables: Sequence[tables.PageTable],
-    gutter: Gutter,
+    tree: regions.RegionTree,
     ctx: _Context,
     source: say_once.PageSource | None,
     *,
@@ -916,12 +877,8 @@ def _runs_by_answer(
     figure's box later, `_join_panels`) and the pieces of a block cut by a column."""
     boxed: list[Any] = [*figures, *page_tables]
     placed = [f.bbox for f in figures] + [t.bbox for t in page_tables]
-    sequence = _reading_order(
-        [*(run.box for run in runs), *placed],
-        gutter,
-        ctx.body,
-        blocks=True,
-        earlier=document.figure_art,
+    sequence = tree.order(
+        [*(run.box for run in runs), *placed], ctx.body, blocks=True, earlier=True
     )
     items: list[dict[str, Any]] = []
     run_of: dict[str, _Run] = {}
@@ -1143,7 +1100,7 @@ def _join_answer_pieces(blocks: list[_Block], continues: dict[int, int]) -> list
             and block.kind in _TEXT_BLOCKS
         ):
             head.rows.extend(rows)
-            head.bbox = _union([head.bbox, block.bbox])
+            head.bbox = union([head.bbox, block.bbox])
             for row in rows:
                 holder[id(row)] = head
             joined.add(id(block))
@@ -1307,7 +1264,7 @@ def _label_key(row: _Row, height: float) -> tuple:
 def _label_keys(
     doc: pymupdf.Document,
     numbers: Sequence[int],
-    prepared: dict[int, tuple[list[_Row], Gutter, list[_Row]]],
+    prepared: dict[int, tuple[list[_Row], regions.RegionTree, list[_Row]]],
     paths: dict[int, list[_Path]],
     ctx: _Context,
     margins: _MarginFilter,
@@ -1412,7 +1369,7 @@ def _leftover_drawings(
             note(("bullet", [p for p in cluster if p not in members]))
         if not members:
             continue
-        box = _clip_box(_union(p.bbox for p in members), page_rect)
+        box = _clip_box(union(p.bbox for p in members), page_rect)
         if margins.drops_mark(box, page_rect.height) or all(
             margins.drops_mark(p.bbox, page_rect.height) for p in members
         ):
@@ -1452,7 +1409,7 @@ def _leftover_drawings(
     grouped = [[rest[j] for j in g] for g in _cluster([keep[i][0] for i in rest], LEFTOVER_REACH)]
     for group in [*grouped, *([i] for i in lone)]:
         members = [p for i in group for p in keep[i][1]]
-        box = _union(keep[i][0] for i in group)
+        box = union(keep[i][0] for i in group)
         places = len({_box_key(p.bbox) for p in members})  # a path drawn again is one mark
         if (
             max(box[2] - box[0], box[3] - box[1]) < LEFTOVER_MIN_PT
@@ -1476,7 +1433,7 @@ def _leftover_drawings(
             if note is not None:
                 note(("dots", members))
             continue  # dots alone: leaders, bullets the bullet test missed
-        box = _union([box, *atoms])  # a formula's bonds and the atom groups they join
+        box = union([box, *atoms])  # a formula's bonds and the atom groups they join
         if any(_centre_inside((x, y, x, y), box) for x, y in covers):
             if note is not None:
                 note(("cover", members))
@@ -1505,8 +1462,8 @@ def _leftover_drawings(
         lines = lines_of(formula, near, has_prose)
         for members in lines:
             reasons = [EQUATION_IMAGE_REASON, f"vector drawing ({len(members)} paths)"]
-            whole = _union(unread[i][0] for i in group) if len(lines) == 1 else None
-            box = _formula_picture_box(whole or _union(p.bbox for p in members))
+            whole = union(unread[i][0] for i in group) if len(lines) == 1 else None
+            box = _formula_picture_box(whole or union(p.bbox for p in members))
             figures.append(
                 _Block(
                     Kind.EQUATION,
@@ -1551,7 +1508,7 @@ def _note_ink(
         glyphs = _outline_glyphs(members)
         if not any(p.curved for p in glyphs):
             continue
-        box = _union(p.bbox for p in glyphs)
+        box = union(p.bbox for p in glyphs)
         covered = any(
             not c.blank and _centre_inside((c.x0, c.y0, c.x1, c.y1), box)
             for r in index.near(box[1], box[3])
@@ -1718,8 +1675,7 @@ def _pen_figures(
     document: _Document,
 ) -> tuple[list[_Figure], Sequence[BBox]]:
     """A hand-drawn figure on a typed page is a figure, not handwriting ("Pen figures" in
-    docs/layout.md; behind `LAYOUT_FIGURE_ART`, as the pages that need it are ink pages only
-    once the art a clip hides is left out). A page with handwriting (mixed_ink) holds its
+    docs/layout.md). A page with handwriting (mixed_ink) holds its
     pen drawings back from the figure rules (`pen_paths`) and cuts each region of strokes
     out as "handwriting, not converted". But a drawing a pen made that the page's own typed
     labels name (a sphere with its radius and charge, the world-lines of a particle beside
@@ -1752,7 +1708,7 @@ def _pen_figures(
         found = _vector_figures(pool, rows, page_rect, ctx, page_sized=False, document=document)
         if not found:
             continue
-        box = _union(f.bbox for f in found)
+        box = union(f.bbox for f in found)
         if any(_within(box, f.bbox, 0.0) for f in figures):
             continue
         one = _Figure(
@@ -1830,7 +1786,7 @@ def _merge_column_continuations(blocks: list[_Block]) -> list[_Block]:
             and block.rows[0].clean[:1].islower()
         ):
             prev.rows.extend(block.rows)
-            prev.bbox = _union([prev.bbox, block.bbox])
+            prev.bbox = union([prev.bbox, block.bbox])
             continue
         out.append(block)
     return out
@@ -1908,7 +1864,7 @@ def _add_rules(block: _Block, rules: list[_Path]) -> None:
         if rx0 <= x1 + grow and rx1 >= x0 - grow and ry0 <= y1 + grow and ry1 >= y0 - grow:
             hits.append(rule)
     if hits:
-        block.bbox = _union([block.bbox, *(r.bbox for r in hits)])
+        block.bbox = union([block.bbox, *(r.bbox for r in hits)])
         roots = [c for r in block.rows for c in r.ink if c.c == "\u221a"]
         block.reasons = sorted({*block.reasons, *(_rule_reason(r, roots) for r in hits)})
 

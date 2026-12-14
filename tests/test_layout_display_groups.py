@@ -32,7 +32,7 @@ def nospace(text: str | None) -> str:
 
 @pytest.fixture(scope="module")
 def elements() -> list[Element]:
-    return analyze(PDF.read_bytes(), display_grouping=True).elements
+    return analyze(PDF.read_bytes()).elements
 
 
 def blocks(elements: list[Element]) -> list[Element]:

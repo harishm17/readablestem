@@ -1331,7 +1331,6 @@ def _evaluate(
     calls: list[ModelCall],
     element: Element,
     *,
-    reconcile: bool = False,
     printed: Sequence[PrintedWord] | None = None,
 ) -> _Candidate:
     if output is None:
@@ -1339,8 +1338,7 @@ def _evaluate(
     placed = _grid_with_policy(output, caption=caption_of(element))
     if placed is not None and output.is_data_table:
         placed = (with_split_rows(placed[0], element), placed[1])
-        if reconcile:
-            placed = (restyle_cells(placed[0], element), placed[1])
+        placed = (restyle_cells(placed[0], element), placed[1])
     candidate = _Candidate(output, calls, placed[0] if placed is not None else None)
     if candidate.grid is not None and output.is_data_table:
         candidate.checks = table_checks(candidate.grid, element, printed)
@@ -1462,9 +1460,7 @@ def rebuild(
             context_limit=CONTEXT_CHARS if words else None,
         )
         output, calls = _call(client, request, TableOutput, settings)
-        return _evaluate(
-            output, calls, element, reconcile=settings.equation_glyph_reconcile, printed=words
-        )
+        return _evaluate(output, calls, element, printed=words)
 
     # The main model reads first. Only a table whose answer would not fit its output room
     # (`too_long`) goes to the cheap model alone: asked of the main model it returns nothing.

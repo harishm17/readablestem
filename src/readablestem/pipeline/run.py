@@ -1217,7 +1217,7 @@ class _Task:
     element: Element
     png: bytes
     context_text: str | None
-    # An inline equation's line with its span boxed (`Settings.equation_line_context`).
+    # An inline equation's line with its span boxed (`layout.crop_line`).
     line_png: bytes | None = None
     # A table's words with their places in its crop (`layout.table_words`, `TABLE_FILE_FACTS`);
     # empty when the setting is off or the PDF prints none in the box.
@@ -1346,7 +1346,6 @@ def _text_pass(
     layout_lang: str,
     options: ConversionOptions,
     tracer: Tracer,
-    figure_art: bool = False,
 ) -> text_pass.TextPassResult:
     """Links, cross-references, language, (with FEATURE_COLOUR) colour runs and (with
     struck and styled runs) on the elements, before any step
@@ -1359,7 +1358,6 @@ def _text_pass(
             layout_lang=layout_lang,
             colour=options.colour,
             chosen_lang=options.language,
-            figure_art=figure_art,
         )
         _annotate(span, lang_source=text.lang_source, **text.counts())
     return text
@@ -1585,12 +1583,8 @@ class _Run:
             return None
 
     def line_crop(self, element: Element) -> bytes | None:
-        """The line of an inline equation with its span boxed, when the setting is on."""
-        if not (
-            self.settings.equation_line_context
-            and element.kind is Kind.EQUATION
-            and element.display == "inline"
-        ):
+        """The line of an inline equation with its span boxed."""
+        if not (element.kind is Kind.EQUATION and element.display == "inline"):
             return None
         parent = self.parents.get(element.parent_id or "")
         across = layout.line_across(parent, element)
@@ -1613,17 +1607,17 @@ class _Run:
             return ()
 
     def read_glyphs(self, element: Element) -> None:
-        """Keep the glyphs under an equation and beside it with the element, when the setting
-        is on (`Element.glyphs`): the evidence of every check of a reading against the PDF.
-        The neighbours are only read for an inline equation read with its line."""
-        if not (self.settings.equation_glyph_checks and element.kind is Kind.EQUATION):
+        """Keep the glyphs under an equation and beside it with the element
+        (`Element.glyphs`): the evidence of every check of a reading against the PDF.
+        The neighbours are only read for an inline equation, which is read with its line."""
+        if element.kind is not Kind.EQUATION:
             return
         # (a picture equation whose outline decode is complete has no text and still has the
         # characters its marks are)
         decoded = element.outline is not None and element.outline.complete
         if element.glyphs is not None or not (element.text or decoded):
             return
-        reach = self.settings.equation_line_context and element.display == "inline"
+        reach = element.display == "inline"
         parent = self.parents.get(element.parent_id or "")
         across = layout.line_across(parent, element)
         try:
@@ -2200,18 +2194,6 @@ def layout_switches(settings: Settings) -> dict[str, Any]:
     with the same ones. The one list of them: a tool that reads a document as a job does calls
     this under `run_options.using(...)` and does not keep a list of its own."""
     switches: dict[str, Any] = {}
-    if settings.layout_display_grouping:
-        switches["display_grouping"] = True
-    if settings.layout_inline_joins:
-        switches["inline_joins"] = True
-    if settings.region_tree == "on":
-        switches["region_tree"] = True
-    if settings.layout_join_panels:
-        switches["join_panels"] = True
-    if settings.layout_figure_art:
-        switches["figure_art"] = True
-    if settings.layout_matching_under:
-        switches["matching_under"] = True
     if run_options.current().image_pages:
         # The job's own choice, not the deployment's offer (`FEATURE_IMAGE_PAGES`): only a job
         # whose pass will run keeps a paragraph from going on to a page the pass reads.
@@ -2526,14 +2508,8 @@ def _convert(
         try:
             _send(stage_progress, "layout")
             watch.stage("layout")
-            # (`page_order` only when the switch is on: stand-ins for `analyze` take no such
-            # argument)
-            extra: dict[str, Any] = {}
-            order_collector = (
-                page_order.PageOrderHook() if settings.feature_layout_model_order else None
-            )
-            if order_collector is not None:
-                extra["page_order"] = order_collector
+            order_collector = page_order.PageOrderHook()
+            extra: dict[str, Any] = {"page_order": order_collector}
             extra.update(layout_switches(settings))
             if stage_progress is not None:
                 # the table search is most of the layout's time: its pages are the count
@@ -2547,22 +2523,20 @@ def _convert(
             ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
             tables_late.update(getattr(doc, "tables_not_searched", None) or ())
             page_steps.extend(getattr(doc, "page_steps", None) or [])
-            order_summary: PageOrderSummary | None = None
-            if order_collector is not None:
-                watch.stage("page_order")
-                doc, order_summary = _page_order_pass(
-                    pdf_bytes,
-                    doc,
-                    order_collector,
-                    client=page_client,
-                    settings=settings,
-                    pages=pages,
-                    concurrency=concurrency,
-                    tracer=tracer,
-                    measured=measured,
-                )
-                ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
-                tables_late.update(getattr(doc, "tables_not_searched", None) or ())
+            watch.stage("page_order")
+            doc, order_summary = _page_order_pass(
+                pdf_bytes,
+                doc,
+                order_collector,
+                client=page_client,
+                settings=settings,
+                pages=pages,
+                concurrency=concurrency,
+                tracer=tracer,
+                measured=measured,
+            )
+            ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
+            tables_late.update(getattr(doc, "tables_not_searched", None) or ())
             watch.stage("layout")
             elements = sorted(doc.elements, key=lambda e: e.order)
             if not options.tables:  # a table kept as its picture has no cell to write maths in
@@ -2755,7 +2729,6 @@ def _convert(
                         doc.lang,
                         options,
                         tracer,
-                        settings.layout_figure_art,
                     )
                 )
                 for fix in _heading_fixes(made[0].elements, tracer, settings):
@@ -2953,13 +2926,12 @@ def _convert(
                     ],
                 }
             )
-        if order_summary is not None:
-            stats = stats.model_copy(
-                update={
-                    "cost_usd": round(stats.cost_usd + order_summary.cost_usd, 8),
-                    "model_calls": stats.model_calls + order_summary.calls,
-                }
-            )
+        stats = stats.model_copy(
+            update={
+                "cost_usd": round(stats.cost_usd + order_summary.cost_usd, 8),
+                "model_calls": stats.model_calls + order_summary.calls,
+            }
+        )
         if reading_cost:
             stats = stats.model_copy(update={"cost_usd": round(stats.cost_usd + reading_cost, 8)})
         if image_summary is not None:
@@ -3008,11 +2980,7 @@ def _convert(
         *repaired,
         *image_page.notices(image_built),
         *reading_notices,
-        *(
-            page_order.notices(order_summary.stopped_pages, order_summary.unchecked_pages)
-            if order_summary is not None
-            else []
-        ),
+        *page_order.notices(order_summary.stopped_pages, order_summary.unchecked_pages),
     ]
     derived = [
         *notice_rules.from_fixes(elements, ordered, long_descriptions=options.long_descriptions),
@@ -3049,8 +3017,7 @@ def _convert(
         page_order=order_summary,
         image_pages=image_summary,
     )
-    if order_summary is not None:
-        result.prompt_versions["page_order"] = page_order.PROMPT_VERSION
+    result.prompt_versions["page_order"] = page_order.PROMPT_VERSION
     if image_summary is not None:
         result.prompt_versions["image_page"] = image_page.PROMPT_VERSION
     return PipelineOutput(result=result, crops=run.crops, checks=checks, facts=facts)
