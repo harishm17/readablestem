@@ -8,6 +8,12 @@
   zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
+- The eval guard asks for the replay record (`burden-corpus.json`) when the page reader's
+  prompts, modules or model change: the `latest-*` reports are made at the code defaults, where
+  the reader is off, so a re-made document report passed a reader change it never sent. A
+  prompt, a text held in Python or a model setting that no table of `scripts/eval_guard.py`
+  maps is now refused with the table to add it to, instead of passing on the document report;
+  the ones that were on that default are mapped to the reports that send them.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

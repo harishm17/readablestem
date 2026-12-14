@@ -1267,10 +1267,16 @@ document; `judge_*`: figures; `check_equation` and `check_figure`: that task; `t
 tables local and document; `image_page*.md`, `IMAGE_PAGES_MODEL` and
 `ANTHROPIC_EFFORT_IMAGE_PAGES`: `latest-image-pages.json`, a run of the scanned and handwritten
 pages pass (the document task reads typed PDFs and never calls that pass; the committed one is the
-36-page typed-scans run of `scripts/typed_scans_check.py`, first made at 0.5.28, docs/eval-image-pages.md; any other prompt: document); a change to the Claude model pair
+36-page typed-scans run of `scripts/typed_scans_check.py`, first made at 0.5.28, docs/eval-image-pages.md;
+`page_order.md` and the page order settings: document; `page_reader*.md` and
+`PAGE_READER_MODEL`: the replay record `burden-corpus.json`, the one record made under the
+production profile, because the `latest-*` reports run at the code defaults, where the page
+reader is off); a change to the Claude model pair
 needs all four Claude reports (equations, headings, figures, document); the OpenAI pair
-needs the tables report, which records it; any other model setting needs the document
-report.
+needs the tables report, which records it. A prompt or a model setting the tables do not
+list fails with the name of the table to add it to (`PROMPT_REPORTS`, `MODEL_REPORTS`): no
+report is assumed to send it. Unlisted on purpose, because no report sends them: the `*_facts`
+prompts (off everywhere) and `DECISIONS_MODEL`.
 
 **A report counts when it was made with the change that needs it, judged by content.** Let R be
 the commit the report says made it: `provenance.commit` of a report or record (the top-level
@@ -1365,8 +1371,9 @@ change). In a `models/` module every module-level string is also one, whatever i
 (`EQUATION_INSTRUCTIONS`, `FIGURE_OK`, `MATCH`). A comment, a docstring, a `raise`, an `assert`
 and a log message are not text. A change needs the reports of its task: `EQUATION*` the
 equations report, `FIGURE*` the figures report, a module `equation*`, `figure*`, `table*`,
-`image_page*` or a `math_readers` module that task's reports, any other the
-document report. A constant or helper a request takes from another module of those packages (`from m import
+`image_page*` or a `math_readers` module that task's reports, a `page_reader*` module the
+replay record, a module of the model clients that every request goes through the document
+report and the replay record; any other fails until it is added to `MODULE_REPORTS`. A constant or helper a request takes from another module of those packages (`from m import
 NAME`, `m.name()`) is followed one step, into that module, and counts as `m.NAME` in the module that
 imports it, so changing the helper's text asks for the same reports as changing the importer's.
 What is not found: a prompt put together two modules away.
