@@ -26,9 +26,9 @@ today's path made for it; with `feature_page_reader` off nothing is asked and no
 The decision is made once, by layout, before it joins paragraphs over page breaks (a page the
 reader takes must join with nothing on either side, `layout.joins._join_page_splits`), from the
 page's type and the elements it would write, and is recorded on the result as `PageRoute` rows.
-Whether the reader is then asked depends on the setting (R2 and R3) and the job's image-pages
-option (R1 and the mixed pages): `Takes`. A page the probe could not draw has no picture to read
-and is not routed.
+Whether the reader is then asked depends on the settings (R2: the reader's own; R3: that and
+`page_reader_no_math_pages`) and the job's image-pages option (R1 and the mixed pages):
+`Takes`. A page the probe could not draw has no picture to read and is not routed.
 """
 
 from __future__ import annotations
@@ -43,7 +43,8 @@ from readablestem.pipeline.page_type import PageTypeResult
 R1: ReaderRoute = "r1"
 R2: ReaderRoute = "r2"
 R3: ReaderRoute = "r3"
-# The routes of a typed page the reader reads whenever the setting is on.
+# The routes of a typed page: the reader reads an R2 page whenever the setting is on, and an R3
+# page when `Settings.page_reader_no_math_pages` is on too (`Takes`).
 TYPED_ROUTES = frozenset({R2, R3})
 
 # The closed list of reasons (`core.types.ReaderReason`, the `PageRoute.reason` codes), each with
@@ -94,20 +95,26 @@ MIXED_REASONS = frozenset({MIXED_HANDWRITING, MIXED_UNEXPLAINED})
 @dataclass(frozen=True)
 class Takes:
     """Which of the routed pages the reader is asked to read in this job (the setting is on):
-    an R2 or R3 page always (a page with an R1 reason that also holds maths, a figure, a table
-    or a gap in its text layer, `PageRoute.also`, is the reader's whatever the options say); an
-    R1 page and a mixed page only with `scans` (`Settings.page_reader_scans`) and the job's
-    image-pages option, as the image pages do. With `scans` off every page that is not R2's or
-    R3's is read by the image-page pass, as with the reader off. This is the one rule: layout and
-    `run` (which hands the image-page pass its pages) both ask it."""
+    an R2 page always, and an R3 page with `no_maths` (`Settings.page_reader_no_math_pages`; a
+    page with an R1 reason that also holds maths, or with `no_maths` a figure, a table or a gap
+    in its text layer, `PageRoute.also`, is the reader's whatever the options say); an R1 page
+    and a mixed page only with `scans` (`Settings.page_reader_scans`) and the job's image-pages
+    option, as the image pages do. With `scans` off every page the reader does not take as a
+    typed page is read by the image-page pass, as with the reader off, and with `no_maths` off
+    an R3 page stays layout's. This is the one rule: layout and `run` (which hands the
+    image-page pass its pages) both ask it."""
 
     image_pages: bool = False
     scans: bool = False
+    no_maths: bool = False
+
+    def _typed(self, route: ReaderRoute) -> bool:
+        return route == R2 or (route == R3 and self.no_maths)
 
     def takes(self, route: PageRoute) -> bool:
         return (
-            route.route in TYPED_ROUTES
-            or any(ROUTES[reason] in TYPED_ROUTES for reason in route.also)
+            self._typed(route.route)
+            or any(self._typed(ROUTES[reason]) for reason in route.also)
             or (self.scans and self.image_pages)
         )
 

@@ -782,13 +782,22 @@ def test_a_typed_page_with_a_table_is_the_readers_when_it_is_on_and_layouts_othe
         out = run.convert_pdf(table_pdf(), settings=settings(**kw), client=fake, options=None)
         return out.result, fake
 
-    # scans and the job's image-pages option are both off: R3 is still taken
     off, fake = convert_table(page_reader_scans=False)
     assert [(r.page, r.route, r.reason) for r in off.page_routes] == [(0, "r3", "typed_table")]
     assert not [r for r in fake.requests if r.step == "page_reader"]
     assert "Cart number 0" in " ".join(e.text or "" for e in off.elements)
 
-    on, fake = convert_table(feature_page_reader=True, page_reader_scans=False)
+    # the reader alone does not take a page with no maths: it is layout's, as with the reader off
+    maths_only, fake = convert_table(feature_page_reader=True, page_reader_scans=False)
+    assert not [r for r in fake.requests if r.step == "page_reader"]
+    assert [(e.kind, e.text) for e in maths_only.elements] == [
+        (e.kind, e.text) for e in off.elements
+    ]
+
+    # with the setting for these pages it does, scans and the job's image-pages option both off
+    on, fake = convert_table(
+        feature_page_reader=True, page_reader_no_math_pages=True, page_reader_scans=False
+    )
     assert on.page_routes == off.page_routes
     assert [r.step for r in fake.requests].count("page_reader") == 1
     record = on.image_pages.per_page[0]  # type: ignore[union-attr]
@@ -861,7 +870,11 @@ def test_a_typed_page_the_text_layer_cannot_carry_whole_is_the_readers_with_scan
     found: list[str] = [reasons_of for r in routes for reasons_of in (r.reason, *r.also)]
     assert found == reasons
     for route in routes:
-        assert reader_route.Takes(image_pages=False, scans=False).takes(route) is scans_off_takes
+        takes = reader_route.Takes(image_pages=False, scans=False, no_maths=True)
+        assert takes.takes(route) is scans_off_takes
+        # without the setting for pages with no maths, only a page with maths is taken
+        maths = "typed_maths_expression" in reasons
+        assert reader_route.Takes(image_pages=False, scans=False).takes(route) is maths
         assert reader_route.Takes(image_pages=True, scans=True).takes(route)
     assert all(isinstance(r, PageRoute) for r in routes)
 

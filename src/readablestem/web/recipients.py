@@ -212,6 +212,27 @@ MATERIALS: tuple[Material, ...] = (
         whole_pages=True,
     ),
     Material(
+        key="page_reader_no_math",
+        switches=("page_reader_no_math_pages",),
+        what="A picture of each typed page with no math that holds a table or a figure, or "
+        "characters the file gives no reading for, with the page's own text, for the page "
+        "reader to read the page; and, for a figure that needs a closer look, a larger picture "
+        "of that figure.",
+        stored="The page as read, its text, its tables and figure descriptions, is kept with "
+        "the document, and what it read that needs your decision is shown to you to decide.",
+        short="page pictures",
+        label="Pictures of typed pages with a table or a figure and no math that the page "
+        "reader takes",
+        vendor=(
+            ("also", "pictures of typed pages with a table or a figure that the page reader reads"),
+        ),
+        # Not stated in public yet, so no date: the route (R3) is built and measured (wave 18)
+        # and off in production. A production start with the switch on is refused while this
+        # row has no date; it gets `stated` and `starts` with the notice that announces it.
+        stated=None,
+        whole_pages=True,
+    ),
+    Material(
         key="page_reader_scans",
         switches=("page_reader_scans",),
         what="If you check “Convert scanned or handwritten pages”, the page reader also takes "

@@ -466,10 +466,10 @@ class Settings(BaseSettings):
     # converted", as before. For the CLI and the eval it turns the pass on for the whole run.
     # `image_pages_model` None: the main model.
     feature_image_pages: bool = False
-    # The page reader (wave 16, `pipeline/page_reader*`): with it on, typed pages with maths, a
-    # table, a figure or a gap in their text layer and (with `page_reader_scans`) the pages the
-    # image-page pass would read (a scan, handwriting, a picture page) are read by one free-text
-    # call each
+    # The page reader (wave 16, `pipeline/page_reader*`): with it on, typed pages with maths,
+    # (with `page_reader_no_math_pages`) typed pages with no maths that have a table, a figure or
+    # a gap in their text layer and (with `page_reader_scans`) the pages the image-page pass
+    # would read (a scan, handwriting, a picture page) are read by one free-text call each
     # that gives the page as HTML in a closed vocabulary plus a page report, and land as one
     # `image_page.Built` per page. A page whose answer cannot be used goes the image-page way.
     # Off: nothing changes. It only matters where the image-pages pass runs
@@ -477,13 +477,18 @@ class Settings(BaseSettings):
     # the page and the figure close-up, and `_page_reader_measured` refuses a start whose model
     # and prompt version were never measured together, or a provider other than Anthropic.
     feature_page_reader: bool = False
-    # Which pages the page reader takes besides typed pages with maths, a table, a figure or a gap
-    # (routes R2 and R3). Off (the default): only those; every scanned, handwritten, picture or
-    # mixed page is read by the image-page pass exactly as with the reader off, because the
-    # reader drops lines on scanned
-    # pages without saying so (OP-46). On: the reader also takes the pages the image-page pass
+    # Which pages the page reader takes besides typed pages with maths (route R2). Off (the
+    # default): every scanned, handwritten, picture or mixed page is read by the image-page pass
+    # exactly as with the reader off. On: the reader also takes the pages the image-page pass
     # would read. It matters only when `feature_page_reader` is on.
     page_reader_scans: bool = False
+    # Route R3: a typed page with no maths that has a table, a figure or a gap in its text layer
+    # (`reader_route`). Off (the default): layout reads these pages, as before the route. On: the
+    # reader takes them like typed maths pages, whatever `page_reader_scans` and the job's choice
+    # say. It sends pictures of pages the privacy notice did not name before, so it has its own
+    # row (`web.recipients`, `page_reader_no_math`) and a production start with it on is
+    # refused until that row is dated. It matters only when `feature_page_reader` is on.
+    page_reader_no_math_pages: bool = False
     # The model the page reader and its figure close-up use, not `main_model`: every
     # measurement was made on it (`pipeline.page_reader.MEASURED`). The image-page path keeps
     # `image_pages_model`.

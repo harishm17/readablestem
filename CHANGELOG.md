@@ -49,18 +49,20 @@
 - The page reader takes a third kind of page, route R3: a typed page with no maths that the text
   layer cannot carry whole. Three reasons, in this order: `typed_figure`, `typed_table` and
   `text_layer_gaps` (a mark for a glyph the PDF has no Unicode value for in the page's text).
-  R3 pages are the reader's whenever `FEATURE_PAGE_READER` is on, as typed maths pages are,
-  whatever `PAGE_READER_SCANS` and the job's image-pages option say; a page with an R1 reason that
-  also has one of them is taken as well, and a page with maths stays R2. The request for an R3
+  R3 pages are the reader's only with the new setting `PAGE_READER_NO_MATH_PAGES` (default
+  off, off in production: layout reads them, as before); with it on they are the reader's as
+  typed maths pages are, whatever `PAGE_READER_SCANS` and the job's image-pages option say, a
+  page with an R1 reason that also has one of them is taken as well, and a page with maths stays
+  R2. The setting has its own privacy row (`page_reader_no_math`, not dated yet, so a production
+  start with it on is refused). The request for an R3
   page is the request for an R2 page. On 40 real typed pages with no maths, graded blind, the
   20 with a table or a figure had a serious error on 9 under layout and on 1 under the reader,
   and 5 pages whose text layer had unmapped glyphs had unreadable-character marks under layout
   (213 on one) and none under the reader. `text_layer_untrusted`, the rule that was never
   switched on (`LAYER_GAP_SHARE`), is gone: `text_layer_gaps` replaces it. A page the reader took
   (R2 or R3) whose words were held against its text layer is not "read from a picture"
-  (`image_page.held_against_layer`). No version bump yet: one is owed (the routes change what a
-  student gets for these pages), and so is a dated privacy notice, since the `page_reader` row
-  says the reader is sent typed pages that hold math.
+  (`image_page.held_against_layer`). Owed before it goes on in production: the dated privacy
+  notice and the recorded reader answers for the corpus's 25 R3 pages.
 - A printed contents list keeps the page numbers of its entries. Layout wrote the entries of a
   contents page with dot leaders as their titles only, so a student told "read pages 381 to 390"
   could not find them: on a measured page of a real typed course, 13 page numbers were lost

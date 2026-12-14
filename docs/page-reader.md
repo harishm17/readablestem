@@ -33,8 +33,9 @@ the decision on the result (`page_routes`):
   with `PAGE_READER_SCANS=true` and when the job asked to convert scanned or handwritten pages.
   With `PAGE_READER_SCANS` off (the default), the reader never reads an R1 page: the
   image-page pass reads it, or leaves it as layout did, exactly as with the reader off. An
-  R1-reason page that also holds maths, a figure, a table or a gap in its text layer is read,
-  as an R2 or R3 page.
+  R1-reason page that also holds maths is read, as an R2 page (with
+  `PAGE_READER_NO_MATH_PAGES`, so is one that holds a figure, a table or a gap in its text
+  layer, as an R3 page).
 - **R2**, typed maths the equation step would read: a typed page with an equation element
   (inline or display, except a bold letter in running text). R2 pages are read whenever the
   setting is on, whatever the job's choice, so a typed page with maths is sent as a whole page.
@@ -42,9 +43,11 @@ the decision on the result (`page_routes`):
   this order: `typed_figure` (layout made a figure element that is not a handwriting region or a
   page image), `typed_table` (layout made a table element) and `text_layer_gaps` (the page's
   text holds a mark for a glyph the PDF has no Unicode value for, the mark that becomes
-  "[unreadable character]" in the output). R3 pages are read whenever the setting is on,
-  exactly like R2 pages, whatever `PAGE_READER_SCANS` and the job's choice say, and the request
-  for one is the request for an R2 page. A page with maths is R2 and gets no R3 reason. A page
+  "[unreadable character]" in the output). R3 pages are read only with
+  `PAGE_READER_NO_MATH_PAGES=true` (default off, and off in production: layout reads them, as
+  before the route); with it on they are read exactly like R2 pages, whatever
+  `PAGE_READER_SCANS` and the job's choice say, and the request for one is the request for an R2
+  page. A page with maths is R2 and gets no R3 reason. A page
   with an R1 reason gets the R3 reasons after it, in `also`. A plain text page with a whole
   text layer stays with layout: it is right there, and costs about $0.0006 a page against
   about $0.024 for the reader.
@@ -151,10 +154,16 @@ the second run over the course PDFs (below) found it now does better than the im
 on those pages, so it is on in production since 2026-12-13 03:00 UTC. It matters only when
 `FEATURE_PAGE_READER` is on. The rule is
 `reader_route.Takes` (`scans`); layout and `run` (which hands the image-page pass its pages)
-both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page with maths, a table, a figure or a gap that
+both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page with maths that
 also has handwriting or a picture on it, or whose text is drawn as outlines with a recognition
 layer. `PAGE_READER_SCANS` has its own privacy row (`page_reader_scans`), so a production start
 with it on before 2026-12-13 is refused.
+`PAGE_READER_NO_MATH_PAGES` (default off, off in production) lets the reader take R3 pages:
+typed pages with no maths that have a table, a figure or a gap in their text layer
+(`reader_route.Takes`, `no_maths`). It is a setting of its own because it sends pictures of
+pages the privacy notice does not name yet: its row (`page_reader_no_math`) has no date, so a
+production start with it on is refused until the notice states it. The corpus also has no
+recorded reader answers for its 25 R3 pages (17 uploads); they are recorded when it goes on.
 `PAGE_READER_MODEL` (default `claude-sonnet-5-5`) names the model. The settings refuse to start
 the reader on a (model, prompt version) pair that was not measured (`page_reader.MEASURED` and
 `page_reader_figures.MEASURED`); the pairs are Sonnet 5.5 with prompt v7 and with v8

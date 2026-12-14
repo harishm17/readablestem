@@ -2187,6 +2187,16 @@ def _second_readings(
         return None
 
 
+def _reader_takes(settings: Settings, image_pages: bool) -> reader_route.Takes:
+    """The one rule for which routed pages the reader reads, from the settings and the job's
+    image-pages choice: layout (before its joins) and the passes after it use the same one."""
+    return reader_route.Takes(
+        image_pages=image_pages,
+        scans=settings.page_reader_scans,
+        no_maths=settings.page_reader_no_math_pages,
+    )
+
+
 def layout_switches(settings: Settings) -> dict[str, Any]:
     """The layout switches of `settings`, and of the job's own options in force
     (`pipeline.options.current()`), as `layout.analyze` takes them: every layout run of a
@@ -2201,9 +2211,7 @@ def layout_switches(settings: Settings) -> dict[str, Any]:
     if settings.feature_page_reader:
         # The page reader's pages are decided inside layout, before it joins paragraphs over page
         # breaks (`reader_route`): a page the reader takes joins with nothing on either side.
-        switches["reader_takes"] = reader_route.Takes(
-            image_pages=run_options.current().image_pages, scans=settings.page_reader_scans
-        )
+        switches["reader_takes"] = _reader_takes(settings, run_options.current().image_pages)
     if settings.table_search_unlimited:
         switches["table_search_limited"] = False
     return switches
@@ -2564,11 +2572,9 @@ def _convert(
             to_read = image_page.kept_reads(kept, page_types) if options.image_pages else []
             # The reader's pages among them (`reader_kept`), and those only it reads
             # (`reader_only`, never also image-page pages). The rest of `to_read` is the
-            # image-page pass's alone: with `page_reader_scans` off, every page but a typed one
-            # with maths.
-            takes = reader_route.Takes(
-                image_pages=options.image_pages, scans=settings.page_reader_scans
-            )
+            # image-page pass's alone: with `page_reader_scans` off, every page the reader does
+            # not take as a typed page.
+            takes = _reader_takes(settings, options.image_pages)
             reader_kept, reader_only = (
                 takes.split(routes, to_read) if settings.feature_page_reader else ([], [])
             )
