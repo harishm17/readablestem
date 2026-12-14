@@ -1045,7 +1045,6 @@ GLYPH_REASONS = (
     # clip text nothing was painted through (`page_type.TextStats.covered`)
     "covered",
     "contents",  # the leaders and page numbers of a contents line (`blocks._contents_rows`)
-    "teacher_tag",  # a tag at the start of a paragraph that no reader says (`_strip_teacher_tags`)
     "figure_text",  # text that is part of a drawing (a figure's own, not read as a label)
     "deck_furniture",  # a slide's headline, a bar or a slide number the deck step takes off
     "deck_step",  # an earlier step of a slide frame: the frame's last page has all of it

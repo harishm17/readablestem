@@ -3509,46 +3509,7 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
         for line in lines:
             pieces.extend([*(["\n"] if pieces else []), *line])
         return pieces
-    return _strip_teacher_tags(_tidy(pieces))
-
-
-# OpenStax's teacher-support tags at the start of a paragraph: the level of student a
-# prompt is for, "[BL][OL] Describe a scenario ...", "[AL] ...", "[All] ...". They are
-# notes to a teacher, not words of the lesson, and a screen reader would read them out
-# letter by letter. Only these four, in capitals as OpenStax prints them, and only before
-# other text; "[1]", "[Visual]" and a "[BL]" in the middle of a sentence stay.
-_TEACHER_TAGS = re.compile(r"^\s*(?:\[(?:BL|OL|AL|All)\]\s*)+")
-
-
-def _strip_teacher_tags(pieces: list[str | _Inline]) -> list[str | _Inline]:
-    """`pieces` without OpenStax level tags at the start (see `_TEACHER_TAGS`); unchanged
-    when nothing but the tags would be left."""
-    if not pieces or not isinstance(pieces[0], str):
-        return pieces
-    stripped = _TEACHER_TAGS.sub("", pieces[0], count=1)
-    if stripped == pieces[0]:
-        return pieces
-    if not stripped.strip() and len(pieces) == 1:
-        return pieces
-    rest = pieces[1:]
-    return [stripped, *rest] if stripped else rest
-
-
-def _teacher_tag_chars(block: _Block) -> list[_Char]:
-    """The characters `_strip_teacher_tags` took off the start of `block` (none when it took
-    none): the tags are no words of the lesson, so no element says them."""
-    if not block.rows or not isinstance(block.pieces[0] if block.pieces else None, str):
-        return []
-    chars = block.rows[0].chars[(block.marker.end if block.marker is not None else 0) :]
-    found = _TEACHER_TAGS.match("".join(c.c for c in chars))
-    if found and not _TEACHER_TAGS.match(str(block.pieces[0])):
-        return [c for c in chars[: found.end()] if not c.blank]
-    return []
-
-
-def _teacher_tag_gids(block: _Block) -> list[int]:
-    """The glyph ids of the characters `_strip_teacher_tags` took off `block`."""
-    return [c.gid for c in _teacher_tag_chars(block)]
+    return _tidy(pieces)
 
 
 def _clear_of_punctuation(box: BBox, row: _Row, end: int) -> BBox:

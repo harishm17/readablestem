@@ -1185,11 +1185,11 @@ With `EQUATION_FILE_FACTS` it also says how each glyph's character was recovered
   alphabetical order, carry numbers, or differ only in the last word, and they stay
   paragraphs, each a block of its own. One term in ten may be out of place.
 - **Teacher tags.** OpenStax's level tags at the start of a paragraph or item, `[BL]`,
-  `[OL]`, `[AL]`, `[All]` and runs of them (`[BL][OL] Describe a scenario ...`), are dropped
-  (`_strip_teacher_tags`); a screen reader would spell them out. Only those four, in
-  capitals, before other text. `[Visual]` and similar stay, and so do `[1]` and a tag in
-  the middle of a sentence. The tag tells a teacher which students a prompt is for, so a
-  document that uses them loses that information in the student file.
+  `[OL]`, `[AL]`, `[All]` and runs of them (`[BL][OL] Describe a scenario ...`), are printed
+  words and stay in the paragraph, as `[Visual]` does. Layout dropped them until the demo's
+  two readers compared the file with the PDF and called them missing text; the tag tells a
+  teacher which students a prompt is for, and the rule knew one publisher's four tags by
+  name. Nothing in layout reads them as anything but text now.
 
 A row starts a list item when it begins with a marker followed by the item's text
 within 3 x font size:
@@ -4071,7 +4071,6 @@ page's `PageLedger` (`_Document.ledger`):
 | `repeated_header` | `layout.tables._claim_tables` | the header rows (and the "Table N" caption) a continued table prints again on its next page, when `tables.join_split_row` leaves it nothing else: the table of the page before says them once. `join_split_row` returns the glyphs moved, repeated and kept; a glyph outside every cell box is repeated only as part of a caption said already |
 | `furniture` | `page._prepare_rows`, `page._runs_by_answer` | running heads and feet, page numbers, watermarks, and what the model's page order names furniture |
 | `contents` | `page._page_blocks` | the leaders of a contents line (its page number is the entry's last word) |
-| `teacher_tag` | `page._page_blocks` | a tag at the start of a paragraph that no reader says |
 | `figure_text` | `page._page_blocks` | text that is part of a drawing and not one of its labels |
 | `deck_furniture` | `document._analyze_document` | what `slides.finish` takes off a slide |
 | `deck_step` | `document._analyze_document` | every glyph of an earlier step of a slide frame (`deck.dropped`) that is not already hidden or covered: the frame's last page has all of it; the page is no page read, but its record is kept |

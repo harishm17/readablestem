@@ -35,7 +35,6 @@ from readablestem.pipeline.layout.blocks import (
     _paragraph_pieces,
     _runs,
     _split_options,
-    _teacher_tag_gids,
 )
 from readablestem.pipeline.layout.context import _Document, _PageGuard
 from readablestem.pipeline.layout.display import (
@@ -653,7 +652,6 @@ def _page_blocks(
         if block.kind in _TEXT_BLOCKS:
             block.lines = _keeps_lines(block, edges, document=document)
             block.pieces = _paragraph_pieces(block, document=document)
-            document.ledger(number).drop("teacher_tag", _teacher_tag_gids(block))
     final = [b for b in final if b.kind not in _TEXT_BLOCKS or _has_content(b.pieces)]
     _flag_half_fractions(final, rules, text_rows)
     final = _key_term_lines(_term_items(final))
