@@ -8,6 +8,9 @@
   zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
+- A page that polls (the job page, My documents, a course, a batch, the parts preview) and
+  meets an ended session now remembers where it was: the sign-in page says the session ended,
+  and signing in again goes back to that page, not to My documents.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

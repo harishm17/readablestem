@@ -277,9 +277,14 @@ def test_when_the_daily_spend_cap_is_reached_uploads_get_a_friendly_503(web):
 def test_status_poll_after_the_session_ends_sends_the_page_to_sign_in(web):
     job_id = job_id_from(upload(web.browser, make_pdf(1)))
     web.browser.cookies.clear()
-    response = web.browser.get(f"/jobs/{job_id}/status?v=x", headers={"HX-Request": "true"})
+    page = f"http://testserver/jobs/{job_id}"
+    headers = {"HX-Request": "true", "HX-Current-URL": page}
+    response = web.browser.get(f"/jobs/{job_id}/status?v=x", headers=headers)
     assert response.status_code == 401
     assert response.headers["hx-redirect"] == "/login"  # not a sign-in page swapped in
+    # The sign-in page says why it is shown, and signing in comes back to the job page.
+    assert "Your session ended." in web.browser.get("/login").text
+    assert login(web.browser, ALICE).headers["location"] == f"/jobs/{job_id}"
 
 
 def test_the_status_answer_of_a_job_that_finishes_carries_the_finished_page(web):

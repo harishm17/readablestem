@@ -3231,6 +3231,13 @@ always went to My documents. Now:
   update. A request the browser makes for a page's picture, stylesheet or status poll
   (`Sec-Fetch-Dest` other than `document`) is not remembered, so signing in never lands on
   a picture;
+- a page that asks for a piece of itself in the background (htmx: the job page's two polls, My
+  documents, a course's documents, a batch, the parts preview) and meets an ended session is
+  sent whole to the sign-in page (401 with `HX-Redirect`). The page the browser is on (htmx's
+  `HX-Current-URL`, path and query only, through the same check) is remembered, and the
+  sign-in page opens with a focused notice: "Your session ended. A session ends when … Sign in
+  again to come back to the same page." (`return_to.signed_out_htmx`). The live check of a
+  typed equation is the exception: signed out, it answers 204 and changes nothing;
 - a decision (or Undo) posted while signed out answers "Please sign in again. Your session
   ended, so this was not saved. … Sign in again to come back to the same decision.", with
   the sign-in buttons on the page; signing in lands on that decision. When the cookie

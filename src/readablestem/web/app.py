@@ -81,6 +81,7 @@ from readablestem.web.return_to import (
     build_pages,
     decision_link,
     remember_return,
+    signed_out_htmx,
     signed_out_page,
 )
 from readablestem.web.routes import (
@@ -307,10 +308,8 @@ def _is_htmx(request: Request) -> bool:
 
 
 def _on_login_required(request: Request, exc: Exception) -> Response:
-    if _is_htmx(request):
-        # A background poll after the session ended: the browser's XHR would follow a 303
-        # and swap the sign-in page into the status box. Send the whole page there.
-        return Response(status_code=401, headers={"HX-Redirect": "/login"})
+    if _is_htmx(request):  # a background poll: the whole page goes, and comes back after
+        return signed_out_htmx(request)
     # Signing in comes back to the page, or to the decision posted (web.return_to).
     if request.method in {"GET", "HEAD"}:
         remember_return(request)
