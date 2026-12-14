@@ -510,11 +510,13 @@ VOCABULARY: Final = Vocabulary(
         "data-alt": (None, frozenset({"mark"})),  # the other reading; "" is "unclear"
         "data-kind": (
             # on pre: program | algorithm; on a facts li: label | entity | relation | value;
-            # on span.tn: slip | look (no kind: slip, `page_reader_answer.NOTE_KIND_DEFAULT`)
+            # on span.tn and p.tn: slip | look (no kind: slip, `page_reader_build.
+            # _Walker._note_of);
+            # the values each element may take: `page_reader_answer.KIND_BY_HOST`
             frozenset(
                 {"program", "algorithm", "label", "entity", "relation", "value", "slip", "look"}
             ),
-            frozenset({"pre", "li", "span"}),
+            frozenset({"pre", "li", "span", "p"}),
         ),
         "data-role": (
             frozenset(
