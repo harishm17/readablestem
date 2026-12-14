@@ -92,8 +92,9 @@ HUNT_TIMEOUT_S = 30.0
 # above, and every later page lost its table search. A real page reads in well under a second
 # (the slowest of 77 corpus pages 0.72 s); what is drawn does not tell a slow page beforehand
 # (separate markers cost more than linearly, 500 of them 8.7 s, a page of 30,000 items of lines
-# 0.5 s), so the page's time is counted, as the detector counts its own (`DETECTOR_FREE_S`).
-HUNT_PAGE_S = tables.DETECTOR_FREE_S
+# 0.5 s), so the page's time is counted: twice the detector's own free time (`DETECTOR_FREE_S`),
+# because the clock is the machine's and a busy worker reads a page several times slower.
+HUNT_PAGE_S = 2 * tables.DETECTOR_FREE_S
 HUNT_EXIT_MEMORY = 75  # the exit status of a hunt child that ran out of its own memory cap
 # The ways a child ends that are the page's doing: MuPDF faulted or gave up while it read it, or
 # the page needed more memory than a child may have: the child's own cap (`HUNT_EXIT_MEMORY`) or

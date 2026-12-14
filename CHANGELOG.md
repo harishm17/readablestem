@@ -17,7 +17,7 @@
   grouped through a grid of the page rather than by comparing every pair, and the formula
   check of a box builds its lists once rather than once per shape (40,000 dots: 303 s before).
 - The table detector's trial reading in a child process stops on a page that takes more than
-  3 s and goes on from the next page. A page of 1,200 plot markers early in a file took the
+  6 s and goes on from the next page. A page of 1,200 plot markers early in a file took the
   whole time of the file before, and the ruled tables on the later pages lost their search; now
   only the slow page is listed as not searched, with the notice it had.
 
