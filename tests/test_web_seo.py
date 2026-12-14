@@ -43,10 +43,17 @@ def test_www_and_trailing_slashes_redirect_to_one_address(env):
         assert client.post("/privacy/").status_code != 301  # only GET and HEAD move
 
 
-def test_a_trailing_slash_never_becomes_a_protocol_relative_address():
-    middleware = seo.CrawlerRequestsMiddleware(None, base_url="https://readablestem.com")  # ty: ignore[invalid-argument-type]
-    scope = {"type": "http", "method": "GET", "path": "//evil.example/", "headers": []}
-    assert middleware._redirect_target(scope) == "/evil.example"
+@pytest.mark.parametrize(
+    "path",
+    ["//evil.example/", "/%5Cevil.example/", "/%09/evil.example/", "/x%0d%0aSet-Cookie:%20a=1/"],
+)
+def test_a_trailing_slash_never_redirects_to_another_address(env, path):
+    base = env.settings.base_url.rstrip("/")
+    host = base.split("://", 1)[1]
+    with env.running() as client:
+        for headers in ({}, {"host": f"www.{host}"}):
+            answer = client.get(f"http://testserver{path}", headers=headers)
+            assert answer.status_code == 404 and "location" not in answer.headers, (path, headers)
 
 
 def test_public_pages_carry_structured_data_and_private_ones_noindex(env):

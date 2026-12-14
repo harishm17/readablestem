@@ -76,7 +76,7 @@ FAILURE_CODES = {
 
 # The lock every source conversion takes, and how long one may wait for its turn (a conversion
 # holds it at most `latexml.LIMITS.wall_s`; the job's own time limit is what ends a longer wait).
-GATE_NAME = "source-conversion"
+GATE_NAME = sandbox.SOURCE_LOCK  # also taken by a confined conversion child (`sandbox.confined`)
 GATE_WAIT_S = 600.0
 
 

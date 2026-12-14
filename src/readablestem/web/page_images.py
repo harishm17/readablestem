@@ -40,7 +40,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Generator, Iterable
 from contextlib import AbstractContextManager, contextmanager
 
-from readablestem.core import structure_move
+from readablestem.core import sandbox, structure_move
 from readablestem.core.childenv import child_env
 from readablestem.web.pdf_probe import PNG_MAGIC
 
@@ -198,15 +198,14 @@ def _child(args: list[str], data: bytes, timeout_s: float) -> bytes:
     RenderFailed. The caller holds a render slot (`render_slot`). MuPDF's own messages
     (stderr) are discarded, never logged: they can quote the PDF."""
     try:
-        completed = subprocess.run(
+        # no keys or secrets for the process that reads the PDF, and confined (no other
+        # process's environment, no network); told where the server vouches the PDF is moved
+        # (`core.structure_move.Moved`), so it is not moved again
+        completed = sandbox.run_confined(
             [sys.executable, "-m", "readablestem.web.pdf_probe", *args],
-            input=data,
-            capture_output=True,
-            timeout=timeout_s,
-            check=False,
-            # no keys or secrets for the process that reads the PDF; told where the server
-            # vouches the PDF is moved (`core.structure_move.Moved`), so it is not moved again
-            env=child_env(moved=isinstance(data, structure_move.Moved)),
+            child_env(moved=isinstance(data, structure_move.Moved)),
+            data,
+            timeout_s,
         )
     except (subprocess.TimeoutExpired, OSError):
         raise RenderFailed() from None

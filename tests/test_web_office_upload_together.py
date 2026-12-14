@@ -41,7 +41,7 @@ def fake_soffice(tmp_path: Path, pages: int) -> str:
     script.write_text(
         f"#!{sys.executable}\nimport sys\nargs = sys.argv[1:]\n"
         "out = args[args.index('--outdir') + 1]\n"
-        f"open(out + '/input.pdf', 'wb').write(open({str(pdf)!r}, 'rb').read())\n"
+        f"open(out + '/input.pdf', 'wb').write({pdf.read_bytes()!r})\n"  # (confined)
     )
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
     return str(script)

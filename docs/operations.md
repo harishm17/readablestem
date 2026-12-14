@@ -808,7 +808,12 @@ probe's own environment is absent), `sandbox_no_etc` (no `/etc/passwd`, `/app`, 
 `sandbox_task_cap`, `sandbox_file_cap`; `sandbox_total_bound_mb` (the cgroup's memory limit, else tasks x address space of `source.latexml.LIMITS`: 2048) and `sandbox_total_bound` (`fail` when it is over `SOURCE_SANDBOX_MAX_TOTAL_MB`, which fails the probe with `--require-latexml`); `sandbox_seccomp` (the filter denies `ptrace` inside;
 `unsupported` on a machine other than x86-64 and arm64, which does not fail the probe);
 and `latexml` (`ok` with `latexml_seconds`, or `missing` when the image was built without
-LaTeXML; `--require-latexml` turns `missing` into a failure). Information lines that never fail
+LaTeXML; `--require-latexml` turns `missing` into a failure). Then a child started the way every
+child that parses uploads is (`sandbox.confined`; docs/security.md, "Uploads and abuse limits"):
+`parser_child` (`landlock`, or `unconfined` where Landlock or seccomp is missing),
+`pid1_environ_readable` (`fail` when the child can read `/proc/1/environ` or the probe's own
+environ, else `no`) and `parser_child_inet_socket` (`fail` when it can open an INET socket);
+`parser_child_start=fail` when the child did not start. Information lines that never fail
 the probe: `sandbox_cgroup` (`ok` when the container delegates a cgroup v2, so memory and tasks are also capped for the whole group; `unavailable`: the memory cap is then per process), `seccomp_mode`, `landlock_abi`, whether a same-UID process can read another's
 `/proc/<pid>/environ` with and without `PR_SET_DUMPABLE=0`, and `fallback_unshare_net` (whether a
 plain child could cut its own network; it would still see every file, so it is not used). If it

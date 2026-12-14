@@ -17,8 +17,11 @@ sign-in, under the same rules as the first time.
   the same user as well (docs/web.md "Identities and nOAuth"). With open sign-up
   (`SIGNUP_MODE=open`) an identity whose address belongs to nobody yet makes the account
   (`OpenSignup`), within the day's limit on new accounts, and is linked to it.
-- **Google** still signs in by verified email, as before: its identity is only recorded,
-  on the first sign-in after this release, and changes nobody's access.
+- **Google** signs in by verified email. The first Google sign-in of an address records
+  its identity with that address; after that, a Google sign-in with the address and another
+  `sub` (a Google account re-created on the address, or the address reassigned) is refused
+  (`other_subject`), so a user's own address and each linked one keep the account they first
+  signed in with. Removing a linked address forgets the identity it signed in with.
 - Nothing is recorded for people who are refused: not on the allowlist (SIGNUP_MODE=
   allowlist), or blocked, or turned away because the day's sign-ups are full.
 """
@@ -57,7 +60,8 @@ class SignIn:
     "use_google" (open sign-up, Microsoft: the address is not one the directory vouches for,
     or it belongs to an invited person or an admin: sign in with Google); "blocked" (sign-up
     is open, and an admin has blocked this person, or the address is another person's linked
-    Google address); or "signups_full" (sign-up is open, and today's limit on new accounts is
+    Google address); "subject_mismatch" (Google: the address already signs in with another
+    Google account); or "signups_full" (sign-up is open, and today's limit on new accounts is
     used up). For "not_allowlisted", "blocked" and "signups_full" `email` is the address the
     refusal page shows the person. `created` is True when this sign-in made the account."""
 
@@ -129,7 +133,7 @@ def user_with(session: Session, identity: Identity) -> User | None:
     )
 
 
-def link(session: Session, user_id: str, identity: Identity) -> None:
+def link(session: Session, user_id: str, identity: Identity, email: str | None = None) -> None:
     session.add(
         AuthIdentity(
             user_id=user_id,
@@ -137,17 +141,41 @@ def link(session: Session, user_id: str, identity: Identity) -> None:
             issuer=identity.issuer,
             subject=identity.subject,
             tenant=identity.tenant,
+            email=email,
         )
     )
 
 
-def remember(factory: sessionmaker[Session], user_id: str, identity: Identity) -> None:
-    """Record the identity of someone who has just signed in, unless it is recorded
-    already (for them, or for another user: it is then left where it is)."""
+def other_subject(session: Session, user_id: str, identity: Identity, email: str) -> bool:
+    """True when the user's address `email` already signs in with another account of this
+    provider: a Google account re-created on the address, or the address reassigned to
+    someone else, has the same address and a new `sub`."""
+    subjects = set(
+        session.scalars(
+            select(AuthIdentity.subject).where(
+                AuthIdentity.user_id == user_id,
+                AuthIdentity.provider == identity.provider,
+                AuthIdentity.issuer == identity.issuer,
+                AuthIdentity.email == email,
+            )
+        )
+    )
+    return bool(subjects) and identity.subject not in subjects
+
+
+def remember(
+    factory: sessionmaker[Session], user_id: str, identity: Identity, email: str | None = None
+) -> None:
+    """Record the identity of someone who has just signed in, with the address it signed
+    in with, unless it is recorded already (for another user it is left where it is; a
+    row of theirs recorded before addresses were kept takes this one)."""
     try:
         with session_scope(factory) as session:
-            if session.scalar(select(AuthIdentity.id).where(*_key(identity))) is None:
-                link(session, user_id, identity)
+            row = session.scalar(select(AuthIdentity).where(*_key(identity)))
+            if row is None:
+                link(session, user_id, identity, email)
+            elif row.user_id == user_id and row.email is None:
+                row.email = email
     except IntegrityError:  # recorded by a sign-in running at the same moment
         pass
 

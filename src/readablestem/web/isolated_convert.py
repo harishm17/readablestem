@@ -62,13 +62,14 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from contextlib import suppress
+from contextlib import ExitStack, suppress
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, get_args
 
 from pydantic import BaseModel, SecretStr
 
 from readablestem.config import ConfigError, Settings
-from readablestem.core import structure_move, triage
+from readablestem.core import sandbox, structure_move, triage
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.childenv import child_env
 from readablestem.core.types import (
@@ -84,6 +85,7 @@ from readablestem.core.types import (
     StepFacts,
     TagFacts,
 )
+from readablestem.source import envelope as source_envelope
 from readablestem.web import conversion_child as protocol
 from readablestem.web.logsafe import log_event
 from readablestem.web.pdf_probe import MOVE_MEMORY_PER_BYTE
@@ -239,6 +241,14 @@ def child_command(fd: int, memory_bytes: int, cpu_seconds: int) -> list[str]:
     ]
 
 
+def child_reads() -> tuple[Path, ...]:
+    """What the confined child reads beyond the interpreter (`sandbox.confined`): the folder
+    of the table model file."""
+    from readablestem.pipeline import table_model
+
+    return (table_model.model_dir(),)
+
+
 def child_environment() -> dict[str, str]:
     env = child_env()
     env.update({name: os.environ[name] for name in _EXTRA_ENV if name in os.environ})
@@ -314,15 +324,11 @@ def cgroup_oom_kills() -> int | None:
 def self_check(timeout_s: float = CHECK_TIMEOUT_S) -> bool:
     """Start a child that only imports what a conversion needs: True if it can. Logs the
     failure (the type of what failed is not known here; the exit status is)."""
+    command = [sys.executable, "-m", "readablestem.web.conversion_child", "--check"]
     try:
-        done = subprocess.run(
-            [sys.executable, "-m", "readablestem.web.conversion_child", "--check"],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=child_environment(),
-            timeout=timeout_s,
-            check=False,
+        # confined as a conversion is: this also checks that the confinement lets it start
+        done = sandbox.run_confined(
+            command, child_environment(), b"", timeout_s, read=child_reads()
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         log_event(
@@ -391,6 +397,8 @@ class _Conversion:
         self.killed_before = cgroup_oom_kills()
         self.send_lock = threading.Lock()
         self.proc: subprocess.Popen[bytes] | None = None
+        # The child's confinement (`sandbox.confined`), ended once the child is reaped.
+        self.confinement = ExitStack()
         self.sock: socket.socket | None = None
         self.reaped = False
         self.in_flight = 0
@@ -407,18 +415,31 @@ class _Conversion:
         cpu = 0 if self.limit_s is None else max(1, math.ceil(self.limit_s * CPU_FACTOR))
         mine, theirs = socket.socketpair()
         try:
+            # no keys or secrets for the process that reads the PDF, and confined: no other
+            # process's environment, no network. A LaTeX or Word source job runs its own sandbox
+            # inside (`sandbox.confined`, `source`).
+            argv, env = self.confinement.enter_context(
+                sandbox.confined(
+                    child_command(theirs.fileno(), memory, cpu),
+                    child_environment(),
+                    read=child_reads(),
+                    keep_fds=(theirs.fileno(),),
+                    source=source_envelope.is_envelope(self.pdf),
+                )
+            )
             self.proc = subprocess.Popen(
-                child_command(theirs.fileno(), memory, cpu),
+                argv,
                 pass_fds=(theirs.fileno(),),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,  # MuPDF's own messages are never logged
                 stderr=subprocess.DEVNULL,
-                env=child_environment(),  # no keys or secrets for the process that reads the PDF
+                env=env,
                 start_new_session=True,  # its own process group, so the render probes go too
                 close_fds=True,
             )
         except BaseException:
             mine.close()
+            self.confinement.close()
             raise
         finally:
             theirs.close()
@@ -506,9 +527,10 @@ class _Conversion:
             pass  # the child was killed while the request ran
 
     def kill_group(self) -> None:
+        """End the child and everything it started (`sandbox.stop`: its supervisor kills and
+        reaps them, the group kill is the backstop), and reap it."""
         if self.proc is not None:
-            with suppress(ProcessLookupError, PermissionError):
-                os.killpg(self.proc.pid, signal.SIGKILL)
+            sandbox.stop(self.proc, group=True)
 
     def reap(self) -> int | None:
         """Kill the child's process group, wait for the child, close the socket. Returns
@@ -528,6 +550,8 @@ class _Conversion:
             with suppress(OSError):
                 sock.shutdown(socket.SHUT_RDWR)
             sock.close()
+        if self.reaped:  # its private folder goes once nothing of it can write there
+            self.confinement.close()
         return self.exit_code
 
     # ------------------------------------------------------------------ the loop

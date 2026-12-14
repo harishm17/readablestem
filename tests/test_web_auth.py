@@ -13,6 +13,7 @@ from fixtures.web.support import (
     login,
     make_settings,
 )
+from readablestem.web import linked_emails
 from readablestem.web.app import RotatingSessionMiddleware, create_app
 from readablestem.web.db import User, session_scope
 from readablestem.web.security import SecurityHeadersMiddleware
@@ -334,6 +335,25 @@ def test_google_sign_in_for_allowlisted_verified_email(google):
     with session_scope(google.ctx.factory) as session:
         user = session.scalar(select(User).where(User.email == ALICE))
         assert user is not None and user.name == "Alice"
+
+
+def test_an_address_signs_in_only_with_the_google_account_it_first_used(google):
+    google.allow(ALICE)
+    callback = "/auth/callback?code=c&state=abc"
+    google.userinfo = {"email": ALICE, "email_verified": True, "sub": "g-first"}
+    assert google.browser.get(callback).status_code == 303
+    google.browser.cookies.clear()
+    google.userinfo = {**google.userinfo, "sub": "g-recreated"}  # same address, new account
+    assert google.browser.get(callback).status_code == 403
+    assert google.browser.get("/app").status_code == 303
+    # Each address keeps its own account: a linked address's first sign-in still links.
+    with session_scope(google.ctx.factory) as session:
+        linked_emails.link(session, ALICE, "alice.personal@gmail.com")
+    google.userinfo = {"email": "alice.personal@gmail.com", "email_verified": True, "sub": "g-p"}
+    assert google.browser.get(callback).status_code == 303
+    google.browser.cookies.clear()
+    google.userinfo = {"email": ALICE, "email_verified": True, "sub": "g-first"}
+    assert google.browser.get(callback).status_code == 303
 
 
 def test_google_sign_in_requires_a_verified_email(google):

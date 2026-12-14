@@ -22,11 +22,11 @@ Rules, each tested in `tests/test_web_linked_emails.py`:
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from readablestem.web import forms
-from readablestem.web.db import LinkedEmail, User
+from readablestem.web.db import AuthIdentity, LinkedEmail, User
 
 MAX_LINKED = 5
 
@@ -86,10 +86,17 @@ def link(session: Session, owner_email: str, linked_email: str) -> None:
 
 
 def unlink(session: Session, linked_email: str) -> bool:
-    """Remove a link and end the instructor's sessions. False when there was none."""
+    """Remove a link and end the instructor's sessions. False when there was none. The
+    Google account the address signed in with is forgotten too, so linking it again takes
+    whichever account signs in first, as a new link does."""
     row = session.scalar(select(LinkedEmail).where(LinkedEmail.email == linked_email))
     if row is None:
         return False
+    session.execute(
+        delete(AuthIdentity).where(
+            AuthIdentity.user_id == row.user_id, AuthIdentity.email == linked_email
+        )
+    )
     owner = session.get(User, row.user_id)
     if owner is not None:
         owner.session_version += 1

@@ -104,6 +104,26 @@
   6 s and goes on from the next page. A page of 1,200 plot markers early in a file took the
   whole time of the file before, and the ruled tables on the later pages lost their search; now
   only the slow page is listed as not searched, with the notice it had.
+- The trailing-slash and www redirects move only a plain path (letters, digits, `_ . / -`), the
+  rule the sign-in return already used. `/%5Cevil.example/` and `/%09/evil.example/` were
+  answered with a 301 that browsers followed to another site, and a CR or LF in the path made the
+  server log an error; they now answer 404. A repeated form answer goes back to the Referer only
+  when it is such a plain path (`forms._back`).
+- Once an address has signed in with a Google account, a Google sign-in for it with another
+  account (another `sub`: a deleted and re-created account) is refused with a short page and
+  `login_refused reason=subject_mismatch`; the first sign-in links as before, each linked
+  address keeps its own account, and unlinking forgets it. Migration d2b6e8a41c57 adds the
+  address to `auth_identities`.
+- Every child that parses uploaded bytes (PDF probe, outline, parts, page moves, page images,
+  the conversion child, the Word check, LibreOffice) starts confined (`sandbox.confined`: the
+  Landlock launcher with a parser seccomp filter): it can no longer read `/proc/1/environ` or
+  the web process's environ, where the keys are, or open an INET socket. `ops sandbox-probe`
+  checks it from such a child and fails when it can (`pid1_environ_readable`,
+  `parser_child_inet_socket`). LibreOffice is given its build id in the new profile, so it
+  starts once instead of restarting itself. A confined child that runs too long or is cancelled
+  is stopped through its launcher, which reaps what the program started, and a program killed by
+  SIGKILL is reported as killed (the launcher had exited 125). The HTML of every `tests/fixtures` PDF and a Word
+  file is byte-identical before and after.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
