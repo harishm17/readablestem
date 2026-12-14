@@ -91,15 +91,14 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
 - **Doubt marks are reviewer-only.** The reader's doubts (what it was unsure of and the other
   way it may read) go on the reviewer's cards and never on the student's page: they were
   needed about a third of the time and cover few of the real trouble spots (see below).
-- **One page note for left-out words.** The report-only page checks compare the answer with the
-  page's text layer. Only "words left out" met the bar chosen for it (S3), so a page with at
-  least one such flag gets one optional note that says the note is about the page. It sits on
-  the page's first paragraph or list item; a page with none has it on its first table or figure;
+- **One page note for a printed label the build lost.** A label the page prints (an answer
+  option's number, a figure's tick) that the build could not place leaves one optional note that
+  says the note is about the page. It sits on the page's first paragraph or list item; a page with none has it on its first table or figure;
   a page of only headings and display equations has it on the first of them once the steps have
   made their cards. The page's record counts the notes placed (`omitted_note_placed`), the ones
   made later (`omitted_note_deferred`) and the ones with no place at all (`omitted_note_unplaced`,
   a page with no block, or a block whose card was not made), so a flagged page never loses the
-  decision without a count. Every other kind of flag stays in the log.
+  decision without a count.
 - **The text-layer check (OP-46 step 2, Fix 2).** `pipeline/page_reader_layer_check.py` runs at
   $0 on each page the reader built that has a visible, cleanly decoding text layer (not rotated,
   under 5% undecoded characters, no hidden, covered or unseen text). It also runs on the pages
@@ -203,8 +202,9 @@ neighbour's lines where boxes overlap (3 displays). The intervals overlap on eve
 does not show that either reading is more accurate; it is why the reader's reading is the
 served one and the crop's is a second reading that asks when they differ.
 
-**Left-out words (S3)**, the page check that became a note: it was right on 15/21 flags
-(0.714, [0.478, 0.887]; arXiv 11/16, course 4/5) with 0.10 false flags a page.
+**Left-out words (S3)**, the second text-layer aligner (deleted 2026-12-13; the text-layer check
+above does its work, from the page's own text): it was right on 15/21 flags (0.714, [0.478,
+0.887]; arXiv 11/16, course 4/5) with 0.10 false flags a page.
 
 **OP-46 step 3: hard scanned pages** (2026-12-11, 20 pages of 16 files chosen to be hard: 11 of
 handwriting, 1 of typed text and handwriting, 8 typed scans of exams, tables and other pages; arm

@@ -130,7 +130,6 @@ from readablestem.core.types import (
     ModelCall,
     NotFinished,
     Notice,
-    PageChecks,
     PageOrderSummary,
     PageStageFact,
     PageStats,
@@ -163,7 +162,6 @@ from readablestem.pipeline import (
     layout,
     not_equation,
     output_audit,
-    page_check_maths,
     page_labels,
     page_order,
     page_reader_build,
@@ -2626,7 +2624,6 @@ def _convert(
             kept: dict[int, str] = dict(getattr(doc, "kept_pages", None) or {})
             sizes = dict(zip(doc.pages, getattr(doc, "page_sizes", None) or [], strict=False))
             image_built: dict[int, image_page.Built] = {}
-            checked_pages: list[PageChecks] = []
             image_summary: ImagePagesSummary | None = None
             omitted_notes: dict[int, Counter[str]] = {}  # (the page reader's omitted-words notes)
             vector_pages: dict[int, image_page_vector.VectorPage] = {}
@@ -2714,16 +2711,8 @@ def _convert(
                         page_types,
                         ledgers,
                     )
-                    # report-only: nothing a student sees depends on it (but one reviewer note)
-                    checked_pages = page_check_maths.run_checks(
-                        pdf_bytes,
-                        {n: b.readings for n, b in image_built.items() if b.readings},
-                        ledgers,
-                    )
-                    # the one kind of flag that is a decision: words left out of a page
-                    omitted_notes = page_reader_build.add_omitted_words_notes(
-                        checked_pages, image_built
-                    )
+                    # a page whose build lost a printed label gets the omitted-words note
+                    omitted_notes = page_reader_build.add_omitted_words_notes(image_built)
                     for number, found in layer_counts.items():
                         omitted_notes.setdefault(number, Counter()).update(found)
                     # A typed page the reader took (R2 or R3) whose words were held against its
@@ -3108,7 +3097,6 @@ def _convert(
             for page, kind in sorted((getattr(doc, "page_types", None) or {}).items())
         ],
         page_routes=routes,
-        page_checks=checked_pages,
         page_glyphs=[
             ledger.record(page)
             for page, ledger in sorted((getattr(doc, "glyphs", None) or {}).items())

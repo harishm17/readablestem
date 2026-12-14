@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The second text-layer aligner is deleted: `pipeline/page_align.py` and `page_check_maths.py`,
+  the report-only `PageChecks` record (`DocumentResult.page_checks`, its flag kinds), the
+  `Reading` and `Frame` copies of the reader's answers (`Built.readings`, `Piece.unread`), the
+  rule data of `layout.check_page`, and the `keep_upright` argument of `safe_latex_to_mathml`.
+  The text-layer check (`page_reader_layer_check`) stays and keeps its own `unknown()`. Of the
+  aligner's flags only the "words left out" note changed a student's page; it is gone, and the
+  note for a printed label the build lost (`labels_lost`) stays. A page the aligner flagged and
+  the text-layer check did not now carries no omitted-words note. A stored result with a
+  `page_checks` list still loads (the field is ignored).
 - The page math pass is deleted: the pass and its reconciliation, the layout hook that laid its plan
   over layout (`analyze(page_math=...)`, the row and region fields it set), `PageMathSummary`,
   `ConversionOptions.page_math`, the `page_math` step name, the `FEATURE_PAGE_MATH`,
