@@ -193,9 +193,10 @@ def test_a_page_is_left_out_of_review_and_output(review):
 
 
 def test_the_last_page_cannot_be_left_out(review):
-    pages_post(review, 2, "omit", version=current_version(review))
+    for number in (2, 3):  # every page but the first
+        pages_post(review, number, "omit", version=current_version(review))
     response = pages_post(review, 1, "omit", version=current_version(review))
     assert response.status_code == 303
-    assert omitted(review) == [1]  # unchanged
+    assert omitted(review) == [1, 2]  # unchanged
     page = page_of(review, "?page=1")
     assert "At least one page has to stay in the file." in unescape(page)
