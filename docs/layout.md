@@ -4723,15 +4723,6 @@ exact rectangle at least 30% of the page across), `background` (an exact filled 
 least a quarter of the page across), `dot_grid` (filled shapes on a lattice), `blob` (a filled
 shape that is neither a pen sample nor a pen outline), `hidden` and `off_page`.
 
-**Grouping.** `PageInk.regions` (reading order) holds `InkRegion`s. Strokes join into a line when
-they overlap vertically and sit within four median-stroke sizes of each other horizontally;
-lines that stack within half a stroke size and overlap horizontally join into one region (a
-fraction, a matrix, a multi-line equation). Sizes are relative, so large and small writing
-group alike. `InkRegion.strokes` is in pen order and `lines` indexes them row by row.
-`InkRegion.normalised(size)` gives each stroke's points with the region's top left at the origin,
-scaled evenly so the longer side is `size` (default 1000), and `to_inkml(size)` writes the same
-as InkML (one trace per stroke, one brush per color and opacity, no time channel).
-
 **Limits.** Checked on synthetic ink in each style and on the two committed fixtures only; no real
 GoodNotes, Notability, OneNote or Xournal++ export has been read yet.
 
