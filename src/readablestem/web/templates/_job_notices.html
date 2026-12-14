@@ -1,10 +1,11 @@
 {# Audiences: owner, reviewer #}
 {# What the file does not handle, and what is worth a look, per page (pipeline/notices.py
    and web/job_page.py `notice_lists`). A notice never adds a decision: when one has a
-   decision, the line links to it and says whether it is still open. #}
+   decision, the line links to it and says whether it is still open. The same notice on several
+   pages is one line, each page number a link to it there (`_one_line_per_repeat`). #}
 {% macro notice_items(lines, job_id, links=true) %}
 {% for line in lines %}
-<li><strong>{{ line.where }}:</strong> {{ line.text }}{% if line.count > 1 %} ({{ line.count }} times){% endif %}
+<li><strong>{% if line.pages %}Pages {% for n, place in line.pages %}{% if not loop.first %}{{ " and " if loop.last else ", " }}{% endif %}{% if place and links %}<a href="/jobs/{{ job_id }}/review?{{ place }}">{{ n }}</a>{% else %}{{ n }}{% endif %}{% endfor %}{% else %}{{ line.where }}{% endif %}:</strong> {{ line.text }}{% if line.count > 1 %} ({{ line.count }} times){% endif %}
   {#- T3-7: which link or figure, and where it is. Document content, for the owner only. #}
   {% if line.decision or line.with_label %}{# a decision's own link names it #}
   {% elif line.names %} <span class="notice-names">{{ line.lead }}: {% for name in line.names %}“{{ name }}”{% if not loop.last %}, {% endif %}{% endfor %}.</span>{% elif line.snippet %} <span class="notice-names">In the text “{{ line.snippet }}”.</span>{% endif %}
@@ -12,7 +13,7 @@
       whitespace around block tags. #}
   {% if line.decision == "open" and line.element_id and links %} <a href="/jobs/{{ job_id }}/review?item={{ line.element_id }}">Decide it<span class="visually-hidden">: {{ line.label }}</span></a> ({{ "one of your decisions" if job.is_owner else "one of the open decisions" }}).{% elif line.decision == "made" %} {{ "You have decided it" if job.is_owner else "It has been decided" }}{% if line.label %} ({{ line.label }}){% endif %}.{% elif line.with_label %} It is decided together with {{ line.with_label }}.{% endif %}
   {% if line.code in ("lang_detected", "lang_assumed", "lang_mixed") %} <a href="#language-heading">Look at the language</a>.{% endif %}
-  {% if line.place and not line.decision and not line.with_label and links %} <a href="/jobs/{{ job_id }}/review?{{ line.place }}">See it on the page<span class="visually-hidden">: {{ line.where }}{% if line.names %}, {{ line.names|join(", ") }}{% endif %}</span></a>.{% endif %}</li>
+  {% if line.place and not line.pages and not line.decision and not line.with_label and links %} <a href="/jobs/{{ job_id }}/review?{{ line.place }}">See it on the page<span class="visually-hidden">: {{ line.where }}{% if line.names %}, {{ line.names|join(", ") }}{% endif %}</span></a>.{% endif %}</li>
 {% endfor %}
 {% endmacro %}
 {% if pg.notices.not_handled %}
