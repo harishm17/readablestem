@@ -16,7 +16,7 @@
   the ones that were on that default are mapped to the reports that send them.
 - 35 finished measurement scripts are removed from `scripts/` (the `dev_*`, `eq_*`, `handwriting_*`,
   `heldout_*`, `image_page*`, `figures_v2_build`/`_pool`, `fresh5_report`, `outline_labels`,
-  `tables_label`, `page_type_corpus_compare`, `chem_check_replay`, `make_social_card` and four
+  `tables_label`, `page_type_corpus_compare`, `chem_check_replay`, `make_social_card` and two
   `realworld_*` ones), with their tests (`test_handwriting_own`, `test_handwriting_copy_set`,
   `test_fresh5_run`, `test_gold_figures_v2`, the outline-label cases of `test_openstax`), what only
   they called (`eval/outline_labels.py`, most of `gold/figures_v2.py`, `run_record.sealed_reason`,
