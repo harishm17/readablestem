@@ -1607,7 +1607,7 @@ class _Renderer:
         if style.start is not None:
             attrs += f' start="{style.start}"'
         if style.printed:
-            attrs += ' class="printed-markers" role="list"'
+            attrs += f' class="{PRINTED_MARKERS_CLASS}" role="list"'
         lis = []
         for item, page, inner in members:
             shown = _escape(item.list_marker or "")
@@ -2240,6 +2240,9 @@ MEDIUM_CLASS = "medium-note"
 # letter with its mark ("a.", "b)"), then a space or the end of the line.
 _STEP_MARKER = re.compile(r"^\s*(?P<marker>(?P<number>\d{1,3})[:.)]?|[A-Za-z][:.)])(?=\s|$)")
 ALGORITHM_CLASS = "algorithm"
+# A list whose items keep their printed markers ("(a)", "3)") as text: nothing numbers it
+# again (the sheet's `list-style: none`, the Word export's unnumbered list).
+PRINTED_MARKERS_CLASS = "printed-markers"
 
 
 # The tool's own words (notes, labels, the student note) are English. In a document in

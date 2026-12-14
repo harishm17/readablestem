@@ -74,6 +74,11 @@ PAGE = (
     "<figure><p>A picture left out, in words.</p><figcaption>Figure 2</figcaption></figure>"
     '<img src="https://example.org/remote.png" alt="a remote picture">'
     "<ol><li>one</li><li>two<ul><li>nested</li></ul></li></ol>"
+    # a list that prints its own markers, a page marker opening its first item
+    '<ol class="printed-markers" role="list"><li><div class="pagebreak readablestem">'
+    '<hr role="doc-pagebreak" aria-label="Page 3" id="pagebreak-3"></div>'
+    '<span class="list-marker">(A)</span> Nucleus<ol><li>inner</li></ol></li>'
+    '<li><span class="list-marker">(B)</span> Wall</li></ol>'
     '<script>alert(1)</script><form action="/x"><input name="a"><button>Go</button></form>'
     "</main></body></html>"
 )
@@ -214,7 +219,30 @@ def test_a_table_has_a_header_row_and_a_caption(page):
     assert any(p.text == "Speeds" for p in document.paragraphs)
 
 
-def test_nothing_that_runs_or_loads_is_carried(page):
+def test_a_list_says_one_marker_per_item(page):
+    """A Word list numbers its items as the browser does; a list whose items print their own
+    markers ("(A)") stays a Word list but writes no number before them ("1. (A) Nucleus")."""
+    export, document = page
+    numbering = ET.fromstring(zipfile.ZipFile(io.BytesIO(export.data)).read("word/numbering.xml"))
+    formats = {
+        a.get(f"{W}abstractNumId"): {
+            lvl.get(f"{W}ilvl"): lvl.find(f"{W}numFmt").get(f"{W}val")
+            for lvl in a.findall(f"{W}lvl")
+        }
+        for a in numbering.findall(f"{W}abstractNum")
+    }
+    abstract = {
+        n.get(f"{W}numId"): n.find(f"{W}abstractNumId").get(f"{W}val")
+        for n in numbering.findall(f"{W}num")
+    }
+    written = {}  # each list paragraph's text: the format of the number Word writes before it
+    for p in document.paragraphs:
+        num = p._p.find(f"{W}pPr/{W}numPr")
+        if num is not None:
+            level = num.find(f"{W}ilvl").get(f"{W}val")
+            written[p.text] = formats[abstract[num.find(f"{W}numId").get(f"{W}val")]][level]
+    assert written["(A) Nucleus"] == written["(B) Wall"] == "none"
+    assert written["one"] == "decimal" and written["inner"] != "none"  # the browser's numbers
     export, document = page
     names = zipfile.ZipFile(io.BytesIO(export.data)).namelist()
     assert not [n for n in names if "vba" in n.lower() or n.endswith(".js")]

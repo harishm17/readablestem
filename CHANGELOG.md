@@ -17,6 +17,10 @@
   with lettered parts). The lists nested in an item were written before the item asked for its
   marker, so "Page 1" and "Page 2" were each said twice and the EPUB page list named them twice
   (`assemble.py`, `lists`).
+- The Word file no longer numbers a list whose items print their own markers: an exam option
+  was read "2. (B) Mitochondrion". The list stays a Word list (indent, list semantics) with a
+  numbering that writes nothing (`export_docx.py`, `_unnumber`); HTML, EPUB and Canvas already
+  hid the browser's number.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

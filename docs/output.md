@@ -244,7 +244,11 @@ our own would be a second MathML reader to keep right.
     title stays in the document properties);
   - an in-page link whose bookmark is not in the file (the target was a page marker, which Word
     leaves out, or an id the page does not have) is written as its words, not as a link that
-    leads nowhere, and counted (`DocxExport.links_unlinked`, printed by the CLI).
+    leads nowhere, and counted (`DocxExport.links_unlinked`, printed by the CLI);
+  - a list that keeps its printed markers (`printed-markers`, "(A)", "3)") points at a copy of
+    its numbering whose levels write nothing (`none`), so Word neither shows nor reads "1."
+    before "(A)"; it stays a Word list with its indent. The list is found by a bookmark put in
+    its first item's marker before pandoc runs, and the bookmark is taken out after.
 - **What the file has.** Headings as Heading 1 to 6; lists as Word lists; links as hyperlinks
   (inside the document by bookmark); a quotation as "Block Text" and an aside as "Sidebar"
   (WS16.3); tables with their caption; alt text on each picture; the
