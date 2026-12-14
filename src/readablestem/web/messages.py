@@ -854,6 +854,7 @@ class Explained:
     text: str
     code: str  # e.g. "latex.allowed_commands: unknown_command", for the secondary line
     known: bool  # False when the code has no message of its own (neutral fallback)
+    counted: bool = False  # the sentence already holds the notice's count (a notice's "{count}")
 
 
 def _drawn_wording(text: str) -> str:
@@ -962,9 +963,16 @@ CONVERTED_NOTICE_MESSAGES: dict[str, str] = {
 
 
 def explain_notice(notice: Notice) -> Explained:
+    """The sentence for a notice, with its "{count}" filled: every screen that prints a notice
+    goes through here, so none shows the placeholder."""
     converted = notice.element_id is None and notice.code in CONVERTED_NOTICE_MESSAGES
     text = (CONVERTED_NOTICE_MESSAGES if converted else NOTICE_MESSAGES).get(notice.code)
-    return Explained(text or UNKNOWN_NOTICE_MESSAGE, notice.code, known=text is not None)
+    counted = text is not None and "{count}" in text
+    if text is not None and counted:
+        text = text.replace("{count}", f"{notice.count:,}")
+    return Explained(
+        text or UNKNOWN_NOTICE_MESSAGE, notice.code, known=text is not None, counted=counted
+    )
 
 
 def severity_label(check: Check) -> str:
