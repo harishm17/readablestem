@@ -17,6 +17,9 @@
 - The demo's skip link is the first stop again and sits in a banner landmark: the demo note
   (`demo build` and `demo rerender`) goes in after it, not before it. The stored demo is
   edited to match; its content is not converted or rendered again.
+- An emptied title says what it does ("An empty title uses the file's own title: …"), not "The
+  title is already set to that."; an emptied contact line with none stored says it is already
+  empty.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
