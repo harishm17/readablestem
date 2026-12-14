@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import re
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 
 from fixtures.web.support import WebEnv
+from readablestem.web import offices
 from readablestem.web.recipients import recipients
 
 PATH = "/for-accessibility-offices"
+TEMPLATES = Path(__file__).resolve().parents[1] / "src/readablestem/web/templates"
 
 
 def text_of(html: str) -> str:
@@ -105,3 +108,10 @@ def test_the_retention_summary_is_a_download_written_from_the_settings(tmp_path)
 def test_the_one_page_summary_is_served(tmp_path):
     html = get(tmp_path, "/for-accessibility-offices/summary").text
     assert "student records" in text_of(html)
+
+
+def test_the_model_companies_keeping_times_match_the_privacy_notices_wording():
+    macro = (TEMPLATES / "_recipients.html").read_text(encoding="utf-8")
+    assert "within\n    30 days" in macro or "within 30 days" in " ".join(macro.split())
+    assert "30 days" in offices.COMPANY_KEEPS["Anthropic"]
+    assert "API data policies" in offices.COMPANY_KEEPS["OpenAI"]

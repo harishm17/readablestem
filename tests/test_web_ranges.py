@@ -49,3 +49,15 @@ def test_too_many_parts_at_once_is_refused():
     with pytest.raises(PartsError) as exc:
         parse_parts(text, total=100, limit=30)
     assert f"at most {ranges.MAX_PARTS}" in exc.value.message
+
+
+def test_the_preview_agrees_with_the_parser_on_what_is_acceptable():
+    for text in ("1-30\n31-59", "1-3, 7\n9", "5"):
+        good = ranges.parse_parts(text, total=59, limit=30)
+        shown = ranges.preview(text, total=59, limit=30)
+        assert [p.label for p in good] == [r.label for r in shown]
+        assert [len(p.pages) for p in good] == [r.count for r in shown]
+    assert ranges.preview("", total=59, limit=30) == []
+    assert ranges.preview("1-3", total=9, limit=30, taken={0})[0].error.endswith(
+        "Page 1 was already converted."
+    )
