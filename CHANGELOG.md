@@ -20,6 +20,10 @@
 - An emptied title says what it does ("An empty title uses the file's own title: …"), not "The
   title is already set to that."; an emptied contact line with none stored says it is already
   empty.
+- A draft's "Draft: N decisions are still open. Not for students." line is the first thing
+  inside the file's `main`, after the skip link, not outside every landmark (the student
+  preview, every draft download and `convert` of a draft). It is added as the file is served
+  or written, so no stored file changes.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
