@@ -977,18 +977,18 @@ def _contents_rows(rows: list[_Row], number: int = 0) -> list[_Row]:
             new = _Row(title, column=row.column)
             if page:  # the number stands on the line, after the leaders
                 new = _join_rows(new, _Row(page, column=row.column))
-                number = "".join(c.c for c in page)
+                printed = "".join(c.c for c in page)
             elif aligned and twin is not None:  # ... or on a line of its own at the margin
                 new = _join_rows(new, twin)
-                number = twin.clean
+                printed = twin.clean
             else:
-                number = ""
+                printed = ""
         elif aligned and twin is not None and row.kind == "text" and len(split) >= 1:
             new = replace(row, chars=_join_rows(row, twin).chars)
-            number = twin.clean
+            printed = twin.clean
         else:
             continue
-        new.contents_page = number
+        new.contents_page = printed
         head = _title_head(row, heads, right, rows, listed)
         if head and _wraps(head, row, labelled=labelled, shapes=shapes):
             new.contents_wrap = head
