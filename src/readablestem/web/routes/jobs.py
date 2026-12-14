@@ -77,6 +77,7 @@ from readablestem.web import outcome as outcome_words
 from readablestem.web import retry as retry_rules
 from readablestem.web import storage as stored_bytes
 from readablestem.web.database import as_utc, utc_today
+from readablestem.web.dates import format_when
 from readablestem.web.db import (
     SOURCE_MEDIA_PREFIX,
     Blob,
@@ -2804,8 +2805,11 @@ def _delete_now(request: Request, job_id: str, user: CurrentUser) -> Response:
 
     with session_scope(get_ctx(request).factory) as session:
         job = job_access(session, job_id, user, OWNER)
-        # The line names what was deleted: at the end of a term an office deletes tens of them.
-        named = f"“{documents.document_title(job).text}” ({job.filename})"
+        # The line says which document went (at the end of a term an office deletes tens of
+        # them) by what My documents shows beside it, its upload time and pages: a notice lives
+        # in the session cookie, which carries no content (`deps.flash`), so not its name.
+        pages = f" ({documents.plural(job.page_count, 'page', 'pages')})" if job.page_count else ""
+        named = f"The document uploaded {format_when(job.created_at)}{pages}"
         # The one supported deletion path: counts the job's categories before deleting.
         delete_jobs(session, [job.id])
         events.forget_upload(session, job_id)  # the file's fingerprint goes with it

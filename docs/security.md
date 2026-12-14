@@ -833,7 +833,9 @@ a wrong alt text or equation, which the instructor reviews.
   `test_audit_privacy.py` runs a canary document (a marker in the PDF text, file name, LaTeX,
   alt text, caption, heading and an error message) through upload, conversion, review,
   download, failure and deletion and finds the markers in no log record, stdout line, cookie,
-  response header, event, aggregate or quota row. `test_web_ops.py` does the same for logs
+  response header, event, aggregate or quota row. The one exception is a download's
+  `Content-Disposition`, which names the file from the uploaded file's name for its owner
+  (before 2026-12-14 from the title's slug, which carried the heading in lower case). `test_web_ops.py` does the same for logs
   alone.
 - Retention: 24 hours by default (`RETENTION_HOURS`), 7 days when the person checks "Keep for 7 days" (or sets it as the default on the Account page), 30 days with the opt-in checkbox. A document past its time
   answers 404 immediately, and the hourly purge (cron, with the worker as a backstop) deletes

@@ -23,7 +23,10 @@
 - The exam hint names the file whose name suggested it.
 - A LaTeX edit with a `\left` or `\right` not followed by a bracket, bar or dot (`\right =` lost the
   "=") is refused in words, as other failed checks are.
-- Deleting a document, a course or a waiting file names it in the message that confirms it.
+- Deleting a document says which one went in the line that confirms it: its upload time and pages,
+  as My documents shows them (not its name: the notice lives in the session cookie).
+- Downloads named from the uploaded file carry that name in `Content-Disposition`, the one header
+  the privacy canary now allows it in.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 
