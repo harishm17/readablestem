@@ -33,7 +33,7 @@ from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from readablestem.web import documents, states, upload_result
+from readablestem.web import documents, pending, states, upload_result
 from readablestem.web.database import as_utc
 from readablestem.web.db import Job, session_scope, utcnow
 from readablestem.web.deps import JOB_ID, PageError, UserDep, conversions_closed, get_ctx, render
@@ -222,7 +222,15 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
         "next_step": {"text": "", "href": "", "label": "", **_next_step(rows)},
         "result_id": result_id,
         "rows": rows,
-        "choose": [{"id": i.pending_id, "filename": i.filename, "pages": i.pages} for i in choose],
+        "choose": [
+            {
+                "id": i.pending_id,
+                "filename": i.filename,
+                "pages": i.pages,
+                "scans": pending.waits_for_scans(ctx.settings, i.pages, i.scans),
+            }
+            for i in choose
+        ],
         "refused": refused,
         "received": len(rows) + len(choose),  # a large file kept for its pages is uploaded
         "total": len(placed),

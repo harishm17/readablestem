@@ -25,10 +25,13 @@ message, the page that shows the button and the route that does the work (`offer
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from readablestem.web import states
 from readablestem.web.db import Job, JobStatus
+
+if TYPE_CHECKING:
+    from readablestem.config import Settings
 
 # The tries and the codes worth trying again are the state table's (`web.states`): the
 # message, the offer and this route read the same rows.
@@ -101,6 +104,34 @@ def start(job: Job, *, active_others: int, max_active: int) -> str:
     if active_others >= max_active:
         raise RetryRefused("too_many_active")
     canceled = job.error_code == states.CANCELED
+    _requeue(job)
+    if rerun:
+        _own_cap(job)
+    elif not canceled:  # converting what its owner stopped is not a try after a failure
+        job.retries = (job.retries or 0) + 1
+    return "rerun" if rerun else "retry"
+
+
+def read_pages(job: Job, settings: Settings, *, active_others: int, max_active: int) -> None:
+    """Put `job` back in the queue with its box "Convert scanned or handwritten pages" checked
+    (`states.read_pages_step`, ux-instructor row 8); the caller holds the row's lock, counts the
+    pages of a job that stopped for its scans (`states.stopped_for_scans`: they were given back)
+    and commits. Like a re-run: no try is used, the decisions made are kept (the job inherits
+    from its own result, `worker.Worker._earlier_version`) and the spend caps count from what
+    the job had spent, with the larger cap of a job that reads such pages (`worker.job_caps`).
+    Once asked the job has the box checked, so it cannot be asked twice.
+
+    Raises `RetryRefused`: "not_offered" or "too_many_active"."""
+    if states.read_pages_step(states.Facts.of(job), settings) is None:
+        raise RetryRefused("not_offered")
+    if active_others >= max_active:
+        raise RetryRefused("too_many_active")
+    _requeue(job)
+    _own_cap(job)
+    job.image_pages = True
+
+
+def _requeue(job: Job) -> None:
     job.status = JobStatus.QUEUED
     job.error_code = None
     job.cancel_requested_at = None
@@ -109,14 +140,15 @@ def start(job: Job, *, active_others: int, max_active: int) -> str:
     job.lease_until = None
     job.pages_done = 0
     job.progress_json = None
-    if rerun:
-        from readablestem.pipeline.run import PIPELINE_VERSION
-
-        job.rerun_version = PIPELINE_VERSION
-        job.cap_base_usd = float(job.cost_usd or 0.0)
-        job.cap_base_calls = int(job.model_calls or 0)
-    elif not canceled:  # converting what its owner stopped is not a try after a failure
-        job.retries = (job.retries or 0) + 1
     job.attempts_at_retry = job.attempts or 0
     job.given_back = 0
-    return "rerun" if rerun else "retry"
+
+
+def _own_cap(job: Job) -> None:
+    """A run that is not a try after a failure: converted at the current version, with spend
+    caps that count from what the job had spent (`Job.cap_base_usd`)."""
+    from readablestem.pipeline.run import PIPELINE_VERSION
+
+    job.rerun_version = PIPELINE_VERSION
+    job.cap_base_usd = float(job.cost_usd or 0.0)
+    job.cap_base_calls = int(job.model_calls or 0)

@@ -575,7 +575,8 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    upload page again, naming the file, its pages and the pages left today). The quota is
    the person's tier's (`PER_USER_DAILY_PAGE_QUOTA` for invited people,
    `OPEN_TIER_DAILY_PAGE_QUOTA` for open-tier accounts, whose message says "the N pages a new
-   account can convert today"). A file that is only scans or handwriting is refused here
+   account can convert today"). A file that is only scans or handwriting never gets here
+   without the box: it is held (`_hold_only_images`, below) or, where it cannot be, refused
    without counting a page; when the probe could not tell inside its allowance, the file
    becomes a job and the conversion's first step fails it with the same words, and its pages
    come back the same day, in the transaction that marks the job failed (`quota.give_back_pages`,
@@ -630,8 +631,14 @@ to each of its parts that has such pages); the flag only offers it.
   about 26 ms a page. The count is an estimate: a page whose picture is the template's background
   is counted by the probe and found typed by layout. A file with none is not refused and not
   changed: the request does not apply, and the job is made as if the box were not checked. Without
-  the box a PDF of only scans or handwriting is refused as before, and the message
-  (`upload_error_message`) says to upload it again with the box checked when the server offers it.
+  the box a PDF of only scans or handwriting is held, as a large file is (`web.pending`,
+  `routes/jobs._hold_only_images`: the probe is run again accepting such pages, for their count
+  and the bytes stored, with the count and the probe's refusal code in `scans_json`), and its page
+  (`/uploads/<id>`) offers one button that converts the file with those pages read: the file is
+  never asked for again, and nothing is converted or counted until the button (its pages count
+  then, as for any upload). Where it cannot be held (a revised version, over the limits for one
+  document, the room for waiting files full), it is refused as before, and the message
+  (`upload_error_message`) says to upload it again with the box checked.
 - **Said at upload.** A file with such pages and the box not checked is queued with them kept as
   pictures, and the answer says how many pages are scans or handwriting, that they stay pictures
   marked "Not converted" unless asked for, and what reading them would cost
@@ -645,11 +652,21 @@ to each of its parts that has such pages); the flag only offers it.
   per-document limits. A file whose count is "at least" gets the limits, not an estimate. A single file's answer is a notice on its job page; a batch's is a line under the
   document's row (`Placed.scans`, kept with the answer in `upload_result`). The finished job's
   "pages kept as pictures" note says the same from the stored page records
-  (`outcome.image_pages_in`, the same count function) to its owner, with "Upload it again with the
-  box checked", which opens the upload form for a revised version with the box checked
-  (`/app?revises=<id>&image_pages=on`). Until a re-read of a finished document exists, that is the
-  way to ask. A large file kept for choosing its pages says nothing at upload; each part's job
-  page does when it is done.
+  (`outcome.image_pages_in`, the same count function) to its owner, with one button, "Read the pages kept as pictures" (`states.read_pages_step`,
+  `POST /jobs/<id>/read-pages`, `retry.read_pages`, ux-instructor row 8): the same job, with the
+  file it was uploaded with, goes back in the queue with the box checked, as "Convert it again"
+  does. It counts none of the day's pages: pages are counted when a file is uploaded, and the file
+  is not uploaded again (the rule "Try again" and "Convert it again" follow, `web.quota`). Its spend
+  is bounded as a re-run's: the caps count from what the job had spent (`Job.cap_base_usd`), with
+  the larger cap of a job that reads such pages, and the daily cap and open pool hold. The
+  decisions made are kept (the job inherits from its own result), and once asked the job has the
+  box checked, so the offer is gone. The same button, "Read the pages", is the next step of a
+  document that stopped because every page is scanned or handwritten (one whose probe could not
+  tell within its allowance, `states.stopped_for_scans`), in place of "Upload it again with the box
+  checked"; such a job gave its pages back when it stopped, so they count again, as "Convert it"
+  after a cancel does. A review card's reason for a page kept as a picture names the button where
+  the box is offered (`messages.READ_PAGES_ROUTE`). A large file kept for choosing its pages says
+  nothing at upload; each part's job page does when it is done.
 - **Quota.** Pages count against the daily quota as for any document (`intake.store_job`),
   open-tier accounts included.
 - **Spend.** A job that asked has the dollar cap `max(MAX_USD_PER_JOB limited by MAX_USD_PER_PAGE,
@@ -666,8 +683,21 @@ to each of its parts that has such pages); the flag only offers it.
 A `.docx` or `.pptx` is the best source an instructor has: the headings and the picture
 descriptions they wrote are in it. The upload form takes them where LibreOffice is
 installed (the Writer component for Word, Impress for PowerPoint; the form and the
-messages say which). The kind is decided by the file's parts, never by its name or media
-type: a Word file called `notes.pdf` is converted, a PDF called `notes.docx` is a PDF.
+messages say which). Every page that says what becomes a PDF first (the upload form's details,
+/limits, the guides, the privacy notice, and the launch check that reads the notice) names only
+the kinds installed, from one function (`office_convert.office_context`): an installation with
+Writer and no Impress never mentions PowerPoint there. The kind is decided by the file's
+parts, never by its name or media type: a Word file called `notes.pdf` is converted, a PDF
+called `notes.docx` is a PDF.
+
+**A file it does not take is told what to do instead** (ux-instructor row 20). One table in
+`office_convert` (`_NEXT_STEPS`) gives the step for each extension the installation does not
+take: a `.doc`, `.rtf` or `.odt` is saved from Word as a `.docx` (where Word files are taken) or
+a PDF; slides (`.ppt`, `.pptx`, `.odp`) are saved from PowerPoint as a `.pptx` (where taken) or a
+PDF; plain text is printed to a PDF; pictures are put in one PDF, and where scanned pages are
+read on request the step says to check "Convert scanned or handwritten pages". The server's
+refusal (`AcceptedTypes.step_for`) and the upload field's own check (`static/app.js`, from the
+field's `data-next-steps`) read the same table; any other file gets the general note.
 
 The conversion is a child process like the PDF probe: `python -m
 readablestem.web.office_convert SOFFICE TIMEOUT`, file on stdin, a JSON line and then the
@@ -761,8 +791,9 @@ file field and the groups. "How to convert it" (course and scanned and handwritt
 offered) and "How long to keep it" each say what
 is set now ("No course · Scanned pages kept as pictures"; "Deleted 24
 hours after you last work on it."); static/app.js rewrites that line as boxes change, and a group opens by itself when it
-holds a choice that is not its default. The scan box says first what it is for: needed for a PDF
-that is all scans or handwriting (refused without it), while a mixed PDF keeps its scanned pages
+holds a choice that is not its default. The scan box says first what it is for: it reads a PDF
+that is all scans or handwriting (without it such a PDF is held, and its page offers one button
+that reads it: `routes/jobs._hold_only_images`), while a mixed PDF keeps its scanned pages
 as pictures marked "Not converted" unless it is checked. "Main file of a zip" is offered only with
 LaTeX source on, inside a disclosure. When an upload is refused, the form comes back before the
 documents list with every choice kept (`routes/jobs.form_values`; only the file has to be chosen
@@ -3044,9 +3075,18 @@ image itself without script).
   get ("This tool does not convert handwriting. In the HTML each page is an image marked
   “Not converted”, so a student using a screen reader hears only that."), when "Convert
   scanned or handwritten pages" was checked and the page was tried and stayed an image,
-  says why in one more sentence ("The tool tried to read page 3 from an image, but the model's
-  answer could not be used."; `reading_note`, from the page's `ImagePageRecord.outcome`, a code
-  per page, never text), shows the
+  says instead that it could not be read this time ("Pages 1 and 2 could not be read this
+  time."; `PAGE_GROUP_NOT_READ`, whatever reason the page was kept for: the fix keeps the reason
+  of a page never sent, so the words come from the pass's record, `outcome.tried_pages`,
+  ux-instructor row 6) and why in one more sentence ("The tool tried to read page 3 from an
+  image, but the model's answer could not be used."; `reading_note`, from the page's
+  `ImagePageRecord.outcome`, a code per page, never text), in the list and the one-at-a-time
+  view alike. Where the outcome may change on another try (`outcome.READ_AGAIN_OUTCOMES`: a
+  refusal, an unusable answer, a timeout or a service error, none of which the step cache keeps),
+  the owner's card has "Read the pages again", the job's "Convert the missing parts" try
+  (`/jobs/<id>/retry`), which the job page offers under the same name in its "Pages kept as
+  pictures" note; the job page's note, its "Not handled" lines and each item's reason say the same
+  (`messages.NOT_READ_REASON`, `NOT_READ_NOTICE`). The card shows the
   first page's image and the pages it is on, and has one button, **Keep as image** (each one's Keep as image,
   `web.review.apply_page_group`),
   with the hint "To make them accessible, type them up (for example in LaTeX or Word) and

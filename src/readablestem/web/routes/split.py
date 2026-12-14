@@ -639,12 +639,14 @@ def _first_lower(words: str) -> str:
     return words[:1].lower() + words[1:]
 
 
-def _why(fix: Fix, compare: EquationCompare | None, scan_cost: str = "") -> str | None:
-    """The one sentence that says what to look at."""
+def _why(
+    fix: Fix, compare: EquationCompare | None, scan_cost: str = "", not_read: bool = False
+) -> str | None:
+    """The one sentence that says what to look at. `not_read`: as in `explain_reason`."""
     if compare is not None and compare.summary:
         return compare.summary
     if fix.reason:
-        return explain_reason(fix.reason, scan_cost=scan_cost).text
+        return explain_reason(fix.reason, scan_cost=scan_cost, not_read=not_read).text
     for check in fix.failed_checks:
         return explain_check(check, fix=fix).text
     if fix.pending and fix.confidence is not None:
@@ -681,6 +683,7 @@ class SplitBuilder:
         self.queue = queue.decisions(self.result)
         self.sizes = resolve_page_sizes(request, job_id, user, self.result)
         self.scan_cost = outcome.image_pages_cost_offered(get_ctx(request).settings)
+        self.not_read = outcome.not_read_pages(self.result)
         self.page_count = _page_count(self.view.page_count, self.result)
         self.omitted = set(self.result.omitted_pages)
         self.items: dict[str, ReviewItem] = {}
@@ -712,6 +715,9 @@ class SplitBuilder:
             max_side_px=page_images.REGION_MAX_SIDE_PX,
         )
 
+    def _not_read(self, element: Element | None) -> bool:
+        return element is not None and element.page in self.not_read
+
     def item(self, fix: Fix) -> ReviewItem:
         if fix.element_id not in self.items:
             self.items[fix.element_id] = _item(
@@ -723,6 +729,7 @@ class SplitBuilder:
                 self.places.get(fix.element_id),
                 self.labels.get(fix.element_id),
                 tied=self.tied,
+                not_read=self.not_read,
             )
             if self.items[fix.element_id].by_you:
                 if self._deciders is None:
@@ -1003,9 +1010,9 @@ class SplitBuilder:
             rebuilt = item.table is not None and item.table.in_document
             listed = fix.failed_checks or (item.table and item.table.problems)
             if (fix.reason and not rebuilt) or not (fix.reason or listed):
-                panel.why = _why(fix, None, self.scan_cost)
+                panel.why = _why(fix, None, self.scan_cost, self._not_read(element))
             return
-        panel.why = _why(fix, panel.compare, self.scan_cost)
+        panel.why = _why(fix, panel.compare, self.scan_cost, self._not_read(element))
 
     # ------------------------------------------------------------------ evidence in words
 

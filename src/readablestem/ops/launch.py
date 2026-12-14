@@ -181,12 +181,14 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
     statement is there."""
     from readablestem.web import events, offices, reports, retention
     from readablestem.web.app import SESSION_MAX_AGE_S, STATIC_DIR
-    from readablestem.web.office_convert import input_kinds
+    from readablestem.web.office_convert import input_kinds, office_context
     from readablestem.web.recipients import listen_kept_documents
 
     notice = rendered_notice(settings)
     if notice is None:
         return ["web/templates/privacy.html is missing"]
+    # The Office kinds named as the notice names them (`recipients.privacy_context`).
+    office = office_context(input_kinds(settings), settings.feature_word_source)
     claims = [
         (True, f"{settings.retention_hours} hours after you last worked on it", "RETENTION_HOURS"),
         (True, f"{retention.WEEK_DAYS} days after you last worked on it", "web.retention"),
@@ -238,8 +240,8 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
         # (`routes.jobs._office_to_pdf`); a .docx the reader takes is kept as uploaded
         # (`routes.jobs._place_word`).
         (
-            bool(input_kinds(settings)),
-            "the Word or PowerPoint file itself is not kept",
+            bool(office["office_on"]),
+            f"the {office['office_files']} file itself is not kept",
             "OFFICE_INPUT_ENABLED (routes.jobs: the stored upload is the PDF made from it)",
         ),
         (
@@ -266,8 +268,8 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
             "web.step_cache (StepRecord: kept with the document, deleted with it)",
         ),
         (
-            bool(input_kinds(settings)),
-            "Word and PowerPoint conversion",
+            bool(office["office_on"]),
+            str(office["office_conversion"]),
             "OFFICE_INPUT_ENABLED (web.office_convert: a temporary folder removed at once)",
         ),
         # What Listen keeps, in the browser only: the number of documents is read from the

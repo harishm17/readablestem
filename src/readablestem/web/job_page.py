@@ -67,7 +67,7 @@ from readablestem.pipeline.checked_words import (
 )
 from readablestem.pipeline.source_facts import flattened_parts
 from readablestem.pipeline.speech import GREEK, SYMBOLS, refresh_readings
-from readablestem.web import notice_places
+from readablestem.web import notice_places, outcome
 from readablestem.web.messages import HANDLED_MESSAGES, explain_notice
 from readablestem.web.outcome import unread_phrase
 
@@ -87,7 +87,7 @@ STAGE_ORDER = ("layout", "pages", "equations", "figures", "tables", "assemble", 
 # announces a change per step.
 STAGE_SENTENCES = {
     "layout": "Reading the layout of your PDF.",
-    "pages": "Reading the scanned pages.",
+    "pages": "Reading the pages.",
     "equations": "Reading the equations and checking each against your PDF's text.",
     "figures": "Describing the figures.",
     "tables": "Looking at the tables.",
@@ -185,9 +185,9 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
     if pages is not None and _count(pages, "total"):
         done, total = _count(pages, "done"), _count(pages, "total")
         if _finished(pages):
-            lines.append(StageLine(f"Read the scanned pages: {plural(total, 'page')}", "done"))
+            lines.append(StageLine(f"Read the pages: {plural(total, 'page')}", "done"))
         else:
-            read = f"Reading the scanned pages: {done} of {plural(total, 'page')}"
+            read = f"Reading the pages: {done} of {plural(total, 'page')}"
             lines.append(StageLine(read, "now", done, total))
     for stage, verb in (
         ("equations", "read and checked against your PDF's text"),
@@ -802,6 +802,7 @@ def _line(
     fixes: dict[str, Fix],
     labels: dict[str, str],
     elements: dict[str, Element] | None = None,
+    not_read: frozenset[int] = frozenset(),
 ) -> NoticeLine:
     fix = fixes.get(notice.element_id or "")
     decision: Literal["open", "made"] | None = None
@@ -810,7 +811,7 @@ def _line(
         decision = "open" if fix.pending else "made"
         label = labels.get(fix.element_id, "")
     where = f"Page {notice.page + 1}" if notice.page is not None else "The whole document"
-    explained = explain_notice(notice)
+    explained = explain_notice(notice, not_read=notice.page in not_read)
     text, count = explained.text, notice.count
     if explained.counted:  # the count is in the sentence (characters), not "N times"
         count = 1
@@ -837,12 +838,13 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
     fixes = _first_fixes(result)
     labels = item_labels(result)
     elements = {e.id: e for e in result.elements}
+    not_read = outcome.not_read_pages(result)
     lists = NoticeLists()
     current = notice_rules.current(result)
     for notice in current:
         if notice_rules.section(notice) == "handled":
             continue
-        line = _line(notice, fixes, labels, elements)
+        line = _line(notice, fixes, labels, elements, not_read)
         if notice.code == "source_error" and (names := _unknown_commands(result)):
             line = replace(line, names=names, lead="The commands LaTeX did not know", place="")
         if notice.code == notice_rules.CUT_OFF and notice.page is not None:

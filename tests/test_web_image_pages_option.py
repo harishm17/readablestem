@@ -16,8 +16,13 @@ from fixtures.web.support import (
 )
 from image_page_support import scan_pdf
 from readablestem.config import Settings
-from readablestem.web.db import Job, PendingUpload, session_scope
+from readablestem.models import make_vision_client
+from readablestem.pipeline.run import convert_pdf
+from readablestem.web.database import utc_today
+from readablestem.web.db import Job, JobStatus, PendingUpload, session_scope
 from readablestem.web.pdf_probe import inspect
+from readablestem.web.quota import give_back_pages, pages_used
+from readablestem.web.worker import Worker
 
 OFFER = "Convert scanned or handwritten pages</label>"
 IMAGE_REASONS = {"scanned_page", "handwritten_page"}
@@ -75,17 +80,24 @@ def test_the_probe_counts_the_pages_layout_will_keep_as_scanned_or_handwritten(n
 # ------------------------------------------------------------------------------ the upload
 
 
-def test_a_scan_is_refused_without_the_option_and_the_message_says_how_to_ask(offered):
-    response = upload(offered.browser, scan_pdf())
-    assert response.status_code == 422
-    # With the option offered the refusal says the pages were not asked for, not that the
-    # tool cannot convert them, and gives the route.
-    assert "has only scanned pages, which are read only when you ask" in response.text
-    assert "cannot convert it" not in response.text
-    assert "Convert scanned or handwritten pages" in response.text
-    assert "upload a PDF exported from the original" in " ".join(response.text.split())
+def test_a_scan_without_the_option_waits_for_one_button_that_reads_it(offered):
+    """ux-instructor row 7: a PDF of only scans sent without the box is held, not refused, and
+    its page converts it with the pages read: the file is never asked for again. Nothing is
+    converted or counted until then."""
+    client = offered.browser
+    response = upload(client, scan_pdf(2), filename="scan.pdf")
+    assert response.status_code == 303 and response.headers["location"].startswith("/uploads/")
+    held = response.headers["location"]
+    said = " ".join(client.get(held).text.split())
+    assert "has only scanned pages" in said and "Nothing is converted" in said
+    assert 'name="images" value="read"' in client.get(held).text
     with session_scope(offered.ctx.factory) as session:
-        assert session.query(Job).count() == 0  # refused: nothing was queued or counted
+        assert session.query(Job).count() == 0
+    sent = client.post(
+        held, data={"csrf_token": token(client, held), "whole": "1", "images": "read"}
+    )
+    job = job_of(sent, offered)
+    assert (job.filename, job.image_pages, job.page_count) == ("scan.pdf", True, 2)
 
 
 def test_with_the_option_a_scan_becomes_a_job_that_remembers_it(offered):
@@ -111,6 +123,70 @@ def test_a_mixed_pdf_with_the_option_converts_and_without_it_keeps_the_scans_as_
     )
     # With it, nothing is offered: the pages are being read.
     assert "scanned or handwritten (" not in offered.browser.get(asked_at.headers["location"]).text
+
+
+def convert(env: WebEnv) -> str | None:
+    """Run the next job through the real pipeline with the offline model client."""
+    return Worker(
+        env.settings,
+        env.ctx.factory,
+        converter=convert_pdf,
+        client_factory=lambda s, b: make_vision_client(s, b, fake=True),
+    ).run_once()
+
+
+def test_pages_asked_for_and_not_read_say_so_and_offer_reading_them_again(offered):
+    """ux-instructor row 6: a page the job asked to be read that the model did not answer for
+    (the offline client refuses) is said to be not read this time, never "this tool does not
+    convert scans", and the review card and the job page offer reading it again."""
+    client = offered.browser
+    job = job_of(upload(client, scan_pdf(2), image_pages=True), offered)
+    assert convert(offered) == job.id
+    assert offered.job(job.id).error_code == "pages_not_converted"
+    for path in (f"/jobs/{job.id}", f"/jobs/{job.id}/review"):
+        page = client.get(path, follow_redirects=True).text
+        said = " ".join(page.split())
+        assert "could not be read this time" in said and "does not convert" not in said, path
+        assert f'action="/jobs/{job.id}/retry"' in page, path
+    sent = client.post(
+        f"/jobs/{job.id}/retry", data={"csrf_token": token(client, f"/jobs/{job.id}")}
+    )
+    assert sent.status_code == 303 and offered.job(job.id).status == "queued"
+
+
+@pytest.mark.parametrize("ended", ["finished", "stopped"])
+def test_a_document_reads_its_scanned_pages_with_one_button_counting_as_the_quota_says(
+    offered, ended
+):
+    """ux-instructor row 8: the pages a document kept as pictures, its box not checked, are read
+    by a button on its job page that queues the same job with the box checked, never by a new
+    upload. A finished one counts none of the day's pages (the file was counted at its upload
+    and is not sent again); one that stopped because every page was a scan had its pages given
+    back (`web.quota`), so they count again."""
+    client = offered.browser
+    job = job_of(upload(client, part_scanned_pdf()), offered)
+    if ended == "finished":
+        assert convert(offered) == job.id
+        assert offered.job(job.id).error_code == "pages_not_converted"
+    else:  # as the worker ends a file its probe could not tell was only scans
+        with session_scope(offered.ctx.factory) as session:
+            row = session.get(Job, job.id)
+            assert row is not None
+            row.status, row.error_code = JobStatus.FAILED, "scanned"
+            give_back_pages(session, job.user_id, row.page_count, day=utc_today())
+    button = f"/jobs/{job.id}/read-pages"
+    page = client.get(f"/jobs/{job.id}").text
+    assert f'action="{button}"' in page and "Upload it again with" not in page
+    with session_scope(offered.ctx.factory) as session:
+        counted = pages_used(session, job.user_id, utc_today())
+    sent = client.post(button, data={"csrf_token": token(client, f"/jobs/{job.id}")})
+    assert sent.status_code == 303
+    again = offered.job(job.id)
+    assert (again.status, again.image_pages) == ("queued", True)
+    with session_scope(offered.ctx.factory) as session:
+        now = pages_used(session, job.user_id, utc_today())
+    assert now == counted + (again.page_count if ended == "stopped" else 0)
+    assert f'action="{button}"' not in client.get(f"/jobs/{job.id}").text
 
 
 def test_the_page_quota_refuses_a_scan_like_any_other_document(tmp_path):

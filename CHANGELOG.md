@@ -243,6 +243,38 @@
 - The summary of a figure's description says which figure when the figure has no number:
   "Description of figure 2 of 3" (or "of the figure" when it is the only one), so a list of
   buttons tells them apart; numbered figures keep "Description of Figure 2.3".
+- The job page's step that reads whole pages says "Read the pages", not "Read the scanned
+  pages": it reads typed pages too.
+- A PDF of only scanned or handwritten pages sent without "Convert scanned or handwritten
+  pages" is held, not refused, and its page converts it with one button that reads the pages:
+  the file is never asked for again. Where it cannot be held (a revised version, over the limits
+  for one document, no room for waiting files) the refusal stands. The waiting-file lists say
+  which files wait for a choice about their scanned pages, not "too large".
+- A finished document whose scanned pages were kept as pictures because the box was not checked
+  has a button, "Read the pages kept as pictures", in place of "Upload it again with the box
+  checked": the same job goes back in the queue with the box checked, with its decisions kept,
+  none of the day's pages counted (the file was counted at its upload and is not sent again) and
+  a spending limit of its own, as "Convert it again" has. It is offered once.
+- A document that stopped because every page is scanned or handwritten (one the upload could not
+  tell was) offers "Read the pages" in place of "Upload it again with the box checked": the same
+  file is converted with the box checked, and its pages, given back when it stopped, count again
+  as for an upload. A review card's reason for a page kept as a picture names that button where
+  scanned pages are read when asked for, and no longer says to upload again where they are not.
+- A page a job asked to be read from an image that stayed an image is said to be not read this
+  time, with why, on the review card (both views), the job page's note and "Not handled" lines and
+  each item's reason; "This tool does not convert scans" is left to jobs that did not ask. Where
+  another try may read it (a refusal, an unusable answer, a timeout or a service error), the card
+  and the job page offer "Read the pages again", the job's try for what was not converted.
+- A file of a type the upload does not take is told what to do with it, by its kind, both when
+  it is chosen and when the server refuses it: a .doc is saved from Word as a .docx (where Word
+  files are taken) or a PDF, slides are saved as a .pptx (where taken) or a PDF, plain text is
+  printed to a PDF, and pictures go in one PDF, with "Convert scanned or handwritten pages"
+  where that is offered. One table gives every step. A password-protected or old Office file is
+  told the same.
+- The upload details, /limits, the guides and the privacy notice name only the Office kinds
+  this installation converts: one with Word and no PowerPoint converter no longer says
+  PowerPoint files become a PDF. Where a Word file is read from the file itself, the form now
+  takes a .docx even without LibreOffice.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

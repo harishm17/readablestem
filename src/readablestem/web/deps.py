@@ -118,10 +118,18 @@ class AppContext:
             self.worker.wake()
 
     def accepted_types(self, *, revision: bool = False) -> office_convert.AcceptedTypes:
-        """What this installation takes, worded once (`office_convert.accepted_types`).
-        `revision`: a revised version takes no LaTeX source."""
+        """What this installation takes, worded once (`office_convert.accepted_types`): the Office
+        kinds LibreOffice converts, and a Word file when it is read from the file itself
+        (`word_source_on`). `revision`: a revised version takes no LaTeX source, and its Word file
+        is not read from the file itself (`routes.jobs._place_word`)."""
         kinds = office_convert.input_kinds(self.settings)
-        return office_convert.accepted_types(kinds, self.latex_source_on and not revision)
+        if self.word_source_on and not revision and "docx" not in kinds:
+            kinds = ("docx", *kinds)
+        return office_convert.accepted_types(
+            kinds,
+            self.latex_source_on and not revision,
+            image_pages=self.settings.feature_image_pages,
+        )
 
     @property
     def model_vendor(self) -> str:

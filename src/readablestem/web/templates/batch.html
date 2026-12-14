@@ -12,11 +12,15 @@
 {% include "_batch_rows.html" %}
 {% if choose %}
 <section aria-labelledby="choose-heading">
-  <h2 id="choose-heading">Choose which pages to convert</h2>
-  <p>Too large for one conversion. Nothing has been converted yet.</p>
+  <h2 id="choose-heading">Choose what to convert</h2>
+  <p>Nothing has been converted yet.</p>
   <ul>
     {% for item in choose %}
-    <li><a href="/uploads/{{ item.id }}">Choose pages of {{ item.filename }}</a>, {{ item.pages }} pages</li>
+    {% if item.scans %}
+    <li><a href="/uploads/{{ item.id }}">Choose what happens to the scanned pages of {{ item.filename }}</a>, {{ item.pages }} pages</li>
+    {% else %}
+    <li><a href="/uploads/{{ item.id }}">Choose pages of {{ item.filename }}</a>, {{ item.pages }} pages: too large for one conversion</li>
+    {% endif %}
     {% endfor %}
   </ul>
 </section>

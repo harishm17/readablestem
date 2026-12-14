@@ -1,4 +1,5 @@
 {# Audiences: owner, reviewer, reader #}
+{% from "components/forms.html" import form with context %}
 {# The status box, inside the page's polite live region (job.html): the job's state
    (web/states.py), said once. Its label, message and gap notes change per step, not per
    element, so a screen reader hears each step once. Polled by htmx (204 while unchanged). #}
@@ -26,11 +27,16 @@
   {% if state.key != "partly_converted" %}{% for gap in state.gaps %}
   <p class="gap-note">{{ gap.text }}</p>
   {% endfor %}{% endif %}
-  {# The way to ask for scanned and handwritten pages to be read: the upload form with the
-     box checked (`states._offer`). #}
-  {% for gap in state.gaps if gap.action and gap.action.kind == "upload" %}
-  <p class="gap-action"><a href="{{ gap.action.href }}" id="read-pages-link">{{ gap.action.label }}</a></p>
-  {% endfor %}
+  {# The way to ask for scanned and handwritten pages to be read: one button that converts the
+     same document again with the box checked (`states.read_pages_step`, `web.retry.read_pages`):
+     a gap's action, or the next step of a document that stopped because every page is one. #}
+  {% set read = state.read_pages %}
+  {% if read %}
+  {% call form("job.retry", read.href, {"class": "inline-form gap-action", "id": "read-pages-form"}) %}
+    <p id="read-pages-explain">{{ read.explain }}</p>
+    <button type="submit" class="{{ 'button' if state.stopped else 'button-secondary' }}" aria-describedby="read-pages-explain">{{ read.label }}</button>
+  {% endcall %}
+  {% endif %}
   {% if paused_sentence|default("") %}
   <p id="paused-note">{{ paused_sentence }}</p>
   {% endif %}

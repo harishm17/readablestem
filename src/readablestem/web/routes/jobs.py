@@ -43,7 +43,6 @@ from readablestem.pipeline import (
     text_pass,
 )
 from readablestem.pipeline import language as languages
-from readablestem.pipeline.page_type import ImagePageCount
 from readablestem.source import envelope as source_envelope
 from readablestem.source import intake as source_intake
 from readablestem.source import latexml
@@ -248,10 +247,10 @@ def upload_error_message(
         )
     # One statement of what is taken, for the page and for this message (T3-30, D-009).
     accepted = ctx.accepted_types()
-    not_accepted = f"{name} is not {accepted.what}." + (
-        f" {accepted.note}" if accepted.note else ""
-    )
-    advice = "" if accepted.note else PDF_ADVICE  # one Office kind missing: say how to go on
+    # What to do instead, by the file's kind (ux-instructor row 20: one table for every type).
+    step = accepted.step_for(filename)
+    not_accepted = f"{name} is not {accepted.what}." + (f" {step}" if step else "")
+    advice = "" if step else PDF_ADVICE  # a kind with no step: say how to go on
     message = {
         "missing_file": f"Choose {accepted.what} to upload.",
         "bad_form": "The upload did not arrive complete. Please try again.",
@@ -274,8 +273,10 @@ def upload_error_message(
         "office_unavailable": f"{not_accepted}{advice} {NOTHING_TAKEN}",
         "office_unsupported": not_accepted,
         "office_old_or_locked": f"{name} is in an older Word or PowerPoint format (.doc or "
-        ".ppt), or it is protected with a password. Save a copy as .docx or .pptx "
-        "without a password, or save it as a PDF, and upload that.",
+        ".ppt), or it is protected with a password. "
+        # .doc or .ppt: its row says what this installation takes instead; a locked .docx or
+        # .pptx (a kind it takes, so no row): a copy without the password.
+        + (step or "Save a copy without a password, or save it as a PDF, and upload that."),
         "office_unsafe": f"{name} has something this tool will not open: macros, content "
         "linked from another file or web address, or far more data inside it than a "
         "document needs. Save a copy without them (put pictures in the file instead of "
@@ -742,7 +743,8 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
             if row["course"]:
                 shared_courses.setdefault((row["course"], row["owner"]), []).append(row)
         shared = [row for row in shared if not row["course"]]
-        # Large files waiting for their pages to be chosen (T3-3).
+        # Files waiting for a choice: of their pages (too large, T3-3), or about their scanned
+        # pages (WS7.8, and a file of only such pages, `_hold_only_images`).
         waiting = [
             {
                 "id": row.id,
@@ -750,6 +752,7 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
                 "pages": row.pages,
                 "size_text": pending.size_text(row.size_bytes),
                 "retain_until": as_utc(row.retain_until),
+                "scans": pending.waits_for_scans(ctx.settings, row.pages, row.scans_json),
             }
             for row in pending.live(session, user.id, now)
         ]
@@ -787,8 +790,9 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
             1 for row in listing.rows if row.status == JobStatus.DONE and row.open_decisions
         ),
         "word_export": export_docx.available(),  # "Download all as Word" needs pandoc
-        # Word (.docx) and PowerPoint (.pptx) files are taken (T3-30): the kinds installed.
-        "office_kinds": kinds,
+        # Word (.docx) and PowerPoint (.pptx) files are made into a PDF (T3-30): the kinds
+        # installed, named only when converted (ux-instructor row 21).
+        **office_convert.office_context(kinds, ctx.word_source_on),
         # "Convert scanned or handwritten pages" is offered (ADR 0007, FEATURE_IMAGE_PAGES).
         "image_pages_offered": ctx.settings.feature_image_pages,
         "image_pages_cost": outcome_words.image_pages_cost(ctx.settings),
@@ -800,16 +804,13 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
 
 
 @router.get("/app")
-def app_home(request: Request, user: UserDep, revises: str = "", image_pages: str = "") -> Response:
+def app_home(request: Request, user: UserDep, revises: str = "") -> Response:
     ctx = get_ctx(request)
     if revises and _users_revision(ctx, user, revises) and _is_source_job(ctx, revises):
         return _upload_error_page(request, user, "revise_source", 400)
     context = app_context(ctx, user)
     if revises:
         context |= revision_context(ctx, user, revises)
-        if image_pages == "on" and context.get("revises"):
-            # The job page's "Upload it again with the box checked" (`states._offer`).
-            context["image_pages_default"] = True
     return render(request, "app.html", context)
 
 
@@ -1061,7 +1062,7 @@ class Placed:
     estimated: bool = False  # `pages` is what the file counts as (a source), not a page count
     # Scanned and handwritten pages the box was not checked for (`page_type.ImagePageCount`
     # as a dict): kept as pictures, with the price of reading them said beside the document.
-    scans: dict[str, int] | None = None
+    scans: dict[str, int | str] | None = None
 
 
 def _storage_placed(
@@ -1292,6 +1293,25 @@ def _place_files(
             may_have = bool(s.feature_image_pages and image_pages and found.possible)
             convert_images = image_pages and may_have
         except UploadRejected as exc:
+            held = None
+            if exc.code in IMAGE_PAGE_REFUSALS and s.feature_image_pages and revises is None:
+                held = _hold_only_images(
+                    ctx,
+                    user,
+                    file.filename,
+                    data,
+                    exc.code,
+                    deadline,
+                    mode,
+                    course_id,
+                    exam,
+                    office=census.to_json() if census else None,
+                    language=language,
+                )
+            if held is not None:
+                held.office = office
+                placed.append(held)
+                continue
             placed.append(
                 Placed(
                     file.filename,
@@ -1624,6 +1644,61 @@ SOURCE_MEDIA_TYPES = {
 }
 
 
+def _hold_only_images(
+    ctx: AppContext,
+    user: CurrentUser,
+    filename: str,
+    data: bytes,
+    code: str,
+    deadline: float,
+    mode: str,
+    course_id: str | None,
+    exam: bool,
+    *,
+    office: dict | None,
+    language: str | None,
+) -> Placed | None:
+    """A file of only scanned or handwritten pages sent without the box checked (`code`, one of
+    `pdf_probe.IMAGE_PAGE_REFUSALS`) is held, as a file over the limits is (`web.pending`), and
+    its page asks for the pages to be read with one button: the file is not asked for again
+    (ux-instructor row 7). Nothing is converted or counted until then. The probe is run again
+    accepting such pages, for the count and the moved bytes that are stored. None where it
+    cannot be held (over the limits for one document, the room for waiting files full, the time
+    used up): the refusal stands, and it says what to check."""
+    s = ctx.settings
+    remaining = deadline - time.monotonic()
+    if remaining < 1.0:
+        return None
+    try:
+        pages, found, moved = inspect_upload(
+            data,
+            max_pages=s.source_page_limit,
+            timeout_s=min(INSPECT_TIMEOUT_S, remaining),
+            allow_image_pages=True,
+            count_image_pages=True,
+            max_bytes=s.upload_limit_bytes,
+        )
+    except UploadRejected:
+        return None
+    if pages > s.max_pages_per_job or len(data) > max_upload_bytes(s.max_upload_mb):
+        return None
+    scans = asdict(found) | {pending.ONLY_IMAGES: code}
+    held = _keep_for_parts(
+        ctx,
+        user,
+        UploadedFile(filename, moved),
+        pages,
+        mode,
+        course_id,
+        exam,
+        None,
+        office=office,
+        scans=scans,
+        language=language,
+    )
+    return held if held.pending_id else None
+
+
 def _keep_for_parts(
     ctx: AppContext,
     user: CurrentUser,
@@ -1635,7 +1710,7 @@ def _keep_for_parts(
     revises: str | None,
     image_pages: bool = False,
     office: dict | None = None,
-    scans: dict[str, int] | None = None,
+    scans: dict[str, int | str] | None = None,
     language: str | None = None,
 ) -> Placed:
     """A file over the page or size limit is kept for the person to choose its pages
@@ -1723,7 +1798,7 @@ def scans_note(settings: Settings, item: Placed) -> str:
     has none). The upload's answer and the batch page's row both say it, from the stored counts."""
     if not item.scans or not settings.feature_image_pages:
         return ""
-    return outcome_words.image_pages_offer(ImagePageCount(**item.scans), settings)
+    return outcome_words.image_pages_offer(pending.image_count(item.scans), settings)
 
 
 def _results_redirect(ctx: AppContext, user: CurrentUser, placed: list[Placed]) -> Response:
@@ -2209,18 +2284,7 @@ def retry_job(request: Request, job_id: str, user: UserDep) -> Response:
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER, lock=True)
         owned_id = job.id  # the redirect is built from the owned row, not the request
-        others = int(
-            session.scalar(
-                select(func.count())
-                .select_from(Job)
-                .where(
-                    Job.user_id == user.id,
-                    Job.id != job.id,
-                    Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
-                )
-            )
-            or 0
-        )
+        others = _active_others(session, user, job)
         # A document canceled before any worker began it had its pages given back: converting
         # it counts them again (a canceled one that had begun kept them counted).
         recount = job.error_code == states.CANCELED and not job.attempts
@@ -2268,6 +2332,97 @@ def retry_job(request: Request, job_id: str, user: UserDep) -> Response:
         if started == "retry"
         else "Your document is queued to be converted again with the current version. Your "
         "decisions are kept, and nothing was counted against your daily pages.",
+        undo=False,
+        kind="success",
+    )
+    return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
+
+
+def _active_others(session: Session, user: CurrentUser, job: Job) -> int:
+    """The person's other documents waiting or converting (`access.files_per_upload` caps them)."""
+    return int(
+        session.scalar(
+            select(func.count())
+            .select_from(Job)
+            .where(
+                Job.user_id == user.id,
+                Job.id != job.id,
+                Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
+            )
+        )
+        or 0
+    )
+
+
+READ_PAGES_REFUSED = {
+    "not_offered": (
+        409,
+        "Nothing to read",
+        "This document has no pages kept as pictures that can be read now, or they are being "
+        "read already. Nothing was changed.",
+    ),
+    "too_many_active": RETRY_REFUSED["too_many_active"],
+    "over_quota": RETRY_REFUSED["over_quota"],
+}
+
+
+@router.post("/jobs/{job_id}/read-pages", dependencies=[limited("retry"), Depends(require_csrf)])
+@submit_once("job.retry")
+def read_pages_job(request: Request, job_id: str, user: UserDep) -> Response:
+    """ "Read the pages kept as pictures" on a finished document whose box "Convert scanned or
+    handwritten pages" was not checked, and "Read the pages" on one that stopped because every
+    page is scanned or handwritten (ux-instructor row 8, `web.retry.read_pages`): the same job,
+    with the file it was uploaded with, goes back in the queue with the box checked. A finished
+    document counts no page (it is not an upload: the pages were counted when the file was); a
+    stopped one gave its pages back, so they count again, as "Convert it" after a cancel
+    (`web.quota`). The decisions are kept, and every limit holds: the job's own spend caps
+    (counted from what it had spent, with the larger cap of a job that reads such pages), the
+    daily budget, the documents waiting or converting at once and the rate limit. Offered once:
+    after it the job has the box checked."""
+    ctx = get_ctx(request)
+    enforce(request, "retry_user", user.id)
+    refused = ""
+    recounted = False
+    with session_scope(ctx.factory) as session:
+        job = job_access(session, job_id, user, OWNER, lock=True)
+        owned_id = job.id  # the redirect is built from the owned row, not the request
+        recount = states.stopped_for_scans(states.Facts.of(job))
+        try:
+            retry_rules.read_pages(
+                job,
+                ctx.settings,
+                active_others=_active_others(session, user, job),
+                max_active=access.files_per_upload(user.access_tier),
+            )
+        except retry_rules.RetryRefused as exc:
+            refused = exc.code
+            if refused == "not_offered" and job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+                refused = "already_queued"
+        else:
+            quota = access.page_quota(ctx.settings, user.access_tier)
+            if recount and not try_consume_pages(
+                session, user.id, job.page_count, quota=quota, day=utc_today()
+            ):
+                session.rollback()  # it stays stopped, and nothing was counted
+                refused = "over_quota"
+            else:
+                recounted = recount
+                say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
+    if refused == "already_queued":
+        flash(request, RETRY_ALREADY, undo=False)  # a second click: already what was asked
+        return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
+    if refused:
+        status, title, message = READ_PAGES_REFUSED[refused]
+        raise PageError(status, title, message, context={"job_id": job_id})
+    ctx.wake_worker()
+    log_event(logger, "job_read_pages", job_id=job_id)
+    flash(
+        request,
+        "Your document is queued to be converted with its scanned and handwritten pages read. "
+        "Its pages were counted against today's pages."
+        if recounted
+        else "Your document is queued to be converted again with its scanned and handwritten "
+        "pages read. Your decisions are kept, and nothing was counted against your daily pages.",
         undo=False,
         kind="success",
     )
