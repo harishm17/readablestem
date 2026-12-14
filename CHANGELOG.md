@@ -45,6 +45,14 @@
 - Review screens, messages, the record and the "who receives the pictures" list call the model
   "the tool" (and its other reading "the second reading"), never "the reader" or "the page
   reader". What is sent and to whom is unchanged.
+- Review screen: writing on a converted page that the reading left out has its field labelled
+  "What the writing says", shows the part outlined among the lines around it, keeps "Save and
+  accept" as the filled button, and its other choice says that students get a picture marked
+  "Not converted" that a screen reader does not read. Real figures keep "Alt text".
+- Review screen: a paragraph or list item whose answer options ran together lists the parts the
+  split would give and has "Split into one part per option" as its filled button (the page tools'
+  split, in one step). "Looks right" says students get the text as the PDF has it, and a list
+  item no longer offers "Keep the original", which gave students the same file.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

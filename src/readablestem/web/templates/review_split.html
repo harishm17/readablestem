@@ -31,18 +31,28 @@
    picture, the reading, the field) as a child of the card itself: `position: sticky; bottom`
    holds a bar only above content that comes before it, so placed first it scrolled away as
    soon as the field was reached (ux-visual-design #2). #}
-{% macro decide_row(item, form_id=None) %}
+{% macro decide_row(item, form_id=None, split=None) %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
+{# `split`: the card's panel when its options run together and the block can be split
+   (`p.split_lines`). With two or more parts found, "Split into one part per option" posts
+   them (the `split-` form in `text_body`) and is the filled button; with one, it opens the
+   page tools' split, where the reviewer puts the breaks. #}
+{% set parts = split.split_lines.split("\n")|length if split and split.split_lines else 0 %}
 <div class="decision-bar" role="group" aria-label="Choices for {{ name }}"{% if form_id %} data-decide-form="{{ form_id }}"{% endif %}>
   {{ error_line(item, "actions") }}
   <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
+    {% if parts > 1 %}
+    <button type="submit" form="split-{{ eid }}" class="button" data-role="split-options" aria-describedby="split-note-{{ eid }}">Split into one part per option<span class="visually-hidden"> ({{ name }})</span></button>
+    {% elif parts and split.change_href %}
+    <a class="button-secondary" href="{{ split.change_href }}" data-role="split-options">Split into one part per option<span class="visually-hidden"> ({{ name }}), in the page tools</span></a>
+    {% endif %}
     {% if item.can_accept %}
-    <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="accept" class="button" data-role="accept" aria-describedby="accept-note-{{ eid }}">{{ item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
+    <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="accept" class="{{ 'button-secondary' if parts > 1 else 'button' }}" data-role="accept" aria-describedby="accept-note-{{ eid }}">{{ item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
     {% endif %}
     {% if item.can_reject %}<button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="reject" class="button-secondary" data-role="reject" data-tone="quiet" aria-describedby="reject-note-{{ eid }}">{{ item.reject.button }}<span class="visually-hidden"> ({{ name }})</span></button>{% endif %}
   </div>
-  {% if item.can_accept %}<p class="hint decide-note" id="accept-note-{{ eid }}">{{ item.accept_label }} keeps it as proposed.</p>{% endif %}
+  {% if item.can_accept %}<p class="hint decide-note" id="accept-note-{{ eid }}">{{ item.accept_note or item.accept_label ~ " keeps it as proposed." }}</p>{% endif %}
   {% if item.can_reject %}<p class="hint decide-note" id="reject-note-{{ eid }}">{{ item.reject.consequence }}</p>{% endif %}
 </div>
 {% endmacro %}
@@ -309,7 +319,10 @@
 {% set item = p.item %}
 {% set eid = item.element_id %}
 <figure class="figure-view">
-  {% if item.crop_url %}
+  {% if item.omitted_writing and p.region_url %}
+  {# writing the reading left out: the page's width round it, the part to copy outlined #}
+  {{ region(p) }}
+  {% elif item.crop_url %}
   {{ crop_image(item, item.label ~ " as it is in the PDF.", zoom=true) }}
   {{ enlarge(item.crop_url, item.label|lower) }}
   {% else %}
@@ -402,10 +415,20 @@
   <div><dt>{{ item.read_label }}</dt><dd class="read-text" dir="auto"{% if item.read_lang %} lang="{{ item.read_lang }}"{% endif %}>{{ item.read_text or "(no text)" }}</dd></div>
 </dl>
 {% if p.change_href %}<p class="notice-actions"><a class="button-secondary" href="{{ p.change_href }}" data-role="change-words">Change the words<span class="visually-hidden"> of {{ item.label|lower }}</span></a></p>{% endif %}
+{% set parts = p.split_shown %}
+{% if parts|length > 1 %}
+{# The page tools' split (routes/edits.py `edit_element`, action "split") with the breaks the
+   tool found before each later option label: the parts are listed before the choice. #}
+{% call form("review.edit_element", "/jobs/" ~ job.id ~ "/edit/" ~ eid, {"id": "split-" ~ eid, "class": "split-preview"}) %}
+  <input type="hidden" name="version" value="{{ result_version }}"><input type="hidden" name="action" value="split"><input type="hidden" name="lines" value="{{ p.split_lines }}">
+  <p class="hint" id="split-note-{{ eid }}">Split into one part per option gives students {{ parts|length }} separate {{ "list items" if item.kind == "list_item" else "paragraphs" }}, each read on its own:</p>
+  <ul class="split-parts">{% for line in parts %}<li>{{ line }}</li>{% endfor %}</ul>
+{% endcall %}
+{% endif %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
 {% endcall %}
-{{ decide_row(item, "decide-" ~ eid) }}
+{{ decide_row(item, "decide-" ~ eid, p if p.split_lines else None) }}
 {% endmacro %}
 
 {% macro heading_body(p) %}

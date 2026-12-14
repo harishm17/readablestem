@@ -86,7 +86,7 @@ from readablestem.web import (
     shares,
     strings,
 )
-from readablestem.web.compare import region_pixels
+from readablestem.web.compare import is_omitted_writing, region_pixels
 from readablestem.web.db import Blob, Job, ReviewEdit, session_scope
 from readablestem.web.deps import (
     ELEMENT_ID,
@@ -205,6 +205,12 @@ FIGURE_SAVED_OPEN = (
     "Saved, not accepted yet. This figure still needs your decision: choose Accept when "
     "the alt text is right."
 )
+# ... and the same for writing the reading left out (`compare.is_omitted_writing`).
+WRITING_SAVED_ACCEPTED = "Saved and accepted. Students now hear your words for this writing."
+WRITING_SAVED_OPEN = (
+    "Saved, not accepted yet. This writing still needs your decision: choose Accept when "
+    "your words are right."
+)
 # A table edit: the decision stays open while a required check fails (web.review
 # `table_still_open`), and the grid read from the PDF is not checked against itself.
 TABLE_OPEN = (
@@ -219,6 +225,7 @@ EDIT_ANYWAY = "edit_anyway"  # the action of "Use my edit anyway"
 # What the words of a text decision are called on its card: the text layer's, not a picture's.
 TEXT_LAYER_LABEL = "Text as the PDF gives it"
 LOOKS_RIGHT = "Looks right"
+TEXT_AS_PDF = "Looks right: students get the text as the PDF has it."
 ANYWAY_DONE = "Your edit was saved as you wrote it, although it differs from the PDF."
 
 
@@ -303,6 +310,16 @@ KEPT_IMAGE_WORDS = RejectWords(
     strings.KEPT_AS_IMAGE,
 )
 
+# Writing the reading left out, kept as the picture of it (`compare.is_omitted_writing`):
+# students get the picture marked "Not converted", and a screen reader says only that.
+OMITTED_WRITING_WORDS = RejectWords(
+    strings.KEEP_AS_IMAGE,
+    "Students see this part of the page as a picture marked “Not converted”; a screen "
+    "reader says only that it is not converted, not what it says.",
+    "Kept as an image, marked “Not converted”.",
+    strings.KEPT_AS_IMAGE,
+)
+
 # A page that could not be drawn (`page_not_rendered`): there is no picture, only a note.
 NOT_RENDERED_WORDS = RejectWords(
     strings.KEEP_AS_NOTE,
@@ -322,6 +339,8 @@ def reject_words(
         return NOT_RENDERED_WORDS if fix.reason == "page_not_rendered" else KEPT_IMAGE_WORDS
     if fix is not None and reject_keeps(origin, fix, element) == "written":
         return AS_WRITTEN_WORDS
+    if kind is Kind.FIGURE and is_omitted_writing(element):
+        return OMITTED_WRITING_WORDS
     if kind is Kind.HEADING:
         return BOLD_TEXT_WORDS if element is not None and element.bold else PLAIN_TEXT_WORDS
     return REJECT_WORDS.get(kind, OTHER_WORDS)
@@ -342,11 +361,12 @@ def done_message(change: ReviewChange, element: Element | None, origin: str = "p
         return DESCRIPTION_REMOVED
     if change.anyway:
         return ANYWAY_DONE
+    writing = is_omitted_writing(element)
     if change.kept_open:
-        return FIGURE_SAVED_OPEN
+        return WRITING_SAVED_OPEN if writing else FIGURE_SAVED_OPEN
     message = DONE_MESSAGES.get(change.action, "Done.")
     if change.action == "edit" and change.fix.kind is Kind.FIGURE:
-        message = FIGURE_SAVED_ACCEPTED
+        message = WRITING_SAVED_ACCEPTED if writing else FIGURE_SAVED_ACCEPTED
     if change.action == "edit" and change.fix.kind is Kind.TABLE:
         if change.fix.pending:
             message = TABLE_OPEN
@@ -554,6 +574,8 @@ class ReviewItem:
     read_lang: str = ""
     reason_lead: str = "Not converted"  # "Check this" for a text decision: the words are there
     accept_label: str = "Accept"  # "Looks right" for a text decision: the words are right
+    # The line under the accept button: what students get. Empty: "<label> keeps it as proposed."
+    accept_note: str = ""
     # What a screen reader gets from the PDF for an equation: its text layer ("" when
     # the PDF has none). Shown only to the job's owner, on the review screens.
     text_layer: str = ""
@@ -574,6 +596,9 @@ class ReviewItem:
     describe_hint: str = ""
     # A figure: what its alt text should say for the kind of figure it is (`ALT_GUIDANCE`).
     alt_guidance: str = ""
+    # Writing on a converted page that the reading left out (`compare.is_omitted_writing`):
+    # a figure whose field holds what the writing says, not a description of a picture.
+    omitted_writing: bool = False
     # An equation that waits (WS8.5, WS4.5): read its picture again, and give its glyphs back
     # to the text. Not offered where there is no picture, no text from the PDF, or it is a
     # table's cell (`_item(tied=...)`).
@@ -1048,6 +1073,7 @@ def _item(
         read_label=TEXT_LAYER_LABEL if fix.reason in TEXT_NOTICE_OF else ReviewItem.read_label,
         read_lang=(element.lang or "") if element is not None else "",
         accept_label=LOOKS_RIGHT if fix.reason in TEXT_NOTICE_OF else ReviewItem.accept_label,
+        accept_note=TEXT_AS_PDF if fix.reason in TEXT_NOTICE_OF else "",
         reason_lead="Look at this" if fix.reason in TEXT_NOTICE_OF else ReviewItem.reason_lead,
         text_layer=(element.text or "").strip()
         if element is not None and fix.kind is Kind.EQUATION
@@ -1075,12 +1101,15 @@ def _item(
         )
         if describable
         else "",
-        alt_guidance=ALT_GUIDANCE.get(
+        alt_guidance=ALT_GUIDANCE["omitted_writing"]
+        if is_omitted_writing(element)
+        else ALT_GUIDANCE.get(
             "text_image" if fix.figure.role == "text-image" else fix.figure.figure_type,
             ALT_GUIDANCE["other"],
         )
         if fix.figure is not None
         else "",
+        omitted_writing=fix.kind is Kind.FIGURE and is_omitted_writing(element),
         can_read_again=_own_equation(fix, element, origin, tied) and fix.element_id in crop_ids,
         can_not_equation=_own_equation(fix, element, origin, tied)
         and bool((element.text or "").strip() if element is not None else ""),
@@ -1116,6 +1145,9 @@ ALT_GUIDANCE = {
     "text_image": "Say what kind of writing it is and what it is about; put the words in the "
     "long description.",
     "other": "Say what it shows and why it matters here.",
+    # writing the reading left out (`compare.is_omitted_writing`): students hear these words
+    "omitted_writing": "Copy the words, numbers and symbols in the outlined part, in the "
+    "order they are read.",
 }
 
 

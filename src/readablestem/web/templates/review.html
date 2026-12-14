@@ -67,7 +67,9 @@
 <div class="fix-body">
   {% if item.kind in ("equation", "figure", "table", "paragraph", "list_item") and (item.crop_url or not from_source) %}
   <figure class="crop">
-    {% if item.crop_url %}
+    {% if item.omitted_writing %}
+    {{ region_image("/jobs/" ~ job.id ~ "/regions/" ~ eid ~ ".png", item.label ~ " in the PDF, outlined, with the lines around it.", none, name) }}
+    {% elif item.crop_url %}
     {{ crop_image(item, "The original " ~ name ~ " from page " ~ item.page ~ " of the " ~ (source|default("PDF")) ~ ", as an image.") }}
     {% else %}
     <p>No image of the original is available.</p>

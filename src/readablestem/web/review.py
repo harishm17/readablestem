@@ -1511,10 +1511,13 @@ def reject_keeps(origin: str, fix: Fix, element: Element | None) -> str:
     or "nothing" (no picture and no text: the file would say only that the original is not
     available, so the choice is not offered and a posted one is refused). "" for every other
     kind. A source has no page pictures until its witness gives them (plan WS18.4)."""
+    if fix.reason in TEXT_NOTICE_OF:
+        # A doubt about the words of a text layer, on a paragraph or a list item: no picture
+        # is made of it, and the words stay as the PDF has them whichever way it is decided,
+        # so "keep the original" would give students the same file as "Looks right".
+        return "nothing"
     if fix.kind not in KEPT_AS_PICTURE:
         return ""
-    if fix.reason in TEXT_NOTICE_OF:
-        return "nothing"  # a doubt about the words of a text layer: no picture is made of it
     if origin == "pdf":
         return "picture"
     return "written" if element is not None and (element.text or "").strip() else "nothing"

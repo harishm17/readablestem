@@ -51,6 +51,7 @@ from sqlalchemy import select
 from readablestem.core import triage, uid
 from readablestem.core.types import INLINE_MARKER_RE, DocumentResult, Element, Fix, Kind, Status
 from readablestem.pipeline import table_math
+from readablestem.pipeline.notices import OPTION_LABELS_REASON
 from readablestem.pipeline.validate import ALT_WARN_CHARS
 from readablestem.web import (
     bulk_accept,
@@ -77,6 +78,7 @@ from readablestem.web.compare import (
     compare_equation,
     compare_geometry,
     context_clip,
+    is_omitted_writing,
     region_clip,
     region_pixels,
     suggest_fix,
@@ -458,6 +460,11 @@ class Panel:
     region_size: tuple[int, int] | None = None  # its size in pixels (width, height), about
     # Text read from an image of a page: the page tools with this paragraph open to change.
     change_href: str | None = None
+    # Answer options run together (`text.option_labels`) in a block that can be split: its
+    # words with a break before each later option label (`page_edits.proposed_lines`), which
+    # the card's own "Split into one part per option" posts to the page tools' split.
+    split_lines: str = ""
+    split_shown: list[str] = field(default_factory=list)  # the parts, as students get them
     show_on_page: str | None = None
     prev_href: str | None = None
     prev_label: str = ""
@@ -980,6 +987,11 @@ class SplitBuilder:
             panel.region_alt = f"{item.label} in the PDF, with the words around it{outlined}."
         elif fix.kind is Kind.FIGURE and element is not None:
             panel.evidence = self.evidence(fix, element, item, panel)
+            if item.omitted_writing:
+                # writing the reading left out: shown with the lines round it, to copy
+                panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
+                panel.region_size = self.region_size(element, fix.kind)
+                panel.region_alt = f"{item.label} in the PDF, outlined, with the lines around it."
         elif fix.kind is Kind.HEADING and element is not None:
             panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
             panel.region_size = self.region_size(element, fix.kind)
@@ -996,6 +1008,17 @@ class SplitBuilder:
                     tools=True,
                     change=element.id,
                 )
+                if fix.reason == OPTION_LABELS_REASON and not page_edits.split_blocked(
+                    self.result, element
+                ):
+                    panel.split_lines = page_edits.proposed_lines(element)
+                    # as students get them: a list item's first part keeps its marker ("b)"),
+                    # the later ones start with theirs (`page_edits.split_block`)
+                    marker = element.list_marker if element.kind is Kind.LIST_ITEM else None
+                    panel.split_shown = [
+                        f"{marker} {line}" if marker and not n else line
+                        for n, line in enumerate(panel.split_lines.split("\n"))
+                    ]
         elif fix.kind is Kind.TABLE:
             if element is not None:
                 panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
@@ -2272,5 +2295,7 @@ def _render_region(
         zoom=FIGURE_REGION_ZOOM,
         max_side=page_images.REGION_MAX_SIDE_PX,
         clip=clip,
+        # left-out writing is cut with the page round it: the part to copy is outlined
+        box=element.bbox if is_omitted_writing(element) else None,
         cache_as=kept,
     )

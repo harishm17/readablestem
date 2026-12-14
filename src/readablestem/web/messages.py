@@ -509,8 +509,8 @@ REASON_MESSAGES: dict[str, str] = {
     "original: if they read right, choose Looks right; if not, change the words.",
     "text.option_labels": "Answer options (A, B, C and so on) run together in one paragraph or "
     "list item, so a screen reader reads them as one block. If each option can still be told "
-    "from the next, choose Looks right; if not, split it into one part for each option with "
-    "“Split this paragraph into separate parts” in the page tools, or change the words.",
+    "from the next, choose Looks right; if not, split it into one part per option, or change "
+    "the words.",
     "text.not_on_page": "The words of this paragraph or list item are not in the page students "
     "are given. They are shown here as the PDF has them: read them against the original, and "
     "add them back with the page tools if students need them.",
