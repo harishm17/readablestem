@@ -177,6 +177,7 @@ from readablestem.web.routes.jobs import (
     restart_owner_clock,
 )
 from readablestem.web.shares import REVIEW
+from readablestem.web.states import READ_AGAIN
 from readablestem.web.table_card import TableCard, table_card
 from readablestem.web.views import (
     CropSizes,
@@ -681,6 +682,9 @@ class PageGroupView:
     size: int
     state: str = ""  # once decided: what they are now
     reading: str = ""  # when they were tried from an image (the option): why they stayed images
+    # The job asked for them to be read, and reading them again may work (ux-instructor row 6):
+    # the card offers the try that sends those pages again: its label (`states.READ_AGAIN`).
+    read_again: str = ""
     values: dict[str, str] = field(default_factory=dict)
     error: str | None = None
     notices: list[Notice] = field(default_factory=list)
@@ -770,6 +774,25 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
         ),
     },
 }
+# Pages the job asked to be read from an image and that were tried but stayed images
+# (`outcome.tried_pages`, ux-instructor row 6): whatever reason they were kept for, they could
+# not be read this time; "this tool does not convert scans" is for a job that did not ask.
+PAGE_GROUP_NOT_READ = {
+    "title": ("Page not read this time", "Pages not read this time"),
+    "lead": ("{pages} could not be read this time.", "{pages} could not be read this time."),
+    "explain": (
+        "It was sent to be read from an image. In the HTML the page is an image marked “Not "
+        "converted”, so a student using a screen reader hears only that.",
+        "They were sent to be read from an image. In the HTML each page is an image marked "
+        "“Not converted”, so a student using a screen reader hears only that.",
+    ),
+}
+READ_AGAIN_HINT = (
+    "Reading it again may work: only the pages that could not be read are sent, and no pages "
+    "are counted against the day's.",
+    "Reading them again may work: only the pages that could not be read are sent, and no "
+    "pages are counted against the day's.",
+)
 # A decided page (or piece of handwriting) kept as an image, in the list of decisions.
 KEPT_IMAGE_STATE = (
     "Kept as an image, marked “Not converted”: a student using a screen reader hears only "
@@ -852,6 +875,17 @@ def page_group_view(
     region = reason == "handwriting_on_page"
     hint_kind = "handwriting" if region else "drawn" if reason == "unread_page" else "page"
     hint = PAGE_GROUP_HINTS[hint_kind][many]
+    tried = (
+        outcome.tried_pages((r.page, r.outcome) for r in result.image_pages.per_page)
+        if result.image_pages is not None and not region
+        else {}
+    )
+    asked = [p for p in pages if p - 1 in tried]
+    read_again = any(tried[p - 1] in outcome.READ_AGAIN_OUTCOMES for p in asked)
+    if asked:
+        words = PAGE_GROUP_NOT_READ
+        if read_again:
+            hint = READ_AGAIN_HINT[many]
     button = strings.KEEP_AS_IMAGE
     kept = {p - 1 for p in pages}
     hidden_chars = sum(t.left_out_chars for t in result.page_types if t.page in kept)
@@ -886,6 +920,7 @@ def page_group_view(
         hint=hint,
         hidden=hidden,
         reading=reading_note(result, pages) if not region else "",
+        read_again=READ_AGAIN if read_again else "",
         button=button,
         members=waiting,
         pages=pages,
@@ -977,6 +1012,7 @@ def _item(
     origin: str = "pdf",
     tied: frozenset[str] | None = None,
     scan_cost: str = "",
+    not_read: frozenset[int] = frozenset(),
 ) -> ReviewItem:
     """`label`: the item's name (`web.review.item_labels`), else kind and `number`;
     `source_note`: `messages.source_item_notes` for this item; `origin`: the result's;
@@ -1018,7 +1054,11 @@ def _item(
         pending=needs_attention(fix.status),
         confidence_label=confidence_label(fix.confidence),
         checks=[_check_view(c, fix, note=optional) for c in fix.failed_checks],
-        reason=explain_reason(reason, scan_cost=scan_cost) if reason else None,
+        reason=explain_reason(
+            reason, scan_cost=scan_cost, not_read=element is not None and element.page in not_read
+        )
+        if reason
+        else None,
         crop_url=f"/jobs/{job_id}/crops/{fix.element_id}.png"
         if fix.element_id in crop_ids
         else None,
@@ -1731,6 +1771,7 @@ def _page(
     notes = source_item_notes(result)
     tied = table_math.tied_ids(result.elements)
     scan_cost = outcome.image_pages_cost_offered(get_ctx(request).settings)
+    not_read = outcome.not_read_pages(result)
     items = {
         f.element_id: _item(
             f,
@@ -1744,6 +1785,7 @@ def _page(
             origin=result.origin,
             tied=tied,
             scan_cost=scan_cost,
+            not_read=not_read,
         )
         for g in fix_groups
         for f in (*g.pending, *g.optional, *g.done)

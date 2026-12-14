@@ -125,19 +125,42 @@ def test_a_mixed_pdf_with_the_option_converts_and_without_it_keeps_the_scans_as_
     assert "scanned or handwritten (" not in offered.browser.get(asked_at.headers["location"]).text
 
 
+def convert(env: WebEnv) -> str | None:
+    """Run the next job through the real pipeline with the offline model client."""
+    return Worker(
+        env.settings,
+        env.ctx.factory,
+        converter=convert_pdf,
+        client_factory=lambda s, b: make_vision_client(s, b, fake=True),
+    ).run_once()
+
+
+def test_pages_asked_for_and_not_read_say_so_and_offer_reading_them_again(offered):
+    """ux-instructor row 6: a page the job asked to be read that the model did not answer for
+    (the offline client refuses) is said to be not read this time, never "this tool does not
+    convert scans", and the review card and the job page offer reading it again."""
+    client = offered.browser
+    job = job_of(upload(client, scan_pdf(2), image_pages=True), offered)
+    assert convert(offered) == job.id
+    assert offered.job(job.id).error_code == "pages_not_converted"
+    for path in (f"/jobs/{job.id}", f"/jobs/{job.id}/review"):
+        page = client.get(path, follow_redirects=True).text
+        said = " ".join(page.split())
+        assert "could not be read this time" in said and "does not convert" not in said, path
+        assert f'action="/jobs/{job.id}/retry"' in page, path
+    sent = client.post(
+        f"/jobs/{job.id}/retry", data={"csrf_token": token(client, f"/jobs/{job.id}")}
+    )
+    assert sent.status_code == 303 and offered.job(job.id).status == "queued"
+
+
 def test_a_finished_document_reads_its_kept_pages_with_one_button_and_no_pages_counted(offered):
     """ux-instructor row 8: the pages a document kept as pictures, its box not checked, are read
     by a button on its job page that queues the same job with the box checked. It counts none
     of the day's pages (the file was counted at its upload and is not sent again)."""
     client = offered.browser
     job = job_of(upload(client, part_scanned_pdf()), offered)
-    worker = Worker(
-        offered.settings,
-        offered.ctx.factory,
-        converter=convert_pdf,
-        client_factory=lambda s, b: make_vision_client(s, b, fake=True),
-    )
-    assert worker.run_once() == job.id
+    assert convert(offered) == job.id
     assert offered.job(job.id).error_code == "pages_not_converted"
     button = f"/jobs/{job.id}/read-pages"
     assert f'action="{button}"' in client.get(f"/jobs/{job.id}").text

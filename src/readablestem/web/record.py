@@ -43,7 +43,7 @@ from readablestem.core.types import (
 from readablestem.pipeline import checked, checked_words
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline.checked import CheckedSummary
-from readablestem.web import exam, job_page, strings
+from readablestem.web import exam, job_page, outcome, strings
 from readablestem.web.database import as_utc
 from readablestem.web.dates import format_when, machine_date
 from readablestem.web.messages import (
@@ -611,6 +611,7 @@ def build(
     for block in result.left_out_blocks:
         elements.setdefault(block.element.id, block.element)
     labels = item_labels(result)
+    not_read = outcome.not_read_pages(result)  # 0-based
     ref = _item_ref(result, review_url)
     counts = job_page.breakdown(result.fixes, result.notices)
     summary = checked.of_result(result)
@@ -647,7 +648,9 @@ def build(
             item=labels.get(p.element_id)
             or KIND_LABELS.get(elements[p.element_id].kind, p.kind.title()),
             page=p.page if summary.origin == "pdf" else None,  # a source has no pages
-            why=explain_reason(fix.reason, scan_cost=scan_cost).text
+            why=explain_reason(
+                fix.reason, scan_cost=scan_cost, not_read=p.page - 1 in not_read
+            ).text
             if (fix := fixes.get(p.element_id)) is not None and fix.reason
             else "",
             ref=ref(

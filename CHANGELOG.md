@@ -20,6 +20,11 @@
   checked": the same job goes back in the queue with the box checked, with its decisions kept,
   none of the day's pages counted (the file was counted at its upload and is not sent again) and
   a spending limit of its own, as "Convert it again" has. It is offered once.
+- A page a job asked to be read from an image that stayed an image is said to be not read this
+  time, with why, on the review card (both views), the job page's note and "Not handled" lines and
+  each item's reason; "This tool does not convert scans" is left to jobs that did not ask. Where
+  another try may read it (a refusal, an unusable answer, a timeout or a service error), the card
+  and the job page offer "Read the pages again", the job's try for what was not converted.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

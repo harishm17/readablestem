@@ -628,12 +628,25 @@ def gaps_of(job: Facts, left: int, viewer: str = "owner", ctx: Context | None = 
     if code in LIMIT_STOPS and (text := words.budget_message(data, code)):
         out.append(Gap("too_large", "Stopped early", text))
     if code in words.PAGES_NOT_CONVERTED and (text := words.pages_message(data)):
-        out.append(
-            Gap("pages_as_pictures", "Pages kept as pictures", *_offer(job, data, text, owner, ctx))
-        )
+        text, action = _offer(job, data, text, owner, ctx)
+        if action is None and missing is not None and words.read_again_pages(data):
+            # Pages the job asked to be read that the model did not answer for (ux-instructor
+            # row 6): a try asks again for those pages only (`outcome.READ_AGAIN_OUTCOMES`).
+            action = replace(
+                missing,
+                label=READ_AGAIN,
+                explain="Only the pages that could not be read are sent again. Nothing is "
+                "counted against your daily pages, and your decisions are kept.",
+            )
+        out.append(Gap("pages_as_pictures", "Pages kept as pictures", text, action))
     if not code and (text := words.unread_message(data)):
         out.append(Gap(words.SOURCE_UNREAD, "Parts not read", text))
     return out
+
+
+# The try that reads again the pages a job asked to be read and could not (`gaps_of`); the
+# review card of such pages offers the same form.
+READ_AGAIN = "Read the pages again"
 
 
 def _offer(

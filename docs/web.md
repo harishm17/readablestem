@@ -3059,9 +3059,18 @@ image itself without script).
   get ("This tool does not convert handwriting. In the HTML each page is an image marked
   “Not converted”, so a student using a screen reader hears only that."), when "Convert
   scanned or handwritten pages" was checked and the page was tried and stayed an image,
-  says why in one more sentence ("The tool tried to read page 3 from an image, but the model's
-  answer could not be used."; `reading_note`, from the page's `ImagePageRecord.outcome`, a code
-  per page, never text), shows the
+  says instead that it could not be read this time ("Pages 1 and 2 could not be read this
+  time."; `PAGE_GROUP_NOT_READ`, whatever reason the page was kept for: the fix keeps the reason
+  of a page never sent, so the words come from the pass's record, `outcome.tried_pages`,
+  ux-instructor row 6) and why in one more sentence ("The tool tried to read page 3 from an
+  image, but the model's answer could not be used."; `reading_note`, from the page's
+  `ImagePageRecord.outcome`, a code per page, never text), in the list and the one-at-a-time
+  view alike. Where the outcome may change on another try (`outcome.READ_AGAIN_OUTCOMES`: a
+  refusal, an unusable answer, a timeout or a service error, none of which the step cache keeps),
+  the owner's card has "Read the pages again", the job's "Convert the missing parts" try
+  (`/jobs/<id>/retry`), which the job page offers under the same name in its "Pages kept as
+  pictures" note; the job page's note, its "Not handled" lines and each item's reason say the same
+  (`messages.NOT_READ_REASON`, `NOT_READ_NOTICE`). The card shows the
   first page's image and the pages it is on, and has one button, **Keep as image** (each one's Keep as image,
   `web.review.apply_page_group`),
   with the hint "To make them accessible, type them up (for example in LaTeX or Word) and

@@ -919,14 +919,28 @@ def source_item_notes(result: DocumentResult) -> dict[str, str]:
     return notes
 
 
+# A page kept as an image that its job asked to be read and that was tried
+# (`outcome.not_read_pages`, ux-instructor row 6): whatever it was kept for, it could not be
+# read this time. "Upload again with the box checked" is for a page that was never sent.
+NOT_READ_CODES = frozenset({"scanned_page", "handwritten_page", "unread_page"})
+NOT_READ_REASON = (
+    "This page was sent to be read from an image, but it could not be read this time, so it is "
+    "kept as an image, marked “Not converted”."
+)
+NOT_READ_NOTICE = "Sent to be read from an image, not read this time: the page is kept as an image."
+
+
 # The two reasons that point to the scan option: what reading such pages uses is added to them
 # (`outcome.image_pages_cost_offered`), as everywhere else the option is offered.
 SCAN_OPTION_REASONS = ("handwritten_page", "scanned_page")
 
 
-def explain_reason(reason: str, *, scan_cost: str = "") -> Explained:
+def explain_reason(reason: str, *, scan_cost: str = "", not_read: bool = False) -> Explained:
     """The sentence for a stored reason. `scan_cost`: what reading scanned or handwritten
-    pages uses, added to the reasons that tell the person to ask for them to be read."""
+    pages uses, added to the reasons that tell the person to ask for them to be read.
+    `not_read`: the item's page was sent to be read and was not (`NOT_READ_CODES`)."""
+    if not_read and reason in NOT_READ_CODES:
+        return Explained(NOT_READ_REASON, reason, known=True)
     text = REASON_MESSAGES.get(reason)
     if text is not None and scan_cost and reason in SCAN_OPTION_REASONS:
         text = f"{text} {scan_cost}"
@@ -943,9 +957,11 @@ CONVERTED_NOTICE_MESSAGES: dict[str, str] = {
 }
 
 
-def explain_notice(notice: Notice) -> Explained:
+def explain_notice(notice: Notice, *, not_read: bool = False) -> Explained:
     """The sentence for a notice, with its "{count}" filled: every screen that prints a notice
-    goes through here, so none shows the placeholder."""
+    goes through here, so none shows the placeholder. `not_read`: as in `explain_reason`."""
+    if not_read and notice.code in NOT_READ_CODES:
+        return Explained(NOT_READ_NOTICE, notice.code, known=True)
     converted = notice.element_id is None and notice.code in CONVERTED_NOTICE_MESSAGES
     text = (CONVERTED_NOTICE_MESSAGES if converted else NOTICE_MESSAGES).get(notice.code)
     counted = text is not None and "{count}" in text

@@ -490,6 +490,11 @@ class JobView:
         return audience_of(self.role)
 
     @property
+    def tries_left(self) -> int:
+        """The tries "Try again" has left (`states.tries_left`)."""
+        return states.tries_left(self.retries)
+
+    @property
     def retry(self) -> states.Step | None:
         """The "Try again" or "Convert the missing parts" form the state offers, if any."""
         return self.state.retry if self.state is not None else None

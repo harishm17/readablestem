@@ -557,13 +557,15 @@
 {% endmacro %}
 
 {# Pages (or handwriting) kept as images for one reason: one decision for all of them
-   (routes/review.py `page_group_view`). There is no handwriting or scan conversion, so
-   the choice is to keep them, marked "Not converted"; the hint says how to do better. #}
+   (routes/review.py `page_group_view`): keep them, marked "Not converted"; the hint says how
+   to do better. Pages the job asked to be read that were not read this time say why, and
+   the owner can read them again (ux-instructor row 6). #}
 {% macro page_group_body(p) %}
 {% set pg = p.pages %}
 {% set key = pg.key %}
 <p class="group-question">{{ pg.lead }}</p>
 <p>{{ pg.explain }}</p>
+{% if pg.reading %}<p>{{ pg.reading }}</p>{% endif %}
 {{ evidence_block(p) }}
 {{ field_error("group-error-" ~ key, pg.error) }}
 {% if pg.waiting %}
@@ -575,6 +577,11 @@
 {% endcall %}
 {% else %}<p class="group-state">{{ pg.state }}</p>{% endif %}
 <p class="hint" id="hint-{{ key }}">{{ pg.hint }}</p>
+{% if pg.read_again and job.is_owner and job.tries_left %}
+{% call form("job.retry", "/jobs/" ~ job.id ~ "/retry", {"class": "inline-form"}) %}
+  <button type="submit" class="button-secondary" aria-describedby="hint-{{ key }}">{{ pg.read_again }}</button>
+{% endcall %}
+{% endif %}
 {{ region(p) }}
 {# "On pages 2, 3 and 5", each number a link to its page (its purpose is clear in the
    sentence; a hidden "page" in each made screen readers say "pages page 2"). #}

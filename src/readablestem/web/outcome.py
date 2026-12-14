@@ -18,6 +18,7 @@ quote the document.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 from readablestem.core.types import PageType
@@ -27,6 +28,7 @@ from readablestem.web import strings
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
+    from readablestem.core.types import DocumentResult
 
 # How many page numbers to list before "and N more".
 MAX_PAGES_LISTED = 10
@@ -441,12 +443,67 @@ def image_pages_offer(
     return " ".join(sentences)
 
 
+# A page the image page pass was asked to read and kept as an image: the job asked for its
+# scanned and handwritten pages (ux-instructor row 6). Its fix keeps the reason the page was
+# kept for ("scanned_page", ...), as for a page never sent, so what is said of it comes from
+# the pass's record of it (`ImagePageRecord.outcome`): it "could not be read this time", never
+# "this tool does not convert scans". A try asks again for every answer that was not kept
+# (`pipeline.run._PageAnswers` keeps an answer it could read, nothing else), so a page with one
+# of these outcomes may be read on another try; "empty" (an answer with nothing usable, kept),
+# "no_image" and a spend cap's stop would not change.
+READ_AGAIN_OUTCOMES = frozenset({"refused", "invalid_output", "timeout", "api_error", "error"})
+
+
+def tried_pages(records: Iterable[tuple[int, str]]) -> dict[int, str]:
+    """The 0-based pages the image page pass tried and did not convert, with the outcome, from
+    its records as `(page, outcome)` (`ImagePagesSummary.per_page`)."""
+    return {page: outcome for page, outcome in records if outcome != "converted"}
+
+
+def tried_in(result_json: dict[str, Any] | None) -> dict[int, str]:
+    """`tried_pages` of a stored result; {} when the pass did not run (the job did not ask)."""
+    summary = (result_json or {}).get("image_pages")
+    if not isinstance(summary, dict):
+        return {}
+    return tried_pages(
+        (r["page"], str(r.get("outcome") or ""))
+        for r in summary.get("per_page") or []
+        if isinstance(r, dict) and isinstance(r.get("page"), int)
+    )
+
+
+def not_read_pages(result: DocumentResult) -> frozenset[int]:
+    """`tried_pages` of a loaded result, as 0-based pages (empty when the job did not ask)."""
+    if result.image_pages is None:
+        return frozenset()
+    return frozenset(tried_pages((r.page, r.outcome) for r in result.image_pages.per_page))
+
+
+def read_again_pages(result_json: dict[str, Any] | None) -> list[int]:
+    """The 0-based pages kept as images whose reading may work on another try."""
+    by_reason, _, _ = _kept(result_json)
+    kept = {p for pages in by_reason.values() for p in pages}
+    return sorted(
+        p for p, why in tried_in(result_json).items() if p in kept and why in READ_AGAIN_OUTCOMES
+    )
+
+
 def _pages_message(result_json: dict[str, Any] | None) -> str:
-    """ "Pages 2 and 5 are handwritten, so they were not converted. ..." from the result."""
+    """ "Pages 2 and 5 are handwritten, so they were not converted. ..." from the result. A
+    page the job asked to be read and that was tried is said apart: it could not be read this
+    time (`tried_in`)."""
     by_reason, handwriting, hidden = _kept(result_json)
+    tried = tried_in(result_json)
     sentences = []
+    missed = sorted({p for pages in by_reason.values() for p in pages if p in tried})
+    if missed:
+        it = _plural(len(missed), "it", "they")
+        sentences.append(
+            f"{_pages_text(missed)} {_plural(len(missed), 'was', 'were')} sent to be read "
+            f"from an image, but {it} could not be read this time."
+        )
     for reason, (one, many) in PAGE_WORDS.items():
-        pages = by_reason.get(reason)
+        pages = [p for p in by_reason.get(reason) or [] if p not in tried]
         if pages:
             verb = _plural(len(pages), one, many)
             it = _plural(len(pages), "it was", "they were")

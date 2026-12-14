@@ -327,6 +327,11 @@
     {% endcall %}
     {% else %}<p class="group-state">{{ pg.state }}</p>{% endif %}
     <p class="hint" id="hint-{{ key }}">{{ pg.hint }}</p>
+    {% if pg.read_again and job.is_owner and job.tries_left %}
+    {% call form("job.retry", "/jobs/" ~ job.id ~ "/retry", {"class": "inline-form"}) %}
+      <button type="submit" class="button-secondary" aria-describedby="hint-{{ key }}">{{ pg.read_again }}</button>
+    {% endcall %}
+    {% endif %}
     {{ leave_out_forms(pg, "list") }}
     {% for member in pg.describe %}{{ describe_box(member, "list") }}{% endfor %}
     {% if pg.hidden %}
