@@ -7,7 +7,7 @@ For one page (`read_pages`):
    size). No audit call follows: the reader's own `unsure` marks are the only doubt source.
 2. An answer that ran into its output limit (`cut_off`), and one whose report names a region
    as `too_dense`, are read again as two halves (P6's method, `page_reader.half_picture`: cut at
-   the emptiest band within 15 % of the middle, each half read with the same prompt and a
+   the emptiest band within 15 % of the middle, both halves read at once with the same prompt and a
    user text that says which half it is, the boxes shifted back to page pixels) and joined.
    If a half fails, a `too_dense` page keeps its whole answer; a `cut_off` page has none.
 3. The answer is parsed against the closed vocabulary (`page_reader_answer`), each figure in
@@ -171,11 +171,29 @@ def _halves(
     exam: bool,
     out: ReaderOutcome,
 ) -> list[page_reader_build.Piece]:
-    """The page's two halves read and parsed, top first; [] when either failed."""
-    pieces: list[page_reader_build.Piece] = []
-    for name in ("top", "bottom"):
-        read = page_reader.read_page(client, pdf_bytes, number, model=model, exam=exam, half=name)
+    """The page's two halves read at the same time (each is a long call) and parsed, top first;
+    [] when either failed. A top half that fails does not spare the bottom's call: the calls of
+    both are kept on the page."""
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="pagereader-half") as pool:
+        asked = [
+            pool.submit(
+                page_reader.read_page, client, pdf_bytes, number, model=model, exam=exam, half=name
+            )
+            for name in ("top", "bottom")
+        ]
+    reads: list[page_reader.PageRead] = []
+    error: Exception | None = None
+    for future in asked:
+        try:
+            reads.append(future.result())
+        except Exception as exc:  # raised below, once the other half's calls are kept
+            error = error or exc
+    for read in reads:
         out.calls += read.calls
+    if error is not None:
+        raise error
+    pieces: list[page_reader_build.Piece] = []
+    for read in reads:
         if not read.finished or read.request is None:
             return []
         answer, _ = _parsed(read.text)

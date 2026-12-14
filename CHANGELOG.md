@@ -318,6 +318,16 @@
   inside the file's `main`, after the skip link, not outside every landmark (the student
   preview, every draft download and `convert` of a draft). It is added as the file is served
   or written, so no stored file changes.
+- The page order step no longer asks about the pages the page reader takes: the reader builds
+  them from their text layer and picture, not from layout's order. A page the reader took and did not build is asked after the reader, and layout runs
+  once more only if it is answered. Pages are asked as soon as their picture is drawn. A reader
+  page's route is now read from layout without the model's order: on the committed corpus one
+  page went from R1 to R2 (the reader took it either way) and lost its "read from a picture"
+  note, as a typed page whose words were held against its text layer does.
+- A page reader answer that ran out of room has its two halves read at the same time.
+- Requests sent together on a prompt the provider's cache does not hold (not sent in the last 4
+  minutes) wait for the first one's answer to begin, at most 30 s, so the prompt is written to
+  the cache once instead of once per request (Anthropic client).
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

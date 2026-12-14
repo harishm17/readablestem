@@ -19,7 +19,7 @@ the review screen, the exports and Listen work on it unchanged. A figure it desc
 at again from a 400 dpi close-up; the close-up replaces the first description only when its
 answer parses. An answer that cannot be used (a refusal, no closed page, a build error) sends
 the page the image-page way, which is today's path; a page whose answer ran out of room is read
-again as two halves.
+again as two halves, both at the same time.
 
 ## When it runs
 

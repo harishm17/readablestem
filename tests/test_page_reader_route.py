@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import re
+import threading
 import zipfile
 from html import unescape
 from typing import Any
@@ -457,10 +458,13 @@ def test_a_scanned_page_is_read_by_the_reader_and_a_bad_answer_goes_the_image_pa
 
 
 class OverrunThenHalves:
-    """A client whose whole-page answer runs into its limit and whose halves finish."""
+    """A client whose whole-page answer runs into its limit and whose halves finish. A half
+    answers only once both halves are being read (`together`), the bottom one first."""
 
     def __init__(self) -> None:
         self.requests: list[VisionRequest] = []
+        self.together = threading.Barrier(2, timeout=10)
+        self.bottom_done = threading.Event()
 
     def run_text(
         self, request: VisionRequest, *, is_fallback: bool = False
@@ -479,11 +483,17 @@ class OverrunThenHalves:
         if not half:
             call.outcome = "cut_off"
             return "<page_html><p>cut", call
+        self.together.wait()  # one half read after the other never gets past this
+        if half == "top":
+            self.bottom_done.wait(10)
+        else:
+            self.bottom_done.set()
         body = "<h1>Top</h1>" if half == "top" else "<p>Bottom words</p>"
         return f"<page_html>{body}</page_html><page_report>{{}}</page_report>", call
 
 
 def test_an_answer_that_ran_out_of_room_is_read_again_as_two_halves_and_joined():
+    # the two halves are read at the same time, and the top's pieces still come first
     client = OverrunThenHalves()
     out = page_reader_pass.read_pages(
         client,  # type: ignore[arg-type]
@@ -775,11 +785,22 @@ MATHS_ANSWER = (
 )
 
 
+def last_first(request: VisionRequest) -> dict[str, Any]:
+    """A page order answer that holds: every item of the page, alone, the last one first."""
+    numbers = [int(n) for n in re.findall(r"^(\d+) \| ", request.context_text or "", re.M)]
+    blocks = [{"kind": "paragraph", "items": [n]} for n in reversed(numbers)]
+    return {"blocks": blocks, "furniture": []}
+
+
 def convert_maths(
     answer: str, *, footnote: bool = False, **kw: Any
 ) -> tuple[Any, FakeVisionClient]:
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
-    fake = FakeVisionClient(budget=budget, text_responders={"page_reader": lambda request: answer})
+    fake = FakeVisionClient(
+        budget=budget,
+        text_responders={"page_reader": lambda request: answer},
+        responders={"page_order": last_first},
+    )
     pdf = maths_pdf(footnote=footnote)
     out = run.convert_pdf(pdf, settings=settings(**kw), client=fake, options=None)
     return out.result, fake
@@ -792,9 +813,11 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     assert not [r for r in fake.requests if r.step == "page_reader"] and off.image_pages is None
     layout_words = " ".join(e.text or "" for e in off.elements)
     assert "Cart number 0" in layout_words
+    assert off.page_order.applied_pages == 1  # type: ignore[union-attr]  # in the model's order
 
     on, fake = convert_maths(MATHS_ANSWER, feature_page_reader=True)
-    assert [r.step for r in fake.requests].count("page_reader") == 1
+    # the reader builds the page: nobody asks about the order of lines it does not use
+    assert [r.step for r in fake.requests] == ["page_reader"]
     assert on.page_routes == off.page_routes
     record = on.image_pages.per_page[0]  # type: ignore[union-attr]
     assert (record.route, record.outcome) == ("page_reader", "converted")
@@ -817,6 +840,9 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     assert record.model == "claude-sonnet-5-5"  # the reader's calls, on the reader's model
     assert (failed.image_pages.fell_back, failed.image_pages.left_typed) == (0, 1)  # type: ignore[union-attr]
     assert "Cart number 0" in " ".join(e.text or "" for e in failed.elements)
+    # asked its order once the reader could not build it, and laid out in it as with it off
+    asked = [r.step for r in fake.requests if r.step in ("page_reader", "page_order")]
+    assert asked == ["page_reader", "page_order"]
     assert failed.html == off.html
 
     # A footnote layout found is layout's: the reader numbers the page's elements again, so no
