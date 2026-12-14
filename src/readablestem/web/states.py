@@ -703,8 +703,8 @@ _HOLDS = {
     "option_labels": (
         "Answer options may be run together, so look at the notes before you post it."
     ),
-    # `layout._not_searched_notices`: the table search ran out of time before this page, so a
-    # table there may be plain text
+    # `layout._not_searched_notices`: the table search was not made or not finished on this page
+    # (time, or the detector could not run), so a table there may be plain text
     "tables_not_searched": (
         "The search for tables was cut short on some pages, so a table there may be read as "
         "plain text: look at the notes before you post it."

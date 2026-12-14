@@ -80,7 +80,9 @@ the largest that got through the detector at all):
   with reason `time_limit` for each page cut short (`job_not_finished`, operations.md), each
   such page carries the notice `tables_not_searched` ("Worth a look"), and the job is
   not "Ready" with nothing to add until the owner has seen it. A document within the budget
-  reads exactly as it would without one. Evals and replays run without it
+  reads exactly as it would without one. A search that cannot be made at all (the layout
+  add-on is not installed, a page of more than `MAX_DETECTOR_ITEMS` drawn items, a search that
+  raises) is counted by `DetectorBudget.missed` and said the same way, whatever the budget. Evals and replays run without it
   (`TABLE_SEARCH_UNLIMITED`, eval.md "The same file gives the same document"), so no score
   depends on the machine.
 

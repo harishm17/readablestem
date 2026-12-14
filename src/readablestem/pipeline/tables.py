@@ -205,7 +205,9 @@ MAX_DETECTOR_ITEMS = 30_000
 # their own rules and aligned text still propose. That is a time limit, so it says so: layout
 # lists the pages (`DetectorBudget.refused`, `Layout.tables_not_searched`), the conversion
 # writes the "not finished" fact `table_search` with `time_limit` for each, and each page
-# carries the notice `tables_not_searched`. A document that stays within it reads exactly as
+# carries the notice `tables_not_searched`. A search that cannot be made at all (no detector, a
+# page of more than MAX_DETECTOR_ITEMS drawn items, a search that raises) is listed and said the
+# same way (`DetectorBudget.missed`). A document that stays within it reads exactly as
 # without the budget; evals and replays run without it (`TABLE_SEARCH_UNLIMITED`). Sized from
 # the recorded searches of two sets of papers so that none is stopped at four times their cost
 # (`eval.table_search`: the first stop comes at 4.85 times; 60 s of wall time, the limit
@@ -218,8 +220,9 @@ DETECTOR_EXCESS_S = 360.0
 
 class DetectorBudget:
     """What is left of a document's slow-search CPU time (`DETECTOR_EXCESS_S`), and how many
-    searches were not made (`refused`): the ones it refused once that was used up, and the
-    ones of pages the detector may not read (`_detected`, "none")."""
+    searches were not made (`refused`): the ones it refused once that was used up, the ones of
+    pages the detector may not read (`_detected`, "none"), and the ones that could not be made
+    (`missed`: no detector, too many drawn items, a search that raised)."""
 
     def __init__(self, excess_s: float | None = None, free_s: float | None = None) -> None:
         self.left = DETECTOR_EXCESS_S if excess_s is None else excess_s
@@ -235,6 +238,16 @@ class DetectorBudget:
 
     def spend(self, seconds: float) -> None:
         self.left -= max(0.0, seconds - self.free)
+
+    def missed(self) -> None:
+        """A search that was not made, or did not finish, for a reason other than the time:
+        counted as a refusal is, so the page is listed and carries `tables_not_searched`."""
+        self.refused += 1
+
+
+def _missed(budget: DetectorBudget | None) -> None:
+    if budget is not None:
+        budget.missed()
 
 
 # Reasons on a TABLE element (`Element.reasons`), content-free like layout's.
@@ -724,8 +737,7 @@ def _detected(
     if source == "page":
         return propose(page, budget)
     # a search that is not made, said as the budget's own are
-    if budget is not None:
-        budget.refused += 1
+    _missed(budget)
     _warn_once("detector_unread", "table detection skipped on a page the detector cannot read")
     return []
 
@@ -738,11 +750,13 @@ def propose(page: pymupdf.Page, budget: DetectorBudget | None = None) -> list[Pr
         _warn_once("detector_budget", "table detection stopped: this document took too long")
         return []
     if not load_detector():
+        _missed(budget)
         return []
     with _pdf_lock():
         items = sum(len(d["items"]) for d in page.get_cdrawings())
     if items > MAX_DETECTOR_ITEMS:
         _warn_once("detector_items", "table detection skipped on a page with too many drawn items")
+        _missed(budget)
         return []
     started = time.thread_time()  # this thread's CPU time: a busy machine costs none of it
     with _pdf_lock(), _quiet_stdout() as captured:
@@ -750,6 +764,7 @@ def propose(page: pymupdf.Page, budget: DetectorBudget | None = None) -> list[Pr
             finder = page.find_tables(union=True, refine=True)
         except Exception as exc:  # find_tables catches most errors itself (returns None)
             log.warning("table detection failed on a page: %s", type(exc).__name__)
+            _missed(budget)
             return []
         finally:
             pymupdf.TOOLS.reset_mupdf_warnings()
@@ -758,6 +773,7 @@ def propose(page: pymupdf.Page, budget: DetectorBudget | None = None) -> list[Pr
         if captured:
             log.info("table detection: %d PyMuPDF messages dropped", len(captured))
         if finder is None:
+            _missed(budget)
             return []
         proposals = []
         for table in finder.tables:
@@ -3048,6 +3064,7 @@ def find(
         )
     except Exception as exc:
         log.warning("table detection failed on a page: %s", type(exc).__name__)
+        _missed(budget)
         return []
     return tables
 
@@ -4334,6 +4351,7 @@ def find_continued(
         table = _continued_in(view, previous, clean)
     except Exception as exc:
         log.warning("continued table detection failed on a page: %s", type(exc).__name__)
+        _missed(budget)
         return None
     if budget is not None:
         budget.spend(time.thread_time() - started)

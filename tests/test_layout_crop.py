@@ -11,6 +11,7 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Element, Kind
+from readablestem.pipeline import tables
 from readablestem.pipeline.layout import LayoutError, access, analyze, crop, release
 
 
@@ -153,3 +154,29 @@ def test_a_page_whose_reading_kills_the_table_detector_is_read_another_way(
     assert set(read_in) == {"the page": {pages}, "nothing": set()}[detector_reads]
     if detector_reads != "nothing":
         assert any(e.kind is Kind.TABLE for e in result.elements)
+
+
+def _raises(*_args, **_kwargs):
+    raise RuntimeError("the search failed")
+
+
+@pytest.mark.parametrize(
+    ("fault", "value"),
+    [
+        (("load_detector",), lambda: False),
+        (("MAX_DETECTOR_ITEMS",), lambda: 0),
+        ((pymupdf.Page, "find_tables"), lambda: _raises),
+    ],
+    ids=["no detector", "too many drawn items", "the search raises"],
+)
+def test_a_table_search_that_cannot_be_made_is_said_like_one_the_time_refused(
+    monkeypatch, fault, value
+):
+    # Every table search not made is listed, and the conversion says so (`tables_not_searched`),
+    # not only the ones the document's time refused: a table there may be read as plain text.
+    target, name = (tables, fault[0]) if len(fault) == 1 else fault
+    monkeypatch.setattr(target, name, value())
+    slides = TABLE_SLIDES.read_bytes()
+    result = analyze(slides, pages=[0], table_search_limited=False)
+    assert result.tables_not_searched == [0]
+    assert any(n.code == "tables_not_searched" and n.page == 0 for n in result.notices)
