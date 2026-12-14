@@ -54,7 +54,8 @@ def _not_searched_notices(pages: list[int]) -> list[Notice]:
     """A page whose table search was not made (the document's time for it refused it, the
     detector's reading could not be tried on the page, or the search could not be made or
     raised: `tables.DetectorBudget`, `tables.DetectorSource`) may have a table read as text:
-    "Worth a look", and it holds the job back from "Ready" (`web.states`)."""
+    "Worth a look", and it holds the job back from "Ready" (`web.states`). `pages` are the ones
+    layout read text on: a page that is only its picture has no text a table could be in."""
     return [make(TABLES_NOT_SEARCHED, page=number) for number in pages]
 
 

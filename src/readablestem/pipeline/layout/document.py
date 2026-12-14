@@ -783,7 +783,12 @@ def _analyze_document(
             + _ink_notices(types, kept)
             + _turned_notices(types)
             + _actualtext_notices(doc, types, kept)
-            + _not_searched_notices(sorted({*not_searched, *not_made}))
+            + _not_searched_notices(
+                sorted(
+                    {*not_searched, *not_made}
+                    & {e.page for e in elements if e.kind is not Kind.FIGURE}
+                )
+            )
         ),
         page_types=types,
         kept_pages=dict(sorted(kept.items())),

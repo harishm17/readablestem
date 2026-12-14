@@ -3,6 +3,7 @@ the child-process probe that keeps a crashing PDF from taking the process down."
 
 from __future__ import annotations
 
+import itertools
 import time
 from collections import OrderedDict
 from pathlib import Path
@@ -181,3 +182,21 @@ def test_a_table_search_that_cannot_be_made_is_said_like_one_the_time_refused(
     result = analyze(slides, pages=[0], table_search_limited=False)
     assert result.tables_not_made == [0] and result.tables_not_searched == []
     assert any(n.code == "tables_not_searched" and n.page == 0 for n in result.notices)
+
+
+def test_a_page_that_is_only_a_drawing_does_not_say_its_table_search_was_not_made(monkeypatch):
+    # The notice warns that a table may be read as plain text. A page layout reads no text on
+    # (here axes and a staircase, kept as a figure) has no text a table could be lost in.
+    monkeypatch.setattr(tables, "MAX_DETECTOR_ITEMS", 0)
+    doc = pymupdf.open()
+    shape = doc.new_page().new_shape()
+    points = [(150, 211), (150, 371), (400, 371)]
+    points += [(150 + 40 * (i + j), 366 - 25 * i) for i in range(6) for j in (0, 1)]
+    for start, end in itertools.pairwise(points):
+        shape.draw_line(start, end)
+        shape.finish(color=(0, 0, 0.6), width=1)
+    shape.commit()
+    result = analyze(doc.tobytes(), table_search_limited=False)
+    assert result.tables_not_made == [0]
+    assert [e.kind for e in result.elements] == [Kind.FIGURE]
+    assert not [n for n in result.notices if n.code == "tables_not_searched"]

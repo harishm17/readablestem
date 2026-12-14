@@ -180,6 +180,7 @@ from readablestem.pipeline import (
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline import source_facts as pdf_facts
+from readablestem.pipeline.layout.notices import TABLES_NOT_SEARCHED
 from readablestem.source import envelope as source_envelope
 
 log = logging.getLogger(__name__)
@@ -3002,7 +3003,8 @@ def _convert(
     # element, or code and page) and ordered by page and reading order.
     notices: list[Notice] = [
         *text.notices,
-        *doc.notices,
+        # (a page read from its picture has none of layout's text for a table to be lost in)
+        *(n for n in doc.notices if not (n.code == TABLES_NOT_SEARCHED and n.page in image_built)),
         *repaired,
         *image_page.notices(image_built),
         *reading_notices,
