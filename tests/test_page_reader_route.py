@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import re
+import threading
 import zipfile
 from html import unescape
 from typing import Any
@@ -364,10 +365,13 @@ def test_a_scanned_page_is_read_by_the_reader_and_a_bad_answer_goes_the_image_pa
 
 
 class OverrunThenHalves:
-    """A client whose whole-page answer runs into its limit and whose halves finish."""
+    """A client whose whole-page answer runs into its limit and whose halves finish. A half
+    answers only once both halves are being read (`together`), the bottom one first."""
 
     def __init__(self) -> None:
         self.requests: list[VisionRequest] = []
+        self.together = threading.Barrier(2, timeout=10)
+        self.bottom_done = threading.Event()
 
     def run_text(
         self, request: VisionRequest, *, is_fallback: bool = False
@@ -386,11 +390,17 @@ class OverrunThenHalves:
         if not half:
             call.outcome = "cut_off"
             return "<page_html><p>cut", call
+        self.together.wait()  # one half read after the other never gets past this
+        if half == "top":
+            self.bottom_done.wait(10)
+        else:
+            self.bottom_done.set()
         body = "<h1>Top</h1>" if half == "top" else "<p>Bottom words</p>"
         return f"<page_html>{body}</page_html><page_report>{{}}</page_report>", call
 
 
 def test_an_answer_that_ran_out_of_room_is_read_again_as_two_halves_and_joined():
+    # the two halves are read at the same time, and the top's pieces still come first
     client = OverrunThenHalves()
     out = page_reader_pass.read_pages(
         client,  # type: ignore[arg-type]

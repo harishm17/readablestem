@@ -12,6 +12,7 @@
   them from their text layer and picture, so the answer was used there only when the read could
   not be. A page the reader took and did not build is asked after the reader, and layout runs
   once more only if it is answered. Pages are asked as soon as their picture is drawn.
+- A page reader answer that ran out of room has its two halves read at the same time.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
