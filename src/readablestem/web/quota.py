@@ -13,8 +13,9 @@ And a document the conversion fails because every page is scanned or handwritten
 the job failed): the upload refuses the same file without counting any page when its probe can
 tell inside its allowance of path items (`page_type.PROBE_MAX_ITEMS`), so what the person pays
 must not depend on whether it could. This gives no way to retry without bound: the file is an
-accepted upload for the per-person rate rule (`web.abuse` `upload_user`, 15 or 60 in 10 minutes by tier; only
-a refusal in the request gives that count back), and such a file is not offered "Try again".
+accepted upload for the per-person rate rule (`web.abuse` `upload_user`, 15 or 60 in 10
+minutes by tier; only a refusal in the request gives that count back), and such a file is not
+offered "Try again".
 
 The same row counts the model reads started from the review screen on a person's documents
 (`try_consume_reread`: a region marked as an equation, a table cell read as maths, "Read
