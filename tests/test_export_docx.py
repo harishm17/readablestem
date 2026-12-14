@@ -243,6 +243,9 @@ def test_a_list_says_one_marker_per_item(page):
             written[p.text] = formats[abstract[num.find(f"{W}numId").get(f"{W}val")]][level]
     assert written["(A) Nucleus"] == written["(B) Wall"] == "none"
     assert written["one"] == "decimal" and written["inner"] != "none"  # the browser's numbers
+
+
+def test_nothing_that_runs_or_loads_is_carried(page):
     export, document = page
     names = zipfile.ZipFile(io.BytesIO(export.data)).namelist()
     assert not [n for n in names if "vba" in n.lower() or n.endswith(".js")]
