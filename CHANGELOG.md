@@ -2,6 +2,13 @@
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
+- The bold labels inside a worked-example box ("Solution", "Discussion", "Procedure") are bold
+  text again, not headings. Since the region tree went on, each drawn box is a column of its own,
+  and the rule that compared a label with its column's text edge found no edge or an inset of
+  zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
+  headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
+  headings are the same.
+
 - Layout reads one way, the way production has read since 0.5.22. The six layout switches
   (`LAYOUT_DISPLAY_GROUPING`, `LAYOUT_INLINE_JOINS`, `REGION_TREE`, `LAYOUT_JOIN_PANELS`,
   `LAYOUT_FIGURE_ART`, `LAYOUT_MATCHING_UNDER`) and `FEATURE_LAYOUT_MODEL_ORDER`,
