@@ -22,6 +22,7 @@ from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import (
     output_chars,
+    page_reader,
     page_reader_build,
     page_reader_pass,
     page_type,
@@ -439,6 +440,20 @@ def test_a_scanned_page_is_read_by_the_reader_and_a_bad_answer_goes_the_image_pa
     record = result.image_pages.per_page[0]  # type: ignore[union-attr]
     assert record.route == "page_reader_fallback" and record.outcome == "converted"
     assert any(r.step == "image_page" for r in fake.requests)  # today's path read it
+
+    # The image-page pass's ink check runs on the reader's scan: the seven lines below the
+    # paragraph's box are ink no block holds, which gives the page its optional note (not yet
+    # a decision on reader pages: `READER_INK_CHECK_REQUIRED`).
+    width, height = page_reader.picture_of(scan_pdf(), 0).size
+    top = f"0,{round(80 / 792 * height)},{width},{round(165 / 792 * height)}"
+    result, _ = convert(
+        f'<page_html><p data-src="box:{top}">Scanned 0 on 0 Scanned 1 on 0 Scanned 2 on 0</p>'
+        "</page_html><page_report>{}</page_report>"
+    )
+    record = result.image_pages.per_page[0]  # type: ignore[union-attr]
+    assert record.route == "page_reader" and record.reader["ink_regions"] >= 1
+    codes = [c.code for f in result.fixes for c in f.checks]
+    assert codes.count(page_reader_build.OMITTED_WORDS_CODE) == 1 and not record.required
 
 
 class OverrunThenHalves:

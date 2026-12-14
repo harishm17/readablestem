@@ -2357,10 +2357,13 @@ def build_page(
     png: bytes | None,
     model: str | None,
     route: str = "page_reader",
+    check_omission: bool = True,
 ) -> Built | None:
     """The page the answer (or the two halves' answers) makes, or None when nothing on it was
     usable. `png` is the whole page's picture the first request sent (it trims the boxes to
-    the ink as the image-page path does)."""
+    the ink as the image-page path does). `check_omission`: the ink no block accounts for is
+    looked for on a page read from its picture alone (`ink_omissions`;
+    `IMAGE_PAGES_OMISSION_CHECK`, as on the image-page pass)."""
     try:
         ink = image_page.Ink(png) if png else None
     except Exception:  # an unreadable picture only costs the trimming
@@ -2420,8 +2423,10 @@ def build_page(
             bbox, _ = builder.bbox_units(units)
             image_page.add_omitted_region(builder, bbox)
     walker.place_leading()
-    if ink is not None and all(
-        p.request is not None and p.request.text_layer_lines == 0 for p in pieces
+    if (
+        check_omission
+        and ink is not None
+        and all(p.request is not None and p.request.text_layer_lines == 0 for p in pieces)
     ):  # (a page read from its picture alone; a page with a text layer is held against it)
         regions = ink_omissions(builder.elements, builder.unplaced, builder.box, ink)
         if regions is None:

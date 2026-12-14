@@ -27,6 +27,9 @@
   and gives the existing optional omitted-words note; `READER_INK_CHECK_REQUIRED = False` keeps
   it from being a required decision until `scripts/page_reader_ink_replay.py` ($0) shows at
   least 2 of the 3 OP-46 loss blocks caught with at most 2 false flags on the 14 clean pages.
+  `IMAGE_PAGES_OMISSION_CHECK` switches it on both routes; `scripts/image_page_omission_replay.py
+  replay --reader` replays a recorded set with the page reader on and prints the reader pages
+  checked, not judged, flagged and their regions.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

@@ -121,7 +121,8 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   optional note above, not a decision; `page_reader_build.READER_INK_CHECK_REQUIRED` makes each
   region the image-page pass's required decision (`omitted_region`) once a replay of recorded
   reader answers (`scripts/page_reader_ink_replay.py`, $0) catches at least 2 of the 3 known
-  losses with at most 2 false flags on the 14 clean pages.
+  losses with at most 2 false flags on the 14 clean pages. `IMAGE_PAGES_OMISSION_CHECK=false`
+  turns it off here as on the image-page pass.
 - **The text-layer check (OP-46 step 2, Fix 2).** `pipeline/page_reader_layer_check.py` runs at
   $0 on each page the reader built that has a visible, cleanly decoding text layer (not rotated,
   under 5% undecoded characters, no hidden, covered or unseen text). It also runs on the pages
