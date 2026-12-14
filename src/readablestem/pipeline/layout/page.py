@@ -16,7 +16,7 @@ from typing import Any, cast
 import pymupdf
 
 from readablestem.core.types import BBox, Kind, union
-from readablestem.pipeline import baseline_rules, named_links, page_type, say_once, tables
+from readablestem.pipeline import baseline_rules, named_links, page_type, tables
 from readablestem.pipeline.layout import entries, outlines, regions
 from readablestem.pipeline.layout.blocks import (
     _TEXT_BLOCKS,
@@ -29,7 +29,6 @@ from readablestem.pipeline.layout.blocks import (
     _heading_sized,
     _keeps_lines,
     _label_abstracts,
-    _leave_out_teacher_tags,
     _merge_chapter_numbers,
     _merge_style_splits,
     _option_order,
@@ -79,7 +78,6 @@ from readablestem.pipeline.layout.figures import (
     _label_owners,
     _line_chain,
     _merge_figures,
-    _outline_glyphs,
     _outlined_maths,
     _pad,
     _page_furniture,
@@ -221,15 +219,13 @@ def _prepare_rows(
     frags: list[_Row],
     margins: _MarginFilter,
     rules: Sequence[_Path] = (),
-    source: say_once.PageSource | None = None,
     *,
     tables: Sequence[BBox] = (),
     document: _Document,
 ) -> tuple[list[_Row], regions.RegionTree, list[_Row]]:
     """The page's rows without its running headers, footers, page numbers and watermarks,
     its region tree, and the rows so dropped (a figure may claim some back as labels:
-    `_figure_labels`). `source` gets what the say-once measure counts: the words of the rows
-    kept, and the glyphs of the rows left out as `furniture`."""
+    `_figure_labels`)."""
     height = page.rect.height
     kept, dropped, gone, placed = _split_furniture(page, frags, margins, rules)
     document.ledger(cast(int, page.number)).drop(
@@ -242,11 +238,6 @@ def _prepare_rows(
     body = [f.bbox for f in kept if not f.vertical and _margin_zone(f, height) is None]
     _mark_blanks(kept, rules, _find_gutter(body))
     rows, tree, rest = regions.prepare(page, kept, dropped, rules, tables=tables, document=document)
-    if source is not None:
-        for row in rows:
-            source.add_row(row.chars)
-        out = [f for f in frags if id(f) in gone or id(f) in placed]
-        source.leave_out("furniture", sum(1 for f in out for c in f.chars if not c.blank))
     return rows, tree, rest
 
 
@@ -417,7 +408,6 @@ def _page_blocks(
     label_keys: Collection[tuple] = frozenset(),
     covers: Sequence[tuple[float, float]] = (),
     page_order: Any = None,
-    source: say_once.PageSource | None = None,
     document: _Document,
 ) -> _PageBlocks:
     page_rect = page.rect
@@ -431,8 +421,6 @@ def _page_blocks(
     for row in rows:
         _classify_row(row, document=document)
     contents = _contents_rows(rows, number)
-    if source is not None:
-        source.leave_out_at("contents", _cut_boxes(rows, contents))
     document.ledger(number).drop("contents", _cut_gids(rows, contents))
     rows = contents
     _mark_case_rows(rows)
@@ -446,7 +434,6 @@ def _page_blocks(
     left_out: list[BBox] = []
     small: list[tuple[BBox, list[_Path]]] = []
     apart: set[int] = set()  # paths of small drawings kept out of the figure beside them
-    aside: list[tuple[str, Sequence[_Path]]] | None = [] if source is not None else None
     small_pictures: list[_Figure] = []
     rasters = _raster_figures(page, page_rect, small_pictures)
     vector = _vector_figures(
@@ -458,7 +445,6 @@ def _page_blocks(
         left_out=left_out,
         small_out=small,
         apart_out=apart,
-        aside=aside,
         ink=ink_sources,
         hand=ink,
         pictures=[f.bbox for f in rasters],
@@ -532,7 +518,6 @@ def _page_blocks(
             page_tables,
             tree,
             ctx,
-            source,
             document=document,
             height=page_rect.height,
         )
@@ -616,11 +601,8 @@ def _page_blocks(
             frames,
             covers,
             apart,
-            aside,
             document=document,
         )
-        if source is not None and aside:
-            _note_ink(source, aside, index)
         if page_sized:
             blocks.extend(found)
         elif mixed_ink:  # a page with handwriting: what is left over is cut out with it
@@ -671,8 +653,6 @@ def _page_blocks(
         if block.kind in _TEXT_BLOCKS:
             block.lines = _keeps_lines(block, edges, document=document)
             block.pieces = _paragraph_pieces(block, document=document)
-            if source is not None:
-                _leave_out_teacher_tags(source, block)
             document.ledger(number).drop("teacher_tag", _teacher_tag_gids(block))
     final = [b for b in final if b.kind not in _TEXT_BLOCKS or _has_content(b.pieces)]
     _flag_half_fractions(final, rules, text_rows)
@@ -851,7 +831,6 @@ def _runs_by_answer(
     page_tables: Sequence[tables.PageTable],
     tree: regions.RegionTree,
     ctx: _Context,
-    source: say_once.PageSource | None,
     *,
     document: _Document,
     height: float,
@@ -934,8 +913,6 @@ def _runs_by_answer(
             used.add(name)
             furniture.append(line_of[name])
     said["furniture"] = len(furniture)
-    if source is not None and furniture:
-        source.leave_out_at("furniture", _cut_boxes(furniture, []))
     document.ledger(number).drop("furniture", _cut_gids(furniture, []))
     made: list[tuple[_Run, int]] = []
     continues: dict[int, int] = {}  # a later piece's first row: the last row before it
@@ -1131,21 +1108,10 @@ def _answer_order(
 
 
 def _cut_gids(before: Sequence[_Row], after: Sequence[_Row]) -> list[int]:
-    """The glyph ids of what `_cut_boxes` finds: the glyphs `before` has and `after` has no more."""
-    kept = {(c.c, c.x0, c.y0) for r in after for c in r.chars}
-    return [c.gid for r in before for c in r.chars if not c.blank and (c.c, c.x0, c.y0) not in kept]
-
-
-def _cut_boxes(before: Sequence[_Row], after: Sequence[_Row]) -> list[BBox]:
-    """The boxes of the glyphs that `before` has and `after` has no more: what a rule of layout
+    """The glyph ids of the glyphs `before` has and `after` has no more: what a rule of layout
     cut from the rows (`_contents_rows`: leaders and page numbers)."""
     kept = {(c.c, c.x0, c.y0) for r in after for c in r.chars}
-    return [
-        (c.x0, c.y0, c.x1, c.y1)
-        for r in before
-        for c in r.chars
-        if not c.blank and (c.c, c.x0, c.y0) not in kept
-    ]
+    return [c.gid for r in before for c in r.chars if not c.blank and (c.c, c.x0, c.y0) not in kept]
 
 
 def _covered_points(
@@ -1326,7 +1292,6 @@ def _leftover_drawings(
     frames: Sequence[BBox] = (),
     covers: Sequence[tuple[float, float]] = (),
     apart: Collection[int] = frozenset(),
-    aside: list[tuple[str, Sequence[_Path]]] | None = None,
     *,
     document: _Document,
 ) -> tuple[list[_Block], list[BBox]]:
@@ -1354,27 +1319,21 @@ def _leftover_drawings(
     lines across their sides (`_connected`: a one-line circuit of resistor boxes and
     wires), and dots round a letter that reach out of its line (`_dots_out_of_line`: a
     Lewis structure's electrons); the drawing's box takes in the atom groups its bonds
-    join. `aside` gets each cluster of them that no block and no figure takes, with the reason
-    (the ink ledger of `say_once`, in shadow)."""
+    join."""
     pad = UNREAD_PAD
     page_colours = _text_colours(index.rows)
-    note = aside.append if aside is not None else None
     grown = [(b.bbox[0] - pad, b.bbox[1] - pad, b.bbox[2] + pad, b.bbox[3] + pad) for b in blocks]
     keep: list[tuple[BBox, list[_Path]]] = []
     unread: list[tuple[BBox, list[_Path]]] = []  # outlined maths no row reads (`_unread_formula`)
     hand: set[int] = set()  # hand marks over typed text (`_pen_mark_over_text`)
     for _, cluster in clusters:
         members = [p for p in cluster if not _drawn_bullet(p, index)]
-        if note is not None and len(members) < len(cluster):
-            note(("bullet", [p for p in cluster if p not in members]))
         if not members:
             continue
         box = _clip_box(union(p.bbox for p in members), page_rect)
         if margins.drops_mark(box, page_rect.height) or all(
             margins.drops_mark(p.bbox, page_rect.height) for p in members
         ):
-            if note is not None:
-                note(("furniture", members))
             continue
         holders = [
             b
@@ -1392,12 +1351,8 @@ def _leftover_drawings(
             and not _bonds(members, index)
             and not any(id(p) in apart for p in members)
         ):
-            if note is not None:
-                note(("in_text", members))
             continue  # an underline, a box round a word, maths drawn in a line
         if any(_at_edge(box, frame, FIGURE_PART_REACH) for frame in frames):
-            if note is not None:
-                note(("frame", members))
             continue
         keep.append((box, members))
     figures: list[_Block] = []
@@ -1415,8 +1370,6 @@ def _leftover_drawings(
             max(box[2] - box[0], box[3] - box[1]) < LEFTOVER_MIN_PT
             and places < page_type.VECTOR_MIN_PATHS
         ) or _round_page(box, page_rect):
-            if note is not None:
-                note(("small", members))
             continue
         curved = any(p.curved for p in members)
         atoms = [end for p in members for end in _bond_ends(p, index)]
@@ -1426,17 +1379,11 @@ def _leftover_drawings(
             and not any(p.ruler for p in members)
             and not _connected(members)
         ):
-            if note is not None:
-                note(("rules_alone", members))
             continue  # rules, boxes and bars alone (an answer box, a box over a line)
         if _dots(members) and not _dots_out_of_line(members, box, index):
-            if note is not None:
-                note(("dots", members))
             continue  # dots alone: leaders, bullets the bullet test missed
         box = union([box, *atoms])  # a formula's bonds and the atom groups they join
         if any(_centre_inside((x, y, x, y), box) for x, y in covers):
-            if note is not None:
-                note(("cover", members))
             continue  # a shape painted over hidden text: its cover, not a drawing
         # Handwriting only with pen evidence, from the strokes themselves: half its paths or
         # more are the page type's pen strokes, a pen stroke at any length (`_Path.pen`: a
@@ -1495,26 +1442,6 @@ def _unread_formula(
         for r in b.rows
         for c in r.chars
     )
-
-
-def _note_ink(
-    source: say_once.PageSource, aside: Sequence[tuple[str, Sequence[_Path]]], index: _RowIndex
-) -> None:
-    """The ink ledger (`say_once`, in shadow): of each cluster set aside with no element made of
-    it (`aside`: `_vector_figures`' and `_leftover_drawings`' exits), the outlined marks of maths
-    in it (`_outline_glyphs`, one with a curve: a letter, a digit, a bracket), with the reason
-    and whether a character of the page's text layer stands under them (the text says it)."""
-    for reason, members in aside:
-        glyphs = _outline_glyphs(members)
-        if not any(p.curved for p in glyphs):
-            continue
-        box = union(p.bbox for p in glyphs)
-        covered = any(
-            not c.blank and _centre_inside((c.x0, c.y0, c.x1, c.y1), box)
-            for r in index.near(box[1], box[3])
-            for c in r.chars
-        )
-        source.set_aside(reason, box, len(glyphs), covered=covered)
 
 
 def _hand_strokes(members: Sequence[_Path]) -> set[int]:

@@ -354,11 +354,10 @@ and model (`calls`, `failed`, `input_tokens`, `cached_input_tokens`, `output_tok
 `pages` and a `<stage>_s` field for each stage, and one `job_not_finished` line for each
 step that stopped early (`step`, `page`, `reason`, `done`, `of`).
 
-A step that runs in shadow (docs/steps.md, "Running a new step in shadow") adds one
-`job_shadow` line a job: its `step`, and how often it said the `same` as the answer the
-conversion kept, how often it `differs`, and how often it `failed`. These counts are in
-the log only, not in a table: they are read over many jobs. A step with many `failed` is
-broken or out of money; it has changed no document.
+A check the conversion skipped because it raised (the conservation check, docs/layout.md)
+adds one `job_shadow` line a job: its `step` and `failed`, the number of skips. The count is
+in the log only, not in a table: it is read over many jobs. The job finished without the
+check.
 
 ## Error aggregates
 

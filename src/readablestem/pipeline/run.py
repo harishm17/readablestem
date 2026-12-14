@@ -128,6 +128,7 @@ from readablestem.core.types import (
     PageStageFact,
     PageStats,
     ProgressEvent,
+    ShadowFact,
     SourceFacts,
     Stage,
     Status,
@@ -158,8 +159,6 @@ from readablestem.pipeline import (
     page_reader_pass,
     page_type,
     reader_route,
-    say_once,
-    shadow,
     slides,
     step_facts,
     table_math,
@@ -2317,9 +2316,9 @@ def _convert(
     # here (`step_facts.PageTrace`).
     crop_trace = step_facts.PageTrace()
     page_steps: list[PageStageFact] = []
-    # The steps run in shadow (`pipeline.shadow`): a step that is given this runs beside
-    # the conversion and can change nothing of it.
-    shadowed = shadow.Shadow()
+    # A check the conversion skipped because it raised (the conservation check): one
+    # "failed" fact for the document, by the error's type, kept with the step facts.
+    skipped: list[ShadowFact] = []
     # Pages a layout run typed without their ink, and handwritten pages whose strokes were
     # not read, each with its cause: a count of work ran out, or the clock guard fired
     # (`page_type.InkBudget`).
@@ -2652,7 +2651,9 @@ def _convert(
         )
     except Exception as exc:  # the page stands as drawn; the skip is counted below
         log.warning("conservation check skipped: %s", type(exc).__name__)
-        shadowed.failed(CONSERVATION_CHECK, exc)
+        skipped.append(
+            ShadowFact(step=CONSERVATION_CHECK, outcome="failed", error=type(exc).__name__)
+        )
     asked = notice_rules.not_on_page_decisions(absent, elements, run.fixes)
     if asked:
         for fix in asked:
@@ -2672,22 +2673,11 @@ def _convert(
     stops += step_facts.ink_stopped(step_facts.PAGE_TYPE, ink_late)
     stops += step_facts.ink_stopped(step_facts.INK_STROKES, strokes_late)
     stops += step_facts.pages_capped(step_facts.TABLE_SEARCH, sorted(tables_late), "time_limit")
-    # The say-once measure, in shadow (SW60): a page whose words an element does not say
-    # is noted, with its share, in the conversion's own record and nowhere a person sees.
-    # A page kept whole as a picture, or read from one, has its own decision.
-    shadowed.over_line(
-        say_once.NOTICE_CODE,
-        lambda: say_once.over_line(
-            say_once.measure(
-                getattr(doc, "sources", None) or {}, elements, skip={*kept, *image_built}
-            )
-        ),
-    )
     facts = step_facts.gathered(
         measured,
         watch,
         stops + step_facts.capped(ordered),
-        shadowed.facts(),
+        skipped,
         sorted([*page_steps, *crop_trace.facts()], key=lambda fact: fact.page),
     )
     wall_ms = round((time.perf_counter() - started) * 1000)

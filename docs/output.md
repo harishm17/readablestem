@@ -1331,8 +1331,8 @@ are runs of kind `strong`, `emphasis` and `code`, written as `<strong>`, `<em>` 
 ```
 
 They add markup and no words, so a screen reader that announces emphasis says it and one that
-does not says the same words as before; the output audit and the say-once check count the
-same words. Nesting, outermost first: link, struck, color, `<mark>`, `<strong>`, `<em>`, `<code>`, raised
+does not says the same words as before; the output audit and the conservation check count
+the same words. Nesting, outermost first: link, struck, color, `<mark>`, `<strong>`, `<em>`, `<code>`, raised
 or lowered. The text is cut at every edge of every run and each piece is wrapped in the tags of
 the runs that cover it, so any mix of links, color, struck text, raised text and bold and
 italic nests: a run that crosses a link's edge is two tags, one in the link and one outside. Bold

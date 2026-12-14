@@ -1461,34 +1461,6 @@ def _cmd_pictures(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_say_once(args: argparse.Namespace) -> int:
-    """`eval say-once`: the share of each page's words that no element says, and that are
-    said twice, over the corpus, read by layout with no model (`eval.say_once_report`).
-    Spends nothing and gates nothing. Exit code 0: measured; 2: nothing could be measured."""
-    from readablestem.eval import corpus, measure, run_record, say_once_report
-
-    source = run_record.source_state(corpus.REPO)  # before the run
-    settings = measure.replay_settings(corpus.ANSWERS)
-    uploads = measure.every_upload()
-    if args.only:
-        unknown = sorted(set(args.only) - {upload.entry for upload in uploads})
-        if unknown:
-            return _error(f"not in the corpus: {', '.join(unknown)}")
-        uploads = [upload for upload in uploads if upload.entry in args.only]
-
-    def said(done: Any) -> None:
-        print(f"{done.upload}: {done.error or f'{done.pages} pages'}", file=sys.stderr, flush=True)
-
-    run = say_once_report.run(uploads, at_once=args.at_once, said=said)
-    metrics = say_once_report.report(run)
-    record = measure.record(run, settings, metrics, source=run_record.source_at_write(source))
-    _write_record(args.out, record)
-    print(say_once_report.render(record))
-    if not metrics["uploads"]["measured"]:
-        return _error("no upload could be measured")
-    return 0
-
-
 def _cmd_promote(args: argparse.Namespace) -> int:
     """Copy a reviewed report to data/eval/<baseline|latest>-<task>.json for the CI gate.
 
@@ -2437,20 +2409,6 @@ def register(
         help="the list of regions seen as pen strokes or not (default: data/eval/pen-truth.json)",
     )
     pictures.set_defaults(func=_cmd_pictures)
-
-    say_once = group.add_parser(
-        "say-once",
-        help="the share of each page's words that no element says and that are said twice, "
-        "over the corpus, read with no model (spends nothing, gates nothing)",
-    )
-    say_once.add_argument(
-        "--only", action="append", metavar="ID", help="a corpus file to measure (repeatable)"
-    )
-    say_once.add_argument(
-        "--at-once", type=_positive_int, default=2, help="files read at the same time (default 2)"
-    )
-    say_once.add_argument("--out", type=Path, help="write the report as JSON")
-    say_once.set_defaults(func=_cmd_say_once)
 
     promote = group.add_parser(
         "promote", help="copy a reviewed report to data/eval as the baseline or latest"

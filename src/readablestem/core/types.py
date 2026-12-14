@@ -1852,16 +1852,16 @@ class NotFinished(BaseModel):
 
 
 class ShadowFact(BaseModel):
-    """What a step run in shadow said next to the answer the conversion kept
-    (`pipeline.shadow`). Content-free: it holds neither answer, only whether they were the
-    same, and the type of the exception when the step failed."""
+    """A check the conversion skipped because it raised (the conservation check, `pipeline.run`):
+    outcome "failed" and the exception's type. Content-free. "same", "differs", `page` and
+    `share` were the shadow steps' (the say-once measure, deleted 2026-12-14); they are kept so
+    that a stored record of one still loads."""
 
     step: str
     page: int | None = None  # 0-based; None for a step over the whole document
     outcome: Literal["same", "differs", "failed"]
     error: str = ""  # the exception's class name when the outcome is "failed"
-    # A step that measures a page (`Shadow.over_line`) says its figure: a share of the page's
-    # words, 0 to 1. None for a step that only compares two answers.
+    # The share of the page's words a measuring step found (0 to 1): stored records only.
     share: float | None = None
 
 

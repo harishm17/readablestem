@@ -477,7 +477,6 @@ def _vector_figures(
     depth: int = 0,
     small_out: list[tuple[BBox, list[_Path]]] | None = None,
     apart_out: set[int] | None = None,
-    aside: list[tuple[str, Sequence[_Path]]] | None = None,
     ink: Collection[int] = frozenset(),
     hand: Sequence[BBox] = (),
     pictures: Sequence[BBox] = (),
@@ -513,9 +512,7 @@ def _vector_figures(
     read (`_leftover_drawings`). `apart_out` gets the ids of the paths of those that lie
     beside a figure and were kept out of it for the sentence between the two
     (`_sentence_between`): each is a drawing of its own, not lost with the join. `pictures`
-    are the page's raster images: a box with one in it is not a box of text with formulas.
-    `aside` gets, for each cluster set aside with no figure made of it, the reason and the
-    paths (the ink ledger of `say_once`, in shadow)."""
+    are the page's raster images: a box with one in it is not a box of text with formulas."""
     figures = []
     small: list[tuple[BBox, list[_Path]]] = []  # drawings too small to be figures on their own
     index = _RowIndex([r for r in rows if not r.vertical])
@@ -531,8 +528,6 @@ def _vector_figures(
             and not _connected(members)
             and not any(_bond_ends(p, index) for p in members)
         ):
-            if aside is not None:
-                aside.append(("rules", members))
             continue  # separators, underlines, table grids, paper rules
         x0, y0, x1, y1 = union(p.bbox for p in members)
         box = (max(x0, 0.0), max(y0, 0.0), min(x1, page_rect.width), min(y1, page_rect.height))
@@ -607,8 +602,6 @@ def _vector_figures(
             if not page_sized:
                 if left_out is not None:
                     left_out.append(box)
-                if aside is not None:
-                    aside.append(("page_ink", members))
                 continue
             # A plotted line or bars on axes (or on a ruler: an axis with ticks) with
             # evidence of a plot is a plot, not a decorated border, with one curve and
@@ -632,7 +625,6 @@ def _vector_figures(
                     depth=depth + 1,
                     small_out=small_out,
                     apart_out=apart_out,
-                    aside=aside,
                     ink=ink,
                     hand=hand,
                     pictures=pictures,
@@ -654,8 +646,6 @@ def _vector_figures(
             if not figure:
                 if (curved or len(bars) >= 2) and left_out is not None:
                     left_out.append(box)  # drawings no figure was made of: the page image
-                if aside is not None:
-                    aside.append(("page_drawing", members))
                 continue
         elif not curved and len(bars) < 2 and (len(inside) >= 2 or rule_only):
             # A box, shaded panel or table drawn around text, unless it shows signs of a
@@ -667,8 +657,6 @@ def _vector_figures(
             if signs != "drawing" and (signs is None or running):
                 if not _round_text(members, inside) and left_out is not None:
                     left_out.append(box)
-                if aside is not None:
-                    aside.append(("box_round_text", members))
                 continue
         if rule_only:  # a Fischer projection's bonds: the atom groups at their ends too
             box = union([box, *(end for p in members for end in _bond_ends(p, index))])

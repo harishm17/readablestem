@@ -34,6 +34,13 @@
   with the web process (`web/worker_rows.py`). It was never deployed; the worker is the web
   process's thread, as in production. The `ops_heartbeat` table and the backup and cron
   heartbeats stay; old `worker.*`, `provider` and `sandbox` rows are ignored.
+- The say-once measure and the shadow helper are deleted: `pipeline/say_once.py` (with the words
+  and set-aside ink layout recorded for it on every page), `pipeline/shadow.py`,
+  `eval/say_once_report.py`, `eval say-once` and `docs/eval-say-once.md`. The measure ran in
+  shadow and changed nothing. The conservation check stays and still records a skip as one
+  `failed` step fact (`job_shadow` now logs `failed` only); its word folding moved into
+  `output_audit`. Stored step facts with `same`/`differs` shadow rows, and kept eval runs with
+  `say_once` counts, still load.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

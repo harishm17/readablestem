@@ -2342,8 +2342,7 @@ A third doubt is found after the page is drawn, not by layout: the conservation 
 (`output_audit.text_off_page`, called by `run` straight after `assemble.render_html`, on PDF
 conversions: a LaTeX, DOCX or combined file is drawn without it, and nothing has been measured
 there) reads the page it built and compares the words of every paragraph, list item, heading
-and table with the words at its place (`wanted_words`, the same folding as the say-once
-measure). Words that are missing, 3 or more and a quarter or more of the element's, with no
+and table with the words at its place (`wanted_words`, both sides folded by `fold`). Words that are missing, 3 or more and a quarter or more of the element's, with no
 fix that already says what happens to the element (a decision waiting, or the original kept as
 a picture or as it was), are counted as `out_text_lost` by the output audit, and a paragraph
 or list item among them becomes one decision, `text.not_on_page`
@@ -2354,10 +2353,8 @@ calls and their cost, confidence), so the words are never lost without a word to
 The check reads the page and the stored elements only and makes no model request. It is
 optional: an unexpected error in it is logged by type only, the check is skipped, the job
 finishes, and the skip is one `failed` fact of the step `conservation_check` among the run's
-shadow facts (`Shadow.failed`). It does not replace the say-once shadow check
-(`say_once.NOTICE_CODE`): that one compares the PDF's words with the elements, a stage
-earlier, and finds text that never became an element; this one finds an element that never
-reached the page. It does not look at the words of a figure's picture: labels the rules made
+step facts (`StepFacts.shadow`). It finds an element that never reached the page, not text
+that never became an element. It does not look at the words of a figure's picture: labels the rules made
 part of a figure (and that the figure's description does not say) are a layout decision, left
 to the model-led layout work.
 
@@ -2995,18 +2992,6 @@ math by the document's evidence; the equation step's own tiers then decide it.
   costs nothing. On the 947 pages of `layout-dev-1` it fires once (18 paths, in
   `os_university_physics_volume_2`), against 20 times on 14 pages before the stretch
   definition; it stays as a net until a second set shows it at zero.
-- **The ink ledger** (`say_once`, `PageSource.set_aside`, in shadow, wave 13): the page's
-  content ink is a second source beside its words. Each exit of `_vector_figures`
-  (rules, page ink, a page drawing, a box round text) and of `_leftover_drawings` (bullet,
-  furniture, in text, frame, small, rules alone, dots, cover) records why ink was set aside
-  (`ink_aside` by reason: clusters and marks). A mark of math in a set-aside cluster that no
-  element holds and no character of the text layer stands under is `ink_no_owner`; a word of
-  the page that is inside a figure and not among the labels the figure step is given is
-  `in_picture`. Measured with the say-once report (`eval.say_once_report`, key `ink`): on the 60 documents,
-  45 marks in 21 clusters lost on 17 of 947 pages (13 with 2 or more, 2 with 5 or more, none
-  with 10), and 2,734 of 429,366 words (0.64%) in a picture, which is meant on figure pages
-  (11 pages above a quarter), so the proposed line is on lost marks alone: a page with 5 or
-  more. It is not on; `say_once.LINE` is the model for turning it on.
 - **Small drawings on a typed page** (`_leftover_drawings`, 2026-10-12): the other
   drawings too small to be figures were dropped with nothing to say so (the silent-loss
   sweep: a warning icon, a benzene ring, a number line, math drawn as glyph outlines, a

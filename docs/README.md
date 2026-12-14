@@ -73,7 +73,6 @@ One report per measurement, each with what was run, on what, and what it cost.
 | Question | Read |
 |---|---|
 | How does the text path do on a public parsing benchmark (a subset of olmOCR-Bench, at no cost)? | [eval-parsing-benchmark.md](eval-parsing-benchmark.md) |
-| Which words of a page does no element say, and which are said twice (a development-set count)? | [eval-say-once.md](eval-say-once.md) |
 
 ## How it is built
 

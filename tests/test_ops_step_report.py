@@ -1,5 +1,4 @@
-"""ops.step_report: the report made from the step facts of a set of jobs, and the facts of
-the steps run in shadow (`pipeline.shadow`)."""
+"""ops.step_report: the report made from the step facts of a set of jobs."""
 
 from __future__ import annotations
 

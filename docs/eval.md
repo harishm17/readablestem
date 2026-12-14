@@ -832,7 +832,7 @@ the ones `eval gate` checks.
 | `n_planned`, `n`, `complete`, `stopped_reason` | `stopped_reason` is a budget category (e.g. `budget_job_usd`) when spend ran out |
 | `metrics` | per task, as above |
 | `cost`, `latency_ms` | as above |
-| `provenance` | what made the report: `commit` and `clean` (false when the tree had changes), `pipeline_version`, `render_version` and `tools` (`pandoc`, `latexml`, `pymupdf`, `fonts`: the Noto and Liberation packages the pages are drawn with). One helper makes it (`run_record.provenance`), and every report builder calls it: `eval pipeline` (all tasks), `eval tables`, the measured records (`eval cost`, `speed`, `burden`, `order`, `outputs`, `say-once`, `parsing-bench`), and the ledger. A report made before it has none; the gate reads it as "not stamped" and prints `Made by: ...` to stderr either way. A report copied by `eval promote` keeps the provenance of the run that made it |
+| `provenance` | what made the report: `commit` and `clean` (false when the tree had changes), `pipeline_version`, `render_version` and `tools` (`pandoc`, `latexml`, `pymupdf`, `fonts`: the Noto and Liberation packages the pages are drawn with). One helper makes it (`run_record.provenance`), and every report builder calls it: `eval pipeline` (all tasks), `eval tables`, the measured records (`eval cost`, `speed`, `burden`, `order`, `outputs`, `parsing-bench`), and the ledger. A report made before it has none; the gate reads it as "not stamped" and prints `Made by: ...` to stderr either way. A report copied by `eval promote` keeps the provenance of the run that made it |
 | `recording` | a real run only: `run` (`<set>/runs/<timestamp>`), `sha` (commit, `+dirty` when the tree had changes) and `files` kept there: "Runs keep their recordings" |
 
 `--items PATH` also writes one JSON line per item (per page for headings and document),
@@ -3485,8 +3485,8 @@ replayed, the pages with a recorded answer that still matches fall from 187 to 1
 stretch change (its page listing differs on 99 of the 947 pages of the 60 documents), so the
 rules' run is the like-for-like one; no answer was recorded. Before wave 13, 474 clusters of
 outlined glyphs (1,705 glyphs) in 55 pages were dropped from a line of text with no trace and no
-gold page showed it. What no gold covers (a diagram's labels, a mark in a figure) is measured by
-the ink ledger of the say-once report (docs/layout.md, "The ink ledger"), not by the order scorer.
+gold page showed it. What no gold covers (a diagram's labels, a mark in a figure) is not measured
+by the order scorer.
 
 `layout-heldout-1` was drawn on November 11, 2026 from documents that are in no other set,
 by three commands that fetch, build and choose with no model and no person in the loop:
@@ -4712,25 +4712,6 @@ Baseline (2026-11-20, pipeline 0.5.14, production profile, 73 uploads of the 72 
 
 The bar is judged on a held-out set of public course files with at least 100 images, split by
 WS0.6; none is made. Until then these are development figures.
-
-### `eval say-once`
-
-The words of each page said by no element, and said twice (`pipeline/say_once.py`,
-[steps.md](steps.md), "Say once"), over the corpus. Each file is read by layout as a job reads
-it, with no model, and counted by the function the conversion runs at its end in shadow
-(`page_missing`, [eval-say-once.md](eval-say-once.md) has the figures). Counts only: no word
-or page text is kept in the record.
-
-```bash
-uv run readablestem eval say-once --out say-once.json
-uv run readablestem eval say-once --only r18_arxiv_opt        # one file
-```
-
-It spends nothing and gates nothing, and reads the corpus as a development set. The record is
-the usual one (`measure.record`: the split by document, the profile, the commit) with, under
-`metrics`, the pages by share in no element and said twice at each line, the words by code,
-what layout left out by rule, and the pages over the line. It does not see wrong reading order
-(`eval order`). Exit code 0: measured; 2: nothing could be measured.
 
 ## The quality ledger (`eval ledger`)
 

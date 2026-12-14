@@ -28,7 +28,6 @@ from readablestem.pipeline import (
     page_links,
     page_type,
     reader_route,
-    say_once,
     slides,
     tables,
 )
@@ -98,7 +97,6 @@ from readablestem.pipeline.layout.page import (
 )
 from readablestem.pipeline.layout.rows import (
     _field_rows,
-    _merge_baselines,
     _page_rows,
     raw_glyphs,
     take_form_fields,
@@ -447,7 +445,7 @@ def _analyze_document(
         # stored for it goes (`prepared`, `found` and `types` are indexed by page, and the
         # document-wide steps after this one read every page in them).
         for number in guard.failed:
-            for stored in (frags, paths, types, found, prepared, sources):
+            for stored in (frags, paths, types, found, prepared):
                 stored.pop(number, None)
 
     def keep_failed() -> None:
@@ -461,7 +459,6 @@ def _analyze_document(
 
     found: dict[int, list[tables.PageTable]] = {}
     prepared: dict[int, tuple[list[_Row], regions.RegionTree, list[_Row]]] = {}
-    sources: dict[int, say_once.PageSource] = {}
     for number in guard.live(selected):
         with guard(number):
             lap = document.trace.lap(number)
@@ -579,21 +576,12 @@ def _analyze_document(
                 not_searched.append(number)
             elif document.detector.not_made > not_made_before:
                 not_made.append(number)
-            sources[number] = say_once.PageSource()
-            sources[number].leave_out("hidden", types[number].text.left_out)
-            # the rows a table claimed are said by the table, or by the text it becomes
-            still = {id(f) for f in frags[number]}
             taken_rows = [cut.get(id(f), f) for f in unclaimed]
-            for row in _merge_baselines(
-                [t for f, t in zip(unclaimed, taken_rows, strict=True) if id(f) not in still]
-            ):
-                sources[number].add_row(row.chars)
             prepared[number] = _prepare_rows(
                 doc[number],
                 frags[number],
                 margins,
                 paths[number],
-                sources[number],
                 tables=_table_regions(found[number], taken_rows),
                 document=document,
             )
@@ -651,7 +639,6 @@ def _analyze_document(
                     label_keys=label_keys,
                     covers=_covered_points(doc[n], types[n]),
                     page_order=page_order,
-                    source=sources.get(n),
                     document=document,
                 )
         pages.append(read if read is not None else _kept_page(doc, n, unrendered))
@@ -749,7 +736,6 @@ def _analyze_document(
         reader_routes=reader_routes,
         tables_not_searched=not_searched,
         tables_not_made=not_made,
-        sources=sources,
         page_steps=document.trace.facts(),
         deck_pages=dict(deck.numbers) if deck is not None else {},
         # (a page the margin filter read as a reference is no page read; a deck's earlier step

@@ -18,7 +18,7 @@ from itertools import pairwise
 from readablestem.core.mathchars import base_char, char_variant, styled_char
 from readablestem.core.notation import canonical_from_parts
 from readablestem.core.types import BBox, Kind, union
-from readablestem.pipeline import equation_images, hyphens, say_once, script_marks
+from readablestem.pipeline import equation_images, hyphens, script_marks
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline.layout.access import CROP_PAD
@@ -3544,14 +3544,6 @@ def _teacher_tag_chars(block: _Block) -> list[_Char]:
     if found and not _TEACHER_TAGS.match(str(block.pieces[0])):
         return [c for c in chars[: found.end()] if not c.blank]
     return []
-
-
-def _leave_out_teacher_tags(source: say_once.PageSource, block: _Block) -> None:
-    """Tell the say-once measure which words `_strip_teacher_tags` took off the start of
-    `block`."""
-    chars = _teacher_tag_chars(block)
-    if chars:
-        source.leave_out_at("teacher_tag", [(c.x0, c.y0, c.x1, c.y1) for c in chars])
 
 
 def _teacher_tag_gids(block: _Block) -> list[int]:
