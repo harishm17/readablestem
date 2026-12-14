@@ -668,31 +668,49 @@ CONTENTS_ENTRY = "contents entry"
 LEADER_DOTS = frozenset(".\u00b7\u2219\u22c5\u2026")
 MIN_LEADER_DOTS = 4  # dots in a leader; an ellipsis character counts as three
 MIN_CONTENTS_LEADER_ROWS = 2  # lines with leaders that make a page a contents page
-_PAGE_NUMBER = re.compile(r"\d{1,4}|[ivxlcdm]{1,7}", re.IGNORECASE)
+# A page number as printed: arabic, roman, or an appendix's ("A-3").
+_PAGE_NUMBER = re.compile(r"(?:[A-Z]-)?\d{1,4}|[ivxlcdm]{1,7}", re.IGNORECASE)
 
 
-def _leader_split(row: _Row, *, bare: bool = False) -> list[_Char] | None:
+def _page_start(chars: Sequence[_Char], end: int) -> int:
+    """Where the word that ends at `end` starts: its letters and digits, with the "A-" of an
+    appendix's page number ("A-3") when a capital and a hyphen stand in front of them."""
+    start = end
+    while start and chars[start - 1].c.isalnum():
+        start -= 1
+    if (
+        start >= 2
+        and chars[start - 1].c == "-"
+        and chars[start - 2].c.isupper()
+        and (start == 2 or not chars[start - 3].c.isalnum())
+    ):
+        start -= 2
+    return start
+
+
+def _leader_split(row: _Row, *, bare: bool = False) -> tuple[list[_Char], list[_Char]] | None:
     """The characters of the title of a line like "1.1 Drop times . . . . 4" (dot leaders,
     or ellipses, and then a page number, which may be a line of its own at the right
-    margin instead); None for any other line. With `bare`, the line has no leaders: its title
-    runs on up to its page number ("D Ablation study on a long title 21"), which it must
-    have."""
+    margin instead), and those of its page number (none when it stands apart); None for any
+    other line. With `bare`, the line has no leaders: its title runs on up to its page number
+    ("D Ablation study on a long title 21"), which it must have."""
     chars = row.chars
     end = len(chars)
     while end and chars[end - 1].blank:
         end -= 1
-    start = end
-    while start and chars[start - 1].c.isalnum():
-        start -= 1
-    numbered = bool(_PAGE_NUMBER.fullmatch("".join(c.c for c in chars[start:end])))
+    start = _page_start(chars, end)
+    page = chars[start:end]
+    numbered = bool(_PAGE_NUMBER.fullmatch("".join(c.c for c in page)))
     if numbered:
         end = start
+    else:
+        page = []
     if bare:
         title = chars[:end]
         while title and title[-1].blank:
             title = title[:-1]
         letters = sum(c.c.isalpha() for c in title)
-        return title if numbered and letters >= MIN_TITLE_LETTERS else None
+        return (title, page) if numbered and letters >= MIN_TITLE_LETTERS else None
     cut, dots = end, 0
     while cut and (chars[cut - 1].blank or chars[cut - 1].c in LEADER_DOTS):
         dots += 0 if chars[cut - 1].blank else 3 if chars[cut - 1].c == "\u2026" else 1
@@ -700,7 +718,7 @@ def _leader_split(row: _Row, *, bare: bool = False) -> list[_Char] | None:
     title = chars[:cut]
     if dots < MIN_LEADER_DOTS or not any(c.c.isalpha() for c in title):
         return None
-    return title
+    return title, page
 
 
 CONTENTS_SHAPE_LINES = 3  # lines that end in a page number, at one right edge: a contents list
@@ -927,9 +945,9 @@ def _contents_rows(rows: list[_Row], number: int = 0) -> list[_Row]:
             and row.kind == "text"
             and abs(row.x1 - edge) <= 1.5 * row.size
             and any(abs(row.x0 - x) <= 0.6 * row.size for x in indents)
-            and (title := _leader_split(row, bare=True))
+            and (found := _leader_split(row, bare=True))
         ):
-            split[id(row)] = title
+            split[id(row)] = found
     entries: list[tuple[_Row, _Row]] = []  # (the line, the line it becomes)
     dropped: set[int] = set()
     heads = {
@@ -955,11 +973,22 @@ def _contents_rows(rows: list[_Row], number: int = 0) -> list[_Row]:
     for row, twin in pairs:
         aligned = twin is not None and abs(twin.x1 - edge) <= 1.5 * row.size
         if id(row) in split:
-            new = _Row(split[id(row)], column=row.column)
-        elif aligned and row.kind == "text" and len(split) >= 1:
-            new = row
+            title, page = split[id(row)]
+            new = _Row(title, column=row.column)
+            if page:  # the number stands on the line, after the leaders
+                new = _join_rows(new, _Row(page, column=row.column))
+                number = "".join(c.c for c in page)
+            elif aligned and twin is not None:  # ... or on a line of its own at the margin
+                new = _join_rows(new, twin)
+                number = twin.clean
+            else:
+                number = ""
+        elif aligned and twin is not None and row.kind == "text" and len(split) >= 1:
+            new = replace(row, chars=_join_rows(row, twin).chars)
+            number = twin.clean
         else:
             continue
+        new.contents_page = number
         head = _title_head(row, heads, right, rows, listed)
         if head and _wraps(head, row, labelled=labelled, shapes=shapes):
             new.contents_wrap = head
@@ -974,9 +1003,7 @@ def _contents_rows(rows: list[_Row], number: int = 0) -> list[_Row]:
 def _ends_in_number(row: _Row) -> bool:
     """Does the line end in a page number, after a blank or a leader dot?"""
     chars = [c for c in row.chars if not c.blank]
-    start = len(chars)
-    while start and chars[start - 1].c.isalnum():
-        start -= 1
+    start = _page_start(chars, len(chars))
     return (
         0 < start < len(chars)
         and bool(_PAGE_NUMBER.fullmatch("".join(c.c for c in chars[start:])))
@@ -1070,7 +1097,9 @@ def _shaped_rows(rows: list[_Row], number: int) -> list[_Row]:
     dropped: set[int] = set()
     for block in _shape_entries(rows, number):
         for row, twin in block:
-            entries.append((row, row if twin is None else _join_rows(row, twin)))
+            new = row if twin is None else _join_rows(row, twin)
+            new.contents_page = (_numbered_line(row) or "") if twin is None else twin.clean
+            entries.append((row, new))
             if twin is not None:
                 dropped.add(id(twin))
     return _leveled(rows, entries, dropped)

@@ -108,9 +108,18 @@ FILLED_WORDS = "blank, filled in: "  # a form field that has a value (SW39)
 CHECKBOX_WORDS = {"not checked": "Checkbox, not checked: ", "checked": "Checkbox, checked: "}
 CHECKED_BOXES = frozenset("\u2611\u2612")  # ballot box with check, ballot box with X
 # The runs that mark words by how they are set, with the tag each is written as (outermost first).
-STYLE_TAGS = {"highlight": "mark", "strong": "strong", "emphasis": "em", "code": "code"}
+STYLE_TAGS = {
+    "highlight": "mark",
+    "strong": "strong",
+    "emphasis": "em",
+    "code": "code",
+    "page": "span",
+}
 INLINE_CODE_CLASS = "inline-code"
 HIGHLIGHT_CLASS = "highlight-run"
+# The page number a contents entry ends in is a `<span>` with this class; no other run has one.
+PAGE_NUMBER_CLASS = "page-number"
+STYLE_CLASSES = {"page": PAGE_NUMBER_CLASS}
 # Words written by hand inside a block that is set in print (`Run` kind "handwritten"): said
 # around, as struck text is, in the tool's own words, visually hidden.
 HANDWRITTEN_BEFORE = "handwritten: "
@@ -264,6 +273,8 @@ def render_inline_text(
         add_style(INLINE_CODE_CLASS, student_sheet.INLINE_CODE)
     if add_style is not None and any("highlight" in s.styles for s in segments):
         add_style(HIGHLIGHT_CLASS, student_sheet.HIGHLIGHT)
+    if add_style is not None and any("page" in s.styles for s in segments):
+        add_style(PAGE_NUMBER_CLASS, student_sheet.PAGE_NUMBER)
     if add_style is not None and notes:
         add_style(NOTE_CLASS, student_sheet.NOTE)
     hrefs, kinds = [href for _, href in links], [k for k, _ in links]
@@ -551,7 +562,9 @@ def _styled(
         while j < len(segments) and (kind in segments[j].styles) == covered:
             j += 1
         inner = _styled(text, segments[i:j], tokens, rest)
-        out.append(f"<{STYLE_TAGS[kind]}>{inner}</{STYLE_TAGS[kind]}>" if covered else inner)
+        tag = STYLE_TAGS[kind]
+        attr = f' class="{STYLE_CLASSES[kind]}"' if kind in STYLE_CLASSES else ""
+        out.append(f"<{tag}{attr}>{inner}</{tag}>" if covered else inner)
         i = j
     return "".join(out)
 

@@ -107,6 +107,9 @@ class _Row:
     # A line of a table of contents with its leaders and page number cut off
     # (`_contents_rows`): an entry of its own, at this nesting level (1 = outermost).
     contents_level: int = 0
+    # The page number an entry of a table of contents ends in, as printed (`_contents_rows`):
+    # the last characters of its text, which `elements` writes as a run of their own.
+    contents_page: str = ""
     # The last line of an entry of a table of contents whose title wraps: the first line of the
     # same entry (`_contents_rows`), which this goes on from.
     contents_wrap: _Row | None = None

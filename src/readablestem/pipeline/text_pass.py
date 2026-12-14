@@ -1142,6 +1142,28 @@ def style_runs(element: Element, aligner: _Aligner) -> list[Run]:
     return sorted(found, key=lambda r: (r.start, r.end))
 
 
+def bold_marker(element: Element, aligner: _Aligner) -> bool:
+    """Is the printed marker of this list item ("(b)", "2.") set in bold while the item's words
+    are not? The marker is not in `text`, so `style_runs` never sees it: its glyphs are the ones
+    in the item's box that no word of the text took. Bold under the same rule as a run: its
+    letters and digits are all bold, and the item as a whole (marker and words) is not bold
+    enough to be the block's own style (`STYLE_SHARE`). A bullet has no letters: never bold."""
+    marker = element.list_marker or ""
+    if element.kind is not Kind.LIST_ITEM or not element.text:
+        return False
+    if not any(c.isalnum() for c in marker):
+        return False
+    glyphs, alignment = aligner.of(element)
+    placed = [i for i in alignment if i is not None]
+    taken = set(placed)
+    spare = [i for i in range(len(glyphs)) if i not in taken]
+    mine = [spare[k] for k in align(marker, [glyphs[i] for i in spare]) if k is not None]
+    letters = [i for i in mine if glyphs[i].c.isalnum()]
+    if not letters or not all(glyphs[i].bold for i in letters):
+        return False
+    return sum(glyphs[i].bold for i in (*placed, *mine)) < STYLE_SHARE * (len(placed) + len(mine))
+
+
 # A filled rectangle behind text is a highlight when it hugs one line: no taller than this many
 # times the size of the glyphs it holds (a padded box, a shaded callout, a table's shaded
 # cell, a theorem's frame are taller or wider than their words need) and no shorter than this
@@ -1807,6 +1829,7 @@ def annotate(
         if found_struck := deleted_runs(element, aligner, strikes, inline_equations):
             struck[element.id] = found_struck
     styled: dict[str, list[Run]] = {}
+    bold_markers: set[str] = set()
     marks = {page: highlight_marks(found_marks) for page, found_marks in pdf.highlights.items()}
     for element in elements:
         if element.kind not in RUNNING_KINDS or not element.text:
@@ -1817,6 +1840,8 @@ def annotate(
         ]
         if own:
             styled[element.id] = sorted(own, key=lambda r: (r.start, r.end))
+        if bold_marker(element, aligner):
+            bold_markers.add(element.id)
     lang, source, lang_notices = _document_language(elements, pdf.lang, layout_lang, chosen_lang)
     langs = passages(elements, lang)
     updated = []
@@ -1828,6 +1853,8 @@ def annotate(
             update["colour_runs"] = coloured[element.id]
         marked = [*(struck[element.id] if runs and element.id in struck else [])]
         marked += styled[element.id] if runs and element.id in styled else []
+        if runs and element.id in bold_markers:
+            update["list_marker_bold"] = True
         if element.kind in LINK_KINDS:
             marked += token_runs(element, pdf.fields.get(element.page, ()))
         if marked:

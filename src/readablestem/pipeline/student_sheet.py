@@ -209,6 +209,11 @@ mark { background: #fff0a0; color: #1b1b1b; padding: 0 0.1em; border-bottom: 2px
   mark { background: Mark; color: MarkText; border-bottom-color: CanvasText; }
 }
 """
+# The page number a contents entry ends in (`<span class="page-number">`): set a little apart
+# from its title, in figures of one width so a column of them lines up.
+PAGE_NUMBER = """\
+.page-number { margin-inline-start: 0.75em; font-variant-numeric: tabular-nums; }
+"""
 DEFINITIONS = """\
 dl { margin: 0 0 1em; }
 dt { margin-top: 0.75em; }
