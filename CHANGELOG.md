@@ -9,9 +9,11 @@
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
 - The page order step no longer asks about the pages the page reader takes: the reader builds
-  them from their text layer and picture, so the answer was used there only when the read could
-  not be. A page the reader took and did not build is asked after the reader, and layout runs
-  once more only if it is answered. Pages are asked as soon as their picture is drawn.
+  them from their text layer and picture, not from layout's order. A page the reader took and did not build is asked after the reader, and layout runs
+  once more only if it is answered. Pages are asked as soon as their picture is drawn. A reader
+  page's route is now read from layout without the model's order: on the committed corpus one
+  page went from R1 to R2 (the reader took it either way) and lost its "read from a picture"
+  note, as a typed page whose words were held against its text layer does.
 - A page reader answer that ran out of room has its two halves read at the same time.
 - Requests sent together on a prompt the provider's cache does not hold (not sent in the last 4
   minutes) wait for the first one's answer to begin, at most 30 s, so the prompt is written to

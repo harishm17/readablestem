@@ -5249,8 +5249,11 @@ out.
 
 **The page reader's pages.** With `FEATURE_PAGE_READER` on, the step does not ask about the
 pages the reader takes (`Layout.reader_routes`, before the reader runs): the reader builds them
-from their text layer and their picture, not from layout's order, so an answer there would be
-used only on a page whose read cannot be. Those pages are asked after the reader, and only those
+from their text layer and their picture, not from layout's order. What the run still reads of
+layout on such a page (its route, and so whether a typed page is held against its own text
+layer; layout's notices for it) is then layout's without the model's order: on the committed
+corpus one page's route reason changed (R1 "mixed_handwriting" became R2, the reader took it
+either way). Those pages are asked after the reader, and only those
 the reader did not build (its answer could not be used, or a cap stopped it); if one of them is
 answered, layout runs once more with every answer so far. Such a page keeps the model's order as
 before; a document whose reader pages are all built makes no page order call and no layout run
