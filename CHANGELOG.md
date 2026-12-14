@@ -40,7 +40,9 @@
   search that cannot be made (no detector, a page of over 30,000 drawn items, a search that
   raises) is now counted like a time-budget refusal, so the page carries `tables_not_searched`
   and the job is held back from "Ready" (before, such a page read as plain text with no
-  word of it); the sentence no longer says the time ran out. A table cell the model writes as
+  word of it); the sentence no longer says the time ran out. A page layout read no text on (it
+  is only its picture) and a page read from its picture do not carry the notice: they have no
+  text of layout's a table could be lost in. A table cell the model writes as
   `$$x^2$$` or `\[x^2\]` is a formula like `$x^2$` (it was unreadable, or text with `$` signs).
   No version bump yet: the notice on pages whose search could not be made changes what a
   conversion says for those pages.

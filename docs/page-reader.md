@@ -2,7 +2,8 @@
 
 Code: `src/readablestem/pipeline/page_reader*.py` (the request, the answer, the build, the pass),
 `pipeline/reader_route.py` (which pages it takes); tests: `tests/test_page_reader_route.py`,
-`tests/test_page_checks.py`. The setting is `FEATURE_PAGE_READER`; it is off in production.
+`tests/test_page_checks.py`. The setting is `FEATURE_PAGE_READER`; it is on in production since 2026-12-12 UTC
+(`PAGE_READER_SCANS` since 2026-12-13 UTC).
 The measurement reports (S3 page checks, S4 graded run, OP-40 display equations) are working
 notes of wave 17 and are not in this repository; this page gives their numbers, each with its
 sample size, and says what they do not show.
@@ -147,7 +148,7 @@ table row. Requests carry no file name and no email, and the PDF itself is not s
 because a blind-graded test showed the reader is much better than the image-page path on typed
 pages with maths but dropped lines on scanned pages without saying so (OP-46). OP-46 step 3 and
 the second run over the course PDFs (below) found it now does better than the image-page path
-on those pages, so it goes on in production on 2026-12-13 UTC. It matters only when
+on those pages, so it is on in production since 2026-12-13 03:00 UTC. It matters only when
 `FEATURE_PAGE_READER` is on. The rule is
 `reader_route.Takes` (`scans`); layout and `run` (which hands the image-page pass its pages)
 both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page with maths, a table, a figure or a gap that

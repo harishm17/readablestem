@@ -34,6 +34,8 @@ from test_web_review_split_browser import (
     wait_images,
 )
 
+pytestmark = pytest.mark.browser
+
 
 @pytest.fixture(scope="module")
 def site(tmp_path_factory) -> Iterator[WebEnv]:
