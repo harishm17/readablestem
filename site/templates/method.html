@@ -19,11 +19,11 @@
   built on, so its numbers show that the pipeline and the harness work. The <strong>held-out</strong>
   set was chosen and registered before any system ran on it. Only held-out numbers say something
   about material the tool has not seen. The home page labels which set its figures come from.
-  Its headline figures are the first registered result in <code>PROOF.md</code> (15 OpenStax
-  sections, October 2026, version 0.4.0). The newer fresh5 result (26 documents, November 2026,
-  version 0.5.9) is in
-  <a href="{{ repo_url }}/blob/main/docs/eval-equation-fresh5.md">docs/eval-equation-fresh5.md</a>:
-  the tool and a general chatbot showed no difference the test could detect on equations.</p>
+  Its headline figures are the fresh5 result (26 documents, November 2026, version 0.5.9) in
+  <a href="{{ repo_url }}/blob/main/docs/eval-equation-fresh5.md">docs/eval-equation-fresh5.md</a>,
+  the same ones the app shows: the tool and a general chatbot showed no difference the test could
+  detect on equations. The first registered result (15 OpenStax sections, October 2026, version
+  0.4.0) is in <code>PROOF.md</code>.</p>
 <p class="measure">The protocol is in
   <a href="{{ repo_url }}/blob/main/proof/PREREGISTRATION.md">proof/PREREGISTRATION.md</a>, and the
   method in full is in <a href="{{ repo_url }}/blob/main/docs/eval.md">docs/eval.md</a> and
@@ -43,12 +43,6 @@
 </ul>
 
 <h2>Limits</h2>
-{% if proof.available and proof.limits %}
-<p class="measure">From {{ proof.file_name }}, “What these numbers leave out”:</p>
-<ul class="measure">
-  {% for line in proof.limits %}<li>{{ line }}</li>{% endfor %}
-</ul>
-{% endif %}
 <p class="measure">From the README and docs/results.md:</p>
 <ul class="measure">
   <li>Input is a PDF, or LaTeX source (.tex or a project zip) on readablestem.com. Word and PowerPoint files must be exported to PDF first.</li>

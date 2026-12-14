@@ -47,6 +47,12 @@
   files stay (the gate and docs/eval.md read them). docs/development.md's CI section says what
   runs where; docs/eval.md, deploy.md and operations.md still name `eval-live.yml` until the docs
   cleanup.
+- The showcase's links to the app work again: `site/build.py` had `APP_URL` with a trailing
+  slash, so every footer link was `https://readablestem.com//demo` and the like (404).
+  `tests/test_site_build.py` now fails on a doubled slash after the host. The showcase's headline
+  numbers come from `web/proof_facts.py`, as the app's home page does, instead of a second parser
+  of PROOF.md, so the two sites show one set (fresh5, 0.5.9). The method page names PROOF.md as
+  the first registered result; its PROOF.md limits list goes with the parser.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

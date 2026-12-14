@@ -84,7 +84,6 @@ cite { font-style: italic; }
 .callout.flag { border: 2px solid var(--flag); background: var(--flag-soft); }
 .callout h2, .callout h3 { margin-top: 0; border: 0; padding-top: 0; font-family: var(--sans); font-size: var(--step-1); }
 .tag { display: inline-block; border: 1px solid var(--ink); border-radius: var(--radius-control); padding: 0 0.5em; font: 700 0.875rem/1.5 var(--sans); background: var(--bg); }
-.tag.dev { border-color: var(--flag); color: var(--flag); }
 
 .grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); margin: var(--space-4) 0 var(--space-5); padding: 0; list-style: none; }
 .card { border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); padding: var(--space-4); background: var(--bg); margin: 0; }

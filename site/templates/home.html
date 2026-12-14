@@ -48,65 +48,26 @@
 </ul>
 
 <h2 id="numbers">The numbers</h2>
-{% if proof.available %}
 <p class="measure">
-  {% if proof.kind == "development" %}
-  <span class="tag dev">Development set</span>
-  {% elif proof.kind == "held-out" %}
   <span class="tag">Held-out set</span>
-  {% else %}
-  <span class="tag">Set not stated</span>
-  {% endif %}
-  These figures are copied from <a href="{{ repo_url }}/blob/main/{{ proof.file_name }}">{{ proof.file_name }}</a>
-  in the repository as it stood when this site was built.
+  {{ facts.set_label[0]|upper }}{{ facts.set_label[1:] }}. {{ facts.blind }}
+  {{ facts.settings_line }} These are the figures the
+  app's home page shows, from
+  <a href="{{ repo_url }}/blob/main/docs/eval-equation-fresh5.md">docs/eval-equation-fresh5.md</a>.
 </p>
-<div class="callout{% if proof.kind == 'development' %} flag{% endif %}">
-  {% for line in proof.banners %}
-  <p>{{ line }}</p>
-  {% endfor %}
-  {% if proof.kind == "development" %}
-  <p>They do not show how the tool does on material it has not seen. This page shows held-out
-    numbers only when <code>{{ proof.file_name }}</code> holds them.</p>
-  {% endif %}
-</div>
 
 <div class="table-scroll" role="region" aria-labelledby="numbers-caption" tabindex="0">
 <table>
-  <caption id="numbers-caption">Headline figures: {{ proof.title }}</caption>
-  <thead><tr><th scope="col">What was measured</th><th scope="col">Result</th><th scope="col">Count</th><th scope="col">95% interval</th><th scope="col">How to read it</th></tr></thead>
+  <caption id="numbers-caption">Headline figures: {{ facts.set_label }}</caption>
+  <thead><tr><th scope="col">What was measured</th><th scope="col">Result</th><th scope="col">Count</th><th scope="col">How to read it</th></tr></thead>
   <tbody>
-  {% for h in proof.headlines %}
-  <tr><th scope="row">{{ h.label }}</th><td class="num">{{ h.value }}</td><td class="num">{{ h.count or "n/a" }}</td><td class="num">{{ h.interval or "n/a" }}</td><td>{{ h.note }}</td></tr>
+  {% for fact in facts.facts %}
+  <tr><th scope="row">{{ fact.label[0]|upper }}{{ fact.label[1:] }}</th><td class="num">{{ fact.value }}</td><td>{{ fact.count }}</td><td>{{ fact.caveat }} <a href="{{ fact.href }}">How it was measured</a></td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-<p class="small muted measure">Intervals come from resampling a handful of sections, so they are
-  approximate and tend to be a little narrow. Nothing in this table measures conformance with a
-  standard.</p>
-
-{% if proof.status %}
-<h3>How the run was made</h3>
-<dl class="facts">
-  {% for key, value in proof.status %}
-  <dt>{{ key }}</dt><dd>{{ value }}</dd>
-  {% endfor %}
-</dl>
-{% endif %}
-{% if proof.parts %}
-<h3>Parts of the proof and their status</h3>
-<ul class="measure">
-  {% for part, status in proof.parts %}
-  <li>{{ part }}: {{ status }}</li>
-  {% endfor %}
-</ul>
-{% endif %}
-<p class="measure">The models named above are the ones the proof run used. The examples on this
-  site name their own models.</p>
-{% else %}
-<p class="measure">No <code>PROOF.md</code> was found when this site was built, so no figures are
-  shown. See the <a href="{{ repo_url }}">repository</a>.</p>
-{% endif %}
+<p class="small muted measure">Nothing in this table measures conformance with a standard.</p>
 
 <h2>Look at the output</h2>
 <ul class="grid">
@@ -131,8 +92,9 @@
 <ul class="measure">
   <li><a href="{{ repo_url }}/blob/main/README.md">README</a>: what the tool does, how to run it,
     and its limits.</li>
-  <li><a href="{{ repo_url }}/blob/main/PROOF.md">PROOF.md</a>: every table behind the numbers
-    above, and what they leave out.</li>
+  <li><a href="{{ repo_url }}/blob/main/docs/eval-equation-fresh5.md">docs/eval-equation-fresh5.md</a>:
+    every table behind the numbers above. The first registered result is in
+    <a href="{{ repo_url }}/blob/main/PROOF.md">PROOF.md</a>.</li>
   <li><a href="{{ root }}method/index.html">Method and limits</a> on this site, and
     <a href="{{ repo_url }}/blob/main/docs/eval.md">docs/eval.md</a> for the full method.</li>
   <li><a href="{{ root }}attribution/index.html">Attribution</a> for every OpenStax page shown here.</li>
