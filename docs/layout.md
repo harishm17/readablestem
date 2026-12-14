@@ -3607,10 +3607,14 @@ of 73 changed, the public notes chapter w_notes_6042_ch2).
 
 **Contents pages.** A page with at least two lines that end in dot leaders (five dots, or
 an ellipsis counting for three) is a contents page (`_contents_rows`). Each such line is a
-list item of its own with its title only: the leaders go, and so does the page number (at
-the end of the line, or a line of its own at the right edge on the same baseline); a line
+list item of its own: the leaders go, and the page number stays (at the end of the line, or a
+line of its own at the right edge on the same baseline) as the entry's last word, after a space,
+as printed (arabic, roman, "A-3": `_page_start`) and with no word of the tool's. Its characters
+are in the entry's row, so the glyph account no longer counts them under `contents` (only the
+leaders are), and `elements._page_number_run` marks them as a run of kind `page`, which the
+HTML writes as `<span class="page-number">` for a stylesheet to set apart. A line
 with no leaders whose number stands at that right edge is an entry too (a chapter line in
-bold). A line of prose that ends in dots but has no page number (a quotation cut off with
+bold) and keeps its number the same way. A line of prose that ends in dots but has no page number (a quotation cut off with
 an ellipsis) is not an entry, so two of them are no contents page. A title that wraps is one
 entry: the line right above an entry, at its size and no further right than it, stopping near
 the page numbers' edge and with no leaders or number of its own, is the first line of its
@@ -3667,7 +3671,7 @@ more lines one after the other in one column, each ending in a page number (or f
 its baseline by a line that is only that number, in a column of its own), the numbers at one
 right edge (within 1.5 em; a list of six or more lines may have each number follow its
 title instead) and not decreasing (roman numbers of the front matter come first), under a "Contents" heading or on one of the first three pages. Each line is an entry
-that keeps its number as its last word ("Motion 3"), joined to it where the number stood
+that keeps its number as its last word ("Motion 3", the number a `page` run), joined to it where the number stood
 apart; a line with no number ends the list, so the section heading right after it is not
 taken in. It is tried before a grid is taken for a table: a table whose lines are mostly the
 list's is dropped and its lines stay text (`_contents_lines`, in `_claim_tables`), so the
@@ -4084,7 +4088,7 @@ page's `PageLedger` (`_Document.ledger`):
 | `covered` | `rows._page_rows` | text painted over afterwards by an image or a filled shape, text in the colour of what is behind it (white on white), and clip text nothing was painted through (`page_type` `TextStats.covered`) |
 | `repeated_header` | `layout.tables._claim_tables` | the header rows (and the "Table N" caption) a continued table prints again on its next page, when `tables.join_split_row` leaves it nothing else: the table of the page before says them once. `join_split_row` returns the glyphs moved, repeated and kept; a glyph outside every cell box is repeated only as part of a caption said already |
 | `furniture` | `page._prepare_rows`, `page._runs_by_answer` | running heads and feet, page numbers, watermarks, and what the model's page order names furniture |
-| `contents` | `page._page_blocks` | leaders and page numbers of a contents line |
+| `contents` | `page._page_blocks` | the leaders of a contents line (its page number is the entry's last word) |
 | `teacher_tag` | `page._page_blocks` | a tag at the start of a paragraph that no reader says |
 | `figure_text` | `page._page_blocks` | text that is part of a drawing and not one of its labels |
 | `deck_furniture` | `document._analyze_document` | what `slides.finish` takes off a slide |

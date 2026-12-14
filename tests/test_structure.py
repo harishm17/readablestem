@@ -11,6 +11,7 @@ import pytest
 
 from readablestem.core.types import ConversionOptions, Kind
 from readablestem.pipeline import options as run_options
+from readablestem.pipeline import text_pass
 from readablestem.pipeline.assemble import render_html
 from readablestem.pipeline.heading_step import heading_fixes
 from readablestem.pipeline.layout import analyze
@@ -706,21 +707,33 @@ def test_a_contents_page_with_dot_leaders_is_nested_links_to_the_headings_withou
     pdf = contents_pdf()
     elements = analyze(pdf).elements
     entries = [e for e in elements if e.kind == Kind.LIST_ITEM]
+    # Each entry keeps its printed page number, after its title and a space, as a run of its own.
     assert [(e.text, e.list_level) for e in entries] == [
-        ("1 Motion", 1),
-        ("1.1 Speed", 2),
-        ("1.2 Velocity", 2),
-        ("2 Forces", 1),
+        ("1 Motion 3", 1),
+        ("1.1 Speed 4", 2),
+        ("1.2 Velocity 9", 2),
+        ("2 Forces 15", 1),
+    ]
+    assert [[e.text[r.start : r.end] for r in e.runs if r.kind == "page"] for e in entries] == [
+        ["3"],
+        ["4"],
+        ["9"],
+        ["15"],
     ]
     assert not [e for e in elements if e.kind == Kind.PARAGRAPH]  # no stray page numbers
     # Two entries share a title with a heading ("1 Motion", "1.1 Speed"); "1.2" and "2" name none.
     by_text = {e.text: e for e in entries}
     heads = [e for e in elements if e.kind == Kind.HEADING and e.text != "Contents"]
     assert [h.text for h in heads] == ["1 Motion", "1.1 Speed"]
-    assert [(k.kind, k.target_id) for k in by_text["1 Motion"].links] == [("internal", heads[0].id)]
-    assert by_text["1.2 Velocity"].links == [] and by_text["2 Forces"].links == []
+    assert [(k.kind, k.target_id) for k in by_text["1 Motion 3"].links] == [
+        ("internal", heads[0].id)
+    ]
+    assert by_text["1.2 Velocity 9"].links == [] and by_text["2 Forces 15"].links == []
     html = html_of(pdf)
-    assert f'<a href="#{heads[0].id}">1 Motion</a>' in html and ". . ." not in html
+    assert f'<a href="#{heads[0].id}">1 Motion <span class="page-number">3</span></a>' in html
+    assert ". . ." not in html
+    # The glyph account: only the 4 x 40 leader dots are left out; the numbers are in the output.
+    assert len(analyze(pdf).glyphs[0].lost["contents"]) == 4 * 40
 
 
 def numbers_only_contents(page_index: int = 0, heading: bool = True) -> bytes:
@@ -765,6 +778,36 @@ def test_a_contents_list_with_no_leaders_keeps_its_numbers_and_is_not_a_table():
     assert [e.text for e in entries[:3]] == ["Motion 3", "Forces 9", "Energy 15"]
     # "Motion" under the list is the real section heading; the first entry links to it.
     assert [(k.kind, k.target_id) for k in entries[0].links] == [("internal", elements[9].id)]
+
+
+def quiz_pdf() -> bytes:
+    """Two questions with options "(a)" to "(c)"; the marker of the right answer is in bold."""
+
+    def fill(page):
+        y = 100.0
+        for question, right in (("1.", 1), ("2.", 2)):
+            page.insert_text((72, y), f"{question} Which statement is correct?", fontsize=BODY)
+            for i, option in enumerate(("The speed is constant", "The force is zero", "None")):
+                y += 16
+                page.insert_text(
+                    (90, y),
+                    f"({'abc'[i]})",
+                    fontsize=BODY,
+                    fontname="hebo" if i == right else "helv",
+                )
+                page.insert_text((115, y), option, fontsize=BODY, fontname="helv")
+            y += 30
+
+    return page_of(fill)
+
+
+def test_a_printed_list_marker_set_in_bold_is_written_in_bold():
+    pdf = quiz_pdf()
+    elements = text_pass.apply(pdf, analyze(pdf).elements, pages=[0], runs=True).elements
+    html = render_html(title="T", lang="en", elements=elements, fixes={}, crops={})
+    bold = '<span class="list-marker"><strong>({})</strong></span>'
+    assert bold.format("b") in html and bold.format("c") in html
+    assert html.count("<strong>") == 2 and html.count('class="list-marker"') == 6
 
 
 # ------------------------------------------------------------------------- axe

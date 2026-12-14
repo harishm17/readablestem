@@ -117,7 +117,8 @@ STYLE_TAGS = {
 }
 INLINE_CODE_CLASS = "inline-code"
 HIGHLIGHT_CLASS = "highlight-run"
-# The page number a contents entry ends in is a `<span>` with this class; no other run has one.
+# The page number a contents entry ends in is a `<span>` with this class, for a stylesheet to set
+# it apart; no other run has a class.
 PAGE_NUMBER_CLASS = "page-number"
 STYLE_CLASSES = {"page": PAGE_NUMBER_CLASS}
 # Words written by hand inside a block that is set in print (`Run` kind "handwritten"): said
@@ -273,8 +274,6 @@ def render_inline_text(
         add_style(INLINE_CODE_CLASS, student_sheet.INLINE_CODE)
     if add_style is not None and any("highlight" in s.styles for s in segments):
         add_style(HIGHLIGHT_CLASS, student_sheet.HIGHLIGHT)
-    if add_style is not None and any("page" in s.styles for s in segments):
-        add_style(PAGE_NUMBER_CLASS, student_sheet.PAGE_NUMBER)
     if add_style is not None and notes:
         add_style(NOTE_CLASS, student_sheet.NOTE)
     hrefs, kinds = [href for _, href in links], [k for k, _ in links]
