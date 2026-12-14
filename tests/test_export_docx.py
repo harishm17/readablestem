@@ -420,7 +420,9 @@ LINKS = (
     ' <a href="#d">a description</a>, <a href="#pic">a picture</a>,'
     ' <a href="#gone">nothing</a>.</p>'
     '<p id="p3">Three</p><figure id="fig"><p>words</p><figcaption>F</figcaption></figure>'
-    '<ul id="l2"><li>a</li></ul><table><tr><th>h</th></tr><tr><td id="c">x</td></tr></table>'
+    '<ul id="l2"><li><div class="pagebreak"><hr role="doc-pagebreak" aria-label="Page 2">'
+    '<span aria-hidden="true">Page 2</span></div><p>a</p></li></ul>'
+    '<table><tr><th>h</th></tr><tr><td id="c">x</td></tr></table>'
     '<details id="d"><summary>S</summary><p>long</p></details>'
     f'<figure id="pic"><img src="{DATA_URI}" alt="A dot" width="1" height="1">'
     "<figcaption>G</figcaption></figure>"
@@ -443,6 +445,14 @@ def test_every_link_in_a_word_file_lands_and_a_note_is_a_word_footnote():
     anchors = [h.get(f"{W}anchor") for h in body.iter(f"{W}hyperlink")]
     assert anchors == ["h1", "p3", "fig", "l2", "c", "d", "pic"]
     assert set(anchors) <= bookmarks
+    # A list item's bookmark is in its words, past a page marker: an empty paragraph before
+    # them would take the item's number.
+    held = [
+        p
+        for p in body.iter(f"{W}p")
+        if "l2" in {b.get(f"{W}name") for b in p.iter(f"{W}bookmarkStart")}
+    ]
+    assert ["".join(t.text or "" for t in p.iter(f"{W}t")) for p in held] == ["a"]
     # One bookmark to a name, with any pandoc: 3.7 writes a figure's own id as well as the span.
     names = [b.get(f"{W}name") for b in body.iter(f"{W}bookmarkStart")]
     assert len(names) == len(set(names))

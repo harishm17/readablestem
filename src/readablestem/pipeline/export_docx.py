@@ -434,13 +434,29 @@ _INLINE = frozenset(
 )
 # ... and for a list, a row or a table's body, at the start of its first item or cell.
 _GROUPS = frozenset(["ul", "ol", "dl", "tr", "tbody", "thead", "tfoot"])
+# ... and where the element opens with one of these (an item or a cell of paragraphs), at the
+# start of that: a span before a block is an empty paragraph of its own, which in a list
+# takes the item's number from the item's words.
+_OPENERS = frozenset(["p", "div", "blockquote", "dd", "dt"])
+
+
+def _opening(node: _Node) -> _Node | None:
+    """The element `node`'s content starts with, past blank text and page markers (the Word
+    filter drops those, `data/export_docx.lua`); None when it starts with text."""
+    for child in node.children:
+        if isinstance(child, str):
+            if child.strip():
+                return None
+        elif "pagebreak" not in child.attrs.get("class", "").split():
+            return child
+    return None
 
 
 def _land_links(root: _Node) -> None:
     """Every id an in-page link names is on something pandoc keeps (F-514): where it is not
     (a paragraph, a figure, a list, a cell, a row), the id moves to an empty span at the start
-    of the element. A link whose target is still missing after pandoc is plain text
-    (`_unlink`)."""
+    of the element's first words (`_GROUPS`, `_OPENERS`). A link whose target is still missing
+    after pandoc is plain text (`_unlink`)."""
     targets = {
         n.attrs["href"][1:]
         for n in root.walk()
@@ -462,8 +478,12 @@ def _land_links(root: _Node) -> None:
         del node.attrs["id"]
         mark = _Node("span", {"id": ident})
         inside = node
-        while inside.tag in _GROUPS:
-            first = next((c for c in inside.children if isinstance(c, _Node)), None)
+        while True:
+            if inside.tag in _GROUPS:
+                first = next((c for c in inside.children if isinstance(c, _Node)), None)
+            else:
+                first = _opening(inside)
+                first = first if first is not None and first.tag in _OPENERS else None
             if first is None:
                 break
             inside = first

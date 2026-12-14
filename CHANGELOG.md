@@ -2,6 +2,8 @@
 
 ## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
 
+- Word export: a link to a list whose first item opens with a paragraph or a page marker lands in the
+  item's words; before, its bookmark was an empty paragraph that took the item's number.
 - The title notice points at the title box instead of quoting the title ("The title students hear is
   now the one in the title box."): the title comes from the document, and a notice lives in the
   session cookie.
