@@ -170,13 +170,13 @@ LINE_PROMPT_NAME = "equation_line"
 # the box (`Settings.equation_file_facts`, `pipeline.file_account`); the version names it too.
 FILE_PROMPT_NAME = "equation_file"
 
-# The page math pass's second reading (ADR 0006; `Element.page_latex`). Agreement of the crop's
-# reading with it lifts a usable answer whose checks all pass to this confidence. The main
-# model reads every crop first and has no one left to ask, so a reading the page pass contradicts
-# is a required decision. Agreement with the page pass also spares the main reading a fallback
-# answer would otherwise be owed (`_owes_main_reading`), but only when the page pass's reading was
-# made by another model than the fallback's (`Element.page_model`): by default the page pass is
-# the cheap model too, and the cheap model agreeing with itself is no check.
+# The page reader's second reading (`Element.page_latex`). Agreement of the crop's reading with
+# it lifts a usable answer whose checks all pass to this confidence. The main model reads every
+# crop first and has no one left to ask, so a reading the page reader contradicts is a required
+# decision. Agreement with the page reader also spares the main reading a fallback answer would
+# otherwise be owed (`_owes_main_reading`), but only when the page reader's reading was made by
+# another model than the fallback's (`Element.page_model`): the cheap model agreeing with itself
+# is no check.
 # On a display of a page the page reader built that has no text layer
 # (`IMAGE_PAGE_READER_PROPOSAL_REASON`) the roles are swapped: the reader's reading is the
 # proposal and the crop's reading checks it (`_serve_reader_reading`).
@@ -844,16 +844,6 @@ def text_layer_similarity(text_layer: str | None, mathml: str) -> float | None:
     got = _mathml_symbols(mathml)
     total = sum(expected.values()) + sum(got.values())
     return 2 * sum((expected & got).values()) / total if total else None
-
-
-def symbol_dice(text: str, mathml: str) -> float:
-    """Dice similarity of the symbol bags of a text and a MathML, with no minimum of symbols
-    (`text_layer_similarity` declines to judge a text of fewer than three): 1.0 when neither
-    has a letter, digit or Greek letter. For comparing two readings of the same stretch."""
-    expected = _symbol_bag(text)
-    got = _mathml_symbols(mathml)
-    total = sum(expected.values()) + sum(got.values())
-    return 2 * sum((expected & got).values()) / total if total else 1.0
 
 
 def text_layer_symbols_differ(text_layer: str | None, mathml: str) -> bool | None:
@@ -1543,19 +1533,17 @@ def _lift(candidate: _Candidate) -> None:
 
 
 def _compare_readings(
-    candidate: _Candidate, page: list[str], *, lift: bool = True, both_shown: bool = False
+    candidate: _Candidate, page: list[str], *, both_shown: bool = False
 ) -> bool | None:
     """Record how the reading stands against the page pass's, and flag it when the two do not
-    meet (module constants). `lift`: agreement raises the confidence
-    (`Settings.page_math_agreement_lift`). `both_shown`: the page reading is offered beside it
-    (a "Read again" of a reader's display), so the flag is `READER_CROP_CODE`. Returns whether the
-    two agree (None: nothing to compare)."""
+    meet (module constants). Agreement raises the confidence (`_lift`). `both_shown`: the page
+    reading is offered beside it (a "Read again" of a reader's display), so the flag is
+    `READER_CROP_CODE`. Returns whether the two agree (None: nothing to compare)."""
     agrees = _agrees(candidate, page)
     if agrees is None:
         return None
     if agrees:
-        if lift:
-            _lift(candidate)
+        _lift(candidate)
         candidate.checks.append(Check(name=PAGE_READING, passed=True))
         return True
     code = READER_CROP_CODE if both_shown else PAGE_READING_CODE
@@ -1568,7 +1556,6 @@ def _serve_reader_reading(
     crop: _Candidate,
     display: Display,
     *,
-    lift: bool,
     course_bold: frozenset[str],
     spoken: dict[str, str] | None,
     reconcile: bool,
@@ -1624,8 +1611,7 @@ def _serve_reader_reading(
         return None
     reader.checks.extend(c for c in crop.checks if c.name == "equation.no_text_layer")
     if agrees:
-        if lift:
-            _lift(reader)
+        _lift(reader)
         reader.checks.append(Check(name=PAGE_READING, passed=True))
         return reader, None
     reader.checks.append(
@@ -1784,7 +1770,7 @@ def transcribe(
     calls = list(candidate.calls)
     page = _page_stream(element)  # the page pass's reading of this span, when it has one
     first_agrees = _agrees(first, page)
-    if first_agrees and settings.page_math_agreement_lift:
+    if first_agrees:
         _lift(first)
     if (
         candidate.output is not None
@@ -1828,7 +1814,6 @@ def transcribe(
         element,
         candidate,
         display,
-        lift=settings.page_math_agreement_lift,
         course_bold=course_bold,
         spoken=spoken,
         reconcile=settings.equation_glyph_reconcile,
@@ -1837,9 +1822,7 @@ def transcribe(
         candidate, other = served
     elif page is not None:
         rereading = IMAGE_PAGE_READER_REREAD_REASON in element.reasons
-        agrees = _compare_readings(
-            candidate, page, lift=settings.page_math_agreement_lift, both_shown=rereading
-        )
+        agrees = _compare_readings(candidate, page, both_shown=rereading)
         if rereading and agrees is False and element.page_latex:
             other = (element.page_latex, "page_reader")  # (the reader's reading, still offered)
     if layout.REASON_HALF_FRACTION in element.reasons:

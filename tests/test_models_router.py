@@ -91,16 +91,8 @@ class Scripted:
             outcome=outcome,
             is_fallback=is_fallback,
         )
-        empty = {"page_math": "expressions", "image_page": "blocks"}
+        empty = {"image_page": "blocks"}
         return (schema.model_validate({empty[request.step]: []}) if outcome == "ok" else None), call
-
-
-def _page_math(client):
-    from readablestem.pipeline import page_math
-
-    rows = [page_math.PageRow("L0", "x = 5 and more", tuple(range(14)))]
-    plan = page_math.run_page(client, CLAUDE, rows, b"png")
-    return plan.failed, plan.calls
 
 
 def _image_page(client):
@@ -111,16 +103,15 @@ def _image_page(client):
     return failed, read.calls
 
 
-@pytest.mark.parametrize("step", [_page_math, _image_page])
 @pytest.mark.parametrize("first", ["api_error", "refused"])
-def test_a_page_step_asks_once_more_after_a_service_error_or_a_refusal(step, first: Outcome):
+def test_a_page_step_asks_once_more_after_a_service_error_or_a_refusal(first: Outcome):
     # One retry answers; a second failure ends the step with its reason and sends nothing more.
     client = Scripted([first])
-    failed, calls = step(client)
+    failed, calls = _image_page(client)
     assert failed is None and [c.outcome for c in calls] == [first, "ok"]
     assert len(client.requests) == 2 and client.requests[0].model != client.requests[1].model
     client = Scripted([first, "refused"])
-    failed, calls = step(client)
+    failed, calls = _image_page(client)
     assert failed == "refused" and len(calls) == 2 and len(client.requests) == 2
 
 

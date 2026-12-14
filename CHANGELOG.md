@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The page math pass is deleted: the pass and its reconciliation, the layout hook that laid its plan
+  over layout (`analyze(page_math=...)`, the row and region fields it set), `PageMathSummary`,
+  `ConversionOptions.page_math`, the `page_math` step name, the `FEATURE_PAGE_MATH`,
+  `PAGE_MATH_MODEL`, `PAGE_MATH_MAX_OUTPUT_TOKENS` and `ANTHROPIC_EFFORT_PAGE_MATH` settings, its
+  prompt, the "pictures of whole pages that hold math" row of what is sent (the page reader's row
+  covers typed math pages), `scripts/dev_spans.py`, the `--page-math`, `--page-math-tokens` and
+  `--no-agreement-lift` arms of the real-world scripts, and the tests. It was off in production.
+  `PAGE_MATH_AGREEMENT_LIFT` is gone as a setting and stays on as plain code: agreement of the
+  crop's reading with the page reader's raises the confidence. A stored result with a `page_math`
+  summary still loads (the field is ignored). No output changes.
 - The page witness is deleted: the pass, its reconciliation, the `FEATURE_PAGE_WITNESS`,
   `PAGE_WITNESS_*` and `ANTHROPIC_EFFORT_PAGE_WITNESS` settings, its prompt, `Element.witness_*`,
   `PageWitnessSummary`, the `page_witness` step name and the review source of that name, and the

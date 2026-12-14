@@ -7,7 +7,7 @@
     $R chat-items --part dev --arm chatbot-haiku-purdue
 
 Arms: `rs` is ReadableSTEM at its current settings (provider anthropic, the settings' main and
-cheap models, page math pass off, no second check) through the document task (`eval pipeline
+cheap models, no second check) through the document task (`eval pipeline
 --task document`, reached through the CLI's own code with this set's media); `chat` is the chatbot
 recipe of the proof (`proof.chatbot.record_arms`: the PDF, a 150 dpi PNG of every page and the
 verbatim Purdue sentence, no system prompt). Every model answer is recorded under ROOT/runs and a
@@ -79,7 +79,6 @@ _FRESH5_COMMON = {
     "FEATURE_NOTATION_MEMORY": "true",
     "EQUATION_LINE_CONTEXT": "true",
     "LAYOUT_DISPLAY_GROUPING": "false",
-    "FEATURE_PAGE_MATH": "false",
     "CLAUDE_SECOND_CHECK": "off",
     "ANTHROPIC_MAIN_MODEL": "claude-opus-5-5",
     "ANTHROPIC_CHEAP_MODEL": "claude-haiku-5-5",
@@ -323,8 +322,6 @@ def cmd_rs(args: argparse.Namespace) -> int:
     # No second automated check: it is shadow-only (it changes no output) and costs model calls,
     # and the registered OpenStax run had none either.
     os.environ["CLAUDE_SECOND_CHECK"] = "off"
-    if args.page_math:
-        os.environ["FEATURE_PAGE_MATH"] = "true"
     if args.tables:
         os.environ["FEATURE_TABLES"] = "true"
     if args.notation_memory:
@@ -335,10 +332,6 @@ def cmd_rs(args: argparse.Namespace) -> int:
         os.environ["EQUATION_GLYPH_CHECKS"] = "true"
     if args.glyph_reconcile:
         os.environ["EQUATION_GLYPH_RECONCILE"] = "true"
-    if args.no_agreement_lift:
-        os.environ["PAGE_MATH_AGREEMENT_LIFT"] = "false"
-    if args.page_math_tokens:
-        os.environ["PAGE_MATH_MAX_OUTPUT_TOKENS"] = str(args.page_math_tokens)
     from readablestem.cli import eval_cli
     from readablestem.cli.main import build_parser
 
@@ -705,7 +698,6 @@ def main() -> int:
             p.add_argument("--max-usd", type=float, required=True)
             p.add_argument("--tag", default="rs")
             p.add_argument("--offline", action="store_true")
-            p.add_argument("--page-math", action="store_true", help="FEATURE_PAGE_MATH on")
             p.add_argument("--tables", action="store_true", help="FEATURE_TABLES on")
             p.add_argument("--line-context", action="store_true", help="EQUATION_LINE_CONTEXT on")
             p.add_argument("--glyph-checks", action="store_true", help="EQUATION_GLYPH_CHECKS on")
@@ -715,8 +707,6 @@ def main() -> int:
             p.add_argument(
                 "--notation-memory", action="store_true", help="FEATURE_NOTATION_MEMORY on"
             )
-            p.add_argument("--page-math-tokens", type=int, help="PAGE_MATH_MAX_OUTPUT_TOKENS")
-            p.add_argument("--no-agreement-lift", action="store_true")
             p.add_argument(
                 "--seed-answers-from", help="tag whose answers file this run starts from"
             )

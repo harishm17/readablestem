@@ -1563,7 +1563,7 @@ def _step_kind(
     line number is one of the rows just below."""
     anchor, caption, group = steps.anchor, steps.caption, steps.rows
     region = row.region
-    free = row.kind == "math" and (region is None or not (region.forced or region.labels))
+    free = row.kind == "math" and (region is None or not region.labels)
     single = free and (region is None or len(region.rows) == 1)
     if (
         group
@@ -2788,7 +2788,7 @@ def _wrapped_maths(prev: _Row, row: _Row, run: _Run, ctx: _Context, *, document:
     its marker; slides only). A numbered or multi-line equation is never one.
     """
     region = row.region
-    if region is None or region.forced or region.labels or len(region.rows) != 1:
+    if region is None or region.labels or len(region.rows) != 1:
         return False
     first = run.rows[0]
     left = first.marker.x if first.marker is not None and document.slide_deck else run.box[0]
@@ -2876,8 +2876,6 @@ def _equation_block(
     labels = sorted(region.labels, key=lambda r: (r.y0, r.x0)) if region else []
     if labels:
         reasons.append("equation number")
-    if region is not None and region.page_pass is not None:
-        reasons.append(PAGE_SPAN_REASON if region.page_pass == "span" else PAGE_LAYOUT_ONLY_REASON)
     return _Block(
         Kind.EQUATION,
         box,
@@ -2888,8 +2886,6 @@ def _equation_block(
         reasons=reasons,
         label=" ".join(r.clean for r in labels) or None,
         regular=_regular_letters(ink),
-        page_latex=region.latex if region is not None else None,
-        page_status=region.page_pass if region is not None else None,
         taken=tuple(c for r in labels for c in r.chars),
     )
 
@@ -3266,50 +3262,6 @@ def _marked(chars: list[_Char], kinds: list[ScriptKind | None], start: int, end:
     return script_marks.wrap(text, marks)
 
 
-# `Element.reasons` the page math pass leaves on what it placed and on what it did not confirm.
-PAGE_SPAN_REASON = "page pass span"
-PAGE_LAYOUT_ONLY_REASON = "page pass did not confirm"
-
-
-def _carry_page_math(old: _Row, new: _Row, offset: int, keep: int = 0) -> None:
-    """The page math marks of `old` on `new`, a row made of `old.chars[:keep]` and
-    `old.chars[offset:]`."""
-    new.page_checked = old.page_checked
-    cut = offset - keep
-    new.page_inline = [
-        (a - cut if a >= offset else a, b - cut, t)
-        for a, b, t in old.page_inline
-        if a >= offset or b <= keep
-    ]
-    new.page_nonmath = [
-        (a - cut if a >= offset else a, b - cut)
-        for a, b in old.page_nonmath
-        if a >= offset or b <= keep
-    ]
-
-
-def _with_page_spans(
-    row: _Row, runs: list[tuple[int, int, list[str]]]
-) -> tuple[list[tuple[int, int, list[str]]], dict[tuple[int, int], str]]:
-    """Layout's inline runs of a row with the page pass's spans laid over them.
-
-    A run that touches a span the pass placed is replaced by that span (the pass settles
-    where the maths starts and ends); a run inside a stretch the pass called a look-alike of
-    maths is dropped; the other runs stay, marked as not confirmed. The pass's own spans
-    come with their LaTeX."""
-    spans = sorted(row.page_inline)
-    out: list[tuple[int, int, list[str]]] = []
-    for start, end, reasons in runs:
-        if any(start < b and a < end for a, b, _ in spans):
-            continue
-        if any(start < b and a < end for a, b in row.page_nonmath):
-            continue
-        out.append((start, end, [*reasons, PAGE_LAYOUT_ONLY_REASON]))
-    latex = {(a, b): t for a, b, t in spans}
-    out += [(a, b, [PAGE_SPAN_REASON]) for a, b, _ in spans]
-    return sorted(out, key=lambda r: (r[0], r[1])), latex
-
-
 _NO_SPACE_BEFORE = frozenset(",.;:!?)]}\u2019\u201d")
 _NO_SPACE_AFTER = frozenset("([{\u2018\u201c")
 
@@ -3482,7 +3434,6 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
     if block.marker is not None and block.marker.end:
         first, marker = rows[0], block.marker
         rows[0] = _Row(first.chars[: marker.start] + first.chars[marker.end :], column=first.column)
-        _carry_page_math(first, rows[0], marker.end, marker.start)
     lone = {  # a line number alone in its row: the step is what joins it (`_lone_number`)
         i for i, row in enumerate(rows) if block.algo and row.algo_start >= len(row.chars) > 0
     }
@@ -3490,7 +3441,6 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
         for i, row in enumerate(rows):
             if row.algo_start and i not in lone:
                 rows[i] = _Row(row.chars[row.algo_start :], column=row.column)
-                _carry_page_math(row, rows[i], row.algo_start)
     letters = _BoldLetters.start()
     steps: list[list[str | _Inline]] = []
     for i, row in enumerate(rows):
@@ -3502,9 +3452,6 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
         info = _CharInfo.of(row, document=document)
         raw, kinds = _script_glyphs(row, info, document=document)
         runs = _inline_runs(row, info, kinds, document=document)
-        page_latex: dict[tuple[int, int], str] = {}
-        if row.page_checked:
-            runs, page_latex = _with_page_spans(row, runs)
         found = _bold_letter_runs(row, runs, letters, document=document)
         found = _with_stretches(row, info, found)
         if _loose_scripts(row, info, raw, kinds, found):
@@ -3521,9 +3468,6 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
             fonts = sorted({c.font for c in ink})
             score, _ = equation_score(text, fonts, any(c.flags & _SUPERSCRIPT_FLAG for c in ink))
             box = _clear_of_punctuation(_union((c.x0, c.y0, c.x1, c.y1) for c in ink), row, end)
-            status = (
-                ("span" if (start, end) in page_latex else "layout") if row.page_checked else None
-            )
             row_pieces.append(
                 _Inline(
                     box,
@@ -3532,8 +3476,6 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
                     reasons,
                     _dominant_size([row]),
                     _regular_letters(ink),
-                    page_latex.get((start, end)),
-                    status,
                     pictures=tuple(c.picture for c in chars if c.picture is not None),
                     typed=tuple(c for c in chars if c.c != PICTURE_CHAR),
                     before=tuple(c for c in row.chars[cursor:start] if not c.blank)
@@ -3723,8 +3665,6 @@ def _wrapped_inline(pieces: list[str | _Inline], row_pieces: list[str | _Inline]
             ],
             first.font_size,
             (first.regular or "") + (second.regular or "") or None,
-            None,
-            None,
             first.page,
             first.pictures + second.pictures,
             wrapped=first.own + _connector_chars(first, second, connector) + second.own,

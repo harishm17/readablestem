@@ -1815,8 +1815,8 @@ def _stream_credits(
 
 
 def _page_pass_fields(element: Element, fix: Fix | None) -> dict[str, Any]:
-    """What the page math pass (ADR 0006) said about a predicted equation: whether it placed
-    the span or only layout found it, its LaTeX, and how the two readings met
+    """What the page reader said about a predicted equation: whether it has a reading of the
+    span, its LaTeX, and how the two readings met
     ("agree", "overruled" or "mismatch"; None when they were not compared)."""
     reading = None
     for check in fix.checks if fix is not None else []:
@@ -2381,14 +2381,6 @@ def _document_section(
     calls = [c for f in result.fixes for c in f.calls]
     item.update(_calls_summary(calls))
     item["cost_split"] = _equation_cost_split(result.fixes, cfg.settings.main_model)
-    if result.page_math is not None:
-        # The page math pass (ADR 0006) is a model call of the pipeline's: its cost is in the
-        # item's cost, and apart as `page_math_cost_usd`.
-        pass_ = result.page_math
-        item["page_math"] = pass_.model_dump()
-        item["page_math_cost_usd"] = pass_.cost_usd
-        item["cost_usd"] += pass_.cost_usd
-        item["model_calls"] += pass_.calls
     if result.image_pages is not None:
         # The image page pass (ADR 0007) is a model call of the pipeline's: its cost is in the
         # item's cost, and apart as `image_pages_cost_usd`.
@@ -2521,10 +2513,6 @@ def _cost(task: str, items: Sequence[dict], budget: JobBudget | None) -> dict:
         out["verifier_per_pdf_page_usd"] = verifier_cost / pdf_pages if pdf_pages else None
         if any("image_pages" in i for i in items):  # the image page pass ran (ADR 0007)
             out["image_pages_usd"] = sum(i.get("image_pages_cost_usd", 0.0) for i in items)
-        page_math_cost = sum(i.get("page_math_cost_usd", 0.0) for i in items)
-        if any("page_math" in i for i in items):  # the page math pass ran (ADR 0006)
-            out["page_math_usd"] = page_math_cost
-            out["page_math_per_pdf_page_usd"] = page_math_cost / pdf_pages if pdf_pages else None
     if budget is not None:
         out["budget_spent_usd"] = budget.spent_usd
         out["budget_calls"] = budget.calls

@@ -94,8 +94,6 @@ class Settings(BaseSettings):
     # the model's own effort above. The measurement is in docs/eval.md "Model cost".
     anthropic_effort_equation: Effort | None = None
     anthropic_effort_figure: Effort | None = None
-    # Effort of the page math pass (ADR 0006). Unset: low.
-    anthropic_effort_page_math: Effort | None = None
     # Effort of the page order step (`pipeline/page_order.py`). Unset: medium.
     anthropic_effort_page_order: Effort | None = None
     # Effort of the page audit (`pipeline/page_audit.py`). Unset: low.
@@ -549,20 +547,6 @@ class Settings(BaseSettings):
     # Per-course notation memory: hints for the equation step, spoken readings, bold
     # letters in running text as maths, "remember for this course" on the review screen.
     feature_notation_memory: bool = False
-    # A page math pass proposes where each page's equations start and end, grounded in the
-    # PDF's text layer (ADR 0006, pipeline/page_math.py). Off until a fresh held-out set says
-    # it helps. `page_math_model` None: the cheap model.
-    feature_page_math: bool = False
-    page_math_model: str | None = None
-    # Output limit of one page's call (thinking is allowed on top of it). 4096 loses the pages
-    # that hold more than about fifty expressions: on 114 real arXiv pages the answer ran into
-    # the limit on 25 of them (docs/eval-realworld.md); a cheap model's output costs little.
-    # When the crop's reading and the page pass's agree, raise the equation's confidence to the
-    # accept bar (pipeline/equation_step.py). Both readings share the page pass's span, so
-    # agreement says the symbols are right and nothing about the span's ends: on 114 real arXiv
-    # pages it let wrong-at-the-edges equations through without a decision (docs/eval-realworld.md).
-    page_math_agreement_lift: bool = True
-    page_math_max_output_tokens: int = Field(default=4096, ge=1024, le=32000)
     # The page audit (`pipeline/page_audit.py`): one request a page that compares the page
     # with its output and answers with codes and places. It runs only from `readablestem
     # eval page-audit` in this release; no conversion reads these settings.

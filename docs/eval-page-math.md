@@ -1,5 +1,7 @@
 # The page math pass on the development sets (2026-10-21)
 
+*The pass was deleted on 2026-12-13 (ADR 0006, withdrawn); the settings, scripts and file names below are those of the code as it was.*
+
 What [ADR 0006](decisions/0006-page-math-pass.md) built, what it did on the development sets,
 what it cost, and what that says about a held-out run. Development sets only (`data/gold` and
 dev-v2's dev part); the held-out set was not run, opened or used to tune anything, and the sealed

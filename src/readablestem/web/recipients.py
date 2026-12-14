@@ -137,7 +137,7 @@ class Material:
 # check (models.verifier, models.claude_verifier) send the cut-outs; table_step the tables;
 # notation_memory adds to the equation request; image_page and image_page_check the scanned
 # pages; page_reader and page_reader_figures (`page_reader_pass`) the reader's pages and the
-# 400 dpi figure close-ups; page_math whole typed pages; models.math_readers
+# 400 dpi figure close-ups; models.math_readers
 # the close-ups; web.reread the regions and cells read from the review screen.
 MATERIALS: tuple[Material, ...] = (
     Material(
@@ -171,23 +171,6 @@ MATERIALS: tuple[Material, ...] = (
         label="A course's notation",
         vendor=(("with", "and, for a document in one of your courses, the course's notation"),),
         stated=date(2026, 10, 9),
-    ),
-    Material(
-        key="math_pages",
-        switches=("feature_page_math",),
-        what="A picture of each whole page that holds math, with the page's own text, for a "
-        "second reading of where its formulas are and what they say.",
-        stored="What comes back, where each formula on the page is and how it reads, is kept "
-        "with the document; where it differs from the reading of the formula's own picture, "
-        "you are asked.",
-        short="page pictures",
-        label="Pictures of whole pages that hold math, with their text",
-        vendor=(("also", "pictures of whole pages that hold math"),),
-        # Never stated in public before this row: a production start with either switch on
-        # is refused until this is the day the sentence went live (privacy.html, "Changes to
-        # this notice": the change is stated, with its date, before it takes effect).
-        stated=None,
-        whole_pages=True,
     ),
     Material(
         key="reading_order",

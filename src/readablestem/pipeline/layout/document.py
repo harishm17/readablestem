@@ -136,7 +136,6 @@ def analyze(
     *,
     pages: list[int] | None = None,
     max_pages: int | None = None,
-    page_math: Any = None,
     page_order: Any = None,
     display_grouping: bool = False,
     inline_joins: bool = False,
@@ -160,11 +159,6 @@ def analyze(
     that kills it is not searched for tables by the detector at all;
     the document is opened for this call only and closed again, so analysis leaves no
     user content in this module (only `crop` caches documents).
-
-    `page_math` (ADR 0006): an object with `on_page(number, rows, ordered, rules)` and
-    `after_regions(number, rows)` (`pipeline.page_math_reconcile.PageMathHook`). It is shown
-    each page's text rows before the display equations are grouped, and may return them
-    cut and marked by a verified plan. None (the default) is layout's own rules alone.
 
     `page_order` (`pipeline.page_order.PageOrderHook`, given only with
     `FEATURE_LAYOUT_MODEL_ORDER` on): an object with `on_rows(number,
@@ -247,7 +241,6 @@ def analyze(
                 return _analyze_document(
                     doc,
                     selected,
-                    page_math,
                     _Document(
                         grouping=display_grouping,
                         inline_joins=inline_joins,
@@ -470,7 +463,6 @@ def _read_page(
 def _analyze_document(
     doc: pymupdf.Document,
     selected: list[int],
-    page_math: Any,
     document: _Document,
     on_page: Callable[[int, int], None] | None = None,
     unrendered: dict[int, LayoutError] | None = None,
@@ -700,7 +692,6 @@ def _analyze_document(
                     mixed_ink=types[n].kind == "mixed_ink",
                     label_keys=label_keys,
                     covers=_covered_points(doc[n], types[n]),
-                    page_math=page_math,
                     page_order=page_order,
                     source=sources.get(n),
                     document=document,

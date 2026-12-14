@@ -172,7 +172,6 @@ Step = Literal[
     "judge",
     "table",
     "check",
-    "page_math",
     "page_order",
     "image_page",
     "page_audit",
@@ -1149,9 +1148,9 @@ class Element(BaseModel):
     # is no equation (`pipeline.not_equation`): characters set in a drawing are its labels, not
     # running text. False: none (and every element made before this field).
     ink_near: bool = Field(default=False, exclude_if=lambda v: not v)
-    # Equations, only with the page math pass (ADR 0006): its LaTeX reading of this span
-    # (a second reading, never output text), and whether the pass placed the span ("span")
-    # or only layout found it on a page the pass read ("layout"). None: no pass.
+    # Equations, only on a page the page reader built: its LaTeX reading of this span (a second
+    # reading, never output text), and "span" when it has one. ("layout" was written by the
+    # page math pass, deleted 2026-12-13; stored results still carry it.) None: no reading.
     page_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
     page_status: Literal["span", "layout"] | None = Field(
         default=None, exclude_if=lambda v: v is None
@@ -1507,31 +1506,6 @@ class LeftOutBlock(BaseModel):
 LangSource = Literal["pdf", "detected", "default", "user"]
 
 
-class PageMathSummary(BaseModel):
-    """What the page math pass did for one document (ADR 0006). Content-free: counts and
-    cost only. `cost_usd` is also in `DocumentStats.cost_usd`."""
-
-    pages: int = 0  # pages the model was asked about
-    failed: int = 0  # pages with no usable answer
-    calls: int = 0
-    cost_usd: float = 0.0
-    proposed: int = 0  # expressions the model proposed
-    verified: int = 0  # ... whose quotes held
-    relocated: int = 0  # ... found elsewhere in their row than stated
-    dropped: int = 0  # ... dropped, a quote that held nowhere
-    overlapped: int = 0  # ... dropped, overlapping another
-    applied_pages: int = 0  # pages where the plan was laid over layout
-    stale_pages: int = 0  # pages whose rows changed between the two layout runs
-    blocks: int = 0  # display spans placed
-    inline: int = 0  # inline spans placed
-    numbers: int = 0  # exercise or item numbers cut off
-    labels: int = 0  # equation numbers cut off
-    refused: int = 0  # display spans that would split a layout region: layout's cut is kept
-    inconsistent: int = 0  # spans whose LaTeX and quoted text disagree
-    absorbed: int = 0  # bracket rows taken into a placed region
-    stopped_by: str | None = None  # a spend cap that ended the pass early
-
-
 class PageOrderSummary(BaseModel):
     """What the page order step did for one document (`pipeline.page_order`). Content-free:
     counts and cost only. `cost_usd` is also in `DocumentStats.cost_usd`."""
@@ -1873,7 +1847,6 @@ class DocumentResult(BaseModel):
     # without a printed label. Empty for a document that is not a part.
     source_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
     # The page math pass (ADR 0006); None when the flag was off, and left out of the JSON.
-    page_math: PageMathSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The page order step (`pipeline.page_order`); None when the switch was off.
     page_order: PageOrderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The pages the page reader takes and why (`PageRoute`); left out of the JSON when none.
@@ -2091,8 +2064,6 @@ class ConversionOptions(BaseModel):
     # Write struck runs (CONTENT_RUNS, on by default); off, they are counted, not written.
     content_runs: bool = True
     notation_memory: bool = False
-    # A page math pass places each page's equations (ADR 0006).
-    page_math: bool = False
     # Scanned and handwritten pages are read from an image of the page (ADR 0007).
     image_pages: bool = False
     # The document is an exam or graded assessment: figure alt text describes what is
@@ -2115,7 +2086,6 @@ class ConversionOptions(BaseModel):
             colour=settings.feature_colour,
             content_runs=settings.content_runs,
             notation_memory=settings.feature_notation_memory,
-            page_math=settings.feature_page_math,
             image_pages=settings.feature_image_pages,
         )
 

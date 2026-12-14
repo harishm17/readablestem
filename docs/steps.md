@@ -92,7 +92,7 @@ Why the main model reads first (2026-12-05, review 98): a cheap start added a ca
 to every equation the main model then read again for want of any other reader, and the checks
 that pass on a cheap answer (letters and digits against the text layer) say nothing of its
 structure. Only the main model's reading, or a reading a second reader agrees with, is
-accepted. The cheap model reads where it is a second reader (the page math pass), as the router's fallback, and as the second check.
+accepted. The cheap model reads as the router's fallback and as the second check.
 
 **A main-model request that the fallback answered (equations, figures, tables, image pages).**
 The router tries the other model when a call fails, so a request that went to `main_model`
@@ -100,11 +100,11 @@ can come back from `cheap_model`. Such an answer is held to what a cheap answer 
 own accept bar and checks) and says so: the check `equation.fallback_reading` /
 `figure.fallback_reading` / `table.fallback_reading` / `image_page.fallback_reading`. An
 equation answer is a decision (`fallback_not_reread`) when it is the only reading
-(`equation_step._owes_main_reading`): no reading by another model agrees with it (a page pass
+(`equation_step._owes_main_reading`): no reading by another model agrees with it (a page reader's
 reading made by the fallback's own model does not count), and the layout does not already ask for it (half a fraction), whether or not
 the text layer was compared (that comparison checks symbols, not structure). It is a decision
 too when the cheap answer is unsure, unusable, differs from the text layer in any way or from the
-page pass (`_needs_escalation`, kept for the answers the fallback gave): the second reading
+page reader's reading (`_needs_escalation`, kept for the answers the fallback gave): the second reading
 cannot be made, since the main model has just failed and no new call is made. Otherwise the
 answer is ACCEPTED, review `optional`, with the note `fallback_answer`. A figure's, a table's
 and an image page's answer from the fallback model is a decision, whatever its checks say:
@@ -1033,28 +1033,33 @@ with a vector product a × that became a · anywhere counts as the swap. Signs i
   subscript before the sign (`→𝐹12 · →𝑑`), `\overrightarrow{AB}`, and inline math
   that layout cuts at the dot.
 
-## Page math pass and the second reading (equations; `FEATURE_PAGE_MATH`, off)
+## The page reader's reading and the second reading (equations)
 
-With the flag on, one cheap-model call per page (`pipeline/page_math.py`, prompt `page_math`) says
-where the page's equations are, quoting the PDF's text layer; the verified spans are laid over
-layout's own decisions (`pipeline/page_math_reconcile.py`, [ADR 0006](decisions/0006-page-math-pass.md)),
-and `Element.page_latex` is the page's reading of each span. The equation step reads the crop as
-always and then compares the two readings as symbol streams (letter weight left out):
+On a page the page reader read, `Element.page_latex` is the reader's reading of each display and
+inline equation. The equation step reads the crop as always and then compares the two readings as
+symbol streams (letter weight left out):
 
 - they agree and every check but a note passed: the confidence is lifted to 0.9
-  (`equation.page_reading`); a main-model reading is accepted at its own confidence, as without the
-  page pass. A fallback answer is spared the main model's reading only when the page pass's reading
-  was made by another model than the one that gave the fallback answer (`Element.page_model`); by
-  default the page pass is the cheap model too, so a cheap fallback answer it agrees with still asks
-  (`fallback_not_reread`);
+  (`equation.page_reading`); a main-model reading is accepted at its own confidence. A fallback
+  answer is spared the main model's reading only when the page reader's reading was made by
+  another model than the one that gave the fallback answer (`Element.page_model`), so a cheap
+  fallback answer the cheap reader agrees with still asks (`fallback_not_reread`);
 - they disagree: nobody is left to ask, so the fix is a required decision
   (`equation.page_reading` / `page_reading_mismatch`);
   (on a page the page reader built, with no text layer, the reader's reading is the proposal and the
   crop's the second reading shown beside it: `equation.page_reading` / `reader_crop_mismatch`);
-- layout found the span and the page pass did not: unchanged (the confidence is not lowered for it).
+- layout found the span and the reader did not: unchanged (the confidence is not lowered for it).
 
-Agreement never overrides a text-layer check. The pass fails open: a page it cannot answer is
-layout's. Measurements: [eval-page-math.md](eval-page-math.md).
+Agreement never overrides a text-layer check.
+
+## Page math pass (removed)
+
+The page math pass (one cheap-model call per page that placed the equations over layout's own,
+[ADR 0006](decisions/0006-page-math-pass.md)) was removed on 2026-12-13 with the layout hook, the
+`FEATURE_PAGE_MATH`, `PAGE_MATH_*` and `ANTHROPIC_EFFORT_PAGE_MATH` settings and its prompt. It was off
+in production. The confidence lift on agreement it had a setting for is plain code and always on. A
+stored result with a `page_math` summary still loads (the field is ignored). Its measurements stay in
+[eval-page-math.md](eval-page-math.md).
 
 ## Page witness (removed)
 
@@ -1234,7 +1239,7 @@ and fails `lost_row` when the MathML has fewer. Every caller that has the LaTeX 
 **Identity.** The identity of a stored fix does cover the `eval/` modules that conversion and
 speech import (`pipeline.run._CONVERSION_MODULES`: `equations`, `equations_symbols`,
 `equations_v2`, `ted`), and not the scorers beside them. The same modules are the converter
-of the page-agreement path (`page_math.latex_stream` and `mathml_stream`, which
+of the page-agreement path (`math_canonical.latex_stream` and `mathml_stream`, which
 `equation_step._agrees` compares and `_lift` acts on), so a change to them can change which
 readings agree with the page; `scripts/eval_guard.py` asks for the replay record when they
 change (docs/eval.md, "Eval guard"). The MathML of a LaTeXML or Word source
@@ -1524,7 +1529,7 @@ notation that does not change what is said is written alike: `\mathrm`, `\textrm
 and `{\rm}` as `\text`, `\bm` as `\boldsymbol`, `\left(` and `\bigl(` as `(`, spacing commands,
 braces around one symbol, `x^b_a` as `x_a^b`); `spoken` (`speech.mathml_to_speech` says the same words);
 `symbols` (the symbol stream of `eval.equations_symbols`, letter styles included); `symbols_unstyled`
-(the same with styles ignored, the comparison `page_math` makes). The kinds are not strictly nested, so
+(the same with styles ignored, the comparison the page-agreement path makes). The kinds are not strictly nested, so
 `holds` lists every one that is true. When none holds, `reason` is a code (`empty_a`, `empty_b`,
 `unreadable_a`, `unreadable_b`, `order`, `symbols`) and `detail` points at the first differing
 symbol; `detail` is formula text and is never logged. It makes no model call. The registered scorer

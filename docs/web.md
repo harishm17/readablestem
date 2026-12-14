@@ -63,7 +63,6 @@ value and where that value came from. This page does not repeat those values.
 | `OFFICE_INPUT_ENABLED`, `SOFFICE_PATH`, `OFFICE_TIMEOUT_S` | Word and PowerPoint uploads (T3-30). On by default but taken only where LibreOffice is installed (`SOFFICE_PATH`, else `soffice` on `PATH`); `OFFICE_TIMEOUT_S` (90) is how long LibreOffice may take for one file. See "Uploads and limits" |
 | `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS`, `FEATURE_COLOUR`, `FEATURE_NOTATION_MEMORY` | Content features, all off by default in code; which are on in production is in the production profile |
 | `CONTENT_RUNS` | Struck text (WS16.1, F-509) stored and written as a `deleted` run (docs/output.md "Struck, bold and other marked text"). On by default since 2026-11-18; off is the old shadow rollout, where struck runs are found and counted in the trace but not written |
-| `FEATURE_PAGE_MATH`, `PAGE_MATH_MODEL`, `ANTHROPIC_EFFORT_PAGE_MATH` | The page math pass (ADR 0006, docs/eval-page-math.md): one cheap-model call per page places the equations; off by default |
 | `EQUATION_FILE_FACTS`, `EQUATION_LINE_CONTEXT`, `EQUATION_GLYPH_CHECKS`, `EQUATION_GLYPH_RECONCILE`, `LAYOUT_DISPLAY_GROUPING`, `LAYOUT_INLINE_JOINS` | Equation reading flags (docs/steps.md, docs/layout.md), all off by default in code; production's values are in the production profile. Turning `LAYOUT_DISPLAY_GROUPING` or `EQUATION_FILE_FACTS` on needs a `PIPELINE_VERSION` bump |
 | `TABLE_FILE_FACTS`, `SCAN_LAYER_CHECK`, `PAGE_CHECK_SIGNALS`, `FIGURE_LABELS_ALWAYS` | What the file knows goes with the table, the scan, the page check and the figure (docs/steps.md, docs/tables.md, docs/layout.md), all off by default in code and in the production profile. Each one that is turned on needs a `PIPELINE_VERSION` bump: `TABLE_FILE_FACTS`, `PAGE_CHECK_SIGNALS` and `FIGURE_LABELS_ALWAYS` change the request of their step (and its prompt), `SCAN_LAYER_CHECK` adds the notice `image_page_layer_differs`. `TABLE_FILE_FACTS` on also sends the words printed in each table, so the tables row of `web/recipients.py` (the privacy page) must say so, with a new `stated` day, in the same release |
 | `LAYOUT_JOIN_PANELS` | The panels of one captioned figure are one figure, and one- or two-letter panel marks near a figure are its labels (docs/layout.md "Panels of one figure"), `false` by default in code, `true` in the production profile since 0.5.18. Changing it moves figure crops, so it needs a `PIPELINE_VERSION` bump and the recorded figure answers of the pages it moves are made again |
@@ -2518,7 +2517,7 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
   new course notation (equations), exam mode (figures), another model, a changed setting, a deploy that changed
   the conversion code) asks again: a stored fix is the model's answer after the code has
   judged it, so it is good for that code only, and nobody has to remember a version bump.
-  The passes that ask about a whole page (page math, a page read from
+  The passes that ask about a whole page (a page read from
   its picture) have no element to store a fix under. Each of their answers is stored as the
   model gave it, under the key of its question (`models.question.question_key`, the key of
   the answers file), and a retry gets it back for the same question and reads it with

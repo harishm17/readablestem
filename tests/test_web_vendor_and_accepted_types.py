@@ -16,8 +16,8 @@ from fixtures import office
 from fixtures.web.support import ALICE, WebEnv, csrf_from, login
 
 # The vendor line is built from what the settings send (web/recipients.py `sent_material`);
-# its three forms, each pinned: only the cut-outs; tables and scanned pages on (production's
-# sentence since D-008); and whole pages that hold math on as well.
+# its two forms, each pinned: only the cut-outs; and tables and scanned pages on (production's
+# sentence since D-008).
 CUTOUTS_LINE = (
     "Pictures of the equations and figures in your file, with a little nearby text, go to "
     "Anthropic's Claude models to propose readings. They are not used to train models."
@@ -26,11 +26,6 @@ ANTHROPIC_LINE = (
     "Pictures of the equations, figures and tables in your file, with a little nearby text, go to "
     "Anthropic's Claude models to propose readings, and so do whole pages you ask to have read "
     "as scans. They are not used to train models."
-)
-MATH_PAGES_LINE = (
-    "Pictures of the equations, figures and tables in your file, with a little nearby text, go to "
-    "Anthropic's Claude models to propose readings, and so do pictures of whole pages that hold "
-    "math and whole pages you ask to have read as scans. They are not used to train models."
 )
 TABLES_AND_SCANS = {"feature_tables": True, "feature_image_pages": True}
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -66,9 +61,8 @@ def upload(env: WebEnv, name: str, data: bytes, content_type: str):
     [
         ({}, CUTOUTS_LINE),
         (TABLES_AND_SCANS, ANTHROPIC_LINE),
-        ({**TABLES_AND_SCANS, "feature_page_math": True}, MATH_PAGES_LINE),
     ],
-    ids=["cut-outs", "tables and scans", "math pages"],
+    ids=["cut-outs", "tables and scans"],
 )
 def test_the_vendor_line_names_anthropic_beside_the_upload_button_and_on_the_landing_page(
     tmp_path, sending, line

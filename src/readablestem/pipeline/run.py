@@ -126,7 +126,6 @@ from readablestem.core.types import (
     NotFinished,
     Notice,
     PageChecks,
-    PageMathSummary,
     PageOrderSummary,
     PageStageFact,
     PageStats,
@@ -161,8 +160,6 @@ from readablestem.pipeline import (
     output_audit,
     page_check_maths,
     page_labels,
-    page_math,
-    page_math_reconcile,
     page_order,
     page_reader_build,
     page_reader_layer_check,
@@ -2269,93 +2266,6 @@ def layout_switches(settings: Settings) -> dict[str, Any]:
     return switches
 
 
-def _page_math_pass(
-    pdf_bytes: bytes,
-    doc: Any,
-    collector: page_math_reconcile.PageMathHook,
-    *,
-    client: VisionClient,
-    settings: Settings,
-    pages: list[int] | None,
-    concurrency: int,
-    tracer: Tracer,
-    measured: list[CallFact],
-    order_collector: page_order.PageOrderHook | None = None,
-) -> tuple[Any, PageMathSummary, page_math_reconcile.PageMathHook]:
-    """The page math pass (ADR 0006) and the second layout run that lays its verified plan
-    over layout's rules; the hook with the plan is returned too (with no plan when the second
-    run did not happen). Fails open: a page the model could not answer, a cap that stopped
-    the pass, or a second run that fails leaves the pages as the first run has them.
-    `ConfigError` and `UnknownModelError` propagate like they do from every step.
-    `order_collector` is shown the second run's items too: the page order step asks about the
-    page as the plan leaves it."""
-    kept = set(getattr(doc, "kept_pages", None) or {})
-    offered = {
-        number: (rows, partial(layout.render_page, pdf_bytes, number))
-        for number, rows in collector.rows.items()
-        if number not in kept
-    }
-    with _span(tracer, "page_math", pages=len(offered)) as span:
-        result = page_math.run(client, settings, offered, concurrency=concurrency)
-        plan = result.plan
-        calls = result.calls
-        for number, asked in plan.pages.items():
-            measured.extend(step_facts.of_calls(asked.calls, number))
-        applied = page_math_reconcile.PageMathHook(plan)
-        answered = [n for n, p in plan.pages.items() if p.failed is None]
-        if answered:
-            grouping = layout_switches(settings)
-            first_items = None
-            if order_collector is not None:
-                grouping["page_order"] = order_collector
-                first_items = dict(order_collector.items)
-            try:
-                doc = layout.analyze(
-                    pdf_bytes,
-                    pages=pages,
-                    max_pages=settings.max_pages_per_job,
-                    page_math=applied,
-                    **grouping,
-                )
-            except Exception as exc:  # the first run's pages stand
-                log.warning("page math: the second layout run failed: %s", type(exc).__name__)
-                applied = page_math_reconcile.PageMathHook()
-                if order_collector is not None and first_items is not None:
-                    # and so do the items the page order asks about (a page the failed run
-                    # reached would be asked about as that run had it, and then be stale)
-                    order_collector.items = first_items
-        stats, hook = plan.stats, applied.stats
-        summary = PageMathSummary(
-            pages=len(plan.pages),
-            failed=sum(p.failed is not None for p in plan.pages.values()),
-            calls=len(calls),
-            cost_usd=round(sum(c.cost_usd for c in calls), 8),
-            proposed=stats.proposed,
-            verified=stats.verified,
-            relocated=stats.relocated,
-            dropped=stats.dropped,
-            overlapped=stats.overlapped,
-            applied_pages=hook.pages_applied,
-            stale_pages=hook.pages_stale,
-            blocks=hook.blocks,
-            inline=hook.inline,
-            numbers=hook.numbers,
-            labels=hook.labels,
-            refused=hook.refused,
-            inconsistent=hook.inconsistent,
-            absorbed=hook.absorbed,
-            stopped_by=result.stopped.scope if result.stopped is not None else None,
-        )
-        _annotate(
-            span,
-            cost_usd=summary.cost_usd,
-            calls=summary.calls,
-            verified=summary.verified,
-            dropped=summary.dropped,
-        )
-    return doc, summary, applied
-
-
 def _page_order_pass(
     pdf_bytes: bytes,
     doc: Any,
@@ -2367,14 +2277,12 @@ def _page_order_pass(
     concurrency: int,
     tracer: Tracer,
     measured: list[CallFact],
-    page_math_hook: page_math_reconcile.PageMathHook | None = None,
 ) -> tuple[Any, PageOrderSummary]:
     """The page order step (`pipeline/page_order.py`) and the layout run that lays its verified
     answers over layout's rules. Fails open: a page the model could not answer, an answer that
     did not hold, a cap that stopped the pass, or a layout run that fails leaves the pages as the
-    run before has them. `page_math_hook` is the page math pass's hook when it laid a plan over
-    layout: the run here lays it again, so a page keeps its maths. `ConfigError` and
-    `UnknownModelError` propagate like they do from every step."""
+    run before has them. `ConfigError` and `UnknownModelError` propagate like they do from every
+    step."""
     kept = set(getattr(doc, "kept_pages", None) or {})
     sizes = dict(zip(doc.pages, getattr(doc, "page_sizes", None) or [], strict=False))
     offered = {
@@ -2391,9 +2299,6 @@ def _page_order_pass(
         applied = page_order.PageOrderHook(plan)
         answered = [n for n, p in plan.pages.items() if p.answer is not None]
         if answered:
-            more: dict[str, Any] = {}
-            if page_math_hook is not None and page_math_hook.plan is not None:
-                more["page_math"] = page_math_hook
             try:
                 doc = layout.analyze(
                     pdf_bytes,
@@ -2401,7 +2306,6 @@ def _page_order_pass(
                     max_pages=settings.max_pages_per_job,
                     page_order=applied,
                     **layout_switches(settings),
-                    **more,
                 )
             except Exception as exc:  # the earlier run's pages stand
                 log.warning("page order: the layout run failed: %s", type(exc).__name__)
@@ -2673,10 +2577,9 @@ def _convert(
         try:
             _send(stage_progress, "layout")
             watch.stage("layout")
-            collector = page_math_reconcile.PageMathHook() if options.page_math else None
-            # (`page_math` only when asked for: stand-ins for `analyze` take no such argument,
-            # and none takes `page_order` unless the switch is on)
-            extra: dict[str, Any] = {} if collector is None else {"page_math": collector}
+            # (`page_order` only when the switch is on: stand-ins for `analyze` take no such
+            # argument)
+            extra: dict[str, Any] = {}
             order_collector = (
                 page_order.PageOrderHook() if settings.feature_layout_model_order else None
             )
@@ -2694,32 +2597,9 @@ def _convert(
             )
             ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
             tables_late.update(getattr(doc, "tables_not_searched", None) or ())
-            # (the second layout run of the page math pass is not in the trace)
             page_steps.extend(getattr(doc, "page_steps", None) or [])
-            page_math_summary: PageMathSummary | None = None
             order_summary: PageOrderSummary | None = None
-            math_hook: page_math_reconcile.PageMathHook | None = None
-            if collector is not None and options.page_math:
-                watch.stage("page_math")
-                doc, page_math_summary, math_hook = _page_math_pass(
-                    pdf_bytes,
-                    doc,
-                    collector,
-                    client=page_client,
-                    settings=settings,
-                    pages=pages,
-                    concurrency=concurrency,
-                    tracer=tracer,
-                    measured=measured,
-                    order_collector=order_collector,
-                )
-                # (the pass lays the plan over a second layout run, which types the pages again)
-                ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
-                tables_late.update(getattr(doc, "tables_not_searched", None) or ())
             if order_collector is not None:
-                # With the page math pass on, its second layout run is the run the items were
-                # last collected from: the page order step asks about the page as that run
-                # leaves it, and its own run lays the maths plan over layout again.
                 watch.stage("page_order")
                 doc, order_summary = _page_order_pass(
                     pdf_bytes,
@@ -2731,15 +2611,11 @@ def _convert(
                     concurrency=concurrency,
                     tracer=tracer,
                     measured=measured,
-                    page_math_hook=math_hook,
                 )
                 ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
                 tables_late.update(getattr(doc, "tables_not_searched", None) or ())
             watch.stage("layout")
             elements = sorted(doc.elements, key=lambda e: e.order)
-            elements = page_math_reconcile.with_models(
-                elements, math_hook.plan if math_hook is not None else None
-            )
             if not options.tables:  # a table kept as its picture has no cell to write maths in
                 elements = table_math.without_cell_equations(elements)
             kept: dict[int, str] = dict(getattr(doc, "kept_pages", None) or {})
@@ -3139,13 +3015,6 @@ def _convert(
                     ],
                 }
             )
-        if page_math_summary is not None:
-            stats = stats.model_copy(
-                update={
-                    "cost_usd": round(stats.cost_usd + page_math_summary.cost_usd, 8),
-                    "model_calls": stats.model_calls + page_math_summary.calls,
-                }
-            )
         if order_summary is not None:
             stats = stats.model_copy(
                 update={
@@ -3239,12 +3108,9 @@ def _convert(
             ledger.record(page)
             for page, ledger in sorted((getattr(doc, "glyphs", None) or {}).items())
         ],
-        page_math=page_math_summary,
         page_order=order_summary,
         image_pages=image_summary,
     )
-    if page_math_summary is not None:
-        result.prompt_versions["page_math"] = page_math.PROMPT_VERSION
     if order_summary is not None:
         result.prompt_versions["page_order"] = page_order.PROMPT_VERSION
     if image_summary is not None:

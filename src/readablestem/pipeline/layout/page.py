@@ -445,7 +445,6 @@ def _page_blocks(
     mixed_ink: bool = False,
     label_keys: Collection[tuple] = frozenset(),
     covers: Sequence[tuple[float, float]] = (),
-    page_math: Any = None,
     page_order: Any = None,
     source: say_once.PageSource | None = None,
     document: _Document,
@@ -546,17 +545,7 @@ def _page_blocks(
     lap("figures")
     text_rows = [r for r in rows if not r.absorbed]
     placed = [f.bbox for f in figures] + [t.bbox for t in page_tables]
-    if page_math is not None:
-        # The page math pass (ADR 0006): the rows as they stand, in reading order, are what
-        # the model is shown, and its verified spans are laid over them before the rules
-        # below group them into equations.
-        first = _reading_order([r.bbox for r in text_rows], gutter, ctx.body, placed)
-        text_rows = page_math.on_page(
-            number, text_rows, [text_rows[i] for i in first], used_rules, document=document
-        )
     _equation_regions(text_rows, used_rules, document=document)
-    if page_math is not None:
-        page_math.after_regions(number, text_rows)
     lap("equations")
     order = _reading_order([r.bbox for r in text_rows], gutter, ctx.body, placed)
     ordered = _contiguous_regions([text_rows[i] for i in order])

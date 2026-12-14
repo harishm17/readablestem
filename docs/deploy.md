@@ -257,7 +257,7 @@ Things that differ from OpenAI, all on by default and safe to leave:
   uploads, 1,376 calls, measured 2026-11-18; `models/pricing.py`, `RESERVATIONS`): twice
   the dearest call of the step and model, rounded up (the sizes are in `RESERVATIONS`, not
   copied here). A call holds the smaller of its worst case and its size
-  (`reservation_usd`). A step with no row (`page_math`, OpenAI) keeps the worst case: no
+  (`reservation_usd`). A step with no row (OpenAI) keeps the worst case: no
   call of those steps is in the recordings. The table has no setting: a size changes with a
   new measurement. In the replay no call settled above its reservation. A call that is
   charged at its reservation because no usage came back (a timeout after the send) is stored
