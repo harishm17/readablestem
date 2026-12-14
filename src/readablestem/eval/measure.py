@@ -86,9 +86,13 @@ LIMIT_S = 1800.0
 # limit (`replay_settings`), so a stop means the setting did not reach the conversion, and
 # the upload's figures would depend on the machine. It is counted as failed, not measured.
 TABLE_SEARCH_STOPPED = "table_search_stopped"
-# The fields of a result that say how long something took. Two conversions of one file
-# agree on everything else (`parts`).
-_TIMING = frozenset({"latency_ms", "seconds"})
+
+
+# The fields of a result that say how long something took: "seconds", and every field whose name
+# ends in "_ms" (`latency_ms`, the layer check's `layer_ms`), so a new timing needs no entry here.
+# Two conversions of one file agree on everything else (`parts`).
+def _is_timing(key: str) -> bool:
+    return key == "seconds" or key.endswith("_ms")
 
 
 @dataclass(frozen=True)
@@ -234,7 +238,7 @@ def page_kinds(result: DocumentResult, facts: StepFacts) -> list[str]:
 
 def _timeless(value: Any) -> Any:
     if isinstance(value, dict):
-        return {key: _timeless(item) for key, item in value.items() if key not in _TIMING}
+        return {key: _timeless(item) for key, item in value.items() if not _is_timing(key)}
     if isinstance(value, list):
         return [_timeless(item) for item in value]
     return value
