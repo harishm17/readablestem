@@ -13,6 +13,10 @@
   so a footnote notice fell on whatever now had its id: a body paragraph was written and
   announced as a footnote (`run.py`; the review re-render and the combined file read the same
   notices from the result).
+- A page marker comes once per page in a nested list over a page break (numbered questions
+  with lettered parts). The lists nested in an item were written before the item asked for its
+  marker, so "Page 1" and "Page 2" were each said twice and the EPUB page list named them twice
+  (`assemble.py`, `lists`).
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
