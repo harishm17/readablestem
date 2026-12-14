@@ -124,7 +124,7 @@ def silent_page(tmp_path, monkeypatch) -> None:
     "case,match",
     [
         ("no sentence", "FEATURE_TABLES sends pictures of tables but the privacy notice does not"),
-        ("no date", "FEATURE_PAGE_WITNESS sends .* has no date it was first stated"),
+        ("no date", "FEATURE_PAGE_MATH sends .* has no date it was first stated"),
     ],
 )
 def test_production_refuses_a_sending_setting_the_pages_do_not_state(
@@ -137,7 +137,7 @@ def test_production_refuses_a_sending_setting_the_pages_do_not_state(
     if case == "no sentence":
         silent_page(tmp_path, monkeypatch)
     elif case == "no date":
-        settings = prod(tmp_path, feature_page_witness=True)
+        settings = prod(tmp_path, feature_page_math=True)
     elif case == "before its start":
         # Stated today as a coming change: the notice lists it while it is off.
         start = datetime.now(UTC).date() + timedelta(days=1)

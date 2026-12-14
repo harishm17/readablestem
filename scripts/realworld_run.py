@@ -78,7 +78,6 @@ _FRESH5_COMMON = {
     "FEATURE_TABLES": "true",
     "FEATURE_NOTATION_MEMORY": "true",
     "EQUATION_LINE_CONTEXT": "true",
-    "FEATURE_PAGE_WITNESS": "false",
     "LAYOUT_DISPLAY_GROUPING": "false",
     "FEATURE_PAGE_MATH": "false",
     "CLAUDE_SECOND_CHECK": "off",

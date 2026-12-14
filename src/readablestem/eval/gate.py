@@ -413,20 +413,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "RULE_MARGIN",
         "ATTACHED_LETTERS",
     ),
-    "readablestem.pipeline.page_witness": (
-        "DEFAULT_EFFORT",
-        "IMAGE_DPI",
-        "IMAGE_MAX_SIDE_PX",
-        "MAX_WINDOWS",
-        "MIN_MATH_GLYPHS",
-        "SPLIT_MIN_ROWS",
-    ),
-    "readablestem.pipeline.witness_reconcile": (
-        "MATH_SHARE",
-        "OVERLAP_SHARE",
-        "TIE_BELOW",
-        "MIN_GLYPH",
-    ),
     "readablestem.pipeline.image_page": (
         "MAX_SIDE_PX",
         "MAX_OUTPUT_TOKENS",
@@ -522,11 +508,6 @@ UNGUARDED_CONSTANTS: dict[str, dict[str, str]] = {
         "DEFAULT_CONCURRENCY": "how many pages are in flight, not what is asked or accepted",
     },
     "readablestem.pipeline.page_order": {
-        "DEFAULT_CONCURRENCY": "how many pages are in flight, not what is asked or accepted",
-    },
-    "readablestem.pipeline.page_witness": {
-        "CONTEXT_CHARS": _AS_ITS_SETTING,
-        "MIN_PAGE_CHARS": _AS_ITS_SETTING,
         "DEFAULT_CONCURRENCY": "how many pages are in flight, not what is asked or accepted",
     },
     "readablestem.pipeline.image_page": {
@@ -636,7 +617,23 @@ def code_flags(report: dict) -> dict[str, Any]:
 # Settings the code no longer has, each with the one value the code now always uses. A report
 # that recorded such a setting at that value, or unset, still describes this code: removing a
 # setting must not make every committed report stale. Add the setting here when it is deleted.
-RETIRED_FLAGS: dict[str, Any] = {}
+RETIRED_FLAGS: dict[str, Any] = {
+    # The page witness (deleted 2026-12-13): off in production, its settings and the constants
+    # of its two modules as the committed reports recorded them.
+    "FEATURE_PAGE_WITNESS": False,
+    "PAGE_WITNESS_MODEL": "claude-opus-5-5",
+    "PAGE_WITNESS_MAX_OUTPUT_TOKENS": 12288,
+    "pipeline.page_witness.DEFAULT_EFFORT": "medium",
+    "pipeline.page_witness.IMAGE_DPI": 200,
+    "pipeline.page_witness.IMAGE_MAX_SIDE_PX": 2576,
+    "pipeline.page_witness.MAX_WINDOWS": 3,
+    "pipeline.page_witness.MIN_MATH_GLYPHS": 3,
+    "pipeline.page_witness.SPLIT_MIN_ROWS": 6,
+    "pipeline.witness_reconcile.MATH_SHARE": 0.4,
+    "pipeline.witness_reconcile.MIN_GLYPH": 1.0,
+    "pipeline.witness_reconcile.OVERLAP_SHARE": 0.5,
+    "pipeline.witness_reconcile.TIE_BELOW": 0.05,
+}
 
 
 def _retired_and_same(name: str, recorded: dict[str, Any], current: dict[str, Any]) -> bool:

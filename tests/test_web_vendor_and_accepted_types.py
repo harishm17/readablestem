@@ -66,7 +66,7 @@ def upload(env: WebEnv, name: str, data: bytes, content_type: str):
     [
         ({}, CUTOUTS_LINE),
         (TABLES_AND_SCANS, ANTHROPIC_LINE),
-        ({**TABLES_AND_SCANS, "feature_page_witness": True}, MATH_PAGES_LINE),
+        ({**TABLES_AND_SCANS, "feature_page_math": True}, MATH_PAGES_LINE),
     ],
     ids=["cut-outs", "tables and scans", "math pages"],
 )

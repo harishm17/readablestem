@@ -137,7 +137,7 @@ class Material:
 # check (models.verifier, models.claude_verifier) send the cut-outs; table_step the tables;
 # notation_memory adds to the equation request; image_page and image_page_check the scanned
 # pages; page_reader and page_reader_figures (`page_reader_pass`) the reader's pages and the
-# 400 dpi figure close-ups; page_witness and page_math whole typed pages; models.math_readers
+# 400 dpi figure close-ups; page_math whole typed pages; models.math_readers
 # the close-ups; web.reread the regions and cells read from the review screen.
 MATERIALS: tuple[Material, ...] = (
     Material(
@@ -174,7 +174,7 @@ MATERIALS: tuple[Material, ...] = (
     ),
     Material(
         key="math_pages",
-        switches=("feature_page_witness", "feature_page_math"),
+        switches=("feature_page_math",),
         what="A picture of each whole page that holds math, with the page's own text, for a "
         "second reading of where its formulas are and what they say.",
         stored="What comes back, where each formula on the page is and how it reads, is kept "

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The page witness is deleted: the pass, its reconciliation, the `FEATURE_PAGE_WITNESS`,
+  `PAGE_WITNESS_*` and `ANTHROPIC_EFFORT_PAGE_WITNESS` settings, its prompt, `Element.witness_*`,
+  `PageWitnessSummary`, the `page_witness` step name and the review source of that name, and the
+  three review sentences only it could raise. It was off in production and its one measurement
+  found no gain. The other reading on the review card stays: it is the page reader's reading and
+  the crop's, where they differ. A stored result with `witness_*` fields still loads (the fields are
+  ignored). No output changes. `scripts/eq_dev_run.py`, the runner of that measurement, is deleted
+  with it.
 - The page reader takes a third kind of page, route R3: a typed page with no maths that the text
   layer cannot carry whole. Three reasons, in this order: `typed_figure`, `typed_table` and
   `text_layer_gaps` (a mark for a glyph the PDF has no Unicode value for in the page's text).

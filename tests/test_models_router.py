@@ -20,7 +20,7 @@ from readablestem.models.router import (
 )
 
 SETTINGS = Settings(_env_file=None)  # type: ignore[call-arg]
-# The page witness is a Claude step: it has a model to fall back to only on the Claude pair.
+# The page steps are Claude steps: it has a model to fall back to only on the Claude pair.
 CLAUDE = Settings(_env_file=None, model_provider="anthropic")  # type: ignore[call-arg]
 ANSWER = {"latex": "x", "confidence": 0.9}
 
@@ -91,7 +91,7 @@ class Scripted:
             outcome=outcome,
             is_fallback=is_fallback,
         )
-        empty = {"page_math": "expressions", "page_witness": "formulas", "image_page": "blocks"}
+        empty = {"page_math": "expressions", "image_page": "blocks"}
         return (schema.model_validate({empty[request.step]: []}) if outcome == "ok" else None), call
 
 
@@ -103,14 +103,6 @@ def _page_math(client):
     return plan.failed, plan.calls
 
 
-def _page_witness(client):
-    from readablestem.pipeline import page_math, page_witness
-
-    rows = [page_math.PageRow("L0", "x = 5 and more", tuple(range(14)))]
-    page = page_witness.run_page(client, CLAUDE, rows, b"png")
-    return page.failed, page.calls
-
-
 def _image_page(client):
     from readablestem.pipeline import image_page
 
@@ -119,7 +111,7 @@ def _image_page(client):
     return failed, read.calls
 
 
-@pytest.mark.parametrize("step", [_page_math, _page_witness, _image_page])
+@pytest.mark.parametrize("step", [_page_math, _image_page])
 @pytest.mark.parametrize("first", ["api_error", "refused"])
 def test_a_page_step_asks_once_more_after_a_service_error_or_a_refusal(step, first: Outcome):
     # One retry answers; a second failure ends the step with its reason and sends nothing more.

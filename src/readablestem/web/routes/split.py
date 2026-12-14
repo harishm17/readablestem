@@ -442,9 +442,8 @@ class Panel:
     # A second reader's other readings of a doubtful symbol, as one-click choices
     # (`web.reading_chips`); None when there are none, so nothing changes without them.
     chips: Chips | None = None
-    # The other reading of an equation (the page witness's or the crop's, whichever is not the
-    # proposal) beside the proposal (`web.reading_chips.other_reading_for`); None without it
-    # (and with its flag off).
+    # The other reading of an equation (the crop's or the page reader's, whichever is not the
+    # proposal) beside the proposal (`web.reading_chips.other_reading_for`); None without it.
     other: OtherReading | None = None
     # What the reader said it was unsure how to write about this block, which the student's
     # page does not carry (`web.reading_chips.slip_notes`).

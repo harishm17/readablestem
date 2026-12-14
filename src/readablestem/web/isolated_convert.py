@@ -128,7 +128,6 @@ _SCHEMA_MODULES = frozenset(
         "figure_step",
         "table_step",
         "page_math",
-        "page_witness",
         "page_order",
         "image_page",
         "image_page_check",

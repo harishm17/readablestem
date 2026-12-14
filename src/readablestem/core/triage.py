@@ -201,9 +201,6 @@ REASONS: tuple[Reason, ...] = (
         _E,
         "page_reading_mismatch",
         "reader_crop_mismatch",  # the page reader's reading and the crop's, both shown
-        "witness_mismatch",
-        "witness_extent_differs",
-        "witness_added",
         "fallback_not_reread",
         "second_reader_differs",
         "not_equation_unconfirmed",  # the main model could not confirm a cheap "not an equation"

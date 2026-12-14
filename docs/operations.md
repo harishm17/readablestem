@@ -289,7 +289,7 @@ When a job ends `done`, the worker keeps what it took of the models and of the c
   the second reading of an image page are rows with `counted` false: they cost money and
   are not in `jobs.model_calls`.
 - `job_stages` has the wall seconds of each stage of the job, in order: `queue_wait`,
-  `start_up`, the stages of the conversion (`layout`, `page_math`, `page_witness`,
+  `start_up`, the stages of the conversion (`layout`, `page_math`,
   `image_pages`, `steps`, `second_readings`, `assemble`, `checks`; a LaTeX source has
   `source` in place of the first four) and `store`.
 - `job_not_finished` has one row for each step that stopped before it had done all of its
