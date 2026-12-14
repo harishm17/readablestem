@@ -1103,12 +1103,15 @@ def _convert(latex: str, display: Display) -> tuple[str | None, list[Check]]:
 
 
 def convert_reading(latex: str, display: Display) -> tuple[str | None, list[Check]]:
-    """A model's reading of an equation, converted (`_convert`). A reading that is only words
+    r"""A model's reading of an equation, converted (`_convert`). A reading that is only words
     (`validate.words_only`: a refusal or a sentence written into the LaTeX) is no reading of
-    the equation: it fails as empty, so it is never accepted."""
-    if words_only(latex):
-        return None, [Check(name="latex.not_empty", passed=False, code="empty")]
-    return _convert(latex, display)
+    the equation: it fails as empty, so it is never accepted. Its other checks are kept beside
+    that one (a refusal that also hides markup in `\text{}` is named as both)."""
+    mathml, checks = _convert(latex, display)
+    if not words_only(latex):
+        return mathml, checks
+    empty = Check(name="latex.not_empty", passed=False, code="empty")
+    return None, [empty, *(c for c in checks if c.name != "latex.not_empty")]
 
 
 def inline_reading(latex: str) -> tuple[str, str, str] | None:

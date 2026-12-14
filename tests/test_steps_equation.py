@@ -128,8 +128,10 @@ def test_markup_in_text_fails_without_a_proposal(latex):
 @pytest.mark.parametrize("latex", INJECTIONS)
 def test_markup_stays_literal_text_even_if_the_latex_check_is_skipped(latex, monkeypatch):
     """Defence in depth: safe_latex_to_mathml keeps \\text{} markup as text by itself, so
-    no element or attribute can be injected even when check_latex is bypassed."""
+    no element or attribute can be injected even when check_latex is bypassed (and the
+    words-only rule, which `\\text{<script>...}` would otherwise meet first)."""
     monkeypatch.setattr(equation_step, "check_latex", lambda _: [])
+    monkeypatch.setattr(equation_step, "words_only", lambda _: False)
     fix = run(by_model(main=out(latex, 0.99)))
     assert fix.equation is not None
     root = DET.fromstring(fix.equation.mathml)

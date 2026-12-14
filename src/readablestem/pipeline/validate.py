@@ -391,15 +391,18 @@ def tex_white_space(latex: str) -> str:
 def check_latex(latex: str) -> list[Check]:
     """Allowed commands only, balanced braces/environments, no file or shell commands,
     no comments, and nothing in a text argument that would become markup. LaTeX that prints
-    nothing (`prints_nothing`) is empty; LaTeX with a control character is refused first
-    (`has_control_character`)."""
-    if has_control_character(latex):
-        return [_check("latex.no_control_characters", "control_character")]
+    nothing (`prints_nothing`) is empty. A control character (`has_control_character`) fails
+    beside the other checks, never in place of them: a markup breakout written with tabs is still
+    named as one."""
+    control = _check(
+        "latex.no_control_characters", "control_character" if has_control_character(latex) else None
+    )
     if prints_nothing(latex):
-        return [_check("latex.not_empty", "empty")]
+        return [_check("latex.not_empty", "empty"), *([] if control.passed else [control])]
     checks = [
         _check("latex.not_empty", None),
         _check("latex.length", "too_long" if len(latex) > MAX_LATEX_CHARS else None),
+        control,
     ]
     depth = 0
     braces_ok = True
