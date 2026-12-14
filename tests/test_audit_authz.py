@@ -20,6 +20,7 @@ from readablestem import web as web_package
 from readablestem.web.db import (
     Course,
     CourseNotation,
+    Event,
     Job,
     PendingUpload,
     ReviewEdit,
@@ -306,7 +307,7 @@ def counts(env) -> dict[str, int]:
     with session_scope(env.ctx.factory) as session:
         return {
             model.__tablename__: int(session.scalar(select(func.count()).select_from(model)) or 0)
-            for model in (Job, Course, CourseNotation, ReviewEdit, PendingUpload, User)
+            for model in (Job, Course, CourseNotation, ReviewEdit, PendingUpload, User, Event)
         }
 
 

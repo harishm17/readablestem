@@ -45,6 +45,7 @@ CHAIN = [
     (HTML_VERSION, STEP_FACTS, HTML_VERSION_COLUMNS, set()),
     (REQUEST_TOKENS, HTML_VERSION, set(), {"request_tokens"}),
     (OUTPUT_VERSION, STATE_FACTS, {"output_version", "output_changed_at"}, set()),
+    (COURSE_GRANTS, "c5d9e1a3b7f4", set(), {"course_grants"}),  # WS27.1
     (GIVEN_BACK, COURSE_GRANTS, {"given_back"}, set()),
 ]
 
@@ -53,7 +54,7 @@ def columns(engine, table: str = "jobs") -> set[str]:
     return {c["name"] for c in inspect(engine).get_columns(table)}
 
 
-@pytest.mark.parametrize(("revision", "before", "added", "tables"), CHAIN[-1:])
+@pytest.mark.parametrize(("revision", "before", "added", "tables"), CHAIN[-2:])
 def test_each_migration_keeps_jobs_and_old_inserts_still_work(
     tmp_path, revision, before, added, tables
 ):
@@ -79,7 +80,7 @@ def test_each_migration_keeps_jobs_and_old_inserts_still_work(
         engine.dispose()
 
 
-@pytest.mark.parametrize(("revision", "before", "added", "tables"), CHAIN[-1:])
+@pytest.mark.parametrize(("revision", "before", "added", "tables"), CHAIN[-2:])
 def test_each_migration_downgrades_and_upgrades_again(tmp_path, revision, before, added, tables):
     url = f"sqlite:///{tmp_path}/down-{revision}.db"
     upgrade(url)

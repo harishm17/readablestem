@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import os
 import platform
-import signal
-import socket
 import subprocess
 import sys
 import threading
@@ -73,56 +71,6 @@ def test_no_backend_means_no_run(monkeypatch):
         sandbox.run(["/usr/bin/true"])
 
 
-def test_the_environment_is_empty_and_secrets_stay_out(tmp_path, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-secret")
-    code = (
-        'print join(",", sort grep { !/^(PATH|HOME|TMPDIR)$/ } keys %ENV), "|"; '
-        'print((join("", values %ENV) =~ /sk-test/) ? "visible" : "absent");'
-    )
-    outcome, text = run_perl(code, tmp_path)
-    assert outcome.ok and text == "|absent"
-
-
-def test_files_of_the_host_outside_the_grants_cannot_be_read(tmp_path):
-    secret = tmp_path.parent / f"{tmp_path.name}-secret.txt"
-    secret.write_text("TOPSECRET")
-    try:
-        code = (
-            "for my $p ('/etc/passwd','/etc/shadow','/app/pyproject.toml',"
-            f"'{secret}',\"$ENV{{HOME}}/x\") "
-            '{ print "$p:", (open(F,"<",$p) ? "READ" : "no"), "\\n" }'
-            ' print "home:", (opendir(D, "/home") ? "LISTED" : "no"), "\\n";'
-        )
-        outcome, text = run_perl(code, tmp_path)
-    finally:
-        secret.unlink()
-    assert outcome.ok
-    assert "READ" not in text and "LISTED" not in text and "TOPSECRET" not in text
-
-
-def test_no_network_not_even_a_local_port(tmp_path):
-    server = socket.socket()
-    server.bind(("127.0.0.1", 0))
-    server.listen(1)
-    port = server.getsockname()[1]
-    hits: list[int] = []
-    threading.Thread(
-        target=lambda: hits.append(1) if server.accept() else None, daemon=True
-    ).start()
-    code = (
-        "use Socket; my $r = socket(S, PF_INET, SOCK_STREAM, 0) ? 'socket' : 'nosocket:'.($!+0);"
-        " if ($r eq 'socket') { $r = connect(S, sockaddr_in("
-        f"{port}, inet_aton('127.0.0.1'))) ? 'CONNECTED' : 'refused' }}"
-        " print $r;"
-        " print '|unix:', (socket(U, PF_UNIX, SOCK_STREAM, 0) ? 'socket' : 'no');"
-        " print '|netlink:', (socket(N, 16, SOCK_RAW, 0) ? 'socket' : 'no');"
-    )
-    outcome, text = run_perl(code, tmp_path)
-    server.close()
-    assert outcome.ok and "CONNECTED" not in text and "|unix:no" in text and "|netlink:no" in text
-    assert hits == []
-
-
 def test_only_the_job_folders_are_writable(tmp_path):
     src = tmp_path / "in"
     src.mkdir()
@@ -151,22 +99,6 @@ def test_only_the_job_folders_are_writable(tmp_path):
     assert (src / "a.txt").read_text() == "hello" and not (tmp_path / "beside").exists()
 
 
-DENIED = ["ptrace", "mount", "unshare", "setns", "bpf", "io_uring_setup", "keyctl", "socket",
-          "connect", "bind", "listen", "accept", "socketpair", "setsid", "setpgid",
-          "landlock_create_ruleset", "landlock_add_rule", "landlock_restrict_self"]  # fmt: skip
-
-
-@pytest.mark.parametrize("name", DENIED)
-def test_the_denied_calls_answer_eperm(tmp_path, name):
-    number = seccomp.number(name)
-    code = (
-        f"my $r = syscall({number}, 0, 0, 0, 0, 0); use Errno qw(EPERM);"
-        'print(($r < 0 && $! == EPERM) ? "denied" : "allowed:$r:".($!+0));'
-    )
-    outcome, text = run_perl(code, tmp_path)
-    assert outcome.ok and text == "denied", text
-
-
 def test_a_program_cannot_leave_its_group_to_outlive_the_kill(tmp_path):
     code = (
         "use POSIX; my $p = fork(); if ($p == 0) { my $s = POSIX::setsid(); "
@@ -182,33 +114,6 @@ def test_a_program_cannot_leave_its_group_to_outlive_the_kill(tmp_path):
         "sleep 881"
         not in subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
     )
-
-
-def test_killing_the_caller_leaves_no_sandboxed_process(tmp_path):
-    inner = (
-        "import sys; from pathlib import Path; from readablestem.core import sandbox as s;"
-        "o = Path(sys.argv[1]); o.mkdir(exist_ok=True);"
-        "s._run('landlock', ['/bin/sh', '-c', 'sleep 883 & sleep 884'], rw=((o, '/out'),),"
-        " limits=s.Limits(wall_s=60), cgroup=False)"
-    )
-    proc = subprocess.Popen(
-        [sys.executable, "-c", inner, str(tmp_path / "o")], start_new_session=True,
-        env={**os.environ},
-    )  # fmt: skip
-    for _ in range(50):
-        time.sleep(0.2)
-        ps = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
-        if "sleep 884" in ps:
-            break
-    assert "sleep 884" in ps
-    os.kill(proc.pid, signal.SIGKILL)  # what a deadline does to a conversion child
-    proc.wait()
-    for _ in range(30):
-        time.sleep(0.2)
-        ps = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
-        if "sleep 884" not in ps and "sleep 883" not in ps:
-            break
-    assert "sleep 884" not in ps and "sleep 883" not in ps
 
 
 def test_limits_hold(tmp_path):

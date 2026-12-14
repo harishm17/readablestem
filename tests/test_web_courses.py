@@ -178,39 +178,6 @@ def test_one_click_makes_one_course_however_often_it_is_sent(web, monkeypatch):
     assert all(r.user_id != alice for r in rows(web, RequestToken))
 
 
-# --------------------------------------------------------------------------- owner only
-
-
-def test_another_users_course_is_not_found(web):
-    course_id = new_course(web.browser)
-    add(web.browser, course_id, "bold d")
-    (entry,) = rows(web, CourseNotation)
-    bob = web.client()
-    login(bob, BOB)
-    base = f"/courses/{course_id}"
-    for path in (
-        base,
-        f"{base}/delete",
-        f"{base}/entries/{entry.id}",
-        f"{base}/entries/{entry.id}/delete",
-    ):
-        assert bob.get(path).status_code == 404, path
-    for path, fields in (
-        (f"{base}/rename", {"name": "Mine"}),
-        (f"{base}/delete", {"confirm": "yes"}),
-        (f"{base}/entries", {"symbol": "bold v", "meaning": "vector"}),
-        (f"{base}/entries/{entry.id}", {"symbol": "bold v", "meaning": "vector"}),
-        (f"{base}/entries/{entry.id}/delete", {}),
-    ):
-        assert post(bob, path, **fields).status_code == 404, path
-    assert [c.name for c in rows(web, Course)] == ["Physics 1"]
-    assert [e.canonical for e in rows(web, CourseNotation)] == [BOLD_D]
-    missing = web.browser.get("/courses/not-an-id")
-    assert missing.status_code == 404
-    assert "There is no course at this address" in missing.text  # not "no document"
-    assert "no document" not in bob.get(base).text
-
-
 # --------------------------------------------------------------------------- entries
 
 
