@@ -80,7 +80,7 @@ def test_a_change_needs_the_report_that_sends_it_and_an_unmapped_one_fails() -> 
     new = "src/readablestem/models/prompts/brand_new_step.md"
     code, lines = guard.check([new, "data/eval/latest-document.json"], "", "")
     assert code == 1 and "PROMPT_REPORTS" in "\n".join(lines)
-    unmapped = CONFIG.replace("retries", 'decisions_model: str = "x"\n    retries')
+    unmapped = CONFIG.replace("retries", 'anthropic_effort_new_step: str = "x"\n    retries')
     code, lines = guard.check([CFG, "data/eval/latest-document.json"], CONFIG, unmapped)
     assert code == 1 and "MODEL_REPORTS" in "\n".join(lines)
 
