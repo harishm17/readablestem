@@ -66,11 +66,12 @@ What is specific to Claude:
 from __future__ import annotations
 
 import base64
+import hashlib
 import logging
 import re
 import threading
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Final, cast
 
@@ -121,6 +122,15 @@ FALLBACK_MODELS: Final[frozenset[str]] = frozenset({"claude-opus-5-5", "claude-s
 FALLBACK_BETA: Final = "server-side-fallback-2026-07-01"
 IMAGE_MEDIA_TYPE: Final = "image/png"
 
+# One cache write per prompt. A prompt-cache entry can be read only once the first response that
+# writes it has begun (prompt caching, "concurrent-request timing"), so requests sent together on
+# a prefix the cache does not hold each write it, at the write price. So a prefix (the model and
+# the system text) not sent in the last `CACHE_WARM_S` goes first, alone; the requests on it that
+# come meanwhile wait for its first streamed event (a structured request: for its reply), at
+# most `CACHE_LEAD_WAIT_S`, then go. What is sent does not change, only when.
+CACHE_WARM_S: Final = 240.0  # under the 5 minutes an ephemeral entry lives after its last use
+CACHE_LEAD_WAIT_S: Final = 30.0
+
 # stop_reason values that mean the reply is a complete answer.
 _FINISHED: Final = frozenset({"end_turn", "stop_sequence"})
 # Cut off: by `max_tokens` (thinking included) or by the context window.
@@ -154,6 +164,60 @@ class _Reply:
     billed_unseen: bool = False  # the provider may have billed it, but no usage came back
     served_by: str | None = None  # the model that answered, when it is not the one asked
     picture_limit: list[int] | None = None  # the size a refused oversized picture should be
+
+
+@dataclass
+class _Prefix:
+    """One prefix's state in `_CacheGate`."""
+
+    sent_at: float | None = None  # when a request on it last went out with the cache written
+    lead: threading.Event | None = None  # the first request in flight; set when it lets go
+    lead_since: float = 0.0
+
+
+class _CacheGate:
+    """Holds the requests on a cold prefix behind the first one (`CACHE_WARM_S`). One for the
+    process, like `rate_gate`: the cache is the organisation's, not a job's. Its lock is held
+    only to read and change the table, never while a request is out."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._prefixes: dict[tuple[str, str], _Prefix] = {}
+
+    def enter(self, key: tuple[str, str]) -> Callable[[bool], None] | None:
+        """Wait until a request on prefix `key` may go. The first request on a cold prefix gets
+        the function that lets the others go, told whether the cache was written (call it once
+        the reply has begun; again is harmless); every other request gets None."""
+        with self._lock:
+            now = self._clock()
+            prefix = self._prefixes.setdefault(key, _Prefix())
+            lead = prefix.lead
+            if lead is not None and now - prefix.lead_since < CACHE_LEAD_WAIT_S:
+                until = prefix.lead_since + CACHE_LEAD_WAIT_S
+            elif prefix.sent_at is not None and now - prefix.sent_at < CACHE_WARM_S:
+                prefix.sent_at = now  # a read keeps the entry alive
+                return None
+            elif lead is not None:
+                return None  # the first has taken too long: the others go
+            else:
+                event = prefix.lead = threading.Event()
+                prefix.lead_since = now
+                return lambda written: self._release(key, event, written)
+        lead.wait(max(0.0, until - self._clock()))  # the first replied, failed or took too long
+        return None
+
+    def _release(self, key: tuple[str, str], event: threading.Event, written: bool) -> None:
+        with self._lock:
+            prefix = self._prefixes[key]
+            if prefix.lead is event:
+                prefix.lead = None
+                if written:
+                    prefix.sent_at = self._clock()
+        event.set()
+
+
+_CACHE_GATE = _CacheGate()
 
 
 class AnthropicVisionClient:
@@ -228,6 +292,27 @@ class AnthropicVisionClient:
         content = _user_content(request, context)
         sdk = self._client()
         estimate = self.estimate_usd(request)
+        system = request.instructions if request.free_text else self._system_text(request)
+        prefix = (request.model, hashlib.sha256(system.encode()).hexdigest())
+        first = _CACHE_GATE.enter(prefix)  # the first request on a cold prompt goes alone
+        try:
+            return self._run_sending(request, schema, is_fallback, sdk, content, estimate, first)
+        finally:
+            if first is not None:  # (after a reply this changes nothing)
+                first(False)  # it failed before a reply: the others go
+
+    def _run_sending(
+        self,
+        request: VisionRequest,
+        schema: type[BaseModel] | None,
+        is_fallback: bool,
+        sdk: anthropic.Anthropic,
+        content: list[dict[str, Any]],
+        estimate: float,
+        first: Callable[[bool], None] | None,
+    ) -> tuple[Any, ModelCall]:
+        """`_run` once the cache gate let the request go. `first`: what lets the requests
+        waiting behind this one go, called as its first reply begins."""
         started = time.perf_counter()
         gate = rate_gate("anthropic")
         gate.wait()  # after a 429 anywhere in this process, wait out its retry-after
@@ -238,7 +323,12 @@ class AnthropicVisionClient:
         charged = 0.0
         unseen = 0.0  # the part of `charged` that is the reservation, not a cost
         while True:
-            reply, charge = self._send(sdk, request, schema, content, reservation, estimate)
+            reply, charge = self._send(
+                sdk, request, schema, content, reservation, estimate, first=first
+            )
+            if first is not None:
+                first(reply.usage.input_tokens > 0)  # an answered request wrote the cache
+                first = None
             replies.append(reply)
             charged += charge
             if reply.billed_unseen:
@@ -377,10 +467,13 @@ class AnthropicVisionClient:
         content: list[dict[str, Any]],
         reservation: Reservation,
         estimate: float,
+        *,
+        first: Callable[[bool], None] | None = None,
     ) -> tuple[_Reply, float]:
-        """One HTTP exchange under `reservation`, settled before returning (with the charge)."""
+        """One HTTP exchange under `reservation`, settled before returning (with the charge).
+        `first`: called with True as a streamed answer's first event arrives (`_CacheGate`)."""
         try:
-            reply = self._exchange(sdk, request, schema, content)
+            reply = self._exchange(sdk, request, schema, content, first=first)
         except BaseException:
             # Not a provider failure (those are mapped to outcomes): a bug or an interrupt.
             self._budget.settle(reservation, 0.0)
@@ -408,6 +501,8 @@ class AnthropicVisionClient:
         request: VisionRequest,
         schema: type[BaseModel] | None,
         content: list[dict[str, Any]],
+        *,
+        first: Callable[[bool], None] | None = None,
     ) -> _Reply:
         """Send the request and classify what came back. Never raises for provider errors."""
         params = self._params(request, schema, content)
@@ -420,7 +515,7 @@ class AnthropicVisionClient:
             fixed=self._fixed_timeout,
         )
         if schema is None:  # a free-text request sets its own timeout (`_exchange_text`)
-            return self._exchange_text(sdk, request, params)
+            return self._exchange_text(sdk, request, params, first=first)
         if timeout_s > self._settings.model_timeout_s:
             sdk = sdk.with_options(timeout=timeout_s, max_retries=0)
         try:
@@ -461,7 +556,12 @@ class AnthropicVisionClient:
         return self._read_message(request, schema, message)
 
     def _exchange_text(
-        self, sdk: anthropic.Anthropic, request: VisionRequest, params: dict[str, Any]
+        self,
+        sdk: anthropic.Anthropic,
+        request: VisionRequest,
+        params: dict[str, Any],
+        *,
+        first: Callable[[bool], None] | None = None,
     ) -> _Reply:
         """A free-text request, read from a stream. Never raises for provider errors."""
         timeout_s = send_timeout_s(
@@ -479,6 +579,9 @@ class AnthropicVisionClient:
         try:
             with manager as stream:
                 for _event in stream:
+                    if first is not None:  # the answer has begun: the cache is written
+                        first(True)
+                        first = None
                     if time.monotonic() > deadline:
                         # Closing the stream stops the answer; what was written so far is
                         # billed and not seen. A resend would take as long again.

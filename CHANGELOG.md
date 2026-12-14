@@ -13,6 +13,9 @@
   not be. A page the reader took and did not build is asked after the reader, and layout runs
   once more only if it is answered. Pages are asked as soon as their picture is drawn.
 - A page reader answer that ran out of room has its two halves read at the same time.
+- Requests sent together on a prompt the provider's cache does not hold (not sent in the last 4
+  minutes) wait for the first one's answer to begin, at most 30 s, so the prompt is written to
+  the cache once instead of once per request (Anthropic client).
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

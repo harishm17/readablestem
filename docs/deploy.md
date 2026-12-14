@@ -238,7 +238,10 @@ Things that differ from OpenAI, all on by default and safe to leave:
   cache read and write, and the date they were checked) and refuses a model with no row. They
   are not copied here.
 - The instructions are cached (5 minutes), so from a job's second call on, the instruction
-  tokens are billed at the cache-read rate.
+  tokens are billed at the cache-read rate. The cache can be read only once the first answer
+  that writes it has begun, so when a step's instructions were not sent in the last 4 minutes,
+  its first call goes alone and the calls sent with it wait for its answer to begin (at most
+  30 s): the instructions are written once, not once per call in flight.
 - A reservation (the amount held before each call, then replaced by the real cost) is
   larger than on OpenAI because it covers thinking and the image. The worst case, below,
   is what a step with no measured size holds; a step with one holds the smaller of the two
