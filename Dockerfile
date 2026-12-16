@@ -11,7 +11,7 @@
 # Build's docker 20.10 builder image, which has no buildx and can fall back to the legacy
 # builder; the legacy builder rejects those flags. tests/test_ops_repo.py checks for the syntax.
 
-FROM ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c00740466603f8723158e90297d07957c2294640262b AS uv
+FROM ghcr.io/astral-sh/uv:0.13.16@sha256:492bbd8e3e2c99944a4c1d7b27710e89394d969552b744997797029223094c09 AS uv
 
 # ---------------------------------------------------------------- build: locked venv
 FROM python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 AS build
