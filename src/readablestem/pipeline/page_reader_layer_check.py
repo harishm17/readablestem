@@ -79,8 +79,13 @@ counted (`layer_unrestored`: they have no `data-src` lines to restore into):
   digits and the signs and relations of its lines are counted against those its reading prints
   (words, LaTeX, labels, markers), each class as a range (a hyphen next to a letter or between
   digits may be a minus, a minus glued to an arrow may be its shaft). A digit outside the range
-  asks the equation step's `symbol_mismatch` on the equation that holds it, a sign or relation
-  its `sign_mismatch` (an equation with no fix yet has it once the steps have made one).
+  asks the equation step's `symbol_mismatch`, a sign or relation its `sign_mismatch` (an
+  equation with no fix yet has it once the steps have made one). Which equation: one that holds
+  what the reading has too much of (any, when the reading only lacks something) and whose own run
+  of characters does not stand in the lines as the reading has it (`_missing`); when every run
+  stands, the difference is in no equation we can name and the first that holds it asks alone.
+  Digits exchanged between equations leave every count alike: an equation whose run stands in the
+  lines only with other digits in their places asks too (`_moved_digits`).
 
 The counts go on the page's reader counts like the other page checks (`record_counts`): letters
 compared, flags, restored, unrestored, the skip code, milliseconds. Never a word of the
@@ -1122,6 +1127,78 @@ def _shown(
     return shown
 
 
+# What may stand between two characters of an equation's run: anything but the letters, digits
+# and signs the run is made of (a space, a bracket, a Greek letter). Possessive: never tried again
+# shorter, so a page of brackets costs no time.
+_BETWEEN: Final = f"[^A-Za-z0-9{re.escape(_SIGNS)}]*+"
+_NAMED: Final = re.compile(
+    r"\\(arc(?:cos|sin|tan)|cosh?|cot|csc|sec|sinh?|tanh?|exp|lim|ln|log|max|min|det|gcd)(?![A-Za-z])"
+)
+_LAYER_MARKS: Final = str.maketrans("", "", "⟨⟩^_{}")
+
+
+def _plain(text: str) -> str:
+    """Text as a run is matched in it: one form for each sign, the layer's marks taken off."""
+    text = unicodedata.normalize("NFKC", text.translate(_LAYER_MARKS)).replace("̸=", "≠")
+    return re.sub(f"[{_DASHES}]", "−", text.translate(_SIGN_FOLD))
+
+
+def _pattern(latex: str, *, any_digit: bool = False) -> str:
+    """An equation's run: the Latin letters, digits, signs and relations its LaTeX prints, in
+    order, as a pattern for the page's text (`_plain`). What else either side has between two of
+    them says nothing (`_BETWEEN`); between two digits only a space may stand. `any_digit`: the
+    same run with any digit in the place of each digit."""
+    latex = _TEXT.sub(r" \1 ", _UNPRINTED.sub(" ", latex)).replace("\\\\", " ")
+    latex = _COMMAND.sub(
+        lambda m: _SIGN_COMMANDS.get(m.group()[1:], "\\"), _NAMED.sub(r"\1", latex)
+    )
+    pattern, last = "", ""
+    for ch in _plain(latex):
+        if ch.isspace():
+            continue
+        if (ch.isascii() and ch.isalnum()) or ch in _SIGNS:
+            if pattern:
+                pattern += r"\s*+" if last.isdigit() and ch.isdigit() else _BETWEEN
+            pattern += r"\d" if any_digit and ch.isdigit() else re.escape(ch)
+        last = ch
+    return pattern
+
+
+def _times(pattern: str, line: str, signs: Collection[str] = ()) -> int:
+    """How many times a `_pattern` stands in the page's `line`. A number stands only whole
+    (`x=1` is not in `x=12` or `x=1.5`), and nothing stands beside one of `signs` it does not
+    hold itself (`x` in `x+1`)."""
+    held = "".join(re.escape(c) for c in sorted(signs))
+    before, after = (rf"(?<![{held}])(?<![{held}]\s)", rf"(?!\s*[{held}])") if held else ("", "")
+    return len(re.findall(rf"(?<!\d)(?<!\d[.,]){before}(?:{pattern})(?![.,]?\d){after}", line))
+
+
+def _missing(
+    equations: Sequence[tuple[int, _Tokens]],
+    latex: Mapping[int, str],
+    line: str,
+    signs: Collection[str] = (),
+) -> list[int]:
+    """The equations whose characters do not stand in the page's `line` as the reading has them,
+    as many times as it has them: the ones a difference can be in."""
+    patterns = {index: _pattern(latex[index]) for index, _ in equations}
+    read = Counter(patterns.values())
+    return [i for i, pattern in patterns.items() if _times(pattern, line, signs) < read[pattern]]
+
+
+def _moved_digits(
+    equations: Sequence[tuple[int, _Tokens]], latex: Mapping[int, str], line: str
+) -> list[int]:
+    """The equations whose characters stand in the page's `line` only with other digits in the
+    places of theirs: digits the reading exchanged, which no count shows. One that does not stand
+    even so (a fraction or a script the layer has in another order) says nothing."""
+    return [
+        index
+        for index in _missing(equations, latex, line)
+        if _times(_pattern(latex[index], any_digit=True), line)
+    ]
+
+
 def _equation_latex(built: Built) -> dict[str, str | None]:
     """Each equation's LaTeX by element id: the reader's, else its fix's."""
     equations: dict[str, str | None] = {}
@@ -1153,8 +1230,11 @@ def _maths_checks(built: Built, elements: list[Element], layer: _Layer) -> int:
     """Each group of blocks that holds an equation the layer shows (`_shown`) and cites only
     compared lines (no table's): the digits and the signs and relations of its lines
     against those its reading prints (its text, its equations' LaTeX, its labels and markers).
-    A class that differs is the decision of the equation step's own check on the equation that
-    holds it (the first equation when none does). Returns how many decisions it asked."""
+    A class that differs is the decision of the equation step's own check on each equation the
+    difference can be in: one that holds what the reading has too much of (any, when it only
+    lacks something), less those whose characters stand in the lines as they are. When all stand,
+    the difference is most often in the words, and one decision is enough to send a person there.
+    Digits exchanged between equations ask too (`_moved_digits`). Returns how many it asked."""
     latex = _equation_latex(built)
     where = {e.id: i for i, e in enumerate(elements)}
     asked = 0
@@ -1191,15 +1271,25 @@ def _maths_checks(built: Built, elements: list[Element], layer: _Layer) -> int:
         for _, own in equations:
             read.add(own)
         differ = _differ(page, read)
+        line = _plain(" ".join(layer.lines[number] for number in sorted(lines)))
+        written = {i: latex.get(elements[i].id) or "" for i, _ in equations}
         for reason, classes in (
             (MATHS_DIGITS_REASON, {t for t in differ if t.isdigit()}),
             (MATHS_SIGNS_REASON, {t for t in differ if not t.isdigit()}),
         ):
-            if not classes:
-                continue
-            holding = [i for i, own in equations if classes & {*own.certain, *own.unsure}]
-            _ask(built, elements, (holding or [equations[0][0]])[0], reason)
-            asked += 1
+            asks: list[int] = []
+            if classes:
+                over = {t for t in classes if read.certain[t] > page.certain[t] + page.unsure[t]}
+                holding = [i for i, own in equations if over & {*own.certain, *own.unsure}]
+                holding = holding or [i for i, _ in equations]
+                signs = classes if reason == MATHS_SIGNS_REASON else ()
+                missing = _missing(equations, written, line, signs)
+                asks = [i for i in holding if i in missing] or holding[:1]
+            elif reason == MATHS_DIGITS_REASON:
+                asks = _moved_digits(equations, written, line)
+            for index in asks:
+                _ask(built, elements, index, reason)
+            asked += len(asks)
     return asked
 
 

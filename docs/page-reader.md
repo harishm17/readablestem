@@ -173,8 +173,12 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   digits and the signs and relations of its lines are compared with those its reading prints
   (words, LaTeX, labels, markers; a hyphen next to a letter or between digits is an uncertain
   minus). A digit that differs asks the equation check's `symbol_mismatch`, a sign or relation
-  `sign_mismatch`, on the equation that holds it. The check reports and repairs only: a page it cannot judge
-  is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
+  `sign_mismatch`: on each equation that holds what the reading has too much of (any equation,
+  when the reading only lacks something) and whose own characters do not stand in the lines, in
+  order and spaces aside, as the reading has them; when all stand, on the first that holds it
+  alone. An equation that stands only with other digits in the places of its own (digits
+  exchanged between equations, which no count shows) asks `symbol_mismatch` too. The check
+  reports and repairs only: a page it cannot judge is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
   record also counts the letters compared (`layer_letters`), the flags (`layer_flags`) and the
   time in ms (`layer_ms`).
 
