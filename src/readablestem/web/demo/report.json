@@ -5139,8 +5139,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p1-e1",
@@ -5197,8 +5196,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p1-e5",
@@ -5255,8 +5253,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p1-e6",
@@ -5273,8 +5270,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p1-e10",
@@ -5331,8 +5327,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p1-e14",
@@ -5389,8 +5384,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p1-e15",
@@ -5407,8 +5401,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p1-e18",
@@ -5465,8 +5458,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p2-e1",
@@ -6816,8 +6808,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p4-e0",
@@ -8071,8 +8062,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p5-e1",
@@ -8089,8 +8079,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p5-e2",
@@ -8147,8 +8136,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p6-e0",
@@ -8205,8 +8193,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p6-e1",
@@ -8263,8 +8250,7 @@
         "reviewed": false,
         "review": "optional",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p6-e12",
@@ -8321,8 +8307,7 @@
         "reviewed": false,
         "review": "optional",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p7-e0",
@@ -8379,8 +8364,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p7-e1",
@@ -8397,8 +8381,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p7-e6",
@@ -8455,8 +8438,7 @@
         "reviewed": false,
         "review": "optional",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p8-e0",
@@ -8513,8 +8495,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p8-e1",
@@ -8571,8 +8552,7 @@
         "reviewed": false,
         "review": "optional",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p8-e3",
@@ -8629,8 +8609,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p8-e5",
@@ -8848,7 +8827,7 @@
       {
         "element_id": "p8-e7",
         "kind": "heading",
-        "status": "needs_review",
+        "status": "accepted",
         "confidence": 0.6,
         "equation": null,
         "figure": null,
@@ -8898,10 +8877,9 @@
         "calls": [],
         "reason": null,
         "reviewed": false,
-        "review": "required",
-        "group_key": "hg-p8-e7",
-        "group_size": 2,
-        "verifications": []
+        "review": "optional",
+        "group_key": null,
+        "group_size": null
       },
       {
         "element_id": "p8-e10",
@@ -9364,7 +9342,7 @@
       {
         "element_id": "p8-e12",
         "kind": "heading",
-        "status": "needs_review",
+        "status": "accepted",
         "confidence": 0.6,
         "equation": null,
         "figure": null,
@@ -9414,10 +9392,9 @@
         "calls": [],
         "reason": null,
         "reviewed": false,
-        "review": "required",
-        "group_key": "hg-p8-e12",
-        "group_size": 2,
-        "verifications": []
+        "review": "optional",
+        "group_key": null,
+        "group_size": null
       },
       {
         "element_id": "p8-e14",
@@ -9474,8 +9451,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p8-e15",
@@ -9492,8 +9468,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p9-e1",
@@ -9766,8 +9741,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p10-e2",
@@ -9824,8 +9798,7 @@
         "reviewed": false,
         "review": "optional",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p10-e4",
@@ -9882,13 +9855,12 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p10-e6",
         "kind": "heading",
-        "status": "needs_review",
+        "status": "accepted",
         "confidence": 0.6,
         "equation": null,
         "figure": null,
@@ -9938,10 +9910,9 @@
         "calls": [],
         "reason": null,
         "reviewed": false,
-        "review": "required",
-        "group_key": "hg-p8-e7",
-        "group_size": 2,
-        "verifications": []
+        "review": "optional",
+        "group_key": null,
+        "group_size": null
       },
       {
         "element_id": "p10-e8",
@@ -10384,7 +10355,7 @@
       {
         "element_id": "p10-e12",
         "kind": "heading",
-        "status": "needs_review",
+        "status": "accepted",
         "confidence": 0.6,
         "equation": null,
         "figure": null,
@@ -10434,10 +10405,9 @@
         "calls": [],
         "reason": null,
         "reviewed": false,
-        "review": "required",
-        "group_key": "hg-p8-e12",
-        "group_size": 2,
-        "verifications": []
+        "review": "optional",
+        "group_key": null,
+        "group_size": null
       },
       {
         "element_id": "p11-e0",
@@ -10494,8 +10464,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p11-e1",
@@ -10512,8 +10481,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p11-e4",
@@ -10570,8 +10538,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p11-e6",
@@ -11283,8 +11250,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p13-e3",
@@ -11341,8 +11307,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       },
       {
         "element_id": "p13-e4",
@@ -11359,8 +11324,7 @@
         "reviewed": false,
         "review": "none",
         "group_key": null,
-        "group_size": null,
-        "verifications": []
+        "group_size": null
       }
     ],
     "stats": {
@@ -11374,15 +11338,13 @@
         "figure": 7
       },
       "by_status": {
-        "accepted": 56,
-        "needs_review": 4
+        "accepted": 60
       },
       "by_review": {
         "none": 49,
-        "optional": 7,
-        "required": 4
+        "optional": 11
       },
-      "required_decisions": 2,
+      "required_decisions": 0,
       "per_page": [
         {
           "page": 0,
@@ -11484,120 +11446,97 @@
         "name": "html.lang",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.title",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.main",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.heading_order",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.heading_text",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.img_alt",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.img_alt_content",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.unique_ids",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.list_structure",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.math_display",
         "passed": true,
         "severity": "warning",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.self_contained",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.wording",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.characters",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.link_text",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.link_href",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       },
       {
         "name": "html.lang_tags",
         "passed": true,
         "severity": "error",
-        "code": null,
-        "added_on": null
-      },
-      {
-        "name": "html.text_contrast",
-        "passed": true,
-        "severity": "error",
-        "code": null,
-        "added_on": null
+        "code": null
       }
     ],
     "page_sizes": {
