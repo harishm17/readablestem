@@ -35,6 +35,9 @@
 - The setting `MATHML_ALTTEXT` (off by default, never on in production) and what it wrote are
   gone: an equation's `<math>` carries no `alttext`, as before. The rules of the spoken reading
   and of the MathML's shape moved from `docs/mathml-alttext.md` to `docs/output.md`.
+- A stored figure no longer repeats its data basis under the two older names
+  (`data_values_from_text`, `data_table_added`); they are still read. docs/deploy.md says how far
+  back a release can be rolled back.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

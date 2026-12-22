@@ -52,7 +52,6 @@ REGISTERED = [
     "@field_validator",
     "@model_validator",
     "@field_serializer",
-    "@model_serializer",
     "@computed_field",
     "@*.register",
 ]
