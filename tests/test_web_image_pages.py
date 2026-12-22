@@ -26,8 +26,7 @@ from readablestem.core.types import DocumentResult, Kind, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import run
 from readablestem.pipeline.assemble import CHECKER, IMAGE_PAGE_NOTE, say
-from readablestem.web import uploads
-from readablestem.web.pdf_probe import ProbeRejected, probe
+from readablestem.web.pdf_probe import ProbeRejected, inspect
 
 PAGE = {
     "blocks": [
@@ -89,28 +88,15 @@ def post(env, element_id: str, **fields):
     return env.browser.post(f"/jobs/{env.job_id}/review/{element_id}", data=data)
 
 
-def text_fix(res: DocumentResult):
-    return next(
-        f
-        for f in res.fixes
-        if f.kind is Kind.PARAGRAPH
-        and f.review == "required"
-        and any(c.code == "illegible" for c in f.failed_checks)
-    )
-
-
 # ------------------------------------------------------------------------- the upload
 
 
 def test_a_scan_is_refused_at_upload_unless_the_flag_is_on():
     pdf = scan_pdf()
     with pytest.raises(ProbeRejected) as refused:
-        probe(pdf, max_pages=10)
+        inspect(pdf, max_pages=10)
     assert refused.value.code == "scanned"
-    assert probe(pdf, max_pages=10, allow_image_pages=True) == 1
-    with pytest.raises(uploads.UploadRejected):
-        uploads.inspect_pdf(pdf, max_pages=10)
-    assert uploads.inspect_pdf(pdf, max_pages=10, allow_image_pages=True) == 1
+    assert inspect(pdf, max_pages=10, allow_image_pages=True)[0] == 1
 
 
 # ------------------------------------------------------------------------ the review
@@ -154,6 +140,10 @@ def web_left_out(tmp_path):
         yield env
 
 
+def png_size(png: bytes) -> tuple[int, int]:
+    return int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+
+
 def left_out_fix(res: DocumentResult):
     return next(f for f in res.fixes if any(c.code == "omitted_region" for c in f.failed_checks))
 
@@ -162,6 +152,18 @@ def test_keeping_the_left_out_region_as_an_image_settles_it_and_says_so_in_the_s
     web_left_out,
 ):
     fix = left_out_fix(result(web_left_out))
+    base = f"/jobs/{web_left_out.job_id}"
+    # The card shows the writing outlined among the lines around it, not the bare crop ...
+    page = web_left_out.browser.get(f"{base}/review?item={fix.element_id}").text
+    assert f"{base}/regions/{fix.element_id}.png" in page
+    region = web_left_out.browser.get(f"{base}/regions/{fix.element_id}.png").content
+    crop = web_left_out.browser.get(f"{base}/crops/{fix.element_id}.png").content
+    assert png_size(region)[1] > png_size(crop)[1]
+    # ... and the words typed for it are what students get in its place.
+    saved = post(web_left_out, fix.element_id, action="edit", alt="Mass is 5 kg.")
+    assert saved.status_code in (200, 303)
+    html = web_left_out.browser.get(f"{base}/view").text
+    assert 'alt="Mass is 5 kg."' in html and "not converted." not in html
     assert post(web_left_out, fix.element_id, action="reject", acknowledge="on").status_code in (
         200,
         303,

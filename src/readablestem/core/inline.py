@@ -1,10 +1,10 @@
 """The inline spans of an element, in one place (content model, decision 7).
 
 An element's `text` is one plain string; what parts of it mean is kept beside it as spans,
-offsets into `text` as stored (inline markers included): links (`Element.links`), colour
-runs (`colour_runs`), raised and lowered runs (`script_runs`) and marked runs (`runs`:
-struck text), and transcriber's notes (`notes`: points, not stretches, and never part of the
-text). Every place that keeps spans through a change of the text (a reviewer's text
+offsets into `text` as stored (inline markers included): links (`Element.links`), raised and
+lowered runs (`script_runs`) and marked runs (`runs`: struck text), and transcriber's notes
+(`notes`: points, not stretches, and never part of the text). Every place that keeps spans
+through a change of the text (a reviewer's text
 edit, the ids rewritten when parts are combined), that empties them, or that writes them
 (`pipeline.inline_text`, the LaTeX reader) goes through this module instead of naming the
 fields one by one. So a span kind added to `Element` is added here once, and no edit,
@@ -28,14 +28,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from readablestem.core.types import ColourRun, Element, Link, Note, Run, ScriptRun
+from readablestem.core.types import Element, Link, Note, Run, ScriptRun
 
 # Every field of `Element` that holds spans of its text (stretches: a start and an end).
-SPAN_FIELDS = ("links", "colour_runs", "script_runs", "runs")
+SPAN_FIELDS = ("links", "script_runs", "runs")
 # The field of the notes (points).
 NOTE_FIELD = "notes"
 
-type Span = Link | ColourRun | ScriptRun | Run | Note
+type Span = Link | ScriptRun | Run | Note
 # Where the span [start, end) of the old text is in the new one, or None when its words are
 # not all there any more (the span is then dropped: it would cover other words).
 type Move = Callable[[int, int], tuple[int, int] | None]
@@ -46,19 +46,17 @@ class Spans:
     """An element's spans, each kind in the order it was stored."""
 
     links: tuple[Link, ...] = ()
-    colours: tuple[ColourRun, ...] = ()
     scripts: tuple[ScriptRun, ...] = ()
     runs: tuple[Run, ...] = ()
     notes: tuple[Note, ...] = ()
 
     def __bool__(self) -> bool:
-        return bool(self.links or self.colours or self.scripts or self.runs or self.notes)
+        return bool(self.links or self.scripts or self.runs or self.notes)
 
 
 def spans(element: Element) -> Spans:
     return Spans(
         tuple(element.links),
-        tuple(element.colour_runs),
         tuple(element.script_runs),
         tuple(element.runs),
         tuple(element.notes),
@@ -66,12 +64,10 @@ def spans(element: Element) -> Spans:
 
 
 def kind_of(span: Span) -> str:
-    """What a span is, as a count of dropped spans names it: "link", "colour", "script",
-    "note", or a run's own kind ("deleted")."""
+    """What a span is, as a count of dropped spans names it: "link", "script", "note", or a
+    run's own kind ("deleted")."""
     if isinstance(span, Link):
         return "link"
-    if isinstance(span, ColourRun):
-        return "colour"
     if isinstance(span, ScriptRun):
         return "script"
     if isinstance(span, Note):
@@ -137,8 +133,6 @@ def add(element: Element, span: Span) -> None:
     """Put `span` on `element`, in the field that holds its type."""
     if isinstance(span, Link):
         element.links.append(span)
-    elif isinstance(span, ColourRun):
-        element.colour_runs.append(span)
     elif isinstance(span, ScriptRun):
         element.script_runs.append(span)
     elif isinstance(span, Note):

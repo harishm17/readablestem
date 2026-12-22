@@ -7,6 +7,7 @@ for `soffice`; the ones that run the real program are skipped where it is not in
 
 from __future__ import annotations
 
+import json
 import stat
 import sys
 from pathlib import Path
@@ -17,6 +18,7 @@ from sqlalchemy import select
 
 from fixtures import office
 from fixtures.web.support import ALICE, WebEnv, csrf_from, job_id_from, login, make_pdf
+from readablestem.core import sandbox
 from readablestem.web import office_convert, uploads
 from readablestem.web.db import Blob, Job, QuotaDay, session_scope
 
@@ -33,7 +35,7 @@ def fake_soffice(tmp_path: Path, pages: int = 1) -> str:
     script.write_text(
         f"#!{sys.executable}\nimport sys\nargs = sys.argv[1:]\n"
         "out = args[args.index('--outdir') + 1]\n"
-        f"open(out + '/input.pdf', 'wb').write(open({str(pdf)!r}, 'rb').read())\n"
+        f"open(out + '/input.pdf', 'wb').write({pdf.read_bytes()!r})\n"  # (confined)
     )
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
     return str(script)
@@ -147,9 +149,11 @@ def test_the_child_that_reads_the_file_gets_no_secrets(web, monkeypatch):
     seen = []
     real = subprocess.Popen
 
-    def watching(*args, **kwargs):
+    def watching(argv, *args, **kwargs):
         seen.append(kwargs.get("env"))
-        return real(*args, **kwargs)
+        if str(sandbox.LAUNCHER) in argv:  # confined: the program's own is in the launcher's spec
+            seen.append(json.loads(argv[-1])["env"])
+        return real(argv, *args, **kwargs)
 
     monkeypatch.setattr(uploads.subprocess, "Popen", watching)
     assert send(web.browser, office.docx(), "notes.docx").status_code == 303
@@ -174,6 +178,27 @@ def test_the_privacy_page_says_how_these_files_are_handled_only_when_they_are_ta
     env = WebEnv(tmp_path / "off", office_input_enabled=False)
     with env.running() as client:
         assert "Word or PowerPoint file is checked" not in client.get("/privacy").text
+    # An installation with Writer and no Impress (ux-instructor row 21): no page that says what
+    # becomes a PDF names PowerPoint, and a .pptx is refused with what to do instead.
+    program = tmp_path / "word-only" / "program"
+    program.mkdir(parents=True)
+    registry = tmp_path / "word-only" / "share" / "registry"
+    registry.mkdir(parents=True)
+    for part in ("main.xcd", "writer.xcd"):
+        (registry / part).write_text("")
+    soffice = Path(fake_soffice(program))
+    word_only = WebEnv(tmp_path / "word", office_input_enabled=True, soffice_path=str(soffice))
+    with word_only.running() as client:
+        word_only.allow(ALICE)
+        login(client, ALICE)
+        details = client.get("/app").text.split("More about file types", 1)[1]
+        details = details.split("</details>", 1)[0]
+        assert "Word" in details and "PowerPoint" not in details
+        for page in ("/privacy", "/limits"):  # "a deck exported from PowerPoint" is about PDFs
+            assert "PowerPoint file" not in client.get(page).text, page
+        refused = send(client, office.pptx(), "slides.pptx", "application/zip")
+        assert refused.status_code in {415, 422}
+        assert word_only.ctx.accepted_types().step_for("slides.pptx") in refused.text
 
 
 def test_a_second_conversion_waits_briefly_then_is_told_to_try_again(web, monkeypatch):

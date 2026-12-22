@@ -1,4 +1,4 @@
-"""CLI wiring for eval pipeline/calibrate/render and demo build (offline)."""
+"""CLI wiring for eval pipeline/render and demo build (offline)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pytest
 
 from readablestem.cli import eval_cli
 from readablestem.cli.main import main
-from readablestem.eval import pipeline_eval, render
+from readablestem.eval import pipeline_eval
 from readablestem.pipeline import equation_step
 from test_eval_support import (
     EQ_A,
@@ -90,7 +90,7 @@ def test_real_runs_require_a_spend_cap(gold, tmp_path, fake_inputs, capsys):
     assert not (tmp_path / "report.json").exists()
 
 
-# ---------------------------------------------------------------------- calibrate
+# ------------------------------------------------------------------------ promote
 
 
 def test_promote_copies_only_complete_real_and_current_reports(tmp_path, capsys):
@@ -118,24 +118,6 @@ def test_promote_copies_only_complete_real_and_current_reports(tmp_path, capsys)
     assert main(["eval", "promote", stale, "--as", "latest", *target]) == 2
     assert "equation prompt equation-00000000" in capsys.readouterr().err
     assert main(["eval", "promote", stale, "--as", "baseline", *target]) == 0  # history is fine
-
-
-# ------------------------------------------------------------------------- render
-
-
-def page_source() -> render.PageSource:
-    return render.PageSource(
-        book_slug="physics",
-        book_title="Physics",
-        page_slug="2-2-speed-and-velocity",
-        page_title="2.2 Speed and Velocity",
-        page_url="https://openstax.org/books/physics/pages/2-2-speed-and-velocity",
-        content_url="https://openstax.org/apps/archive/x/contents/b@v:p.json",
-        license_name="Creative Commons Attribution License",
-        license_url="http://creativecommons.org/licenses/by/4.0/",
-        xhtml="<html/>",
-        authors=["Ada Author"],
-    )
 
 
 # ------------------------------------------------------------ the Anthropic provider

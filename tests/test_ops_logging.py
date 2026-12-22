@@ -1,4 +1,4 @@
-"""observability.logging: content keys dropped, strings truncated, Cloud Run JSON shape,
+"""observability.logging: content keys dropped, strings truncated, JSON shape,
 exceptions without messages, and the request-logging middleware."""
 
 from __future__ import annotations
@@ -53,10 +53,6 @@ def restore_logging():
 
 def parse(out: str) -> list[dict]:
     return [json.loads(line) for line in out.splitlines() if line.strip()]
-
-
-def lines(capsys) -> list[dict]:
-    return parse(capsys.readouterr().out)
 
 
 @pytest.mark.parametrize("key", sorted(DENYLIST)[:3])

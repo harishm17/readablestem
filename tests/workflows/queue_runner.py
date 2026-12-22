@@ -39,8 +39,6 @@ def main(settings_file: str, out_file: str) -> None:
     def client(settings: Settings, budget: Any) -> Any:
         made = default_client_factory(settings, budget)
         clients.append(made)
-        if getattr(made, "second_check", None) is not None:
-            clients.append(made.second_check)
         return made
 
     ctx = create_app(settings, client_factory=client).state.ctx

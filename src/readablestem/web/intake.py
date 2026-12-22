@@ -53,15 +53,13 @@ def live_job_count(session: Session, user_id: str, now: datetime, *, excluding: 
     return int(session.scalar(query) or 0)
 
 
-def active_job_count(session: Session, user_id: str, *, excluding: str = "") -> int:
+def active_job_count(session: Session, user_id: str) -> int:
     """The documents waiting or being converted (what `access.files_per_upload` caps)."""
     query = (
         select(func.count())
         .select_from(Job)
         .where(Job.user_id == user_id, Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]))
     )
-    if excluding:
-        query = query.where(Job.id != excluding)
     return int(session.scalar(query) or 0)
 
 
@@ -138,6 +136,7 @@ def store_job(
             retention_mode=mode,
             retain_until=retention.retain_until_at_upload(settings, mode, now),
             created_at=now,
+            queued_at=now,
             course_id=course_id,
             exam_mode=exam,
             language=language,

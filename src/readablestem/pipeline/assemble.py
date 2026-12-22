@@ -30,7 +30,7 @@ it apart from the instructor's text.
 
 Extension points: TABLE elements are written by
 `assemble_tables.render_table_element`, and inline text (with its markers, and later its
-links, colours and language) by `inline_text.render_inline_text`, so features that change
+links and language) by `inline_text.render_inline_text`, so features that change
 those land in their own modules. CSS a feature needs is added only to documents that use
 it (`_Renderer.add_style`), so documents without those features are written exactly as
 before.
@@ -53,8 +53,6 @@ from xml.etree.ElementTree import ParseError
 import defusedxml.ElementTree as SafeET
 from defusedxml import DefusedXmlException
 
-from readablestem import __version__
-from readablestem.config import get_settings
 from readablestem.core import inline
 from readablestem.core.types import (
     HEADING_REPEATS_ABOVE,
@@ -91,7 +89,7 @@ from readablestem.pipeline.safe_html import MATHML_NS as MATHML_NS
 from readablestem.pipeline.safe_html import MATHML_UNWRAP as MATHML_UNWRAP
 from readablestem.pipeline.safe_html import MAX_MATHML_DEPTH as MAX_MATHML_DEPTH
 from readablestem.pipeline.safe_html import MAX_MATHML_NODES as MAX_MATHML_NODES
-from readablestem.pipeline.safe_html import Display, alttext_from_speech, sanitize_mathml
+from readablestem.pipeline.safe_html import Display, sanitize_mathml
 from readablestem.pipeline.safe_html import escape_text as _escape
 from readablestem.pipeline.safe_html import split_tag as _split_tag
 
@@ -101,7 +99,7 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # The version of the student file's making: raise it with any change to the sheet, the
 # markup, the student words or the speech rules. The page carries it in its head
 # (`RENDER_META`), and the web app makes a stored page again from its stored result when
-# the page has none or an older one (`web.routes.jobs.current_html`), so a fix reaches
+# the page has none or an older one (`web.routes.jobs.current_file`), so a fix reaches
 # documents converted before it, not only new ones and ones somebody edits again.
 # 4: the statement of what was reviewed and converted (SW7). 5: the note "About this version"
 # inside `<main>` (WS22.1); 5 on its own branch too: one H1, the title not said twice (SW6c), and
@@ -135,7 +133,10 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # 13: a list whose first item keeps an outer label before its own ("1. (i)", "(ii)") is one
 # list, not two; a figure's long description writes program code in a code block and its summary
 # of a picture of writing's text says "Text of Figure N".
-RENDER_VERSION = 13
+# 14: a page marker comes once in nested lists; every table and figure description has a name of its
+# own; a blank in a table cell or caption is said "blank"; units, quantities and chemical formulas
+# carry the MathML intent a screen reader needs; every spelling of a formula is the same MathML.
+RENDER_VERSION = 14
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII
@@ -296,9 +297,6 @@ def about_opening(origin: str = "pdf", medium: str = "web") -> str:
         f"This is {ABOUT_MEDIA[medium]} version of a {noun} from your course, made with "
         "ReadableSTEM, a tool that assists with accessibility."
     )
-
-
-ABOUT_WORDING = about_opening()
 
 
 def with_medium(html: str, medium: str) -> str:
@@ -643,12 +641,6 @@ def document_title(
     return DocumentTitle(own or DEFAULT_TITLE, TITLE_PDF if own else TITLE_STOCK)
 
 
-def suggested_title(raw: str | None, headings: Sequence[str] = ()) -> str:
-    """The title students hear when the instructor has not chosen one and the file has no
-    name to fall back on (`document_title`)."""
-    return document_title(None, raw, headings).text
-
-
 def _is_png(data: bytes | None) -> bool:
     return data is not None and data.startswith(_PNG_SIGNATURE)
 
@@ -964,6 +956,22 @@ def _name_sidebars(chunks: list[str]) -> list[str]:
     return out
 
 
+# The number of figures with a description and no number of their own, until the page is
+# written (`_count_figures`): a private-use character, in the tool's own words only.
+_FIGURE_TOTAL = "\ue00f"
+_UNNUMBERED_FIGURE = re.compile(r"figure (\d+) of " + _FIGURE_TOTAL)
+
+
+def _count_figures(chunks: list[str], total: int) -> list[str]:
+    """A description's summary is told apart by a screen reader's list of buttons as
+    sidebars are: a figure with no number of its own is "figure 2 of 5" in its summary and
+    its data table's caption, "the figure" when it is the only one."""
+    if not total:
+        return chunks
+    name = "the figure" if total == 1 else rf"figure \1 of {total}"
+    return [_UNNUMBERED_FIGURE.sub(name, chunk) for chunk in chunks]
+
+
 def is_entry(element: Element) -> bool:
     """A glossary entry that is written as a term and its definition."""
     text = element.text or ""
@@ -1036,7 +1044,7 @@ def outline_before(elements: list[Element], fixes: list[Fix], element_id: str) -
 
 
 def title_key(text: str) -> str:
-    """A title as the one-H1 rule compares it (SW6c): the way `suggested_title` cleans a
+    """A title as the one-H1 rule compares it (SW6c): the way `document_title` cleans a
     title, then case folded, with punctuation and blanks collapsed, so "1 Kinematics",
     "KINEMATICS" and "Kinematics." are one title. "" for no words."""
     if not text.strip():
@@ -1146,12 +1154,14 @@ class _Renderer:
     placed: set[str] = field(default_factory=set)  # equations rendered inside text
     # A table that goes on from the page before, with that table's header rows on top.
     carried: dict[str, TableGrid] = field(default_factory=dict)
+    # What a table with no caption is called (`assemble_tables.table_names`).
+    table_names: dict[str, str] = field(default_factory=dict)
+    # Figures with a description and no number written so far (`_count_figures`).
+    unnumbered_figures: int = 0
     flagged: set[str] = field(default_factory=set)  # ids shown as originals
     outline: Outline = field(default_factory=Outline)
     # CSS a feature added for this document (`add_style`), by name.
     styles: dict[str, str] = field(default_factory=dict)
-    # Write the stored speech as each <math>'s alttext (Settings.mathml_alttext).
-    math_alttext: bool = False
     # Where each heading is written under the document's one H1 (SW6c, `title_plan`).
     titles: TitlePlan = field(default_factory=lambda: TitlePlan(DEFAULT_TITLE, None, 0))
     # The scale an unconverted equation's picture is shown at (T3-15).
@@ -1171,7 +1181,7 @@ class _Renderer:
     owed_to: int | None = None  # the last page of a paragraph that goes on over page breaks
     footnote_ids: Collection[str] = ()
     noterefs: dict[str, str] = field(default_factory=dict)
-    # "pdf", or "latex" / "beamer" for a source (`DocumentResult.origin`): a source's
+    # "pdf", or "latex" / "docx" for a source (`DocumentResult.origin`): a source's
     # original is its own text, shown as written, never a missing picture.
     origin: str = "pdf"
     # Pages kept as a picture for unread content whose text is written too: page -> the
@@ -1335,7 +1345,7 @@ class _Renderer:
         """Escaped text with inline-equation markers replaced by maths (or a flag).
 
         `element` is given when `text` is that element's stored text, so its links and
-        colour runs can apply (`inline_text.render_inline_text`)."""
+        runs can apply (`inline_text.render_inline_text`)."""
         if element is not None and text != element.text:
             element = None
         return inline_text.render_inline_text(
@@ -1466,7 +1476,11 @@ class _Renderer:
             return self.figure(element)
         if element.kind is Kind.TABLE:
             return assemble_tables.render_table_element(
-                element, self.fixes.get(element.id), self, self.carried.get(element.id)
+                element,
+                self.fixes.get(element.id),
+                self,
+                self.carried.get(element.id),
+                self.table_names.get(element.id),
             )
         return ""
 
@@ -1574,9 +1588,12 @@ class _Renderer:
             out, i = [], start
             while i < len(items) and levels[i] == level:
                 family = _family(items[i])
-                members: list[tuple[Element, str]] = []
+                members: list[tuple[Element, str, str]] = []
                 while i < len(items) and levels[i] == level and _family(items[i]) == family:
                     item, i = items[i], i + 1
+                    # (its page marker is asked before the lists nested in it are written,
+                    # so the markers come in reading order: once per page)
+                    mark = self.page_mark(item)
                     nested = "".join(
                         self.block_equation(e) + self.block_notes(e)
                         for e in inside.get(item.id, [])
@@ -1584,8 +1601,8 @@ class _Renderer:
                     if i < len(items) and levels[i] > level:
                         deeper, i = build(i, level + 1)
                         nested += deeper
-                    members.append((item, nested))
-                out.append(self.one_list([m for m, _ in members], [n for _, n in members]))
+                    members.append((item, mark, nested))
+                out.append(self.one_list(members))
             return "".join(out), i
 
         html, i = "", 0
@@ -1594,24 +1611,25 @@ class _Renderer:
             html += chunk
         return html
 
-    def one_list(self, items: list[Element], nested: list[str]) -> str:
-        style = _list_style(items)
+    def one_list(self, members: list[tuple[Element, str, str]]) -> str:
+        """One list of siblings: each item with the page marker written before it (a list
+        that runs over a page boundary) and what is nested in it."""
+        style = _list_style([item for item, _, _ in members])
         attrs = ""
         if style.type:
             attrs += f' type="{style.type}"'
         if style.start is not None:
             attrs += f' start="{style.start}"'
         if style.printed:
-            attrs += ' class="printed-markers" role="list"'
+            attrs += f' class="{PRINTED_MARKERS_CLASS}" role="list"'
         lis = []
-        for item, inner in zip(items, nested, strict=True):
+        for item, page, inner in members:
             shown = _escape(item.list_marker or "")
             if item.list_marker_bold:  # set in bold on the page, as a bold run of its words is
                 shown = f"<strong>{shown}</strong>"
             marker = f'<span class="list-marker">{shown}</span> ' if style.printed else ""
             text = self.rich(item.text or "", item)
             item_attrs = self.id_attr(item.id) + inline_text.passage_attrs(item)
-            page = self.page_mark(item)  # a list that runs over a page boundary
             lis.append(f"<li{item_attrs}>{page}{marker}{text}{inner}</li>")
         return f"<{style.tag}{attrs}>{''.join(lis)}</{style.tag}>"
 
@@ -1656,10 +1674,7 @@ class _Renderer:
         if fix.equation is None or not fix.equation.mathml.strip():
             return None, "no_output"
         claimed = self.claim_id(element.id) if with_id else None
-        alttext = alttext_from_speech(fix.equation.speech) if self.math_alttext else None
-        mathml = sanitize_mathml(
-            fix.equation.mathml, display=display, element_id=claimed, alttext=alttext
-        )
+        mathml = sanitize_mathml(fix.equation.mathml, display=display, element_id=claimed)
         if mathml is None:
             if claimed:
                 self.used_ids.discard(claimed)  # the flagged fallback carries it instead
@@ -1739,10 +1754,10 @@ class _Renderer:
             return self.image_page_note(element)
         fix = self.fixes.get(element.id)
         caption_text = element.caption_marked or element.caption
-        if caption_text and element.caption_links and caption_text == element.caption:
-            words = inline_text.render_linked_words(caption_text, element.caption_links)
-        else:
-            words = self.rich(caption_text) if caption_text else ""
+        # the caption's links (a Word or LaTeX source's), blanks and checkboxes, as a page's
+        links = element.caption_links if caption_text == element.caption else []
+        holder = inline_text.words_holder(caption_text or "", links)
+        words = self.rich(caption_text, holder) if caption_text else ""
         caption = (
             f"<figcaption>{words}</figcaption>" if caption_text and caption_text.strip() else ""
         )
@@ -1812,12 +1827,16 @@ class _Renderer:
                     table_id = None  # an id already used (a layout bug): no table
                 else:
                     self.add_style("table", student_sheet.TABLE)
+            name = None
+            if figure_details.figure_label(element.caption) is None:
+                self.unnumbered_figures += 1  # its place among them; the total comes last
+                name = f"figure {self.unnumbered_figures} of {_FIGURE_TOTAL}"
             details = figure_details.render_details(
                 proposal,
                 element.caption,
                 table_id=table_id,
                 authored_class=AUTHORED_CLASS,
-                math_alttext=self.math_alttext,
+                name=name,
             )
             return html + details
         figure = f"<figure>{picture(FIGURE_NOT_DESCRIBED_ALT)}{caption}</figure>"
@@ -2147,14 +2166,16 @@ def draft_banner(open_decisions: int) -> str:
 
 _HEAD_TAG = re.compile(r"<head\b[^>]*>", re.IGNORECASE)
 _BODY_TAG = re.compile(r"<body\b[^>]*>", re.IGNORECASE)
+_MAIN_TAG = re.compile(r"<main(?:\s[^>]*)?>", re.IGNORECASE)
 
 
 def mark_draft(html: str, open_decisions: int) -> str:
     """`html` marked as a draft: the state in its head for programs, and the banner as the
-    first thing in its body, so it comes first in reading order and is said in words, not
-    colour alone. The Word, EPUB, Canvas and Cartridge files are made from the marked HTML,
-    so the banner is inside each of them as well. Without a `<head>` or `<body>` (a fragment)
-    the banner goes first."""
+    first thing in its `main`, so it comes first in reading order after the skip link, a
+    reader who moves by landmark finds it, and it is said in words, not colour alone. The
+    Word, EPUB, Canvas and Cartridge files are made from the marked HTML, so the banner is
+    inside each of them as well. Without a `<main>` the banner is the first thing in the
+    body, and without a `<body>` (a fragment) it goes first."""
     word, colon, rest = draft_banner(open_decisions).partition(":")
     banner = (
         f'<p class="{DRAFT_CLASS}" role="note" lang="en" style="border: 3px solid; '
@@ -2163,8 +2184,8 @@ def mark_draft(html: str, open_decisions: int) -> str:
     )
     if head := _HEAD_TAG.search(html):
         html = html[: head.end()] + DRAFT_STATE_META + html[head.end() :]
-    if body := _BODY_TAG.search(html):
-        return html[: body.end()] + banner + html[body.end() :]
+    if start := (_MAIN_TAG.search(html) or _BODY_TAG.search(html)):
+        return html[: start.end()] + banner + html[start.end() :]
     return banner + html
 
 
@@ -2236,6 +2257,9 @@ MEDIUM_CLASS = "medium-note"
 # letter with its mark ("a.", "b)"), then a space or the end of the line.
 _STEP_MARKER = re.compile(r"^\s*(?P<marker>(?P<number>\d{1,3})[:.)]?|[A-Za-z][:.)])(?=\s|$)")
 ALGORITHM_CLASS = "algorithm"
+# A list whose items keep their printed markers ("(a)", "3)") as text: nothing numbers it
+# again (the sheet's `list-style: none`, the Word export's unnumbered list).
+PRINTED_MARKERS_CLASS = "printed-markers"
 
 
 # The tool's own words (notes, labels, the student note) are English. In a document in
@@ -2393,7 +2417,6 @@ def render_html(
     checked_on: date | None = None,
     title_set: bool = False,
     contact: str | None = None,
-    math_alttext: bool | None = None,
     omitted_pages: list[int] | None = None,
     left_out_blocks: list[int] | None = None,
     page_labels: Mapping[int, str] | None = None,
@@ -2416,9 +2439,9 @@ def render_html(
     student must not be told ("Check it against the original.").
 
     `pipeline_version` is the version of the pipeline that converted the result the page is
-    made from (`DocumentResult.pipeline_version`), which the generator tag names beside the
-    version of this code, since the two differ when a stored result is rendered again; a page
-    joined from several results names each version its parts were converted at
+    made from (`DocumentResult.pipeline_version`), which the generator tag names (the render
+    tag says which code made the page: the two differ when a stored result is rendered
+    again); a page joined from several results names each version its parts were converted at
     (`combine.Joined.pipeline_version`); None names only this code.
 
     `fixes` are matched to elements by id (the first fix for an id wins, as in
@@ -2435,9 +2458,7 @@ def render_html(
     title is `document_title` of the PDF's, the headings and `filename` (SW14). The page has
     exactly one `<h1>` and its
     `<title>` is the H1's text (`title_plan`, SW6c). `contact`: the instructor's contact
-    line for the note at the end of `<main>` (T1-17). `math_alttext`: write each equation's
-    stored speech as the `alttext` of its <math> (None: `Settings.mathml_alttext`, off by
-    default).
+    line for the note at the end of `<main>` (T1-17).
     `omitted_pages`: 0-based pages the instructor left out (T3-16); the elements are not
     here, and the student note says so. `left_out_blocks`: the 0-based page of each paragraph
     or list item the instructor left out; they are not here either, and the note counts them.
@@ -2447,7 +2468,7 @@ def render_html(
     both read "Page 5", and "Page 5" when none has. `pdf_pages` maps a page of this document to
     its page in the PDF it was cut from (a part of a longer file). `footnote_ids`: the element
     ids of footnotes (`Notice` code "footnote"), whose marks and notes are linked both ways.
-    `origin`: "pdf" or, for a document made from a LaTeX source, "latex" or "beamer"
+    `origin`: "pdf" or, for a document made from a source, "latex" or "docx"
     (`DocumentResult.origin`): the student note's first sentence says so. `pages`: how many
     pages the document has, when known, so the note can say "7 of 8" pages were left out.
     `unread`: the words and pictures a LaTeX source's reader did not read
@@ -2466,15 +2487,12 @@ def render_html(
     ordered = _kept_prose(ordered, first_fix)
     first_fix = table_math.with_cell_readings(ordered, first_fix)  # a table's maths cells
     equations = {e.id: e for e in ordered if e.kind is Kind.EQUATION}
-    if math_alttext is None:
-        math_alttext = get_settings().mathml_alttext
 
     titles = title_plan(ordered, fixes, title=title, title_set=title_set, filename=filename)
     renderer = _Renderer(
         fixes=first_fix,
         crops=crops,
         equations=equations,
-        math_alttext=math_alttext,
         titles=titles,
         scale_of=equation_scale.scaler(ordered),
         page_labels=page_labels or {},
@@ -2490,7 +2508,9 @@ def render_html(
     )
     renderer.unread_parts = _unread_parts(ordered, first_fix, renderer.placed)
     renderer.carried = assemble_tables.carry_headers(ordered, first_fix)[0]
+    renderer.table_names = assemble_tables.table_names(ordered, first_fix)
     body = _name_sidebars(renderer.fill_backlinks(renderer.render_all(ordered)))
+    body = _count_figures(body, renderer.unnumbered_figures)
     kept_pages = [
         e.page
         for e in ordered
@@ -2555,7 +2575,7 @@ def render_html(
             "<head>",
             '<meta charset="utf-8">',
             '<meta name="viewport" content="width=device-width, initial-scale=1">',
-            f'<meta name="generator" content="ReadableSTEM {_escape(__version__)}'
+            f'<meta name="generator" content="ReadableSTEM'
             f'{f", pipeline {_escape(pipeline_version)}" if pipeline_version else ""}">',
             f'<meta name="{RENDER_META}" content="{RENDER_VERSION}">',
             *(

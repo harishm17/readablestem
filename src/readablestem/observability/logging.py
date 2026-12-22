@@ -1,7 +1,7 @@
 """Structured JSON logs that cannot carry document content.
 
-One JSON object per stdout line, which Railway's log viewer and Cloud Logging both read;
-`severity`, `message` and `time` are the keys Cloud Logging understands. Every record, from
+One JSON object per stdout line, which Railway's log viewer reads; `severity`, `message` and
+`time` are on every line. Every record, from
 our own code or a third-party library, goes through the same processor chain, and two
 processors in it exist only to keep course material out of the logs:
 
@@ -102,7 +102,6 @@ _QUIET_LOGGERS = (
     "httpx2",
     "httpcore",
     "urllib3",
-    "langfuse",
     "sqlalchemy.engine",
 )
 _HANDLER_FLAG = "_readablestem_handler"
@@ -273,7 +272,7 @@ def log_fields(
 
 
 def cloud_severity(_: WrappedLogger, method_name: str, event_dict: EventDict) -> EventDict:
-    """Cloud Logging reads `severity` (DEBUG, INFO, WARNING, ERROR, CRITICAL)."""
+    """The level as `severity` (DEBUG, INFO, WARNING, ERROR, CRITICAL)."""
     level = str(event_dict.pop("level", method_name)).lower()
     event_dict["severity"] = _SEVERITY.get(level, "DEFAULT")
     return event_dict
@@ -381,8 +380,8 @@ _SDK_LOG_VARIABLES = ("ANTHROPIC_LOG", "OPENAI_LOG")
 def configure_logging(settings: Settings | None = None) -> None:
     """JSON logs to stdout at `settings.log_level`. Safe to call more than once.
 
-    One root handler renders both structlog and stdlib records, so uvicorn, SQLAlchemy and
-    Langfuse warnings get the same severity mapping and privacy filter as our own lines.
+    One root handler renders both structlog and stdlib records, so uvicorn and SQLAlchemy
+    warnings get the same severity mapping and privacy filter as our own lines.
     Uvicorn's records go through it even if uvicorn configures its own logging later.
     """
     for variable in _SDK_LOG_VARIABLES:

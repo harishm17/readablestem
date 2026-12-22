@@ -453,7 +453,9 @@ def recover_omissions(
         try:
             ink = Ink(read.png)
             regions = omitted_regions(
-                blocks, ink, read.vector if settings.image_pages_vector_checks else None
+                [_units(b) for b in blocks],
+                ink,
+                read.vector if settings.image_pages_vector_checks else None,
             )
             for region in regions:
                 grown = (
@@ -529,15 +531,13 @@ class Ink:
         # Ink is clearly darker than the paper: a scan's grain and a photo's shading are not.
         self.mask = gray < max(40.0, paper - 70.0)
 
-    def region(
-        self, units: tuple[int, int, int, int], pad: int = BOX_PAD
-    ) -> tuple[int, int, int, int]:
-        """The box (thousandths) as pixels, grown by `pad` thousandths, trimmed to its ink."""
+    def region(self, units: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+        """The box (thousandths) as pixels, grown by `BOX_PAD`, trimmed to its ink."""
         x0, y0, x1, y1 = units
-        px0 = max(0, round((x0 - pad) / 1000 * self.width))
-        px1 = min(self.width, round((x1 + pad) / 1000 * self.width))
-        py0 = max(0, round((y0 - pad) / 1000 * self.height))
-        py1 = min(self.height, round((y1 + pad) / 1000 * self.height))
+        px0 = max(0, round((x0 - BOX_PAD) / 1000 * self.width))
+        px1 = min(self.width, round((x1 + BOX_PAD) / 1000 * self.width))
+        py0 = max(0, round((y0 - BOX_PAD) / 1000 * self.height))
+        py1 = min(self.height, round((y1 + BOX_PAD) / 1000 * self.height))
         if px1 - px0 < 2 or py1 - py0 < 2:
             return px0, py0, px1, py1
         sub = self.mask[py0:py1, px0:px1]
@@ -748,10 +748,12 @@ def _inline_equation(
         reasons=[IMAGE_PAGE_REASON, NO_CROP_REASON],
         image_confidence=block.confidence,
     )
+    # (a reading with no speech asks: the student would hear nothing where the formula is)
+    asks = triage.asks_check(Kind.EQUATION, speech_check, element_id=element_id)
     builder.fixes[element_id] = Fix(
         element_id=element_id,
         kind=Kind.EQUATION,
-        status=Status.ACCEPTED,
+        status=Status.NEEDS_REVIEW if asks else Status.ACCEPTED,
         confidence=CONFIDENCE_VALUE[block.confidence],
         equation=EquationFix(
             latex=cleaned,
@@ -761,7 +763,7 @@ def _inline_equation(
             display="inline",
         ),
         checks=[*checks, speech_check],
-        review="none",
+        review="required" if asks else "none",
     )
     return element
 
@@ -801,11 +803,13 @@ class CaptionMaths:
     """A figure's caption that holds formulas. `plain` says each one in words (`Element.caption`:
     the checks, the uids and the exports read it), `marked` has a marker where each valid one
     goes (`Element.caption_marked`, which the page writes as maths) and `equations` are the
-    inline equations those markers stand for (their `parent_id` is the figure)."""
+    inline equations those markers stand for (their `parent_id` is the figure). `invalid`
+    counts the formulas that did not validate: each asks, as one in a paragraph does."""
 
     plain: str | None
     marked: str | None = None
     equations: list[Element] = field(default_factory=list)
+    invalid: int = 0
 
 
 def caption_maths(
@@ -822,6 +826,7 @@ def caption_maths(
     plain: list[str] = []
     marked: list[str] = []
     equations: list[Element] = []
+    invalid = 0
     at = 0
     for found in spans:
         words = scrub(text[at : found.start])
@@ -831,6 +836,7 @@ def caption_maths(
         latex = found.latex
         element = _inline_equation(latex, parent, box, builder, block)
         if element is None:
+            invalid += 1
             literal = _clean_literal(latex)
             plain.append(f" [{literal}] " if literal else " ")
             marked.append(f" [{literal}] " if literal else " ")
@@ -847,14 +853,17 @@ def caption_maths(
         " ".join("".join(plain).split()) or None,
         (" ".join("".join(marked).split()) or None) if equations else None,
         equations,
+        invalid,
     )
 
 
-def spoken_caption(text: str) -> str | None:
+def spoken_caption(text: str) -> tuple[str | None, int]:
     r"""A table's caption with each `\( \)` formula said in words: on the legacy image-page path
     a table's caption has no place for maths, so it is written as its speech. (The page reader's
-    build keeps the formulas beside it, `TableGrid.caption_latex`, and this is its fallback.)"""
+    build keeps the formulas beside it, `TableGrid.caption_latex`, and this is its fallback.)
+    With it, how many formulas did not validate: each asks, as one in a paragraph does."""
     pieces: list[str] = []
+    invalid = 0
     at = 0
     for found in formulas(text):
         pieces.append(scrub(text[at : found.start]))
@@ -863,9 +872,10 @@ def spoken_caption(text: str) -> str | None:
         cleaned = equation_step.strip_trailing_punctuation(equation_step.read_latex(latex))
         mathml = equation_step._convert(cleaned, "inline")[0] if cleaned.strip() else None
         speech = equation_step._speech(mathml)[0] if mathml is not None else ""
+        invalid += mathml is None
         pieces.append(f" {speech or _clean_literal(latex)} ")
     pieces.append(scrub(text[at:]))
-    return " ".join("".join(pieces).split()) or None
+    return " ".join("".join(pieces).split()) or None, invalid
 
 
 def _tier_checks(
@@ -982,7 +992,7 @@ def lone_formula(block: Block) -> Block | None:
     if len(formulas) != 1 or any(c.isalnum() for c in words):
         return None
     latex = equation_step.read_latex(formulas[0])
-    mathml, checks = equation_step._convert(latex, "block")
+    mathml, checks = equation_step.convert_reading(latex, "block")
     if not latex.strip() or mathml is None or has_errors(checks):
         return None
     return block.model_copy(
@@ -1024,7 +1034,7 @@ def _add_equation(
     if not latex.strip():
         return
     box, usable = builder.bbox(block, skip_marker=skip_marker)
-    mathml, checks = equation_step._convert(latex, "block")
+    mathml, checks = equation_step.convert_reading(latex, "block")
     reading = mathml is not None and not has_errors(checks)
     element_id = builder.new_id()
     reasons = [equation_images.REASON, IMAGE_PAGE_REASON]
@@ -1084,10 +1094,12 @@ def _add_equation(
                     code="single_reading_no_box",
                 ),
             ]
+        # (a reading with no speech asks: the student would hear nothing where the formula is)
+        asks = triage.asks_check(Kind.EQUATION, speech_check, element_id=element_id)
         fix = Fix(
             element_id=element_id,
             kind=Kind.EQUATION,
-            status=Status.ACCEPTED,
+            status=Status.NEEDS_REVIEW if asks else Status.ACCEPTED,
             confidence=(
                 CONFIDENCE_VALUE[block.confidence]
                 if reader_reading
@@ -1101,7 +1113,7 @@ def _add_equation(
                 display="block",
             ),
             checks=[*checks, speech_check, *notes],
-            review="optional",
+            review="required" if asks else "optional",
         )
     else:
         fix = Fix(
@@ -1141,7 +1153,7 @@ def _add_table(block: Block, builder: _Builder, *, caption_latex: str | None = N
     caption said in words. The legacy pass says every formula of its captions in words
     (`spoken_caption`): its output is unchanged."""
     box, _ = builder.bbox(block)
-    caption = spoken_caption(block.caption)
+    caption, invalid_caption = spoken_caption(block.caption)
     output = table_step.TableOutput(
         is_data_table=True, caption=caption or "", rows=_grid_rows(block.rows)
     )
@@ -1195,6 +1207,15 @@ def _add_table(block: Block, builder: _Builder, *, caption_latex: str | None = N
                 code="read_low" if block.confidence == "low" else "read_medium",
             )
         )
+    if invalid_caption:
+        checks.append(
+            Check(
+                name="image_page.inline_math",
+                passed=False,
+                severity="warning",
+                code="inline_math_invalid",
+            )
+        )
     required = any(triage.asks_check(Kind.TABLE, c, element_id=element_id) for c in checks)
     builder.fixes[element_id] = Fix(
         element_id=element_id,
@@ -1232,7 +1253,7 @@ def _add_figure(block: Block, builder: _Builder) -> None:
     for equation in words.equations:
         builder.add(equation)
     checks = check_alt(alt, decorative=False, caption=caption)
-    tier, required = _tier_checks(Kind.FIGURE, block.confidence, illegible)
+    tier, required = _tier_checks(Kind.FIGURE, block.confidence, illegible, words.invalid)
     if has_errors(checks) or not alt:
         required = True
     builder.fixes[element_id] = Fix(
@@ -1263,12 +1284,16 @@ def _original_figure(builder: _Builder) -> Element:
 
 
 def omitted_regions(
-    blocks: Sequence[Block], ink: Ink | None, page: image_page_vector.VectorPage | None = None
+    boxes: Sequence[tuple[int, int, int, int] | None],
+    ink: Ink | None,
+    page: image_page_vector.VectorPage | None = None,
 ) -> list[omission.Region]:
     """The stretches of ink no block accounts for (`image_page_omission`; on a page with vector
-    ink, the strokes' own groups, `image_page_vector.leftover`, which see pale ink too). A page
-    with a block that has no usable box cannot be judged: none."""
-    boxes = [_units(b) for b in blocks]
+    ink, the strokes' own groups, `image_page_vector.leftover`, which see pale ink too).
+    `boxes`: the page's blocks' boxes in thousandths of the page, None for a block with no
+    usable box; such a page cannot be judged: none. The one check for every page built from a
+    picture: this pass's (`_add_omissions`, the recovery read) and the page reader's
+    (`page_reader_build.ink_omissions`)."""
     if not boxes or any(u is None for u in boxes):
         return []
     units = [u for u in boxes if u is not None]
@@ -1285,17 +1310,21 @@ def _add_omissions(
     """Make each stretch of ink that no block accounts for (`image_page_omission`) a figure
     element with a required decision, placed after the last block above it. A page with a
     block that has no usable box cannot be judged and is left as it is."""
-    x0, y0, x1, y1 = builder.box
-    width, height = x1 - x0, y1 - y0
-    for region in omitted_regions(blocks, builder.ink, page):
-        bbox: BBox = (
-            round(x0 + region.x0 / 1000 * width, 2),
-            round(y0 + region.y0 / 1000 * height, 2),
-            round(x0 + region.x1 / 1000 * width, 2),
-            round(y0 + region.y1 / 1000 * height, 2),
-        )
-        add_omitted_region(builder, bbox)
+    for region in omitted_regions([_units(b) for b in blocks], builder.ink, page):
+        add_omitted_region(builder, region_bbox(builder.box, region))
     builder.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(builder.elements)]
+
+
+def region_bbox(box: BBox, region: omission.Region) -> BBox:
+    """An omitted region (thousandths of the page) as a box on the page `box`."""
+    x0, y0, x1, y1 = box
+    width, height = x1 - x0, y1 - y0
+    return (
+        round(x0 + region.x0 / 1000 * width, 2),
+        round(y0 + region.y0 / 1000 * height, 2),
+        round(x0 + region.x1 / 1000 * width, 2),
+        round(y0 + region.y1 / 1000 * height, 2),
+    )
 
 
 def add_omitted_region(builder: _Builder, bbox: BBox) -> None:
@@ -1670,7 +1699,6 @@ def summarise(
         pages=len(records),
         converted=converted,
         fell_back=len(records) - converted - len(left_typed),
-        left_typed=len(left_typed),
         calls=sum(r.calls for r in records),
         cost_usd=round(sum(r.cost_usd for r in records), 8),
         blocks=sum(r.blocks for r in records),

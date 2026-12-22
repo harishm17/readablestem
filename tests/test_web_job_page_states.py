@@ -93,8 +93,10 @@ def test_open_decisions_are_the_headline_and_the_review_is_one_click_away(web):
     actions = html[
         html.index('id="next-actions"') : html.index("</ul>", html.index("next-actions"))
     ]
-    assert f'<a class="button" href="/jobs/{job_id}/review?item=p1-e5">Review 3 decisions</a>' in (
-        actions
+    # The review is the status box's next step, one click from the top of the page.
+    status_box = html[html.index('id="job-status"') : html.index('id="next-actions"')]
+    assert re.search(
+        rf'<a [^>]*href="/jobs/{job_id}/review\?item=p1-e5">Review 3 decisions</a>', status_box
     )
     assert f'href="/jobs/{job_id}/draft">Download a draft (3 decisions open)</a>' in actions
     assert f'href="/jobs/{job_id}/download"' not in html  # downloading asks first
@@ -195,10 +197,26 @@ def test_a_job_with_no_tries_left_is_never_told_to_try_again(web):
     assert f'action="/jobs/{job_id}/retry"' not in html
 
 
+def test_the_step_that_reads_whole_pages_does_not_call_typed_pages_scans(web):
+    """ux-instructor row 9: the page reader takes typed pages as well as scans, so its step in
+    the progress list of a job that did not ask for scans to be read does not call them scans."""
+    job_id = convert(web)
+    with session_scope(web.ctx.factory) as session:
+        job = session.get(Job, job_id)
+        assert job is not None and not job.image_pages
+        job.status = JobStatus.RUNNING
+        job.progress_json = {
+            "stages": {"layout": {"done": 1, "total": 1}, "pages": {"done": 1, "total": 2}}
+        }
+    steps = web.browser.get(f"/jobs/{job_id}/progress", headers={"HX-Request": "true"})
+    said = page_text(steps.text)
+    assert "1 of 2 pages" in said and "scanned" not in said
+
+
 # --------------------------------------------------------------------------- what was checked
 
 # A page stored before the statement existed: no render meta, so the app makes it again from
-# the result (`routes.jobs.current_html`) and every surface reads the same result.
+# the result (`routes.jobs.current_file`) and every surface reads the same result.
 OLD_PAGE = "<!doctype html><html lang='en'><head><title>T</title></head><body></body></html>"
 
 

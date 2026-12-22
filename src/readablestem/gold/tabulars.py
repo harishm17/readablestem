@@ -5,8 +5,8 @@ PDF says where those words are. `find_tabulars` reads the environments (rows, ce
 words of each cell with the maths left out); `locate` finds one on a page by aligning its words
 with the page's words in content-stream order (pdfTeX writes a tabular row by row), and returns
 the box of the aligned span. No model, no TeX engine. The box is a proposal for a person to
-check by eye (`scripts/tables_label.py` draws it): it spans the words, so a table whose first or
-last row is only maths comes out short.
+check by eye: it spans the words, so a table whose first or last row is only maths comes out
+short.
 """
 
 from __future__ import annotations

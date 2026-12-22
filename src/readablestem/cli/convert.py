@@ -29,13 +29,13 @@ printed; it is only in the HTML and the optional JSON report.
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import sys
 from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from readablestem import models
 from readablestem.config import ConfigError, Settings, get_settings
 from readablestem.core import triage
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
@@ -170,20 +170,9 @@ def _check_model_setup(settings: Settings) -> None:
 
 
 def _make_client(settings: Settings, budget: JobBudget, *, fake: bool) -> VisionClient:
-    """The model client from `models.make_vision_client` (WP1).
-
-    Looked up at run time so this command works before the factory exists: --fake then
-    falls back to a default `FakeVisionClient` bound to the same budget.
-    """
-    factory = getattr(importlib.import_module("readablestem.models"), "make_vision_client", None)
-    if factory is None:
-        if not fake:
-            raise _CliError("no model client in this build (models.make_vision_client)")
-        from readablestem.models.fake import FakeVisionClient
-
-        return FakeVisionClient(budget=budget)
+    """`models.make_vision_client`, with a setup problem as this command's message."""
     try:
-        return factory(settings, budget, fake=fake)
+        return models.make_vision_client(settings, budget, fake=fake)
     except (ConfigError, UnknownModelError) as exc:
         raise _CliError(_setup_message(exc)) from None
 
@@ -354,11 +343,10 @@ def _cmd_convert(args: argparse.Namespace) -> int:
 
 
 def _convert(args: argparse.Namespace) -> int:
-    from readablestem.observability.tracing import make_tracer
     from readablestem.pipeline.assemble import draft_banner, mark_draft
-    from readablestem.pipeline.html_checks import axe_checks, static_checks
+    from readablestem.pipeline.html_checks import axe_checks
     from readablestem.pipeline.layout import LayoutError
-    from readablestem.pipeline.run import FATAL_ERRORS, PipelineOutput, convert_pdf
+    from readablestem.pipeline.run import FATAL_ERRORS, convert_pdf
 
     settings = get_settings()
     if not args.pdf.is_file():
@@ -406,8 +394,6 @@ def _convert(args: argparse.Namespace) -> int:
     if not args.fake:
         _check_model_setup(settings)
     client = _make_client(settings, budget, fake=args.fake)
-    # NoopTracer unless TRACING_ENABLED and the Langfuse keys are set (content-free spans).
-    tracer = make_tracer(settings)
     try:
         output = convert_pdf(
             pdf_bytes,
@@ -415,7 +401,6 @@ def _convert(args: argparse.Namespace) -> int:
             client=client,
             pages=pages,
             progress=_progress,
-            tracer=tracer,
             concurrency=concurrency,
             notice=FAKE_NOTICE if args.fake else None,
         )
@@ -433,8 +418,6 @@ def _convert(args: argparse.Namespace) -> int:
             f"cannot convert {args.pdf}: this PDF needed more memory than a conversion may use. "
             "Try splitting it into smaller parts."
         ) from None
-    finally:
-        tracer.flush()  # spans are exported in batches; send them before the process exits
 
     if census is not None:  # what the PDF route left out or kept open, as on the job page
         from readablestem.web import office_census
@@ -443,7 +426,7 @@ def _convert(args: argparse.Namespace) -> int:
             output.result.notices, census, output.result.origin
         )
     html = output.result.html
-    checks = output.checks if isinstance(output, PipelineOutput) else static_checks(html)
+    checks = output.result.html_checks
     axe = axe_checks(html) if args.axe else None
     # There is no review step here, so a file with decisions open is a draft: it says so first
     # and is worded for the person who checks it, as the draft downloaded from the web app is

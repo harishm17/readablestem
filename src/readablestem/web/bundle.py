@@ -4,8 +4,10 @@ An instructor who converted a whole unit has a dozen files to fetch one by one. 
 the student file of every document that is ready to post: finished, with no decision still
 open (a document with decisions open is a draft, and the single download asks before giving
 one; the zip leaves such documents out and says how many). Each file is named as its own
-download is (`routes.jobs.download_filename`: the title and the start of the id, so two
-documents called "Notes" never overwrite each other), and `contents.txt` lists them in words.
+download is (`routes.jobs.download_filename`: the uploaded file's name and the start of the
+id, so two uploads called "notes.pdf" never overwrite each other), its review record is beside
+it in `records/` under the same name, and `contents.txt` says which uploaded file each one was
+made from.
 
 Built in memory, never on disk, like every copy of a document, so it is bounded: at most
 `MAX_DOCUMENTS` documents and `MAX_BYTES` of files in one zip. Past either, the rest are
@@ -42,11 +44,12 @@ _STAMP = (1980, 1, 1, 0, 0, 0)
 @dataclass
 class Bundle:
     data: bytes
-    included: list[tuple[str, str]] = field(default_factory=list)  # (title, file name)
+    included: list[tuple[str, str]] = field(default_factory=list)  # (source, file name)
     left_out_size: int = 0  # ready, but over the zip's limits
     held_back: int = 0  # not ready: decisions still open
     failed: int = 0  # ready, but could not be made as this file type
     file_type: str = "html"
+    records: int = 0  # review records beside the documents
 
 
 def limit(file_type: str) -> int:
@@ -61,10 +64,12 @@ def build(
     failed: int = 0,
     left_out: int = 0,
     file_type: str = "html",
+    records: dict[str, bytes] | None = None,
 ) -> Bundle:
-    """The zip of `items` (title, file name, HTML text or the file's bytes), in order, as far
-    as the limits allow. `left_out` counts ready documents the caller did not make, because the
-    zip was already full."""
+    """The zip of `items` (what it was made from, file name, HTML text or the file's bytes), in
+    order, as far as the limits allow. `left_out` counts ready documents the caller did not
+    make, because the zip was already full. `records`: each document's review record (CSV), by
+    its file name, put in `records/` under that name for each document the zip holds."""
     buffer = io.BytesIO()
     bundle = Bundle(
         b"", left_out_size=left_out, held_back=held_back, failed=failed, file_type=file_type
@@ -80,6 +85,9 @@ def build(
             _add(archive, name, raw)
             total += len(raw)
             bundle.included.append((title, name))
+            if (record := (records or {}).get(name)) is not None:
+                _add(archive, record_path(name), record)
+                bundle.records += 1
         _add(archive, "contents.txt", _contents(bundle).encode("utf-8"))
     bundle.data = buffer.getvalue()
     return bundle
@@ -96,7 +104,8 @@ def build_everything(files: list[tuple[str, bytes]], notes: list[str]) -> bytes:
             "Everything ReadableSTEM holds for your account that you can use again:",
             "",
             "documents/: the ready documents (html, word and epub folders).",
-            "records: the review record of each ready document, as a CSV file.",
+            "records/: the review record of each ready document, as a CSV file named as the "
+            "document.",
             "courses.json: your courses and their notation, if you use courses.",
             "account.json: your account and its settings.",
             "",
@@ -104,6 +113,11 @@ def build_everything(files: list[tuple[str, bytes]], notes: list[str]) -> bytes:
         ]
         _add(archive, "contents.txt", ("\n".join(lines) + "\n").encode("utf-8"))
     return buffer.getvalue()
+
+
+def record_path(name: str) -> str:
+    """Where a document's review record goes in a zip: `records/`, named as the document."""
+    return f"records/{name.rpartition('.')[0] or name}.csv"
 
 
 def _add(archive: zipfile.ZipFile, name: str, raw: bytes) -> None:
@@ -120,7 +134,13 @@ def _contents(bundle: Bundle) -> str:
         "where the PDF was; do not paste it into a page editor.",
         "",
     ]
-    lines += [f"{name}  {title}" for title, name in bundle.included]
+    lines += [f"{name}  {source}" for source, name in bundle.included]
+    if bundle.records:
+        lines += [
+            "",
+            "records/: the review record of each of these documents, as a CSV file named as",
+            "the document. It says what the tool did and what a person decided.",
+        ]
     if bundle.held_back:
         lines += [
             "",

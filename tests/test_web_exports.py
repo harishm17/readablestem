@@ -173,7 +173,9 @@ DRAFT_PATHS = ["download", "download.epub"]
 
 
 def words(html: str) -> str:
-    body = re.split(r"<body\b[^>]*>", html, maxsplit=1)[-1]
+    """The words of the main content (the body without one): what follows the skip link."""
+    start = r"<main\b[^>]*>" if "<main" in html else r"<body\b[^>]*>"
+    body = re.split(start, html, maxsplit=1)[-1]
     return " ".join(re.sub(r"<[^>]+>", " ", body).split())
 
 

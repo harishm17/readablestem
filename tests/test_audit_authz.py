@@ -31,7 +31,6 @@ from readablestem.web.db import (
 PUBLIC = "public"
 USER = "user"
 ADMIN_ONLY = "admin"
-CRON = "cron"
 
 ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/"): PUBLIC,
@@ -62,7 +61,6 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/robots.txt"): PUBLIC,
     ("GET", "/sitemap.xml"): PUBLIC,
     ("GET", "/llms.txt"): PUBLIC,
-    ("GET", "/18149cf3a15bfa791042a3df7fdc0388.txt"): PUBLIC,  # IndexNow key
     ("GET", "/favicon.ico"): PUBLIC,
     ("GET", "/apple-touch-icon.png"): PUBLIC,
     ("GET", "/site.webmanifest"): PUBLIC,
@@ -70,10 +68,6 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/showcase/{rel:path}"): PUBLIC,
     ("GET", "/login"): PUBLIC,
     ("POST", "/login"): PUBLIC,
-    # WS27.2: the one address that shows a document without a sign-in. The token is the
-    # credential; it shows the published student version and nothing else, sets no cookie, and
-    # is 404 unless FEATURE_CLASS_LINK is on (tests/test_job_shares.py).
-    ("GET", "/s/{token}"): PUBLIC,
     ("POST", "/login/microsoft"): PUBLIC,
     (
         "POST",
@@ -86,7 +80,6 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/dev-login"): PUBLIC,  # 404 unless ENV is dev or test and DEV_LOGIN_ENABLED
     ("POST", "/dev-login"): PUBLIC,
     ("POST", "/logout"): PUBLIC,
-    ("POST", "/internal/cron/aggregate-and-purge"): CRON,
     ("GET", "/admin"): ADMIN_ONLY,
     ("GET", "/admin/reports"): ADMIN_ONLY,  # SW25: problem reports; ids, codes and typed text
     ("POST", "/admin/reports/{report_id}/close"): ADMIN_ONLY,
@@ -177,6 +170,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/jobs/{job_id}/review/{element_id}/check"): USER,
     ("GET", "/jobs/{job_id}/status"): USER,
     ("POST", "/jobs/{job_id}/retry"): USER,  # T3-1: CSRF, owner only, rate limited, tries capped
+    ("POST", "/jobs/{job_id}/read-pages"): USER,  # CSRF, owner only, rate limited, offered once
     ("POST", "/jobs/{job_id}/cancel"): USER,  # WS11.3a: CSRF, owner only, rate limited
     ("POST", "/jobs/{job_id}/title"): USER,
     # H11: the Symbols screen; the POST is a review write (CSRF, owner only, version-checked)
@@ -192,15 +186,6 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/jobs/{job_id}/share"): USER,
     ("POST", "/jobs/{job_id}/share"): USER,  # CSRF, owner only
     ("POST", "/jobs/{job_id}/share/{share_id}/revoke"): USER,  # CSRF, owner only
-    # WS27.2: the class link. Owner only and CSRF-checked, and 404 for everyone while
-    # FEATURE_CLASS_LINK is off: make one (the answer shows its address once), pause, resume,
-    # remove it, and update the published copy.
-    ("POST", "/jobs/{job_id}/share/link"): USER,
-    ("POST", "/jobs/{job_id}/share/link/pause"): USER,
-    ("POST", "/jobs/{job_id}/share/link/resume"): USER,
-    ("GET", "/jobs/{job_id}/share/link/remove"): USER,  # the question before removing it
-    ("POST", "/jobs/{job_id}/share/link/remove"): USER,
-    ("POST", "/jobs/{job_id}/share/link/update"): USER,
     # T3-3: a large file kept while its owner chooses the pages; owner only like a job
     ("GET", "/uploads/{upload_id}"): USER,
     ("GET", "/uploads/{upload_id}/preview"): USER,  # owner only: the parts list for typed pages
@@ -227,7 +212,6 @@ def all_routes(routes):
 def site(tmp_path):
     env = WebEnv(
         tmp_path,
-        feature_notation_memory=True,
         feature_course_grants=True,
         email_login_enabled=True,
         email_sender="outbox",
@@ -359,16 +343,6 @@ def test_non_admins_cannot_use_admin_routes_even_with_a_valid_token(site):
         assert site.bob.post(path, data=data).status_code == 403, path
     with session_scope(site.ctx.factory) as session:
         assert session.scalar(select(User).where(User.email == "mallory@example.org")) is None
-
-
-def test_cron_needs_its_token(site):
-    path = "/internal/cron/aggregate-and-purge"
-    assert site.anon.post(path).status_code == 403
-    assert site.anon.post(path, headers={"X-Cron-Token": "wrong"}).status_code == 403
-    assert site.alice.post(path).status_code == 403  # a session is not a token
-    assert site.admin.post(path).status_code == 403
-    assert site.anon.get(path).status_code == 405
-    assert site.anon.post(path, headers={"X-Cron-Token": "c" * 40}).status_code == 200
 
 
 def other_user_requests(env):

@@ -92,9 +92,10 @@ TABLE_HEADER_CARRIED = "table_header_carried"
 # text layer does not give reliably. Both are "required": not handled in this file.
 OPTION_LABELS = "option_labels"
 RTL_TEXT = "rtl_text"
-# Raised by the check of the finished page (`output_audit.text_off_page`), not by layout: a
-# paragraph or list item whose words are not in the page the student is given and that the
-# page does not mark. Its decision shows the words as the PDF gave them.
+# Raised by the check of the finished page (`output_audit.text_off_page`), not by layout: an
+# element of any kind the check holds to its words (`output_audit.held_words`: a paragraph, a
+# list item, a heading, a table's cells and caption, a figure's caption) whose words are not in
+# the page the student is given and that the page does not mark.
 TEXT_NOT_ON_PAGE = "text_not_on_page"
 TEXT_CODES = (OPTION_LABELS, RTL_TEXT, TEXT_NOT_ON_PAGE)
 # The reason of the decision each of those raises (`Fix.reason`), in the order one is chosen
@@ -142,7 +143,8 @@ DERIVED_CODES = frozenset(
 # Where a notice is listed on the job page: `core.page_checks.Section`, from the table.
 # Notices that record something found and converted, with no decision and nothing to check
 # (a footnote kept where it falls, a block of program code kept as code) are counted under
-# "Handled in this file", never listed as left out (F-043): `HANDLED_CODES`.
+# "Handled in this file", never listed as left out (F-043): the
+# table's rows of section "handled".
 # The language is a check on the document (SW20a): the owner confirms or changes it before the
 # file is "Ready to post" (`web.states`), whatever `review` an older stored notice has:
 # `LANGUAGE_CODES`, the table's rows that are always listed as not handled.
@@ -182,7 +184,7 @@ def continue_cut_off(result: DocumentResult) -> DocumentResult:
 
 
 def section(notice: Notice) -> Section:
-    """ "Handled in this file" for what was found and converted (`HANDLED_CODES`), "Not
+    """ "Handled in this file" for what was found and converted, "Not
     handled in this file" for the other required and none, "Worth a look" for optional."""
     row = TABLE.get(notice.code)
     if row is not None and row.section is not None:
@@ -212,12 +214,8 @@ def _writing_not_transcribed(fix: Fix) -> bool:
     return figure_step.picture_writing_untranscribed(fix)
 
 
-def from_fixes(
-    elements: Iterable[Element], fixes: Iterable[Fix], *, long_descriptions: bool
-) -> list[Notice]:
-    """The notices that follow from these fixes, one per (code, element), in reading
-    order. `long_descriptions`: whether the run wrote long descriptions (the flag);
-    without it, a chart without one is the expected output, not something to check."""
+def from_fixes(elements: Iterable[Element], fixes: Iterable[Fix]) -> list[Notice]:
+    """The notices that follow from these fixes, one per (code, element), in reading order."""
     from readablestem.pipeline import assemble_tables  # (it imports the layout, which imports this)
 
     elements = sorted(elements, key=lambda e: e.order)
@@ -239,11 +237,11 @@ def from_fixes(
             add(fix.reason, fix)
         if fix.figure is not None and fix.figure.colour_only:
             add(COLOUR_ONLY, fix)
-        if long_descriptions and _missing_long_description(fix):
+        if _missing_long_description(fix):
             add(LONG_DESCRIPTION_MISSING, fix)
         if _writing_not_transcribed(fix) and not fix.pending:  # (a pending one is its own card)
             add(PICTURE_WRITING_NOT_TRANSCRIBED, fix)
-        if fix.pending and fix.kind in TEXT_DECISION_KINDS and fix.reason in TEXT_NOTICE_OF:
+        if fix.pending and fix.reason in TEXT_NOTICE_OF:
             add(TEXT_NOTICE_OF[fix.reason], fix)
     first: dict[str, Fix] = {}
     for fix in fixes:
@@ -297,11 +295,11 @@ def current(result: DocumentResult) -> list[Notice]:
     again from the fixes as they are (after review decisions), merged with the stored
     notices of every other code, in page and reading order.
 
-    Whether a figure was described with long descriptions on is in its own model calls
+    Whether a figure was asked for a long description is in its own model calls
     (the long prompt's version), so the notice follows the fix as it is now.
     """
     derived = [
-        *from_fixes(result.elements, result.fixes, long_descriptions=True),
+        *from_fixes(result.elements, result.fixes),
         *from_runs(result.elements),
         *from_layer_notes(result.elements),
         *from_medium(result.elements),
@@ -436,10 +434,12 @@ def text_decisions(elements: Iterable[Element], fixes: Mapping[str, Fix]) -> lis
 def not_on_page_decisions(
     element_ids: Iterable[str], elements: Iterable[Element], fixes: Mapping[str, Fix]
 ) -> list[Fix]:
-    """The decision on each paragraph or list item whose words the finished page lacks
-    (`output_audit.text_off_page`): the shape of `text_decisions`, with the reason
-    `text.not_on_page`. Its proposal is the element's own text, so the person reads the words
-    the page lost and puts them back with the page tools, or says they are not needed.
+    """The decision on each element whose words the finished page lacks
+    (`output_audit.text_off_page`), whatever its kind: every element `output_audit.held_words`
+    holds is asked the same way, with the reason `text.not_on_page`. A paragraph's or list
+    item's proposal is its own text (the shape of `text_decisions`); a heading, a table or a
+    figure keeps its own proposal and card. The person reads the words the page lost and puts
+    them back, or says they are not needed.
 
     An element with a decision waiting or a fix kept as it was (failed, abstained, rejected) is
     not asked: it has a decision or a note of its own (`output_audit.held_words`). One whose fix
@@ -449,7 +449,7 @@ def not_on_page_decisions(
     wanted = set(element_ids)
     asked: list[Fix] = []
     for element in elements:
-        if element.id not in wanted or element.kind not in TEXT_DECISION_KINDS:
+        if element.id not in wanted:
             continue
         own = fixes.get(element.id)
         if own is None:

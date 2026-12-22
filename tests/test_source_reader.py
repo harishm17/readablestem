@@ -214,16 +214,17 @@ def test_links_keep_safe_schemes_only_and_scripts_become_runs(tmp_path):
         '<span class="ltx_text" style="color:#FF0000;">red words</span> and '
         '<span class="ltx_text" style="color:#333333;">dark grey</span>.</p>'
     )
-    [paragraph] = read(body, tmp_path).elements
+    reading = read(body, tmp_path)
+    [paragraph] = reading.elements
     assert [link.href for link in paragraph.links] == ["https://example.org/x"]
     link = paragraph.links[0]
     assert (paragraph.text or "")[link.start : link.end] == "the page"
     run = paragraph.script_runs[0]
     assert run.kind == "sup" and (paragraph.text or "")[run.start : run.end] == "2"
-    # the colour a source sets on words is kept as on the PDF path; body-dark text is not a run
-    [colour] = paragraph.colour_runs
-    assert (paragraph.text or "")[colour.start : colour.end] == "red words"
-    assert colour.rgb == (255, 0, 0)
+    # the colour a source sets on words is counted as on the PDF path; body-dark text is not
+    assert [(n.code, n.count) for n in reading.notices if n.code == "colour_used"] == [
+        ("colour_used", 1)
+    ]
 
 
 def test_a_reference_the_source_makes_is_a_link_to_the_element_it_names(tmp_path):
@@ -286,13 +287,8 @@ def test_a_reference_the_source_makes_is_a_link_to_the_element_it_names(tmp_path
         ] == [("site", "uri", "https://example.org/c"), ("2", "internal", "Next")]
 
 
-@pytest.mark.parametrize(
-    "bad",
-    [
-        b'<!DOCTYPE html [<!ENTITY x "y">]><html xmlns="http://www.w3.org/1999/xhtml"><body/></html>',
-    ],
-)
-def test_an_xhtml_that_is_not_plain_is_refused(bad, tmp_path):
+def test_an_xhtml_that_is_not_plain_is_refused(tmp_path):
+    bad = b'<!DOCTYPE html [<!ENTITY x "y">]><html xmlns="http://www.w3.org/1999/xhtml"><body/></html>'
     with pytest.raises(reader.ReadError):
         reader.read(bad, tmp_path)
 
@@ -388,7 +384,7 @@ def read_word(data: bytes):
     prepared = docx_package.prepare(data)
     result = pandoc_step.read("docx", prepared.working)
     assert result.tree is not None, result.failure
-    return docx_reader.read(prepared, result.tree)[0]
+    return docx_reader.read(prepared, result.tree)
 
 
 @needs_pandoc

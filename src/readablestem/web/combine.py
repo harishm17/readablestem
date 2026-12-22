@@ -28,7 +28,7 @@ from datetime import datetime
 
 from pydantic import ValidationError
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from readablestem.core.types import DocumentResult, Fix
 from readablestem.pipeline import (
@@ -54,29 +54,33 @@ class KeptPart:
     pages: tuple[int, ...]  # 0-based pages of the source this part holds
 
 
-def kept_parts(session: Session, job: Job, now: datetime | None = None) -> list[KeptPart]:
+def kept_parts(
+    session: Session, job: Job, now: datetime | None = None, *, to_join: bool = False
+) -> list[KeptPart]:
     """The finished parts of `job`'s source that its owner still keeps, in page order.
     `job` must be a part; one that is not has none. A part with a decision still open is a
     draft and is held back by the same rule as a download (`web.output.export_state`). When two
     parts name a page in common (the same pages converted twice) the newest is kept and the
-    older one left out, so the file never holds a page twice."""
+    older one left out, so the file never holds a page twice. `to_join`: read each part's result
+    with its row, so what is joined is what was asked whether it is ready."""
     # Imported here: `output` imports the app's dependencies, which import the worker, and the
     # worker imports this module. At the top it made `import readablestem.web.worker` fail on
-    # its own (the proof report's limits table, tests/test_ops_limits.py run alone).
+    # its own (tests/test_ops_limits.py run alone).
     from readablestem.web import output
 
     if not job.part_group:
         return []
+    asked = select(Job)
+    if to_join:
+        asked = asked.options(undefer(Job.result_json)).execution_options(populate_existing=True)
     rows = session.scalars(
-        select(Job)
-        .where(
+        asked.where(
             Job.part_group == job.part_group,
             Job.user_id == job.user_id,  # never another person's, even in the same group
             Job.status == JobStatus.DONE,
             Job.retain_until > (now or utcnow()),
             Job.result_json.is_not(None),
-        )
-        .order_by(Job.created_at.desc(), Job.id)
+        ).order_by(Job.created_at.desc(), Job.id)
     ).all()
     kept: list[KeptPart] = []
     taken: set[int] = set()
@@ -91,15 +95,19 @@ def kept_parts(session: Session, job: Job, now: datetime | None = None) -> list[
     return sorted(kept, key=lambda k: k.pages[0])
 
 
+def source_filename(first: Job) -> str:
+    """The name of the file the parts came from: the first part's name without its part tag."""
+    stem, dot, extension = first.filename.rpartition(".")
+    return f"{_PART_SUFFIX.sub('', stem)}{dot}{extension}" if dot else first.filename
+
+
 def title_of(first: Job) -> str:
     """What the file is called (`assemble.document_title`): the title the instructor chose for
     the first part, else the title of the file the parts came from (its name without the part
     tag, the extension and separators), never one part's own heading. It names the Word and
     EPUB files too, so a character that is not text in it is written as
     `output_chars.UNREADABLE`."""
-    stem, dot, extension = first.filename.rpartition(".")
-    name = f"{_PART_SUFFIX.sub('', stem)}{dot}{extension}" if dot else first.filename
-    found = assemble.document_title(first.title_override, "", (), name)
+    found = assemble.document_title(first.title_override, "", (), source_filename(first))
     return DEFAULT_TITLE if found.source == assemble.TITLE_STOCK else output_chars.plain(found.text)
 
 
@@ -140,9 +148,7 @@ def language_check(kept: list[KeptPart]) -> str:
     return ""
 
 
-def combined_html(
-    session: Session, kept: list[KeptPart], *, math_alttext: bool | None = None
-) -> tuple[str, str]:
+def combined_html(session: Session, kept: list[KeptPart]) -> tuple[str, str]:
     """(the one HTML file, its title) for `kept` parts. Raises `combine.CombineError`."""
     parts = []
     for item in kept:
@@ -163,7 +169,7 @@ def combined_html(
         parts.append(combine.Part(result, crops, item.pages))
     title = title_of(kept[0].job)
     contact = next((k.job.contact_line for k in kept if k.job.contact_line), None)
-    return combine.combine(parts, title=title, contact=contact, math_alttext=math_alttext), title
+    return combine.combine(parts, title=title, contact=contact), title
 
 
 def combined_file(
@@ -171,16 +177,15 @@ def combined_file(
     kept: list[KeptPart],
     file_type: str,
     *,
-    math_alttext: bool | None = None,
     make: Callable[[str, str], bytes],
 ) -> bytes:
     """The combined file as `file_type` ("html", or what `make(html, title)` builds), built
-    once for these parts and kept like the other exports (`web.export_store`) on the first
-    part. The key is the first part's version and `RENDER_VERSION`, and a digest of the title,
-    the setting, and each part's id, version, pages and stored result, so a new decision, a
-    release, a part added, deleted or made again each build once more. It is deleted with any
-    part of the group (`ops.retention.delete_jobs`). Raises what `combined_html` and `make`
-    raise; nothing is kept then."""
+    once for these parts and kept like the other exports (`web.export_store`) on the first part.
+    The key is the first part's version and `RENDER_VERSION`, and a digest of the title and each
+    part's id, version, pages and stored result, so a new decision, a release, a part added,
+    deleted or made again each build once more. It is deleted with any part of the group
+    (`ops.retention.delete_jobs`). Raises what `combined_html` and `make` raise; nothing is kept
+    then."""
     title = title_of(kept[0].job)
     contact = next((k.job.contact_line for k in kept if k.job.contact_line), None)
     parts = [
@@ -192,10 +197,10 @@ def combined_file(
         )
         for k in kept
     ]
-    options = "|".join([*parts, str(math_alttext), contact or ""])
+    options = "|".join([*parts, contact or ""])
 
     def build() -> bytes:
-        html, _ = combined_html(session, kept, math_alttext=math_alttext)
+        html, _ = combined_html(session, kept)
         return html.encode("utf-8") if file_type == "html" else make(html, title)
 
     return export_store.get_or_build(

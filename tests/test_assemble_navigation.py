@@ -150,16 +150,49 @@ def two_pages() -> list[Element | tuple[Element, Fix]]:
     )
 
 
-def test_a_marker_precedes_the_first_block_of_each_page_by_its_pdf_position():
-    html = render(two_pages())
-    markers = re.findall(r'<hr role="doc-pagebreak" aria-label="(Page \d+)" id="([^"]+)">', html)
-    assert markers == [
-        ("Page 1", "pagebreak-1"),
-        ("Page 2", "pagebreak-2"),
-        ("Page 3", "pagebreak-3"),
-    ]
-    assert html.index("pagebreak-2") < html.index("Second page, first block.")
-    assert html.index("Second page, second block.") < html.index("pagebreak-3")
+def questions_over_a_break() -> list[Element | tuple[Element, Fix]]:
+    """Numbered questions with lettered parts: question 2 and its parts are on page 2."""
+
+    def item(index: int, marker: str, text: str, level: int, page: int) -> Element:
+        return block(
+            index,
+            Kind.LIST_ITEM,
+            text,
+            page=page,
+            list_marker=marker,
+            list_ordered=True,
+            list_level=level,
+        )
+
+    return numbered(
+        [
+            block(0, Kind.PARAGRAPH, "Answer every question."),
+            item(1, "1.", "Name a producer.", 1, 0),
+            item(2, "(a)", "In a pond.", 2, 0),
+            item(3, "(b)", "In a forest.", 2, 0),
+            item(4, "2.", "Name a consumer.", 1, 1),
+            item(5, "(a)", "In a desert.", 2, 1),
+            item(6, "(b)", "In the sea.", 2, 1),
+        ]
+    )
+
+
+@pytest.mark.parametrize("pairs", [two_pages(), questions_over_a_break()], ids=["blocks", "lists"])
+def test_a_marker_precedes_the_first_block_of_each_page_by_its_pdf_position(pairs):
+    """One marker per page, in page order, between the last block of a page and the first of
+    the next: a nested list asks for its items' markers in reading order too."""
+    html = render(pairs)
+    markers = re.findall(
+        r'<hr role="doc-pagebreak" aria-label="(Page \d+)"(?: id="([^"]*)")?>', html
+    )
+    elements = [p[0] if isinstance(p, tuple) else p for p in pairs]
+    pages = sorted({e.page for e in elements})
+    assert markers == [(f"Page {p + 1}", f"pagebreak-{p + 1}") for p in pages]
+    for element in elements:
+        at = html.index(element.text or "")
+        assert html.index(f"pagebreak-{element.page + 1}") < at
+        if element.page + 1 in pages:
+            assert at < html.index(f"pagebreak-{element.page + 2}")
 
 
 # ----------------------------------------------------------------------------- footnotes

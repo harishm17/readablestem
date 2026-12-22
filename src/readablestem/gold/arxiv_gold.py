@@ -5,7 +5,7 @@ as gold pages (every equation on them known, placed and convertible). `choose_pa
 of them with a seeded hash. `gold_records` writes the records in the layout of the other gold
 sets (`kind`, `mathml`, `display`, `book_slug`, `page_slug`, licence fields) so that the document
 task's scorers read them unchanged. See `arxiv_tex.py` for how the equations are found and
-placed, and docs/eval-realworld.md for the limits.
+placed, and for the limits.
 
 The MathML of a gold equation is made by the pipeline's own LaTeX path (`equation_step.clean_latex`
 and `validate.safe_latex_to_mathml`), so that gold and a prediction in LaTeX are converted by the
@@ -24,7 +24,7 @@ from pathlib import Path
 from readablestem.gold import arxiv_tex as tex
 from readablestem.gold.arxiv_corpus import stable_key
 from readablestem.pipeline.equation_step import clean_latex
-from readablestem.pipeline.validate import safe_latex_to_mathml
+from readablestem.pipeline.validate import author_factorials, safe_latex_to_mathml
 
 MIN_PAGES, MAX_PAGES_PICK = 4, 6
 _TOKEN = re.compile(r"<(?:mi|mn|mo|mtext|ms)[ >]")
@@ -92,7 +92,8 @@ def to_mathml(latex: str, display: bool) -> str:
     if _UNRESOLVED.search(latex):
         raise GoldError("unresolved reference in the equation")
     try:
-        mathml = safe_latex_to_mathml(clean_latex(prepare(latex)), "block" if display else "inline")
+        written = author_factorials(clean_latex(prepare(latex)))
+        mathml = safe_latex_to_mathml(written, "block" if display else "inline")
     except Exception as exc:  # LatexConversionError and whatever the converter raises
         raise GoldError(str(exc)) from None
     if _LEFTOVER.search(mathml) or "<merror" in mathml:

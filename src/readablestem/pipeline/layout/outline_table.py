@@ -1,12 +1,13 @@
 """The table of font outlines that the outline decode (`outlines.py`) matches a page's drawn marks
 against, and the geometry both the decode and the build script (`scripts/build_outline_table.py`)
-use. Part of the layout package: pipeline/layout/__init__.py describes how a page is read.
+use. Part of the layout package: docs/layout.md describes how a page is read.
 
 The table is data: `pipeline/data/outline-glyphs/outline-glyphs.json.gz`, built from the glyph
 outlines of the MathJax maths fonts by the script (its README says where it came from and under
 which licence). Each glyph holds its contours in font units, y down, and the id of its class:
 outlines that score within `TOL` of each other at the same height and bottom are one class, and
-a class has one canonical character (`docs/layout.md`, "Outlined maths: the decode").
+a class has one canonical character (`docs/layout.md`, "Formulas drawn as outlines: the decode and
+the span").
 """
 
 from __future__ import annotations

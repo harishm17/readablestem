@@ -90,16 +90,17 @@
 </section>
 
 <section aria-labelledby="ops-heading">
-  <h2 id="ops-heading">Scheduled tasks, storage and sandbox</h2>
+  <h2 id="ops-heading">Scheduled tasks, queue, storage and sandbox</h2>
   <dl class="summary-list">
-    <div><dt>Backup and cron</dt><dd>{% if ops.stale %}Late: {{ ops.stale|join(", ") }}{% else %}Both finished well lately{% endif %}</dd></div>
+    <div><dt>Backup, cron and queue</dt><dd>{% if ops.stale %}Failing: {{ ops.stale|join(", ") }}{% else %}All passing{% endif %}</dd></div>
     {% if ops.storage %}
-    <div><dt>Stored uploads</dt><dd>{{ ops.storage.stored_mb }} MB of {{ ops.storage.limit_mb }} MB{% if ops.storage.full %} (full: new uploads are refused){% endif %}</dd></div>
-    {% endif %}
-    {% if ops.canaries %}
-    <div><dt>Daily checks</dt><dd>{% for name, label in (("decisions", "Decisions"), ("claude", "Claude second check")) %}{{ label }}: {% if ops.canaries[name] %}{{ ops.canaries[name].status }} on {{ ops.canaries[name].day|day }}{% else %}no result in the last {{ ops.canary_days }} days{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</dd></div>
+    <div><dt>Database size</dt><dd>{{ ops.storage.stored_mb }} MB of {{ ops.storage.limit_mb }} MB{% if ops.storage.full %} (full: new uploads are refused){% endif %}</dd></div>
     {% endif %}
     <div><dt>Sandbox probe</dt><dd>{{ ops.sandbox.state }}</dd></div>
+    {% if ops.queue %}
+    <div><dt>Oldest waiting document</dt><dd>{{ (ops.queue.oldest_wait_s // 60)|int }} min (late past {{ (ops.queue_late_s // 60)|int }})</dd></div>
+    <div><dt>Stopped on our side, last hour</dt><dd>{{ ops.queue.failed_last_hour }} (alert past {{ ops.failures_per_hour }})</dd></div>
+    {% endif %}
   </dl>
   <p>The same as JSON: <a href="/admin/health">/admin/health</a>.</p>
 </section>

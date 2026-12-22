@@ -177,31 +177,6 @@ def limits_of(pid: int) -> dict[str, str]:
     return {row[:25].strip(): row[25:].split()[0] for row in rows}
 
 
-# ------------------------------------------------------------- the second review's probes
-
-
-def _launch(tmp_path, code: str, *, adjust: int = 0):
-    """Start the launcher directly on a Perl program; (return code, busy marker exists)."""
-    import json
-
-    out = tmp_path / "out"
-    out.mkdir(exist_ok=True)
-    marker = tmp_path / "busy"
-    spec = sandbox._landlock_spec(
-        [PERL, "-e", code], ro=(), rw=((out, "/out"),), tools=(), env=None, cwd="/",
-        limits=sandbox.Limits(wall_s=20, pids=4), hide=(), scratch=out, stubs=out,
-        program=seccomp.program(strict=True), busy_marker=str(marker),
-    )  # fmt: skip
-    spec["limits"]["nproc_adjust"] = adjust
-    done = subprocess.run(
-        [sys.executable, "-I", "-S", str(sandbox.LAUNCHER), json.dumps(spec)],
-        capture_output=True,
-        stdin=subprocess.DEVNULL,
-        timeout=30,
-    )
-    return done.returncode, marker.exists()
-
-
 # ---------------------------------------- the tree is bounded whatever the user's other tasks do
 
 

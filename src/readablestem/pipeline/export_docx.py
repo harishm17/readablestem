@@ -32,9 +32,11 @@ What this module does around pandoc:
 - **After.** The package is checked and fixed in `word/document.xml`, whatever the pandoc
   version: every picture's alternative text is written where Word reads it (pandoc puts the
   picture's address in the inner `descr`, which would be read aloud), a table's header row
-  is marked to repeat and to be read as a header (`w:tblHeader`), and the title paragraph is
-  dropped when the first heading says the same thing. Headings are Word's Heading 1 to 6
-  styles, lists are Word lists, links are hyperlinks, and the document language is set.
+  is marked to repeat and to be read as a header (`w:tblHeader`), a list that keeps its
+  printed markers ("(A)", "3)") is a Word list that writes no number of its own
+  (`_unnumber`, in `word/numbering.xml`), and the title paragraph is dropped when the first
+  heading says the same thing. Headings are Word's Heading 1 to 6 styles, lists are Word
+  lists, links are hyperlinks, and the document language is set.
 
 Equations are counted: the file must hold as many `m:oMath` as the HTML had `<math>`, less the
 ones the file says it could not write. One equation pandoc cannot write as an Office equation
@@ -57,6 +59,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import copy
 import io
 import os
 import re
@@ -146,13 +149,8 @@ class DocxExport:
 # --------------------------------------------------------------------------- pandoc
 
 
-def pandoc_command(configured: str | None = None) -> str | None:
-    """The pandoc program: the configured path, else `pandoc` on PATH."""
-    return shutil.which(configured or "pandoc")
-
-
-def available(configured: str | None = None) -> bool:
-    return pandoc_command(configured) is not None
+def available() -> bool:
+    return shutil.which("pandoc") is not None
 
 
 def _limits() -> None:  # pragma: no cover - runs in the forked child, before exec
@@ -172,9 +170,7 @@ def _limits() -> None:  # pragma: no cover - runs in the forked child, before ex
         pass
 
 
-def _run_pandoc(
-    html: str, lang: str, pandoc: str, timeout_s: float, pictures: dict[str, bytes]
-) -> tuple[bytes, str]:
+def _run_pandoc(html: str, lang: str, pandoc: str, pictures: dict[str, bytes]) -> tuple[bytes, str]:
     """The Word file pandoc makes, and what the filter said on stderr (`_failed_keys` reads it:
     pandoc's own warnings quote the document, so nothing else of it is kept). `pictures` are
     written into the child's private folder under the names the page's `<img>`s carry."""
@@ -216,7 +212,7 @@ def _run_pandoc(
             raise DocxExportError("unavailable") from None
         try:
             try:
-                _, said = process.communicate(html.encode("utf-8"), timeout=timeout_s)
+                _, said = process.communicate(html.encode("utf-8"), timeout=TIMEOUT_S)
             except subprocess.TimeoutExpired:
                 raise DocxExportError("timeout") from None
         finally:
@@ -386,7 +382,7 @@ _READING_MAX = 400
 def _mark_equations(root: _Node, token: str) -> tuple[list[str], set[int]]:
     """Wrap every `<math>` in `<span data-eq="TOKEN-N" data-reading="...">`, so the filter
     can try each equation and write words where Word cannot hold it (`data/export_docx.lua`).
-    The reading is the stored speech (`alttext`) or else the equation's own characters.
+    The reading is the equation's own characters.
     Returns the element id of each equation (the nearest id on or above it, "" when none),
     by N, and the N of each equation whose reading is too long to write: the file would hold
     nothing of such an equation if Word cannot hold it."""
@@ -397,7 +393,7 @@ def _mark_equations(root: _Node, token: str) -> tuple[list[str], set[int]]:
         while holder is not None and not holder.attrs.get("id"):
             holder = holder.parent
         ids.append(holder.attrs["id"] if holder is not None else "")
-        reading = _normal(node.attrs.get("alttext", "")) or _normal(_text(node))
+        reading = _normal(_text(node))
         attrs = {"data-eq": f"{token}-{len(ids) - 1}"}
         if 0 < len(reading) <= _READING_MAX:
             attrs["data-reading"] = reading
@@ -431,13 +427,29 @@ _INLINE = frozenset(
 )
 # ... and for a list, a row or a table's body, at the start of its first item or cell.
 _GROUPS = frozenset(["ul", "ol", "dl", "tr", "tbody", "thead", "tfoot"])
+# ... and where the element opens with one of these (an item or a cell of paragraphs), at the
+# start of that: a span before a block is an empty paragraph of its own, which in a list
+# takes the item's number from the item's words.
+_OPENERS = frozenset(["p", "div", "blockquote", "dd", "dt"])
+
+
+def _opening(node: _Node) -> _Node | None:
+    """The element `node`'s content starts with, past blank text and page markers (the Word
+    filter drops those, `data/export_docx.lua`); None when it starts with text."""
+    for child in node.children:
+        if isinstance(child, str):
+            if child.strip():
+                return None
+        elif "pagebreak" not in child.attrs.get("class", "").split():
+            return child
+    return None
 
 
 def _land_links(root: _Node) -> None:
     """Every id an in-page link names is on something pandoc keeps (F-514): where it is not
     (a paragraph, a figure, a list, a cell, a row), the id moves to an empty span at the start
-    of the element. A link whose target is still missing after pandoc is plain text
-    (`_unlink`)."""
+    of the element's first words (`_GROUPS`, `_OPENERS`). A link whose target is still missing
+    after pandoc is plain text (`_unlink`)."""
     targets = {
         n.attrs["href"][1:]
         for n in root.walk()
@@ -459,8 +471,12 @@ def _land_links(root: _Node) -> None:
         del node.attrs["id"]
         mark = _Node("span", {"id": ident})
         inside = node
-        while inside.tag in _GROUPS:
-            first = next((c for c in inside.children if isinstance(c, _Node)), None)
+        while True:
+            if inside.tag in _GROUPS:
+                first = next((c for c in inside.children if isinstance(c, _Node)), None)
+            else:
+                first = _opening(inside)
+                first = first if first is not None and first.tag in _OPENERS else None
             if first is None:
                 break
             inside = first
@@ -475,7 +491,94 @@ def _land_links(root: _Node) -> None:
             mark.parent = inside
 
 
+def _mark_printed_lists(root: _Node, prefix: str) -> None:
+    """Pandoc numbers every `<ol>`, so a list that keeps its printed markers as text would be
+    read "1. (A) Nucleus". Each such list gets a bookmark (`prefix` and a count) in the
+    printed marker of its first item, which tells `_unnumber` the list's numbering in the Word
+    file. (In the marker, not at the start of the item: a page marker may open the item, and
+    a bookmark before it would be a numbered paragraph of its own.)"""
+    lists = [
+        n
+        for n in root.walk()
+        if n.tag == "ol" and assemble.PRINTED_MARKERS_CLASS in n.attrs.get("class", "").split()
+    ]
+    for count, node in enumerate(lists):
+        first = next((c for c in node.children if isinstance(c, _Node) and c.tag == "li"), None)
+        shown = next(
+            (
+                c
+                for c in (first.children if first is not None else [])
+                if isinstance(c, _Node) and "list-marker" in c.attrs.get("class", "").split()
+            ),
+            None,
+        )
+        if shown is not None:
+            mark = _Node("span", {"id": f"{prefix}{count}"})
+            shown.children.insert(0, mark)
+            mark.parent = shown
+
+
 # --------------------------------------------------------------------------- after
+
+
+def _printed_lists(root: ET.Element, prefix: str) -> set[str]:
+    """The numbering ids (`w:numId`) of the lists `_mark_printed_lists` marked; the marks
+    themselves are removed."""
+    found: set[str] = set()
+    for paragraph in root.iter(f"{{{W}}}p"):
+        for mark in paragraph.findall(f"{{{W}}}bookmarkStart"):
+            if not mark.get(f"{{{W}}}name", "").startswith(prefix):
+                continue
+            number = paragraph.find(f"{{{W}}}pPr/{{{W}}}numPr/{{{W}}}numId")
+            if number is not None:
+                found.add(number.get(f"{{{W}}}val", ""))
+            paragraph.remove(mark)
+            for end in paragraph.findall(f"{{{W}}}bookmarkEnd"):
+                if end.get(f"{{{W}}}id") == mark.get(f"{{{W}}}id"):
+                    paragraph.remove(end)
+    return found
+
+
+def _unnumber(xml: bytes, printed: set[str]) -> bytes:
+    """Each list in `printed` points at a copy of its numbering whose levels write nothing
+    (`none`, and no tab after it): it stays a Word list, indented as before, and Word neither
+    shows nor reads a number before the marker the item prints."""
+    root = SafeET.fromstring(xml)
+    abstracts = {a.get(f"{{{W}}}abstractNumId", ""): a for a in root.findall(f"{{{W}}}abstractNum")}
+    if not abstracts:
+        return xml
+    copies: dict[str, str] = {}
+    free = max((int(i) for i in abstracts if i.isdigit()), default=0) + 1
+    after = list(root).index(list(abstracts.values())[-1]) + 1
+    for num in root.findall(f"{{{W}}}num"):
+        ref = num.find(f"{{{W}}}abstractNumId")
+        if num.get(f"{{{W}}}numId") not in printed or ref is None:
+            continue
+        source = ref.get(f"{{{W}}}val", "")
+        if source not in abstracts:
+            continue
+        if source not in copies:
+            plain = copy.deepcopy(abstracts[source])
+            plain.set(f"{{{W}}}abstractNumId", str(free))
+            nsid = plain.find(f"{{{W}}}nsid")
+            if nsid is not None:  # (each list definition has its own)
+                nsid.set(f"{{{W}}}val", f"{free:08X}"[-8:])
+            for level in plain.findall(f"{{{W}}}lvl"):
+                for tag, value in (("numFmt", "none"), ("lvlText", ""), ("suff", "nothing")):
+                    child = level.find(f"{{{W}}}{tag}")
+                    if child is None:
+                        child = ET.Element(f"{{{W}}}{tag}")
+                        text = level.find(
+                            f"{{{W}}}lvlText"
+                        )  # (the schema's order: suff, then text)
+                        level.insert(len(level) if text is None else list(level).index(text), child)
+                    child.set(f"{{{W}}}val", value)
+            root.insert(after, plain)
+            after += 1
+            copies[source] = str(free)
+            free += 1
+        ref.set(f"{{{W}}}val", copies[source])
+    return ET.tostring(root, encoding="UTF-8", xml_declaration=True)
 
 
 def _unlink(root: ET.Element, bookmarks: set[str]) -> int:
@@ -604,23 +707,34 @@ def _fix_notes(xml: bytes, bookmarks: set[str]) -> tuple[bytes, int, int]:
     return ET.tostring(root, encoding="UTF-8", xml_declaration=True), equations, unlinked
 
 
-def _rebuild(data: bytes, title: str) -> tuple[bytes, tuple[int, int, int, int, int]]:
+def _rebuild(
+    data: bytes, title: str, printed_prefix: str
+) -> tuple[bytes, tuple[int, int, int, int, int]]:
     try:
         source = zipfile.ZipFile(io.BytesIO(data))
         names = source.namelist()
         if "word/document.xml" not in names:
             raise DocxExportError("invalid")
         bookmarks = _bookmarks(source)
-        out = io.BytesIO()
         counts = (0, 0, 0, 0, 0)  # equations, pictures, tables, header rows, unlinked
         in_notes = (0, 0)  # equations, unlinked
+        printed: set[str] = set()  # the lists that print their own markers
+        parts: dict[str, bytes] = {}
+        for name in _LINK_PARTS:
+            if name in names:
+                root = SafeET.fromstring(source.read(name))
+                printed |= _printed_lists(root, printed_prefix)
+                parts[name] = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
+        out = io.BytesIO()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
             for info in source.infolist():
-                content = source.read(info.filename)
+                content = parts.get(info.filename) or source.read(info.filename)
                 if info.filename == "word/document.xml":
                     content, counts = _fix_document(content, title, bookmarks)
                 elif info.filename == "word/footnotes.xml":
                     content, *in_notes = _fix_notes(content, bookmarks)
+                elif info.filename == "word/numbering.xml" and printed:
+                    content = _unnumber(content, printed)
                 target.writestr(info, content)
     except (zipfile.BadZipFile, ET.ParseError, SafeET.ParseError):
         raise DocxExportError("invalid") from None
@@ -637,16 +751,10 @@ def _rebuild(data: bytes, title: str) -> tuple[bytes, tuple[int, int, int, int, 
 # --------------------------------------------------------------------------- export
 
 
-def export_docx(
-    html: str,
-    *,
-    title: str | None = None,
-    pandoc: str | None = None,
-    timeout_s: float = TIMEOUT_S,
-) -> DocxExport:
-    """The Word file of a finished document. `title` overrides the page's `<title>`;
-    `pandoc` is the program's path (default: `pandoc` on PATH)."""
-    program = pandoc_command(pandoc)
+def export_docx(html: str, *, title: str | None = None) -> DocxExport:
+    """The Word file of a finished document, made by the `pandoc` on PATH. `title` overrides
+    the page's `<title>`."""
+    program = shutil.which("pandoc")
     if program is None:
         raise DocxExportError("unavailable")
     root = _parse(assemble.with_medium(html, "Word"))
@@ -667,6 +775,8 @@ def export_docx(
     pictures = _pictures_to_files(root)
     token = secrets.token_hex(6)
     equation_ids, unsaid = _mark_equations(body, token)
+    printed_prefix = f"rs{token}-printed-"
+    _mark_printed_lists(body, printed_prefix)
     _land_links(body)
     n_math = len(equation_ids)
     n_headings = sum(1 for n in body.walk() if _HEADING.match(n.tag))
@@ -675,8 +785,8 @@ def export_docx(
         f"<title>{escape(title, quote=False)}</title></head>"
         f"<body>{''.join(_write(c) for c in body.children)}</body></html>"
     )
-    data, said = _run_pandoc(document, lang, program, timeout_s, pictures)
-    data, (equations, pictures, tables, headers, unlinked) = _rebuild(data, title)
+    data, said = _run_pandoc(document, lang, program, pictures)
+    data, (equations, pictures, tables, headers, unlinked) = _rebuild(data, title, printed_prefix)
     not_word = sorted(_failed(said, token) & set(range(n_math)))
     if equations + len(not_word) != n_math or unsaid & set(not_word):
         raise DocxExportError("equations")

@@ -3,14 +3,13 @@
 `layout._cell_maths` makes a cell that is one formula (by the glyphs, TeX-made PDFs only) an
 inline equation of its table; `pipeline.table_math` puts what the equation step read into the
 table step's cells that have no maths of their own when the page is written
-(docs/tables.md, "Maths cells from glyphs"). Everything here is offline: small PDFs built in the
+(docs/tables.md, "Math cells from glyphs"). Everything here is offline: small PDFs built in the
 test, grids and fixes written by hand.
 """
 
 from __future__ import annotations
 
 import pymupdf
-import pytest
 
 from glyph_support import assert_every_glyph_accounted_for
 from readablestem.config import Settings
@@ -26,9 +25,8 @@ from readablestem.core.types import (
     TableGrid,
 )
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import equation_step, figure_step, layout, run, table_math, table_step
+from readablestem.pipeline import run, table_math
 from readablestem.pipeline.layout import (
-    Layout,
     analyze,
 )
 
@@ -203,48 +201,22 @@ def png() -> bytes:
     return pixmap.tobytes("png")
 
 
-@pytest.fixture
-def steps(monkeypatch) -> list[str]:
-    """The ids the equation step is asked about; layout hands over a table with a cell formula."""
-    asked: list[str] = []
-
-    def transcribe(element, png, *, client, settings, context_text=None, **_) -> Fix:
-        asked.append(element.id)
-        return equation_fix().model_copy(update={"element_id": element.id})
-
-    def rebuild(element, png, *, client, settings, context_text=None) -> Fix:
-        return table_fix(model_grid())
-
-    document = Layout(
-        elements=[table(local_cells()), cell_equation()],
-        page_count=1,
-        pages=[0],
-        title="T",
-        lang="en",
-    )
-    monkeypatch.setattr(layout, "analyze", lambda pdf, *, pages=None, max_pages=None, **_: document)
-    monkeypatch.setattr(layout, "crop", lambda pdf, element, **kw: png())
-    monkeypatch.setattr(equation_step, "transcribe", transcribe)
-    monkeypatch.setattr(figure_step, "describe", lambda *a, **k: None)
-    monkeypatch.setattr(table_step, "rebuild", rebuild)
-    return asked
-
-
-def convert(pdf: bytes = b"%PDF-", **flags):
+def convert(pdf: bytes, *, table: dict):
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
     return run.convert_pdf(
         pdf,
-        settings=Settings(_env_file=None, **flags),  # type: ignore[call-arg]
-        client=FakeVisionClient(budget=budget),
+        settings=Settings(_env_file=None),  # type: ignore[call-arg]
+        client=FakeVisionClient(defaults={"table": table}, budget=budget),
     )
 
 
 def test_a_table_kept_as_its_picture_holds_the_glyphs_of_its_cell_formulas():
-    """With the tables feature off a table is its picture and nothing writes its cell equations:
-    they are dropped, and the table holds their glyphs, so no glyph is on no record."""
+    """A table the model calls no table of data, with formulas its text gives flat, is kept as
+    its picture and nothing writes its cell equations: they are dropped, and the table holds
+    their glyphs, so no glyph is on no record."""
     pdf = cell_page("pdfTeX-1.40.25")
     assert any(e.parent_id for e in analyze(pdf).elements)  # (layout makes the cell equations)
-    result = convert(pdf, feature_tables=False).result
+    result = convert(pdf, table={"is_data_table": False, "caption": "", "rows": []}).result
     assert not any(e.parent_id for e in result.elements)
     assert_every_glyph_accounted_for(result.elements, result.page_glyphs)
     [table] = [e for e in result.elements if e.kind == Kind.TABLE]

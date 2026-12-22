@@ -3,7 +3,7 @@ a page out from its card (`web.bulk_accept`, `routes/bulk.py`, `routes/review.py
 
 The document is `fixtures.web.review_doc` with equations and figures added in every state
 the bulk actions must tell apart: an undecided equation or figure that failed nothing (accepted
-in bulk), and ones with a failed check, a flag from the second check, an error-level check, a
+in bulk), and ones with a failed check, an error-level check, a
 decorative mark, an empty alt text, and a decision already made (left alone).
 """
 
@@ -24,7 +24,6 @@ from readablestem.core.types import (
     Fix,
     Kind,
     Status,
-    Verification,
 )
 from readablestem.web import bulk_accept
 from readablestem.web.db import ReviewEdit, session_scope
@@ -32,7 +31,7 @@ from readablestem.web.review import BULK_KEY, WRITE_KEY
 
 BOX = (50.0, 600.0, 200.0, 620.0)
 EQUATION_CANDIDATES = ["p1-e2", "p2-e7"]
-FIGURE_CANDIDATES = ["p1-e6", "p2-e12"]  # p2-e12: its second check ran and passed
+FIGURE_CANDIDATES = ["p1-e6", "p2-e12"]
 
 
 def _equation(eid: str, page: int, order: int, **fix) -> tuple[Element, Fix]:
@@ -55,12 +54,10 @@ def scaled_output() -> ConversionOutput:
     for fix in result.fixes:
         if fix.element_id == "p1-e2":
             fix.checks = [Check(name="latex.allowed_commands", passed=True)]
-    flagged = Verification(check="equation_match", flagged=True)
     chart = FigureFix(figure_type="chart", alt="A line that rises.")
     needs = Status.NEEDS_REVIEW
     added = [
         _equation("p2-e7", 1, 70, status=needs, confidence=0.6),
-        _equation("p2-e8", 1, 71, status=needs, verifications=[flagged]),
         _equation(
             "p2-e9",
             1,
@@ -82,7 +79,6 @@ def scaled_output() -> ConversionOutput:
             75,
             chart,
             status=needs,
-            verifications=[Verification(check="figure_alt", flagged=False)],
         ),
         _figure(
             "p2-e13", 1, 76, FigureFix(figure_type="photo", alt="", decorative=True), status=needs
@@ -97,10 +93,6 @@ def scaled_output() -> ConversionOutput:
             checks=[Check(name="alt.length", passed=False, severity="warning", code="alt_long")],
         ),
         _figure("p2-e16", 1, 79, chart, status=Status.ACCEPTED),
-        # The second check gave no answer (it failed open): not "every check passed".
-        _equation(
-            "p2-e17", 1, 80, status=needs, verifications=[Verification(check="equation_match")]
-        ),
     ]
     for element, fix in added:
         result.elements.append(element)
@@ -170,20 +162,18 @@ def test_an_equation_whose_accent_differs_from_the_pdf_is_never_accepted_in_bulk
     from readablestem.models.fake import FakeVisionClient
     from readablestem.pipeline.equation_step import accent_check, transcribe
     from readablestem.pipeline.math_canonical import latex_to_mathml
-    from test_steps_support import equation_element, make_settings, use_fallback_router
+    from steps_support import equation_element, make_settings
 
     # The reading drops the hat the PDF shows; the model is sure, the letters agree.
     answer = {"is_equation": True, "latex": "W = 2", "confidence": 0.99}
     client = FakeVisionClient(responders={"equation": lambda req: answer})
     settings = make_settings()
-    with pytest.MonkeyPatch.context() as patch:
-        use_fallback_router(patch)
-        step = transcribe(
-            equation_element(display="inline", text="\U0001d44a\u02c6= 2", element_id="p2-e30"),
-            b"\x89PNG",
-            client=client,
-            settings=settings,
-        )
+    step = transcribe(
+        equation_element(display="inline", text="\U0001d44a\u02c6= 2", element_id="p2-e30"),
+        b"\x89PNG",
+        client=client,
+        settings=settings,
+    )
     assert [r.model for r in client.requests] == [MAIN_MODEL]
     assert [c.code for c in step.failed_checks] == ["accent_mismatch"]
     # The accent of a word in the equation's text ("même") is in the PDF and in the reading:
@@ -224,6 +214,18 @@ def test_accepting_changes_only_the_listed_items_in_one_write_marked_bulk(scaled
     assert all(e.action == "accept" and e.before["status"] == "needs_review" for e in recorded)
     fixes = {f.element_id: f for f in stored(scaled).fixes}
     assert all(fixes[e].reviewed for e in EQUATION_CANDIDATES)
+
+
+def test_an_item_left_unticked_is_not_accepted(scaled):
+    page = scaled.browser.get(f"/jobs/{scaled.job_id}/accept/equations?view=list").text
+    assert all(f'name="ids" value="{eid}"' in page for eid in EQUATION_CANDIDATES)
+    before = statuses(scaled)
+    none = accept(scaled, "equations", shown=EQUATION_CANDIDATES)
+    assert none.status_code == 303 and statuses(scaled) == before  # none ticked: none accepted
+    response = accept(scaled, "equations", shown=EQUATION_CANDIDATES, ids=["p2-e7"])
+    assert response.status_code == 303
+    after = statuses(scaled)
+    assert after["p2-e7"] == "accepted" and after["p1-e2"] == before["p1-e2"]
 
 
 def test_undo_takes_the_whole_action_back_as_one_step(scaled):
@@ -323,8 +325,8 @@ def kept_page_output() -> ConversionOutput:
 
 def test_an_item_read_from_an_image_is_never_a_bulk_candidate_whatever_its_checks_say():
     """ADR 0007, point 12: handwritten and scanned maths and tables are each their own decision,
-    also when nothing failed and a second reader agreed (the failed check that normally keeps
-    them out is not what the rule rests on)."""
+    also when nothing failed (the failed check that normally keeps them out is not what the
+    rule rests on)."""
     from readablestem.core.types import IMAGE_PAGE_REASON, Check
     from readablestem.web.review import is_clean_table, is_image_page_item
 
@@ -333,7 +335,7 @@ def test_an_item_read_from_an_image_is_never_a_bulk_candidate_whatever_its_check
     fix = result.fix_for("p1-e2")
     assert fix is not None and bulk_accept.is_bulk_candidate(fix, "equations", element)
     element.reasons = [*element.reasons, IMAGE_PAGE_REASON]
-    fix.checks = [Check(name="image_page.second_reader", passed=True, code="second_reader_agrees")]
+    fix.checks = [Check(name="equation.no_text_layer", passed=True, code="no_text_layer")]
     assert is_image_page_item(element)
     assert not bulk_accept.is_bulk_candidate(fix, "equations", element)
     assert "p1-e2" not in [f.element_id for f in bulk_accept.candidates(result, "equations")]

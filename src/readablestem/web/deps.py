@@ -21,7 +21,6 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.responses import Response
 
 from readablestem.config import Settings
-from readablestem.observability.tracing import Tracer
 from readablestem.source import intake as source_intake
 from readablestem.source import pandoc as pandoc_step
 from readablestem.web import (
@@ -47,7 +46,6 @@ from readablestem.web.security import CARRIES_SECRET
 from readablestem.web.spend import DbSpendGuard
 from readablestem.web.uploads import UploadGate
 from readablestem.web.worker import ClientFactory, Converter, Worker
-from readablestem.web.worker_rows import RowReader, write_web_provider
 
 CSRF_FIELD = "csrf_token"
 SESSION_USER = "uid"
@@ -78,30 +76,22 @@ class AppContext:
     # worker claims nothing: not even the largest single model call would fit
     # (`spend.largest_reservation_usd`).
     min_headroom_usd: float = 0.0
-    # Handed to every conversion when tracing is on (`observability.tracing.make_tracer`).
-    tracer: Tracer | None = None
     # Uploads in progress (total and per user); `create_app` sizes it from settings.
     uploads: UploadGate = field(default_factory=lambda: UploadGate(limit=3))
     # Attempts per address and person on sign-in, upload and cron (`web.abuse`).
     limiter: RateLimiter = field(default_factory=RateLimiter)
     # The last sandbox probe of this process (`web.sandbox_status`): LaTeX source needs a PASS.
     sandbox: SandboxStatus = field(default_factory=SandboxStatus)
-    # With `WORKER_MODE=service`: the worker process's rows (`web.worker_rows`); None inline.
-    rows: RowReader | None = None
 
     def provider_health(self) -> ProviderHealth:
-        """The model provider as the worker's recent requests saw it: this process's own memory
-        when the worker is a thread here, the worker process's `ops_heartbeat` row when not."""
-        return HEALTH if self.rows is None else self.rows.provider()
+        """The model provider as the worker's recent requests saw it (this process's own
+        memory: the worker is a thread here)."""
+        return HEALTH
 
     def record_provider_call(self, outcome: str) -> None:
-        """A model request made in this (web) process ended with `outcome`: a reread. Inline,
-        `HEALTH` is the very memory the status page reads. With a worker service it is
-        written to this process's own provider row, which `RowReader.provider` adds to the
-        worker's."""
+        """A model request made in this (web) process ended with `outcome`: a reread. `HEALTH`
+        is the very memory the status page reads."""
         HEALTH.record(outcome)
-        if self.rows is not None:
-            write_web_provider(self.factory, HEALTH)
 
     @property
     def dev_login_enabled(self) -> bool:
@@ -128,10 +118,18 @@ class AppContext:
             self.worker.wake()
 
     def accepted_types(self, *, revision: bool = False) -> office_convert.AcceptedTypes:
-        """What this installation takes, worded once (`office_convert.accepted_types`).
-        `revision`: a revised version takes no LaTeX source."""
+        """What this installation takes, worded once (`office_convert.accepted_types`): the Office
+        kinds LibreOffice converts, and a Word file when it is read from the file itself
+        (`word_source_on`). `revision`: a revised version takes no LaTeX source, and its Word file
+        is not read from the file itself (`routes.jobs._place_word`)."""
         kinds = office_convert.input_kinds(self.settings)
-        return office_convert.accepted_types(kinds, self.latex_source_on and not revision)
+        if self.word_source_on and not revision and "docx" not in kinds:
+            kinds = ("docx", *kinds)
+        return office_convert.accepted_types(
+            kinds,
+            self.latex_source_on and not revision,
+            image_pages=self.settings.feature_image_pages,
+        )
 
     @property
     def model_vendor(self) -> str:
@@ -315,14 +313,17 @@ def conversions_closed(ctx: AppContext, user: CurrentUser) -> str | None:
 # --------------------------------------------------------------------------- rate limits
 
 
-def enforce(request: Request, rule_name: str, key: str | None = None) -> None:
+def enforce(
+    request: Request, rule_name: str, key: str | None = None, *, limit: int | None = None
+) -> None:
     """Count one attempt against `rule_name` (for this address, or `key`); 429 page when
-    the allowance is used up. Logs the rule name only, never the address."""
+    the allowance is used up. `limit`: this key's allowance when it is not the rule's own (a
+    tier's, `access.uploads_per_window`). Logs the rule name only, never the address."""
     ctx = get_ctx(request)
     if not ctx.settings.rate_limits_enabled:
         return
     key = key or client_ip(request, ctx.settings.trusted_proxy_hops)
-    wait = ctx.limiter.check(rule_name, key)
+    wait = ctx.limiter.check(rule_name, key, limit)
     if wait is None:
         return
     log_event(logger, "rate_limited", logging.WARNING, rule=rule_name)
@@ -330,6 +331,8 @@ def enforce(request: Request, rule_name: str, key: str | None = None) -> None:
     title, what, context = REFUSAL_WORDS.get(
         rule_name, ("Too many attempts", "There have been too many attempts.", {})
     )
+    rule = ctx.limiter.rules[rule_name]
+    what = what.format(limit=rule.limit if limit is None else limit, minutes=rule.window_s // 60)
     raise PageError(
         429,
         title,
@@ -366,6 +369,13 @@ REFUSAL_WORDS: dict[str, tuple[str, str, dict[str, Any]]] = {
         "This network has made several new accounts in the last hour. An existing account "
         "can still sign in.",
         _SIGN_IN_BACK,
+    ),
+    # The rule and its numbers: `{limit}` and `{minutes}` are the person's own (`enforce`).
+    "upload_user": (
+        "Too many uploads",
+        "Each account can upload {limit} files every {minutes} minutes, and this account has "
+        "reached that. Files already uploaded keep converting.",
+        {},
     ),
     "zip_user": (
         "Too many zip downloads",
@@ -548,8 +558,6 @@ def render(
         "provider_window_minutes": int(provider_health.WINDOW_S // 60),
         "retention_rules": retention.rules_line(ctx.settings),
         "opt_in_days": ctx.settings.opt_in_retention_days,
-        # Course notation (FEATURE_NOTATION_MEMORY): its pages are in the main navigation.
-        "courses_enabled": ctx.settings.feature_notation_memory,
         # Sign-up mode and the limits of the open tier, for the pages whose words differ
         # (docs/web.md "Sign-up modes").
         "signup_open": ctx.settings.signup_open,

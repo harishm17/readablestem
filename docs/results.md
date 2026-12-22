@@ -6,14 +6,15 @@ the definitions; each result's own report is linked from its section.
 
 | Result set | Run on | Pipeline | Seen before the run? | Report |
 |---|---|---|---|---|
-| [fresh5](#latest-registered-result-fresh5-2026-11-04): 26 documents, 1,715 equations | 2026-11-04 | 0.5.9 | No: registered, run once; strata A to C read again at 0.5.23 (2026-11-27) to decide the flag policy (eval-flag-policy.md (deleted 2026-12-05, see decisions/0011-flag-policy-withdrawn.md)) | [eval-equation-fresh5.md](eval-equation-fresh5.md) |
+| [fresh5](#latest-registered-result-fresh5-2026-11-04): 26 documents, 1,715 equations | 2026-11-04 | 0.5.9 | No: registered, run once; strata A to C read again at 0.5.23 (2026-11-27) to decide the flag policy, since withdrawn ([ADR 0011](decisions/0011-flag-policy-withdrawn.md)) | [eval-equation-fresh5.md](eval-equation-fresh5.md) |
 | [First registered held-out run](#first-registered-held-out-result-2026-10-14): 15 OpenStax sections, 242 pages | 2026-10-14 | 0.4.0 | No: registered | [PROOF.md](../PROOF.md) |
-| [Re-measurement on the same 15 sections](#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result) | 2026-10-21 | 0.5.0 and later | Yes: not a blind result | [remeasurement-2026-10-21.md](remeasurement-2026-10-21.md) |
+| [Re-measurement on the same 15 sections](#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result) | 2026-10-21 | 0.5.0 and later | Yes: not a blind result | [history.md](history.md) |
 | [Scanned and handwritten pages](#scanned-and-handwritten-pages-converted-on-request-2026-10-21) | 2026-10-21 and later | 0.5.0 and later | Partly: said in the section | [eval-image-pages.md](eval-image-pages.md), [eval-handwriting.md](eval-handwriting.md) |
+| [Earlier results](#earlier-held-out-and-development-results): arXiv papers (held out, and development) and chemistry (held out) | 2026-10-21, 2026-11-03 | 0.5.3 for the development set, older for the others | Said in the section | [history.md](history.md) |
 | [Development sample](#development-sample-pipeline-040-2026-10-12): 3 OpenStax sections | 2026-10-12 | 0.4.0 | Yes: the rules were tuned on it | [eval.md](eval.md) |
 
-Other reports (real papers from arXiv, chemistry, tables, the parsing benchmark) are listed in
-the [documentation index](README.md).
+Other reports are listed in the [documentation index](README.md), and finished ones in
+[history.md](history.md).
 
 There are two kinds of number here, and they must not be mixed. The first kind is measured
 on documents the system had never been run on, with the protocol written down before the
@@ -175,21 +176,19 @@ What was fixed before the run, and can be checked now:
 | Compared | ReadableSTEM against the chatbot recipe instructors copy (Purdue's one-sentence prompt, [quoted from its page](https://www.purdue.edu/innovativelearning/tools-resources/accessibility/digital-instructional-materials-accessibility-checklist/digital-math/) as of 2026-10-09, on claude-opus-5-5 and claude-haiku-5-5) and against Docling, MinerU and PyMuPDF4LLM, on equations, headings, figures and invented content |
 | Not measured | whether a wrong equation changes the meaning, and whether the figure judge agrees with a person: those labels are mine to make and do not exist yet |
 
-To make the recording again, `PROVIDER=anthropic ENV_FILE=/path/to/.env proof/record-heldout.sh`
-(the caps are in the script; this run's were $26 for ReadableSTEM and $13, $2.50 and $3.50
-for the chatbot arms and their judge, within a $45 ceiling), or `PROVIDER=openai` for the
-registration's OpenAI models. The recording code, the caps and the reproduction path are
-described in [docs/proof.md](proof.md). `make proof` replays the committed recording and
-writes [PROOF.md](../PROOF.md) (about ten minutes, no key) with the pipeline as it was when the
-run was recorded, so reproduce it from the tag: `git checkout proof-heldout-2026-10 && make
-proof` (later commits change the product, and a recording cannot be replayed through code that
-asks the models something else; `make proof-check` still checks its hashes anywhere). The report of the development sample is
-[`proof/PROOF-development-sample.md`](../proof/PROOF-development-sample.md) (`make proof
-SET=smoke-physics-2 PROOF_EXTRA="--out proof/PROOF-development-sample.md"`).
+`make proof`, at the tag `proof-heldout-2026-10`, replays the committed recording and writes
+[PROOF.md](../PROOF.md) (about ten minutes, no key); [docs/proof.md](proof.md) has the steps.
+Later commits change the product, and a recording cannot be replayed through code that asks the
+models something else; `make proof-check` checks its hashes on every commit. The recording is made
+at the tag too: `PROVIDER=anthropic ENV_FILE=/path/to/.env proof/record-heldout.sh` (this run's caps
+were $26 for ReadableSTEM and $13, $2.50 and $3.50 for the chatbot arms and their judge, within a
+$45 ceiling), or `PROVIDER=openai` for the registration's OpenAI models. The report of the
+development sample is
+[`proof/PROOF-development-sample.md`](../proof/PROOF-development-sample.md).
 
 ## Re-measurement on the same sections, 2026-10-21 (not a blind result)
 
-The current system (pipeline 0.5.0 and later changes, `docs/remeasurement-2026-10-21.md`) was run
+The current system (pipeline 0.5.0 and later changes; the full report is in git, [history.md](history.md)) was run
 again, through the same held-out path, on the same 15 sections: two runs, production settings, the
 page math pass off. **These sections have been examined since the registered run** (the errors of the
 registered run were read, and the 0.5.0 rules were written to fix classes of them), so these numbers
@@ -216,10 +215,9 @@ interval -0.069 to +0.020, sign-flip p = 0.39): no difference this set can detec
 registered run had -0.118 (-0.199 to -0.025). The change of ReadableSTEM itself on these sections is
 +0.093 (95% +0.039 to +0.144, sign-flip p = 0.023). What got worse: equations with no gold partner and no match in the PDF went from 0.027 to 0.234 by the registered rule (0.011 to 0.208 with the rows of a derivation checked one at a time). An audit of 30 of them (seeded, by section) found no wrong or invented reading: 25 were correct readings the check cannot support (22 are pictures of equations, which the 0.5.0 layout now reads and 0.4.0 left as figures, so the PDF holds no text for them; 3 are derivations whose rows are not one run of the text layer) and 5 were spans that swallowed neighboring text. The comparable number is the equations that have a text layer: 0.035 (0.015 by rows) against 0.027 (0.011) registered. The check asks whether an equation without an answer-key partner can be found in the PDF's text; it cannot tell a right reading of a picture from a wrong one. The share of wrong equations a person is asked about fell (flag recall 0.34 to
 0.21, precision 0.79 to 0.89). Chemistry is as before (0.04). Recorded spend $9.23. The same recipe
-on the development sets (one run each, `docs/eval-page-math.md`): Haiku 0.514 against 0.486 on 114
-pages, Opus 0.586 and ReadableSTEM 0.597 on 49, a tie on math sections; the symbols score is in
-`docs/eval-page-math.md`. A replay of this run reproduces every number but one axe-core count
-(`docs/remeasurement-2026-10-21.md`, deviation 1). The recording is not committed
+on the development sets (one run each): Haiku 0.514 against 0.486 on 114
+pages, Opus 0.586 and ReadableSTEM 0.597 on 49, a tie on math sections. A replay of this run
+reproduces every number but one axe-core count. The recording is not committed
 (`~/.cache/a11y-proof/heldout-remeasure-2026-10-21`).
 
 ## Scanned and handwritten pages, converted on request (2026-10-21)
@@ -245,12 +243,28 @@ a different job; [docs/eval-image-pages.md](eval-image-pages.md), [ADR 0007](dec
   papers because the $9 spending cap for the run was reached; 42 pages, 1,147 equations, registered
   before the run): 0.66 exactly right (0.69 on the symbols score) against 0.62 (0.66) for the typed
   PDFs of the same papers, a difference inside the noise, with 5 wrong equations in every 100 not
-  asked about when it was measured (10 for the typed PDFs); since 2026-10-22 every converted block
-  with math is a decision, and a replay of the same recorded answers left none unasked
-  (docs/eval-image-pages.md, "Update: math always required"); $0.136 a page.
+  asked about when it was measured (10 for the typed PDFs); from 2026-10-22 every converted block
+  with math was a decision, and a replay of the same recorded answers left none unasked
+  (that rule was withdrawn on 2026-12-05, [ADR 0007](decisions/0007-image-pages.md), point 12); $0.136 a page.
 - It is slower (about 20 to 30 seconds a page), it costs four to six times a typed page, and a
   model can misread handwriting and small symbols; the measurements are on synthetic scans, nine
   papers and 24 held-out handwritten pages, with no measurement of how long checking takes.
+
+## Earlier held-out and development results
+
+The site's [Known limits](https://readablestem.com/limits) page cites these. They are equations only, end to
+end, on older pipelines; the full reports are in git ([history.md](history.md)).
+
+- **Research papers typeset with LaTeX, held out** (2026-10-21, registered before the run): on 15 held-out
+  papers (71 pages, 1,826 gold equations; arXiv papers, the authors' own LaTeX as the answer key), 0.583
+  exactly right (95% interval 0.447 to 0.688); the chatbot recipe on Opus 0.641 and on Haiku 0.641, no
+  difference this set can detect. It asks a person about 5.6 things per page.
+- **Research papers, development, not held out** (25 papers, 114 pages, 2,350 equations, 2026-11-03,
+  pipeline 0.5.3): 0.735 exactly right (0.677 to 0.783) against Haiku 0.675; on the 6 papers that had an
+  Opus answer then, 0.764 against Opus 0.784. These papers were used to build and tune the tool.
+- **Chemistry, held out** (377 gold equations, 5 sections of OpenStax Chemistry, 2026-10-21): **211 (0.560)**
+  right as chemistry, 51 (0.135) on the strict primary score, which counts notation the answer key happens
+  to use. Of the 255 equations it found, 83% were right as chemistry; 121 were not found.
 
 ## Development sample (pipeline 0.4.0, 2026-10-12)
 
@@ -262,10 +276,10 @@ CI runs with them (`data/eval/baseline-*.json`).
 | Task | n | Result | Cost |
 |---|---|---|---|
 | Equations | 30 | `exact_lenient` 0.767 (95% CI 0.591 to 0.882); a perfect transcriber scores 0.833 here, because of known gaps in the scorer; mean TEDS 0.864 | $0.0017 per equation |
-| Headings | 121 | recall 0.793 (CI 0.713 to 0.856), level accuracy 0.740, precision 0.850 (113 predicted against 121 gold, on the layout production runs, measured since 0.5.35; it was 0.914 with 105 predicted while the eval read the layout with every switch off: under the production layout 8 repeated run-in labels are headings again, docs/eval.md, "Made again at 0.5.35"; all 8 are on weak evidence, which has been an optional note and no decision since 0.5.28). The gold counts the label and the title of an OpenStax box as two headings; the outline keeps one (docs/eval.md, "Doubled box headings") | no model call |
+| Headings | 121 | recall 0.793 (CI 0.713 to 0.856), level accuracy 0.740, precision 0.950 (96 of 101 predicted, CI 0.889 to 0.979), on the layout production runs, at 0.5.36 (docs/eval.md, "Made again at 0.5.36"). The gold counts the label and the title of an OpenStax box as two headings; the outline keeps one (layout.md, "Headings") | no model call |
 | Figures | 13 | judge pass 1.000 (CI 0.772 to 1.000); the judge is a model and is not yet calibrated against human labels | $0.0039 per figure |
 | Whole pages | 3 sections, 43 PDF pages | equation recall 1.000, precision 0.545 (0.968 without prose math); 0 static and 0 axe-core violations; 0.233 required decisions per PDF page, of which 6 of 10 pointed at a real error (recorded 2026-10-21, before the 2026-11-02 heading changes, which remove 2 of its heading decisions) | $0.0034 per PDF page; median 33 s per section (n = 3) |
-| Tables (local mode, no model; off by default) | 197 tables | recall 0.909 (CI 0.857 to 0.958), precision 0.984 (CI 0.953 to 0.994), TEDS 0.866 | no model call |
+| Tables (local mode, no model) | 197 tables | recall 0.970 (191 of 197, CI 0.930 to 0.995), precision 0.979 (191 of 195, CI 0.948 to 0.992), TEDS 0.916 (CI 0.877 to 0.949), at 0.5.36 | no model call |
 
 The numbers leave several things out.
 

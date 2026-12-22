@@ -4,6 +4,7 @@ and nothing is added without that."""
 
 from __future__ import annotations
 
+import base64
 import logging
 import re
 from html import unescape
@@ -31,7 +32,7 @@ VEC_V = canonical_symbol(r"\vec{v}")
 
 @pytest.fixture
 def web(tmp_path):
-    env = WebEnv(tmp_path, feature_notation_memory=True)
+    env = WebEnv(tmp_path)
     with env.running() as client:
         env.allow(ALICE)
         env.allow(BOB)
@@ -125,12 +126,16 @@ def test_ticked_symbols_are_added_with_the_meaning_chosen_and_the_rest_are_not(w
     path = f"/courses/{course_id}"
     response = submit(web, path, [BOLD_D, REALS], meaning={REALS: "other"})
     assert response.status_code == 303 and response.headers["location"] == path
+    # the notice is in the session cookie, which carries no content: it names no symbol
+    cookie = response.headers["set-cookie"].split("=", 1)[1].split(".", 1)[0]
+    assert "bold d" not in base64.b64decode(cookie + "=" * (-len(cookie) % 4)).decode()
     added = {e.canonical: e for e in entries(web)}
     assert set(added) == {BOLD_D, REALS}
     assert added[BOLD_D].meaning == "vector" and added[REALS].meaning == "other"
     assert {e.source for e in added.values()} == {"document"}
     after = web.browser.get(path).text
-    assert "Added to Physics 1:" in text_of(after) and "From a document" in text_of(after)
+    said = text_of(after)
+    assert "Added 2 symbols to the course." in said and "From a document" in said
     _, fields = form_of(after)  # what is left to decide is still offered
     assert BOLD_D not in fields["key"] and VEC_V in fields["key"]
 

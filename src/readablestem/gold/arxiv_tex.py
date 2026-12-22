@@ -31,7 +31,7 @@ What it does, in order (each step is a function, and has a test in `tests/test_a
    instead, and blocks them for the page choice (a page is used only when every equation on it
    is known).
 
-Limits (also in docs/eval-realworld.md): an align block split by numbers is a convention, not a
+Limits: an align block split by numbers is a convention, not a
 fact about the PDF; macros with delimited parameters, `\newenvironment` with arguments, packages
 that define maths commands (`physics`, `braket`) are not expanded unless the author defined them
 in the source; an equation inside a picture or a float that its own words cannot place is
@@ -192,22 +192,6 @@ _CONTROL_WORD = re.compile(r"\\([A-Za-z@]+)")
 _DEFINERS = re.compile(
     r"\\(?P<kind>newcommand|renewcommand|providecommand|DeclareRobustCommand|DeclareMathOperator"
     r"|newenvironment|renewenvironment|def|gdef|edef|xdef|let|DeclareMathAlphabet)(?P<star>\*?)(?![A-Za-z@])"
-)
-_BUILTINS_NOT_TO_EXPAND = frozenset(
-    # structure that matters more than a user's redefinition of it
-    {
-        "begin",
-        "end",
-        "left",
-        "right",
-        "frac",
-        "sqrt",
-        "text",
-        "mathrm",
-        "mathbf",
-        "mathbb",
-        "mathcal",
-    }
 )
 
 
@@ -456,7 +440,6 @@ DISPLAY_ENVS = (
     "alignat",
     "displaymath",
 )
-INLINE_ENVS = ("math",)
 SKIP_ENVS = frozenset({"verbatim", "lstlisting", "minted", "filecontents", "comment"})
 # Typeset content that sits somewhere else than where it is typed (floats), or inside a picture:
 # its mathematics is extracted, and placed by its own words.
@@ -474,9 +457,6 @@ FLOAT_ENVS = frozenset(
         "pgfpicture",
         "tikzcd",
     }
-)
-NUMBERED_ENVS = frozenset(
-    {"equation", "align", "gather", "multline", "eqnarray", "flalign", "alignat"}
 )
 
 

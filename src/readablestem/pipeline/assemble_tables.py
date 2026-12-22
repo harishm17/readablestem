@@ -19,8 +19,8 @@ lands here and not in `assemble.py`. It writes:
   two columns of a term and its text, else one paragraph per cell; no table, no image;
 - otherwise the image of the table, kept and flagged like a figure or an equation that
   was not converted: a fixed alt text, the caption, a border and a "Not converted."
-  note (never colour alone). `data-reason` says why ("table_not_rebuilt" when rebuilding
-  tables is off, a step's reason, or "no_fix" / "no_output" from assembly).
+  note (never colour alone). `data-reason` says why (a step's reason, or
+  "no_fix" / "no_output" from assembly).
 
 A table that goes on from the page before (`REASON_CONTINUED`) is written with the header rows
 of the part before it, when it has none of its own and the columns are the same
@@ -100,9 +100,6 @@ class RenderContext(Protocol):
         """Add CSS to this document's stylesheet (once per name)."""
         ...
 
-    math_alttext: bool
-    """Write each reading as the `alttext` of its `<math>` (`Settings.mathml_alttext`)."""
-
 
 # Spacing accents a text layer may give for maths accents (as tables._ACCENTS).
 _SPACING_ACCENTS = frozenset("\u02c6\u02dc\u00af\u02d9\u00a8\u02c7\u02d8")
@@ -180,23 +177,23 @@ def text_html(grid: TableGrid, caption: str | None = None) -> str:
     term and its text -> a description list (a term and what goes with it stay
     together); every cell a short term -> a list; anything else -> one paragraph per
     cell. The caption ("Table 3 ...", taken out of the text by layout) comes first, as a
-    paragraph. All text is escaped."""
+    paragraph. All text is escaped, its blanks and checkboxes written as a page's
+    (`inline_text.render_words`)."""
+    words = inline_text.render_words
     order = sorted(grid.cells, key=lambda c: (c.row, c.col))
     said = [(c, _said(c)) for c in order if _said(c)]
-    parts = [f"<p>{escape_text(' '.join(caption.split()))}</p>"] if caption else []
+    parts = [f"<p>{words(' '.join(caption.split()))}</p>"] if caption else []
     rows: dict[int, list[str]] = {}
     for cell, text in said:
         rows.setdefault(cell.row, []).append(text)
     pairs = list(rows.values())
     if grid.cols == 2 and all(len(t) == 2 and len(t[0].split()) <= TERM_WORDS for t in pairs):
-        items = "".join(
-            f"<dt>{escape_text(term)}</dt><dd>{escape_text(text)}</dd>" for term, text in pairs
-        )
+        items = "".join(f"<dt>{words(term)}</dt><dd>{words(text)}</dd>" for term, text in pairs)
         parts.append(f"<dl>{items}</dl>")
     elif all(len(text.split()) <= TERM_WORDS for _, text in said):
-        parts.append("<ul>" + "".join(f"<li>{escape_text(t)}</li>" for _, t in said) + "</ul>")
+        parts.append("<ul>" + "".join(f"<li>{words(t)}</li>" for _, t in said) + "</ul>")
     else:
-        parts.extend(f"<p>{escape_text(text)}</p>" for _, text in said)
+        parts.extend(f"<p>{words(text)}</p>" for _, text in said)
     return "".join(parts)
 
 
@@ -241,26 +238,27 @@ def estimate_min_width_em(grid: TableGrid) -> float:
     return sum(columns) + _CELL_EDGES_EM * grid.cols
 
 
-def _scroll_attrs(grid: TableGrid, prefix: str) -> str:
+def _scroll_attrs(grid: TableGrid, prefix: str, name: str | None = None) -> str:
     """Attributes that make a wide table's box a named tab stop ("" if not wide).
 
     `.table-scroll` scrolls sideways when the table is wider than the screen (WCAG
     1.4.10: the table scrolls, not the page). Keyboard users can only scroll a box that
     can take focus (axe `scrollable-region-focusable`), but a tab stop on every small
     table would make a long document tedious to tab through, so only tables that may be
-    too wide for a phone get one, named by the caption (else "Table"), as equations do.
+    too wide for a phone get one, named by the caption (else `name`, `table_names`), as
+    equations do.
     """
     if estimate_min_width_em(grid) < WIDE_TABLE_EM:
         return ""
     if grid.caption and grid.caption.strip():
-        name = (
+        label = (
             f'aria-label="{escape_text(" ".join(grid.caption.split()))}"'
             if caption_has_maths(grid)
             else f'aria-labelledby="{prefix}-caption"'
         )
     else:
-        name = 'aria-label="Table"'
-    return f' role="group" {name} tabindex="0"'
+        label = f'aria-label="{escape_text(name or "Table")}"'
+    return f' role="group" {label} tabindex="0"'
 
 
 def _row_said(grid: TableGrid, row: int) -> list[str]:
@@ -329,10 +327,46 @@ def carry_headers(
     return carried, refused
 
 
+def table_names(elements: Iterable[Element], fixes: Mapping[str, Fix]) -> dict[str, str]:
+    """The name of each table written as a table that has no caption, by element id, so a
+    screen reader's list of tables and regions tells them apart: a part that goes on from a
+    captioned table on the page before (`REASON_CONTINUED`) is "<that caption>, continued";
+    any other is "Table 2 of 4", counted over the tables written as tables, as sidebars are
+    ("Table" when there is one). A caption is never invented: the name is said, not shown.
+    `elements` in reading order."""
+    written = [
+        (element, grid)
+        for element in elements
+        if element.kind is Kind.TABLE
+        and text_grid(fix := fixes.get(element.id)) is None
+        and (grid := rebuilt_grid(fix)) is not None
+    ]
+    names: dict[str, str] = {}
+    named_on_page: dict[int, str] = {}  # the caption of the last table of a page, if it has one
+    for number, (element, grid) in enumerate(written, 1):
+        caption = " ".join((grid.caption or element.caption or "").split())
+        before = named_on_page.get(element.page - 1)
+        if not caption and before and REASON_CONTINUED in element.reasons:
+            names[element.id] = f"{before}, continued"
+            caption = before
+        elif not caption:
+            names[element.id] = f"Table {number} of {len(written)}" if len(written) > 1 else "Table"
+        if caption:
+            named_on_page[element.page] = caption
+        else:
+            named_on_page.pop(element.page, None)
+    return names
+
+
 def render_table_element(
-    element: Element, fix: Fix | None, ctx: RenderContext, carried: TableGrid | None = None
+    element: Element,
+    fix: Fix | None,
+    ctx: RenderContext,
+    carried: TableGrid | None = None,
+    name: str | None = None,
 ) -> str:
-    """`carried`: the grid with the header rows of the part before it (`carry_headers`)."""
+    """`carried`: the grid with the header rows of the part before it (`carry_headers`).
+    `name`: what the table is called when it has no caption (`table_names`)."""
     written = text_grid(fix)
     if written is not None:
         caption = written.caption or element.caption
@@ -347,8 +381,8 @@ def render_table_element(
             # Layout took the "Table N" caption out of the text, so a proposal without it
             # (an edited grid) would lose it: it is the table's caption either way.
             grid = grid.model_copy(update={"caption": element.caption})
-        table = render_table(grid, id_prefix=prefix, math_alttext=ctx.math_alttext)
-        attrs = ctx.id_attr(element.id) + _scroll_attrs(grid, prefix)
+        table = render_table(grid, id_prefix=prefix, name=name)
+        attrs = ctx.id_attr(element.id) + _scroll_attrs(grid, prefix, name)
         return f'<div class="table-scroll"{attrs}>{table}</div>'
     if fix is None:
         reason = "no_fix"
@@ -359,7 +393,7 @@ def render_table_element(
     else:
         reason = "no_output"
     caption = (
-        f"<figcaption>{escape_text(' '.join(element.caption.split()))}</figcaption>"
+        f"<figcaption>{inline_text.render_words(' '.join(element.caption.split()))}</figcaption>"
         if element.caption and element.caption.strip()
         else ""
     )

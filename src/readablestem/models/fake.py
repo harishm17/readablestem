@@ -18,7 +18,6 @@ from readablestem.core.budget import JobBudget
 from readablestem.core.types import ModelCall, Outcome
 from readablestem.models.base import T, VisionRequest
 from readablestem.models.pricing import cost_usd, estimate_max_cost_usd, png_size
-from readablestem.models.verifier import Verifier
 
 
 def image_key(png: bytes) -> str:
@@ -43,8 +42,6 @@ class FakeVisionClient:
     input_tokens: int = 800
     output_tokens: int = 60
     requests: list[VisionRequest] = field(default_factory=list)
-    # The job's second automated check, as on the real client (`verifier.verifier_of`).
-    verifier: Verifier | None = None
     # Free-text answers (`run_text`), chosen like the others: by (step, first image), then a
     # responder, then a default.
     text_by_image: dict[tuple[str, str], str | None] = field(default_factory=dict)

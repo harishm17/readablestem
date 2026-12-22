@@ -9,6 +9,10 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpx2
@@ -218,6 +222,47 @@ def test_a_fallback_that_served_the_request_is_charged_for_every_attempt():
     assert call.cost_usd == pytest.approx(expected)
     # the call says who answered; the model asked stays what was asked
     assert (call.model, call.served_model) == (OPUS, "claude-opus-4-8")
+
+
+# --- one cache write per prompt -------------------------------------------------------
+
+
+def test_calls_sent_together_on_a_cold_prompt_send_one_first_then_the_rest():
+    # Each of eight requests sent at once on a prompt the cache does not hold would write it.
+    prompt, other = (f"{INSTRUCTIONS} ({uuid.uuid4()})" for _ in range(2))  # never sent before
+    other_arrived = threading.Event()
+    alone: list[int] = []  # requests on the prompt on the wire while the first was out
+
+    class Wire8(Wire):
+        def __call__(self, request: httpx2.Request) -> httpx2.Response:
+            system = json.loads(request.content)["system"][0]["text"]
+            if system.startswith(other):
+                other_arrived.set()
+            elif not alone:
+                alone.append(0)
+                other_arrived.wait(10)  # a different prompt is not held behind this one
+                time.sleep(0.3)  # time for any request that was not held to arrive
+                alone[0] = (
+                    sum(
+                        json.loads(r.content)["system"][0]["text"].startswith(prompt)
+                        for r in self.requests
+                    )
+                    + 1
+                )
+            return super().__call__(request)
+
+    wire = Wire8(message_body())
+    client = AnthropicVisionClient(make_settings(), make_budget(), http_client=wire.client())
+    with ThreadPoolExecutor(9) as pool:
+        sent = [
+            pool.submit(client.run, make_request(instructions=text), Out)
+            for text in [prompt] * 8 + [other]
+        ]
+        answers = [future.result()[1].outcome for future in sent]
+    assert answers == ["ok"] * 9
+    assert other_arrived.is_set()
+    assert alone == [1]  # the first went alone, then the seven
+    assert len(wire.requests) == 9
 
 
 # --- structured output with each step's schema ----------------------------------------

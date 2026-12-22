@@ -17,8 +17,13 @@ sign-in, under the same rules as the first time.
   the same user as well (docs/web.md "Identities and nOAuth"). With open sign-up
   (`SIGNUP_MODE=open`) an identity whose address belongs to nobody yet makes the account
   (`OpenSignup`), within the day's limit on new accounts, and is linked to it.
-- **Google** still signs in by verified email, as before: its identity is only recorded,
-  on the first sign-in after this release, and changes nobody's access.
+- **Google** signs in by verified email. The first Google sign-in of an address records
+  its identity with that address; after that, a Google sign-in with the address and another
+  `sub` (a Google account re-created on the address, or the address reassigned) is refused
+  (`claim_google`), so a user's own address and each linked one keep the account they first
+  signed in with. While a user has a Google identity whose address was not recorded, any other
+  `sub` is refused on every address of theirs, since that identity may be the address's own.
+  Removing a linked address forgets the identity it signed in with, and those without an address.
 - Nothing is recorded for people who are refused: not on the allowlist (SIGNUP_MODE=
   allowlist), or blocked, or turned away because the day's sign-ups are full.
 """
@@ -32,7 +37,7 @@ from sqlalchemy import ColumnElement, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from readablestem.web import access, linked_emails, tombstones
+from readablestem.web import access, forms, linked_emails, tombstones
 from readablestem.web.database import utc_today
 from readablestem.web.db import AuthIdentity, QuotaDay, User, session_scope, utcnow
 from readablestem.web.quota import try_take_signup
@@ -57,7 +62,8 @@ class SignIn:
     "use_google" (open sign-up, Microsoft: the address is not one the directory vouches for,
     or it belongs to an invited person or an admin: sign in with Google); "blocked" (sign-up
     is open, and an admin has blocked this person, or the address is another person's linked
-    Google address); or "signups_full" (sign-up is open, and today's limit on new accounts is
+    Google address); "subject_mismatch" (Google: the address already signs in with another
+    Google account); or "signups_full" (sign-up is open, and today's limit on new accounts is
     used up). For "not_allowlisted", "blocked" and "signups_full" `email` is the address the
     refusal page shows the person. `created` is True when this sign-in made the account."""
 
@@ -129,7 +135,7 @@ def user_with(session: Session, identity: Identity) -> User | None:
     )
 
 
-def link(session: Session, user_id: str, identity: Identity) -> None:
+def link(session: Session, user_id: str, identity: Identity, email: str | None = None) -> None:
     session.add(
         AuthIdentity(
             user_id=user_id,
@@ -137,19 +143,63 @@ def link(session: Session, user_id: str, identity: Identity) -> None:
             issuer=identity.issuer,
             subject=identity.subject,
             tenant=identity.tenant,
+            email=email,
         )
     )
 
 
-def remember(factory: sessionmaker[Session], user_id: str, identity: Identity) -> None:
-    """Record the identity of someone who has just signed in, unless it is recorded
-    already (for them, or for another user: it is then left where it is)."""
-    try:
-        with session_scope(factory) as session:
-            if session.scalar(select(AuthIdentity.id).where(*_key(identity))) is None:
-                link(session, user_id, identity)
-    except IntegrityError:  # recorded by a sign-in running at the same moment
-        pass
+def claim_google(session: Session, user: User, identity: Identity, email: str) -> bool:
+    """May this Google account sign in as `user` with `email`, one of their addresses? If so it is
+    recorded with that address. False when the address, or possibly the address, already signs
+    in with another account (a Google account re-created on the address, or the address
+    reassigned to someone else, has the same address and a new `sub`):
+
+    - the address has an identity with another `sub`; or
+    - the user has an identity recorded before addresses were kept (`email` NULL), which may be
+      this address's, and this `sub` is not one of theirs. The account it belongs to is known
+      by its `sub`, signs in, and gives its row the address, so the refusal ends by itself.
+
+    The user's row is held from the check to the record, both in the caller's transaction, so
+    two accounts signing in at once cannot both be the address's first."""
+    session.get(User, user.id, with_for_update=True)
+    row = session.scalar(select(AuthIdentity).where(*_key(identity)))
+    theirs = session.scalars(
+        select(AuthIdentity).where(
+            AuthIdentity.user_id == user.id,
+            AuthIdentity.provider == identity.provider,
+            AuthIdentity.issuer == identity.issuer,
+        )
+    ).all()
+    subjects = {r.subject for r in theirs if r.email == email}
+    if subjects and identity.subject not in subjects:
+        return False
+    known = row is not None and row.user_id == user.id
+    if not known and any(r.email is None for r in theirs):
+        return False
+    if row is None:
+        link(session, user.id, identity, email)
+    elif known and row.email is None:
+        row.email = email
+    return True  # a row that is another user's is left where it is
+
+
+def forget_google(session: Session, email: str) -> int | None:
+    """Forget the Google accounts recorded for the account at `email` and end its sessions, so
+    each of its addresses takes the Google account it next signs in with: the way back in for a
+    person refused by an account recorded with the wrong address. How many were forgotten, or
+    None when nobody has that address. For the operator (`ops forget-google`), who has made sure
+    who is asking."""
+    user = session.scalar(select(User).where(User.email == email))
+    if user is None:
+        return None
+    rows = session.scalars(
+        select(AuthIdentity).where(AuthIdentity.user_id == user.id, AuthIdentity.provider == GOOGLE)
+    ).all()
+    for row in rows:
+        session.delete(row)
+    user.session_version += 1
+    forms.forget_user(session, user.id)
+    return len(rows)
 
 
 def microsoft_sign_in(

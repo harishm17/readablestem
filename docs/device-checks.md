@@ -222,9 +222,9 @@ with NVDA in Firefox and again in Chrome. Use NVDA's own keys: the Elements list
 headings, landmarks, links and tables, H for the next heading, T for the next table, and
 Insert+Space to switch between browse mode and focus mode. NVDA reads math with MathCAT when it
 is set up in the NVDA settings: write down whether it is, and the NVDA, MathCAT and browser
-versions. The test of the `MATHML_ALTTEXT` setting with NVDA and MathCAT is a different
-test with its own decision rule: [mathml-alttext.md](mathml-alttext.md). Run both in one session
-if you can.
+versions. With MathCAT, also try a fraction, a matrix, a formula with a charge (SO4 2-), a
+reaction with states and a nuclide: write down what NVDA says (words such as "aqueous", or letters
+and "(aq)"), and whether NVDA+Alt+M lets you step through the parts.
 
 Result: not done
 Date:

@@ -67,7 +67,9 @@ def convert(tmp_path: Path, body: str, *, preamble: str = "", limits=FAST, files
     for name, content in (files or {}).items():
         (project / name).write_text(content)
     out = tmp_path / "out"
-    outcome = latexml.convert(project, "main.tex", out, limits=limits)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(latexml, "LIMITS", limits)
+        outcome = latexml.convert(project, "main.tex", out)
     text = ""
     for rel in (latexml.XML_PATH, latexml.DOC_PATH):
         path = out / rel

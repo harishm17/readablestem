@@ -7,11 +7,9 @@ from __future__ import annotations
 
 import io
 import zipfile
-from pathlib import Path
 
 import pytest
 
-import readablestem
 from fixtures.web.support import (
     ALICE,
     BOB,
@@ -25,8 +23,6 @@ from fixtures.web.support import (
 from readablestem.core.types import Status
 from readablestem.web.db import Job, session_scope
 from readablestem.web.security import VIEW_CSP
-
-DEMO = Path(readablestem.__file__).parent / "web" / "demo" / "index.html"
 
 
 @pytest.fixture
@@ -68,7 +64,7 @@ def zip_of(response) -> zipfile.ZipFile:
 
 
 def folder_of(job_id: str) -> str:
-    return f"secret-heading-kinematics-{job_id[:6]}"
+    return f"notes-{job_id[:6]}"  # named from the uploaded file, notes.pdf
 
 
 # --------------------------------------------------------------------------- the route

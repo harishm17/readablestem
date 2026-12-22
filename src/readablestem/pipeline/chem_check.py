@@ -57,7 +57,6 @@ Kind = Literal[
     "elements", "coefficient", "charge", "state", "arrow", "extra", "missing", "swallowed"
 ]
 
-STATES = frozenset({"aq", "s", "l", "g"})
 _MINUS = "−"
 _MINUS_LIKE = "−–—‒‐‑-"
 _FORWARD = "→⟶⇒⟹⟼"
@@ -112,7 +111,7 @@ def _local(tag: object) -> str:
 class Species:
     """One chemical species as the page writes it. `body` is the flat formula with its
     counts and charge (`SO42−`), `coefficient` the number in front (digits only, a fraction
-    bar dropped), `state` one of `STATES`. `strong` is chemistry-only evidence: a state, a
+    bar dropped), `state` aq, s, l or g. `strong` is chemistry-only evidence: a state, a
     charge, or two element symbols with a count."""
 
     coefficient: str

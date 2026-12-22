@@ -5,8 +5,8 @@ inline equation of the table, its id on `TableCell.equation_id`. The equation st
 cell's crop like any inline equation, with its line context, its checks and its place in the
 review. The table step's model reads the whole table once and writes a cell's maths as LaTeX
 when it sees it; the cells it wrote as text (a lone plus-or-minus sign, a symbol, `p < 0.05`)
-were most of the maths of a table that the pipeline missed (docs/eval-equation-diagnostics.md,
-D1). This puts what the equation step read into those cells when the page is written.
+were most of the maths of a table that the pipeline missed. This puts what the equation step
+read into those cells when the page is written.
 
 Rules, all on the grids and fixes (no model, no text layer):
 
@@ -110,14 +110,6 @@ def with_cell_readings(elements: Iterable[Element], fixes: Mapping[str, Fix]) ->
         if grid is not None:
             out[element.id] = fix.model_copy(update={"table": TableFix(grid=grid)})
     return out
-
-
-def without_cell_equations(elements: list[Element]) -> list[Element]:
-    """`elements` without the equations of table cells, and the cells without their id. With the
-    tables feature off a table is kept as its picture, so nothing would write these equations and
-    the equation step would read them for nothing."""
-    ids = cell_equation_ids(elements)
-    return without_cell_equations_of(elements, ids) if ids else elements
 
 
 def _placed(element: Element, fix: Fix | None) -> TableGrid | None:

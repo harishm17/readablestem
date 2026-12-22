@@ -129,13 +129,8 @@ def test_an_equation_kept_as_an_image_can_be_described(review):
     assert not any("not checked" in a for a in alts(html) if "omega" in a)
 
 
-@pytest.mark.parametrize(
-    ("typed", "problem"),
-    [
-        ("<script>alert(1)</script> omega", "was not saved"),
-    ],
-)
-def test_a_description_goes_through_the_alt_text_checks(review, typed, problem):
+def test_a_description_goes_through_the_alt_text_checks(review):
+    typed, problem = ("<script>alert(1)</script> omega", "was not saved")
     post(review, "p1-e2", action="reject")
     response = post(review, "p1-e2", action="describe", description=typed)
     fix = stored(review).fix_for("p1-e2")
@@ -193,9 +188,10 @@ def test_a_page_is_left_out_of_review_and_output(review):
 
 
 def test_the_last_page_cannot_be_left_out(review):
-    pages_post(review, 2, "omit", version=current_version(review))
+    for number in (2, 3):  # every page but the first
+        pages_post(review, number, "omit", version=current_version(review))
     response = pages_post(review, 1, "omit", version=current_version(review))
     assert response.status_code == 303
-    assert omitted(review) == [1]  # unchanged
+    assert omitted(review) == [1, 2]  # unchanged
     page = page_of(review, "?page=1")
     assert "At least one page has to stay in the file." in unescape(page)

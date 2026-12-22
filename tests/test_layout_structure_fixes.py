@@ -135,25 +135,32 @@ def test_short_numbered_lines_with_no_paragraph_between_are_a_list_not_headings(
     assert texts(analyze(pdf_of(fill)), Kind.HEADING) == []
 
 
-def label_page(inset: float):
+def label_page(inset: float, boxed: bool):
     """Body text at the margin, and two worked examples whose label and text sit `inset`
-    points in (a box)."""
+    points in, with a rectangle drawn round each example when `boxed`."""
+
+    def example(page, y, last):
+        top = y
+        y = one(page, y, "Solution", "hebo", x=72 + inset)
+        y = para(page, y, last, lines=1, x=72 + inset)
+        if boxed:
+            page.draw_rect(pymupdf.Rect(72, top - 14, 540, y - 6), color=(0, 0, 0), width=0.8)
+        return y
 
     def fill(number, page):
         y = para(page, 72)
         y = para(page, y)
         y = para(page, y)
-        y = one(page, y, "Solution", "hebo", x=72 + inset)
-        y = para(page, y, "First find the net force on the cart.", lines=1, x=72 + inset)
-        y = para(page, y)
-        y = one(page, y, "Solution", "hebo", x=72 + inset)
-        para(page, y, "Then divide by the mass of the cart.", lines=1, x=72 + inset)
+        y = example(page, y, "First find the net force on the cart.")
+        y = para(page, y + 10)
+        example(page, y, "Then divide by the mass of the cart.")
 
     return fill
 
 
-def test_a_repeated_bold_run_in_label_is_bold_text_not_a_heading():
-    layout = analyze(pdf_of(label_page(18)))
+@pytest.mark.parametrize(("inset", "boxed"), [(18, False), (8, True)])
+def test_a_repeated_bold_run_in_label_is_bold_text_not_a_heading(inset, boxed):
+    layout = analyze(pdf_of(label_page(inset, boxed)))
     labels = [e for e in layout.elements if e.kind == Kind.HEADING]
     assert [e.text for e in labels] == ["Solution", "Solution"]
     assert all(REASON_RUN_IN_LABEL in e.reasons for e in labels)
@@ -393,9 +400,7 @@ def test_answer_options_inside_one_block_are_split_or_flagged_never_silent(lines
     # the flagged block has a decision of its own, and its notice follows that decision
     fixes = text_decisions(options, {})
     assert [f.reason for f in fixes] == ["text.option_labels"] * flagged
-    assert [n.code for n in from_fixes(options, fixes, long_descriptions=False)] == [
-        "option_labels"
-    ] * flagged
+    assert [n.code for n in from_fixes(options, fixes)] == ["option_labels"] * flagged
     assert from_reasons(options, fixes) == []
 
 

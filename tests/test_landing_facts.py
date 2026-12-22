@@ -1,10 +1,10 @@
 """The public pages' numbers and licence wording agree with PROOF.md, the README and the eval
 reports.
 
-PROOF.md is written by `make proof` from the recorded held-out run (CI replays it and fails on
-any difference), so it is the source of the registered numbers. The re-measurement numbers
-are those of docs/results.md; the real-world, development, chemistry and handwriting numbers
-are their own reports' (docs/eval-*.md). /limits states them all in prose and the landing page
+PROOF.md is written from the recorded held-out run (CI replays it at its tag and fails on
+any difference), so it is the source of the registered numbers. The re-measurement, real-world,
+development and chemistry numbers are those of docs/results.md; the handwriting numbers are
+docs/eval-handwriting.md's. /limits states them all in prose and the landing page
 a short summary; these tests fail when a page and those files drift, when a number that is not blind
 is shown without saying so, and when a development number is not labelled as one.
 """
@@ -20,7 +20,6 @@ from fixtures.web.support import WebEnv
 
 ROOT = Path(__file__).resolve().parent.parent
 PROOF = (ROOT / "PROOF.md").read_text(encoding="utf-8")
-REALWORLD = (ROOT / "docs/eval-realworld.md").read_text(encoding="utf-8")
 HANDWRITING = (ROOT / "docs/eval-handwriting.md").read_text(encoding="utf-8")
 
 
@@ -56,7 +55,8 @@ def test_the_landing_page_summarises_without_overclaiming(pages):
     assert "about half came out exactly right end to end (0.50)" in limits
     assert "against 0.62 for the chatbot" not in limits
     assert 'href="/guides/readablestem-mathpix-latexml">All results and other tools' in pages["/"]
-    assert "about 5.6 things per page" in REALWORLD and "5.7 decisions per page" in HANDWRITING
+    assert "about 5.6 things per page" in squash(RESULTS)
+    assert "5.7 decisions per page" in HANDWRITING
     assert "**242**" in PROOF
     # Development numbers stay on /limits, labelled there.
     assert "0.735" not in landing and "development set" not in landing.lower()
@@ -95,12 +95,6 @@ def test_limits_remeasurement_matches_the_results_page_and_says_not_blind(pages)
     assert "## Re-measurement on the same sections, 2026-10-21 (not a blind result)" in RESULTS
 
 
-DEV_BASELINE = (ROOT / "docs/eval-dev-baseline-2026-11-03.md").read_text(encoding="utf-8")
-
-
-CHEMISTRY = (ROOT / "docs/eval-chemistry-heldout.md").read_text(encoding="utf-8")
-
-
 LICENCE_SENTENCE = (
     "The code is MIT. The hosted service links PyMuPDF, which is AGPL-3.0, so the service is "
     "offered under AGPL-3.0 terms"
@@ -131,19 +125,20 @@ def test_limits_first_registered_result_is_history_and_matches_proof_md(pages):
 
 def test_the_other_results_match_their_reports_and_development_is_labelled(pages):
     text = squash(pages["/limits"])
-    # Real-world held-out part (docs/eval-realworld.md, "The short version").
-    assert "15 held-out papers (71 pages, 1,826 gold equations" in REALWORLD
-    assert "0.583" in REALWORLD and "on Opus 0.641" in REALWORLD and "on Haiku 0.641" in REALWORLD
+    # Real-world held-out part (docs/results.md, "Earlier held-out").
+    results = squash(RESULTS)
+    assert "15 held-out papers (71 pages, 1,826 gold equations" in results
+    assert "0.583" in results and "on Opus 0.641" in results and "on Haiku 0.641" in results
     assert "15 arXiv papers, 71 pages, 1,826 equations" in text
     assert "0.58 of equations exactly right end to end." in text and "against 0.64" not in text
     # Development baseline: labelled as development, never as held out.
-    assert "0.735" in DEV_BASELINE and "0.675" in DEV_BASELINE
-    assert "0.764" in DEV_BASELINE and "Opus 0.784" in DEV_BASELINE
+    assert "0.735" in results and "0.675" in results
+    assert "0.764" in results and "Opus 0.784" in results
     assert "Development set, not held out (25 arXiv papers, 114 pages, 2,350 equations" in text
     assert "0.735 exactly right end to end." in text
     assert "against 0.675" not in text and "0.764 against 0.784" not in text
     # Chemistry and handwriting.
-    assert "**211 (0.560)**" in CHEMISTRY and "377 gold equations, 5 sections" in CHEMISTRY
+    assert "**211 (0.560)**" in results and "377 gold equations, 5 sections" in results
     assert "5 OpenStax chemistry sections, 377 equations): 0.56 right as chemistry" in text
     assert "24 pages of real human handwriting (205 expressions, held-out)" in HANDWRITING
     assert "**0.566**" in HANDWRITING

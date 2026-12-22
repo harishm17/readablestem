@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Withdrawn 2026-12-13**: the code is deleted (it was off in production, and the page reader reads typed math pages instead). It was **Proposed**, behind `FEATURE_PAGE_MATH` (default off). Development sets: no effect on OpenStax (docs/eval-page-math.md). Real LaTeX PDFs (arXiv): about +2 points of exact equations on the development papers and on a fresh registered split of 18 papers, but more wrong equations nobody is asked about (+1.1 per 100 on the fresh split, registered limit +0.5), so it is not on by default (docs/eval-realworld.md) |
+| Status | **Withdrawn 2026-12-13**: the code is deleted (it was off in production, and the page reader reads typed math pages instead). It was **Proposed**, behind `FEATURE_PAGE_MATH` (default off). Development sets: no effect on OpenStax (docs/eval-page-math.md; this and the other reports named here are in git: docs/history.md). Real LaTeX PDFs (arXiv): about +2 points of exact equations on the development papers and on a fresh registered split of 18 papers, but more wrong equations nobody is asked about (+1.1 per 100 on the fresh split, registered limit +0.5), so it is not on by default (docs/eval-realworld.md) |
 | Date | 2026-10-21 |
 | Decider | Harish |
 
@@ -134,7 +134,7 @@ variant that only compares readings and never changes spans was not built or mea
 
 ## Update 2026-11-04: still not on
 
-`FEATURE_PAGE_MATH` is still off by default in code and is not among the flags that are on in production ([deploy-railway.md](../deploy-railway.md), "Feature flags in production"). The status above stands: Proposed. Equation work since then went into other settings (`EQUATION_LINE_CONTEXT`, `EQUATION_GLYPH_CHECKS`, `EQUATION_GLYPH_RECONCILE`, `FLAG_POLICY`), which are on in production. A second mechanism with the same aim, the page witness (`FEATURE_PAGE_WITNESS`, 2026-11-03: one model call per math page whose disagreements with the crop readings become decisions), is not in this record. It was tested on twelve development papers ([eval-equation-round5.md](../eval-equation-round5.md)), changed no reading, hit its registered stop rule (a gain of 0.0 points against the 2 needed) and stays off.
+`FEATURE_PAGE_MATH` is still off by default in code and is not among the flags that are on in production ([deploy-railway.md](../deploy-railway.md), "Feature flags in production"). The status above stands: Proposed. Equation work since then went into other settings (`EQUATION_LINE_CONTEXT`, `EQUATION_GLYPH_CHECKS`, `EQUATION_GLYPH_RECONCILE`, `FLAG_POLICY`), which are on in production. A second mechanism with the same aim, the page witness (`FEATURE_PAGE_WITNESS`, 2026-11-03: one model call per math page whose disagreements with the crop readings become decisions), is not in this record. It was tested on twelve development papers (`eval-equation-round5.md` in git, [history.md](../history.md)), changed no reading, hit its registered stop rule (a gain of 0.0 points against the 2 needed) and stays off.
 
 ## Update 2026-10-21: real LaTeX PDFs
 

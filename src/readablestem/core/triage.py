@@ -61,12 +61,6 @@ _log = logging.getLogger(__name__)
 BELOW_ACCEPT = "below_accept"
 # Reason for a member of a group of repeated headings (`Fix.group_key`).
 REPEATED_LABEL = "heading.repeated_label"
-# Code of the second automated check's note on a figure (`figure_step.second_check`, ADR
-# 0005). Optional by policy in this version, but unlike the other notes it says the alt
-# text may not match the image, so the review screen never calls it something small.
-# The figure step writes it as a literal, so the message-table test can find the code;
-# keep the two in step.
-SECOND_CHECK_MISMATCH = "second_check_mismatch"
 
 
 # --------------------------------------------------------------------------- sources
@@ -77,8 +71,7 @@ SECOND_CHECK_MISMATCH = "second_check_mismatch"
 DOUBT = "doubt"
 RULE = "rule"
 PIPELINE = "pipeline"
-# The risk bands of `risk_rank`, and the last one the review stops above.
-BANDS = (1, 2, 3, 4, 5)
+# The risk bands of `risk_rank` are 1 to 5; this is the last one the review stops above.
 STOP_AFTER_BAND = 3
 
 
@@ -101,7 +94,7 @@ SOURCE_ROWS = (
     # under the bar, a repeated heading
     Source(PIPELINE, DOUBT, None, frozenset()),
     # layout doubts a paragraph or list item: right-to-left words, or option labels
-    # (`pipeline.notices.text_decisions`); or the finished page lacks its words
+    # (`pipeline.notices.text_decisions`); or the finished page lacks an element's words
     # (`pipeline.notices.not_on_page_decisions`)
     Source(
         "text", DOUBT, 2, frozenset({"text.rtl_order", "text.option_labels", "text.not_on_page"})
@@ -145,8 +138,6 @@ SOURCE = "source"  # a LaTeX or Word source the reader could not read
 LAYOUT = "layout"  # layout doubts the words of a paragraph or list item
 UNPROVEN = "unproven"  # a figure called decorative that nothing proves is
 NOTE = "note"  # never asks
-
-CLASSES = (FILE, READERS, GEOMETRY, NOTHING_MADE, UNDER_LINE, SOURCE, LAYOUT, UNPROVEN, NOTE)
 
 
 @dataclass(frozen=True)
@@ -202,10 +193,15 @@ REASONS: tuple[Reason, ...] = (
         "page_reading_mismatch",
         "reader_crop_mismatch",  # the page reader's reading and the crop's, both shown
         "fallback_not_reread",
-        "second_reader_differs",
         "not_equation_unconfirmed",  # the main model could not confirm a cheap "not an equation"
     ),
     *_rows(GEOMETRY, _E, "half_fraction"),
+    # an equation whose reading says nothing (no speech could be made, or it is empty): the
+    # student would hear nothing where the formula is
+    *_rows(NOTHING_MADE, _E, "speech_failed", "speech_empty"),
+    # a main-model reading no check could hold (`unchecked_under_line`): its confidence is all
+    # there is, as for a picture
+    *_rows(UNDER_LINE, _E, "below_accept"),
     # a table cell's equation read twice (the cell's own and the table's) with different results
     *_rows(READERS, _E, "differs_from_table_reading"),
     # --- equations: notes. A style difference is a heuristic about a font, and a picture of an
@@ -223,13 +219,10 @@ REASONS: tuple[Reason, ...] = (
         "reader_reading",
         "single_reading_crop_failed",
         "fallback_answer",
-        "speech_failed",
-        "speech_empty",
         "glyph_reconciled",
         "number_dropped",
         "slash_kept",
         "unit_dropped",
-        "second_reader_agrees",
         "flag_policy",  # withdrawn: only stored results carry it
         # passed checks that say a reading was held against nothing
         "bold_letter",
@@ -300,7 +293,6 @@ REASONS: tuple[Reason, ...] = (
         _F,
         "too_long",
         "redundant_prefix",
-        "second_check_mismatch",
         "long_description_unsure",
         "values_from_image",
         "values_printed_unchecked",
@@ -329,7 +321,10 @@ REASONS: tuple[Reason, ...] = (
         "heading.repeated_label",
     ),
     # --- the words of a page read from its picture, and of layout's own doubts
-    *_rows(NOTHING_MADE, _P, "illegible", "inline_math_invalid"),
+    *_rows(NOTHING_MADE, _P, "illegible"),
+    # a formula of the words, or of a figure's or table's caption, that did not validate: it
+    # stays in the text as its LaTeX in brackets, unread as maths
+    *_rows(NOTHING_MADE, _P | _F | _T, "inline_math_invalid"),
     *_rows(
         NOTE,
         _P,
@@ -350,7 +345,10 @@ REASONS: tuple[Reason, ...] = (
     *_rows(READERS, _P | _E | _T | _F, "reader_doubt"),
     # the page reader said a figure's description cannot give what the task needs
     *_rows(NOTHING_MADE, _F, "description_not_enough"),
-    *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels", "text.not_on_page"),
+    *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels"),
+    # the finished page lacks the words of an element: every kind whose words the check holds
+    # (`pipeline.output_audit.held_words`; an equation's are counted by another check)
+    *_rows(LAYOUT, _P | _T | _F, "text.not_on_page"),
     # --- nothing usable was made, whatever the kind (`Fix.reason` of a failed or abstained fix)
     *_rows(
         NOTHING_MADE,
@@ -478,6 +476,29 @@ def asks_check(
     if check.severity == "error":
         return True
     return asks(kind, check.code or check.name, element_id=element_id)
+
+
+# The codes that say a reading was held against nothing: a picture of an equation (no text layer)
+# or a region with no characters the comparison could use (`equation_step.not_compared`).
+UNCHECKED_CODES = frozenset(
+    {"no_text_layer", "no_characters", "no_usable_characters", "unmapped_characters"}
+)
+# The check written when the page reader's reading of the same formula agrees (a second reader).
+_PAGE_READING_AGREES = "equation.page_reading"
+
+
+def unchecked_under_line(
+    kind: Kind, checks: Sequence[Check], confidence: float | None, line: float
+) -> bool:
+    """Does a reading no check could hold ask on its confidence? Where nothing in the file or a
+    second reader can be held against it (`UNCHECKED_CODES`, and no agreeing page reading), the
+    model's own confidence is all there is, as for a picture: under `line` a person decides
+    (reason `below_accept`). Anywhere else the confidence is not a reason."""
+    if confidence is None or confidence >= line or reason_of(kind, BELOW_ACCEPT) is None:
+        return False
+    if any(c.passed and c.name == _PAGE_READING_AGREES for c in checks):
+        return False
+    return any(c.code in UNCHECKED_CODES for c in checks)
 
 
 def required(
@@ -663,12 +684,6 @@ def open_decisions(fixes: Iterable[Fix]) -> int:
     return review_load(list(fixes)).open_decisions
 
 
-def second_check_note(fix: Fix) -> bool:
-    """An optional note nobody has acted on yet that comes from the second automated
-    check: a possible mismatch between the alt text and the image."""
-    return fix.optional_note and any(c.code == SECOND_CHECK_MISMATCH for c in fix.failed_checks)
-
-
 def tier_reasons(fix: Fix) -> list[str]:
     """Why a fix has its tier, as content-free codes (sorted, no repeats).
 
@@ -748,6 +763,14 @@ class ReviewLoad:
     # person, of any kind (as the tier counts above are). Not in `as_dict`: the eval reports
     # what the pipeline asked for.
     actions: Counter[str] = field(default_factory=Counter)
+    # Optional notes a person acted on (pressed "Looks right", edited, kept the picture): with
+    # `unopened`, every optional note. The screens' "N of M notes checked" (`notes`).
+    checked_notes: int = 0
+
+    @property
+    def notes(self) -> int:
+        """Optional notes, checked or not: a heading group counts once."""
+        return self.checked_notes + self.unopened
 
     @property
     def open_decisions(self) -> int:
@@ -782,6 +805,7 @@ class ReviewLoad:
         self.required_by_class.update(other.required_by_class)
         self.optional_by_reason.update(other.optional_by_reason)
         self.actions.update(other.actions)
+        self.checked_notes += other.checked_notes
 
     def as_dict(self) -> dict:
         return {
@@ -825,4 +849,6 @@ def review_load(fixes: Sequence[Fix]) -> ReviewLoad:
     for unit in units(fixes):
         if (action := action_of(unit)) is not None:
             load.actions[action] += 1
+            if action in DECIDED_ACTIONS and unit[0].review == "optional":
+                load.checked_notes += 1
     return load

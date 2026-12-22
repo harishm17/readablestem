@@ -59,7 +59,7 @@ import sys
 import tempfile
 import zipfile
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -252,7 +252,6 @@ _PUT_IN = (_W + "ins", _W + "moveTo", _W + "cellIns")
 _TAKEN_OUT = (_W + "del", _W + "moveFrom", _W + "cellDel")
 # The parts of a Word file whose text the PDF shows: the body, its notes, headers and footers.
 _WORD_PARTS = re.compile(r"word/(?:document|header\d*|footer\d*|footnotes|endnotes)\.xml")
-_PAGES = re.compile(rb"<(?:\w+:)?Pages>\s*(\d{1,6})\s*<")
 _NOTES_TYPE = "/relationships/notesSlide"
 _SLIDE_TYPE = "/relationships/slide"
 
@@ -266,11 +265,7 @@ class Census:
     accepted or rejected (LibreOffice prints the deleted words, and moved text in both of its
     places; a move is one of each); `comments`; `speaker_notes`:
     slides whose notes hold text; `hidden_slides`; `typed_equations`: equations typed in the
-    editor of Word or PowerPoint, which the PDF holds as glyphs. `units` is what a charge could
-    count before the PDF exists: for a deck its own slide list, hidden slides counted
-    (`units_exact` when every entry of the list is a slide part; an entry with no part is not
-    counted); for a Word file the page count its properties state, which is an estimate, or
-    None when they state none."""
+    editor of Word or PowerPoint, which the PDF holds as glyphs."""
 
     kind: str
     tracked_insertions: int = 0
@@ -279,8 +274,6 @@ class Census:
     speaker_notes: int = 0
     hidden_slides: int = 0
     typed_equations: int = 0
-    units: int | None = None
-    units_exact: bool = False
     # a Word file the reader took itself (`FEATURE_WORD_SOURCE`): no PDF was made of it
     read_from_file: bool = False
 
@@ -301,12 +294,8 @@ class Census:
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 raise ValueError("not a census")
             counts[name] = value
-        units = data.get("units")
-        if units is not None and (not isinstance(units, int) or isinstance(units, bool)):
-            raise ValueError("not a census")
         return Census(
-            kind=str(data["kind"]), units=units, units_exact=data.get("units_exact") is True,
-            read_from_file=data.get("read_from_file") is True, **counts,
+            kind=str(data["kind"]), read_from_file=data.get("read_from_file") is True, **counts,
         )  # fmt: skip
 
 
@@ -319,7 +308,6 @@ class _Tally:
         self.count: Counter[str] = Counter()
         self.show = ""  # the `show` attribute of a slide
         self.slide_ids: list[str] = []
-        self.slide_overflow = 0
         self.notes_text = False  # the body placeholder of a notes slide holds text
         self._skip = 0
         self._root = True
@@ -337,8 +325,6 @@ class _Tally:
         elif tag == _P + "sldId":
             if len(self.slide_ids) < MAX_ENTRIES:
                 self.slide_ids.append(attrib.get(_R + "id", ""))
-            else:
-                self.slide_overflow += 1
         elif tag == _P + "sp":
             self._body = False
         elif tag == _P + "ph":
@@ -419,7 +405,6 @@ def _census(archive: zipfile.ZipFile, kind: str) -> Census:
             tracked_deletions=sum(body[tag] for tag in _TAKEN_OUT),
             comments=comments.count[_W + "comment"] if comments else 0,
             typed_equations=body[_MATH],
-            units=_stated_pages(archive, names),
         )
     listed = _scan(archive, "ppt/presentation.xml")
     slide_parts = {
@@ -448,22 +433,34 @@ def _census(archive: zipfile.ZipFile, kind: str) -> Census:
         speaker_notes=noted,
         hidden_slides=hidden,
         typed_equations=equations,
-        units=len(found) if listed else None,
-        units_exact=bool(listed) and len(found) == len(slides) and not listed.slide_overflow,
     )
 
 
-def _stated_pages(archive: zipfile.ZipFile, names: set[str]) -> int | None:
-    """The page count the properties of a Word file state, an estimate (absent or wrong in 3 of
-    6 files probed), or None."""
-    if "docProps/app.xml" not in names:
-        return None
-    with archive.open("docProps/app.xml") as part:
-        found = _PAGES.search(part.read(_CHUNK))
-    return (int(found.group(1)) or None) if found else None
-
-
 # --------------------------------------------------------------------------- LibreOffice
+
+
+def install_folder(soffice: str) -> Path:
+    """What a confined Office child must execute and read to run `soffice`
+    (`uploads._office_child`): LibreOffice's install folder (the one holding `program/`, as
+    under /usr/lib or /opt), else the program file alone."""
+    program = Path(soffice).resolve()
+    return program.parent.parent if program.parent.name == "program" else program
+
+
+def _build_id(soffice: str) -> str | None:
+    """LibreOffice's build id (`buildid` in `program/versionrc` beside the program), or None.
+    A new profile that names it in `user/extensions/buildid` starts once: without it LibreOffice
+    clears its extension cache and restarts itself (exit 81), and the restart, confined, finds
+    its own pipe still in /tmp (`uploads._office_child`) and gives up."""
+    try:
+        lines = (Path(soffice).resolve().parent / "versionrc").read_text().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    for line in lines:
+        key, _, value = line.partition("=")
+        if key.strip() == "buildid" and value.strip():
+            return value.strip()
+    return None
 
 
 def _registry_modifications() -> str:
@@ -525,6 +522,9 @@ def convert(data: bytes, kind: str, soffice: str, timeout_s: float) -> bytes:
         (profile / "user" / "registrymodifications.xcu").write_text(
             _registry_modifications(), encoding="utf-8"
         )
+        if (build := _build_id(soffice)) is not None:
+            (profile / "user" / "extensions").mkdir()
+            (profile / "user" / "extensions" / "buildid").write_text(build, encoding="utf-8")
         source = work / f"input.{kind}"
         source.write_bytes(data)
         env = child_env() | {"HOME": str(work), "TMPDIR": str(work)}
@@ -625,30 +625,118 @@ class AcceptedTypes:
 
     `what`: the noun phrase for "is not ...", "Choose ..." ("a PDF or LaTeX file"). `note`: what to
     do with a Word or PowerPoint file when Office input is not installed ("" when it is).
+    `steps`: what to do with a file of each extension it does not take (`_NEXT_STEPS`).
+    `kinds`: the Office kinds it takes ("docx", "pptx"), for the upload field's own check.
     `sentence`: `what` and `note` as a statement for a page."""
 
     what: str
     note: str
+    steps: dict[str, str] = field(default_factory=dict)
+    kinds: tuple[str, ...] = ()
 
     @property
     def sentence(self) -> str:
         text = f"You can upload {self.what}."
         return f"{text} {self.note}" if self.note else text
 
+    def step_for(self, filename: str) -> str:
+        """The next step for a refused `filename`, by its extension: its row of `steps`, else
+        `note` ("" when there is neither)."""
+        extension = posixpath.splitext(filename.lower())[1].lstrip(".")
+        return self.steps.get(extension, self.note)
+
 
 NO_OFFICE_NOTE = "For a Word or PowerPoint file, save a copy as a PDF first."
 
 
-def accepted_types(kinds: tuple[str, ...], latex_source: bool = False) -> AcceptedTypes:
+def accepted_types(
+    kinds: tuple[str, ...], latex_source: bool = False, *, image_pages: bool = False
+) -> AcceptedTypes:
     """The accepted-types phrase for this installation: a PDF, LaTeX when source files are
     taken (`latex_source`: FEATURE_LATEX_SOURCE and a passing sandbox), and the Office `kinds`
-    LibreOffice can convert. Without Office input it adds how to turn such a file into a PDF."""
+    it takes. Without Office input it adds how to turn such a file into a PDF. `image_pages`:
+    scanned pages are read when asked for (FEATURE_IMAGE_PAGES), which a picture's step says."""
     parts = ["a PDF"]
     if latex_source:
         parts.append("LaTeX")
     parts.extend(_NAMES[k] for k in kinds)
     joined = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " or " + parts[-1]
-    return AcceptedTypes(joined + " file", "" if kinds else NO_OFFICE_NOTE)
+    return AcceptedTypes(
+        joined + " file",
+        "" if kinds else NO_OFFICE_NOTE,
+        _next_steps(kinds, image_pages=image_pages),
+        kinds,
+    )
+
+
+IMAGE_EXTENSIONS = ("jpg", "jpeg", "png", "gif", "heic", "heif", "tif", "tiff", "webp", "bmp")
+# The next step for a file this installation does not take, by its extension (ux-instructor
+# row 20): one table for the server's refusal (`routes.jobs.upload_error_message`) and the upload
+# field's own check (`static/app.js`, from `data-next-steps`), through `AcceptedTypes.steps`. A
+# row: the extensions, the Office kind a copy can be saved as when this installation takes it
+# (None: a PDF only), and the step. `{saved}` becomes "a PDF" or "a Word (.docx) file or a PDF";
+# `{scans}` is said where scanned pages are read when asked for (FEATURE_IMAGE_PAGES). An
+# extension this installation takes has no step.
+_NEXT_STEPS: tuple[tuple[tuple[str, ...], str | None, str], ...] = (
+    (
+        ("doc", "docx", "rtf", "odt"),
+        "docx",
+        "Open it in Word (or the program that made it), save a copy as {saved}, and upload that.",
+    ),
+    (
+        ("ppt", "pptx", "odp"),
+        "pptx",
+        "Open it in PowerPoint (or the program that made it), save a copy as {saved}, and upload "
+        "that.",
+    ),
+    (("txt", "md"), None, "Open it, print it to a PDF (Print, then Save as PDF), and upload that."),
+    (
+        IMAGE_EXTENSIONS,
+        None,
+        "Put the pictures in one PDF, in page order (a phone's scanner app does this, or Print, "
+        "then Save as PDF), and upload that.{scans}",
+    ),
+)
+_SAVED = {"docx": "a Word (.docx) file", "pptx": "a PowerPoint (.pptx) file"}
+SCANS_STEP = " Check “Convert scanned or handwritten pages” to have its pages read."
+
+
+def _next_steps(kinds: tuple[str, ...], *, image_pages: bool) -> dict[str, str]:
+    """`_NEXT_STEPS` for this installation: what to do with a file of each extension it does not
+    take, given the Office `kinds` it takes and whether scanned pages are read when asked for."""
+    steps: dict[str, str] = {}
+    for extensions, kind, step in _NEXT_STEPS:
+        saved = f"{_SAVED[kind]} or a PDF" if kind is not None and kind in kinds else "a PDF"
+        text = step.format(saved=saved, scans=SCANS_STEP if image_pages else "")
+        steps.update((extension, text) for extension in extensions if extension not in kinds)
+    return steps
+
+
+_PROGRAMS = {"docx": "Word", "pptx": "PowerPoint"}
+
+
+def office_context(kinds: tuple[str, ...], word_source: bool) -> dict[str, object]:
+    """How a page names the Office files this installation turns into a PDF (`kinds`, ux-instructor
+    row 21), so no page names a kind it does not convert. `word_source`: a Word file is read from
+    the file itself first (FEATURE_WORD_SOURCE), so only one it cannot read becomes a PDF.
+
+    `office_on`: any kind is converted, `office_kinds` which. `office_files`: the programs,
+    "Word or PowerPoint", "Word" or "PowerPoint" (`office_conversion`: "Word and PowerPoint
+    conversion"). `office_to_pdf`: the subject of "is turned into a PDF first" ("A Word or
+    PowerPoint file", "A PowerPoint file, or a Word file that cannot be read from the file
+    itself,"), "" when none is."""
+    files = " or ".join(_PROGRAMS[kind] for kind in KINDS if kind in kinds)
+    to_pdf = f"A {files} file" if files else ""
+    if word_source and "docx" in kinds:
+        unread = "Word file that cannot be read from the file itself"
+        to_pdf = f"A PowerPoint file, or a {unread}," if "pptx" in kinds else f"A {unread}"
+    return {
+        "office_on": bool(kinds),
+        "office_kinds": kinds,
+        "office_files": files,
+        "office_conversion": files.replace(" or ", " and ") + " conversion",
+        "office_to_pdf": to_pdf,
+    }
 
 
 # --------------------------------------------------------------------------- the child

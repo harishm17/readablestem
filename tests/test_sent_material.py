@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import dataclasses
 import shutil
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +22,6 @@ from fixtures.web.support import ALICE, WebEnv, login, make_settings
 from readablestem.config import ConfigError
 from readablestem.ops import launch
 from readablestem.web import offices, recipients
-from readablestem.web.dates import format_day
 from readablestem.web.recipients import MATERIALS, html_text, vendor_sentence
 
 ONLY_CUTOUTS = (
@@ -58,9 +57,7 @@ def places(env: WebEnv) -> dict[str, str]:
     return {name: html_text(page) for name, page in pages.items()}
 
 
-@pytest.mark.parametrize(
-    "switch", ["feature_tables", "math_reader_openai_enabled", "feature_page_reader"]
-)
+@pytest.mark.parametrize("switch", ["feature_page_reader", "feature_image_pages"])
 def test_each_sending_setting_moves_every_place_together(tmp_path, switch):
     base_env = WebEnv(tmp_path / "base", model_provider="anthropic")
     on_env = WebEnv(tmp_path / "on", model_provider="anthropic", **{switch: True})
@@ -125,7 +122,7 @@ def silent_page(tmp_path, monkeypatch) -> None:
 @pytest.mark.parametrize(
     "case,match",
     [
-        ("no sentence", "FEATURE_TABLES sends pictures of tables but the privacy notice does not"),
+        ("no sentence", "always on sends pictures of tables but the privacy notice does not"),
         # The real row of the reader's route for typed pages with no maths: it has no date
         # until the notice states it, and turning the setting on before that must not start.
         ("no date", "PAGE_READER_NO_MATH_PAGES sends .* has no date it was first stated"),
@@ -135,22 +132,13 @@ def test_production_refuses_a_sending_setting_the_pages_do_not_state(
     tmp_path, monkeypatch, case, match
 ):
     # The shipped settings start: every row they turn on is stated and dated.
-    profile = prod(tmp_path, cron_token="c" * 40, daily_spend_cap_usd=5, contact_email="a@b.c")
+    profile = prod(tmp_path, daily_spend_cap_usd=5, contact_email="a@b.c")
     profile.production_profile().check_production()
-    settings = prod(tmp_path, feature_tables=True)
+    settings = prod(tmp_path)
     if case == "no sentence":
         silent_page(tmp_path, monkeypatch)
     elif case == "no date":
         settings = prod(tmp_path, page_reader_no_math_pages=True)
-    elif case == "before its start":
-        # Stated today as a coming change: the notice lists it while it is off.
-        start = datetime.now(UTC).date() + timedelta(days=1)
-        dated(monkeypatch, "tables", start - timedelta(days=1), starts=start)
-        tables = next(m for m in MATERIALS if m.key == "tables")
-        coming = launch.rendered_notice(prod(tmp_path, feature_tables=False)) or ""
-        assert f"Not before {format_day(start)}" in coming and html_text(tables.what) in coming
-    else:
-        dated(monkeypatch, "tables", datetime.now(UTC).date() + timedelta(days=2))
     with pytest.raises(ConfigError, match=f"production start refused: .*{match}"):
         settings.check_production()
     assert any(match.split(" ")[0] in item for item in launch.launch_blockers(settings=settings))

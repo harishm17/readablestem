@@ -3,18 +3,16 @@
 Why a judge: alt text has no exact-match metric. Two good descriptions of one graph can
 share few words, so string overlap (BLEU, ROUGE) mostly measures phrasing. The judge
 answers two narrow questions instead (does the candidate carry the key information; does
-it state anything false) plus a 1-5 usefulness score. `eval calibrate` measures how far
-those answers can be trusted against Harish's own labels before any number is published.
+it state anything false) plus a 1-5 usefulness score. It is not checked against a
+person's own labels.
 
 Design choices:
 - The image, when given. The figures eval passes the figure's PNG (`image=`), and the
   prompt then makes the image the ground truth: OpenStax alt texts vary from 39 to 980
   characters, and some leave out what a figure shows. Without an image the reference is
   the ground truth (the text-only mode). The two modes are different instruments: the
-  gate refuses to compare reports graded by different judge prompts, and the bias
-  probes record which mode they ran in (`judge_mode`).
-- Blind. Nothing in the request says which system wrote the candidate (the bias probes
-  in `calibration.py` even feed it the reference itself as a candidate).
+  gate refuses to compare reports graded by different judge prompts.
+- Blind. Nothing in the request says which system wrote the candidate.
 - Main model (`settings.main_model`, gpt-6.1-sol) with no fallback: a judge that silently
   switched models would change the measuring instrument mid-run. A failed call is
   recorded and the item is left unjudged.
@@ -31,7 +29,7 @@ Design choices:
 Pass rule: `conveys_key_information and not factual_error`. The score is reported
 separately (mean score) and used by the length-bias probe.
 
-Long descriptions and chart data tables (FEATURE_LONG_DESCRIPTIONS) have a rubric of
+Long descriptions and chart data tables have a rubric of
 their own, `judge_long` (prompt `judge_long_description.md`, always with the image):
 accurate, complete, no invented values, and the table's values within tolerance. It is
 not calibrated against human labels yet.
@@ -313,24 +311,19 @@ def make_judge(
     settings: Settings,
     budget: JobBudget,
     *,
-    run_client: VisionClient | None,
+    run_client: VisionClient,
     provider: Provider | None = None,
     model: str | None = None,
     fake: bool = False,
 ) -> JudgeSetup:
     """The judge for a run. Reuses the run's client when the judge settings are the run's
     (OpenAI, nothing chosen); otherwise builds the judge's own client on the same
-    `budget`, so one cap covers the run and its judge. `run_client` None: there is no run
-    (the invented-content judge), so the judge always gets its own. `fake` gives an
-    offline `FakeVisionClient`. Raises `ConfigError` when the judge provider's key is
+    `budget`, so one cap covers the run and its judge. `fake`: the run's client is the
+    offline one, and it judges too. Raises `ConfigError` when the judge provider's key is
     missing, now and not on the first call."""
     chosen = judge_settings(settings, provider, model)
-    if fake:
-        from readablestem.models.fake import FakeVisionClient
-
-        return JudgeSetup(run_client or FakeVisionClient(budget=budget), chosen)
-    if run_client is not None and chosen == settings:
+    if fake or chosen == settings:
         return JudgeSetup(run_client, chosen)
     from readablestem.models import make_live_client
 
-    return JudgeSetup(make_live_client(chosen, budget, second_check=False), chosen)
+    return JudgeSetup(make_live_client(chosen, budget), chosen)

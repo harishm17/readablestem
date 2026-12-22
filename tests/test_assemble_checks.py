@@ -9,7 +9,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from readablestem.core.types import Check, Element, Fix
+from readablestem.core.types import Element, Fix
 from readablestem.pipeline import (
     export_canvas,
     export_docx,
@@ -31,9 +31,9 @@ VENDOR = Path(html_checks.__file__).parent / "vendor"
 # The word rule 7 bans, built at run time so a repo-wide grep for it stays clean.
 
 
-def doc(body: str, *, lang: str = "en", title: str = "T", head: str = "") -> str:
+def doc(body: str, *, lang: str = "en", title: str = "T") -> str:
     return (
-        f'<!doctype html><html lang="{lang}"><head><title>{title}</title>{head}</head>'
+        f'<!doctype html><html lang="{lang}"><head><title>{title}</title></head>'
         f"<body><main>{body}</main></body></html>"
     )
 
@@ -70,8 +70,6 @@ def sample_html(notice: str | None = None) -> str:
         (doc("<p><li>item in a paragraph</li></p>"), "list_structure"),
         (doc('<img src="https://example.org/a.png" alt="">'), "external_resource"),
         (doc('<p><a href="#x"><img src="data:," alt=""></a></p><p id="x">x</p>'), "empty_link"),
-        (doc('<p class="tc-ffff00">x</p>', head="<style>.tc-ffff00 { color: #ffff00; }</style>"),
-         "low_contrast"),
     ],
 )  # fmt: skip
 def test_each_rule_reports_its_code(html, code):
@@ -101,8 +99,6 @@ def test_a_character_that_is_not_text_never_reaches_any_output():
 
     (check,) = [c for c in static_checks(html) if c.name == "html.characters"]
     assert (check.passed, check.code) == (False, "unreadable_character")
-    assert check.added_on is not None
-    assert Check.model_validate({"name": "html.characters", "passed": True}).added_on is None
 
     epub = export_epub.export_epub(html, title="Forces")
     assert output_chars.count_in_zip(export_epub.build_epub(epub)) == 0

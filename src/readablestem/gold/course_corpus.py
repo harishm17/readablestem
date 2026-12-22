@@ -1,4 +1,4 @@
-"""Course-style LaTeX for the real-world evaluation set (docs/eval-realworld.md, stratum C).
+"""Course-style LaTeX for the real-world evaluation set (its report: docs/history.md).
 
 Lecture notes, problem sets and Beamer decks published as LaTeX source on GitHub under a licence
 that lets derived data be redistributed. Nothing here reads the wall clock or an unseeded random

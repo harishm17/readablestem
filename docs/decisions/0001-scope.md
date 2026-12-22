@@ -64,7 +64,7 @@ in ADR 0002). The Cloud Run guide ([deploy.md](../deploy.md)) stays as an altern
 
 | Question | Outcome |
 |---|---|
-| Tables in the beta? | Out for 2026 and listed on the known-limits page. The code exists behind `FEATURE_TABLES` (off). Later changed: on in production since the owner's decision of 2026-10-21 (docs/tables.md, "The decision") |
+| Tables in the beta? | Out for 2026 and listed on the known-limits page. The code exists behind `FEATURE_TABLES` (off). Later changed: on in production since the owner's decision of 2026-10-21 (docs/tables.md, "When it runs") |
 | Model routing (cheap cases to a cheap model)? | Yes: ADR 0002 |
 | Fallback model per step? | Yes, each model is the other's fallback: ADR 0002 |
 | Hosting | Cloud Run, one service: ADR 0004 (moved to Railway, see its update) |

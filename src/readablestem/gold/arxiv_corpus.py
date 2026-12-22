@@ -1,22 +1,17 @@
-"""Corpus selection for the real-world evaluation set (docs/eval-realworld.md).
+"""Corpus selection for the real-world evaluation set (its report: docs/history.md).
 
 Papers come from arXiv, under licences that allow derived data to be redistributed (CC BY of any
-version and CC0). Nothing here reads the wall clock or a random source that is not seeded: given the
-same harvested records (kept under `cache_dir`, outside the repository) the candidate pool, its
-order and the draw are the same.
-
-Steps, each a function here and a subcommand of `scripts/realworld_select.py`:
+version and CC0). Nothing here reads the wall clock or a random source that is not seeded.
 
 1. `harvest`: OAI-PMH `ListRecords` (format `arXiv`) of a set and a datestamp window. The record
    carries the licence, so no paper is fetched before its licence is known. Only records with an
-   accepted licence are kept; the totals per set are counted.
-2. `rank`: every record gets a style (`tutorial`: lecture notes, tutorial, introduction to, primer,
-   course, review; or `research`) from its title, abstract and comments, and a page count when the
-   comments give one. A paper with fewer than `MIN_PAGES` or more than `MAX_PAGES` pages is out.
-3. `order`: a seeded shuffle (SHA-256 of seed, set and id) inside each stratum, then the strata
-   interleaved in a fixed pattern, so the first N candidates are the draw and a candidate that
-   later fails a gate (no source, macros the extractor cannot expand, too few equations) is skipped
-   in order, never replaced by choice.
+   accepted licence are kept; the totals per set are counted. Raw answers are kept under
+   `cache_dir`, outside the repository.
+2. `annotate`: every record gets a style (`tutorial`: lecture notes, tutorial, introduction to,
+   primer, course, review; or `research`) from its title, abstract and comments, and a page count
+   when the comments give one.
+3. `stable_key`: the seeded order of a draw (SHA-256 of the seed and the record's names). The
+   scripts that build a set skip a candidate that fails a gate in that order, never by choice.
 """
 
 from __future__ import annotations
@@ -26,14 +21,14 @@ import json
 import re
 import time
 import xml.etree.ElementTree as ET
-from collections.abc import Callable, Iterator
-from dataclasses import asdict, dataclass, field
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import httpx
 
 OAI_URL = "https://oaipmh.arxiv.org/oai"
-USER_AGENT = "readablestem-eval/0.1 (research; contact: harishm6250@gmail.com)"
+USER_AGENT = "readablestem-eval/0.1 (research)"
 NS = {
     "oai": "http://www.openarchives.org/OAI/2.0/",
     "ax": "http://arxiv.org/OAI/arXiv/",
@@ -87,27 +82,6 @@ class Window:
     set_spec: str
     start: str
     end: str
-
-
-# Sets and the datestamp window harvested for each (kept to a size that finishes in minutes).
-# Low-volume sets get a longer window, so that lecture-style papers are not drowned out.
-SETS: tuple[Window, ...] = (
-    Window("math:math:PR", "2024-07-01", "2025-06-30"),
-    Window("stat:stat:TH", "2024-07-01", "2025-06-30"),
-    Window("stat:stat:ME", "2025-01-01", "2025-06-30"),
-    Window("stat:stat:ML", "2025-03-01", "2025-04-30"),
-    Window("cs:cs:LG", "2025-04-01", "2025-04-30"),
-    Window("cs:cs:DS", "2024-07-01", "2025-06-30"),
-    Window("econ:econ:EM", "2024-01-01", "2025-06-30"),
-    Window("q-bio:q-bio:QM", "2024-01-01", "2025-06-30"),
-    Window("physics:physics:class-ph", "2024-01-01", "2025-06-30"),
-    Window("physics:physics:ed-ph", "2023-01-01", "2025-06-30"),
-    Window("physics:physics:flu-dyn", "2025-01-01", "2025-06-30"),
-    Window("physics:physics:data-an", "2024-01-01", "2025-06-30"),
-    Window("physics:cond-mat:stat-mech", "2025-03-01", "2025-06-30"),
-    Window("math:math:NA", "2025-01-01", "2025-06-30"),
-    Window("math:math:HO", "2023-01-01", "2025-06-30"),
-)
 
 
 class HarvestError(RuntimeError):
@@ -225,59 +199,5 @@ def annotate(record: Record) -> Record:
     return record
 
 
-def eligible(record: Record) -> bool:
-    """A paper with a stated length outside the range is out; one with none is kept (the PDF is
-    counted when it is fetched)."""
-    return record.pages is None or MIN_PAGES <= record.pages <= MAX_PAGES
-
-
 def stable_key(seed: str, *parts: str) -> str:
     return hashlib.sha256("|".join((seed, *parts)).encode()).hexdigest()
-
-
-def order_candidates(records: list[Record], seed: str, pattern: str = "TRTRTRTR") -> list[Record]:
-    """Seeded order of the pool: inside each (style, set) stratum by the seeded hash, then the
-    sets are taken in turn, and the styles follow `pattern` (T tutorial, R research). Tutorials
-    are scarcer than research papers: once the tutorial list is empty the research list goes on."""
-    strata: dict[str, dict[str, list[Record]]] = {"tutorial": {}, "research": {}}
-    for record in records:
-        strata[record.style].setdefault(record.set_spec, []).append(record)
-    for style in strata.values():
-        for items in style.values():
-            items.sort(key=lambda r: stable_key(seed, r.set_spec, r.id))
-
-    def round_robin(style: str) -> Iterator[Record]:
-        queues = {s: list(v) for s, v in sorted(strata[style].items())}
-        # sets in a seeded order, one paper from each in turn
-        names = sorted(queues, key=lambda s: stable_key(seed, style, s))
-        while any(queues.values()):
-            for name in names:
-                if queues[name]:
-                    yield queues[name].pop(0)
-
-    streams = {"T": round_robin("tutorial"), "R": round_robin("research")}
-    out: list[Record] = []
-    position = 0
-    while streams:
-        letter = pattern[position % len(pattern)]
-        position += 1
-        stream = streams.get(letter)
-        if stream is None:
-            letter = next(iter(streams))
-            stream = streams[letter]
-        try:
-            out.append(next(stream))
-        except StopIteration:
-            del streams[letter]
-    return out
-
-
-@dataclass
-class Pool:
-    seed: str
-    windows: list[dict] = field(default_factory=list)
-    candidates: list[dict] = field(default_factory=list)
-
-
-def pool_sha256(pool: dict) -> str:
-    return hashlib.sha256(json.dumps(pool, sort_keys=True, ensure_ascii=False).encode()).hexdigest()

@@ -10,8 +10,6 @@ fraction. Every rule is checked as a pure function and once through `transcribe`
 
 from __future__ import annotations
 
-import pytest
-
 from readablestem.core.types import (
     Element,
     GlyphContext,
@@ -24,12 +22,7 @@ from readablestem.pipeline import glyph_reconcile as gr
 from readablestem.pipeline import table_step
 from readablestem.pipeline.equation_step import transcribe
 from readablestem.pipeline.validate import safe_latex_to_mathml
-from test_steps_support import make_settings, use_fallback_router
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
+from steps_support import make_settings
 
 
 def ml(latex: str, display: str = "inline") -> str:

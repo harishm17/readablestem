@@ -9,8 +9,7 @@ a draft and is left out, with the count in the zip's `contents.txt` and on the p
 offered the link.
 
 Owner only, in every format (G1): the zip is built from the person's own rows
-(`documents._live(user.id, ...)`), never from a document shared with them, so there is no
-`job_access` call to make.
+(`documents._live(user.id, ...)`), never from a document shared with them.
 
 `?format=docx` or `?format=epub` makes the zip of Word or EPUB files instead of HTML, with the
 same rules and limits plus the Word export's (`web.bundle`, `routes.exports.make_file`); each
@@ -39,12 +38,12 @@ from readablestem.web.routes import exports
 from readablestem.web.routes.jobs import (
     NOT_FOUND,
     content_disposition,
-    current_html,
+    current_file,
     download_filename,
     head_reply,
     slug,
 )
-from readablestem.web.routes.record import record_csv_file
+from readablestem.web.routes.record import record_of
 from readablestem.web.security import VIEW_CSP
 from readablestem.web.seo import is_head
 
@@ -66,11 +65,25 @@ def zip_name(label: str, file_type: str = "html") -> str:
 class _Ready:
     """The ready documents of a person in one file type, made once for a zip."""
 
-    items: list[tuple[str, str, str | bytes]] = field(default_factory=list)  # title, name, file
+    # (uploaded file and title, file name, file), as `contents.txt` names them
+    items: list[tuple[str, str, str | bytes]] = field(default_factory=list)
     taken: list[str] = field(default_factory=list)  # job ids, in the order of `items`
     held_back: int = 0  # a decision still open
     failed: int = 0  # could not be made as this file type
     over_cap: int = 0  # ready, but the zip is full
+    records: dict[str, bytes] = field(default_factory=dict)  # file name -> its record's CSV
+
+
+class _NotReady(Exception):
+    """This document does not go in a zip: a decision is open, or it is being converted again."""
+
+
+def _ready_only(job: Job, _role: str) -> output.ExportState:
+    """The zip's gate for `jobs.current_file`: a draft stays out (SW21)."""
+    state = output.export_state(job)
+    if state.key != output.READY:
+        raise _NotReady(state.key)
+    return state
 
 
 def _ready_files(
@@ -79,14 +92,22 @@ def _ready_files(
     course_id: str | None,
     file_type: str,
     job_ids: list[str] | None = None,
+    *,
+    with_records: bool = True,
 ) -> _Ready:
     """Every ready document of `user` (of a course, when given) as `file_type`, up to the
-    zip's cap. The deletion clock of each document taken restarts, as a single download's
+    zip's cap, each with its review record (`with_records`), made from the same version of the
+    document. The deletion clock of each document taken restarts, as a single download's
     does. "Download all" and "Download everything" (`/account/export`) both read this."""
     ctx = get_ctx(request)
     now = utcnow()
     cap = bundle.limit(file_type)
     ready = _Ready()
+
+    def read(job: Job, _state: output.ExportState) -> tuple[str, bytes | None]:
+        record = record_of(ctx, session, job, user).csv() if with_records else None
+        return job.html or "", record
+
     with session_scope(ctx.factory) as session:
         # One query for the summary columns `output.export_state` reads (the result and the
         # page are deferred): which are ready, held back or over the cap is known before any
@@ -111,6 +132,7 @@ def _ready_files(
             .where(*documents._live(user.id, now, course_id, job_ids), Job.status == JobStatus.DONE)
             .order_by(Job.created_at.desc(), Job.id)
         ).all()
+        taken: list[Job] = []
         for job in rows:
             if not (job.html_stale or job.has_html):
                 continue
@@ -120,11 +142,18 @@ def _ready_files(
             if len(ready.items) >= cap:  # the zip is full: do not make (or restart) the rest
                 ready.over_cap += 1
                 continue
-            job = current_html(ctx, session, job)
+            try:
+                job, _, (html, record) = current_file(ctx, session, job.id, user, _ready_only, read)
+            except _NotReady as exc:  # while its file was made
+                ready.held_back += exc.args[0] == output.DRAFT
+                continue
+            except PageError:  # deleted while its file was made
+                continue
             title = documents.document_title(job).text
-            name = download_filename(title, job.id).removesuffix(".html") + _ENDING[file_type]
+            name = download_filename(job.filename, title, job.id).removesuffix(".html")
+            name += _ENDING[file_type]
             if file_type == "html":
-                content: str | bytes = job.html or ""
+                content: str | bytes = html
             else:
                 try:
                     content = exports.stored_file(
@@ -132,7 +161,7 @@ def _ready_files(
                         job.id,
                         job.result_version or 0,
                         file_type,
-                        job.html or "",
+                        html,
                         title,
                     )
                 except exports.Busy:
@@ -146,8 +175,13 @@ def _ready_files(
                     )
                     ready.failed += 1
                     continue
-            ready.items.append((title, name, content))
+            ready.items.append((f"from {job.filename} ({title})", name, content))
             ready.taken.append(job.id)
+            if record is not None:
+                ready.records[name] = record
+            taken.append(job)
+        # Once the zip is known to be made: a refusal above ("busy") restarts nothing.
+        for job in taken:
             retention.restart_clock(job, ctx.settings)
     return ready
 
@@ -185,6 +219,8 @@ def _zip_response(
         failed=ready.failed,
         left_out=ready.over_cap,
         file_type=file_type,
+        # Each document's record goes with it (built for the owner: only they get this zip).
+        records=ready.records,
     )
     # Only the documents that are in the zip count as downloaded.
     in_zip = {name for _, name in made.included}
@@ -226,11 +262,9 @@ def _zip_response(
     )
 
 
-def _courses_json(request: Request, user) -> bytes | None:
-    """The person's courses with their notation, or None when courses are switched off."""
+def _courses_json(request: Request, user) -> bytes:
+    """The person's courses with their notation."""
     ctx = get_ctx(request)
-    if not notation.enabled(ctx.settings):
-        return None
     courses = []
     with session_scope(ctx.factory) as session:
         for view in notation.list_courses(session, user.id):
@@ -277,16 +311,15 @@ def download_everything(request: Request, user: UserDep) -> Response:
     enforce(request, "zip_user", user.id)
     files: list[tuple[str, bytes]] = []
     notes: list[str] = []
-    record_ids: list[str] = []
+    records: dict[str, bytes] = {}  # by the document's HTML file name
     for file_type in bundle.FORMATS:
-        ready = _ready_files(request, user, None, file_type)
+        ready = _ready_files(request, user, None, file_type, with_records=file_type == "html")
         folder = _FOLDERS[file_type]
         for _, name, content in ready.items:
             raw = content.encode("utf-8") if isinstance(content, str) else content
             files.append((f"documents/{folder}/{name}", raw))
         _count_downloads(request, user, ready.taken, file_type)
-        if file_type == "html":
-            record_ids = ready.taken
+        records |= ready.records
         if ready.held_back and file_type == "html":
             notes.append(
                 f"Not included: {ready.held_back} document(s) with decisions still to make."
@@ -300,14 +333,10 @@ def download_everything(request: Request, user: UserDep) -> Response:
                 f"Not included as {folder}: {ready.over_cap} more document(s), because one zip "
                 f"holds at most {bundle.limit(file_type)} of them. Download them one by one."
             )
-    for job_id in record_ids:
-        raw, name = record_csv_file(request, job_id, user)
-        files.append((f"records/{name}", raw))
-    courses = _courses_json(request, user)
-    if courses is not None:
-        files.append(("courses.json", courses))
+    files.extend((bundle.record_path(name), record) for name, record in records.items())
+    files.append(("courses.json", _courses_json(request, user)))
     files.append(("account.json", _account_json(request, user)))
-    log_event(logger, "everything_zipped", documents=len(record_ids))
+    log_event(logger, "everything_zipped", documents=len(records))
     return Response(
         bundle.build_everything(files, notes),
         media_type="application/zip",
@@ -330,9 +359,9 @@ def download_course(
     request: Request, course_id: str, user: UserDep, format: str = "html"
 ) -> Response:
     """The ready documents converted for one course, as one zip (a 404 for someone else's
-    course, or with courses switched off). `format` is as for `/app/download`."""
+    course). `format` is as for `/app/download`."""
     ctx = get_ctx(request)
-    if not notation.enabled(ctx.settings) or not JOB_ID.match(course_id):
+    if not JOB_ID.match(course_id):
         raise PageError(404, *NOT_FOUND)
     with session_scope(ctx.factory) as session:
         course = notation.owned_course(session, course_id, user.id)

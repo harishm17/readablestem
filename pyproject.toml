@@ -39,10 +39,6 @@ dependencies = [
     "uvicorn[standard]>=0.54.0",
 ]
 
-[project.optional-dependencies]
-# Langfuse tracing (off by default; inputs are masked when on).
-tracing = ["langfuse>=4.17.0"]
-
 [project.scripts]
 readablestem = "readablestem.cli.main:main"
 
@@ -77,9 +73,20 @@ line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
 
-# Registered files are kept byte for byte (their SHA-256 is in proof/PREREG-v2.sha256), so the
-# formatter and the linter leave them alone.
-extend-exclude = ["proof/selection", "proof/scorer-readiness/draw.py", "proof/scorer-readiness/make_pred.py"]
+# Registered files are kept byte for byte (their SHA-256 is in proof/PREREG-v2.sha256, and for
+# the six scripts in the REGISTRATION*.sha256 files under data/), so the formatter and the
+# linter leave them alone (scripts/README.md: "Frozen: registered measurement").
+extend-exclude = [
+    "proof/selection",
+    "proof/scorer-readiness/draw.py",
+    "proof/scorer-readiness/make_pred.py",
+    "scripts/fresh5_select.py",
+    "scripts/handwriting_accuracy.py",
+    "scripts/handwriting_eval.py",
+    "scripts/rw_notation_neutral.py",
+    "scripts/rw_spoken.py",
+    "scripts/tables_heldout2.py",
+]
 
 [tool.ruff.lint]
 select = [
@@ -121,16 +128,11 @@ allowed-confusables = ["\u2212", "\u2032", "\u0394"]
 "src/readablestem/core/mathchars.py" = ["RUF001"]
 # Look-alike dashes, minus signs and relations are what the sign check is about.
 "src/readablestem/pipeline/signs.py" = ["RUF001", "RUF002", "RUF003"]
-# Look-alike letters, operators and dashes are what the page check aligns and tells apart.
-"src/readablestem/pipeline/page_align.py" = ["RUF001"]
-"src/readablestem/pipeline/page_check_maths.py" = ["RUF001"]
 "tests/test_sign_check.py" = ["RUF001", "RUF002", "RUF003"]
 # Look-alike characters are what the font tables map between.
 "src/readablestem/pipeline/font_codes.py" = ["RUF001", "RUF002", "RUF003"]
 # Imports the `env` fixture of test_web_worker.py to use it.
 "tests/test_web_worker_poll.py" = ["F811"]
-# Fences, arrows, minus and dash signs are what the extended development set classifies by.
-"src/readablestem/gold/devset_classify.py" = ["RUF001"]
 # Imports the `site` fixture of test_web_pipeline.py to use it.
 "tests/test_web_review_lazy_html.py" = ["F811"]
 # Hand-written OOXML parts are single long strings.
@@ -146,6 +148,6 @@ markers = [
     "live_model: calls the real OpenAI or Anthropic API and costs money (run with: uv run pytest -m live_model)",
     "browser: needs Playwright Chromium (run with: uv run pytest -m browser)",
     "postgres: needs a Postgres server (DATABASE_URL or embedded pgserver)",
-    "slow: minutes-long checks, run by hand, never in CI (make fuzz-tables; the slow-machine replay in tests/test_determinism.py)",
+    "slow: minutes-long checks, run by hand or by a weekly workflow, never in the main CI (make fuzz-tables; the slow-machine replay in tests/test_determinism.py)",
     "workflow: converts corpus files through the app from recorded answers (run with: uv run pytest -m workflow -n auto --dist loadfile)",
 ]

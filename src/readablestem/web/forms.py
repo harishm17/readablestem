@@ -65,6 +65,7 @@ from starlette.responses import RedirectResponse, Response
 from readablestem.web.database import as_utc
 from readablestem.web.db import RequestToken, session_scope, utcnow
 from readablestem.web.logsafe import log_event
+from readablestem.web.seo import PLAIN_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -148,14 +149,6 @@ FORMS: dict[str, FormRow] = {
         # The remove form is drawn twice: the button asks, the question's button removes.
         FormRow("people.add", "saving"),
         FormRow("people.remove", "removing"),
-        # The class link (`web.links`). The answer to making one holds its address, shown once,
-        # so a repeat (a reload of that answer) is not given that answer: it is the redirect
-        # to the share page, which says a link exists and never holds the address.
-        FormRow("link.make", "saving"),
-        FormRow("link.pause", "saving"),
-        FormRow("link.resume", "saving"),
-        FormRow("link.remove", "removing"),
-        FormRow("link.update", "saving"),
         FormRow("admin.allow", "adding"),
         FormRow("admin.remove", "removing"),
         FormRow("admin.block", "saving"),
@@ -381,10 +374,11 @@ def _flash_list(request: Request) -> list[dict[str, Any]]:
 
 def _back(request: Request) -> str:
     """Where a stored answer that was a page (not a redirect) sends a repeat: the page the
-    form was on, when the browser says so and it is this site; else the documents list."""
+    form was on, when the browser says so and it is this site and a plain path (`PLAIN_PATH`,
+    the rule of every redirect built from a path); else the documents list."""
     referer = urlsplit(request.headers.get("referer", ""))
     same_site = not referer.netloc or referer.netloc == request.url.netloc
-    if same_site and referer.path.startswith("/") and not referer.path.startswith("//"):
+    if same_site and PLAIN_PATH.match(referer.path):
         return referer.path + (f"?{referer.query}" if referer.query else "")
     return "/app"
 

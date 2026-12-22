@@ -1,5 +1,5 @@
 """CLI commands: readablestem ops aggregate|purge|cron|launch-check|backup-check|restore-drill|
-report|storage-report|export-opted-in|decisions-canary|claude-canary|replay-erasures|
+report|storage-report|export-opted-in|replay-erasures|
 sandbox-probe|profile-check|image-facts|accuracy|lookup.
 
 The same tasks the web app runs on its hourly cron call, for running by hand or as the
@@ -8,11 +8,6 @@ one line; database errors are reported by type, because their messages can inclu
 connection details.
 `backup-check` and `restore-drill` (ops/backup.py) say whether a database copy can run the
 app and whether dump-and-restore works; they print table names and counts only.
-`decisions-canary` is the Decisions API drift canary that the HTTP cron route runs once a
-day (ops/canary.py; `ops cron` does not); by hand it needs no database, only a key and
-`--max-usd`.
-`claude-canary` is the same for the Claude second check (ops/claude_canary.py). Nothing in
-production calls either, because production runs `ops cron`: run them by hand.
 `profile-check` compares the settings of this environment with the production profile
 (ops/profile.py) and prints the names that differ, never a value; `image-facts --write` is run
 by the image build to record what the image carries in the profile's `[image_facts]` table.
@@ -104,11 +99,6 @@ def register(
     )
     drill.add_argument("--pg-bin", type=Path, help="directory with pg_dump and pg_restore")
     drill.set_defaults(func=_cmd_restore_drill)
-    report = sub.add_parser(
-        "report", help="weekly error-analysis tables from the aggregates (no content)"
-    )
-    report.add_argument("--days", type=int, default=7, help="UTC days back, today included")
-    report.set_defaults(func=_cmd_report)
     stored = sub.add_parser(
         "storage-report",
         help="bytes stored per table and per finished document, beside the database's own "
@@ -147,6 +137,13 @@ def register(
     )
     lookup.add_argument("email", help="the account's address")
     lookup.set_defaults(func=_cmd_lookup)
+    forget = sub.add_parser(
+        "forget-google",
+        help="forget the Google accounts recorded for one account and end its sessions, so the "
+        "next Google sign-in on its address is taken (first make sure who is asking)",
+    )
+    forget.add_argument("email", help="the account's address")
+    forget.set_defaults(func=_cmd_forget_google)
     export = sub.add_parser(
         "export-opted-in",
         help="copy opted-in documents (crops, results, review labels) for error analysis",
@@ -157,42 +154,6 @@ def register(
         "--prune", type=Path, help="delete exported documents past their retention date"
     )
     export.set_defaults(func=_cmd_export)
-    canary = sub.add_parser(
-        "decisions-canary",
-        help="send the fixed Decisions API canary requests and compare with the recorded "
-        "answers (about $0.001; exit 1 on drift)",
-    )
-    canary.add_argument(
-        "--max-usd", type=_positive_usd, required=True, help="hard spend cap for this run"
-    )
-    canary.add_argument(
-        "--record",
-        action="store_true",
-        help="write today's answers as the expected file (after a deliberate change)",
-    )
-    canary.add_argument(
-        "--expected", type=Path, help="expected-answers file (default: the committed one)"
-    )
-    canary.set_defaults(func=_cmd_decisions_canary)
-    claude = sub.add_parser(
-        "claude-canary",
-        help="ask the Claude second check about the fixed synthetic cases with known answers "
-        "(about $0.04; exit 1 on drift)",
-    )
-    claude.add_argument(
-        "--max-usd", type=_positive_usd, required=True, help="hard spend cap for this run"
-    )
-    claude.set_defaults(func=_cmd_claude_canary)
-
-
-def _positive_usd(value: str) -> float:
-    try:
-        number = float(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"expected a number, got {value!r}") from None
-    if not 0 < number < float("inf"):
-        raise argparse.ArgumentTypeError(f"must be a positive amount, got {value}")
-    return number
 
 
 def _factory() -> sessionmaker[Session]:
@@ -256,26 +217,14 @@ def _cmd_cron(args: argparse.Namespace) -> int:
     print(f"aggregated_jobs={shown} {_purge_line(stats)}")
     if aggregated is None:
         return 1
-    # Both halves worked: the two daily canaries (once per UTC day each, fail-open), then tell
-    # /healthz/ops. A failure to write it is a failed run.
-    from readablestem.config import get_settings
-    from readablestem.ops import canary, heartbeat
+    # Both halves worked: tell /healthz/ops. A failure to write it is a failed run.
+    from readablestem.ops import heartbeat
     from readablestem.web.db import session_scope
-    from readablestem.web.spend import DbSpendGuard
 
-    settings = get_settings()
-    guard = DbSpendGuard(
-        factory, settings.daily_spend_cap_usd, open_cap_usd=settings.open_tier_daily_spend_cap_usd
-    )
-    canaries = canary.run_daily(factory, settings, guard)
-    note = f"decisions_canary={canaries['decisions']} claude_canary={canaries['claude']}"
     try:
         with session_scope(factory) as session:
-            heartbeat.beat(
-                session,
-                heartbeat.CRON,
-                f"aggregated={aggregated} jobs_deleted={stats.jobs_deleted} {note}",
-            )
+            note = f"aggregated={aggregated} jobs_deleted={stats.jobs_deleted}"
+            heartbeat.beat(session, heartbeat.CRON, note)
     except SQLAlchemyError as exc:
         return _db_error(exc)
     return 0
@@ -418,21 +367,6 @@ def _cmd_restore_drill(args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
-def _cmd_report(args: argparse.Namespace) -> int:
-    from datetime import UTC, datetime
-
-    from readablestem.ops.report import weekly_report
-    from readablestem.web.db import session_scope
-
-    try:
-        with session_scope(_factory()) as session:
-            text = weekly_report(session, days=args.days, today=datetime.now(UTC).date())
-    except SQLAlchemyError as exc:
-        return _db_error(exc)
-    print(text, end="")
-    return 0
-
-
 def _cmd_storage_report(args: argparse.Namespace) -> int:
     """Bytes stored per table and per finished document, from the database itself (counts
     and random ids only). The tables' total is set beside the database's own size figure:
@@ -525,6 +459,26 @@ def _cmd_lookup(args: argparse.Namespace) -> int:
     log_event(logging.getLogger(__name__), "support_lookup", account=found.pseudonym)
     for line in support.render(found):
         print(line)
+    return 0
+
+
+def _cmd_forget_google(args: argparse.Namespace) -> int:
+    """Exit 1 when nobody has that address (`identities.forget_google`)."""
+    from readablestem.web import identities
+    from readablestem.web.auth import normalise_email
+    from readablestem.web.db import session_scope
+    from readablestem.web.logsafe import log_event
+
+    try:
+        with session_scope(_factory()) as session:
+            forgotten = identities.forget_google(session, normalise_email(args.email) or "")
+    except SQLAlchemyError as exc:
+        return _db_error(exc)
+    if forgotten is None:
+        print("Nobody has an account under that address.")
+        return 1
+    log_event(logging.getLogger(__name__), "google_forgotten", accounts=forgotten)
+    print(f"Forgot {_plural(forgotten, 'Google account')}. The next Google sign-in is taken.")
     return 0
 
 
@@ -623,87 +577,3 @@ def _cmd_export(args: argparse.Namespace) -> int:
     print(f"jobs={stats.jobs} crops={stats.crops} labels={stats.labels}")
     print("delete them by their EXPIRES date: readablestem ops export-opted-in --prune DIR")
     return 0
-
-
-def _cmd_claude_canary(args: argparse.Namespace) -> int:
-    """Exit 0: the check got the known cases right (within the tolerated misses); 1: drift
-    (also an ERROR log line); 2: could not run (no key, a case without an answer)."""
-    from readablestem.config import ConfigError, get_settings
-    from readablestem.core.budget import InMemorySpendGuard, JobBudget
-    from readablestem.models.claude_verifier import make_claude_verifier
-    from readablestem.observability.logging import configure_logging
-    from readablestem.ops import claude_canary
-
-    settings = get_settings()
-    configure_logging(settings)
-    try:
-        settings.require_anthropic_key()  # the key itself is never printed
-    except ConfigError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
-    budget = JobBudget(InMemorySpendGuard(cap_usd=args.max_usd), max_usd=args.max_usd, max_calls=0)
-    result = claude_canary.run_canary(make_claude_verifier(settings, budget), settings)
-    for case in result.missed:
-        print(f"missed case={case}")
-    for case, reason in result.failed:
-        print(f"failed case={case} reason={reason}")
-    claude_canary.report(result, source="cli")
-    print(
-        f"cases={result.cases} answered={result.answered} missed={len(result.missed)} "
-        f"failed={len(result.failed)} cost_usd={result.cost_usd:.6f} status={result.status}"
-    )
-    return {"ok": 0, "drift": 1}.get(result.status, 2)
-
-
-def _cmd_decisions_canary(args: argparse.Namespace) -> int:
-    """Exit 0: no answer moved; 1: drift (also an ERROR log line); 2: could not compare
-    (no key, a case without an answer, or expectations recorded for other requests)."""
-    import json
-    from datetime import UTC, datetime
-
-    from readablestem.config import ConfigError, get_settings
-    from readablestem.core.budget import InMemorySpendGuard, JobBudget
-    from readablestem.models.decisions_client import DecisionsClient
-    from readablestem.observability.logging import configure_logging
-    from readablestem.ops import canary
-
-    settings = get_settings()
-    configure_logging(settings)
-    try:
-        settings.require_openai_key()  # the key itself is never printed
-    except ConfigError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
-    cases = canary.load_cases()
-    # Dollars only: Decisions requests are not model calls (`core.budget`).
-    budget = JobBudget(InMemorySpendGuard(cap_usd=args.max_usd), max_usd=args.max_usd, max_calls=0)
-    path = args.expected or canary.EXPECTED_FILE
-    expected = {"cases": {}} if args.record or not path.is_file() else canary.load_expected(path)
-    result = canary.run_canary(
-        DecisionsClient(settings, budget),
-        model=settings.decisions_model,
-        cases=cases,
-        expected=expected,
-    )
-    for case, question, delta in result.drifted:
-        print(f"drift case={case} question={question} delta={delta}")
-    for case, outcome in result.failed:
-        print(f"failed case={case} outcome={outcome}")
-    if args.record:
-        try:
-            document = canary.expected_document(
-                result, model=settings.decisions_model, day=datetime.now(UTC).date()
-            )
-        except ValueError as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 2
-        path.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-        print(f"cases={result.cases} cost_usd={result.cost_usd:.6f} recorded={path.name}")
-        return 0
-    canary.report(result, source="cli")
-    print(
-        f"cases={result.cases} compared={result.compared} drifted={len(result.drifted)} "
-        f"failed={len(result.failed)} stale={len(result.stale)} "
-        f"cost_usd={result.cost_usd:.6f} status={result.status}"
-    )
-    return {"ok": 0, "drift": 1}.get(result.status, 2)

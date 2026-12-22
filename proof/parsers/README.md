@@ -226,12 +226,10 @@ What the plumbing showed, beyond the plan's earlier three-page look:
 
 ## olmOCR-Bench (the product only)
 
-`runners/olmocr_check.py` is the benchmark's checker (the pinned `olmocr` release, run in its
-own environment) applied to the markdown of the student page. It scores ReadableSTEM, not the
-arms above, and is run by `readablestem eval parsing-bench`; the adapter that makes the markdown
-is `src/readablestem/eval/olmocr_bench.py` (in the package because the command lives there; the
-plan's "adapter in proof/parsers" is the runner only). See `docs/eval-parsing-benchmark.md`. The
-olmOCR model itself is still not run (no GPU).
+The product was scored on olmOCR-Bench with the benchmark's own checker
+(`runners/olmocr_check.py`) and an adapter in `src/readablestem/eval/olmocr_bench.py`, run by
+`readablestem eval parsing-bench`. The measurement is finished and the three were removed on
+2026-12-14 (in git at bfe933e8); the results are in git too (`docs/history.md`).
 
 ## Not done, and limits
 

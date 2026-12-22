@@ -23,7 +23,6 @@ PROD = {
     "session_secret": "x" * 40,
     "google_client_id": "id",
     "google_client_secret": "secret",
-    "cron_token": "t" * 40,
     "contact_email": "a@example.org",
     "base_url": "https://example.org",
     "database_url": "postgresql+psycopg://u:p@h/db",
@@ -55,17 +54,19 @@ def test_a_production_start_that_differs_from_the_profile(confirmed, tmp_path, c
     production = Settings(_env_file=None, **PROD).production_profile()  # type: ignore[call-arg]
     production.check_production(wanted)  # the profile's own settings start either way
 
-    differing = production.model_copy(update={"feature_tables": False})
+    differing = production.model_copy(update={"feature_image_pages": False})
     caplog.set_level(logging.WARNING, logger="readablestem.ops.profile")
     if confirmed:
-        with pytest.raises(ConfigError, match="differ from the production profile: FEATURE_TABLES"):
+        with pytest.raises(
+            ConfigError, match="differ from the production profile: FEATURE_IMAGE_PAGES"
+        ):
             differing.check_production(wanted)
     else:
         differing.check_production(wanted)  # a wrong guess in the file must not stop production
     (line,) = [r for r in caplog.records if r.getMessage() == "profile_mismatch"]
     # The setting's name, never its value.
     assert getattr(line, FIELDS_ATTR) == {
-        "setting": "FEATURE_TABLES",
+        "setting": "FEATURE_IMAGE_PAGES",
         "profile": "production",
         "confirmed": confirmed,
     }

@@ -27,19 +27,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from readablestem.config import Settings
+from readablestem.web.abuse import RULES
 from readablestem.web.db import User
 
 INVITED = "invited"
 OPEN = "open"
-TIERS = (INVITED, OPEN)
 
 # The spend pool of a tier: None is the global cap alone, "open" is the pool inside it.
 POOL_OPEN = "open"
 
 
-# Files in one upload, and documents waiting or converting at once, by tier: a batch (several
-# files, or a zip of documents) fits for people who were invited, and is smaller for accounts
-# made by open sign-up (docs/web.md, "Zip of documents and the batch page").
+# Files in one upload, and documents waiting or converting at once, by tier: smaller for
+# accounts made by open sign-up (docs/web.md, "The batch page").
 OPEN_FILES_PER_UPLOAD = 10
 INVITED_FILES_PER_UPLOAD = 30
 
@@ -48,6 +47,21 @@ def files_per_upload(tier: str) -> int:
     """Files (documents) one upload may hold, and the documents one person may have waiting or
     converting at once: 10 for the open tier, 30 for invited people and pilots."""
     return OPEN_FILES_PER_UPLOAD if is_open(tier) else INVITED_FILES_PER_UPLOAD
+
+
+# Files one person may upload in the upload rule's window (`abuse.RULES["upload_user"]`, 10
+# minutes): the rule's own 15 for the open tier, 60 for invited people and offices, who convert
+# a week's files in one sitting (UX office review F6, decided 2026-12-14).
+INVITED_UPLOADS_PER_WINDOW = 60
+
+
+def uploads_per_window(tier: str) -> int:
+    """Files a person of `tier` may upload in `upload_window_minutes()` minutes."""
+    return RULES["upload_user"].limit if is_open(tier) else INVITED_UPLOADS_PER_WINDOW
+
+
+def upload_window_minutes() -> int:
+    return RULES["upload_user"].window_s // 60
 
 
 def tier_of(session: Session, user_id: str) -> str:

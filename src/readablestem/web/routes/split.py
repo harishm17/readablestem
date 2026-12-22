@@ -51,9 +51,11 @@ from sqlalchemy import select
 from readablestem.core import triage, uid
 from readablestem.core.types import INLINE_MARKER_RE, DocumentResult, Element, Fix, Kind, Status
 from readablestem.pipeline import table_math
+from readablestem.pipeline.notices import OPTION_LABELS_REASON
 from readablestem.pipeline.validate import ALT_WARN_CHARS
 from readablestem.web import (
     bulk_accept,
+    documents,
     events,
     inventory,
     marks,
@@ -77,17 +79,19 @@ from readablestem.web.compare import (
     compare_equation,
     compare_geometry,
     context_clip,
+    is_omitted_writing,
     region_clip,
     region_pixels,
     suggest_fix,
 )
-from readablestem.web.db import Blob, session_scope, upload_of
+from readablestem.web.db import Blob, session_scope, upload_of, utcnow
 from readablestem.web.deps import (
     ELEMENT_ID,
     CsrfFailed,
     CurrentUser,
     PageError,
     UserDep,
+    conversions_closed,
     csrf_valid,
     current_user,
     get_ctx,
@@ -171,7 +175,7 @@ FIGURE_NUMBER = re.compile(r"\s*(?:figure|fig\.?)\s*(\d+(?:\.\d+)?)", re.IGNOREC
 SAID_HERE = "\ue000"  # stands for the equation in hand while a paragraph is cut into sentences
 LINES_BOTH = "Choose both lines, or leave both empty and give the four edges."
 LINE_CHARS = 80  # of a line, in that list
-MARK_WORDS_CHARS = 60  # of an item's first words, in the list of a page's marks
+MARK_WORDS_CHARS = 60  # of a block's first words, in the page's notes
 MAX_STEPS = 12  # decisions shown as numbered steps; more become a progress bar
 # The kinds the review screen shows (marks, optional items, items): its groups.
 REVIEW_KINDS = frozenset(GROUP_KINDS)
@@ -189,8 +193,6 @@ SHORT_NOTES = {
     "heading.list_like": "Starts like a list item.",
     "too_long": "The alt text is long.",
     "redundant_prefix": "The alt text starts with words like “image of”.",
-    "second_check_mismatch": f"{strings.WORTH_A_LOOK}: a second automated check doubts the "
-    "alt text.",
 }
 
 # --------------------------------------------------------------------------- view model
@@ -208,8 +210,6 @@ class Box:
     # counts on), "optional" or "accepted"
     tier: str
     current: bool = False
-    order: int = 0  # the element's place in the reading order (the list under the image)
-    preview: str = ""  # its first words, where it has any
 
 
 @dataclass
@@ -255,11 +255,6 @@ class PageView:
     @property
     def placed(self) -> bool:
         return self.width is not None and self.height is not None
-
-    @property
-    def listed(self) -> list[Box]:
-        """The page's marks in reading order, for the text list under the image."""
-        return sorted(self.boxes, key=lambda b: b.order)
 
     @property
     def tiers(self) -> set[str]:
@@ -439,7 +434,7 @@ class Panel:
     # one-click fix, else the edit box, open), and Accept is the secondary "Accept anyway".
     changes_meaning: bool = False
     suggestion: Suggestion | None = None
-    # A second reader's other readings of a doubtful symbol, as one-click choices
+    # The other readings of a symbol the reader was unsure of, as one-click choices
     # (`web.reading_chips`); None when there are none, so nothing changes without them.
     chips: Chips | None = None
     # The other reading of an equation (the crop's or the page reader's, whichever is not the
@@ -458,6 +453,11 @@ class Panel:
     region_size: tuple[int, int] | None = None  # its size in pixels (width, height), about
     # Text read from an image of a page: the page tools with this paragraph open to change.
     change_href: str | None = None
+    # Answer options run together (`text.option_labels`) in a block that can be split: its
+    # words with a break before each later option label (`page_edits.proposed_lines`), which
+    # the card's own "Split into one part per option" posts to the page tools' split.
+    split_lines: str = ""
+    split_shown: list[str] = field(default_factory=list)  # the parts, as students get them
     show_on_page: str | None = None
     prev_href: str | None = None
     prev_label: str = ""
@@ -619,8 +619,6 @@ def _tier(fix: Fix) -> str:
 
 
 def _first_note(fix: Fix, compare: EquationCompare | None = None) -> str:
-    if triage.second_check_note(fix):  # the one note worth a look comes first
-        return SHORT_NOTES[triage.SECOND_CHECK_MISMATCH]
     for check in fix.failed_checks:
         code = check.code or check.name
         if (
@@ -643,12 +641,14 @@ def _first_lower(words: str) -> str:
     return words[:1].lower() + words[1:]
 
 
-def _why(fix: Fix, compare: EquationCompare | None, scan_cost: str = "") -> str | None:
-    """The one sentence that says what to look at."""
+def _why(
+    fix: Fix, compare: EquationCompare | None, scan_cost: str = "", not_read: bool = False
+) -> str | None:
+    """The one sentence that says what to look at. `not_read`: as in `explain_reason`."""
     if compare is not None and compare.summary:
         return compare.summary
     if fix.reason:
-        return explain_reason(fix.reason, scan_cost=scan_cost).text
+        return explain_reason(fix.reason, scan_cost=scan_cost, not_read=not_read).text
     for check in fix.failed_checks:
         return explain_check(check, fix=fix).text
     if fix.pending and fix.confidence is not None:
@@ -685,6 +685,7 @@ class SplitBuilder:
         self.queue = queue.decisions(self.result)
         self.sizes = resolve_page_sizes(request, job_id, user, self.result)
         self.scan_cost = outcome.image_pages_cost_offered(get_ctx(request).settings)
+        self.not_read = outcome.not_read_pages(self.result)
         self.page_count = _page_count(self.view.page_count, self.result)
         self.omitted = set(self.result.omitted_pages)
         self.items: dict[str, ReviewItem] = {}
@@ -716,6 +717,9 @@ class SplitBuilder:
             max_side_px=page_images.REGION_MAX_SIDE_PX,
         )
 
+    def _not_read(self, element: Element | None) -> bool:
+        return element is not None and element.page in self.not_read
+
     def item(self, fix: Fix) -> ReviewItem:
         if fix.element_id not in self.items:
             self.items[fix.element_id] = _item(
@@ -727,6 +731,7 @@ class SplitBuilder:
                 self.places.get(fix.element_id),
                 self.labels.get(fix.element_id),
                 tied=self.tied,
+                not_read=self.not_read,
             )
             if self.items[fix.element_id].by_you:
                 if self._deciders is None:
@@ -980,6 +985,11 @@ class SplitBuilder:
             panel.region_alt = f"{item.label} in the PDF, with the words around it{outlined}."
         elif fix.kind is Kind.FIGURE and element is not None:
             panel.evidence = self.evidence(fix, element, item, panel)
+            if item.omitted_writing:
+                # writing the reading left out: shown with the lines round it, to copy
+                panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
+                panel.region_size = self.region_size(element, fix.kind)
+                panel.region_alt = f"{item.label} in the PDF, outlined, with the lines around it."
         elif fix.kind is Kind.HEADING and element is not None:
             panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
             panel.region_size = self.region_size(element, fix.kind)
@@ -996,6 +1006,17 @@ class SplitBuilder:
                     tools=True,
                     change=element.id,
                 )
+                if fix.reason == OPTION_LABELS_REASON and not page_edits.split_blocked(
+                    self.result, element
+                ):
+                    panel.split_lines = page_edits.proposed_lines(element)
+                    # as students get them: a list item's first part keeps its marker ("b)"),
+                    # the later ones start with theirs (`page_edits.split_block`)
+                    marker = element.list_marker if element.kind is Kind.LIST_ITEM else None
+                    panel.split_shown = [
+                        f"{marker} {line}" if marker and not n else line
+                        for n, line in enumerate(panel.split_lines.split("\n"))
+                    ]
         elif fix.kind is Kind.TABLE:
             if element is not None:
                 panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
@@ -1007,9 +1028,9 @@ class SplitBuilder:
             rebuilt = item.table is not None and item.table.in_document
             listed = fix.failed_checks or (item.table and item.table.problems)
             if (fix.reason and not rebuilt) or not (fix.reason or listed):
-                panel.why = _why(fix, None, self.scan_cost)
+                panel.why = _why(fix, None, self.scan_cost, self._not_read(element))
             return
-        panel.why = _why(fix, panel.compare, self.scan_cost)
+        panel.why = _why(fix, panel.compare, self.scan_cost, self._not_read(element))
 
     # ------------------------------------------------------------------ evidence in words
 
@@ -1035,9 +1056,11 @@ class SplitBuilder:
     ) -> Evidence | None:
         """What an equation or a figure card rests on, as text: the sentence around an
         equation with its proposal read aloud in place, both readings where two disagree, the
-        sentence that refers to a figure; and, where the only evidence is the picture of the
-        page, one line that says so (`IMAGE_ONLY`). None when the card says it all already
-        (a figure's caption has its own line, an equation's text from the PDF its own)."""
+        sentence that refers to a figure; and, where an equation's only evidence is the
+        picture of the page, one line that says so (`IMAGE_ONLY`). None when there is no
+        reading: a figure card without one shows no "In words" part at all (its picture is
+        right there), and the card says the rest already (a figure's caption has its own line,
+        an equation's text from the PDF its own)."""
         no_text = self._no_text_layer(element.page)
         ev = Evidence()
         if fix.kind is Kind.EQUATION:
@@ -1053,7 +1076,6 @@ class SplitBuilder:
         else:
             if not no_text:
                 ev.reference = self._reference_to(element)
-            ev.image_only = no_text or item.kept_image or not (item.caption or ev.reference)
         return ev if (ev.sentence or ev.readings or ev.reference or ev.image_only) else None
 
     def _sentence_around(self, element: Element, said: str) -> str:
@@ -1153,7 +1175,6 @@ class SplitBuilder:
             self.item(fix)
         group = page_group_view(self.result, list(decision.fixes), self.items)
         panel.pages = group
-        panel.evidence = Evidence(image_only=True)
         panel.subtitle = group.title
         lead = decision.lead
         page = self.page_of(lead)
@@ -1273,8 +1294,6 @@ class SplitBuilder:
                     name,
                     tier,
                     is_current,
-                    order=element.order,
-                    preview=self.first_words(element, fix),
                 )
             )
         placed = {b.element_id for b in boxes}
@@ -1289,11 +1308,7 @@ class SplitBuilder:
                 name += " " + ", ".join(f"“{n}”" for n in place.names)
             is_current = place.key == current_note
             href = self.place_href(place)
-            home = self.elements.get(notice.element_id or "")
-            order = home.order if home is not None else 0
-            notes.append(
-                Box(notice.element_id or "", href, "Note", name, "optional", is_current, order)
-            )
+            notes.append(Box(notice.element_id or "", href, "Note", name, "optional", is_current))
         boxes = notes + boxes  # under the fixes' marks, so a paragraph takes no click from them
         if size is None:
             boxes = []
@@ -1368,7 +1383,7 @@ class SplitBuilder:
 
     def first_words(self, element: Element, fix: Fix | None) -> str:
         """The first words of an item that has text (a line, a caption, an equation's own
-        characters in the PDF), for the list of a page's marks."""
+        characters in the PDF), for the notes on a page."""
         text = friendly_text(self.result, element, fix) or element.caption or ""
         shown = " ".join(text.split())
         if len(shown) > MARK_WORDS_CHARS:
@@ -1538,7 +1553,8 @@ class SplitBuilder:
 
     def optional_lines(self, page: int | None = None) -> list[OptionalLine]:
         """Accepted automatically with a note nobody has acted on yet, in page and reading
-        order; `page` (1-based): those on that page only."""
+        order; `page` (1-based): those on that page only. The notices follow them in the
+        list (`notice_lines`)."""
         far = (1 << 30, 1 << 30)
         rank = {e.id: (e.page, e.order) for e in self.result.elements}
         notes = sorted(
@@ -1560,7 +1576,7 @@ class SplitBuilder:
                 else None
             )
             out.append(self._line(fix, _first_note(fix, compare), href))
-        return out + self.notice_lines(page)
+        return out
 
     def _line(self, fix: Fix, note: str, href: str) -> OptionalLine:
         page = self.page_of(fix)
@@ -1634,7 +1650,18 @@ def _group_state(kept: int, bold: int, size: int) -> str:
     return f"{kept} kept as headings, {bold} made bold text."
 
 
-def headline(open_count: int, total: int, optional: int) -> str:
+def _next_document(
+    request: Request, user: CurrentUser, job_id: str
+) -> documents.DocumentRow | None:
+    """What "Review next" on My documents opens (`DocumentList.review_next`), this one aside."""
+    ctx = get_ctx(request)
+    closed = conversions_closed(ctx, user) is not None
+    with session_scope(ctx.factory) as session:
+        listing = documents.documents(session, user.id, now=utcnow(), budget_closed=closed)
+        return listing.next_to_review(besides=job_id)
+
+
+def headline(open_count: int, total: int) -> str:
     """The one short line at the top. Counts decisions, never fixes."""
     if total == 0:
         return "Nothing needs your decision."
@@ -1750,7 +1777,12 @@ def split_page(
     # for as long as the page's marks are the same: a decision on the same page asks for nothing.
     mark_pages = [(n, page_marks(builder.result, builder.sizes, n - 1).tag()) for n in shown]
     open_count = sum(d.open for d in builder.queue)
-    optional = builder.optional_lines(number if page_mode else None)
+    notices = builder.notice_lines(number if page_mode else None)
+    # Done here: the next document of this person's with decisions waiting ("Review next").
+    next_document = _next_document(request, user, builder.job_id) if panel.mode == "done" else None
+    optional = builder.optional_lines(number if page_mode else None) + notices
+    # "N of M notes checked": the count the job page's "notes not opened" comes from.
+    load = triage.review_load(builder.result.fixes)
     flashes = pop_flash(request)
     notice = _notice(flashes, builder.result, builder.labels, open_count)
     target = _flash_target(flashes)
@@ -1764,9 +1796,13 @@ def split_page(
         "total": len(builder.queue),
         "open_count": open_count,
         "decided": len(builder.queue) - open_count,
-        "headline": headline(open_count, len(builder.queue), len(optional)),
+        "headline": headline(open_count, len(builder.queue)),
         "stopping_line": queue.stopping_words(builder.result.fixes),
         "optional": optional,
+        "notes_checked": load.checked_notes,
+        "notes_total": load.notes,
+        "notice_count": len(notices),
+        "next_document": next_document,
         "optional_open": panel.mode == "item" and panel.status_class == "pill-optional",
         "notice": notice,
         "focus_decision": bool(flashes) and not errors,
@@ -2272,5 +2308,7 @@ def _render_region(
         zoom=FIGURE_REGION_ZOOM,
         max_side=page_images.REGION_MAX_SIDE_PX,
         clip=clip,
+        # left-out writing is cut with the page round it: the part to copy is outlined
+        box=element.bbox if is_omitted_writing(element) else None,
         cache_as=kept,
     )

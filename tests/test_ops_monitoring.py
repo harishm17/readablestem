@@ -29,7 +29,6 @@ from readablestem.web.db import (
     User,
     session_scope,
 )
-from readablestem.web.quota import try_take_signup
 from readablestem.web.spend import DbSpendGuard
 
 NOW = datetime(2026, 11, 2, 12, 0, tzinfo=UTC)
@@ -72,9 +71,6 @@ def test_healthz_ops_is_503_with_the_status_word_and_the_admin_sees_the_database
     # The admin is told what is late.
     assert detail.status_code == 503 and detail.json()["stale"] == ["database"]
     assert "secret" not in public.text + detail.text
-
-
-# --------------------------------------------------------------------------- cron CLI
 
 
 # --------------------------------------------------------------------------- erasure ledger
@@ -168,11 +164,3 @@ def test_the_admin_page_lists_spend_by_pseudonym_never_by_email(tmp_path):
         in page
     )
     assert f"u-{admin_id[:8]}" in page and ADMIN not in page.split("Spend by person")[1][:400]
-
-
-# --------------------------------------------------------------------------- sign-up cap
-
-
-def take(factory, limit: int) -> bool:
-    with session_scope(factory) as session:
-        return try_take_signup(session, limit=limit, day=utc_today())

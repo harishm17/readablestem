@@ -13,7 +13,9 @@ holds pages whose writer said yes to publishing. No number from this set exists 
 
 ## The flow
 
-The tool is `scripts/handwriting_copy_set.py`. It costs nothing: `select` reads public OpenStax
+The tool was `scripts/handwriting_copy_set.py`, removed from the tree on 2026-12-14 with the other
+finished measurement scripts; take it from git (`git show bfe933e8:scripts/handwriting_copy_set.py`)
+to run the flow below. It costs nothing: `select` reads public OpenStax
 pages at a low request rate and caches them; nothing calls a model. Keep the work folder and the
 returned PDFs **outside the repository** (the script refuses a folder inside it): they hold people's
 handwriting.

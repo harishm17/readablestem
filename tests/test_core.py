@@ -7,7 +7,6 @@ import threading
 import time
 
 import pytest
-from pydantic import BaseModel
 
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
@@ -32,8 +31,7 @@ def test_production_refuses_dev_login_and_sqlite():
         session_secret="x" * 40,
         google_client_id="id",
         google_client_secret="secret",
-        cron_token="t" * 40,
-        openai_api_key="sk-test",
+        anthropic_api_key="sk-test",
         contact_email="a@example.org",
         base_url="https://example.org",
     )
@@ -164,11 +162,6 @@ def test_fence_strips_our_own_tags():
     assert "not an instruction" in fenced
 
 
-class Out(BaseModel):
-    latex: str
-    confidence: float
-
-
 def test_schema_cascades_job_deletion(tmp_path):
     engine = db.make_engine(f"sqlite:///{tmp_path}/t.db")
     db.create_all(engine)
@@ -190,24 +183,3 @@ def test_schema_cascades_job_deletion(tmp_path):
         s.delete(s.get(db.Job, job_id))
     with db.session_scope(factory) as s:
         assert s.query(db.Blob).count() == 0
-
-
-def test_a_request_that_is_not_a_model_call_holds_dollars_only():
-    # The second automated check (ADR 0005): every dollar cap applies, the call cap not.
-    guard = InMemorySpendGuard(cap_usd=0.03)
-    budget = JobBudget(guard=guard, max_usd=0.05, max_calls=1)
-    budget.settle(budget.reserve(0.01), 0.01)  # the job's one model call
-    with pytest.raises(BudgetExceeded) as exc:
-        budget.reserve(0.001)
-    assert exc.value.scope == "job_calls"
-    budget.settle(budget.reserve(0.01, count_call=False), 0.01)
-    assert budget.calls == 1 and budget.spent_usd == pytest.approx(0.02)
-    assert guard.spent_usd() == pytest.approx(0.02)
-    with pytest.raises(BudgetExceeded) as exc:  # the daily cap still holds it
-        budget.reserve(0.02, count_call=False)
-    assert exc.value.scope == "daily"
-    budget.guard = InMemorySpendGuard(cap_usd=100)
-    with pytest.raises(BudgetExceeded) as exc:  # and the job's dollar cap
-        budget.reserve(0.04, count_call=False)
-    assert exc.value.scope == "job_usd"
-    assert budget.calls == 1

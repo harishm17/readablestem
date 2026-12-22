@@ -8,11 +8,9 @@ every one of them. Offline; no Tectonic, LibreOffice or python-docx needed.
 
 from __future__ import annotations
 
-import unicodedata
 from functools import cache
 from pathlib import Path
 
-import pymupdf
 import pytest
 
 from readablestem.eval.gold_scoring import iter_gold_records, score_equations
@@ -21,10 +19,6 @@ from readablestem.pipeline.validate import safe_latex_to_mathml
 
 ROOT = Path(__file__).resolve().parents[1] / "data" / "dev-v2" / "dev" / "authored"
 DOCS = sorted(p.name for p in ROOT.iterdir() if p.is_dir()) if ROOT.is_dir() else []
-KINDS = {
-    "equation", "heading", "script", "code", "glossary", "table", "hyphen_break", "exercise_text",
-}  # fmt: skip
-SOURCE = {"tectonic": ".tex", "libreoffice": ".docx", "chromium": ".html"}
 
 pytestmark = pytest.mark.skipif(not DOCS, reason="data/dev-v2 is not built")
 
@@ -32,29 +26,6 @@ pytestmark = pytest.mark.skipif(not DOCS, reason="data/dev-v2 is not built")
 @cache
 def gold(doc: str) -> list[dict]:
     return ds.parse_jsonl((ROOT / doc / "gold.jsonl").read_bytes())
-
-
-@cache
-def pdf_pages(doc: str) -> tuple[str, ...]:
-    with pymupdf.open(ROOT / doc / f"{doc}.pdf") as pdf:
-        return tuple(page.get_text() for page in pdf)
-
-
-_FOLD = str.maketrans(
-    {
-        "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
-        "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2212": "-",
-    }
-)  # fmt: skip
-
-
-def flat(text: str, *, hyphens: bool = True) -> str:
-    """NFKC, typographic quotes and dashes folded, soft hyphens, whitespace and (unless
-    `hyphens` is false) hyphens removed: a heading that wraps and breaks inside a word
-    still matches its source text."""
-    folded = unicodedata.normalize("NFKC", text).replace("\u00ad", "").translate(_FOLD)
-    folded = "".join(folded.split())
-    return folded.replace("-", "") if hyphens else folded
 
 
 @pytest.mark.parametrize("doc", DOCS[:2])
@@ -71,7 +42,7 @@ def test_equation_gold_is_the_latex_it_was_set_from(doc: str) -> None:
 
 def test_equation_gold_scores_one_against_itself() -> None:
     equations = [r for doc in DOCS for r in gold(doc) if r["kind"] == "equation"]
-    summary = score_equations(equations, None)["summary"]
+    summary = score_equations(equations, {r["id"]: r for r in equations})["summary"]
     assert summary["n"] == len(equations) > 200
     assert summary["exact_lenient"] == 1.0
 

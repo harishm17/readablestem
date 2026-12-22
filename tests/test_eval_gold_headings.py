@@ -6,7 +6,6 @@ from pathlib import Path
 
 from readablestem.gold.openstax import extract_elements
 
-REPO = Path(__file__).resolve().parents[1]
 PAGE = (Path(__file__).parent / "fixtures" / "eval" / "page.xhtml").read_text(encoding="utf-8")
 CONTENT_URL = "https://openstax.org/apps/archive/20990101.000000/contents/b@v1:p.json"
 

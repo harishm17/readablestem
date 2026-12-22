@@ -72,17 +72,7 @@ from readablestem.pipeline import contrast, glyph_boxes
 if TYPE_CHECKING:  # ink_strokes imports this module; the helpers are imported where used
     from readablestem.pipeline import ink_strokes
 
-# detect v4 plus the design review's C1 changes (v5); v5.1 after fresh set 4: a cover over
-# part of a line is looked for, and a page of paper rules alone is blank; v5.2 after the
-# routing review: annotation, shading, thick-stroke and empty-clip covers, the CropBox as
-# the page, paper rules that are long and separate, a few curves under a typed title and
-# a hidden layer over machine drawings not handwriting; v5.3 after the final verifier: a
-# hidden layer over a few strokes under a title, or over marks with no evidence of machine
-# drawing, is handwriting; v5.4 after the silent-loss sweep: near-white paint on something
-# darker is seen (a dark slide's white ink), and a hidden layer over a page with no picture
-# is never a scan; v5.5 after the handwriting experiment: a text layer that does not cover
-# a page-sized picture or a page of writing (a watermark, a stamp, a page number) does not
-# make the page typed (`TEXT_NOT_COVERING`).
+# Stored with every page's classification: raise it when a page can be classified differently.
 CLASSIFIER_VERSION = "page-type-v5.5"
 
 BBox = tuple[float, float, float, float]
@@ -144,7 +134,7 @@ SHARE_GRID = 128  # finer, for the shares below: a line of type is under one 64-
 # that no visible text lies over, with little text on the page as a whole, is content the
 # text layer does not hold: a watermark, a stamp, a header, a page number or a stray
 # recognition layer sits over it (`TEXT_NOT_COVERING`). Shares are of the page area on a
-# SHARE_GRID (boxes of text lines, images, pen strokes). Measured: three photographed
+# SHARE_GRID (boxes of text lines, images). Measured: three photographed
 # notebook pages under a watermark text layer (145 characters) have a 0.88-0.91 picture, 0.78-0.81
 # of the page picture with no text over it and 0.08 of it covered by text; typed pages of
 # arXiv papers (153 pages) have pictures of at most 0.47 of the page (figure-heavy ones).
@@ -250,22 +240,12 @@ INK_GUARD_S = 60.0
 INK_WORK = "work"
 INK_TIME = "time"
 # The upload probe (`probe_pages`, `count_image_pages`) runs inside the upload request, in a
-# child that is killed after 30 s (`web.uploads.INSPECT_TIMEOUT_S`). What bounds its ink analysis
-# is work, as everywhere here (`InkBudget`): the whole document has an allowance of path items
-# (50,000, a page of dense handwriting has 35,000), and the guard is a clock only against a hang,
-# one deadline for the document. The allowance is small because the exact analysis is the
-# conversion's first step, which runs it for every page with its own allowance (INK_MAX_ITEMS a
-# page, INK_GUARD_S) and fails a document of nothing but handwriting or scans
-# (`web.worker.result_outcome`, which gives the pages back): with 1,000,000 items, notes of 20
-# to 100 dense pages made the request take 4 to 8 s, and take 1.3 to 4.3 s with 50,000 (measured
-# 2026-11-18, generated pages: 0.5 s per 100,000 items analysed, and 0.07 s for the drawings of a
-# page of 35,000 items even when it is not analysed, which is why a page past the allowance is not
-# read at all, `_probe_ink`). Such a page is never refused, and with less than a line of text it
-# still counts as an unread page (`ImagePageCount`), so notes with no text keep the same count
-# for "more than half are scans or handwriting"; the split between handwritten and unread, the
-# pages with a typed title over ink, and the refusal of a document that is only handwriting wait
-# for the job. Every fixture of tests/fixtures/handwriting is inside the allowance (the most
-# items on its analysed pages is 9,795), and a clearly typed page is never analysed.
+# child that is killed after 30 s (`web.uploads.INSPECT_TIMEOUT_S`), so its ink analysis has a
+# smaller allowance than the conversion's (INK_MAX_ITEMS a page): PROBE_MAX_ITEMS path items for
+# the whole document (a page of dense handwriting has 35,000), and PROBE_GUARD_S as a clock only
+# against a hang. A page past the allowance is not read at all (`_probe_ink`) and never refused;
+# with less than a line of text it still counts as an unread page (`ImagePageCount`), and the
+# split between handwritten and unread waits for the job.
 PROBE_MAX_ITEMS = 50_000
 PROBE_GUARD_S = 20.0
 # The page cap (docs/layout.md "Time budget"). Every analysis step after the drawings are
@@ -314,6 +294,12 @@ PAGE_READ_FAILED = "page_read_failed"
 # The page could not be drawn in the probe's child process (it crashed or ran out of time or
 # memory there): not read at all, no picture of it either. Set by `layout.analyze`.
 PAGE_NOT_RENDERED = "page_not_rendered"
+# The reasons of what is kept as an image before any model work: a whole page, and with it a
+# region of handwriting on a typed page.
+KEPT_PAGE_REASONS = frozenset(
+    {SCANNED_PAGE, HANDWRITTEN_PAGE, UNREAD_PAGE, PAGE_READ_FAILED, PAGE_NOT_RENDERED}
+)
+KEPT_IMAGE_REASONS = KEPT_PAGE_REASONS | {HANDWRITING_ON_PAGE}
 # Element reason of a handwriting region layout cuts out of a typed page.
 HANDWRITING_REGION = "handwriting"
 
@@ -524,7 +510,6 @@ class TextStats:
     # page with a long white sentence is still a typed page (`untrusted` leaves it out).
     unseen_chars: int = 0
     ocr_font_chars: int = 0  # GlyphLessFont (Tesseract), Apple ".SF..." (iOS)
-    clipped_chars: int = 0  # text used as a clip: kept, recorded only
     # Origins (`origin_key`) of the characters layout must leave out although their span
     # looks visible: covered ones, and clip text nothing was painted through (counted as
     # invisible).
@@ -567,7 +552,6 @@ class InkStats:
     size_twins: float = 0.0  # share of strokes with a same-size twin
     stroke_boxes: list[BBox] = field(default_factory=list)  # display space
     ink_drawings: set[int] = field(default_factory=set)  # indices into the drawings list
-    ink_share: float = 0.0  # share of the page the pen strokes' boxes cover
 
     @property
     def repeat_share(self) -> float:
@@ -612,10 +596,6 @@ class PageTypeResult:
             unseen_chars=self.text.unseen_chars,
             image_coverage=round(self.image_coverage, 3),
             ink_strokes=self.ink.strokes,
-            ink_rows=self.ink.rows,
-            ink_repeat_share=round(self.ink.repeat_share, 3),
-            ink_pen_share=round(self.ink.pen_share, 3),
-            ink_size_twins=round(self.ink.size_twins, 3),
             annot_strokes=self.ink.annot_strokes,
             ink_cause=None if self.ink.analysed else self.ink.cause or INK_WORK,
             producer=self.producer,
@@ -703,11 +683,6 @@ def _area(r: Sequence[float]) -> float:
 
 def _clip(r: Sequence[float], w: float, h: float) -> BBox:
     return (max(r[0], 0.0), max(r[1], 0.0), min(r[2], w), min(r[3], h))
-
-
-def _inside(box: Sequence[float], outer: Sequence[float]) -> bool:
-    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-    return outer[0] <= cx <= outer[2] and outer[1] <= cy <= outer[3]
 
 
 def _core_inside(box: Sequence[float], outer: Sequence[float]) -> bool:
@@ -812,11 +787,8 @@ def text_stats(
                 n = sum(1 for ch in span.get("chars", ()) if _ink(ch.get("c", "")))
                 if n == 0:
                     continue
-                flags = int(span.get("char_flags", CHAR_FILLED))
                 if OCR_FONT.search(span.get("font") or ""):
                     stats.ocr_font_chars += n
-                if flags & CHAR_CLIPPED:
-                    stats.clipped_chars += n
                 if span_hidden(span):
                     if _unpainted(span):
                         stats.invisible_chars += n
@@ -1779,7 +1751,7 @@ def ink_stats(
             items=stats.items,
             annot_strokes=stats.annot_strokes,
         )
-    return _summarise(page, stats, cands)
+    return _summarise(stats, cands)
 
 
 def _ink_candidates(
@@ -1977,7 +1949,7 @@ def _with_sample_strokes(
     return [c for c in cands if id(c) not in gone] + runs
 
 
-def _summarise(page: pymupdf.Page, stats: InkStats, cands: list[_Candidate]) -> InkStats:
+def _summarise(stats: InkStats, cands: list[_Candidate]) -> InkStats:
     # Repeats are counted among complex shapes only: two short simple strokes of a small
     # hand can share perimeter, area and turning by chance; glyph outlines and plot
     # markers are complex and repeat exactly.
@@ -2007,11 +1979,6 @@ def _summarise(page: pymupdf.Page, stats: InkStats, cands: list[_Candidate]) -> 
     ]
     stats.rows = _rows(shapes)
     stats.stroke_boxes = boxes
-    frame = page.cropbox
-    grid = _Grid(frame.width, frame.height, SHARE_GRID)
-    for box in boxes:
-        grid.add(box)
-    stats.ink_share = grid.fraction
     # A drawing is ink when most of the shapes taken from it are pen strokes (an iOS path
     # object holds about 120 strokes; a ruled template's lines are never candidates).
     votes: Counter[int] = Counter()
@@ -2022,7 +1989,6 @@ def _summarise(page: pymupdf.Page, stats: InkStats, cands: list[_Candidate]) -> 
             seen[s] += 1
             votes[s] += stroke
     stats.ink_drawings = {s for s, n in seen.items() if votes[s] * 2 >= n}
-    del page
     return stats
 
 
@@ -2402,9 +2368,6 @@ def stroke_regions(strokes: Sequence[BBox]) -> list[BBox]:
 # ---------------------------------------------------------------------------- the upload
 
 
-REFUSAL_CODES = ("handwritten", "handwritten_no_text", "scanned", "scanned_ocr", "no_content")
-
-
 def _certain(page: PageType) -> str | None:
     """`kept_reason` for a page that is certainly handwritten or a scan. A handwritten page
     is, whatever its typed title: a few machine-drawn curves under a title are not called
@@ -2468,12 +2431,6 @@ def _text_misses_picture(text: TextStats, coverage: float) -> bool:
     )
 
 
-def _probe_budget(budget_s: float) -> InkBudget:
-    """The upload probe's budget: the document's allowance of path items, and one deadline
-    for the whole document as the guard."""
-    return InkBudget(budget_s, per_page=False, items=PROBE_MAX_ITEMS)
-
-
 def _probe_ink(page: pymupdf.Page, budget: InkBudget) -> InkStats:
     if not budget.left():  # the guard: not even the drawings are read
         return InkStats(analysed=False, cause=INK_TIME, paths=1, marks=1)  # unknown
@@ -2482,17 +2439,16 @@ def _probe_ink(page: pymupdf.Page, budget: InkBudget) -> InkStats:
     return ink_stats(page, without_annotation_art(page, page.get_cdrawings()), budget)
 
 
-def probe_pages(
-    doc: pymupdf.Document, *, budget_s: float = PROBE_GUARD_S, count: bool = False
-) -> tuple[str | None, ImagePageCount]:
+def probe_pages(doc: pymupdf.Document, *, count: bool = False) -> tuple[str | None, ImagePageCount]:
     """`(refusal_code, image page count)` of a whole open document (the upload probe). Reads
     the text of each page first, so only a page that is not clearly typed pays for the drawings
-    and the ink analysis (within `PROBE_MAX_ITEMS` path items, and `budget_s` as the guard). A
-    page whose ink was not analysed is never refused: the conversion keeps it as an image with
-    a decision. Without `count` the text is read only as far as the first clearly typed page
-    (the document is then not refused and its count is not made); with it every page is read,
-    and the refusal and the count come from one analysis of the same pages (`count_image_pages`,
-    `ImagePageCount.unanalysed` for a page whose ink was not analysed)."""
+    and the ink analysis (within `PROBE_MAX_ITEMS` path items, with `PROBE_GUARD_S` for the
+    whole document as the guard). A page whose ink was not analysed is never refused: the
+    conversion keeps it as an image with a decision. Without `count` the text is read only as
+    far as the first clearly typed page (the document is then not refused and its count is not
+    made); with it every page is read, and the refusal and the count come from one analysis of
+    the same pages (`count_image_pages`, `ImagePageCount.unanalysed` for a page whose ink was
+    not analysed)."""
     candidates: list[tuple[int, pymupdf.Page, TextStats, float]] = []
     typed = False
     for number in range(doc.page_count):
@@ -2508,7 +2464,7 @@ def probe_pages(
             candidates.append((number, page, stats, coverage))
     if not candidates:
         return None, ImagePageCount()
-    budget = _probe_budget(budget_s)
+    budget = InkBudget(PROBE_GUARD_S, per_page=False, items=PROBE_MAX_ITEMS)
     hint = producer_hint(doc)
     records = [
         decide(stats, _probe_ink(page, budget), coverage, hint).to_record(number)

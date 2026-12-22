@@ -97,9 +97,23 @@ _DENIED: dict[str, tuple[int, int]] = {
 # files, System V and POSIX shared memory and queues); and changes to the metadata of files
 # (mode, owner, times, extended attributes), which Landlock (to ABI 8) cannot refuse. -1: the
 # architecture has no such call.
+# Another process of the same user (pidfds, priorities, scheduling, `kcmp`): denied by both
+# `strict` and `parser`.
+_OTHER_PROCESSES: dict[str, tuple[int, int]] = {
+    "pidfd_open": (434, 434),
+    "pidfd_getfd": (438, 438),
+    "pidfd_send_signal": (424, 424),
+    "process_madvise": (440, 440),
+    "process_mrelease": (448, 448),
+    "kcmp": (312, 272),
+    "setpriority": (141, 140),
+    "ioprio_set": (251, 30),
+}
+_SOCKET, _SOCKETPAIR = (41, 198), (53, 199)
+_AF_UNIX = 1
 _STRICT_DENIED: dict[str, tuple[int, int]] = {
-    "socket": (41, 198),
-    "socketpair": (53, 199),
+    "socket": _SOCKET,
+    "socketpair": _SOCKETPAIR,
     "connect": (42, 203),
     "bind": (49, 200),
     "listen": (50, 201),
@@ -110,15 +124,7 @@ _STRICT_DENIED: dict[str, tuple[int, int]] = {
     "landlock_create_ruleset": (444, 444),
     "landlock_add_rule": (445, 445),
     "landlock_restrict_self": (446, 446),
-    # another process of the same user
-    "pidfd_open": (434, 434),
-    "pidfd_getfd": (438, 438),
-    "pidfd_send_signal": (424, 424),
-    "process_madvise": (440, 440),
-    "process_mrelease": (448, 448),
-    "kcmp": (312, 272),
-    "setpriority": (141, 140),
-    "ioprio_set": (251, 30),
+    **_OTHER_PROCESSES,
     # memory and disk outside the counters
     "memfd_create": (319, 279),
     "fallocate": (285, 47),  # reserves blocks with an apparent size of 0 (FALLOC_FL_KEEP_SIZE)
@@ -194,9 +200,16 @@ def number(name: str, machine: str | None = None) -> int:
     return table[name][index]
 
 
-def program(machine: str | None = None, *, strict: bool = False) -> bytes | None:
+def program(
+    machine: str | None = None, *, strict: bool = False, parser: bool = False
+) -> bytes | None:
     """The filter as bytes for `bwrap --seccomp` (or the Landlock launcher), or None on an
-    architecture not known here. `strict` adds the socket, process-group and Landlock calls."""
+    architecture not known here. `strict` adds the socket, process-group and Landlock calls.
+    `parser` (`sandbox.confined`, the children that parse uploaded bytes) adds the calls on
+    another process of the user (`_OTHER_PROCESSES`, `_SELF_ONLY`) and refuses a socket of any
+    family but AF_UNIX: no network, while the conversion child keeps the socket pair it was
+    given, its own sandbox for LaTeX (the Landlock calls, a session of its own) and LibreOffice
+    its local pipe."""
     machine = machine or platform.machine()
     if machine not in _AUDIT_ARCH:
         return None
@@ -216,7 +229,12 @@ def program(machine: str | None = None, *, strict: bool = False) -> bytes | None
     for numbers in (*_DENIED.values(), *(_STRICT_DENIED.values() if strict else ())):
         if numbers[index] >= 0:
             op(_JEQ_K, numbers[index], jt="deny")
-    if strict:
+    if parser and not strict:
+        for numbers in _OTHER_PROCESSES.values():
+            op(_JEQ_K, numbers[index], jt="deny")
+        op(_JEQ_K, _SOCKET[index], jt="unix_only")
+        op(_JEQ_K, _SOCKETPAIR[index], jt="unix_only")
+    if strict or parser:
         for numbers in _SELF_ONLY.values():
             op(_JEQ_K, numbers[index], jt="self_only")
         op(_JEQ_K, _EXECVEAT[index], jt="execveat")
@@ -227,7 +245,12 @@ def program(machine: str | None = None, *, strict: bool = False) -> bytes | None
     op(_LD_W_ABS, _OFF_ARG0)
     op(_JSET_K, _CLONE_NEW, jt="deny")
     op(_RET_K, _ALLOW)
-    if strict:
+    if parser and not strict:
+        steps.append("unix_only")  # the family (the first argument) must be AF_UNIX
+        op(_LD_W_ABS, _OFF_ARG0)
+        op(_JEQ_K, _AF_UNIX, jf="deny")
+        op(_RET_K, _ALLOW)
+    if strict or parser:
         steps.append("self_only")  # the pid argument (an int: its low word) must be 0 = the caller
         op(_LD_W_ABS, _OFF_ARG0)
         op(_JEQ_K, 0, jf="deny")

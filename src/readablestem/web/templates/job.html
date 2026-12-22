@@ -15,18 +15,19 @@
 <noscript><meta http-equiv="refresh" content="{{ auto_reload_s }}"></noscript>
 {% endif %}
 {% endblock %}
+{% block main_class %}wrap job-page{% endblock %}
 {% block content %}
 {% include "_error_summary.html" %}
 {% include "_job_heading.html" %}
 {% if not job.is_owner %}{% include "_job_shared.html" %}{% endif %}
 {% if job.audience != "reader" %}{% include "_job_course.html" %}{% endif %}
-{% include "_job_exam.html" %}
 {% if job.is_sample %}{% include "_job_sample.html" %}{% endif %}
 {% if job.part_label and job.is_owner %}{% include "_job_parts.html" %}{% endif %}
 {# A polite live region that changes per step, not per element: the counts are in the
    list below it, outside the region (_job_progress.html). #}
 <div id="job-status-region" role="status">
   {% include "_job_status.html" %}
+  {% if not job.finished %}{% include "_poll_failed.html" %}{% endif %}
 </div>
 {% if not job.finished %}
 {# When the page last asked (static/app.js): outside the live region, shown once the script runs. #}

@@ -87,18 +87,17 @@
       <details class="more-detail" id="pdf-more">
         <summary>More about file types and size</summary>
         <ul>
+          {% if uploads_per_window %}<li>Each account can upload {{ uploads_per_window }} files every {{ upload_window_minutes }} minutes; past that, the upload page says when you can go on.</li>{% endif %}
           {% if not revising %}
           <li>A file bigger than one document ({{ one_document }}) is kept so you choose the pages; each part becomes a document.</li>
           {% endif %}
           {% if word_source %}
           <li>A Word (.docx) file is read from the file itself and kept as uploaded; every
-            {{ chars_per_page }} characters or picture count as one page.{% if office_kinds %} A PowerPoint file, or a
-            Word file that cannot be read that way, becomes a PDF first, and the PDF's page count applies.{% endif %}</li>
-          {% elif office_kinds %}
-          <li>Word and PowerPoint become a PDF first; its page count applies.</li>
-          {% endif %}
-          {% if batch_zip and not revising %}
-          <li>A zip of PDFs and LaTeX projects works: each becomes a document ({{ max_files }} at a time).</li>
+            {{ chars_per_page }} characters or picture count as one page.{% if office_to_pdf %} {{ office_to_pdf }}
+            becomes a PDF first, and the PDF's page count applies.{% endif %}</li>
+          {% elif office_to_pdf %}
+          {# Only the kinds this installation converts (`office_convert.office_context`). #}
+          <li>{{ office_to_pdf }} becomes a PDF first; its page count applies.</li>
           {% endif %}
           {% if latex_source and not revising %}
           <li>A LaTeX file (.tex) or project zip (up to {{ project_zip }}) also works; every
@@ -116,8 +115,8 @@
          wrong here, before anything is sent (UX review MF21). #}
       <div id="pdf-check" aria-live="polite"></div>
       <input type="file" id="pdf" name="pdf"{% if not revising %} multiple{% endif %}
-             accept="application/pdf,.pdf{% if latex_source and not revising %},.tex,.zip,application/zip{% elif batch_zip and not revising %},.zip,application/zip{% endif %}{% if "docx" in office_kinds %},.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document{% endif %}{% if "pptx" in office_kinds %},.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation{% endif %}"
-             {% if latex_source and not revising %}data-latex="1" {% endif %}{% if batch_zip and not revising %}data-zip="1" {% endif %}{% if office_kinds %}data-office="{{ office_kinds|join(' ') }}" {% endif %}data-accepted-what="{{ acc.what }}" data-accepted-note="{{ acc.note }}" data-max-bytes="{{ max_upload_mb * 1024 * 1024 }}" data-max-mb="{{ max_upload_mb }}"
+             accept="application/pdf,.pdf{% if latex_source and not revising %},.tex,.zip,application/zip{% endif %}{% if "docx" in acc.kinds %},.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document{% endif %}{% if "pptx" in acc.kinds %},.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation{% endif %}"
+             {% if latex_source and not revising %}data-latex="1" {% endif %}{% if acc.kinds %}data-office="{{ acc.kinds|join(' ') }}" {% endif %}data-accepted-what="{{ acc.what }}" data-accepted-note="{{ acc.note }}" data-next-steps='{{ acc.steps|tojson }}' data-max-bytes="{{ max_upload_mb * 1024 * 1024 }}" data-max-mb="{{ max_upload_mb }}"
              data-limit-bytes="{{ upload_limit_mb * 1024 * 1024 }}" data-limit-mb="{{ upload_limit_mb }}"
              data-max-files="{{ 1 if revising else max_files }}"
              {{ field_aria("pdf-error", pdf_error, "pdf-hint") }}>
@@ -178,15 +177,15 @@
           {# ADR 0007: scanned and handwritten pages are read from an image of the page when the
              owner asks (Job.image_pages). Offered by FEATURE_IMAGE_PAGES; used only for a PDF the
              server finds scanned or handwritten pages in. The first line is the rule: a PDF that
-             is only scans is refused without the box, a mixed one keeps its scanned pages as
-             pictures. #}
+             is only scans waits without the box for one button that reads it (ux-instructor
+             row 7), a mixed one keeps its scanned pages as pictures. #}
           {% if image_pages_offered|default(false) %}
           <div class="field checkbox-field image-pages-choice">
             <input type="checkbox" id="image_pages" name="image_pages" value="on" aria-describedby="image-pages-hint"{% if pages_on %} checked{% endif %}
                    data-on="Scanned and handwritten pages converted" data-off="Scanned pages kept as pictures">
             <label for="image_pages">Convert scanned or handwritten pages</label>
-            <p class="hint" id="image-pages-hint">Needed for a PDF that is all scans or handwriting;
-              it is refused without it. In a mixed PDF, scanned pages stay pictures marked
+            <p class="hint" id="image-pages-hint">Reads a PDF that is all scans or handwriting
+              (without it, such a PDF waits for you to ask). In a mixed PDF, scanned pages stay pictures marked
               “Not converted” unless you check it. Slower; you check every converted equation
               and table. {{ image_pages_cost|default("") }}{% for m in sent_material|default([]) if m.key == "scanned_pages" %} A
               picture of each such page goes to {{ m.to|join(" and ") }}.{% endfor %}</p>

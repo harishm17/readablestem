@@ -2,7 +2,6 @@
 
     uv run python scripts/corpus_refresh.py                       # replay; drop unread answers
     uv run python scripts/corpus_refresh.py --check               # replay; write nothing
-    uv run python scripts/corpus_refresh.py --from OLD.jsonl      # move an older recording
     uv run python scripts/corpus_refresh.py --live --max-usd 0.50 # pay for what is missing
 
 The workflow tests (`pytest -m workflow`) convert corpus files through the real app; in a
@@ -28,7 +27,6 @@ The exit code is the tests' own.
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 import os
 import subprocess
@@ -48,14 +46,6 @@ MOST_USD = 1.00
 
 def parse(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    parser.add_argument(
-        "--from",
-        dest="older",
-        type=Path,
-        metavar="FILE",
-        help="start from this recording (JSON lines, plain or .gz) and move its answers "
-        "to today's keys",
-    )
     parser.add_argument("--live", action="store_true", help="ask the model for missing answers")
     parser.add_argument(
         "--max-usd",
@@ -71,16 +61,13 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
         parser.error("--max-usd is for --live")
     if args.max_usd is not None and not 0 < args.max_usd <= MOST_USD:
         parser.error(f"--max-usd must be above 0 and at most {MOST_USD:.2f}")
-    if args.live and args.older:
-        parser.error("--live and --from are two runs: move the older recording first")
     if args.live and not os.environ.get("ANTHROPIC_API_KEY"):
         parser.error("--live needs ANTHROPIC_API_KEY in the environment")
     return args
 
 
 def rows_of(path: Path) -> list[dict]:
-    opener = gzip.open if path.suffix == ".gz" else open
-    with opener(path, "rt", encoding="utf-8") as lines:
+    with path.open(encoding="utf-8") as lines:
         return [json.loads(line) for line in lines if line.strip()]
 
 
@@ -94,11 +81,10 @@ def report(conversions: list[dict], paid_limit: float | None) -> None:
         answered += got
         lacking[one["entry"]] += sum(one["missed"].values()) - got
     hits = sum(one["hits"] for one in conversions)
-    moved = sum(one["moved"] for one in conversions)
     paid = sum(one["paid_usd"] for one in conversions)
     replayed = sum(one["replayed_usd"] for one in conversions)
     print(f"conversions: {len(conversions)}")
-    print(f"answers read from the recording: {hits} (moved to today's key: {moved})")
+    print(f"answers read from the recording: {hits}")
     print(f"recorded cost of those answers: ${replayed:.4f}")
     word = "asked for" if paid_limit is not None else "missing"
     print(f"answers {word}: {sum(missed.values())}")
@@ -116,15 +102,13 @@ def report(conversions: list[dict], paid_limit: float | None) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse(argv)
-    mode = "live" if args.live else "rekey" if args.older else "offline"
+    mode = "live" if args.live else "offline"
     with tempfile.TemporaryDirectory(prefix="corpus-refresh-") as scratch:
         work = Path(scratch) / "answers.jsonl"
         log = Path(scratch) / "log"
         log.mkdir()
         committed = corpus.read_answers()
         start = committed + corpus.read_answers(corpus.KEPT_OUT)
-        if args.older:
-            start += rows_of(args.older)
         work.write_text("".join(dump_line(row) + "\n" for row in start), encoding="utf-8")
         env = os.environ | {
             "CORPUS_ANSWERS_MODE": mode,

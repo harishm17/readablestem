@@ -12,6 +12,8 @@ those onto an item whose words, picture or page changed.
 
 from __future__ import annotations
 
+import pytest
+
 from fixtures.web.review_doc import review_output
 from readablestem.core.types import (
     DocumentResult,
@@ -63,19 +65,20 @@ def test_the_words_of_an_unchanged_paragraph_are_carried():
     assert element(new, PLAIN).text == "Discuss vectors and scalars with your class."
 
 
-def test_words_are_never_put_on_a_paragraph_whose_words_changed():
+@pytest.mark.parametrize(
+    "revised",
+    ["Discuss vectors, scalars and tensors.", "Discuss Vectors and scalars with the class."],
+)
+def test_words_are_never_put_on_a_paragraph_whose_words_changed(revised):
     old, old_crops = fresh()
     change = page_edits.edit_text(old, PLAIN, "Discuss vectors and scalars with your class.")
     new, new_crops = fresh()
     new.elements = [
-        e.model_copy(update={"text": "Discuss vectors, scalars and tensors."})
-        if e.id == PLAIN
-        else e
-        for e in new.elements
+        e.model_copy(update={"text": revised}) if e.id == PLAIN else e for e in new.elements
     ]
     done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(change))
     assert done.items == [] and done.dropped == 1
-    assert element(new, PLAIN).text == "Discuss vectors, scalars and tensors."
+    assert element(new, PLAIN).text == revised
 
 
 # --------------------------------------------------------------------------- roles

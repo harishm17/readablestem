@@ -20,8 +20,7 @@ MAIN_MODEL = "gpt-6.1-sol"
 ANTHROPIC_MAIN_MODEL = "claude-opus-5-5"  # production
 class Settings:
     anthropic_cheap_model: str = ANTHROPIC_CHEAP_MODEL
-    claude_check_model: str = "claude-sonnet-5-5"
-    page_order_model: str | None = None
+    image_pages_model: str | None = None
     retries: int = 3
 """
 PROMPT = "src/readablestem/models/prompts/equation.md"
@@ -29,7 +28,7 @@ CFG = "src/readablestem/config.py"
 STEP = "src/readablestem/pipeline/equation_step.py"
 RECORD = "data/eval/burden-corpus.json"
 TRIAGE = "src/readablestem/core/triage.py"
-RECONCILE = "src/readablestem/pipeline/image_page_reconcile.py"
+ASKER = "src/readablestem/pipeline/image_page.py"
 TRIAGE_SOURCE = """
 REASONS = ("cell_text", "style_mismatch")
 
@@ -37,7 +36,7 @@ REASONS = ("cell_text", "style_mismatch")
 def asks(kind, code):
     return code in REASONS
 """
-RECONCILE_SOURCE = """
+ASKER_SOURCE = """
 from readablestem.core import triage
 
 BAR = 0.5
@@ -68,6 +67,22 @@ def test_prompt_change_without_report_fails_and_points_to_docs() -> None:
     assert code == 1
     assert "latest-equations.json" in text and "latest-document.json" in text
     assert "How to rerun" in text and "eval-unchanged" in text and "Eval-Unchanged:" in text
+
+
+def test_a_change_needs_the_report_that_sends_it_and_an_unmapped_one_fails() -> None:
+    """The page reader runs only under the production profile: a re-made document report
+    (code defaults, reader off) does not measure its prompt. A prompt or model setting no table
+    maps is refused with the table to add it to, not passed on the document report."""
+    reader = "src/readablestem/models/prompts/page_reader.md"
+    code, lines = guard.check([reader, "data/eval/latest-document.json"], "", "")
+    assert code == 1 and "data/eval/burden-corpus.json: prompt page_reader.md" in "\n".join(lines)
+
+    new = "src/readablestem/models/prompts/brand_new_step.md"
+    code, lines = guard.check([new, "data/eval/latest-document.json"], "", "")
+    assert code == 1 and "PROMPT_REPORTS" in "\n".join(lines)
+    unmapped = CONFIG.replace("retries", 'anthropic_effort_new_step: str = "x"\n    retries')
+    code, lines = guard.check([CFG, "data/eval/latest-document.json"], CONFIG, unmapped)
+    assert code == 1 and "MODEL_REPORTS" in "\n".join(lines)
 
 
 def test_label_waives_with_a_visible_note() -> None:
@@ -125,7 +140,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         (STEP, STEP_SOURCE),
         (RECORD, "{}"),
         (TRIAGE, TRIAGE_SOURCE),
-        (RECONCILE, RECONCILE_SOURCE),
+        (ASKER, ASKER_SOURCE),
     )
     for rel, text in files:
         path = tmp_path / rel
@@ -139,8 +154,8 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_main_model_constant_change_in_a_real_repository(repo: Path) -> None:
-    (repo / CFG).write_text(CONFIG.replace("gpt-6.1-sol", "gpt-6.2-sol"))
-    _git(repo, "commit", "-qam", "bump the OpenAI model")
+    (repo / CFG).write_text(CONFIG.replace("claude-opus-5-5", "claude-opus-6"))
+    _git(repo, "commit", "-qam", "bump the main model")
     assert guard.main(["--base", "main"]) == 1
 
 
@@ -311,32 +326,32 @@ def test_an_unrelated_module_does_not_block_the_waiver_of_an_inline_prompt(
 def test_a_prompt_held_in_python_and_the_converter_checks_are_watched(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """`verifier.EQUATION_INSTRUCTIONS` is prompt text and `validate.py` decides what is flagged
+    """`checks.EQUATION_INSTRUCTIONS` is prompt text and `validate.py` decides what is flagged
     though it sets no `Status`: both need their reports; re-wrapping the text needs nothing."""
-    verifier = repo / "src/readablestem/models/verifier.py"
+    checks = repo / "src/readablestem/models/checks.py"
     validate = repo / "src/readablestem/pipeline/validate.py"
     words = "Compare the mathematics they express and ignore font, spacing and size. "
     instructions = f'EQUATION_INSTRUCTIONS = ("{words}" "A name written as letters differs.")\n'
     check_source = "def check_mathml(root):\n    return [x for x in root if x == 1]\n"
-    verifier.parent.mkdir(parents=True, exist_ok=True)
-    verifier.write_text(instructions)
+    checks.parent.mkdir(parents=True, exist_ok=True)
+    checks.write_text(instructions)
     validate.write_text(check_source)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "the two modules")
 
-    verifier.write_text(
+    checks.write_text(
         f'EQUATION_INSTRUCTIONS = ("{words}"\n    "A name written as letters differs."\n)\n'
     )
     validate.write_text("# a comment\n" + check_source.replace("[x ", "[ x "))
     _git(repo, "commit", "-qam", "re-wrapped")
     assert guard.main(["--base", "HEAD~1"]) == 0  # the same text and the same code
 
-    verifier.write_text(instructions.replace("differs", "is different"))
+    checks.write_text(instructions.replace("differs", "is different"))
     validate.write_text(check_source.replace("== 1", "== 2"))
     _git(repo, "commit", "-qam", "reworded, and another check")
     assert guard.main(["--base", "HEAD~2"]) == 1
     out = capsys.readouterr().out
-    assert "latest-equations.json: inline prompt models/verifier.py: EQUATION_INSTRUCTIONS" in out
+    assert "latest-equations.json: inline prompt models/checks.py: EQUATION_INSTRUCTIONS" in out
     assert "burden-corpus.json: acceptance rule pipeline/validate.py: check_mathml()" in out
 
     (repo / "data/eval/latest-equations.json").write_text('{"made": "again"}')
@@ -349,7 +364,7 @@ def test_the_closed_list_and_a_module_that_asks_it_are_acceptance_rules(repo: Pa
     """A row of `core/triage.py` moves what a person is asked to decide, and so does a module
     that only calls `triage` for a tier: both need the replay record; a comment in them does not."""
     (repo / TRIAGE).write_text("# a comment\n" + TRIAGE_SOURCE)
-    (repo / RECONCILE).write_text(RECONCILE_SOURCE + "\n# only a comment\n")
+    (repo / ASKER).write_text(ASKER_SOURCE + "\n# only a comment\n")
     _git(repo, "commit", "-qam", "comments")
     assert guard.main(["--base", "main"]) == 0
 
@@ -360,7 +375,7 @@ def test_the_closed_list_and_a_module_that_asks_it_are_acceptance_rules(repo: Pa
     _git(repo, "commit", "-qam", "re-make the record")
     assert guard.main(["--base", "main"]) == 0
 
-    (repo / RECONCILE).write_text(RECONCILE_SOURCE.replace("0.5", "0.6"))
+    (repo / ASKER).write_text(ASKER_SOURCE.replace("0.5", "0.6"))
     _git(repo, "commit", "-qam", "a bar of a module that asks the list")
     assert guard.main(["--base", "HEAD~1"]) == 1
 
@@ -500,7 +515,7 @@ def test_the_text_a_request_is_built_from_is_found_by_what_reaches_it(
 ) -> None:
     """Nested tuples (`EQUATION_CHOICES`), an f-string and text put together in a function are
     sent to a model, however short; the codes, a log line and a regex beside them are not."""
-    verifier = "src/readablestem/models/verifier.py"
+    checks = "src/readablestem/models/checks.py"
     step = "src/readablestem/pipeline/figure_step.py"
     choices = 'CHOICES = (("a", "Same."), ("b", ("A difference", "that matters.")))\nMATCH = "a"\n'
     request = (
@@ -514,7 +529,7 @@ def test_the_text_a_request_is_built_from_is_found_by_what_reaches_it(
     code, out = _moved(
         repo,
         {
-            verifier: (choices, choices.replace("Same.", "The same.")),
+            checks: (choices, choices.replace("Same.", "The same.")),
             step: (
                 request,
                 request.replace("'sending %s', 'one'", "'sent'").replace(
@@ -524,7 +539,7 @@ def test_the_text_a_request_is_built_from_is_found_by_what_reaches_it(
         },
         capsys,
     )
-    assert code == 1 and "inline prompt models/verifier.py: CHOICES" in out
+    assert code == 1 and "inline prompt models/checks.py: CHOICES" in out
     assert "figure_request()" not in out and "CODE" not in out  # log text and a code: not sent
     code, out = _moved(repo, {step: (request, request.replace(" Done.", " Finished."))}, capsys)
     assert code == 1 and "latest-figures.json: inline prompt pipeline/figure_step.py: TAIL" in out

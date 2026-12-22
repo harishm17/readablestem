@@ -16,7 +16,6 @@ and the size the proposal must be drawn at to match it.
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from functools import cache
@@ -24,7 +23,7 @@ from functools import cache
 from defusedxml import ElementTree as SafeET
 
 from readablestem.core.mathchars import base_char, char_variant, styled_char
-from readablestem.core.types import Element, Fix, Kind
+from readablestem.core.types import IMAGE_PAGE_OMISSION_REASON, Element, Fix, Kind
 from readablestem.pipeline.chem_check import compare_species
 
 # The step's own comparison rules, imported rather than copied so the screen and the
@@ -103,10 +102,6 @@ class EquationCompare:
     def meaning(self) -> bool:
         """A difference that changes what a student reads."""
         return any(row.meaning for row in self.rows)
-
-
-def _fold(ch: str) -> str:
-    return unicodedata.normalize("NFKC", ch).casefold()
 
 
 def _pdf_style(styles: _LetterStyles) -> str:
@@ -669,6 +664,26 @@ FIGURE_REGION_ZOOM = 2.0
 TABLE_REGION_ZOOM = 2.0
 TABLE_REGION_MARGIN = 6.0  # points of page round a table (its caption: snapped in whole)
 FIGURE_REGION_MARGIN = 4.0
+WRITING_REGION_LINES = 4.0  # lines (font sizes) of page above and below left-out writing
+WRITING_REGION_WORDS = 12.0  # font sizes of page on each side of it (a few words)
+
+
+def writing_clip(element: Element, page_size: tuple[float, float] | None) -> BBox:
+    """Writing the reading left out (`IMAGE_PAGE_OMISSION_REASON`) with the page round it: a
+    few lines above and below, and about a column's width of words on each side, since what
+    it says is often only clear from the text round it (ux-instructor row 2). Not the whole
+    width: the picture is shown at its column's width, and a whole page would make the
+    writing small again."""
+    font = element.font_size or DEFAULT_FONT_PT
+    x0, y0, x1, y1 = element.bbox
+    pad_x, pad_y = WRITING_REGION_WORDS * font, WRITING_REGION_LINES * font
+    return _clamp((x0 - pad_x, y0 - pad_y, x1 + pad_x, y1 + pad_y), page_size)
+
+
+def is_omitted_writing(element: Element | None) -> bool:
+    """A stretch of a converted page that nothing in the conversion accounts for: a figure
+    element whose decision is to write what it says (`image_page.add_omitted_region`)."""
+    return element is not None and IMAGE_PAGE_OMISSION_REASON in element.reasons
 
 
 def region_clip(element: Element, kind: Kind, page_size: tuple[float, float] | None) -> BBox:
@@ -677,6 +692,8 @@ def region_clip(element: Element, kind: Kind, page_size: tuple[float, float] | N
         return context_clip(element, page_size)
     if kind is Kind.HEADING:
         return band_clip(element, page_size)
+    if is_omitted_writing(element):
+        return writing_clip(element, page_size)
     x0, y0, x1, y1 = element.bbox
     m = TABLE_REGION_MARGIN if kind is Kind.TABLE else FIGURE_REGION_MARGIN
     return (x0 - m, y0 - m, x1 + m, y1 + m)

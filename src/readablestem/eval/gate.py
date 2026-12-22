@@ -53,7 +53,7 @@ RULES = ("max_drop", "max_rel_increase", "max_increase")
 # file that does not exist yet (the table step's, until it sends prompts) is skipped.
 PROMPT_FILES = {
     "equation": "equation",
-    "figure": "figure",
+    "figure": "figure_long",
     "judge": "judge_figure",
     "table": "table",
 }
@@ -340,14 +340,8 @@ UNGUARDED_SETTINGS: dict[str, str] = {
     "CHEAP_MODEL": "a report's `models` records it and the gate compares it",
     "ANTHROPIC_MAIN_MODEL": "a report's `models` records it and the gate compares it",
     "ANTHROPIC_CHEAP_MODEL": "a report's `models` records it and the gate compares it",
-    "PAGE_IMAGE_CACHE_MB": "the size of a cache of page pictures for the review screen",
-    "FEATURE_COLOUR": "text colors in the output page: presentation",
-    "MATHML_ALTTEXT": "the spoken reading as an attribute of the output math: presentation",
-    "FEATURE_BATCH_ZIP": "whether the upload page takes a zip: packaging, no request, no bar",
-    "FEATURE_CLASS_LINK": "sharing with a class: access, no request, no bar",
     "FEATURE_COURSE_GRANTS": "who may bring course notation: access, no request, no bar",
     "FEATURE_LATEX_SOURCE": "which file kinds the upload takes in (an eval converts PDFs)",
-    "FEATURE_BEAMER_SOURCE": "which file kinds the upload takes in (an eval converts PDFs)",
     "FEATURE_WORD_SOURCE": "which file kinds the upload takes in (an eval converts PDFs)",
     "OFFICE_INPUT_ENABLED": "which file kinds the upload takes in (an eval converts PDFs)",
 }
@@ -383,10 +377,8 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MIN_OUTPUT_TOKENS",
         "MAX_OUTPUT_TOKENS",
         "NUMERIC_SHARE",
-        "CONTEXT_CHARS",
     ),
     "readablestem.pipeline.heading_step": (
-        "ACCEPT_AT",
         "MIN_LETTERS",
         "MIN_SENTENCE_WORDS",
     ),
@@ -398,10 +390,11 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     ),
     "readablestem.pipeline.page_order": (
         "CONTEXT_CHARS",
-        "DEFAULT_EFFORT",
+        "EFFORT",
         "EQUATION_CHARS",
         "FURNITURE_CHARS",
         "FURNITURE_SHARE",
+        "MAX_OUTPUT_TOKENS",
     ),
     "readablestem.pipeline.image_page": (
         "MAX_SIDE_PX",
@@ -448,19 +441,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     "readablestem.models.base": ("UNTRUSTED_NOTICE",),
     "readablestem.models.pricing": ("THINKING_ALLOWANCE_TOKENS",),
     "readablestem.models.anthropic_client": ("FALLBACK_MODELS", "FALLBACK_BETA"),
-    "readablestem.models.verifier": (
-        "FIGURE_VERSION",
-        "EQUATION_VERSION",
-        "CAPTION_LIMIT",
-        "ALT_LIMIT",
-        "LATEX_LIMIT",
-    ),
-    "readablestem.models.claude_verifier": (
-        "MAX_OUTPUT_TOKENS",
-        "CAPTION_LIMIT",
-        "ALT_LIMIT",
-        "LATEX_LIMIT",
-    ),
 }
 
 # The numeric module constants of the step modules and of the modules that hold a bar or a
@@ -472,13 +452,10 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
 _DEFAULT_OF_A_SETTING = "the default of a guarded setting, and the setting is what a report holds"
 _SAFETY_LIMIT = "a size limit that refuses an input; the gate leaves safety limits out"
 _VERSION_NUMBER = "a version number of the spoken reading, not a bar or a request's content"
-_AS_ITS_SETTING = "borrowed from a module that guards it"
 _WAIT = "how long a call may take, not what is asked or accepted"
 UNGUARDED_CONSTANTS: dict[str, dict[str, str]] = {
     "readablestem.pipeline.equation_step": {
         "SPEECH_VERSION": _VERSION_NUMBER,
-        "FENCE_LIMIT": "imported from `models.base`: how much document text any fence keeps, "
-        "shared by every step, not an accept rule",
     },
     "readablestem.pipeline.table_step": {
         "MAX_TABLE_CELLS": _SAFETY_LIMIT,
@@ -547,7 +524,7 @@ def _recorded(value: Any) -> Any:
 def guarded_settings(settings: Any) -> dict[str, Any]:
     """The behavior settings of the production profile that are not in `UNGUARDED_SETTINGS`,
     by setting name, with the value `settings` holds. The one list of what decides what the
-    pipeline asks and accepts: a report's flags and a proof's recorded identity read it."""
+    pipeline asks and accepts: a report's flags read it."""
     from readablestem.ops import profile
 
     return {
@@ -595,67 +572,28 @@ def code_flags(report: dict) -> dict[str, Any]:
 
 # Settings the code no longer has, each with the one value the code now always uses. A report
 # that recorded such a setting at that value, or unset, still describes this code: removing a
-# setting must not make every committed report stale. Add the setting here when it is deleted.
+# setting must not make every committed report stale. Add the setting here when it is deleted, and
+# take it out once no report CI gates names it.
 RETIRED_FLAGS: dict[str, Any] = {
-    # The page witness (deleted 2026-12-13): off in production, its settings and the constants
-    # of its two modules as the committed reports recorded them.
-    "FEATURE_PAGE_WITNESS": False,
-    "PAGE_WITNESS_MODEL": "claude-opus-5-5",
-    "PAGE_WITNESS_MAX_OUTPUT_TOKENS": 12288,
-    "pipeline.page_witness.DEFAULT_EFFORT": "medium",
-    "pipeline.page_witness.IMAGE_DPI": 200,
-    "pipeline.page_witness.IMAGE_MAX_SIDE_PX": 2576,
-    "pipeline.page_witness.MAX_WINDOWS": 3,
-    "pipeline.page_witness.MIN_MATH_GLYPHS": 3,
-    "pipeline.page_witness.SPLIT_MIN_ROWS": 6,
-    "pipeline.witness_reconcile.MATH_SHARE": 0.4,
-    "pipeline.witness_reconcile.MIN_GLYPH": 1.0,
-    "pipeline.witness_reconcile.OVERLAP_SHARE": 0.5,
-    "pipeline.witness_reconcile.TIE_BELOW": 0.05,
-    # The page math pass (deleted 2026-12-13): off in production. Its agreement lift is now
-    # plain code, always on, as the setting's default was.
-    "FEATURE_PAGE_MATH": False,
-    "PAGE_MATH_MODEL": None,
-    "ANTHROPIC_EFFORT_PAGE_MATH": None,
-    "PAGE_MATH_MAX_OUTPUT_TOKENS": 4096,
-    "PAGE_MATH_AGREEMENT_LIFT": True,
-    "pipeline.page_math.CONTEXT_CHARS": 7600,
-    "pipeline.page_math.DEFAULT_EFFORT": "medium",
-    "pipeline.page_math.MIN_PAGE_CHARS": 4,
-    "pipeline.page_math_reconcile.ATTACHED_LETTERS": 4,
-    "pipeline.page_math_reconcile.CONSISTENT_FROM": 0.8,
-    "pipeline.page_math_reconcile.RULE_MARGIN": 2.0,
-    # wave 18: the scan layer check (its constants were guarded values, the last ones recorded)
-    "SCAN_LAYER_CHECK": False,
-    "pipeline.image_page.LAYER_MIN_WORDS": 20,
-    "pipeline.image_page.LAYER_MAX_MISSING": 0.15,
-    "pipeline.image_page.LAYER_SAME_WORD": 0.8,
-    "pipeline.image_page.LAYER_FUZZY_MAX": 600,
-    # the image-page second reading (the setting, and the constants of its requests)
-    "IMAGE_PAGES_SECOND_READING": False,
-    "IMAGE_PAGES_VECTOR_CROPS": False,
-    "pipeline.image_page_check.CROPS_PER_REQUEST": 8,
-    "pipeline.image_page_check.MAX_CROPS_PER_PAGE": 40,
-    "pipeline.image_page_check.MAX_OUTPUT_TOKENS": 3000,
-    # wave 18: the page audit and its settings (it ran in no job)
-    "PAGE_AUDIT_MODEL": "claude-sonnet-5-5",
-    "PAGE_AUDIT_MAX_OUTPUT_TOKENS": 1500,
-    "PAGE_CHECK_SIGNALS": False,
-    # wave 18: two settings that became constants (always on)
-    "FONT_CODE_TABLES": True,
-    "CONTENT_RUNS": True,
-    # wave 18: the six layout switches (production ran them on; layout reads one way)
-    "LAYOUT_DISPLAY_GROUPING": True,
-    "LAYOUT_INLINE_JOINS": True,
-    "LAYOUT_JOIN_PANELS": True,
-    "LAYOUT_FIGURE_ART": True,
-    "LAYOUT_MATCHING_UNDER": True,
-    "REGION_TREE": "on",
-    # wave 18: the page order and three equation settings (always on, as production ran them)
-    "FEATURE_LAYOUT_MODEL_ORDER": True,
-    "EQUATION_LINE_CONTEXT": True,
-    "EQUATION_GLYPH_CHECKS": True,
-    "EQUATION_GLYPH_RECONCILE": True,
+    # wave 19: the file-facts switches (off in production) and what only they used
+    "EQUATION_FILE_FACTS": False,
+    "TABLE_FILE_FACTS": False,
+    "FIGURE_LABELS_ALWAYS": False,
+    "pipeline.table_step.CONTEXT_CHARS": 8000,
+    # wave 19: settings with one value that became constants or went
+    "ANTHROPIC_EFFORT_EQUATION": None,
+    "ANTHROPIC_EFFORT_FIGURE": None,
+    "ANTHROPIC_EFFORT_PAGE_ORDER": None,
+    "PAGE_ORDER_MODEL": None,
+    "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
+    "pipeline.page_order.DEFAULT_EFFORT": "medium",
+    "ACCEPT_CONFIDENCE_BY_MODEL": {},
+    # ... and the content features production had on, which are how a conversion works now
+    "FEATURE_TABLES": True,
+    "FEATURE_LONG_DESCRIPTIONS": True,
+    "FEATURE_NOTATION_MEMORY": True,
+    # ... and a bar of the heading step that nothing read
+    "pipeline.heading_step.ACCEPT_AT": 0.85,
 }
 
 
@@ -705,9 +643,10 @@ def check_current(
     for key, version in sorted((report.get("prompt_versions") or {}).items()):
         if key in versions and version != versions[key]:
             stale.append(f"{key} prompt {version} (code: {versions[key]})")
-    for key, model in sorted((report.get("models") or {}).items()):
-        if key in models and model != models[key]:
-            stale.append(f"{key} model {model} (code: {models[key]})")
+    if report.get("client") not in NO_MODEL_CLIENTS:  # (no model called: none to be stale)
+        for key, model in sorted((report.get("models") or {}).items()):
+            if key in models and model != models[key]:
+                stale.append(f"{key} model {model} (code: {models[key]})")
     if flags is not None:
         recorded = report.get("flags")
         if isinstance(recorded, dict):
@@ -978,10 +917,6 @@ def run_gate(
             else:
                 main, cheap = MAIN_MODEL, CHEAP_MODEL
             models = {"main": main, "cheap": cheap, "judge": main}
-            if (
-                current.get("client") == "fake"
-            ):  # a run that called no model has no model to be stale
-                models = {}
             check_current(current, code_versions(), models, PIPELINE_VERSION, code_flags(current))
         result = gate(
             current, baseline, load_tolerances(tolerance_path), load_floors(tolerance_path)

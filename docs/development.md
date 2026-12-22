@@ -29,9 +29,8 @@ printed pages read differently.
 | `make gold-licenses` | Write every OpenStax book's license to `data/openstax-licenses.csv` |
 | `make reproduce` | Offline reproduction: gold files against their manifests, committed eval reports against the gold they were scored on, the scorer's ceiling, then the committed numbers. No key, no network, no browser |
 | `make reproduce-rerun` | The same, plus a re-run of the headings and tables tasks (no model) compared with the committed reports; needs network on the first run, Chromium and the fonts above |
-| `make eval-plumbing` | Plumbing check only: scores each gold equation against itself, so it always prints 1.0. Does **not** test normalisation |
 | `make eval-latex-check` | Scorer check: known-correct LaTeX for every sample equation (`tests/fixtures/sample_latex_predictions.jsonl`) must match leniently; also runs in CI via `pytest` |
-| `make proof` | Replay the recorded run in `proof/bundles/` and write `PROOF.md` (no key, no network, no cost). `proof-check`, `proof-sources`, `proof-live`: see docs/proof.md |
+| `make proof-check` | Check the pins and the hashes of the recorded run in `proof/bundles/`; runs nothing. `make proof`, the replay, runs at the tag: see docs/proof.md |
 
 The course-style stratum of the fifth real-world split fetches and compiles other people's LaTeX
 (`scripts/fresh5_select.py course-draw`). Downloaded TeX is untrusted: archives are unpacked and documents
@@ -54,19 +53,17 @@ works on the machine.
 
 Running the web app on recorded answers (`MODEL_ANSWERS_FILE` with `MODEL_ANSWERS_OFFLINE=true`, docs/web.md)
 needs no spend headroom: uploads and the worker ignore the room one live model call would need under
-`DAILY_SPEND_CAP_USD`, so a server with a $0.01 cap converts what the file can answer, and the Claude second check replays from the same file. Serve it on a fresh database; there is no need to copy a recorder's.
+`DAILY_SPEND_CAP_USD`, so a server with a $0.01 cap converts what the file can answer. Serve it on a fresh database; there is no need to copy a recorder's.
 
 CLI:
 
 ```
 readablestem gold fetch --book SLUG --pages N [--chapter C] [--page SLUG ...] [--out DIR] [--date YYYY-MM-DD] [--no-cache] [--allow-retired]
 readablestem gold licenses [--cc-by-only] [--csv PATH]
-readablestem gold manifest [--out DIR]
 readablestem gold fetch --set heldout --allow-retired [--date 2026-10-13] [--heldout-dir DIR]   # the pre-registered held-out set (docs/eval.md)
 readablestem gold verify --set heldout [--gold DIR] [--heldout-dir DIR]
-readablestem eval equations --gold PATH (--pred PRED.jsonl | --self-check) [--display all|block|inline] [--report OUT.json]
-readablestem parse FILE.pdf [--pages 1,2] [--json]
-readablestem proof [--set ID] [--check | --verify-sources | --live --max-usd N] [--out PATH]
+readablestem eval equations --gold PATH --pred PRED.jsonl [--display all|block|inline] [--report OUT.json]
+readablestem proof --check [--set ID] [--bundle DIR]
 ```
 
 The other subcommands (`convert`, `export`, `demo`, `serve`, `users`, `db`, `ops`) are covered where they belong: `readablestem --help` lists them, docs/operations.md and docs/deploy-railway.md the hosted ones.
@@ -78,31 +75,37 @@ any subdirectory. Outside a checkout they fall back to the working directory. Ba
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request, every push to `main` and by hand.
+`.github/workflows/ci.yml` runs on every pull request, every push to `main`, weekly (Monday
+05:41 UTC) and by hand.
 Jobs, by check name:
 
 | Check | Notes |
 |---|---|
-| `ruff + ty (Python 3.12)`, `(Python 3.14)` | ruff, ty, a compile of every Python file and an import of every module; both Pythons on every run |
+| `ruff + ty (Python 3.12)`, `(Python 3.14)` | ruff, ty, a compile of every Python file and an import of every module. A pull request runs 3.12 only; 3.14 runs on `main`, weekly and by hand |
 | `pytest (shard i/3)` | The offline suite on Python 3.12, in three shards |
 | `every test ran in exactly one shard` | Fails if any collected test ran in no shard or in two, or if a route of the app gave no test its own answer |
 | `pytest -m browser (Playwright Chromium, shard i/2)` | Browser tests, two shards of three xdist workers each |
-| `workflow suite (replay of the recorded answers)` | `pytest -m workflow`: corpus files converted by the real app from recorded answers. Tests that need answers kept out of the repository are skipped and listed |
+| `workflow suite (replay of the recorded answers) and LaTeX source` | `pytest -m workflow`: corpus files converted by the real app from recorded answers. Tests that need answers kept out of the repository are skipped and listed. The same job installs LaTeXML and bubblewrap, runs `ops sandbox-probe` and the LaTeX source tests with `READABLESTEM_REQUIRE_SANDBOX_TESTS=1`, so a missing sandbox fails |
 | `CI passed` | Fails if any job failed or was cancelled; require this one in branch protection |
 
-The other jobs (`postgres`, `docker`, `latex source`, `make site`, `pip-audit`, `eval gate`,
-`gitleaks`) are described in [operations.md](operations.md) and in the comments of `ci.yml`.
+The other jobs (`postgres`, `docker`, `pip-audit`, `eval gate`, `gitleaks`) are described in
+[operations.md](operations.md) and in the comments of `ci.yml`. The showcase build has no job
+of its own: `tests/test_site_build.py` builds it twice and compares the bytes, and the `docker`
+job runs `site/build.py`.
 Branch protection is not configured on the repo today.
 
 **Python versions.** Production runs 3.12 (the Dockerfile), so the suite runs on 3.12. On
 3.14 the `static` job compiles every Python file and imports every module of the package,
-which is where a newer interpreter's refusals show. `make ci-local` runs the same.
+which is where a newer interpreter's refusals show; that leg runs on `main`, weekly and by
+hand, not on a pull request. `make ci-local` runs both.
 
 **What runs elsewhere.** The proof replay at the tag (`make proof`, `.github/workflows/
 proof.yml`) checks out the tag's own code and lockfile, so a branch cannot change its result:
-it runs weekly and by hand. The slow-machine replay of the whole corpus
-(`tests/test_determinism.py`, about 17 minutes) is a `slow` test, run by hand before a release.
-The EPUB validators (`epub.yml`) run on changes to the export.
+it runs weekly and by hand. CodeQL (`codeql.yml`) scans on `main` and
+weekly. The slow-machine replay of the whole corpus (`tests/test_determinism.py`, about 17
+minutes) is a `slow` test, run by hand before a release. The EPUB validators (`epub.yml`)
+run on changes to the export. No workflow calls a paid model: the live measurements of
+`docs/eval.md` are run by hand.
 
 **Shards.** `pytest --shard 2/3` runs the second of three shards (`tests/_sharding.py`,
 hooks in `tests/conftest.py`). Test files are dealt to shards longest first, by the durations
@@ -152,33 +155,12 @@ runs are never cancelled.
 and the gold's are spoken (`docs/eval.md`, "Speech under screen-reader engines"). The tests in
 `tests/test_speech_oracle.py` that speak MathML skip when the build is absent; CI does not build it.
 
-## Benchmarks
+## Checking a layout change
 
-`scripts/bench_runtime.py` measures the runtime and web work with no key, no network and no
-cost: model calls are the offline client with a simulated latency (`--latency`), the
-documents are the repository's own layout fixtures. `uv run python scripts/bench_runtime.py
---help` lists them; to compare with an earlier commit, put its `src/` first on
-`PYTHONPATH` (`git archive <commit> src | tar -x -C /tmp/old`, then
-`PYTHONPATH=/tmp/old/src uv run python scripts/bench_runtime.py ...`). Numbers depend on the
-machine (these are from a 16-core machine with a load average over 20, so only the ratios
-mean anything).
-
-`scripts/bench_layout.py` times `layout.analyze` alone on synthetic pages of tens of
-thousands of tiny paths (and on any `--pdf` files you name, read only), each in its own
-process with its peak memory. `scripts/layout_identity.py snapshot DIR` and `compare A B`
+`scripts/layout_identity.py snapshot DIR` and `compare A B`
 check that a change to layout leaves the output of every fixture, development-set page and
 table set exactly as it was (full elements, kept pages, page types, notices); take a
-snapshot before the change (from an old `src/` as above) and one after.
-
-| Command | Measures | Before | After |
-|---|---|---|---|
-| `convert --pages 12 --latency 1.5 --concurrency 4 8` | one conversion, 82 calls | 35.3 s at 4, layout 6.2 s CPU | 19.3 s at 8, layout 3.6 s CPU |
-| `first` | first conversion after a start, table models loaded or not | 9.3 s | 8.2 s |
-| `review --pages 12 --clicks 12` | CPU of a review click (52 crops) | 210 ms; 120 image encodes in 12 clicks | 58 ms; none |
-| `documents --documents 20` | one rebuild of My documents, 20 finished jobs of 240 KB, Postgres | 256 ms, 3 statements | 6.6 ms, 2 statements |
-| `spend` | database work of a model call; of an idle worker poll | 6 statements (2 INSERT, 4 UPDATE) in 4 transactions; 4 statements (2 UPDATE, 2 SELECT) in 3 | 4 UPDATE in 4 transactions; 1 SELECT in 1 |
-| `static` | a first and a repeat view of a page | 3 requests and 115 KB (font 734 KB); 3 revalidations on every repeat | the same 115 KB (font 392 KB); no request on a repeat |
-| `sections --sections 8 --workers 1 4` | the document task over 8 sections | 79.2 s | 27.7 s, the same items |
+snapshot before the change (from a worktree of the old commit) and one after.
 
 ## Layout
 
@@ -186,8 +168,7 @@ snapshot before the change (from an old `src/` as above) and one after.
 |---|---|
 | `src/readablestem/gold/openstax.py` | OpenStax fetcher: book lookup, CC BY gate, page selection, extraction, JSONL + manifest |
 | `src/readablestem/gold/heldout.py` | the pre-registered held-out set: 15 sections, registered hashes, pinned fetch, `verify_gold` (see docs/eval.md) |
-| `src/readablestem/gold/layout_gold.py` | reading-order gold from a document's source (LaTeXML HTML, OpenStax XHTML, a written unit list), the page rules, a set's registry and the sample a person checks (see docs/eval.md) |
-| `src/readablestem/gold/layout_sources.py` | fetches the sources of a reading-order gold set and picks its documents by seeded rules with no model: arXiv papers and course handouts through LaTeXML in the sandbox, CC BY OpenStax books by position (see docs/eval.md) |
+| `src/readablestem/gold/layout_gold.py` | reading-order gold from a document's source (LaTeXML HTML, OpenStax XHTML, a written unit list), the page rules and a set's registry (see docs/eval.md) |
 | `src/readablestem/eval/split.py` | development and held-out by document, and `eval bar`: only a held-out score under the production profile meets a bar |
 | `src/readablestem/eval/measure.py` | a measured replay of the test corpus under the production profile: each upload converted as a job is, in its own process (page kinds, step facts, dollars, seconds, memory) |
 | `src/readablestem/eval/cost.py` | `eval cost`: dollars a page by page kind and by step, the steps not built yet with their estimates, the open pool's reach |
@@ -195,11 +176,11 @@ snapshot before the change (from an old `src/` as above) and one after.
 | `src/readablestem/eval/equations.py` | MathML normalisation, exact match (strict/lenient), TEDS, LaTeX -> MathML |
 | `src/readablestem/eval/ted.py` | Zhang-Shasha tree edit distance |
 | `src/readablestem/eval/gold_scoring.py` | Scores a predictions JSONL against the gold set |
-| `src/readablestem/pipeline/parse.py` | the quick line-level view behind `readablestem parse` (a debugging aid) and `equation_score`, which the layout step reuses |
+| `src/readablestem/pipeline/parse.py` | `equation_score` and the maths character sets, which the layout step reads |
 | `src/readablestem/pipeline/` | the conversion pipeline (layout, steps, assemble, run); see docs/layout.md, docs/steps.md, docs/tables.md, docs/output.md |
 | `src/readablestem/web/`, `src/readablestem/ops/` | the hosted app and its cron, retention and reports; see docs/web.md, docs/operations.md |
 | `src/readablestem/cli/main.py` | `readablestem` command |
-| `src/readablestem/proof/`, `proof/` | the one-command reproduction: code, proof sets, recorded runs; see docs/proof.md |
+| `src/readablestem/proof/`, `proof/` | the public proof: the check of its pins, the proof sets, the recorded runs; see docs/proof.md |
 | `data/gold/` | Committed sample gold set, `manifest.json`, `ATTRIBUTION.md` |
 | `docs/decisions/` | Architecture decision records |
 | `private-inputs/` | **Git-ignored.** Your own course PDFs and any outputs from them |
@@ -238,28 +219,6 @@ Missing predictions count as failures. Output: `exact_strict`, `exact_lenient`,
 `mean_teds`, `errors`, plus `unknown_ids` / `unknown_ids_first` (prediction ids that match
 no gold record, e.g. typos). See the `equations.py` docstring for what each normalisation
 does.
-
-### Scorer check on the sample (2026-10-06)
-
-`tests/fixtures/sample_latex_predictions.jsonl` holds correct LaTeX for each of the 30
-sample equations (a scorer test input written from the gold MathML, not a gold label).
-With it:
-
-| | exact_strict | exact_lenient | mean TEDS |
-|---|---|---|---|
-| Before the mstyle fix (commit 03a537c) | 0.27 | 0.33 | 0.72 |
-| Now | 0.43 | 0.83 | 0.87 |
-
-The 5 remaining lenient misses are known gaps, kept as strict xfails in
-`tests/test_gold_sample.py`: OpenStax packs operators into text (`<mtext>time =</mtext>`,
-`<mtext>m/s)(46 s)</mtext>`, an `=` column written as `<mtext>=</mtext>`). Whether lenient
-mode should split operators out of text is an open scoring decision (ADR 0001, question 3).
-Strict misses are mostly `<mtext>Δ</mtext>` (OpenStax) vs `<mi>Δ</mi>` (LaTeX `\Delta`).
-
-Found while writing it: latex2mathml 3.81.1 does not render `\begin{aligned}` as a table
-(it emits a flat row with a literal `&`). OpenStax multi-line equations are 3-column
-`mtable`s, which `\begin{array}{rcl}` reproduces. The vision-step prompt (or a converter
-step) needs to account for this.
 
 ## Rules that the code and repo enforce
 

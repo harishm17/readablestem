@@ -30,7 +30,7 @@ WAITING = Check(
     name="equation.text_layer", passed=False, severity="warning", code="text_layer_mismatch"
 )
 SECOND = Check(
-    name="image_page.second_reader", passed=False, severity="warning", code="second_reader_differs"
+    name="equation.page_reading", passed=False, severity="warning", code="reader_crop_mismatch"
 )
 READINGS = {"p1-e2": "x + X = p", "p1-e5": "x + x = \\rho v", "p2-e2": "X y = p"}
 
@@ -113,10 +113,6 @@ def followed(env, response):
     return response
 
 
-def form_of(html: str, symbol_id: str) -> str:
-    return section(html, f'<h3 id="{symbol_id}-title"', "</form>")
-
-
 # --------------------------------------------------------------------------- the screen
 
 
@@ -151,7 +147,7 @@ def test_a_change_edits_every_waiting_equation_and_accepts_none(symbols):
         assert fix.pending and not fix.decided_by_reviewer
         # what made it a decision stays beside the checks of the new LaTeX
         names = {c.name for c in fix.checks if not c.passed}
-        assert {"equation.text_layer", "image_page.second_reader"} <= names
+        assert {"equation.text_layer", "equation.page_reading"} <= names
         assert fix.equation is not None and "<mi>X</mi>" in fix.equation.mathml
     accepted = result.fix_for("p2-e2")
     assert accepted is not None and accepted.status is Status.ACCEPTED
@@ -225,18 +221,3 @@ def test_a_page_from_before_another_change_is_refused(symbols):
     assert response.status_code == 409
     assert "This page is out of date" in text_of(response.text)
     assert latex_of(symbols, "p1-e5") == "X + X = \\rho v"  # nothing from the old page applied
-
-
-def choose(env, symbol: str, to: str, *, include: tuple[str, ...], version: str | None = None):
-    """The screen's own form: the places that stay ticked are posted, `places=chosen`."""
-    html = page(env)
-    data: dict[str, object] = {
-        "csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"),
-        "version": version if version is not None else version_of(html),
-        "view": "split",
-        "symbol": symbol,
-        "to": to,
-        "places": "chosen",
-        "include": list(include),
-    }
-    return followed(env, env.browser.post(f"/jobs/{env.job_id}/symbols", data=data))

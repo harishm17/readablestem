@@ -21,7 +21,7 @@ The web route owns the transaction; this module owns the rules:
   level the repair would change (after a heading before it was rejected or changed),
 - reject: the original stays in the document, flagged.
 
-There is no bulk accept (removed 2026-10-09): every decision the pipeline asks for is
+Every decision the pipeline asks for is
 meaning-level ("Review tiers"), so each is opened and decided on its own; repeated
 headings are already one decision (`apply_group`).
 
@@ -93,6 +93,7 @@ from readablestem.core.types import (
     grid_problems,
 )
 from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
+from readablestem.pipeline.page_type import KEPT_IMAGE_REASONS, KEPT_PAGE_REASONS
 from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.web import reading_chips
 from readablestem.web.edit_check import MEANING_CODES
@@ -239,6 +240,15 @@ class ReviewChange:
     # What the same edit changed in another fix: a table cell and the equation behind it are one
     # reading (`pipeline.table_math`), so editing one writes the other. Recorded and undone with it.
     also: list[ReviewChange] = field(default_factory=list)
+
+    @property
+    def checked_note(self) -> bool:
+        """An optional note the tool accepted, now checked by a person ("Looks right")."""
+        return (
+            self.action == "accept"
+            and self.before.get("status") == Status.ACCEPTED.value
+            and not self.before.get("reviewed")
+        )
 
     @property
     def element_id(self) -> str:
@@ -443,6 +453,34 @@ def next_to_review(result: DocumentResult, element_id: str) -> str | None:
     return remaining[0] if remaining else None
 
 
+def next_note(result: DocumentResult, element_id: str, *, same_page: bool) -> str | None:
+    """The next optional note nobody has checked after `element_id` in page and reading
+    order, wrapping round (`same_page`: on its page only); None when none is left. Where a
+    reviewer lands after deciding something that was not a decision: among the notes."""
+    elements = {e.id: e for e in result.elements}
+    here = elements.get(element_id)
+
+    def place(fix: Fix) -> tuple[int, int] | None:
+        element = elements.get(fix.element_id)
+        return None if element is None else (element.page, element.order)
+
+    notes = sorted(
+        (
+            (at, f.element_id)
+            for f in result.fixes
+            if f.optional_note
+            and f.kind in GROUP_KINDS
+            and f.element_id != element_id
+            and (at := place(f)) is not None
+            and (not same_page or here is None or at[0] == here.page)
+        ),
+    )
+    if not notes:
+        return None
+    start = (here.page, here.order) if here is not None else (-1, -1)
+    return next((eid for at, eid in notes if at > start), notes[0][1])
+
+
 def review_anchor(result: DocumentResult, element_id: str) -> str:
     """The id of the card that shows this fix on the review screen while it waits: its
     own, or its heading group's."""
@@ -461,6 +499,11 @@ def group_anchor(group_key: str) -> str:
 
 def has_proposal(fix: Fix) -> bool:
     # A paragraph's or list item's proposal is its text, which lives on its element (ADR 0007).
+    # A figure's is its alt text, or the word that it is decorative: one with neither (the
+    # reader wrote nothing) has nothing to accept. Accepted, it reached students as a picture
+    # marked "Not converted" without the tick box "Keep without a description" asks for.
+    if fix.figure is not None and not (fix.figure.alt.strip() or fix.figure.decorative):
+        return False
     return fix.kind in TEXT_FIX_KINDS or any(
         p is not None for p in (fix.equation, fix.figure, fix.heading, fix.table)
     )
@@ -495,9 +538,10 @@ ANYWAY_KEY = "anyway"
 # accepted in one action (T3-11), and a table cell the model read at the person's request.
 BULK_KEY = "bulk"
 MODEL_READ_KEY = "model_read"
-# `True` in `after` of an edit made by pressing one of a second reader's choices on the card
-# (`web.reading_chips`): the form says so (`CHOICE_ORIGIN`) and the LaTeX must be one the card
-# offered, so the mark is a fact about the edit and not a label a form can put on any text.
+# `True` in `after` of an edit made by pressing one of the choices for a doubtful symbol on the
+# card (`web.reading_chips`; the name is kept for stored rows): the form says so
+# (`CHOICE_ORIGIN`) and the LaTeX must be one the card offered, so the mark is a fact about the
+# edit and not a label a form can put on any text.
 CHOICE_KEY = "second_reader_choice"
 CHOICE_ORIGIN = "second_reader_choice"
 # The same for the other reading of an equation (`EquationFix.other_latex`: the crop's or the
@@ -610,6 +654,10 @@ def apply_review(
         message = "There is no proposal to accept. Edit it, or reject it to keep the original."
         if fix.kind is Kind.TABLE:
             message = NO_TABLE_TO_ACCEPT
+        elif fix.figure is not None:
+            message = (
+                "There is no description to accept. Write one, or keep the figure without one."
+            )
         raise ReviewInvalid([FieldError(field_id("actions", element_id), message)])
     if action == "accept" and not can_accept(fix):
         message = "This proposal failed a required check, so it cannot be accepted as it is. "
@@ -669,7 +717,7 @@ def apply_review(
         kept_open=keep_open and status in PENDING,
     )
     if through and action == "edit":
-        made.also = _written_through(result, fix, element, form, anyway=anyway)
+        made.also = _written_through(result, fix, element, form)
     return made
 
 
@@ -678,8 +726,6 @@ def _written_through(
     fix: Fix,
     element: Element | None,
     form: Mapping[str, str],
-    *,
-    anyway: bool,
 ) -> list[ReviewChange]:
     """A table cell and the equation behind it (`TableCell.equation_id`) are one reading: the
     edit of one is written to the other, with the same checks, as its own recorded change, so the
@@ -730,7 +776,20 @@ def _written_through(
     return []
 
 
-UNSAVED = "Choose Save edit to use your change, or {undo} to accept the proposal."
+UNSAVED = "Choose {save} to use your change, or {undo} to keep the proposal."
+
+
+def save_label(fix: Fix) -> str:
+    """The save button on this item's card: a figure's "Save and accept" while it waits,
+    else "Save changes"; "Save edit" on every other card."""
+    if fix.figure is not None:
+        return "Save and accept" if fix.pending else "Save changes"
+    return "Save edit"
+
+
+def _unsaved(fix: Fix, undo: str) -> str:
+    """`UNSAVED`, naming the save button the item's card shows."""
+    return UNSAVED.format(save=save_label(fix), undo=undo)
 
 
 def _same_text(typed: str, stored: str) -> bool:
@@ -751,7 +810,7 @@ def _refuse_unsaved_change(fix: Fix, form: Mapping[str, str]) -> None:
     if fix.equation is not None and "latex" in form:
         typed = form["latex"]
         if not _same_text(typed, fix.equation.latex):
-            message = "You changed the LaTeX. " + UNSAVED.format(undo="undo it")
+            message = "You changed the LaTeX. " + _unsaved(fix, "undo it")
             raise ReviewInvalid([FieldError(field_id("latex", eid), message)], {"latex": typed})
     if fix.figure is not None and "alt" in form:
         from readablestem.pipeline import validate
@@ -760,14 +819,14 @@ def _refuse_unsaved_change(fix: Fix, form: Mapping[str, str]) -> None:
         decorative = form.get("decorative") in {"on", "true", "1"}
         values = {"alt": alt, "decorative": "on" if decorative else "", **_details_values(form)}
         if decorative != fix.figure.decorative:
-            message = "You changed “Decorative”. " + UNSAVED.format(undo="change it back")
+            message = "You changed “Decorative”. " + _unsaved(fix, "change it back")
             raise ReviewInvalid([FieldError(field_id("decorative", eid), message)], values)
         if not decorative and alt != validate.clean_alt(fix.figure.alt):
-            message = "You changed the alt text. " + UNSAVED.format(undo="undo it")
+            message = "You changed the alt text. " + _unsaved(fix, "undo it")
             raise ReviewInvalid([FieldError(field_id("alt", eid), message)], values)
         _refuse_unsaved_details(fix, form, values)
     if fix.heading is not None and "level" in form and form["level"] != str(fix.heading.level):
-        message = "You changed the level. " + UNSAVED.format(undo="set it back")
+        message = "You changed the level. " + _unsaved(fix, "set it back")
         raise ReviewInvalid([FieldError(field_id("level", eid), message)], {"level": form["level"]})
 
 
@@ -1142,15 +1201,15 @@ def _refuse_unsaved_details(fix: Fix, form: Mapping[str, str], values: dict[str,
     if "long_description" in form:
         typed = figure_details.clean_long_description(form["long_description"])
         if typed != (figure.long_description or ""):
-            message = "You changed the longer description. " + UNSAVED.format(undo="undo it")
+            message = "You changed the longer description. " + _unsaved(fix, "undo it")
             raise ReviewInvalid([FieldError(field_id("longdesc", eid), message)], values)
     if "facts" in form and [f.text for f in _typed_facts(figure, form["facts"])] != [
         f.text for f in figure.facts
     ]:
-        message = "You changed the facts. " + UNSAVED.format(undo="undo it")
+        message = "You changed the facts. " + _unsaved(fix, "undo it")
         raise ReviewInvalid([FieldError(field_id("facts", eid), message)], values)
     if form.get("remove_data_table") in _CHECKED and figure_details.data_table_shown(figure):
-        message = "You chose to remove the data table. " + UNSAVED.format(undo="uncheck it")
+        message = "You chose to remove the data table. " + _unsaved(fix, "uncheck it")
         raise ReviewInvalid([FieldError(field_id("datatable", eid), message)], values)
 
 
@@ -1467,19 +1526,6 @@ def apply_group(
 # decision: keep them as images, marked "Not converted". A kept image has no proposal,
 # so the decision is the same as "Keep as image" (reject) on each of them.
 PAGE_GROUP_PREFIX = "pg-"  # pipeline.run.PAGE_GROUP_PREFIX
-KEPT_IMAGE_REASONS = frozenset(
-    {
-        "handwritten_page",
-        "scanned_page",
-        "unread_page",
-        "page_read_failed",
-        "page_not_rendered",
-        "handwriting_on_page",
-    }
-)
-KEPT_PAGE_REASONS = frozenset(
-    {"handwritten_page", "scanned_page", "unread_page", "page_read_failed", "page_not_rendered"}
-)
 KEPT_IMAGE_ONLY = (
     "This stays an image of the original, marked “Not converted”: there is nothing else "
     "to choose for it."
@@ -1502,10 +1548,13 @@ def reject_keeps(origin: str, fix: Fix, element: Element | None) -> str:
     or "nothing" (no picture and no text: the file would say only that the original is not
     available, so the choice is not offered and a posted one is refused). "" for every other
     kind. A source has no page pictures until its witness gives them (plan WS18.4)."""
+    if fix.kind in TEXT_DECISION_KINDS and fix.reason in TEXT_NOTICE_OF:
+        # A doubt about the words of a text layer, on a paragraph or a list item: no picture
+        # is made of it, and the words stay as the PDF has them whichever way it is decided,
+        # so "keep the original" would give students the same file as "Looks right".
+        return "nothing"
     if fix.kind not in KEPT_AS_PICTURE:
         return ""
-    if fix.reason in TEXT_NOTICE_OF:
-        return "nothing"  # a doubt about the words of a text layer: no picture is made of it
     if origin == "pdf":
         return "picture"
     return "written" if element is not None and (element.text or "").strip() else "nothing"
@@ -1714,7 +1763,7 @@ def edit_table(
         found = any(c.header for c in grid.cells)
         source = "layout" if found else "none"
         fix.table = TableFix(grid=grid.model_copy(deep=True, update={"header_source": source}))
-        fix.checks = table_checks(fix.table.grid, element, fix)
+        fix.checks = table_checks(fix.table.grid, element)
         failed = [c for c in fix.checks if not c.passed]
         return failed, USE_LOCAL_NOTE
     if change == "not_a_table":
@@ -1803,7 +1852,7 @@ def table_still_open(failed: list[Check], element_id: str) -> bool:
     return any(triage.asks_check(Kind.TABLE, c, element_id=element_id) for c in failed)
 
 
-def table_checks(grid: TableGrid, element: Element | None, fix: Fix | None = None) -> list[Check]:
+def table_checks(grid: TableGrid, element: Element | None) -> list[Check]:
     """The table step's own checks of a grid against the PDF, run again after a change, so
     the card shows what is still wrong with the table as it is now (a cell put right
     clears its finding; one still wrong keeps it).
@@ -1813,16 +1862,11 @@ def table_checks(grid: TableGrid, element: Element | None, fix: Fix | None = Non
     cells), pure functions of the stored grid and element, looked up at call time like
     the other validators. A table whose element is gone has none; structural problems
     are refused by the edit itself either way (`_refuse_new_problems`).
-
-    A table that was rebuilt with its printed words (`fix` made under the `table_facts`
-    prompt, `TABLE_FILE_FACTS`) is checked against the words the stored element has, by the
-    same rule the run used, not against the grid cell by cell."""
+    """
     from readablestem.pipeline import table_step
 
     if element is None:
         return []
-    if fix is not None and table_step.facts_were_sent(fix.calls):
-        return list(table_step.table_checks(grid, element, table_step.stored_words(element)))
     return list(table_step.table_checks(grid, element))
 
 
@@ -1853,7 +1897,7 @@ def _edit_headers(
     chosen = any(c.header for c in edited.cells)  # a person unticking both leaves no header
     edited = edited.model_copy(update={"header_source": "reviewer" if chosen else "none"})
     fix.table = TableFix(grid=edited)
-    fix.checks = table_checks(edited, element, fix)
+    fix.checks = table_checks(edited, element)
     first_row = "The first row is a header" if row else "The first row is not a header"
     first_col = "the first column is a header" if col else "the first column is not a header"
     return [c for c in fix.checks if not c.passed], f"{first_row}, and {first_col}."
@@ -1932,7 +1976,7 @@ def _edit_cell(
     after = grid.model_copy(update={"cells": cells})
     _refuse_new_problems(grid, after, fid, "The cell was", values)
     fix.table = TableFix(grid=after)
-    fix.checks = checks + table_checks(after, element, fix)
+    fix.checks = checks + table_checks(after, element)
     return [c for c in fix.checks if not c.passed], f"{cell_label(cell)} changed."
 
 
@@ -2067,7 +2111,6 @@ def rerender_html(
     checked_on: date | None = None,
     title_override: str | None = None,
     contact: str | None = None,
-    math_alttext: bool | None = None,
     filename: str = "",
     audience: str = "student",
     stamp: Stamp | None = None,
@@ -2082,8 +2125,6 @@ def rerender_html(
     `checked_on` is the day of the last decision for the student note ("Your instructor
     reviewed ... on ..."); None writes no date, because a day nobody recorded is not one
     to claim (decisions carried from an earlier conversion have none).
-    `math_alttext` is the app's `Settings.mathml_alttext`, the setting the first render used
-    (T2-24): the file made again must read like the first one (None: the process settings).
     """
     from readablestem.pipeline import assemble, checked, decoration, html_checks
     from readablestem.pipeline.speech import refresh_readings
@@ -2124,7 +2165,6 @@ def rerender_html(
         notice=notice,
         checked_on=checked_on,
         pages=result.stats.pages or None,
-        math_alttext=math_alttext,
         page_labels=result.page_labels,
         pdf_pages=dict(enumerate(result.source_pages)),
         footnote_ids=[
@@ -2143,12 +2183,11 @@ def rerender_job_html(
     crops: dict[str, bytes],
     *,
     checked_on: date | None = None,
-    math_alttext: bool | None = None,
     audience: str = "student",
 ) -> str:
     """`rerender_html` with the job's own choices for the student file: the title the
-    instructor set and the contact line (T1-7, T1-17), the app's MathML setting, and the
-    job's version id and date (`output.stamp_of`, WS20.1): the file says which version of the
+    instructor set and the contact line (T1-7, T1-17), and the job's
+    version id and date (`output.stamp_of`, WS20.1): the file says which version of the
     document it is, whoever asks for it and whenever."""
     from readablestem.web import output
 
@@ -2158,7 +2197,6 @@ def rerender_job_html(
         checked_on=checked_on,
         title_override=job.title_override,
         contact=job.contact_line,
-        math_alttext=math_alttext,
         filename=job.filename,
         audience=audience,
         stamp=output.stamp_of(job),

@@ -10,6 +10,7 @@
 {% include "_job_shared.html" %}
 <div id="job-status-region" role="status">
   {% include "_job_status.html" %}
+  {% if not job.finished %}{% include "_poll_failed.html" %}{% endif %}
 </div>
 {% if not job.finished %}
 <p class="hint" id="last-checked" hidden>Last checked <span data-last-checked></span></p>

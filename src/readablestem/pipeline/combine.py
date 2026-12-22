@@ -15,7 +15,7 @@ each part. What changes between a part and the whole is only addresses:
   (`p31-e0`), which no other part can have; an id of another shape gets the part's number
   in front. The same rewrite is applied everywhere an id is named: the element and its
   fix, its container, links and cross-references, the equation markers inside text (their
-  length changes, so the offsets of every span of the text (`core.inline`: links, colour,
+  length changes, so the offsets of every span of the text (`core.inline`: links,
   raised and lowered runs, struck text) and a term's end are moved with them) and the pictures.
 - **Links.** A part cannot link to what is in another part (a contents entry for a later
   chapter, "Chapter 2", "Figure 3"). After the join the same passes that made links in the
@@ -275,7 +275,6 @@ def combine(
     *,
     title: str,
     contact: str | None = None,
-    math_alttext: bool | None = None,
 ) -> str:
     """The one HTML file for `parts` (see the module docstring). `title` is written as typed,
     like a title the instructor chose."""
@@ -288,7 +287,6 @@ def combine(
         fixes=joined.fixes,
         crops=joined.crops,
         contact=contact,
-        math_alttext=math_alttext,
         omitted_pages=joined.omitted_pages or None,
         left_out_blocks=joined.left_out_blocks or None,
         page_labels=joined.page_labels,

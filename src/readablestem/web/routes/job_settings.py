@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from readablestem.config import Settings
 from readablestem.core.types import DocumentResult
 from readablestem.web import job_page as page_rules
-from readablestem.web import links, output, retention, titles
+from readablestem.web import output, retention, titles
 from readablestem.web.db import Job, session_scope, utcnow
 from readablestem.web.deps import (
     CurrentUser,
@@ -83,7 +83,6 @@ def _remake_html(session: Session, job: Job, settings: Settings, cause: str) -> 
         result,
         _crops(session, job.id),
         checked_on=last_decision(session, job),
-        math_alttext=settings.mathml_alttext,
     )
     # The static checks of the new file replace the stored ones (they ran in the render).
     job.result_json = result.model_dump(mode="json", exclude={"html"})
@@ -111,23 +110,22 @@ def set_title(
         owned_id = job.id  # redirects are built from the owned row, not the request
         require_done(job)
         result = DocumentResult.model_validate(job.result_json or {})
-        chosen = (
-            typed if typed and typed != page_rules.suggested_title(result, job.filename) else None
-        )
+        own_title = page_rules.suggested_title(result, job.filename)
+        chosen = typed if typed and typed != own_title else None
+        # A cleared field is a choice too: say what it does, not "no change" (WCAG 3.3.2).
+        # A notice lives in the session cookie, which carries no content (`deps.flash`), so
+        # it points at the title box, which shows the title, instead of quoting it.
+        empty = "" if typed else "An empty title uses the file's own title, now in the title box."
         if chosen == job.title_override:
-            flash(request, "The title is already set to that.", undo=False)
+            same = f"{empty} That is already the title students hear." if empty else ""
+            flash(request, same or "The title is already set to that.", undo=False)
             return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
         job.title_override = chosen
         _remake_html(session, job, ctx.settings, output.TITLE)
         say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
-        now_title = chosen or page_rules.suggested_title(result, job.filename)
     log_event(logger, "title_set", job_id=job_id, own=chosen is not None)
-    flash(
-        request,
-        f"The title students hear is now “{now_title}”. The HTML file was made again with it.",
-        undo=False,
-        kind="success",
-    )
+    said = empty or "The title students hear is now the one in the title box."
+    flash(request, f"{said} The HTML file was made again with it.", undo=False, kind="success")
     return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
 
 
@@ -150,7 +148,9 @@ def set_contact(
         owned_id = job.id  # redirects are built from the owned row, not the request
         require_done(job)
         if (line or None) == job.contact_line:
-            flash(request, "The contact line is already set to that.", undo=False)
+            # An empty field with no line stored is "none" already, not "set to that".
+            same = "already set to that." if line else "already empty: the student file has none."
+            flash(request, f"The contact line is {same}", undo=False)
             return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
         job.contact_line = line or None
         _remake_html(session, job, ctx.settings, output.CONTACT)
@@ -191,8 +191,6 @@ def keep_longer(request: Request, job_id: str, user: UserDep) -> Response:
                     context={"job_id": job_id},
                 )
         changed = retention.keep_seven_more_days(job)
-        if changed:
-            links.extend(session, job, get_ctx(request).settings)  # a link's window is now a week's
         until = job.retain_until
     if changed:
         log_event(logger, "kept_longer", job_id=job_id)

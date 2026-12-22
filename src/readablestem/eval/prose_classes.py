@@ -28,10 +28,8 @@ records of the same page:
   by count, and a wrong form anywhere in the page counts against the word, so an
   unbroken copy elsewhere cannot hide a broken one.
 
-`self_check` renders each gold record into the markup the scorers want and scores that: it
-must give 1.0 on every metric (wiring and rules, not quality). The metrics are the
-`prose_classes` block of the document task's report (`pipeline_eval.document_metrics`) and
-`readablestem eval classes --set dev-v2 --self-check`.
+The metrics are the `prose_classes` block of the document task's report
+(`pipeline_eval.document_metrics`).
 
 Pure functions of HTML text and gold records; no model, no network.
 """
@@ -39,7 +37,6 @@ Pure functions of HTML text and gold records; no model, no network.
 from __future__ import annotations
 
 import difflib
-import html as html_lib
 import re
 import unicodedata
 from collections import Counter, defaultdict
@@ -575,58 +572,3 @@ def summarize(items: Sequence[dict]) -> dict:
         block["joined_rate"] = _rate(block["joined"], block["n"])
         out["hyphen_breaks"] = block
     return out
-
-
-# ---------------------------------------------------------------------- self-check
-
-
-def _gold_script_html(text: str) -> str:
-    """A gold paragraph as HTML: markers become `<sup>`/`<sub>`, `[math]` becomes a
-    multiplication sign."""
-    out: list[str] = []
-    text = text.replace("[math]", "×")
-    pos = 0
-    while True:
-        match = _MARK.search(text, pos)
-        if match is None:
-            out.append(html_lib.escape(text[pos:]))
-            return "".join(out)
-        out.append(html_lib.escape(text[pos : match.start()]))
-        depth, end = 1, match.end()
-        while end < len(text) and depth:
-            depth += {"{": 1, "}": -1}.get(text[end], 0)
-            end += 1
-        tag = "sup" if match.group(1) == "^" else "sub"
-        out.append(f"<{tag}>{html_lib.escape(text[match.end() : end - 1])}</{tag}>")
-        pos = end
-
-
-def render_gold_html(records: Sequence[dict]) -> str:
-    """HTML in the shape the scorers want, made from the gold itself (for `self_check`)."""
-    body: list[str] = []
-    for record in records:
-        kind = record.get("kind")
-        if kind == "script":
-            body.append(f"<p>{_gold_script_html(record.get('text', ''))}</p>")
-        elif kind == "code":
-            body.append(f"<pre><code>{html_lib.escape(record.get('text', ''))}</code></pre>")
-        elif kind == "glossary":
-            term, definition = (
-                html_lib.escape(record["term"]),
-                html_lib.escape(record["definition"]),
-            )
-            body.append(f"<dl><dt>{term}</dt><dd>{definition}</dd></dl>")
-        elif kind == "hyphen_break":
-            body.append(f"<p>{html_lib.escape(record['word'])}</p>")
-    return "<html><body>" + "\n".join(body) + "</body></html>"
-
-
-def self_check(records: Sequence[dict]) -> dict:
-    """Score the gold against HTML rendered from the gold: every metric must be 1.0. Pages
-    are scored one at a time, as the document task does. Returns the `summarize` block."""
-    pages: dict[tuple[str, str], list[dict]] = defaultdict(list)
-    for record in records:
-        if record.get("kind") in KINDS:
-            pages[(record.get("book_slug", ""), record.get("page_slug", ""))].append(record)
-    items = [score_page(render_gold_html(page), page) for page in pages.values()]
-    return summarize(items)

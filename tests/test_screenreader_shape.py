@@ -1,5 +1,6 @@
 """The MathML shape read by the two screen-reader engines (docs/chemistry.md, "MathML shape";
-docs/mathml-alttext.md). Needs the engines of `scripts/speech_oracles/build.sh`; skipped without.
+docs/output.md, "Shape for screen readers"). Needs the engines of
+`scripts/speech_oracles/build.sh`; skipped without.
 
 What these pin: MathCAT recognises the shape as chemistry and says the state words, labelled
 arrows no longer make it fail, and the degree sign and the overline are read by Speech Rule
@@ -12,6 +13,7 @@ from __future__ import annotations
 import pytest
 
 from readablestem.eval import speech_oracle as so
+from readablestem.pipeline import safe_html
 from readablestem.pipeline.chem import ce_to_latex
 from readablestem.pipeline.validate import safe_latex_to_mathml
 
@@ -71,3 +73,24 @@ def test_mathcat_recognises_the_shape_of_correct_chemistry_as_chemistry() -> Non
     assert len(missed) / len(CORRECT) <= 0.05, missed
     errors = [s for s, m in zip(CORRECT, mathml, strict=True) if readings[m].errors]
     assert errors == []
+
+
+# What MathCAT says of the MathML the page writes (`safe_html.sanitize_mathml`), as words: a
+# temperature by its scale, a quantity times the bracket after it (not "cap k of"), and a unit
+# the product reads as one by its name, and only that (the potassium of "mol K" is no kelvin).
+# The letters of `f(x)` stay a function. `normalise` drops the decimal point.
+@needs_mathcat
+@pytest.mark.parametrize(
+    ("latex", "said"),
+    [
+        (r"25\,^\circ\mathrm{C}", "25 degrees celsius"),
+        (r"4.7\,\mathrm{g}\,\mathrm{K}\left(\frac{1}{2}\right)", "4 7 grams cap k times 1 half"),
+        (r"9.81\,\mathrm{m\,s^{-2}}", "9 81 metres seconds to the negative 2 power"),
+        (r"0.12\ \mathrm{mol\ K}", "0 12 moles cap k"),
+        (r"f(x)", "f of x"),
+    ],
+)
+def test_mathcat_reads_the_page_as_the_product_does(latex: str, said: str) -> None:
+    page = safe_html.sanitize_mathml(safe_latex_to_mathml(latex, "inline"), display="inline")
+    assert page is not None
+    assert said in so.normalise(so.read_all([page], [CLEAR])[page].speech[CLEAR])

@@ -36,6 +36,7 @@ TEST_KEY = "sk-test-not-a-real-key"
 
 def cli_settings(**kw: Any) -> Settings:
     """Settings for a CLI run: no .env, a dummy API key unless the test says otherwise."""
+    kw.setdefault("model_provider", "openai")
     kw.setdefault("openai_api_key", TEST_KEY)
     return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
 
@@ -128,7 +129,6 @@ def pipeline(monkeypatch) -> Pipeline:
     monkeypatch.setattr(equation_step, "transcribe", fake.transcribe)
     monkeypatch.setattr(figure_step, "describe", fake.transcribe)
     monkeypatch.setattr(convert_cli, "get_settings", cli_settings)
-    monkeypatch.delattr(models, "make_vision_client", raising=False)
     return fake
 
 
@@ -164,7 +164,7 @@ def test_convert_with_fake_writes_html_report_and_a_content_free_summary(
         "Elements:    4 (1 headings, 1 paragraphs, 0 list items, 2 equations, 0 figures)",
         "Model calls: 2",
         "(fake client, nothing billed)",
-        "Checks:      static 17/17 passed",
+        "Checks:      static 16/16 passed",  # html.text_contrast went with the colour switch
         f"wrote {out}",
         f"wrote {report}",
     ):
@@ -201,21 +201,21 @@ def test_a_run_cap_that_cannot_hold_its_steps_is_refused_and_a_stopped_run_is_a_
     assert run(pdf, "--out", out, "--max-usd", "0.0001") == 2
     assert "raise the cap or run fewer steps at once" in capsys.readouterr().err
     assert not out.exists()
-    assert run(pdf, "--out", out, "--max-usd", "0.04", "--concurrency", "4") == 2  # holds 1
-    assert run(pdf, "--out", out, "--max-usd", "0.04") == 0  # as many at once as fit: 1
+    assert run(pdf, "--out", out, "--max-usd", "0.10", "--concurrency", "4") == 2  # holds 1
+    assert run(pdf, "--out", out, "--max-usd", "0.10") == 0  # as many at once as fit: 1
     assert '<meta name="readablestem-state" content="draft">' not in out.read_text("utf-8")
     # Items a limit stopped wait for a decision, and nothing is reviewed here: the file is a
     # draft and says so before anything else (SW21).
     one_call = cli_settings().model_copy(update={"max_model_calls_per_job": 1})
     monkeypatch.setattr(convert_cli, "get_settings", lambda: one_call)
-    assert run(pdf, "--out", out, "--max-usd", "0.04") == 0
+    assert run(pdf, "--out", out, "--max-usd", "0.10") == 0
     html = out.read_text(encoding="utf-8")
     assert '<meta name="readablestem-state" content="draft">' in html
-    assert re.search(r"<body[^>]*><p class=\"draft-mark\"[^>]*><strong>Draft:</strong>", html)
+    assert re.search(r"<main[^>]*><p class=\"draft-mark\"[^>]*><strong>Draft:</strong>", html)
     # A name the person gave is kept, and a line says why the file is a draft.
     assert "your name is kept" in capsys.readouterr().out
     # Without --out the name says it too, as a draft downloaded from the web app does.
-    assert run(pdf, "--max-usd", "0.04") == 0
+    assert run(pdf, "--max-usd", "0.10") == 0
     drafted = pdf.with_name(pdf.stem + "-draft.html")
     assert drafted.is_file() and not pdf.with_suffix(".html").exists()
     assert f"wrote {drafted}" in capsys.readouterr().out
@@ -241,15 +241,13 @@ def test_missing_api_key_is_an_error(pdf, tmp_path, pipeline, monkeypatch, capsy
     assert sum(c.runs for c in clients) == 0  # caught before any element was processed
 
 
-@pytest.mark.parametrize(
-    ("error", "message"),
-    [
-        (ConfigError("OPENAI_API_KEY is not set (in .env)"), "OPENAI_API_KEY is not set (in .env)"),
-    ],
-)
 def test_client_setup_error_on_the_first_request_is_an_error(
-    pdf, tmp_path, pipeline, monkeypatch, capsys, error, message
+    pdf, tmp_path, pipeline, monkeypatch, capsys
 ):
+    error, message = (
+        ConfigError("OPENAI_API_KEY is not set (in .env)"),
+        "OPENAI_API_KEY is not set (in .env)",
+    )
     runs: list[str] = []
 
     class SetupFails:
@@ -281,13 +279,8 @@ def test_unpriced_model_is_an_error_before_converting(pdf, tmp_path, pipeline, m
     assert pipeline.analyze_pages is None and not (tmp_path / "o.html").exists()
 
 
-@pytest.mark.parametrize(
-    ("pages", "message"),
-    [
-        ("0", "page(s) 0 out of range"),
-    ],
-)
-def test_bad_pages_exit_2(pdf, tmp_path, pipeline, capsys, pages, message):
+def test_bad_pages_exit_2(pdf, tmp_path, pipeline, capsys):
+    pages, message = ("0", "page(s) 0 out of range")
     assert run(pdf, "--out", tmp_path / "o.html", "--fake", "--pages", pages) == 2
     err = capsys.readouterr().err
     assert err.startswith("error: ") and message in err

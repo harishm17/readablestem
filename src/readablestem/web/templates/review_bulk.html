@@ -23,22 +23,25 @@
 <p><a class="button" href="/jobs/{{ job.id }}">Back to the results</a></p>
 {% endif %}
 {% else %}
-<p id="bulk-summary">{{ counted|capitalize }} {{ "is" if count == 1 else "are" }} waiting with every check passed. Compare {{ "it" if count == 1 else "each" }} with the original, then accept. Anything that failed a check or was flagged stays for you. Undo reverses this in one step.{% if pages > 1 %} The list is {{ pages }} pages long, {{ shown }} on this one. The button accepts the {{ shown }} listed here and nothing on the other pages.{% endif %}</p>
+<p id="bulk-summary">{{ counted|capitalize }} {{ "is" if count == 1 else "are" }} waiting with every check passed. Compare {{ "it" if count == 1 else "each" }} with the original, untick any you want to decide on its own, then accept. Anything that failed a check or was flagged stays for you. Undo reverses this in one step.{% if pages > 1 %} The list is {{ pages }} pages long, {{ shown }} on this one. The button accepts the ticked ones listed here and nothing on the other pages.{% endif %}</p>
 
-{% macro confirm_buttons(where) %}
-<div class="button-row bulk-buttons" data-where="{{ where }}">
-  <button type="submit" form="bulk-form" class="button" aria-describedby="bulk-summary">Accept {% if spec.slug == "figures" %}{{ "this alt text" if shown == 1 else "these " ~ shown ~ " alt texts" }}{% else %}{{ "this equation" if shown == 1 else "these " ~ shown ~ " equations" }}{% endif %}</button>
+{% macro confirm_buttons() %}
+<div class="button-row bulk-buttons">
+  <button type="submit" form="bulk-form" class="button" aria-describedby="bulk-summary">Accept the ticked {{ "alt texts" if spec.slug == "figures" else "equations" }}</button>
   <a class="button-secondary" href="{{ back_href }}">Cancel</a>
 </div>
 {% endmacro %}
 
 <h2 id="bulk-list-title">To accept ({% if pages > 1 %}{{ first_shown }} to {{ first_shown + shown - 1 }} of {{ count }}{% else %}{{ count }}{% endif %})</h2>
-{{ confirm_buttons("top") }}
+{{ confirm_buttons() }}
 <ol class="bulk-preview" aria-labelledby="bulk-list-title">
   {% for item in items %}
   <li id="bulk-{{ item.element_id }}">
-    <p><strong>{{ item.label }}</strong>{% if item.page %}, page {{ item.page }}{% endif %}.
-      <a href="/jobs/{{ job.id }}/review?item={{ item.element_id }}">Open<span class="visually-hidden"> {{ item.label|lower }} on the review screen to decide it on its own</span></a></p>
+    <div class="bulk-pick">
+      <input type="checkbox" form="bulk-form" name="ids" value="{{ item.element_id }}" id="pick-{{ item.element_id }}"{% if item.element_id not in left_out %} checked{% endif %}>
+      <label for="pick-{{ item.element_id }}"><strong>{{ item.label }}</strong>{% if item.page %}, page {{ item.page }}{% endif %}</label>
+      <a href="/jobs/{{ job.id }}/review?item={{ item.element_id }}">Open<span class="visually-hidden"> {{ item.label|lower }} on the review screen to decide it on its own</span></a>
+    </div>
     <div class="fix-body">
     <figure class="crop">
       {% if item.crop_url %}
@@ -64,7 +67,7 @@
 {% call form("review.accept_kind", "/jobs/" ~ job.id ~ "/accept/" ~ spec.slug, {"class": "bulk-confirm", "id": "bulk-form"}) %}
   <input type="hidden" name="version" value="{{ result_version }}">
   <input type="hidden" name="view" value="{{ view }}">
-  {% for item in items %}<input type="hidden" name="ids" value="{{ item.element_id }}">{% endfor %}
+  {% for item in items %}<input type="hidden" name="shown" value="{{ item.element_id }}">{% endfor %}
 {% endcall %}
 {% if pages > 1 %}
 <nav class="bulk-pages" aria-label="Pages of the list">
@@ -74,6 +77,6 @@
     {% if next_href %}<a href="{{ next_href }}">Next page</a>{% endif %}</p>
 </nav>
 {% endif %}
-{{ confirm_buttons("bottom") }}
+{{ confirm_buttons() }}
 {% endif %}
 {% endblock %}

@@ -58,12 +58,8 @@ value and where that value came from. This page does not repeat those values.
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_ALLOWED_TENANTS` | Microsoft (Entra ID) sign-in, on only with all three set; tenants are directory ids, comma-separated. Half of them set refuses to start (`check_production`, any environment). See "Sign-in, sessions and CSRF" |
 | `EMAIL_LOGIN_ENABLED`, `EMAIL_SENDER`, `EMAIL_LINK_MINUTES` | Sign in by an emailed one-time link (T3-10). **Off, and no email provider is wired in.** `EMAIL_SENDER` names a registered sender (`web/email_senders.py`); the settings check refuses `EMAIL_LOGIN_ENABLED=true` without one in any environment, and in production refuses a sender that is for development only, which today means always. See "Sign-in, sessions and CSRF" |
 | `FEATURE_WORD_SOURCE` | Off by default. Reads a `.docx` from the file itself with pandoc in the sandbox, in place of a LibreOffice PDF; the PDF route stays the fallback for what the reader does not take. See "Word files read from the file" |
-| `FEATURE_COURSE_GRANTS` | Off by default; needs `FEATURE_NOTATION_MEMORY`. Course grants (WS27.1, `web/shares.py`, `routes/courses.py`): the owner of a course gives a person, by the address they sign in with, the right to `view` or `review` every document in it, now and later. Off, the People section is not there, `/courses/{id}/people...` answer 404, and a `course_grants` row that exists gives no right. See "Course grants" below and docs/deploy-railway.md, "Before `FEATURE_COURSE_GRANTS` is turned on" |
-| `FEATURE_CLASS_LINK` | Off by default. The class link (WS27.2, `web/links.py`, `routes/class_link.py`): the owner of a ready document makes one link that opens the published student version at `/s/{token}` without a sign-in, until a last day at most 180 days away. Off, there is no section on the share page and `/s/...` answers 404. See "The class link" below and docs/deploy-railway.md, "Before `FEATURE_CLASS_LINK` is turned on" |
+| `FEATURE_COURSE_GRANTS` | Off by default. Course grants (WS27.1, `web/shares.py`, `routes/courses.py`): the owner of a course gives a person, by the address they sign in with, the right to `view` or `review` every document in it, now and later. Off, the People section is not there, `/courses/{id}/people...` answer 404, and a `course_grants` row that exists gives no right. See "Course grants" below and docs/deploy-railway.md, "Before `FEATURE_COURSE_GRANTS` is turned on" |
 | `OFFICE_INPUT_ENABLED`, `SOFFICE_PATH`, `OFFICE_TIMEOUT_S` | Word and PowerPoint uploads (T3-30). On by default but taken only where LibreOffice is installed (`SOFFICE_PATH`, else `soffice` on `PATH`); `OFFICE_TIMEOUT_S` (90) is how long LibreOffice may take for one file. See "Uploads and limits" |
-| `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS`, `FEATURE_COLOUR`, `FEATURE_NOTATION_MEMORY` | Content features, all off by default in code; which are on in production is in the production profile |
-| `EQUATION_FILE_FACTS` | Equation reading flag (docs/steps.md), off by default in code; production's value is in the production profile. Turning it on needs a `PIPELINE_VERSION` bump. The line context, the glyph checks, the corrections from the glyphs and the model's page order have no switch: they always run. Layout reads every page one way (docs/layout.md): it has no switches |
-| `TABLE_FILE_FACTS`, `FIGURE_LABELS_ALWAYS` | What the file knows goes with the table and the figure (docs/steps.md, docs/tables.md, docs/layout.md), all off by default in code and in the production profile. Each one that is turned on needs a `PIPELINE_VERSION` bump: `TABLE_FILE_FACTS` and `FIGURE_LABELS_ALWAYS` change the request of their step (and its prompt). `TABLE_FILE_FACTS` on also sends the words printed in each table, so the tables row of `web/recipients.py` (the privacy page) must say so, with a new `stated` day, in the same release |
 | `FEEDBACK_QUESTIONS_ENABLED`, `EVENTS_ENABLED` | The two questions after a download, and content-free usage events (`events` table; see "Usage events"). Both on by default; the questions are stored as events, so they need both |
 | `ANALYTICS_ENABLED` | Product analytics (see "Product analytics"): PostHog loaded and sent through this app's own `/m/` proxy, page views plus a few named funnel events. **Off by default**: the privacy notice's "Cookies" section says there are no analytics. Production refuses to start with it on until the notice (`web/templates/privacy.html`) names PostHog and no longer says "no analytics" (`ops.launch.analytics_notice_problem`; `launch-check` lists the same). The notice has no version number, so the check reads its text |
 | `FEEDBACK_URL` | Where the footer's "Send feedback" link goes (http or https only). Unset: an email to `CONTACT_EMAIL`. A form service here is a new data processor: name it in the privacy notice first |
@@ -76,31 +72,26 @@ value and where that value came from. This page does not repeat those values.
 | `DEV_LOGIN_ENABLED` | Enables `/dev-login` (only with `ENV=dev` or `test`) |
 | `DAILY_SPEND_CAP_USD` | Global model spend per UTC day (`spend_days`) |
 | `PER_USER_DAILY_PAGE_QUOTA` | Pages per invited user per UTC day (`quota_days`); open-tier accounts have `OPEN_TIER_DAILY_PAGE_QUOTA` instead |
-| `STORAGE_PER_USER_MB` (300), `STORAGE_OPEN_TIER_MB` (250), `STORAGE_GLOBAL_MAX_MB` (2000) | Stored-bytes caps (`web/storage.py`, docs/operations.md "How much the uploads weigh"): per person by tier, counted with the quota checks in the job's own transaction, and for the whole service (over it, uploads get a 503 until the purge has caught up) |
+| `STORAGE_PER_USER_MB` (300), `STORAGE_OPEN_TIER_MB` (250), `STORAGE_GLOBAL_MAX_MB` (2000) | Stored-bytes caps (`web/storage.py`, docs/operations.md "How much the uploads weigh"): per person by tier, counted with the quota checks in the job's own transaction, and for the database as a whole, 40% of its volume (over it, uploads get a 503 until the purge has caught up) |
 | `MAX_UPLOAD_MB` (50), `MAX_PAGES_PER_JOB` (100), `MAX_CONCURRENT_UPLOADS` (3) | Upload limits (the last: uploads taken in at once per instance, one per user) |
-| `MAX_LARGE_UPLOAD_MB` (100), `MAX_SOURCE_PAGES` (500) | A file over the limits above, up to these, is kept so its pages can be chosen and converted in parts ("Large files in parts"); `MAX_LARGE_UPLOAD_MB` is also the most one upload request may carry, files together (the old 30 was sized for Cloud Run's 32 MiB request limit, which a Cloud Run deployment still has; Railway documents none). Equal to the limits above, they turn the feature off: such files are refused |
+| `MAX_LARGE_UPLOAD_MB` (100), `MAX_SOURCE_PAGES` (500) | A file over the limits above, up to these, is kept so its pages can be chosen and converted in parts ("Large files in parts"); `MAX_LARGE_UPLOAD_MB` is also the most one upload request may carry, files together (Railway documents no request-size limit). Equal to the limits above, they turn the feature off: such files are refused |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
-| `FEATURE_BEAMER_SOURCE` | Takes Beamer decks within LaTeX source ("LaTeX source" below). Off by default (production's value: the production profile); off, a Beamer deck is taken as a PDF and its source gets "cannot convert from source yet"; needs `FEATURE_LATEX_SOURCE` |
-| `FEATURE_BATCH_ZIP` | Takes a `.zip` of documents as a batch ("Zip of documents and the batch page" below). Off by default (production's value: the production profile) |
-| `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). The second automated check's requests count in dollars, not as model calls |
+| `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
 | `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $0.30 and 80; with `MODEL_PROVIDER=anthropic`, as in production, the dollar default is $1.00), so one dense page cannot use a long document's allowance |
-| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: a letter in the other case, a power lost, added or moved, and ink no block accounts for are flagged by comparing the reading with the strokes, docs/layout.md), `IMAGE_PAGES_SECOND_READER` (`off`, `local`, `claude`, `openai`; default `off`), `IMAGE_PAGES_SECOND_READER_TIME_S` (120) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"); the last one, the second reader (`docs/math-readers.md`, "Using a reader in the pipeline") reads the crop of each handwritten display equation and compares it with the page's reading, so the review card can offer the differences as choices (it must also be enabled with its `MATH_READER_*_ENABLED`). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
-| `DECISIONS_FIGURE_VERIFY`, `DECISIONS_EQUATION_SHADOW`, `DECISIONS_CANARY` (and thresholds) | The second automated check (ADR 0005): an optional note on accepted figures, a shadow on equations, a daily drift canary that the HTTP cron route and `readablestem ops cron` both run (docs/steps.md, docs/operations.md). All on by default in code; the Decisions ones do nothing with `MODEL_PROVIDER=anthropic` |
-| `MODEL_PROVIDER`, `OPENAI_API_KEY`, `MAIN_MODEL`, `CHEAP_MODEL` | Which provider answers (`openai` is the default in code; production's provider is in the production profile) and its key and models |
-| `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP`, `ANTHROPIC_REFUSAL_FALLBACK` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, how hard the models think, and the server-side refusal fallback. `MAIN_MODEL`/`CHEAP_MODEL` and the Decisions API check are then not used. docs/deploy.md, "Using Claude" |
+| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: a letter in the other case, a power lost, added or moved, and ink no block accounts for are flagged by comparing the reading with the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
+| `MODEL_PROVIDER`, `OPENAI_API_KEY`, `MAIN_MODEL`, `CHEAP_MODEL` | Which provider answers (`anthropic` is the default, and what production runs), and the key and models of `openai` |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP`, `ANTHROPIC_REFUSAL_FALLBACK` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, how hard the models think, and the server-side refusal fallback. `MAIN_MODEL`/`CHEAP_MODEL` are then not used. docs/deploy.md, "Using Claude" |
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without an OpenAI key. Refused in production |
-| `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_REKEY`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). `MODEL_ANSWERS_REKEY=true` reads a file recorded before 2026-11-11 through its older keys and writes each row found that way again under the new one (docs/eval.md, "Recorded answers"). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. With the Claude second check on (`CLAUDE_SECOND_CHECK`), its answers go into the same file (step `check`) and replay from it, offline as well; a verdict the file lacks comes back as an unanswered check, with no call. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
+| `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | When a job is deleted: 24 h after the last activity, 7 days if the user keeps it, 30 days from upload if they also let ReadableSTEM look at the results (`web/retention.py`) |
-| `CRON_TOKEN` | Shared secret for `/internal/cron/aggregate-and-purge`, compared in constant time. Required in production, at least 32 characters, or the purge would never run; the route also guards the daily paid canaries. Every call counts against the cron rate limit, wrong tokens included |
 | `RUN_WORKER`, `WORKER_POLL_S` | Run the worker thread in this process; queue poll interval (an upload or a new part wakes the worker at once, so this is only the wait between looks at an idle queue) |
-| `WORKER_MODE`, `WORKER_SLOTS` | `inline` (the default): the web process starts the worker thread, as above. `service`: the web process starts none and only `readablestem worker` converts, `WORKER_SLOTS` jobs at once (default 1; the web process's own thread is always one). The web process then reads the worker's liveness, the AI service's health and the sandbox probe from `ops_heartbeat` rows. docs/deploy-railway.md, "The worker as its own service" |
 | `SOURCE_URL`, `CONTACT_EMAIL` | Footer "Source code" link (the AGPL source offer; the license sentence is on /terms, ADR 0003 addendum); contact on the 403, privacy and terms pages |
 
 ## Routes
 
 The routes themselves are the decorators in `web/routes/*.py` and `web/app.py`; that is the
 list. This table says who may call the main ones and what they do. It leaves out routes
-described in the section of their feature (sharing, courses, the class link, sign-in) and the
+described in the section of their feature (sharing, courses, sign-in) and the
 admin, SEO and file routes, so a route missing here is not a route that does not exist.
 `tests/_routes.py` names the routes the tests answer. In the Who column, `owner`, `review` and `view` are what a document's routes need
 (`routes.jobs.job_access`; "Sharing a document" below): the owner always has it, and a person
@@ -115,10 +106,10 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/demo` | anyone | `web/demo/index.html` if present (served with the sandbox CSP, an `ETag` and `Cache-Control: public, max-age=3600`, and a 304 for a matching `If-None-Match`: "Security headers"), else a "being prepared" page |
 | GET `/demo/listen` | anyone | "Listen as a student" for the stored demo: the transcript of what a screen reader roughly says, with the player ("Listen as a student", below); `noindex`, read-only |
 | GET `/guides` | anyone | The list of the guides below it, each with an audience line, its summary and date (`seo.GUIDES`); in the sitemap, `llms.txt` and the footer. The comparison guide ("Choosing a tool for STEM course files") opens with a short decision list by file and need, then the table; its Inputs cell and the landing, limits, ADA, offices and privacy pages name LaTeX source only when `latex_source` is on |
-| GET `/privacy`, `/terms` | anyone | Each opens with a short summary (privacy: a retention table, `_retention_table.html`, the default and every exception, from the settings; terms: "In short"). The beta wording, describing the real behavior (hourly purge, the `backup` service's daily database dumps kept about 6 days, Langfuse only when tracing is on). `readablestem ops launch-check` lists any unfinished wording left on the public pages |
+| GET `/privacy`, `/terms` | anyone | Each opens with a short summary (privacy: a retention table, `_retention_table.html`, the default and every exception, from the settings; terms: "In short"). The beta wording, describing the real behavior (hourly purge, the `backup` service's daily database dumps kept about 6 days). `readablestem ops launch-check` lists any unfinished wording left on the public pages |
 | GET `/privacy/retention` | anyone | The retention summary, a one-page HTML download for an office (`retention_summary.html`): what is kept, for how long, who receives it and the deletion rules, from the same settings, data list (`offices.data_items`), recipients and `_deletion_rules.html` as `/privacy` and `/security`. Linked from `/privacy` and `/security` |
-| GET `/for-accessibility-offices` | anyone | The page for an accessibility or procurement office (`web/offices.py`, `offices.html`): data flow (an SVG with a described list as its text equivalent), a table by kind of data (what is sent where and for how long) at the top, written from `offices.data_items`, a pointer to the table by company on `/security#by-company` (one row per entry of `web/recipients.py`, the list `/privacy` uses, so tracing and analytics appear only when on), retention from the settings (`_retention_table.html`), no training and the `store` setting (OpenAI path only), student records (FERPA), what the tool does not do, an eight-step pilot checklist. It makes no conformance claim (`tests/test_web_offices.py`). Linked from every footer, in the sitemap and `llms.txt` |
-| GET `/for-accessibility-offices/summary` | anyone | The same facts on one printable page, a self-contained HTML file sent as a download (`offices_summary.html`, inline style, no script, `VIEW_CSP`); not indexed. Its table of data is the page's (`offices.data_items`), the pilot is an ordered list, and it prints on one Letter or A4 page (`tests/test_web_ux2_lane_d_browser.py`) |
+| GET `/for-accessibility-offices` | anyone | The page for an accessibility or procurement office (`web/offices.py`, `offices.html`): data flow (an SVG with a described list as its text equivalent), a table by kind of data (what is sent where and for how long) at the top, written from `offices.data_items`, a pointer to the table by company on `/security#by-company` (one row per entry of `web/recipients.py`, the list `/privacy` uses), retention from the settings (`_retention_table.html`), no training and the `store` setting (OpenAI path only), student records (FERPA), what the tool does not do, an eight-step pilot checklist. It makes no conformance claim (`tests/test_web_offices.py`). Linked from every footer, in the sitemap and `llms.txt` |
+| GET `/for-accessibility-offices/summary` | anyone | The same facts on one printable page, a self-contained HTML file sent as a download (`offices_summary.html`, inline style, no script, `VIEW_CSP`); not indexed. Its table of data is the page's (`offices.data_items`), the pilot is an ordered list, and it is meant to print on one Letter or A4 page |
 | GET `/limits` | anyone | Known limits: what you can upload first (file types, size, daily limits, storage, how long it is kept), then what it handles and does not do, how much review it needs, and the measured accuracy (including tables, links, color, language and file types, as this server is set up) |
 | GET `/help` | anyone | The help pages and what each one answers (WS25.4, F-384): how to review, posting, when a LaTeX upload fails, and the known limits page (linked, not repeated). The list is `templates/_help_pages.html`, which every help page ends with as a row of links; a "Help" link is in the footers (not the sign-in pages' one-task footer) |
 | GET `/help/review` | anyone | "Reviewing a converted document": the kinds of item, what each button does in the screen's own words, the keyboard shortcuts and their switch, accepting many at once, the page tools, what happens to a decision left open, and how to tell a document is ready to post. Linked from the review screen and the list view |
@@ -133,7 +124,7 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/auth/callback` | Google | Finishes sign-in; with open sign-up a new verified address gets an account (303 to `/app`); 403 page if not allowlisted (allowlist mode), blocked (open mode) or email not verified; 503 "Sign-ups are full for today" when the day's new accounts are used up; 429 when one address has made too many accounts |
 | POST `/login/email`, GET and POST `/login/email/confirm` | anyone | The emailed sign-in link (404 unless `EMAIL_LOGIN_ENABLED`): the form answers with the same page for every address; the link opens a page with a button, and only the button's POST (CSRF-checked) uses the link up. See "Sign-in, sessions and CSRF" |
 | POST `/login/microsoft` | anyone | Redirects to Microsoft (CSRF-checked form); 503 when Microsoft sign-in is not set up |
-| GET `/auth/microsoft/callback` | Microsoft | Finishes sign-in (with open sign-up, makes the account of an allowed tenant's new address, as for Google); 403 page if the organization is not set up for the beta or the person is not allowlisted or is blocked, 400 for any token that fails a check. With `admin_consent` (an IT admin back from the approval link, deploy.md step 3b): a thank-you notice on `/login`, nothing else |
+| GET `/auth/microsoft/callback` | Microsoft | Finishes sign-in (with open sign-up, makes the account of an allowed tenant's new address, as for Google); 403 page if the organization is not set up for the beta or the person is not allowlisted or is blocked, 400 for any token that fails a check. With `admin_consent` (an IT admin back from the approval link, deploy.md, "Microsoft sign-in app"): a thank-you notice on `/login`, nothing else |
 | GET, POST `/dev-login` | dev/test only | Any email, no password; the mode and the allowlist still apply |
 | POST `/account/keep-default` | signed in | "Keep new documents for 7 days by default" (CSRF-checked): sets whether the upload form's 7-day box starts checked; changes no document already uploaded |
 | GET `/account` | signed in | The address and name held, the access tier, today's limits, and the "Delete my account" link ("Sign-up modes and access tiers") |
@@ -141,8 +132,8 @@ the owner shared the document with by email has it if their right is that one or
 | POST `/logout` | signed in | Clears the session |
 | GET `/app?revises=` | signed in | My documents as a to-do list (below; the revised-version link is on the document's own page), then the upload form; with `revises=<job id>` of the person's own finished document, the form for a revised version of it ("Revised versions" below) |
 | GET `/app/documents?v=&course=` | signed in | The documents list alone, polled by htmx while a document is waiting or converting (204 while unchanged); with `course=` only that course's documents (the course page polls it) |
-| POST `/jobs` | signed in | Upload of one file or up to 30 (10 for an account made by open sign-up), or a zip of documents: checks, quota, queue, one job each; 303 to `/jobs/{id}` for one file, to `/uploads/{id}` when it is kept for choosing its pages, 303 to `/app/batch/{id}` (the batch page) for several or for a zip of documents ("Uploads and limits") |
-| GET `/app/batch/{id}` | owner | The batch page: each document of one upload with its status now, a live summary line, the large files waiting for their pages and the files not uploaded; polled by htmx while anything is unfinished (204 while unchanged); 404 for anyone else's, a stale and a malformed id ("Zip of documents and the batch page") |
+| POST `/jobs` | signed in | Upload of one file or up to 30 (10 for an account made by open sign-up): checks, quota, queue, one job each; 303 to `/jobs/{id}` for one file, to `/uploads/{id}` when it is kept for choosing its pages, 303 to `/app/batch/{id}` (the batch page) for several ("Uploads and limits") |
+| GET `/app/batch/{id}` | owner | The batch page: each document of one upload with its status now, a live summary line, the large files waiting for their pages and the files not uploaded; polled by htmx while anything is unfinished (204 while unchanged); 404 for anyone else's, a stale and a malformed id ("The batch page") |
 | GET `/app/batch/{id}/download` | owner | One zip of that batch's documents that are ready to post (finished, no decision open); 409 when none is; 404 as above |
 | GET `/app/upload/{id}` | owner | The old address of the answer to an upload of several files: 303 to `/app/batch/{id}` for the owner, 404 for anyone else |
 | GET `/app/download` | signed in | One zip of the person's ready documents ("Several files, courses and download all"); `?format=docx` or `?format=epub` makes the zip of Word or EPUB files (400 for any other value, 503 for Word without pandoc) |
@@ -154,9 +145,9 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/jobs/{id}` | view | The job page: status, live progress, what is left to do, the before/after card, notices, results, language (below) |
 | GET `/jobs/{id}/status?v=` | view | Status fragment for htmx polling (204 while unchanged); changes per step. When the job has finished it answers with the status box plus the heading and `#job-body` out of band, so the open page becomes the finished page without a reload. Opened directly (no `HX-Request` header) it redirects (303) to the job page: a fragment is never a page (`web/poll.py`) |
 | GET `/jobs/{id}/progress?v=` | view | The list of steps with their counts, polled on its own outside the live region (204 while unchanged); the same redirect when opened directly. A step with counts draws a `<progress>` element with its text beside it |
-| POST `/jobs/{id}/cancel` | owner | "Cancel" on a waiting or converting document (WS11.3a). A queued job stops at once (`canceled`) and its pages come back when they were counted today; a running one is asked to stop and the worker ends it at its next reservation or beat with nothing returned. The upload is kept; "Convert it" (the retry route) starts it again without using a try |
+| POST `/jobs/{id}/cancel` | owner | "Cancel" on a waiting or converting document (WS11.3a). A queued job stops at once (`canceled`) and its pages come back when they were counted today; a running one is asked to stop and the worker ends it at its next reservation or beat with nothing returned. The upload is kept; "Convert it" (the retry route) starts it again without using a try. A finished document that was being converted again is finished again, with the file it had |
 | GET `/jobs/{id}/draft?format=&course=` | review | Asked before a draft leaves (SW21, `web/output.py`): what students would get, the banner the file will open with, "Review N decisions first" or "Download the draft anyway" for the file type asked for (`html`, `canvas`, `cartridge`, `docx`, `epub`); with none open, 303 to the finish line; 403 for a person who can only view |
-| POST `/jobs/{id}/draft` | review | "Download the draft anyway": makes the confirm token (signed with the session's secret, for this job and its current `result_version`, 10 minutes) and 303s to the download with it. Every single download of a draft without a valid token 303s to the GET above, so a typed or bookmarked address cannot skip the question; with the token the file's name ends in `-draft`, its head carries `<meta name="readablestem-state" content="draft">` and its body opens with "Draft: N decisions are still open. Not for students." (in the Word, EPUB, Canvas and Cartridge files too). A person who can only view gets a 403 from every download of a draft; the student preview (`/view`) of a draft carries the same banner |
+| POST `/jobs/{id}/draft` | review | "Download the draft anyway": makes the confirm token (signed with the session's secret, for this job and its current `output_version`, 10 minutes) and 303s to the download with it. Every single download of a draft without a valid token 303s to the GET above, so a typed or bookmarked address cannot skip the question; with the token the file's name ends in `-draft`, its head carries `<meta name="readablestem-state" content="draft">` and its `main` opens with "Draft: N decisions are still open. Not for students." (after the skip link, so a reader moving by landmark finds it) (in the Word, EPUB, Canvas and Cartridge files too). A person who can only view gets a 403 from every download of a draft; the student preview (`/view`) of a draft carries the same banner |
 | POST `/jobs/{id}/language` | owner | Confirm or change the document language (`lang`, one the control offers); lang_source becomes "user" and the HTML is made again |
 | POST `/jobs/{id}/title`, `/jobs/{id}/contact` | owner | Change the document's title or its contact line (CSRF-checked, not rate limited; the HTML is made again) |
 | POST `/jobs/{id}/keep` | owner | "Keep for 7 days": the deletion time becomes seven days from now; 429 and nothing changed when it would put the person over the 40 kept documents |
@@ -181,7 +172,7 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/jobs/{id}/symbols?view=` | review | The Symbols screen of a document with handwritten equations: every symbol read in them, grouped with the ones that look alike, with counts and places ("Symbols in handwritten equations" below) |
 | POST `/jobs/{id}/symbols` | review | Write one symbol as another of its family in every handwritten equation still waiting, except the places the form checked; one write (CSRF, review `version` checked: 409 and nothing changed when the document changed since the page was drawn; 422 when no symbol, or one outside the family, is chosen); one Undo takes it back |
 | GET `/jobs/{id}/review/marks.css?page=N` | review | Where each mark and its frame go on page `N` (1-based; 404 when there is no such page), and the compare sizes of the equations on it (element ids and numbers only). `Cache-Control: private, no-cache` with an `ETag` made from what the page's marks are made of (see "Marks stylesheet" below): a repeat request that names it gets a 304 with no body, after the same access checks as the screen. With `v=<tag>`, the screen's own link, `private, max-age=31536000, immutable` while the tag is the page's current one |
-| GET `/jobs/{id}/pages/{n}.png` | review | Page `n` (1-based) of the upload, rendered at 144 dpi and kept only in the web process's memory (`PAGE_IMAGE_CACHE_MB`, default 32; emptied with the job), `no-store` for the browser; 429 beyond four renders in progress for one person (a review page asks for the page and up to three crops of a repeated-heading group at once), 503 when the instance's two render slots stay busy |
+| GET `/jobs/{id}/pages/{n}.png` | review | Page `n` (1-based) of the upload, rendered at 144 dpi and kept only in the web process's memory (`page_images.CACHE_BYTES`, 32 MB; emptied with the job), `no-store` for the browser; 429 beyond four renders in progress for one person (a review page asks for the page and up to three crops of a repeated-heading group at once), 503 when the instance's two render slots stay busy |
 | GET `/jobs/{id}/regions/{element_id}.png` | review | An item with the page around it: an equation with the words on each side (its differing symbol outlined), a heading with the whole lines around it (outlined), a figure, a table (outlined, its caption above it in whole); 429 and 503 as for pages |
 | POST `/jobs/{id}/review/{element_id}` | review | Accept, save edit or reject one fix (a table's edit says what it changes: `change` is `cell`, `headers`, `use_local` or `not_a_table`; `action=add_data_table` adds a chart's data table read from the image; `action=describe` with `description` gives an item kept as an image its alt text, T3-16; `action=reread` reads a waiting equation's own picture again on the main model and replaces its proposal (WS8.5; rate limited as `reread`, one write that Undo puts back whole, an empty read leaves the day's count as it was and says so); `action=not_equation` gives a waiting equation's glyphs back to the text, a paragraph where it stands or the words back in their line (WS4.5; the same function, `pipeline/not_equation.py` `to_text`, the pipeline calls for the main model's verdict, so a box that verdict covers never waits; refused for a table's cell or an equation with no text from the PDF, recorded as `removed`, Undo puts the element, paragraph and fix back, and a revised file gets the same choice for the same picture and words, `carry_edits`)); a kind (`equations`, ...) in place of the id, the bulk accept removed on 2026-10-09, is a 404; with a heading group's key (`hg-p1-e7`), one decision for every heading of the group still waiting (with `scope=all`, for every heading of the group: a decided group decided again). A hidden `view` field (`split` or `list`) says which view to go back to, and `version` the review version the page was drawn at (a form from an out-of-date page is refused with a 409; "Stale tabs" below) |
 | POST `/jobs/{id}/review/{element_id}/check` | review | The checks Save edit would run, on the LaTeX being typed (htmx, after a 0.6 s pause): an HTML fragment, nothing stored; 204 when signed out |
@@ -192,9 +183,9 @@ the owner shared the document with by email has it if their right is that one or
 | POST `/jobs/{id}/pages/{n}/omit`, `/restore` | review | Leave page `n` out of review and of the student file (T3-16), and put it back. From a kept-image card the form also sends `after=review` (and `view`): the reviewer then goes on to the next decision instead of the page tools |
 | POST `/jobs/{id}/tables/accept-clean` | review | Accept every table that waits with nothing wrong found in it (T3-11), one write |
 | POST `/jobs/{id}/tables/{element_id}/read-cell` | review | Read a table's math cell with the equation step and check it like a typed edit (T3-11); rate limited (`reread`), one read at a time, spend capped |
-| GET, POST `/jobs/{id}/delete` | owner | A "Delete “<title>”?" confirmation page (the file, its upload time, the decisions made on it; the button is named `Delete “<title>”`, cut at 48 characters, and "No, keep it" is a button of the same size); only a POST with `confirm=yes` from that page deletes the job and everything made from it (WCAG 3.3.4, works without JavaScript). The list's Delete links open it with `?from=app`, so "No, keep it" goes back to the list. The account, course and upload-discard confirmations follow the same pattern (`page-confirm` body class, compact footer), and so do the questions for removing a person (a course's People section, the share page, the Admin page), a symbol and a class link: one heading that is the question, a short paragraph of what is lost, and two choices of the same size, the destructive button named for the thing and "No, keep it". `_delete_notes.html` ("Not reached by deleting": backups, what was already sent to the AI providers) is added to the pages that delete stored documents, files, a course or the account, since only those leave copies behind; removing access deletes nothing, so those pages do not carry it. The older delete pages and the newer ones are the one shape (WS24.6, O-108) |
+| GET, POST `/jobs/{id}/delete` | owner | A "Delete “<title>”?" confirmation page (the file, its upload time, the decisions made on it; the button is named `Delete “<title>”`, cut at 48 characters, and "No, keep it" is a button of the same size); only a POST with `confirm=yes` from that page deletes the job and everything made from it (WCAG 3.3.4, works without JavaScript). The list's Delete links open it with `?from=app`, so "No, keep it" goes back to the list. The account, course and upload-discard confirmations follow the same pattern (`page-confirm` body class, compact footer), and so do the questions for removing a person (a course's People section, the share page, the Admin page) and a symbol: one heading that is the question, a short paragraph of what is lost, and two choices of the same size, the destructive button named for the thing and "No, keep it". `_delete_notes.html` ("Not reached by deleting": backups, what was already sent to the AI providers) is added to the pages that delete stored documents, files, a course or the account, since only those leave copies behind; removing access deletes nothing, so those pages do not carry it. The older delete pages and the newer ones are the one shape (WS24.6, O-108) |
 | GET, POST `/jobs/{id}/feedback` | view | The two optional questions after a download, on a page of their own; POST stores them as usage events, once per document (404 when the questions are off) |
-| GET, POST `/courses` | signed in | Courses (with `FEATURE_NOTATION_MEMORY` only, else 404): the user's courses; add one ("Courses and notation" below) |
+| GET, POST `/courses` | signed in | Courses: the user's courses; add one ("Courses and notation" below) |
 | GET `/courses/{id}/download` | owner | One zip of the ready documents converted for the course ("Several files, courses and download all"); `?format=` as for `/app/download` |
 | GET `/courses/{id}`; POST `/courses/{id}/rename`, `/courses/{id}/entries` | owner | A course's notation (an editable starter set of common bold vectors and matrices while it has none), its documents, rename and delete as separate sections; add a symbol |
 | POST `/courses/{id}/starter` | owner | Add the checked starter rows as edited (`notation.add_starter`); nothing is added unchecked |
@@ -210,9 +201,8 @@ the owner shared the document with by email has it if their right is that one or
 | POST `/admin/allowlist`, `/admin/allowlist/remove` | admins | Add or remove someone (the Remove button's POST answers with a question that names the address and says what is lost, and removes only with `confirm=yes`, so no address is in a URL; adding makes them `invited`; removing blocks them). Every admin POST says what happened: "Nothing changed: ..." with the reason for an empty or unknown address or a repeat, never a success when no row changed (`routes/admin.py`, the words of `routes/sharing.SHARE_OUTCOME`'s shape) |
 | POST `/admin/users/block`, `/admin/users/unblock` | admins | Block an account (the Block button and the "Block by email" form post, the answer is a question naming the address, and only `confirm=yes` blocks; signed out everywhere, jobs stopped, sign-ins refused in either mode, no new row) or lift the block (the tier is kept). Not oneself |
 | POST `/admin/linked-emails`, `/admin/linked-emails/remove` | admins | Let an allowed instructor also sign in with another Google address, or take that away (T3-10; "Sign-in, sessions and CSRF") |
-| POST `/internal/cron/aggregate-and-purge` | a scheduler (Cloud Scheduler on the Cloud Run path; production runs the `cron` service instead and does not call it) | `X-Cron-Token` header; aggregates, then purges, then runs the daily canaries |
 | GET `/healthz` | anyone | `{"status": "ok"}` after a database ping, else 503 |
-| GET `/healthz/ops` | anyone | `{"status": "ok"}`, or 503 `{"status": "stale"}`: the status word and nothing else. Stale means the daily backup (older than 26 h) or the hourly cron (older than 2 h) did not report to `ops_heartbeat` (`ops/heartbeat.py`), or the service holds `STORAGE_GLOBAL_MAX_MB` of uploads |
+| GET `/healthz/ops` | anyone | `{"status": "ok"}`, or 503 `{"status": "stale"}`: the status word and nothing else. Stale means the daily backup (older than 26 h) or the hourly cron (older than 2 h) did not report to `ops_heartbeat` (`ops/heartbeat.py`), or the database holds `STORAGE_GLOBAL_MAX_MB` (`storage.database_bytes`) |
 | GET `/admin/health` | admin | `{"status", "stale": ["backup"], "storage": {"stored_mb", "limit_mb", "full"}, "sandbox": {...}}` with the same status code: which tasks are late, the stored megabytes against the limit and the sandbox probe. The admin page shows the same |
 | GET `/readyz` | anyone | `{"status": "ready", "checks": {"database", "worker", "model_provider"}}`, one word per check, 503 `not_ready` if any is not ok (docs/operations.md, "Health, readiness and shutdown") |
 
@@ -250,12 +240,22 @@ page is added to `SECTIONS` when it belongs to a section the frame names.
   `${BASE_URL}/auth/callback` as an authorised redirect URI. The ID token's nonce is
   checked by Authlib; we also require `email_verified`. Access is by verified email, as
   before; the Google account (issuer `https://accounts.google.com`, its `sub`) is also
-  recorded as an identity, on the first sign-in after this release.
+  recorded as an identity, with the address it signed in with, on the first sign-in after
+  this release. From then on that address signs in only with that Google account: a sign-in
+  whose `sub` differs (a deleted and re-created Google account, or a Workspace administrator
+  who re-made the address) is refused with a short page and the log line
+  `login_refused reason=subject_mismatch`. Each linked address ("Other Google accounts" below)
+  keeps its own account; unlinking an address forgets its account. A person who had linked
+  addresses before the address was kept can have an account recorded with none
+  (`auth_identities.email` NULL): until that account signs in again, which records its address,
+  any Google account not already theirs is refused the same way on all of their addresses.
+  Unlinking one of the addresses forgets such accounts too. The check and the record are one
+  transaction with the sign-in (`identities.claim_google`).
 - **Microsoft (Entra ID)**, when `MS_CLIENT_ID`, `MS_CLIENT_SECRET` and
   `MS_ALLOWED_TENANTS` are all set (`web/microsoft.py`). The sign-in page and the landing
   page then offer "Sign in with your university account (Microsoft)" first and "Sign in
   with Google" second (the secondary button style); without them, Google only, as
-  before. One multi-tenant app registration (deploy.md, step 3b) at the authority
+  before. One multi-tenant app registration (deploy.md, "Microsoft sign-in app") at the authority
   `https://login.microsoftonline.com/organizations/v2.0` (work and school accounts),
   scope `openid profile email`, the authorisation code flow with state, nonce and PKCE
   (S256), the client secret sent in the token request's body, and `prompt=select_account`
@@ -301,9 +301,11 @@ page is added to `SECTIONS` when it belongs to a section the frame names.
   A second Microsoft identity from an allowed tenant whose address is that user's (a
   reassigned or re-created university address, or a `mail` an administrator of an
   allowed directory set) is linked to the same user too, the way the re-registration
-  case needs; Google sign-in gives access by verified address alone in the same way.
-  Refusing it (`login_refused reason=identity_conflict`, with an admin command to unlink
-  an identity after a re-registration) is not done for the beta.
+  case needs. Google is bound by `sub` per address (above). Refusing a second Microsoft
+  identity (`login_refused reason=identity_conflict`), and an admin command to unlink an
+  identity after a genuine re-registration, are not done for the beta: until then a person
+  whose Google account was re-created is let in again by an admin removing their
+  `auth_identities` row.
 - **Other Google accounts for one instructor** (T3-10, `web/linked_emails.py`, table
   `linked_emails`). An instructor invited under a university address who can sign in with
   Google only as a personal one is linked by an admin (`/admin`, "Let an instructor sign in
@@ -523,13 +525,12 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    (`Wait.words`, `Wait.header`). The daily ones (the page quota, the daily spend cap, sign-ups full) are the seconds to the
    next midnight UTC, the time `quota.next_day_start` resets at; the rate limiter's are its own wait; the fixed pauses (storage
    full, busy) are named constants. Refusals that give no time carry a plain `Retry-After` only.
-1b. stored bytes (`web/storage.py`): while the service holds `STORAGE_GLOBAL_MAX_MB` of uploads a plain 503 page ("Uploads are paused while storage catches up", `Retry-After` an hour) is answered before the body is read; and per file, in the job's transaction with the person's row locked, an upload that would take the person over `STORAGE_PER_USER_MB` (`STORAGE_OPEN_TIER_MB` for open-tier accounts) is refused with 413 and says how much they store and to delete documents (`storage_user`); a body whose Content-Length is already more than they may still store (less 64 KB for the form's fields) is refused the same way before any of it is read (`routes.jobs._storage_refusal`, which cannot name the file); a large file kept for its pages and the parts cut from it are held to the same cap, and the parts page keeps the file when a part is refused;
+1b. stored bytes (`web/storage.py`): while the database holds `STORAGE_GLOBAL_MAX_MB` (`storage.database_bytes`) a plain 503 page ("Uploads are paused while storage catches up", `Retry-After` an hour) is answered before the body is read; and per file, in the job's transaction with the person's row locked, an upload that would take the person over `STORAGE_PER_USER_MB` (`STORAGE_OPEN_TIER_MB` for open-tier accounts) is refused with 413 and says how much they store and to delete documents (`storage_user`); a body whose Content-Length is already more than they may still store (less 64 KB for the form's fields) is refused the same way before any of it is read (`routes.jobs._storage_refusal`, which cannot name the file); a large file kept for its pages and the parts cut from it are held to the same cap, and the parts page keeps the file when a part is refused;
 2. uploads in progress: at most `MAX_CONCURRENT_UPLOADS` (3) per instance and one per
    user (`uploads.UploadGate`). Each upload costs about three times its size in memory
    while it is read, copied and probed, so this keeps uploads to at most about 900 MB (three
    of the largest allowed, 100 MB each; near 100 MB for ordinary files) however many
-   requests arrive at once (the limit was set for Cloud Run's `--concurrency=20`; it was near
-   200 MB with 20 MB uploads, and the service now needs 2 GB: docs/deploy-railway.md, "Memory, CPU and request size"). Over the limit: a 503
+   requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). Over the limit: a 503
    (busy) or 429 (your own upload is still in progress) page with `Retry-After`, before
    the body is read;
 3. size: a declared `Content-Length` over the limit is refused before reading, and the
@@ -570,7 +571,8 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    upload page again, naming the file, its pages and the pages left today). The quota is
    the person's tier's (`PER_USER_DAILY_PAGE_QUOTA` for invited people,
    `OPEN_TIER_DAILY_PAGE_QUOTA` for open-tier accounts, whose message says "the N pages a new
-   account can convert today"). A file that is only scans or handwriting is refused here
+   account can convert today"). A file that is only scans or handwriting never gets here
+   without the box: it is held (`_hold_only_images`, below) or, where it cannot be, refused
    without counting a page; when the probe could not tell inside its allowance, the file
    becomes a job and the conversion's first step fails it with the same words, and its pages
    come back the same day, in the transaction that marks the job failed (`quota.give_back_pages`,
@@ -625,8 +627,14 @@ to each of its parts that has such pages); the flag only offers it.
   about 26 ms a page. The count is an estimate: a page whose picture is the template's background
   is counted by the probe and found typed by layout. A file with none is not refused and not
   changed: the request does not apply, and the job is made as if the box were not checked. Without
-  the box a PDF of only scans or handwriting is refused as before, and the message
-  (`upload_error_message`) says to upload it again with the box checked when the server offers it.
+  the box a PDF of only scans or handwriting is held, as a large file is (`web.pending`,
+  `routes/jobs._hold_only_images`: the probe is run again accepting such pages, for their count
+  and the bytes stored, with the count and the probe's refusal code in `scans_json`), and its page
+  (`/uploads/<id>`) offers one button that converts the file with those pages read: the file is
+  never asked for again, and nothing is converted or counted until the button (its pages count
+  then, as for any upload). Where it cannot be held (a revised version, over the limits for one
+  document, the room for waiting files full), it is refused as before, and the message
+  (`upload_error_message`) says to upload it again with the box checked.
 - **Said at upload.** A file with such pages and the box not checked is queued with them kept as
   pictures, and the answer says how many pages are scans or handwriting, that they stay pictures
   marked "Not converted" unless asked for, and what reading them would cost
@@ -640,11 +648,21 @@ to each of its parts that has such pages); the flag only offers it.
   per-document limits. A file whose count is "at least" gets the limits, not an estimate. A single file's answer is a notice on its job page; a batch's is a line under the
   document's row (`Placed.scans`, kept with the answer in `upload_result`). The finished job's
   "pages kept as pictures" note says the same from the stored page records
-  (`outcome.image_pages_in`, the same count function) to its owner, with "Upload it again with the
-  box checked", which opens the upload form for a revised version with the box checked
-  (`/app?revises=<id>&image_pages=on`). Until a re-read of a finished document exists, that is the
-  way to ask. A large file kept for choosing its pages says nothing at upload; each part's job
-  page does when it is done.
+  (`outcome.image_pages_in`, the same count function) to its owner, with one button, "Read the pages kept as pictures" (`states.read_pages_step`,
+  `POST /jobs/<id>/read-pages`, `retry.read_pages`, ux-instructor row 8): the same job, with the
+  file it was uploaded with, goes back in the queue with the box checked, as "Convert it again"
+  does. It counts none of the day's pages: pages are counted when a file is uploaded, and the file
+  is not uploaded again (the rule "Try again" and "Convert it again" follow, `web.quota`). Its spend
+  is bounded as a re-run's: the caps count from what the job had spent (`Job.cap_base_usd`), with
+  the larger cap of a job that reads such pages, and the daily cap and open pool hold. The
+  decisions made are kept (the job inherits from its own result), and once asked the job has the
+  box checked, so the offer is gone. The same button, "Read the pages", is the next step of a
+  document that stopped because every page is scanned or handwritten (one whose probe could not
+  tell within its allowance, `states.stopped_for_scans`), in place of "Upload it again with the box
+  checked"; such a job gave its pages back when it stopped, so they count again, as "Convert it"
+  after a cancel does. A review card's reason for a page kept as a picture names the button where
+  the box is offered (`messages.READ_PAGES_ROUTE`). A large file kept for choosing its pages says
+  nothing at upload; each part's job page does when it is done.
 - **Quota.** Pages count against the daily quota as for any document (`intake.store_job`),
   open-tier accounts included.
 - **Spend.** A job that asked has the dollar cap `max(MAX_USD_PER_JOB limited by MAX_USD_PER_PAGE,
@@ -661,8 +679,21 @@ to each of its parts that has such pages); the flag only offers it.
 A `.docx` or `.pptx` is the best source an instructor has: the headings and the picture
 descriptions they wrote are in it. The upload form takes them where LibreOffice is
 installed (the Writer component for Word, Impress for PowerPoint; the form and the
-messages say which). The kind is decided by the file's parts, never by its name or media
-type: a Word file called `notes.pdf` is converted, a PDF called `notes.docx` is a PDF.
+messages say which). Every page that says what becomes a PDF first (the upload form's details,
+/limits, the guides, the privacy notice, and the launch check that reads the notice) names only
+the kinds installed, from one function (`office_convert.office_context`): an installation with
+Writer and no Impress never mentions PowerPoint there. The kind is decided by the file's
+parts, never by its name or media type: a Word file called `notes.pdf` is converted, a PDF
+called `notes.docx` is a PDF.
+
+**A file it does not take is told what to do instead** (ux-instructor row 20). One table in
+`office_convert` (`_NEXT_STEPS`) gives the step for each extension the installation does not
+take: a `.doc`, `.rtf` or `.odt` is saved from Word as a `.docx` (where Word files are taken) or
+a PDF; slides (`.ppt`, `.pptx`, `.odp`) are saved from PowerPoint as a `.pptx` (where taken) or a
+PDF; plain text is printed to a PDF; pictures are put in one PDF, and where scanned pages are
+read on request the step says to check "Convert scanned or handwritten pages". The server's
+refusal (`AcceptedTypes.step_for`) and the upload field's own check (`static/app.js`, from the
+field's `data-next-steps`) read the same table; any other file gets the general note.
 
 The conversion is a child process like the PDF probe: `python -m
 readablestem.web.office_convert SOFFICE TIMEOUT`, file on stdin, a JSON line and then the
@@ -702,8 +733,7 @@ or reject them in Word, then upload the file again"; `speaker_notes` (slides who
 `hidden_slides` and `comments` make *optional* notices (`office_speaker_notes`,
 `office_hidden_slides`, `office_comments`, "Worth a look"), because the PDF export leaves each
 of them out; `typed_equations` (OMML equations, Word and PowerPoint) is the job page's "How this
-file was read" sentence (they are read as pictures of the PDF page, like any equation in a PDF);
-`units` (slides, or the pages Word states) is built for a later charge and nothing reads it yet.
+file was read" sentence (they are read as pictures of the PDF page, like any equation in a PDF).
 Counted and left out because no sentence needs them (rule 12): hidden runs, fields, text boxes,
 headers and footers, footnotes, tables, pictures. The notices are added to the result when the
 worker stores it (`web/office_census.py`), so "Try again" does not list them twice.
@@ -756,8 +786,9 @@ file field and the groups. "How to convert it" (course and scanned and handwritt
 offered) and "How long to keep it" each say what
 is set now ("No course · Scanned pages kept as pictures"; "Deleted 24
 hours after you last work on it."); static/app.js rewrites that line as boxes change, and a group opens by itself when it
-holds a choice that is not its default. The scan box says first what it is for: needed for a PDF
-that is all scans or handwriting (refused without it), while a mixed PDF keeps its scanned pages
+holds a choice that is not its default. The scan box says first what it is for: it reads a PDF
+that is all scans or handwriting (without it such a PDF is held, and its page offers one button
+that reads it: `routes/jobs._hold_only_images`), while a mixed PDF keeps its scanned pages
 as pictures marked "Not converted" unless it is checked. "Main file of a zip" is offered only with
 LaTeX source on, inside a disclosure. When an upload is refused, the form comes back before the
 documents list with every choice kept (`routes/jobs.form_values`; only the file has to be chosen
@@ -921,8 +952,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   the lint has never scanned, reaches the same files. The sandbox is the limit here.
 - **Pages** (for the quota, counted at upload as an estimate): one per 3,000 characters of TeX or
   per figure (`\includegraphics`, a `tikzpicture`), whichever is larger, at least 1; more than
-  `MAX_PAGES_PER_JOB` is refused. Beamer decks are refused ("Upload the compiled PDF") until their
-  switch (`FEATURE_BEAMER_SOURCE`) is on.
+  `MAX_PAGES_PER_JOB` is refused. Beamer decks are refused ("Upload the compiled PDF").
 - **Classes and packages** (`source/support.py`, `SUPPORT`). Each class and package is on one of
   three lists. `bound`: LaTeXML 0.8.8 ships a binding for it (43 classes, 356 packages; a test
   where LaTeXML is installed compares the lists with `LaTeXML/Package/`, so an upgrade fails it
@@ -976,7 +1006,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   table, subfigures); a `\captionof` caption goes to the picture just before it. `\intertext`
   is a paragraph between the equations, the paragraphs of a `quote` or `quotation` environment
   are a block quotation (`role="quote"`; `verse` stays plain paragraphs), `\date` is a line of its own, and a block that holds its
-  words with no paragraph inside (a Beamer `\framesubtitle`) is a paragraph. A formula LaTeX could
+  words with no paragraph inside is a paragraph. A formula LaTeX could
   not read that a table, a heading or a caption shows as LaTeX code makes that item a required
   decision (`source.read` / `source_formula_unread`). After the walk the reader counts what no
   rule read and no entry of its skip list (`ltx_reader.SKIP`, each entry with its reason)
@@ -1000,28 +1030,11 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   `\text{}`; `mathml`: LaTeXML's MathML for each formula and `<mtext>` for the words, through the
   sanitiser); a cell that does not pass is its text. The reader fills the fields of today's
   content model that the PDF path fills and it did not: `TableGrid.header_cols` (the leading
-  columns LaTeXML wrote as `th`; nothing is guessed from the look of a table) and
-  `Element.colour_runs` (a color `xcolor` set on words, by the PDF path's own rule
-  `text_pass.is_run_colour`). Runs for emphasis, line breaks, notes, roles, the language of a
+  columns LaTeXML wrote as `th`; nothing is guessed from the look of a table), and it counts
+  the color `xcolor` sets on words (by the PDF path's own rule `text_pass.is_run_colour`) for
+  the `colour_used` notice. Runs for emphasis, line breaks, notes, roles, the language of a
   span and the quotation and `babel` definitions need Element v2 (WS16.2) and WS18.2 and are not
   read yet.
-- **Beamer** (`FEATURE_BEAMER_SOURCE`, off by default, needs `FEATURE_LATEX_SOURCE`): a deck is
-  read through LaTeXML's `beamer.cls` binding, which writes one `ltx_slide` per overlay step. A
-  frame is a heading (its title) and its content: sections are the top level, frames sit one level
-  below the section they are in (the title page's title is the document title). Of a frame's
-  steps only the last is written, plus any earlier step that shows something the last one does
-  not (`\only`, `\alt`, a formula or picture that changes), headed "(step 2 of 3)": the rule of
-  the PDF path's slide decks (docs/layout.md, "Slide decks"). Text a step covers (`\pause`,
-  `\uncover`, `\visible`) is not written for that step, and a list item a pause reveals is an
-  item of its own. LaTeXML 0.8.8's binding has no `block`, `alertblock`, `exampleblock`,
-  `columns`, `column` or `\institute`: `source/beamer_compat.tex` gives them as plain text and is
-  read first for a deck (`--preload`, mounted read-only in the sandbox). A deck counts one page
-  per frame (or per figure), not by characters; `DocumentResult.origin` is `beamer` and the student
-  note says "a slide deck". The spike behind it (E2) used five decks written for the purpose
-  (`tests/fixtures/source/beamer/`: 20 frames, 3 to 5 overlay steps in two of them): with the
-  compat file none of the 20 frames hit an unknown command (without it 3 did, 15 percent: a
-  block, a column and a block with `\institute`); **no real decks were tried**, which is why the
-  switch stays off.
 - **One at a time.** A source conversion takes a machine-wide lock (`sandbox.exclusive`, an `flock`)
   before LaTeXML starts and others wait for it, so the sandbox's limits (4 tasks, 512 MB of address
   space each) bound the whole server and not each conversion; the worker already runs one job at a
@@ -1118,8 +1131,11 @@ becomes **a job of its own**, with the course, exam and keeping choices of the f
   documents waiting or converting (the same 30 or 10) and 40 kept (`intake`), checked per file: a file that
   does not fit is refused and the others still go in;
 - the rate limits: the request counts once against the address (`upload`) and once per file
-  against the person (`upload_user`), so ten files cost ten of the fifteen uploads a person
-  may make in ten minutes (a zip counts once: below);
+  against the person (`upload_user`), so ten files cost ten of the uploads a person may make
+  in ten minutes: 15 for an account made by open sign-up, 60 for an invited or office account
+  (`access.uploads_per_window`; the refusal says the rule and when it clears, and the upload
+  form says it once with the file types). The same file twice in one upload is converted and
+  counted once (`routes.jobs._without_repeats`);
 - the token, once, and the upload gate (one request in progress per person).
 
 One file is answered as before (303 to its job page, or the upload form again with the
@@ -1148,46 +1164,15 @@ pages like a large PDF, as the PDF (never the Word file): its parts are named as
 ("Long notes (pages 1-5).pdf"). A PDF over `MAX_LARGE_UPLOAD_MB` is `too_large`. A Word file can
 be a revised version if it fits one conversion; a large one cannot.
 
-### Zip of documents and the batch page (`FEATURE_BATCH_ZIP`, `web/batch_intake.py`, `web/routes/batch.py`)
+### The batch page (`web/routes/batch.py`)
 
-With `FEATURE_BATCH_ZIP` on, a `.zip` upload is read (`web/archive_intake.py`: the upload limit zipped,
-500 entries, no links, no absolute or `..` paths, no nested zip, EPS or SVG, an
-extension allowlist) and **each document in it becomes a job of its own**, through exactly what an uploaded
-file goes through (`_place_files`: the probe, the page quota, the caps):
+One upload takes 30 files for invited people and pilots and 10 for an account made by open sign-up
+(`access.files_per_upload`); more are refused whole. The same number is the cap on documents waiting or
+converting at once (`intake.store_job`). A file with the same bytes as one before it in the upload is
+refused by name and costs nothing.
 
-- a zip with a main `.tex` file at its root is **one LaTeX project** (the LaTeX source path takes it, docs/web.md "LaTeX source");
-- otherwise every PDF is a document, and every folder with a main `.tex` file is a LaTeX project, re-zipped
-  from its own files and checked again as any project is; a PDF inside a project is its figure. Anything else
-  (a stray `.tex`, a picture outside a project, `.txt`) is left out, not refused; a zip with no document is
-  refused ("has no PDF and no LaTeX project in it");
-- **limits by tier**: one upload takes 30 documents for invited people and pilots and 10 for an account made
-  by open sign-up (`access.files_per_upload`); the same number is the cap on documents waiting or converting
-  at once (`intake.store_job`). Documents past the limit are refused one by one, by name, and cost nothing; a
-  zip counts once, not once per document, against the upload rate limit (its documents are held to the limits
-  by the quota and the cap, and the zip to its bytes);
-- **memory, per request** (`batch_intake.RequestBudget`, `routes.jobs._expand_batches` and `_loaded`): one
-  budget of `min(2 x MAX_UPLOAD_MB, MAX_LARGE_UPLOAD_MB)` (`UNPACKED_FACTOR` times the one-file limit,
-  capped at `Settings.upload_limit_bytes`, so 100 MB with the defaults of 50 and 100) is shared by every
-  zip of the request; every byte read out of any zip is charged and reading stops where it runs out (the zip
-  is then `zip_limits`). Only the `.tex` files are read to find the projects (at most 24 MB, freed at once);
-  each PDF and project is then read when its turn comes and let go after it, so a request holds the body
-  (at most `MAX_LARGE_UPLOAD_MB`, zips included), that text, and one document (a PDF over the upload limit is
-  refused by name from its header size, without being read and without counting against the budget,
-  while the zip's other documents are still converted; a project is at most the budget) plus the usual
-  copies an upload makes. Documents past the person's limit are only named, never read, and a zip met
-  after the limit is reached is refused unopened. With the defaults that is at the peak of a request
-  about 425 MB (the body 100 MB held three times over, 300 MB, the text 24 MB, one document up to
-  100 MB) against 300 MB for a plain large upload, so 3 at once (the upload gate) are about 1.3 GB against
-  900 MB, inside the 2 GB the web service is sized at: **a batch is now the largest consumer**, by that one
-  document and the text. The cap keeps it from growing with the large-upload limit beyond that; check this
-  sum against
-  the gate and the memory size whenever it changes;
-- every refusal of a zip (`zip_bad`, `zip_limits`, `zip_unsafe`, `zip_unsupported`, `zip_empty`,
-  `batch_limit`) is a category with a sentence (`routes.jobs.batch_messages`), a row on the batch page, and
-  costs nothing.
-
-**The batch page** (`GET /app/batch/{id}`, `batch.html`, `_batch_rows.html`): the answer to an upload of
-several files or a zip of documents (a zip of documents is answered by it even when it held one). One row per
+**The page** (`GET /app/batch/{id}`, `batch.html`, `_batch_rows.html`) is the answer to an upload of
+several files. One row per
 document in the order sent, with its state as it is now (`documents.DocumentRow`, from "Job states" below: "Waiting",
 "Converting: 2 of 5 pages done", "Needs your decisions: 3 decisions to make" with a Review link, "Ready to post" with a
 Download link, a stop with "Try again" while a try is left, "Deleted on Nov 11, 2026"), then
@@ -1278,7 +1263,7 @@ with it), nothing is converted or counted, and the person is sent to `/uploads/{
 
 ### Several files, courses and download all
 
-With `FEATURE_NOTATION_MEMORY` on, the course page lists the documents converted for the
+The course page lists the documents converted for the
 course ("Documents in this course", the same list as My documents, polling
 `/app/documents?course=<id>` while any is converting) and offers "Download all N ready
 documents (zip)". My documents offers the same for everything the person has (when more are ready
@@ -1289,8 +1274,12 @@ limit and how many with decisions open are left out, and lists the others (the z
 - Only a document that is **ready to post** goes in (finished, no decision open). One with
   decisions open is a draft, and the single download asks first; the zip leaves such documents
   out and says so in its `contents.txt`.
-- Names are the single download's (`slug-of-the-title-<id6>.html`), so two documents called
-  "Notes" never overwrite each other. `contents.txt` lists them in words.
+- Names are the single download's (`routes.jobs.download_filename`: the uploaded file's
+  name, `Lab-3_kinematics-<id6>.html`, or the title's slug when that name has no letter or
+  digit), so the copy sits next to the original and two uploads called "notes.pdf" never
+  overwrite each other. Word, EPUB, Canvas, the Cartridge and the review record are named the
+  same way. `contents.txt` maps each file to the upload it came from, and each document's
+  review record is beside it as `records/<name>.csv` (the owner's CSV).
 - It is built in memory, at most 25 documents and 80 MB of files (the rest are listed in
   `contents.txt` as not included), and with fixed timestamps so the same documents give
   the same bytes.
@@ -1314,7 +1303,7 @@ wants a colleague or an accessibility coordinator to read it or to review it wit
   Review as whole-row choices, each with what it allows; the Share button has when access ends
   beside it), the people with access with "Change ... to" and "Remove ..." (an outlined danger
   button that opens the question first, as every other Remove does) per person, the document's address to copy: a selectable read-only box that wraps, so the
-  whole address shows at any width (the class link's address is the same), plus a "Copy link"
+  whole address shows at any width, plus a "Copy link"
   button that `static/copy-link.js` shows (with a polite confirmation; without script the box is
   copied by hand). Beside the address the page says when the document is deleted (every share
   ends then) and links to the job page's keep controls. The sign-in wording names only the
@@ -1390,7 +1379,7 @@ wants a colleague or an accessibility coordinator to read it or to review it wit
 
 An owner gives a person, by the address they sign in with, the right to `view` or `review` every
 document of one course, now and later. Behind `FEATURE_COURSE_GRANTS` (off in code and in the
-production profile; it also needs `FEATURE_NOTATION_MEMORY`, because courses do). Off, there is no
+production profile). Off, there is no
 People section, the two routes answer the same 404 as a wrong address, and a `course_grants` row
 that exists gives **no** right. Before turning it on read docs/deploy-railway.md, "Before
 `FEATURE_COURSE_GRANTS` is turned on". docs/security.md, "Course grants", has the access rule.
@@ -1427,68 +1416,6 @@ that exists gives **no** right. Before turning it on read docs/deploy-railway.md
   covered from the moment a document joins until it leaves, expired before any grant is read, who
   may give a grant, the limit, what the owner and a grantee see, "Shared with you", erasure),
   `tests/test_web_courses.py`, `tests/test_web_migrations.py`, `tests/test_web_auth.py` (CSRF).
-
-### The class link (`web/links.py`, `routes/class_link.py`, `FEATURE_CLASS_LINK`, WS27.2)
-
-One link an owner makes for a whole class. Behind `FEATURE_CLASS_LINK` (off): with it off there is
-no section on the share page, `/s/...` answers the same 404 as any wrong address, and the public
-pages are unchanged. Before turning it on read docs/deploy-railway.md, "Before `FEATURE_CLASS_LINK`
-is turned on".
-
-- **What it gives.** `GET /s/{token}` serves the published copy of the student version: the HTML
-  stored as a `Blob` of kind `published` (its `element_id` is the version id of
-  `web.output.version_id`), through the same serving function as `/jobs/{id}/view`
-  (`routes.jobs.student_page`: the same `VIEW_CSP` sandbox). It is not a role and never passes
-  through `job_access`: a token opens this one address and nothing under `/jobs/...`, signed in or
-  not. No app header or footer, no `Set-Cookie` (the route never touches the session),
-  `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, `Cache-Control: private,
-  no-store`. A wrong, paused, removed, not-yet-open or closed token gets one identical plain 404
-  page; guesses are limited by address (`class_link_miss`, 20 per 10 minutes, then a 429; every
-  fetch also counts against `class_link`). `open_count` goes up by one per successful GET (a HEAD, which `seo.CrawlerRequestsMiddleware`
-  serves as a GET without the body, is not counted) and
-  `first_opened_at` is set once; nothing identifies a reader.
-- **Who may do what.** Only the owner (not a person the document is shared with, at any rank)
-  makes, pauses, resumes or removes the link, or updates the published copy (`routes/sharing.py`;
-  each asks `job_access` for the owner right and checks CSRF). "Remove the link" opens a
-  question first (`GET /jobs/{id}/share/link/remove`, owner only): it names the document and says
-  the link stops at once, its published copy is deleted and its address cannot be got back; the
-  POST is unchanged. The token is made like a sign-in
-  link's (`web.email_login`): 32 random bytes, and only the SHA-256 is stored (`token_hash`). The
-  address is shown once, in the answer to making the link; later the page shows that a link
-  exists, its label, dates, open count and published version. "Make a new link" removes the old.
-  The answer is the page itself, not a redirect: a redirect could carry the address only in the
-  URL or in the session cookie, which is signed but not encrypted. Making a link follows the
-  one submit rule (`link.make` in `web.forms.FORMS`), so a reload of that answer, which sends the
-  same form with the same request token, is answered with a redirect to the share page (no
-  address) and makes no second link; a link made on purpose is a new form and a new token.
-- **Ready only.** A link is made, and the copy updated, only while `output.export_state(job)` is
-  ready; the copy is the HTML at that moment and an edit afterwards changes nothing a class sees
-  until "Update the published copy".
-- **How long.** `closes_at` is required and at most 180 days after the link is made; `opens_at`
-  is optional (`links.is_live` answers "is this link open"). While a link is kept (not removed, not
-  closed; a paused or not-yet-open one still keeps it) `retain_until` is the latest `closes_at`
-  plus the window the document goes back to (`retention.after_link`: 24 hours for a `day`
-  document, 7 days for `week`, and for `dev` its 30 days from upload or a day after the last day,
-  whichever ends later), and there is no new retention mode. The document therefore runs out on
-  its own clock after the link closes: nothing releases it, it never reads as expired while the
-  link works or in the window after, and the purge needs no rule for links. Removing the link
-  (`retention.clock_after_link`) gives the earlier retention with the clock starting at the
-  removal. A document already kept longer for another reason (7 or 30 days) keeps that time: a
-  link only ever extends it, and removing the link does not shorten it. A new link replaces the
-  old one and the document follows the new last day; "Keep for 7 days" while a link is open makes
-  the week count from the last day too (`links.extend`). The hourly purge deletes the published
-  copy of every document no link keeps (`links.purge_copies`); a closed link's copy is never
-  served after `closes_at` (`links.find`, `is_live`), whether or not that purge has run. A link's
-  row is deleted with its document and 30 days after the link closes or is removed.
-- **Table** `job_links` (migration `b7d2f4a8c613`): `id`, `job_id` (cascade), `token_hash` (unique),
-  `kind` (`class` only), `label`, `opens_at`, `closes_at`, `paused_at`, `revoked_at`,
-  `first_opened_at`, `open_count`, `created_at`. `ops.retention.delete_jobs` deletes the rows and
-  the published `Blob` with the document.
-- **Not built.** `/s/{token}/listen`, Word or EPUB through a link, a link for a named person, and
-  any change to the privacy, terms or limits pages.
-- Tests: `tests/test_job_shares.py` (the link as a kind of visitor, the headers and no cookie,
-  owner-only, the one 404, the 180 days, ready only, publish and update, switch off),
-  `tests/test_ops_retention.py`, `tests/test_web_migrations.py`, `tests/test_audit_authz.py`.
 
 ### The sample document (`web/sample.py`)
 
@@ -1595,7 +1522,7 @@ checked, the day of the last decision and the version.
   student note and the notice that opens the student page (docs/output.md), the EPUB's
   accessibility metadata and the Canvas README's first lines all print `checked_words`.
 - Old jobs: nothing new is stored. A page made before the summary existed is made again when
-  it is next opened (`RENDER_VERSION` 4, `routes.jobs.current_html`), which also rewrites its
+  it is next opened (`RENDER_VERSION` 4, `routes.jobs.current_file`), which also rewrites its
   structure checks; until then a download of an older stored page has the old footer. Its
   EPUB says "This file does not record what was converted or reviewed" and an
   `accessibilityHazard` of `unknown`.
@@ -1658,7 +1585,7 @@ session, loads them with the row (`db.LARGE_COLUMNS`). Two more columns stand in
 `jobs.html_version` (the render version written in the page's head, set whenever `html` is
 assigned; NULL for no page, or for a row from before the column, which `Job.has_html` fills in
 the first time it looks) answers "is there a page" and "was it made by an older renderer"
-(`routes.jobs.current_html`, `require_done`, `output.export_state`), and `jobs.open_decisions`
+(`routes.jobs.current_file`, `require_done`, `output.export_state`), and `jobs.open_decisions`
 (above) answers the draft gate. Only a finished job's state and summary read its result
 (`states.Facts.of`, `views.job_view`): a job that is waiting, converting or stopped has none to
 read, even a retried one that still holds its earlier result.
@@ -1828,22 +1755,18 @@ review MF16). The `utc_text` filter is the plain text, for titles and attributes
 
 A day with no time of day is written by one function, `web.dates.format_day` (the `day` template
 filter): "October 9, 2026", or "Oct 9, 2026" with `'short'`, from a date, a time (put in UTC
-first) or an ISO date. It is used for the day a version was made, a policy's date, the last day
-of a class link, the offices summary's "Facts as they were on ...", the admin page's day columns
-and canary days, and a quota's reset time (`format_time`, "00:00 UTC"). The pipeline's
+first) or an ISO date. It is used for the day a version was made, a policy's date,
+the offices summary's "Facts as they were on ...", the admin page's day columns, and a quota's reset time (`format_time`, "00:00 UTC"). The pipeline's
 About-this-document date uses the same words (`checked_words.long_date`). Left as they were on
 purpose: the operator console and `ops` reports (ISO days, for sorting and pasting), machine
 `datetime` attributes and `<input type="date">` limits.
 
 ## Courses and notation (`web/routes/courses.py`, `web/notation.py`)
 
-Only with `FEATURE_NOTATION_MEMORY` on. Off, every `/courses` route is a 404, the upload
-form shows no course choice and ignores a `course` field, and the job page and review
-screen show nothing about courses. The pipeline side is in docs/steps.md "Course
-notation" and docs/layout.md "Bold letters in prose".
+The pipeline side is in docs/steps.md "Course notation" and docs/layout.md "Bold letters in
+prose".
 
-- **Courses** (`/courses`, "Courses" in the main navigation for a signed-in user while
-  the flag is on): a table of the user's courses with how many symbols each has,
+- **Courses** (`/courses`, "Courses" in the main navigation for a signed-in user): a table of the user's courses with how many symbols each has,
   and a form to add one. A name is one line of up to 200 characters, not the same as
   another of the user's courses (ignoring case); up to 50 courses. A course page lists
   its symbols (the styled letter, its words, what it means, the note, "By you" or "From a
@@ -1902,9 +1825,9 @@ notation" and docs/layout.md "Bold letters in prose".
   LaTeX source are not seen: the PDF holds the expanded symbols, so the commands above
   are what can be found.
 - **Worker.** Before converting, `notation.conversion_options` loads the course's symbols
-  into the run's `ConversionOptions` (the settings' flags plus `notation`). The list is
+  into the run's `ConversionOptions` (`notation`). The list is
   read when the job runs, so a symbol added while it waits is used. A job without a
-  course, or a course without symbols, runs with the settings' flags as before.
+  course, or a course without symbols, runs without notation.
 - **Review screen.** For an equation whose PDF text or proposal has a letter the course
   lists, the card has one line: "Your course notation: bold d is a vector." When the
   course was the reason for the decision (the PDF's text cannot show bold), a second line
@@ -1916,7 +1839,7 @@ notation" and docs/layout.md "Bold letters in prose".
   and a letter the course does not have yet. It is optional: nothing waits on it. The
   POST checks that the job and the course are the user's and that the course is the
   job's, adds the symbol with source "review", and goes back to the same decision with
-  "Remembered for <course>: ...".
+  "Remembered for this document's course."
 
 Course names, symbols and notes are user content: opened only by their owner (a person a
 document is shared with to review sees the course's name, the symbols the document was read
@@ -1985,7 +1908,7 @@ structural review edits, a digest of how each region carry-over compares looked 
 PDF (so "this page looks the same" can be answered without that PDF), and the earlier file's
 name. Nothing about the earlier document's deletion time is changed by taking it. If it cannot
 be taken the upload goes through as before. The worker removes it in the same transaction as
-the carry (`carry_snapshot.pop`), whether or not anything carried; every deletion of a job
+the carry (`carry_snapshot.peek`), whether or not anything carried; every deletion of a job
 (`ops.retention.delete_jobs`: owner delete, purge, account erasure) deletes all its blobs, so
 it goes with the job too. A job that fails keeps it until the job is deleted. It counts in the
 person's stored bytes like any blob.
@@ -2017,7 +1940,8 @@ made before a page was left out is found.
   made again (`_apply_words` returns each kind it made), never one.
 - **Pictures and equations added by hand** come back only on the same page, where the region
   looks exactly as it did (both PDFs drawn the same way and compared; a file that is the same
-  bytes needs no drawing), and where the tool has not found something new in that place (a
+  bytes needs no drawing; the worker draws and compares before the store's transaction, its
+  lease kept meanwhile, `worker.Worker._compare_ahead`), and where the tool has not found something new in that place (a
   caption that was there before does not count). The equation keeps its read and what was
   decided about it.
 - **A description in words** travels with the rejection it belongs to
@@ -2076,13 +2000,18 @@ only, and change nothing (no deletion-clock restart, unlike a download). The job
 both under "Record for your accessibility office".
 
 It lists, in this order: the document (title, file name, pages, when and by whom it was
-converted, the tool and pipeline version, the language, when the record was made, a short
-reference); what the tool did (parts found by kind, accepted by the tool with no decision
+converted, the tool and pipeline version, the language, when the record was made, and
+the file's version, as on the job page, `b9487b-12`); what the tool did (parts found by kind, accepted by the tool with no decision
 from a person, decided by a person, still open, shown as pictures or, for a Word or LaTeX
 file's equations, as LaTeX text); every review decision
-(`ReviewEdit` row: when in UTC, the part, its page, what the tool had, the decision, by whom:
-"you" for the reader, a name for another person, never an address beyond the one "Converted
-by" line the owner sees); the decisions still open; the
+(`ReviewEdit` row: when in UTC, the part, its page, what the tool had, the decision with
+what an edit changed from and to (`record.change_detail`: the LaTeX, alt text, description,
+heading or words before and after), by whom: "you" on the page for the reader, and for
+another person a name, or for the owner (who shared the document by address) the address when
+there is no name (`shares.names_of`); the owner's CSV gives the owner's address where the page
+says "you", and a
+reader's CSV has no "by" column, so no address reaches a CSV another person downloads); the
+decisions still open; the
 parts shown as pictures and why (headed "Parts not converted" when they are shown as LaTeX
 text); the structure checks (how many ran, which did not pass);
 **what was not checked**; what the instructor set (a chosen title, a contact line); and blank
@@ -2136,8 +2065,8 @@ the site is built, with the same component and the same script).
   section), tables (caption, size, column headers, then up to 8 rows read with their headers
   and "…N more rows"), pictures kept as images ("Image, not converted"), page breaks and
   language changes. An equation is spoken by the same speech rules as "Read aloud roughly
-  as" on the review screen: the stored reading of that equation when the job has one, else the
-  file's `alttext`, else `pipeline.speech` on the MathML. A reading that looks like LaTeX is
+  as" on the review screen: the stored reading of that equation when the job has one, else
+  `pipeline.speech` on the MathML. A reading that looks like LaTeX is
   never used (`listen.speakable`, the rule the review screen's `speakable` filter applies).
   **Role words** are plain words from the app's string table, `web/messages.py`, the one the
   review screen takes its item names from (`KIND_LABELS`: Equation, Figure, Table, Heading,
@@ -2321,17 +2250,10 @@ conservative. A model call now costs one more INSERT to hold and a SELECT and a 
 
 ## Worker (`web/worker.py`)
 
-A thread started and stopped with the app's lifespan when `RUN_WORKER=true` and `WORKER_MODE=inline`
-(the defaults). With `WORKER_MODE=service` the same `Worker` runs in `readablestem worker`
-(`web/worker_service.py`): `WORKER_SLOTS` of them in one process, no web server. Several workers
-on one database are safe: a job is claimed by one conditional UPDATE (`WHERE status = 'queued'`,
+A thread started and stopped with the app's lifespan when `RUN_WORKER=true` (the default).
+Several workers on one database are safe: a job is claimed by one conditional UPDATE (`WHERE status = 'queued'`,
 after `SELECT ... FOR UPDATE SKIP LOCKED` on Postgres), so a job goes to one of them, and a job
-whose worker died is requeued when its lease runs out, whichever worker notices first. What the
-web process reads from the worker (`web/worker_rows.py`): rows `worker.<slot>` (written every
-10 seconds: the slot's state and how long since its loop last showed life), `provider` (the AI
-service's recent requests, `web/provider_health.py`) and `sandbox` (the probe's result,
-`web/sandbox_status.py`) of `ops_heartbeat`; they hold words, numbers and times, nothing from a
-document.
+whose worker died is requeued when its lease runs out, whichever worker notices first.
 
 - **Claiming.** Fewest attempts first, so a retried job goes behind fresh ones; within
   that, people take turns (`web/fair_queue.py`): the owner whose latest job started
@@ -2378,7 +2300,7 @@ document.
   exception aborts the run. Model calls already in flight finish. The outcome is
   "discarded", not a failure.
 - **Running.** `converter(pdf_bytes, settings=..., client=client_factory(settings,
-  budget), progress=...)` (plus `tracer=` when tracing is on), where `budget` is a
+  budget), progress=...)`, where `budget` is a
   `JobBudget` over the daily `DbSpendGuard` with what is left of the job's caps
   (`worker.job_caps`: `MAX_USD_PER_JOB` and `MAX_MODEL_CALLS_PER_JOB`, lowered to the
   per-page allowances times the pages). The caps cover the job, not one attempt, and are
@@ -2424,7 +2346,8 @@ document.
   | `timeout` | The conversion ran past its time limit (or, in its child, its CPU limit) |
   | `conversion_crashed` | The conversion's child process died of a signal or exited without an answer (MuPDF aborting, a segfault). Failed at once, not retried; not offered "Try again" |
   | `conversion_unavailable` | The conversion's child could not start (an import failed, a library or the table model file is missing; exit status 1 or 72, or a "startup" error from it), or could not read a message the worker sent it (a "link" error, logged as `conversion_child_link_failed`). The service's fault, not the PDF's: logged at ERROR (`conversion_child_unavailable`, type only); offered "Try again"; a self-check at worker start (`conversion_child_check_ok` or `_failed`) says so early |
-  | `conversion_oom` | The conversion's child ran out of memory (`MemoryError` under its address-space cap), or killed by SIGKILL that this process did not send (the kernel's OOM killer, with other work on the host using the memory): that is run once more before the job fails, so a job is not blamed on its PDF for another request's memory. Failed at once; not offered "Try again" |
+  | `conversion_interrupted` | The conversion's child was killed from outside twice (SIGKILL that this process did not send, SIGTERM, SIGHUP or SIGINT: the kernel's OOM killer with other work on the host using the memory, an operator, the host): the first kill is run once more (`conversion_child_retry`), so a job is not blamed on its PDF for another request's memory. The service's side, not the PDF's: offered "Try again" (bounded by `MAX_RETRIES_PER_JOB`), and the finished steps are kept for it |
+  | `conversion_oom` | The conversion's child ran out of memory (`MemoryError` under its address-space cap), or the kernel's OOM killer took it on both runs (the cgroup's `oom_kill` counter in `memory.events` rose each time). Failed at once; not offered "Try again" |
   | `store_failed` | The result could not be written to the database |
   | `lease_expired` | The job was interrupted 3 times (since it was last tried again) |
   | `upload_missing` | The upload blob was gone |
@@ -2481,12 +2404,28 @@ parts" is, nor on a sample. The finished steps of a finished document are not ke
 so the re-run asks the model again for all of it, up to its cap, until raw answers are kept for
 the job's life.
 
+**A new run that does not finish.** A finished document that is converted again ("Convert it
+again", "Read the pages kept as pictures", "Convert the missing items") keeps its result, crops,
+file and decisions on the job until the new run stores its own, in one transaction
+(`worker.Worker._write_result`). `jobs.before_run` holds what else the row said (the outcome
+code, the finish time, the scanned pages box). A run that ends without a result goes through one
+function, `retry.stop`, whatever ended it: a failure, the time limit, 3 lost leases, a cancel, or
+access removed. It puts the job back to finished as it was, so every page and download works
+again, and stores why and when in `jobs.unfinished_code` and `jobs.unfinished_at`. The owner's
+status box then says that the new conversion did not finish and that the file is the one from
+before it (`State.unfinished`), and the same button is offered. What was spent and the pages
+counted stay. Asking again after a failure uses a try (after a cancel it does not), and a re-run
+or a reading of the scanned pages counts its spend cap from the first unfinished run's start, so
+the offer cannot be repeated without bound. While the new run waits or converts, the job shows as
+waiting or converting and its old file is not served. A document's first conversion that fails is
+stopped, as before.
+
 A conversion can stop for reasons that are nobody's fault. The job page offers a button, not
 a dead end:
 
 | The document | The button | Why |
 |---|---|---|
-| Failed with `timeout`, `lease_expired`, `conversion_unavailable`, `store_failed`, `internal_error`, `budget_daily` or `model_not_configured` ("Stopped: not caused by your file"), or with a code this version does not know ("Stopped", which names the step it stopped in) | "Try again (N left)" | Stopped by something that is not about the file, or not known to be. The file's own stops (a handwritten or scanned file, `no_content`), the limits (`budget_job_*`, `conversion_oom`) and a removed account are not offered a retry: it would stop the same way. With no tries left the state is "Stopped", says how many times it was tried, and offers only "Upload it again as a new document" (F-315) |
+| Failed with `timeout`, `lease_expired`, `conversion_unavailable`, `conversion_interrupted`, `store_failed`, `internal_error`, `budget_daily` or `model_not_configured` ("Stopped: not caused by your file"), or with a code this version does not know ("Stopped", which names the step it stopped in) | "Try again (N left)" | Stopped by something that is not about the file, or not known to be. The file's own stops (a handwritten or scanned file, `no_content`), the limits (`budget_job_*`, `conversion_oom`) and a removed account are not offered a retry: it would stop the same way. With no tries left the state is "Stopped", says how many times it was tried, and offers only "Upload it again as a new document" (F-315) |
 | Finished with `budget_daily`, or converted while the model was not answering | "Convert the missing items" | Only the items that were not converted are sent again |
 
 `POST /jobs/{id}/retry` (owner only, CSRF, rate limits `retry` per address and `retry_user`
@@ -2545,7 +2484,7 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   crop is cut, its step is submitted, the next crop is cut) and pass page objects, which cannot
   cross a process. The child has no key, no database URL and no token (`core/childenv.py`,
   plus `TABLE_MODEL_DIR`) and asks the parent, over a socket, for everything outside: model
-  requests and the job's verifier (`VisionClient.run`), progress and stage progress, the step
+  requests (`VisionClient.run`), progress and stage progress, the step
   cache, the call observer. The parent answers with the job's real client, so spend
   accounting is unchanged: every reservation is still one conditional UPDATE on the job's row
   in the parent, against the job caps and the daily cap, and every database write is the
@@ -2573,7 +2512,8 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   MuPDF. Deleting the job, losing the lease and shutdown cancel the same way.
 - *Outcomes.* A crash, signal or exit without an answer fails the job at once as
   `conversion_crashed`, running out of memory as `conversion_oom`, CPU or wall clock as
-  `timeout`. None is retried: the same PDF would do the same again, so one poison file costs
+  `timeout` (a kill from outside is run once more, then `conversion_interrupted`, offered "Try
+  again"). None of the three is retried: the same PDF would do the same again, so one poison file costs
   one conversion attempt and not three lease expiries (and not three crashes of the whole
   site). "Try again" is not offered for the first two; `MAX_RETRIES_PER_JOB` still bounds any
   manual try. Errors the pipeline raises (`LayoutError`, budget, configuration) come out as the
@@ -2586,14 +2526,12 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   process also means one document is never in memory another was in). Measured on the
   development box (16 cores, other work running; fake models; a warm web process for the
   in-process figure): the 2-page `lecture_notes.pdf`, median of 7 runs, 0.43 s in process and
-  2.46 s in the child (+2.0 s; with `FEATURE_TABLES` 0.36 s and 2.49 s); a 7-page paper, median of
+  2.46 s in the child (+2.0 s; with tables rebuilt 0.36 s and 2.49 s); a 7-page paper, median of
   3 runs, 12.3 s and 13.6 s (+1.4 s; with tables 12.8 s and 14.5 s, +1.7 s). The overhead is
-  about 1.4-2 s a job here, from starting Python and importing the pipeline; with
-  `FEATURE_TABLES` the child also loads the table models, which `PRELOAD_TABLE_MODELS` no
+  about 1.4-2 s a job here, from starting Python and importing the pipeline; the
+  child also loads the table models, which `PRELOAD_TABLE_MODELS` no
   longer does in the web process (the models would only sit in memory there). On one vCPU the
   imports and the model load take longer (deploy.md, "Sizing": 4-5 s for the models alone).
-- *Not carried over.* Tracing (`TRACING_ENABLED`, off in production) records the worker's
-  spans only; the pipeline's inner spans are not sent from the child.
 - *Still in the web process.* Not conversions: the sample document's crops (`web/sample.py`,
   once per process, from a file shipped in the repository) and what the review screen cuts
   through `web/page_images.py`, which already uses the probe's child.
@@ -2696,7 +2634,7 @@ From top to bottom:
    lists it as not checked), and `page_checks.make` is the only way a `Notice` is made: it takes
    the tier from the table and refuses a code that is not in it, so a measured fact cannot be
    left without a line, a tier or a sentence. A test keeps the table equal to the message table, and
-   `notices.section` and `HANDLED_CODES` read it. The sentences stay in `messages.py`.
+   `notices.section` reads it. The sentences stay in `messages.py`.
    The rows marked `not_checked` (hidden text, attached files, Word parts left out, drawings not
    analyzed, LaTeX errors with no place, a source not compared with a compiled copy) are also
    listed by the review record and its CSV under what was not checked
@@ -2706,7 +2644,7 @@ From top to bottom:
    plus the stored ones of other codes). "Not handled" holds only what the result records as
    found and not converted; footnotes and code blocks, which are converted, are counted under
    "Handled in this file" with one line each ("2 footnotes: kept where they fall in the text",
-   `notices.HANDLED_CODES`, `messages.HANDLED_MESSAGES`), and what the file does not contain is
+   `page_checks.TABLE`'s section "handled", `messages.HANDLED_MESSAGES`), and what the file does not contain is
    not listed (F-043). One sentence each from `messages.NOTICE_MESSAGES`, with the page ("Page 3:",
    "The whole document:"), "(2 times)" for a count (a message with "{count}" in it, the
    hidden-text notices, says "(1,083 characters)" in the sentence instead), and, when the
@@ -2716,9 +2654,10 @@ From top to bottom:
    line: its hidden text that was not used is said on it, and only the first page of a
    group has "Decide it"; the others say "It is decided together with page 2."
    A paragraph or list item flagged `rtl_text` or `option_labels` has a decision of its own
-   (`notices.text_decisions`, reason `text.rtl_order` or `text.option_labels`; a paragraph or
-   list item whose words the finished page lacks has `text.not_on_page` the same way,
-   `notices.not_on_page_decisions`): its notice is
+   (`notices.text_decisions`, reason `text.rtl_order` or `text.option_labels`; an element of
+   any kind whose words the finished page lacks has `text.not_on_page` the same way,
+   `notices.not_on_page_decisions`, and a heading, a table or a figure keeps its own card and
+   choices): its notice is
    derived from that decision while it waits and is gone once it is made, so the job is
    "Needs your decisions" and then "Ready to post" like any other. Its review card shows the
    words as the PDF gives them (`dir="auto"`, the element's `lang`) and "Looks right"; a
@@ -2756,7 +2695,7 @@ From top to bottom:
 6. **Results**: what was found, and decisions as the one unit everywhere (MF6, T1-3,
    T1-11): "Decisions to make" and "Decisions made" ("Decisions still open" for a person who can only view it), counted as on the review
    screen and in My documents (a group of repeated headings is one decision). A heading
-   made bold text is a decision, never "shown as an image" (`job_page.shown_as_image`),
+   made bold text is a decision, never "shown as an image" (`pipeline/checked.py`),
    so it does not keep a job from "Ready to post". Items are not counted, and
    there is no model cost, internal code or confidence here (cost is on `/admin`). One
    line says how many parts were accepted by the tool with an optional note nobody has
@@ -2943,11 +2882,11 @@ image itself without script).
   taken off; posted as an edit, so it goes through the same checks, and offered only
   when those checks pass and the same comparison then finds no meaning-level
   difference), the edit box open, and Accept as the secondary **Accept anyway**.
-  **A second reading** (a handwritten display equation whose second reader read it differently
-  in a few symbols; `Element.alternatives`, `web/reading_chips.py`, `pipeline/image_page_reconcile.py`):
-  under the proposal, "A second reading differs" with one button for each other reading,
+  **Symbols the tool was unsure of** (a symbol the page reader named as one it was unsure of, with what else it
+  may be; `Element.alternatives`, `web/reading_chips.py`, `pipeline/page_reader_build.py`):
+  under the proposal, "Symbols the tool was unsure of" with one button for each other reading,
   grouped by the symbol of the page reading it replaces ("Where the proposal above has `X` (said
-  "capital X"), the other reader had:"; "the 2nd `x`" when the symbol stands more than once). A button's words say what the choice means ("Use capital X",
+  "capital X"), the tool was unsure; it may be:"; "the 2nd `x`" when the symbol stands more than once). A button's words say what the choice means ("Use capital X",
   "Use Greek rho", "Use the digit 1": from the choice's kind and the way the symbol is spoken) and
   a hidden "in equation 3" says which item; beside it, how the whole equation would then be read
   aloud, tied to the button with `aria-describedby`. At most three symbols of three options. Each is
@@ -2960,11 +2899,11 @@ image itself without script).
   removes transitions. They are shown only while the decision is open and only for the reading
   they were made for (`ReadingAlternatives.latex` is the fix's current LaTeX; after an edit, or an
   Undo to another reading, they are not shown), and only when there are alternatives, so nothing
-  changes with the second reader off. The crop beside it is the equation's own, as for any
+  changes for a reading with no doubts. The crop beside it is the equation's own, as for any
   equation: no box for the single symbol is stored, so the symbol is named in words and not
   outlined on the picture. A chosen reading is recorded as such in the review record
-  (`ReviewEdit.after["second_reader_choice"]`, "Edited: chose the reading a second reader gave for
-  one symbol"), only when the form says it was a choice and the LaTeX is one the card offered.
+  (`ReviewEdit.after["second_reader_choice"]`, a name kept for stored rows; "Edited: chose another
+  reading the tool offered for one symbol"), only when the form says it was a choice and the LaTeX is one the card offered.
   **The other reading** (an equation the page reader and the crop read differently;
   `EquationFix.other_latex`, `web/reading_chips.py` `other_reading_for`): under the proposal, "The other
   reading" says why the item is asked (which of the page's reading and the close-up's is the proposal), shows the other reading's formula in the same framed row as the proposal ("Other
@@ -2991,7 +2930,7 @@ image itself without script).
   from them, **Keep without a description**: the one choice that takes the description from students who use
   a screen reader, so it needs a checkbox ("I understand: screen reader users get no description"; the server
   refuses it unchecked, `FIGURE_KEEP_ACK`). The alt-text help is for the kind of figure it is
-  (`routes/review.ALT_GUIDANCE`: chart, diagram, photo, illustration, table image, other). With long descriptions on (docs/steps.md), a chart's
+  (`routes/review.ALT_GUIDANCE`: chart, diagram, photo, illustration, table image, other). A chart's
   data table comes right under the image (`table_html`, in a box that scrolls sideways
   and takes focus; its cells never break a number across lines, `table-view`). When its
   values were read from the image it is not in the student file: it is offered as an
@@ -3011,7 +2950,7 @@ image itself without script).
   either changed is refused like a changed alt text ("You changed the longer
   description. Choose Save edit ..."). The long description field is shown when the
   figure has a long description or a table in the file, and, empty, for a chart or
-  diagram described with long descriptions on but left without one (the notice
+  diagram described with the long prompt but left without one (the notice
   `long_description_missing`), and for a picture of writing without a transcription (the notice
   `picture_writing_not_transcribed`), so the reviewer can write it (text a reviewer writes or
   changes for such a figure is recorded as its text, `FigureFix.transcribed`; the details then say
@@ -3046,9 +2985,18 @@ image itself without script).
   get ("This tool does not convert handwriting. In the HTML each page is an image marked
   “Not converted”, so a student using a screen reader hears only that."), when "Convert
   scanned or handwritten pages" was checked and the page was tried and stayed an image,
-  says why in one more sentence ("The tool tried to read page 3 from an image, but the model's
-  answer could not be used."; `reading_note`, from the page's `ImagePageRecord.outcome`, a code
-  per page, never text), shows the
+  says instead that it could not be read this time ("Pages 1 and 2 could not be read this
+  time."; `PAGE_GROUP_NOT_READ`, whatever reason the page was kept for: the fix keeps the reason
+  of a page never sent, so the words come from the pass's record, `outcome.tried_pages`,
+  ux-instructor row 6) and why in one more sentence ("The tool tried to read page 3 from an
+  image, but the model's answer could not be used."; `reading_note`, from the page's
+  `ImagePageRecord.outcome`, a code per page, never text), in the list and the one-at-a-time
+  view alike. Where the outcome may change on another try (`outcome.READ_AGAIN_OUTCOMES`: a
+  refusal, an unusable answer, a timeout or a service error, none of which the step cache keeps),
+  the owner's card has "Read the pages again", the job's "Convert the missing parts" try
+  (`/jobs/<id>/retry`), which the job page offers under the same name in its "Pages kept as
+  pictures" note; the job page's note, its "Not handled" lines and each item's reason say the same
+  (`messages.NOT_READ_REASON`, `NOT_READ_NOTICE`). The card shows the
   first page's image and the pages it is on, and has one button, **Keep as image** (each one's Keep as image,
   `web.review.apply_page_group`),
   with the hint "To make them accessible, type them up (for example in LaTeX or Word) and
@@ -3161,7 +3109,7 @@ for the decision went away. Now an edit gets what the equation step runs on a pr
 the same cleaning, the LaTeX validators, the conversion, the MathML checks, the spoken
 version, and the cross-checks against the PDF's own text (letters, digits and Greek
 letters; letter styles, such as a vector's bold, and the style of each letter against its glyph's font; signs and relations; a reading that goes on past the box is compared with the glyphs it covers, `docs/steps.md`), with the step's
-check names and codes. With FEATURE_NOTATION_MEMORY and a job read for a course, the
+check names and codes. For a job read for a course, the
 check runs with that course's notation in force (`web.notation.in_force`, the options
 the run had): a letter the course writes bold is evidence for the style check where the
 PDF shows no bold at all, and the spoken version reads it by its meaning ("vector d"),
@@ -3231,6 +3179,13 @@ always went to My documents. Now:
   update. A request the browser makes for a page's picture, stylesheet or status poll
   (`Sec-Fetch-Dest` other than `document`) is not remembered, so signing in never lands on
   a picture;
+- a page that asks for a piece of itself in the background (htmx: the job page's two polls, My
+  documents, a course's documents, a batch, the parts preview) and meets an ended session is
+  sent whole to the sign-in page (401 with `HX-Redirect`). The page the browser is on (htmx's
+  `HX-Current-URL`, path and query only, through the same check) is remembered, and the
+  sign-in page opens with a focused notice: "Your session ended. A session ends when … Sign in
+  again to come back to the same page." (`return_to.signed_out_htmx`). The live check of a
+  typed equation is the exception: signed out, it answers 204 and changes nothing;
 - a decision (or Undo) posted while signed out answers "Please sign in again. Your session
   ended, so this was not saved. … Sign in again to come back to the same decision.", with
   the sign-in buttons on the page; signing in lands on that decision. When the cookie
@@ -3311,8 +3266,12 @@ px high and the lines 12 pt apart, so numbers that would cover each other move a
 to a free place (`marks._space_tags`: in a margin one of the places one number wide that fit in
 it, nearest first; beside a frame further left; where none fits they stay), at the sizes of the
 smallest page, whatever is decided.
-Under the page image the same marks are a text list in reading order (`PageView.listed`), each
-a link to the item its frame opens, with its number, kind and first words. The marks keep their own colors in forced-colors mode
+Each mark is a named link on the picture (its number or "Note", kind and state); there is no
+second list of the marks under the image: in the sticky pane it took the room of the picture and
+ran over the footer (2.4.11), and the marks and the page tabs already do its job. The pane holds
+the page's heading, its tabs, the legend and the picture only; the page's notes (the reader's
+notes, slips and the checks against the PDF's text) follow it as `.page-notes-area`, in the
+flow of the right column on a wide screen and under the picture on a narrow one. The marks keep their own colors in forced-colors mode
 (`forced-color-adjust: none` on the page frame): the page image stays white whatever the
 theme, and system colors would make them white on white. The page itself never scrolls
 sideways (320 CSS px included).
@@ -3588,7 +3547,7 @@ text kept. Describing an item that waits for a decision keeps it as an image (it
 decision); an empty box takes the description away; accepting or editing the item converts it
 and drops the description. The page is still marked "Not converted" (it is an image, not
 text), and a described image is no longer counted as one "that screen readers cannot read"
-(`job_page.shown_as_image`). The description is `Fix.described`, in the snapshot Undo puts
+(`pipeline/checked.py`). The description is `Fix.described`, in the snapshot Undo puts
 back. For a group of kept pages each page has its own box.
 
 **Notices that name their place** (T3-7; `web/notice_places.py`). A notice stays a code, a page
@@ -3804,17 +3763,7 @@ works on the whole document, not on the view (below).
    "optional"`: a bold subscript, a double-struck R the PDF cannot show, a heading with
    weak evidence, a long alt text), folded into a `<details>`. Each item's summary line is
    its note in plain English (`web/messages.py`); unfolding it shows the full card, which
-   can still be edited or rejected. Nothing here counts toward "done". The second
-   automated check's note on a figure (ADR 0005: a possible mismatch between the alt
-   text and the image) is listed here by policy, but it is not something small, so the
-   page does not call it that: when there is one, the line at the top says "... optional
-   checks do not hold anything up, but 1 of them is worth a look" instead of "can be
-   looked at if you want", the intro says such figures are worth a look (a wrong alt text
-   changes what a screen reader user hears; the check is new and can be wrong, so it does
-   not hold up the document), the section's lead counts them apart from the small notes,
-   and their card says "Optional item (worth a look; it does not hold up the document)"
-   instead of "nothing to do unless you disagree" (`core.triage.second_check_note`;
-   `tests/test_web_second_check_browser.py` checks the lead).
+   can still be edited or rejected. Nothing here counts toward "done".
 3. **Your decisions** and **Accepted automatically**: everything else, folded, what the
    reviewer decided apart from what was accepted for them (UX review MF14). Each folded
    summary line names its item: "Heading 2 “Displacement Problems”, page 1: Accepted
@@ -3889,10 +3838,10 @@ symbol-list and bulk accepts, an undo), `page_edit` (a page edit), `language`, `
 `contact`, `rerun` (the worker finished a job that already had a file) and `converted` (the
 first file of a job or the sample: sets the time, leaves the count at 1). A write that leaves the
 output alone (keeping the document 7 more days, adding or removing a share, a download) does not
-call it. The lazy render of a stale page (`routes.jobs.current_html`, also the one a new release
+call it. The lazy render of a stale page (`routes.jobs.current_file`, also the one a new release
 causes) writes the stamp from the job and does not count, so the first view of a job, whose file
 the pipeline wrote with no job to name, moves nothing. The counter is separate from
-`result_version`, which stays what the review forms and the draft confirm read.
+`result_version`, which stays what the review forms read; the draft confirm reads this one.
 
 A decision is one transaction: lock the job row, refuse a form from an out-of-date page
 (the stale-tab guard above), apply the decision (`web/review.py`), clean and check edits
@@ -3904,15 +3853,22 @@ and `Fix.reviewed` in `result_json`, mark the HTML file out of date (`jobs.html_
 and count the write (`jobs.result_version`). The file is made again with
 `pipeline.assemble.render_html`, and its static checks re-run (`result_json.html_checks`,
 listed on the job page), when somebody asks for it: download, view, the Canvas version or
-the job page (`routes.jobs.current_html`, under the job's row lock, so a click that comes
-meanwhile waits and marks it again). A run of clicks therefore costs one render, not one
-each, and the figure images in it are kept per crop (`pipeline.figure_images`, 15 minutes,
+the job page. Every route that hands out a file or a word about it goes through one door,
+`routes.jobs.current_file`: it asks whether this person may take the file (its state, its open
+decisions, their role), makes the file again if it is out of date, asks again, and reads the
+bytes, the name, the banner and the draft question from that same row. The render runs with no
+lock held, and the file is stored only if nothing it was made from changed meanwhile (the
+status, the attempt, `result_version` and `output_version` unchanged); otherwise it is made
+again from the newer row. The third and last try holds the row's lock, so it always ends with
+the current file, and a slow render makes a review click wait only then. A zip asks for each
+document in the same way, and leaves out one that stopped being ready while the others were
+made. A run of clicks therefore costs one render, not one each, and the figure images in it are kept per crop (`pipeline.figure_images`, 15 minutes,
 64 MB); measured on a 12-page document with 52 crops, a click went from 210 ms of CPU to
-58 ms (`scripts/bench_runtime.py review`). The student note's date is the day of the last
+58 ms. The student note's date is the day of the last
 decision, not of the render. A page made by an older renderer is out of date in the same
 way: the page carries the render version in its head (`<meta name="readablestem-render">`,
 `pipeline.assemble.RENDER_VERSION`, raised with any change to the sheet, the markup, the
-student words or the speech rules), and `current_html` makes a stored page with none or an
+student words or the speech rules), and `current_file` makes a stored page with none or an
 older one again from the stored result, once, so a fix reaches documents converted before
 it. The stored elements and decisions are not touched, with one exception: a figure stored
 as decoration without evidence (a result from before WS6.4) becomes the required decision
@@ -3973,10 +3929,8 @@ The measured load is about 1.8 decisions per page (the 15 held-out sections; `/l
 because the model was not sure enough to accept them itself:
 
 - **Accept equations that passed every check**: equations still undecided
-  (`needs_review`) with a usable proposal, no failed check of any kind, no reason code, no
-  second-check answer other than "ran and found nothing" (a possible mismatch, or an answer that
-  failed open or was not judged, `flagged` not false, keeps it for a person; a fix the check never
-  looked at has nothing to doubt), and on their own (not in a group);
+  (`needs_review`) with a usable proposal, no failed check of any kind, no reason code, and on
+  their own (not in a group);
 - **Accept figures with generated alt text**: figures in the same state with a
   non-empty alt text that are not marked decorative.
 
@@ -3988,7 +3942,10 @@ for the reviewer.
 "All items as a list" on the review screen, only while there is something to accept. A link
 opens `GET /jobs/{id}/accept/{equations|figures}`: the count, a sentence saying what is and is
 not included, the list (each item's label, page, the original crop beside the proposal as the card shows
-it, and a link to decide it on its own), the **Accept these N equations** button and **Cancel**. Nothing is
+it, a checkbox ticked by default, and a link to decide it on its own), the **Accept the ticked equations**
+button and **Cancel**. The form posts the ticked ids (`ids`) and every id listed (`shown`): none ticked
+accepts none, and the items left unticked come back unticked (`?out=`) when the next page of the list
+opens; a form without `shown` (an older page) accepts every id it sends, as before. Nothing is
 written by looking. The button is at the top of the list and at the bottom, so it is on screen when the page
 opens (at 1,280 and at 430 px, measured: 372 and 457 px from the top where it was 7,587 and 11,704 px down
 with 31 equations). The list is paged, `bulk_accept.PAGE_SIZE` (20) items a page, with Previous page and Next
@@ -4227,7 +4184,7 @@ before any form is parsed: Starlette's multipart parser has no limit on file par
 CSRF can only be checked after parsing. The upload route is exempt because it enforces
 its own `MAX_UPLOAD_MB` limit the same way.
 
-Sign-in starts and callbacks, uploads and the cron route are rate limited per address (and
+Sign-in starts and callbacks and uploads are rate limited per address (and
 uploads per person) in memory (`web/abuse.py`; the numbers are in [security.md](security.md)).
 The address is read from `X-Forwarded-For` counting `TRUSTED_PROXY_HOPS` entries from the
 right; more entries than `TRUSTED_PROXY_HOPS + 1` logs `proxy_hops_unexpected` once (counts only). A person may have 30 documents waiting or running (10 for an account made by open sign-up) and 40 kept at once.
@@ -4268,7 +4225,12 @@ would send a screen reader back to the top. The fragment of a finished job carri
 finishes") sets the tab title from `data-title` and, if the person chose "Notify me when it
 finishes" (a button shown only where the `Notification` API exists and is not blocked; the
 browser's permission question is asked only when it is used, by Enter or a click), shows one browser
-notice with `data-summary` when the tab is in the background. Nothing is sent to the server. A
+notice with `data-summary` when the tab is in the background. Nothing is sent to the server.
+A poll that fails (the server cannot be reached, or answers an error) is said once, in the
+page's polite live region (the status box on the job page, the summary on a batch, a region
+beside the documents list on My documents and a course): "This page could not check for news.
+It will try again in a few seconds." (`_poll_failed.html`, `app.js` "A poll that fails"), in
+the warning notice style; the next poll that succeeds hides it. A
 page opened after the job finished says nothing more. There is no email: the app has no mail
 provider in production. Without
 JavaScript the status page does not reload by itself, because a reload the user did not
@@ -4304,18 +4266,16 @@ focusable element: the browser skips `autofocus` when the address has a fragment
 the page tools redirect to `#page-tools-summary`. `tests/test_web_focus_style.py` checks the
 ring's colors from the stylesheet. What they cover and do not is in `docs/acr/`.
 
-`tests/test_web_browser.py` runs axe-core on every page (zero serious or critical
-violations), including an unfinished job page with JavaScript on and as a no-JS browser
-parses it; runs the WCAG 2.2 AA and best-practice rules at moderate and above; checks
-every page at 320 CSS px with a long underscored file name, with and without the WCAG
-1.4.12 text-spacing override; checks where focus goes after errors and after deleting,
-and that following an error summary link leaves the field's label and error message in
-view, with and without JavaScript (`test_web_review_browser.py` does the same for the
-heading-level and LaTeX errors at 320 CSS px); and walks the upload-to-review flow with
-JavaScript off. `test_web_review_split_browser.py` runs the WCAG 2.2 AA and
+`tests/test_web_browser.py` checks the pages under the real CSP, the job page as htmx updates it
+and the upload-to-review flow with JavaScript off. `test_web_ux_browser.py` runs axe-core on the
+landing page, My documents, a job page, the admin page, the help and the notices (every rule at
+serious and above, the WCAG 2.2 AA and best-practice rules at moderate and above), and checks each
+at 320 CSS px; `test_web_open_signup_browser.py` scans the sign-in, account and admin pages, and
+`test_web_axe_browser.py` the states that are only scanned. No test applies the WCAG 1.4.12
+text-spacing override. `test_web_review_split_browser.py` runs the WCAG 2.2 AA and
 best-practice rules (target size included) at moderate and above on every state of the
-review screen at 1440 and 390 CSS px, checks 320 CSS px reflow with and without text
-spacing, measures every mark (at least 24 x 24 CSS px), completes a whole review with
+review screen at 1440 and 390 CSS px, checks 320 CSS px reflow,
+measures every mark (at least 24 x 24 CSS px), completes a whole review with
 JavaScript off, checks that focus lands on the next decision's heading after each
 decision, that shortcuts are on by default, can be turned off and never fire while typing, that the window stays at the top on load, and that the marks keep
 their colors in forced-colors mode. `test_web_review_ux_browser.py` does the same at
@@ -4374,57 +4334,16 @@ test fails when a table with a user id is added without it.
   revision this release does not know (a newer release migrated it) is accepted and
   logged as `schema_ahead`, so traffic can roll back to an older revision; see
   deploy.md, "Roll back".
+- Every wait on Postgres has an end (`db.POSTGRES_BOUNDS`): 10 s to connect, TCP
+  keepalives that find a dead connection within about a minute, 15 s for a row lock
+  (`lock_timeout`), 10 minutes for a transaction left idle. A request or job step that hits
+  one fails alone instead of holding a connection for ever.
+- SQLite has no row locks. A read that asks for one (`with_for_update`) begins its
+  transaction with `BEGIN IMMEDIATE`, which takes the database's write lock, so two writers
+  that read a row before changing it run one after the other, as on Postgres; two review
+  tabs both save. Plain reads begin no transaction and never wait on a writer.
 - A local SQLite database made by start-up cannot then be upgraded with Alembic (its
   tables already exist). Delete `.local/readablestem.db` if you need to test migrations.
-- `7c1d9a4e2b60` adds `jobs.retention_mode` (server default `day`; old opt-in rows become
-  `dev`), `jobs.title_override` and `jobs.contact_line`; the downgrade drops them.
-- `3b8e5f1a9d27` (after `7c1d9a4e2b60`) adds `jobs.exam_mode` (server default false); the
-  downgrade drops it.
-- The jobs work (docs/web.md sections above) adds, in this order: `e2b6d1f84a30` (`jobs.revises_job_id`,
-  `jobs.carried_json`), `f7a3c9d20b15` (`step_records`, `jobs.retries`, `jobs.attempts_at_retry`),
-  `a8c4e0b61d97` (`pending_uploads`, `jobs.part_group`, `jobs.part_label`) and `b1d5f7a29c46`
-  (`jobs.is_sample`; its downgrade deletes the sample documents first). `tests/test_web_jobs_migrations.py`
-  runs each one up and down on SQLite and `tests/test_web_postgres.py` on Postgres.
-- After them, in this order and as the one chain (one head): `5e2b8d70a3c1` (`linked_emails`,
-  `login_links`: the sign-in fallback; made on the same parent as the jobs work and put after
-  it when the two were merged) and `d3f8a1c5b920` (`upload_results`: the answer to an upload of
-  several files, kept an hour). `tests/test_web_migrations.py` checks the chain, the one head
-  and both downgrades.
-- `8b1d5f3a9e04` (step facts, after `c2f4a8d61e57`): the tables `job_calls`, `job_stages`
-  and `job_not_finished` (operations.md, "Step facts and the step report"). Additive; the
-  downgrade drops them.
-  `tests/test_web_jobs_migrations.py` runs it up and down on SQLite.
-- `a6c2e9f4b713` (open sign-up): `users.access_tier` (server default
-  `invited`, which is also the backfill: every existing account was added by an admin),
-  `spend_days.open_spent_usd` and `open_held_usd`, `quota_days.rereads` (all server default 0)
-  and the tables `signup_days`, `spend_holds` and `deleted_accounts`. Additive, so a release from before it keeps working on the
-  migrated schema; the downgrade drops them. `tests/test_web_open_signup_migration.py` runs it
-  up and down on SQLite with real rows, and `tests/test_web_postgres.py` on Postgres.
-- `e1a7c3b95d24` (ops monitoring): the tables `ops_heartbeat` (`backup` and `cron`, a time
-  and a count note) and `erasure_ledger`, `quota_days.spent_usd` (server default 0),
-  `spend_holds.user_id` and `signup_days.cap_warned` (server default false). Additive; the downgrade
-  drops them. `a6c2e9f4b713` above is no longer the head.
-- `b7f3d9a2e418` (spend holds, after `a6e2c8d4f013`): `spend_holds.attempt`, nullable. Additive; the
-  downgrade drops it.
-- `c4e7a2b9d150` (image pages, after `a6c2e9f4b713`): `jobs.image_pages` and `pending_uploads.image_pages`
-  (ADR 0007). Additive; the downgrade drops them.
-- `ecb0b22515e0`: `login_links.email`, the address an emailed sign-in link was sent to
-  (nullable; links made before it prove nothing). Additive; the downgrade drops the column.
-- `5d8e1f2a7c39` (the head as of 2026-11-04): `users.keep_week_default`, the Account page's "Keep new
-  documents for 7 days by default" (server default false). Additive; the downgrade drops the column.
-- `d3a8f1c5e692` (course grants, after `c5d9e1a3b7f4`): the table `course_grants` (`course_id` FK cascade, the sign-in address in lower case, `role` `view` or `review`; unique per course and address). Additive; the downgrade drops the table.
-- `a6e2c8d4f013` (given back, after `d3a8f1c5e692`): `jobs.given_back` (integer, server default 0): how many times a stopped worker gave the running attempt back since the last "Try again". Additive; the downgrade drops the column.
-- `b7112167eb0d` (job shares): the table `job_shares` (`job_id`, the sign-in address in
-  lower case, `role` `view` or `review`; unique per document and address). Additive: nothing else
-  changes, and the downgrade drops the table (the shares are lost, the documents are not).
-  `a6c2e9f4b713` and `e1a7c3b95d24` above are no longer the head.
-- `8b3d5f0e2a71` (the one submit rule, after `7b1d3e9a4c28`, which is after the released
-  `8b1d5f3a9e04`): the table `request_tokens`
-  (`user_id`, nullable for account deletion's own row; `token`; `route`, the form key;
-  `outcome`, the status, redirect target and notices; `created_at`), unique on
-  `(user_id, token)`. Content-free: a random token, the form and the answer. Additive; the
-  downgrade drops the table. `tests/test_web_jobs_migrations.py` runs it up and down on
-  SQLite and `tests/test_web_postgres.py` on Postgres.
 - New migration: change `web/db.py`, then
   `DATABASE_URL=sqlite:////tmp/empty.db uv run alembic upgrade head` followed by
   `DATABASE_URL=sqlite:////tmp/empty.db uv run alembic revision --autogenerate -m "..."`,
@@ -4442,7 +4361,7 @@ test fails when a table with a user id is added without it.
 | `uv run pytest tests/test_web_account_tombstones.py tests/test_web_spend_holds.py` | Deleting an account is not a reset (the day's pages, reads and place come back with the address; the record is a hash, one day long, purged), and spend holds do not outlive their process (recorded per hold; released by job on lease expiry, by age at start-up, once, under a race) |
 | `uv run pytest tests/test_web_open_spend.py` | The open spend pool on SQLite (one conditional UPDATE, 20-thread and mixed-thread races, settling, midnight, the first-row case) and what the app and worker do when it is spent |
 | `uv run pytest tests/test_web_signup_copy.py` | The public pages in both modes: no invitation wording with `SIGNUP_MODE=open`, the old wording unchanged without it, and the `launch-check` wording checks |
-| `uv run pytest -m browser tests/test_web_browser.py` | Chromium: axe-core on every page, CSP, htmx polling, no-JS flow |
+| `uv run pytest -m browser tests/test_web_browser.py` | Chromium: CSP, htmx polling, no-JS flow, the one-page summary in print |
 | `uv run pytest -m browser tests/test_web_auth_browser.py` | Chromium: the sign-in pages with Microsoft set up (axe, 320 px reflow) and the whole Microsoft round trip under the real CSP |
 | `uv run pytest -m browser tests/test_web_open_signup_browser.py` | Chromium, open sign-up: the account, delete-confirmation, blocked, sign-ups-full, sign-in, privacy, terms and limits pages and the admin page with blocked accounts pass axe (WCAG 2.2 AA and best practice), reflow at 320 px, and deleting an account works without JavaScript |
 | `uv run pytest tests/test_web_review_bulk_accept.py` | Review at scale: bulk accepts (states, CSRF, ownership, stale, Undo), the filter, report links, leave-a-page-out |
@@ -4454,12 +4373,12 @@ test fails when a table with a user id is added without it.
 | `uv run pytest tests/test_web_office_upload_together.py` | Word files among several files, a large Word file kept for choosing its pages, Word as a revised version, the time budget of one upload |
 | `uv run pytest tests/test_web_record.py` | The review record: the page and the CSV, decisions with who and when, what was not checked, no "certification", owner only, nothing changed by asking, formula-safe cells |
 | `uv run pytest tests/test_notation_suggest.py tests/test_web_course_suggestions.py` | Notation suggested from documents: what is found and guessed, the course and job pages, checking and meanings, ownership, CSRF, skipped duplicates, logs without symbols |
-| `uv run pytest tests/test_web_courses.py` | Courses and notation: the flag off, ownership (404), CSRF, every accepted symbol form and the errors, the upload's course, the worker's options, the review card and "remember", logs without course content, erasure |
-| `uv run pytest -m browser tests/test_web_courses_browser.py` | Chromium: axe on every courses page and error state, the upload choice, the job page and the remember offer; 320 px reflow with text spacing; the whole flow without JavaScript |
-| `uv run pytest -m browser tests/test_web_job_page_browser.py` | Chromium: the job page in each state (axe at 1280 and 320 px, reflow with text spacing, htmx steps outside the live region, draft and language without JavaScript, the one-click download) |
-| `uv run pytest -m browser tests/test_web_ux_browser.py` | Chromium: My documents, the posting help, the questions after a download, the deleted-document page and the usage tables (axe at 1280 and 320 px, reflow with text spacing, no-JS), local times, the upload check, the list refreshing with focus kept |
+| `uv run pytest tests/test_web_courses.py` | Courses and notation: ownership (404), CSRF, every accepted symbol form and the errors, the upload's course, the worker's options, the review card and "remember", logs without course content, erasure |
+| `uv run pytest -m browser tests/test_web_courses_browser.py` | Chromium: axe on every courses page and error state, the upload choice, the job page and the remember offer; 320 px reflow; the whole flow without JavaScript |
+| `uv run pytest -m browser tests/test_web_job_page_browser.py` | Chromium: the job page in each state (axe at 1280 and 320 px, reflow, htmx steps outside the live region, draft and language without JavaScript, the one-click download) |
+| `uv run pytest -m browser tests/test_web_ux_browser.py` | Chromium: My documents, the posting help, the questions after a download, the deleted-document page and the usage tables (axe at 1280 and 320 px, reflow, no-JS), local times, the upload check, the list refreshing with focus kept |
 | `uv run pytest tests/test_page_types_pipeline.py` | Hidden text and kept pages through layout, the pipeline and the app (synthetic fixtures, offline model client): handwritten and scanned PDFs refused before any quota, the job page's outcome, one card per group on both review screens, one click keeping every page, a refused action |
-| `uv run pytest -m browser tests/test_page_types_browser.py` | Chromium: a course PDF with typed, handwritten and scanned pages (axe at 1440 and 390 px before and after the pages are kept, 320 px reflow with text spacing, the group decision without JavaScript) |
+| `uv run pytest -m browser tests/test_page_types_browser.py` | Chromium: a course PDF with typed, handwritten and scanned pages (axe at 1440 and 390 px before and after the pages are kept, 320 px reflow, the group decision without JavaScript) |
 | `uv run pytest -m browser tests/test_web_review_ux_browser.py` | Chromium: the UX review fixes (axe at 1280 and 320 px in each new state, reflow, keyboard flow, the live check, stale tab, Undo and "Use my edit anyway" without JavaScript, drafts kept across a session ending) |
 | `uv run pytest tests/test_web_carry.py tests/test_web_retry.py tests/test_web_parts.py tests/test_web_ranges.py tests/test_web_multiupload.py tests/test_web_sample.py` | The jobs work: decisions carried to a revised upload, trying a document again (the real pipeline with a model that stops answering), large files in parts, several files, the course page and the zip, the sample document |
 | `uv run pytest -m browser tests/test_web_jobs_browser.py` | Chromium: the new pages in each state (axe at 1280 and 375 px, no sideways scrolling at 320 px, keyboard flows) |

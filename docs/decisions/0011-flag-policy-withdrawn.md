@@ -5,7 +5,7 @@
 | Status | **Accepted 2026-12-05** |
 | Date | 2026-12-05 |
 | Decider | the maintainer of the plan (product and build decisions handed over 2026-11-10) |
-| Replaces | `docs/eval-flag-policy.md` (deleted; its numbers stay in the changelog and `docs/eval.md`) |
+| Replaces | `docs/eval-flag-policy.md` (deleted; `git show fb5bde09^:docs/eval-flag-policy.md`) |
 
 ## Decision
 

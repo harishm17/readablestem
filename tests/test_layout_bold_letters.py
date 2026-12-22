@@ -1,7 +1,7 @@
-"""Bold letters in running text (FEATURE_NOTATION_MEMORY): a lone bold letter becomes an
+"""Bold letters in running text: a lone bold letter becomes an
 inline equation only with evidence; labels, bold words, sentence-initial capitals and
 letters without evidence stay text exactly as before (docs/layout.md "Bold letters in
-prose"). Measured on the LaTeX fixtures by `eval/bold_letters.py`."""
+prose")."""
 
 from __future__ import annotations
 
@@ -28,12 +28,12 @@ def html_pdf(html: str) -> bytes:
     return data
 
 
-def analyze(pdf: bytes, *, on: bool = True, course: tuple[str, ...] = ()) -> list[Element]:
+def analyze(pdf: bytes, *, course: tuple[str, ...] = ()) -> list[Element]:
     notation = [
         NotationEntry(symbol=s, canonical=canonical_symbol(s) or "", meaning="vector")
         for s in course
     ]
-    with options.using(ConversionOptions(notation_memory=on, notation=notation)):
+    with options.using(ConversionOptions(notation=notation)):
         return layout.analyze(pdf).elements
 
 
@@ -67,8 +67,4 @@ def test_a_lone_bold_letter_with_the_same_letter_in_maths_becomes_maths():
 
 
 def test_labels_bold_words_capitals_and_letters_without_evidence_stay_text():
-    pdf = html_pdf(NEGATIVES)
-    on, off = analyze(pdf), analyze(pdf, on=False)
-    assert bold_letters_of(on) == []
-    # Not a character moves: the text is the same as with the feature off.
-    assert [(e.kind, e.text) for e in on] == [(e.kind, e.text) for e in off]
+    assert bold_letters_of(analyze(html_pdf(NEGATIVES))) == []

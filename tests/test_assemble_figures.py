@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import base64
 import random
 import re
 
@@ -22,6 +21,7 @@ from readablestem.core.types import (
 from readablestem.pipeline import figure_details, figure_images
 from readablestem.pipeline.assemble import FIGURE_NOT_DESCRIBED_ALT, render_html
 from readablestem.pipeline.html_checks import static_checks
+from steps_support import NO_FIGURE_DETAILS
 
 LONG = (
     "Line graph of the position of a car against time.\n"
@@ -89,6 +89,33 @@ def test_a_long_description_follows_the_figure_folded():
     assert all(c.passed for c in static_checks(html))
 
 
+@pytest.mark.parametrize(
+    ("captions", "summaries"),
+    [
+        # Figures with no number are counted, as sidebars are, so a screen reader's list of
+        # buttons tells their summaries apart; one alone is "the figure".
+        (
+            [None, "Figure 4 Speed.", "A car on a ramp."],
+            ["figure 1 of 2", "Figure 4", "figure 2 of 2"],
+        ),
+        ([None], ["the figure"]),
+    ],
+)
+def test_each_description_summary_says_which_figure(captions, summaries):
+    elements = [
+        figure_element(caption).model_copy(update={"id": f"p1-e{i}", "order": i})
+        for i, caption in enumerate(captions)
+    ]
+    fixes = [
+        figure_fix(long_description=LONG).model_copy(update={"element_id": e.id}) for e in elements
+    ]
+    html = render_html(
+        title="T", lang="en", elements=elements, fixes=fixes, crops={e.id: png() for e in elements}
+    )
+    said = re.findall(r'<summary class="readablestem">Description of ([^<]*)</summary>', html)
+    assert said == summaries
+
+
 def test_a_table_read_from_the_image_is_not_written_until_a_reviewer_adds_it():
     # An optional extra: kept on the fix, offered on the review screen, not in the file.
     offered = figure_fix(long_description=LONG, data_table=grid(), data_values_from_text=False)
@@ -149,13 +176,6 @@ def test_a_long_description_keeps_its_lists_and_maths_and_estimated_facts_wait()
 
 
 # ---------------------------------------------------------------------- MF23 images
-
-
-def embedded(html: str) -> list[tuple[str, bytes]]:
-    return [
-        (mime, base64.b64decode(data))
-        for mime, data in re.findall(r'src="data:(image/\w+);base64,([^"]+)"', html)
-    ]
 
 
 def size_of(data: bytes) -> tuple[int, int]:
@@ -224,7 +244,13 @@ def decorated_pdf() -> bytes:
     return doc.tobytes()
 
 
-DECORATIVE_ANSWER = {"figure_type": "other", "decorative": True, "alt": "", "confidence": 0.99}
+DECORATIVE_ANSWER = {
+    "figure_type": "other",
+    "decorative": True,
+    "alt": "",
+    "confidence": 0.99,
+    **NO_FIGURE_DETAILS,
+}
 
 
 @pytest.mark.parametrize(
@@ -307,13 +333,11 @@ def opened(html: str) -> str:
 
 
 @pytest.mark.browser
-@pytest.mark.parametrize("state", ["open"])
-def test_axe_finds_no_problems_with_a_described_figure(state):
+def test_axe_finds_no_problems_with_a_described_figure():
     pytest.importorskip("playwright.sync_api")
     from readablestem.pipeline import html_checks
 
-    html = described_page()
-    checks = html_checks.axe_checks(opened(html) if state == "open" else html)
+    checks = html_checks.axe_checks(opened(described_page()))
     if checks == [html_checks.AXE_SKIPPED]:
         pytest.skip("Chromium for Playwright is not installed")
     assert checks == [html_checks.Check(name="axe", passed=True)]

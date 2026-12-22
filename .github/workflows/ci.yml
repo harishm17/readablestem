@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "41 5 * * 1" # weekly, Monday 05:41 UTC: the 3.14 leg and drift outside the repository
   workflow_dispatch:
 
 permissions:
@@ -23,7 +25,8 @@ concurrency:
 jobs:
   # What runs where (docs/development.md, "CI"). Production runs Python 3.12 (Dockerfile), so
   # the suite runs on 3.12 only; 3.14 gets ruff, ty, a compile of every file and an import of
-  # every module in `static`, which is where a newer interpreter's refusals show.
+  # every module in `static`, which is where a newer interpreter's refusals show. A pull request
+  # runs the 3.12 leg only; the 3.14 leg runs on main, weekly and by hand.
   static:
     name: ruff + ty (Python ${{ matrix.python-version }})
     runs-on: ubuntu-24.04
@@ -31,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.14"]
+        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.12"]' || '["3.12", "3.14"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,13 +43,12 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
-      # The tracing extra (Langfuse) is optional at runtime but its code is type-checked
-      # and its masking is tested, so CI installs it. The browser group adds only the
-      # playwright Python package: `ty check src` must resolve `playwright.sync_api`
-      # (eval/render.py, pipeline/html_checks.py). No browser binaries are installed, so
-      # tests that need Chromium stay deselected by the `browser` marker.
+      # The browser group adds only the playwright Python package: `ty check src` must
+      # resolve `playwright.sync_api` (eval/render.py, pipeline/html_checks.py). No browser
+      # binaries are installed, so tests that need Chromium stay deselected by the `browser`
+      # marker.
       - name: Install (locked)
-        run: uv sync --locked --all-extras --group browser
+        run: uv sync --locked --group browser
       - name: Ruff lint
         run: uv run ruff check .
       - name: Ruff format check
@@ -89,7 +91,7 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - name: Install (locked)
-        run: uv sync --locked --all-extras --group browser
+        run: uv sync --locked --group browser
       # The Word export (tests/test_export_docx.py, test_web_exports.py) runs pandoc; the
       # tests skip without it, so the step checks it is there.
       # The version production runs (3.1.11.1), not the runner's distribution package (3.1.3):
@@ -141,53 +143,23 @@ jobs:
           mkdir rbrowser && cp reports/*/shard-browser-*.json rbrowser/
           python3 scripts/check_shards.py rbrowser 2
 
-  # LaTeX source (docs/security.md, "Running uploaded TeX"): the escape suite runs hostile TeX
-  # through the real LaTeXML in the real bubblewrap sandbox, which the sharded jobs above skip
-  # (this runner needs user namespaces switched on for bubblewrap). Here a missing sandbox fails.
-  latex-source:
-    name: latex source (LaTeXML + bubblewrap)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          python-version: "3.12"
-          enable-cache: true
-      - name: Install (locked)
-        run: uv sync --locked --all-extras
-      - name: Install LaTeXML and bubblewrap, allow user namespaces
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends latexml bubblewrap
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          latexml --VERSION | head -n 1
-      - name: Sandbox probe (what the deployed image is asked)
-        run: uv run readablestem ops sandbox-probe --require-latexml
-      - name: Source tests
-        env:
-          READABLESTEM_REQUIRE_SANDBOX_TESTS: "1"
-        run: >
-          uv run pytest -n auto -rs
-          tests/test_sandbox.py tests/test_ops_sandbox_probe.py tests/test_archive_intake.py
-          tests/test_source_intake.py tests/test_source_reader.py tests/test_source_convert.py
-          tests/test_source_escapes.py tests/test_source_child.py tests/test_source_beamer.py
-          tests/test_web_source.py
-
   # The workflow suite (tests/workflows, `-m workflow`): the corpus's files uploaded to the
   # real app and converted from the recorded model answers, at no cost. Nothing here can
   # reach a model: the answers client is offline, and no key is set.
+  #
+  # LaTeX source (docs/security.md, "Running uploaded TeX") runs here too, since this job
+  # installs LaTeXML and bubblewrap anyway: the escape suite runs hostile TeX through the real
+  # LaTeXML in the real bubblewrap sandbox, which the sharded jobs skip (this runner needs user
+  # namespaces switched on for bubblewrap). Here a missing sandbox fails.
   #
   # Answers recorded from CC BY-NC-SA files (MIT OpenCourseWare) are kept out of the
   # repository with the files themselves, so the tests that convert those files are
   # skipped here and run where the second answers file is (docs/eval.md, "Recording and
   # replay"). `-rs` prints each skip with its reason.
   workflows:
-    name: workflow suite (replay of the recorded answers)
+    name: workflow suite (replay of the recorded answers) and LaTeX source
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -197,7 +169,7 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - name: Install (locked)
-        run: uv sync --locked --all-extras
+        run: uv sync --locked
       # The answers were recorded with the SLANet-plus table-structure model present, as in
       # the deployed image. Without it tables use PyMuPDF's grid, the questions differ and
       # the replay stops on answers it does not hold. The key names the pinned checksum.
@@ -231,14 +203,25 @@ jobs:
             echo "fetch attempt $attempt left files missing; retrying"; sleep $((attempt * 90))
           done
           exit 1
-      # The hostile-input workflow runs LaTeX sources in the real sandbox (as the `latex
-      # source` job does): with the variable below a missing LaTeXML or bubblewrap fails it.
+      # The source tests and the hostile-input workflow run LaTeX sources in the real sandbox:
+      # with READABLESTEM_REQUIRE_SANDBOX_TESTS a missing LaTeXML or bubblewrap fails them.
       - name: Install LaTeXML and bubblewrap, allow user namespaces
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends latexml bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           latexml --VERSION | head -n 1
+      - name: Sandbox probe (what the deployed image is asked)
+        run: uv run readablestem ops sandbox-probe --require-latexml
+      - name: Source tests
+        env:
+          READABLESTEM_REQUIRE_SANDBOX_TESTS: "1"
+        run: >
+          uv run pytest -n auto -rs
+          tests/test_sandbox.py tests/test_ops_sandbox_probe.py tests/test_archive_intake.py
+          tests/test_source_intake.py tests/test_source_reader.py tests/test_source_convert.py
+          tests/test_source_escapes.py tests/test_source_child.py
+          tests/test_web_source.py
       - name: Pytest (workflow-marked tests only)
         # Exit code 5 (no tests collected) fails the job.
         env:
@@ -249,7 +232,7 @@ jobs:
   # job that ran failed or was cancelled, and passes when the rest were skipped by design.
   ci-passed:
     name: CI passed
-    needs: [static, pytest, shard-coverage, site, postgres, browser, dependency-audit, docker, eval-gate, secret-scan, latex-source, workflows]
+    needs: [static, pytest, shard-coverage, postgres, browser, dependency-audit, docker, eval-gate, secret-scan, workflows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -259,35 +242,6 @@ jobs:
       - run: |
           echo "job results: $RESULTS"
           case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1;; esac
-
-  site:
-    name: make site (static demo, no deploy)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          python-version: "3.12"
-          enable-cache: true
-      # The build reads committed files only (no key, no network, no browser). It imports
-      # the app's own message and compare helpers, so it needs the locked project install.
-      - name: Install (locked)
-        run: uv sync --locked
-      - name: Build the site
-        run: make site
-      - name: The site has its pages
-        run: |
-          test -f site/_build/index.html
-          test -f site/_build/examples/index.html
-          test -f site/_build/before-after/index.html
-      # The same files twice must give the same bytes.
-      - name: The build is repeatable
-        run: |
-          uv run python site/build.py --out site/_build_again
-          diff -r site/_build site/_build_again
 
   postgres:
     name: pytest -m postgres (Postgres 18)
@@ -319,7 +273,7 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - name: Install (locked)
-        run: uv sync --locked --all-extras
+        run: uv sync --locked
       # tests/test_ops_backup.py runs pg_dump and pg_restore against the service container
       # (locally pgserver ships them). The client major version must match the service's
       # (postgres:18, as the backup image in .railway/railway.ts). Ubuntu 24.04 packages 16,
@@ -361,7 +315,7 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - name: Install (locked, with the browser group)
-        run: uv sync --locked --all-groups --all-extras
+        run: uv sync --locked --all-groups
       # Chromium's download is cached by Playwright version (the lock pins it). On a hit
       # `playwright install` finds the browser and only installs the system libraries.
       - name: Cache the Playwright browsers
@@ -421,14 +375,17 @@ jobs:
       # Audits every locked package (all groups and extras), exactly as the lock pins them.
       # A known vulnerability fails the job. A vulnerability with no fixed release may be
       # listed in IGNORE below, one `--ignore-vuln <ID>` per line, each with a comment that
-      # says why, what would be exploitable and when to remove it. There are none now.
+      # says why, what would be exploitable and when to remove it.
       - name: Export the lock and audit it
         run: |
           set -euo pipefail
           IGNORE=(
-            # --ignore-vuln PYSEC-0000-0000  # example: no fix released; <reason>; remove when fixed
+            # Pillow 13.0.0, no fixed release (2026-12-22): ImageMath divide or modulo of INT32_MIN
+            # by -1 stops the process. Neither this code nor a locked dependency calls ImageMath, so
+            # an uploaded image cannot reach it. Remove when Pillow after 13.0.0 is locked.
+            --ignore-vuln CVE-2026-137940
           )
-          uv export --frozen --all-groups --all-extras --no-emit-project --no-hashes \
+          uv export --frozen --all-groups --no-emit-project --no-hashes \
             --output-file "$RUNNER_TEMP/audit-requirements.txt"
           uvx pip-audit==2.10.1 --no-deps --disable-pip --strict \
             -r "$RUNNER_TEMP/audit-requirements.txt" "${IGNORE[@]}"
@@ -462,7 +419,7 @@ jobs:
   # 1. The reports of the tasks that call no model (headings, tables-local) must have been
   #    made by this pipeline version (`--require-current`) and must not have regressed
   #    against their baselines. Equations, figures and document cost money to re-make: their
-  #    reports are historical records here and `eval-live.yml` re-measures them weekly.
+  #    reports are historical records here, re-made by hand (docs/eval.md).
   # 2. When the change touches the pipeline, the burden replay (`eval burden`) converts the
   #    corpus's public files from the recorded answers, as the worker does, and every upload
   #    must ask for exactly the decisions `data/eval/burden-corpus.json` has. A difference
@@ -485,7 +442,7 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - name: Install (locked)
-        run: uv sync --locked --all-extras
+        run: uv sync --locked
       - name: Fail if a no-model report was not made by this code, or regressed
         run: |
           set -euo pipefail

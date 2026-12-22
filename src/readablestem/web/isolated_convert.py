@@ -6,7 +6,7 @@ default_converter`). It starts `web.conversion_child`, which runs the whole conv
 answers what the child asks of the outside world on the calling thread and a thread per
 model request:
 
-- Model requests, the job's verifier, the spend reservations behind them: the parent's real
+- Model requests and the spend reservations behind them: the parent's real
   client, with the job's `JobBudget` on the job's row. The child holds no key, so spend
   accounting is exactly what it was; a model call that is still running when the child is
   killed finishes and settles in the parent as an abandoned conversion's did.
@@ -27,8 +27,13 @@ Outcomes, mapped to `Job.error_code` by `web.worker.error_code_for`:
   `ConfigError`, `UnknownModelError` raised again here; any other error "internal_error");
 - the child dies of a signal or exits without an answer (MuPDF aborting, a segfault):
   `ConversionCrashed`, "conversion_crashed";
-- it runs out of memory (`MemoryError` under the address-space cap, or SIGKILL, which is what
-  the kernel's OOM killer sends): `ConversionOom`, "conversion_oom";
+- it runs out of memory under its own address-space cap (`MemoryError`): `ConversionOom`,
+  "conversion_oom";
+- it is killed from outside (SIGKILL this process did not send, SIGTERM, SIGHUP, SIGINT: the
+  kernel's OOM killer with other work on the host, an operator, the host stopping it): run once
+  more, and if that is killed too, `ConversionInterrupted`, "conversion_interrupted", the
+  service's side, offered "Try again". Only when the cgroup's OOM-kill counter rose for both
+  runs is it the file's size: `ConversionOom`;
 - it runs past `limit_s` (the worker's own limit cancels it first; this is for other callers)
   or the CPU limit: `ConversionTimeout`, "timeout";
 - it cannot start, or cannot read a message this process sent it (it says which, by the
@@ -36,14 +41,14 @@ Outcomes, mapped to `Job.error_code` by `web.worker.error_code_for`:
 - the worker cancels the attempt (deleted, taken over, shutting down): the child is killed
   within `POLL_S` and `BudgetExceeded("cancelled")` is raised.
 
-None of these is retried here: a PDF that crashes MuPDF will crash it again, and the job is
+None of the others is retried here: a PDF that crashes MuPDF will crash it again, and the job is
 failed at once instead of waiting for three lease expiries. A person may use "Try again"
 (at most 3 tries a job, `web.retry`), which is a conscious choice.
 
 The child's limits: address space `Settings.conversion_memory_mb` plus twice the PDF's
 size, CPU time `CPU_FACTOR` times `limit_s` (a backstop; the wall-clock limit is the
 parent's), no core file, death with the parent. Its environment has no keys or tokens
-(`core.childenv`). Tracing (off unless configured) does not reach into the child.
+(`core.childenv`).
 """
 
 from __future__ import annotations
@@ -62,17 +67,17 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from contextlib import suppress
+from contextlib import ExitStack, suppress
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, get_args
 
 from pydantic import BaseModel, SecretStr
 
 from readablestem.config import ConfigError, Settings
-from readablestem.core import structure_move, triage
+from readablestem.core import sandbox, structure_move, triage
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.childenv import child_env
 from readablestem.core.types import (
-    Check,
     ConversionOptions,
     ConversionOutput,
     DocumentResult,
@@ -84,13 +89,13 @@ from readablestem.core.types import (
     StepFacts,
     TagFacts,
 )
+from readablestem.source import envelope as source_envelope
 from readablestem.web import conversion_child as protocol
 from readablestem.web.logsafe import log_event
 from readablestem.web.pdf_probe import MOVE_MEMORY_PER_BYTE
 
 if TYPE_CHECKING:
     from readablestem.models.base import VisionClient
-    from readablestem.observability.tracing import Tracer
     from readablestem.pipeline.run import ProgressFn, StageProgressFn, StepCache
 
 logger = logging.getLogger(__name__)
@@ -105,17 +110,15 @@ CPU_FACTOR = float(protocol.MAX_THREADS)
 DEADLINE_SLACK_S = 5.0
 REAP_WAIT_S = 5.0
 # Environment the child needs besides `core.childenv`: where the table model file is.
-_EXTRA_ENV = ("TABLE_MODEL_DIR", "XDG_CACHE_HOME", "HOME")
+_EXTRA_ENV = ("TABLE_MODEL_DIR", "XDG_CACHE_HOME", "HOME", sandbox.BACKEND_ENV)
 # Settings the child does not get: where the database is, and who the people are.
-_NOT_FOR_CHILD = frozenset(
-    {"database_url", "admin_emails", "email_sender", "langfuse_public_key", "langfuse_host"}
-)
+_NOT_FOR_CHILD = frozenset({"database_url", "admin_emails", "email_sender"})
 # Bounds on what a model request from the child may ask the parent to send.
 MAX_IMAGES_PER_REQUEST = 32
 # The longest code or element id of a reported pair the parent logs.
 MAX_REPORTED_CHARS = 120
-# Requests the child may have open at once: twice the steps it runs at once (a step's own
-# verifier request is made on its thread, a pass has its own pool), at least this many; more
+# Requests the child may have open at once: twice the steps it runs at once (a pass has its
+# own pool), at least this many; more
 # is not the pipeline, and each costs a thread here.
 MIN_IN_FLIGHT = 4
 # What the parent holds of the child's output at once (queued, being read, being handled).
@@ -191,10 +194,20 @@ class ConversionOom(ConversionFailed):
     code = "conversion_oom"
 
 
-class ConversionExternalKill(ConversionOom):
-    """The child was killed by SIGKILL that this process did not send: the kernel's OOM
-    killer (other work on the host may have used the memory), or an operator. `convert_isolated`
-    runs the conversion once more before it fails the job as `conversion_oom`."""
+class ConversionInterrupted(ConversionFailed):
+    """The child was killed by a signal this process did not send (SIGKILL, SIGTERM, ...): the
+    kernel's OOM killer with other work on the host using the memory, an operator, the host
+    stopping it. Not the file's fault: `convert_isolated` runs the conversion once more, and a
+    second kill fails the job with a code "Try again" is offered for (the finished steps are
+    in the step cache)."""
+
+    code = "conversion_interrupted"
+
+    def __init__(self, message: str, *, oom_killed: bool = False) -> None:
+        super().__init__(message)
+        # The cgroup's OOM-kill counter rose while the child ran (False when it did not, or
+        # cannot be read).
+        self.oom_killed = oom_killed
 
 
 class ConversionUnavailable(ConversionFailed):
@@ -240,6 +253,14 @@ def child_command(fd: int, memory_bytes: int, cpu_seconds: int) -> list[str]:
         str(memory_bytes),
         str(cpu_seconds),
     ]
+
+
+def child_reads() -> tuple[Path, ...]:
+    """What the confined child reads beyond the interpreter (`sandbox.confined`): the folder
+    of the table model file."""
+    from readablestem.pipeline import table_model
+
+    return (table_model.model_dir(),)
 
 
 def child_environment() -> dict[str, str]:
@@ -299,10 +320,16 @@ def allowed_models(settings: Settings) -> frozenset[str]:
 
 _CGROUP_EVENTS = "/sys/fs/cgroup/memory.events"
 
+# Signals the child does not send itself and this process sends only on cancel or timeout
+# (which it handles before it asks how the child died): the host, an operator or the kernel's
+# OOM killer. MuPDF's own deaths are SIGSEGV, SIGABRT or SIGBUS.
+_KILLED_FROM_OUTSIDE = frozenset({signal.SIGKILL, signal.SIGTERM, signal.SIGHUP, signal.SIGINT})
+
 
 def cgroup_oom_kills() -> int | None:
     """How many processes of this cgroup the kernel's OOM killer has killed (cgroup v2), or
-    None when that cannot be read. Compared before and after a child dies, for the log."""
+    None when that cannot be read. Compared before and after a child dies: for the log, and to
+    tell the OOM killer from another kill (`ConversionInterrupted.oom_killed`)."""
     try:
         with open(_CGROUP_EVENTS) as handle:
             for line in handle:
@@ -317,15 +344,11 @@ def cgroup_oom_kills() -> int | None:
 def self_check(timeout_s: float = CHECK_TIMEOUT_S) -> bool:
     """Start a child that only imports what a conversion needs: True if it can. Logs the
     failure (the type of what failed is not known here; the exit status is)."""
+    command = [sys.executable, "-m", "readablestem.web.conversion_child", "--check"]
     try:
-        done = subprocess.run(
-            [sys.executable, "-m", "readablestem.web.conversion_child", "--check"],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=child_environment(),
-            timeout=timeout_s,
-            check=False,
+        # confined as a conversion is: this also checks that the confinement lets it start
+        done = sandbox.run_confined(
+            command, child_environment(), b"", timeout_s, read=child_reads()
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         log_event(
@@ -394,6 +417,8 @@ class _Conversion:
         self.killed_before = cgroup_oom_kills()
         self.send_lock = threading.Lock()
         self.proc: subprocess.Popen[bytes] | None = None
+        # The child's confinement (`sandbox.confined`), ended once the child is reaped.
+        self.confinement = ExitStack()
         self.sock: socket.socket | None = None
         self.reaped = False
         self.in_flight = 0
@@ -403,8 +428,6 @@ class _Conversion:
     # ------------------------------------------------------------------ the child
 
     def start(self) -> None:
-        from readablestem.models.verifier import verifier_of
-
         # bytes that are not vouched for are moved by the child (`core.structure_move`): it has
         # the room the upload's move child has for them (`pdf_probe.move_limit`)
         per_byte = 2 if self.moved else MOVE_MEMORY_PER_BYTE
@@ -412,18 +435,31 @@ class _Conversion:
         cpu = 0 if self.limit_s is None else max(1, math.ceil(self.limit_s * CPU_FACTOR))
         mine, theirs = socket.socketpair()
         try:
+            # no keys or secrets for the process that reads the PDF, and confined: no other
+            # process's environment, no network. A LaTeX or Word source job runs its own sandbox
+            # inside (`sandbox.confined`, `source`).
+            argv, env = self.confinement.enter_context(
+                sandbox.confined(
+                    child_command(theirs.fileno(), memory, cpu),
+                    child_environment(),
+                    read=child_reads(),
+                    keep_fds=(theirs.fileno(),),
+                    source=source_envelope.is_envelope(self.pdf),
+                )
+            )
             self.proc = subprocess.Popen(
-                child_command(theirs.fileno(), memory, cpu),
+                argv,
                 pass_fds=(theirs.fileno(),),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,  # MuPDF's own messages are never logged
                 stderr=subprocess.DEVNULL,
-                env=child_environment(),  # no keys or secrets for the process that reads the PDF
+                env=env,
                 start_new_session=True,  # its own process group, so the render probes go too
                 close_fds=True,
             )
         except BaseException:
             mine.close()
+            self.confinement.close()
             raise
         finally:
             theirs.close()
@@ -433,7 +469,6 @@ class _Conversion:
             "settings": settings_for_child(self.settings),
             "pages": self.pages,
             "concurrency": self.concurrency,
-            "limit_s": self.limit_s,  # the job's time: second readings stay inside what it leaves
             "notice": self.notice,
             "source_note": self.source_note,
             "options": self.options,
@@ -442,7 +477,6 @@ class _Conversion:
             "step_cache": self.step_cache is not None,
             "call_observer": self.call_observer is not None,
             "tag_observer": self.tag_observer is not None,
-            "verifier": verifier_of(self.client) is not None,
             "fault": self.fault,
             "fault_at": self.fault_at,
             "moved": self.moved,
@@ -513,9 +547,10 @@ class _Conversion:
             pass  # the child was killed while the request ran
 
     def kill_group(self) -> None:
+        """End the child and everything it started (`sandbox.stop`: its supervisor kills and
+        reaps them, the group kill is the backstop), and reap it."""
         if self.proc is not None:
-            with suppress(ProcessLookupError, PermissionError):
-                os.killpg(self.proc.pid, signal.SIGKILL)
+            sandbox.stop(self.proc, group=True)
 
     def reap(self) -> int | None:
         """Kill the child's process group, wait for the child, close the socket. Returns
@@ -535,6 +570,8 @@ class _Conversion:
             with suppress(OSError):
                 sock.shutdown(socket.SHUT_RDWR)
             sock.close()
+        if self.reaped:  # its private folder goes once nothing of it can write there
+            self.confinement.close()
         return self.exit_code
 
     # ------------------------------------------------------------------ the loop
@@ -597,8 +634,10 @@ class _Conversion:
                 signal=number,
                 cgroup_oom_kills=more,
             )
-            if number == signal.SIGKILL:  # not ours: this process only kills on cancel or timeout
-                return ConversionExternalKill("the child was killed from outside")
+            if number in _KILLED_FROM_OUTSIDE:
+                return ConversionInterrupted(
+                    "the child was killed from outside", oom_killed=bool(more)
+                )
             if number == signal.SIGXCPU:
                 return ConversionTimeout("the child used up its CPU time")
         else:
@@ -628,11 +667,10 @@ class _Conversion:
     ) -> Callable[[], ConversionOutput | None]:
         """Check one frame and say what to do about it (a function to call): nothing here
         calls out. Raises `_Protocol`, or what reading a missing or misshapen field raises."""
-        if op in ("model", "verify"):
+        if op == "model":
             if not isinstance(header["id"], int):
                 raise _Protocol("id")
-            target = self._model if op == "model" else self._verify
-            return lambda: self._spawn(target, header, blobs)
+            return lambda: self._spawn(self._model, header, blobs)
         if op == "progress":
             done, total, ident = header["done"], header["total"], header["id"]
             ok = all(isinstance(n, int) and not isinstance(n, bool) for n in (done, total, ident))
@@ -838,41 +876,7 @@ class _Conversion:
             return
         self._reply(ident, value=value)
 
-    def _verify(self, header: dict[str, Any], blobs: list[bytes]) -> None:
-        from readablestem.models.verifier import verifier_of
-
-        ident = header.get("id")
-        if not isinstance(ident, int):
-            return
-        try:
-            verifier = verifier_of(self.client)
-            if verifier is None or len(blobs) != 1:
-                raise _Protocol("verify")
-            if header["check"] == "figure_alt":
-                caption = header["caption"]
-                value = verifier.figure_alt(
-                    blobs[0],
-                    alt=str(header["alt"]),
-                    caption=caption if isinstance(caption, str) else None,
-                )
-            elif header["check"] == "equation_match":
-                facts = header.get("facts")
-                if isinstance(facts, str):
-                    value = verifier.equation_match(
-                        blobs[0], latex=str(header["latex"]), facts=facts
-                    )
-                else:
-                    value = verifier.equation_match(blobs[0], latex=str(header["latex"]))
-            else:
-                raise _Protocol("verify")
-        except Exception as exc:
-            self._reply(ident, error=protocol.error_to_wire(exc))
-            return
-        self._reply(ident, value=value)
-
     def _done(self, header: dict[str, Any], crops: list[bytes]) -> ConversionOutput:
-        from readablestem.pipeline.run import PipelineOutput
-
         ids = header["crop_ids"]
         if not (
             isinstance(ids, list)
@@ -881,10 +885,9 @@ class _Conversion:
         ):
             raise _Protocol("crops")
         try:
-            return PipelineOutput(
+            return ConversionOutput(
                 result=DocumentResult.model_validate(header["result"]),
                 crops=dict(zip(ids, crops, strict=True)),
-                checks=[Check.model_validate(c) for c in header["checks"]],
                 facts=StepFacts.model_validate(facts) if (facts := header.get("facts")) else None,
             )
         except ValueError:  # pydantic's ValidationError
@@ -930,7 +933,6 @@ def convert_isolated(
     client: VisionClient,
     pages: list[int] | None = None,
     progress: ProgressFn | None = None,
-    tracer: Tracer | None = None,
     concurrency: int = 4,
     notice: str | None = None,
     source_note: str | None = None,
@@ -948,10 +950,9 @@ def convert_isolated(
 
     `cancelled` is polled every `POLL_S`: once true the child is killed and
     `BudgetExceeded("cancelled")` is raised. `limit_s` is the job's time limit: the child's
-    CPU limit and a wall-clock backstop are derived from it. `tracer` is accepted and not
-    used (spans do not cross the process). `fault` ("abort", "segv", "hang", "oom", "exit",
-    "kill9") makes the child do that to itself at `fault_at` ("start", "progress", "model"):
-    a test hook, never set by the worker.
+    CPU limit and a wall-clock backstop are derived from it. `fault` ("abort", "segv", "hang",
+    "oom", "exit", "kill9") makes the child do that to itself at `fault_at` ("start",
+    "progress", "model"): a test hook, never set by the worker.
     """
     if fault is not None and (fault not in protocol.FAULTS or fault_at not in protocol.FAULT_AT):
         raise ValueError("unknown fault")
@@ -979,9 +980,15 @@ def convert_isolated(
 
     try:
         return once()
-    except ConversionExternalKill:
-        # Not this process's doing (the kernel's OOM killer, most likely, with other work on
-        # the host using the memory): once more, and then it is what it looks like. The
-        # finished steps are in the step cache and what was spent stays counted.
+    except ConversionInterrupted as first:
+        # Not this process's doing (the kernel's OOM killer with other work on the host using
+        # the memory, or the host itself): once more. The finished steps are in the step cache
+        # and what was spent stays counted.
         log_event(logger, "conversion_child_retry", logging.WARNING)
-        return once()
+        try:
+            return once()
+        except ConversionInterrupted as second:
+            if first.oom_killed and second.oom_killed:
+                # The OOM killer took it both times: the file is what needs the memory.
+                raise ConversionOom("the child was killed for its memory twice") from None
+            raise

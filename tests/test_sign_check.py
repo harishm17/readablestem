@@ -14,7 +14,6 @@ as a standalone arrow and \\overline as U+2015.
 
 from __future__ import annotations
 
-import json
 import unicodedata
 from functools import cache
 from pathlib import Path
@@ -22,21 +21,18 @@ from pathlib import Path
 import pytest
 
 from readablestem.config import CHEAP_MODEL, MAIN_MODEL
-from readablestem.core.triage import review_load, tier_reasons
-from readablestem.core.types import DocumentResult, Element, Kind, Status
+from readablestem.core.triage import tier_reasons
+from readablestem.core.types import Element, Kind, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_step, signs
 from readablestem.pipeline.equation_step import transcribe
 from readablestem.pipeline.layout import Layout, analyze
 from readablestem.pipeline.signs import compare_signs
 from readablestem.pipeline.validate import safe_latex_to_mathml
-from readablestem.web.messages import explain_check
-from test_steps_support import equation_element, make_settings, use_fallback_router
+from steps_support import equation_element, make_settings
 
 FIXTURES = Path(__file__).parent / "fixtures" / "layout"
 LATEX = FIXTURES / "latex"
-# The demo as it was committed with pipeline 0.2.0, frozen: the live demo is rebuilt.
-STORED_0_2_0 = Path(__file__).resolve().parent / "fixtures" / "stored" / "demo-report-0.2.0.json"
 
 PNG = b"\x89PNG equation crop"
 SETTINGS = make_settings()
@@ -130,11 +126,6 @@ def test_the_same_signs_do_not_flag(text_layer, latex):
 # ------------------------------------------------------------------ the equation step
 
 
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
-
-
 def out(latex: str, confidence: float = 0.95) -> dict:
     return {"is_equation": True, "latex": latex, "confidence": confidence}
 
@@ -171,18 +162,6 @@ def test_no_sign_check_against_a_text_layer_that_is_a_different_equation():
     fix = run(by_model(main=out(r"E = -mc^2")), equation_element(text="F = ma"))
     assert codes(fix) == {"text_layer_mismatch"}
     assert all(c.name != "equation.text_layer_signs" for c in fix.checks)
-
-
-def test_results_stored_before_the_sign_check_still_load():
-    # The demo as converted with pipeline 0.2.0 (no sign check): it loads, keeps its
-    # tiers, and every failed check still has a sentence.
-    stored = json.loads(STORED_0_2_0.read_text(encoding="utf-8"))["result"]
-    result = DocumentResult.model_validate(stored)
-    assert result.pipeline_version == "0.2.0"
-    assert all(c.name != "equation.text_layer_signs" for f in result.fixes for c in f.checks)
-    load = review_load(result.fixes)
-    assert "sign_mismatch" not in load.required_by_reason
-    assert all(explain_check(c).known for f in result.fixes for c in f.failed_checks)
 
 
 # ------------------------------------------------------------------ PDF level: LaTeX

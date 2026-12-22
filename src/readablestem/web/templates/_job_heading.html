@@ -4,6 +4,7 @@
    until then), so the finished answer sends this out of band. #}
 <div id="job-heading"{% if oob|default(false) %} hx-swap-oob="true"{% endif %}>
   <h1>{{ job.title }}</h1>
-  {% if job.title != job.filename and job.audience != "reader" %}<p class="doc-file">File: {{ job.filename }}</p>{% endif %}
-  {% if job.version_line %}<p class="doc-file" id="job-version">{{ job.version_line }}</p>{% endif %}
+  {# One muted line: the file, then the version and its date. #}
+  {% set file_shown = job.title != job.filename and job.audience != "reader" %}
+  {% if file_shown or job.version_line %}<p class="doc-file">{% if file_shown %}<span class="visually-hidden">File: </span>{{ job.filename }}{% endif %}{% if file_shown and job.version_line %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{% endif %}{% if job.version_line %}<span id="job-version">{{ job.version_line }}</span>{% endif %}</p>{% endif %}
 </div>

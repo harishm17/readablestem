@@ -13,7 +13,6 @@ import defusedxml.ElementTree as DET
 import pytest
 from latex2mathml.converter import convert
 
-from readablestem.eval.gold_scoring import iter_gold_records
 from readablestem.pipeline import validate
 from readablestem.pipeline.validate import (
     LatexConversionError,
@@ -25,8 +24,6 @@ from readablestem.pipeline.validate import (
     safe_latex_to_mathml,
 )
 
-REPO = Path(__file__).resolve().parents[1]
-GOLD = {r["id"]: r for r in iter_gold_records(REPO / "data" / "gold", kind="equation")}
 SAMPLE_LATEX = [
     json.loads(line)
     for line in (Path(__file__).parent / "fixtures" / "sample_latex_predictions.jsonl")
@@ -87,6 +84,7 @@ _STRUCTURAL = {
     "big", "Big", "bigg", "Bigg", "bigl", "bigr", "Bigl", "Bigr", "biggl", "biggr",
     "Biggl", "Biggr",
     "arg",  # rewritten to \operatorname{arg} before conversion (`safe_latex_to_mathml`)
+    "dag", "ddag",  # rewritten to \dagger, \ddagger before conversion
 }  # fmt: skip
 
 
@@ -108,7 +106,7 @@ def test_every_allowed_command_converts_without_leftovers():
     assert leftovers == []
 
 
-# Found on real LaTeX PDFs (arXiv papers, docs/eval-realworld.md): proposals the allowlist refused.
+# Found on real LaTeX PDFs (arXiv papers): proposals the allowlist refused.
 _REAL_WORLD_COMMANDS = {
     "arg": r"\arg\min_{x} f(x)",
     "substack": r"\sum_{\substack{i<j \\ k>0}} x_{ij}",
@@ -126,16 +124,43 @@ _REAL_WORLD_COMMANDS = {
     "nsubseteq": r"A \nsubseteq B",
     "nparallel": r"l \nparallel m",
     "bigl": r"\bigl\langle u, v \bigr\rangle + \Bigl\{ x \Bigr\}",
+    # Seen in model readings and proofs: symbols, `\mathds` and plain TeX font switches.
+    "dag": r"A^\dag \& \mathds{1}_{\complement S} \quad \blacksquare",
+    "bf": r"{\bf v}_1 = \rm d x",
 }
 
 
-@pytest.mark.parametrize("command", ["arg", "substack", "not", "bigl"])
+@pytest.mark.parametrize("command", ["arg", "substack", "not", "bigl", "dag", "bf"])
 def test_commands_seen_on_real_pdfs_pass_the_checks_and_convert_cleanly(command):
     latex = _REAL_WORLD_COMMANDS[command]
     assert command in validate.ALLOWED_COMMANDS
     assert not has_errors(validate.check_latex(latex))
     mathml = validate.safe_latex_to_mathml(latex, "inline")
     assert "\\" not in mathml
+    assert not has_errors(validate.check_mathml(mathml, latex))
+
+
+@pytest.mark.parametrize(
+    ("latex", "kept"),
+    [
+        # A switch ends with its cell, its row or the next switch, not only with its group.
+        (r"\begin{aligned} \bf F &= m \bf a \end{aligned}", "\U0001d405\U0001d41a"),
+        (
+            r"\begin{pmatrix} \bf u & \bf v \\ \bf w & 2 \end{pmatrix}",
+            "\U0001d42e\U0001d42f\U0001d430",
+        ),
+        (r"\bf x \rm y", "\U0001d431"),
+        # What cannot be written as a font command is refused, never dropped without a word.
+        (r"\bf \frac{a}{b}", None),
+    ],
+)
+def test_a_plain_font_switch_is_kept_or_refused(latex, kept):
+    if kept is None:
+        assert has_errors(validate.check_latex(latex))
+        return
+    assert not has_errors(validate.check_latex(latex))
+    mathml = validate.safe_latex_to_mathml(latex, "inline")
+    assert all(letter in mathml for letter in kept)
 
 
 def test_escaped_percent_keeps_everything_after_it():

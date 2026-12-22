@@ -127,12 +127,11 @@ def carried_rows(env, job_id: str) -> dict[str, dict]:
 # --------------------------------------------------------------------------- a revised PDF
 
 
-@pytest.mark.parametrize("delete_first", [True])
-def test_edits_by_hand_come_back_on_a_revised_pdf_where_nothing_changed(web, delete_first):
+def test_edits_by_hand_come_back_on_a_revised_pdf_where_nothing_changed(web):
     """Also when the earlier document is deleted after the upload and before the revised one
     is converted: the picture added by hand is put back by what was kept at the upload."""
     make_edits(web, web.first)
-    second = revise(web, web.first, pdf_with(lambda doc: None), delete_first)  # other bytes
+    second = revise(web, web.first, pdf_with(lambda doc: None), delete_first=True)  # other bytes
     result = stored(web, second)
     assert element(result, PLAIN).text == "Discuss vectors and scalars with your class."
     heading = element(result, LATER)

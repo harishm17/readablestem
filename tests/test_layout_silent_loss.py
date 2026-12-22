@@ -250,11 +250,6 @@ def test_a_picture_over_the_pixel_budget_is_kept_and_never_decoded():
     assert layout.analyze(page_over_a_background(9000)).kept_pages == {0: "unread_page"}
 
 
-# --------------------------------------------------------------------------- axes and rulers
-# The second final verify (2026-10-12), on committed fixtures
-# (tests/fixtures/handwriting/make_fixtures.py, `build_edge_cases`).
-
-
 # --------------------------------------------------------------------------- end to end
 
 
@@ -372,8 +367,3 @@ def test_a_compare_crop_covers_a_cut_word_with_an_overbar_on_its_line_only():
     covers = pdf_probe.cut_words(page, pymupdf.Rect(0, 0, edge, page.rect.height))
     assert covers
     assert max(cover.height for cover in covers) < 3 * 11
-
-
-# --------------------------------------------------------------------------- say once
-# A17 / SW60: what the page says is counted against what the elements say, and the
-# conversion notes, in shadow and content-free, a page that lost a block.

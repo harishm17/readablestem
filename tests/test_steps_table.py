@@ -12,14 +12,12 @@ import json
 import re
 from pathlib import Path
 
-import pymupdf
 import pytest
 
 from fixtures.web.support import make_pdf
 from readablestem.config import CHEAP_MODEL, MAIN_MODEL
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
-    ConversionOptions,
     Element,
     Fix,
     Kind,
@@ -29,7 +27,6 @@ from readablestem.core.types import (
 )
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.prompts import load_prompt
-from readablestem.pipeline import options, table_step
 from readablestem.pipeline.assemble import render_html
 from readablestem.pipeline.html_checks import static_checks
 from readablestem.pipeline.table_step import (
@@ -38,7 +35,7 @@ from readablestem.pipeline.table_step import (
     grid_from_output,
     rebuild,
 )
-from test_steps_support import make_settings
+from steps_support import make_settings
 
 PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
 
@@ -52,12 +49,6 @@ FREE_FALL = [
     ["1", "9.8", "4.9"],
     ["2", "19.6", "19.6"],
 ]
-
-
-@pytest.fixture(autouse=True)
-def _tables_on():
-    with options.using(ConversionOptions(tables=True)):
-        yield
 
 
 # --------------------------------------------------------------------------- builders
@@ -167,14 +158,6 @@ def texts(fix: Fix) -> list[list[str]]:
 # --------------------------------------------------------------------------- tiers
 
 
-def test_flag_off_keeps_the_image_before_any_model_work():
-    client = by_model(main=free_fall())
-    with options.using(ConversionOptions(tables=False)):
-        fix = run(client)
-    assert (fix.status, fix.reason, fix.review) == (Status.FAILED, "table_not_rebuilt", "required")
-    assert fix.table is None and fix.calls == [] and client.requests == []
-
-
 def test_every_check_passed_is_accepted_with_nothing_to_note():
     fix = run(by_model(main=free_fall()))
     assert (fix.status, fix.review, fix.reason) == (Status.ACCEPTED, "none", None)
@@ -194,13 +177,8 @@ def test_every_check_passed_is_accepted_with_nothing_to_note():
     assert fix.cost_usd > 0
 
 
-@pytest.mark.parametrize(
-    "changes",
-    [
-        {"2_1": "9.3"},  # a misread digit
-    ],
-)
-def test_a_cell_that_differs_from_the_pdf_needs_review(changes):
+def test_a_cell_that_differs_from_the_pdf_needs_review():
+    changes = {"2_1": "9.3"}
     bad = free_fall(**changes)
     fix = run(by_model(main=bad))
     assert models(fix) == [MAIN_MODEL]
@@ -224,13 +202,8 @@ def test_spacing_only_is_a_note():
     assert codes(fix) == {"whitespace_differs"} and fix.optional_note
 
 
-@pytest.mark.parametrize(
-    ("printed", "read"),
-    [
-        ("m/s", "m s"),  # metres per second read as metre seconds
-    ],
-)
-def test_a_symbol_that_carries_meaning_is_compared(printed, read):
+def test_a_symbol_that_carries_meaning_is_compared():
+    printed, read = ("m/s", "m s")
     pdf = [["Quantity", "Value"], ["a", printed]]
     model = answer(with_header_row([["Quantity", "Value"], ["a", read]]))
     fix = run(by_model(main=model), element(local(pdf)))
@@ -556,18 +529,6 @@ def test_the_request_carries_the_prompt_caption_and_nearby_text_but_not_the_tabl
     assert {c.prompt_version for c in run(by_model(main=free_fall())).calls} == {PROMPT_VERSION}
 
 
-def test_a_table_too_long_for_the_main_model_is_not_asked_of_it():
-    png = pymupdf.Pixmap(pymupdf.csRGB, (0, 0, 200, 100)).tobytes("png")
-    on = make_settings(table_file_facts=True)
-    # A table too long for the main model is not asked of it: the cheap model's reading asks, and
-    # the check says the table was too long, not that the main model failed.
-    huge = [[str(c) for c in range(60)] for _ in range(80)]
-    client = by_model(cheap=answer(with_header_row(huge)))
-    fix = rebuild(element(local(huge)), png, client=client, settings=on)
-    assert models(fix) == [CHEAP_MODEL] and codes(fix) == {"fallback_not_reread"}
-    assert {c.name for c in fix.failed_checks} == {table_step.TOO_LONG_CHECK}
-
-
 # --------------------------------------------------------------------------- output
 
 
@@ -631,9 +592,7 @@ def test_a_conversion_with_tables_on_writes_the_rebuilt_table(monkeypatch):
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=10)
     client = by_model(main=free_fall())
     client.budget = budget
-    settings = make_settings(feature_tables=True)
-    with options.using(ConversionOptions()):  # convert_pdf puts the settings' flags in force
-        result = run_module.convert_pdf(PDF, settings=settings, client=client).result
+    result = run_module.convert_pdf(PDF, settings=make_settings(), client=client).result
     fix = result.fix_for("p1-e1")
     assert fix is not None and (fix.status, fix.review) == (Status.ACCEPTED, "none")
     assert result.prompt_versions["table"] == PROMPT_VERSION
@@ -688,12 +647,3 @@ def misread(cell: dict) -> None:
     old = cell[field][at]
     new = {"9": "8", "z": "y", "Z": "Y"}.get(old, chr(ord(old) + 1))
     cell[field] = cell[field][:at] + new + cell[field][at + 1 :]
-
-
-# --------------------------------------------------------------------------- split rows
-
-SPLIT = [
-    ["Length (m)", "Phenomenon"],
-    ["10^21", "Diameter of the Milky Way Galaxy"],
-    ["10^26", "Distance from Earth to the edges of the known universe"],
-]

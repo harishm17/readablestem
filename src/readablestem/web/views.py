@@ -67,6 +67,8 @@ RETRY_HINTS = {
     "timeout": "You can use “Try again”: what was already converted is kept. If it stops "
     "again, try splitting the document into smaller parts.",
     "conversion_unavailable": "Use “Try again” in a little while.",
+    "model_unanswered": "Use “Try again” in a little while.",
+    "conversion_interrupted": "Use “Try again”: what was already converted is kept.",
     "store_failed": "Use “Try again”: what was already converted is kept.",
     "internal_error": "You can use “Try again”: what was already converted is kept.",
 }
@@ -86,8 +88,11 @@ JOB_ERROR_MESSAGES = {
     "stopped.",
     "conversion_crashed": "The converter stopped while reading this PDF. Try saving the PDF "
     "again from the program that made it, or splitting it into smaller parts.",
+    "model_unanswered": "The model service did not answer for part of it.",
     "conversion_unavailable": "The converter could not start. This is on our side, not a "
     "problem with your file.",
+    "conversion_interrupted": "The converter was stopped by the server twice. This is on our "
+    "side, not a problem with your file.",
     "conversion_oom": "This PDF needed more memory than a conversion may use. Try splitting "
     "it into smaller parts.",
     "store_failed": "The conversion finished but its results could not be saved.",
@@ -327,9 +332,6 @@ class ResultSummary:
     # Accepted automatically with an optional note nobody has looked at: never counted
     # toward "done".
     optional: int = 0
-    # ... of which the second automated check's (a possible alt text mismatch), which
-    # the page calls worth a look rather than "nothing to do".
-    second_check: int = 0
     list_items: int = 0  # list item elements (no fixes: lists are rebuilt as they are)
     # Static checks of the stored HTML (re-run after every review decision): how many
     # ran, and the ones that failed. `checks_run` is 0 for results stored without them.
@@ -352,9 +354,7 @@ class JobView:
     created_at: datetime | None
     finished_at: datetime | None
     retain_until: datetime | None
-    opt_in: bool
     error_code: str | None
-    cost_usd: float
     model_calls: int
     queue_ahead: int = 0
     # A stopped source job: the files and commands that stopped it (`Job.error_detail`).
@@ -363,8 +363,7 @@ class JobView:
     # `jobs.result_version` as loaded with the result: review forms send it back, so a
     # form made before another tab changed the review is refused (web.review).
     result_version: int = 0
-    # While queued: how many of the jobs ahead are this user's, and the estimated wait.
-    ahead_yours: int = 0
+    # While queued: the estimated wait.
     wait_s: float | None = None
     # While waiting or converting: since when (the upload for a waiting job that was never
     # tried again, the start of the attempt for a running one), and after how many seconds
@@ -490,6 +489,11 @@ class JobView:
         return audience_of(self.role)
 
     @property
+    def tries_left(self) -> int:
+        """The tries "Try again" has left (`states.tries_left`)."""
+        return states.tries_left(self.retries)
+
+    @property
     def retry(self) -> states.Step | None:
         """The "Try again" or "Convert the missing parts" form the state offers, if any."""
         return self.state.retry if self.state is not None else None
@@ -610,11 +614,10 @@ def summarise(result_json: dict[str, Any] | None) -> ResultSummary | None:
         },
         review_first=_first_open_by_kind(result),
         optional=sum(f.optional_note for f in result.fixes),
-        second_check=sum(triage.second_check_note(f) for f in result.fixes),
         list_items=sum(e.kind is Kind.LIST_ITEM for e in result.elements),
         checks_run=len(result.html_checks),
         failed_checks=[_check_line(explain_check(c), severity_label(c)) for c in failed],
-        counts=job_page.breakdown(result.fixes, result.notices),
+        counts=job_page.breakdown(result.fixes),
         checked=checked.of_result(result),
     )
 
@@ -742,17 +745,16 @@ def job_view(
     session: Session,
     job: Job,
     *,
-    with_summary: bool = False,
     with_page: bool = False,
     role: str = "owner",
     context: states.Context | None = None,
 ) -> JobView:
-    """The job's view model. `with_summary`: the counts from its result (the job page and
-    the review list); `with_page`: also the job page's own data (`job_page.PageData`),
-    the queue estimate and the live progress. `role` is what the person looking is to the
-    document (`web.shares`); someone it was shared with sees none of the owner's other parts
-    and is told who shared it. `context` is what the state reads beyond the job (today's
-    budget, the deployment's options); with `with_page` the state is worked out."""
+    """The job's view model. `with_page`: also the counts from its result, the job page's
+    own data (`job_page.PageData`), the queue estimate and the live progress. `role` is what
+    the person looking is to the document (`web.shares`); someone it was shared with sees none
+    of the owner's other parts and is told who shared it. `context` is what the state reads
+    beyond the job (today's budget, the deployment's options); with `with_page` the state is
+    worked out."""
     owner = role == "owner"
     ahead = queue_ahead(session, job) if job.status == JobStatus.QUEUED else 0
     yours, wait_s = (
@@ -760,8 +762,8 @@ def job_view(
     )
     since = None
     slow_s = 0.0
-    if with_page and job.status == JobStatus.QUEUED and not job.retries:
-        since = as_utc(job.created_at)
+    if with_page and job.status == JobStatus.QUEUED:
+        since = as_utc(job.queued_at) or as_utc(job.created_at)
         slow_s = job_page.slow_after(wait_s)
     elif with_page and job.status == JobStatus.RUNNING:
         since = as_utc(job.started_at) or as_utc(job.created_at)
@@ -780,7 +782,7 @@ def job_view(
     # Only a finished job has a summary (the job page shows it for no other); a poll of one
     # that is waiting or converting does not load its result.
     done = job.status == JobStatus.DONE
-    summary = summarise(job.result_json) if (with_summary or with_page) and done else None
+    summary = summarise(job.result_json) if with_page and done else None
     view = JobView(
         id=job.id,
         filename=job.filename,
@@ -790,16 +792,13 @@ def job_view(
         created_at=as_utc(job.created_at),
         finished_at=as_utc(job.finished_at),
         retain_until=as_utc(job.retain_until),
-        opt_in=job.opt_in_retention,
         error_code=job.error_code,
         error_detail=job.error_detail if job.status == JobStatus.FAILED else None,
-        cost_usd=job.settled_usd,  # spent; what its calls in flight hold is `job.held_usd`
         model_calls=job.model_calls,
         queue_ahead=ahead,
         retries=job.retries or 0,
         summary=summary,
         result_version=job.result_version or 0,
-        ahead_yours=yours,
         wait_s=wait_s,
         waiting_since=since,
         slow_after_s=slow_s,

@@ -351,11 +351,21 @@ def test_a_layout_gold_set_is_scored_with_no_model_and_a_held_out_one_only_for_a
     (root / "files" / "torn.pdf").write_bytes(b"%PDF-1.4 torn")
     (root / "gold" / "torn.json").write_text(json.dumps(gold | {"id": "torn"}))
 
+    rows = [
+        {
+            "id": doc_id,
+            "kind": gold["kind"],
+            "pdf_sha256": layout_gold.sha256(pdf.read_bytes()),
+            "gold_sha256": layout_gold.sha256(layout_gold.canonical(gold)),
+        }
+        for doc_id, pdf, gold in layout_gold.documents(root)
+    ]
+
     def eval_order(side: str, *args: str, written: str = "") -> tuple[int, dict]:
         written = written or side
         registry, out = tmp_path / f"{written}.json", tmp_path / f"{written}-record.json"
-        listed = layout_gold.registry_of(root, "tiny", "a test", side)
-        registry.write_text(json.dumps(listed | {"side": written}))
+        listed = {"set": "tiny", "side": written, "documents": rows}
+        registry.write_text(json.dumps(listed))
         named = ["--set", "tiny", "--root", str(root), "--registry", str(registry)]
         code = main(["eval", "order", *named, "--out", str(out), *args])
         return code, json.loads(out.read_text()) if out.is_file() else {}

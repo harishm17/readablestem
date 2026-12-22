@@ -70,7 +70,7 @@ jobs:
       - name: Install DAISY Ace (npm ci)
         run: npm ci --prefix .github/ace
       - name: Install (locked)
-        run: uv sync --locked --all-extras --group browser
+        run: uv sync --locked --group browser
       - name: EPUBCheck and Ace on the golden documents
         env:
           REQUIRE_EPUB_VALIDATORS: "1"

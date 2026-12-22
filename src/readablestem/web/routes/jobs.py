@@ -13,22 +13,25 @@ while decisions are open; and the language control's POST.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import time
 import unicodedata
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from functools import partial
-from typing import Annotated, Any
+from pathlib import PurePosixPath
+from typing import Annotated, Any, NamedTuple
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
 from readablestem.config import Settings
 from readablestem.core import sandbox, uid
@@ -42,7 +45,6 @@ from readablestem.pipeline import (
     text_pass,
 )
 from readablestem.pipeline import language as languages
-from readablestem.pipeline.page_type import ImagePageCount
 from readablestem.source import envelope as source_envelope
 from readablestem.source import intake as source_intake
 from readablestem.source import latexml
@@ -51,12 +53,10 @@ from readablestem.source.support import SUPPORT
 from readablestem.web import (
     access,
     analytics,
-    batch_intake,
     bundle,
     documents,
     events,
     export_store,
-    links,
     notation,
     office_convert,
     output,
@@ -74,7 +74,8 @@ from readablestem.web import job_page as page_rules
 from readablestem.web import outcome as outcome_words
 from readablestem.web import retry as retry_rules
 from readablestem.web import storage as stored_bytes
-from readablestem.web.database import as_utc, utc_today
+from readablestem.web.database import as_utc, rowcount, utc_today
+from readablestem.web.dates import format_when
 from readablestem.web.db import (
     SOURCE_MEDIA_PREFIX,
     Blob,
@@ -105,6 +106,7 @@ from readablestem.web.deps import (
     say_new_time,
 )
 from readablestem.web.forms import submit_once
+from readablestem.web.health import worker_paused
 from readablestem.web.intake import (  # noqa: F401  (re-exported: the caps are documented here)
     MAX_LIVE_JOBS_PER_USER,
     QuotaRefused,
@@ -246,10 +248,10 @@ def upload_error_message(
         )
     # One statement of what is taken, for the page and for this message (T3-30, D-009).
     accepted = ctx.accepted_types()
-    not_accepted = f"{name} is not {accepted.what}." + (
-        f" {accepted.note}" if accepted.note else ""
-    )
-    advice = "" if accepted.note else PDF_ADVICE  # one Office kind missing: say how to go on
+    # What to do instead, by the file's kind (ux-instructor row 20: one table for every type).
+    step = accepted.step_for(filename)
+    not_accepted = f"{name} is not {accepted.what}." + (f" {step}" if step else "")
+    advice = "" if step else PDF_ADVICE  # a kind with no step: say how to go on
     message = {
         "missing_file": f"Choose {accepted.what} to upload.",
         "bad_form": "The upload did not arrive complete. Please try again.",
@@ -257,6 +259,8 @@ def upload_error_message(
         "not_pdf": not_accepted,
         "too_large": f"{name} is larger than {s.upload_limit_mb} MB, the most one file can be. "
         "Split it into smaller files and upload each one.",
+        "duplicate_file": f"{name} is the same file as one before it in this upload, so it is "
+        "converted once.",
         "too_many_files": f"You chose more than {access.files_per_upload(tier)} files. Upload "
         f"{access.files_per_upload(tier)} or fewer at a time.",
         "revise_one_file": "A revised version replaces one document: choose one file. To "
@@ -272,8 +276,10 @@ def upload_error_message(
         "office_unavailable": f"{not_accepted}{advice} {NOTHING_TAKEN}",
         "office_unsupported": not_accepted,
         "office_old_or_locked": f"{name} is in an older Word or PowerPoint format (.doc or "
-        ".ppt), or it is protected with a password. Save a copy as .docx or .pptx "
-        "without a password, or save it as a PDF, and upload that.",
+        ".ppt), or it is protected with a password. "
+        # .doc or .ppt: its row says what this installation takes instead; a locked .docx or
+        # .pptx (a kind it takes, so no row): a copy without the password.
+        + (step or "Save a copy without a password, or save it as a PDF, and upload that."),
         "office_unsafe": f"{name} has something this tool will not open: macros, content "
         "linked from another file or web address, or far more data inside it than a "
         "document needs. Save a copy without them (put pictures in the file instead of "
@@ -338,7 +344,6 @@ def upload_error_message(
         f"still being converted. Wait for one to finish, then upload {name} again. Nothing was "
         "uploaded.",
         **source_messages(name, s.max_pages_per_job),
-        **batch_messages(name, access.files_per_upload(tier), zip_words(s)),
         "too_many_stored": f"You are keeping {MAX_LIVE_JOBS_PER_USER} documents, the most "
         f"allowed. Delete one you no longer need, then upload {name} again. Nothing was "
         "uploaded.",
@@ -400,34 +405,6 @@ def source_messages(name: str, max_pages: int) -> dict[str, str]:
     }
 
 
-def zip_words(settings: Settings) -> str:
-    """The limits of a zip of documents: what one request may unpack is the budget its intake
-    makes (`batch_intake.RequestBudget.for_upload_limit`)."""
-    budget = batch_intake.RequestBudget.for_upload_limit(
-        settings.upload_limit_bytes, max_upload_bytes(settings.max_upload_mb)
-    )
-    return zip_limits(budget.total)
-
-
-def batch_messages(name: str, limit: int, zip_limits: str) -> dict[str, str]:
-    """What went wrong with a zip of documents (`web.batch_intake`) or one of its documents."""
-    return {
-        "zip_bad": f"{name} could not be opened as a zip file. It may be damaged or protected "
-        "with a password. Zip the files again without a password, or upload them one by one.",
-        "zip_limits": f"{name} is too big or has too many files. A zip may be up to "
-        f"{zip_limits}. Split it into smaller zips, or upload the files one by one.",
-        "zip_unsafe": f"{name} has a file with a path or a link this tool will not open. Zip the "
-        "files again as plain files, or upload them one by one.",
-        "zip_unsupported": f"{name} has a kind of file this tool does not read (such as another "
-        "zip or an .eps picture). Take it out and zip the files again, or upload them one by one.",
-        "zip_empty": f"{name} has no PDF and no LaTeX project in it. Check that you chose the "
-        "right zip.",
-        "batch_limit": f"{name} was not uploaded: one upload takes {limit} documents at a time "
-        "for your account. Upload it again after the others are done. Nothing was converted "
-        "for it.",
-    }
-
-
 def upload_error_summary(message: str) -> str:
     """The error summary's link for an upload error: its first sentence, when the message
     has more (the whole message is shown under the file field)."""
@@ -473,6 +450,7 @@ def job_access(
     need: str = shares.VIEW,
     *,
     lock: bool = False,
+    again: bool = False,
 ) -> Job:
     """The one check of who may use a document (G1). Returns the job, or raises a page.
 
@@ -489,12 +467,14 @@ def job_access(
 
     A job past its `retain_until` counts as deleted even before the hourly purge removes it,
     so the retention promise does not depend on the scheduler running on time; that holds for
-    every right, and the shares go with the job."""
+    every right, and the shares go with the job.
+
+    `again`: read the row as it is now, also when the session has read this job before."""
     if need not in shares.RANK:
         raise ValueError(f"unknown access {need!r}")
     if not JOB_ID.match(job_id):
         raise PageError(404, *NOT_FOUND)
-    job = session.get(Job, job_id, with_for_update=lock or None)
+    job = session.get(Job, job_id, with_for_update=lock or None, populate_existing=again)
     if job is None:
         raise _missing(session, job_id, user, job)
     if expired(job):  # before any share or course grant is read
@@ -588,15 +568,124 @@ def _out_of_date(job: Job) -> bool:
     return job.has_html and (job.html_version or 0) < assemble.RENDER_VERSION
 
 
-def current_html(ctx: AppContext, session: Session, job: Job) -> Job:
-    """`job` with its HTML file up to date.
+# A render that finds the document changed under it (a review write, a new title, a new
+# conversion came meanwhile) is made again from what is stored now, at most this many times in
+# all; the last one holds the row, so nothing can change under it.
+RENDER_TRIES = 3
+
+
+def _moves(job: Job) -> tuple[str, int, int, int]:
+    """What changes whenever anything a file is made from does: the job's status, the claims
+    (a conversion replaces the result and the crops), the review writes, and the output's own
+    count, which the title, the contact line and the language raise too."""
+    return job.status, job.attempts or 0, job.result_version or 0, job.output_version or 1
+
+
+def _unchanged(session: Session, job: Job) -> bool:
+    """Is the row still as `job` was read?"""
+    now = session.execute(
+        select(Job.status, Job.attempts, Job.result_version, Job.output_version).where(
+            Job.id == job.id
+        )
+    ).first()
+    return now is not None and tuple(now) == _moves(job)
+
+
+def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
+    """Make `job`'s HTML file again from its stored result and store it. False when the row
+    changed meanwhile: nothing is stored then, and the caller reads the job again.
+
+    The store is one conditional UPDATE, only while the row still says everything the render
+    was made from (`_moves`). What the list and the draft gate read of a result
+    (`documents.list_facts`, `states.finished_facts`) is stored with it, as the render can open
+    a decision (`decoration.settle`): the gate then answers for this file, not the one before."""
+    from readablestem.web.review import rerender_job_html
+
+    status, attempts, result_version, output_version = _moves(job)  # before the render
+    try:
+        result = DocumentResult.model_validate(job.result_json or {})
+        with notation.in_force(ctx.factory, ctx.settings, job.id):
+            html = rerender_job_html(
+                job,
+                result,
+                _crops(session, job.id),
+                checked_on=last_decision(session, job),
+            )
+    except Exception as exc:
+        if job.html_stale or job.html is None:
+            raise  # a review write changed the result: no stored page says what it says
+        # Only the renderer is newer. The stored page is still this result's page, so it
+        # is served as it was before pages were made again; the failure is ours to read.
+        log_exception(logger, "older_page_not_remade", exc, job_id=job.id)
+        return True
+    stored = result.model_dump(mode="json", exclude={"html"})
+    still_open, title = documents.list_facts(stored, job.filename)
+    made = {
+        "html": html,
+        "html_version": assemble.render_version(html),
+        "result_json": stored,
+        "html_stale": False,
+        "open_decisions": still_open,
+        "result_title": title,
+        "state_facts": None if still_open else states.finished_facts(stored),
+    }
+    if not rowcount(
+        session.execute(
+            update(Job)
+            .where(
+                Job.id == job.id,
+                Job.status == status,
+                Job.attempts == attempts,
+                Job.result_version == result_version,
+                Job.output_version == output_version,
+            )
+            .values(**made)
+            .execution_options(synchronize_session=False)
+        )
+    ):
+        return False
+    for name, value in made.items():  # the row object says it without being written again
+        set_committed_value(job, name, value)
+    return True
+
+
+class CurrentFile[T](NamedTuple):
+    """What `current_file` read of a job: the row, its state, and `read`'s answer."""
+
+    job: Job
+    state: output.ExportState
+    taken: T
+
+
+def current_file[T](
+    ctx: AppContext,
+    session: Session,
+    job_id: str,
+    user: CurrentUser,
+    allow: Callable[[Job, str], output.ExportState],
+    read: Callable[[Job, output.ExportState], T],
+) -> CurrentFile[T]:
+    """The one way a route takes a finished document: brought up to date, allowed, and read,
+    all from one version of it.
+
+    `allow(job, role)` is the route's gate (`output.check`, `output.shown`, ...): it returns the
+    state or raises the refusal. It is asked before anything is made, so a refusal costs no
+    render, and again of the file that was made, so what leaves is what the gate allowed: the
+    draft banner, the file's name, the open count, the confirm token and the person's right are
+    all of the version served. `read(job, state)` takes what the route needs of it; it may
+    render (`served_html`) but not write.
 
     A review write changes the stored result and only marks the file out of date
-    (`Job.html_stale`): a run of clicks costs one render, made here when somebody asks for
-    the file or for the checks of it (download, view, Canvas, the job page). The row is
-    locked for the rewrite, so a review write that comes meanwhile waits, then marks the
-    file out of date again. The student note's date is the day of the last decision, not
+    (`Job.html_stale`): a run of clicks costs one render, made here when somebody asks for the
+    file or for the checks of it. The student note's date is the day of the last decision, not
     of the render.
+
+    A render holds no lock on the row (a dense 100-page document takes seconds, a scanned one
+    twenty, and every write to the job and every other render of it would wait that long, each
+    holding a pooled connection). A write that comes meanwhile wins: the job is read, asked for
+    and made again, and the last of `RENDER_TRIES` holds the row, so it always ends with the
+    document as it is. No file of an earlier version is ever served. The session's work so
+    far is committed after a render, so call this before any write of the route's own.
 
     A page made by an older renderer is out of date too (`assemble.RENDER_VERSION`, written
     in the page's head): it is made again once from the stored result, so a fix to the
@@ -604,37 +693,30 @@ def current_html(ctx: AppContext, session: Session, job: Job) -> Job:
     stored elements and decisions are not touched; the stored checks become those of the
     new page. If that fails, the stored page is served as it is and the failure is logged
     (`older_page_not_remade`): a release must not turn a document that opened into an error."""
-    if job.status != JobStatus.DONE or not _out_of_date(job):
-        return job
-    from readablestem.web.review import rerender_job_html
 
-    session.refresh(job, with_for_update=True)
-    if _out_of_date(job):
-        try:
-            result = DocumentResult.model_validate(job.result_json or {})
-            with notation.in_force(ctx.factory, ctx.settings, job.id):
-                html = rerender_job_html(
-                    job,
-                    result,
-                    _crops(session, job.id),
-                    checked_on=last_decision(session, job),
-                    math_alttext=ctx.settings.mathml_alttext,
-                )
-        except Exception as exc:
-            if job.html_stale or job.html is None:
-                raise  # a review write changed the result: no stored page says what it says
-            # Only the renderer is newer. The stored page is still this result's page, so it
-            # is served as it was before pages were made again; the failure is ours to read.
-            log_exception(logger, "older_page_not_remade", exc, job_id=job.id)
-            return job
-        job.html = html
-        job.result_json = result.model_dump(mode="json", exclude={"html"})
-        job.html_stale = False
-    return job
+    def allowed(job: Job) -> output.ExportState:
+        return allow(job, role_of(session, job, user))
+
+    for tries_left in range(RENDER_TRIES, 0, -1):
+        last = tries_left == 1
+        job = job_access(session, job_id, user, VIEW, lock=last, again=True)
+        state = allowed(job)
+        if job.status == JobStatus.DONE and _out_of_date(job):
+            remade = _remade(ctx, session, job)
+            if not last:  # the last try keeps the row until the request ends
+                session.commit()
+            if not remade:
+                continue
+            state = allowed(job)
+        taken = read(job, state)
+        if last or _unchanged(session, job):
+            return CurrentFile(job, state, taken)
+    raise RuntimeError("the job's row changed under a lock")
 
 
 def served_html(ctx: AppContext, session: Session, job: Job, state: output.ExportState) -> str:
-    """The HTML as it leaves, for a `job` whose file is up to date (`current_html`).
+    """The HTML as it leaves, for a `job` whose file is up to date (what a route's `read` gives
+    `current_file`).
 
     A finished file is the stored student file as it is. A draft is made again from the stored
     result in the checker's words (`assemble.CHECKER`: "Check it against the original." and
@@ -656,7 +738,6 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
                 result,
                 _crops(session, job.id),
                 checked_on=last_decision(session, job),
-                math_alttext=ctx.settings.mathml_alttext,
                 audience=CHECKER,
             )
     except Exception as exc:
@@ -677,10 +758,8 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         listing = documents.documents(session, user.id, now=now, budget_closed=spend_closed)
         left = pages_left(session, user.id, quota=quota, day=utc_today())
         ready = documents.ready_newest_first(listing.rows)
-        # The upload form's course choice (notation memory); None hides it.
-        courses = (
-            notation.list_courses(session, user.id) if notation.enabled(ctx.settings) else None
-        )
+        # The upload form's course choice (notation memory).
+        courses = notation.list_courses(session, user.id)
         # The recorded sample document the person already has, if any (T3-9).
         sample_job = sample.live_sample(session, user.id, now)
         # "Keep my documents for 7 days by default" (Account): the 7-day box starts ticked.
@@ -706,7 +785,8 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
             if row["course"]:
                 shared_courses.setdefault((row["course"], row["owner"]), []).append(row)
         shared = [row for row in shared if not row["course"]]
-        # Large files waiting for their pages to be chosen (T3-3).
+        # Files waiting for a choice: of their pages (too large, T3-3), or about their scanned
+        # pages (WS7.8, and a file of only such pages, `_hold_only_images`).
         waiting = [
             {
                 "id": row.id,
@@ -714,6 +794,7 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
                 "pages": row.pages,
                 "size_text": pending.size_text(row.size_bytes),
                 "retain_until": as_utc(row.retain_until),
+                "scans": pending.waits_for_scans(ctx.settings, row.pages, row.scans_json),
             }
             for row in pending.live(session, user.id, now)
         ]
@@ -741,7 +822,9 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         "sample_job": sample_job,
         "own_documents": any(not row.is_sample for row in listing.rows),
         "max_files": access.files_per_upload(user.access_tier),
-        "batch_zip": ctx.settings.feature_batch_zip,
+        # The per-person upload rule, said once with the file types (`access`, `abuse`).
+        "uploads_per_window": access.uploads_per_window(user.access_tier),
+        "upload_window_minutes": access.upload_window_minutes(),
         "upload_limit_mb": ctx.settings.upload_limit_mb,
         "ready_documents": len(ready),
         # What "Download all" holds: the newest `bundle.limit` ready documents (routes/bundle.py
@@ -751,8 +834,9 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
             1 for row in listing.rows if row.status == JobStatus.DONE and row.open_decisions
         ),
         "word_export": export_docx.available(),  # "Download all as Word" needs pandoc
-        # Word (.docx) and PowerPoint (.pptx) files are taken (T3-30): the kinds installed.
-        "office_kinds": kinds,
+        # Word (.docx) and PowerPoint (.pptx) files are made into a PDF (T3-30): the kinds
+        # installed, named only when converted (ux-instructor row 21).
+        **office_convert.office_context(kinds, ctx.word_source_on),
         # "Convert scanned or handwritten pages" is offered (ADR 0007, FEATURE_IMAGE_PAGES).
         "image_pages_offered": ctx.settings.feature_image_pages,
         "image_pages_cost": outcome_words.image_pages_cost(ctx.settings),
@@ -764,16 +848,13 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
 
 
 @router.get("/app")
-def app_home(request: Request, user: UserDep, revises: str = "", image_pages: str = "") -> Response:
+def app_home(request: Request, user: UserDep, revises: str = "") -> Response:
     ctx = get_ctx(request)
     if revises and _users_revision(ctx, user, revises) and _is_source_job(ctx, revises):
         return _upload_error_page(request, user, "revise_source", 400)
     context = app_context(ctx, user)
     if revises:
         context |= revision_context(ctx, user, revises)
-        if image_pages == "on" and context.get("revises"):
-            # The job page's "Upload it again with the box checked" (`states._offer`).
-            context["image_pages_default"] = True
     return render(request, "app.html", context)
 
 
@@ -939,7 +1020,9 @@ async def create_job(request: Request, user: UserDep) -> Response:
         log_event(logger, "upload_rejected", code=f"upload_{refused}")
         raise upload_busy(refused)
     try:
-        enforce(request, "upload_user", user.id)  # before anything is read or any process starts
+        enforce(
+            request, "upload_user", user.id, limit=access.uploads_per_window(user.access_tier)
+        )  # before anything is read or any process starts
         request.state.upload_counted, request.state.upload_accepted = 1, 0
         return await _take_upload(request, ctx, user)
     finally:
@@ -1025,7 +1108,7 @@ class Placed:
     estimated: bool = False  # `pages` is what the file counts as (a source), not a page count
     # Scanned and handwritten pages the box was not checked for (`page_type.ImagePageCount`
     # as a dict): kept as pictures, with the price of reading them said beside the document.
-    scans: dict[str, int] | None = None
+    scans: dict[str, int | str] | None = None
 
 
 def _storage_placed(
@@ -1079,7 +1162,7 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     if not csrf_valid(request, form.fields.get(CSRF_FIELD)):
         raise CsrfFailed()
     # Course choice (notation memory): one of the user's own courses, or none.
-    course_id = (form.fields.get("course") or None) if notation.enabled(ctx.settings) else None
+    course_id = form.fields.get("course") or None
     chosen = course_id or ""
     # A revised version of one of the person's documents (T3-2): its decisions are carried
     # over when this one has been converted. Checked now, before the file is opened.
@@ -1111,7 +1194,7 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     if course_id is not None and not await run_in_threadpool(_users_course, ctx, user, course_id):
         return await run_in_threadpool(_course_error_page, request, user, form.fields)
     for _ in form.files[1:]:  # every file after the first is an upload for the rate limits
-        enforce(request, "upload_user", user.id)
+        enforce(request, "upload_user", user.id, limit=access.uploads_per_window(user.access_tier))
         request.state.upload_counted += 1
     mode = retention.mode_for_upload(
         keep=form.fields.get("keep") == "on", share=form.fields.get("share") == "on"
@@ -1145,7 +1228,7 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
                 page_count=item.pages,
                 source="image" if image_pages else "pdf",
             )
-    if len(placed) == 1 and not placed.batch:  # a zip of documents is answered by the batch page
+    if len(placed) == 1:
         return await _answer_one(request, user, placed[0], chosen, revises or "", form.fields)
     return await run_in_threadpool(_results_redirect, ctx, user, placed)
 
@@ -1188,15 +1271,14 @@ def _place_files(
     image_pages: bool = False,
     main_file: str | None = None,
     language: str | None = None,
-) -> PlacedList:
+) -> list[Placed]:
     """Check each file and queue it, or keep it for choosing its pages, or say why not.
     A refusal of one file does not stop the others: each is its own document."""
     s = ctx.settings
     deadline = time.monotonic() + INSPECT_BUDGET_S
     office_left = OFFICE_BUDGET_S
-    placed = PlacedList()
-    files = _expand_batches(ctx, user, files, placed)
-    for file in _loaded(files, placed, s.upload_limit_bytes):
+    placed: list[Placed] = []
+    for file in _without_repeats(files, placed):
         # A LaTeX source (a .tex file or a zip of a project) is converted by LaTeXML in a
         # sandbox (`readablestem.source`); it has its own checks and never becomes a PDF.
         if s.feature_latex_source and source_intake.kind_of(file.filename, file.data):
@@ -1256,6 +1338,25 @@ def _place_files(
             may_have = bool(s.feature_image_pages and image_pages and found.possible)
             convert_images = image_pages and may_have
         except UploadRejected as exc:
+            held = None
+            if exc.code in IMAGE_PAGE_REFUSALS and s.feature_image_pages and revises is None:
+                held = _hold_only_images(
+                    ctx,
+                    user,
+                    file.filename,
+                    data,
+                    exc.code,
+                    deadline,
+                    mode,
+                    course_id,
+                    exam,
+                    office=census.to_json() if census else None,
+                    language=language,
+                )
+            if held is not None:
+                held.office = office
+                placed.append(held)
+                continue
             placed.append(
                 Placed(
                     file.filename,
@@ -1370,87 +1471,21 @@ def _place_files(
     return placed
 
 
-class PlacedList(list[Placed]):
-    """What became of each file of an upload; `batch`: a zip of documents was opened, so the
-    answer is the batch page even when it held one document."""
-
-    batch: bool = False
-
-
-def _expand_batches(
-    ctx: AppContext, user: CurrentUser, files: list[UploadedFile], placed: PlacedList
-) -> list[Any]:
-    """With `FEATURE_BATCH_ZIP`, a `.zip` that is a batch (PDFs and LaTeX projects in folders,
-    `web.batch_intake`) is replaced by its documents, each placed like an uploaded file; a zip
-    that is one LaTeX project, and every other file, stays as it is. A zip that is refused is
-    one refusal in `placed`.
-
-    What one request may cost in memory is bounded here, not per zip: one `RequestBudget`
-    (twice `MAX_UPLOAD_MB`, at most `MAX_LARGE_UPLOAD_MB`) is shared by every zip of the request,
-    the documents are read one at a time when their turn comes (`_loaded`), a PDF over the upload
-    limit is refused without being read, and nothing is read for a document past the person's limit
-    (`access.files_per_upload`): those are refused by name, and a zip met after the limit is
-    reached is refused whole, unopened."""
-    if not ctx.settings.feature_batch_zip:
-        return files
-    limit = access.files_per_upload(user.access_tier)
-    cap = ctx.settings.upload_limit_bytes
-    budget = batch_intake.RequestBudget.for_upload_limit(
-        cap, max_upload_bytes(ctx.settings.max_upload_mb)
-    )
-    out: list[Any] = []
+def _without_repeats(files: list[UploadedFile], placed: list[Placed]) -> Iterator[UploadedFile]:
+    """The files in order. A file whose bytes are those of one before it in the same upload is
+    converted once: the repeat is a refusal, so its pages are not counted again."""
+    seen: set[bytes] = set()
     for file in files:
-        if not _is_zip_name(file):
-            out.append(file)
+        digest = hashlib.sha256(file.data).digest()
+        if digest in seen:
+            placed.append(Placed(file.filename, code="duplicate_file", status=400))
             continue
-        if len(out) >= limit:
-            placed.batch = True
-            placed.append(Placed(file.filename, code="batch_limit", status=400))
-            continue
-        members = batch_intake.split(file.filename, file.data, budget=budget, member_cap=cap)
-        if members is None:
-            out.append(file)
-        elif isinstance(members, str):
-            placed.batch = True
-            placed.append(
-                Placed(file.filename, code=members, status=SOURCE_STATUS.get(members, 422))
-            )
-        else:
-            placed.batch = True
-            out.extend(members)
-    for extra in out[limit:]:
-        placed.append(Placed(extra.filename, code="batch_limit", status=400))
-    return out[:limit]
-
-
-def _loaded(files: list[Any], placed: PlacedList, cap: int) -> Iterator[Any]:
-    """The files in order, each read just before its turn and let go after it. A document of a zip
-    that is over `cap` is refused without being read, and one that does not read (a bad
-    member, the request's budget spent) is a refusal in `placed`."""
-    for file in files:
-        size = getattr(file, "size", None)
-        if size is not None and size > cap:
-            placed.append(Placed(file.filename, code="too_large", status=413))
-            continue
-        try:
-            file.data  # noqa: B018  (reads a lazy member; a plain upload is already bytes)
-        except batch_intake.READ_ERRORS:
-            placed.append(Placed(file.filename, code="zip_limits", status=413))
-            continue
-        try:
-            yield file
-        finally:
-            release = getattr(file, "release", None)
-            if release is not None:
-                release()
-
-
-def _is_zip_name(file: UploadedFile) -> bool:
-    return file.filename.lower().endswith(".zip")
+        seen.add(digest)
+        yield file
 
 
 # The upload route's status for each refusal of a LaTeX source (`source.intake`).
-SOURCE_STATUS = {"source_zip_limits": 413, "source_unavailable": 503, "zip_limits": 413}
+SOURCE_STATUS = {"source_zip_limits": 413, "source_unavailable": 503}
 
 
 def _place_source(
@@ -1478,7 +1513,6 @@ def _place_source(
             file.data,
             main=main_file,
             max_pages=s.max_pages_per_job,
-            beamer_ok=s.feature_beamer_source,
         )
     except source_intake.SourceRefused as exc:
         return Placed(file.filename, code=exc.code, status=SOURCE_STATUS.get(exc.code, 422))
@@ -1588,6 +1622,61 @@ SOURCE_MEDIA_TYPES = {
 }
 
 
+def _hold_only_images(
+    ctx: AppContext,
+    user: CurrentUser,
+    filename: str,
+    data: bytes,
+    code: str,
+    deadline: float,
+    mode: str,
+    course_id: str | None,
+    exam: bool,
+    *,
+    office: dict | None,
+    language: str | None,
+) -> Placed | None:
+    """A file of only scanned or handwritten pages sent without the box checked (`code`, one of
+    `pdf_probe.IMAGE_PAGE_REFUSALS`) is held, as a file over the limits is (`web.pending`), and
+    its page asks for the pages to be read with one button: the file is not asked for again
+    (ux-instructor row 7). Nothing is converted or counted until then. The probe is run again
+    accepting such pages, for the count and the moved bytes that are stored. None where it
+    cannot be held (over the limits for one document, the room for waiting files full, the time
+    used up): the refusal stands, and it says what to check."""
+    s = ctx.settings
+    remaining = deadline - time.monotonic()
+    if remaining < 1.0:
+        return None
+    try:
+        pages, found, moved = inspect_upload(
+            data,
+            max_pages=s.source_page_limit,
+            timeout_s=min(INSPECT_TIMEOUT_S, remaining),
+            allow_image_pages=True,
+            count_image_pages=True,
+            max_bytes=s.upload_limit_bytes,
+        )
+    except UploadRejected:
+        return None
+    if pages > s.max_pages_per_job or len(data) > max_upload_bytes(s.max_upload_mb):
+        return None
+    scans = asdict(found) | {pending.ONLY_IMAGES: code}
+    held = _keep_for_parts(
+        ctx,
+        user,
+        UploadedFile(filename, moved),
+        pages,
+        mode,
+        course_id,
+        exam,
+        None,
+        office=office,
+        scans=scans,
+        language=language,
+    )
+    return held if held.pending_id else None
+
+
 def _keep_for_parts(
     ctx: AppContext,
     user: CurrentUser,
@@ -1599,7 +1688,7 @@ def _keep_for_parts(
     revises: str | None,
     image_pages: bool = False,
     office: dict | None = None,
-    scans: dict[str, int] | None = None,
+    scans: dict[str, int | str] | None = None,
     language: str | None = None,
 ) -> Placed:
     """A file over the page or size limit is kept for the person to choose its pages
@@ -1687,7 +1776,7 @@ def scans_note(settings: Settings, item: Placed) -> str:
     has none). The upload's answer and the batch page's row both say it, from the stored counts."""
     if not item.scans or not settings.feature_image_pages:
         return ""
-    return outcome_words.image_pages_offer(ImagePageCount(**item.scans), settings)
+    return outcome_words.image_pages_offer(pending.image_count(item.scans), settings)
 
 
 def _results_redirect(ctx: AppContext, user: CurrentUser, placed: list[Placed]) -> Response:
@@ -1741,10 +1830,10 @@ def _job_course(
 ) -> dict[str, Any] | None:
     """The course the job is read for, for the job page: its id and name, and `applied`, the
     symbols the conversion was handed ("bold d is a vector"; None where no record was kept).
-    Only its owner and a person who reviews it get it (`views.audience_of`), and only with the
-    feature on; the owner alone gets the link to the course (`id`)."""
+    Only its owner and a person who reviews it get it (`views.audience_of`);
+    the owner alone gets the link to the course (`id`)."""
     ctx = get_ctx(request)
-    if not notation.enabled(ctx.settings) or job.audience == "reader":
+    if job.audience == "reader":
         return None
     with session_scope(ctx.factory) as session:
         stored = job_access(session, job_id, user, VIEW)
@@ -1760,17 +1849,15 @@ def _job_course(
 
 def _job_suggestions(request: Request, job_id: str, user: CurrentUser) -> dict[str, Any]:
     """The notation this finished document uses that its course does not have (T3-12),
-    for the job page's suggestion form; empty without a course, with the feature off or
-    when there is nothing to add."""
+    for the job page's suggestion form; empty without a course or when there is
+    nothing to add."""
     ctx = get_ctx(request)
-    if not notation.enabled(ctx.settings):
-        return {}
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, VIEW)
         course = notation.job_course(session, job) if is_owner(job, user) else None
         if course is None:
             return {}
-        rows = notation.course_suggestions(session, ctx.settings, course, job)
+        rows = notation.course_suggestions(session, course, job)
         if not rows:
             return {}
         return {
@@ -1830,10 +1917,10 @@ def _course_error_page(
 
 def load_job_status(request: Request, job_id: str, user: CurrentUser) -> JobView:
     """The job's view model with the job page's data and its state (`web.states`), from one
-    read."""
+    version of the job (`current_file`), whatever state it is in."""
     ctx = get_ctx(request)
-    with session_scope(ctx.factory) as session:
-        job = current_html(ctx, session, job_access(session, job_id, user, VIEW))
+
+    def viewed(job: Job, _state: output.ExportState) -> JobView:
         # Today's budget matters to a waiting job and to the parts listed beside one.
         waits = job.status == JobStatus.QUEUED or bool(job.part_group)
         closed = waits and conversions_closed(ctx, user) is not None
@@ -1844,6 +1931,11 @@ def load_job_status(request: Request, job_id: str, user: CurrentUser) -> JobView
             role=shares.role_of(session, job, user) or VIEW,
             context=states.Context(budget_closed=closed, settings=ctx.settings),
         )
+
+    with session_scope(ctx.factory) as session:
+        return current_file(
+            ctx, session, job_id, user, lambda job, _role: output.export_state(job), viewed
+        ).taken
 
 
 def status_context(request: Request, job: JobView) -> dict[str, Any]:
@@ -1858,11 +1950,17 @@ def status_context(request: Request, job: JobView) -> dict[str, Any]:
     down = get_ctx(request).provider_health().is_down()
     if down:
         version += "-down"
+    # The worker is stuck or stopped (`health.worker_paused`): said beside a waiting or
+    # converting document's state, and heard when it starts and stops, as the provider is.
+    paused = not job.finished and worker_paused(get_ctx(request))
+    if paused:
+        version += "-paused"
     return {
         "job": job,
         "state": state,
         "status_version": version,
         "provider_down": down,
+        "paused_sentence": outcome_words.CONVERSIONS_PAUSED if paused else "",
         "conversion_event": analytics.conversion_props(job),  # product analytics, if enabled
     }
 
@@ -1891,17 +1989,12 @@ def job_page_context(
     # with something to keep offers it (F-316).
     keeps = job.state is not None and job.state.keeps
     keep_until = retention.keep_offer(job.retention_mode, job.retain_until) if keeps else None
-    settings = get_ctx(request).settings
     context["keep_until"] = keep_until
     context["keep_hint"] = retention.keep_hint(keep_until) if keep_until else ""
     context["keep_label"] = retention.keep_label()
-    link_until = None
-    if settings.feature_class_link and job.is_owner:  # the class link that decides the time
-        with session_scope(get_ctx(request).factory) as session:
-            row = session.get(Job, job_id)
-            link_until = links.keeping(session, row, settings) if row is not None else None
+    context["retention_soon"] = retention.soon(job.retain_until)
     context["retention_line"] = retention.kept_line(
-        settings, job.retention_mode, job.retain_until, link_until
+        get_ctx(request).settings, job.retention_mode, job.retain_until
     )
     return context
 
@@ -1972,7 +2065,7 @@ def job_progress(request: Request, job_id: str, user: UserDep, v: str = "") -> R
 def _draft_target(format: str, course: str) -> tuple[str, str]:
     """The file type and Canvas course number a draft confirm leads on to; anything else is
     the HTML file, without a course."""
-    file_type = format if format in output.FORMATS else "html"
+    file_type = format if format in events.FORMATS else "html"
     number = course.strip() if file_type == "canvas" else ""
     return file_type, number if number and export_canvas.valid_course_number(number) else ""
 
@@ -2075,7 +2168,6 @@ def set_language(
             result,
             crops,
             checked_on=last_decision(session, job),
-            math_alttext=get_ctx(request).settings.mathml_alttext,
         )
         job.result_json = result.model_dump(mode="json", exclude={"html"})
         job.html_stale = False  # made from the stored result, review writes included
@@ -2167,18 +2259,7 @@ def retry_job(request: Request, job_id: str, user: UserDep) -> Response:
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER, lock=True)
         owned_id = job.id  # the redirect is built from the owned row, not the request
-        others = int(
-            session.scalar(
-                select(func.count())
-                .select_from(Job)
-                .where(
-                    Job.user_id == user.id,
-                    Job.id != job.id,
-                    Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
-                )
-            )
-            or 0
-        )
+        others = _active_others(session, user, job)
         # A document canceled before any worker began it had its pages given back: converting
         # it counts them again (a canceled one that had begun kept them counted).
         recount = job.error_code == states.CANCELED and not job.attempts
@@ -2232,6 +2313,97 @@ def retry_job(request: Request, job_id: str, user: UserDep) -> Response:
     return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
 
 
+def _active_others(session: Session, user: CurrentUser, job: Job) -> int:
+    """The person's other documents waiting or converting (`access.files_per_upload` caps them)."""
+    return int(
+        session.scalar(
+            select(func.count())
+            .select_from(Job)
+            .where(
+                Job.user_id == user.id,
+                Job.id != job.id,
+                Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]),
+            )
+        )
+        or 0
+    )
+
+
+READ_PAGES_REFUSED = {
+    "not_offered": (
+        409,
+        "Nothing to read",
+        "This document has no pages kept as pictures that can be read now, or they are being "
+        "read already. Nothing was changed.",
+    ),
+    "too_many_active": RETRY_REFUSED["too_many_active"],
+    "over_quota": RETRY_REFUSED["over_quota"],
+}
+
+
+@router.post("/jobs/{job_id}/read-pages", dependencies=[limited("retry"), Depends(require_csrf)])
+@submit_once("job.retry")
+def read_pages_job(request: Request, job_id: str, user: UserDep) -> Response:
+    """ "Read the pages kept as pictures" on a finished document whose box "Convert scanned or
+    handwritten pages" was not checked, and "Read the pages" on one that stopped because every
+    page is scanned or handwritten (ux-instructor row 8, `web.retry.read_pages`): the same job,
+    with the file it was uploaded with, goes back in the queue with the box checked. A finished
+    document counts no page (it is not an upload: the pages were counted when the file was); a
+    stopped one gave its pages back, so they count again, as "Convert it" after a cancel
+    (`web.quota`). The decisions are kept, and every limit holds: the job's own spend caps
+    (counted from what it had spent, with the larger cap of a job that reads such pages), the
+    daily budget, the documents waiting or converting at once and the rate limit. Offered once:
+    after it the job has the box checked."""
+    ctx = get_ctx(request)
+    enforce(request, "retry_user", user.id)
+    refused = ""
+    recounted = False
+    with session_scope(ctx.factory) as session:
+        job = job_access(session, job_id, user, OWNER, lock=True)
+        owned_id = job.id  # the redirect is built from the owned row, not the request
+        recount = states.stopped_for_scans(states.Facts.of(job))
+        try:
+            retry_rules.read_pages(
+                job,
+                ctx.settings,
+                active_others=_active_others(session, user, job),
+                max_active=access.files_per_upload(user.access_tier),
+            )
+        except retry_rules.RetryRefused as exc:
+            refused = exc.code
+            if refused == "not_offered" and job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+                refused = "already_queued"
+        else:
+            quota = access.page_quota(ctx.settings, user.access_tier)
+            if recount and not try_consume_pages(
+                session, user.id, job.page_count, quota=quota, day=utc_today()
+            ):
+                session.rollback()  # it stays stopped, and nothing was counted
+                refused = "over_quota"
+            else:
+                recounted = recount
+                say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
+    if refused == "already_queued":
+        flash(request, RETRY_ALREADY, undo=False)  # a second click: already what was asked
+        return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
+    if refused:
+        status, title, message = READ_PAGES_REFUSED[refused]
+        raise PageError(status, title, message, context={"job_id": job_id})
+    ctx.wake_worker()
+    log_event(logger, "job_read_pages", job_id=job_id)
+    flash(
+        request,
+        "Your document is queued to be converted with its scanned and handwritten pages read. "
+        "Its pages were counted against today's pages."
+        if recounted
+        else "Your document is queued to be converted again with its scanned and handwritten "
+        "pages read. Your decisions are kept, and nothing was counted against your daily pages.",
+        undo=False,
+        kind="success",
+    )
+    return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
+
+
 @router.post("/jobs/{job_id}/cancel", dependencies=[limited("retry"), Depends(require_csrf)])
 @submit_once("job.cancel")
 def cancel_job(request: Request, job_id: str, user: UserDep) -> Response:
@@ -2239,18 +2411,20 @@ def cancel_job(request: Request, job_id: str, user: UserDep) -> Response:
     begun stops at once and its pages come back (when they were counted today); one a worker
     has begun is asked to stop, and the worker ends it at its next beat (`web.worker`) with
     nothing returned. Either way the upload is kept: "Convert it" starts it again, or it can be
-    deleted."""
+    deleted. A finished document that was being converted again is finished again, with the file
+    it had (`web.retry.stop`)."""
     ctx = get_ctx(request)
     enforce(request, "retry_user", user.id)
     now = utcnow()
     gave_back = False
+    at_once = False
+    kept_file = False
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER, lock=True)
         owned_id = job.id
         if job.status == JobStatus.QUEUED:
-            job.status = JobStatus.FAILED
-            job.error_code = states.CANCELED
-            job.finished_at = now
+            at_once = True
+            kept_file = not retry_rules.stop(job, states.CANCELED, now)
             if not job.attempts and utc_today(as_utc(job.created_at)) == utc_today(now):
                 gave_back = give_back_pages(session, user.id, job.page_count, day=utc_today(now))
             stopped = True
@@ -2268,12 +2442,19 @@ def cancel_job(request: Request, job_id: str, user: UserDep) -> Response:
             context={"job_id": job_id},
         )
     log_event(logger, "job_cancel_requested", job_id=owned_id, pages_given_back=gave_back)
-    flash(
-        request,
-        "Canceled. Your file is kept; you can convert it later or delete it.",
-        undo=False,
-        kind="success",
-    )
+    # A converting document stops at its next step, not now: the notice says what is
+    # happening (neutral), so it agrees with the status box ("Stopping") until it has.
+    if at_once:
+        flash(
+            request,
+            "Canceled. The file from before the new conversion is still here."
+            if kept_file
+            else "Canceled. Your file is kept; you can convert it later or delete it.",
+            undo=False,
+            kind="success",
+        )
+    else:
+        flash(request, "Stopping. Your file is kept.", undo=False, kind="info")
     return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
 
 
@@ -2300,11 +2481,26 @@ def slug(text: str) -> str:
     return words
 
 
-def download_filename(title: str, job_id: str) -> str:
-    """The document's title as a slug plus the start of its id, so two versions of a
-    handout (or two uploads called "source.pdf") never overwrite each other in a
-    Downloads folder or a course's files (UX review MF24)."""
-    return f"{slug(title) or 'document'}-{job_id[:6]}.html"
+def file_stem(filename: str) -> str:
+    """The uploaded file's name without its ending, as a file name can carry it on any system:
+    letters and digits of any script, "-" and "_" kept as they are (case too), any other run
+    of characters one hyphen. "Lab 3_kinematics.pdf" -> "Lab-3_kinematics"."""
+    stem = PurePosixPath(filename or "").stem
+    words = re.sub(r"[^\w-]+", "-", unicodedata.normalize("NFKC", stem)).strip("-_")
+    if len(words) > MAX_SLUG:
+        cut = words[:MAX_SLUG]
+        words = cut.rsplit("-", 1)[0] if "-" in cut else cut
+    return words
+
+
+def download_filename(filename: str, title: str, job_id: str, *, extra: str = "") -> str:
+    """The uploaded file's name (`file_stem`), so an office files the converted copy next to
+    the original, or the title's slug when that name holds no letter or digit, plus the start
+    of the id, so two versions of a handout (or two uploads called "source.pdf") never
+    overwrite each other in a Downloads folder or a course's files (UX review MF24). Every file
+    made from a document is named from this: HTML, Word, EPUB, Canvas, Cartridge, the record
+    and the entries of a zip. `extra` follows the name ("-combined")."""
+    return f"{file_stem(filename) or slug(title) or 'document'}{extra}-{job_id[:6]}.html"
 
 
 def content_disposition(filename: str) -> str:
@@ -2334,17 +2530,22 @@ def head_reply(media_type: str, disposition_name: str) -> Response:
 @router.get("/jobs/{job_id}/download")
 def download(request: Request, job_id: str, user: UserDep) -> Response:
     ctx = get_ctx(request)
+
+    def allow(job: Job, role: str) -> output.ExportState:
+        return output.check(request, job, role, "html")
+
     with session_scope(ctx.factory) as session:
-        job = job_access(session, job_id, user, VIEW)
-        state = output.check(request, job, role_of(session, job, user), "html")
         if is_head(request):  # the headers need the name only, not a re-render
+            job = job_access(session, job_id, user, VIEW)
+            state = allow(job, role_of(session, job, user))
             title = documents.document_title(job).text
-            name = output.file_name(download_filename(title, job.id), state)
+            name = output.file_name(download_filename(job.filename, title, job.id), state)
             return head_reply("text/html; charset=utf-8", name)
-        job = current_html(ctx, session, job)
+        job, state, html = current_file(
+            ctx, session, job_id, user, allow, lambda job, st: served_html(ctx, session, job, st)
+        )
         title = documents.document_title(job).text
-        html = served_html(ctx, session, job, state)
-        name = output.file_name(download_filename(title, job.id), state)
+        name = output.file_name(download_filename(job.filename, title, job.id), state)
         still_open = state.open_decisions
         if is_owner(job, user):  # only the owner's use keeps a document longer (G1)
             retention.restart_clock(job, ctx.settings)  # a download is activity (T1-8)
@@ -2361,9 +2562,9 @@ def download(request: Request, job_id: str, user: UserDep) -> Response:
     )
 
 
-def canvas_filename(title: str, job_id: str) -> str:
-    """The Canvas zip's name: the HTML file's name, with a zip's ending."""
-    return "canvas-" + download_filename(title, job_id).removesuffix(".html") + ".zip"
+def canvas_filename(base: str) -> str:
+    """The Canvas zip's name: the HTML file's name (`base`, without its ending), as a zip."""
+    return f"canvas-{base}.zip"
 
 
 @router.get("/jobs/{job_id}/download/canvas")
@@ -2381,8 +2582,10 @@ def download_canvas(request: Request, job_id: str, user: UserDep, course: str = 
             context={"job_id": job_id},
         )
     ctx = get_ctx(request)
-    html, title, job_ref, state, version = _canvas_source(request, user, job_id, "canvas", number)
-    name = canvas_filename(title, job_ref)
+    html, title, job_ref, base, state, version = _canvas_source(
+        request, user, job_id, "canvas", number
+    )
+    name = canvas_filename(base)
     if is_head(request):
         return head_reply("application/zip", output.file_name(name, state))
     data = export_store.get_or_build(
@@ -2392,7 +2595,7 @@ def download_canvas(request: Request, job_id: str, user: UserDep, course: str = 
         "canvas",
         html,
         title,
-        lambda: export_canvas.build_zip(_canvas_export(html, title, job_ref, number)),
+        lambda: export_canvas.build_zip(_canvas_export(html, title, job_ref, base, number)),
         options=f"course={number or ''}",
     )
     events.record_download(
@@ -2413,9 +2616,9 @@ def download_canvas(request: Request, job_id: str, user: UserDep, course: str = 
     )
 
 
-def cartridge_filename(title: str, job_id: str) -> str:
-    """The Common Cartridge's name: the HTML file's name, with the cartridge ending."""
-    return download_filename(title, job_id).removesuffix(".html") + ".imscc"
+def cartridge_filename(base: str) -> str:
+    """The Common Cartridge's name: the HTML file's name (`base`), with the cartridge ending."""
+    return f"{base}.imscc"
 
 
 @router.get("/jobs/{job_id}/download/cartridge")
@@ -2424,8 +2627,10 @@ def download_cartridge(request: Request, job_id: str, user: UserDep) -> Response
     which Canvas, Blackboard, Moodle and D2L import. A GET like the other downloads, for the
     owner only."""
     ctx = get_ctx(request)
-    html, title, job_ref, state, version = _canvas_source(request, user, job_id, "cartridge", None)
-    name = cartridge_filename(title, job_ref)
+    html, title, job_ref, base, state, version = _canvas_source(
+        request, user, job_id, "cartridge", None
+    )
+    name = cartridge_filename(base)
     if is_head(request):
         return head_reply("application/zip", output.file_name(name, state))
     data = export_store.get_or_build(
@@ -2435,7 +2640,7 @@ def download_cartridge(request: Request, job_id: str, user: UserDep) -> Response
         "cartridge",
         html,
         title,
-        lambda: export_cartridge.build_cartridge(_canvas_export(html, title, job_ref, None)),
+        lambda: export_cartridge.build_cartridge(_canvas_export(html, title, job_ref, base, None)),
     )
     events.record_download(
         ctx.factory,
@@ -2489,6 +2694,12 @@ def combine_page(request: Request, job_id: str, user: UserDep) -> Response:
         return _combine_page(request, session, job)
 
 
+def combined_filename(first: Job, ref: str) -> str:
+    """The joined file's name: the source file's, with "-combined" (`download_filename`)."""
+    title = combine_rules.title_of(first)
+    return download_filename(combine_rules.source_filename(first), title, ref, extra="-combined")
+
+
 @router.get("/jobs/{job_id}/combine")
 def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "html") -> Response:
     """One HTML file from the finished parts of this document's source that the owner still
@@ -2506,20 +2717,17 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER)
         require_done(job)
-        kept = combine_rules.kept_parts(session, job)
+        kept = combine_rules.kept_parts(session, job, to_join=True)
         if len(kept) < 2:  # nothing to join yet: the page says what each part still needs
             return _combine_page(request, session, job)
         if is_head(request):  # the name and type only: nothing joined, no clock restarted
-            head_name = download_filename(
-                f"{combine_rules.title_of(kept[0].job)} combined", job.part_group or job.id
-            )
+            head_name = combined_filename(kept[0].job, job.part_group or job.id)
             if file_type == "html":
                 return head_reply("text/html; charset=utf-8", head_name)
             return head_reply(
                 exports.media_type(file_type), head_name.removesuffix(".html") + "." + file_type
             )
-        title = combine_rules.title_of(kept[0].job)
-        name = download_filename(f"{title} combined", job.part_group or job.id)
+        name = combined_filename(kept[0].job, job.part_group or job.id)
         media = "text/html; charset=utf-8"
         if file_type != "html":
             name = name.removesuffix(".html") + "." + file_type
@@ -2529,7 +2737,6 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
                 session,
                 kept,
                 file_type,
-                math_alttext=ctx.settings.mathml_alttext,
                 make=lambda html, title: exports.make_file(file_type, html, title),
             )
         except combine_rules.combine.CombineError as exc:
@@ -2596,39 +2803,48 @@ def export_failed_words(version: str, code: str) -> str:
 
 def _canvas_source(
     request: Request, user: CurrentUser, job_id: str, file_type: str, number: str | None
-) -> tuple[str, str, str, output.ExportState, int]:
-    """(html, title, job id, state, result version) of the finished document for a Canvas
+) -> tuple[str, str, str, str, output.ExportState, int]:
+    """(html, title, job id, file name without its ending, state, result version) of the
+    finished document for a Canvas
     download: done, up to date, through the draft gate `output.check` (a draft carries its
     banner). The deletion clock restarts, except for a HEAD, which only asks (`head_reply`)."""
     ctx = get_ctx(request)
+
+    def allow(job: Job, role: str) -> output.ExportState:
+        return output.check(request, job, role, file_type, course=number or "")
+
     with session_scope(ctx.factory) as session:
-        job = job_access(session, job_id, user, VIEW)
-        role = role_of(session, job, user)
-        state = output.check(request, job, role, file_type, course=number or "")
-        if is_head(request):  # the headers need the title only, not a re-render
-            return "", documents.document_title(job).text, job.id, state, 0
-        job = current_html(ctx, session, job)
-        title = documents.document_title(job).text
-        html, job_ref, version = (
-            served_html(ctx, session, job, state),
-            job.id,
-            job.result_version or 0,
+        if is_head(request):  # the headers need the name only, not a re-render
+            job = job_access(session, job_id, user, VIEW)
+            state = allow(job, role_of(session, job, user))
+            title = documents.document_title(job).text
+            base = download_filename(job.filename, title, job.id).removesuffix(".html")
+            return "", title, job.id, base, state, 0
+        job, state, html = current_file(
+            ctx, session, job_id, user, allow, lambda job, st: served_html(ctx, session, job, st)
         )
+        title = documents.document_title(job).text
+        base = download_filename(job.filename, title, job.id).removesuffix(".html")
+        job_ref, version = job.id, job.result_version or 0
         if is_owner(job, user):  # only the owner's use keeps a document longer (G1)
             retention.restart_clock(job, ctx.settings)  # a download is activity, as for the HTML
-    return html, title, job_ref, state, version
+    return html, title, job_ref, base, state, version
 
 
 def _canvas_export(
-    html: str, title: str, job_ref: str, number: str | None
+    html: str, title: str, job_ref: str, base: str, number: str | None
 ) -> export_canvas.CanvasExport:
-    """The document's HTML exported for Canvas. A picture the export cannot hold is a 409
-    page, and the HTML file stays available."""
+    """The document's HTML exported for Canvas, in a Files folder named like the zip (`base`,
+    the uploaded file's name), or from the title when that name has no ASCII letter or digit.
+    A picture the export cannot hold is a 409 page, and the HTML file stays available."""
+    folder = export_canvas.folder_name(base.removesuffix(f"-{job_ref[:6]}"), job_ref)
+    if folder == export_canvas.folder_name("", job_ref):
+        folder = export_canvas.folder_name(title, job_ref)
     try:
         return export_canvas.export_canvas(
             html,
             title=title,
-            folder=export_canvas.folder_name(title, job_ref),
+            folder=folder,
             course_number=number,
         )
     except export_canvas.CanvasExportError as exc:
@@ -2645,27 +2861,24 @@ def _canvas_export(
 def view(request: Request, job_id: str, user: UserDep) -> Response:
     ctx = get_ctx(request)
     with session_scope(ctx.factory) as session:
-        job = job_access(session, job_id, user, VIEW)
-        require_done(job)
         # The preview can be saved as it is, so a draft says so here as in its download; a
         # reader is never shown one (`output.shown`).
-        state = output.shown(job, role_of(session, job, user))
-        html = served_html(ctx, session, current_html(ctx, session, job), state)
+        html = current_file(
+            ctx,
+            session,
+            job_id,
+            user,
+            output.shown,
+            lambda job, state: served_html(ctx, session, job, state),
+        ).taken
     events.record(
         ctx.factory, ctx.settings, user.id, events.HTML_VIEWED, job_ref=job_id, once_per_visit=True
     )
-    return student_page(html)
-
-
-def student_page(html: str, headers: dict[str, str] | None = None) -> Response:
-    """The student version as the browser gets it: the bare HTML under the sandboxing policy
-    (`VIEW_CSP`: no script, no form, no access to the app). The one function that serves it, for
-    the owner's preview here and for a class link (`routes.class_link`), which adds its own
-    headers."""
+    # The bare HTML under the sandboxing policy: no script, no form, no access to the app.
     return Response(
         html,
         media_type="text/html; charset=utf-8",
-        headers={"Content-Security-Policy": VIEW_CSP, **(headers or {})},
+        headers={"Content-Security-Policy": VIEW_CSP},
     )
 
 
@@ -2754,9 +2967,14 @@ def _delete_now(request: Request, job_id: str, user: CurrentUser) -> Response:
 
     with session_scope(get_ctx(request).factory) as session:
         job = job_access(session, job_id, user, OWNER)
+        # The line says which document went (at the end of a term an office deletes tens of
+        # them) by what My documents shows beside it, its upload time and pages: a notice lives
+        # in the session cookie, which carries no content (`deps.flash`), so not its name.
+        pages = f" ({documents.plural(job.page_count, 'page', 'pages')})" if job.page_count else ""
+        named = f"The document uploaded {format_when(job.created_at)}{pages}"
         # The one supported deletion path: counts the job's categories before deleting.
         delete_jobs(session, [job.id])
         events.forget_upload(session, job_id)  # the file's fingerprint goes with it
     log_event(logger, "job_deleted", job_id=job_id, reason="user")
-    flash(request, "Your document and everything made from it have been deleted.", kind="success")
+    flash(request, f"{named} and everything made from it have been deleted.", kind="success")
     return RedirectResponse("/app", status_code=303)

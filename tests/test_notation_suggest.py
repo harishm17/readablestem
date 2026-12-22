@@ -15,8 +15,6 @@ from readablestem.core.types import (
 )
 from readablestem.pipeline import notation_suggest as ns
 
-BOLD_D = "\U0001d41d"
-
 
 def equation(eid: str, page: int, latex: str, *, status=Status.ACCEPTED, text=None):
     element = Element(
@@ -59,10 +57,6 @@ def result_of(*pairs, paragraphs=()) -> DocumentResult:
             pages=2, elements=len(elements), cost_usd=0.0, latency_ms=0, model_calls=0
         ),
     )
-
-
-def keys(found: list[ns.Suggestion]) -> list[str]:
-    return [s.canonical for s in found]
 
 
 def test_styled_letters_accents_and_operators_in_equations_are_found():

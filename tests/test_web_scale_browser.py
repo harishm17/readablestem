@@ -34,7 +34,6 @@ sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
 
 WIDE = {"width": 1280, "height": 800}
-NARROW = {"width": 320, "height": 640}
 
 
 def output():
@@ -116,7 +115,7 @@ def test_accept_all_equations_from_the_keyboard_then_undo(site, browser, job):
         "Accept equations that passed every check"
     )
     assert page.locator(".bulk-preview > li").count() == 2
-    accept = page.get_by_role("button", name="Accept these 2 equations").first  # one at each end
+    accept = page.get_by_role("button", name="Accept the ticked equations").first  # one at each end
     presses = tab_to(page, accept)
     assert presses <= 20
     page.keyboard.press("Enter")
@@ -206,10 +205,10 @@ def states(site, job: str):
     }
 
 
-@pytest.mark.parametrize("viewport", [WIDE], ids=["1280px"])
 def test_new_pages_pass_wcag22_aa_and_best_practice_without_sideways_scrolling(
-    site, browser, job, axe_source, viewport
+    site, browser, job, axe_source
 ):
+    viewport = WIDE
     context, page = open_page(browser, site, viewport=viewport)
     found: dict[str, list[dict]] = {}
     overflow: dict[str, int] = {}
@@ -243,7 +242,6 @@ def test_forced_colors_and_reduced_motion_keep_the_controls_visible_and_still(si
 
 
 BOXES = [(40, 14), (120, 30), (300, 60), (520, 40), (150, 200), (60, 12), (640, 300), (80, 24)]
-PHONE = {"width": 430, "height": 800}
 
 
 def _crop_png(width_pt: float, height_pt: float) -> bytes:
@@ -346,15 +344,13 @@ MEASURE_CROPS = """async () => {
 }"""
 
 
-@pytest.mark.parametrize("viewport", [WIDE], ids=["desktop"])
-def test_every_crop_has_one_scale_none_is_cut_off_and_the_button_is_in_view(
-    sized, browser, viewport
-):
+def test_every_crop_has_one_scale_none_is_cut_off_and_the_button_is_in_view(sized, browser):
     """A document with crops of very different sizes: on the accept-many page, the card and a
     tall figure's card, each crop is drawn at one scale (the shown width over the file's width is
     the same for all), unstretched, and whole: one wider than the column scrolls in a box the
     keyboard reaches and says so. The page never scrolls sideways, and the confirming button
     is on screen as the accept-many page opens."""
+    viewport = WIDE
     job_id = upload(sized, browser)
     assert sized.run_worker() == job_id
     context, page = open_page(browser, sized, viewport=viewport)

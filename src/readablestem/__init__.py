@@ -1,11 +1,11 @@
 """ReadableSTEM: assists with making STEM course materials accessible.
 
-`__version__` is the package's own. The version that results and eval reports are measured
-under is `readablestem.pipeline.run.PIPELINE_VERSION`, bumped when the conversion's behaviour
-changes (docs/eval.md, "Versions of the committed reports").
+A release is named by its pipeline version, `readablestem.pipeline.run.PIPELINE_VERSION`, bumped
+when the conversion's behaviour changes (docs/eval.md, "Versions of the committed reports"); the
+HTML it writes carries `pipeline.assemble.RENDER_VERSION`. The package version in pyproject.toml
+is never bumped, so nothing a person reads names it: the review record, the file's generator tag
+and `readablestem --version` name the pipeline version.
 """
-
-__version__ = "0.1.0"
 
 import os as _os
 

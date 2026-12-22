@@ -3,16 +3,13 @@
 Prices are USD per 1M tokens. The OpenAI rows are copied from
 https://developers.openai.com/api/docs/pricing on 2026-10-07 (standard tier, short
 context). Reasoning tokens are billed as output tokens and are already included in
-`output_tokens`. Update `PRICES_CHECKED` when you re-check.
+`output_tokens`. Update that date when you re-check.
 
 The Anthropic rows (`claude-*`) are from the Claude API model and pricing table
-(`ANTHROPIC_PRICES_SOURCE`; first-party API, standard tier, no batch discount), read again
-on `ANTHROPIC_PRICES_CHECKED`; see the block above them for the cache rules. Thinking tokens
-are billed as output tokens and are included in `output_tokens`. Change the rows only from a
+(https://platform.claude.com/docs/en/about-claude/pricing; first-party API, standard tier, no
+batch discount), read again on 2026-11-11; see the block above them for the cache rules. Thinking
+tokens are billed as output tokens and are included in `output_tokens`. Change the rows only from a
 new reading of that table, and update the date with them.
-
-The Decisions API (the second automated check, `models.decisions_client`) has a price
-list of its own, `DECISIONS_PRICES`, at the end of this module.
 """
 
 from __future__ import annotations
@@ -21,10 +18,6 @@ import math
 import struct
 from collections.abc import Sequence
 from dataclasses import dataclass
-
-PRICES_CHECKED = "2026-10-07"
-ANTHROPIC_PRICES_CHECKED = "2026-11-11"
-ANTHROPIC_PRICES_SOURCE = "https://platform.claude.com/docs/en/about-claude/pricing"
 
 # Upper bound used when reserving spend before a call. OpenAI bills a high-detail image by
 # 512 px tiles; a crop the pipeline sends is at most 2048 px on its long side, which stays
@@ -81,14 +74,11 @@ PRICES: dict[str, Price] = {
 # --- Anthropic Claude API ---------------------------------------------------------------
 #
 # From the model table of the Claude API reference and its prompt-caching and model notes,
-# as read on `ANTHROPIC_PRICES_CHECKED`. Cache reads are 0.1x the input rate on Haiku 5.5,
+# as read on 2026-11-11. Cache reads are 0.1x the input rate on Haiku 5.5,
 # 0.05x on Opus 5.5 ($0.20) and on Sonnet 5.5 ($0.10), and 0.025x on Fable 5.2 ($0.20). A
 # cache write costs 1.25x the input rate for the 5-minute lifetime (the only one the client
 # asks for; 2x for 1 hour). Haiku 5.5 has two rate cards, chosen by prompt length: $0.10 /
 # $0.50 up to 100K tokens, $0.50 / $2.50 beyond, with the same multipliers.
-#
-# Sonnet 5.5's cache reads were $0.20 here until 2026-11-11, twice the published rate, so
-# the cached part of a second check was overstated; nothing was understated.
 #
 # claude-fable-5-2 has a row so that a ladder with it can be costed from a recording. No
 # step is set to it, and the client's requests have not been tried against it: by the API
@@ -322,36 +312,25 @@ def estimate_max_cost_usd(
 # --- Reservation sizes, from measured calls ---------------------------------------------
 #
 # The worst case above is what a call could cost if it filled its output limit with
-# thinking, with the largest image. A call of the pipeline costs a fraction of it: on the
-# replay below the dearest call of each step was 0.18 to 0.6 of its worst case, and an Opus
-# equation read held about $0.099 and cost $0.0025 at the median. Holds that are many times
-# the cost starve a job that is far under its cap: eight reads in flight hold $0.79, more than
-# the $0.33 that was left of a $0.60 run cap with $0.27 spent.
-# A reservation is therefore the worst case of the request, or the measured size of its
-# step on its model when that is less.
+# thinking, with the largest image. A call of the pipeline costs a fraction of it, and holds
+# many times the cost starve a job that is far under its cap. A reservation is therefore the
+# worst case of the request, or the measured size of its step on its model when that is less.
 #
 # The size is twice the dearest call of the step on the model in the replay of the corpus's
-# recorded answers (`readablestem eval cost`; every request a conversion sent, 1,376 calls of
-# 39 uploads, under the production profile, dollars as recorded), rounded up. Its number of
-# calls is in the comment on its row. One equation call of the recordings is left out of
-# the dearest: its $0.1039 is a send charged at its reservation after no usage came back
-# plus the retry's $0.0038 (`ModelCall.billed_unseen_usd`), not a cost. A step that is not
-# in the table has no measured call (the page steps, the judge, the checks) and holds its
-# worst case. A call that costs more than its reservation is settled at what it cost and
-# logged (`model_call_over_reservation`): widen its row from a new replay.
-RESERVATIONS_MEASURED = "2026-11-18"
+# recorded answers (`readablestem eval cost`, under the production profile), rounded up; the
+# number of calls is in the comment on its row. A step that is not in the table has no
+# measured call (the page steps, the judge, the checks) and holds its worst case. A call that
+# costs more than its reservation is settled at what it cost and logged
+# (`model_call_over_reservation`): widen its row from a new replay.
+# Measured 2026-11-18.
 RESERVATIONS: dict[tuple[str, str], float] = {
     ("equation", "claude-haiku-5-5"): 0.0015,  # dearest of 685: $0.0007
     ("equation", "claude-opus-5-5"): 0.046,  # 440: $0.023
-    # A figure call with the long prompt can write ~4,900 tokens of transcription (the output
-    # limit `figure_step.LONG_MAX_OUTPUT_TOKENS`, 6,144, is the cap of the calls this row holds):
-    # ~$0.11 on opus with the page's image, so the row holds that, not twice the dearest short
-    # call. Raised 2026-12-11 by arithmetic from the prices and the limit; the recorded calls
-    # (41 and 156, dearest $0.0007 and $0.0325) all fit under it. A call over it is settled at
-    # what it cost. The roomy second ask of a cut-off long answer
-    # (`figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS`) is not one of these calls: it asks for more
-    # output than the row was sized for, so it holds the row plus the extra output it asks for
-    # at the model's output price (`reservation_usd`).
+    # Sized from the prices and the output limit (`figure_step.LONG_MAX_OUTPUT_TOKENS`, 6,144),
+    # not from the recorded calls: a long answer can write ~4,900 tokens of transcription, ~$0.11
+    # on opus with the page's image. The roomy second ask of a cut-off long answer
+    # (`figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS`) holds the row plus the extra output it asks
+    # for at the model's output price (`reservation_usd`).
     ("figure", "claude-haiku-5-5"): 0.003,
     ("figure", "claude-opus-5-5"): 0.13,
     ("image_page", "claude-opus-5-5"): 0.142,  # 14: $0.0707
@@ -399,68 +378,3 @@ def reservation_usd(
     if max_output_tokens is not None and sized_for is not None and max_output_tokens > sized_for:
         measured += (max_output_tokens - sized_for) * price_for(model).output / 1_000_000
     return min(worst_case_usd, measured)
-
-
-# --- Decisions API (POST /v1/decisions; ADR 0005) --------------------------------------
-#
-# Its own price list: the endpoint bills input tokens only (no output, cache-read or
-# cache-write charge), at a rate specific to /v1/decisions, and serves gpt-6-luna only.
-# Checked 2026-10-08 (https://developers.openai.com/api/docs/guides/decisions and the
-# pricing page). Input above DECISIONS_LONG_CONTEXT_TOKENS is billed at twice the rate.
-DECISIONS_PRICES_CHECKED = "2026-10-08"
-DECISIONS_PRICES: dict[str, Price] = {
-    "gpt-6-luna": Price(input=0.10, cached_input=0.10, output=0.0),
-}
-DECISIONS_LONG_CONTEXT_TOKENS = 272_000
-# The shared input is billed once per request; each answered question adds a hidden
-# prompt of about 140-150 tokens plus its own text (measured 2026-10-08: +149 to +151
-# tokens per one-line question, +184 per question of the figure check's length). So the
-# reservation is per question: this overhead plus the question's own characters at the
-# generous MAX_TEXT_TOKENS_PER_CHAR, never a flat number.
-DECISIONS_QUESTION_OVERHEAD_TOKENS = 160
-# Message framing around the shared input (role, part separators).
-DECISIONS_INPUT_OVERHEAD_TOKENS = 50
-
-
-def decisions_price_for(model: str) -> Price:
-    try:
-        return DECISIONS_PRICES[model]
-    except KeyError:
-        raise UnknownModelError(
-            f"no Decisions price for model {model!r}; add it to readablestem/models/pricing.py"
-        ) from None
-
-
-def _decisions_usd(model: str, input_tokens: int) -> float:
-    price = decisions_price_for(model)
-    rate = price.input * (2 if input_tokens > DECISIONS_LONG_CONTEXT_TOKENS else 1)
-    return max(0, input_tokens) * rate / 1_000_000
-
-
-def decisions_cost_usd(model: str, input_tokens: int) -> float:
-    """Actual cost of one Decisions request from its usage (input tokens only)."""
-    return _decisions_usd(model, input_tokens)
-
-
-def decisions_question_tokens(question_chars: int) -> int:
-    """Upper bound of the tokens one answered question adds: the hidden per-question
-    prompt plus its own text (instructions, name, choice values and descriptions)."""
-    return DECISIONS_QUESTION_OVERHEAD_TOKENS + int(question_chars * MAX_TEXT_TOKENS_PER_CHAR)
-
-
-def estimate_decisions_max_cost_usd(
-    model: str, *, n_images: int, text_chars: int, question_chars: list[int]
-) -> float:
-    """Worst-case cost of one Decisions request, for the reservation made before sending.
-
-    The shared input (images at detail "high", which `MAX_IMAGE_TOKENS` bounds, and the
-    text parts) is counted once; every question adds `decisions_question_tokens` of its
-    own length.
-    """
-    input_tokens = (
-        DECISIONS_INPUT_OVERHEAD_TOKENS
-        + n_images * MAX_IMAGE_TOKENS
-        + int(text_chars * MAX_TEXT_TOKENS_PER_CHAR)
-        + sum(decisions_question_tokens(chars) for chars in question_chars)
-    )
-    return _decisions_usd(model, input_tokens)

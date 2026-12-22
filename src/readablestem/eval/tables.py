@@ -8,8 +8,8 @@ runs the pipeline on each PDF and scores every table against gold:
 
 - local mode: `layout.analyze` finds the tables and builds their grid from the PDF's
   own words and lines (`Element.table`, source "local"); no model call. The review load
-  is what the pipeline asks without rebuilding (`table_step.rebuild` with tables off).
-- model mode: the same, then `table_step.rebuild` on each table's crop with tables on
+  is one decision for each table kept as its picture (`table_not_rebuilt`).
+- model mode: the same, then `table_step.rebuild` on each table's crop
   (`--max-usd` caps the spend); the proposal (`Fix.table`) is what is scored.
 
 What is measured (docs/eval.md "tables"):
@@ -53,7 +53,6 @@ PDFs from a directory outside git and reports counts only: no file names, no tex
 
 from __future__ import annotations
 
-import contextvars
 import hashlib
 import json
 import random
@@ -65,7 +64,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from functools import lru_cache, partial
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
@@ -74,16 +73,13 @@ import pymupdf
 
 from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, JobBudget
-from readablestem.core.types import ConversionOptions, Element, Fix, Kind, TableGrid
+from readablestem.core.types import Element, Fix, Kind, Status, TableGrid
 from readablestem.eval import gate, run_record, ted
 from readablestem.eval import pipeline_eval as pe
 from readablestem.eval.equations import MathMLError, canonical, normalize
 from readablestem.models.base import VisionClient
-from readablestem.models.fake import FakeVisionClient
 from readablestem.ops import profile as run_profile
 from readablestem.pipeline import layout, page_type, run, table_step
-from readablestem.pipeline import options as run_options
-from readablestem.pipeline.tables import PrintedWord
 
 TASK = "tables"
 TABLE_STYLES = ("grid", "booktabs", "norules")
@@ -114,7 +110,6 @@ TABLE_GOLD_PAGES: dict[str, tuple[str, ...]] = {
         "4-2-mean-or-expected-value-and-standard-deviation",
     ),
 }
-TABLE_GOLD_DATE = "2026-10-08"  # retrieval date of the committed table gold
 TABLE_GOLD_DIR = Path("data/gold/tables")  # relative to the project root
 AUTHORED_DIR = Path("data/authored/tables")
 REFERENCE_PAGES = "reference_pages.json"  # in TABLE_GOLD_DIR
@@ -463,8 +458,7 @@ def header_text(text: str | None) -> str:
     table-bench's predictions (which carry no such mark) score as before. A formula header
     the model reads as maths writes its text with the marks of the LaTeX it came from
     (`d_i`, `v_w (m/s)`, `10^-18`), where the PDF's own text has the letters and digits
-    (`di`, `vw (m/s)`, `10-18`): the marks `_ ^ { }` are not compared (2026-10-21: the cause of
-    most of the tables the model lost column-header exactness on, docs/tables.md)."""
+    (`di`, `vw (m/s)`, `10-18`): the marks `_ ^ { }` are not compared."""
     return _SCRIPT_MARKS.sub("", _RAISED.sub(r"\1", norm(text)))
 
 
@@ -1328,33 +1322,16 @@ class TablesConfig:
     real_dir: Path | None = None  # private real documents with labels (labels.json)
 
 
-def _no_model_client() -> VisionClient:
-    """Local mode never calls a model: a fake client with no answers, so a step that
-    tried anyway would get nothing, at no cost."""
-    return FakeVisionClient()
-
-
-def _table_options(mode: Mode) -> ConversionOptions:
-    return ConversionOptions(tables=mode == "model")
-
-
-def _rebuild(
-    element: Element,
-    png: bytes,
-    cfg: TablesConfig,
-    context: str | None,
-    words: tuple[PrintedWord, ...] = (),
-) -> Fix:
+def _rebuild(element: Element, png: bytes, cfg: TablesConfig, context: str | None) -> Fix:
     """The step's fix, isolated as `run` isolates it: an error in the step is a FAILED
     fix ("internal_error"), not a broken run. Spend and configuration errors propagate."""
     from readablestem.config import ConfigError
-    from readablestem.core.types import Status
 
-    client = cfg.client if cfg.mode == "model" and cfg.client is not None else _no_model_client()
-    extra = {"words": words} if words else {}
+    if cfg.client is None:
+        raise ConfigError("the tables task in model mode needs a client")
     try:
         return table_step.rebuild(
-            element, png, client=client, settings=cfg.settings, context_text=context, **extra
+            element, png, client=cfg.client, settings=cfg.settings, context_text=context
         )
     except (BudgetExceeded, ConfigError):
         raise
@@ -1365,33 +1342,32 @@ def _rebuild(
 
 
 def _table_fixes(cfg: TablesConfig, pdf: bytes, elements: list[Element]) -> dict[str, Fix]:
-    """The table step's fix for every table element, with the mode's options in force.
+    """The fix of every table element. Local mode asks no model: each table is kept as its
+    picture, and what is scored is the grid read from the PDF.
 
-    Crops are made here (PyMuPDF on this thread); model calls run on a pool, each in a
-    copy of this context so the options reach them. A `BudgetExceeded` propagates.
+    Crops are made here (PyMuPDF on this thread); model calls run on a pool. A
+    `BudgetExceeded` propagates.
     """
     tables = [e for e in elements if e.kind is Kind.TABLE]
     if not tables:
         return {}
-    contexts = run.context_texts(elements) if cfg.mode == "model" else {}
-    with run_options.using(_table_options(cfg.mode)):
-        crops = {e.id: layout.crop(pdf, e) for e in tables}
-        if cfg.mode == "local":
-            return {e.id: _rebuild(e, crops[e.id], cfg, None) for e in tables}
-        # What the pipeline sends with each crop (`run._Run.table_words`), when it is on.
-        printed = {
-            e.id: tuple(layout.table_words(pdf, e, crops[e.id]))
-            if cfg.settings.table_file_facts
-            else ()
+    if cfg.mode == "local":
+        return {
+            e.id: Fix(
+                element_id=e.id,
+                kind=Kind.TABLE,
+                status=Status.FAILED,
+                reason="table_not_rebuilt",
+            )
             for e in tables
         }
-        with ThreadPoolExecutor(max_workers=max(1, cfg.concurrency)) as pool:
-            futures = {}
-            for e in tables:
-                work = partial(_rebuild, e, crops[e.id], cfg, contexts.get(e.id), printed[e.id])
-                context = contextvars.copy_context()
-                futures[e.id] = pool.submit(context.run, work)
-            return {element_id: future.result() for element_id, future in futures.items()}
+    contexts = run.context_texts(elements)
+    crops = {e.id: layout.crop(pdf, e) for e in tables}
+    with ThreadPoolExecutor(max_workers=max(1, cfg.concurrency)) as pool:
+        futures = {
+            e.id: pool.submit(_rebuild, e, crops[e.id], cfg, contexts.get(e.id)) for e in tables
+        }
+        return {element_id: future.result() for element_id, future in futures.items()}
 
 
 def _prediction(
@@ -1516,7 +1492,6 @@ def _document_item(cfg: TablesConfig, doc: TableDocument, pdf: bytes) -> dict:
         needs_review=sum(1 for f in table_fixes if f.status.value == "needs_review"),
     )
     item.update(pe._calls_summary(calls))
-    item["verifier_cost_usd"] = sum(f.verifier_cost_usd for f in table_fixes)
     item["table_latency_ms"] = [sum(c.latency_ms for c in f.calls) for f in table_fixes]
     item["wall_ms"] = round((time.perf_counter() - started) * 1000)
     return item
@@ -1630,9 +1605,7 @@ def tables_metrics(items: Sequence[dict]) -> dict:
 
 def tables_cost(items: Sequence[dict], budget: JobBudget | None) -> dict:
     """Dollars and seconds per table, per document and per PDF page."""
-    cost = sum(i.get("cost_usd", 0.0) for i in items) + sum(
-        i.get("verifier_cost_usd", 0.0) for i in items
-    )
+    cost = sum(i.get("cost_usd", 0.0) for i in items)
     tables = sum(len(i.get("predicted", [])) for i in items)
     pdf_pages = sum(i.get("pdf_pages", 0) for i in items)
     latencies = [ms for i in items for ms in i.get("table_latency_ms", [])]

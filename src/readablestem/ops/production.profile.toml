@@ -41,13 +41,7 @@ operations = [
   "FAKE_MODELS",
   "MODEL_ANSWERS_FILE",
   "MODEL_ANSWERS_OFFLINE",
-  "MODEL_ANSWERS_REKEY",
   "MODEL_ANSWERS_LIVE_USD",
-  "DECISIONS_TIMEOUT_S",
-  "DECISIONS_CANARY",
-  "CLAUDE_CHECK_TIMEOUT_S",
-  "CLAUDE_CANARY",
-  "CLAUDE_CANARY_MAX_MISSES",
   "DAILY_SPEND_CAP_USD",
   "PER_USER_DAILY_PAGE_QUOTA",
   "OPEN_TIER_DAILY_PAGE_QUOTA",
@@ -88,12 +82,9 @@ operations = [
   "EMAIL_LOGIN_ENABLED",
   "EMAIL_SENDER",
   "EMAIL_LINK_MINUTES",
-  "CRON_TOKEN",
   "SESSION_SECRET_PREVIOUS",
   "RUN_WORKER",
   "WORKER_POLL_S",
-  "WORKER_MODE",
-  "WORKER_SLOTS",
   "PRELOAD_TABLE_MODELS",
   "CONVERSION_MEMORY_MB",
   "TRUSTED_PROXY_HOPS",
@@ -104,18 +95,9 @@ operations = [
   "FEEDBACK_QUESTIONS_ENABLED",
   "EVENTS_ENABLED",
   "ANALYTICS_ENABLED",
-  "MATH_READER_LOCAL_DIR",
-  "MATH_READER_LOCAL_THREADS",
-  "MATH_READER_LOCAL_TIME_S",
-  "MATH_READER_MAX_USD_PER_JOB",
-  "IMAGE_PAGES_SECOND_READER_TIME_S",
   "IMAGE_PAGES_TIMEOUT_S",
   "IMAGE_PAGES_USD_PER_PAGE",
   "IMAGE_PAGES_MAX_USD_PER_JOB",
-  "TRACING_ENABLED",
-  "LANGFUSE_PUBLIC_KEY",
-  "LANGFUSE_SECRET_KEY",
-  "LANGFUSE_HOST",
   "LOG_LEVEL",
 ]
 
@@ -127,54 +109,19 @@ ANTHROPIC_MAIN_MODEL = { value = "claude-opus-5-5", source = "data/realworld/PRE
 ANTHROPIC_CHEAP_MODEL = { value = "claude-haiku-5-5", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "not stated", eval = "none" }
 ANTHROPIC_EFFORT_MAIN = { value = "medium", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04" }
 ANTHROPIC_EFFORT_CHEAP = { value = "low", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04" }
-ANTHROPIC_EFFORT_EQUATION = { value = "unset", source = "not stated; code default" }
-ANTHROPIC_EFFORT_FIGURE = { value = "unset", source = "not stated; code default" }
-ANTHROPIC_EFFORT_PAGE_ORDER = { value = "unset", source = "not stated; code default (medium)" }
 ANTHROPIC_EFFORT_IMAGE_PAGES = { value = "unset", source = "not stated; code default" }
 ANTHROPIC_NOTICE_IN_SYSTEM = { value = true, source = "not stated; code default", reason = "The same answers on the development sets and 6-10% less per call once the cache is warm.", eval = "docs/eval.md" }
-EQUATION_FILE_FACTS = { value = false, source = "not stated; code default (new in port/equation-file-facts, off until the paid arm-B measurement, docs/steps.md \"The file's characters in the request\")", reason = "Off because it changes the equation request, so the recorded equation answers of the files with glyphs stop matching; turning it on comes with the measurement, a re-recording and a pipeline version bump.", eval = "none" }
-PAGE_ORDER_MODEL = { value = "unset", source = "not stated; code default (the cheap model)", reason = "not stated", eval = "none" }
-PAGE_ORDER_MAX_OUTPUT_TOKENS = { value = 16000, source = "not stated; code default" }
-TABLE_FILE_FACTS = { value = false, source = "not stated; code default (new in port/table-figure-scan-facts, off until a measurement and a re-recording, docs/tables.md)", reason = "Off because it changes every table request (the words printed in the box go with the crop and the prompt is another), so the recorded table answers stop matching; turning it on comes with a re-recording and a pipeline version bump.", eval = "none" }
-FIGURE_LABELS_ALWAYS = { value = false, source = "not stated; code default (new in port/table-figure-scan-facts, docs/steps.md \"Figures\")", reason = "Off because it changes every figure request (the labels printed in the figure go with it and the prompts say what they are for), so the recorded figure answers stop matching; turning it on comes with a re-recording and a pipeline version bump.", eval = "none" }
 FIGURE_MODEL_MAX_EDGE_PX = { value = "unset", source = "not stated; code default" }
-ACCEPT_CONFIDENCE_BY_MODEL = { value = {}, source = "not stated; code default" }
 ANTHROPIC_REFUSAL_FALLBACK = { value = true, source = "not stated; code default", reason = "A request a safety classifier declines is re-run by Anthropic on the model it recommends, not returned as a refusal.", eval = "none" }
 AUTO_ACCEPT_CONFIDENCE = { value = 0.85, source = "not stated; code default" }
 ABSTAIN_CONFIDENCE = { value = 0.4, source = "not stated; code default" }
-DECISIONS_MODEL = { value = "gpt-6-luna", source = "not stated; code default", reason = "Only gpt-6-luna serves the Decisions API.", eval = "docs/decisions/0005-decisions-api.md" }
-DECISIONS_FIGURE_VERIFY = { value = false, source = "railway variables as recorded for the audit server of 2026-11-09; does nothing while MODEL_PROVIDER=anthropic (.railway/railway.ts:98)", reason = "Does nothing while MODEL_PROVIDER=anthropic, because the Decisions API is OpenAI's; written false so the plan stays empty.", eval = "none" }
-DECISIONS_FIGURE_FLAG_BELOW = { value = 0.5, source = "not stated; code default" }
-DECISIONS_EQUATION_SHADOW = { value = false, source = "railway variables as recorded for the audit server of 2026-11-09; does nothing while MODEL_PROVIDER=anthropic (.railway/railway.ts:98)", reason = "Does nothing while MODEL_PROVIDER=anthropic, because the Decisions API is OpenAI's; written false so the plan stays empty.", eval = "none" }
-DECISIONS_EQUATION_FLAG_AT = { value = 0.2, source = "not stated; code default" }
-CLAUDE_SECOND_CHECK = { value = "off", source = ".railway/railway.ts:136-138 and docs/deploy-railway.md:163 at 693cca24, off since 2026-11-09", reason = "On the first real-model walkthrough (2026-11-09) the shadow check changed no output and cost about 16% of the spend.", eval = "none" }
-CLAUDE_CHECK_MODEL = { value = "claude-sonnet-5-5", source = "not stated; code default", reason = "It must not be the model that read the page for the check to be independent, and sonnet is neither the main nor the cheap model.", eval = "none" }
-CLAUDE_CHECK_EFFORT = { value = "low", source = "not stated; code default" }
-CLAUDE_CHECK_SCOPE = { value = "accepted", source = "not stated; code default", reason = "The proposals that reach a student without a person's decision are what a second look is for.", eval = "none" }
 # Word and PowerPoint uploads work only where the image has the converter. Before an image
 # that has it goes to production: equations typed as plain text are lost and the pages say
 # "Your PDF" for a Word source (audit findings F-030, F-060).
 OFFICE_INPUT_ENABLED = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
-MATH_READER_CLAUDE_ENABLED = { value = false, source = "not stated; code default", reason = "A reader sends a crop to a model provider, so a production start is refused while one is on and the privacy notice does not name that provider.", eval = "docs/math-readers.md" }
-MATH_READER_CLAUDE_MODEL = { value = "claude-sonnet-5-5", source = "not stated; code default", reason = "not stated", eval = "none" }
-MATH_READER_CLAUDE_EFFORT = { value = "medium", source = "not stated; code default" }
-MATH_READER_OPENAI_ENABLED = { value = false, source = "not stated; code default", reason = "A reader sends a crop to a model provider, so a production start is refused while one is on and the privacy notice does not name that provider.", eval = "docs/math-readers.md" }
-MATH_READER_OPENAI_MODEL = { value = "gpt-6-luna", source = "not stated; code default", reason = "not stated", eval = "none" }
-MATH_READER_LOCAL_ENABLED = { value = false, source = "docs/deploy-railway.md:170 at 693cca24, written 2026-11-03", reason = "Needs the local reader's model files in the image (0.6 GB, INSTALL_MATH_READER), which production does not build.", eval = "docs/math-readers.md" }
-IMAGE_PAGES_SECOND_READER = { value = "off", source = "docs/deploy-railway.md:170 at 693cca24, written 2026-11-03", reason = "Only the local reader runs in the hosted conversion child, and its model files are not in the production image.", eval = "docs/eval-handwriting.md" }
-FEATURE_TABLES = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "The owner's decision of 2026-10-21 after the development-set measurement: real tables for about $0.007 each, where off keeps a table as an image with a required decision.", eval = "docs/tables.md" }
-FEATURE_LONG_DESCRIPTIONS = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "Long descriptions and data tables for charts are what a blind student needs from a figure, at about twice the cost of a figure.", eval = "docs/eval-figures-long.md" }
-FEATURE_COLOUR = { value = false, source = "docs/web.md:59 at 693cca24, stated 2026-11-04 (not among the flags turned on)", reason = "No eval has turned it on.", eval = "none" }
-FEATURE_NOTATION_MEMORY = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "A course's second chapter reads its notation hints.", eval = "none" }
 FEATURE_IMAGE_PAGES = { value = true, source = "docs/web.md:83 and docs/deploy-railway.md:201 at 693cca24, stated 2026-11-04", reason = "Only offers the option; a job converts scanned and handwritten pages when its owner ticks it, at a measured $0.106 to $0.136 a page.", eval = "docs/eval-image-pages.md" }
 FEATURE_LATEX_SOURCE = { value = true, source = "docs/web.md:78 and docs/deploy-railway.md:166 at 693cca24, on since 2026-11-04 13:53 UTC", reason = "Accepted as 'build it, sandboxed' and turned on once the sandbox probe passed on the deployed image.", eval = "docs/decisions/0008-latex-source.md" }
-# Before this is turned on: a zip with one unsupported file is refused whole, a .txt is
-# dropped without a word, a Mac zip brings extra entries, and the batch page offers
-# "Download all" for one file (audit findings F-029, F-100).
-FEATURE_BATCH_ZIP = { value = false, source = "docs/web.md:80 and docs/deploy-railway.md:167 at 693cca24, stated 2026-11-04", reason = "Kept off until real course sources (zips of projects) have been tried.", eval = "none" }
-FEATURE_BEAMER_SOURCE = { value = false, source = "docs/web.md:79 and docs/deploy-railway.md:168 at 693cca24, stated 2026-11-04", reason = "Kept off until a few real decks have been converted and read.", eval = "none" }
 FEATURE_WORD_SOURCE = { value = false, source = "not stated; code default", reason = "Kept off until real Word files have been read both ways.", eval = "none" }
-FEATURE_CLASS_LINK = { value = false, source = "not stated; code default, off until the list in docs/deploy-railway.md is done", reason = "Kept off until the privacy, terms and limits pages say what a link holder can see and a takedown contact exists.", eval = "none" }
 FEATURE_COURSE_GRANTS = { value = false, source = "not stated; code default, off until the list in docs/deploy-railway.md is done", reason = "Kept off until the public pages say who can see a document.", eval = "none" }
 IMAGE_PAGES_MODEL = { value = "unset", source = "not stated; code default", reason = "not stated", eval = "none" }
 FEATURE_PAGE_READER = { value = true, source = "set on the web service 2026-12-12 00:22 UTC (railway variables), the privacy row page_reader's start", reason = "On a blind-graded run over 11 real course PDFs the reader had a high-severity error on 2 of 45 typed maths pages against 10 of 45 before.", eval = "none" }
@@ -185,8 +132,6 @@ IMAGE_PAGES_DPI = { value = 200, source = "not stated; code default" }
 IMAGE_PAGES_OMISSION_CHECK = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
 IMAGE_PAGES_RECOVER_OMISSIONS = { value = true, source = "not stated; code default", reason = "Reads a stretch the first reading left out from a picture of just that part, so it is converted and not only flagged.", eval = "none" }
 IMAGE_PAGES_VECTOR_CHECKS = { value = true, source = "not stated; code default", reason = "Each check adds a reason or an omission note; the letter and power checks ask a person to decide only where the closed list of reasons says so.", eval = "docs/eval-handwriting.md" }
-MATHML_ALTTEXT = { value = false, source = "not stated; code default", reason = "Off until a person has checked it with NVDA and MathCAT (and ideally JAWS and VoiceOver): some screen readers read it in place of the maths structure.", eval = "none" }
-PAGE_IMAGE_CACHE_MB = { value = 32, source = "not stated; code default" }
 
 # What the production image carries, written by the image build (`readablestem ops image-facts
 # --write`, Dockerfile), never typed. In the repository every fact is "unknown", and every

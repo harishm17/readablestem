@@ -95,9 +95,8 @@ def university_sign_in(page, site, *, tenant: str = TENANT) -> None:
         site.fake.claims["tid"] = TENANT
 
 
-@pytest.mark.parametrize("javascript", [True], ids=["js"])
-def test_the_university_round_trip_works_under_the_csp(site, browser, javascript):
-    context = browser.new_context(java_script_enabled=javascript)
+def test_the_university_round_trip_works_under_the_csp(site, browser):
+    context = browser.new_context()
     context.add_init_script(CSP_LISTENER)
     page = context.new_page()
     errors: list[str] = []
@@ -107,8 +106,7 @@ def test_the_university_round_trip_works_under_the_csp(site, browser, javascript
     university_sign_in(page, site)
     assert page.url == f"{site.base}/app"
     assert f"Signed in as {ALICE}" in page.content()
-    if javascript:
-        assert page.evaluate("window.__csp || []") == []
+    assert page.evaluate("window.__csp || []") == []
     context.close()
     assert not [e for e in errors if "Content Security Policy" in e], errors
     # The redirect was sent (and refused by the closed port), not blocked by the CSP.
@@ -122,9 +120,9 @@ def open_sign_in_page(page, site, path: str) -> None:
         page.goto(site.base + path)
 
 
-@pytest.mark.parametrize("path", ["org"])
-def test_sign_in_pages_pass_wcag22_aa_at_moderate_and_above(site, browser, axe_source, path):
+def test_sign_in_pages_pass_wcag22_aa_at_moderate_and_above(site, browser, axe_source):
     # bypass_csp only so axe can be injected; the round trip above runs under the CSP.
+    path = "org"
     context = browser.new_context(bypass_csp=True)
     page = context.new_page()
     open_sign_in_page(page, site, path)

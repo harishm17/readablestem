@@ -22,14 +22,9 @@ def env(tmp_path):
         yield env
 
 
-@pytest.mark.parametrize(
-    "error",
-    [
-        OperationalError("SELECT 1", {}, Exception(SECRET)),
-    ],
-    ids=["operational"],
-)
-def test_database_trouble_gives_a_static_503_page_without_the_error(env, caplog, error):
+def test_database_trouble_gives_a_static_503_page_without_the_error(env, caplog):
+    error = OperationalError("SELECT 1", {}, Exception(SECRET))
+
     def fail():
         raise error
 

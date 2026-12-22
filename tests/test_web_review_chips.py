@@ -1,8 +1,8 @@
 """The review card's one-click choices for a doubtful symbol (`web.reading_chips`, H10).
 
-A handwritten display equation (page 2 of the review document, made to look like one) whose
-second reading differed in one symbol: `X + y = 2` on the page, `x + y = 2` from the other
-reader. The choices are ordinary edits: validated, audited, undoable, never chosen for the
+A handwritten display equation (page 2 of the review document, made to look like one) with
+another reading that differs in one symbol: `X + y = 2` on the page, `x + y = 2` in the other
+reading. The choices are ordinary edits: validated, audited, undoable, never chosen for the
 person, and absent when there are no alternatives.
 """
 
@@ -48,8 +48,6 @@ def handwritten_output():
     fix.checks = [
         Check(name="equation.no_text_layer", passed=False, severity="warning",
               code="no_text_layer"),
-        Check(name="image_page.second_reader", passed=False, severity="warning",
-              code="second_reader_differs"),
     ]  # fmt: skip
     element.alternatives = reading_alternatives.from_reading(latex, "x + y = 2", "block")
     assert element.alternatives is not None

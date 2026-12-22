@@ -70,7 +70,7 @@ holds the model API keys and the database address in its environment, in the sam
 
 Status: accepted, and in use since 2026-11-04 13:53 UTC: `FEATURE_LATEX_SOURCE` is on in production,
 because decision 3's condition is now met (the start-up sandbox probe passes on Railway). `FEATURE_BEAMER_SOURCE`
-and `FEATURE_BATCH_ZIP` stay off until real decks and course sources have been tried. Bubblewrap cannot start
+stays off until real decks have been tried. Bubblewrap cannot start
 on Railway. Since this record a second sandbox backend
 was added, Landlock with a seccomp filter (`core/landlock_exec.py`, `core/sandbox.py`;
 docs/security.md, "Landlock backend"), which the sandbox uses where bubblewrap cannot start; the
@@ -78,3 +78,9 @@ probe reports which of its steps fails (`landlock_step`, `landlock_errno`, `can_
 `/admin/health`). A switch takes effect only while the probe on the deployed image passes, and the sentence in
 decision 2 that the sandbox is bubblewrap should be read as "bubblewrap or Landlock". The alternative
 named in decision 3 (a separate service with no secrets) is still not built.
+
+## Update 2026-12-22
+
+Decision 7 no longer holds: reading Beamer source and its switch were removed. No real deck was
+ever converted with it, and a deck's PDF already converts. Beamer source is always refused with
+"upload the compiled PDF".

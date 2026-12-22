@@ -70,10 +70,6 @@ def test_a_source_this_tool_does_not_read_yet_is_refused(preamble, code):
     source = f"{preamble}\n\\begin{{document}}\\end{{document}}"
     assert refusal("a.tex", source.encode()) == code
     assert refusal("a.zip", make_zip({"main.tex": source})) == code
-    if code == "source_beamer":  # a deck is taken once its switch is on; the others never
-        assert intake.inspect("a.tex", source.encode(), beamer_ok=True).beamer is True
-    else:
-        assert refusal("a.tex", source.encode(), beamer_ok=True) == code
     # A class read as an article, one on no list, and a package named only in a comment go on
     # to LaTeXML (whose report stops them if errors follow).
     for other in (

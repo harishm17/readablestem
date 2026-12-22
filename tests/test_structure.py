@@ -9,8 +9,7 @@ from __future__ import annotations
 import pymupdf
 import pytest
 
-from readablestem.core.types import ConversionOptions, Kind
-from readablestem.pipeline import options as run_options
+from readablestem.core.types import Kind
 from readablestem.pipeline import text_pass
 from readablestem.pipeline.assemble import render_html
 from readablestem.pipeline.heading_step import heading_fixes
@@ -291,8 +290,7 @@ def test_an_algorithm_keeps_its_lines_and_three_indent_levels():
         page.insert_text((end + 4, 100 + 14), "W", fontsize=BODY, fontname="hebo")
         return y
 
-    with run_options.using(ConversionOptions(notation_memory=True)):
-        (step,) = [e for e in analyze(page_of(bold_letter)).elements if e.preformatted]
+    (step,) = [e for e in analyze(page_of(bold_letter)).elements if e.preformatted]
     assert step.text.split("\n")[3:5] == ["  if w is stressed then", "    count = count + 1"]
     assert step.text.split("\n")[0] == "input: a line of verse W"
 
@@ -813,8 +811,8 @@ def test_a_printed_list_marker_set_in_bold_is_written_in_bold():
 # ------------------------------------------------------------------------- axe
 
 
+@pytest.mark.browser
 def test_code_definitions_and_contents_pass_axe_in_chromium():
-
     from readablestem.pipeline.html_checks import axe_checks
 
     def fill(page):

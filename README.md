@@ -26,7 +26,7 @@ screen is for.
 **Status.** Beta, built and maintained by Harish Manoharan. Anyone with a Google account can sign
 in at https://readablestem.com (the beta runs `SIGNUP_MODE=open`; the code's default is
 `allowlist`, invitation only), with daily limits for new accounts.
-The pipeline is version 0.5.35 (`PIPELINE_VERSION`). Questions go to hello@readablestem.com.
+The pipeline is version 0.5.36 (`PIPELINE_VERSION`). Questions go to hello@readablestem.com.
 
 ## What it does
 
@@ -36,9 +36,9 @@ The pipeline is version 0.5.35 (`PIPELINE_VERSION`). Questions go to hello@reada
 - **Headings** become real `<h1>` to `<h6>` in a repaired outline. Uncertain ones are grouped so
   a repeated label is one decision, not eleven. A tagged PDF's own headings count.
 - **Lists** become real `<ul>` and `<ol>` with their nesting and numbering, with no model call.
-- **Figures** get short alt text, or an explicit "needs a description" flag; long descriptions
-  are on in the beta.
-- **Tables** are detected and rebuilt with header cells (on in the beta, behind `FEATURE_TABLES`).
+- **Figures** get short alt text, or an explicit "needs a description" flag; charts and
+  diagrams also get a long description.
+- **Tables** are detected and rebuilt with header cells.
 - **Chemistry** formulas, ions and reactions are written as mhchem (`\ce{...}`), converted to
   MathML and read aloud as chemistry. It is the weakest area ([docs/chemistry.md](docs/chemistry.md)).
 - **Slides.** A Beamer deck is read frame by frame; each frame title is a heading.
@@ -83,7 +83,7 @@ figure is stated for it. Report: [docs/eval-equation-fresh5.md](docs/eval-equati
 
 | Result | When | What it showed |
 |---|---|---|
-| [First registered held-out run](docs/results.md#first-registered-held-out-result-2026-10-14), 15 OpenStax sections, replayed byte for byte by `make proof` ([PROOF.md](PROOF.md)) | 2026-10-14, pipeline 0.4.0 | Equations exactly right end to end 0.504; heading F1 0.961 with every matched heading's level right; 0.971 of figure descriptions passed a model judge; 1.76 required decisions per page. The comparison with the chatbot recipe and three open parsers is in the report |
+| [First registered held-out run](docs/results.md#first-registered-held-out-result-2026-10-14), 15 OpenStax sections, replayed byte for byte by `make proof` at its tag ([PROOF.md](PROOF.md)) | 2026-10-14, pipeline 0.4.0 | Equations exactly right end to end 0.504; heading F1 0.961 with every matched heading's level right; 0.971 of figure descriptions passed a model judge; 1.76 required decisions per page. The comparison with the chatbot recipe and three open parsers is in the report |
 | [The same sections, measured again](docs/results.md#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result) | 2026-10-21, pipeline 0.5.0 and later | Equations 0.596. Not a blind result: the sections had been examined since the registered run |
 | [Scanned and handwritten pages](docs/results.md#scanned-and-handwritten-pages-converted-on-request-2026-10-21) | 2026-10-21 and later | 0.66 of equations exactly right on 9 real papers as scans; 0.566 on 24 held-out pages of real handwriting, with no wrong equation left without a decision |
 | [Development sample](docs/results.md#development-sample-pipeline-040-2026-10-12) | 2026-10-12 | The numbers the CI regression gate compares against. The rules were tuned on these pages, so they flatter the system |
@@ -99,9 +99,11 @@ flowchart LR
   L --> H[Headings: outline repair]
   L --> E[Equations: crop, LaTeX, checks against the text layer, MathML, speech text]
   L --> F[Figures: classify, short alt text, checks]
+  L --> P[Page reader, where switched on: pages with math, scans and handwriting read from the page picture, checked against the text layer]
   E & F --> R[Router: cheap model for simple inline equations, main model otherwise, escalation on doubt]
-  R --> M[Anthropic Claude API: the cheap and main models set in config.py; second check off by default]
-  H & E & F --> A[Assemble one HTML file and a report]
+  R --> M[Anthropic Claude API: the cheap and main models set in config.py]
+  P --> M
+  H & E & F & P --> A[Assemble one HTML file and a report]
   A --> C[Static and axe-core checks]
   A --> V[Review screen: accept, edit or reject]
 ```
@@ -126,9 +128,9 @@ uv run readablestem convert tests/fixtures/layout/latex/problem_set.pdf --out ou
 
 `--fake` answers every model request offline with placeholder output, so the whole flow runs for
 free and shows the plumbing, not the quality. For real conversions, copy `.env.example` to
-`.env`, set `MODEL_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` (Claude is the provider the beta
-and the held-out evaluation use; the code's default is `MODEL_PROVIDER=openai` with
-`OPENAI_API_KEY`, which works as an alternative), and give every run a spend cap:
+`.env`, set `ANTHROPIC_API_KEY` (Claude is the default provider, and the one the beta and the
+held-out evaluation use; `MODEL_PROVIDER=openai` with `OPENAI_API_KEY` works as an
+alternative), and give every run a spend cap:
 
 ```
 uv run readablestem convert my.pdf --out my.html --max-usd 1.00 --report my.json
@@ -144,9 +146,10 @@ uv run readablestem serve   # http://127.0.0.1:8000, sign in at /dev-login
 
 Settings are listed in [`.env.example`](.env.example) and explained in
 [docs/web.md](docs/web.md). Deployment on Railway is in
-[docs/deploy-railway.md](docs/deploy-railway.md); the Google Cloud Run alternative is in
-[docs/deploy.md](docs/deploy.md). `uv run readablestem ops launch-check` lists the checks a
-deploy has to pass.
+[docs/deploy-railway.md](docs/deploy-railway.md); the spend limits, sizing and sign-in
+clients behind it are in [docs/deploy.md](docs/deploy.md). To host your own copy elsewhere,
+build the `Dockerfile` and give it a Postgres database and those settings.
+`uv run readablestem ops launch-check` lists the checks a deploy has to pass.
 
 ## Check and reproduce
 
@@ -156,7 +159,7 @@ deploy has to pass.
 | `make ci-local` | what CI's static and pytest jobs run (static on 3.12 and 3.14) | nothing |
 | `make reproduce` | checks every answer-key file against its manifest, checks that each committed report was scored against that data, shows the scorer's ceiling, and prints the committed numbers (read from file, not re-run) | a few seconds; no key, no network |
 | `make reproduce-rerun` | also re-runs the two tasks that call no model (headings and tables) and compares them with the committed reports | network on the first run, Chromium, two font packages ([docs/development.md](docs/development.md)) |
-| `make proof` | replays the recorded held-out run, the chatbot and parser arms included, and writes `PROOF.md` byte for byte | about ten minutes; no key, no network; at the tag `proof-heldout-2026-10` ([docs/proof.md](docs/proof.md)) |
+| `make proof`, at the tag `proof-heldout-2026-10` | replays the recorded held-out run, the chatbot and parser arms included, and writes `PROOF.md` byte for byte | about ten minutes; no key, no network after a 7.5 MB model download ([docs/proof.md](docs/proof.md)) |
 
 The model numbers cost money to make and differ a little on every run, so `make reproduce` does
 not repeat them; it prints the commands with their spend caps. CI also runs the Postgres tests,
@@ -181,9 +184,9 @@ eval regression gate that compares each tracked metric with the committed baseli
 | [`site/`](site/) | A static reviewer demo built by `make site` ([docs/site.md](docs/site.md)) |
 | [`scripts/`](scripts/) | Measurement and maintenance scripts |
 | [`migrations/`](migrations/), `alembic.ini` | The database schema |
-| `Dockerfile`, [`.railway/`](.railway/), [`deploy/`](deploy/) | The container, the Railway project as code, and the Cloud Run alternative |
+| `Dockerfile`, [`.railway/`](.railway/) | The container, and the Railway project as code |
 | [`PRODUCT.md`](PRODUCT.md), [`DESIGN.md`](DESIGN.md) | The product brief and the design system of the web app |
-| [`CHANGELOG.md`](CHANGELOG.md) | Every change, by pipeline version (before 0.5.13: [`docs/changelog-archive.md`](docs/changelog-archive.md)) |
+| [`CHANGELOG.md`](CHANGELOG.md) | Every change, by pipeline version (before 0.5.30: [`docs/history.md`](docs/history.md)) |
 
 ## Limits
 
@@ -204,14 +207,14 @@ ones:
   and small symbols. The accuracy is measured on synthetic scans, nine papers and 24 held-out
   handwritten pages ([docs/eval-image-pages.md](docs/eval-image-pages.md),
   [docs/eval-handwriting.md](docs/eval-handwriting.md)).
-- **Tables** a detector misses stay paragraph text or a picture; full-extent recall on a small
-  set of real documents is 0.56 ([docs/tables.md](docs/tables.md)).
+- **Tables** a detector misses stay paragraph text or a picture. On the second held-out set of
+  real documents (ten arXiv papers) the detector found 55 of 58 tables whole, a recall of 0.948
+  (95% interval 0.86 to 0.98; [docs/tables.md](docs/tables.md)).
 - **Figure alt text is short.** Long descriptions and chart data tables are on in the beta and
   have not yet been measured on a held-out set.
 - **Formats and sizes.** readablestem.com takes PDF and LaTeX; Word and PowerPoint files are
-  taken only on a server with LibreOffice. Beamer source and zips of several documents are built
-  but still off there ([docs/deploy-railway.md](docs/deploy-railway.md), "Feature flags in
-  production"). One upload is 100 pages and 50 MB by default; a bigger file, up to 500 pages and
+  taken only on a server with LibreOffice. Beamer source is not taken (upload the
+  PDF), nor is a zip of several documents (upload the files together). One upload is 100 pages and 50 MB by default; a bigger file, up to 500 pages and
   100 MB, is kept so you can choose which pages to convert, in parts. A new account has 150
   pages a day (the settings are in [`.env.example`](.env.example)).
 

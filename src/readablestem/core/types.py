@@ -6,7 +6,7 @@ passed, and what the model calls cost). The assembler turns elements + fixes int
 accessible HTML. `DocumentResult` is the whole thing, serialisable to JSON.
 
 Privacy rule for this module: `Check.code`, `Fix.reason`, `ModelCall.outcome`,
-`Fix.group_key`, `Verification`, `Notice`, `SourceFacts` and `ProgressEvent` are category
+`Fix.group_key`, `Notice`, `SourceFacts` and `ProgressEvent` are category
 codes, ids or numbers (e.g. "unknown_command", "hg-p3-e7"), never document text, so they
 can be logged and aggregated after the document itself is deleted.
 
@@ -19,17 +19,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator, Sequence
-from datetime import date
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
     Field,
-    SerializerFunctionWrapHandler,
     field_validator,
-    model_serializer,
     model_validator,
 )
 
@@ -168,11 +165,6 @@ class Check(BaseModel):
     passed: bool
     severity: Literal["error", "warning"] = "error"
     code: str | None = None  # category when it fails, e.g. "unknown_command"
-    # The day the failed rule was added to the checks, for a rule that has one: a release's
-    # new rule can reopen a document that was ready, and the job page can say since when
-    # the rule exists. None for a check stored before rules carried a date, and for rules
-    # without one. A date, never content.
-    added_on: date | None = None
     # The check compared the reading with characters the PDF draws as outlines (decoded by
     # the layout), not with text the PDF stores: only the sentence that explains it differs.
     drawn: bool = Field(default=False, exclude_if=lambda v: not v)
@@ -261,44 +253,6 @@ def answered_by(calls: Sequence[ModelCall]) -> str | None:
     return None if last is None else last.served_model
 
 
-class Verification(BaseModel):
-    """One answer of the second automated check (`models.verifier`). Content-free.
-
-    Kept apart from `Fix.calls`: those are the attempts that produced the proposal, and
-    routing and the eval's route counts read them. This records a probability
-    question asked about the proposal afterwards (OpenAI Decisions API).
-
-    - `check`: what was asked, "figure_alt" (does the alt text match the image) or
-      "equation_match" (does the LaTeX match the equation image);
-    - `stage`: "final" (the proposal on the fix) or "cheap" (an equation's cheap-model
-      answer before it was escalated; results stored before 2026-12-05 only);
-    - `mode`: "note" (may add an optional note to an accepted fix) or "shadow" (recorded
-      only; changes nothing);
-    - `outcome`: "ok" when every question was answered, else why not (`Outcome` codes:
-      refused, timeout, api_error, invalid_output, budget_exceeded). Anything but "ok"
-      leaves the fix exactly as it would be without the check (fail-open);
-    - `probabilities`: answer code -> probability ("ok", "factual_error"; "match",
-      "cosmetic", "meaning_changing"). Not calibrated: a ranking signal, compared with
-      thresholds from settings, never shown to a reader as a confidence;
-    - `flagged`: the threshold said "possible mismatch" (None when not judged).
-
-    Codes are plain strings, not literals, so a result written by a newer release with a
-    check this one does not know still loads.
-    """
-
-    check: str
-    stage: str = "final"
-    mode: str = "note"
-    outcome: str = "ok"
-    probabilities: dict[str, float] = Field(default_factory=dict)
-    flagged: bool | None = None
-    model: str = ""
-    version: str = ""  # "<check>-<sha8>" of the question wording, like prompt versions
-    input_tokens: int = 0
-    cost_usd: float = 0.0
-    latency_ms: int = 0
-
-
 class EquationFix(BaseModel):
     latex: str
     mathml: str  # presentation MathML, <math> root, display attribute set
@@ -322,16 +276,6 @@ class EquationFix(BaseModel):
     # the PDF's own glyphs (`pipeline.glyph_reconcile`; the fix's `equation.pdf_correction` note
     # says which rule). `latex` is the corrected reading. None: nothing was corrected.
     model_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    # `EQUATION_FILE_FACTS`: what the reader said differs between the picture and the file's
-    # characters it was given (`pipeline.file_account`), a short statement kept as it came. None:
-    # it said nothing differs, or the request carried no characters.
-    file_difference: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    # `EQUATION_FILE_FACTS`: the corrections after the answer that changed the reading and leave
-    # no note: "bold_italic" (`restyle_bold_italic`) and "script" (`restyle_script`).
-    # With the `equation.pdf_correction` notes and `model_latex`, which name the others
-    # (`_reconcile`), a job's stored fixes say how often each correction still acted when the
-    # request carried the file's characters. Empty when the setting is off.
-    restyled: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 # --------------------------------------------------------------------------- tables
@@ -665,18 +609,6 @@ class FigureFix(BaseModel):
             data["data_basis"] = "printed" if old is True else "reviewed" if added else "estimated"
         return data
 
-    # TEMPORARY (2026-12-09; remove with the release after this one, about 2026-12-23): a
-    # stored figure with a data table also carries the two fields it had before `data_basis`,
-    # so a job saved now can still be read by the release before this one if this one is
-    # rolled back. Nothing reads them back here (`_contract` takes `data_basis` first).
-    @model_serializer(mode="wrap")
-    def _with_old_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        data = handler(self)
-        if self.data_table is not None:
-            data["data_values_from_text"] = self.data_basis == "printed"
-            data["data_table_added"] = self.data_basis == "reviewed"
-        return data
-
 
 # --------------------------------------------------------------------------- inline spans
 
@@ -750,16 +682,8 @@ class Link(_Span):
         return self
 
 
-Channel = Annotated[int, Field(ge=0, le=255)]
 # BCP 47-ish: "en", "en-US", "zh-Hant-TW" (the assembler's own check, `_clean_lang`).
 LANG_TAG = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")
-
-
-class ColourRun(_Span):
-    """Coloured text in an element's `text`: the colour as printed in the PDF (sRGB).
-    The assembler adjusts it to reach 4.5:1 contrast on the output background."""
-
-    rgb: tuple[Channel, Channel, Channel]
 
 
 class ScriptRun(_Span):
@@ -981,17 +905,6 @@ class GlyphContext(BaseModel):
     tex: bool = Field(default=False, exclude_if=lambda v: not v)
     labels: str = Field(default="", exclude_if=lambda v: not v)
     scr: str = Field(default="", exclude_if=lambda v: not v)
-    # For `EQUATION_FILE_FACTS` (`pipeline.file_account`), one character for each pair of `span`
-    # and in its order. `how`: how the character was recovered, "-" the file's own table, "n" read
-    # by the glyph's name, "f" by the font-code table, "g" a gap (the file does not name the
-    # glyph), "?" any other way (a guess). `lift`: "^" raised, "v" lowered, "-" on the line, for a
-    # glyph smaller than the box's text. `math_before` and `math_after`: the neighbours on the row
-    # that are maths (a digit, an operator, a bracket, a maths letter), nearest first, as `before`
-    # and `after`. All empty unless the setting is on.
-    how: str = Field(default="", exclude_if=lambda v: not v)
-    lift: str = Field(default="", exclude_if=lambda v: not v)
-    math_before: str = Field(default="", exclude_if=lambda v: not v)
-    math_after: str = Field(default="", exclude_if=lambda v: not v)
     # Picture equations drawn as outlines whose decode is complete (`Element.outline`): one
     # character for each pair of `span`, "-" for a character the PDF types and for a mark the
     # outline decode named the code of its class (`drawn_code`). Empty on every other span, so
@@ -1081,7 +994,6 @@ GLYPH_REASONS = (
     # clip text nothing was painted through (`page_type.TextStats.covered`)
     "covered",
     "contents",  # the leaders and page numbers of a contents line (`blocks._contents_rows`)
-    "teacher_tag",  # a tag at the start of a paragraph that no reader says (`_strip_teacher_tags`)
     "figure_text",  # text that is part of a drawing (a figure's own, not read as a label)
     "deck_furniture",  # a slide's headline, a bar or a slide number the deck step takes off
     "deck_step",  # an earlier step of a slide frame: the frame's last page has all of it
@@ -1211,9 +1123,8 @@ class Element(BaseModel):
     # PowerPoint export), cleaned. A proposal only: the figure step shows it to the model
     # as context, and offers it to a reviewer when the model has no usable description.
     source_alt: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    # Links and coloured runs in `text` (offsets into `text` as stored, markers included).
+    # Links in `text` (offsets into `text` as stored, markers included).
     links: list[Link] = Field(default_factory=list)
-    colour_runs: list[ColourRun] = Field(default_factory=list)
     # Raised and lowered runs of the text (`ScriptRun`), written as <sup> and <sub>.
     script_runs: list[ScriptRun] = Field(default_factory=list)
     # Marked runs of the text (`Run`: struck text). Left out of the JSON when empty, so an
@@ -1277,16 +1188,6 @@ class Fix(BaseModel):
     # size, and the review screen asks once for the whole group. None when on its own.
     group_key: str | None = None
     group_size: int | None = None
-    # The second automated check's answers about this fix (see `Verification`). Empty
-    # when it did not run, and in results stored before it existed.
-    verifications: list[Verification] = Field(default_factory=list)
-    # Results made before the main model read every equation first only: what asking the main
-    # model again did after a cheap first reading. "same" or "changed" (its LaTeX against the
-    # cheap answer's, whitespace aside), "failed" (it gave no usable answer; the cheap one
-    # stood) or "skipped" (the cheap answer's only reason to be asked again was a confidence
-    # just below the accept bar). Never set now. Left out of the JSON when None, so a record
-    # without it is unchanged.
-    escalation: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # The reviewer's description in words of an item kept as an image (an equation, a
     # table, a page): written as the image's alt text instead of the PDF's own text or
     # the fixed words (T3-16). Cleaned and checked like any alt text (`web.review`); None
@@ -1320,12 +1221,8 @@ class Fix(BaseModel):
 
     @property
     def cost_usd(self) -> float:
-        """Everything this fix cost: its model calls and its second-check requests."""
-        return sum(c.cost_usd for c in self.calls) + self.verifier_cost_usd
-
-    @property
-    def verifier_cost_usd(self) -> float:
-        return sum(v.cost_usd for v in self.verifications)
+        """Everything this fix cost: its model calls."""
+        return sum(c.cost_usd for c in self.calls)
 
     @property
     def pending(self) -> bool:
@@ -1445,7 +1342,7 @@ class PageType(BaseModel):
     - `reasons`: content-free codes ("invisible_text", "ink_writing", ...);
     - counts: visible, invisible (render mode 3 or alpha 5 % or less) and covered
       (painted, then hidden under an image or a filled shape) characters, the share of
-      the page under raster images, and the ink measures.
+      the page under raster images, and the count of pen strokes.
     """
 
     page: int = Field(ge=0)  # 0-based
@@ -1462,10 +1359,6 @@ class PageType(BaseModel):
     unseen_chars: int = Field(default=0, ge=0, exclude_if=lambda v: not v)
     image_coverage: float = Field(default=0.0, ge=0.0, le=1.0)
     ink_strokes: int = Field(default=0, ge=0)
-    ink_rows: int = Field(default=0, ge=0)
-    ink_repeat_share: float = Field(default=0.0, ge=0.0, le=1.0)
-    ink_pen_share: float = Field(default=0.0, ge=0.0, le=1.0)
-    ink_size_twins: float = Field(default=0.0, ge=0.0, le=1.0)
     annot_strokes: int = Field(default=0, ge=0)
     # Why the ink was not analysed, beside the reason "ink_not_analysed": "work" (a count of
     # work ran out, the same on every machine) or "time" (the clock guard fired). None when
@@ -1611,7 +1504,7 @@ class PageRoute(BaseModel):
     - `route`: "r1" (visible content with no trustworthy reading), "r2" (typed maths the
       equation step would read) or "r3" (a typed page with no maths that the text layer cannot
       carry whole: a figure, a table, or a gap in the text layer);
-    - `reason`: the first reason that holds, one code of `reader_route.READER_REASONS`;
+    - `reason`: the first reason that holds, one code of `reader_route.ROUTES`;
     - `also`: the other reasons that hold. A mixed page that holds maths has the maths reason
       here, and an R1 page with no maths that has a figure, a table or a gap its R3 reasons: it is
       the reader's even when the job's image-pages option is off;
@@ -1623,22 +1516,6 @@ class PageRoute(BaseModel):
     reason: ReaderReason
     also: list[ReaderReason] = Field(default_factory=list, exclude_if=lambda v: not v)
     figures: int = 0
-
-
-class SecondReaderSummary(BaseModel):
-    """What the second reader of handwritten equations did in one job (`pipeline.image_page_
-    reconcile`). Counts and seconds only, so the parent process can log it for an operator."""
-
-    reader: str
-    considered: int = 0  # handwritten display equations it could have read
-    read: int = 0  # reads that gave a reading
-    agreed: int = 0
-    differed: int = 0
-    with_choices: int = 0  # differed, and the difference became choices on the card
-    unavailable: int = 0  # no reading: an error, a timeout, an unusable answer, or no time left
-    over_budget: int = 0  # not asked: the readers' own dollar share was spent
-    seconds: float = 0.0
-    cost_usd: float = 0.0
 
 
 class ImagePagesSummary(BaseModel):
@@ -1653,10 +1530,6 @@ class ImagePagesSummary(BaseModel):
     blocks: int = 0
     stopped_by: str | None = None  # a spend cap that ended the pass early
     per_page: list[ImagePageRecord] = Field(default_factory=list)
-    # Pages the page reader was asked about and could not read that stay as layout read them
-    # (maths pages, mixed pages): counted here, not in `fell_back`, which is pages kept as images.
-    left_typed: int = Field(default=0, exclude_if=lambda v: not v)
-    second_reader: SecondReaderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class SourceProblem(BaseModel):
@@ -1796,7 +1669,6 @@ class DocumentResult(BaseModel):
     # (index = this result's page), so the page markers can say "PDF page 31" for a page
     # without a printed label. Empty for a document that is not a part.
     source_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # The page math pass (ADR 0006); None when the flag was off, and left out of the JSON.
     # The page order step (`pipeline.page_order`); None when the switch was off.
     page_order: PageOrderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The pages the page reader takes and why (`PageRoute`); left out of the JSON when none.
@@ -1804,12 +1676,10 @@ class DocumentResult(BaseModel):
     # The image page pass (ADR 0007); None when the flag was off, and left out of the JSON.
     image_pages: ImagePagesSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # Where the document came from: "pdf" (every result before this field), "latex" (a LaTeX
-    # source converted by `readablestem.source`, which has no pages to show), "beamer" or "docx"
+    # source converted by `readablestem.source`, which has no pages to show) or "docx"
     # (a Word file read from the file itself, `source.docx_reader`). Left
     # out of the JSON for a PDF, so a stored result reads the same.
-    origin: Literal["pdf", "latex", "beamer", "docx"] = Field(
-        default="pdf", exclude_if=lambda v: v == "pdf"
-    )
+    origin: Literal["pdf", "latex", "docx"] = Field(default="pdf", exclude_if=lambda v: v == "pdf")
     # The symbols of the job's course the conversion was handed (`web.worker`, which hands them
     # over), for the job page's "Read with 6 symbols from ..." line. None: no record (a
     # result from before it, a document with no course, a source file), left out of the JSON;
@@ -1841,12 +1711,11 @@ class CallFact(BaseModel):
     """One request a conversion sent to a model, with the page it was about. Content-free:
     codes, counts, seconds and dollars (`pipeline.step_facts`)."""
 
-    # A `ModelCall.step`, or "second_check" (a `Verification`) or "second_reader".
-    step: str
+    step: str  # a `ModelCall.step`
     page: int | None = None  # 0-based; None for a request about the whole document
     model: str = ""
-    # Whether it is in the job's call count. A second check or second reading is not: only
-    # its dollars count toward the job's limits.
+    # Whether it is in the job's call count: every request is, but for some in rows stored
+    # before 2026-12-14.
     counted: bool = True
     input_tokens: int = 0  # the whole prompt, cached and cache-written tokens included
     cached_input_tokens: int = 0
@@ -1905,16 +1774,16 @@ class NotFinished(BaseModel):
 
 
 class ShadowFact(BaseModel):
-    """What a step run in shadow said next to the answer the conversion kept
-    (`pipeline.shadow`). Content-free: it holds neither answer, only whether they were the
-    same, and the type of the exception when the step failed."""
+    """A check the conversion skipped because it raised (the conservation check, `pipeline.run`):
+    outcome "failed" and the exception's type. Content-free. "same", "differs", `page` and
+    `share` were the shadow steps' (the say-once measure, deleted 2026-12-14); they are kept so
+    that a stored record of one still loads."""
 
     step: str
     page: int | None = None  # 0-based; None for a step over the whole document
     outcome: Literal["same", "differs", "failed"]
     error: str = ""  # the exception's class name when the outcome is "failed"
-    # A step that measures a page (`Shadow.over_line`) says its figure: a share of the page's
-    # words, 0 to 1. None for a step that only compares two answers.
+    # The share of the page's words a measuring step found (0 to 1): stored records only.
     share: float | None = None
 
 
@@ -1995,27 +1864,21 @@ class AppliedSymbol(BaseModel):
 
 
 class ConversionOptions(BaseModel):
-    """Per-conversion choices beyond `Settings`: the feature flags in force and the
-    course's notation. `pipeline.run.convert_pdf` takes one (from the job: the flags and
-    the job's course); with none it uses `from_settings`. Steps read the one in force
-    with `pipeline.options.current()`.
+    """Per-conversion choices beyond `Settings`: the course's notation and what was chosen
+    at upload. `pipeline.run.convert_pdf` takes one (from the job); with none it uses
+    `from_settings`. Steps read the one in force with `pipeline.options.current()`.
 
     Options decide what the steps produce, never how a stored result is rendered: the
     review screen re-renders the HTML from the stored result alone.
     """
 
     notation: list[NotationEntry] = Field(default_factory=list)
-    tables: bool = False
-    long_descriptions: bool = False
-    colour: bool = False
-    notation_memory: bool = False
     # Scanned and handwritten pages are read from an image of the page (ADR 0007).
     image_pages: bool = False
     # The document is an exam or graded assessment: figure alt text describes what is
     # shown and never the result (prompt `figure_exam.md`), and the long description and
-    # data table, which give values and trends, are not asked for even when
-    # `long_descriptions` is on. A per-job choice (the upload form), not a deployment
-    # flag, so `from_settings` leaves it off.
+    # data table, which give values and trends, are not asked for. A per-job choice (the
+    # upload form), not a deployment flag, so `from_settings` leaves it off.
     exam_mode: bool = False
     # The language the person chose at upload ("Language of the document"): the document's
     # language, stated (`text_pass`). Left out of the dump, so it is no part of a step's key:
@@ -2024,14 +1887,8 @@ class ConversionOptions(BaseModel):
 
     @classmethod
     def from_settings(cls, settings: Settings) -> ConversionOptions:
-        """The flags from settings (FEATURE_*), no notation."""
-        return cls(
-            tables=settings.feature_tables,
-            long_descriptions=settings.feature_long_descriptions,
-            colour=settings.feature_colour,
-            notation_memory=settings.feature_notation_memory,
-            image_pages=settings.feature_image_pages,
-        )
+        """What the settings say for every conversion: no notation, not an exam."""
+        return cls(image_pages=settings.feature_image_pages)
 
 
 # Stages of a conversion as the job page shows them, in order.

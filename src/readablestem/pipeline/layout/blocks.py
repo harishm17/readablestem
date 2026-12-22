@@ -18,7 +18,7 @@ from itertools import pairwise
 from readablestem.core.mathchars import base_char, char_variant, styled_char
 from readablestem.core.notation import canonical_from_parts
 from readablestem.core.types import BBox, Kind, union
-from readablestem.pipeline import equation_images, hyphens, say_once, script_marks
+from readablestem.pipeline import equation_images, hyphens, script_marks
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline.layout.access import CROP_PAD
@@ -177,10 +177,10 @@ def section_heading_number(text: str) -> bool:
     return not (unit and not after[:1].isupper())  # "Second Law" is a title, "Seconds for" not
 
 
-# With FEATURE_NOTATION_MEMORY on, a single bold letter in running text ("the projection
-# of a vector **b**") becomes an inline equation that the equation step fixes without a
-# model call (`pipeline.notation_memory.bold_letter_fix`). docs/layout.md "Bold letters
-# in prose" has the rules and their measured precision and recall.
+# A single bold letter in running text ("the projection of a vector **b**") becomes an inline
+# equation that the equation step fixes without a model call
+# (`pipeline.notation_memory.bold_letter_fix`). docs/layout.md "Bold letters in prose" has the
+# rules and their measured precision and recall.
 
 # What may touch a lone letter on either side: a space, the row's edge or punctuation. A
 # letter, digit, hyphen or slash next to it makes it part of a word ("x-axis", "a2").
@@ -197,12 +197,9 @@ class _BoldLetters:
     before: str = ""  # the last non-blank character of the rows so far
 
     @classmethod
-    def start(cls) -> _BoldLetters | None:
-        """None unless the conversion has the feature on (`pipeline.options`)."""
-        current = run_options.current()
-        if not current.notation_memory:
-            return None
-        return cls(frozenset(e.canonical for e in current.notation))
+    def start(cls) -> _BoldLetters:
+        """With the course notation of the conversion in progress (`pipeline.options`)."""
+        return cls(frozenset(e.canonical for e in run_options.current().notation))
 
 
 def _bold_key(text: str) -> str | None:
@@ -225,7 +222,7 @@ def _bold_word(chars: list[_Char], start: int, end: int) -> bool:
 def _bold_letter_runs(
     row: _Row,
     runs: list[tuple[int, int, list[str]]],
-    state: _BoldLetters | None,
+    state: _BoldLetters,
     *,
     document: _Document,
 ) -> list[tuple[int, int, list[str]]]:
@@ -238,10 +235,8 @@ def _bold_letter_runs(
     sentence); a label ("(b)" anywhere, "a)" or "A." starting the paragraph); a capital
     starting a sentence ("A" is also the article), unless the course lists it. A
     candidate the course lists keeps `EVIDENCE_COURSE`; the others wait for evidence
-    from the whole document (`_settle_bold_letters`). Unchanged when the feature is off.
+    from the whole document (`_settle_bold_letters`).
     """
-    if state is None:
-        return runs
     chars = row.chars
     info = _CharInfo.of(row, document=document)
     covered: set[int] = set()
@@ -3509,54 +3504,7 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
         for line in lines:
             pieces.extend([*(["\n"] if pieces else []), *line])
         return pieces
-    return _strip_teacher_tags(_tidy(pieces))
-
-
-# OpenStax's teacher-support tags at the start of a paragraph: the level of student a
-# prompt is for, "[BL][OL] Describe a scenario ...", "[AL] ...", "[All] ...". They are
-# notes to a teacher, not words of the lesson, and a screen reader would read them out
-# letter by letter. Only these four, in capitals as OpenStax prints them, and only before
-# other text; "[1]", "[Visual]" and a "[BL]" in the middle of a sentence stay.
-_TEACHER_TAGS = re.compile(r"^\s*(?:\[(?:BL|OL|AL|All)\]\s*)+")
-
-
-def _strip_teacher_tags(pieces: list[str | _Inline]) -> list[str | _Inline]:
-    """`pieces` without OpenStax level tags at the start (see `_TEACHER_TAGS`); unchanged
-    when nothing but the tags would be left."""
-    if not pieces or not isinstance(pieces[0], str):
-        return pieces
-    stripped = _TEACHER_TAGS.sub("", pieces[0], count=1)
-    if stripped == pieces[0]:
-        return pieces
-    if not stripped.strip() and len(pieces) == 1:
-        return pieces
-    rest = pieces[1:]
-    return [stripped, *rest] if stripped else rest
-
-
-def _teacher_tag_chars(block: _Block) -> list[_Char]:
-    """The characters `_strip_teacher_tags` took off the start of `block` (none when it took
-    none): the tags are no words of the lesson, so no element says them."""
-    if not block.rows or not isinstance(block.pieces[0] if block.pieces else None, str):
-        return []
-    chars = block.rows[0].chars[(block.marker.end if block.marker is not None else 0) :]
-    found = _TEACHER_TAGS.match("".join(c.c for c in chars))
-    if found and not _TEACHER_TAGS.match(str(block.pieces[0])):
-        return [c for c in chars[: found.end()] if not c.blank]
-    return []
-
-
-def _leave_out_teacher_tags(source: say_once.PageSource, block: _Block) -> None:
-    """Tell the say-once measure which words `_strip_teacher_tags` took off the start of
-    `block`."""
-    chars = _teacher_tag_chars(block)
-    if chars:
-        source.leave_out_at("teacher_tag", [(c.x0, c.y0, c.x1, c.y1) for c in chars])
-
-
-def _teacher_tag_gids(block: _Block) -> list[int]:
-    """The glyph ids of the characters `_strip_teacher_tags` took off `block`."""
-    return [c.gid for c in _teacher_tag_chars(block)]
+    return _tidy(pieces)
 
 
 def _clear_of_punctuation(box: BBox, row: _Row, end: int) -> BBox:
@@ -3565,8 +3513,7 @@ def _clear_of_punctuation(box: BBox, row: _Row, end: int) -> BBox:
 
     The comma stays in the paragraph text after the equation's marker; if the crop shows
     it too, the model transcribes it and the output reads "d0, ,". The edge moves left by
-    at most CROP_PAD, so a crop with the default padding still holds every glyph of the
-    equation.
+    at most CROP_PAD, so a crop's padding still holds every glyph of the equation.
     """
     after = next((c for c in row.chars[end:] if not c.blank), None)
     if after is None or after.c not in ",.;:?":

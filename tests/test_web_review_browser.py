@@ -26,12 +26,6 @@ import pytest
 from fixtures.web.live import live_site, uploaded_job
 from fixtures.web.support import ALICE, WebEnv, make_pdf
 from readablestem.core.types import ConversionOutput
-from readablestem.web.routes.review import (
-    BOLD_TEXT_WORDS,
-    OTHER_WORDS,
-    PLAIN_TEXT_WORDS,
-    REJECT_WORDS,
-)
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import axe_violations, describe, sign_in
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
@@ -45,8 +39,6 @@ sync_api = pytest.importorskip("playwright.sync_api")
 LONG_NAME = "Physics_Unit_2_Kinematics_Lecture_Notes_With_Worked_Examples_Fall_2026_FINAL_v3.pdf"
 NARROW = {"width": 320, "height": 640}
 WIDE = {"width": 1280, "height": 900}
-# "Needs your decision", "Kept as an image by you", ..., "Accepted by you"
-REJECTED = [*REJECT_WORDS.values(), BOLD_TEXT_WORDS, PLAIN_TEXT_WORDS, OTHER_WORDS]
 
 
 def wide_equation() -> str:
@@ -154,10 +146,10 @@ def walk_states(page, site, job: str, check) -> None:
 # --------------------------------------------------------------------------- axe
 
 
-@pytest.mark.parametrize("viewport", [WIDE], ids=["1280px"])
 def test_every_review_state_has_no_serious_or_critical_axe_violations(
-    site, browser, job, axe_source, viewport
+    site, browser, job, axe_source
 ):
+    viewport = WIDE
     context, page = open_page(browser, site, viewport=viewport)
     found: dict[str, list[dict]] = {}
 
@@ -229,14 +221,3 @@ def test_decisions_work_without_javascript(site, browser, job):
     ).click()
     assert page.url == f"{url}?at=item-p3-e2#item-p3-e2"
     context.close()
-
-
-def test_job_page_breakdown_has_no_serious_or_critical_axe_violations(
-    site, browser, job, axe_source
-):
-    context, page = open_page(browser, site)
-    page.goto(f"{site.base}/jobs/{job}")
-    assert page.get_by_role("link", name="4 equations").is_visible()
-    violations = axe_violations(page, axe_source)
-    context.close()
-    assert not violations, describe(violations)

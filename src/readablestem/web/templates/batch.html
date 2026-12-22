@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{# The answer to an upload of several files or a zip of documents, live (routes/batch.py): each
+{# The answer to an upload of several files, live (routes/batch.py): each
    document with its status as it is now, the large files waiting for their pages, the files
    that were not uploaded and why. The POST redirects here (kept for an hour), so a refresh
    opens this page again and uploads nothing; the reasons name the files, which is why they are
@@ -7,16 +7,24 @@
 {% block title %}{{ received }} of {{ total }} {{ "file" if total == 1 else "files" }} uploaded{% endblock %}
 {% block content %}
 <h1>{{ received }} of {{ total }} {{ "file" if total == 1 else "files" }} uploaded</h1>
-{# A stable live region: the poll rewrites its text, the node stays (a replaced node is not announced). #}
-<p id="batch-summary" class="batch-summary" role="status" aria-live="polite">{{ summary }}</p>
+{# A stable live region: the poll rewrites the summary's text, the node stays (a replaced node
+   is not announced); a failed poll is said in it too. #}
+<div role="status" aria-live="polite">
+  <p id="batch-summary" class="batch-summary">{{ summary }}</p>
+  {% if unfinished %}{% include "_poll_failed.html" %}{% endif %}
+</div>
 {% include "_batch_rows.html" %}
 {% if choose %}
 <section aria-labelledby="choose-heading">
-  <h2 id="choose-heading">Choose which pages to convert</h2>
-  <p>Too large for one conversion. Nothing has been converted yet.</p>
+  <h2 id="choose-heading">Choose what to convert</h2>
+  <p>Nothing has been converted yet.</p>
   <ul>
     {% for item in choose %}
-    <li><a href="/uploads/{{ item.id }}">Choose pages of {{ item.filename }}</a>, {{ item.pages }} pages</li>
+    {% if item.scans %}
+    <li><a href="/uploads/{{ item.id }}">Choose what happens to the scanned pages of {{ item.filename }}</a>, {{ item.pages }} pages</li>
+    {% else %}
+    <li><a href="/uploads/{{ item.id }}">Choose pages of {{ item.filename }}</a>, {{ item.pages }} pages: too large for one conversion</li>
+    {% endif %}
     {% endfor %}
   </ul>
 </section>

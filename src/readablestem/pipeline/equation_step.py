@@ -39,13 +39,12 @@ context's) is compared with the glyphs it covers, not the box's text (`reading_l
 `text_layer_compare.extend_text_layer`): every check below uses that layer. And the style of each
 letter in the reading's LaTeX is compared with its glyph's font (`glyph_style_check`: italic
 against upright, bold against bold italic, script, double-struck): the meaning-level
-`glyph_style_mismatch`. Without the setting nothing here changes.
+`glyph_style_mismatch`.
 
-Course notation (`pipeline.notation_memory`, with `FEATURE_NOTATION_MEMORY` on and the
-job's course list in the run's options): the list goes to the model as a fenced block
-of the untrusted context, under a prompt version of its own (`NOTATION_PROMPT_NAME`;
-without entries nothing changes); a letter the course writes bold, in a PDF whose text
-layer shows no bold at all, read as a plain variable is the meaning-level
+Course notation (`pipeline.notation_memory`, the job's course list in the run's options): the
+list goes to the model as a fenced block of the untrusted context, under a prompt version of
+its own (`NOTATION_PROMPT_NAME`; without entries nothing changes); a letter the course writes
+bold, in a PDF whose text layer shows no bold at all, read as a plain variable is the meaning-level
 `style_mismatch`; speech reads such a letter by its meaning ("vector d"); and a bold
 letter layout found in running text gets its fix without a model call.
 
@@ -59,17 +58,22 @@ are not compared (`COMPARED_ACCENTS` says why). Meaning-level, so the fix needs 
 
 A picture of an equation (`equation_images`, `Element.reasons`) has no text layer, so
 nothing can confirm the reading: it gets the note `equation.no_text_layer`, which asks nobody
-(`core.triage.REASONS`). The model may still answer that the picture is not an equation (rule 2);
-the main model's verdict then sends the box to the figure step. Because the note asks nobody,
+(`core.triage.REASONS`) unless the model's confidence is under the line (below). The model may
+still answer that the picture is not an equation (rule 2); the main model's verdict then sends
+the box to the figure step. Because the note asks nobody,
 and the text-layer comparison checks symbols, not structure, a reading that only the cheap model
 made (the main model failed; no page-reader reading made by another model agrees with
 it) is owed the main model's reading (`_owes_main_reading`): it cannot be made, so the answer
 stands with the check `fallback_not_reread`, which asks.
 
 What asks a person is the closed list `core.triage.REASONS`, through `triage.asks_check`: the
-model's own confidence is not on it. A valid reading from the main model that fails no check on
-the list is accepted, whatever it said about itself; a cheap fallback answer that is under the
-line, or that nothing else read, stands with the check `fallback_not_reread`, which asks.
+model's own confidence is on it only where nothing could hold the reading
+(`triage.unchecked_under_line`: no text layer or no usable characters, and no agreeing page
+reading), where a confidence under `abstain_confidence` asks, as a picture's does. Anywhere else a
+valid reading from the main model that fails no check on the list is accepted, whatever it said
+about itself; a cheap fallback answer that is under the line, or that nothing else read, stands
+with the check `fallback_not_reread`, which asks. A reading that is only words (a refusal written
+into the LaTeX) fails as empty (`convert_reading`), and a reading with no speech asks.
 
 Status rules, in order:
 1. no parsed output from any attempt -> FAILED, reason "model_<outcome>";
@@ -80,7 +84,8 @@ Status rules, in order:
 3. an empty transcription below the abstain threshold -> ABSTAINED "low_confidence"
    (the model abstained, as the prompt asks, rather than producing invalid LaTeX);
 4. LaTeX that fails an error-level check -> FAILED "invalid_latex";
-5. a failed check that asks (`triage.asks_check`) -> NEEDS_REVIEW (review "required");
+5. a failed check that asks (`triage.asks_check`), or a reading nothing could hold under the
+   line (`triage.unchecked_under_line`) -> NEEDS_REVIEW (review "required");
 6. otherwise ACCEPTED, review "none", or "optional" with the notes that failed.
 Rules 1-4 are review "required" as well. Only ACCEPTED and NEEDS_REVIEW fixes carry a
 proposal (`Fix.equation`). BudgetExceeded propagates: the orchestrator decides what
@@ -122,11 +127,10 @@ from readablestem.core.types import (
     Status,
 )
 from readablestem.models import router
-from readablestem.models.base import FENCE_LIMIT, T, VisionClient, VisionRequest
+from readablestem.models.base import T, VisionClient, VisionRequest
 from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import (
     equation_images,
-    file_account,
     glyph_reconcile,
     layout,
     math_canonical,
@@ -152,8 +156,10 @@ from readablestem.pipeline.validate import (
     check_latex,
     check_mathml,
     escape_percent_signs,
+    has_control_character,
     has_errors,
     safe_latex_to_mathml,
+    words_only,
 )
 
 PROMPT_NAME = "equation"
@@ -162,13 +168,9 @@ PROMPT_VERSION = load_prompt(PROMPT_NAME).version
 # The same instructions plus how to read the course notation block; sent only when the
 # conversion has course notation, so runs without it keep PROMPT_VERSION.
 NOTATION_PROMPT_NAME = "equation_notation"
-NOTATION_PROMPT_VERSION = load_prompt(NOTATION_PROMPT_NAME).version
 # Appended to either prompt when an inline equation comes with its line, span boxed
 # (`layout.crop_line`); the version names both parts.
 LINE_PROMPT_NAME = "equation_line"
-# Appended to either prompt, before the line part, when the request carries the file's account of
-# the box (`Settings.equation_file_facts`, `pipeline.file_account`); the version names it too.
-FILE_PROMPT_NAME = "equation_file"
 
 # The page reader's second reading (`Element.page_latex`). Agreement of the crop's reading with
 # it lifts a usable answer whose checks all pass to this confidence. The main model reads every
@@ -223,21 +225,6 @@ class EquationOutput(BaseModel):
     )
 
 
-class EquationFromFileOutput(EquationOutput):
-    """`EquationOutput` plus the report of a request that carried the file's characters
-    (prompt `equation_file.md`): where the picture and the characters differ, the reply says so
-    instead of settling it silently. Not asked for when the request has no characters."""
-
-    characters_differ: bool = Field(
-        description="True when the picture shows a letter, digit, symbol or style that the "
-        "file's characters do not, or the characters have one the picture does not."
-    )
-    difference: str = Field(
-        description="At most 200 characters: what differs, naming the symbols. Empty when "
-        "characters_differ is false."
-    )
-
-
 # ----------------------------------------------------------------- model calls
 
 
@@ -253,6 +240,7 @@ def _call(
 
 
 _WRAPPERS = [
+    re.compile(r"^```[A-Za-z]*[ \t]*\n?(.*?)\n?```$", re.S),  # a Markdown code fence
     re.compile(r"^\$\$(.*)\$\$$", re.S),
     re.compile(r"^\$(.*)\$$", re.S),
     re.compile(r"^\\\[(.*)\\\]$", re.S),
@@ -262,6 +250,10 @@ _WRAPPERS = [
     ),
 ]
 _DISPLAYSTYLE = re.compile(r"\\(?:displaystyle|textstyle)(?![A-Za-z])")
+# An equation number or a cross-reference name the model wrote into the reading (the prompt
+# forbids them): they print no maths, and the converter refuses each, so one would fail the
+# whole equation. The number the page prints is read from its glyphs (`glyph_reconcile`).
+_NUMBERING = re.compile(r"\\(?:tag\*?|label)\s*\{[^{}]*\}|\\(?:nonumber|notag)(?![A-Za-z])")
 # A wide bar over a group, as `\widebar` (the `bar` package) and `\overbar` (`accents`) write
 # it: the converter's `\overline`, which draws the same bar.
 _WIDE_OVERLINE = re.compile(r"\\(?:widebar|overbar)(?![A-Za-z])")
@@ -280,7 +272,7 @@ def expand_ce(latex: str) -> str:
     chemical species) written out as plain LaTeX (`pipeline.chem`). A `\ce` outside the
     converted subset is left as it is, so the LaTeX check refuses it (`unsupported_ce`) and
     the equation goes to the main model or to a person: nothing is guessed. Not part of
-    `clean_latex`, which the proof also applies to the chatbot arms' LaTeX as recorded. The
+    `clean_latex`, which also reads the gold sets' own LaTeX. The
     bare `\middle|` the model writes for the phase boundary of a cell is made a bar here too
     (`chem.tidy_cell_notation`), for the same reason."""
     return chem_expand_ce(latex)
@@ -290,13 +282,19 @@ def read_latex(latex: str) -> str:
     r"""The LaTeX of a reading as every path stores it: `\ce` written out (`expand_ce`), then
     `clean_latex`. The equation step, the table step, the image-page reader and its check,
     the review screen's edit box and the table HTML all go through this one function, so a
-    `\ce` is accepted or refused the same way everywhere."""
+    `\ce` is accepted or refused the same way everywhere. LaTeX with a control character (a
+    backslash a JSON string ate, `validate.has_control_character`) is returned as it came, not
+    cleaned: cleaning strips white space, and a form feed or a tab is white space, so the fault
+    would be hidden; `check_latex` refuses it, which sends the item to a person."""
+    if has_control_character(latex):
+        return latex
     return clean_latex(expand_ce(latex))
 
 
 def clean_latex(latex: str) -> str:
     r"""Remove wrappers the prompt forbids but models still add ($...$, \[...\],
-    equation environments, \displaystyle), escape bare `%` signs, and give a script that
+    equation environments, a Markdown code fence, \displaystyle, \tag, \label, \nonumber),
+    escape bare `%` signs, and give a script that
     has nothing before it an empty base (`^{14}_{6}C` -> `{}^{14}_{6}C`, `+ ^{4}_{2}He` ->
     `+ {}^{4}_{2}He`), and write `\\widebar` and `\\overbar` as `\\overline`. Never changes
     the mathematics: a bare `%` in one transcribed equation is a percent sign, but the
@@ -308,6 +306,7 @@ def clean_latex(latex: str) -> str:
         if match:
             text = match.group(1).strip()
     text = _DISPLAYSTYLE.sub("", text)
+    text = _NUMBERING.sub("", text).strip()
     text = _WIDE_OVERLINE.sub(r"\\overline", text)
     text = text.removesuffix("\\\\").strip()
     text = _BARE_SCRIPT.sub(lambda m: m.group(1) + "{}", text)
@@ -545,8 +544,9 @@ def _mathml_symbols(mathml: str) -> Counter[str]:
 # decision, without pushing a 0.95 answer below the abstain bar (two factors would, and
 # the proposal would be lost). A cosmetic difference changes nothing.
 MEANING_MISMATCH_FACTOR = 0.6
-# A reading aid for the review screen that could not be made (the MathML in the output is
-# unaffected) is a note (`core.triage.REASONS` holds the closed list of what asks).
+# No speech could be made for the reading, or it is empty: the student would hear nothing, so it
+# asks (`core.triage.REASONS` holds the closed list of what asks). It says nothing about the
+# transcription, so it never makes a fallback answer owe the main model a reading.
 SPEECH_CODES = frozenset({"speech_failed", "speech_empty"})
 # A main-model request that the router's fallback (the cheap model) answered. The answer is
 # held to what a cheap answer is held to, but the second reading a cheap answer may be owed
@@ -740,29 +740,16 @@ def _letter_verdict(pdf: _LetterStyles, got: _MathLetters, letter: str) -> Style
     return "cosmetic" if differs else "match"
 
 
-def text_layer_style(
-    text_layer: str | None,
-    mathml: str,
-    *,
-    regular_letters: str | None = None,
-    course_bold: frozenset[str] = frozenset(),
-) -> StyleVerdict | None:
-    """Compare the letter styles of the PDF text layer and the transcription.
+def text_layer_style(text_layer: str | None, mathml: str) -> StyleVerdict | None:
+    """Compare the letter styles of the PDF text layer and the transcription of a table's cell.
 
-    None when the text layer says nothing about style: no styled letter and no letter
-    known to be plain (most PDFs without bold maths; a font that does not mark bold).
-    Otherwise "match", "meaning" (a weight difference on a variable, or a double-struck,
-    script or fraktur letter lost, which changes what a student reads: see
-    `_letter_verdict`) or "cosmetic" (any other difference). Only the letters both sides
-    contain are compared: the text layer may miss or reorder glyphs.
-
-    `course_bold`: letters the course notation writes bold
-    (`notation_memory.course_bold_letters`). When the text layer shows no bold at all,
-    such a letter it does not show to be plain, read as a plain variable and bold
-    nowhere, is "meaning" too: the course says the letter is bold and nothing in the PDF
-    says this one is not (`_course_bold_unseen`). Without course letters nothing changes.
-    """
-    letters = _style_by_letter(text_layer, mathml, regular_letters, course_bold)
+    None when the text layer says nothing about style: no styled letter (most PDFs without
+    bold maths; a font that does not mark bold). Otherwise "match", "meaning" (a weight
+    difference on a variable, or a double-struck, script or fraktur letter lost, which changes
+    what a student reads: see `_letter_verdict`) or "cosmetic" (any other difference). Only the
+    letters both sides contain are compared: the text layer may miss or reorder glyphs. An
+    equation has more to go by (`text_layer_style_check`)."""
+    letters = _style_by_letter(text_layer, mathml, None, frozenset())
     if letters is None:
         return None
     verdicts = set(letters.values())
@@ -809,7 +796,13 @@ def text_layer_style_check(
     says nothing about style. Passed on a match. A cosmetic difference is `style_cosmetic` and a
     meaning-level one `style_mismatch`, both notes (`core.triage.REASONS`: a heuristic about a
     font); a meaning-level difference on a letter the course's notation memory has settled is
-    `COURSE_NOTATION_CODE`, which asks."""
+    `COURSE_NOTATION_CODE`, which asks.
+
+    `regular_letters`: letters the layout knows to be plain. `course_bold`: letters the course
+    notation writes bold (`notation_memory.course_bold_letters`). When the text layer shows no
+    bold at all, such a letter it does not show to be plain, read as a plain variable and bold
+    nowhere, is a meaning-level difference too: the course says the letter is bold and nothing
+    in the PDF says this one is not (`_course_bold_unseen`)."""
     letters = _style_by_letter(text_layer, mathml, regular_letters, course_bold)
     if letters is None:
         return None
@@ -1053,10 +1046,6 @@ class _Candidate:
     corrections: list[str] = field(default_factory=list)
     model_latex: str | None = None
     label: str | None = None
-    # The restyles that changed the reading (`EquationFix.restyled`) and what the reader said
-    # differs between the picture and the file's characters (`EquationFix.file_difference`).
-    restyled: list[str] = field(default_factory=list)
-    file_difference: str | None = None
 
     @property
     def valid(self) -> bool:
@@ -1079,6 +1068,18 @@ def _convert(latex: str, display: Display) -> tuple[str | None, list[Check]]:
     mathml_checks = check_mathml(mathml, latex)
     checks = [*checks, Check(name="latex.converts", passed=True), *mathml_checks]
     return (None if has_errors(mathml_checks) else mathml), checks
+
+
+def convert_reading(latex: str, display: Display) -> tuple[str | None, list[Check]]:
+    r"""A model's reading of an equation, converted (`_convert`). A reading that is only words
+    (`validate.words_only`: a refusal or a sentence written into the LaTeX) is no reading of
+    the equation: it fails as empty, so it is never accepted. Its other checks are kept beside
+    that one (a refusal that also hides markup in `\text{}` is named as both)."""
+    mathml, checks = _convert(latex, display)
+    if not words_only(latex):
+        return mathml, checks
+    empty = Check(name="latex.not_empty", passed=False, code="empty")
+    return None, [empty, *(c for c in checks if c.name != "latex.not_empty")]
 
 
 def inline_reading(latex: str) -> tuple[str, str, str] | None:
@@ -1246,22 +1247,14 @@ def _evaluate(
         return candidate
     span = element.glyphs.span_glyphs if element.glyphs is not None else ()
     base = evidence(element)  # the characters the PDF gives; an equation number leaves it below
-    read = read_latex(output.latex)
-    candidate.latex = restyle_bold_italic(read, base.text, span)
-    if candidate.latex != read:
-        candidate.restyled.append("bold_italic")
+    candidate.latex = restyle_bold_italic(read_latex(output.latex), base.text, span)
     if element.glyphs is not None:
-        before = candidate.latex
         candidate.latex = glyph_reconcile.restyle_script(candidate.latex, element.glyphs.scr)
-        if candidate.latex != before:
-            candidate.restyled.append("script")
-    if isinstance(output, EquationFromFileOutput) and output.characters_differ:
-        candidate.file_difference = output.difference.strip() or "differs"
     if display == "inline":
         candidate.latex = strip_trailing_punctuation(candidate.latex, trailing_marks(base))
         candidate.latex = drop_neighbour_brackets(candidate.latex, base.text)
         candidate.latex = drop_neighbour_marks(candidate.latex, base.text)
-    candidate.mathml, candidate.checks = _convert(candidate.latex, display)
+    candidate.mathml, candidate.checks = convert_reading(candidate.latex, display)
     if candidate.mathml is None:
         return candidate
     _reconcile(candidate, element, display, base)
@@ -1430,12 +1423,6 @@ def _served(candidate: _Candidate) -> str | None:
     return candidate.calls[-1].served_model if candidate.calls else None
 
 
-def _accept_at(candidate: _Candidate, settings: Settings) -> float:
-    """The confidence from which this candidate is accepted: the bar of the model that
-    wrote it (`Settings.accept_confidence_by_model`), else the common one."""
-    return settings.accept_confidence_for(_served(candidate))
-
-
 def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
     """The answer the fallback model gave is unsure, unusable, or disagrees with the text layer
     in any way, a cosmetic style difference included: the style rule is a heuristic, so a
@@ -1455,7 +1442,7 @@ def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
         for c in candidate.checks
     )
     return (
-        candidate.confidence < _accept_at(candidate, settings) or not candidate.usable or disagrees
+        candidate.confidence < settings.auto_accept_confidence or not candidate.usable or disagrees
     )
 
 
@@ -1487,15 +1474,6 @@ def _owes_main_reading(
         and element.page_model != fallback
     )
     return not page_counts
-
-
-_SINGLE_BRACED = re.compile(r"([_^])\{(\\[A-Za-z]+|[A-Za-z0-9])\}")
-
-
-def _canonical(latex: str) -> str:
-    """LaTeX without whitespace and without braces around a single symbol after `_` or `^`
-    (`d_{0}` and `d_0` are one reading)."""
-    return _SINGLE_BRACED.sub(r"\1\2", "".join(latex.split()))
 
 
 def _page_stream(element: Element) -> list[str] | None:
@@ -1638,8 +1616,6 @@ def _fix(
                 speech_version=SPEECH_VERSION,
                 display=display,
                 model_latex=candidate.model_latex if candidate.corrections else None,
-                file_difference=candidate.file_difference,
-                restyled=candidate.restyled if settings.equation_file_facts else [],
             )
         return Fix(
             element_id=element.id,
@@ -1676,10 +1652,14 @@ def _fix(
     if not candidate.valid:
         return make(Status.FAILED, "invalid_latex")
     failed = [c for c in candidate.checks if not c.passed]
-    if any(triage.asks_check(Kind.EQUATION, c, element_id=element.id) for c in failed):
+    if any(
+        triage.asks_check(Kind.EQUATION, c, element_id=element.id) for c in failed
+    ) or triage.unchecked_under_line(
+        Kind.EQUATION, candidate.checks, confidence, settings.abstain_confidence
+    ):
         return make(Status.NEEDS_REVIEW, proposal=True)
     # Notes only, or none: accepted, the notes listed as optional items on the review screen. The
-    # model's confidence is not asked about here: it decided whether to read the answer again.
+    # model's confidence is not asked about here, unless nothing could hold the reading (above).
     return make(Status.ACCEPTED, proposal=True, review="optional" if failed else "none")
 
 
@@ -1715,24 +1695,12 @@ def transcribe(
         prompt = load_prompt(PROMPT_NAME)
     images = [png]
     instructions, version = prompt.text, prompt.version
-    # The file's own account of the box, when the setting is on and it has one worth sending
-    # (`file_account`): without it the request, its prompt and its reply schema are today's.
-    account = file_account.account(element.glyphs) if settings.equation_file_facts else None
-    schema: type[EquationOutput] = EquationOutput
-    if account is not None:
-        file = load_prompt(FILE_PROMPT_NAME)
-        instructions = instructions.rstrip("\n") + "\n" + file.text
-        version = f"{version}+{file.version}"
-        schema = EquationFromFileOutput
     if line_png is not None:
         line = load_prompt(LINE_PROMPT_NAME)
         images.append(line_png)
         instructions = instructions.rstrip("\n") + "\n" + line.text
         version = f"{version}+{line.version}"
     display: Display = element.display or "block"
-
-    def with_account(text: str | None) -> str | None:
-        return text if account is None else f"{account}\n\n{text}" if text else account
 
     def attempt(model: str) -> _Candidate:
         request = VisionRequest(
@@ -1741,14 +1709,11 @@ def transcribe(
             prompt_version=version,
             instructions=instructions,
             images=images,
-            context_text=with_account(context_text),
+            context_text=context_text,
             max_output_tokens=output_limit(model),
             image_detail="high",
-            effort=settings.anthropic_effort_equation,
-            # the account is data too: the fence's own limit is for the text around the box
-            context_limit=None if account is None else FENCE_LIMIT + len(account) + 2,
         )
-        output, calls = _call(client, request, schema, settings)
+        output, calls = _call(client, request, EquationOutput, settings)
         return _evaluate(
             output,
             calls,
@@ -1851,18 +1816,4 @@ def transcribe(
                 )
             }
         )
-    # Second automated check, shadow mode (ADR 0005): records P(meaning_changing) for the
-    # final proposal; changes nothing else.
-    from readablestem.pipeline import equation_shadow
-
-    return equation_shadow.record(
-        fix,
-        png,
-        client=client,
-        settings=settings,
-        facts=(
-            file_account.account(element.glyphs, beside=True)
-            if settings.equation_file_facts
-            else None
-        ),
-    )
+    return fix

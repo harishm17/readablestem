@@ -27,7 +27,7 @@ difference in the symbol streams. It holds formula text: never log it.
 Pure functions, no model call, no network. `fold_upright_words`, `latex_to_mathml` and `speech_of`
 repeat the steps of the offline scorers `scripts/rw_notation_neutral.py` and
 `scripts/rw_spoken.py` (as written). `rw_notation_neutral.py` is hashed by the registrations
-(`scripts/realworld_register.py`) and must not change, so it does not import this module;
+and must not change, so it does not import this module;
 keep the two in step by hand. `rw_spoken.py` is the
 primary score of fresh5 and is hashed with this file; it imports `speakable_latex` and
 `repair_converter_gaps` from here.
@@ -307,8 +307,9 @@ def _upright_text(m: re.Match[str]) -> str:
 
 def _dollar_text(m: re.Match[str]) -> str:
     r"""`\text{$1$r}` (a number or letter set in maths inside text) is `\text{1r}`;
-    `\text{$m$-r}` is `{m\text{-r}}`: the same print without the maths-in-text."""
-    parts = m.group(1).split("$")
+    `\text{$m$-r}` is `{m\text{-r}}`: the same print without the maths-in-text. `$$x$$` is
+    the same maths as `$x$`."""
+    parts = m.group(1).replace("$$", "$").split("$")
     if len(parts) % 2 == 0:  # an unpaired dollar: leave it
         return m.group(0)
     if all(p.isdigit() for p in parts[1::2]):

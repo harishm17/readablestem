@@ -50,15 +50,8 @@ def test_a_name_the_answer_marks_matches_the_key_however_it_sets_the_word(pred, 
     assert not exact_printed(pred, other)  # another word is another name
 
 
-@pytest.mark.parametrize(
-    ("pred", "gold"),
-    [
-        # the text of the placeholder outside a name the answer marks: nothing raises, and
-        # nothing is read as the first name of the answer
-        (r"\text{\operatorname{qzxjkvwqzz}} + \operatorname{rank}A", r"\mathrm{rank}A"),
-    ],
-)
-def test_the_placeholder_text_outside_a_marked_name_is_never_rewritten(pred, gold):
+def test_the_placeholder_text_outside_a_marked_name_is_never_rewritten():
+    pred, gold = (r"\text{\operatorname{qzxjkvwqzz}} + \operatorname{rank}A", r"\mathrm{rank}A")
     assert not exact_printed(pred, gold)
 
 

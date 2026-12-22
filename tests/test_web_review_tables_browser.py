@@ -6,8 +6,8 @@ an accepted one twelve columns wide.
 - axe-core with the WCAG 2.2 AA and best-practice rules, failing on moderate and above,
   at 1280 and 320 CSS px, in every state of the card (each decision, a cell's form open,
   a refused cell, a stale form refused, headers changed, the wide table, the list view);
-- no sideways scrolling of the page at 320 CSS px in any state, also with the WCAG 1.4.12
-  text-spacing override: a wide table scrolls inside its own named, focusable box;
+- no sideways scrolling of the page at 320 CSS px in any state: a wide table scrolls
+  inside its own named, focusable box;
 - the keyboard reaches everything in reading order, and choosing and changing a cell
   works from the keyboard alone (focus lands in the cell's field, then on the decision's
   heading after Save cell);
@@ -37,7 +37,6 @@ sync_api = pytest.importorskip("playwright.sync_api")
 
 DESKTOP = {"width": 1280, "height": 900}
 NARROW = {"width": 320, "height": 640}
-STRICT = {"moderate", "serious", "critical"}
 
 
 @pytest.fixture(scope="module")
@@ -85,7 +84,7 @@ def walk(page, site, job: str, check) -> None:
     # A form from before that change (the version it carries is now old).
     page.goto(f"{url}?item=p1-e1")
     page.evaluate("document.querySelectorAll('input[name=version]').forEach(i => i.value = '0')")
-    page.get_by_role("button", name="Accept table 1").click()
+    page.get_by_role("button", name="Keep as image (table 1)").click()
     page.locator(".error-summary").wait_for()
     check("a stale form refused")
     page.goto(f"{url}?item=p1-e3")
@@ -98,8 +97,8 @@ def walk(page, site, job: str, check) -> None:
     check("the list view")
 
 
-@pytest.mark.parametrize("viewport", [NARROW], ids=["320px"])
-def test_a_wide_table_scrolls_in_its_own_box(site, browser, job, viewport):
+def test_a_wide_table_scrolls_in_its_own_box(site, browser, job):
+    viewport = NARROW
     context, page = open_page(browser, site, viewport=viewport)
     page.goto(f"{site.base}/jobs/{job}/review?item=p2-e2")
     box = page.get_by_role("group", name="Proposed table 5")
@@ -148,20 +147,19 @@ def tab_until(page, stop: str, limit: int = 40) -> list[str]:
     raise AssertionError(f"never reached {stop!r}: {seen}")
 
 
-@pytest.mark.parametrize("javascript", [True], ids=["js"])
-def test_the_keyboard_reaches_everything_in_reading_order(site, browser, job, javascript):
-    context, page = open_page(browser, site, javascript=javascript)
+def test_the_keyboard_reaches_everything_in_reading_order(site, browser, job):
+    context, page = open_page(browser, site)
     page.goto(f"{site.base}/jobs/{job}/review?item=p1-e1")
     page.locator("#decision-title").focus()
     seen = tab_until(page, "button:Keep as image")
     stops = [s for s in seen if not s.startswith("a:Decision") and s != "a:"]
     assert stops[:7] == [
         "a:Show on the page",
-        "button:Accept",  # the choices come first after the heading
         "a:Enlarge",
         "div:Proposed table 1",
         "a:Change the table",  # the finding's correction
         "summary:Change the table",  # the grid read from the PDF is inside it
+        "button:Accept",  # the choices follow what they decide (DESIGN.md)
         "button:Keep as image",
     ], seen
     # Open "Change the table" from the keyboard: the cell list, then the header boxes.
@@ -173,15 +171,6 @@ def test_the_keyboard_reaches_everything_in_reading_order(site, browser, job, ja
         "select", "button", "input", "input", "button",
     ], inside  # fmt: skip
     context.close()
-
-
-def _wait_focus(page, element_id: str, timeout_s: float = 5.0) -> None:
-    """`autofocus` applies at the next rendering opportunity after load."""
-    deadline = time.monotonic() + timeout_s
-    while (now := page.evaluate("document.activeElement.id")) != element_id:
-        if time.monotonic() > deadline:
-            raise AssertionError(f"focus is on #{now!r}, not #{element_id}")
-        time.sleep(0.05)
 
 
 def test_the_table_decisions_can_be_made_without_javascript(site, browser, job):

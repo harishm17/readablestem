@@ -25,7 +25,7 @@ pages in `/sitemap.xml` under their canonical address (a folder's `index.html` i
 and nothing links to it; `make site OUT=src/readablestem/web/showcase` makes one.
 
 Search engines and AI crawlers: `web/seo.py` lists the public pages once (the sitemap names them;
-every other page is `noindex`), and writes `/robots.txt`, `/llms.txt` and the IndexNow key file.
+every other page is `noindex`), and writes `/robots.txt` and `/llms.txt`.
 `PUBLIC_PAGES` is the one list: path, title, blurb and the files the page's text comes from. The
 sitemap, `llms.txt` and the structured-data dates all read it. A page's date is in
 `web/page_dates.json`, written from `git log` by `scripts/page_dates.py` (the Docker image has no
@@ -37,14 +37,14 @@ CI's shallow checkout: run the full suite locally before a release.
 
 | Page | What it holds |
 |---|---|
-| `index.html` | What ReadableSTEM is, who it is for, what it does not do, the headline numbers from `PROOF.md` with the set labeled, links to the README, `PROOF.md`, the method and the limits |
+| `index.html` | What ReadableSTEM is, who it is for, what it does not do, the app's headline numbers with the set labeled, links to the README, `PROOF.md`, the method and the limits |
 | `examples/index.html` | The worked examples in one table |
 | `examples/<id>/index.html` | For one document: the PDF pages beside the HTML they became, what the checks found, the decisions a person would see (a static view of the review screen), how some equations are read aloud, the files and the credit |
 | `examples/<id>/converted.html` | The tool's full output page, as stored |
 | `examples/<id>/listen.html` | The listening transcript of the document: each equation's stored speech beside the player (`web.listen`) |
 | `before-after/index.html` | For the chosen equations: the PDF's text layer and its reading, beside the HTML's MathML and its reading |
 | `stemcheck/index.html`, `stemcheck/sample-report.html` | A short explanation of [stemcheck](https://github.com/harishm17/stemcheck) and one report it wrote |
-| `method/index.html` | How the numbers and the examples were made, and the limits (read from `PROOF.md` and `proof/sets/`) |
+| `method/index.html` | How the numbers and the examples were made, and the limits (each proof set's own, read from `proof/sets/`) |
 | `attribution/index.html` | Title, authors, license and link for every OpenStax page, and the credits for the other material |
 
 Every page carries a footer naming the author and the licenses (MIT for the code and the site;
@@ -67,12 +67,9 @@ Everything is committed. Nothing is fetched or generated at build time.
   against how the PDF's text is read, what differs, why the tool is asking, and what each choice
   would do. The app's templates are not reused, because they are forms that need a session.
   The cards say the buttons are not live.
-- **The headline numbers.** The home page reads `PROOF.md` as it stands at build time. It takes
-  the title, the opening quotes, the status table and a fixed list of rows (`HEADLINE_SPECS` in
-  `site/build.py`), and labels the set (development or held out) from the file's own words.
-  A row it cannot find is left out. If `PROOF.md` is missing the page says so. When a
-  held-out `PROOF.md` is committed, the same build shows its numbers with a held-out label and
-  its own list of limits.
+- **The headline numbers.** The home page shows the app's own numbers (`web/proof_facts.py`, read
+  from `web/proof_facts.json`), so the showcase, the landing page and /limits give one set. Each
+  names its set, its date and how it was measured.
 - **The stemcheck sample.** `site/stemcheck/sample-report.html` is a report written by
   stemcheck 0.2.0 for a chatbot's HTML of OpenStax Physics 2.2 and 2.3. `meta.json` there
   records the inputs' hashes and the command. To make another, run
@@ -89,7 +86,8 @@ uv run readablestem demo rerender <report.json> <source.pdf> <converted.html> [-
 ```
 
 It cuts the pictures from the PDF as a conversion does, writes the file with today's assembler
-from the stored result, puts the demo note back (`--no-note` for a fixture), and keeps the
+from the stored result, puts the demo note back (`--no-note` for a fixture) after the page's
+skip link, which stays the first stop and sits in a `header` landmark, and keeps the
 stored result as it was written (only its `html_checks` are replaced, and only if they differ).
 No page is fetched, no model is asked, nothing is paid. The result still says which pipeline
 version converted it. The 2026-10-14 Tier 3 rebuild of the public demo and the four examples was
@@ -119,7 +117,7 @@ made this way: one `h1`, the dark color scheme and the labeled "About this versi
 - `tests/test_site_browser.py` (`-m browser`): axe-core at 1280 and 320 CSS pixels on the
   site's pages (all rules, including WCAG 2.2 and best practice), on the converted pages and
   the stemcheck report (serious and critical only, since those are other tools' output), no
-  sideways scrolling at 320 px, text spacing, scrollable regions reachable by keyboard, the
+  sideways scrolling at 320 px, scrollable regions reachable by keyboard, the
   skip link, and every page with JavaScript off.
 
 ## Publishing
@@ -151,7 +149,7 @@ no private file, nothing cropped or edited afterwards). It is shown whole, in a 
 in dark mode, and a click opens `/demo` (no lightbox). Below 60rem it drops under the text. On a phone it stays: it is a
 link to the demo, shown whole and never cropped, so at 320 px it is 288 px wide and its small text is a picture of the page,
 not something to read. Take it again when the
-demo page or the student page's look changes (a step of "Ship a new version" in `deploy.md`).
+demo page or the student page's look changes (a step of "Ship a new version" in `deploy-railway.md`).
 The landing page's "Hear the difference" is built by `scripts/hero_assets.py` from `web/demo/` (an
-equation-only crop of the PDF page, text layer, MathML, reading, font subset into `web/static/hero/` and `vendor/fonts/`); the app never runs it, and a change to the demo means running it again and committing its output. The proof tiles on /limits and the comparison chart (compact on the landing page) come from `web/proof_facts.py` (PROOF.md, parsed once into `proof_facts.json`).
+equation-only crop of the PDF page, text layer, MathML, reading, font subset into `web/static/hero/` and `vendor/fonts/`); the app never runs it, and a change to the demo means running it again and committing its output. The proof tiles on /limits and the comparison chart (compact on the landing page) come from `web/proof_facts.py` (the newest registered report, parsed once into `proof_facts.json`).
 The icons and the social card are drawn from `web/static/icon.svg` (the header's mark in the accent color) by `scripts/brand_icons.py`, offline, with PyMuPDF and Pillow and the vendored fonts; after a change to the mark, the accent or the card's words, run the script and commit its output. The showcase links `assets/icon.svg` and `assets/favicon.ico` (copied by `site/build.py`) and gives the same `theme-color`.

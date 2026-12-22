@@ -39,7 +39,7 @@ The rules (the claims each surface may make):
 - `ready_to_share`: nothing is shown as a picture, nothing is left out, no structure check
   failed and no decision is open. Otherwise the job is "Ready" with what remains. A result
   stored without checks (from before they existed) is not held back for that: its page is
-  made again, and checked, when it is next opened (`routes.jobs.current_html`), and no
+  made again, and checked, when it is next opened (`routes.jobs.current_file`), and no
   sentence says a check passed that is not stored.
 - `all_found_converted`: every part the tool found was converted (no picture, no page left
   out). It is said as "every part the tool found", never "everything": parts the tool did not
@@ -54,7 +54,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import date
 
 from readablestem.core import triage
@@ -72,10 +72,6 @@ from readablestem.core.types import (
 from readablestem.pipeline import assemble_tables, decoration
 from readablestem.pipeline.notices import KEPT_IMAGE_CODES, cut_off_pages
 from readablestem.pipeline.safe_html import sanitize_mathml
-
-# Kinds of a part shown as a picture, as `checked_words.KIND_WORDS` names them: a page (or
-# handwriting) kept as an image is a figure in the data model but not in words.
-PAGE_KINDS = frozenset({"page", "handwriting"})
 
 
 def word_kind(fix: Fix) -> str:
@@ -154,7 +150,6 @@ class CheckedSummary:
     reviewed_on: date | None = None
     version: str = ""
     origin: str = "pdf"
-    never_checked: tuple[str, ...] = field(default_factory=tuple)
 
     # ----- what people did
 
@@ -359,8 +354,6 @@ def summarize(
     `reviewed_on` is the day of the last review decision, said only once a person made one.
     `unread`: the words and pictures a LaTeX source's reader did not read (`unread_of`).
     `cut_off_pages`: 0-based, the empty last pages of a repaired PDF (`cut_off_of`)."""
-    from readablestem.pipeline.checked_words import NEVER_CHECKED
-
     load = triage.review_load(fixes)
     checks = list(html_checks) if html_checks is not None else None
     return CheckedSummary(
@@ -377,7 +370,6 @@ def summarize(
         reviewed_on=reviewed_on if load.decided else None,
         version=version,
         origin=origin,
-        never_checked=NEVER_CHECKED,
     )
 
 
@@ -385,19 +377,16 @@ def of_result(
     result: DocumentResult,
     *,
     reviewed_on: date | None = None,
-    with_checks: bool = True,
-    version: str = "",
 ) -> CheckedSummary:
-    """The summary of a stored result: what every web surface reads. `with_checks` False
-    for the page being written, whose checks are not run yet."""
+    """The summary of a stored result: what every web surface reads."""
     return summarize(
         elements=result.elements,
         fixes=result.fixes,
         left_out_pages=result.omitted_pages,
         pages=result.stats.pages or None,
-        html_checks=result.html_checks if with_checks else None,
+        html_checks=result.html_checks,
         reviewed_on=reviewed_on,
-        version=version or result.pipeline_version,
+        version=result.pipeline_version,
         origin=result.origin,
         unread=unread_of(result),
         cut_off_pages=cut_off_of(result),

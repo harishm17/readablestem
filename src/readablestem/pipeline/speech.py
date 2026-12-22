@@ -59,6 +59,7 @@ conventions, kept short:
 
 from __future__ import annotations
 
+import copy
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -84,7 +85,7 @@ from readablestem.core.tex_functions import (
     TEX_LIMIT_FUNCTIONS,
 )
 from readablestem.core.types import EquationFix
-from readablestem.eval.equations import APPLIED, SPACED, normalize
+from readablestem.eval.equations import APPLIED, SOURCE, SPACED, TIMES, normalize
 from readablestem.pipeline import speech_chem
 from readablestem.pipeline.mathml_shape import normal_form
 from readablestem.pipeline.speech_nuclides import ELEMENTS, nuclide_words
@@ -123,7 +124,10 @@ MAX_DEPTH = 64
 #    text (an underlined space, a run of underscores of its own) is "blank", but an underscore
 #    between a letter or digit and another, or in a font group, is the printed underscore, and
 #    bold text is said as its own letters.
-SPEECH_VERSION = 5
+# 6: a sign is said by where it stands (`x != y` "not equal to", `n! = 6` a factorial, `\exists!`,
+#    `\triangleq`, `\bot`, `x^\star`, a complement, a double-struck digit); letters an invisible
+#    times parts are not joined into one unit name.
+SPEECH_VERSION = 6
 
 
 class SpeechError(ValueError):
@@ -154,7 +158,8 @@ SYMBOLS = {
     "=": "equals", "+": "plus", "−": "minus", "-": "minus", "±": "plus or minus",
     "∓": "minus or plus", "×": "times", "·": "times", "⋅": "times", "∗": "star",
     "*": "times", "÷": "divided by", "/": "divided by", "∘": "composed with",
-    "√": "square root", "!": "factorial", "%": "percent", "′": "prime", "″": "double prime",
+    "√": "square root", "!": "factorial", "!=": "not equal to", "%": "percent", "′": "prime",
+    "″": "double prime",
     "‴": "triple prime", "°": "degrees", "∠": "angle", "∂": "partial", "∇": "nabla",
     "∞": "infinity", "ℏ": "h bar", "ℓ": "script l", "∅": "the empty set",
     "…": "dot dot dot", "⋯": "dot dot dot", "⋮": "vertical dots", "⋱": "diagonal dots",
@@ -172,12 +177,14 @@ SYMBOLS = {
     "∨": "or", "∪": "union", "∩": "intersection", "∖": "set minus", "⧵": "set minus",
     "\\": "backslash",
     "~": "tilde", "†": "dagger", "‡": "double dagger", "⊤": "top", "⊢": "proves",
+    "∁": "the complement of", "§": "section", "℧": "mhos",
     "⊨": "models", "≺": "precedes", "≻": "succeeds", "≼": "precedes or equals",
     "≽": "succeeds or equals", "∤": "does not divide", "∄": "there does not exist",
     "⊇": "is a superset of or equal to", "∋": "contains the member", "⟂": "is perpendicular to",
     "⊲": "is a normal subgroup of", "⊳": "contains as a normal subgroup",
     "⊴": "is a normal subgroup of or equal to", "⊵": "contains as a normal subgroup or equal to",
-    "⊩": "forces",
+    "⊩": "forces", "≜": "is defined as", "≝": "is defined as", "⋆": "star", "△": "triangle",
+    "ı": "i", "ȷ": "j",
     # arrows
     "→": "right arrow", "⟶": "right arrow", "←": "left arrow", "⟵": "left arrow",
     "↔": "left right arrow", "⟷": "left right arrow", "⇒": "implies", "⟹": "implies",
@@ -221,6 +228,11 @@ LARGE_OPERATORS = {
 # The function names that take their limits as "the maximum over x of f" and "the limit as x
 # approaches 0 of" (`core.tex_functions.LIMIT_OPERATOR_NAMES`).
 LIMIT_OPERATORS = {name: _FUNCTION_WORDS[name] for name in sorted(LIMIT_OPERATOR_NAMES)}
+# The names that take their limits as "the arg max over x of f": `\argmax`,
+# `\operatorname{argmax}`, and `\arg\max` (the row marks the `max`, `_mark_signs`).
+_ARG_OPERATORS = {
+    "arg max": "arg max", "argmax": "arg max", "arg min": "arg min", "argmin": "arg min",
+}  # fmt: skip
 # The other function names: the TeX names (less the limit operators) and `mod`.
 FUNCTIONS = {name: _FUNCTION_WORDS[name] for name in sorted(FUNCTION_NAMES - set(LIMIT_OPERATORS))}
 
@@ -258,6 +270,11 @@ def _parse(mathml: str) -> ET.Element:
         )
     except (ET.ParseError, defusedxml.DefusedXmlException) as exc:
         raise SpeechError(f"MathML could not be parsed ({type(exc).__name__})") from None
+    return _prepare(root)
+
+
+def _prepare(root: ET.Element) -> ET.Element:
+    """A parsed `math` tree, depth-capped, in the normal form and the scorer's normalisation."""
     stack = [(root, 1)]
     while stack:
         elem, depth = stack.pop()
@@ -437,6 +454,8 @@ def _speak_mi(node: ET.Element) -> list[str]:
     )
     if text in FUNCTIONS and not (text in ELEMENTS and not node.get(APPLIED)):
         words = FUNCTIONS[text]  # `Pr` is the Prandtl number or an element until it has an argument
+    elif node.get(_ARG):
+        words = node.get(_ARG, "")
     elif text in LIMIT_OPERATORS:
         words = LIMIT_OPERATORS[text]
     elif len(text) == 1:
@@ -478,7 +497,12 @@ def _speak_mtext(node: ET.Element) -> list[str]:
 
 
 def _speak_mn(node: ET.Element) -> list[str]:
-    return [node.text] if node.text else []
+    r"""A number, with its style when it has one, as a styled letter is: `\mathbb{1}` (the
+    indicator) is "double-struck 1"."""
+    if not node.text:
+        return []
+    variant = VARIANT_PREFIX.get(node.get("mathvariant", ""))
+    return [variant, node.text] if variant else [node.text]
 
 
 # --------------------------------------------------------------------- structures
@@ -723,8 +747,11 @@ def _power_words(
         return ["degrees"] if text in {"°", "∘"} else [SYMBOLS[text]]
     if base is not None and _is_transpose(sup, base):
         return ["transpose"]
-    if sup.tag in {"mo", "mi"} and text in {"*", "∗", "†", "‡"}:
-        return ["star" if text in {"*", "∗"} else SYMBOLS[text]]
+    mark = _script_mark(sup)
+    if mark is not None:
+        return [mark]
+    if sup.tag in {"mo", "mi"} and text in {"†", "‡"}:
+        return [SYMBOLS[text]]
     if base is not None and base.tag == "mn" and sup.tag == "mo" and text in {"+", "−", "-"}:
         return ["plus" if text == "+" else "minus"]  # a one-sided limit: 0 plus, 0 minus
     # A token or a signed token ends only where something follows (`e^{-x}+1`, `e^{-}x`); a longer
@@ -733,9 +760,24 @@ def _power_words(
     return ["to the power", *_speak(sup), *(["end power"] if ends else [])]
 
 
+# Signs that are a mark when they are a script: `x^*`, `x_\star` are "x star", `V^\perp` "V perp",
+# `A^\complement` "A complement".
+_SCRIPT_MARKS = {
+    "*": "star", "∗": "star", "⋆": "star", "⊥": "perp", "⟂": "perp", "∁": "complement",
+}  # fmt: skip
+
+
+def _script_mark(script: ET.Element) -> str | None:
+    """The word for a script that is one of `_SCRIPT_MARKS` alone, else None."""
+    return _SCRIPT_MARKS.get(_text_of(script)) if script.tag in {"mo", "mi"} else None
+
+
 def _sub_words(sub: ET.Element, *, followed: bool = False) -> list[str]:
     """ "sub i", and "sub i end sub" when something follows (`x_i y` and `x_{iy}`, `x_i+1` and
     `x_{i+1}` are not said alike); a long subscript always ends."""
+    mark = _script_mark(sub)
+    if mark is not None:
+        return ["sub", mark]
     ends = followed or not (_is_simple(sub) or _is_signed_token(sub))
     return ["sub", *_speak(sub), *(["end sub"] if ends else [])]
 
@@ -748,9 +790,11 @@ def _limit_words(node: ET.Element) -> list[str]:
 
 def _operator_kind(base: ET.Element) -> tuple[str, str] | None:
     """("large", "sum") / ("limit", "limit") when `base` takes limits, else None."""
-    text = _text_of(base)
+    text = base.get(_ARG) or _text_of(base)
     if base.tag not in {"mo", "mi"}:
         return None
+    if text in _ARG_OPERATORS:
+        return "limit", _ARG_OPERATORS[text]
     if text in LARGE_OPERATORS:
         return "large", LARGE_OPERATORS[text]
     if text in LIMIT_OPERATORS:
@@ -1416,7 +1460,8 @@ def _unit_string(node: ET.Element, *, first: bool) -> str | None:
     if node.get(APPLIED):
         return None
     tag, text = node.tag, _text_of(node)
-    gap = " " if node.get(SPACED) else ""  # a space after a unit is a product ("kg m")
+    # a space after a unit, or the invisible times, is a product ("kg m", "m s")
+    gap = " " if node.get(SPACED) or node.get(TIMES) else ""
     if tag == "mi":
         upright = node.get("mathvariant") == "normal" or len(text) > 1
         return text + gap if upright and text.replace("°", "").isalpha() else None
@@ -1596,6 +1641,7 @@ def _unit_fraction(num: ET.Element, den: ET.Element) -> list[str] | None:
 # ------------------------------------------------- a sign read for what it does in its row
 
 _MARK = "speak"  # attribute a row sets on a sign: the words to say in place of its own
+_ARG = "arg-of"  # attribute `_mark_signs` sets on the `max` of `\arg\max`: "arg max"
 _OPENERS = {"(": ")", "[": "]", "{": "}", "⟨": "⟩"}
 _CLOSERS = frozenset(_OPENERS.values())
 _DOTS = frozenset({"·", "⋅", "∙"})
@@ -1856,10 +1902,59 @@ def _pair_bars(kids: list[ET.Element]) -> None:
             closer.set(_BAR_COMPOUND, "1")
 
 
+_FUNCTION_APPLICATION = "\u2061"
+
+
+def _no_operand_before(kids: list[ET.Element], i: int) -> bool:
+    return i == 0 or not _bar_operand(kids[i - 1])
+
+
+def _no_operand_after(kids: list[ET.Element], i: int) -> bool:
+    after = _mo_text(kids[i + 1]) if i + 1 < len(kids) else None
+    return i + 1 == len(kids) or after in _CLOSERS or after in {",", ";"}
+
+
+def _arg_of(kids: list[ET.Element], i: int) -> ET.Element | None:
+    r"""The `max` or `min` name after the `arg` at `i` (`\arg\max_x`), or None."""
+    j = i + 1
+    while j < len(kids) and _mo_text(kids[j]) == _FUNCTION_APPLICATION:
+        j += 1
+    if j == len(kids):
+        return None
+    node = kids[j]
+    base = node[0] if node.tag in _SCRIPTS and len(node) else node
+    return base if base.tag == "mi" and _text_of(base) in {"max", "min"} else None
+
+
+def _mark_signs(kids: list[ET.Element]) -> None:
+    r"""Signs read for what they are in their row rather than as the operator they also are: `!`
+    after "there exists" is "unique", and with nothing before it "not" (`!=` grouped as one sign,
+    `x != y`, is "not equal to"); `\bot` with nothing before it is "bottom", not "is perpendicular
+    to"; a centered dot with an operand missing is a placeholder, "dot" (`f(\cdot)`); `\arg\max`
+    is one name, "the arg max over x of"."""
+    for i, kid in enumerate(kids):
+        text = _mo_text(kid)
+        if kid.tag == "mi" and _text_of(kid) == "arg":
+            name = _arg_of(kids, i)
+            if name is not None:
+                name.set(_ARG, f"arg {_text_of(name)}")
+                kid.set(_MARK, " ")
+        elif text == "!" and i > 0 and _mo_text(kids[i - 1]) == "∃":
+            kids[i - 1].set(_MARK, "there exists a")
+            kid.set(_MARK, "unique")
+        elif text == "!" and _no_operand_before(kids, i):
+            kid.set(_MARK, "not")
+        elif text == "⊥" and _no_operand_before(kids, i):
+            kid.set(_MARK, "bottom")
+        elif text in _DOTS and (_no_operand_before(kids, i) or _no_operand_after(kids, i)):
+            kid.set(_MARK, "dot")
+
+
 def _mark_row(kids: list[ET.Element]) -> None:
     _mark_bars(kids)
     _mark_products(kids)
     _mark_tilde(kids)
+    _mark_signs(kids)
 
 
 def _mark_rows(root: ET.Element) -> None:
@@ -1905,6 +2000,8 @@ def _speak_children(node: ET.Element) -> list[str]:
         if found is None:
             found = _measured_unit(kids, i)
             measured_to = i + found[1] if found else measured_to
+            if found:
+                _note_units(kids[i:measured_to], " ".join(found[0]))
         if found is None and i == measured_to and _is_unit_letter(kids, i):
             found = [_text_of(kids[i])], 1  # `5\,\mathrm{J/kg\ K}`: the letter, no "cap"
         if found is None and chemistry and i + 1 < len(kids) and _measured_unit(kids, i + 1):
@@ -2022,7 +2119,57 @@ def mathml_to_speech(mathml: str, *, readings: Mapping[str, str] | None = None) 
 
     `readings` (notation key -> word, from the course notation) reads a styled letter by
     its meaning: {"\U0001d41d": "vector"} makes a bold d "vector d" instead of "bold d"."""
-    root = _parse(mathml)
+    return _say(_parse(mathml), readings)
+
+
+def unit_tokens(root: ET.Element) -> list[ET.Element]:
+    """The identifiers of `root`, a `math` tree, that its reading takes as a unit of a
+    measurement (`_measured_unit`: the `g` of `4.7\\,\\mathrm{g}`, the `m` and `s` of
+    `9.81\\,\\mathrm{m\\,s^{-2}}`), so the page can say so in its MathML (`intent=":unit"`, which
+    MathCAT reads as the unit's name) and a screen reader and Listen agree. None in a chemical
+    formula or equation, and none when the reading fails: the page keeps what it has."""
+    if root.get("intent") in ALLOWED_INTENTS:
+        return []
+    tokens = [node for node in root.iter() if _local_name(node) == "mi"]
+    if not tokens:
+        return []
+    marked = copy.deepcopy(root)
+    for index, node in enumerate(n for n in marked.iter() if _local_name(n) == "mi"):
+        node.set(SOURCE, str(index))
+    found: set[int] = set()
+    units = _UNITS.set(found)
+    try:
+        _say(_prepare(marked), None)
+    except Exception:  # a fault in a rule leaves the page as it was
+        return []
+    finally:
+        _UNITS.reset(units)
+    return [tokens[index] for index in sorted(found)]
+
+
+def _local_name(node: ET.Element) -> str:
+    return node.tag.rsplit("}", 1)[-1]
+
+
+# The units a reading found (`unit_tokens`), by `SOURCE`; None when no one is asking.
+_UNITS: ContextVar[set[int] | None] = ContextVar("speech_units", default=None)
+
+
+def _note_units(nodes: Iterable[ET.Element], said: str) -> None:
+    """Note the tokens of `nodes` whose unit name the reading `said`: in "0.12 moles K" (moles of
+    potassium) the `mol`, not the `K`, which MathCAT would then call kelvins."""
+    found = _UNITS.get()
+    if found is None:
+        return
+    heard = said.lower()
+    for node in nodes:
+        for token in node.iter("mi"):
+            name = unit_words(_text_of(token), "1")
+            if (token.get(SOURCE) or "").isdigit() and name and name.lower() in heard:
+                found.add(int(token.get(SOURCE, "")))
+
+
+def _say(root: ET.Element, readings: Mapping[str, str] | None) -> str:
     _drop_trailing_punctuation(root)
     _mark_rows(root)
     plain, continued = _mark_followed(root)

@@ -15,7 +15,6 @@ import json
 import os
 import shutil
 import subprocess
-from datetime import UTC, datetime
 
 import pytest
 
@@ -52,7 +51,7 @@ DOCUMENTS = [*source_ids(), "synthetic", "chemistry"]
 
 def _epub(tmp_path, name: str):
     html = {"synthetic": PAGE, "chemistry": CHEMISTRY_PAGE}.get(name) or source_html(name)
-    data = build_epub(export_epub(html, modified=datetime(2026, 11, 2, tzinfo=UTC)))
+    data = build_epub(export_epub(html))
     path = tmp_path / "book.epub"
     path.write_bytes(data)
     return path

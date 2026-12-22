@@ -1,6 +1,6 @@
 """Display equations that one printed line or one printed equation is cut into (2026-11-03).
 
-Found on the development papers (docs/eval-dev-baseline-2026-11-03.md, "Display grouping"):
+Found on the development papers:
 
 - two formulas set on one line with a word between them ("P_A = ... and P_B = ...", "0 < p < 1
   for all i") came out as two or three elements, with the word left in the paragraph after both;

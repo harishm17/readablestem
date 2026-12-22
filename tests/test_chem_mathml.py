@@ -137,9 +137,36 @@ def test_a_formula_or_a_reaction_on_its_own_carries_the_intent(source: str, inte
 
 
 @pytest.mark.parametrize(
+    "spellings",
+    [
+        (
+            r"\mathrm{H_2O}",
+            r"\mathrm{H}_2\mathrm{O}",
+            r"\mathrm{H}_{2}\mathrm{O}",
+            r"\text{H}_2\text{O}",
+        ),
+        (r"\mathrm{Na^+}", r"\mathrm{Na}^{+}"),
+        (r"\mathrm{SO_4^{2-}}", r"\mathrm{SO}_4^{2-}"),
+        (r"\mathrm{CO_2}", r"\mathrm{CO}_2"),
+        (
+            r"\mathrm{2H_2 + O_2 \to 2H_2O}",
+            r"2\mathrm{H}_2 + \mathrm{O}_2 \to 2\mathrm{H}_2\mathrm{O}",
+        ),
+    ],
+)
+def test_every_spelling_of_a_formula_is_the_same_formula(spellings: tuple[str, ...]) -> None:
+    # A reader that follows `intent` heard `\mathrm{H}_2\mathrm{O}` as letters and
+    # `\mathrm{H_2O}` as water: the braces round each letter hid the symbol.
+    first, *rest = [convert(latex) for latex in spellings]
+    assert intent_of(ET.fromstring(first)) in mathml_intent.ALLOWED_INTENTS
+    assert rest == [first] * len(rest)
+
+
+@pytest.mark.parametrize(
     "latex",
     [
         r"\text{rate} = k[\text{NO}_2]^m",
+        r"\mathrm{P}_{\mathrm{H_2}}",  # a formula below a letter names what it is of
     ],
 )
 def test_chemistry_beside_other_maths_gets_no_intent(latex: str) -> None:
@@ -147,8 +174,6 @@ def test_chemistry_beside_other_maths_gets_no_intent(latex: str) -> None:
 
 
 # --------------------------------------------------------------------- the allowlists (security)
-
-MATH = '<math xmlns="http://www.w3.org/1998/Math/MathML">{}</math>'
 
 
 def with_intent(value: str) -> str:
@@ -171,6 +196,7 @@ def test_the_check_accepts_the_two_chemistry_values(value: str) -> None:
     [
         ":literal",
         ":chemical-equation:chemical-formula",
+        ":unit",  # written by the page from its own reading, never taken from input
     ],
 )
 def test_any_other_intent_is_refused_everywhere(value: str) -> None:
@@ -214,6 +240,12 @@ NOT_CHEMISTRY = [
     r"\text{CPU} + \text{GPU}",
     r"\mathit{Na} + \mathit{No}",
     r"\text{start} \to \text{end}",
+    # upright letters with a script are constants and labels, not boron or hydrogen
+    r"\mathrm{d}x",
+    r"x_\mathrm{max}",
+    r"E_\mathrm{k}",
+    r"\mathrm{B}_0",
+    r"\mathrm{H_0}",
 ]
 
 

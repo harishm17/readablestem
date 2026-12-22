@@ -15,7 +15,7 @@ import pytest
 from latex2mathml.converter import convert
 
 from readablestem.core.types import Kind
-from readablestem.pipeline.equation_step import text_layer_style
+from readablestem.pipeline.equation_step import text_layer_style_check
 from readablestem.pipeline.layout import analyze
 
 PDF = Path(__file__).parent / "fixtures" / "layout" / "latex" / "letter_styles.pdf"
@@ -33,14 +33,19 @@ def display():
 
 
 @pytest.mark.parametrize(
-    ("latex", "verdict"),
+    ("latex", "code"),
     [
-        (RIGHT, "match"),
-        (RIGHT.replace(r"\mathbb{R}", "R"), "meaning"),  # the reals read as a variable
-        (RIGHT.replace("R = 5", r"\mathbb{R} = 5"), "meaning"),  # a variable read as the reals
+        (RIGHT, None),
+        (RIGHT.replace(r"\mathbb{R}", "R"), "style_mismatch"),  # the reals read as a variable
+        (
+            RIGHT.replace("R = 5", r"\mathbb{R} = 5"),
+            "style_mismatch",
+        ),  # a variable read as the reals
     ],
     ids=["right", "reals-lost", "var-as-reals"],
 )
-def test_style_verdicts_on_the_real_text_layer(display, latex, verdict):
-    got = text_layer_style(display.text, convert(latex), regular_letters=display.regular_letters)
-    assert got == verdict
+def test_style_verdicts_on_the_real_text_layer(display, latex, code):
+    check = text_layer_style_check(
+        display.text, convert(latex), regular_letters=display.regular_letters
+    )
+    assert check is not None and (check.passed, check.code) == (code is None, code)

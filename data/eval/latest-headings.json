@@ -1,24 +1,16 @@
 {
   "schema_version": 1,
   "task": "headings",
-  "date": "2026-12-14",
-  "pipeline_version": "0.5.35",
+  "date": "2026-12-22",
+  "pipeline_version": "0.5.36",
   "profile": {
     "name": "development settings",
-    "sha256": "d573ec3b0ba22cb5b387b4cfd07f23183b10860d5db15dc14077436f1ff8275b",
+    "sha256": "280aaa29dfbb2c5af565d6429684c5f6b5168628fba87550aa1cb2d391b08490",
     "confirmed": false,
     "differs": [
-      "CHEAP_MODEL",
-      "DECISIONS_EQUATION_SHADOW",
-      "DECISIONS_FIGURE_VERIFY",
       "FEATURE_IMAGE_PAGES",
       "FEATURE_LATEX_SOURCE",
-      "FEATURE_LONG_DESCRIPTIONS",
-      "FEATURE_NOTATION_MEMORY",
       "FEATURE_PAGE_READER",
-      "FEATURE_TABLES",
-      "MAIN_MODEL",
-      "MODEL_PROVIDER",
       "PAGE_READER_SCANS"
     ],
     "counted_off": [
@@ -27,67 +19,30 @@
   },
   "flags": {
     "ABSTAIN_CONFIDENCE": 0.4,
-    "ACCEPT_CONFIDENCE_BY_MODEL": {},
     "ANTHROPIC_EFFORT_CHEAP": "low",
-    "ANTHROPIC_EFFORT_EQUATION": null,
-    "ANTHROPIC_EFFORT_FIGURE": null,
     "ANTHROPIC_EFFORT_IMAGE_PAGES": null,
     "ANTHROPIC_EFFORT_MAIN": "medium",
-    "ANTHROPIC_EFFORT_PAGE_ORDER": null,
     "ANTHROPIC_NOTICE_IN_SYSTEM": true,
     "ANTHROPIC_REFUSAL_FALLBACK": true,
     "AUTO_ACCEPT_CONFIDENCE": 0.85,
-    "CLAUDE_CHECK_EFFORT": "low",
-    "CLAUDE_CHECK_MODEL": "claude-sonnet-5-5",
-    "CLAUDE_CHECK_SCOPE": "accepted",
-    "CLAUDE_SECOND_CHECK": "off",
-    "DECISIONS_EQUATION_FLAG_AT": 0.2,
-    "DECISIONS_EQUATION_SHADOW": true,
-    "DECISIONS_FIGURE_FLAG_BELOW": 0.5,
-    "DECISIONS_FIGURE_VERIFY": true,
-    "DECISIONS_MODEL": "gpt-6-luna",
-    "EQUATION_FILE_FACTS": false,
     "FEATURE_IMAGE_PAGES": false,
-    "FEATURE_LONG_DESCRIPTIONS": false,
-    "FEATURE_NOTATION_MEMORY": false,
     "FEATURE_PAGE_READER": false,
-    "FEATURE_TABLES": false,
-    "FIGURE_LABELS_ALWAYS": false,
     "FIGURE_MODEL_MAX_EDGE_PX": null,
     "IMAGE_PAGES_DPI": 200,
     "IMAGE_PAGES_MODEL": null,
     "IMAGE_PAGES_OMISSION_CHECK": true,
     "IMAGE_PAGES_RECOVER_OMISSIONS": true,
-    "IMAGE_PAGES_SECOND_READER": "off",
     "IMAGE_PAGES_VECTOR_CHECKS": true,
-    "MATH_READER_CLAUDE_EFFORT": "medium",
-    "MATH_READER_CLAUDE_ENABLED": false,
-    "MATH_READER_CLAUDE_MODEL": "claude-sonnet-5-5",
-    "MATH_READER_LOCAL_ENABLED": false,
-    "MATH_READER_OPENAI_ENABLED": false,
-    "MATH_READER_OPENAI_MODEL": "gpt-6-luna",
-    "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
-    "PAGE_ORDER_MODEL": null,
     "PAGE_READER_MODEL": "claude-sonnet-5-5",
     "PAGE_READER_NO_MATH_PAGES": false,
     "PAGE_READER_SCANS": false,
-    "TABLE_FILE_FACTS": false,
     "models.anthropic_client.FALLBACK_BETA": "server-side-fallback-2026-07-01",
     "models.anthropic_client.FALLBACK_MODELS": [
       "claude-opus-5-5",
       "claude-sonnet-5-5"
     ],
     "models.base.UNTRUSTED_NOTICE": "sha256:c8c6be044f2c",
-    "models.claude_verifier.ALT_LIMIT": 900,
-    "models.claude_verifier.CAPTION_LIMIT": 600,
-    "models.claude_verifier.LATEX_LIMIT": 1200,
-    "models.claude_verifier.MAX_OUTPUT_TOKENS": 256,
     "models.pricing.THINKING_ALLOWANCE_TOKENS": 2048,
-    "models.verifier.ALT_LIMIT": 1000,
-    "models.verifier.CAPTION_LIMIT": 1000,
-    "models.verifier.EQUATION_VERSION": "equation_match-18ab8c34",
-    "models.verifier.FIGURE_VERSION": "figure_alt-16a00e69",
-    "models.verifier.LATEX_LIMIT": 2000,
     "pipeline.equation_step.ANSWER_ONLY_MAX_OUTPUT_TOKENS": 1024,
     "pipeline.equation_step.MAX_OUTPUT_TOKENS": 2048,
     "pipeline.equation_step.MEANING_MISMATCH_FACTOR": 0.6,
@@ -106,7 +61,6 @@
     "pipeline.figure_step.MAX_LABEL_CHARS": 600,
     "pipeline.figure_step.MAX_OUTPUT_TOKENS": 1024,
     "pipeline.figure_step.TINY_FIGURE_MAX_SIDE_PT": 72.0,
-    "pipeline.heading_step.ACCEPT_AT": 0.85,
     "pipeline.heading_step.MIN_LETTERS": 4,
     "pipeline.heading_step.MIN_SENTENCE_WORDS": 3,
     "pipeline.image_page.CONFIDENCE_VALUE": {
@@ -132,10 +86,11 @@
     "pipeline.notation_memory.MAX_CONTEXT_CHARS": 700,
     "pipeline.notation_memory.MAX_CONTEXT_ENTRIES": 24,
     "pipeline.page_order.CONTEXT_CHARS": 30000,
-    "pipeline.page_order.DEFAULT_EFFORT": "medium",
+    "pipeline.page_order.EFFORT": "medium",
     "pipeline.page_order.EQUATION_CHARS": 200,
     "pipeline.page_order.FURNITURE_CHARS": 200,
     "pipeline.page_order.FURNITURE_SHARE": 0.08,
+    "pipeline.page_order.MAX_OUTPUT_TOKENS": 16000,
     "pipeline.page_reader.DPI": 200,
     "pipeline.page_reader.HALF_WINDOW": 0.15,
     "pipeline.page_reader.IMAGE_MAX_EDGE_PX": 2576,
@@ -155,7 +110,6 @@
     "pipeline.page_reader_layer_check.UNDECODED_SHARE": 0.05,
     "pipeline.run.CONTEXT_CHARS": 600,
     "pipeline.table_step.BASE_OUTPUT_TOKENS": 2048,
-    "pipeline.table_step.CONTEXT_CHARS": 8000,
     "pipeline.table_step.MAX_OUTPUT_TOKENS": 16384,
     "pipeline.table_step.MIN_OUTPUT_TOKENS": 4096,
     "pipeline.table_step.NUMERIC_SHARE": 0.5,
@@ -167,10 +121,10 @@
     "pipeline.validate.MAX_LATEX_CHARS": 2000
   },
   "provenance": {
-    "commit": "186b4d39c1188766b47a2f3774e184056424dbb5",
+    "commit": "61c6b66bf042ff7e4ab14794621b584f7b2c8c21",
     "clean": true,
-    "pipeline_version": "0.5.35",
-    "render_version": 13,
+    "pipeline_version": "0.5.36",
+    "render_version": 14,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
       "latexml": "latexml (LaTeXML version 0.8.8)",
@@ -180,8 +134,8 @@
   },
   "prompt_versions": {},
   "models": {
-    "main": "gpt-6.1-sol",
-    "cheap": "gpt-6-luna"
+    "main": "claude-opus-5-5",
+    "cheap": "claude-haiku-5-5"
   },
   "models_used": [],
   "client": "fake",
@@ -198,20 +152,20 @@
   "stopped_reason": null,
   "metrics": {
     "gold_headings": 121,
-    "predicted_headings": 113,
+    "predicted_headings": 101,
     "matched": 96,
-    "precision": 0.8495575221238938,
+    "precision": 0.9504950495049505,
     "recall": 0.7933884297520661,
     "recall_ci95": [
       0.7127678362149311,
       0.8559534895067548
     ],
-    "f1": 0.8205128205128206,
+    "f1": 0.8648648648648649,
     "level_accuracy": 0.7395833333333334,
     "precision_by_status": {
       "accepted": {
-        "n": 113,
-        "precision": 0.8495575221238938
+        "n": 101,
+        "precision": 0.9504950495049505
       }
     },
     "recall_by_context": {
@@ -279,18 +233,18 @@
       },
       {
         "id": "physics/2-2-speed-and-velocity",
-        "precision": 0.813953488372093,
+        "precision": 1.0,
         "recall": 0.8333333333333334,
         "n_gold": 42,
-        "n_pred": 43,
+        "n_pred": 35,
         "error": null
       },
       {
         "id": "physics/2-3-position-vs-time-graphs",
-        "precision": 0.8275862068965517,
+        "precision": 0.96,
         "recall": 0.7741935483870968,
         "n_gold": 31,
-        "n_pred": 29,
+        "n_pred": 25,
         "error": null
       }
     ],
@@ -298,29 +252,29 @@
     "review_load": {
       "required_decisions": 0,
       "required_fixes": 0,
-      "optional": 36,
-      "none": 102,
+      "optional": 24,
+      "none": 114,
       "required_by_kind": {},
       "optional_by_kind": {
-        "heading": 36
+        "heading": 24
       },
       "required_by_reason": {},
       "required_by_band": {},
       "required_by_source": {},
       "required_by_class": {},
       "optional_by_reason": {
-        "heading.weak_evidence": 36
+        "heading.weak_evidence": 24
       },
       "sections": 3,
       "pdf_pages": 43,
       "required_per_section": 0.0,
       "required_per_pdf_page": 0.0,
-      "optional_per_pdf_page": 0.8372,
+      "optional_per_pdf_page": 0.5581,
       "flags": {
-        "units": 113,
+        "units": 101,
         "required_units": 0,
         "required_units_wrong": 0,
-        "wrong": 42,
+        "wrong": 30,
         "wrong_required": 0,
         "flag_precision": null,
         "flag_recall": 0.0
@@ -518,30 +472,6 @@
         },
         {
           "page": "physics/2-2-speed-and-velocity",
-          "text": "Solution",
-          "level": 3,
-          "status": "accepted",
-          "review": "optional",
-          "reasons": [
-            "heading.weak_evidence"
-          ],
-          "why_wrong": "not_a_gold_heading",
-          "gold_level": null
-        },
-        {
-          "page": "physics/2-2-speed-and-velocity",
-          "text": "Discussion",
-          "level": 3,
-          "status": "accepted",
-          "review": "optional",
-          "reasons": [
-            "heading.weak_evidence"
-          ],
-          "why_wrong": "not_a_gold_heading",
-          "gold_level": null
-        },
-        {
-          "page": "physics/2-2-speed-and-velocity",
           "text": "Teacher Support",
           "level": 2,
           "status": "accepted",
@@ -552,30 +482,6 @@
         },
         {
           "page": "physics/2-2-speed-and-velocity",
-          "text": "Solution",
-          "level": 3,
-          "status": "accepted",
-          "review": "optional",
-          "reasons": [
-            "heading.weak_evidence"
-          ],
-          "why_wrong": "not_a_gold_heading",
-          "gold_level": null
-        },
-        {
-          "page": "physics/2-2-speed-and-velocity",
-          "text": "Discussion",
-          "level": 3,
-          "status": "accepted",
-          "review": "optional",
-          "reasons": [
-            "heading.weak_evidence"
-          ],
-          "why_wrong": "not_a_gold_heading",
-          "gold_level": null
-        },
-        {
-          "page": "physics/2-2-speed-and-velocity",
           "text": "Teacher Support",
           "level": 2,
           "status": "accepted",
@@ -583,54 +489,6 @@
           "reasons": [],
           "why_wrong": "wrong_level",
           "gold_level": 4
-        },
-        {
-          "page": "physics/2-2-speed-and-velocity",
-          "text": "Solution",
-          "level": 3,
-          "status": "accepted",
-          "review": "optional",
-          "reasons": [
-            "heading.weak_evidence"
-          ],
-          "why_wrong": "not_a_gold_heading",
-          "gold_level": null
-        },
-        {
-          "page": "physics/2-2-speed-and-velocity",
-          "text": "Discussion",
-          "level": 3,
-          "status": "accepted",
-          "review": "optional",
-          "reasons": [
-            "heading.weak_evidence"
-          ],
-          "why_wrong": "not_a_gold_heading",
-          "gold_level": null
-        },
-        {
-          "page": "physics/2-2-speed-and-velocity",
-          "text": "Solution",
-          "level": 3,
-          "status": "accepted",
-          "review": "optional",
-          "reasons": [
-            "heading.weak_evidence"
-          ],
-          "why_wrong": "not_a_gold_heading",
-          "gold_level": null
-        },
-        {
-          "page": "physics/2-2-speed-and-velocity",
-          "text": "Discussion",
-          "level": 3,
-          "status": "accepted",
-          "review": "optional",
-          "reasons": [
-            "heading.weak_evidence"
-          ],
-          "why_wrong": "not_a_gold_heading",
-          "gold_level": null
         },
         {
           "page": "physics/2-2-speed-and-velocity",
@@ -706,30 +564,6 @@
         },
         {
           "page": "physics/2-3-position-vs-time-graphs",
-          "text": "Solution",
-          "level": 3,
-          "status": "accepted",
-          "review": "optional",
-          "reasons": [
-            "heading.weak_evidence"
-          ],
-          "why_wrong": "not_a_gold_heading",
-          "gold_level": null
-        },
-        {
-          "page": "physics/2-3-position-vs-time-graphs",
-          "text": "Discussion",
-          "level": 3,
-          "status": "accepted",
-          "review": "optional",
-          "reasons": [
-            "heading.weak_evidence"
-          ],
-          "why_wrong": "not_a_gold_heading",
-          "gold_level": null
-        },
-        {
-          "page": "physics/2-3-position-vs-time-graphs",
           "text": "Teacher Support",
           "level": 2,
           "status": "accepted",
@@ -737,30 +571,6 @@
           "reasons": [],
           "why_wrong": "wrong_level",
           "gold_level": 4
-        },
-        {
-          "page": "physics/2-3-position-vs-time-graphs",
-          "text": "Solution",
-          "level": 3,
-          "status": "accepted",
-          "review": "optional",
-          "reasons": [
-            "heading.weak_evidence"
-          ],
-          "why_wrong": "not_a_gold_heading",
-          "gold_level": null
-        },
-        {
-          "page": "physics/2-3-position-vs-time-graphs",
-          "text": "Discussion",
-          "level": 3,
-          "status": "accepted",
-          "review": "optional",
-          "reasons": [
-            "heading.weak_evidence"
-          ],
-          "why_wrong": "not_a_gold_heading",
-          "gold_level": null
         },
         {
           "page": "physics/2-3-position-vs-time-graphs",
@@ -791,9 +601,6 @@
     "per_item_usd": 0.0,
     "per_item_unit": "page",
     "model_calls": 0,
-    "verifier_usd": 0.0,
-    "verifier_per_item_usd": 0.0,
-    "verifier_requests": 0,
     "budget_spent_usd": 0.0,
     "budget_calls": 0,
     "dropped_usd": 0.0

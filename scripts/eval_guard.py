@@ -81,9 +81,9 @@ there every function and constant counts, by parsed value, as in `WATCHED_MODULE
 A prompt can also live in Python, and the text a request is built from is found by what reaches
 the request, not by how long a string is (`model_texts`): in the modules of `core/`, `models/`,
 `pipeline/` and `source/` (the packages `code_identity` hashes), every function that makes a
-request (`REQUEST_TYPES`: a `VisionRequest`, a `DecisionRequest`, a `TextPart`, a `Question`, a
-`Choice`) and every constant or helper such a function names, all the way down: the strings in
-nested tuples and dicts (`verifier.EQUATION_CHOICES`), f-strings and text put together by
+request (`REQUEST_TYPES`: a `VisionRequest`, a `TextPart`, a `Question`, a `Choice`) and
+every constant or helper such a function names, all the way down: the strings in
+nested tuples and dicts, f-strings and text put together by
 `+`, and the numbers that cut it (`LATEX_LIMIT`). In a module of `models/` every module-level
 string is one, whatever its length (`EQUATION_INSTRUCTIONS`). Comments, docstrings, line
 breaks and the messages of a `raise`, an `assert` or a log call are not text. A change of it
@@ -150,10 +150,6 @@ ANSWER_SETTINGS = frozenset(
         "cheap_model",
         "anthropic_main_model",
         "anthropic_cheap_model",
-        "decisions_model",
-        "claude_check_model",
-        "claude_check_effort",
-        "page_order_model",
         "image_pages_model",
         "page_reader_model",
         "figure_model_max_edge_px",
@@ -174,7 +170,7 @@ RUN_MODULE = "src/readablestem/pipeline/run.py"
 SPEECH_MODULES = re.compile(r"src/readablestem/pipeline/speech\w*\.py")
 HELPER_DIRS = ("core", "pipeline")  # where a helper of a deciding module is looked for
 TEXT_DIRS = ("core", "models", "pipeline", "source")
-REQUEST_TYPES = frozenset({"VisionRequest", "DecisionRequest", "TextPart", "Question", "Choice"})
+REQUEST_TYPES = frozenset({"VisionRequest", "TextPart", "Question", "Choice"})
 _LOGGING = frozenset({"debug", "info", "warning", "error", "exception", "critical"})
 _ANSWER_PATTERNS = (
     re.compile(r"anthropic_effort_\w+"),
@@ -188,60 +184,82 @@ ANTHROPIC_REPORTS = (
     "latest-figures.json",
     "latest-document.json",
 )
-# Prompt file (without .md) -> the committed reports that measure it. A prompt that is not
-# listed is measured by the document task, which runs the whole pipeline.
+# The page reader (`pipeline/page_reader*.py`) runs only under the production profile, so the
+# one committed record that sends its requests is the replay record; the `latest-*` reports are
+# made at the code defaults, where it is off.
+PAGE_READER_REPORTS = (REPLAY_RECORD,)
+# The two records that run the whole pipeline: the document task (code defaults) and the replay
+# (production profile). Text every request carries is measured by both.
+WHOLE_PIPELINE_REPORTS = ("latest-document.json", REPLAY_RECORD)
+# What no table maps: no report is assumed to send it, so the guard refuses the change and says
+# which table to add it to (with the report that sends it), instead of passing on a report that
+# never sends it.
+UNMAPPED = "unmapped: "
+# Prompt file (without .md) -> the committed reports that send it. A prompt that is not listed
+# fails (`DEFAULT_PROMPT_REPORTS`).
 PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     "equation": ("latest-equations.json", "latest-document.json"),
     "equation_line": ("latest-equations.json", "latest-document.json"),
     "equation_notation": ("latest-equations.json", "latest-document.json"),
-    "equation_file": ("latest-equations.json", "latest-document.json"),
-    "check_equation": ("latest-equations.json",),
-    "check_equation_file": ("latest-equations.json",),
     "figure": ("latest-figures.json", "latest-document.json"),
     "figure_exam": ("latest-figures.json", "latest-document.json"),
+    "figure_exam_facts": ("latest-figures.json", "latest-document.json"),
+    "figure_facts": ("latest-figures.json", "latest-document.json"),
     "figure_long": ("latest-figures.json", "latest-document.json"),
-    "check_figure": ("latest-figures.json",),
+    "figure_long_facts": ("latest-figures.json", "latest-document.json"),
     "judge_figure": ("latest-figures.json",),
     "judge_long_description": ("latest-figures.json",),
     "table": ("latest-tables-local.json", "latest-document.json"),
     # The scanned and handwritten pages pass is not in the document task's sections (typed
     # PDFs), so its report is the practice-set run of the pass itself (docs/eval-handwriting.md).
     "image_page": ("latest-image-pages.json",),
-    "image_page_notation": ("latest-image-pages.json",),
-    # The two handwritten-expression readers (`pipeline.image_page_reconcile` reads each crop
-    # with one of them): measured with the same practice-set run.
-    "math_reader": ("latest-image-pages.json",),
-    "math_reader_claude": ("latest-image-pages.json",),
+    "page_reader": PAGE_READER_REPORTS,
+    "page_reader_figure": PAGE_READER_REPORTS,
+    # Page order is always on, so the document task sends it.
+    "page_order": ("latest-document.json",),
 }
-DEFAULT_PROMPT_REPORTS = ("latest-document.json",)
-# Text built in Python: by the start of the constant's name (`verifier.EQUATION_*` is the
-# first-pass check of an equation, as `check_equation.md` is for the second), then by the start
-# of the module's file name (`equation_step.py` builds the equation prompts). Any other is
-# measured by the document task.
+DEFAULT_PROMPT_REPORTS = (f"{UNMAPPED}PROMPT_REPORTS",)
+# Text built in Python: by the start of the constant's name (`EQUATION_*` an equation prompt,
+# `FIGURE_*` a figure prompt), then by a part of the module's path, first match
+# (`equation_step.py` builds the equation prompts; the page reader's modules come before
+# `figure`, which `page_reader_figures.py` also holds). Any other fails (`inline_prompt_reports`).
 INLINE_PROMPT_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("EQUATION", PROMPT_REPORTS["check_equation"]),
-    ("FIGURE", PROMPT_REPORTS["check_figure"]),
+    ("EQUATION", ("latest-equations.json",)),
+    ("FIGURE", ("latest-figures.json",)),
 )
 MODULE_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("pipeline/page_reader", PAGE_READER_REPORTS),
+    ("pipeline/page_order", PROMPT_REPORTS["page_order"]),
+    # What every request carries (the untrusted-data notice, the question format, the client's
+    # headers and retries).
+    ("models/base", WHOLE_PIPELINE_REPORTS),
+    ("models/anthropic_client", WHOLE_PIPELINE_REPORTS),
+    ("models/question", WHOLE_PIPELINE_REPORTS),
+    ("models/router", WHOLE_PIPELINE_REPORTS),
+    # Not sent to a model: the offline fake answers and the price table.
+    ("models/__init__", ()),
+    ("models/pricing", ()),
     ("equation", PROMPT_REPORTS["equation"]),
     ("figure", PROMPT_REPORTS["figure"]),
     ("table", PROMPT_REPORTS["table"]),
     ("image_page", PROMPT_REPORTS["image_page"]),
-    ("math_readers", PROMPT_REPORTS["math_reader"]),
 )
-# Model constant (name, lower case) -> the reports that record those models. The OpenAI
-# pair is recorded by the tables report (a local run, no model); the Claude pair by the
-# model tasks. Any other model setting is measured by the document task.
+# Model constant (name, lower case) -> the reports made with those models. The Claude pair made
+# the reports of the model tasks; no committed report was made with the OpenAI pair. A model
+# setting that is not listed fails (`DEFAULT_MODEL_REPORTS`).
 MODEL_REPORTS: dict[str, tuple[str, ...]] = {
-    "main_model": ("latest-tables-local.json",),
-    "cheap_model": ("latest-tables-local.json",),
+    "main_model": (),
+    "cheap_model": (),
     "anthropic_main_model": ANTHROPIC_REPORTS,
     "anthropic_cheap_model": ANTHROPIC_REPORTS,
+    "anthropic_effort_main": ANTHROPIC_REPORTS,
+    "anthropic_effort_cheap": ANTHROPIC_REPORTS,
+    "figure_model_max_edge_px": PROMPT_REPORTS["figure"],
     "image_pages_model": ("latest-image-pages.json",),
-    "page_reader_model": ("latest-image-pages.json",),
     "anthropic_effort_image_pages": ("latest-image-pages.json",),
+    "page_reader_model": PAGE_READER_REPORTS,
 }
-DEFAULT_MODEL_REPORTS = ("latest-document.json",)
+DEFAULT_MODEL_REPORTS = (f"{UNMAPPED}MODEL_REPORTS",)
 
 
 def is_answer_setting(name: str) -> bool:
@@ -721,7 +739,7 @@ def inline_prompt_reports(where_name: str) -> tuple[str, ...]:
     for prefix, reports in MODULE_REPORTS:
         if prefix in where:
             return reports
-    return DEFAULT_PROMPT_REPORTS
+    return (f"{UNMAPPED}MODULE_REPORTS",)
 
 
 def conversion_modules(run_source: str) -> list[str]:
@@ -1011,6 +1029,12 @@ def check(
 
     def describe(report: str, why: Sequence[Reason]) -> str:
         text = ", ".join(reason.text for reason in why)
+        if report.startswith(UNMAPPED):
+            table = report.removeprefix(UNMAPPED)
+            return (
+                f"  no report is mapped to it: {text}. Add it to {table} in scripts/eval_guard.py "
+                "with the report(s) that send it, then update those"
+            )
         before = ""
         if report in made:
             before = " (the report was made without the change that needs it)"

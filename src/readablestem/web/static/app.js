@@ -152,20 +152,29 @@
   var office = (input.getAttribute("data-office") || "").split(" ").filter(Boolean);
   // A LaTeX file or a zip of a project (data-latex, FEATURE_LATEX_SOURCE): the server checks it.
   var latex = input.hasAttribute("data-latex");
-  // A zip of documents (data-zip, FEATURE_BATCH_ZIP): the server opens it.
-  var zip = input.hasAttribute("data-zip");
+  // What to do with each refused kind of file, by its extension (one table, ux-instructor row 20).
+  var steps = {};
+  try {
+    steps = JSON.parse(input.getAttribute("data-next-steps") || "{}");
+  } catch (error) {
+    steps = {};
+  }
 
   function problem(file) {
     var pdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf" ||
-      (latex && /\.(tex|zip)$/i.test(file.name)) || (zip && /\.zip$/i.test(file.name));
+      (latex && /\.(tex|zip)$/i.test(file.name));
     var word = office.some(function (kind) {
       return new RegExp("\\." + kind + "$", "i").test(file.name);
     });
     if (!pdf && !word) {
-      // The same words as the server's refusal (`data-accepted-*`: web/office_convert.py).
-      var note = input.getAttribute("data-accepted-note");
+      // The same words as the server's refusal (`data-accepted-*`, and the next step for the
+      // file's kind from `data-next-steps`: web/office_convert.py `AcceptedTypes.step_for`).
+      var extension = (/\.([^./]+)$/.exec(file.name.toLowerCase()) || ["", ""])[1];
+      var step = Object.prototype.hasOwnProperty.call(steps, extension)
+        ? steps[extension]
+        : input.getAttribute("data-accepted-note");
       return file.name + " is not " + input.getAttribute("data-accepted-what") + "." +
-        (note ? " " + note : "");
+        (step ? " " + step : "");
     }
     if (file.size === 0) {
       return file.name + " is empty. Choose a file that has content.";
@@ -181,6 +190,17 @@
 
   function problems(files) {
     if (!files || !files.length) return "";
+    // The same file chosen twice (from two folders, say) would be converted and counted twice.
+    var seen = {};
+    for (var d = 0; d < files.length; d++) {
+      if (seen[files[d].name]) {
+        return (
+          files[d].name + " is chosen twice. Choose the files again with each one once, or " +
+          "rename one of them if they are different files."
+        );
+      }
+      seen[files[d].name] = true;
+    }
     if (files.length > maxFiles) {
       return (
         "You chose " + files.length + " files. Upload " + maxFiles +
@@ -276,16 +296,24 @@
   }
 
   function update() {
+    // Every chosen file whose name reads as an exam is named: in a batch, the person must
+    // know which one it is.
     var found = "";
+    var names = [];
     if (!box.checked && input.files) {
-      for (var i = 0; i < input.files.length && !found; i++) found = wordIn(input.files[i].name);
+      for (var i = 0; i < input.files.length; i++) {
+        var word = wordIn(input.files[i].name);
+        if (!word) continue;
+        found = found || word;
+        names.push(input.files[i].name);
+      }
     }
     var line = region.querySelector("p");
     if (!found) {
       if (line) region.textContent = "";
       return;
     }
-    var text = sentence.replace("{word}", found);
+    var text = sentence.replace("{name}", names.join(", ")).replace("{word}", found);
     if (line && line.textContent === text) return;
     region.textContent = "";
     line = document.createElement("p");
@@ -499,6 +527,44 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   if (document.hidden && trigger && trigger.indexOf("every") === 0) event.preventDefault();
 });
 
+/* A poll that fails (web/poll.py): the server could not be reached, or answered an error. htmx
+ * drops it silently, so a person on bad Wi-Fi believed the page was still looking. The page says
+ * so once, in its live region (_poll_failed.html, words from the server), and the notice goes
+ * when a poll succeeds. A session that ended is not a failure here: its answer sends the page to
+ * sign in (web/return_to.py) before htmx calls it an error.
+ */
+(function () {
+  "use strict";
+
+  function isPoll(event) {
+    var elt = event.detail && event.detail.elt;
+    var trigger = elt && elt.getAttribute ? elt.getAttribute("hx-trigger") : "";
+    return !!trigger && trigger.indexOf("every") === 0;
+  }
+
+  function say(failed) {
+    var box = document.querySelector("[data-poll-failed]");
+    var line = box && box.querySelector("p");
+    if (!line || box.hidden === !failed) return;
+    if (failed) {
+      box.hidden = false; // shown first, then written: a live region reads what is added
+      line.textContent = box.getAttribute("data-poll-failed");
+    } else {
+      line.textContent = "";
+      box.hidden = true;
+    }
+  }
+
+  ["htmx:sendError", "htmx:responseError"].forEach(function (name) {
+    document.addEventListener(name, function (event) {
+      if (isPoll(event)) say(true);
+    });
+  });
+  document.addEventListener("htmx:afterRequest", function (event) {
+    if (isPoll(event) && event.detail.successful) say(false);
+  });
+})();
+
 /* "Last checked" (job.html, web/poll.py). A page that polls says when it last asked, whether
  * or not the answer changed anything (a 204 changes nothing, on purpose: a screen reader is not
  * interrupted). The line sits outside the live region, so it is never read out. It goes when the
@@ -572,6 +638,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   "use strict";
 
   var STORE = "readablestem.review-shortcuts";
+  var OPEN = "readablestem.review-shortcuts-open";
 
   // How far to scroll along one axis so a mark at `start` (from the region's visible
   // edge) of length `size` sits a third of the way in, or as far in as it fits.
@@ -763,6 +830,19 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     }
     toggle.checked = on;
     listKeysTheCardCanUse(box);
+    // The list is closed until the reviewer opens it, and stays as they left it.
+    try {
+      box.open = window.localStorage.getItem(OPEN) === "open";
+    } catch (e) {
+      /* closed */
+    }
+    box.addEventListener("toggle", function () {
+      try {
+        window.localStorage.setItem(OPEN, box.open ? "open" : "closed");
+      } catch (e) {
+        /* private mode: it is remembered for this page only */
+      }
+    });
     toggle.addEventListener("change", function () {
       on = toggle.checked;
       try {
@@ -1135,11 +1215,12 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   }
 
   var finished = false;
-  // The finished answer replaces the part of the page the button is in (#job-body), so where
-  // the keyboard was is noted before the swap takes the button away.
-  var wasInBox = false;
+  // The finished answer replaces #job-body, so whether the keyboard was in it (on this box's
+  // button, "Cancel", "Delete") is noted before the swap takes the control away.
+  var wasInBody = false;
   document.addEventListener("htmx:beforeSwap", function () {
-    wasInBox = !!box && box.contains(document.activeElement);
+    var body = document.getElementById("job-body");
+    wasInBody = !!body && body.contains(document.activeElement);
   });
   document.addEventListener("htmx:afterSettle", function () {
     var now = document.getElementById("job-status");
@@ -1147,14 +1228,12 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     finished = true;
     var title = now.getAttribute("data-title");
     if (title) document.title = title + " | ReadableSTEM";
-    if (box) {
-      // Keep the keyboard's place: focus on the button moves to the status box.
-      if (wasInBox || box.contains(document.activeElement)) {
-        region.setAttribute("tabindex", "-1");
-        region.focus();
-      }
-      box.hidden = true;
+    // Keep the keyboard's place: focus on a control that went moves to the status box.
+    if (wasInBody || (box && box.contains(document.activeElement))) {
+      region.setAttribute("tabindex", "-1");
+      region.focus();
     }
+    if (box) box.hidden = true;
     if (!supported || window.Notification.permission !== "granted") return;
     if (!document.hidden && document.hasFocus()) return; // the page is in front: it shows
     try {

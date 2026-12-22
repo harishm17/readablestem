@@ -166,7 +166,8 @@ _ARROWS = """
 _SYMBOLS = """
     infty partial nabla hbar ell Re Im aleph emptyset varnothing forall exists nexists
     angle measuredangle triangle square degree prime cdots ldots dots vdots ddots
-    therefore because top bot imath jmath wp surd backslash checkmark
+    therefore because top bot imath jmath wp surd backslash checkmark blacksquare Box
+    complement S hslash mho smile frown dag ddag
     langle rangle lvert rvert lVert rVert vert Vert lfloor rfloor lceil rceil
     lbrace rbrace lbrack rbrack
 """
@@ -185,6 +186,9 @@ _SIZING = """
     left right middle big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr Biggl Biggr
     displaystyle textstyle hline nonumber notag
 """
+# Plain TeX font switches (`{\bf x}`, `\rm d`), written as `\mathbf{x}` before conversion
+# (`rewrite_author_fonts`).
+_FONT_SWITCHES = "bf rm it sf tt cal"
 # Commands taking arguments. Kept separate so the tests can check that latex2mathml
 # converts every allowed command with its arguments (tests/test_steps_validate.py).
 ONE_ARG_COMMANDS = _words(
@@ -194,7 +198,7 @@ ONE_ARG_COMMANDS = _words(
     underbrace sqrt boxed cancel xrightarrow xleftarrow
     mathbf mathrm mathit mathcal mathbb mathsf mathtt mathfrak mathscr mathnormal
     boldsymbol bm text textrm textbf textit textsf texttt textnormal textup mbox
-    operatorname operatorname* substack
+    operatorname operatorname* substack mathds
     """
 )
 TWO_ARG_COMMANDS = _words("frac dfrac tfrac cfrac binom dbinom tbinom overset underset stackrel")
@@ -213,7 +217,7 @@ SYMBOL_COMMANDS = (
         _LARGE_OPERATORS,
         _FUNCTIONS,
     )
-    | _words(_SPACING, _SIZING, "not")
+    | _words(_SPACING, _SIZING, _FONT_SWITCHES, "not")
     | FUNCTION_NAMES
 )
 ALLOWED_COMMANDS = (
@@ -230,8 +234,6 @@ ALLOWED_CONTROL_SYMBOLS = _words(r", ; : ! > \ { } | % & # _ $") | {" "}
 ALLOWED_ENVIRONMENTS = _words(
     "array matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix cases aligned align align* gathered split"
 )
-# Environments latex2mathml renders badly; rewritten to `array` before conversion.
-ALIGNMENT_ENVIRONMENTS = frozenset({"aligned", "align", "align*", "split", "gathered"})
 
 # Commands whose argument latex2mathml copies verbatim into an <mtext> (its tokenizer
 # takes `\text{...}` up to the first `}` as raw text, and its serialiser then unescapes
@@ -322,14 +324,82 @@ def _text_argument(latex: str, end: int) -> str:
     return rest[:1]
 
 
+# What prints nothing: a text command with nothing in its argument, spacing, the style and
+# numbering switches, grouping braces, alignment marks, line breaks and white space.
+_EMPTY_TEXT = re.compile(rf"\\(?:{'|'.join(sorted(TEXT_MODE_COMMANDS))})\s*\{{\s*\}}")
+_ANY_TEXT = re.compile(rf"\\(?:{'|'.join(sorted(TEXT_MODE_COMMANDS))})\s*\{{([^{{}}]*)\}}")
+_PRINTS_NOTHING = re.compile(
+    r"\\hspace\s*\{[^{}]*\}"
+    r"|\\(?:quad|qquad|enspace|thinspace|negthinspace|medspace|negmedspace|thickspace"
+    r"|negthickspace|displaystyle|textstyle|nonumber|notag|hline)(?![A-Za-z])"
+    r"|\\[,;:! ]|\\\\|(?<!\\)[{}&~]|\s"
+)
+
+
+def prints_nothing(latex: str) -> bool:
+    r"""Nothing printable is left once spacing, grouping braces and empty text arguments are
+    taken out (`{}`, `\text{}`, `\quad`): the reading has nothing to show or say."""
+    return not _PRINTS_NOTHING.sub("", _EMPTY_TEXT.sub("", latex))
+
+
+# A sentence written as maths letters: letters, spaces and sentence marks only, two words of three
+# letters or more (`I cannot read this image`). One word (`ABC`, `n!`) is a name or a product.
+_PROSE = re.compile(r"[A-Za-z][A-Za-z\s.,;:?]*")
+_LONG_WORD = re.compile(r"[A-Za-z]{3,}")
+
+
+def words_only(latex: str) -> bool:
+    r"""Everything the LaTeX prints is a sentence with no maths token: inside text arguments
+    (`\text{I cannot read this}`) or in maths letters (`I cannot read this`). An author may write
+    that in a formula; a model's reading of an equation that is only a sentence is no reading of
+    it. A name, a formula or a relation in words is one (`\text{NaCl}`, `\text{force = mass}`)."""
+    if prints_nothing(latex):
+        return False
+    rest = _ANY_TEXT.sub("", latex)
+    if not _PRINTS_NOTHING.sub("", rest):
+        said = " ".join(m.group(1) for m in _ANY_TEXT.finditer(latex)).strip()
+        return bool(_PROSE.fullmatch(said)) and len(said.split()) >= 3
+    rest = rest.strip()
+    return bool(_PROSE.fullmatch(rest)) and len(_LONG_WORD.findall(rest)) >= 2
+
+
+# A control character (C0 but the newline) in LaTeX is a backslash a JSON string ate: `\frac`
+# written with one backslash decodes to a form feed and `rac`, `\theta` to a tab and `heta`,
+# `\beta` to a backspace and `eta`. The letters left convert as a product of variables, so such
+# LaTeX is refused (`check_latex`) and never cleaned or stripped. LaTeX from a file or typed by a
+# person has no JSON in between: its tabs and line ends are white space (`tex_white_space`).
+_CONTROL_CHARACTER = re.compile(r"[\x00-\x09\x0b-\x1f]")
+_TEX_SPACE = str.maketrans({"\t": " ", "\f": " ", "\v": " "})
+
+
+def has_control_character(latex: str) -> bool:
+    """True when the LaTeX holds a control character other than a newline."""
+    return _CONTROL_CHARACTER.search(latex) is not None
+
+
+def tex_white_space(latex: str) -> str:
+    """LaTeX from a file or typed by a person with TeX's white space as plain spaces: a CR or
+    CRLF line end (a browser sends a text box's lines with CRLF) a newline, a tab, form feed or
+    vertical tab a space. Only for LaTeX no JSON string carried: in a model's answer these are
+    lost backslashes (`has_control_character`)."""
+    return latex.replace("\r\n", "\n").replace("\r", "\n").translate(_TEX_SPACE)
+
+
 def check_latex(latex: str) -> list[Check]:
     """Allowed commands only, balanced braces/environments, no file or shell commands,
-    no comments, and nothing in a text argument that would become markup."""
-    if not latex.strip():
-        return [_check("latex.not_empty", "empty")]
+    no comments, and nothing in a text argument that would become markup. LaTeX that prints
+    nothing (`prints_nothing`) is empty. A control character (`has_control_character`) fails
+    beside the other checks, never in place of them: a markup breakout written with tabs is still
+    named as one."""
+    control = _check(
+        "latex.no_control_characters", "control_character" if has_control_character(latex) else None
+    )
+    if prints_nothing(latex):
+        return [_check("latex.not_empty", "empty"), *([] if control.passed else [control])]
     checks = [
         _check("latex.not_empty", None),
         _check("latex.length", "too_long" if len(latex) > MAX_LATEX_CHARS else None),
+        control,
     ]
     depth = 0
     braces_ok = True
@@ -381,6 +451,9 @@ def check_latex(latex: str) -> list[Check]:
                     env_code = "unbalanced_env"
     if env_stack:
         env_code = "unbalanced_env"
+    # A font switch the rewrite cannot write as a command (`\bf \frac{a}{b}`) is one the
+    # converter drops without a word: a vector would come out a scalar.
+    unknown = unknown or bool(re.search(_FONT_SWITCH, rewrite_author_fonts(latex)))
     unknown_code = "unknown_command" if unknown else "unsupported_ce" if unknown_ce else None
     checks += [
         _check("latex.balanced_braces", None if braces_ok and depth == 0 else "unbalanced_braces"),
@@ -560,6 +633,74 @@ def _rewrite_operator_names(latex: str) -> str:
     return sub_outside_text(_OPERATOR_NAMES, r"\1\\operatorname{\2}", latex)
 
 
+# Spellings the converter does not know, written the way it does: `\dag` (copied through as
+# text), `\mathds{1}` (the indicator, which lost its double-struck style) and `\&` (an `<mi>&</mi>`,
+# which the checks cannot tell from a stray cell mark; as text it is the printed sign).
+_SPELLINGS = {"dag": r"\dagger", "ddag": r"\ddagger", "mathds": r"\mathbb", "&": r"\text{\&}"}
+_SPELLING = re.compile(r"(?<!\\)((?:\\\\)*)\\(?:(dag|ddag|mathds)(?![A-Za-z])|(&))")
+
+
+def _rewrite_spellings(latex: str) -> str:
+    r"""`\dag` -> `\dagger`, `\mathds` -> `\mathbb`, `\&` -> `\text{\&}`, outside text."""
+    return sub_outside_text(
+        _SPELLING, lambda m: m.group(1) + _SPELLINGS[m.group(2) or m.group(3)], latex
+    )
+
+
+# `x != y` (code's "not equal") and `n! = 6` (a factorial) give the same MathML, two `<mo>`s, and
+# in TeX the space between them means nothing. Who wrote the LaTeX decides:
+# - an author's (a `.tex` or Word file) is TeX: always a factorial and an equals sign. The source
+#   readers say so once, in the spelling they keep (`author_factorials`), so every later
+#   conversion of that LaTeX, a reviewer's edit of it included, reads it the same way;
+# - a model's answer and what a reviewer types may copy the `!=` of printed code: with a space or
+#   nothing before it, it is one sign (`_group_not_equal`), joined into one `<mo>!=</mo>` after
+#   conversion (`_join_not_equal`).
+_NOT_EQUAL = re.compile(r"(?:^|(?<=\s))!=")
+# A `!` that is not part of a `!=`. Not factorials: the space `\!`, `\exists!`, and a `!` set
+# against what follows it and not what is before it (code's `!p`).
+_BANG = re.compile(r"\\n?exists\s*!|\\!|(?:^|(?<=[\s({\[&|=,]))!(?=[\w(])|(?P<factorial>!)(?!=)")
+
+
+def author_factorials(latex: str) -> str:
+    r"""LaTeX an author wrote, with the `!=` that could be taken for "not equal" (`n != 6`)
+    spelled as what TeX sets, a factorial and an equals sign (`n ! = 6`)."""
+    return sub_outside_text(_NOT_EQUAL, "! =", latex)
+
+
+def _group_not_equal(latex: str) -> str:
+    r"""`x != y` -> `x {!=} y`, outside text, in a model's or a reviewer's LaTeX; `n! = 6` and
+    `n!=6` stay a factorial, and so does every `!=` of an expression that has another factorial
+    (`n != n(n-1)!`).
+
+    What is left is a guess: `n != 6` alone may be a factorial with a space TeX ignores. Nothing in
+    the expression says which, and "not equal" is taken because a reading keeps the spaces of
+    printed code (`while x != 0`), while a factorial is written against its operand."""
+    spans = text_spans(latex)
+    if any(
+        m["factorial"] and not any(start <= m.start() < end for start, end in spans)
+        for m in _BANG.finditer(latex)
+    ):
+        return latex
+    return sub_outside_text(_NOT_EQUAL, "{!=}", latex)
+
+
+def _join_not_equal(root: ET.Element) -> None:
+    """Join a grouped `!` `=` pair (`_group_not_equal`) into one `<mo>!=</mo>`."""
+    for row in root.iter():
+        kids = list(row)
+        if (
+            _local_name(row.tag) == "mrow"
+            and len(kids) == 2
+            and all(_local_name(k.tag) == "mo" for k in kids)
+            and [(k.text or "").strip() for k in kids] == ["!", "="]
+        ):
+            row.remove(kids[1])
+            row.tag = kids[0].tag
+            row.attrib = dict(kids[0].attrib)
+            row.text = "!="
+            row.remove(kids[0])
+
+
 # `\textbf{F}` in maths is set as text, which drops the bold that marks a vector. One letter is
 # the vector (`m\textbf{a}`), so it is `\mathbf`; a word stays text.
 _BOLD_LETTER = re.compile(r"(?<!\\)((?:\\\\)*)\\textbf\s*\{\s*([A-Za-z])\s*\}")
@@ -680,6 +821,17 @@ _TEXT_FONT_SWITCH = re.compile(
 )
 _TEXT_FONT = {"bf": "textbf", "it": "textit", "rm": "text", "sf": "textsf", "tt": "texttt"}
 _UNDERLINED_SPACE = re.compile(r"(?<!\\)((?:\\\\)*)\\underline\s*\{\s*(?:~|\\ )\s*\}")
+# A plain TeX switch in maths runs to the end of its group or cell, or to the next switch:
+# `{\bf x}`, `{\rm d}x`, `\rm dx`, `\bf u & \bf v \\`.
+_FONT_SWITCH = r"\\(?:bf|it|rm|sf|tt|cal)(?![A-Za-z])"
+_MATH_FONT_SWITCH = re.compile(
+    r"(?<!\\)((?:\\\\)*)\\(bf|it|rm|sf|tt|cal)(?![A-Za-z])\s*([^{}]*?)\s*"
+    rf"(?=\}}|(?<!\\)&|\\\\|\\end(?![A-Za-z])|{_FONT_SWITCH}|$)"
+)
+_MATH_FONT = {
+    "bf": "mathbf", "it": "mathit", "rm": "mathrm", "sf": "mathsf", "tt": "mathtt",
+    "cal": "mathcal",
+}  # fmt: skip
 
 
 def _font_group(match: re.Match[str]) -> str:
@@ -688,6 +840,12 @@ def _font_group(match: re.Match[str]) -> str:
     if not body.strip():
         return match.group(1)
     return f"{match.group(1)}\\{_TEXT_FONT[match.group(2)]}{{{body}}}"
+
+
+def _math_font(match: re.Match[str]) -> str:
+    r"""`{\bf x}` as `{\mathbf{x}}`; a switch with nothing after it is dropped."""
+    body = match.group(3)
+    return f"{match.group(1)}\\{_MATH_FONT[match.group(2)]}{{{body}}}" if body else match.group(1)
 
 
 def rewrite_author_fonts(latex: str) -> str:
@@ -700,7 +858,10 @@ def rewrite_author_fonts(latex: str) -> str:
     the speech says "blank" for it (`speech._blank_at`) unless it is glued to a letter or digit on
     both sides. Like the other rewrites, a command inside another's text stays as written
     (`sub_outside_text`) and an escaped backslash (`a \\underline{~}`) is not a command. A
-    one-letter `\mathrm` is `_rewrite_upright_letters`'."""
+    one-letter `\mathrm` is `_rewrite_upright_letters`'. A plain TeX switch in maths (`{\bf x}`,
+    `\rm dx`) is written as the command for the rest of its group (`{\mathbf{x}}`,
+    `\mathrm{dx}`), the spelling the other rewrites read."""
+    latex = sub_outside_text(_MATH_FONT_SWITCH, _math_font, latex)
     printed = text_spans(latex) + font_group_spans(latex)
 
     def underscore(match: re.Match[str]) -> str:
@@ -872,7 +1033,9 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
     if len(latex) > MAX_LATEX_CHARS:  # same limit as check_latex; bounds the work below
         raise LatexConversionError("input too long")
     try:
-        marked, names = mark_names(_rewrite_operator_names(latex))
+        marked, names = mark_names(
+            _group_not_equal(_rewrite_spellings(_rewrite_operator_names(latex)))
+        )
         source = _escape_raw_text(
             group_delimited_scripts(
                 rewrite_alignment_environments(
@@ -909,6 +1072,7 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
         root = wrapper
     root.set("display", display)
     _unescape_text_specials(root)
+    _join_not_equal(root)
     try:
         restore_names(root, names)
     except NamesLostError:  # a name did not come back once, or a placeholder is left

@@ -23,20 +23,13 @@ from readablestem.pipeline.notation_memory import (
     notation_context,
 )
 from readablestem.pipeline.run import convert_pdf
-from readablestem.pipeline.validate import safe_latex_to_mathml
-from test_steps_support import equation_element, make_settings, use_fallback_router
+from steps_support import equation_element, make_settings
 
 PNG = b"\x89PNG equation crop"
 SETTINGS = make_settings()
 BOLD_D = "\U0001d41d"
 BOLD_A = "\U0001d41a"
-BOLD_OMEGA = "\U0001d6da"
 ITALIC_D = "\U0001d451"
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def entry(symbol: str, meaning: str = "vector", source: str = "user") -> NotationEntry:
@@ -48,8 +41,8 @@ def entry(symbol: str, meaning: str = "vector", source: str = "user") -> Notatio
 COURSE = [entry("bold d"), entry("bold v"), entry("bold a"), entry(r"\mathbb{R}", "set")]
 
 
-def course(entries=COURSE, *, on: bool = True) -> ConversionOptions:
-    return ConversionOptions(notation=list(entries), notation_memory=on)
+def course(entries=COURSE) -> ConversionOptions:
+    return ConversionOptions(notation=list(entries))
 
 
 def answer(latex: str, confidence: float = 0.95) -> FakeVisionClient:
@@ -59,14 +52,6 @@ def answer(latex: str, confidence: float = 0.95) -> FakeVisionClient:
 
 def run(client, element=None, **kw):
     return transcribe(element or equation_element(), PNG, client=client, settings=SETTINGS, **kw)
-
-
-def mathml(latex: str) -> str:
-    return safe_latex_to_mathml(latex, "block")
-
-
-def failed_codes(fix) -> set[str]:
-    return {c.code for c in fix.failed_checks}
 
 
 # --------------------------------------------------------------------------- hints
@@ -112,18 +97,17 @@ def test_anything_but_one_bold_letter_goes_to_the_model(text):
 # --------------------------------------------------------------------------- a whole run
 
 
-def convert_handout(on: bool):
+def convert_handout():
     """The two-column handout of MF2 through the real run, with a model client that
     refuses every call (so only the deterministic fixes are usable)."""
     pdf = (Path(__file__).parent / "fixtures/layout/latex/linear_algebra_twocol.pdf").read_bytes()
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=200)
     client = FakeVisionClient(budget=budget)
-    opts = ConversionOptions(notation_memory=on)
-    return convert_pdf(pdf, settings=SETTINGS, client=client, options=opts).result
+    return convert_pdf(pdf, settings=SETTINGS, client=client).result
 
 
 def test_a_run_makes_the_handouts_bold_letters_maths_without_a_model_call():
-    result = convert_handout(on=True)
+    result = convert_handout()
     letters = [e for e in result.elements if BOLD_LETTER_REASON in e.reasons]
     assert len(letters) == 11  # 10 bold vectors in the prose and a bold omega
     for element in letters:

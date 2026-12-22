@@ -27,12 +27,14 @@ checks' codes on a saved fix.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Literal
 
 from readablestem.core.types import Check, Element, EquationFix, Fix, Kind
 from readablestem.pipeline.chem_check import compare_species
 from readablestem.pipeline.speech import SPEECH_VERSION
+from readablestem.pipeline.validate import tex_white_space
 from readablestem.web.messages import explain_check
 
 logger = logging.getLogger(__name__)
@@ -71,6 +73,20 @@ _SAID_FOR = {
     "mark_mismatch": ("mark",),
 }
 MAX_NAMED = 3  # unknown commands named in one message
+# `\left`, `\middle` and `\right` take one delimiter: a bracket, a bar, a slash or a dot. The
+# converter takes whatever comes next, so `\right = 0.12` would make the "=" the closing
+# bracket and drop it from the reading; an edit like that is refused (UX office review F11).
+_FENCE = re.compile(r"(?<!\\)((?:\\\\)*)\\(left|middle|right)(?![A-Za-z])\s*")
+_DELIMITER_WORDS = frozenset(
+    {
+        "langle", "rangle", "lvert", "rvert", "lVert", "rVert", "vert", "Vert", "lfloor",
+        "rfloor", "lceil", "rceil", "lbrack", "rbrack", "lbrace", "rbrace", "lgroup", "rgroup",
+        "uparrow", "downarrow", "updownarrow", "Uparrow", "Downarrow", "Updownarrow",
+        "backslash", "lmoustache", "rmoustache",
+    }
+)  # fmt: skip
+_DELIMITER_CHARACTERS = frozenset("()[]|./<>⟨⟩‖⌊⌋⌈⌉")
+FENCE_CODE = "unpaired_fence"
 Display = Literal["block", "inline"]
 _NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
 
@@ -108,7 +124,8 @@ def check_equation_edit(element: Element | None, fix: Fix, typed: str) -> EditCh
         display = fix.equation.display
     else:
         display = (element.display if element else None) or "block"
-    latex = equation_step.read_latex(typed)
+    # (typed: a browser sends the lines of a text box with CRLF, and a tab is a space)
+    latex = equation_step.read_latex(tex_white_space(typed))
     layer = (
         equation_step.evidence(element) if element is not None else equation_step.TextLayer(None)
     )
@@ -162,7 +179,7 @@ def check_cell_edit(layer: str | None, typed: str, *, current: str | None = None
     sentences (the equation compare is about a whole equation's picture)."""
     from readablestem.pipeline import equation_step
 
-    latex = equation_step.read_latex(typed)
+    latex = equation_step.read_latex(tex_white_space(typed))
     out = EditCheck(latex=latex, mathml=None, speech="", checks=[], display="inline")
     out.has_text_layer = bool(layer and any(ch.isalnum() for ch in layer))
     if not latex:
@@ -206,7 +223,7 @@ def evaluate(
     entries = notation_memory.entries_in_force()
     course_bold = notation_memory.course_bold_letters(entries)
     spoken = notation_memory.readings(entries)
-    checks = list(validate.check_latex(latex))
+    checks = [*validate.check_latex(latex), *_fence_checks(latex)]
     if validate.has_errors(checks):
         return None, "", checks
     try:
@@ -288,6 +305,38 @@ def evaluate(
     return mathml, speech, checks
 
 
+def _fence_problem(latex: str) -> str | None:
+    """Why the LaTeX's `\\left`, `\\middle` and `\right` cannot be read as typed, or None: one
+    that is not followed by a delimiter, or a `\\left` and `\right` that do not pair."""
+    depth = 0
+    for match in _FENCE.finditer(latex):
+        command = match.group(2)
+        rest = latex[match.end() :]
+        word = re.match(r"\\([A-Za-z]+)", rest)
+        delimited = (
+            word.group(1) in _DELIMITER_WORDS
+            if word
+            else rest[:2] in ("\\{", "\\}", "\\|") or rest[:1] in _DELIMITER_CHARACTERS
+        )
+        if not delimited:
+            return (
+                f"\\{command} needs a bracket, a bar or a dot right after it: "
+                f"for example \\{command}) or \\{command}."
+            )
+        depth += {"left": 1, "right": -1}.get(command, 0)
+        if depth < 0:
+            return "A \\right comes before the \\left it closes: add the missing \\left."
+    if depth > 0:
+        return "A \\left has no \\right to close it: add the missing \\right."
+    return None
+
+
+def _fence_checks(latex: str) -> list[Check]:
+    if _fence_problem(latex) is None:
+        return []
+    return [Check(name="latex.fences", passed=False, severity="error", code=FENCE_CODE)]
+
+
 def _speech(mathml: str, readings: dict[str, str] | None = None) -> tuple[str, Check]:
     """The step's speech check (with the course's readings, "vector d", as the step reads
     them). Speech is a reading aid: any failure is a note."""
@@ -325,6 +374,8 @@ def latex_problems(latex: str, failed: list[Check]) -> list[str]:
         code = check.code or ""
         if code == "unbalanced_braces":
             sentence = _braces(latex)
+        elif code == FENCE_CODE:
+            sentence = _fence_problem(latex) or explain_check(check).text
         elif code == "unsupported_ce":
             sentence = (
                 "The chemistry in \\ce{...} is outside what this tool can read: write the "

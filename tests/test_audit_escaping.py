@@ -165,8 +165,8 @@ def test_every_text_field_is_escaped(payload):
     assert escape(visible, quote=True) in html or escape(visible, quote=False) in html
 
 
-@pytest.mark.parametrize("language", ['en"><script>alert(1)</script>'])
-def test_a_language_tag_cannot_break_out_of_the_attribute(language):
+def test_a_language_tag_cannot_break_out_of_the_attribute():
+    language = 'en"><script>alert(1)</script>'
     elements, fixes = build("plain")
     html = render_html(title="t", lang=language, elements=elements, fixes=fixes, crops={})
     assert_inert(html, language)

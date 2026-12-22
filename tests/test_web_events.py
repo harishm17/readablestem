@@ -20,7 +20,6 @@ from fixtures.web.support import (
     job_id_from,
     login,
     make_pdf,
-    token,
     upload,
 )
 from readablestem.ops.retention import purge_expired
@@ -58,13 +57,6 @@ def finished(env, *, filename: str = "notes.pdf", data: bytes | None = None) -> 
     job_id = job_id_from(upload(env.browser, data or make_pdf(1), filename=filename))
     assert env.run_worker() == job_id
     return job_id
-
-
-def decide(env, job_id: str, element_id: str, action: str = "reject"):
-    return env.browser.post(
-        f"/jobs/{job_id}/review/{element_id}",
-        data={"csrf_token": token(env.browser), "action": action, "acknowledge": "on"},
-    )
 
 
 # --------------------------------------------------------------------------- the rows

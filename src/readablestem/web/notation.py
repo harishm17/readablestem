@@ -1,8 +1,7 @@
 """Course notation in the web app: courses, their entries, and what the upload form, the
 worker and the review screen need from them.
 
-Only with `FEATURE_NOTATION_MEMORY` on (`enabled`); otherwise the courses pages answer
-404 and nothing here is called. A course belongs to one user (`courses.user_id`), and
+A course belongs to one user (`courses.user_id`), and
 every lookup goes through `owned_course`, so another user's course is "not found".
 Courses and entries are user content: course names, symbols and notes never go into
 logs or events (ids and counts only), and they are erased with the user
@@ -90,16 +89,6 @@ STARTER: tuple[tuple[str, str], ...] = (
 MAX_ATTACH = 50  # documents added to a course at once
 # What a decision that settled a style suggests the letter means.
 _REMEMBERED_MEANING = {"bold": "vector", "double-struck": "set"}
-
-
-def enabled(settings: Settings) -> bool:
-    return settings.feature_notation_memory
-
-
-def course_grants_enabled(settings: Settings) -> bool:
-    """Whether course grants exist at all (WS27.1): the setting, and the courses it hangs
-    from. Off: the People routes are 404 and no grant row gives any right."""
-    return settings.feature_course_grants and settings.feature_notation_memory
 
 
 # --------------------------------------------------------------------------- errors
@@ -449,12 +438,12 @@ def _results(rows: Iterable[Job]) -> list[DocumentResult]:
 
 
 def course_suggestions(
-    session: Session, settings: Settings, course: Course, job: Job | None = None
+    session: Session, course: Course, job: Job | None = None
 ) -> list[SuggestionView]:
     """The notation the course's documents use that the course does not have yet: those of
     `job` when given (one of the course's), else the course's latest finished documents.
     Empty with the feature off or when the course has no room left."""
-    if not enabled(settings) or len(course.notation) >= MAX_ENTRIES:
+    if len(course.notation) >= MAX_ENTRIES:
         return []
     if job is not None:
         if job.course_id != course.id or job.status != JobStatus.DONE or not job.result_json:
@@ -546,7 +535,7 @@ def conversion_options(
         chosen = job.language or None
         image_pages = settings.image_pages_for(job.image_pages)
         found: list[NotationEntry] = []
-        if enabled(settings) and job.course_id is not None:
+        if job.course_id is not None:
             course = owned_course(session, job.course_id, job.user_id)
             if course is not None:
                 found = notation_entries(course.notation)
@@ -570,7 +559,7 @@ def conversion_options(
 
 
 def applied_record(
-    settings: Settings, job: Job, result: DocumentResult, handed: Iterable[NotationEntry]
+    job: Job, result: DocumentResult, handed: Iterable[NotationEntry]
 ) -> list[AppliedSymbol] | None:
     """What to keep with a finished conversion of the symbols it was handed (`handed`: the
     entries the worker passed to the pipeline, `conversion_options`): each one's key and
@@ -578,7 +567,7 @@ def applied_record(
     job has no course, or the document is not a PDF (a source file never gets the course's
     list). An empty list says the course had no symbols then. User content: it is stored with
     the result, deleted with the job and never logged."""
-    if not enabled(settings) or job.course_id is None or result.origin != "pdf":
+    if job.course_id is None or result.origin != "pdf":
         return None
     return [AppliedSymbol(canonical=e.canonical, meaning=e.meaning) for e in handed]
 
@@ -708,12 +697,10 @@ def settled_symbols(element: Element | None, fix: Fix, edit: ReviewEdit | None) 
 
 
 def remember_offer(
-    session: Session, settings: Settings, job: Job, result: DocumentResult, element_id: str
+    session: Session, job: Job, result: DocumentResult, element_id: str
 ) -> RememberOffer | None:
     """After a decision on `element_id`: the first styled letter it settled that the
     job's course does not have yet, as an offer to remember it; else None."""
-    if not enabled(settings):
-        return None
     course = job_course(session, job)
     fix = result.fix_for(element_id)
     if course is None or fix is None:
@@ -737,11 +724,11 @@ def remember_offer(
 
 
 def card_notation(
-    session: Session, settings: Settings, job: Job, element: Element | None, fix: Fix | None
+    session: Session, job: Job, element: Element | None, fix: Fix | None
 ) -> CardNotation | None:
     """The course entries about the letters of an equation (in its PDF text or its
     proposal), for its review card; None without a course, entries or a match."""
-    if not enabled(settings) or fix is None or fix.kind is not Kind.EQUATION:
+    if fix is None or fix.kind is not Kind.EQUATION:
         return None
     course = job_course(session, job)
     if course is None or not course.notation:

@@ -1,4 +1,4 @@
-"""Cron endpoint, health check, admin page, security headers and content-free logs."""
+"""Health check, admin page, security headers and content-free logs."""
 
 from __future__ import annotations
 
@@ -19,12 +19,8 @@ from fixtures.web.support import (
     token,
     upload,
 )
-from readablestem.ops.retention import PurgeStats
 from readablestem.web.db import ErrorAggregate, SpendDay, User, session_scope
 from readablestem.web.security import APP_CSP
-
-CRON = "/internal/cron/aggregate-and-purge"
-TOKEN = "c" * 40
 
 
 @pytest.fixture
@@ -33,49 +29,6 @@ def web(tmp_path):
     with env.running() as client:
         env.browser = client
         yield env
-
-
-@pytest.fixture
-def ops(monkeypatch):
-    """Stand-ins for WP6's aggregate_finished and purge_expired, recording call order."""
-    from readablestem.ops import aggregate, retention
-
-    calls: list[str] = []
-    state = {"aggregate_raises": None}
-
-    def aggregate_finished(factory, now=None) -> int:
-        calls.append("aggregate")
-        if state["aggregate_raises"]:
-            raise state["aggregate_raises"]
-        return 4
-
-    def purge_expired(factory, now=None, **_) -> PurgeStats:
-        calls.append("purge")
-        return PurgeStats(jobs_deleted=3, blobs_deleted=9, unaggregated_deleted=0)
-
-    monkeypatch.setattr(aggregate, "aggregate_finished", aggregate_finished)
-    monkeypatch.setattr(retention, "purge_expired", purge_expired)
-    return calls, state
-
-
-# --------------------------------------------------------------------------- cron
-
-
-@pytest.mark.parametrize("headers", [{}, {"X-Cron-Token": "wrong"}, {"X-Cron-Token": ""}])
-def test_cron_refuses_a_missing_or_wrong_token(web, ops, headers):
-    response = web.browser.post(CRON, headers=headers)
-    assert response.status_code == 403
-    assert ops[0] == []
-
-
-def test_cron_purges_even_when_aggregation_fails(web, ops, caplog):
-    ops[1]["aggregate_raises"] = RuntimeError("SECRET-DOC-TEXT")
-    response = web.browser.post(CRON, headers={"X-Cron-Token": TOKEN})
-    assert response.status_code == 500
-    assert response.json()["status"] == "aggregate_failed"
-    assert response.json()["jobs_deleted"] == 3
-    assert ops[0] == ["aggregate", "purge"]
-    assert "SECRET" not in caplog.text
 
 
 # --------------------------------------------------------------------------- admin

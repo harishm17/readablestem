@@ -47,9 +47,3 @@ def test_the_tools_words_are_marked_english_in_a_french_document():
     # The document's own text is not marked.
     assert '<p id="p1-e1">La vitesse moyenne' in html
     assert all(c.passed for c in static_checks(html) if c.name == "html.lang_tags")
-
-
-PNG = bytes.fromhex(
-    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
-    "1f15c4890000000d49444154789c6360000002000100ffff03000006000557bfabd40000000049454e44ae426082"
-)

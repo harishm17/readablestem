@@ -11,8 +11,8 @@ layers imitate what iPad notes apps (fill opacity 0, an ".SF" font) and OCR prog
 (render mode 3, GlyphLessFont; or visible text painted under the page image) write, and
 the adversarial pages rebuild the design review's failing cases (a transparent overlay,
 a clip-mode title, photo slides, a scan with a visible stamp, ink under a typed header),
-the routing review's and the final verifier's (a short note under a typed title, plots
-on pages with decorative frames, letters written as single curves).
+the routing review's and the final verifier's (a short note under a typed title,
+letters written as single curves).
 
 The PDFs are committed (each under 100 KB) so the tests need nothing but PyMuPDF; the
 same seeds give the same files.
@@ -108,8 +108,7 @@ LETTERS = "aaeeelnnosttdx"
 
 class Writer:
     """Pseudo-handwritten words as vector ink: "ribbon" (filled outlines, many strokes per
-    path object), "polyline" (one stroked path per stroke) or "segments" (one stroked path
-    per short segment, as Xournal++ writes them)."""
+    path object) or "polyline" (one stroked path per stroke)."""
 
     def __init__(self, page: pymupdf.Page, seed: int, style: str, colour, width=1.1) -> None:
         self.page, self.rng, self.style, self.colour, self.width = (
@@ -185,10 +184,6 @@ class Writer:
             self.pending += 1
             if self.pending >= self.rng.randint(8, 60):
                 self.flush()
-        elif self.style == "segments":
-            for a, b in itertools.pairwise(self._resample(centre, 0.8)):
-                self.shape.draw_line(a, b)
-                self.shape.finish(color=self.colour, width=self.width, lineCap=1, closePath=False)
         else:
             self.shape.draw_polyline(self._resample(centre, 0.9))
             self.shape.finish(color=self.colour, width=self.width, lineCap=1, lineJoin=1)
@@ -564,7 +559,6 @@ def build(out: Path) -> list[Path]:
     made.append(save(doc, out, "mixed_course.pdf"))
     made += build_review_cases(out)
     made += build_verify_cases(out)
-    made += build_edge_cases(out)
     return made
 
 
@@ -863,67 +857,15 @@ def build_review_cases(out: Path) -> list[Path]:
 # ----------------------------------------------------------------------------- verify cases
 # The final verifier's failing cases (2026-10-12), rebuilt from made-up text and drawings.
 
-GRAPH = PROBLEM + " The graph below shows its height against time."
-WORKSHEET = "Homework 3: show all your working and state the units of every answer."
 
-
-def _note(page: pymupdf.Page, seed: int, words: str, style: str = "polyline", base=150.0):
+def _note(page: pymupdf.Page, seed: int, words: str) -> Writer:
     """A short handwritten note of a few pen strokes on one line; returns the Writer."""
-    writer = Writer(page, seed, style, INK_BLACK, width=1.0)
+    writer = Writer(page, seed, "polyline", INK_BLACK, width=1.0)
     x = 90.0
     for word in words.split():
-        x = writer.word(word, x, base, 9, 0.15) + 12
+        x = writer.word(word, x, 150.0, 9, 0.15) + 12
     writer.commit()
     return writer
-
-
-def _ball_plot(page: pymupdf.Page) -> None:
-    """A height-time plot: axes, the curve, six markers, axis labels and a caption."""
-    shape = page.new_shape()
-    shape.draw_line((200, 350), (400, 350))
-    shape.draw_line((200, 350), (200, 200))
-    shape.finish(color=(0, 0, 0), width=1)
-    pts = [(200 + t * 2, 350 - (2 + 12 * t / 40 - 4.9 * (t / 40) ** 2) * 14) for t in range(101)]
-    pts = [(x, y) for x, y in pts if y <= 350]
-    shape.draw_polyline(pts)
-    shape.finish(color=(0.8, 0, 0), width=1.5)
-    for x, y in pts[::20]:
-        shape.draw_circle((x, y), 2)
-        shape.finish(color=(0, 0, 0.6), fill=(0, 0, 0.6))
-    shape.commit()
-    page.insert_text((290, 368), "time t (s)", fontsize=9)
-    page.insert_text((150, 270), "h (m)", fontsize=9)
-    page.insert_text((200, 390), "Figure 1: height of the ball against time.", fontsize=10)
-
-
-def _frame(page: pymupdf.Page, style: str) -> None:
-    """A decorative page frame: rounded corners, a double frame in one path, a frame with
-    corner ticks (eight lines in one path), a frame with corner curls, or a light filled
-    panel with a 30 pt margin."""
-    shape = page.new_shape()
-    if style == "rounded":
-        shape.draw_rect(pymupdf.Rect(24, 24, 588, 768), radius=0.04)
-    elif style == "double":
-        shape.draw_rect(pymupdf.Rect(24, 24, 588, 768))
-        shape.draw_rect(pymupdf.Rect(28, 28, 584, 764))
-    elif style == "ticks":
-        corners = [(24, 24), (588, 24), (588, 768), (24, 768)]
-        for a, b in itertools.pairwise([*corners, corners[0]]):
-            shape.draw_line(a, b)
-        for y in (30, 762):
-            shape.draw_line((20, y), (28, y))
-            shape.draw_line((582, y), (592, y))
-    elif style == "curls":
-        shape.draw_rect(pymupdf.Rect(24, 24, 588, 768))
-        for centre in ((30, 30), (582, 30), (30, 762), (582, 762)):
-            shape.draw_circle(centre, 4)
-    else:  # "panel"
-        shape.draw_rect(pymupdf.Rect(30, 30, 582, 762))
-        shape.finish(color=(0.2, 0.2, 0.2), fill=(0.96, 0.96, 0.96), width=1)
-        shape.commit()
-        return
-    shape.finish(color=(0, 0, 0), width=1.2)
-    shape.commit()
 
 
 def _single_curve_page(doc: pymupdf.Document, seed: int) -> None:
@@ -958,20 +900,8 @@ def _single_curve_page(doc: pymupdf.Document, seed: int) -> None:
 def build_verify_cases(out: Path) -> list[Path]:
     made = []
 
-    # 21. A short handwritten note under a short typed title: five strokes ("note ab"),
-    #     three strokes ("note") and segments written one path each (Xournal++).
-    doc = pymupdf.open()
-    for seed, title, words, style in (
-        (2101, "Week 6 notes", "note ab", "polyline"),
-        (2102, "Week 7 notes", "note", "polyline"),
-        (2103, "Week 5 notes, Oct 3", "note ab", "segments"),
-    ):
-        page = doc.new_page(width=612, height=792)
-        page.insert_text((72, 70), title, fontsize=14)
-        _note(page, seed, words, style)
-    made.append(save(doc, out, "note_titled.pdf"))
-
-    # 22. The same short note with an opacity-0 recognition layer over it.
+    # 22. A short handwritten note under a typed title, with an opacity-0 recognition
+    #     layer over it.
     doc = pymupdf.open()
     page = doc.new_page(width=612, height=792)
     ruled(page)
@@ -980,16 +910,6 @@ def build_verify_cases(out: Path) -> list[Path]:
     text_layer(page, garbage(writer.word_boxes, random.Random(2201)), "alpha0")
     rename_fonts(doc, page, ".SFUI-Regular", "tiro")
     made.append(save(doc, out, "note_titled_layer.pdf", IOS))
-
-    # 23. A typed problem with a plot on pages with decorative frames: rounded corners, a
-    #     double frame drawn as one path, corner ticks, corner curls, a filled panel.
-    doc = pymupdf.open()
-    for style in ("rounded", "double", "ticks", "curls", "panel"):
-        page = doc.new_page(width=612, height=792)
-        _frame(page, style)
-        page.insert_textbox(pymupdf.Rect(72, 72, 540, 160), GRAPH, fontsize=11)
-        _ball_plot(page)
-    made.append(save(doc, out, "framed_plots.pdf"))
 
     # 24. iPad-style notes whose letters are single curves, under a hidden layer; and pages
     #     of handwriting each under a short typed title, with no hidden layer.
@@ -1002,174 +922,6 @@ def build_verify_cases(out: Path) -> list[Path]:
         ink_page(doc, seed, lines=3)
         doc[-1].insert_text((80, 50), title, fontsize=12)
     made.append(save(doc, out, "ink_titled_pages.pdf"))
-
-    # 25. A typed worksheet page with a short handwritten note under its text.
-    doc = pymupdf.open()
-    page = typed_page(doc)
-    page.insert_text((72, 430), WORKSHEET, fontsize=11)
-    _note(page, 2501, "see eq note", base=480)
-    made.append(save(doc, out, "typed_with_note.pdf"))
-    return made
-
-
-# ----------------------------------------------------------------------------- edge cases
-# The second final verifier's cases (2026-10-12): axes and rulers read as page furniture or
-# as plain rules, rebuilt from made-up text and drawings.
-
-QUESTIONS = [
-    "1. A cart of mass 2 kg moves at 3 m/s on a level track. Find its kinetic energy.",
-    "2. The cart then climbs a ramp. How high does it go before it stops?",
-    "3. Repeat question 2 for a cart of twice the mass and explain the result.",
-]
-
-
-def _axes_plot(page: pymupdf.Page, rect: pymupdf.Rect, *, one_path: bool = False) -> None:
-    """A plot filling `rect`: an x-axis along its foot and a y-axis up its left side (two
-    lines, or one L-shaped path), one sine curve, tick labels "0" to "4" under the x-axis
-    and the axis title "v" at the top of the y-axis."""
-    r = pymupdf.Rect(rect)
-    origin = (r.x0 + 20, r.y1 - 15)
-    shape = page.new_shape()
-    if one_path:
-        shape.draw_polyline([(r.x0 + 20, r.y0), origin, (r.x1, r.y1 - 15)])
-        shape.finish(color=(0, 0, 0), width=0.8, closePath=False)
-    else:
-        shape.draw_line(origin, (r.x1, r.y1 - 15))
-        shape.finish(color=(0, 0, 0), width=0.8)
-        shape.draw_line(origin, (r.x0 + 20, r.y0))
-        shape.finish(color=(0, 0, 0), width=0.8)
-    pts = []
-    for i in range(80):
-        t = i / 79
-        pts.append((r.x0 + 22 + t * (r.width - 24),
-                    r.y0 + (r.height - 20) * (0.5 - 0.4 * math.sin(2 * math.pi * t))))  # fmt: skip
-    shape.draw_polyline(pts)
-    shape.finish(color=(0.1, 0.3, 0.8), width=1.0, closePath=False)
-    shape.commit()
-    for i in range(5):
-        page.insert_text((r.x0 + 20 + i * (r.width - 25) / 4, r.y1 - 4), str(i), fontsize=7)
-    page.insert_text((r.x0 + 2, r.y0 + 8), "v", fontsize=8)
-
-
-def _open_axes_slide(page: pymupdf.Page, *, title: bool, labels: bool, gap: float) -> None:
-    """A slide's plot whose two axes are one stroked path of two lines, the second starting
-    away from the first ("80 75 m 640 75 l 80 335 m 80 75 l S": MuPDF's box of the path
-    leaves that start out), a straight line from the axes up, and tick labels."""
-    if title:
-        page.insert_text((40, 40), "Speed of the cart against time", fontsize=20)
-    shape = page.new_shape()
-    shape.draw_line((80, 330), (640, 330))
-    shape.draw_line((80, 70), (80, 330))
-    shape.finish(color=(0, 0, 0), width=1, closePath=False)
-    pts = [(80 + gap + (560 - gap) * t / 100, 310 - 220 * t / 100) for t in range(101)]
-    shape.draw_polyline(pts)
-    shape.finish(color=(0.1, 0.3, 0.8), width=2.0, closePath=False)
-    shape.commit()
-    if labels:
-        for i in range(6):
-            page.insert_text((80 + 112 * i - 3, 344), str(2 * i), fontsize=10)
-
-
-def _timeline(page: pymupdf.Page, *, one_path: bool) -> None:
-    """A timeline across the top of a page: a rule within its top 15 % with seven tick
-    marks across it (one path, or each line its own path) and a year under each tick,
-    under a typed title and above typed questions."""
-    page.insert_text((72, 60), "Timeline of physics", fontsize=14)
-    shape = page.new_shape()
-    shape.draw_line((30, 90), (582, 90))
-    if not one_path:
-        shape.finish(color=(0, 0, 0), width=1.2)
-    for i in range(7):
-        x = 30 + i * 92
-        shape.draw_line((x, 84), (x, 96))
-        if not one_path:
-            shape.finish(color=(0, 0, 0), width=1.2)
-    if one_path:
-        shape.finish(color=(0, 0, 0), width=1.2)
-    shape.commit()
-    for i in range(7):
-        page.insert_text((30 + i * 92 - 12, 110), str(1900 + 20 * i), fontsize=9)
-    for i, line in enumerate(QUESTIONS):
-        page.insert_text((72, 200 + 22 * i), line, fontsize=11)
-
-
-def build_edge_cases(out: Path) -> list[Path]:
-    made = []
-
-    # 26. Full-page plots of one curve: with a frame round the page (the y-axis, near the
-    #     page's edge and nearly as tall, was taken for a side of the frame), without it,
-    #     with axes long enough to fill the page (two lines, one L-shaped path).
-    doc = pymupdf.open()
-    page = doc.new_page(width=612, height=792)
-    shape = page.new_shape()
-    shape.draw_rect(pymupdf.Rect(18.36, 18.36, 593.64, 773.64))
-    shape.finish(color=(0.2, 0.2, 0.5), width=2)
-    shape.commit()
-    _axes_plot(page, pymupdf.Rect(40, 40, 572, 752))
-    page = doc.new_page(width=612, height=792)
-    _axes_plot(page, pymupdf.Rect(40, 40, 572, 752))
-    page = doc.new_page(width=612, height=792)
-    _axes_plot(page, pymupdf.Rect(20, 30, 600, 770))
-    page = doc.new_page(width=612, height=792)
-    _axes_plot(page, pymupdf.Rect(20, 30, 600, 770), one_path=True)
-    made.append(save(doc, out, "full_page_plots.pdf"))
-
-    # 27. Slides whose axes are one path of two separate lines: with a title and tick
-    #     labels; with neither, the line starting 10 pt right of the y-axis.
-    doc = pymupdf.open()
-    _open_axes_slide(doc.new_page(width=720, height=405), title=True, labels=True, gap=0)
-    _open_axes_slide(doc.new_page(width=720, height=405), title=False, labels=False, gap=10)
-    made.append(save(doc, out, "open_axes.pdf"))
-
-    # 28. A timeline across the top of a page (one path; separate lines), and a control:
-    #     a running header over a rule across the top of a typed page.
-    doc = pymupdf.open()
-    _timeline(doc.new_page(width=612, height=792), one_path=True)
-    _timeline(doc.new_page(width=612, height=792), one_path=False)
-    page = doc.new_page(width=612, height=792)
-    page.insert_text((72, 50), "PHYS 101 Mechanics, week 3", fontsize=9)
-    shape = page.new_shape()
-    shape.draw_line((30, 58), (582, 58))
-    shape.finish(color=(0, 0, 0), width=0.8)
-    shape.commit()
-    for i, line in enumerate(QUESTIONS):
-        page.insert_text((72, 120 + 22 * i), line, fontsize=11)
-    made.append(save(doc, out, "timelines.pdf"))
-
-    # 29. One or two hand marks over lines of typed text, too simple for the stroke test: a
-    #     tick over question 2, a cross over a word of a paragraph's middle line, a slash
-    #     through a word; and a control, marks typeset with the text (an underline, a box
-    #     round a word, a cancel stroke across a term within its line).
-    doc = pymupdf.open()
-    red, blue = (0.85, 0, 0), (0.0, 0.44, 1.0)
-    for strokes in (
-        [[(250, 116), (256, 124), (270, 106)]],
-        [[(250, 102), (264, 118)], [(264, 102), (250, 118)]],
-        [[(160, 128), (170, 120.5), (182, 110)]],
-    ):
-        page = doc.new_page(width=612, height=792)
-        if len(strokes) == 2:
-            page.insert_textbox(pymupdf.Rect(72, 90, 540, 300), " ".join(TYPED[1:3]), fontsize=11)
-        else:
-            for i, line in enumerate(QUESTIONS):
-                page.insert_text((72, 100 + 22 * i), line, fontsize=11)
-        shape = page.new_shape()
-        for points in strokes:
-            shape.draw_polyline(points)
-            shape.finish(color=red if len(strokes) < 3 else blue, width=1.6, closePath=False)
-        shape.commit()
-    page = doc.new_page(width=612, height=792)
-    for i, line in enumerate(QUESTIONS):
-        page.insert_text((72, 100 + 22 * i), line, fontsize=11)
-    shape = page.new_shape()
-    shape.draw_line((72, 104), (160, 104))  # an underline under question 1
-    shape.finish(color=(0, 0, 0), width=0.6)
-    shape.draw_rect(pymupdf.Rect(130, 112, 162, 125))  # a box round a word of question 2
-    shape.finish(color=(0, 0, 0), width=0.6)
-    shape.draw_line((150, 145), (162, 136))  # a cancel stroke across a term of question 3
-    shape.finish(color=(0, 0, 0), width=0.6)
-    shape.commit()
-    made.append(save(doc, out, "marks_over_text.pdf"))
     return made
 
 

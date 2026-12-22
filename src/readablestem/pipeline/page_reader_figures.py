@@ -7,7 +7,7 @@ sketch. After its answer is parsed, each figure that is not decoration and names
 padded by 4 % and 10 picture pixels on each side, drawn at 400 dpi (within the sizes the API
 keeps), the reader's own `<figure>` element as the draft, and the exam option
 (`ConversionOptions.exam_mode`). The prompt (`models/prompts/page_reader_figure.md`, v8:
-`PROMPT_SHA10`) asks for the figure checked against the close-up and completed in the same
+SHA-256 e19c4f6f91...) asks for the figure checked against the close-up and completed in the same
 format. Built as P5 built and measured it, with the v8 prompt (review 165).
 
 The reply replaces the reader's figure only when the call finished and its answer parses
@@ -25,7 +25,6 @@ Nothing here holds or logs the text of a page: outcomes are codes, sizes are num
 
 from __future__ import annotations
 
-import hashlib
 import io
 import logging
 import math
@@ -60,9 +59,6 @@ if TYPE_CHECKING:
 PROMPT_NAME: Final = "page_reader_figure"
 PROMPT: Final = load_prompt(PROMPT_NAME)
 PROMPT_VERSION: Final = PROMPT.version  # "page_reader_figure-e19c4f6f"
-# The first 10 hex digits of the SHA-256 of the prompt text (v8: e19c4f6f91; P5 ran
-# ae32c3ab47).
-PROMPT_SHA10: Final = hashlib.sha256(PROMPT.text.encode()).hexdigest()[:10]
 # The (model, prompt version) pairs the close-up was measured on (P5: Sonnet 5.5, the
 # ae32c3ab prompt; v8 by the S4 graded run, docs/page-reader.md "What was measured",
 # which passed its gate); `config.Settings` refuses to start with the reader on for any other pair.
@@ -242,9 +238,9 @@ def replacement(text: str | None, original: Node) -> tuple[Node, Counter[str]] |
         return None
     if answer.marked or any(name.startswith("tag:") for name in answer.dropped):
         return None
-    if len(answer.nodes) != 1 or answer.nodes[0].tag != "figure":
+    node = answer.nodes[0] if len(answer.nodes) == 1 else None
+    if not isinstance(node, Node) or node.tag != "figure":
         return None
-    node = answer.nodes[0]
     if (
         node.attrs.get("data-role") == "decoration"
         and original.attrs.get("data-role") != "decoration"

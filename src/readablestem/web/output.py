@@ -2,7 +2,10 @@
 
 Every way a document's file leaves (the HTML, Canvas, Common Cartridge, Word and EPUB
 downloads, "Download all" and the batch and course zips, "Combine parts", and the student
-preview) asks `export_state` before it builds anything. The answer is one of:
+preview) asks `export_state` before it builds anything, and again of the file it is about to
+hand out: a review write, a new title or a new conversion can come while a file is made
+(`routes.jobs.current_file`, the one way a route takes a finished document). The answer is one
+of:
 
 - `ready`: finished, with no decision open. The file goes as it is.
 - `draft`: finished, with decisions still open. The file goes only after the person has
@@ -23,7 +26,7 @@ Every change that reaches the stored file goes through `output_changed` (WS20.1)
 the change on the job (`Job.output_version`, from 1, and `Job.output_changed_at`) and marks the
 stored HTML out of date, so two copies of one document can be told apart by the version id the
 file, the head of its page and the job page say (`b9487b-12`: the first six characters of the
-job id and the counter). The lazy render of a stale page (`routes.jobs.current_html`) stamps what
+job id and the counter). The lazy render of a stale page (`routes.jobs.current_file`) stamps what
 it writes and does not count.
 
 "Decisions still open" is read in one place, `open_required`: the count of the summary of
@@ -57,8 +60,7 @@ TOKEN_S = 600
 TOKEN_PARAM = "draft"
 DRAFT_SUFFIX = "-draft"
 
-# The single downloads the draft page can send a person on to, by file type.
-FORMATS = ("html", "canvas", "cartridge", "docx", "epub")
+# The single downloads the draft page can send a person on to, by file type (`events.FORMATS`).
 _PATHS = {
     "html": "/download",
     "canvas": "/download/canvas",
@@ -137,8 +139,10 @@ def shown(job: Job, role: str) -> ExportState:
     """The gate of a page that shows the document without handing out a file (the student
     preview and Listen): the same answer as `check`, so a person who may not take a draft is
     not shown one either. The owner and a reviewer are shown a draft, with its banner
-    (`marked`). Raises the refusal for a reader; the caller has made sure the job is done."""
+    (`marked`). Raises the "not ready" page, or the refusal for a reader."""
     state = export_state(job)
+    if state.key == NOT_AVAILABLE:
+        raise PageError(409, *NOT_FINISHED, context={"job_id": job.id})
     if state.draft and not may_take_draft(role):
         raise PageError(403, *DRAFT_NOT_FOR_VIEWERS, context={"job_id": job.id})
     return state
@@ -216,7 +220,7 @@ CAUSES = (CONVERTED, RERUN, DECISION, PAGE_EDIT, LANGUAGE, TITLE, CONTACT)
 
 def output_changed(job: Job, cause: str, now: datetime | None = None) -> None:
     """The only code that marks a job's stored HTML out of date or replaces it for a reason a
-    reader would see (the caller then writes the file, or leaves it to `current_html`): count
+    reader would see (the caller then writes the file, or leaves it to `current_file`): count
     the change (`Job.output_version`), set its time (`Job.output_changed_at`) and mark the file
     out of date, so a file made before this change is made again with the new stamp. The first
     conversion (`CONVERTED`) sets the time and leaves the count at 1. The caller holds the row

@@ -1,4 +1,4 @@
-"""Launch audit: per-address rate limits on sign-in, upload and the cron endpoint.
+"""Launch audit: per-address rate limits on sign-in and upload.
 
 Before this, nothing limited how fast a script could try sign-ins or post uploads (every
 upload that is not a PDF still costs a probe process).
@@ -7,6 +7,7 @@ upload that is not a PDF still costs a probe process).
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 from starlette.requests import Request
 
 from fixtures.web.support import (
@@ -19,7 +20,9 @@ from fixtures.web.support import (
     token,
     upload,
 )
+from readablestem.web import access
 from readablestem.web.abuse import RateLimiter, Rule, client_ip
+from readablestem.web.db import User, session_scope
 
 
 class Clock:
@@ -64,7 +67,7 @@ def test_the_window_slides_and_refused_attempts_do_not_extend_it():
 
 
 def test_the_address_is_the_one_the_trusted_proxy_wrote_not_one_the_client_wrote():
-    # Cloud Run appends the address it saw to whatever the client sent.
+    # A front end appends the address it saw to whatever the client sent.
     spoofed = request_with({"x-forwarded-for": "6.6.6.6, 203.0.113.7"})
     assert client_ip(spoofed, trusted_hops=1) == "203.0.113.7"
     behind_balancer = request_with({"x-forwarded-for": "6.6.6.6, 203.0.113.7, 130.211.0.1"})
@@ -116,7 +119,16 @@ def test_refused_uploads_do_not_use_the_per_person_allowance(web):
     assert refused == [415] * 3
     good = [upload(web.browser, make_pdf(1), csrf=csrf).status_code for _ in range(person.limit)]
     assert good == [303] * person.limit  # today the 3 refusals take 3 of the 15
-    assert upload(web.browser, make_pdf(1), csrf=csrf).status_code == 429
+    # An invited person (or an office) converts a week's files in one sitting: past the open
+    # sign-up's 15 in the window. The same count stops an open account, with the rule in words.
+    assert upload(web.browser, make_pdf(1), csrf=csrf).status_code == 303
+    with session_scope(web.ctx.factory) as session:
+        user = session.scalar(select(User).where(User.email == ALICE))
+        assert user is not None
+        user.access_tier = access.OPEN
+    refused = upload(web.browser, make_pdf(1), csrf=csrf)
+    assert refused.status_code == 429
+    assert f"upload {person.limit} files every" in refused.text
     bob = web.client()
     login(bob, BOB)
     assert upload(bob, b"not a pdf").status_code == 415
@@ -137,7 +149,7 @@ def test_production_does_not_start_with_the_limits_off(tmp_path):
         session_secret="s" * 40,
         google_client_id="client-id",
         google_client_secret="client-secret",
-        openai_api_key="sk-test",
+        anthropic_api_key="sk-test",
         rate_limits_enabled=False,
     )
     with pytest.raises(ConfigError, match="RATE_LIMITS_ENABLED"):
@@ -185,13 +197,3 @@ def test_the_zip_routes_share_one_per_person_allowance(web):
     login(bob, BOB)
     assert bob.get("/app/download").status_code == 409
     bob.close()
-
-
-def test_the_cron_endpoint_limits_wrong_tokens(web):
-    path = "/internal/cron/aggregate-and-purge"
-    rule = web.ctx.limiter.rules["cron"]
-    codes = [
-        web.browser.post(path, headers={"X-Cron-Token": "guess"}).status_code
-        for _ in range(rule.limit + 2)
-    ]
-    assert codes[: rule.limit] == [403] * rule.limit and codes[-1] == 429

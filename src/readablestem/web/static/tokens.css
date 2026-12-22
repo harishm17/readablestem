@@ -97,6 +97,7 @@
   --page-max: 75rem;
   --review-max: 90rem;
   --prose-max: 68ch;
+  --column-max: 48rem; /* the column of an Operate screen (the document page) */
 
   /* Layers, lowest to highest. --z-raised and --z-raised-top order things inside one positioned
      parent (a sticky table heading, the current mark on a page image). --z-sticky is a bar that
@@ -144,7 +145,6 @@
      image use the fixed --pmark-* below, because that image stays white in every theme. */
   --mark-required: var(--warn);
   --mark-optional: #3f4c66;
-  --mark-accepted: var(--ok);
   --mark-current: var(--accent);
   --on-mark: #ffffff;
   --desk: #eef1f5;

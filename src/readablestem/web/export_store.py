@@ -28,7 +28,7 @@ document is a draft, the usage event and the deletion clock stay in the routes, 
 and after this: a stored file is never handed to anyone the route did not let through.
 Exports are not counted against a person's stored bytes (`web.storage.user_bytes`): they can
 be made again, so they are never the reason an upload is refused; they do count against the
-service's whole (`storage.total_bytes`).
+database's size, which the service's cap counts (`storage.database_bytes`).
 """
 
 from __future__ import annotations

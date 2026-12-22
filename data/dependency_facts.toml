@@ -104,7 +104,7 @@ use = "escaping of text placed into HTML"
 use = "image arrays for the table models; required by py3langid"
 
 [python.onnxruntime]
-use = "runs the layout models, SLANet-plus and the optional local math reader on the CPU"
+use = "runs the layout models and SLANet-plus on the CPU"
 reads = "page pictures of an upload, as arrays; the model files are ours, checked by SHA-256"
 runs_in = "the conversion child, under its memory and time limits"
 hostile = ["tests/test_audit_uploads.py"]
@@ -163,9 +163,6 @@ use = "structured logs with content-free fields"
 [python.uvicorn]
 use = "the web server"
 
-[python.langfuse]
-use = "optional tracing, off by default; inputs are masked when it is on"
-
 [python.pytest]
 use = "the test runner"
 
@@ -213,7 +210,7 @@ runs_in = "a child process with a time limit; for an upload, the sandbox (core/s
 hostile = ["tests/test_export_docx.py", "tests/test_sandbox_steps.py", "tests/test_office_convert.py", "tests/workflows/test_wf49_hostile_input.py"]
 
 [system.latexml]
-use = "converts uploaded LaTeX and Beamer source to XML and HTML (source/latexml.py); pulls in TeX Live's base, ImageMagick and Perl"
+use = "converts uploaded LaTeX source to XML and HTML (source/latexml.py); pulls in TeX Live's base, ImageMagick and Perl"
 license = "public domain (a work of NIST); TeX Live's base is LPPL-1.3c and other free licenses; ImageMagick's own license"
 run_only = true
 reads = "every uploaded LaTeX project"
@@ -269,14 +266,6 @@ follows = "Debian trixie; a font file, with no code that runs"
 use = "fonts with the metrics of Arial, Times New Roman and Courier New"
 license = "OFL-1.1"
 follows = "Debian trixie; a font file, with no code that runs"
-
-[system.onnx]
-use = "checks the optional local math reader's model files at build (math-reader stage); not in the runtime image"
-license = "Apache-2.0"
-
-[system.onnxruntime]
-use = "the same stage; the version the lock pins"
-license = "MIT"
 
 [system."ghcr.io/astral-sh/uv"]
 use = "the installer of the build stage; not in the runtime image"

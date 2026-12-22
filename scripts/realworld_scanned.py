@@ -127,8 +127,7 @@ def main() -> int:
     parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()
 
-    # The registered settings: Opus reads the pages, no second automated check.
-    os.environ["CLAUDE_SECOND_CHECK"] = "off"
+    # The registered settings: Opus reads the pages.
     os.environ["FEATURE_IMAGE_PAGES"] = "true"
     os.environ["IMAGE_PAGES_MODEL"] = "claude-opus-5-5"
     os.environ.pop("IMAGE_PAGES_DPI", None)

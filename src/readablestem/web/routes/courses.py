@@ -1,7 +1,6 @@
 """Courses and their notation: /courses, a course's page, and "remember for this course".
 
-Only with `FEATURE_NOTATION_MEMORY` on; otherwise every route here is a 404, like any
-address that does not exist. With `FEATURE_COURSE_GRANTS` also on, the course page has a
+With `FEATURE_COURSE_GRANTS` on, the course page has a
 "People" section and two more owner-only POSTs (add or change a person, remove one) that give
 a person the right to view or review every document of the course (`web.shares`); with it off
 those two are 404 for everyone. The course pages themselves are the owner's alone either way.
@@ -28,7 +27,7 @@ from sqlalchemy.orm import Session
 from readablestem.core.notation import canonical_symbol
 from readablestem.core.types import DocumentResult
 from readablestem.pipeline import export_docx
-from readablestem.pipeline.notation_memory import describe, phrase
+from readablestem.pipeline.notation_memory import describe
 from readablestem.web import documents, notation, shares
 from readablestem.web.db import Course, CourseNotation, Job, JobStatus, session_scope, utcnow
 from readablestem.web.deps import (
@@ -55,7 +54,9 @@ Field = Annotated[str, Form()]
 
 # A second Add for something already there (SW43): the page it would have led to, and this.
 COURSE_EXISTS = "You already have a course with this name, so nothing new was added. Here it is."
-ENTRY_EXISTS = "This course already has {what} with that meaning, so nothing new was added."
+# A notice lives in the session cookie, which holds no content (`deps.flash`): the notices
+# about a course say what was done, never the symbol or the course's name (the page has them).
+ENTRY_EXISTS = "This course already has that symbol with that meaning, so nothing new was added."
 # The same words for a course that never existed, one that was deleted and another person's
 # (like `routes.jobs.NOT_FOUND` for a document): the page must not say which.
 COURSE_NOT_FOUND = (
@@ -65,11 +66,6 @@ COURSE_NOT_FOUND = (
 )
 # Why a chosen document is not added (`notation.attach_documents`).
 NOT_ADDED = "a document joins a course only when it is finished, yours and in no other course"
-
-
-def _require_feature(request: Request) -> None:
-    if not notation.enabled(get_ctx(request).settings):
-        raise PageError(404, *COURSE_NOT_FOUND)
 
 
 def _course(session: Session, course_id: str, user: CurrentUser) -> Course:
@@ -86,6 +82,10 @@ def _entry(course: Course, entry_id: str) -> CourseNotation:
     if row is None or not JOB_ID.match(entry_id):
         raise PageError(404, *COURSE_NOT_FOUND)
     return row
+
+
+def _symbols(count: int) -> str:
+    return "1 symbol" if count == 1 else f"{count} symbols"
 
 
 def _not_saved(reason: str) -> PageError:
@@ -121,14 +121,12 @@ def _courses_page(
 
 @router.get("/courses")
 def courses_page(request: Request, user: UserDep) -> Response:
-    _require_feature(request)
     return _courses_page(request, user)
 
 
 @router.post("/courses", dependencies=[Depends(require_csrf)])
 @submit_once("course.create")
 def create_course(request: Request, user: UserDep, name: Field = "") -> Response:
-    _require_feature(request)
     try:
         with session_scope(get_ctx(request).factory) as session:
             course = notation.create_course(session, user.id, name)
@@ -182,9 +180,9 @@ def _course_page(
                 1 for row in listing.rows if row.status == "done" and not row.open_decisions
             ),
             "word_export": export_docx.available(),  # "Download all as Word" needs pandoc
-            "suggestions": notation.course_suggestions(session, get_ctx(request).settings, course),
+            "suggestions": notation.course_suggestions(session, course),
             "starter": notation.STARTER if not course.notation else (),
-            "attachable": _attachable(session, user, course),
+            "attachable": _attachable(session, user),
             "attach_cap": notation.MAX_ATTACH,
             "people": _people(ctx.settings, session, course),
             "people_typed": "",
@@ -196,7 +194,7 @@ def _course_page(
 def _people(settings, session: Session, course: Course) -> dict[str, Any] | None:
     """What the "People" section prints (WS27.1): who has a grant on this course and with what
     right, the form's rights and the limit. None, so no section, while course grants are off."""
-    if not notation.course_grants_enabled(settings):
+    if not settings.feature_course_grants:
         return None
     return {
         "rows": [
@@ -209,7 +207,7 @@ def _people(settings, session: Session, course: Course) -> dict[str, Any] | None
     }
 
 
-def _attachable(session: Session, user: CurrentUser, course: Course) -> list[documents.DocumentRow]:
+def _attachable(session: Session, user: CurrentUser) -> list[documents.DocumentRow]:
     """The person's finished documents that belong to no course yet: what "Add documents you
     already converted" offers (`notation.attach_documents`)."""
     now = utcnow()
@@ -232,14 +230,12 @@ def _attachable(session: Session, user: CurrentUser, course: Course) -> list[doc
 
 @router.get("/courses/{course_id}")
 def course_page(request: Request, course_id: str, user: UserDep) -> Response:
-    _require_feature(request)
     return _course_page(request, course_id, user)
 
 
 @router.post("/courses/{course_id}/rename", dependencies=[Depends(require_csrf)])
 @submit_once("course.rename")
 def rename_course(request: Request, course_id: str, user: UserDep, name: Field = "") -> Response:
-    _require_feature(request)
     try:
         with session_scope(get_ctx(request).factory) as session:
             course = _course(session, course_id, user)
@@ -262,7 +258,6 @@ def _confirm_delete_page(request: Request, course_id: str, user: CurrentUser) ->
 
 @router.get("/courses/{course_id}/delete")
 def confirm_delete(request: Request, course_id: str, user: UserDep) -> Response:
-    _require_feature(request)
     return _confirm_delete_page(request, course_id, user)
 
 
@@ -271,7 +266,6 @@ def confirm_delete(request: Request, course_id: str, user: UserDep) -> Response:
 def delete_course(request: Request, course_id: str, user: UserDep, confirm: Field = "") -> Response:
     """Delete only with `confirm=yes`; the "Delete course" button gets the question
     first. The documents converted for the course keep their results."""
-    _require_feature(request)
     if confirm != "yes":
         return _confirm_delete_page(request, course_id, user)
     with session_scope(get_ctx(request).factory) as session:
@@ -298,7 +292,7 @@ GRANT_OUTCOME = {
 def _require_people(request: Request) -> None:
     """404 for everyone, as for any address that is not there, while course grants are off.
     Asked before the course, so the answer does not say whether the course exists."""
-    if not notation.course_grants_enabled(get_ctx(request).settings):
+    if not get_ctx(request).settings.feature_course_grants:
         raise PageError(404, *COURSE_NOT_FOUND)
 
 
@@ -388,7 +382,6 @@ def add_entry(
     meaning: Field = "",
     note: Field = "",
 ) -> Response:
-    _require_feature(request)
     try:
         entry = notation.parse_entry(symbol, meaning, note)
         with session_scope(get_ctx(request).factory) as session:
@@ -397,14 +390,14 @@ def add_entry(
             if notation.same_entry(course, entry) is not None:
                 # The same symbol with the same meaning and note (often a second click):
                 # nothing to add, and no error to fix (SW43, "identical repeat").
-                flash(request, ENTRY_EXISTS.format(what=describe(entry.canonical)), undo=False)
+                flash(request, ENTRY_EXISTS, undo=False)
                 return RedirectResponse(f"/courses/{owned_id}", status_code=303)
             notation.add_entry(session, course, entry)
     except notation.NotationInvalid as exc:
         extra = _errors(exc) | {"values": exc.values}
         return _course_page(request, course_id, user, extra, status=422)
     log_event(logger, "notation_added", course_id=course_id, source="user")
-    flash(request, f"Added: {phrase(entry.canonical, entry.meaning)}.", kind="success")
+    flash(request, "Symbol added.", kind="success")
     return RedirectResponse(f"/courses/{owned_id}", status_code=303)
 
 
@@ -432,7 +425,6 @@ def _entry_page(
 
 @router.get("/courses/{course_id}/entries/{entry_id}")
 def entry_page(request: Request, course_id: str, entry_id: str, user: UserDep) -> Response:
-    _require_feature(request)
     return _entry_page(request, course_id, entry_id, user)
 
 
@@ -447,7 +439,6 @@ def save_entry(
     meaning: Field = "",
     note: Field = "",
 ) -> Response:
-    _require_feature(request)
     try:
         entry = notation.parse_entry(symbol, meaning, note)
         with session_scope(get_ctx(request).factory) as session:
@@ -458,7 +449,7 @@ def save_entry(
         extra = _errors(exc) | {"values": exc.values}
         return _entry_page(request, course_id, entry_id, user, extra, status=422)
     log_event(logger, "notation_changed", course_id=course_id)
-    flash(request, f"Saved: {phrase(entry.canonical, entry.meaning)}.", kind="success")
+    flash(request, "Symbol saved.", kind="success")
     return RedirectResponse(f"/courses/{owned_id}", status_code=303)
 
 
@@ -467,7 +458,6 @@ def confirm_remove_entry(
     request: Request, course_id: str, entry_id: str, user: UserDep
 ) -> Response:
     """The question the entry page's "Remove" link opens: it names the symbol and the course."""
-    _require_feature(request)
     with session_scope(get_ctx(request).factory) as session:
         course = _course(session, course_id, user)
         row = _entry(course, entry_id)
@@ -481,15 +471,12 @@ def confirm_remove_entry(
 @router.post("/courses/{course_id}/entries/{entry_id}/delete", dependencies=[Depends(require_csrf)])
 @submit_once("course.remove_entry")
 def remove_entry(request: Request, course_id: str, entry_id: str, user: UserDep) -> Response:
-    _require_feature(request)
     with session_scope(get_ctx(request).factory) as session:
         course = _course(session, course_id, user)
         owned_id = course.id  # the redirect is built from the owned row, not the request
-        row = _entry(course, entry_id)
-        words = describe(row.canonical)
-        session.delete(row)
+        session.delete(_entry(course, entry_id))
     log_event(logger, "notation_removed", course_id=course_id)
-    flash(request, f"Removed {words}. To keep it after all, add it again below.", kind="success")
+    flash(request, "Symbol removed. To keep it after all, add it again below.", kind="success")
     return RedirectResponse(f"/courses/{owned_id}", status_code=303)
 
 
@@ -511,7 +498,6 @@ def add_suggestions(
     (T3-12, source "document"). Each row of the form has a hidden key and a meaning; `pick`
     holds the row numbers that were ticked. Only symbols the documents use now are taken
     (the offer is worked out again here), and nothing is added when none is ticked."""
-    _require_feature(request)
     ctx = get_ctx(request)
     chosen: dict[str, str] = {}
     for number in pick:
@@ -531,7 +517,7 @@ def add_suggestions(
         if not chosen:
             added, skipped = [], 0
         else:
-            offered = notation.course_suggestions(session, ctx.settings, course, row)
+            offered = notation.course_suggestions(session, course, row)
             added, skipped = notation.add_suggested(session, course, offered, chosen)
     if not chosen:
         flash(
@@ -544,10 +530,8 @@ def add_suggestions(
         log_event(logger, "notation_added", course_id=course_id, source="document", n=len(added))
         if not added:
             parts = ["Nothing was added."]
-        elif len(added) <= 6:
-            parts = [f"Added to {course.name}: {'; '.join(added)}."]
         else:
-            parts = [f"Added {len(added)} symbols to {course.name}."]
+            parts = [f"Added {_symbols(len(added))} to the course."]
         if skipped:
             parts.append(f"{skipped} could not be added: already in the course, or not found.")
         flash(request, " ".join(parts), undo=False, kind="success" if added else "info")
@@ -570,7 +554,6 @@ def add_starter(
     """Add the starter symbols the instructor ticked, as they edited them (a small set of
     bold vectors and matrices, `notation.STARTER`). Each row has a symbol and a meaning;
     `pick` holds the row numbers that were ticked. Nothing is added when none is ticked."""
-    _require_feature(request)
     rows: list[tuple[str, str]] = []
     for number in pick:
         if number.isascii() and number.isdigit() and int(number) < min(len(symbol), len(meaning)):
@@ -579,7 +562,6 @@ def add_starter(
         course = _course(session, course_id, user)
         back = f"/courses/{course.id}"  # from the owned row, not the request
         added, refused = notation.add_starter(session, course, rows[: notation.MAX_ENTRIES])
-        name = course.name
     if not rows:
         flash(
             request,
@@ -591,11 +573,7 @@ def add_starter(
         log_event(logger, "notation_added", course_id=course_id, source="user", n=len(added))
         parts = []
         if added:
-            parts.append(
-                f"Added to {name}: {'; '.join(added)}."
-                if len(added) <= 6
-                else f"Added {len(added)} symbols to {name}."
-            )
+            parts.append(f"Added {_symbols(len(added))} to the course.")
         else:
             parts.append("Nothing was added.")
         if refused:
@@ -620,13 +598,11 @@ def add_documents(
 ) -> Response:
     """Add documents already converted, with no course yet, to this course. They are listed
     under it and their review screen uses its notation; they are not converted again."""
-    _require_feature(request)
     ids = list(dict.fromkeys(j for j in job if JOB_ID.match(j)))
     with session_scope(get_ctx(request).factory) as session:
         course = _course(session, course_id, user)
         back = f"/courses/{course.id}#course-documents"  # from the owned row, not the request
         count = notation.attach_documents(session, course, ids) if ids else 0
-        name = course.name
     if not ids:
         flash(
             request,
@@ -639,7 +615,7 @@ def add_documents(
         left = len(ids) - count
         flash(
             request,
-            f"Added {count} {'document' if count == 1 else 'documents'} to {name}. "
+            f"Added {count} {'document' if count == 1 else 'documents'} to the course. "
             "They were not converted again."
             + (f" {left} you chose could not be added: {NOT_ADDED}." if left else ""),
             undo=False,
@@ -678,7 +654,6 @@ def remember(
 ) -> Response:
     """Add a letter a review decision settled to the job's course (source "review"),
     then go back to the review screen where the reviewer was."""
-    _require_feature(request)
     from readablestem.web.routes.split import review_url
 
     if not JOB_ID.match(job):
@@ -708,10 +683,12 @@ def remember(
         try:
             notation.add_entry(session, course, entry, source="review")
         except notation.NotationInvalid as exc:
-            message = exc.errors[0].message  # already there, or the course is full
+            # the course is full (that message names no symbol), or it already has this one
+            full = len(course.notation) >= notation.MAX_ENTRIES
+            message = exc.errors[0].message if full else ENTRY_EXISTS
             kind = "warning"
         else:
-            message = f"Remembered for {course.name}: {phrase(canonical, meaning)}."
+            message = "Remembered for this document's course."
             kind = "success"
             log_event(logger, "notation_added", course_id=course_id, source="review")
     # Remembering is no review write: the Undo shown under a decision's notice would
@@ -734,10 +711,8 @@ def review_context(
     """For the review screen (`routes/split.py`): `course_notation`, what the job's
     course says about the equation shown (`shown`, an element id), and `remember`, the
     offer to keep a styled letter the last decision settled (the last one-time notice
-    names its element). Empty with the feature off."""
+    names its element)."""
     ctx = get_ctx(request)
-    if not notation.enabled(ctx.settings):
-        return {}
     last = flashes[-1].get("element_id") if flashes else None
     decided = last if isinstance(last, str) and ELEMENT_ID.match(last) else None
     with session_scope(ctx.factory) as session:
@@ -746,10 +721,10 @@ def review_context(
             return {}
         fix = result.fix_for(shown) if shown else None
         element = next((e for e in result.elements if e.id == shown), None) if shown else None
-        card = notation.card_notation(session, ctx.settings, job, element, fix)
+        card = notation.card_notation(session, job, element, fix)
         # Keeping a letter changes the owner's course, so only the owner is offered it.
         offer = (
-            notation.remember_offer(session, ctx.settings, job, result, decided)
+            notation.remember_offer(session, job, result, decided)
             if decided and job.user_id == user.id
             else None
         )

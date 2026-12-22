@@ -45,7 +45,6 @@ MADE_PLAIN_TEXT = "Made plain text by you"
 
 # What a person may look at, and the tool's own word for the lowest severity.
 ITEM = "item"
-ITEMS = "items"
 OPTIONAL_ITEM = "Optional item"
 OPTIONAL_ITEMS = "Optional items"
 WORTH_A_LOOK = "Worth a look"

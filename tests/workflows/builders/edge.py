@@ -49,11 +49,6 @@ def lecture(pages: int) -> pymupdf.Document:
     return doc
 
 
-def _needs_password(data: bytes) -> None:
-    if not pymupdf.open(stream=data, filetype="pdf").needs_pass:
-        raise AssertionError("the file opens without a password")
-
-
 @fixture("not-a-pdf.pdf", origin=ORIGIN, shows="plain text in a file named .pdf")
 def text_named_pdf() -> bytes:
     return b"Hello, this is plain text pretending to be a PDF. Lecture 3 notes.\n"

@@ -383,8 +383,8 @@ def _edges(pix: pymupdf.Pixmap) -> int:
 
 
 def _cluster_scan(boxes: list[BBox], gap: float) -> list[list[int]]:
-    """`_cluster` by comparing each box with every later one in reach on the x axis (the
-    reference the banded sweep must match; used for boxes with a non-finite edge)."""
+    """`_cluster` by comparing each box with every later one in reach on the x axis: for boxes
+    with a non-finite edge."""
     parent = list(range(len(boxes)))
 
     def find(i: int) -> int:
@@ -477,7 +477,6 @@ def _vector_figures(
     depth: int = 0,
     small_out: list[tuple[BBox, list[_Path]]] | None = None,
     apart_out: set[int] | None = None,
-    aside: list[tuple[str, Sequence[_Path]]] | None = None,
     ink: Collection[int] = frozenset(),
     hand: Sequence[BBox] = (),
     pictures: Sequence[BBox] = (),
@@ -513,9 +512,7 @@ def _vector_figures(
     read (`_leftover_drawings`). `apart_out` gets the ids of the paths of those that lie
     beside a figure and were kept out of it for the sentence between the two
     (`_sentence_between`): each is a drawing of its own, not lost with the join. `pictures`
-    are the page's raster images: a box with one in it is not a box of text with formulas.
-    `aside` gets, for each cluster set aside with no figure made of it, the reason and the
-    paths (the ink ledger of `say_once`, in shadow)."""
+    are the page's raster images: a box with one in it is not a box of text with formulas."""
     figures = []
     small: list[tuple[BBox, list[_Path]]] = []  # drawings too small to be figures on their own
     index = _RowIndex([r for r in rows if not r.vertical])
@@ -531,8 +528,6 @@ def _vector_figures(
             and not _connected(members)
             and not any(_bond_ends(p, index) for p in members)
         ):
-            if aside is not None:
-                aside.append(("rules", members))
             continue  # separators, underlines, table grids, paper rules
         x0, y0, x1, y1 = union(p.bbox for p in members)
         box = (max(x0, 0.0), max(y0, 0.0), min(x1, page_rect.width), min(y1, page_rect.height))
@@ -607,8 +602,6 @@ def _vector_figures(
             if not page_sized:
                 if left_out is not None:
                     left_out.append(box)
-                if aside is not None:
-                    aside.append(("page_ink", members))
                 continue
             # A plotted line or bars on axes (or on a ruler: an axis with ticks) with
             # evidence of a plot is a plot, not a decorated border, with one curve and
@@ -632,7 +625,6 @@ def _vector_figures(
                     depth=depth + 1,
                     small_out=small_out,
                     apart_out=apart_out,
-                    aside=aside,
                     ink=ink,
                     hand=hand,
                     pictures=pictures,
@@ -654,8 +646,6 @@ def _vector_figures(
             if not figure:
                 if (curved or len(bars) >= 2) and left_out is not None:
                     left_out.append(box)  # drawings no figure was made of: the page image
-                if aside is not None:
-                    aside.append(("page_drawing", members))
                 continue
         elif not curved and len(bars) < 2 and (len(inside) >= 2 or rule_only):
             # A box, shaded panel or table drawn around text, unless it shows signs of a
@@ -667,8 +657,6 @@ def _vector_figures(
             if signs != "drawing" and (signs is None or running):
                 if not _round_text(members, inside) and left_out is not None:
                     left_out.append(box)
-                if aside is not None:
-                    aside.append(("box_round_text", members))
                 continue
         if rule_only:  # a Fischer projection's bonds: the atom groups at their ends too
             box = union([box, *(end for p in members for end in _bond_ends(p, index))])
@@ -943,6 +931,7 @@ def _formulas_in_a_box(
     # overline, an underline); a list bullet is the box's.
     outlined = _outline_glyphs(members)
     glyphs = [g for g in outlined if not _list_bullet(g, index, inside, outlined)]
+    outlines = {id(g) for g in glyphs}  # made once: a page of 10,000 dots is 10,000 members
     glyphs += [
         p
         for p in members
@@ -953,7 +942,7 @@ def _formulas_in_a_box(
             and not p.frame
             and max(_size(p.bbox)) <= FORMULA_RULE_PT
         )
-        or (_grown_bracket(p) and id(p) not in {id(g) for g in glyphs})
+        or (_grown_bracket(p) and id(p) not in outlines)
     ]
     formulas: list[list[_Path]] = []
     left_out = {id(g) for g in glyphs}  # the marks the box's text leaves out
@@ -967,12 +956,8 @@ def _formulas_in_a_box(
         for p in members
         if _inside(whole, p.bbox) or _frame_side(p.bbox, whole) or _shades_a_row(p, whole, inside)
     }
-    dividers = [
-        p
-        for p in members
-        if id(p) not in structure
-        and _box_divider(p, whole, inside, [q for q in members if id(q) not in structure])
-    ]
+    unframed = [q for q in members if id(q) not in structure]
+    dividers = [p for p in unframed if _box_divider(p, whole, inside, unframed)]
     if len(dividers) == 1:  # one rule under a heading; two or more are the rules of a table
         structure.add(id(dividers[0]))
     others = [p for p in members if id(p) not in structure]
@@ -1217,8 +1202,7 @@ def _take_border_marks(figures: Sequence[_Figure], border: Sequence[_Path]) -> N
     """The marks smaller than a figure among a page-filling cluster's `border` that lie
     within FIGURE_PART_REACH of a figure made of the rest are part of it, spreading along
     a row of them: a plot's axes drawn as dashes, set aside as a frame's pieces along two
-    edges (2026-10-13: the curve was a figure and its dashed axes were lost). A frame of
-    dashes round the page stays apart from the plot inside it."""
+    edges. A frame of dashes round the page stays apart from the plot inside it."""
     marks = [
         p for p in border if max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]) < MIN_DRAWING_PT
     ]
@@ -1245,9 +1229,8 @@ ORIGIN_REACH = 4.0  # pt: a plotted line that starts this close to its axes' cor
 def _answer_fields(paths: Sequence[_Path], rows: Sequence[_Row]) -> None:
     """Rulers whose ticks stand on one side of the line a letter cell apart (`_Path.comb`)
     with no short row by their ticks (a tick label) are an answer field's cells (a comb
-    to write a candidate number or a name in): no ruler, so rules alone, not a drawing
-    (2026-10-13: an exam cover's two comb fields became figures and decisions). A label
-    beside the field's start ("Candidate number") is the field's own, not a tick's."""
+    to write a candidate number or a name in): no ruler, so rules alone, not a drawing. A
+    label beside the field's start ("Candidate number") is the field's own, not a tick's."""
     combs = [p for p in paths if p.comb]
     if not combs:
         return
@@ -1277,8 +1260,7 @@ def _mark_plots(paths: Sequence[_Path], rows: Iterable[_Row]) -> None:
     (LABEL_REACH x its size), on the side away from the other line. `rows` are the
     page's rows, the ones the header and footer rules dropped too (a full-page plot's tick
     labels are in the footer band). A title slide's L-shaped accent and the wave across it
-    have none of these (2026-10-13: the slide became one figure whose labels were its
-    title and subtitle)."""
+    have none of these."""
     owners: dict[tuple[_Straight, _Straight], list[_Path]] = {}
     for p in paths:
         for pair in p.axes:
@@ -1479,9 +1461,9 @@ def _bond_ends(rule: _Path, index: _RowIndex) -> list[BBox]:
     token of at most BOND_TOKEN characters beyond each end of the rule, within BOND_GAP x
     its size, the rule at least as long as the tokens are tall, through the middle half of
     their height (a horizontal rule) or through their width (a vertical one). A bond of
-    a structural formula or a Fischer projection (2026-10-13: dropped as rules alone). A
-    blank to fill in lies on the baseline, a minus sign is shorter than its text, an
-    underline and a strikeout run under or through one row."""
+    a structural formula or a Fischer projection. A blank to fill in lies on the baseline, a
+    minus sign is shorter than its text, an underline and a strikeout run under or through
+    one row."""
     if rule.kind not in ("hrule", "vrule"):
         return []
     x0, y0, x1, y1 = rule.bbox
@@ -1555,13 +1537,12 @@ def _diagram_signs(
     joined into an open chain or boxes joined by a line (`_drawn_diagram`), or a line
     leaving a box or running along several (`_connected`), or bonds between atom groups
     (`_bond_ends`: a Fischer projection): a box round paragraphs drawn in pieces, or a
-    grid of cell borders in a worked example, has them too. None without either. The
-    drawings sweep of 2026-10-13: scatter plots with a legend, outlined bars on a
-    baseline, histograms and step plots drawn as one path, timing diagrams, a box plot,
-    circuits and flowcharts with labels inside were dropped as boxes round text. Pen
-    strokes (`ink`: the page type's) and what lies in the handwriting cut out of a typed
-    page (`hand`) are no sign: a hand mark in a box round text is cut out as
-    handwriting, the box stays structure."""
+    grid of cell borders in a worked example, has them too. None without either. So scatter
+    plots with a legend, outlined bars on a baseline, histograms and step plots drawn as one
+    path, timing diagrams, box plots, circuits and flowcharts with labels inside are not
+    taken for boxes round text. Pen strokes (`ink`: the page type's) and what lies in the
+    handwriting cut out of a typed page (`hand`) are no sign: a hand mark in a box round text
+    is cut out as handwriting, the box stays structure."""
     drawn = [
         p
         for p in members
@@ -1707,9 +1688,7 @@ def _border_member(path: _Path, box: BBox, page_rect: pymupdf.Rect) -> bool:
     the page along one of its edges (within FRAME_EDGE_BAND), or a mark smaller than a
     figure along an edge of the cluster: the pieces of a frame whose shape was not
     recognised, corner ornaments. A plot's axes and a ruler (`_mark_axes`) are not; nor
-    is a curve across the middle of the page (a wave across a title slide, a plotted
-    line: 2026-10-13, a full-page plot's curve was set aside and its axes alone made
-    nothing)."""
+    is a curve across the middle of the page (a wave across a title slide, a plotted line)."""
     x0, y0, x1, y1 = path.bbox
     w, h = page_rect.width, page_rect.height
     if path.ruler or path.plot:
@@ -1821,8 +1800,8 @@ def _backdrop(
     """Is the "figure" no figure: a plain picture under running text, or a box round code?
 
     A picture with text on it (a slide's photo under its title, a caption box over a photo)
-    stays a figure: it was dropped as a background, with nothing to say so (the silent-loss
-    sweep, 2026-10-12). Only a plain one (`_plain_image`: a coloured panel or a wash drawn
+    stays a figure: dropped as a background it would be lost with nothing to say so. Only a
+    plain one (`_plain_image`: a coloured panel or a wash drawn
     as a picture) under running text is a background: it is dropped, and its text keeps its
     place in the outline. A box drawn round program code, with no label by it, is the
     code's frame. A picture covering the page is the page's own (`_raster_figures`)."""
@@ -2150,11 +2129,9 @@ def _claim_labels(
     blocks: Sequence[_Block] | None = None,
 ) -> None:
     """Give each figure its labels (`_label_owners`) and grow its box, and so the picture
-    cut for the figure step, to hold them. Before, a chart's tick labels and category
-    names stayed in the body as stray paragraphs and its crop had none of them, so a model
-    estimated its values (F-399, accuracy round 2, 2026-11-11), and a circuit's part names,
-    an axis title or a part's name on a diagram became equations and one-letter paragraphs
-    (F-549, F-248)."""
+    cut for the figure step, to hold them. Without its tick labels and category names in the
+    crop a model estimates a chart's values, and a circuit's part names, an axis title or a
+    part's name on a diagram would be equations and one-letter paragraphs in the body."""
     owner = _label_owners(figures, rows, ctx, document=document)
     allowed = _whole_blocks_only(owner, blocks)
     for row in rows:

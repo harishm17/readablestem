@@ -114,8 +114,8 @@ def test_a_malicious_latexmkrc_is_not_run(tmp_path):
 
 
 @needs_tex
-@pytest.mark.parametrize("engine", ["pdflatex"])
-def test_input_of_an_absolute_path_does_not_pull_a_local_file_into_the_pdf(tmp_path, engine):
+def test_input_of_an_absolute_path_does_not_pull_a_local_file_into_the_pdf(tmp_path):
+    engine = "pdflatex"
     secret = tmp_path / "outside" / "secret.tex"
     secret.parent.mkdir()
     secret.write_text("TOPSECRETVALUE\n")
@@ -166,7 +166,6 @@ def test_a_timeout_kills_the_whole_process_group(tmp_path):
 
 
 needs_bwrap = pytest.mark.skipif(not BWRAP, reason="needs bubblewrap")
-TECTONIC = safe_tex.tectonic_path() is not None and safe_tex.tectonic_cache().is_dir()
 
 
 def sh(tmp_path: Path, script: str, **kwargs):

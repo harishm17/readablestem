@@ -6,7 +6,6 @@ The fake steps call the real `FakeVisionClient`, so spend reservations, call rec
 
 from __future__ import annotations
 
-import contextlib
 import logging
 import threading
 import time
@@ -21,6 +20,7 @@ from fixtures.web.support import make_pdf
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
+    ConversionOutput,
     Element,
     EquationFix,
     FigureFix,
@@ -43,7 +43,8 @@ from readablestem.pipeline import (
     table_step,
 )
 from readablestem.pipeline.layout import Layout, LayoutError
-from readablestem.pipeline.run import CONTEXT_CHARS, PipelineOutput, convert_pdf
+from readablestem.pipeline.run import CONTEXT_CHARS, convert_pdf
+from steps_support import NO_FIGURE_DETAILS
 
 PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
 
@@ -246,7 +247,6 @@ def fixes_by_id(output) -> dict[str, Fix]:
 def test_converts_a_document_end_to_end(fake):
     output = convert_pdf(PDF, settings=settings(), client=fake_client(), pages=[0, 1, 2])
     result = output.result
-    assert isinstance(output, PipelineOutput)
     assert fake.analyze_kwargs == {
         "pages": [0, 1, 2],
         "max_pages": settings().max_pages_per_job,
@@ -264,7 +264,7 @@ def test_converts_a_document_end_to_end(fake):
     assert '<div class="equation" id="p2-e2"><math display="block">' in html
     assert 'alt="A cart on a ramp."' in html
     assert html.index('id="p1-e0"') < html.index('id="p2-e0"') < html.index('id="p3-e0"')
-    assert output.checks and all(c.passed for c in output.checks)
+    assert result.html_checks and all(c.passed for c in result.html_checks)
 
     stats = result.stats
     assert stats.pages == 3
@@ -332,7 +332,7 @@ def test_budget_exhaustion_stops_the_rest_and_still_assembles(fake):
     assert set(output.crops) == set(MODEL_IDS)  # originals kept for the flagged items
     html = output.result.html
     assert html.count('data-reason="budget_job_calls"') == 3
-    assert all(c.passed for c in output.checks)
+    assert all(c.passed for c in output.result.html_checks)
     # each step the limit stopped says so, with how far it had got
     assert [(n.step, n.reason, n.done, n.of) for n in output.facts.not_finished] == [
         ("equation", "cap_reached", 2, 4),
@@ -355,7 +355,7 @@ def test_a_failing_step_fails_only_its_element_and_logs_no_content(monkeypatch, 
     assert "figure step failed: RuntimeError" in caplog.text
 
 
-# --------------------------------------------------------------------------- progress, tracing
+# --------------------------------------------------------------------------- progress, failures
 
 
 class SetupFailsClient:
@@ -423,82 +423,12 @@ def test_the_document_is_released_when_the_run_fails(monkeypatch, failure):
     assert [name for name, _ in events] == ["release"]
 
 
-class RecordingTracer:
-    def __init__(self) -> None:
-        self.spans: list[tuple[str, dict[str, Any]]] = []
-        self._lock = threading.Lock()
-
-    @contextlib.contextmanager
-    def span(self, name: str, **attrs: Any):
-        record = (name, dict(attrs))
-        with self._lock:
-            self.spans.append(record)
-
-        class Span:
-            def update(self, **more: Any) -> None:
-                record[1].update(more)
-
-        yield Span()
-
-    def flush(self) -> None:
-        return None
-
-
-def test_tracer_spans_are_content_free(fake):
-    tracer = RecordingTracer()
-    convert_pdf(PDF, settings=settings(), client=fake_client(), tracer=tracer)
-    names = [name for name, _ in tracer.spans]
-    assert names.count("document") == 1 and names.count("page") == 3
-    assert names.count("step") == len(MODEL_IDS) and "headings" in names and "assemble" in names
-    step = next(attrs for name, attrs in tracer.spans if name == "step")
-    assert {"step", "element_id", "page", "status", "model", "cost_usd", "calls"} <= set(step)
-    document = next(attrs for name, attrs in tracer.spans if name == "document")
-    assert document["model_calls"] == 5 and "reason" not in document  # no budget stop
-    everything = repr(tracer.spans)
-    for element in sample_layout().elements:
-        for text in (element.text, element.caption):
-            if text:
-                assert text not in everything
-    assert "A cart on a ramp." not in everything and "frac" not in everything
-
-
-class FailingTracer:
-    """A tracer whose spans fail to open, or fail when they close (e.g. a flush error)."""
-
-    def __init__(self, *, on_enter: bool) -> None:
-        self.on_enter = on_enter
-        self.closed_with: list[type[BaseException] | None] = []
-
-    @contextlib.contextmanager
-    def span(self, name, **attrs):
-        if self.on_enter:
-            raise RuntimeError("tracing backend down")
-        try:
-            yield None
-        except BaseException as exc:
-            self.closed_with.append(type(exc))
-            raise RuntimeError("flush failed on close") from None
-        self.closed_with.append(None)
-        raise RuntimeError("flush failed on close")
-
-    def flush(self) -> None:
-        return None
-
-
-@pytest.mark.parametrize("on_enter", [True, False])
-def test_a_broken_tracer_never_stops_a_conversion(fake, on_enter):
-    tracer = FailingTracer(on_enter=on_enter)
-    output = convert_pdf(PDF, settings=settings(), client=fake_client(), tracer=tracer)
-    assert {f.status for f in output.result.fixes} == {Status.ACCEPTED}
-    assert output.result.html
-
-
 # ------------------------------------------------------------- identical requests
 
 
 def twin_figures(
     monkeypatch, answers: list[dict | None], *, first_is_late: bool = False
-) -> tuple[FakeVisionClient, PipelineOutput]:
+) -> tuple[FakeVisionClient, ConversionOutput]:
     """Two figures that are the same picture with the same text around them, on a client that
     answers a different thing each time it is asked. `first_is_late`: the first figure's step
     is slower to ask, so the second asks first."""
@@ -599,6 +529,7 @@ def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_a
                 "decorative": False,
                 "alt": "A bar chart of three values.",
                 "confidence": 0.9,
+                **NO_FIGURE_DETAILS,
             },
         },
         budget=JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100),

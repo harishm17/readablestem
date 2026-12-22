@@ -64,6 +64,7 @@ from __future__ import annotations
 
 import io
 import re
+import unicodedata
 import zipfile
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -71,7 +72,7 @@ from dataclasses import dataclass, field, replace
 from xml.etree import ElementTree as ET
 
 from readablestem.core.types import INLINE_MARKER_RE, DocumentResult, Element, Fix, Kind, Status
-from readablestem.pipeline import output_chars, say_once, table_cells
+from readablestem.pipeline import output_chars, table_cells
 from readablestem.pipeline.export_canvas import _Node, _parse
 from readablestem.pipeline.html_checks import has_hole
 
@@ -378,9 +379,7 @@ class _HtmlReader:
             self.close(node, inner, own)
             return
         if node.tag == "math":
-            alttext = node.attrs.get("alttext", "")
             element_id, page = self.at(inner)
-            _note_chars(self.inventory, alttext, page, element_id)
             self.inventory.equations.append(Equation(element_id, page, True, True))
             run.words.append(THING)
         elif node.tag == "img":
@@ -975,25 +974,63 @@ MIN_LOST_WORDS = 3
 LOST_SHARE = 0.25
 
 
+def _fold_char(c: str) -> str:
+    folded = unicodedata.normalize("NFKC", c).casefold()
+    return "".join(ch for ch in folded if unicodedata.category(ch) not in ("Mn", "Cf"))
+
+
+def _breaks(run: Sequence[str], ch: str) -> bool:
+    """A digit next to a letter starts a new word: a note's mark is raised against the word it
+    marks ("1who"), and a text that spaces it says "1 who"."""
+    return bool(run) and run[-1].isdigit() != ch.isdigit()
+
+
+def fold(text: str) -> list[str]:
+    """The words of `text`, folded the same way on both sides: Unicode compatibility form (a
+    ligature is its letters, a superscript digit is the digit), case folded, combining marks
+    dropped, and cut into runs of letters and runs of digits."""
+    words: list[str] = []
+    run: list[str] = []
+    for c in text:
+        for ch in _fold_char(c):
+            if not ch.isalnum():
+                if run:
+                    words.append("".join(run))
+                    run = []
+                continue
+            if _breaks(run, ch):
+                words.append("".join(run))
+                run = []
+            run.append(ch)
+    if run:
+        words.append("".join(run))
+    return words
+
+
 def wanted_words(element: Element) -> Counter[str]:
     """The folded words the page must show at `element`'s place: its text (a table's cells
     and caption), its caption. The words of a figure's picture, an equation and the words
-    inside an inline math marker are not asked for: another check counts them."""
+    inside an inline math marker are not asked for: another check counts them. A caption with
+    formulas is drawn from its marked text (`Element.caption_marked`), so that is what is held."""
     if element.kind == Kind.EQUATION:
         return Counter()
-    parts = [element.caption or ""]
+    caption = element.caption_marked or element.caption or ""
+    parts = []
     if element.kind == Kind.TABLE:
         if element.table is not None:
-            parts += [cell.text for cell in element.table.cells]
-            parts.append(element.table.caption or "")
-            # A caption with maths is written with MathML (`TableGrid.caption_latex`): the page
-            # shows its words only, so only they are wanted, not the spoken formula.
-            said = table_cells.words_only(element.table.caption_latex)
+            grid = element.table
+            parts += [cell.text for cell in grid.cells]
+            # The page draws one caption: the grid's own copy, else the element's. One with
+            # maths is written with MathML (`TableGrid.caption_latex`): the page shows its
+            # words only, so only they are wanted, not the spoken formula.
+            said = table_cells.words_only(grid.caption_latex)
             if said is not None:
-                parts = [said, *parts[1:-1]]
+                caption = said
+            elif grid.caption and grid.caption.strip():
+                caption = grid.caption
     elif element.kind != Kind.FIGURE:
         parts.append(element.text or "")
-    return Counter(say_once.fold(INLINE_MARKER_RE.sub(" ", " ".join(parts))))
+    return Counter(fold(INLINE_MARKER_RE.sub(" ", " ".join([caption, *parts]))))
 
 
 def _shown_words(page: Inventory) -> dict[str, Counter[str]]:
@@ -1004,7 +1041,7 @@ def _shown_words(page: Inventory) -> dict[str, Counter[str]]:
     for block in page.blocks:
         place = block.id or place
         if place and not block.part:
-            shown.setdefault(place, Counter()).update(say_once.fold(block.text.replace(THING, " ")))
+            shown.setdefault(place, Counter()).update(fold(block.text.replace(THING, " ")))
     return shown
 
 

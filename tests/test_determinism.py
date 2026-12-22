@@ -65,8 +65,8 @@ CLOCKS = {
     # The children that try the table detector's reading: a page not tried in time is not
     # searched and writes the table search's fact. Evals and replays run without the limit.
     ("pipeline/layout/access.py", "hunt_failures"): SAYS_SO,
+    ("pipeline/layout/access.py", "_hunt_pages"): SAYS_SO,  # a page over HUNT_PAGE_S
     ("pipeline/figure_images.py", "student_image"): CACHE,
-    ("pipeline/image_page_reconcile.py", "reconcile"): SAYS_SO,
     ("pipeline/layout/figures.py", "_image_infos"): ENDS_JOB,
     ("pipeline/layout/figures.py", "_image_xrefs"): ENDS_JOB,
     ("pipeline/layout/figures.py", "_plain_image"): ENDS_JOB,

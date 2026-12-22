@@ -22,7 +22,7 @@ from readablestem.web.database import ping
 from readablestem.web.dates import format_day
 from readablestem.web.db import Job, JobStatus, session_scope, utcnow
 from readablestem.web.deps import SESSION_FLASH, current_user, get_ctx, render
-from readablestem.web.health import ops_freshness, readiness
+from readablestem.web.health import ops_freshness, readiness, worker_paused
 from readablestem.web.quota import next_day_start
 from readablestem.web.recipients import privacy_context
 from readablestem.web.sample import DEMO_DIR
@@ -64,12 +64,9 @@ def _features(request: Request) -> dict[str, object]:
     ctx = get_ctx(request)
     settings = ctx.settings
     return {
-        "tables_on": settings.feature_tables,
         "image_pages_on": settings.feature_image_pages,
-        "long_on": settings.feature_long_descriptions,
-        "colour_on": settings.feature_colour,
-        "notation_on": settings.feature_notation_memory,
-        "office_on": bool(office_convert.input_kinds(settings)),
+        # Which Office kinds become a PDF, named only when converted (ux-instructor row 21).
+        **office_convert.office_context(office_convert.input_kinds(settings), ctx.word_source_on),
         "word_export": export_docx.available(),  # Word downloads need pandoc on the server
         # .tex and project zips: off by default, and only once the sandbox probe has passed
         "latex_source": settings.feature_latex_source and ctx.sandbox.allows_source(),
@@ -206,7 +203,7 @@ def _with_preview_tags(page: str, site: str) -> str:
 @router.get("/privacy")
 def privacy(request: Request) -> Response:
     ctx = get_ctx(request)
-    context = privacy_context(ctx.settings, tracer_on=ctx.tracer is not None)
+    context = privacy_context(ctx.settings)
     context["latex_source"] = _features(request)["latex_source"]
     context["word_source"] = _features(request)["word_source"]
     return public_page(request, "privacy.html", context)
@@ -224,7 +221,7 @@ def for_accessibility_offices(request: Request) -> Response:
     receives what, retention, student records, what the tool does not do, a pilot checklist.
     Public, and written from the settings (web.offices)."""
     ctx = get_ctx(request)
-    context = offices.offices_context(ctx.settings, tracer_on=ctx.tracer is not None)
+    context = offices.offices_context(ctx.settings)
     context["latex_source"] = _features(request)["latex_source"]
     context["proof_facts"] = proof_facts.load()
     return render(request, "offices.html", context)
@@ -235,7 +232,7 @@ def for_accessibility_offices_summary(request: Request) -> Response:
     """The same facts on one printable page, as a self-contained HTML file to download. It
     carries inline style and no script, and is served sandboxed like a converted document."""
     ctx = get_ctx(request)
-    context = offices.offices_context(ctx.settings, tracer_on=ctx.tracer is not None)
+    context = offices.offices_context(ctx.settings)
     context["latex_source"] = _features(request)["latex_source"]
     context["proof_facts"] = proof_facts.load()
     context["as_of"] = format_day(utcnow())
@@ -257,7 +254,7 @@ def retention_summary(request: Request) -> Response:
     HTML file to download or print. Written from the data list, the retention table and the
     deletion rules the privacy notice and the security page are written from (web.offices)."""
     ctx = get_ctx(request)
-    context = offices.offices_context(ctx.settings, tracer_on=ctx.tracer is not None)
+    context = offices.offices_context(ctx.settings)
     context["as_of"] = format_day(utcnow())
     context["style_tag"] = offices.summary_style_tag()
     return render(
@@ -307,7 +304,7 @@ def security_page(request: Request) -> Response:
     tested, how to report a problem (WS25.3). Written from the same settings as the offices
     page and the privacy notice (web.offices), and from docs/security.md."""
     ctx = get_ctx(request)
-    context = offices.offices_context(ctx.settings, tracer_on=ctx.tracer is not None)
+    context = offices.offices_context(ctx.settings)
     context["latex_source"] = _features(request)["latex_source"]
     return render(request, "security.html", context)
 
@@ -384,13 +381,16 @@ def status(request: Request) -> Response:
     """Public service status: is it up, are conversions open today, how long is the queue.
 
     Numbers and states only, nothing about anyone's documents. "Up" here means the page
-    rendered and the database answered.
+    rendered and the database answered; "Conversions" says whether the worker is converting
+    (`health.worker_paused`), the thing a person sent here by a slow document wants to know.
     """
     ctx = get_ctx(request)
     database_ok = ping(ctx.engine)
     provider = ctx.provider_health()
     context: dict[str, object] = {
         "database_ok": database_ok,
+        "conversions_paused": worker_paused(ctx),
+        "paused_sentence": outcome.CONVERSIONS_PAUSED,
         "conversions_open": None,
         "waiting": None,
         "converting": None,

@@ -1,6 +1,6 @@
 """Abuse limits that need no database: a per-address rate limit and the client address.
 
-What this is for: a script guessing at the sign-in or cron endpoints, or hammering the upload
+What this is for: a script guessing at the sign-in endpoints, or hammering the upload
 route (each upload that is not a PDF still costs a probe process), or making accounts
 (`signup`, counted only when a sign-in would create one). It is a seatbelt for a free beta,
 not a defence against a distributed flood (that is the host's and its edge's job):
@@ -66,10 +66,11 @@ RULES: dict[str, Rule] = {
     "signup": Rule(5, 3600),
     "email_link": Rule(3, 900),  # sign-in links sent to one address (T3-10), whoever asks
     "upload": Rule(30, 600),  # uploads, per address; accepted or not
-    "upload_user": Rule(15, 600),  # uploads, per signed-in person
+    # Uploads, per signed-in person: the open tier's allowance; an invited person's is larger
+    # (`access.uploads_per_window`, passed to `check` as `limit`).
+    "upload_user": Rule(15, 600),
     "retry": Rule(20, 600),  # "Try again" on a stopped document, per address
     "retry_user": Rule(10, 600),  # ... per signed-in person
-    "cron": Rule(10, 300),  # the scheduler's endpoint, per address; failed tokens count too
     # The /m/ analytics relay (only with ANALYTICS_ENABLED), per address: PostHog's script
     # batches its events, so a person browsing makes a few requests a minute; a shared
     # university address still has room. It stops the relay being used as an open proxy.
@@ -89,11 +90,6 @@ RULES: dict[str, Rule] = {
     # A problem report to the operator (`web.reports`), per signed-in person: more than five in
     # ten minutes is a script or a loop, not a person with five problems.
     "report": Rule(5, 600),
-    # Class links (`web.links`, `/s/{token}`), per address, with no sign-in to count: every
-    # request (a class opening the page together from one campus address has room), and
-    # separately the ones that opened nothing, which only a person trying tokens makes.
-    "class_link": Rule(600, 600),
-    "class_link_miss": Rule(20, 600),
 }
 MAX_KEYS = 20_000  # entries kept; a spoofed header must not grow memory without bound
 
@@ -106,9 +102,11 @@ class RateLimiter:
     _hits: dict[tuple[str, str], deque[float]] = field(default_factory=dict, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
-    def check(self, rule_name: str, key: str) -> int | None:
-        """Count one attempt. None when allowed, else the seconds until it would be."""
+    def check(self, rule_name: str, key: str, limit: int | None = None) -> int | None:
+        """Count one attempt. None when allowed, else the seconds until it would be. `limit`:
+        this key's allowance in the rule's window, when it is not the rule's own (a tier's)."""
         rule = self.rules[rule_name]
+        cap = rule.limit if limit is None else limit
         now = self.clock()
         with self._lock:
             hits = self._hits.get((rule_name, key))
@@ -118,7 +116,7 @@ class RateLimiter:
                 hits = self._hits.setdefault((rule_name, key), deque())
             while hits and hits[0] <= now - rule.window_s:
                 hits.popleft()
-            if len(hits) >= rule.limit:
+            if len(hits) >= cap:
                 return max(1, int(hits[0] + rule.window_s - now) + 1)
             hits.append(now)  # refused attempts are not counted: the wait always ends
             return None

@@ -44,8 +44,8 @@ and never linked may carry another license.
 
 ## Python packages (`uv.lock`)
 
-96 packages. "Where" is the first of: the image, the image's tracing
-extra, the development tools, the browser checks.
+82 packages. "Where" is the first of: the image, the development tools,
+the browser checks.
 
 | Package | Version | License, as the package states it | Where | Why it is here |
 |---|---|---|---|---|
@@ -55,10 +55,8 @@ extra, the development tools, the browser checks.
 | `anthropic` | 1.15.0 | MIT | image | the client for the Claude models (models/anthropic_client.py) |
 | `anyio` | 4.15.1 | MIT | image | needed by anthropic, httpx, httpx2 and 3 more |
 | `authlib` | 1.9.1 | BSD-3-Clause | image | sign-in with an identity provider (web/auth.py) |
-| `backoff` | 2.2.1 | MIT | image (tracing) | needed by langfuse |
-| `certifi` | 2026.10.23 | MPL-2.0 | image | needed by httpcore, httpx, requests |
+| `certifi` | 2026.10.23 | MPL-2.0 | image | needed by httpcore, httpx |
 | `cffi` | 2.1.1 | MIT-0 | image | needed by cryptography |
-| `charset-normalizer` | 3.5.2 | MIT | image (tracing) | needed by requests |
 | `click` | 8.5.0 | BSD-3-Clause | image | needed by uvicorn |
 | `colorama` | 0.4.6 | BSD License | development | needed by pytest |
 | `cryptography` | 50.0.2 | Apache-2.0 OR BSD-3-Clause | image | needed by authlib, joserfc |
@@ -69,7 +67,6 @@ extra, the development tools, the browser checks.
 | `fasteners` | 0.20 | Apache-2.0 | development | needed by pgserver |
 | `flatbuffers` | 25.12.19 | Apache 2.0 | image | needed by onnxruntime |
 | `fonttools` | 4.69.1 | MIT | development | reads the outline fonts that scripts/build_outline_table.py turns into the shipped glyph table; never in the image |
-| `googleapis-common-protos` | 1.75.5 | Apache-2.0 | image (tracing) | needed by opentelemetry-exporter-otlp-proto-http |
 | `greenlet` | 3.5.6 | MIT AND PSF-2.0 | browser checks | needed by playwright |
 | `h11` | 0.16.0 | MIT | image | needed by httpcore, httpcore2, uvicorn |
 | `httpcore` | 1.0.9 | BSD-3-Clause | image | needed by httpx |
@@ -78,36 +75,28 @@ extra, the development tools, the browser checks.
 | `httpx` | 0.28.1 | BSD-3-Clause | image | outgoing HTTP: model transports, the table model download at build, corpus fetchers of the eval tools |
 | `httpx2` | 2.13.1 | BSD-3-Clause | image | needed by anthropic, openai |
 | `httpx2-jsfetch` | 1.0 | BSD-3-Clause | image | needed by httpx2 |
-| `idna` | 3.20 | BSD-3-Clause | image | needed by anyio, httpx, httpx2 and 1 more |
+| `idna` | 3.20 | BSD-3-Clause | image | needed by anyio, httpx, httpx2 |
 | `iniconfig` | 2.3.0 | MIT | development | needed by pytest |
 | `itsdangerous` | 2.2.0 | BSD License | image | signed session cookies and tokens (web/app.py) |
 | `jinja2` | 3.1.6 | BSD License | image | the site's templates; autoescape is on |
 | `jiter` | 0.17.0 | MIT | image | needed by anthropic, openai |
 | `joserfc` | 1.7.7 | BSD-3-Clause | image | needed by authlib |
-| `langfuse` | 4.17.0 | MIT | image (tracing) | optional tracing, off by default; inputs are masked when it is on |
 | `latex2mathml` | 3.81.1 | MIT | image | LaTeX to MathML for equations (pipeline/validate.py) |
 | `lxml` | 6.1.3 | BSD-3-Clause | development | needed by python-docx |
 | `mako` | 1.4.3 | MIT | image | needed by alembic |
 | `markupsafe` | 3.0.4 | BSD-3-Clause | image | escaping of text placed into HTML |
 | `networkx` | 3.7 | BSD-3-Clause | image | needed by pymupdf-layout |
 | `numpy` | 2.5.4 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | image | image arrays for the table models; required by py3langid |
-| `onnxruntime` | 1.31.0 | MIT License | image | runs the layout models, SLANet-plus and the optional local math reader on the CPU |
+| `onnxruntime` | 1.31.0 | MIT License | image | runs the layout models and SLANet-plus on the CPU |
 | `openai` | 3.35.1 | Apache-2.0 | image | the client for OpenAI models (models/openai_client.py) |
-| `opentelemetry-api` | 1.45.2 | Apache-2.0 | image | needed by anthropic, fastapi, langfuse and 4 more |
-| `opentelemetry-exporter-http-transport` | 0.66b1 | Apache-2.0 | image (tracing) | needed by opentelemetry-exporter-otlp-proto-http |
-| `opentelemetry-exporter-otlp-common` | 0.66b1 | Apache-2.0 | image (tracing) | needed by opentelemetry-exporter-otlp-proto-http |
-| `opentelemetry-exporter-otlp-proto-common` | 1.45.1 | Apache-2.0 | image (tracing) | needed by opentelemetry-exporter-otlp-proto-http |
-| `opentelemetry-exporter-otlp-proto-http` | 1.45.1 | Apache-2.0 | image (tracing) | needed by langfuse |
-| `opentelemetry-proto` | 1.45.1 | Apache-2.0 | image (tracing) | needed by opentelemetry-exporter-otlp-proto-common, opentelemetry-exporter-otlp-proto-http |
-| `opentelemetry-sdk` | 1.45.2 | Apache-2.0 | image (tracing) | needed by langfuse, opentelemetry-exporter-otlp-common, opentelemetry-exporter-otlp-proto-http |
-| `opentelemetry-semantic-conventions` | 0.66b2 | Apache-2.0 | image (tracing) | needed by opentelemetry-sdk |
-| `packaging` | 26.3 | Apache-2.0 OR BSD-2-Clause | image | needed by langfuse, onnxruntime, pytest |
+| `opentelemetry-api` | 1.45.2 | Apache-2.0 | image | needed by anthropic, fastapi |
+| `packaging` | 26.3 | Apache-2.0 OR BSD-2-Clause | image | needed by onnxruntime, pytest |
 | `pgserver` | 0.1.4 | not stated | development | an embedded PostgreSQL for local tests |
 | `pillow` | 13.0.0 | MIT-CMU | image | page and figure pictures: decode, crop, encode |
 | `platformdirs` | 4.12.4 | MIT | development | needed by pgserver |
 | `playwright` | 1.64.0 | Apache-2.0 | browser checks | headless Chromium for the axe scans, the browser tests and equation rendering in the evals |
 | `pluggy` | 1.6.0 | MIT | development | needed by pytest |
-| `protobuf` | 7.36.2 | 3-Clause BSD License | image | needed by googleapis-common-protos, onnxruntime, opentelemetry-proto |
+| `protobuf` | 7.36.2 | 3-Clause BSD License | image | needed by onnxruntime |
 | `psutil` | 7.2.2 | BSD-3-Clause | development | needed by pgserver |
 | `psycopg` | 3.3.6 | LGPL-3.0-only | image | the PostgreSQL driver of the hosted app |
 | `psycopg-binary` | 3.3.6 | LGPL-3.0-only | image | needed by psycopg |
@@ -127,7 +116,6 @@ extra, the development tools, the browser checks.
 | `python-dotenv` | 1.2.4 | BSD-3-Clause | image | needed by pydantic-settings, uvicorn |
 | `python-multipart` | 0.0.32 | Apache-2.0 | image | parses upload forms for the web app |
 | `pyyaml` | 6.0.3 | MIT | image | needed by pymupdf-layout, uvicorn |
-| `requests` | 2.34.2 | Apache-2.0 | image (tracing) | needed by opentelemetry-exporter-http-transport, opentelemetry-exporter-otlp-proto-http |
 | `ruff` | 0.17.1 | MIT | development | the linter and formatter |
 | `sniffio` | 1.3.1 | MIT OR Apache-2.0 | image | needed by anthropic, openai |
 | `sqlalchemy` | 2.1.5 | MIT | image | the database layer |
@@ -135,16 +123,14 @@ extra, the development tools, the browser checks.
 | `structlog` | 26.1.0 | MIT OR Apache-2.0 | image | structured logs with content-free fields |
 | `truststore` | 0.10.4 | MIT | image | needed by httpcore2, httpx2 |
 | `ty` | 0.0.89 | MIT License | development | the type checker |
-| `typing-extensions` | 4.16.0 | PSF-2.0 | image | needed by alembic, anthropic, anyio and 17 more |
+| `typing-extensions` | 4.16.0 | PSF-2.0 | image | needed by alembic, anthropic, anyio and 13 more |
 | `typing-inspection` | 0.4.4 | MIT | image | needed by fastapi, pydantic, pydantic-settings |
 | `tzdata` | 2026.5 | Apache-2.0 | image | needed by psycopg |
-| `urllib3` | 2.8.0 | MIT | image (tracing) | needed by requests |
 | `uvicorn` | 0.54.0 | BSD-3-Clause | image | the web server |
 | `uvloop` | 0.23.0 | MIT License | image | needed by uvicorn |
 | `vulture` | 2.16 | MIT License | development | finds functions and classes nothing calls (scripts/dead_code.py) |
 | `watchfiles` | 1.3.0 | MIT | image | needed by uvicorn |
 | `websockets` | 17.2 | BSD-3-Clause | image | needed by uvicorn |
-| `wrapt` | 2.5.0 | BSD-2-Clause | image (tracing) | needed by langfuse |
 
 ## What the `Dockerfile` installs
 
@@ -154,13 +140,11 @@ extra, the development tools, the browser checks.
 | `fonts-crosextra-caladea` | Debian package | not fixed: Debian trixie; a font file, with no code that runs | Apache-2.0 | INSTALL_LIBREOFFICE=true | a font with the metrics of Cambria |
 | `fonts-crosextra-carlito` | Debian package | not fixed: Debian trixie; a font file, with no code that runs | OFL-1.1 | INSTALL_LIBREOFFICE=true | a font with the metrics of Calibri, so Word files keep their line breaks |
 | `fonts-liberation2` | Debian package | not fixed: Debian trixie; a font file, with no code that runs | OFL-1.1 | INSTALL_LIBREOFFICE=true | fonts with the metrics of Arial, Times New Roman and Courier New |
-| `latexml` | Debian package | 0.8.8-2 | public domain (a work of NIST); TeX Live's base is LPPL-1.3c and other free licenses; ImageMagick's own license; only ever run as a child process | INSTALL_LATEXML=true | converts uploaded LaTeX and Beamer source to XML and HTML (source/latexml.py); pulls in TeX Live's base, ImageMagick and Perl |
+| `latexml` | Debian package | 0.8.8-2 | public domain (a work of NIST); TeX Live's base is LPPL-1.3c and other free licenses; ImageMagick's own license; only ever run as a child process | INSTALL_LATEXML=true | converts uploaded LaTeX source to XML and HTML (source/latexml.py); pulls in TeX Live's base, ImageMagick and Perl |
 | `libreoffice-impress-nogui` | Debian package | not fixed: Debian's security updates for trixie, as for Writer | MPL-2.0 and others; only ever run as a child process | INSTALL_LIBREOFFICE=true | PowerPoint uploads to a tagged PDF, the same way |
 | `libreoffice-writer-nogui` | Debian package | not fixed: Debian's security updates for trixie: LibreOffice reads strangers' files and gets security fixes often, so a fixed version would be out of date within weeks | MPL-2.0 and others; only ever run as a child process | INSTALL_LIBREOFFICE=true | Word uploads to a tagged PDF, headless, in a limited child (web/office_convert.py) |
 | `pandoc` | Debian package | 3.1.11.1+ds-2 | GPL-2.0-or-later; only ever run as a child process | always | writes the Word download from the finished HTML (pipeline/export_docx.py); reads an uploaded Word file into a tree (source/pandoc.py, source/docx_reader.py) when FEATURE_WORD_SOURCE is on |
 | `tini` | Debian package | not fixed: Debian's security updates for trixie; the build prints its version | MIT | always | pid 1 of the container: forwards signals and reaps what a killed sandbox leaves behind |
 | `util-linux` | Debian package | not fixed: Debian's security updates for trixie; part of the base system | GPL-2.0-or-later and others; only ever run as a child process | INSTALL_LATEXML=true | prlimit, which sets the limits of a sandboxed child |
-| `onnx` | Python package (build stage) | 1.23.2 | Apache-2.0 | INSTALL_MATH_READER=true | checks the optional local math reader's model files at build (math-reader stage); not in the runtime image |
-| `onnxruntime` | Python package (build stage) | 1.31.0 | MIT | INSTALL_MATH_READER=true | the same stage; the version the lock pins |
 | `ghcr.io/astral-sh/uv` | base image | 0.13.4 @ sha256:9f130421e930 | Apache-2.0 OR MIT | always | the installer of the build stage; not in the runtime image |
 | `python` | base image | 3.12-slim-trixie @ sha256:a6e34c598f24 | PSF-2.0 (CPython); Debian's packages under their own free licenses | always | the base image of every stage: Debian trixie (slim) with CPython 3.12 |

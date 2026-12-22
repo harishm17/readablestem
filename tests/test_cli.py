@@ -5,9 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pymupdf
-import pytest
-
 from readablestem.cli.main import main
 
 GOLD_LINE = {
@@ -51,32 +48,3 @@ def test_eval_equations_malformed_predictions_report_file_and_line(tmp_path: Pat
     assert main(["eval", "equations", "--gold", str(gold), "--pred", str(pred)]) == 2
     err = capsys.readouterr().err
     assert err.startswith("error: ") and f"{pred}:2" in err
-
-
-def test_parse_command_prints_elements(tmp_path: Path, capsys):
-    doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_text((72, 72), "a = b + c", fontsize=12)
-    pdf = tmp_path / "one.pdf"
-    doc.save(pdf)
-    doc.close()
-    assert main(["parse", str(pdf), "--json"]) == 0
-    elements = json.loads(capsys.readouterr().out)
-    assert elements[0]["kind"] == "equation_candidate"
-
-
-@pytest.mark.parametrize(
-    ("pages", "message"),
-    [
-        ("0", "out of range"),  # used to become index -1 and parse the last page as "p0"
-    ],
-)
-def test_parse_rejects_bad_pages(tmp_path: Path, capsys, pages, message):
-    doc = pymupdf.open()
-    doc.new_page()
-    pdf = tmp_path / "one.pdf"
-    doc.save(pdf)
-    doc.close()
-    assert main(["parse", str(pdf), "--pages", pages]) == 2
-    err = capsys.readouterr().err
-    assert err.startswith("error: ") and message in err

@@ -29,12 +29,12 @@ import tempfile
 import time
 import zipfile
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from readablestem.config import Settings
 from readablestem.core import sandbox, triage
@@ -61,22 +61,9 @@ from readablestem.web.isolated_convert import ConversionFailed
 
 log = logging.getLogger(__name__)
 
-# Result of the conversion, for the job's record: the origin and the LaTeXML run's budget.
-FAILURE_CODES = {
-    "source_unavailable",  # no sandbox or no LaTeXML on this machine
-    "source_busy",  # the machine had no room for the conversion's tasks right now
-    "source_failed",  # LaTeXML (or pandoc, for a Word file) did not produce a document
-    "source_unreadable",  # it did, and it is not usable
-    "source_refused",  # the source is not allowed (the child checks again)
-    "timeout",  # it waited too long for another conversion's turn: worth trying again
-    "source_timeout",  # the program ran out of time on this source: trying again will not help
-    *source_report.STOP_CODES,  # it would lose content outside a formula
-}
-
-
 # The lock every source conversion takes, and how long one may wait for its turn (a conversion
 # holds it at most `latexml.LIMITS.wall_s`; the job's own time limit is what ends a longer wait).
-GATE_NAME = "source-conversion"
+GATE_NAME = sandbox.SOURCE_LOCK  # also taken by a confined conversion child (`sandbox.confined`)
 GATE_WAIT_S = 600.0
 
 
@@ -126,7 +113,6 @@ class _SourceRun(pipeline._Run):
             client=self.client,
             settings=self.settings,
             stop=self.stop,
-            tracer=self.tracer,
             observer=self.observer,
         )
         context = contextvars.copy_context()
@@ -140,11 +126,11 @@ class _SourceRun(pipeline._Run):
         self.pages.submitted(page)
 
 
-def _project(blob: bytes, tmp: Path, *, beamer_ok: bool) -> tuple[Path, str, bool, set[str]]:
-    """Unpack the upload under `tmp/project` and return it, the main file's path, whether it
-    is a Beamer deck and the packages its files load. The same checks as the web process made:
-    the zip limits, the lint, the main file, and a class or package refused by name
-    (`intake.check_support`), which fails with the code and the name the upload page gives."""
+def _project(blob: bytes, tmp: Path) -> tuple[Path, str, set[str]]:
+    """Unpack the upload under `tmp/project` and return it, the main file's path and the
+    packages its files load. The same checks as the web process made: the zip limits, the
+    lint, the main file, and a class or package refused by name (`intake.check_support`),
+    which fails with the code and the name the upload page gives."""
     try:
         kind, hint, data = intake.unwrap(blob)
     except intake.EnvelopeError:
@@ -152,7 +138,7 @@ def _project(blob: bytes, tmp: Path, *, beamer_ok: bool) -> tuple[Path, str, boo
     project = tmp / "project"
     project.mkdir()
     try:
-        texts = intake.read_texts(kind, data, arc.DEFAULT_LIMITS)
+        texts = intake.read_texts(kind, data)
         from readablestem.source import lint
 
         if lint.project_problem(texts) is not None:
@@ -164,8 +150,7 @@ def _project(blob: bytes, tmp: Path, *, beamer_ok: bool) -> tuple[Path, str, boo
             key = "class" if refused.code == "source_unsupported_class" else "package"
             detail: dict[str, object] = {"items": [], "more": 0, key: refused.name}
             raise SourceFailed(refused.code, detail) from None
-        beamer = intake._is_beamer(texts[main])
-        if beamer and not beamer_ok:
+        if intake._is_beamer(texts[main]):
             raise SourceFailed("source_refused")
         if kind == "tex":
             (project / "main.tex").write_bytes(data)
@@ -177,10 +162,10 @@ def _project(blob: bytes, tmp: Path, *, beamer_ok: bool) -> tuple[Path, str, boo
         raise SourceFailed("source_refused") from None
     except arc.ArchiveRefused:
         raise SourceFailed("source_refused") from None
-    return project, main, beamer, source_report.loaded_packages(texts)
+    return project, main, source_report.loaded_packages(texts)
 
 
-def run_latexml(project: Path, main: str, out: Path, *, beamer: bool = False) -> bytes:
+def run_latexml(project: Path, main: str, out: Path) -> bytes:
     """LaTeXML on the project in the sandbox; the XHTML it wrote. `SourceFailed` otherwise."""
     if not latexml.installed():
         raise SourceFailed("source_unavailable")
@@ -188,7 +173,7 @@ def run_latexml(project: Path, main: str, out: Path, *, beamer: bool = False) ->
         # One conversion at a time on this machine, so that the sandbox's tasks x address
         # space is the bound for the whole server (docs/security.md); others wait their turn.
         with sandbox.exclusive(GATE_NAME, GATE_WAIT_S):
-            outcome = latexml.convert(project, main, out, beamer=beamer)
+            outcome = latexml.convert(project, main, out)
     except TimeoutError:
         raise SourceFailed("timeout") from None
     except (sandbox.SandboxUnavailable, OSError):
@@ -241,16 +226,16 @@ def _read_word(blob: bytes) -> ltx_reader.Reading:
         }
         raise SourceFailed(code.get(result.failure, "source_failed"))
     try:
-        reading, _ = docx_reader.read(prepared, result.tree)
+        reading = docx_reader.read(prepared, result.tree)
     except docx_reader.ReadError:
         raise SourceFailed("source_unreadable") from None
     return reading
 
 
-def _stop_if_lost(report: SourceReport, *, beamer: bool) -> None:
+def _stop_if_lost(report: SourceReport) -> None:
     """Stop the job when the source would lose content outside a formula
     (`source.report.stop`). Logs the counts, never a name."""
-    found = source_report.stop(report, beamer=beamer)
+    found = source_report.stop(report)
     log.info(
         "source report: stop=%s %s", found[0] if found else None, source_report.summary(report)
     )
@@ -265,7 +250,6 @@ def convert_source(
     client: VisionClient,
     pages: list[int] | None = None,
     progress: pipeline.ProgressFn | None = None,
-    tracer: Any = None,
     concurrency: int = 4,
     notice: str | None = None,
     source_note: str | None = None,
@@ -273,8 +257,6 @@ def convert_source(
     stage_progress: pipeline.StageProgressFn | None = None,
     step_cache: pipeline.StepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
-    readers: Mapping[str, Any] | None = None,
-    time_limit_s: float | None = None,
 ) -> ConversionOutput:
     """Convert the source in `blob` (`source.intake.wrap`). See the module docstring."""
     if options is None:
@@ -285,7 +267,6 @@ def convert_source(
             settings=settings,
             client=client,
             progress=progress,
-            tracer=tracer,
             concurrency=concurrency,
             notice=notice,
             source_note=source_note,
@@ -302,7 +283,6 @@ def _convert(
     settings: Settings,
     client: VisionClient,
     progress: pipeline.ProgressFn | None,
-    tracer: Any,
     concurrency: int,
     notice: str | None,
     source_note: str | None,
@@ -311,9 +291,6 @@ def _convert(
     step_cache: pipeline.StepCache | None,
     call_observer: Callable[[ModelCall], None] | None,
 ) -> ConversionOutput:
-    from readablestem.observability.tracing import NoopTracer
-
-    tracer = tracer or NoopTracer()
     started = time.perf_counter()
     watch = step_facts.Stopwatch()
     watch.stage("source")  # LaTeXML in its sandbox, then reading what it wrote
@@ -325,7 +302,6 @@ def _convert(
         settings=settings,
         client=client,
         progress=progress,
-        tracer=tracer,
         concurrency=concurrency,
         notice=notice,
         source_note=source_note,
@@ -356,34 +332,30 @@ def _convert(
         return finish(reading, origin="docx", report=unread if left else None)
     with tempfile.TemporaryDirectory(prefix="rs-source-") as scratch:
         tmp = Path(scratch)
-        project, main, beamer, loaded = _project(
-            blob, tmp, beamer_ok=settings.feature_beamer_source
-        )
+        project, main, loaded = _project(blob, tmp)
         out = tmp / "out"
         try:
-            xhtml = run_latexml(project, main, out, beamer=beamer)
+            xhtml = run_latexml(project, main, out)
         except SourceFailed as failed:  # what LaTeXML said names the cause, when it can
             if failed.code == "source_failed":
-                _stop_if_lost(
-                    source_report.parse(out, project=project, loaded=loaded), beamer=beamer
-                )
+                _stop_if_lost(source_report.parse(out, project=project, loaded=loaded))
             raise
         # LaTeXML's messages, read now: the folder holding them goes with this block.
         report = source_report.parse(out, project=project, loaded=loaded)
         try:
             xml = out / latexml.XML_PATH
             graphics = ltx_reader.graphics_of(xml.read_bytes(), project) if xml.is_file() else {}
-            reading = ltx_reader.read(xhtml, project, graphics, beamer=beamer)
+            reading = ltx_reader.read(xhtml, project, graphics)
         except ltx_reader.ReadError:
-            _stop_if_lost(report, beamer=beamer)
+            _stop_if_lost(report)
             raise SourceFailed("source_unreadable") from None
     report = source_report.with_marks(report, reading.marks, reading.error_nodes)
     report.figures = list(reading.figures)
     report.unread_words = reading.unread_words
     report.unread_pictures = reading.unread_pictures
     report.unread_start = reading.unread_start
-    _stop_if_lost(report, beamer=beamer)
-    return finish(reading, origin="beamer" if beamer else "latex", report=report)
+    _stop_if_lost(report)
+    return finish(reading, origin="latex", report=report)
 
 
 def _source_lines(report: SourceReport | None) -> list[Notice]:
@@ -407,7 +379,6 @@ def _finish(
     settings: Settings,
     client: VisionClient,
     progress: pipeline.ProgressFn | None,
-    tracer: Any,
     concurrency: int,
     notice: str | None,
     source_note: str | None,
@@ -415,7 +386,7 @@ def _finish(
     stage_progress: pipeline.StageProgressFn | None,
     step_cache: pipeline.StepCache | None,
     call_observer: Callable[[ModelCall], None] | None,
-    origin: Literal["latex", "beamer", "docx"] = "latex",
+    origin: Literal["latex", "docx"] = "latex",
     report: SourceReport | None = None,
 ) -> ConversionOutput:
     """From a reading to a stored result: the figure steps, the assembler, the checks."""
@@ -426,14 +397,6 @@ def _finish(
     )
     for element in elements:  # a source has no pages to number (the reading's are estimates)
         element.page = 0
-    # Coloured text is kept only with FEATURE_COLOUR: with it off it is counted and the notice
-    # `colour_used` says so.
-    struck = sum(r.kind == "deleted" for e in elements for r in e.runs)
-    coloured = sum(len(e.colour_runs) for e in elements)
-    with pipeline._span(tracer, "runs", deleted_runs=struck):
-        if not options.colour and coloured:
-            elements = [e.model_copy(update={"colour_runs": []}) for e in elements]
-            reading.notices.append(make(ltx_reader.COLOUR_NOTICE, count=coloured))
     page_list = [0]
     counts = Counter(e.kind.value for e in elements)
     pipeline._send(stage_progress, "layout", 1, 1, dict(counts))
@@ -443,7 +406,6 @@ def _finish(
         options=options,
         stage_progress=stage_progress,
         client=client,
-        tracer=tracer,
         pages=pipeline._Pages(page_list, progress),
         contexts=pipeline.context_texts(elements),
         pool=ThreadPoolExecutor(max_workers=max(1, concurrency), thread_name_prefix="step"),
@@ -480,7 +442,6 @@ def _finish(
         crops=run.crops,
         source_note=source_note,
         notice=notice,
-        math_alttext=settings.mathml_alttext,
         origin=origin,
         unread=(reading.unread_words, reading.unread_pictures),
         pipeline_version=pipeline.PIPELINE_VERSION,
@@ -498,7 +459,7 @@ def _finish(
     triage.stamp(ordered)  # the risk band each decision was asked at
     stats = pipeline._stats(page_list, elements, ordered, run.page_ms, wall_ms)
     derived = [
-        *notice_rules.from_fixes(elements, ordered, long_descriptions=options.long_descriptions),
+        *notice_rules.from_fixes(elements, ordered),
         *notice_rules.from_runs(elements),
         *_source_lines(report),
     ]
@@ -528,4 +489,4 @@ def _finish(
         stats.model_calls,
         stats.cost_usd,
     )
-    return pipeline.PipelineOutput(result=result, crops=run.crops, checks=checks, facts=facts)
+    return ConversionOutput(result=result, crops=run.crops, facts=facts)

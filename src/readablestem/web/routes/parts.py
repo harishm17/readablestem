@@ -124,8 +124,8 @@ def chooser_context(
     process, is not made."""
     s = ctx.settings
     now = utcnow()
-    from readablestem.pipeline.page_type import ImagePageCount
-    from readablestem.web.routes.jobs import Placed, scans_note
+    from readablestem.web.outcome import image_pages_cost
+    from readablestem.web.routes.jobs import IMAGE_PAGE_WHAT, Placed, scans_note
 
     with session_scope(ctx.factory) as session:
         row = owned_pending(session, upload_id, user)
@@ -150,14 +150,21 @@ def chooser_context(
     # The scanned and handwritten pages the upload probe counted, said as everywhere else
     # (`scans_note`). A file within the limits with most pages of that kind waits for a choice
     # about them before anything is converted (WS7.8); a larger one says it beside its parts.
+    # A file of only such pages, sent without the box checked, is held too (ux-instructor row
+    # 7): its choice is one button, reading them (kept as pictures, nothing would be converted).
     note = scans_note(s, Placed(row.filename, row.pages, scans=row.scans_json))
-    counted = ImagePageCount(**row.scans_json) if row.scans_json else ImagePageCount()
-    choice = bool(
-        note and not done and row.pages <= s.max_pages_per_job and counted.mostly(row.pages)
-    )
+    choice = bool(note and not done and pending.waits_for_scans(s, row.pages, row.scans_json))
+    only = pending.only_images(row.scans_json) if choice else None
     context: dict[str, Any] = {
         "scans_note": note,
         "scans_choice": choice,
+        "only_images": IMAGE_PAGE_WHAT.get(only or ""),
+        "heading": "Read the pages of this file?"
+        if only
+        else "Choose what happens to the scanned pages"
+        if choice
+        else "Choose which pages to convert",
+        "only_cost": image_pages_cost(s, pending.image_count(row.scans_json).found or None),
         "preview_rows": rows,
         "preview_summary": preview_summary(rows, left, next_day_start(now)),
         "pending": row,
@@ -431,12 +438,17 @@ async def convert_parts(request: Request, upload_id: str, user: UserDep) -> Resp
         log_event(logger, "upload_rejected", code=f"upload_{refused}")
         raise upload_busy(refused)
     try:
-        enforce(request, "upload_user", user.id)
+        enforce(request, "upload_user", user.id, limit=access.uploads_per_window(user.access_tier))
         counted[0] = 1
 
         def enforce_each(count: int) -> None:
             for _ in range(max(0, count - 1)):
-                enforce(request, "upload_user", user.id)
+                enforce(
+                    request,
+                    "upload_user",
+                    user.id,
+                    limit=access.uploads_per_window(user.access_tier),
+                )
                 counted[0] += 1
 
         outcome = await run_in_threadpool(

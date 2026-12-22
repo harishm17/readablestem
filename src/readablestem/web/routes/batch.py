@@ -1,7 +1,7 @@
 """The batch page: what became of the files of one upload, live (`GET /app/batch/{id}`).
 
-An upload of several files, or of a zip of documents (`web.batch_intake`), is answered by a
-redirect to this page (`routes.jobs._results_redirect`; `/app/upload/{id}` is the old address and
+An upload of several files is answered by a redirect to this page
+(`routes.jobs._results_redirect`; `/app/upload/{id}` is the old address and
 redirects here). The outcome of each file is stored for an hour under the person
 (`web.upload_result`); this page shows each document with its status as it is now, one row per
 file in the order they were sent:
@@ -33,7 +33,7 @@ from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from readablestem.web import documents, states, upload_result
+from readablestem.web import documents, pending, states, upload_result
 from readablestem.web.database import as_utc
 from readablestem.web.db import Job, session_scope, utcnow
 from readablestem.web.deps import JOB_ID, PageError, UserDep, conversions_closed, get_ctx, render
@@ -222,7 +222,15 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
         "next_step": {"text": "", "href": "", "label": "", **_next_step(rows)},
         "result_id": result_id,
         "rows": rows,
-        "choose": [{"id": i.pending_id, "filename": i.filename, "pages": i.pages} for i in choose],
+        "choose": [
+            {
+                "id": i.pending_id,
+                "filename": i.filename,
+                "pages": i.pages,
+                "scans": pending.waits_for_scans(ctx.settings, i.pages, i.scans),
+            }
+            for i in choose
+        ],
         "refused": refused,
         "received": len(rows) + len(choose),  # a large file kept for its pages is uploaded
         "total": len(placed),

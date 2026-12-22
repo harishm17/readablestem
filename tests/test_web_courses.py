@@ -1,4 +1,4 @@
-"""Courses and their notation in the web app (FEATURE_NOTATION_MEMORY): the pages, owner
+"""Courses and their notation in the web app: the pages, owner
 only access, the upload form's course choice, the worker's options, the review screen's
 course lines and "remember for this course", and erasure with the user."""
 
@@ -20,12 +20,11 @@ from readablestem.web.recipients import model_vendor
 
 BOLD_D = "\U0001d41d"
 BOLD_OMEGA = "\U0001d6da"
-REALS = chr(0x211D)  # DOUBLE-STRUCK CAPITAL R
 
 
 @pytest.fixture
 def web(tmp_path):
-    env = WebEnv(tmp_path, feature_notation_memory=True, feature_course_grants=True)
+    env = WebEnv(tmp_path, feature_course_grants=True)
     with env.running() as client:
         env.allow(ALICE)
         env.allow(BOB)
@@ -262,7 +261,7 @@ def test_a_job_lists_the_symbols_it_was_read_with_for_its_owner_and_a_reviewer_n
 
 def test_the_privacy_sentence_names_the_provider_the_recipients_source_names(tmp_path):
     for provider in ("anthropic", "openai"):
-        env = WebEnv(tmp_path / provider, feature_notation_memory=True, model_provider=provider)
+        env = WebEnv(tmp_path / provider, model_provider=provider)
         with env.running() as client:
             env.allow(ALICE)
             login(client, ALICE)
@@ -376,7 +375,7 @@ def test_documents_already_converted_can_be_added_to_a_course_and_the_page_says_
     assert web.job(kept).course_id == course_id
     assert web.job(inside).course_id == other  # already in a course: left alone
     said = text_of(web.browser.get(path).text)
-    assert "Added 1 document to Physics 1. They were not converted again." in said
+    assert "Added 1 document to the course. They were not converted again." in said
     assert "2 you chose could not be added: a document joins a course only when" in said
     assert "Add converted documents" not in web.browser.get(path).text
 

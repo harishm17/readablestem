@@ -68,8 +68,9 @@ def store(env, email: str, size: int, **kw) -> str:
     )
 
 
-def fill_service(env) -> None:
-    """Bob's documents, written past his own cap, so the service as a whole is full (5 MB)."""
+def fill_service(env, uploads: bool = True) -> None:
+    """Bob's documents, written past his own cap, so the database is full (5 MB): with their
+    uploads, or with no upload stored and only their pages (what is not an upload counts)."""
     with session_scope(env.ctx.factory) as session:
         for _ in range(2):
             job = Job(
@@ -77,17 +78,19 @@ def fill_service(env) -> None:
                 status="done",
                 filename="b.pdf",
                 retain_until=utcnow() + timedelta(hours=24),
+                html=None if uploads else os.urandom(int(1.3 * MB)).hex(),
             )
             session.add(job)
             session.flush()
-            session.add(
-                Blob(
-                    job_id=job.id,
-                    kind="upload",
-                    media_type="application/pdf",
-                    content=bytes(int(2.6 * MB)),
+            if uploads:
+                session.add(
+                    Blob(
+                        job_id=job.id,
+                        kind="upload",
+                        media_type="application/pdf",
+                        content=bytes(int(2.6 * MB)),
+                    )
                 )
-            )
 
 
 def uid_in(session, email: str) -> str:
@@ -180,8 +183,9 @@ def test_deleting_a_document_frees_the_room(web):
 # --------------------------------------------------------------------------- the service
 
 
-def test_uploads_are_turned_away_while_the_service_holds_too_much(web):
-    fill_service(web)  # over STORAGE_GLOBAL_MAX_MB (5)
+@pytest.mark.parametrize("uploads", [True, False])
+def test_uploads_are_turned_away_while_the_service_holds_too_much(web, uploads):
+    fill_service(web, uploads)  # over STORAGE_GLOBAL_MAX_MB (5)
     response = post(web.alice, make_pdf(1))
     assert response.status_code == 503
     text = flat(response.text)

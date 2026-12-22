@@ -72,7 +72,6 @@ def row(*words: Word) -> list[chem.Labelled]:
     return chem.label_words(placed)
 
 
-AGCL = word("AgCl(s)")
 PLUS = word("+")
 ARROW = word("−→")
 

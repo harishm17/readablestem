@@ -1,16 +1,13 @@
-"""The figures eval with long descriptions on (FEATURE_LONG_DESCRIPTIONS): the real figure
+"""The figures eval's long descriptions: the real figure
 step with FakeVisionClient, the long-description judge (its own rubric, with the image,
 every text fenced and capped), and what the report says about it."""
 
 from __future__ import annotations
 
-import pytest
-
 from readablestem.eval import pipeline_eval as pe
 from readablestem.models.fake import FakeVisionClient, image_key
 from readablestem.models.prompts import load_prompt
 from test_eval_support import FakeMedia, fake_png, figure, settings, write_gold
-from test_steps_support import use_fallback_router
 
 ARCHIVE = "https://openstax.org/apps/archive/20990101.000000"
 LONG = (
@@ -22,11 +19,6 @@ ALT_VERDICT = {"conveys_key_information": True, "factual_error": False, "score":
                "confidence": 0.8}  # fmt: skip
 LONG_VERDICT = {"accurate": True, "complete": True, "invented_values": False, "score": 4,
                 "table_values_ok": True, "table_wrong_values": 0, "confidence": 0.7}  # fmt: skip
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def answer(figure_type: str, *, long: str = "", table=None, unsure=False, colour=False) -> dict:
@@ -89,9 +81,9 @@ def config(gold, client, **overrides) -> pe.EvalConfig:
     )
 
 
-def test_with_the_option_on_the_long_output_is_judged_and_reported(tmp_path):
+def test_the_long_output_is_judged_and_reported(tmp_path):
     gold, client = gold_and_client(tmp_path)
-    run = pe.run_pipeline_eval(config(gold, client, feature_long_descriptions=True))
+    run = pe.run_pipeline_eval(config(gold, client))
     report, items = run.report, run.items
 
     figure_requests = [r for r in client.requests if r.step == "figure"]
@@ -132,5 +124,5 @@ def test_with_the_option_on_the_long_output_is_judged_and_reported(tmp_path):
     assert row["data_table"] == "Time (s) | Position (m)\n0 | 400\n6.40 | 2000"
     assert items[1]["long_judge_outcome"] == "not_judged"
     text = pe.format_markdown(report)
-    assert "### Long descriptions (FEATURE_LONG_DESCRIPTIONS on)" in text
+    assert "### Long descriptions" in text
     assert "| table_values_ok_rate | 0.500 |" in text

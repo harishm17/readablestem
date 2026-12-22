@@ -407,9 +407,7 @@ def test_gold_verify_reports_the_registered_gold_and_what_differs(synthetic, tmp
     [
         ["eval", "pipeline", "--task", "equations", "--max-usd", "1"],
         ["eval", "pipeline", "--task", "headings", "--fake"],
-        ["eval", "sample", "--task", "equations", "--fake"],
         ["eval", "render", "--page", "p-1"],
-        ["eval", "calibrate", "--probes", "--fake"],
         ["demo", "build", "--page", "p-1", "--fake"],
     ],
 )

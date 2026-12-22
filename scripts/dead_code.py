@@ -19,8 +19,8 @@ What it leaves out, and why:
   command): something else holds it.
 - The names in `CALLED_BY_A_BASE`: methods a base class or the interpreter calls by name.
 
-A name that is kept for a caller outside the repository goes in `KEPT` with the reason. The
-list is empty, and a new entry should be rare: a function with no caller is deleted.
+A name that is kept for a caller outside src/ and scripts/ goes in `KEPT` with the reason. A new
+entry should be rare: a function with no caller is deleted.
 """
 
 from __future__ import annotations
@@ -52,7 +52,6 @@ REGISTERED = [
     "@field_validator",
     "@model_validator",
     "@field_serializer",
-    "@model_serializer",
     "@computed_field",
     "@*.register",
 ]
@@ -89,15 +88,7 @@ CALLED_BY_A_BASE = {
     "__call__": "a Protocol's call signature",
 }
 # name -> why it stays with no caller in src/ or scripts/.
-_MATH_READER_FAKE = (
-    "the test fake of the second math readers (models/math_readers); it goes if the owner "
-    "deletes those readers"
-)
 KEPT: dict[str, str] = {
-    "FakeTransport": _MATH_READER_FAKE,
-    "json_reply": _MATH_READER_FAKE,
-    "parse_system_section": "the documented form of other systems' outputs in a proof bundle "
-    "(docs/proof.md); whether the proof engine stays is the owner's call",
     "result_of": "called by the corpus hash runner of the batch's main session "
     "(rs-wt/tools/hashrun.py), outside the repository, to replay every upload",
     "in_progress": "the upload gate's count, read by tests/test_web_jobs.py to show the gate "

@@ -1,7 +1,8 @@
-"""OpenStax's teacher boxes and key-terms lines (T1-13): terms as a list, level tags dropped.
+"""OpenStax's teacher boxes and key-terms lines (T1-13): terms as a list, level tags kept.
 
 The public demo showed "dependent variable independent variable tangent" as one
-paragraph and "[BL][OL] Describe a scenario ..." as text to read. The pages are made here
+paragraph; its printed level tags "[BL][OL] Describe a scenario ..." were taken out of the
+paragraph, which readers of the demo called dropped text. The pages are made here
 with PyMuPDF and base-14 fonts, with invented text.
 """
 
@@ -51,19 +52,17 @@ def test_a_line_of_terms_under_key_terms_is_a_list():
 
 
 @pytest.mark.parametrize(
-    ("printed", "kept"),
+    "printed",
     [
-        ("[BL][OL] Describe a scenario in which you launch a rocket.", "Describe a scenario"),
-        ("[AL] Once the students have looked at the graph, ask more.", "Once the students"),
-        ("[All] Discuss what can be uncovered from this graph.", "Discuss what can be"),
-        ("[OL][AL][BL] Ask if the zero matters.", "Ask if the zero matters."),
+        "[BL][OL] Describe a scenario in which you launch a rocket.",
+        "[All] Discuss what can be uncovered from this graph.",
     ],
 )
-def test_openstax_level_tags_at_the_start_of_a_paragraph_are_dropped(printed, kept):
+def test_openstax_level_tags_at_the_start_of_a_paragraph_stay_as_printed(printed):
     def fill(page):
         page.insert_text((72, 120), printed, fontsize=BODY)
 
     (paragraph,) = [
         e for e in page_with(fill) if e.text and e.text != "Introduction to the section."
     ]
-    assert paragraph.text.startswith(kept) and "[" not in paragraph.text
+    assert paragraph.text == printed

@@ -1,16 +1,15 @@
 """What still stands between the beta and its first real users, checked from the repo.
 
-`launch_blockers()` lists unfinished public copy (a `TODO(Harish)` or a "Draft" note on a
-page anyone can open), a missing or placeholder demo, and a missing eval baseline (the CI
+`launch_blockers()` lists public copy that says sign-in is by invitation whatever the setting,
+a missing or placeholder demo, and a missing eval baseline (the CI
 gate skips without one). Given the settings, it also lists what a setting turns on that
 the public pages do not describe yet (Microsoft sign-in and the privacy notice; open
 sign-up, which makes an account at the first sign-in, and the privacy notice that must say
-so and how to delete it; a handwriting reader, which sends crops to a model provider, and the
-notice that must name that provider), and whether the production settings are complete and
-the spend limits fit the model provider
-(`ops.limits`: the same errors that stop a production start, plus warnings). A Microsoft
-sign-in left half set is listed too: a client id or secret alone is refused, tenants alone
-would leave the button quietly off.
+so and how to delete it; the model provider, which the notice must name), and whether the
+production settings are complete and the spend limits fit the model provider (`ops.limits`:
+the same errors that stop a production start, plus warnings). A Microsoft sign-in left half set
+is listed too: a client id or secret alone is refused, tenants alone would leave the button
+quietly off.
 `readablestem ops launch-check` prints the list and exits 1 while it is not empty; the web
 app logs `launch_blockers` with the count at a production start.
 
@@ -101,9 +100,8 @@ def analytics_notice_problem(settings: Settings) -> str | None:
 
 def unnamed_recipients(settings: Settings) -> list[tuple[str, str]] | None:
     """(company, what it receives) for each company that gets pictures from a document with
-    these settings (the model provider and each handwriting reader that is on; the list is
-    `web.recipients.recipients`) that the rendered privacy notice does not name. None when
-    the template is missing."""
+    these settings (the model provider; the list is `web.recipients.recipients`) that the
+    rendered privacy notice does not name. None when the template is missing."""
     from readablestem.web.recipients import recipients
 
     text = rendered_notice(settings)
@@ -113,24 +111,8 @@ def unnamed_recipients(settings: Settings) -> list[tuple[str, str]] | None:
     for r in recipients(settings):
         if not r.gets_documents or r.name in text:
             continue
-        what = []
-        if "model" in r.purposes:
-            what.append(f"MODEL_PROVIDER={settings.model_provider} sends document images")
-        if "handwriting" in r.purposes:
-            what.append("a handwriting reader sends crops of handwritten expressions")
-        found.append((r.name, " and ".join(what)))
+        found.append((r.name, f"MODEL_PROVIDER={settings.model_provider} sends document images"))
     return found
-
-
-def recipients_notice_problem(settings: Settings) -> str | None:
-    """Why the privacy notice does not name every company that receives pictures from a
-    document with these settings, or None when it does."""
-    missing = unnamed_recipients(settings)
-    if missing is None:
-        return "web/templates/privacy.html is missing"
-    if missing:
-        return "the privacy notice does not name " + ", ".join(name for name, _ in missing)
-    return None
 
 
 def sent_material_problems(settings: Settings, *, today: date | None = None) -> list[str]:
@@ -193,18 +175,20 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
     7-day choice of `web.retention`, `OPT_IN_RETENTION_DAYS`), the backups
     (`web.offices.BACKUP_DAYS`), the usage notes (`web.events`: kept `EVENT_RETENTION_DAYS`,
     the review outcomes and the counts their totals need), the problem reports
-    (`web.reports`: `CLOSED_DAYS` and `MAX_DAYS`), the courses kept with
-    FEATURE_NOTATION_MEMORY and the names kept for a LaTeX source. What is sent is
+    (`web.reports`: `CLOSED_DAYS` and `MAX_DAYS`), the courses and
+    the names kept for a LaTeX source. What is sent is
     `sent_material_problems`; who receives it is `unnamed_recipients`. Empty when every
     statement is there."""
     from readablestem.web import events, offices, reports, retention
     from readablestem.web.app import SESSION_MAX_AGE_S, STATIC_DIR
-    from readablestem.web.office_convert import input_kinds
+    from readablestem.web.office_convert import input_kinds, office_context
     from readablestem.web.recipients import listen_kept_documents
 
     notice = rendered_notice(settings)
     if notice is None:
         return ["web/templates/privacy.html is missing"]
+    # The Office kinds named as the notice names them (`recipients.privacy_context`).
+    office = office_context(input_kinds(settings), settings.feature_word_source)
     claims = [
         (True, f"{settings.retention_hours} hours after you last worked on it", "RETENTION_HOURS"),
         (True, f"{retention.WEEK_DAYS} days after you last worked on it", "web.retention"),
@@ -223,11 +207,7 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
         ),
         (True, f"for {reports.CLOSED_DAYS} days after that", "web.reports.CLOSED_DAYS"),
         (True, f"deleted {reports.MAX_DAYS} days after you send it", "web.reports.MAX_DAYS"),
-        (
-            settings.feature_notation_memory,
-            "Your courses and their notation",
-            "FEATURE_NOTATION_MEMORY",
-        ),
+        (True, "Your courses and their notation", "web.notation"),
         (
             settings.feature_latex_source,
             "the names of the files, packages and commands LaTeX reported a problem with",
@@ -256,8 +236,8 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
         # (`routes.jobs._office_to_pdf`); a .docx the reader takes is kept as uploaded
         # (`routes.jobs._place_word`).
         (
-            bool(input_kinds(settings)),
-            "the Word or PowerPoint file itself is not kept",
+            bool(office["office_on"]),
+            f"the {office['office_files']} file itself is not kept",
             "OFFICE_INPUT_ENABLED (routes.jobs: the stored upload is the PDF made from it)",
         ),
         (
@@ -284,8 +264,8 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
             "web.step_cache (StepRecord: kept with the document, deleted with it)",
         ),
         (
-            bool(input_kinds(settings)),
-            "Word and PowerPoint conversion",
+            bool(office["office_on"]),
+            str(office["office_conversion"]),
             "OFFICE_INPUT_ENABLED (web.office_convert: a temporary folder removed at once)",
         ),
         # What Listen keeps, in the browser only: the number of documents is read from the
@@ -335,32 +315,6 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
     return problems
 
 
-def second_reader_problem(settings: Settings) -> str | None:
-    """Why `IMAGE_PAGES_SECOND_READER` cannot work with these settings, or None. Only the local
-    reader runs in the conversion child (no keys, no network); a Claude or OpenAI reader needs
-    the parent to read crops for the child, which is not built, so choosing one would
-    silently read nothing. The local reader needs its model files in place: without them every
-    equation would only get a "no second reading" notice."""
-    name = settings.image_pages_second_reader
-    if name == "off":
-        return None
-    if name != "local":
-        return (
-            f"IMAGE_PAGES_SECOND_READER={name} is not built: only 'local' runs in the "
-            'conversion child (docs/math-readers.md, "Which reader runs where")'
-        )
-    from readablestem.models.math_readers.local_reader import LocalReader
-
-    if settings.math_reader_local_dir is None:
-        return "IMAGE_PAGES_SECOND_READER=local but MATH_READER_LOCAL_DIR is not set"
-    if not LocalReader.from_settings(settings).available():
-        return (
-            "IMAGE_PAGES_SECOND_READER=local but the model files are not in "
-            "MATH_READER_LOCAL_DIR (build with INSTALL_MATH_READER=true)"
-        )
-    return None
-
-
 def launch_blockers(
     repo_root: Path | None = None, *, settings: Settings | None = None
 ) -> list[str]:
@@ -388,8 +342,8 @@ def launch_blockers(
                 f"web/templates/privacy.html: {what} to {name} but the privacy notice does "
                 f"not name {name}"
             )
-        # What is sent (FEATURE_TABLES, FEATURE_NOTATION_MEMORY and every other sending
-        # setting) and what is stored and deleted: each statement checked against its source.
+        # What is sent (`web.recipients.MATERIALS`) and what is stored and deleted: each
+        # statement checked against its source.
         items.extend(sent_material_problems(settings))
         items.extend(privacy_claim_problems(settings))
     if settings is not None and settings.signup_open and notice is not None:
@@ -409,10 +363,6 @@ def launch_blockers(
                 f"web/templates/{name}: says sign-in is by invitation ({words[0]!r}) whatever "
                 f"SIGNUP_MODE is; render it from {SIGNUP_SWITCH}"
             )
-        if "TODO(Harish)" in text:
-            items.append(f"web/templates/{name}: still has a TODO(Harish) note")
-        if 'class="draft-note"' in text:
-            items.append(f"web/templates/{name}: still shows the draft note")
     if not DEMO_PAGE.is_file():
         items.append("web/demo/index.html: no demo yet (readablestem demo build)")
     elif FAKE_DEMO_MARKER in DEMO_PAGE.read_text(encoding="utf-8"):

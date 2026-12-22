@@ -65,8 +65,8 @@ class Finding:
 
 def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) -> float:
     """Worst-case cost of the dearest single call the enabled steps can make: equations
-    and figures always; long descriptions and tables when their flags are on and
-    `optional_steps` is True. The images are priced at their largest, a 2048 px crop (what
+    and short figure answers always; long descriptions and tables when `optional_steps`
+    is True. The images are priced at their largest, a 2048 px crop (what
     the pipeline's crops are cut to), and the neighbouring text at its largest."""
     from readablestem.models.base import fence_untrusted
     from readablestem.models.pricing import (
@@ -90,9 +90,8 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
             # than its row was sized for each hold the row plus the extra output they ask for
             # when they happen, and are skipped or refused when the budget cannot hold it, so
             # they do not size how many calls of a job run at once.
-            if optional_steps and settings.feature_long_descriptions:
+            if optional_steps:
                 limits.append(("figure", figure_step.LONG_MAX_OUTPUT_TOKENS))
-            if optional_steps and settings.feature_tables:
                 limits.append(("table", RESERVATION_OUTPUT_TOKENS["table"]))
             for step, tokens in limits:
                 worst = estimate_max_cost_usd(
@@ -147,22 +146,6 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
                         output_includes_thinking=True,
                     ),
                 )
-    # The Claude second check (T2-20) holds its own reservation, after the step's and never
-    # beside it, on a model of its own: it counts when it is the dearest.
-    if settings.model_provider == "anthropic" and settings.claude_second_check != "off":
-        from readablestem.models import claude_verifier
-
-        text_chars = claude_verifier.CAPTION_LIMIT + claude_verifier.ALT_LIMIT + 400
-        with contextlib.suppress(UnknownModelError):  # refused at the first call anyway
-            largest = max(
-                largest,
-                estimate_max_cost_usd(
-                    settings.claude_check_model,
-                    n_images=1,
-                    text_chars=text_chars,
-                    max_output_tokens=claude_verifier.MAX_OUTPUT_TOKENS,
-                ),
-            )
     return largest
 
 
@@ -327,24 +310,3 @@ def _open_signup_findings(
             f"OPEN_TIER_DAILY_PAGE_QUOTA {settings.open_tier_daily_page_quota} is above "
             f"PER_USER_DAILY_PAGE_QUOTA {invited}: new accounts would get more than invited ones"
         )
-
-
-def main() -> int:
-    """`python -m readablestem.ops.limits`: check the spend limits in the process environment
-    (deploy/deploy.sh runs it before it deploys anything). Exit 3 when an error was found,
-    0 otherwise; warnings are printed. Reads no `.env` file."""
-    from readablestem.config import Settings
-
-    settings = Settings(_env_file=None)  # type: ignore[call-arg]
-    findings = spend_findings(settings)
-    for finding in findings:
-        print(finding)
-    print(
-        f"provider={settings.model_provider} errors={sum(f.severity == 'error' for f in findings)} "
-        f"warnings={sum(f.severity == 'warning' for f in findings)}"
-    )
-    return 3 if any(f.severity == "error" for f in findings) else 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

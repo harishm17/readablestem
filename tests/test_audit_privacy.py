@@ -4,16 +4,13 @@ A canary document (every kind of content carries a SECRET-* marker) goes through
 conversion, review, download, failure and deletion. The markers must not appear in logs,
 usage events, error aggregates, quota rows, cookies or response headers, must be gone from
 every table when retention ends or the person deletes the document, and a user's erasure
-leaves nothing of theirs behind. Retention is tested with a clock that is moved, through
-the upload route, the page that opens a document and the scheduler's endpoint.
+leaves nothing of theirs behind.
 """
 
 from __future__ import annotations
 
-import base64
 import json
 import logging
-from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select
@@ -23,6 +20,7 @@ from fixtures.web.support import (
     BOB,
     SECRETS,
     WebEnv,
+    cookie_payload,
     job_id_from,
     login,
     make_pdf,
@@ -31,27 +29,9 @@ from fixtures.web.support import (
 )
 from readablestem.ops import retention
 from readablestem.web import db
-from readablestem.web import retention as web_retention
 from readablestem.web.db import Blob, Job, ReviewEdit, session_scope
-from readablestem.web.routes import cron as cron_routes
-from readablestem.web.routes import jobs as job_routes
 
-TOKEN_HEADER = {"X-Cron-Token": "c" * 40}
-CRON = "/internal/cron/aggregate-and-purge"
 CONTENT_TABLES = {"jobs", "blobs", "review_edits"}  # where a document legitimately lives
-
-
-class Clock:
-    """`utcnow` that moves when the test says so."""
-
-    def __init__(self) -> None:
-        self.now = datetime(2026, 11, 2, 9, 0, tzinfo=UTC)
-
-    def __call__(self) -> datetime:
-        return self.now
-
-    def advance(self, **delta: float) -> None:
-        self.now += timedelta(**delta)
 
 
 def dump(env, *, skip: set[str] = frozenset()) -> dict[str, str]:
@@ -74,25 +54,6 @@ def dump(env, *, skip: set[str] = frozenset()) -> dict[str, str]:
 def count(env, model) -> int:
     with session_scope(env.ctx.factory) as session:
         return int(session.scalar(select(func.count()).select_from(model)) or 0)
-
-
-def cookie_payload(client) -> str:
-    """The text inside the signed session cookie (it is readable by its owner)."""
-    value = next(iter(client.cookies.jar)).value
-    body = value.split(".")[0]
-    return base64.b64decode(body + "=" * (-len(body) % 4)).decode("utf-8", "replace")
-
-
-@pytest.fixture
-def clock(monkeypatch):
-    moving = Clock()
-    monkeypatch.setattr(job_routes, "utcnow", moving)
-    monkeypatch.setattr(cron_routes, "utcnow", moving)
-    monkeypatch.setattr(db, "utcnow", moving)
-    # Review writes restart the retention clock (retention.restart_clock); it must read
-    # the same clock, or the test depends on the real date.
-    monkeypatch.setattr(web_retention, "utcnow", moving)
-    return moving
 
 
 @pytest.fixture
@@ -121,7 +82,12 @@ def test_the_canary_reaches_no_log_event_aggregate_cookie_or_header(web, caplog,
     csrf = token(client, f"/jobs/{job_id}/review")
     seen_headers = []
     for path in (f"/jobs/{job_id}", f"/jobs/{job_id}/review", f"/jobs/{job_id}/download"):
-        seen_headers.append(dict(client.get(path).headers))
+        headers = dict(client.get(path).headers)
+        # A download's own name is the uploaded file's (routes.jobs.download_filename): that one
+        # header is the file's name, given to its owner, and nothing else is in it.
+        named = headers.pop("content-disposition", "")
+        assert not named or named.startswith('attachment; filename="SECRET-FILENAME-')
+        seen_headers.append(headers)
     client.post(
         f"/jobs/{job_id}/review/p1-e4",
         data={"csrf_token": csrf, "action": "edit", "alt": "SECRET-ALT edited"},
@@ -131,8 +97,8 @@ def test_the_canary_reaches_no_log_event_aggregate_cookie_or_header(web, caplog,
     web.run_worker()
     assert web.job(failed).status == "failed"
     client.post(f"/jobs/{job_id}/delete", data={"csrf_token": token(client), "confirm": "yes"})
-    # The scheduler's aggregation step, which reads finished jobs.
-    web.browser.post(CRON, headers=TOKEN_HEADER)
+    # The hourly cron task, whose aggregation reads finished jobs.
+    retention.aggregate_and_purge(web.ctx.factory)
 
     where = {
         "log records": "\n".join(f"{r.getMessage()} {r.args} {r.__dict__}" for r in caplog.records),

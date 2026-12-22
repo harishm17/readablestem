@@ -5,8 +5,8 @@ give") sends a picture of the whole page and the page's text layer, and gets bac
 as HTML in a closed vocabulary plus a short JSON page report, as free text (`VisionRequest.
 free_text`, `models.base.TextClient.run_text`). This module is the request side:
 
-- the prompt, v8 (`models/prompts/page_reader.md`, `PROMPT_SHA10` 30bfbe08de; the answers
-  recorded before S4 were made with v7, a830f4b036, and replay only against that text);
+- the prompt, v8 (`models/prompts/page_reader.md`, SHA-256 30bfbe08de...; the answers
+  recorded before S4 were made with v7, a830f4b036..., and replay only against that text);
 - the page picture: 200 dpi, shrunk to the size the API keeps (`fit_picture`) so that it is
   not shrunk unseen, and sent marked to be refused rather than shrunk (`strict_picture_size`);
 - the text layer in the format the prompt describes (`text_layer`): numbered lines "L1 ...",
@@ -27,7 +27,6 @@ prompt calls it content, never instructions; the tag's own name is removed from 
 
 from __future__ import annotations
 
-import hashlib
 import io
 import logging
 import math
@@ -56,10 +55,8 @@ if TYPE_CHECKING:
 PROMPT_NAME: Final = "page_reader"
 PROMPT: Final = load_prompt(PROMPT_NAME)
 PROMPT_VERSION: Final = PROMPT.version  # "page_reader-30bfbe08": the first 8 hex digits
-# The first 10 hex digits of the SHA-256 of the prompt text (v8: 30bfbe08de; v7 was
-# a830f4b036). The recorded answers carry it (`prompt_sha`); a changed prompt is held back by
+# of the SHA-256 of the prompt text (v8; v7 was a830f4b0). A changed prompt is held back by
 # `MEASURED`.
-PROMPT_SHA10: Final = hashlib.sha256(PROMPT.text.encode()).hexdigest()[:10]
 # The (model, prompt version) pairs the reader was measured on: v7 by P4 to S3 (every recording
 # was made on Sonnet 5.5), v8 by the S4 graded run (docs/page-reader.md, "What was
 # measured"; it passed its gate). `config.Settings` refuses to start with the reader on for any
@@ -472,7 +469,6 @@ class Vocabulary:
     nodes of exactly this. An element outside it is read, dropped or unwrapped by the rules of
     `page_reader_answer` (it never fails the page)."""
 
-    wrappers: tuple[str, ...]  # the two parts of the answer, in order
     elements: frozenset[str]
     # attribute -> the values it may take (None: free text), and the elements it may sit on
     attributes: dict[str, tuple[frozenset[str] | None, frozenset[str] | None]]
@@ -486,7 +482,6 @@ class Vocabulary:
 
 
 VOCABULARY: Final = Vocabulary(
-    wrappers=("page_html", "page_report"),
     elements=frozenset(
         {"h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li"}
         | {"table", "thead", "tbody", "tr", "th", "td", "caption", "pre", "code", "aside"}
@@ -510,11 +505,13 @@ VOCABULARY: Final = Vocabulary(
         "data-alt": (None, frozenset({"mark"})),  # the other reading; "" is "unclear"
         "data-kind": (
             # on pre: program | algorithm; on a facts li: label | entity | relation | value;
-            # on span.tn: slip | look (no kind: slip, `page_reader_answer.NOTE_KIND_DEFAULT`)
+            # on span.tn and p.tn: slip | look (no kind: slip, `page_reader_build.
+            # _Walker._note_of);
+            # the values each element may take: `page_reader_answer.KIND_BY_HOST`
             frozenset(
                 {"program", "algorithm", "label", "entity", "relation", "value", "slip", "look"}
             ),
-            frozenset({"pre", "li", "span"}),
+            frozenset({"pre", "li", "span", "p"}),
         ),
         "data-role": (
             frozenset(

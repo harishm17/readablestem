@@ -26,7 +26,6 @@ proof/
 # the limits each proof set states.
 !tests/fixtures/layout/lecture_notes.pdf
 !proof/sets/
-deploy/
 .railway/
 # Developer notes and tools: nothing the running app or the showcase build reads (the
 # proof facts the app shows are in web/proof_facts.json, made from docs/ by

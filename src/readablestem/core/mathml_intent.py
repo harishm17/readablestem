@@ -6,6 +6,11 @@ rebuild MathML from an allowlist (`pipeline.validate`, `pipeline.safe_html`, `we
 ask `intent_allowed`; `pipeline.chem_mathml` is the only code that writes one. MathCAT (NVDA,
 JAWS) switches its chemistry reading on for these two values; a reader that does not know
 `intent` ignores it.
+
+One more value is written and never accepted: `UNIT_INTENT` on an identifier the product's
+own reading takes as a unit (`pipeline.speech.unit_tokens`). `pipeline.safe_html` writes it
+when it puts an equation in a page, from that reading alone, so no input can choose it; the
+allowlists refuse or drop it on input like any other.
 """
 
 from __future__ import annotations
@@ -39,6 +44,8 @@ CASES_MARK = "\ue002"
 FORMULA_INTENT = ":chemical-formula"
 EQUATION_INTENT = ":chemical-equation"
 ALLOWED_INTENTS = frozenset({FORMULA_INTENT, EQUATION_INTENT})
+# MathCAT says a unit's name for it ("metres", "grams"), not its letters ("m", "g").
+UNIT_INTENT = ":unit"
 
 
 def intent_allowed(value: str) -> bool:

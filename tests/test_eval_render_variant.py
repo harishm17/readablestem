@@ -14,7 +14,6 @@ from readablestem.eval.equations import canonical
 from readablestem.eval.render import clean_mathml
 
 GOLD = Path(__file__).resolve().parents[1] / "data" / "gold"
-NS = 'xmlns="http://www.w3.org/1998/Math/MathML"'
 
 
 def _gold_equations() -> list[dict]:

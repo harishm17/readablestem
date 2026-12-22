@@ -7,9 +7,11 @@ from pathlib import Path
 
 import pytest
 
+from readablestem.core.types import Element, Kind
 from readablestem.eval.gold_scoring import iter_gold_records
 from readablestem.pipeline.speech import SpeechError, mathml_to_speech
 from readablestem.pipeline.validate import safe_latex_to_mathml
+from readablestem.source.ltx_reader import equation_fix
 
 REPO = Path(__file__).resolve().parents[1]
 GOLD = list(iter_gold_records(REPO / "data" / "gold", kind="equation"))
@@ -17,7 +19,19 @@ NS = 'xmlns="http://www.w3.org/1998/Math/MathML"'
 
 
 def say(latex: str) -> str:
-    return mathml_to_speech(safe_latex_to_mathml(latex))
+    """The reading of LaTeX, or of MathML given as it is (a book's, a stored one)."""
+    return mathml_to_speech(latex if latex.startswith("<math") else safe_latex_to_mathml(latex))
+
+
+# 9.81 metres times seconds to the minus 2 as MathML writes the product (an invisible times),
+# and the same letters as one token (milliseconds)
+_UPRIGHT = '<mi mathvariant="normal">{}</mi>'
+_MINUS_2 = "<mrow><mo>&#x2212;</mo><mn>2</mn></mrow>"
+TIMES_UNITS = (
+    f"<math {NS}><mn>9.81</mn><mtext> </mtext>{_UPRIGHT.format('m')}<mo>&#x2062;</mo>"
+    f"<msup>{_UPRIGHT.format('s')}{_MINUS_2}</msup></math>"
+)
+ONE_UNIT = f"<math {NS}><mn>9.81</mn><mtext> </mtext><msup><mi>ms</mi>{_MINUS_2}</msup></math>"
 
 
 def gold(suffix: str) -> str:
@@ -84,10 +98,35 @@ def test_every_gold_equation_has_speech():
         (r"A^T", "cap A transpose"),
         # sentence punctuation at the end is not read
         (r"x = 1.", "x equals 1"),
+        # a sign said by where it stands: `!` after ∃, `!=` with a space before it, ⊥ alone,
+        # `\star` as a script, `\arg\max` as one operator
+        (r"\exists! x", "there exists a unique x"),
+        (r"x != y \ne z, n!=6", "x not equal to y not equal to z comma n factorial equals 6"),
+        # with another factorial beside it, the spaced `!=` is one too; `\exists!`, code's `!p`
+        # and the space `\!` are no factorials
+        (
+            "n != n(n-1)!",
+            "n factorial equals n open parenthesis n minus 1 close parenthesis factorial",
+        ),
+        (r"\exists! x\! != y", "there exists a unique x not equal to y"),
+        (r"!p \land x != y", "not p and x not equal to y"),
+        (r"x \triangleq \top \bot", "x is defined as top bottom"),
+        (r"x^\star", "x star"),
+        (r"\arg\max_x f", "the arg max over x of f"),
     ],
 )
 def test_speech_rules(latex, expected):
     assert say(latex) == expected
+
+
+def test_a_spaced_factorial_an_author_wrote_is_never_not_equal():
+    """The space in `n != 6` means nothing in a source file; the decision's proposal keeps the
+    factorial, and so does a reviewer's edit that starts from it."""
+    element = Element(id="p1-e1", kind=Kind.EQUATION, page=1, order=0, bbox=(0, 0, 1, 1))
+    fix, _failed = equation_fix(element, "n != 6", "", True, "inline")
+    assert fix.equation is not None
+    assert fix.equation.speech == "n factorial equals 6"
+    assert say(fix.equation.latex + "a") == "n factorial equals 6 a"
 
 
 _ENDS = r"(?: end (?:power|sub|root|fraction|absolute value|norm|enclosure|quantity|bar))+$"
@@ -100,6 +139,7 @@ _ENDS = r"(?: end (?:power|sub|root|fraction|absolute value|norm|enclosure|quant
         (r"a_{nb}", r"a_n b"),
         (r"\sqrt{a}+b", r"\sqrt{a+b}"),
         (r"\|x\|+1", r"\|x+1\|"),
+        (TIMES_UNITS, ONE_UNIT),  # an invisible times parts two units: "m s", not "ms"
     ],
 )
 def test_two_different_formulas_are_not_said_alike(one, other):

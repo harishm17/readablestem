@@ -1,6 +1,6 @@
 """The job page in a real browser (Playwright Chromium): every state passes axe (WCAG 2.2
-AA and best practice, moderate and above) at 1280 and 320 CSS px, reflows at 320 px with
-the text-spacing override, updates its steps with htmx without touching the live region,
+AA and best practice, moderate and above) at 1280 CSS px, reflows at 320 px, updates its
+steps with htmx without touching the live region,
 and works without JavaScript (the draft question, the language control).
 
 Run with: uv run pytest -m browser tests/test_web_job_page_browser.py
@@ -18,7 +18,7 @@ from fixtures.web.support import ALICE, PNG, WebEnv, as_current, fake_output, ma
 from readablestem.core.types import ConversionOutput, Notice, SourceFacts, Status
 from readablestem.web.db import Job, JobStatus, session_scope, utcnow
 from test_web_axe_browser import shoot
-from test_web_browser import TEXT_SPACING, WCAG_TAGS, describe, sign_in
+from test_web_browser import WCAG_TAGS, describe, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 from test_web_review_browser import sideways_overflow
@@ -173,9 +173,9 @@ PAGES = [
 ]
 
 
-@pytest.mark.parametrize("viewport", [WIDE], ids=["1280"])
 @pytest.mark.parametrize(("state", "path"), PAGES, ids=[f"{s}{p[9:]}" for s, p in PAGES])
-def test_every_state_passes_axe(site, browser, jobs, axe_source, state, path, viewport):
+def test_every_state_passes_axe(site, browser, jobs, axe_source, state, path):
+    viewport = WIDE
     context, page = open_page(browser, site, viewport=viewport)
     response = page.goto(site.base + path.replace("{id}", jobs[state]))
     assert response is not None and response.status == 200
@@ -184,15 +184,12 @@ def test_every_state_passes_axe(site, browser, jobs, axe_source, state, path, vi
     assert not violations, describe(violations)
 
 
-@pytest.mark.parametrize("spacing", [False], ids=["plain"])
 @pytest.mark.parametrize(("state", "path"), PAGES, ids=[f"{s}{p[9:]}" for s, p in PAGES])
-def test_every_state_reflows_at_320_css_px(site, browser, jobs, state, path, spacing):
-    """WCAG 1.4.10 and 1.4.12: no sideways scrolling of the page (the compare table may
+def test_every_state_reflows_at_320_css_px(site, browser, jobs, state, path):
+    """WCAG 1.4.10: no sideways scrolling of the page (the compare table may
     scroll inside its own box)."""
     context, page = open_page(browser, site, viewport=NARROW)
     page.goto(site.base + path.replace("{id}", jobs[state]))
-    if spacing:
-        page.add_style_tag(content=TEXT_SPACING)
     width = page.evaluate(
         "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
     )
@@ -200,18 +197,22 @@ def test_every_state_reflows_at_320_css_px(site, browser, jobs, state, path, spa
     assert width[0] <= width[1], f"{state} {path}: {width[0]} px wide in a {width[1]} px view"
 
 
+@pytest.mark.parametrize("on", ["Skip to main content", "Refresh the status"])
 def test_a_job_that_finishes_while_its_page_is_open_becomes_the_finished_page(
-    site, browser, axe_source
+    site, browser, axe_source, on
 ):
     """No navigation: the heading, the finished body and the title replace the waiting ones, the
-    waiting-only link is gone, the focus stays where it was, and the swapped page passes axe."""
+    waiting-only link is gone, the focus stays where it was, or goes to the status when the
+    control it was on is replaced, and the swapped page passes axe."""
     job_id = upload(site, browser)
     set_progress(site, job_id, equations=(1, 21))
     context, page = open_page(browser, site)
     page.goto(f"{site.base}/jobs/{job_id}")
     assert page.get_by_role("link", name="Refresh the status").count() == 1
-    page.get_by_role("link", name="Skip to main content").focus()  # outside what is swapped
-    focused = page.evaluate("document.activeElement.outerHTML")
+    page.get_by_role("link", name=on).focus()
+    kept = on == "Skip to main content"  # outside what is swapped
+    focused = "document.activeElement." + ("outerHTML" if kept else "id")
+    expected = page.evaluate(focused) if kept else "job-status-region"
     navigations: list[str] = []
     page.on("framenavigated", lambda frame: navigations.append(frame.url))
     site.converter.output = card_output()
@@ -219,7 +220,7 @@ def test_a_job_that_finishes_while_its_page_is_open_becomes_the_finished_page(
     page.get_by_role("link", name="Review 3 decisions").wait_for(timeout=15000)
     assert page.get_by_role("link", name="Refresh the status").count() == 0
     assert page.locator("h1").inner_text() == "SECRET-HEADING Kinematics"
-    assert page.evaluate("document.activeElement.outerHTML") == focused
+    assert page.evaluate(focused) == expected
     assert navigations == []
     assert not strict_axe(page, axe_source)
     context.close()

@@ -19,13 +19,11 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 if TYPE_CHECKING:
     from readablestem.ops.profile import Profile
 
-# The OpenAI pair Harish chose on 2026-10-07 (ADR 0002), used when MODEL_PROVIDER=openai,
-# which is the default in code. What production runs is in the production profile
-# (ops/production.profile.toml).
+# The OpenAI pair Harish chose on 2026-10-07 (ADR 0002), used when MODEL_PROVIDER=openai.
 # Each model is the other's fallback.
 MAIN_MODEL = "gpt-6.1-sol"
 CHEAP_MODEL = "gpt-6-luna"
-# The Claude models used when MODEL_PROVIDER=anthropic:
+# The Claude models used when MODEL_PROVIDER=anthropic (the default, as in production):
 # the main model reads first, and each is the other's fallback, as with the OpenAI pair.
 ANTHROPIC_MAIN_MODEL = "claude-opus-5-5"
 ANTHROPIC_CHEAP_MODEL = "claude-haiku-5-5"
@@ -35,10 +33,10 @@ Provider = Literal["openai", "anthropic"]
 # identity is verified, with smaller daily limits for those who were not invited.
 SignupMode = Literal["allowlist", "open"]
 # The job spend caps differ by provider, because a call's worst-case reservation does: about
-# $0.03 on gpt-6.1-sol, about $0.14 on claude-opus-5-5 ($0.22 with long descriptions; a
+# $0.03 on gpt-6.1-sol, about $0.22 on claude-opus-5-5 (a figure's long description, a
 # 2,048-token thinking allowance and the crop's size). Up to `model_concurrency` (8) calls are
-# held at once; a one-page job holds as many as its cap allows, seven on Claude and four with
-# long descriptions (`ops.limits.affordable_concurrency`). Used for a cap
+# held at once; a one-page job holds as many as its cap allows, four on Claude
+# (`ops.limits.affordable_concurrency`). Used for a cap
 # the environment does not set (`Settings._provider_limits`); the measurements and the
 # reasoning are in docs/deploy.md, "Spend limits".
 PROVIDER_LIMIT_DEFAULTS: dict[str, dict[str, float]] = {
@@ -48,7 +46,8 @@ PROVIDER_LIMIT_DEFAULTS: dict[str, dict[str, float]] = {
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
-MIN_CRON_TOKEN_CHARS = 32  # the scheduler's shared secret in production
+# The Postgres volume in production (`postgresVolume` in .railway/railway.ts); raise both together.
+POSTGRES_VOLUME_MB = 5000
 
 
 class ConfigError(RuntimeError):
@@ -69,12 +68,12 @@ class Settings(BaseSettings):
     env: Literal["dev", "test", "prod"] = "dev"
 
     # --- models
-    # Which provider answers the model requests. "openai" (the default) uses
-    # OPENAI_API_KEY with MAIN_MODEL / CHEAP_MODEL; "anthropic" uses ANTHROPIC_API_KEY with
-    # ANTHROPIC_MAIN_MODEL / ANTHROPIC_CHEAP_MODEL. Either way the rest of the code reads
+    # Which provider answers the model requests. "anthropic" (the default)
+    # uses ANTHROPIC_API_KEY with ANTHROPIC_MAIN_MODEL / ANTHROPIC_CHEAP_MODEL; "openai" uses
+    # OPENAI_API_KEY with MAIN_MODEL / CHEAP_MODEL. Either way the rest of the code reads
     # `main_model` and `cheap_model`: with "anthropic" they are set from the Anthropic pair
     # (`_resolve_models`), and MAIN_MODEL / CHEAP_MODEL are ignored.
-    model_provider: Provider = "openai"
+    model_provider: Provider = "anthropic"
     openai_api_key: SecretStr | None = None
     main_model: str = MAIN_MODEL
     cheap_model: str = CHEAP_MODEL
@@ -90,48 +89,12 @@ class Settings(BaseSettings):
     # careful than the cheap one.
     anthropic_effort_main: Effort = "medium"
     anthropic_effort_cheap: Effort = "low"
-    # Effort of the equation and the figure step, whichever model answers (T3-22). Unset:
-    # the model's own effort above. The measurement is in docs/eval.md "Model cost".
-    anthropic_effort_equation: Effort | None = None
-    anthropic_effort_figure: Effort | None = None
-    # Effort of the page order step (`pipeline/page_order.py`). Unset: medium.
-    anthropic_effort_page_order: Effort | None = None
     # Effort of the image page pass (ADR 0007). Unset: `pipeline.image_page.DEFAULT_EFFORT`.
     anthropic_effort_image_pages: Effort | None = None
     # The fixed untrusted-text notice rides in the cached system block instead of in every
     # request's user message (T3-23). Claude only. On by default: the same answers on the
     # development sets, 6-10% less per call once the cache is warm (docs/eval.md "Model cost").
     anthropic_notice_in_system: bool = True
-    # The equation request carries the characters the file stores under the box, glyph by glyph,
-    # as the file's own account (`pipeline/file_account.py`, prompt `equation_file`), and the
-    # second check is given the same account (SW55 a and b). Off: every request is what it was.
-    # Turning it on changes the equation request, so the recorded answers of the equations with
-    # glyphs stop matching; it comes with a re-recording and a PIPELINE_VERSION bump.
-    # Production's value is in the profile.
-    equation_file_facts: bool = False
-    # A model groups and orders each page's text (`pipeline/page_order.py`, docs/layout.md "The
-    # model's page order"): one call a page with the page picture and the items layout found,
-    # whose answer is checked and then laid over layout's rules (`layout.analyze(page_order=...)`).
-    # Always on; it is listed with what is sent (`web.recipients`). `page_order_model` None: the
-    # cheap model.
-    page_order_model: str | None = None
-    # Output limit of one page's call, thinking included: 16,000 is what the development
-    # measurement ran with (a page of a hundred lines answers with about as many numbers).
-    page_order_max_output_tokens: int = Field(default=16000, ge=1024, le=32000)
-    # What the file knows goes with a request (SW55 parts c, d and f, WS6.12 part 3; docs/steps.md,
-    # docs/tables.md). Each is its own switch because the paid run measures each arm alone. Off:
-    # every request and every output is byte for byte what it was before. On, a switch that
-    # changes a request also changes its prompt (`models/prompts/*_facts.md`, beside today's),
-    # so the recorded answers of the requests it changes stop matching, and `PIPELINE_VERSION`
-    # must be bumped in the change that turns it on.
-    # (c) The table reader is given the words the PDF prints inside the table's box with their
-    # places, its cell text is compared with them both ways, the prompt no longer calls a table of
-    # sentences a non-table, and a table whose answer would pass the output limit is not asked of
-    # the main model.
-    table_file_facts: bool = False
-    # WS6.12 part 3: the labels printed inside a figure go with every figure request, not only
-    # with long descriptions, and all three figure prompts say what they are for.
-    figure_labels_always: bool = False
     # The table search without its time limit (pipeline.tables.DetectorBudget), for evals and
     # replays only (eval.measure.replay_settings): a score must not depend on how busy the
     # machine was. A job keeps the limit; a page it stops is listed in the job's facts.
@@ -139,9 +102,6 @@ class Settings(BaseSettings):
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
-    # Accept bar per model (T2-19), model id -> confidence. A model not listed uses
-    # `auto_accept_confidence`. The bar is applied to the model that wrote the answer.
-    accept_confidence_by_model: dict[str, float] = Field(default_factory=dict)
     # Server-side refusal fallback on claude-opus-5-5 and claude-sonnet-5-5 (`fallbacks:
     # "default"`, beta header server-side-fallback-2026-07-01): a request a safety
     # classifier declines is re-run by Anthropic on the model it recommends. Turn off to
@@ -149,8 +109,7 @@ class Settings(BaseSettings):
     anthropic_refusal_fallback: bool = True
     # Seconds one model send may take, at least: a send that may write a long answer gets longer
     # (`models.base.send_timeout_s`: 30 s plus its output limit, thinking included, at 60 tokens a
-    # second; a table's 16,384 tokens get about 5 minutes). The checks that must stay short are
-    # held to `claude_check_timeout_s` and `decisions_timeout_s`.
+    # second; a table's 16,384 tokens get about 5 minutes).
     model_timeout_s: float = Field(default=60.0, gt=0)
     model_max_retries: int = Field(default=2, ge=0, le=5)
     # How many equation, figure and table steps of one conversion run at once (model calls
@@ -158,7 +117,7 @@ class Settings(BaseSettings):
     # 8 shortens a dense document by about 40% against 4 (docs/deploy.md, "Concurrency").
     # The web worker lowers it for a job whose caps could not hold that many reservations
     # (`ops.limits.affordable_concurrency`), and a 429 pauses every request of the process
-    # for the provider's retry-after (`models.base.RateGate`). Proof and eval runs keep
+    # for the provider's retry-after (`models.base.RateGate`). Eval runs keep
     # their own registered setting (4); this one is for the app and the convert command.
     model_concurrency: int = Field(default=8, ge=1, le=16)
     # Confidence at or above which a validated fix is accepted without review.
@@ -172,73 +131,11 @@ class Settings(BaseSettings):
     # (`eval/answers.py`), asking the real model only for a request the file lacks and
     # appending its answer, so a walkthrough or a browser test pays for each answer once.
     # With MODEL_ANSWERS_OFFLINE=true a miss is refused instead of asked, so a replay spends
-    # nothing. Ignored with FAKE_MODELS. Refused in production. MODEL_ANSWERS_REKEY=true reads
-    # a file recorded under the older key: a request found only under its old key is answered
-    # from that row, and the row is written again under the new one. MODEL_ANSWERS_LIVE_USD
+    # nothing. Ignored with FAKE_MODELS. Refused in production. MODEL_ANSWERS_LIVE_USD
     # bounds what one process pays for answers the file lacks: past it a miss is refused.
     model_answers_file: Path | None = None
     model_answers_offline: bool = False
-    model_answers_rekey: bool = False
     model_answers_live_usd: float | None = Field(default=None, ge=0)
-
-    # --- second automated check: the OpenAI Decisions API (ADR 0005, docs/steps.md)
-    # All the DECISIONS_* settings take effect only with MODEL_PROVIDER=openai
-    # (`models.verifier.any_check_enabled`); under anthropic they do nothing.
-    # Only gpt-6-luna serves /v1/decisions. Answers come back in ~0.15 s, so a short
-    # timeout: a slow check is skipped (fail-open), it never holds up a conversion.
-    decisions_model: str = CHEAP_MODEL
-    decisions_timeout_s: float = Field(default=10.0, gt=0)
-    # Figures: ask whether an accepted alt text matches the image. Default on: the result
-    # is only an optional note on an otherwise accepted figure (never a required decision,
-    # never a status change), any failure leaves the figure as it is today, it costs about
-    # $0.0001 per figure (2-3% of describing it), and the model's own confidence cannot
-    # tell a wrong alt text from a right one (every real figure: 0.95-0.99), so without
-    # it nothing ever points a reviewer at a factual error. Set false to turn it off.
-    decisions_figure_verify: bool = True
-    # Pre-registered rule (2026-10-08): a note when min(P(ok), 1 - P(factual error)) is
-    # below this. Not calibrated on Harish's labels yet (docs/eval.md).
-    decisions_figure_flag_below: float = Field(default=0.5, ge=0, le=1)
-    # Equations: shadow mode only. P(meaning_changing) is recorded on the fix and counted
-    # in the aggregates; it never changes a status, a confidence or a tier.
-    decisions_equation_shadow: bool = True
-    # Shadow only: P(meaning_changing) at or above this counts as "would flag" in the
-    # aggregates and the eval (research value, tuned in-sample; not a gate).
-    decisions_equation_flag_at: float = Field(default=0.2, ge=0, le=1)
-    # A daily drift canary (ops/canary.py): ~20 fixed requests, at most once per UTC day; an
-    # answer that moves by more than 0.02 logs an ERROR. Only the HTTP cron route runs it,
-    # not `ops cron`, and not with MODEL_PROVIDER=anthropic.
-    decisions_canary: bool = True
-
-    # --- second automated check on Claude (T2-20; docs/steps.md "Second check on Claude")
-    # The Decisions API above is OpenAI's, so under MODEL_PROVIDER=anthropic alt text and
-    # equations had no second look. This one asks a different Claude model (not the one
-    # that read the page), with a different prompt written as an audit (prompts
-    # `check_figure.md`, `check_equation.md`), whether the proposal matches the image.
-    #   off     - never asked. The default: the first real-model walkthrough (2026-11-09)
-    #             showed the shadow check changed no output and cost about 16% of the spend;
-    #   shadow  - asked and recorded (agreement is counted in the aggregates and the eval),
-    #             nothing about the output changes. Turn it on for a measured run;
-    #   enforce - figures only: a flagged alt text gets the optional note "a second
-    #             automated check found a possible mismatch", as the Decisions check does.
-    #             Never a required decision, never a status change. Equations stay shadow.
-    claude_second_check: Literal["off", "shadow", "enforce"] = "off"
-    # Must not be the model that read the page (the cheap and main models) for the check to
-    # be independent; sonnet is neither by default.
-    claude_check_model: str = "claude-sonnet-5-5"
-    claude_check_effort: Effort = "low"
-    # Which equations the check looks at: "accepted" (the proposals that reach a student
-    # without a person's decision, which is what a second look is for; figures are always
-    # only accepted ones) or "all" (also those already waiting for review: more spend, used
-    # to measure the check against the first pass's own doubt).
-    claude_check_scope: Literal["accepted", "all"] = "accepted"
-    # A slow check is skipped (fail-open), it never holds up a conversion; no retries.
-    claude_check_timeout_s: float = Field(default=45.0, gt=0)
-    # Daily canary of the Claude check on fixed synthetic cases with known answers
-    # (ops/claude_canary.py); about 12 requests, at most once per UTC day. Only the HTTP
-    # cron route runs it, not `ops cron` (what production runs).
-    claude_canary: bool = True
-    # More cases than this answered against their known truth is drift (an ERROR line).
-    claude_canary_max_misses: int = Field(default=1, ge=0)
 
     # --- cost and abuse limits (no defaults for the money ones on purpose)
     # MAX_USD_PER_JOB and MAX_USD_PER_PAGE: the values below are OpenAI's; with
@@ -278,9 +175,8 @@ class Settings(BaseSettings):
     # Larger than a conversion takes (MAX_PAGES_PER_JOB pages, MAX_UPLOAD_MB): a file up to
     # this many MB and pages is kept so the person can choose which pages to convert, in
     # parts that each fit (web/pending.py). Also the most one upload request may carry, files
-    # together. The old 30 was chosen under Cloud Run's 32 MiB request limit; Railway documents no
-    # request-size limit (docs/deploy-railway.md). Equal to the limits above, it
-    # turns the feature off (the file is refused, as before).
+    # together. Railway documents no request-size limit (docs/deploy-railway.md). Equal to the
+    # limits above, it turns the feature off (the file is refused, as before).
     max_large_upload_mb: int = Field(default=100, gt=0)
     max_source_pages: int = Field(default=500, gt=0)
     # Word and PowerPoint uploads (T3-30): converted to a tagged PDF by LibreOffice in a
@@ -309,11 +205,12 @@ class Settings(BaseSettings):
     # below, not these, protects the volume.
     storage_per_user_mb: int = Field(default=300, gt=0)
     storage_open_tier_mb: int = Field(default=250, gt=0)
-    # Stored upload bytes of everybody: over it new uploads are refused until the hourly purge
-    # has caught up. 2000 and not more: the daily backup restores the dump into a second
-    # database on the same volume (`restore_check`), so the volume holds about twice the data
-    # while it runs; 2000 MB of uploads twice over, plus overhead, stays inside 5000 MB.
-    storage_global_max_mb: int = Field(default=2000, gt=0)
+    # The database's size (`storage.database_bytes`): over it new uploads are refused until the
+    # hourly purge has caught up. 40% of the volume and not more: the daily backup restores the
+    # dump into a second database on the same volume (`restore_check`), so the volume holds the
+    # database twice while it runs, plus the write-ahead log; two copies at 40% leave a fifth of
+    # the volume for that and for the results of conversions already running.
+    storage_global_max_mb: int = Field(default=POSTGRES_VOLUME_MB * 40 // 100, gt=0)
 
     # --- storage and retention
     database_url: str = "sqlite:///.local/readablestem.db"
@@ -349,9 +246,6 @@ class Settings(BaseSettings):
     email_sender: str | None = None
     # How long an emailed link works, in minutes. It works once.
     email_link_minutes: int = Field(default=15, ge=5, le=60)
-    # Shared secret that a scheduler sends to /internal/cron/* (header X-Cron-Token). Production
-    # does not call that route: its cron service runs `readablestem ops cron` instead.
-    cron_token: SecretStr | None = None
     # Earlier SESSION_SECRET values, comma-separated, accepted for checking a session cookie
     # only (new cookies are signed with SESSION_SECRET). For rotating the secret without
     # signing everyone out: docs/security.md "Rotating the session secret".
@@ -359,15 +253,6 @@ class Settings(BaseSettings):
     # Run the background worker thread inside the web process (one web service).
     run_worker: bool = True
     worker_poll_s: float = Field(default=2.0, gt=0)
-    # Where conversions run. "inline": the web process starts the worker thread (`run_worker`),
-    # as always. "service": the web process starts none and the `readablestem worker` command,
-    # a process of its own, converts (`web.worker_service`); the web process then reads the
-    # worker's liveness, the model provider's health and the sandbox probe from `ops_heartbeat`
-    # (`web.worker_rows`). Rolling back is this one setting.
-    worker_mode: Literal["inline", "service"] = "inline"
-    # How many conversions the `worker` command runs at once (`worker_mode=service`); the web
-    # process's own worker thread is always one.
-    worker_slots: int = Field(default=1, ge=1, le=8)
     # Load the table detector and the structure model when the worker starts (production
     # only), while it waits for its first job, instead of inside that job: 4-5 s off the
     # first conversion after every start. Only for a conversion run in the web process: the
@@ -378,8 +263,8 @@ class Settings(BaseSettings):
     # touched. The web process and its child share the host's RAM (web/isolated_convert.py).
     conversion_memory_mb: int = Field(default=3072, ge=1536, le=16384)
     # How many proxies in front of the app write the caller's address into the right-hand end
-    # of X-Forwarded-For (web/abuse.py): 1 with the platform's front end alone (Railway,
-    # Cloud Run), 2 with another proxy such as Cloudflare's as well, 0 with none (the peer
+    # of X-Forwarded-For (web/abuse.py): 1 with the platform's front end alone
+    # (Railway), 2 with another proxy such as Cloudflare's as well, 0 with none (the peer
     # address is used and the header is ignored).
     trusted_proxy_hops: int = Field(default=1, ge=0, le=5)
     # The per-address and per-person rate limits (web/abuse.py). On by default and required in
@@ -405,59 +290,8 @@ class Settings(BaseSettings):
     # currently promises no analytics); the script also runs only on readablestem.com.
     analytics_enabled: bool = False
 
-    # --- handwriting: reader B (models/math_readers, docs/math-readers.md). A second reading
-    # of one handwritten expression, made to differ from the page pass's. Both readers are OFF
-    # and the pipeline calls one only when `image_pages_second_reader` names it. Each sends the
-    # crop to a model provider, so a
-    # production start is refused while one is on and the privacy notice does not name that
-    # provider (`ops.launch.recipients_notice_problem`). Timeout and retries are
-    # `model_timeout_s` and `model_max_retries`.
-    # Claude reader (ANTHROPIC_API_KEY): another model than the page pass, a prompt of its own
-    # and one high-resolution crop of the expression, with no page text.
-    math_reader_claude_enabled: bool = False
-    math_reader_claude_model: str = "claude-sonnet-5-5"
-    math_reader_claude_effort: Effort = "medium"
-    # OpenAI reader (OPENAI_API_KEY); the model must be priced in models/pricing.py.
-    math_reader_openai_enabled: bool = False
-    math_reader_openai_model: str = "gpt-6-luna"
-    # Local reader (models/math_readers/local_reader.py): TexTeller on CPU, no key and no
-    # network. Off, and not a recipient of anything (it is not in `math_readers_on`).
-    # `math_reader_local_dir` holds the model files (`python -m
-    # readablestem.models.math_readers.local_weights` fetches them; the image does at build
-    # with INSTALL_MATH_READER=true). `_threads` caps ONNX Runtime's threads; `_time_s` is
-    # one read's time budget (a read past it returns no candidates, outcome "timeout").
-    math_reader_local_enabled: bool = False
-    math_reader_local_dir: Path | None = None
-    math_reader_local_threads: int = Field(default=2, ge=1, le=8)
-    math_reader_local_time_s: float = Field(default=20.0, gt=0, le=300)
-    # What all readers together may reserve and spend on one job, inside the job's own caps, so
-    # second readings cannot starve the conversion (`BudgetExceeded("reader_usd")`: no second
-    # reading, not a failed job).
-    math_reader_max_usd_per_job: float = Field(default=0.5, gt=0, le=100)
-    # Which reader reads each handwritten expression's crop a second time, to compare with the
-    # page reading (`pipeline.image_page_reconcile`): "off", or the name of a reader that is
-    # also enabled above. Where the two differ the review card offers the other reading as a
-    # choice; where they agree the item is still a decision. Only "local" runs in the hosted
-    # conversion child (it has no keys and no network); the others run where a caller passes
-    # readers in (`convert_pdf(readers=...)`).
-    image_pages_second_reader: Literal["off", "local", "claude", "openai"] = "off"
-    # The most wall time all second readings of one job may take together; expressions past it
-    # are left with a note and no second reading (a read has its own time budget besides).
-    image_pages_second_reader_time_s: float = Field(default=120.0, gt=0, le=1800)
-
     # --- content features. Each is off by default in code until its eval
-    # says it helps (which ones production turns on: ops/production.profile.toml);
-    # ConversionOptions.from_settings reads them for every conversion.
-    # Rebuild data tables as <table> (off: a detected table is kept as an image of the
-    # table with a required decision, "table not rebuilt").
-    feature_tables: bool = False
-    # Long descriptions and data tables for complex figures, and the colour-only flag.
-    feature_long_descriptions: bool = False
-    # Keep coloured text (colours adjusted to 4.5:1 contrast) and note colour references.
-    feature_colour: bool = False
-    # Per-course notation memory: hints for the equation step, spoken readings, bold
-    # letters in running text as maths, "remember for this course" on the review screen.
-    feature_notation_memory: bool = False
+    # says it helps (which ones production turns on: ops/production.profile.toml).
     # Scanned and handwritten pages (`page_type`) can be read from an image of the page by one
     # vision call each and put into the document as elements that are all review items (ADR 0007,
     # pipeline/image_page.py). In the web app this flag only OFFERS the option: the upload form
@@ -493,18 +327,11 @@ class Settings(BaseSettings):
     # measurement was made on it (`pipeline.page_reader.MEASURED`). The image-page path keeps
     # `image_pages_model`.
     page_reader_model: str = "claude-sonnet-5-5"
-    # LaTeX and Beamer source uploads (`readablestem.source`): a `.tex` file or a zip of a
+    # LaTeX source uploads (`readablestem.source`): a `.tex` file or a zip of a
     # project, converted by LaTeXML in a sandbox. Off until `readablestem ops sandbox-probe`
     # passes on the deployed image and the image was built with INSTALL_LATEXML (docs/security.md,
     # "Running uploaded TeX").
     feature_latex_source: bool = False
-    # A .zip of documents is a batch: each PDF and each LaTeX project in it becomes a document
-    # (`web/batch_intake.py`, docs/web.md "Zip of documents and the batch page").
-    feature_batch_zip: bool = False
-    # Beamer decks within LaTeX source: frames become sections, overlay steps follow the slide-deck
-    # rules (docs/web.md, "LaTeX source"). Only with FEATURE_LATEX_SOURCE; off until real decks
-    # have been looked at (the spike used decks written for it).
-    feature_beamer_source: bool = False
     # Word (.docx) uploads read from the file itself, not from a LibreOffice PDF of it
     # (`source.docx_reader`): headings, lists, tables with their header rows and spans, footnotes,
     # links, the picture alt text the author wrote and the equations typed in Word (read exactly,
@@ -514,16 +341,9 @@ class Settings(BaseSettings):
     # (it is refused or fails to start). On, the reader's result is the document; no PDF is made
     # and no second reading is compared with it (WS18.19 to WS18.21 are not built).
     feature_word_source: bool = False
-    # A class link (`web.links`, WS27.2): the owner of a finished document makes one link that
-    # lets whoever holds it read the published student version, with no sign-in, until an end
-    # date at most 180 days away. OFF: no section on the share page, `/s/...` answers 404 and
-    # no link can exist. Not to be turned on until the privacy, terms and limits pages say what
-    # a link holder can see and the service has terms for publishing and a takedown contact
-    # (docs/deploy-railway.md, "Before FEATURE_CLASS_LINK is turned on").
-    feature_class_link: bool = False
     # Course grants (`web.shares`, WS27.1): the owner of a course gives a person (by the address
     # they sign in with) the right to view or review every document in it, now and later, from
-    # the course page's "People" section. Needs `FEATURE_NOTATION_MEMORY` (the course pages).
+    # the course page's "People" section.
     # OFF: no People section, its routes answer 404 for everyone, and a grant row gives no right
     # even if one exists. Not to be turned on until the public pages say who can see a document
     # (docs/deploy-railway.md, "Before FEATURE_COURSE_GRANTS is turned on").
@@ -537,7 +357,9 @@ class Settings(BaseSettings):
     # Claude stops scaling a picture down).
     image_pages_dpi: int = Field(default=200, ge=72, le=400)
     # Compare each converted page's ink with the regions its blocks account for, and make
-    # a stretch the reading left out a required decision (`pipeline.image_page_omission`).
+    # a stretch the reading left out a required decision (`pipeline.image_page_omission`). On a
+    # page the page reader read from its picture the same check gives an optional note until it
+    # is measured there (`page_reader_build.READER_INK_CHECK_REQUIRED`).
     image_pages_omission_check: bool = True
     # ... and read the stretch from a picture of just that part, so that what the first reading
     # left out is converted (with its own decision) and not only flagged
@@ -556,25 +378,6 @@ class Settings(BaseSettings):
     # open-tier pool bound it all the same (`web.worker.job_caps`).
     image_pages_usd_per_page: float = Field(default=0.25, gt=0)
     image_pages_max_usd_per_job: float = Field(default=7.5, gt=0)
-    # Write each converted equation's stored speech text (`pipeline.speech`, the reading
-    # shown on the review screen) as the `alttext` attribute of its <math>. OFF until a
-    # person has checked it with NVDA + MathCAT (and ideally JAWS and VoiceOver): some
-    # screen readers read `alttext` in place of the maths structure, which would take
-    # away navigation inside the equation. Steps: docs/mathml-alttext.md.
-    mathml_alttext: bool = False
-
-    # The web process keeps the review screen's page and region pictures it just made, so a page
-    # asked for again does not start MuPDF again (`web.page_images.RenderCache`). The bound is
-    # the bytes of the pictures: a 144 dpi page is 100 to 400 KB, so 32 MB holds a 100-page
-    # review, and the web process on the small production plan has little memory to give. 0
-    # keeps nothing.
-    page_image_cache_mb: int = Field(default=32, ge=0, le=512)
-
-    # --- tracing (off by default; never on for private-inputs/ runs)
-    tracing_enabled: bool = False
-    langfuse_public_key: str | None = None
-    langfuse_secret_key: SecretStr | None = None
-    langfuse_host: str | None = None
 
     log_level: str = "INFO"
 
@@ -658,16 +461,6 @@ class Settings(BaseSettings):
                     f"PAGE_READER_MODEL={self.page_reader_model!r} with prompt {version}; "
                     f"the measured pairs are {pairs}"
                 )
-        return self
-
-    @model_validator(mode="after")
-    def _second_reader_enabled(self) -> Settings:
-        """A second reader that is not enabled has no model files or key to read with."""
-        name = self.image_pages_second_reader
-        if name != "off" and not getattr(self, f"math_reader_{name}_enabled"):
-            raise ValueError(
-                f"IMAGE_PAGES_SECOND_READER={name} needs MATH_READER_{name.upper()}_ENABLED=true"
-            )
         return self
 
     @model_validator(mode="after")
@@ -760,17 +553,9 @@ class Settings(BaseSettings):
 
     def anthropic_effort_for(self, model: str) -> Effort:
         """The effort to ask `model` for: the main model's, else the cheap model's."""
-        if model == self.claude_check_model and model not in {self.main_model, self.cheap_model}:
-            return self.claude_check_effort
         return (
             self.anthropic_effort_main if model == self.main_model else self.anthropic_effort_cheap
         )
-
-    def accept_confidence_for(self, model: str | None) -> float:
-        """The confidence from which an answer of `model` is accepted without review."""
-        if model is not None and model in self.accept_confidence_by_model:
-            return self.accept_confidence_by_model[model]
-        return self.auto_accept_confidence
 
     def require_anthropic_key(self) -> str:
         key = self.anthropic_api_key
@@ -792,18 +577,6 @@ class Settings(BaseSettings):
         if self.openai_api_key is None or not self.openai_api_key.get_secret_value():
             raise ConfigError("OPENAI_API_KEY is not set (put it in .env; never commit it)")
         return self.openai_api_key.get_secret_value()
-
-    @property
-    def math_readers_on(self) -> list[str]:
-        """The enabled reader B names (each sends the crop to its provider), fixed order."""
-        return [
-            name
-            for name, on in (
-                ("claude", self.math_reader_claude_enabled),
-                ("openai", self.math_reader_openai_enabled),
-            )
-            if on
-        ]
 
     def production_profile(self) -> Settings:
         """These settings with every behaviour setting at its production value (the production
@@ -836,7 +609,6 @@ class Settings(BaseSettings):
                 ("SESSION_SECRET", self.session_secret),
                 ("GOOGLE_CLIENT_ID", self.google_client_id),
                 ("GOOGLE_CLIENT_SECRET", self.google_client_secret),
-                ("CRON_TOKEN", self.cron_token),
                 (self.provider_key_name, self.provider_key()),
                 ("CONTACT_EMAIL", self.contact_email),
             ]
@@ -844,11 +616,6 @@ class Settings(BaseSettings):
         ]
         if missing:
             raise ConfigError("production start refused; missing: " + ", ".join(missing))
-        cron = self.cron_token.get_secret_value() if self.cron_token else ""
-        if len(cron) < MIN_CRON_TOKEN_CHARS:
-            raise ConfigError(
-                f"CRON_TOKEN must be at least {MIN_CRON_TOKEN_CHARS} characters in production"
-            )
         if self.analytics_enabled:
             from readablestem.ops.launch import analytics_notice_problem
 
@@ -856,16 +623,6 @@ class Settings(BaseSettings):
                 raise ConfigError(
                     f"ANALYTICS_ENABLED=true is refused in production: {problem}. "
                     "Update the notice (web/templates/privacy.html) first"
-                )
-        if self.math_readers_on:
-            from readablestem.ops.launch import recipients_notice_problem
-
-            if (problem := recipients_notice_problem(self)) is not None:
-                raise ConfigError(
-                    "a handwriting reader (MATH_READER_CLAUDE_ENABLED, "
-                    f"MATH_READER_OPENAI_ENABLED) is refused in production: {problem}. "
-                    "Update the notice (web/templates/privacy.html) and the vendor sheet "
-                    "(docs/vendor-information.md) first"
                 )
         # What the settings send to a model, and what the notice says is stored and deleted:
         # every kind of material that is on must be stated on the rendered privacy notice
@@ -879,11 +636,6 @@ class Settings(BaseSettings):
                 + "; ".join(problems)
                 + ". State it on the page (web/templates/privacy.html, web/recipients.py) first"
             )
-        if self.image_pages_second_reader != "off":
-            from readablestem.ops.launch import second_reader_problem
-
-            if (problem := second_reader_problem(self)) is not None:
-                raise ConfigError(f"production start refused: {problem}")
         if self.dev_login_enabled:
             raise ConfigError("DEV_LOGIN_ENABLED must be false in production")
         if self.fake_models:
@@ -957,7 +709,7 @@ def with_provider(
     main_model: str | None = None,
     cheap_model: str | None = None,
 ) -> Settings:
-    """`base` with another provider and/or other role models, for one eval or proof run.
+    """`base` with another provider and/or other role models, for one eval run.
 
     `main_model` and `cheap_model` name models of the provider the result uses. Everything
     else (keys, limits, flags) is copied. With no change asked for, `base` itself is returned.

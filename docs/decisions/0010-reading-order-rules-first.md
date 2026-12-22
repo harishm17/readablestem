@@ -27,7 +27,7 @@ the rules' "stitching" faults come from not having one. The accuracy rounds of N
 measured it, with no model cost, on pages the tool had to read in order.
 
 **Development figures** (the pages are in `layout-dev-1`, which is development in
-[eval.md](../eval.md), "Layout gold sets"; no figure here comes from `layout-heldout-1`, and the
+[eval.md](../eval.md); no figure here comes from `layout-heldout-1`, and the
 scores of the half once kept sealed are not quoted on their own):
 
 | Measure | Reader before the rules | Rules, first round | Rules, second round | Learned reader |
@@ -43,7 +43,7 @@ on the same rules. Measured on layout-dev-1's 267 pages, with no model: 141 page
 tree off and 163 with it on (22 made right, none made wrong), and on the 91 corpus gold pages
 70 right off and 82 on (none made wrong). Those figures are from 2026-11-18 and 2026-11-19 and
 are the builders' counts; the tree stayed off in production until the paid re-recording of
-pipeline 0.5.18 (2026-11-23), which turned it on (`docs/layout.md`, "Measured").
+pipeline 0.5.18 (2026-11-23), which turned it on (the older `docs/layout.md`, see [history.md](../history.md)).
 
 **Cost.** A learned reader takes about 3.5 CPU-seconds and up to 1.4 GB of memory a page. The
 rules take 0.607 s a page today and 0.799 s with the second round's rules (542 development
@@ -93,7 +93,7 @@ on; until then reading order is found by rules and checked.
 ## Amendment 2026-11-27: the model's page order is on in production
 
 The run on held-out real pages was made once, for pipeline 0.5.23 (`layout-heldout-1`, 247
-gold pages of 49 documents; [eval.md](../eval.md), "The switch release of 2026-11-27"). With
+gold pages of 49 documents). With
 the step on, against the rules of 0.5.22, in the page a student is given: 192 pages right
 against 191, 140 with no fault against 113, 21 documents with every gold page right against 20,
 furniture read aloud on 13 pages against 20, a paragraph cut on 36 against 52, and paragraphs

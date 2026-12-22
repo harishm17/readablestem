@@ -83,7 +83,6 @@ from readablestem.eval import equations_v2 as v2
 from readablestem.eval import gate, prose_classes, prose_wer, run_record, table_maths
 from readablestem.eval import image_pages as image_pages_eval
 from readablestem.eval import judge as judge_mod
-from readablestem.eval import verifier_metrics as vm
 from readablestem.eval.equations import (
     EquationScore,
     MathMLError,
@@ -711,8 +710,6 @@ def equation_item(record: dict, fix: Fix, settings: Settings) -> dict:
         "wrong": not score.exact_lenient,
         "wrong_not_required": not score.exact_lenient and triage.tier_for(fix) != "required",
         **_calls_summary(fix.calls),
-        # Second automated check, shadow mode (ADR 0005; eval.verifier_metrics).
-        **vm.equation_fields(fix),
     }
 
 
@@ -828,7 +825,6 @@ def equation_metrics(items: Sequence[dict]) -> dict:
         "by_display": _group_rates(items, "display", ["block", "inline"]),
         "selective": selective_table(items),
         "review_load": equation_review_load(items),
-        "second_check": vm.equation_metrics(items),
     }
 
 
@@ -1213,8 +1209,6 @@ def figure_item(record: dict, fix: Fix, judgement: judge_mod.Judgement | None) -
         "judge_latency_ms": judgement.call.latency_ms if judgement is not None else 0,
         "judge_prompt_version": judgement.call.prompt_version if judgement is not None else None,
         **_calls_summary(fix.calls),
-        # Second automated check (ADR 0005; eval.verifier_metrics).
-        **vm.figure_fields(fix),
     }
 
 
@@ -1258,7 +1252,6 @@ def figure_metrics(items: Sequence[dict]) -> dict:
         "judge_mean_score": mean(i["judge_score"] for i in judged),
         "judge_factual_error_rate": rate(bool(i["judge_factual_error"]) for i in judged),
         "decorative_rate": rate(bool(i["decorative"]) for i in items if i["has_proposal"]),
-        "second_check": vm.figure_metrics(items),
     }
     if any(i.get("long_descriptions") for i in items):
         metrics["long_descriptions"] = long_description_metrics(items)
@@ -1276,9 +1269,8 @@ def _figure_inputs(media: EvalMedia, units: list[dict]) -> list[bytes]:
 def _eval_figures(
     cfg: EvalConfig, units: list[dict], pngs: list[bytes]
 ) -> tuple[list[dict], str | None]:
-    # The options the app would use (FEATURE_LONG_DESCRIPTIONS): with long descriptions
-    # on, the step sends its long prompt and the long-description judge grades the
-    # extra output too.
+    # The options the app would use. The long-description judge grades the long description
+    # and the data table.
     options = ConversionOptions.from_settings(cfg.settings)
     items = []
     for index, (record, png) in enumerate(zip(units, pngs, strict=True)):
@@ -1306,7 +1298,7 @@ def _eval_figures(
                 )
             long_judgement = None
             proposal = fix.figure
-            if options.long_descriptions and proposal and figure_details.has_details(proposal):
+            if proposal and figure_details.has_details(proposal):
                 long_judgement = judge_mod.judge_long(
                     proposal.long_description,
                     proposal.data_table,
@@ -1318,18 +1310,17 @@ def _eval_figures(
                 )
         except BudgetExceeded as exc:
             return items, f"budget_{exc.scope}"
-        item = figure_item(record, fix, judgement)
-        if options.long_descriptions:
-            item |= long_description_fields(fix, long_judgement)
-        items.append(item)
+        items.append(
+            figure_item(record, fix, judgement) | long_description_fields(fix, long_judgement)
+        )
     return items, None
 
 
-# Long descriptions (FEATURE_LONG_DESCRIPTIONS; docs/eval.md "Long descriptions").
+# Long descriptions (docs/eval.md "Long descriptions").
 
 
 def long_description_fields(fix: Fix, judgement: judge_mod.LongJudgement | None) -> dict:
-    """Per-item fields of a figure described with long descriptions on."""
+    """Per-item fields of a figure's long description and data table."""
     figure = fix.figure
     verdict = judgement.verdict if judgement is not None else None
     failed = {c.code for c in fix.failed_checks}
@@ -1538,7 +1529,6 @@ def document_page_item(
                 "tier_reasons": triage.tier_reasons(fix) if fix is not None else [],
                 "pred_latex": proposal.latex if proposal is not None else None,
                 "pred_mathml": read,
-                **_shadow_pair(fix),
             }
         )
     matched_gold = {gi for gi, _, _ in pairs}
@@ -1828,14 +1818,7 @@ def _page_pass_fields(element: Element, fix: Fix | None) -> dict[str, Any]:
         "page_status": element.page_status,
         "page_latex": element.page_latex,
         "page_reading": reading,
-        "escalation": fix.escalation if fix is not None else None,
     }
-
-
-def _shadow_pair(fix: Fix | None) -> dict[str, Any]:
-    """The final proposal's shadow answer for a matched pair (None without one)."""
-    fields = vm.equation_fields(fix) if fix is not None else {}
-    return {key: fields.get(key) for key in ("shadow_p_meaning", "shadow_flagged")}
 
 
 def _split_pieces(
@@ -2056,7 +2039,6 @@ def document_metrics(items: Sequence[dict]) -> dict:
         "axe_error_pages": sum(i["axe_status"] == "error" for i in items),
         "page_errors": _page_errors(items),
         "review_load": document_review_load(items),
-        "second_check": vm.document_metrics(items),
         **_scan_metrics(items, gold),
     }
 
@@ -2397,13 +2379,10 @@ def _document_section(
         prose_pred = prose_wer.prose_only(prose_wer.predicted_words(result, include_math=False))
         item["prose_only"] = prose_wer.score(prose_wer.prose_only(prose_key), prose_pred).as_dict()
         item["prose_bag"] = prose_wer.bag_score(prose_wer.prose_only(prose_key), prose_pred)
-    item["verifier"] = vm.page_summary(result.fixes)
-    item["verifier_cost_usd"] = sum(f.verifier_cost_usd for f in result.fixes)
-    item["verifier_requests"] = sum(vm.requests_sent(f) for f in result.fixes)
     item["latency_ms"] = result.stats.latency_ms or item["latency_ms"]
     item["prompt_versions"] = dict(result.prompt_versions) or item["prompt_versions"]
     # One item is one OpenStax section printed to a PDF of many pages: cost per PDF
-    # page is the figure to compare with production (`ops report`), not per item.
+    # page is the figure to compare with production, not per item.
     item["pdf_pages"] = result.stats.pages
     # The dev-v2 classes with gold but no equation/heading scorer (scripts, code,
     # glossary, hyphenated words): scored on the output HTML; absent without such gold.
@@ -2438,10 +2417,10 @@ METRICS: dict[str, Callable[[Sequence[dict]], dict]] = {
 STEP_PROMPTS = {
     "equations": {"equation": equation_step.PROMPT_VERSION},
     "headings": {},
-    "figures": {"figure": figure_step.PROMPT_VERSION},
+    "figures": {"figure": figure_step.LONG_PROMPT_VERSION},
     "document": {
         "equation": equation_step.PROMPT_VERSION,
-        "figure": figure_step.PROMPT_VERSION,
+        "figure": figure_step.LONG_PROMPT_VERSION,
     },
 }
 
@@ -2481,10 +2460,7 @@ def _cost(task: str, items: Sequence[dict], budget: JobBudget | None) -> dict:
     refused) was paid for but is not in `items`. `budget_spent_usd` includes it;
     `dropped_usd` is the difference.
     """
-    # The second automated check is part of what the pipeline spends (ADR 0005); it is
-    # also reported on its own so the added cost is visible.
-    verifier_cost = sum(i.get("verifier_cost_usd", 0.0) for i in items)
-    step_cost = sum(i.get("cost_usd", 0.0) for i in items) + verifier_cost
+    step_cost = sum(i.get("cost_usd", 0.0) for i in items)
     judge_cost = sum(
         i.get("judge_cost_usd", 0.0) + i.get("long_judge_cost_usd", 0.0) for i in items
     )
@@ -2500,9 +2476,6 @@ def _cost(task: str, items: Sequence[dict], budget: JobBudget | None) -> dict:
         "per_item_usd": step_cost / n if n else None,
         "per_item_unit": unit,
         "model_calls": calls,
-        "verifier_usd": verifier_cost,
-        "verifier_per_item_usd": verifier_cost / n if n else None,
-        "verifier_requests": sum(i.get("verifier_requests", 0) for i in items),
     }
     if task == "figures":
         out["judge_usd"] = judge_cost
@@ -2510,7 +2483,6 @@ def _cost(task: str, items: Sequence[dict], budget: JobBudget | None) -> dict:
         pdf_pages = sum(i.get("pdf_pages", 0) for i in items)
         out["pdf_pages"] = pdf_pages
         out["per_pdf_page_usd"] = step_cost / pdf_pages if pdf_pages else None
-        out["verifier_per_pdf_page_usd"] = verifier_cost / pdf_pages if pdf_pages else None
         if any("image_pages" in i for i in items):  # the image page pass ran (ADR 0007)
             out["image_pages_usd"] = sum(i.get("image_pages_cost_usd", 0.0) for i in items)
     if budget is not None:
@@ -2696,51 +2668,6 @@ def _review_rows(task: str, load: dict) -> list[tuple[str, Any]]:
     return rows
 
 
-def _usd(value: float | None) -> str:
-    """A small dollar amount with enough digits to read (the check costs ~$0.00005)."""
-    return "n/a" if value is None else f"${value:.6f}"
-
-
-def _second_check_rows(task: str, metrics: dict) -> list[tuple[str, Any]]:
-    """Headline numbers of `eval.verifier_metrics` for one report."""
-    check = metrics["second_check"]
-    if task == "figures":
-        agreement = check["agreement_with_judge"]
-        return [
-            ("answered", check["answered"]),
-            ("outcomes", check["outcomes"]),
-            ("flagged", check["flagged"]),
-            ("flag_rate", check["flag_rate"]),
-            ("agreement_with_judge", agreement["raw_agreement"]),
-            ("kappa_with_judge", agreement["kappa"]),
-            ("auroc_vs_judge_fail", agreement["auroc_score_vs_judge_fail"]),
-            ("cost_per_figure_usd", _usd(check["per_figure_usd"])),
-        ]
-    shadow = check["final"] if task == "equations" else check["equations_matched"]
-    rows: list[tuple[str, Any]] = [
-        ("answered (final proposal)", shadow["answered"]),
-        ("wrong (not exact_lenient)", shadow["wrong"]),
-        ("auroc_vs_wrong", shadow["auroc_vs_wrong"]),
-        ("auroc_vs_wrong_excluding_scorer_gaps", shadow["auroc_vs_wrong_excluding_scorer_gaps"]),
-        ("would_flag", shadow["would_flag"]),
-        ("would_flag_precision", shadow["would_flag_precision"]),
-        ("would_flag_recall", shadow["would_flag_recall"]),
-    ]
-    if task == "equations":
-        rows += [
-            ("cheap_stage_answered", check["cheap_stage"]["answered"]),
-            ("cheap_stage_would_flag", check["cheap_stage"]["would_flag"]),
-            ("cost_per_equation_usd", _usd(check["per_equation_usd"])),
-        ]
-    else:
-        rows += [
-            ("figure_checked", check["figure_checked"]),
-            ("figure_flagged", check["figure_flagged"]),
-            ("cost_per_pdf_page_usd", _usd(check["per_pdf_page_usd"])),
-        ]
-    return rows
-
-
 def _class_rows(metrics: dict) -> list[tuple[Any, ...]]:
     """One row per class of `prose_classes.summarize`: n, the count that is right, its
     rate, and the other results."""
@@ -2804,11 +2731,8 @@ def format_markdown(report: dict) -> str:
     if "review_load" in metrics:
         lines += ["", "### Review load", ""]
         lines += _table(["metric", "value"], _review_rows(report["task"], metrics["review_load"]))
-    if "second_check" in metrics:
-        lines += ["", "### Second automated check (Decisions API)", ""]
-        lines += _table(["metric", "value"], _second_check_rows(report["task"], metrics))
     if "long_descriptions" in metrics:
-        lines += ["", "### Long descriptions (FEATURE_LONG_DESCRIPTIONS on)", ""]
+        lines += ["", "### Long descriptions", ""]
         long = metrics["long_descriptions"]
         lines += _table(["metric", "value"], ((k, long[k]) for k in LONG_HEADLINE))
     if metrics.get("prose_classes"):

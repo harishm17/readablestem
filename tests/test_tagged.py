@@ -22,6 +22,7 @@ from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import figure_step, page_links, source_facts, tagged, text_pass
 from readablestem.pipeline.layout import analyze, heading_levels, stated, tagged_level
 from readablestem.web import pdf_probe
+from steps_support import figure_element, make_settings
 from tagged_support import (
     alternating,
     no_pages_until_loaded,
@@ -31,7 +32,6 @@ from tagged_support import (
     table_file,
     walled_file,
 )
-from test_steps_support import figure_element, make_settings, use_fallback_router
 
 FIXTURE = Path(__file__).parent / "fixtures" / "tagged" / "tagged_notes.pdf"
 ALT = "Bar chart: the period rises with the length of the string"
@@ -119,12 +119,13 @@ def _marked_page(
     resolves: bool = True,
     unlisted: tuple[int, ...] = (),
     above: str = "Div",
+    roles: str = "",
 ) -> pymupdf.Page:
     """One page whose content stream is `content(font)`; `kids` are the (type, MCID, alt text)
     elements of one Document element, in order, which sits `depth` levels below the tree's root.
     With `resolves=False` the number tree gives the page nothing; the `unlisted` kids (by MCID)
     are in the number tree but not in their parent's `/K`; the `depth` elements above are of type
-    `above`. Nothing else is in the file."""
+    `above`; `roles` is the tree's RoleMap entries. Nothing else is in the file."""
     doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((72, 100), "x")
@@ -156,7 +157,11 @@ def _marked_page(
     entry = f"0 [{' '.join(made)}]" if resolves else ""
     doc.update_object(parents, f"<< /Nums [{entry}] >>")
     first = levels[0] if levels else top
-    doc.update_object(root, f"<< /Type /StructTreeRoot /K {first} 0 R /ParentTree {parents} 0 R >>")
+    doc.update_object(
+        root,
+        f"<< /Type /StructTreeRoot /K {first} 0 R /ParentTree {parents} 0 R "
+        f"/RoleMap << {roles} >> >>",
+    )
     doc.xref_set_key(page.xref, "StructParents", "0")
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
@@ -176,6 +181,19 @@ def test_an_element_below_a_type_the_file_does_not_define_is_still_in_the_tree()
         content, [("P", 0, ""), ("Figure", 1, "A neutral figure")], depth=1, above="Lbody"
     )
     assert [f.alt for f in stated.tags(page).figures] == ["A neutral figure"]
+
+    # a role named in Latin-1, not UTF-8 ("Titre" with an accent), is mapped as any other, and
+    # costs the page none of its stated figures, headings or tables
+    def titled(f):
+        heading = f"/T << /MCID 2 >> BDC BT /{f} 11 Tf 72 720 Td (Heading words) Tj ET EMC\n"
+        return heading + content(f)
+
+    kids = [("P", 0, ""), ("Figure", 1, "A neutral figure"), ("Titre#E9", 2, "")]
+    found = stated.tags(_marked_page(titled, kids, roles="/Titre#E9 /H1"))
+    assert [f.alt for f in found.figures] == ["A neutral figure"]
+    assert found.headings == ((1, "Heading words"),)
+    latin = re.sub(rb"/S/P(?=[^A-Za-z])", b"/S/Titre#E9", table_file([_FIRST]))
+    assert [_grid(t) for t in _tables(latin)] == [_FIRST[4]]
 
 
 def test_a_page_whose_tree_cannot_be_read_gives_no_figures_and_never_raises():
@@ -396,13 +414,13 @@ def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
     # page: 20 pages of 20,000 entries is 400,000 (a real course file has at most 165 on a page
     # and 22,844 in all), as does a page that lists 5,001. A small shared array is accepted.
     with pytest.raises(pdf_probe.ProbeRejected) as refused:
-        pdf_probe.probe(share.tobytes(), max_pages=50)
+        pdf_probe.inspect(share.tobytes(), max_pages=50)
     assert refused.value.code == "too_many_links"
     one = pymupdf.open()
     one.new_page().insert_text((72, 72), "x")
     one.xref_set_key(one[0].xref, "Annots", f"[{' '.join(f'{near} 0 R' for _ in range(5_001))}]")
     with pytest.raises(pdf_probe.ProbeRejected) as refused:
-        pdf_probe.probe(one.tobytes(), max_pages=50)
+        pdf_probe.inspect(one.tobytes(), max_pages=50)
     assert refused.value.code == "too_many_links"
     small = pymupdf.open()
     for number in range(21):
@@ -411,7 +429,7 @@ def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
     small.update_object(list_of, f"[{' '.join(f'{near} 0 R' for _ in range(100))}]")
     for number in range(21):
         small.xref_set_key(small[number].xref, "Annots", f"{list_of} 0 R")
-    assert pdf_probe.probe(small.tobytes(), max_pages=50) == 21
+    assert pdf_probe.inspect(small.tobytes(), max_pages=50)[0] == 21
 
 
 def test_a_part_whose_pages_the_tree_does_not_cover_does_not_say_it_is_tagged():
@@ -962,12 +980,7 @@ def test_a_table_listed_again_and_again_in_the_tree_is_read_in_bounded_time():
 # ----------------------------------------------------------------- the figure step
 
 
-@pytest.fixture
-def router(monkeypatch):
-    use_fallback_router(monkeypatch)
-
-
-def test_when_the_model_gives_nothing_the_tag_is_the_proposal(router):
+def test_when_the_model_gives_nothing_the_tag_is_the_proposal():
     element = figure_element().model_copy(update={"source_alt": ALT})
     client = FakeVisionClient(responders={"figure": lambda req: None})
     fix = figure_step.describe(element, b"\x89PNG crop", client=client, settings=make_settings())

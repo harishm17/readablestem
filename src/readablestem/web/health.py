@@ -1,12 +1,13 @@
 """Readiness (`/readyz`) and the SIGTERM hook.
 
-`/healthz/ops` says the scheduled tasks ran: the backup within 26 hours, the cron within 2. It
-answers with the status word alone; which task is late, the storage, the sandbox probe and the
-production profile's hash are the admin's (`ops_report`, `/admin/health`, `/admin`).
+`/healthz/ops` says the scheduled tasks ran (the backup within 26 hours, the cron within 2)
+and the queue moves: no document that could start has waited `QUEUE_LATE_S`, and no more than
+`FAILURES_PER_HOUR` stopped on our side in the last hour. It answers with the status word
+alone; which check failed, the numbers, the storage, the sandbox probe and the production
+profile's hash are the admin's (`ops_report`, `/admin/health`, `/admin`).
 `/healthz` says the process answers and the database does. `/readyz` says the service can
 do its job: the database answers and takes a write within a second, the worker thread is
-alive and not stuck (with `WORKER_MODE=service`, the worker process's `ops_heartbeat` rows say
-so, `web.worker_rows`), and the model provider is set up. Each check is one word; nothing in the
+alive and not stuck, and the model provider is set up. Each check is one word; nothing in the
 answer comes from a setting's value, so a key or a connection string can never end up in it.
 
 The host sends SIGTERM and later kills the process. On Railway the gap is
@@ -26,13 +27,14 @@ from collections.abc import Callable
 from datetime import timedelta
 from types import FrameType
 
-from sqlalchemy import select, text, update
+from sqlalchemy import and_, func, or_, select, text, update
+from sqlalchemy.orm import Session
 
 from readablestem.config import Settings
-from readablestem.ops import canary, heartbeat, profile
-from readablestem.web import storage
-from readablestem.web.database import ping
-from readablestem.web.db import ErrorAggregate, OpsHeartbeat, session_scope, utcnow
+from readablestem.ops import heartbeat, profile
+from readablestem.web import access, states, storage
+from readablestem.web.database import as_utc, ping
+from readablestem.web.db import Job, JobStatus, OpsHeartbeat, User, session_scope, utcnow
 from readablestem.web.deps import AppContext
 from readablestem.web.logsafe import log_event
 
@@ -88,64 +90,94 @@ def _write_check(engine) -> str:
     return "ok"
 
 
-CANARY_DAYS = 7  # how far back the admin looks for a canary's latest result
+# What the owner is told of through `/healthz/ops` (and so the uptime email): a document that
+# could start has waited this long, or more than this many stopped on our side in an hour.
+QUEUE_LATE_S = 30 * 60
+FAILURES_PER_HOUR = 3
+# Stops on our side, not the file's: the retryable ones without the day's budget (a cap the
+# owner set, said on `/status`, not a fault).
+OUR_SIDE_FAILURES = states.RETRYABLE_FAILURES - {"budget_daily"}
 
 
-def canary_days(session, days: int = CANARY_DAYS) -> dict[str, dict[str, str] | None]:
-    """The latest result of each daily canary (`ops.canary.run_daily`) in the last `days` days:
-    {"decisions": {"day": ..., "status": ...}, "claude": ...}, None for one with no result (it
-    is off here, or has not run). Read from the day's counts, so it is the same whichever of the
-    HTTP cron route and `ops cron` ran it."""
-    since = (utcnow() - timedelta(days=days)).date()
-    rows = session.execute(
-        select(ErrorAggregate.day, ErrorAggregate.category)
-        .where(ErrorAggregate.step == canary.CANARY_STEP, ErrorAggregate.day >= since)
-        .order_by(ErrorAggregate.day.desc())
-    ).all()
-    found: dict[str, dict[str, str] | None] = {"decisions": None, "claude": None}
-    for day, category in rows:
-        kind, _, status = category.partition(":")
-        if kind in found and found[kind] is None and status and status != "run":
-            found[kind] = {"day": day.isoformat(), "status": status}
-    return found
+def queue_numbers(session: Session, ctx: AppContext) -> dict[str, int]:
+    """`oldest_wait_s`: how long the oldest queued document a worker could start now has
+    waited since it last went into the queue (`Job.queued_at`; 0 when there is none; a
+    document held back by today's budget or the open pool is not late). `failed_last_hour`:
+    conversions that stopped with an `OUR_SIDE_FAILURES` code in the last hour, those of a
+    document that still has its earlier file (`Job.unfinished_code`) too."""
+    now = utcnow()
+    oldest = 0
+    if not ctx.guard.cap_reached(ctx.min_headroom_usd):
+        startable = [Job.status == JobStatus.QUEUED, User.is_allowed.is_(True)]
+        if ctx.guard.cap_reached(ctx.min_headroom_usd, pool=access.POOL_OPEN):
+            startable.append(User.access_tier != access.OPEN)
+        since = as_utc(
+            session.scalar(
+                select(func.min(func.coalesce(Job.queued_at, Job.created_at)))
+                .join(User, User.id == Job.user_id)
+                .where(*startable)
+            )
+        )
+        oldest = max(0, int((now - since).total_seconds())) if since is not None else 0
+    ours, since_when = sorted(OUR_SIDE_FAILURES), now - timedelta(hours=1)
+    failed = session.scalar(
+        select(func.count()).where(
+            or_(
+                and_(
+                    Job.status == JobStatus.FAILED,
+                    Job.error_code.in_(ours),
+                    Job.finished_at >= since_when,
+                ),
+                and_(Job.unfinished_code.in_(ours), Job.unfinished_at >= since_when),
+            )
+        )
+    )
+    return {"oldest_wait_s": oldest, "failed_last_hour": int(failed or 0)}
 
 
 def ops_freshness(ctx: AppContext) -> tuple[bool, list[str]]:
     """(fresh, stale names): the backup ran in the last 26 hours and the cron in the last 2
-    (`ops.heartbeat`). Names only. A database that does not answer is reported as
-    "database", so the outside check cannot pass on a failed read."""
+    (`ops.heartbeat`); "queue" and "failures" when `queue_numbers` passes its bounds. Names
+    only. A database that does not answer is reported as "database", so the outside check
+    cannot pass on a failed read."""
     try:
         with session_scope(ctx.factory) as session:
             stale = heartbeat.stale_names(session)
             full = storage.global_full(session, ctx.settings)
+            queue = queue_numbers(session, ctx)
     except Exception:
         return False, ["database"]
     if full:  # new uploads are being refused until the purge has caught up (`web.storage`)
-        stale = sorted([*stale, "storage"])
-    return not stale, stale
+        stale = [*stale, "storage"]
+    if queue["oldest_wait_s"] > QUEUE_LATE_S:
+        stale = [*stale, "queue"]
+    if queue["failed_last_hour"] > FAILURES_PER_HOUR:
+        stale = [*stale, "failures"]
+    return not stale, sorted(stale)
 
 
 def ops_report(ctx: AppContext) -> tuple[bool, dict[str, object]]:
     """`(fresh, details)` for the admin: the status word, the stale names, the storage
-    report, the daily canaries' latest results, the sandbox probe, the worker's word (as
-    `/readyz` gives it) and the production profile's hash. None of it is public
-    (`/healthz/ops` gives the word only)."""
+    report, the sandbox probe, the worker's word (as `/readyz` gives it), the queue's numbers
+    with their bounds, and the production profile's hash. None of it is public (`/healthz/ops`
+    gives the word only)."""
     ok, stale = ops_freshness(ctx)
-    canaries: dict[str, dict[str, str] | None] | None
+    queue: dict[str, int] | None
     try:
         with session_scope(ctx.factory) as session:
             stored: dict[str, int | bool] | None = storage.report(session, ctx.settings)
-            canaries = canary_days(session)
+            queue = queue_numbers(session, ctx)
     except Exception:
-        stored, canaries = None, None
+        stored, queue = None, None
     details: dict[str, object] = {
         "status": "ok" if ok else "stale",
         "stale": stale,
         "storage": stored,
-        "canaries": canaries,
-        "canary_days": CANARY_DAYS,
         "sandbox": ctx.sandbox.public(),
         "worker": _worker_check(ctx),
+        "queue": queue,
+        "queue_late_s": QUEUE_LATE_S,
+        "failures_per_hour": FAILURES_PER_HOUR,
         # The production profile's hash (ops/profile.py): it names no setting and no value,
         # but it says which settings run, so it is the admin's, not the public route's.
         "profile": profile.load().short_hash,
@@ -153,11 +185,17 @@ def ops_report(ctx: AppContext) -> tuple[bool, dict[str, object]]:
     return ok, details
 
 
+def worker_paused(ctx: AppContext) -> bool:
+    """The worker is stuck, stopped or not started (`/readyz`'s word for it): `/status` and a
+    waiting document's page say conversions are paused (`outcome.CONVERSIONS_PAUSED`), so the
+    page the slow note sends a person to does not say "Up" while nothing converts. False while
+    it stops for a restart, and when this process has no worker to ask ("disabled")."""
+    return _worker_check(ctx) in {"stalled", "stopped", "not_started"}
+
+
 def _worker_check(ctx: AppContext) -> str:
-    if ctx.rows is not None:  # `WORKER_MODE=service`: the worker's own `ops_heartbeat` rows
-        return ctx.rows.worker()
     if not ctx.settings.run_worker:
-        return "disabled"  # another process runs the jobs
+        return "disabled"  # RUN_WORKER is off: this process runs no jobs
     worker = ctx.worker
     if worker is None:
         return "not_started"

@@ -40,15 +40,12 @@
     outline is read as a column of text. A deck exported from PowerPoint is read page by page,
     with every step kept.</li>
   <li><strong>Tables.</strong>
-    {% if tables_on %}A table the tool cannot read as a table of data stays a picture of the
+    A table the tool cannot read as a table of data stays a picture of the
     original, marked “Not converted”, and you are asked about it. A table without ruled lines
-    can be missed and shown as plain text, sometimes as an equation.{% else %}Tables are not
-    rebuilt yet: each stays a picture of the original, marked “Not converted”, and you are
-    asked about it.{% endif %}</li>
-  <li><strong>Figures.</strong> Alt text is short and says what the figure shows.{% if long_on %}
+    can be missed and shown as plain text, sometimes as an equation.</li>
+  <li><strong>Figures.</strong> Alt text is short and says what the figure shows.
     A chart or a diagram can also get a longer description, and a chart a table of its
-    values; their quality has not yet been measured on a held-out set, so read them.{% else %}
-    A complex diagram still needs a longer description, which you write.{% endif %} For an
+    values; their quality has not yet been measured on a held-out set, so read them. For an
     exam or quiz, check the exam box so descriptions leave out the answers.</li>
   {% if image_pages_on %}
   <li><strong>Handwritten notes and scanned pages are converted only when you ask.</strong>
@@ -85,9 +82,8 @@
     through something in a table or an equation is not kept: the page names it in a note, and
     the words read as ordinary text. A blank to fill in inside an equation is not marked as
     a blank: check how the equation reads.</li>
-  <li><strong>Color.</strong> {% if colour_on %}Colored text in paragraphs keeps its color;
-    color in headings is not kept.{% else %}Colored text is not kept: the file uses its own
-    colors.{% endif %} Color inside figures stays in the picture.</li>
+  <li><strong>Color.</strong> Colored text is not kept: the file uses its own
+    colors. Color inside figures stays in the picture.</li>
   <li><strong>Language.</strong> You can choose the language when you upload; otherwise it is worked out
     from the text, which needs about 100 letters of prose. When the text is too short to say, the
     language the PDF states is used, and failing that English is assumed. An assumed or mixed
@@ -178,7 +174,7 @@
   <li><strong>Research papers typeset with LaTeX, held out</strong> (15 arXiv papers, 71
     pages, 1,826 equations, registered before the run): 0.58 of equations exactly right end to
     end. The registered comparison with the chatbots found no difference this set can detect. It asked for about 5.6 decisions a page.
-    <a href="{{ source_url }}/blob/main/docs/eval-realworld.md">How it was measured</a>.</li>
+    <a href="{{ source_url }}/blob/main/docs/results.md#earlier-held-out-and-development-results">How it was measured</a>.</li>
   <li><strong>The same 15 textbook sections, measured again</strong> (2026-10-21, version 0.5.0
     and later): 0.596 of equations exactly right end to end, against 0.504 in the registered
     run. This is <strong>not a blind result</strong>: those sections had
@@ -188,11 +184,11 @@
   <li><strong>Development set, not held out</strong> (25 arXiv papers, 114 pages, 2,350
     equations, 2026-11-03): 0.735 exactly right end
     to end. These papers were used to build and tune the tool, so expect less on your
-    documents. <a href="{{ source_url }}/blob/main/docs/eval-dev-baseline-2026-11-03.md">The
+    documents. <a href="{{ source_url }}/blob/main/docs/results.md#earlier-held-out-and-development-results">The
     development report</a>.</li>
   <li><strong>Chemistry, held out</strong> (5 OpenStax chemistry sections, 377 equations): 0.56
     right as chemistry, and 0.14 exactly right on the strict score.
-    <a href="{{ source_url }}/blob/main/docs/eval-chemistry-heldout.md">The chemistry
+    <a href="{{ source_url }}/blob/main/docs/results.md#earlier-held-out-and-development-results">The chemistry
     report</a>.</li>
   <li><strong>Handwriting, held out</strong> (24 pages, 205 expressions): 0.57 exactly right end
     to end, with no wrong equation left without a decision.

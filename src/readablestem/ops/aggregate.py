@@ -30,19 +30,12 @@ Rows are (day, step, category, count). `step` is the fix kind ("equation", "figu
     job       aggregate:invalid_result                  result_json that did not parse
     document  check:heading.order:skipped_level         failed static HTML checks
     equation  aggregate:checks_edited                   checks lost to an earlier edit
-    figure    verify:figure_alt:final:outcome:ok        second automated check answers
-    figure    verify:figure_alt:final:flagged           ... that flagged (figure: a note)
-    equation  verify:equation_match:cheap:score:0.1     ... by score, in tenths (figure:
-                                                        min(P(ok), 1 - P(factual error));
-                                                        equation: P(meaning_changing))
-    figure    verify:cost_microusd                      their spend (a sum; also in the
-                                                        job's cost_microusd)
     page      page_type:handwritten_ocr                 analysed pages by page type
     page      page_type_reason:invisible_text           ... and their reason codes
                                                         (pipeline.page_type)
 
 So production cost per page is sum(cost_microusd) / sum(pages) / 1e6 over any days, and
-the review load per page is sum(decisions:required) / sum(pages) (`ops report`).
+the review load per page is sum(decisions:required) / sum(pages).
 
 Fixes are counted as the pipeline left them, even when a reviewer acted before the cron
 ran. Tiers too: a review never changes `Fix.review`; a result stored before tiers existed
@@ -59,7 +52,7 @@ Review actions ("review:edit") are counted by `ops.retention` when the job is de
 because reviewers can act until then. The document checks are those stored with the
 result when it is aggregated: the HTML is made again, and the checks re-run, when somebody
 asks for the file after a review decision (web/review.py `rerender_html`, web/routes/jobs.py
-`current_html`), and there is no snapshot of the pipeline's own, so a job reviewed before
+`current_file`), and there is no snapshot of the pipeline's own, so a job reviewed before
 the hourly aggregation counts the checks of the last file made: its reviewed file once the
 instructor has downloaded, viewed or opened it, the file from before the decisions if not
 (`jobs.html_stale` says which). A file made by an older renderer is made again the same
@@ -93,10 +86,8 @@ from readablestem.core.types import (
     Fix,
     Kind,
     Review,
-    Verification,
     default_review,
 )
-from readablestem.models.verifier import verification_score
 from readablestem.observability.logging import get_logger
 from readablestem.web.db import ErrorAggregate, Job, JobStatus, ReviewEdit, session_scope
 
@@ -189,32 +180,6 @@ def fix_counts(
             counts[_key(step, "call", "fallback")] += 1
     if _escalated(fix):
         counts[_key(step, "call", "escalated")] += 1
-    for record in fix.verifications:
-        counts.update(verification_counts(step, record))
-    return counts
-
-
-SCORE_BUCKETS = 10  # tenths: "0.0" holds [0, 0.1), ..., "0.9" holds [0.9, 1]
-
-
-def score_bucket(score: float) -> str:
-    return f"{min(SCORE_BUCKETS - 1, max(0, int(score * SCORE_BUCKETS))) / SCORE_BUCKETS:.1f}"
-
-
-def verification_counts(step: str, record: Verification) -> Counter[Key]:
-    """Categories for one answer of the second automated check: its outcome, whether it
-    flagged, its score in tenths, and its cost. Numbers and codes only."""
-    counts: Counter[Key] = Counter()
-    prefix = ("verify", code(record.check), code(record.stage))
-    counts[_key(step, *prefix, "outcome", code(record.outcome))] += 1
-    if record.flagged:
-        counts[_key(step, *prefix, "flagged")] += 1
-    score = verification_score(record)
-    if score is not None:
-        counts[_key(step, *prefix, "score", score_bucket(score))] += 1
-    micro = max(0, round(record.cost_usd * 1_000_000))
-    if micro:
-        counts[_key(step, "verify", "cost_microusd")] += micro
     return counts
 
 

@@ -24,9 +24,7 @@ Layout (see `web.review` for the rules), in three sections:
 2. "Optional items (M)": fixes accepted automatically with a note (a cosmetic style
    difference, a heading with weak evidence, a long alt text), folded away in a
    <details>, each note in plain English. Nothing there blocks "done"; each can still be
-   edited or rejected. A note of the second automated check (a possible mismatch between
-   the alt text and the image) is listed there too, by policy, but the page says it is
-   worth a look instead of calling it small.
+   edited or rejected.
 3. "Accepted or decided": everything else, folded away.
 
 A decision is one transaction: lock the job row, apply the decision to the stored result
@@ -86,7 +84,7 @@ from readablestem.web import (
     shares,
     strings,
 )
-from readablestem.web.compare import region_pixels
+from readablestem.web.compare import is_omitted_writing, region_pixels
 from readablestem.web.db import Blob, Job, ReviewEdit, session_scope
 from readablestem.web.deps import (
     ELEMENT_ID,
@@ -162,11 +160,13 @@ from readablestem.web.review import (
     kept_images_apart,
     kind_for_slug,
     needs_attention,
+    next_note,
     next_to_review,
     page_group_members,
     reject_keeps,
     restorable,
     review_anchor,
+    save_label,
     undo_last,
 )
 from readablestem.web.routes.jobs import (
@@ -177,8 +177,10 @@ from readablestem.web.routes.jobs import (
     restart_owner_clock,
 )
 from readablestem.web.shares import REVIEW
+from readablestem.web.states import READ_AGAIN
 from readablestem.web.table_card import TableCard, table_card
 from readablestem.web.views import (
+    DECISION_NOUNS,
     CropSizes,
     JobView,
     crop_sizes,
@@ -205,6 +207,12 @@ FIGURE_SAVED_OPEN = (
     "Saved, not accepted yet. This figure still needs your decision: choose Accept when "
     "the alt text is right."
 )
+# ... and the same for writing the reading left out (`compare.is_omitted_writing`).
+WRITING_SAVED_ACCEPTED = "Saved and accepted. Students now hear your words for this writing."
+WRITING_SAVED_OPEN = (
+    "Saved, not accepted yet. This writing still needs your decision: choose Accept when "
+    "your words are right."
+)
 # A table edit: the decision stays open while a required check fails (web.review
 # `table_still_open`), and the grid read from the PDF is not checked against itself.
 TABLE_OPEN = (
@@ -219,6 +227,9 @@ EDIT_ANYWAY = "edit_anyway"  # the action of "Use my edit anyway"
 # What the words of a text decision are called on its card: the text layer's, not a picture's.
 TEXT_LAYER_LABEL = "Text as the PDF gives it"
 LOOKS_RIGHT = "Looks right"
+TEXT_AS_PDF = "Looks right: students get the text as the PDF has it."
+NOTE_CHECKED = "Checked: students get it as it is."
+NOTE_CHECK_NOTE = "Looks right records that you checked it: students get it as it is."
 ANYWAY_DONE = "Your edit was saved as you wrote it, although it differs from the PDF."
 
 
@@ -303,6 +314,16 @@ KEPT_IMAGE_WORDS = RejectWords(
     strings.KEPT_AS_IMAGE,
 )
 
+# Writing the reading left out, kept as the picture of it (`compare.is_omitted_writing`):
+# students get the picture marked "Not converted", and a screen reader says only that.
+OMITTED_WRITING_WORDS = RejectWords(
+    strings.KEEP_AS_IMAGE,
+    "Students see this part of the page as a picture marked “Not converted”; a screen "
+    "reader says only that it is not converted, not what it says.",
+    "Kept as an image, marked “Not converted”.",
+    strings.KEPT_AS_IMAGE,
+)
+
 # A page that could not be drawn (`page_not_rendered`): there is no picture, only a note.
 NOT_RENDERED_WORDS = RejectWords(
     strings.KEEP_AS_NOTE,
@@ -322,6 +343,8 @@ def reject_words(
         return NOT_RENDERED_WORDS if fix.reason == "page_not_rendered" else KEPT_IMAGE_WORDS
     if fix is not None and reject_keeps(origin, fix, element) == "written":
         return AS_WRITTEN_WORDS
+    if kind is Kind.FIGURE and is_omitted_writing(element):
+        return OMITTED_WRITING_WORDS
     if kind is Kind.HEADING:
         return BOLD_TEXT_WORDS if element is not None and element.bold else PLAIN_TEXT_WORDS
     return REJECT_WORDS.get(kind, OTHER_WORDS)
@@ -342,11 +365,14 @@ def done_message(change: ReviewChange, element: Element | None, origin: str = "p
         return DESCRIPTION_REMOVED
     if change.anyway:
         return ANYWAY_DONE
+    if change.checked_note:
+        return NOTE_CHECKED
+    writing = is_omitted_writing(element)
     if change.kept_open:
-        return FIGURE_SAVED_OPEN
+        return WRITING_SAVED_OPEN if writing else FIGURE_SAVED_OPEN
     message = DONE_MESSAGES.get(change.action, "Done.")
     if change.action == "edit" and change.fix.kind is Kind.FIGURE:
-        message = FIGURE_SAVED_ACCEPTED
+        message = WRITING_SAVED_ACCEPTED if writing else FIGURE_SAVED_ACCEPTED
     if change.action == "edit" and change.fix.kind is Kind.TABLE:
         if change.fix.pending:
             message = TABLE_OPEN
@@ -369,14 +395,6 @@ HEADING_GROUP_FLASH = "heading-group:"
 # equations at once. `SYMBOLS_VIEW` is the `view` its Undo form sends, to come back to it.
 SYMBOLS_FLASH = "symbols"
 SYMBOLS_VIEW = "symbols"
-NOUNS = {
-    Kind.EQUATION: ("equation", "equations"),
-    Kind.FIGURE: ("figure", "figures"),
-    Kind.TABLE: ("table", "tables"),
-    Kind.HEADING: ("heading", "headings"),
-    Kind.PARAGRAPH: ("piece of text", "pieces of text"),
-    Kind.LIST_ITEM: ("list item", "list items"),
-}
 # The list view's own section for pages and handwriting kept as images
 # (`web.review.kept_images_apart`): figures in the data, not in words.
 KEPT_IMAGE_NOUNS = {
@@ -388,7 +406,7 @@ KEPT_IMAGE_NOUNS = {
 
 def counted(n: int, kind: Kind) -> str:
     """'1 figure', '6 equations'."""
-    one, many = NOUNS[kind]
+    one, many = DECISION_NOUNS[kind]
     return f"{n} {one if n == 1 else many}"
 
 
@@ -444,7 +462,7 @@ def stale_notice(
         result.fix_for(target) if not (is_group_key(target) or is_page_group_key(target)) else None
     )
     now = ""
-    if fix is not None and fix.kind in NOUNS:
+    if fix is not None and fix.kind in DECISION_NOUNS:
         label = item_labels(result).get(
             fix.element_id, f"{KIND_LABELS[fix.kind]} {numbers.get(fix.element_id, 0)}"
         )
@@ -505,7 +523,6 @@ class ReviewItem:
     # None when there is no crop.
     crop_size: tuple[int, int] | None = None
     optional: bool = False  # accepted automatically with optional notes (`checks`)
-    second_check: bool = False  # ... one of them the second automated check's
     errors: dict[str, str] = field(default_factory=dict)  # field prefix -> message
     notices: list[Notice] = field(default_factory=list)  # changes elsewhere, shown above
     changed: list[str] = field(default_factory=list)  # changes to this fix, shown inside
@@ -554,6 +571,12 @@ class ReviewItem:
     read_lang: str = ""
     reason_lead: str = "Not converted"  # "Check this" for a text decision: the words are there
     accept_label: str = "Accept"  # "Looks right" for a text decision: the words are right
+    # An optional note the tool accepted that nobody has checked: "Looks right" records it as
+    # checked (the accept path sets `reviewed`), apart from `can_accept`.
+    can_check: bool = False
+    save_label: str = "Save edit"  # `web.review.save_label`: named by `UNSAVED` too
+    # The line under the accept button: what students get. Empty: "<label> keeps it as proposed."
+    accept_note: str = ""
     # What a screen reader gets from the PDF for an equation: its text layer ("" when
     # the PDF has none). Shown only to the job's owner, on the review screens.
     text_layer: str = ""
@@ -574,6 +597,9 @@ class ReviewItem:
     describe_hint: str = ""
     # A figure: what its alt text should say for the kind of figure it is (`ALT_GUIDANCE`).
     alt_guidance: str = ""
+    # Writing on a converted page that the reading left out (`compare.is_omitted_writing`):
+    # a figure whose field holds what the writing says, not a description of a picture.
+    omitted_writing: bool = False
     # An equation that waits (WS8.5, WS4.5): read its picture again, and give its glyphs back
     # to the text. Not offered where there is no picture, no text from the PDF, or it is a
     # table's cell (`_item(tied=...)`).
@@ -583,14 +609,15 @@ class ReviewItem:
     no_proposal: bool = False
 
     @property
+    def offers_accept(self) -> bool:
+        """The accept button is offered: Accept, or "Looks right" on an optional note."""
+        return self.can_accept or self.can_check
+
+    @property
     def open(self) -> bool:
         """A folded fix is unfolded when the reviewer just changed it or it has an error
         to correct."""
         return bool(self.changed or self.errors)
-
-    @property
-    def alt_chars(self) -> int:
-        return len(self.values.get("alt", ""))
 
     @property
     def notes(self) -> str:
@@ -681,6 +708,9 @@ class PageGroupView:
     size: int
     state: str = ""  # once decided: what they are now
     reading: str = ""  # when they were tried from an image (the option): why they stayed images
+    # The job asked for them to be read, and reading them again may work (ux-instructor row 6):
+    # the card offers the try that sends those pages again: its label (`states.READ_AGAIN`).
+    read_again: str = ""
     values: dict[str, str] = field(default_factory=dict)
     error: str | None = None
     notices: list[Notice] = field(default_factory=list)
@@ -770,6 +800,25 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
         ),
     },
 }
+# Pages the job asked to be read from an image and that were tried but stayed images
+# (`outcome.tried_pages`, ux-instructor row 6): whatever reason they were kept for, they could
+# not be read this time; "this tool does not convert scans" is for a job that did not ask.
+PAGE_GROUP_NOT_READ = {
+    "title": ("Page not read this time", "Pages not read this time"),
+    "lead": ("{pages} could not be read this time.", "{pages} could not be read this time."),
+    "explain": (
+        "It was sent to be read from an image. In the HTML the page is an image marked “Not "
+        "converted”, so a student using a screen reader hears only that.",
+        "They were sent to be read from an image. In the HTML each page is an image marked "
+        "“Not converted”, so a student using a screen reader hears only that.",
+    ),
+}
+READ_AGAIN_HINT = (
+    "Reading it again may work: only the pages that could not be read are sent, and no pages "
+    "are counted against the day's.",
+    "Reading them again may work: only the pages that could not be read are sent, and no "
+    "pages are counted against the day's.",
+)
 # A decided page (or piece of handwriting) kept as an image, in the list of decisions.
 KEPT_IMAGE_STATE = (
     "Kept as an image, marked “Not converted”: a student using a screen reader hears only "
@@ -852,6 +901,17 @@ def page_group_view(
     region = reason == "handwriting_on_page"
     hint_kind = "handwriting" if region else "drawn" if reason == "unread_page" else "page"
     hint = PAGE_GROUP_HINTS[hint_kind][many]
+    tried = (
+        outcome.tried_pages((r.page, r.outcome) for r in result.image_pages.per_page)
+        if result.image_pages is not None and not region
+        else {}
+    )
+    asked = [p for p in pages if p - 1 in tried]
+    read_again = any(tried[p - 1] in outcome.READ_AGAIN_OUTCOMES for p in asked)
+    if asked:
+        words = PAGE_GROUP_NOT_READ
+        if read_again:
+            hint = READ_AGAIN_HINT[many]
     button = strings.KEEP_AS_IMAGE
     kept = {p - 1 for p in pages}
     hidden_chars = sum(t.left_out_chars for t in result.page_types if t.page in kept)
@@ -886,6 +946,7 @@ def page_group_view(
         hint=hint,
         hidden=hidden,
         reading=reading_note(result, pages) if not region else "",
+        read_again=READ_AGAIN if read_again else "",
         button=button,
         members=waiting,
         pages=pages,
@@ -977,6 +1038,7 @@ def _item(
     origin: str = "pdf",
     tied: frozenset[str] | None = None,
     scan_cost: str = "",
+    not_read: frozenset[int] = frozenset(),
 ) -> ReviewItem:
     """`label`: the item's name (`web.review.item_labels`), else kind and `number`;
     `source_note`: `messages.source_item_notes` for this item; `origin`: the result's;
@@ -985,6 +1047,7 @@ def _item(
     place = place if fix.kind is Kind.HEADING else None
     moved = place is not None and place.moved
     optional = fix.optional_note
+    check = optional and can_accept(fix) and not moved
     details = _figure_details(fix, element)
     values: dict[str, str] = {}
     if fix.equation is not None:
@@ -1018,7 +1081,11 @@ def _item(
         pending=needs_attention(fix.status),
         confidence_label=confidence_label(fix.confidence),
         checks=[_check_view(c, fix, note=optional) for c in fix.failed_checks],
-        reason=explain_reason(reason, scan_cost=scan_cost) if reason else None,
+        reason=explain_reason(
+            reason, scan_cost=scan_cost, not_read=element is not None and element.page in not_read
+        )
+        if reason
+        else None,
         crop_url=f"/jobs/{job_id}/crops/{fix.element_id}.png"
         if fix.element_id in crop_ids
         else None,
@@ -1034,10 +1101,13 @@ def _item(
         heading_shown=place.written if place is not None and moved else None,
         heading_in_document=place is not None and place.in_document,
         # Accepting a level the output moves is refused (web.review), so not offered.
-        can_accept=can_accept(fix) and fix.status is not Status.ACCEPTED and not moved,
+        can_accept=can_accept(fix)
+        and fix.status not in (Status.ACCEPTED, Status.EDITED)
+        and not moved,
+        can_check=check,
+        save_label=save_label(fix),
         values=values,
         optional=optional,
-        second_check=triage.second_check_note(fix),
         table=table,
         **details,
         reject=reject_words(fix.kind, element, fix, origin),
@@ -1047,7 +1117,14 @@ def _item(
         read_text=_read_text(fix, element),
         read_label=TEXT_LAYER_LABEL if fix.reason in TEXT_NOTICE_OF else ReviewItem.read_label,
         read_lang=(element.lang or "") if element is not None else "",
-        accept_label=LOOKS_RIGHT if fix.reason in TEXT_NOTICE_OF else ReviewItem.accept_label,
+        accept_label=LOOKS_RIGHT
+        if check or fix.reason in TEXT_NOTICE_OF
+        else ReviewItem.accept_label,
+        accept_note=TEXT_AS_PDF
+        if fix.reason in TEXT_NOTICE_OF
+        else NOTE_CHECK_NOTE
+        if check
+        else "",
         reason_lead="Look at this" if fix.reason in TEXT_NOTICE_OF else ReviewItem.reason_lead,
         text_layer=(element.text or "").strip()
         if element is not None and fix.kind is Kind.EQUATION
@@ -1075,12 +1152,15 @@ def _item(
         )
         if describable
         else "",
-        alt_guidance=ALT_GUIDANCE.get(
+        alt_guidance=ALT_GUIDANCE["omitted_writing"]
+        if is_omitted_writing(element)
+        else ALT_GUIDANCE.get(
             "text_image" if fix.figure.role == "text-image" else fix.figure.figure_type,
             ALT_GUIDANCE["other"],
         )
         if fix.figure is not None
         else "",
+        omitted_writing=fix.kind is Kind.FIGURE and is_omitted_writing(element),
         can_read_again=_own_equation(fix, element, origin, tied) and fix.element_id in crop_ids,
         can_not_equation=_own_equation(fix, element, origin, tied)
         and bool((element.text or "").strip() if element is not None else ""),
@@ -1116,6 +1196,9 @@ ALT_GUIDANCE = {
     "text_image": "Say what kind of writing it is and what it is about; put the words in the "
     "long description.",
     "other": "Say what it shows and why it matters here.",
+    # writing the reading left out (`compare.is_omitted_writing`): students hear these words
+    "omitted_writing": "Copy the words, numbers and symbols in the outlined part, in the "
+    "order they are read.",
 }
 
 
@@ -1280,7 +1363,7 @@ def _group(
     elements: dict[str, Element],
     places: dict[str, HeadingPlace],
 ) -> GroupView:
-    one, many = NOUNS[group.kind]
+    one, many = DECISION_NOUNS[group.kind]
     if group.name:  # pages and handwriting kept as images
         words = {word_kind(f) for f in (*group.pending, *group.done, *group.optional)}
         one, many = KEPT_IMAGE_NOUNS[words.pop() if len(words) == 1 else "both"]
@@ -1327,7 +1410,7 @@ def _load_versioned(request: Request, job_id: str, user: CurrentUser) -> Loaded:
         require_done(job)
         role = shares.role_of(session, job, user) or REVIEW
         # No summary: the review screens count from the result they just read, and only the
-        # job page shows the counts `job_view(with_summary=True)` makes (a second pass over it).
+        # job page shows the counts `job_view(with_page=True)` makes (a second pass over it).
         view = job_view(session, job, role=role)
         result = DocumentResult.model_validate(job.result_json or {})
         refresh_readings(result)  # "Read aloud roughly as" says what the rules in force say
@@ -1731,6 +1814,7 @@ def _page(
     notes = source_item_notes(result)
     tied = table_math.tied_ids(result.elements)
     scan_cost = outcome.image_pages_cost_offered(get_ctx(request).settings)
+    not_read = outcome.not_read_pages(result)
     items = {
         f.element_id: _item(
             f,
@@ -1744,6 +1828,7 @@ def _page(
             origin=result.origin,
             tied=tied,
             scan_cost=scan_cost,
+            not_read=not_read,
         )
         for g in fix_groups
         for f in (*g.pending, *g.optional, *g.done)
@@ -1829,7 +1914,8 @@ def _page(
         "optional": optional,
         "optional_shown": parts.shown("optional"),
         "optional_open": any(item.open for item in parts.shown("optional")),
-        "second_checks": sum(item.second_check for item in optional),
+        # "N of M notes checked": the count the job page's "notes not opened" comes from.
+        "notes_load": triage.review_load(result.fixes),
         "mine": mine,
         "mine_shown": parts.shown("decided"),
         "mine_open": any(item.open for item in parts.shown("decided")),
@@ -1923,6 +2009,11 @@ def _split_redirect(owned_id: str, result: DocumentResult, after: str | None) ->
 
     decisions = queue.decisions(result)
     current = queue.find(decisions, after) if after else None
+    if after and current is None and result.fix_for(after) is not None:
+        # Not a decision (an optional note, an accepted item): the reviewer stays on its
+        # page, on the next note there nobody has checked, else on the item itself.
+        item = next_note(result, after, same_page=True) or after
+        return RedirectResponse(review_url(owned_id, item=item), status_code=303)
     landing = queue.next_open(decisions, current)
     item = landing.key if landing is not None else None
     return RedirectResponse(review_url(owned_id, item=item), status_code=303)
@@ -2142,11 +2233,10 @@ def review_action(
 ) -> Response:
     """One decision on one fix; when it is a heading group's key ("hg-p1-e7"), one
     decision for every heading of that group still waiting (with `scope=all`, for every
-    heading of the group: a decided group decided again). A kind in place of the id
-    ("equations"), the unconditional bulk accept removed on 2026-10-09, is not found;
-    the previewed bulk actions are `POST /jobs/{id}/accept/{kind}` (`routes/bulk.py`).
+    heading of the group: a decided group decided again). The previewed bulk
+    actions are `POST /jobs/{id}/accept/{kind}` (`routes/bulk.py`).
 
-    Element ids look like "p3-e12", so neither a kind nor a group key can be one.
+    Element ids look like "p3-e12", so a group key cannot be one.
     Sharing the route keeps a single CSRF-checked, ownership-checked way to change a
     review. `view` says which view the form was on (module docstring). The fields are
     passed on only when the form sent them: Accept refuses a changed one
@@ -2336,6 +2426,11 @@ def keep_filter(response: Response, flt: str) -> Response:
 
 
 def _landing(owned_id: str, result: DocumentResult, element_id: str) -> str:
+    fix = result.fix_for(element_id)
+    if fix is not None and triage.tier_for(fix) != "required":
+        # Not a decision: the next note nobody has checked, else the item itself.
+        note = next_note(result, element_id, same_page=False) or element_id
+        return list_url(owned_id, review_anchor(result, note))
     landing = next_to_review(result, element_id)
     anchor = review_anchor(result, landing) if landing else "review-progress"
     return list_url(owned_id, anchor)
@@ -2506,11 +2601,6 @@ def _group_message(action: str, level: str, outcome: GroupOutcome, *, every: boo
             "would show them at another level, so choose a level for them."
         )
     return message
-
-
-def _crops(session: Session, job_id: str) -> dict[str, bytes]:
-    blobs = session.scalars(select(Blob).where(Blob.job_id == job_id, Blob.kind == "crop"))
-    return {b.element_id: b.content for b in blobs if b.element_id}
 
 
 def _decision_events(

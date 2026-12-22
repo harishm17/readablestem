@@ -12,9 +12,8 @@ not on the machine, a test that converts one of those files is skipped.
 `scripts/corpus_refresh.py` runs these same tests to rebuild the recording, and tells the
 site how through the environment:
 
-- `CORPUS_ANSWERS_MODE`: `offline` (the default), `rekey` (read a file recorded under the
-  older keys and write each answer found under the new one) or `live` (ask the model for
-  what is missing, up to `CORPUS_ANSWERS_MAX_USD` in all).
+- `CORPUS_ANSWERS_MODE`: `offline` (the default) or `live` (ask the model for what is missing,
+  up to `CORPUS_ANSWERS_MAX_USD` in all).
 - `CORPUS_ANSWERS_WORK`: the plain JSON-lines file to read and append to.
 - `CORPUS_ANSWERS_LOG`: a folder; each conversion adds a line saying what it read and what
   it lacked.
@@ -46,7 +45,7 @@ from sqlalchemy import select
 from fixtures.web.support import fetch, job_id_from, login, make_settings, token, upload
 from readablestem.config import Settings
 from readablestem.core.types import DocumentResult
-from readablestem.eval import corpus, measure
+from readablestem.eval import corpus
 from readablestem.observability.logging import FIELDS_ATTR
 from readablestem.ops import profile
 from readablestem.pipeline import table_model
@@ -58,7 +57,6 @@ from readablestem.web.worker import Worker, default_client_factory
 
 __all__ = [
     "OWED",
-    "OWED_WITH_EQUATION_FILE_FACTS",
     "UPLOADS",
     "Ran",
     "ReplaySite",
@@ -105,20 +103,6 @@ def owed_answers() -> dict[str, int]:
 
 
 OWED = owed_answers()
-
-# With `EQUATION_FILE_FACTS` on (arm B of SW55) the equation request carries the file's
-# characters, so a recorded equation answer no longer matches (rule 10): the files below owe
-# the count shown instead of `OWED`'s. Measured 2026-11-22 as `EQUATION_FILE_FACTS=true readablestem
-# eval burden` against the same run with the switch off, on the files this machine can replay;
-# a file whose answers are kept out of it is not measured here and keeps its `OWED` count, so
-# measure it where the private corpus is before the switch goes on. Used only when the replay site
-# has the switch on (`ReplaySite.owed`); the default list above is not touched by it.
-OWED_WITH_EQUATION_FILE_FACTS = OWED | {
-    "r15_openstax_chem_ch3": 94,
-    "s10_slides_boxes": 4,
-    "s13_textbook_margin": 4,
-    "s18_exam_twocol": 4,
-}
 
 
 # The audit's register of findings numbers its rows F-001 to F-558. A finding met while
@@ -186,7 +170,6 @@ def log_conversion(
         "ticked": list(ticked),
         "commit": commit,
         "hits": sum(c.hits for c in clients),
-        "moved": sum(c.rekeyed for c in clients),
         "missed": dict(missed),
         # Of the misses, those a live client answered and wrote down.
         "answered": sum(c.answered_live for c in clients),
@@ -264,12 +247,11 @@ class ReplaySite:
             **ROOM,
             model_answers_file=answers_file(folder),
             model_answers_offline=MODE != "live",
-            model_answers_rekey=MODE == "rekey",
             model_answers_live_usd=cap if MODE == "live" else None,
             # Replay sends nothing, so any key will do; a live refresh brings the real one.
             anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY") or "sk-ant-replay-sends-nothing",
         )
-        applied = measure.with_arm_from_environment(profile.load().apply(base))
+        applied = profile.load().apply(base)
         self.settings = Settings(**(applied.model_dump() | overrides)) if overrides else applied
         self._clients: list[Any] = []
         self._folder = folder
@@ -306,7 +288,7 @@ class ReplaySite:
         stopped with everything it started after `limit_s` seconds. It only replays: it never
         asks a model, even in a live refresh (a hostile file states the parts it leaves
         unanswered), and the key is not written to its settings file."""
-        # Every secret the site holds (a key of a provider, the tracing key, the session and sign-in
+        # Every secret the site holds (a key of a provider, the session and sign-in
         # secrets, found by their type, so one added later is covered too) is replaced in the copy
         # the process reads; the model keys are also taken out of its environment.
         replay = {
@@ -352,14 +334,11 @@ class ReplaySite:
     def _client(self, settings: Settings, budget: Any) -> Any:
         client = default_client_factory(settings, budget)
         self._clients.append(client)
-        if getattr(client, "second_check", None) is not None:
-            self._clients.append(client.second_check)
         return client
 
     def owed(self, entry_id: str) -> int:
         """The answers `entry_id` still owes the recording under this site's settings."""
-        owed = OWED_WITH_EQUATION_FILE_FACTS if self.settings.equation_file_facts else OWED
-        return owed.get(entry_id, 0)
+        return OWED.get(entry_id, 0)
 
     def convert(self, entry_id: str, *, image_pages: bool = False, exam: bool = False) -> str:
         """Upload the corpus file as the owner and convert it. Returns the job's id. Fails

@@ -2,9 +2,8 @@
 {% from "components/forms.html" import form with context %}
 {# "Remember for this course" (notation memory, routes/courses.py `review_context`):
    after a decision that settled a styled letter ("Use bold ω", accepting a bold d), one
-   button that adds it to the job's course, under that decision's notice. Only with
-   FEATURE_NOTATION_MEMORY on, a course on the job, and a letter the course does not have
-   yet. Optional: nothing waits on it. #}
+   button that adds it to the job's course, under that decision's notice. Only with a
+   course on the job and a letter the course does not have yet. Optional: nothing waits on it. #}
 {% if remember is defined and remember %}
 {% call form("course.remember", "/courses/" ~ remember.course_id ~ "/remember", {"class": "remember-form"}) %}
   <input type="hidden" name="job" value="{{ job.id }}">

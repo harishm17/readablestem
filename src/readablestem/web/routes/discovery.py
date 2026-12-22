@@ -1,5 +1,5 @@
-"""Files for search engines and AI crawlers (robots.txt, sitemap.xml, llms.txt, the IndexNow
-key, the favicon) and the showcase: the static reviewer demo under /showcase/ (web.seo)."""
+"""Files for search engines and AI crawlers (robots.txt, sitemap.xml, llms.txt, the
+favicon) and the showcase: the static reviewer demo under /showcase/ (web.seo)."""
 
 from __future__ import annotations
 
@@ -53,11 +53,6 @@ def llms(request: Request) -> Response:
     return PlainTextResponse(body, headers={"Cache-Control": CRAWL_CACHE})
 
 
-@router.get(f"/{seo.INDEXNOW_KEY}.txt")
-def indexnow_key() -> Response:
-    return PlainTextResponse(seo.INDEXNOW_KEY, headers={"Cache-Control": CRAWL_CACHE})
-
-
 @router.get("/favicon.ico")
 def favicon(request: Request) -> Response:
     return fixed_file(request, STATIC_DIR / "favicon.ico", cache_control="public, max-age=86400")
@@ -71,10 +66,9 @@ def apple_touch_icon(request: Request) -> Response:
     )
 
 
-# The page background in light and dark mode: `--bg` in static/tokens.css (the manifest has one
-# color for each, so it takes the light one; `base.html` gives the browser both).
+# The page background in light mode: `--bg` in static/tokens.css (the manifest has one color
+# for each, so it takes the light one; `base.html` gives the browser both modes).
 THEME_LIGHT = "#ffffff"
-THEME_DARK = "#0f1115"
 
 
 @router.get("/site.webmanifest")

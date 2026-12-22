@@ -45,8 +45,6 @@ sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
 
 WIDE = {"width": 1280, "height": 900}
-PHONE = {"width": 375, "height": 800}
-NARROW = {"width": 320, "height": 640}
 SIZES = pytest.mark.parametrize("viewport", [WIDE], ids=["1280"])
 
 
@@ -55,7 +53,6 @@ def site(tmp_path_factory) -> Iterator[WebEnv]:
     env = WebEnv(
         tmp_path_factory.mktemp("jobs-browser"),
         per_user_daily_page_quota=1000,
-        feature_notation_memory=True,
         max_pages_per_job=5,
         max_large_upload_mb=5,
         max_source_pages=40,
@@ -222,8 +219,7 @@ def test_the_batch_page_passes_axe_and_its_live_region_is_polite(
     page.wait_for_selector("h1")
     assert page.url.startswith(f"{site.base}/app/batch/")
     expect(page.get_by_role("heading", level=1)).to_contain_text("2 of 2 files uploaded")
-    summary = page.locator("#batch-summary")
-    expect(summary).to_have_attribute("role", "status")
+    summary = page.locator("[role=status]:has(#batch-summary)")  # in a polite live region
     expect(summary).to_have_attribute("aria-live", "polite")
     expect(summary).to_contain_text("2 documents: 2 waiting.")
     expect(page.get_by_role("table")).to_be_visible()
@@ -372,7 +368,7 @@ def test_the_results_of_an_upload_of_several_files_pass_axe(site, browser, axe_s
     page.get_by_role("button", name="Upload and convert").click()
     page.wait_for_selector("h1")
     expect(page.get_by_role("heading", level=1)).to_contain_text("3 of 4 files uploaded")
-    expect(page.get_by_role("heading", name="Choose which pages to convert")).to_be_visible()
+    expect(page.get_by_role("heading", name="Choose what to convert")).to_be_visible()
     expect(page.get_by_role("heading", name="Not uploaded")).to_be_visible()
     clean(page, axe_source, "results of several files")
     shoot(page, "upload-results", viewport)

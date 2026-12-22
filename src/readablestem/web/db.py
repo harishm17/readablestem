@@ -115,6 +115,11 @@ class Job(Base):
     opt_in_retention: Mapped[bool] = mapped_column(Boolean, default=False)
     retain_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # When the job last went into the queue: its upload, "Try again", a re-run, or a stopped
+    # worker's job put back. How long it has waited is measured from here (`web.health`, the job
+    # page); `started_at` is the last claim, which a job queued again keeps from its earlier
+    # run. NULL: a row an older release queued, which counts from its upload.
+    queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Worker lease: a RUNNING job whose lease expired is requeued (crash recovery).
@@ -210,7 +215,7 @@ class Job(Base):
     html_version: Mapped[int | None] = mapped_column(Integer)
     # A review write changes `result_json` at once and the HTML file only when somebody
     # asks for it (download, view, the job page), so a run of review clicks costs one
-    # render, not one each (`web.routes.jobs.current_html`). True: `html` and the checks in
+    # render, not one each (`web.routes.jobs.current_file`). True: `html` and the checks in
     # `result_json` are from before the last review write.
     html_stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # A revised upload (T3-2): the id of the earlier version whose decisions were to be
@@ -243,6 +248,14 @@ class Job(Base):
     rerun_version: Mapped[str | None] = mapped_column(String(32))
     cap_base_usd: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
     cap_base_calls: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # A finished document converted again keeps its result, crops and file until the new run
+    # stores its own. `before_run` is what else the row said of it when the run was asked for
+    # (`web.retry.Before`), so a run that ends without a result puts it back (`web.retry.stop`);
+    # NULL when no such run is waiting or converting. `unfinished_code` and `unfinished_at` say
+    # why and when the last one ended so, until the next begins: the job page's notice.
+    before_run: Mapped[dict | None] = mapped_column(JSON)
+    unfinished_code: Mapped[str | None] = mapped_column(String(64))  # category, never text
+    unfinished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(back_populates="jobs")
     blobs: Mapped[list[Blob]] = relationship(
@@ -444,30 +457,6 @@ class JobShare(Base):
     job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     email: Mapped[str] = mapped_column(String(320), index=True)
     role: Mapped[str] = mapped_column(String(8))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-
-
-class JobLink(Base):
-    """A link that lets whoever holds it read one document's published student version
-    (`web.links`, WS27.2). Only a SHA-256 of the token is stored, as for `LoginLink`, so a
-    copy of the database opens nothing. A link is not a role and has no person: the page it
-    opens sets no cookie, so the only state is how many times it was opened and when first.
-    Content-free; deleted with the document, and 30 days after it closes or is removed."""
-
-    __tablename__ = "job_links"
-
-    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
-    kind: Mapped[str] = mapped_column(String(8), default="class", server_default="class")
-    # What the owner calls it ("PHYS 201, fall"); shown to the owner only.
-    label: Mapped[str] = mapped_column(String(80), default="", server_default="")
-    opens_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    first_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    open_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -787,8 +776,12 @@ class AuthIdentity(Base):
     """A sign-in identity linked to a user: one per (provider, issuer, subject).
 
     `provider` is "google" or "microsoft"; `issuer` and `subject` are the ID token's
-    `iss` and `sub`; `tenant` the Microsoft directory id (`tid`). The allowlist is still
-    `users.is_allowed`, by email.
+    `iss` and `sub`; `tenant` the Microsoft directory id (`tid`). `email`, Google only: the
+    verified address the identity signed in with; once an address has one, another Google
+    `sub` for it is refused. NULL on a Google row: recorded before the address was kept, for a
+    user with several addresses; until its account signs in again, a Google `sub` that is not
+    one of the user's is refused on all of them (`web.identities.claim_google`). The allowlist
+    is still `users.is_allowed`, by email.
     """
 
     __tablename__ = "auth_identities"
@@ -799,6 +792,7 @@ class AuthIdentity(Base):
     issuer: Mapped[str] = mapped_column(String(255))
     subject: Mapped[str] = mapped_column(String(255))
     tenant: Mapped[str | None] = mapped_column(String(64))
+    email: Mapped[str | None] = mapped_column(String(320))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     __table_args__ = (UniqueConstraint("provider", "issuer", "subject", name="uq_auth_identity"),)
@@ -890,13 +884,44 @@ def make_engine(database_url: str) -> Engine:
             cur.execute("PRAGMA busy_timeout=5000")
             cur.close()
 
+        # SQLite has no row locks: `with_for_update` is not written, and the driver opens a
+        # transaction only at the first write, so two requests could read the same version of a
+        # row and both write (one review decision lost). A read that asks for the lock begins
+        # the transaction with BEGIN IMMEDIATE instead, which takes the database's write lock
+        # (waiting up to busy_timeout): writers that lock a row first run one after the other,
+        # as on Postgres. Plain reads still start no transaction, so a page that only reads
+        # never waits on a writer.
+        @event.listens_for(engine, "before_cursor_execute")
+        def _sqlite_row_lock(_conn, cursor, _statement, _params, context, _many) -> None:
+            compiled = getattr(context, "compiled", None)
+            locks = getattr(getattr(compiled, "statement", None), "_for_update_arg", None)
+            if locks is not None and not cursor.connection.in_transaction:
+                cursor.execute("BEGIN IMMEDIATE")
+
         return engine
     # 5 pooled + 5 overflow = at most 10 connections per process. The routes are synchronous
     # (they run in a thread pool), so a burst of requests each hold one while they wait on a
     # query. Railway's Postgres allows 100 connections (default `max_connections`); the one
     # web replica, the cron service for a few seconds an hour and the backup's `psql` stay far
     # under that.
-    return create_engine(database_url, pool_pre_ping=True, pool_size=5, max_overflow=5)
+    return create_engine(
+        database_url, pool_pre_ping=True, pool_size=5, max_overflow=5, connect_args=POSTGRES_BOUNDS
+    )
+
+
+# Every wait on Postgres has an end, so a lost connection or a held lock fails the one request
+# or job step instead of stopping the worker for good: a connection is given up after 10 s, a
+# dead peer (a database restart that left the socket half open) is found by TCP keepalives
+# within about a minute, a row lock is waited for 15 s, and a transaction left open and idle
+# is ended by the server after 10 minutes. A stalled worker loop is ended by its watchdog
+# (`worker.Worker._watch`). No `statement_timeout`: a long report or purge query is allowed.
+POSTGRES_BOUNDS: dict[str, object] = {
+    "connect_timeout": 10,
+    "keepalives_idle": 30,
+    "keepalives_interval": 10,
+    "keepalives_count": 3,
+    "options": "-c lock_timeout=15s -c idle_in_transaction_session_timeout=600s",
+}
 
 
 # `session.info` key under which a session factory says whether course grants count right now

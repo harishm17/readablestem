@@ -17,16 +17,11 @@ Answers and costs are the recording's: a cost read from the file is the one the 
 call paid at list price.
 
 The file is JSON lines, one `{"t": "model", "k": key, "q": what was asked, ...}` row per
-answer, the format of `proof.replay`. "q" is the content-free list the key is the hash of
+answer. "q" is the content-free list the key is the hash of
 (`models.question.asked`); with it a request the file cannot answer is counted by reason
 ("prompt equation-1a2b3c4d recorded, equation-9f8e7d6c asked"). It holds model outputs for
 development-set items only (public OpenStax and project-authored text); keep it outside the
 repository.
-
-A file recorded under the older key (before the answer format and the fence were part of
-it) is read with `rekey`: a request found only under its old key is answered from that row,
-and the row is appended again under the new key, so one replay of the runs a file was made
-for moves it to the new keys without a call. Rows no run asks for stay as they were.
 
 `live_limit_usd` bounds what a process spends on new answers for one file. Before a call is
 sent it holds the client's estimate of that call (`estimate_usd`, the reservation the job
@@ -66,7 +61,7 @@ from typing import Any
 from readablestem.config import Settings
 from readablestem.core.types import ModelCall
 from readablestem.models.base import T, VisionRequest
-from readablestem.models.question import asked, effective_effort, key_of, legacy_key
+from readablestem.models.question import asked, key_of
 from readablestem.models.question import question_key as answer_key
 from readablestem.proof.bundle import dump_line
 from readablestem.proof.replay import AnswerSet
@@ -74,8 +69,6 @@ from readablestem.proof.replay import AnswerSet
 __all__ = [
     "CachedClient",
     "answer_key",
-    "effective_effort",
-    "keep_second_check_answers",
     "load_rows",
 ]
 
@@ -131,8 +124,6 @@ class CachedClient:
     """A `VisionClient` that answers from a file and asks `inner` only for what is missing.
 
     `inner` None (offline): a miss comes back refused, with no call and no cost.
-    `rekey`: a request the file holds only under its older key is answered from that row and
-    the row is written again under the new key (module docstring).
     `live_limit_usd`: the most this process may pay for new answers in this file; a call
     holds its estimate against it while it is out (module docstring)."""
 
@@ -142,25 +133,19 @@ class CachedClient:
         path: Path,
         settings: Settings,
         *,
-        rekey: bool = False,
         live_limit_usd: float | None = None,
     ) -> None:
         self._inner = inner
         self._path = path
         self._settings = settings
-        self._rekey = rekey
         self._live_limit = live_limit_usd
         self._lock = threading.Lock()
         self._answers = AnswerSet([row for row in load_rows(path) if not unserved(row)])
         self._local = threading.local()  # per thread: did the last first attempt only stage?
-        self.verifier = getattr(inner, "verifier", None)
-        # The second check's own `CachedClient`, when the run keeps its answers too.
-        self.second_check: CachedClient | None = None
         self.hits = 0
         self.misses = 0
         # Of the misses, those this client then answered live and wrote down (`unanswered`).
         self.answered_live = 0
-        self.rekeyed = 0
         # Of the hits, those answered by a finished answer recorded under a lower output cap.
         self.raised_cap = 0
         self.missed_because: Counter[str] = Counter()
@@ -202,25 +187,17 @@ class CachedClient:
                 is_fallback=True,
                 outcome="api_error",
             )
-        moved = None
         with self._lock:
-            row = self._answers.model(key, request.step)
+            row = self._answers.take(key)
             if row is None:
-                # AnswerSet counted the miss as a replay miss; a live call is not one.
-                self._answers.stats.misses.pop()
                 row = self._answers.finished_under_lower_cap(parts)
                 self.raised_cap += row is not None
-                if row is None and self._rekey:
-                    row = moved = self._answers.taken(legacy_key(self._settings, request))
             if row is not None:
                 self.hits += 1
-                self.rekeyed += moved is not None
                 self.used.add(key)
             else:
                 self.misses += 1
                 self.missed_because[self._answers.why_missing(parts)] += 1
-        if moved is not None:
-            self._write({**moved, "k": key, "q": parts})
         if row is not None:
             call = ModelCall.model_validate(row["call"])
             self.replayed_cost_usd += call.cost_usd
@@ -331,7 +308,7 @@ class CachedClient:
 
     def reset(self) -> None:
         """Zero the counters (a staged run counts its last pass only)."""
-        self.hits = self.misses = self.answered_live = self.rekeyed = 0
+        self.hits = self.misses = self.answered_live = 0
         self.missed_because = Counter()
         self.live_cost_usd = self.replayed_cost_usd = 0.0
         self._steps = {}
@@ -364,16 +341,8 @@ class CachedClient:
             row["usd"] += call.cost_usd
             row["steady_usd"] += steady
 
-    def summary(self) -> Mapping[str, Any]:
-        out = self._summary()
-        if self.second_check is not None:
-            out["second_check"] = dict(self.second_check._summary())
-        return out
-
-    def _summary(self) -> dict[str, Any]:
+    def summary(self) -> dict[str, Any]:
         extra: dict[str, Any] = {}
-        if self.rekeyed:
-            extra["answers_file_rekeyed"] = self.rekeyed
         if self.missed_because:
             extra["answers_file_missed_because"] = dict(self.missed_because.most_common())
         return {
@@ -387,28 +356,3 @@ class CachedClient:
             "replayed_cost_usd": round(self.replayed_cost_usd, 6),
             **extra,
         }
-
-
-def keep_second_check_answers(client: Any, cached: CachedClient, *, offline: bool) -> None:
-    """The Claude second check asks the model too: its answers go into the same file under
-    their own step ("check"), so a replay spends nothing on it either. `client` is the real
-    client the check hangs on, `cached` the one the pipeline sees. Offline, the check is
-    handed to `cached` (whose inner client is None, so it has none of its own) behind a
-    `CachedClient` that refuses a missing verdict: the check runs as it did when recorded,
-    and a verdict the file lacks comes back as an unanswered check, with no call."""
-    from readablestem.models.claude_verifier import ClaudeVerifier
-
-    verifier = getattr(client, "verifier", None)
-    if not isinstance(verifier, ClaudeVerifier):
-        return
-
-    def wrap(inner: Any) -> Any:
-        check = CachedClient(
-            None if offline else inner, cached._path, inner.settings, rekey=cached._rekey
-        )
-        cached.second_check = check
-        return check
-
-    verifier.wrap_client(wrap)
-    if offline:
-        cached.verifier = verifier

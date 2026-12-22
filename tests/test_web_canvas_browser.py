@@ -53,13 +53,15 @@ def test_the_form_is_named_and_works_from_the_keyboard(site, browser):
 
     field = page.get_by_label("Canvas course number (optional)")
     assert field.get_attribute("inputmode") == "numeric"
+    # Tab order: the plain Canvas link follows the recommended route's posting link, then the
+    # part that opens the form, then the form's field before its button.
+    page.get_by_role("link", name="How to post it in your course").first.focus()
+    page.keyboard.press("Tab")
+    assert page.evaluate("document.activeElement.textContent.trim()") == BUTTON
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
     button = page.get_by_role("button", name=BUTTON)
     assert button.get_attribute("aria-describedby") == "canvas-help"
-    assert "keeps each as a file" in page.locator("#canvas-help").inner_text()
-
-    # Tab order: the Canvas form follows the recommended route's posting link (download,
-    # preview, listen, then the routes), field before button.
-    page.get_by_role("link", name="How to post it in your course").first.focus()
     page.keyboard.press("Tab")
     assert page.evaluate("document.activeElement.id") == "canvas-course"
     page.keyboard.type("48213")
@@ -67,6 +69,6 @@ def test_the_form_is_named_and_works_from_the_keyboard(site, browser):
     assert page.evaluate("document.activeElement.textContent.trim()") == BUTTON
     with page.expect_download() as download:
         page.keyboard.press("Enter")
-    assert download.value.suggested_filename == f"canvas-secret-heading-kinematics-{job_id[:6]}.zip"
+    assert download.value.suggested_filename == f"canvas-notes-{job_id[:6]}.zip"
     assert names_in(download.value) == ["index.html", "canvas-page.html", "README.txt"]
     context.close()

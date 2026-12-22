@@ -145,7 +145,10 @@ def _charge(node: ET.Element) -> bool:
 
 
 def _count(node: ET.Element) -> bool:
-    return _local(node) == "mn" and _text(node).isdigit()
+    """A count of atoms: 2 or more. No formula writes 0 or 1, so `\\mathrm{B}_0`, `\\mathrm{H}_0`
+    and `\\mathrm{C}_1` are constants, not boron, hydrogen and carbon."""
+    text = _text(node)
+    return _local(node) == "mn" and text.isdigit() and int(text) >= 2
 
 
 def _empty(node: ET.Element) -> bool:
@@ -176,10 +179,13 @@ def _species(node: ET.Element, marked: _Marked) -> tuple[ET.Element, ET.Element 
 
 
 def _prefix_scripts(node: ET.Element) -> bool:
-    """`{}^{14}_{6}`: an empty base with numbers above and below."""
+    """`{}^{14}_{6}`: an empty base with numbers above and below (`{}^{0}_{-1}`; never a degree
+    sign, `37\\,{}^\\circ\\mathrm{C}`)."""
     if not _is_script(node) or not _empty(node[0]):
         return False
-    return all(_local(k) in {"mn", "mrow", "mo"} and _text(k) for k in list(node)[1:])
+    return all(
+        _local(k) in {"mn", "mrow", "mo"} and _text(k) and _numberish(k) for k in list(node)[1:]
+    )
 
 
 def _nuclide_symbol(node: ET.Element) -> tuple[ET.Element, ET.Element | None] | None:
@@ -217,14 +223,6 @@ def _is_species_node(node: ET.Element, marked: _Marked) -> bool:
     if _local(node) in _SCRIPTS and len(node) and id(node[0]) in marked:
         return True
     return _species(node, marked) is not None
-
-
-def _ends_species(node: ET.Element, marked: _Marked) -> bool:
-    if _is_species_node(node, marked) or _is_particle(node):
-        return True
-    if _is_script(node):
-        return _is_particle(node[0]) or _empty(node[0])
-    return _local(node) == "mo" and _text(node) in _CLOSERS
 
 
 _NOT_FORMULAS = frozenset({"NaN"})  # words that spell two symbols
@@ -356,13 +354,6 @@ def _prescripted(prefix: ET.Element, base: ET.Element, wrapper: ET.Element | Non
     return multi
 
 
-def _with_base(script: ET.Element, base: ET.Element) -> ET.Element:
-    copy = _like(script, _local(script))
-    copy.attrib.update(script.attrib)
-    copy.extend([base, *list(script)[1:]])
-    return copy
-
-
 def _whole_words(kids: list[ET.Element]) -> list[ET.Element]:
     """A run of upright letters that does not spell element symbols all the way through
     (`\\mathrm{NFAtoGNFA}`, `\\mathrm{AB}`) is a word, one token as the page keeps it: the
@@ -383,9 +374,82 @@ def _whole_words(kids: list[ET.Element]) -> list[ET.Element]:
     return out
 
 
-def _merge_letter_pairs(kids: list[ET.Element]) -> list[ET.Element]:
-    """`N` `a` (two upright letters in a row, as `\\mathrm{NaCl}` is written) as one `Na`."""
-    kids = _whole_words(kids)
+def _one_token(node: ET.Element) -> ET.Element | None:
+    """The token of `mrow(token)`: what a pair of braces makes of one letter or number."""
+    if _local(node) == "mrow" and len(node) == 1 and not len(node[0]):
+        return node[0] if _local(node[0]) in {"mi", "mtext", "mn", "mo"} else None
+    return None
+
+
+def _capitals(base: ET.Element) -> str:
+    """The letters of a run of two or more upright capitals a script hangs on (`\\mathrm{CF}`:
+    two `mi`, or one), else "" (`speech_chem._capitals_of`, on the converter's tree)."""
+    while _local(base) == "mrow" and len(base) == 1:
+        base = base[0]
+    if _local(base) == "mrow":
+        if not all(_upright_letter(k) for k in base):
+            return ""
+    elif _local(base) not in {"mi", "mtext"} or len(base):
+        return ""
+    text = _text(base)
+    return text if len(text) >= 2 and text.isascii() and text.isalpha() and text.isupper() else ""
+
+
+def _indexed(root: ET.Element) -> set[int]:
+    """The scripts (by `id`) on a run of capitals that is indexed in this expression: when one
+    of its subscripts is no count (`\\mathrm{CF}_0`, `\\mathrm{SS}_{\\mathrm{B}}`), every one is
+    an index (`\\mathrm{CF}_2` beside `\\mathrm{CF}_1`), as our reading decides it
+    (`speech_chem.mark_indices`). A lone `\\mathrm{CF}_2` stays a formula."""
+    scripted: list[tuple[ET.Element, str]] = []
+    indexed: set[str] = set()
+    for node in root.iter():
+        if _local(node) not in {"msub", "msubsup"} or len(node) < 2:
+            continue
+        if _local(node) == "msubsup" and len(node) == 3 and _charge(node[2]):
+            continue  # an ion's count and charge (`\mathrm{NH}_4^+`): the speech skips it too
+        letters = _capitals(node[0])
+        if letters:
+            scripted.append((node, letters))
+            if not _count(_one_token(node[1]) or node[1]):
+                indexed.add(letters)
+    return {id(node) for node, letters in scripted if letters in indexed}
+
+
+def _ungrouped(node: ET.Element, indexed: set[int]) -> ET.Element:
+    """A row member with the groups braces add taken off, so that every spelling of a symbol
+    reads the same: `\\mathrm{H}_{2}\\mathrm{O}` (written `{\\mathrm H}_{2}{\\mathrm O}`, an
+    `mrow` round each letter and the count) as `\\mathrm{H_2O}` and `\\text{H}_2\\text{O}`. A
+    one-token group is its token; a script's base of upright letters that spell symbols all the
+    way (`\\mathrm{CO}_2`, `\\mathrm{SO}_4^{2-}`, `\\mathrm{NH}_4^+`) is one token, whose count
+    or charge then goes on its last symbol as in `\\mathrm{CO_2}`. A script is copied, never
+    changed: the row may not be chemistry. An indexed run of capitals (`_indexed`) is left as it
+    is: no formula."""
+    token = _one_token(node)
+    if token is not None:
+        return token
+    if not _is_script(node) or id(node) in indexed:
+        return node
+    base = _one_token(node[0])
+    if base is None and _local(node[0]) == "mrow" and len(node[0]) >= 2:
+        letters = list(node[0])
+        word = "".join(k.text or "" for k in letters)
+        if all(_upright_letter(k) for k in letters) and _split_symbols(word) is not None:
+            base = _like(node[0], "mi", word)
+            base.set(_MARK, "1")
+    scripts = [_one_token(k) for k in list(node)[1:]]
+    if base is None and not any(s is not None for s in scripts):
+        return node
+    copy = _like(node, _local(node))
+    copy.attrib.update(node.attrib)
+    copy.append(node[0] if base is None else base)
+    copy.extend(k if s is None else s for k, s in zip(list(node)[1:], scripts, strict=True))
+    return copy
+
+
+def _merge_letter_pairs(kids: list[ET.Element], indexed: set[int]) -> list[ET.Element]:
+    """`N` `a` (two upright letters in a row, as `\\mathrm{NaCl}` is written) as one `Na`,
+    after the groups of braces are taken off (`_ungrouped`)."""
+    kids = _whole_words([_ungrouped(k, indexed) for k in kids])
     out: list[ET.Element] = []
     i = 0
     while i < len(kids):
@@ -401,16 +465,6 @@ def _merge_letter_pairs(kids: list[ET.Element]) -> list[ET.Element]:
             merged.set(_MARK, "1")
             out.append(merged)
             i += 2
-        elif _is_script(node) and len(node):
-            base = node[0]
-            if _local(base) == "mrow" and len(base) == 2 and all(_upright_letter(k) for k in base):
-                pair = (base[0].text or "") + (base[1].text or "")
-                if pair in _TWO_LETTER_SYMBOLS:
-                    merged = _like(base, "mi", pair)
-                    merged.set(_MARK, "1")
-                    node = _with_base(node, merged)  # a copy: the row may not be chemistry
-            out.append(node)
-            i += 1
         else:
             out.append(node)
             i += 1
@@ -435,9 +489,16 @@ def _counted_groups(root: ET.Element) -> set[int]:
     return found
 
 
-def _shape_row(parent: ET.Element, marked: _Marked, forced: frozenset[int] | set[int]) -> bool:
+def _bracketed(row: ET.Element) -> bool:
+    """A row that opens or closes with a bracket: a group the page drew, kept a group."""
+    return len(row) > 0 and (_text(row[0]) in {"(", "["} or _text(row[-1]) in _CLOSERS)
+
+
+def _shape_row(
+    parent: ET.Element, marked: _Marked, forced: frozenset[int] | set[int], indexed: set[int]
+) -> bool:
     """Rewrite one row in place; True when it was chemistry."""
-    kids = _merge_letter_pairs(list(parent))
+    kids = _merge_letter_pairs(list(parent), indexed)
     if id(parent) not in forced and not _has_evidence(kids, marked):
         return False
     out: list[ET.Element] = []
@@ -470,6 +531,15 @@ def _shape_row(parent: ET.Element, marked: _Marked, forced: frozenset[int] | set
             out.extend(_with_scripts(_symbol_nodes(found[0]), found[1]))
         elif _is_script(node) and _is_particle(node[0]) and _charge(node[-1]):
             out.extend(_with_scripts(_symbol_nodes(node[0]), node))
+        elif (
+            _local(node) == "mrow"
+            and id(node) in marked
+            and _local(parent) != "math"  # the expression keeps its one row
+            and not _bracketed(node)
+        ):
+            # chemistry in a group of its own, inside chemistry: the braces of
+            # `\mathrm{H_2O}` group nothing, and `\mathrm{H}_2\mathrm{O}` has none
+            out.extend(list(node))
         else:
             out.append(node)
         i += 1
@@ -510,6 +580,10 @@ def _only_chemistry(node: ET.Element) -> bool:
         return text in ARROW_HEADS or text in _FORMULA_OPERATORS
     if tag in _ARROW_HOLDERS:
         return _is_arrow(node)
+    if tag in {"msub", "msubsup"} and len(node) > 1 and not _numberish(node[1]):
+        # Below a symbol is a count: a formula there names what a quantity is of (the partial
+        # pressure `\mathrm{P}_{\mathrm{H_2}}`), and the whole is no formula.
+        return False
     if tag in _SCRIPTS or tag == "mmultiscripts":
         return (
             len(node) > 0
@@ -560,9 +634,10 @@ def shape_chemistry(root: ET.Element) -> bool:
         return False
     marked: _Marked = set()
     forced = _counted_groups(root)
+    indexed = _indexed(root)
     chemical = False
     for node in reversed([n for n in root.iter() if _local(n) in _ROWS]):
-        chemical = _shape_row(node, marked, forced) or chemical  # innermost rows first
+        chemical = _shape_row(node, marked, forced, indexed) or chemical  # innermost rows first
     if not chemical:
         return False
     top = root[0] if len(root) == 1 and _local(root[0]) == "mrow" else root

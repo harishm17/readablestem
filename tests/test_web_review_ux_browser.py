@@ -7,7 +7,7 @@ the real-shaped document of fixtures.web.review_doc (decision 1 the bold omega r
   checked while typing (MF3), "Use my edit anyway" offered, the notice with Undo, your
   decisions listed apart, a write from an out-of-date tab refused (MF12), Undo done, the
   list view's new sections, the page after the session ended (MF19) and a kept draft put
-  back; none of them scrolls sideways at 320 CSS px, also with the text-spacing override;
+  back; none of them scrolls sideways at 320 CSS px;
 - the keyboard flow (BW11): the decision in five Tab stops or fewer from the top, focus on
   the next decision after one, Undo one Shift+Tab away and focus back after it;
 - the edit checked while typing: debounced, said in the field's live region;
@@ -27,9 +27,9 @@ import pytest
 from fixtures.web.review_doc import GROUP
 from fixtures.web.support import ALICE
 from readablestem.web.db import Job, session_scope
-from test_web_browser import TEXT_SPACING, describe, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
+from test_web_browser import describe, sign_in
 from test_web_review_browser import sideways_overflow, unfold_everything
 from test_web_review_split_browser import _wait_focus, open_page, strict_axe, wait_images
 from test_web_review_split_browser import job as job  # fixture, re-exported for pytest
@@ -124,10 +124,8 @@ def walk(browser, site, job: str, page, check) -> None:
     check(page, "draft put back")
 
 
-@pytest.mark.parametrize("viewport", [WIDE], ids=["1280px"])
-def test_every_new_state_passes_wcag22_aa_and_best_practice(
-    site, browser, job, axe_source, viewport
-):
+def test_every_new_state_passes_wcag22_aa_and_best_practice(site, browser, job, axe_source):
+    viewport = WIDE
     context, page = open_page(browser, site, viewport=viewport)
     found: dict[str, list[dict]] = {}
 
@@ -143,14 +141,11 @@ def test_every_new_state_passes_wcag22_aa_and_best_practice(
     assert not failures, "\n".join(f"[{s}]\n{d}" for s, d in failures.items())
 
 
-@pytest.mark.parametrize("spacing", [False], ids=["plain"])
-def test_no_new_state_scrolls_sideways_at_320_css_px(site, browser, job, spacing):
+def test_no_new_state_scrolls_sideways_at_320_css_px(site, browser, job):
     context, page = open_page(browser, site, viewport=NARROW)
     widths: dict[str, int] = {}
 
     def check(p, state: str) -> None:
-        if spacing:
-            p.add_style_tag(content=TEXT_SPACING)
         unfold_everything(p)
         widths[state] = sideways_overflow(p)
 
@@ -175,9 +170,8 @@ def focused(page) -> str:
     )
 
 
-@pytest.mark.parametrize("javascript", [True], ids=["js"])
-def test_the_keyboard_reaches_the_decision_and_follows_it(site, browser, job, javascript):
-    context, page = open_page(browser, site, viewport=WIDE, javascript=javascript)
+def test_the_keyboard_reaches_the_decision_and_follows_it(site, browser, job):
+    context, page = open_page(browser, site, viewport=WIDE)
     url = f"{site.base}/jobs/{job}/review"
     page.goto(url)
     page.keyboard.press("Tab")
@@ -190,9 +184,9 @@ def test_the_keyboard_reaches_the_decision_and_follows_it(site, browser, job, ja
     while not focused(page).startswith("Use bold ω"):
         page.keyboard.press("Tab")
         tabs += 1
-        # "Show on the page", "Enlarge", the equation's "Hear this" (also from its MathML) and
-        # the compare's focusable math boxes come first.
-        assert tabs <= 7, f"more than 7 Tab stops to the decision (at {focused(page)!r})"
+        # "Show on the page", "Enlarge", the compare's focusable math box, the equation's
+        # "Hear this" and "Edit the LaTeX" come first: the choices follow what they decide.
+        assert tabs <= 8, f"more than 8 Tab stops to the decision (at {focused(page)!r})"
     page.keyboard.press("Enter")
     page.wait_for_url(f"{url}?item=p1-e6")
     _wait_focus(page, "decision-title")

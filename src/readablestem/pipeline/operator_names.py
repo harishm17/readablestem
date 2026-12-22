@@ -12,7 +12,7 @@ the name back (`restore_names`). A name is the argument with its spacing command
 `\ `, `\!`, `~`) and its font commands (`\mathbf`, `\mathrm`, `\boldsymbol`, `\text`, ...) dropped:
 letters, digits and hyphens stay (`SHA-256`, `NFA-to-GNFA`). An argument that is not a name
 (`\operatorname{log_2}`, with a script in it) is set as upright maths, so no empty token is ever
-written. The weight is dropped, as it is for a name the reading marks (`docs/mathml-alttext.md`).
+written. The weight is dropped, as it is for a name the reading marks (`docs/output.md`).
 
 What the pass reads as a command is what the library reads as one:
 

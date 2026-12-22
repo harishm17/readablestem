@@ -252,7 +252,7 @@ def _to_elements(
     for page in pages:
         first = len(elements)
         with guard(page.number), document.trace.step(page.number, "elements"):
-            _page_elements(page, ctx, levels, block_ids, elements, document=document)
+            _page_elements(page, levels, block_ids, elements, document=document)
         if not guard.ok(page.number):
             del elements[first:]
             for block in page.blocks:
@@ -265,7 +265,6 @@ def _to_elements(
 
 def _page_elements(
     page: _PageBlocks,
-    ctx: _Context,
     levels: dict[int, int],
     block_ids: dict[int, str],
     elements: list[Element],
@@ -298,8 +297,6 @@ def _page_elements(
                     # offsets are into the text without the script marks
                     term_length = len(script_marks.strip_marks("".join(parts)))
             mine = _block_glyphs(block, page.number)
-            if page.number in mine and page.number in document.glyphs:  # (tags its text omits)
-                mine[page.number] -= document.glyphs[page.number].lost.get("teacher_tag", set())
             for _, inline, _ in children:
                 release(mine, page.number if inline.page is None else inline.page, inline.own)
             joined = "".join(parts)

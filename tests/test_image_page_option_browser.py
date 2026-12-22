@@ -26,8 +26,6 @@ pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
 
 DESKTOP = {"width": 1440, "height": 900}
-PHONE = {"width": 390, "height": 844}
-NARROW = {"width": 320, "height": 640}
 STRICT = {"moderate", "serious", "critical"}
 OFFER = "Convert scanned or handwritten pages"
 PAGE = {
@@ -131,7 +129,7 @@ def test_the_option_is_a_labelled_unchecked_checkbox_with_its_explanation(browse
     label = page.locator("label[for=image_pages]").inner_text()
     assert label.strip() == OFFER  # short; the rule is the first thing the hint says
     hint = " ".join(page.locator("#image-pages-hint").inner_text().split())
-    assert hint.startswith("Needed for a PDF that is all scans or handwriting")
+    assert hint.startswith("Reads a PDF that is all scans or handwriting")
     assert "Slower" in hint
     described = box.get_attribute("aria-describedby")
     assert described == "image-pages-hint"
@@ -149,8 +147,8 @@ def test_a_scan_with_the_option_becomes_a_job_that_passes_axe(browser, site, axe
     context.close()
 
 
-@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1440px"])
-def test_the_review_of_a_converted_scan_passes_axe(browser, site, axe_source, job, viewport):
+def test_the_review_of_a_converted_scan_passes_axe(browser, site, axe_source, job):
+    viewport = DESKTOP
     context, page = open_page(browser, site, viewport=viewport)
     review = f"{site.base}/jobs/{job}/review"
     page.goto(review)

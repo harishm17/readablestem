@@ -13,6 +13,7 @@ from readablestem.source import envelope
 from readablestem.source.convert import SourceFailed, convert_source
 from readablestem.source.support import SUPPORT
 from source_support import LOSSES, fixture, loss_upload, make_zip, needs_latexml, png_bytes
+from steps_support import NO_FIGURE_DETAILS
 
 pytestmark = needs_latexml
 
@@ -97,14 +98,16 @@ def test_a_broken_macro_is_a_required_decision_showing_the_tex():
     assert r"\mysterycommand{x}+y" in result.html  # shown as written, flagged
 
 
-@pytest.mark.parametrize("name", ["rich_figure"])
-def test_figures_from_the_project_go_through_the_figure_step(name):
+def test_figures_from_the_project_go_through_the_figure_step():
+    name = "rich_figure"
+
     def figure(request):
         return {
             "figure_type": "chart",
             "decorative": False,
             "alt": "A red box",
             "confidence": 0.95,
+            **NO_FIGURE_DETAILS,
         }
 
     client = FakeVisionClient(responders={"figure": figure})
@@ -378,11 +381,10 @@ def test_bold_italic_and_code_the_source_states_are_runs_and_colour_is_counted()
     table = next(e for e in result.elements if e.table)
     assert [c.text[r.start : r.end] for c in table.table.cells for r in c.runs] == ["closed"]
     assert "<strong>closed</strong> book" in result.html
-    # colour is kept only with its setting on: off, the notice says how many passages
+    # colour is counted, not kept: the notice says how many passages
     assert [(n.code, n.count) for n in result.notices if n.code == "colour_used"] == [
         ("colour_used", 1)
     ]
-    assert not any(e.colour_runs for e in result.elements)
 
 
 def test_a_second_conversion_waits_for_the_first_and_gives_up_as_a_timeout(monkeypatch, tmp_path):

@@ -28,7 +28,8 @@ queue is safe with several workers or instances:
 - The converter is `web.isolated_convert.convert_isolated`: the conversion runs in a child
   process that this thread's converter call kills when the attempt is cancelled (so a crash,
   an out of memory or a hang in MuPDF fails the job, never the web process; a crash fails it
-  at once as "conversion_crashed" or "conversion_oom", with no retry). The conversion thread
+  at once as "conversion_crashed" or "conversion_oom", with no retry; a child killed from
+  outside twice is "conversion_interrupted", offered "Try again"). The conversion thread
   below is that call; model requests, spend reservations, progress and every database write
   stay in this process.
 - Every job has a time limit (`job_time_limit_s`). Past it the worker stops extending
@@ -52,9 +53,7 @@ queue is safe with several workers or instances:
   job and the totals stay under the caps; settling replaces the hold with the actual
   cost. An attempt that dies mid-call leaves its holds counted (erring on the side of
   spending less, like the daily cap), so a retry never gets more than what is left and
-  the job's totals are always current. A second-check request (ADR 0005) reserves with
-  `count_call=False`: it is held against the dollar caps but adds nothing to
-  `jobs.model_calls` and is never refused by the call cap (`core.budget`).
+  the job's totals are always current.
 - Retention backstop: once an hour the worker loop runs the purge itself
   (`ops.retention.purge_expired`, logged as `purge_done source=worker`). The hourly
   cron (the Railway `cron` service) stays the primary path; this keeps the 24-hour deletion
@@ -70,7 +69,8 @@ queue is safe with several workers or instances:
   again from none.
 
 Failures become `Job.error_code` categories: `LayoutError.code`, "budget_<scope>",
-"timeout", "conversion_crashed", "conversion_oom", "store_failed", "model_not_configured" or
+"timeout", "conversion_crashed", "conversion_oom", "conversion_interrupted", "store_failed",
+"model_not_configured" or
 "internal_error". A finished job
 can carry a code too (`result_outcome`): "budget_<scope>" when a spend cap stopped model
 work part way (the result is partial), "pages_not_converted" when pages (or handwriting
@@ -83,6 +83,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import os
 import re
 import threading
 import time
@@ -109,7 +110,15 @@ from readablestem.core.types import (
 from readablestem.observability.logging import job_log_context
 from readablestem.ops import limits
 from readablestem.pipeline import step_facts as pipeline_step_facts
-from readablestem.web import access, carry_edits, carry_snapshot, events, office_census, step_facts
+from readablestem.web import (
+    access,
+    carry_edits,
+    carry_snapshot,
+    events,
+    office_census,
+    outcome,
+    step_facts,
+)
 from readablestem.web import combine as combine_rules
 from readablestem.web import retry as retry_rules
 from readablestem.web.carry_snapshot import Earlier
@@ -138,7 +147,6 @@ from readablestem.web.step_cache import forget as forget_steps
 if TYPE_CHECKING:
     from readablestem.core.types import ConversionOptions
     from readablestem.models.base import VisionClient
-    from readablestem.observability.tracing import Tracer
     from readablestem.pipeline.run import ProgressFn, StageProgressFn
 
 logger = logging.getLogger(__name__)
@@ -167,6 +175,8 @@ STORE_RETRY_DELAY_S = 1.0
 # The retention backstop: first run this long after the loop starts, then this often.
 PURGE_FIRST_S = 600.0
 PURGE_EVERY_S = 3600.0
+# How often the watchdog (`Worker._watch`) looks at when the loop last showed life.
+WATCH_S = 30.0
 DISCARDED = "discarded"
 _CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 # Float sums of many small costs drift by ~1e-16; this keeps an exact fit under a cap.
@@ -175,17 +185,6 @@ _EPSILON = 1e-9
 BUDGET_STOPS = frozenset({"budget_daily", "budget_job_usd", "budget_job_calls"})
 SCANNED_PAGES = "scanned_pages"  # before page types: some pages were only scanned images
 PAGES_NOT_CONVERTED = "pages_not_converted"
-# Fix reasons of what the pipeline kept as an image before any model work.
-KEPT_IMAGE_REASONS = frozenset(
-    {
-        "scanned_page",
-        "handwritten_page",
-        "unread_page",
-        "page_read_failed",
-        "page_not_rendered",
-        "handwriting_on_page",
-    }
-)
 # Live progress is written to the job row at most this often (seconds), apart from a
 # stage seen for the first time or just finished (`Worker._stage_progress`). The job page
 # polls every 3 s.
@@ -195,7 +194,7 @@ PROGRESS_WRITE_S = 2.0
 class Converter(Protocol):
     """`pipeline.run.convert_pdf`, or a fake with the same keyword arguments.
 
-    The optional arguments (`tracer`, `options`, `stage_progress`, `concurrency`, `step_cache`,
+    The optional arguments (`options`, `stage_progress`, `concurrency`, `step_cache`,
     `call_observer`, `tag_observer`) are passed
     only when set (`Worker._converter_kwargs`), so a fake without them works in every other case.
     """
@@ -208,7 +207,6 @@ class Converter(Protocol):
         settings: Settings,
         client: VisionClient,
         progress: ProgressFn | None = None,
-        tracer: Tracer | None = None,
         options: ConversionOptions | None = None,
         stage_progress: StageProgressFn | None = None,
         concurrency: int = ...,
@@ -242,18 +240,15 @@ def default_client_factory(settings: Settings, budget: JobBudget) -> VisionClien
     client = make_vision_client(settings, budget, fake=settings.fake_models)
     if settings.model_answers_file is None or settings.fake_models:
         return client
-    from readablestem.eval.answers import CachedClient, keep_second_check_answers
+    from readablestem.eval.answers import CachedClient
 
     offline = settings.model_answers_offline
-    cached = CachedClient(
+    return CachedClient(
         None if offline else client,
         settings.model_answers_file,
         settings,
-        rekey=settings.model_answers_rekey,
         live_limit_usd=settings.model_answers_live_usd,
     )
-    keep_second_check_answers(client, cached, offline=offline)
-    return cached
 
 
 def error_code_for(exc: BaseException) -> str:
@@ -287,7 +282,7 @@ def result_outcome(result: DocumentResult) -> tuple[JobStatus, str | None]:
     images. A page the probe could not be sure of (a full-page picture with a short
     title, ink not analysed in time) is kept as an image with a decision, never failed.
     """
-    from readablestem.pipeline.page_type import refusal_code
+    from readablestem.pipeline.page_type import KEPT_IMAGE_REASONS, refusal_code
 
     analysed = {page.page for page in result.stats.per_page}
     image_only = set(result.image_only_pages)
@@ -381,28 +376,26 @@ class JobCancelled(BudgetExceeded):
 class _AttemptBudget(JobBudget):
     """`JobBudget` that also holds every reservation on the job's database row.
 
-    `hold_on_job(amount, calls)` runs first: it adds the hold (and `calls`, 1 for a model
-    call, 0 for a second-check request) to the job's totals if the job is still this
-    attempt's and stays under its caps, else raises `JobCancelled` or `BudgetExceeded`.
-    If the in-memory or the daily cap then refuses, `release_on_job(amount, calls)`
-    takes the hold off again. `settle_on_job(delta)` replaces the hold with the actual
-    cost.
+    `hold_on_job(amount)` runs first: it adds the hold (and one model call) to the job's
+    totals if the job is still this attempt's and stays under its caps, else raises
+    `JobCancelled` or `BudgetExceeded`. If the in-memory or the daily cap then refuses,
+    `release_on_job(amount)` takes the hold off again. `settle_on_job(delta)` replaces the
+    hold with the actual cost.
     """
 
-    hold_on_job: Callable[[float, int], None] | None = field(default=None, repr=False)
-    release_on_job: Callable[[float, int], None] | None = field(default=None, repr=False)
+    hold_on_job: Callable[[float], None] | None = field(default=None, repr=False)
+    release_on_job: Callable[[float], None] | None = field(default=None, repr=False)
     # (the call's cost, what it held)
     settle_on_job: Callable[[float, float], None] | None = field(default=None, repr=False)
 
-    def _reserve(self, amount_usd: float, *, count_call: bool = True) -> Reservation:
-        calls = 1 if count_call else 0
+    def _reserve(self, amount_usd: float) -> Reservation:
         if self.hold_on_job is not None:
-            self.hold_on_job(amount_usd, calls)
+            self.hold_on_job(amount_usd)
         try:
-            return super()._reserve(amount_usd, count_call=count_call)
+            return super()._reserve(amount_usd)
         except BaseException:
             if self.release_on_job is not None:
-                self.release_on_job(amount_usd, calls)
+                self.release_on_job(amount_usd)
             raise
 
     def settle(self, reservation: Reservation, actual_usd: float) -> None:
@@ -451,6 +444,9 @@ class _Attempt:
     # The course symbols this attempt's conversion was handed (`_converter_kwargs`), kept with
     # the result (`web.notation.applied_record`). User content: never logged.
     notation: list[NotationEntry] = field(default_factory=list)
+    # Whether each region carry-over asks about looks the same in the earlier file and the new
+    # one, drawn before the result is stored (`Worker._compare_ahead`), keyed by (page, box).
+    compared: dict[tuple[int, carry_edits.Box | None], bool] = field(default_factory=dict)
 
 
 @dataclass
@@ -475,7 +471,6 @@ class Worker:
         max_job_s: float | None = None,
         timeout_grace_s: float = TIMEOUT_GRACE_S,
         headroom_usd: float | None = None,
-        tracer: Tracer | None = None,
         purge: bool = True,
     ) -> None:
         self.settings = settings
@@ -495,7 +490,6 @@ class Worker:
         self.headroom_usd = (
             conversion_headroom_usd(settings) if headroom_usd is None else headroom_usd
         )
-        self.tracer = tracer  # None: the converter's own default (no tracing)
         # The dearest reservation any enabled step can hold (steps' own sizes, the optional
         # ones included): what one more concurrent step may need.
         self._largest_usd = limits.largest_reservation_usd(settings)
@@ -519,8 +513,9 @@ class Worker:
     def requeue_expired(self, now: datetime | None = None) -> tuple[int, int]:
         """Requeue RUNNING jobs whose lease ran out; fail those out of attempts.
 
-        Returns (requeued, failed). Both UPDATEs are conditional, so two workers doing
-        this at once cannot double-handle a job.
+        Returns (requeued, failed). The requeue is a conditional UPDATE and the others are
+        locked by the read that finds them, so two workers doing this at once cannot
+        double-handle a job.
         """
         now = now or self.clock()
         expired = (Job.status == JobStatus.RUNNING, Job.lease_until < now)
@@ -531,25 +526,27 @@ class Worker:
                 row.id: int(row.attempts)
                 for row in session.execute(select(Job.id, Job.attempts).where(*expired))
             }
-            failed = rowcount(
-                session.execute(
-                    update(Job)
-                    .where(*expired, Job.attempts - Job.attempts_at_retry >= MAX_ATTEMPTS)
-                    .values(
-                        status=JobStatus.FAILED,
-                        error_code="lease_expired",
-                        finished_at=now,
-                        lease_until=None,
-                    )
-                    .execution_options(synchronize_session=False)
-                )
-            )
+            # Row by row: what each goes back to is its own (`retry.stop`).
+            out_of_attempts = session.scalars(
+                select(Job)
+                .where(*expired, Job.attempts - Job.attempts_at_retry >= MAX_ATTEMPTS)
+                .order_by(Job.id)
+                .with_for_update()
+            ).all()
+            for job in out_of_attempts:
+                retry_rules.stop(job, "lease_expired", now)
+            session.flush()
+            failed = len(out_of_attempts)
             requeued = rowcount(
                 session.execute(
                     update(Job)
                     .where(*expired, Job.attempts - Job.attempts_at_retry < MAX_ATTEMPTS)
                     .values(
-                        status=JobStatus.QUEUED, lease_until=None, pages_done=0, progress_json=None
+                        status=JobStatus.QUEUED,
+                        queued_at=now,
+                        lease_until=None,
+                        pages_done=0,
+                        progress_json=None,
                     )
                     .execution_options(synchronize_session=False)
                 )
@@ -668,23 +665,21 @@ class Worker:
 
     # ------------------------------------------------------------------ spend on the job row
 
-    def _hold_on_job(self, attempt: _Attempt, amount_usd: float, calls: int = 1) -> None:
-        """Add one reservation (`amount_usd`, and `calls` model calls: 1, or 0 for a
-        second-check request) to the job's totals, or raise.
+    def _hold_on_job(self, attempt: _Attempt, amount_usd: float) -> None:
+        """Add one reservation (`amount_usd` and one model call) to the job's totals, or raise.
 
         One conditional UPDATE: the job must still be running under this attempt, and its
         totals (every attempt's settled spend plus open holds) must stay under the job's
         caps. JobCancelled if the job is no longer ours, BudgetExceeded("job_usd" or
-        "job_calls") if a cap would be passed. With `calls=0` the call cap is not read.
+        "job_calls") if a cap would be passed.
         """
         if attempt.cancelled.is_set():
             raise JobCancelled()
         under_caps = [
             Job.cost_usd + amount_usd <= attempt.max_usd + _EPSILON,
             Job.cancel_requested_at.is_(None),  # "Cancel" pressed: no more model calls
+            Job.model_calls + 1 <= attempt.max_calls,
         ]
-        if calls:
-            under_caps.append(Job.model_calls + calls <= attempt.max_calls)
         with session_scope(self.factory) as session:
             won = rowcount(
                 session.execute(
@@ -693,7 +688,7 @@ class Worker:
                     .values(
                         cost_usd=Job.cost_usd + amount_usd,
                         held_usd=Job.held_usd + amount_usd,
-                        model_calls=Job.model_calls + calls,
+                        model_calls=Job.model_calls + 1,
                     )
                     .execution_options(synchronize_session=False)
                 )
@@ -712,7 +707,7 @@ class Worker:
             self._finish_failed(attempt, CANCELED)
             self._cancel(attempt, "canceled")
             raise JobCancelled()
-        if calls and int(row.model_calls or 0) + calls > attempt.max_calls:
+        if int(row.model_calls or 0) + 1 > attempt.max_calls:
             raise BudgetExceeded("job_calls", f"document call cap {attempt.max_calls} reached")
         raise BudgetExceeded("job_usd", f"document spend cap ${attempt.max_usd:.2f} reached")
 
@@ -812,10 +807,8 @@ class Worker:
             guard=self._guard_for(pool, claim.job_id, user_id, claim.attempt),
             max_usd=max(0.0, max_usd - prior_usd),
             max_calls=max(0, max_calls - prior_calls),
-            hold_on_job=lambda amount, calls: self._hold_on_job(attempt, amount, calls),
-            release_on_job=lambda amount, calls: self._adjust_job(
-                attempt, -amount, -calls, -amount
-            ),
+            hold_on_job=lambda amount: self._hold_on_job(attempt, amount),
+            release_on_job=lambda amount: self._adjust_job(attempt, -amount, -1, -amount),
             settle_on_job=lambda actual, held: self._adjust_job(attempt, actual - held, 0, -held),
         )
         return attempt
@@ -867,15 +860,13 @@ class Worker:
         """The converter's optional arguments, each passed only when set (`Converter`).
 
         Content features add theirs here, each in its
-        own block: `options` (the job's course notation; with none, `convert_pdf` uses
-        the settings' feature flags) and `stage_progress` (live progress by stage).
+        own block: `options` (the job's course notation and what was chosen at upload; with
+        none, `convert_pdf` uses the settings alone) and `stage_progress` (live progress by stage).
         """
         kwargs: dict[str, Any] = {}
-        if self.tracer is not None:
-            kwargs["tracer"] = self.tracer
 
-        # options: the job's course notation (FEATURE_NOTATION_MEMORY); without a course
-        # with entries, convert_pdf uses the settings' flags as before.
+        # options: the job's course notation and what was chosen at upload; with none,
+        # convert_pdf uses the settings alone.
         from readablestem.web import notation
 
         options = notation.conversion_options(self.factory, self.settings, attempt.claim.job_id)
@@ -1135,46 +1126,49 @@ class Worker:
         if status == JobStatus.FAILED:
             log_event(logger, "job_failed", job_id=claim.job_id, error_code=code)
             return self._finish_failed(attempt, code or "internal_error")
+        if (unfinished := self._cut_short(claim.job_id, run.output.result)) is not None:
+            log_event(logger, "job_failed", job_id=claim.job_id, error_code=unfinished)
+            return self._finish_failed(attempt, unfinished)
         return self._store(attempt, run.output, time.monotonic() - started)
+
+    def _cut_short(self, job_id: str, result: DocumentResult) -> str | None:
+        """Why this run of a document that already has a finished file leaves that file in place
+        (`outcome.cut_short`), or None. The steps it finished are kept for the next try."""
+        with session_scope(self.factory) as session:
+            row = session.execute(
+                select(Job.before_run, Job.result_json).where(Job.id == job_id)
+            ).one_or_none()
+        if row is None or row.before_run is None:
+            return None
+        return outcome.cut_short(result, row.result_json)
 
     def _finish_failed(
         self, attempt: _Attempt, code: str, detail: dict[str, Any] | None = None
     ) -> str:
-        """Mark the job FAILED if this worker still owns it; "discarded" if not. `detail`:
-        the names that stopped a source (`Job.error_detail`). A file that is only scans or
-        handwriting (`IMAGE_PAGE_REFUSALS`) gives its pages back in the same transaction, when
-        they were counted today: the upload refuses the same file without counting it when its
-        probe can tell in its allowance (`web.quota`)."""
-        values: dict[str, object] = {
-            "status": JobStatus.FAILED,
-            "error_code": code,
-            "error_detail": detail,
-            "finished_at": self.clock(),
-            "lease_until": None,
-            "held_usd": 0.0,  # nothing of a stopped job is in flight any more
-        }
+        """End the job's run as failed if this worker still owns it; "discarded" if not. The
+        job is then FAILED, or finished again with the file it had before the run (`retry.stop`).
+        `detail`: the names that stopped a source (`Job.error_detail`). A file that is only scans
+        or handwriting (`IMAGE_PAGE_REFUSALS`) gives its pages back in the same transaction,
+        when they were counted today: the upload refuses the same file without counting it when
+        its probe can tell in its allowance (`web.quota`). One that has a file keeps its pages
+        counted: they paid for that file."""
         with session_scope(self.factory) as session:
-            updated = rowcount(
-                session.execute(
-                    update(Job)
-                    .where(*self._owned(attempt.claim))
-                    .values(**values)
-                    .execution_options(synchronize_session=False)
-                )
-            )
-            if updated == 1 and code in IMAGE_PAGE_REFUSALS:
-                self._give_back_pages(session, attempt.claim.job_id)
-            if updated == 1:
-                self._end_snapshot(session, attempt.claim.job_id, code)
-        return JobStatus.FAILED if updated == 1 else DISCARDED
+            job = session.scalar(select(Job).where(*self._owned(attempt.claim)).with_for_update())
+            if job is None:
+                return DISCARDED
+            job.held_usd = 0.0  # nothing of a stopped job is in flight any more
+            if retry_rules.stop(job, code, self.clock(), detail):
+                if code in IMAGE_PAGE_REFUSALS:
+                    self._give_back_pages(session, job)
+                self._end_snapshot(session, job, code)
+        return JobStatus.FAILED
 
-    def _end_snapshot(self, session: Session, job_id: str, code: str) -> None:
+    def _end_snapshot(self, session: Session, job: Job, code: str) -> None:
         """A revision that failed in a way no "Try again" is offered for (a file this tool cannot
         convert, or no tries left) will never carry anything onto a version: what was kept of
         the earlier document at its upload is removed. A canceled or retryable one keeps it,
         for "Convert it" and "Try again" read it when the earlier document is gone."""
-        job = session.get(Job, job_id)
-        if job is None or not job.revises_job_id:
+        if not job.revises_job_id:
             return
         if (
             retry_rules.offer(
@@ -1182,18 +1176,18 @@ class Worker:
             )
             is None
         ):
-            carry_snapshot.drop(session, job_id)
+            carry_snapshot.drop(session, job.id)
 
-    def _give_back_pages(self, session: Session, job_id: str) -> None:
+    def _give_back_pages(self, session: Session, job: Job) -> None:
         """The pages of a job the upload could not tell was only scans or handwriting, back on
         the day they were counted (`quota.give_back_pages`): the day of the upload, so a job
         that fails after midnight gives nothing back, as for a canceled one."""
-        job = session.get(Job, job_id)
-        if job is not None and utc_today(as_utc(job.created_at)) == utc_today(self.clock()):
+        if utc_today(as_utc(job.created_at)) == utc_today(self.clock()):
             give_back_pages(session, job.user_id, job.page_count, day=utc_today(self.clock()))
 
     def _store(self, attempt: _Attempt, output: ConversionOutput, seconds: float) -> str:
         job_id = attempt.claim.job_id
+        attempt.compared = self._compare_ahead(attempt)
         try:
             stored = self._write_result_retrying(attempt, output)
         except Exception as exc:
@@ -1222,35 +1216,14 @@ class Worker:
         )
         if attempt.facts is not None:
             step_facts.log_job(job_id, result.stats.pages, attempt.facts)
-        reading = result.image_pages.second_reader if result.image_pages is not None else None
-        if reading is not None:
-            # The conversion child's own logs do not reach the operator: its counts come back
-            # in the result and are logged here (content-free: counts, seconds, dollars).
-            log_event(
-                logger,
-                "second_reader_job",
-                # no reading at all out of some equations: the operator should see it
-                logging.WARNING if reading.considered and not reading.read else logging.INFO,
-                job_id=job_id,
-                reader=reading.reader,
-                considered=reading.considered,
-                read=reading.read,
-                agreed=reading.agreed,
-                differed=reading.differed,
-                with_choices=reading.with_choices,
-                unavailable=reading.unavailable,
-                over_budget=reading.over_budget,
-                seconds=reading.seconds,
-                cost_usd=reading.cost_usd,
-            )
         return JobStatus.DONE
 
     def _facts(self, attempt: _Attempt, job: Job, output: ConversionOutput) -> StepFacts | None:
         """The conversion's step facts with the worker's own stages around them, or None
         for a conversion that measured nothing (a stand-in converter).
 
-        `queue_wait` is the time from the upload to the first claim; a later try has none,
-        because the row does not say when it was asked for. `start_up` is the time from
+        `queue_wait` is the time from the job's last move into the queue (its upload, a try,
+        a stopped worker's job put back) to this claim. `start_up` is the time from
         the claim to the end of the conversion call outside the conversion's own stages:
         the claim's write, starting the process, loading it, and passing the file in and
         the result back. `store` is from the end
@@ -1258,9 +1231,9 @@ class Worker:
         if output.facts is None:
             return None
         before: list[StageFact] = []
-        started, created = as_utc(job.started_at), as_utc(job.created_at)
-        if attempt.claim.attempt == 1 and started is not None and created is not None:
-            waited = (started - created).total_seconds()
+        started, queued = as_utc(job.started_at), as_utc(job.queued_at)
+        if started is not None and queued is not None:
+            waited = (started - queued).total_seconds()
             before.append(StageFact(stage="queue_wait", seconds=round(max(0.0, waited), 4)))
         after: list[StageFact] = []
         if attempt.began is not None and attempt.converted is not None:
@@ -1294,9 +1267,7 @@ class Worker:
             from readablestem.web import notation
             from readablestem.web import output as output_rules  # imports the app's deps
 
-            result.notation_applied = notation.applied_record(
-                self.settings, job, result, attempt.notation
-            )
+            result.notation_applied = notation.applied_record(job, result, attempt.notation)
             earlier = self._earlier_version(session, job)  # before its crops are replaced
             session.execute(delete(Blob).where(Blob.job_id == job.id, Blob.kind == "crop"))
             for element_id, png in output.crops.items():
@@ -1310,9 +1281,9 @@ class Worker:
                     )
                 )
             if earlier is not None:
-                self._carry_decisions(session, job, result, output.crops, earlier)
+                self._carry_decisions(session, job, result, output.crops, earlier, attempt.compared)
             # A part of a longer file: its pages are numbered as in that file, and the file
-            # is made again from the result (lazily, `current_html`) to say so.
+            # is made again from the result (lazily, `current_file`) to say so.
             combine_rules.number_part_pages(job, result)
             # A Word or PowerPoint upload: what its PDF route left out or kept open (T3-30).
             result.notices = office_census.with_notices(
@@ -1348,6 +1319,7 @@ class Worker:
             job.pages_done = job.page_count
             job.status = JobStatus.DONE
             job.error_code = code
+            job.before_run = None  # the file from before this run is replaced, in this commit
             attempt.facts = self._facts(attempt, job, output)
             if attempt.facts is not None:
                 step_facts.keep(session, job.id, attempt.facts)
@@ -1367,7 +1339,9 @@ class Worker:
 
     # ------------------------------------------------------------------ earlier decisions
 
-    def _earlier_version(self, session: Session, job: Job) -> Earlier | None:
+    def _earlier_version(
+        self, session: Session, job: Job, *, keep_snapshot: bool = False
+    ) -> Earlier | None:
         """The result whose decisions this one inherits, with its crops, or None.
 
         A job being tried again inherits from its own earlier result (T3-1: the decisions
@@ -1375,14 +1349,15 @@ class Worker:
         earlier version the upload said it revises (T3-2, `web.carry`), if it is still the
         owner's, finished and not past its deletion time. When it is not (deleted, or past
         its time, while this one waited or converted) the snapshot taken at the upload is
-        used (`web.carry_snapshot`); it is removed here either way, its use being over."""
+        used (`web.carry_snapshot`); it is removed here either way, its use being over, unless
+        `keep_snapshot` (a look ahead of the store, `_compare_ahead`)."""
         if (job.retries or job.rerun_version) and job.result_json:
             source, own = job, True
         elif job.revises_job_id:
             source, own = session.get(Job, job.revises_job_id), False
         else:
             return None
-        snapshot = None if own else carry_snapshot.pop(session, job.id)
+        snapshot = None if own else carry_snapshot.peek(session, job.id, remove=not keep_snapshot)
         if (
             source is None
             or source.user_id != job.user_id
@@ -1396,6 +1371,38 @@ class Worker:
 
     def _upload_of(self, session: Session, job_id: str) -> bytes | None:
         return upload_of(session, job_id)
+
+    def _compare_ahead(self, attempt: _Attempt) -> dict[tuple[int, carry_edits.Box | None], bool]:
+        """Draw and compare, before the store's transaction, every region carry-over will ask
+        about (`carry_edits.regions_compared`), with the lease beaten as it goes: two drawings
+        a region for a revised upload, so a long list held the job's row lock for minutes and
+        let the lease run out under it. The store looks the answers up and draws only what
+        changed meanwhile (`_carry_decisions`). Never fails the conversion: a problem leaves
+        the answers to be drawn in the store, as before."""
+        answers: dict[tuple[int, carry_edits.Box | None], bool] = {}
+        try:
+            with session_scope(self.factory) as session:
+                job = session.get(Job, attempt.claim.job_id)
+                earlier = (
+                    None if job is None else self._earlier_version(session, job, keep_snapshot=True)
+                )
+                if job is None or earlier is None or earlier.own:
+                    return answers
+                same = self._unchanged(session, job, earlier)
+                regions = carry_edits.regions_compared(
+                    carry_edits.with_omitted_back(earlier.result)
+                )
+            beaten = time.monotonic()
+            for page, box in regions:
+                if attempt.cancelled.is_set():
+                    break
+                answers[(page, box)] = same(page, box)
+                if time.monotonic() - beaten >= self.lease_s / 3:
+                    self._beat(attempt)
+                    beaten = time.monotonic()
+        except Exception as exc:
+            log_exception(logger, "carry_compare_failed", exc, job_id=attempt.claim.job_id)
+        return answers
 
     def _unchanged(self, session: Session, job: Job, earlier: Earlier) -> carry_edits.Unchanged:
         """Does a page, or a region of it, look the same in the earlier file and in the new
@@ -1438,6 +1445,7 @@ class Worker:
         result: DocumentResult,
         crops: dict[str, bytes],
         earlier: Earlier,
+        compared: dict[tuple[int, carry_edits.Box | None], bool],
     ) -> None:
         """Put the earlier result's decisions and edits on the new result
         (`carry.carry_decisions`, `carry_edits`) and make the HTML file again from it. For a
@@ -1455,7 +1463,16 @@ class Worker:
             # The earlier file with its omitted pages back, so what was decided or edited
             # on a page before it was left out is found like anything else.
             old = carry_edits.with_omitted_back(earlier.result)
-            unchanged = self._unchanged(session, job, earlier)
+            drawn: list[carry_edits.Unchanged] = []
+
+            def unchanged(page: int, box: carry_edits.Box | None) -> bool:
+                # Drawn ahead (`_compare_ahead`), or now for a region not drawn then.
+                if (page, box) in compared:
+                    return compared[(page, box)]
+                if not drawn:
+                    drawn.append(self._unchanged(session, job, earlier))
+                return drawn[0](page, box)
+
             edits = carry_edits.carry_structure(
                 old,
                 earlier.crops,
@@ -1466,7 +1483,9 @@ class Worker:
                 job_pages=job.page_count or 0,
             )
             crops.update(edits.crops)
-            report, changes = carry.carry_decisions(old, earlier.crops, result, crops)
+            report, changes = carry.carry_decisions(
+                old, earlier.crops, result, crops, reworded=edits.reworded
+            )
             edits.extend(
                 carry_edits.carry_omitted(old, result, unchanged, job_pages=job.page_count or 0)
             )
@@ -1477,9 +1496,7 @@ class Worker:
                 from readablestem.web import notation
 
                 with notation.in_force(self.factory, self.settings, job.id):
-                    result.html = rerender_job_html(
-                        job, result, crops, math_alttext=self.settings.mathml_alttext
-                    )
+                    result.html = rerender_job_html(job, result, crops)
         except Exception as exc:  # the result is as the pipeline made it, with every decision new
             log_exception(logger, "carry_failed", exc, job_id=job.id)
             for name in type(result).model_fields:
@@ -1609,6 +1626,8 @@ class Worker:
         self._thread = threading.Thread(target=self._loop, name="readablestem-worker", daemon=True)
         self._thread.start()
         log_event(logger, "worker_started")
+        if self.settings.env == "prod":
+            threading.Thread(target=self._watch, name="readablestem-watchdog", daemon=True).start()
         # Holds left by a process that died (a restart, a crash) are given back now, not at
         # midnight. Those of a job still marked running are released when its lease runs out,
         # by attempt (`release_holds(attempts=...)`), so a hold that has no attempt (made by a
@@ -1652,6 +1671,20 @@ class Worker:
         long conversion beats every `lease_s / 3`, so a value past `lease_s` means the
         thread is stuck (a database call that never returns, say)."""
         return time.monotonic() - self._seen_at
+
+    def _watch(self) -> None:
+        """End the process when the loop has shown no life for `health.STALLED_AFTER_S` (a
+        database call that never returns, say): nothing else would restart it, and the host
+        restarts a process that exits. The running job's lease then runs out and it is
+        queued again (`requeue_expired`), its finished steps kept. Ends with `stop`."""
+        from readablestem.web.health import STALLED_AFTER_S
+
+        while not self._stop.wait(WATCH_S):
+            quiet_s = time.monotonic() - self._seen_at
+            if quiet_s > STALLED_AFTER_S and not self._stop.is_set():
+                log_event(logger, "worker_stalled_exit", logging.CRITICAL, seconds=round(quiet_s))
+                logging.shutdown()
+                os._exit(1)
 
     def begin_shutdown(self, timeout: float = 6.0) -> None:
         """Start `stop` on another thread and return at once. Called from the SIGTERM

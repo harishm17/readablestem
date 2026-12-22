@@ -1,7 +1,7 @@
-"""The Anthropic provider as a whole: settings, the factory, routing and the second check.
+"""The Anthropic provider as a whole: settings, the factory and routing.
 
-The client itself is in test_models_anthropic_client.py; the CLI and proof parts are in
-test_eval_cli.py and test_proof_provider.py.
+The client itself is in test_models_anthropic_client.py; the CLI part is in
+test_eval_cli.py.
 """
 
 from __future__ import annotations
@@ -11,11 +11,6 @@ import pytest
 from readablestem.config import (
     ConfigError,
     Settings,
-    get_settings,
-)
-from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.models import (
-    VisionRequest,
 )
 
 HAIKU, SONNET, OPUS = "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"
@@ -26,7 +21,6 @@ PROD = {
     "session_secret": "x" * 40,
     "google_client_id": "id",
     "google_client_secret": "secret",
-    "cron_token": "t" * 40,
     "contact_email": "a@example.org",
     "base_url": "https://example.org",
     "database_url": "postgresql+psycopg://u:p@h/db",
@@ -35,19 +29,6 @@ PROD = {
 
 def settings(**kw) -> Settings:
     return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
-
-
-def budget() -> JobBudget:
-    return JobBudget(guard=InMemorySpendGuard(cap_usd=1), max_usd=1, max_calls=50)
-
-
-@pytest.fixture
-def clean_env(monkeypatch):
-    for name in Settings.model_fields:
-        monkeypatch.delenv(name.upper(), raising=False)
-    get_settings.cache_clear()
-    yield monkeypatch
-    get_settings.cache_clear()
 
 
 # --- settings -------------------------------------------------------------------------
@@ -60,11 +41,11 @@ def test_the_key_is_a_secret_and_never_in_the_repr():
 
 def test_production_needs_the_key_of_the_selected_provider_only():
     with pytest.raises(ConfigError, match="OPENAI_API_KEY"):
-        settings(**PROD).check_production()
+        settings(**PROD, model_provider="openai").check_production()
     with pytest.raises(ConfigError, match="ANTHROPIC_API_KEY"):
         settings(**PROD, model_provider="anthropic", openai_api_key="sk-o").check_production()
     settings(**PROD, model_provider="anthropic", anthropic_api_key="sk-ant").check_production()
-    settings(**PROD, openai_api_key="sk-o").check_production()
+    settings(**PROD, model_provider="openai", openai_api_key="sk-o").check_production()
     # A blank Anthropic key is as missing as no key.
     with pytest.raises(ConfigError, match="ANTHROPIC_API_KEY"):
         settings(**PROD, model_provider="anthropic", anthropic_api_key="  ").check_production()
@@ -73,23 +54,7 @@ def test_production_needs_the_key_of_the_selected_provider_only():
 # --- factory --------------------------------------------------------------------------
 
 
-# --- the second automated check: OpenAI Decisions, or the Claude check -----------------
-
-
 # --- routing --------------------------------------------------------------------------
-
-
-def request(model: str) -> VisionRequest:
-    return VisionRequest(
-        step="equation",
-        model=model,
-        prompt_version="equation-test",
-        instructions="i",
-        images=[b"\x89PNG\r\n\x1a\nimg"],
-    )
-
-
-ANSWER = {"is_equation": True, "latex": "x", "confidence": 0.95}
 
 
 # --- privacy page and launch check ------------------------------------------------------
@@ -98,7 +63,7 @@ ANSWER = {"is_equation": True, "latex": "x", "confidence": 0.95}
 def test_the_privacy_page_names_the_provider_that_receives_the_images(tmp_path):
     from fixtures.web.support import WebEnv
 
-    with WebEnv(tmp_path / "openai").running() as client:
+    with WebEnv(tmp_path / "openai", model_provider="openai").running() as client:
         page = client.get("/privacy").text
     assert "OpenAI." in page and "Anthropic" not in page
 

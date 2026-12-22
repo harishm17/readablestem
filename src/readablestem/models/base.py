@@ -194,17 +194,12 @@ FIRST_TOKEN_ALLOWANCE_S: Final = 30.0
 FLOOR_OUTPUT_TOKENS_PER_S: Final = 60.0
 
 
-def send_timeout_s(
-    default_s: float, max_tokens: int, *, own_s: float | None = None, fixed: bool = False
-) -> float:
+def send_timeout_s(default_s: float, max_tokens: int, *, own_s: float | None = None) -> float:
     """Seconds one send may take: `default_s` (`Settings.model_timeout_s`), the request's own
     limit `own_s` (`VisionRequest.timeout_s`), or what writing `max_tokens` output tokens
     (thinking included, as the provider counts it) needs at the floor rate, whichever is
-    longest. `fixed`: the caller's limit is a cap (an optional, fail-open check), so only
-    `default_s` and `own_s` count."""
+    longest."""
     limit = max(default_s, own_s or 0.0)
-    if fixed:
-        return limit
     return max(limit, FIRST_TOKEN_ALLOWANCE_S + max_tokens / FLOOR_OUTPUT_TOKENS_PER_S)
 
 
@@ -216,8 +211,7 @@ def resend_after_timeout(timeout_s: float, default_s: float) -> bool:
     return timeout_s <= default_s
 
 
-# The request header that names the Anthropic workspace a call is billed to. Here and not in
-# `anthropic_client`, so the HTTP math reader can use it without loading the SDKs.
+# The request header that names the Anthropic workspace a call is billed to.
 WORKSPACE_HEADER = "anthropic-workspace-id"
 
 UNTRUSTED_NOTICE = (

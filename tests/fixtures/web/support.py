@@ -93,7 +93,6 @@ def make_settings(tmp_path: Path, **overrides: Any) -> Settings:
         "admin_emails": ADMIN,
         "run_worker": False,
         "contact_email": "help@example.org",
-        "cron_token": "c" * 40,
         "per_user_daily_page_quota": 20,
         "daily_spend_cap_usd": 5.0,
         "max_pages_per_job": 5,
@@ -201,7 +200,7 @@ def fake_result() -> DocumentResult:
 def as_current(html: str) -> str:
     """Hand-written HTML marked as made by the current renderer, so the app serves it as
     stored instead of making the page again from the stored result
-    (`routes.jobs.current_html`)."""
+    (`routes.jobs.current_file`)."""
     line = f'<meta name="{RENDER_META}" content="{RENDER_VERSION}">'
     if "<head>" in html:
         return html.replace("<head>", "<head>" + line, 1)
@@ -273,7 +272,7 @@ def fake_client_factory(settings: Settings, budget: JobBudget) -> FakeVisionClie
 
 def with_file(env: Any, job_id: str | None = None) -> Job:
     """The job after its HTML file is up to date: a review write only marks the file out
-    of date, and asking for the file makes it (`routes.jobs.current_html`)."""
+    of date, and asking for the file makes it (`routes.jobs.current_file`)."""
     job_id = job_id or env.job_id
     response = env.browser.get(f"/jobs/{job_id}/view")
     assert response.status_code == 200, response.status_code
@@ -296,11 +295,7 @@ class WebEnv:
             self.settings, converter=self.converter, client_factory=fake_client_factory
         )
         self.ctx = self.app.state.ctx
-        if (
-            self.settings.feature_latex_source
-            or self.settings.feature_batch_zip
-            or self.settings.feature_word_source
-        ):
+        if self.settings.feature_latex_source or self.settings.feature_word_source:
             self.ctx.sandbox.set("pass")  # as if the probe had passed on this machine
 
     @contextmanager
@@ -338,6 +333,14 @@ class WebEnv:
 def login(client: TestClient, email: str):
     token = csrf_from(client.get("/dev-login").text)
     return client.post("/dev-login", data={"csrf_token": token, "email": email})
+
+
+def cookie_payload(client: TestClient) -> str:
+    """The text inside the signed session cookie (it is readable by its owner)."""
+    value = next(iter(client.cookies.jar)).value
+    assert value
+    body = value.split(".")[0]
+    return base64.b64decode(body + "=" * (-len(body) % 4)).decode("utf-8", "replace")
 
 
 def token(client: TestClient, path: str = "/app") -> str:

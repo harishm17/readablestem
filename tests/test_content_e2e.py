@@ -54,10 +54,6 @@ FIXTURES = [
     "linear_algebra_twocol.pdf",
 ]
 OPTIONS = ConversionOptions(
-    tables=True,
-    long_descriptions=True,
-    colour=True,
-    notation_memory=True,
     notation=[
         NotationEntry(
             symbol="bold r", canonical=canonical_symbol("bold r") or "", meaning="vector"
@@ -183,13 +179,12 @@ def test_tables_are_rebuilt_and_checked():
     assert not kept & {f.element_id for f in accepted}
 
 
-def test_links_cross_references_language_and_colour_are_written():
+def test_links_cross_references_and_language_are_written():
     output = converted("links_language_colour.pdf")
     result, html = output.result, output.result.html
     assert '<a href="https://example.org/physics/syllabus">' in html
     assert '<a href="#' in html  # cross-references and internal links resolve to ids
     assert 'lang="fr"' in html and '<html lang="en">' in html
-    assert 'class="tc-' in html
     links = sum(len(e.links) for e in result.elements)
     assert links and result.source_facts is not None and result.source_facts.links >= 1
 

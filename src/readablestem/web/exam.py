@@ -28,7 +28,8 @@ EXAM_WORDS = ExamWords(
     off="Not an exam or quiz: figures are described normally.",
     short="Exam or quiz",
     change="Change the exam or quiz choice",
-    file_hint="A file name says “{word}”. Check the box above if students will be tested with it.",
+    file_hint="The name of {name} says “{word}”. Check the box above if students will be tested "
+    "with it.",
     title_hint="The title or file name says “{word}”.",
     title_ask="If students will be tested with this document, change the choice.",
 )

@@ -1,7 +1,7 @@
 # Held-out results that need no model
 
-`INTERIM-heldout-2026-10.md` is built by `report.py` (`make proof-interim`, after
-`make heldout-gold`) from `heldout-2026-10/`:
+`INTERIM-heldout-2026-10.md` was built by `report.py` from `heldout-2026-10/`. The script and its
+make targets run only at the tag `proof-heldout-2026-10`:
 
 | Path | What |
 |---|---|

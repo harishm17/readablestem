@@ -8,6 +8,10 @@ decision she was on (or any deep link) was lost. Now:
 - a page asked for while signed out (a GET) is remembered as the place to come back to;
 - a decision posted while signed out remembers that decision on the review screen
   (`/jobs/{id}/review?item=<id>`), and Undo the review screen;
+- a page that asks for a piece of itself in the background (htmx: the job page's polls, My
+  documents, a batch, the parts preview) and meets an ended session remembers the page the
+  browser is on (`HX-Current-URL`), and the sign-in page it is sent to says the session
+  ended (`signed_out_htmx`);
 - signing in (`auth.finish_login`) goes there instead of `/app`.
 
 Only pages of this app are kept: the GET routes whose function takes the signed-in or the
@@ -27,19 +31,20 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Request
 from fastapi.dependencies.models import Dependant
 from fastapi.responses import Response
 from fastapi.routing import APIRoute
 
-from readablestem.web.deps import render, require_admin, require_user
+from readablestem.web.deps import SESSION_FLASH, flash, render, require_admin, require_user
+from readablestem.web.seo import PLAIN_PATH
 
 NEXT_KEY = "next"  # in the session: where signing in goes
 DEFAULT = "/app"
 
 _JOB = r"[0-9a-f]{32}"
-_PLAIN = re.compile(r"^/(?!/)[A-Za-z0-9_./-]*$")
 _QUERY = re.compile(r"^[A-Za-z0-9_=&-]{0,200}$")
 _DECISION = re.compile(rf"^/jobs/({_JOB})/review/([A-Za-z0-9_-]{{1,64}})$")
 _UNDO = re.compile(rf"^/jobs/({_JOB})/undo$")
@@ -70,7 +75,7 @@ def safe_return(request: Request, path: object) -> str | None:
     if not isinstance(path, str):
         return None
     page, _, query = path.partition("?")
-    if not _PLAIN.match(page) or ".." in page or not _QUERY.match(query):
+    if not PLAIN_PATH.match(page) or ".." in page or not _QUERY.match(query):
         return None
     if not any(pattern.match(page) for pattern in request.app.state.return_pages):
         return None
@@ -114,11 +119,11 @@ def take_return(request: Request) -> str:
 
 
 SIGNED_OUT_TITLE = "Please sign in again"
-SIGNED_OUT_MESSAGE = (
-    "Your session ended, so this was not saved. A session ends when you sign out on "
-    "another device, and after 7 days."
-)
+SESSION_ENDS = "A session ends when you sign out on another device, and after 7 days."
+SIGNED_OUT_MESSAGE = f"Your session ended, so this was not saved. {SESSION_ENDS}"
 BACK_TO_DECISION = "Sign in again to come back to the same decision."
+ENDED_ON_PAGE = f"Your session ended. {SESSION_ENDS}"
+BACK_TO_PAGE = "Sign in again to come back to the same page."
 
 
 def signed_out_page(request: Request, *, status_code: int) -> Response:
@@ -138,6 +143,24 @@ def signed_out_page(request: Request, *, status_code: int) -> Response:
         "draft_for": request.url.path if decision else "",
     }
     return render(request, "error.html", context, status_code=status_code)
+
+
+def signed_out_htmx(request: Request) -> Response:
+    """The answer to an htmx request that met an ended session (a page's poll, the parts
+    preview): the whole page goes to sign-in, since the XHR would follow a 303 and swap the
+    sign-in page into the box it fills. The page the browser is on (htmx sends it as
+    `HX-Current-URL`; only its path and query are kept, through `safe_return`) is where signing
+    in comes back to, and the sign-in page says why it is shown, in the notice for the next
+    page: the same words, and the same way back, as a form posted after the session ended."""
+    url = urlsplit(request.headers.get("HX-Current-URL", ""))
+    back = safe_return(request, f"{url.path}?{url.query}" if url.query else url.path)
+    if back is not None:
+        request.session[NEXT_KEY] = back
+    message = ENDED_ON_PAGE + (f" {BACK_TO_PAGE}" if back else "")
+    # A page with two polls may have both refused before it leaves: one notice, not two.
+    if not any(item.get("message") == message for item in request.session.get(SESSION_FLASH, [])):
+        flash(request, message, undo=False, kind="warning")
+    return Response(status_code=401, headers={"HX-Redirect": "/login"})
 
 
 def decision_link(request: Request) -> str | None:

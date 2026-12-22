@@ -46,7 +46,6 @@ from typing import Any
 
 from readablestem.core.types import INLINE_MARKER_RE
 
-DETECTOR = "py3langid"
 DEFAULT_LANG = "en"
 # The whole document: at least this many letters, and this probability, for any language.
 MIN_DOCUMENT_LETTERS = 100
@@ -248,14 +247,6 @@ def prose(text: str) -> tuple[str, int, int]:
         if _WORD.fullmatch(core) and not any(ord(c) in _MATH_LETTERS for c in core):
             words.append(core)
     return " ".join(words), len(words), len(tokens)
-
-
-def detect(words: str) -> tuple[str, float] | None:
-    """(ISO 639-1 code, probability) for a text of words, or None for no words."""
-    if not words.strip():
-        return None
-    code, probability = _classifier().classify(words)
-    return str(code), float(probability)
 
 
 def _detect_in(words: str, script: str) -> tuple[str, float] | None:

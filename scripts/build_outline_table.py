@@ -1,6 +1,7 @@
-"""Build the outline decode's glyph table and its class audit from the MathJax maths fonts.
+"""Build the outline decode's glyph table from the MathJax maths fonts.
 
     uv run python scripts/build_outline_table.py [--fonts DIR] [--out DIR] [--check]
+        [--audit FILE]
 
 The input is the 55 OTF faces of the MathJax 1.1.1 font archive (`archive/STIXv1.1.1/Fonts/
 STIX-MathJax/otf/` in the GitHub repository stipub/stixfonts). Without `--fonts` they are
@@ -13,9 +14,11 @@ It writes into `--out` (default `src/readablestem/pipeline/data/outline-glyphs/`
 - `outline-glyphs.json.gz`: the table the decode ships (`layout/outline_table.py` reads it):
   every glyph with an outline (contours in font units, y down, rounded to 0.01) and its class,
   and every class (canonical character, style, base characters, the rule that chose it, size);
-- `faces.json`: each face's SHA-256 and name IDs, the text of each name written once;
-- `classes.txt`: the class audit. Every class with more than one member, its canonical
-  character and the rule that chose it, and the glyphs that pass the round-shape test.
+- `faces.json`: each face's SHA-256 and name IDs, the text of each name written once.
+
+`--audit` also writes the class audit, to read after a change of the rules: every class with
+more than one member, its canonical character and the rule that chose it, and the glyphs that
+pass the round-shape test.
 
 Classes. Outlines that score within `TOL` of each other (`outline_table.dist`) at the same
 height and bottom (one font unit) are one class. A class's canonical character is chosen by
@@ -439,13 +442,11 @@ def render(
     gz = gzip.compress(
         json.dumps(table, separators=(",", ":"), ensure_ascii=False).encode(), 9, mtime=0
     )
-    rounds = round_glyphs(entries, classes, class_of)
     return {
         T.TABLE_FILE: gz,
         "faces.json": (
             json.dumps(faces_record(faces), indent=1, ensure_ascii=False) + "\n"
         ).encode(),
-        "classes.txt": audit(faces, entries, classes, rounds).encode(),
     }
 
 
@@ -454,6 +455,7 @@ def main() -> int:
     parser.add_argument("--fonts", type=Path, help="a folder with the OTF faces (else fetched)")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--check", action="store_true", help="compare with the committed files")
+    parser.add_argument("--audit", type=Path, help="also write the class audit to this file")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         folder = args.fonts
@@ -475,6 +477,9 @@ def main() -> int:
         f"{len(faces)} faces, {len(entries)} glyphs, {len(classes)} classes, "
         f"{multi} with several members"
     )
+    if args.audit is not None:
+        rounds = round_glyphs(entries, classes, class_of)
+        args.audit.write_text(audit(faces, entries, classes, rounds), encoding="utf-8")
     if args.check:
         stale = [
             n

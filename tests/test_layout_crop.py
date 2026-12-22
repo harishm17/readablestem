@@ -36,13 +36,9 @@ def block_pdf(label: str = "") -> bytes:
     return doc.tobytes()
 
 
-@pytest.mark.parametrize(
-    "kwargs",
-    [{"dpi": 0}, {"pad": -1.0}, {"max_side_px": 8}],
-)
-def test_crop_rejects_bad_arguments(kwargs):
+def test_crop_rejects_a_resolution_of_zero():
     with pytest.raises(ValueError):
-        crop(block_pdf(), element((100, 100, 200, 150)), **kwargs)
+        crop(block_pdf(), element((100, 100, 200, 150)), dpi=0)
 
 
 def test_crop_reports_unreadable_and_encrypted_pdfs_like_analyze():
@@ -106,14 +102,21 @@ _OPEN = "print('open', flush=True)"  # what the child writes once it has the doc
 
 
 @pytest.mark.parametrize(
-    ("child", "limited", "detector_reads", "not_searched"),
+    ("child", "limited", "detector_reads", "not_searched", "read"),
     [
-        (f"{_OPEN}\n{_FAULT}", True, "nothing", [0]),
-        (f"{_OPEN}\nos.kill(os.getpid(), signal.SIGKILL)", True, "nothing", [0]),
-        (f"{_OPEN}\ntime.sleep(60)", True, "nothing", [0]),
-        (f"{_OPEN}\ntime.sleep(2)", False, "the page", []),
-        (f"{_OPEN}\nsys.exit(3)", True, "the page", []),
-        (_FAULT, True, "the page", []),
+        (f"{_OPEN}\n{_FAULT}", True, "nothing", [0], [0]),
+        (f"{_OPEN}\nos.kill(os.getpid(), signal.SIGKILL)", True, "nothing", [0], [0]),
+        (f"{_OPEN}\ntime.sleep(60)", True, "nothing", [0], [0]),
+        (f"{_OPEN}\ntime.sleep(2)", False, "the page", [], [0]),
+        (f"{_OPEN}\nsys.exit(3)", True, "the page", [], [0]),
+        (_FAULT, True, "the page", [], [0]),
+        (
+            f"{_OPEN}\nif sys.argv[1].startswith('0,'): time.sleep(60)",
+            True,
+            "the page",
+            [0],
+            [0, 1],
+        ),
     ],
     ids=[
         "the page faults",
@@ -122,10 +125,11 @@ _OPEN = "print('open', flush=True)"  # what the child writes once it has the doc
         "an eval has no time limit",
         "the child itself fails",
         "the child faults before the file is open",
+        "a slow page leaves the next its time",
     ],
 )
 def test_a_page_whose_reading_kills_the_table_detector_is_read_another_way(
-    monkeypatch, child, limited, detector_reads, not_searched
+    monkeypatch, child, limited, detector_reads, not_searched, read
 ):
     # arXiv 2501.02633, page 22: MuPDF ended the process inside the text extraction the
     # detector asks for (with the document's structure tree, which no page run has now). A page
@@ -134,10 +138,11 @@ def test_a_page_whose_reading_kills_the_table_detector_is_read_another_way(
     # kernel killed (SIGKILL not sent here) ran out of memory on the page, which the worker must
     # not read again. The clock is the machine's, so an eval waits for the child.
     monkeypatch.setattr(access, "_HUNTED", OrderedDict())
+    # A slow page (over HUNT_PAGE_S) is not searched, and a new child goes on from the next.
     monkeypatch.setattr(access, "HUNT_TIMEOUT_S", 1.0)
-    monkeypatch.setattr(
-        access, "_HUNT_SCRIPT", f"import os, signal, sys, time\n{child}\nprint(sys.argv[1])"
-    )
+    monkeypatch.setattr(access, "HUNT_PAGE_S", 0.5)
+    script = f"import os, signal, sys, time\n{child}\nprint(*sys.argv[1].split(','), sep='\\n')"
+    monkeypatch.setattr(access, "_HUNT_SCRIPT", script)
     read_in = []  # the page count of each document the detector read a page of, in process
     find_tables = pymupdf.Page.find_tables
 
@@ -149,7 +154,7 @@ def test_a_page_whose_reading_kills_the_table_detector_is_read_another_way(
     slides = TABLE_SLIDES.read_bytes()
     pages = pymupdf.open(stream=slides).page_count
     assert pages > 1
-    result = analyze(slides, pages=[0], table_search_limited=limited)
+    result = analyze(slides, pages=read, table_search_limited=limited)
     assert result.elements
     assert result.tables_not_searched == not_searched
     assert set(read_in) == {"the page": {pages}, "nothing": set()}[detector_reads]
@@ -167,20 +172,21 @@ def _raises(*_args, **_kwargs):
         (("load_detector",), lambda: False),
         (("MAX_DETECTOR_ITEMS",), lambda: 0),
         ((pymupdf.Page, "find_tables"), lambda: _raises),
+        (("_proposal",), lambda: _raises),
     ],
-    ids=["no detector", "too many drawn items", "the search raises"],
+    ids=["no detector", "too many drawn items", "the search raises", "a grid cannot be read"],
 )
 def test_a_table_search_that_cannot_be_made_is_said_like_one_the_time_refused(
     monkeypatch, fault, value
 ):
     # Every table search not made is said (`tables_not_searched`), not only the ones the
     # document's time refused: a table there may be read as plain text. No time limit stopped
-    # these, so the page is listed apart and no "not finished" fact follows.
+    # these, so the page is not listed and no "not finished" fact follows.
     target, name = (tables, fault[0]) if len(fault) == 1 else fault
     monkeypatch.setattr(target, name, value())
     slides = TABLE_SLIDES.read_bytes()
     result = analyze(slides, pages=[0], table_search_limited=False)
-    assert result.tables_not_made == [0] and result.tables_not_searched == []
+    assert result.tables_not_searched == []
     assert any(n.code == "tables_not_searched" and n.page == 0 for n in result.notices)
 
 
@@ -197,6 +203,5 @@ def test_a_page_that_is_only_a_drawing_does_not_say_its_table_search_was_not_mad
         shape.finish(color=(0, 0, 0.6), width=1)
     shape.commit()
     result = analyze(doc.tobytes(), table_search_limited=False)
-    assert result.tables_not_made == [0]
     assert [e.kind for e in result.elements] == [Kind.FIGURE]
     assert not [n for n in result.notices if n.code == "tables_not_searched"]

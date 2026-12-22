@@ -107,18 +107,59 @@ def test_an_accept_is_not_carried_when_the_tool_now_proposes_something_else():
     assert new_f.pending
 
 
-def heading(eid: str, text: str, order: int, level: int = 2) -> tuple[Element, Fix]:
-    element = Element(
-        id=eid, kind=Kind.HEADING, page=0, bbox=(0, order * 30, 100, order * 30 + 20),
-        order=order, text=text, font_size=14, bold=True,
-    )  # fmt: skip
-    fix = Fix(
-        element_id=eid,
-        kind=Kind.HEADING,
-        status=Status.NEEDS_REVIEW,
-        heading=HeadingFix(level=level, text=text),
+OLD_WORDS, NEW_WORDS = "Dose in mg \u27e6p1-e7\u27e7", "Dose in Mg \u27e6p1-e9\u27e7"
+
+
+@pytest.mark.parametrize(
+    ("kind", "status", "words", "written"),
+    [
+        # The person set the level: it goes onto the new words and their own equation.
+        (Kind.HEADING, Status.EDITED, OLD_WORDS, (1, NEW_WORDS)),
+        # The person wrote other words, for a heading that now says something else.
+        (Kind.HEADING, Status.EDITED, "Daily dose \u27e6p1-e7\u27e7", None),
+        (Kind.PARAGRAPH, Status.ACCEPTED, None, None),
+        (Kind.LIST_ITEM, Status.REJECTED, None, None),
+        (Kind.FIGURE, Status.EDITED, None, None),  # a description written for the caption
+    ],
+)
+def test_a_decision_never_brings_or_affirms_words_the_new_file_does_not_have(
+    kind, status, words, written
+):
+    """A unit that changed its case ("mg", "Mg") is found as the same item, and asked again
+    unless the decision did not touch the words."""
+
+    def version(text: str, equation_id: str) -> tuple[DocumentResult, Fix]:
+        figure_ = kind is Kind.FIGURE
+        element = Element(
+            id="p1-e0", kind=kind, page=0, bbox=(0, 0, 100, 20), order=0,
+            text=None if figure_ else text, caption_marked=text if figure_ else None,
+            caption="Dose in mg" if figure_ else None,
+        )  # fmt: skip
+        fix = Fix(
+            element_id="p1-e0",
+            kind=kind,
+            status=Status.NEEDS_REVIEW,
+            reason="text.option_labels" if kind in (Kind.PARAGRAPH, Kind.LIST_ITEM) else None,
+            heading=HeadingFix(level=2, text=text) if kind is Kind.HEADING else None,
+            figure=FigureFix(figure_type="chart", alt="Doses") if figure_ else None,
+        )
+        return result_of((element, fix), equation(equation_id, y=40)), fix
+
+    old, decided = version(OLD_WORDS, "p1-e7")
+    new, fix = version(NEW_WORDS, "p1-e9")
+    decide(decided, status)
+    if words is not None:
+        decided.heading = HeadingFix(level=1, text=words)
+    crops = {"p1-e0": png(1)}
+    report, _ = carry.carry_decisions(
+        old, crops | {"p1-e7": png(2)}, new, crops | {"p1-e9": png(2)}
     )
-    return element, fix
+    if written is None:
+        assert report.suggestion_changed == ["p1-e0"] and report.carried == []
+        assert fix.pending
+    else:
+        assert report.carried == ["p1-e0"]
+        assert fix.heading is not None and (fix.heading.level, fix.heading.text) == written
 
 
 # --------------------------------------------------------------------------- the whole path
@@ -126,7 +167,7 @@ def heading(eid: str, text: str, order: int, level: int = 2) -> tuple[Element, F
 
 @pytest.fixture
 def web(tmp_path):
-    env = WebEnv(tmp_path, feature_notation_memory=True)
+    env = WebEnv(tmp_path)
     with env.running() as client:
         env.allow(ALICE)
         env.allow(BOB)
@@ -152,14 +193,6 @@ def revised_output() -> ConversionOutput:
     output = first_output()
     output.crops = {"p1-e3": png(3), "p1-e4": png(40), "p1-e5": png(5)}
     return output
-
-
-def stored(env, job_id: str) -> Job:
-    with session_scope(env.ctx.factory) as session:
-        job = session.get(Job, job_id)
-        assert job is not None
-        session.expunge(job)
-        return job
 
 
 def revise(env, client, first: str, name: str = "notes-v2.pdf") -> str:

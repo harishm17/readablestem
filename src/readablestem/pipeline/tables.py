@@ -206,14 +206,12 @@ MAX_DETECTOR_ITEMS = 30_000
 # lists the pages (`DetectorBudget.refused`, `Layout.tables_not_searched`), the conversion
 # writes the "not finished" fact `table_search` with `time_limit` for each, and each page
 # carries the notice `tables_not_searched`. A search that cannot be made at all (no detector, a
-# page of more than MAX_DETECTOR_ITEMS drawn items, a search that raises) is listed and carries
-# the same notice (`DetectorBudget.missed`, `Layout.tables_not_made`), but no fact: no limit
-# stopped it, and a replay that is stopped by a limit is no measure. A document that stays
-# within the budget reads exactly as without it; evals and replays run without it
-# (`TABLE_SEARCH_UNLIMITED`). Sized from
+# page of more than MAX_DETECTOR_ITEMS drawn items, a search that raises) carries the same
+# notice (`DetectorBudget.missed`), but no fact: no limit stopped it, and a replay that is
+# stopped by a limit is no measure. A document that stays within the budget reads exactly as
+# without it; evals and replays run without it (`TABLE_SEARCH_UNLIMITED`). Sized from
 # the recorded searches of two sets of papers so that none is stopped at four times their cost
-# (`eval.table_search`: the first stop comes at 4.85 times; 60 s of wall time, the limit
-# before, stopped 2 of 70 and 1 of 91 at twice).
+# (the first stop comes at 4.85 times).
 # Not counted: the work onnxruntime does on its own threads when it may use more than one
 # CPU; on those papers wall time over thread CPU time was 1.02 on a quiet machine.
 DETECTOR_FREE_S = 3.0
@@ -245,8 +243,8 @@ class DetectorBudget:
 
     def missed(self) -> None:
         """A search that was not made, or did not finish, for a reason other than the time:
-        the page is listed (`Layout.tables_not_made`) and carries `tables_not_searched`, but no
-        "not finished" fact says a limit stopped it."""
+        the page carries the notice `tables_not_searched`, but no "not finished" fact says a
+        limit stopped it."""
         self.not_made += 1
 
 
@@ -447,23 +445,9 @@ _LOAD_LOCK = threading.Lock()
 _STATE: dict[str, Any] = {"detector": None, "structurer": None, "warned": set()}
 
 
-@dataclass(frozen=True)
-class SessionInfo:
-    """Thread settings of one onnxruntime session the detector created (no content)."""
-
-    model: str  # file name of the ONNX model
-    intra_op_threads: int
-    inter_op_threads: int
-    spinning: str
-
-
-LAYOUT_SESSIONS: list[SessionInfo] = []  # filled when pymupdf.layout loads its models
-
-
 def cpu_allowance() -> int:
     """CPUs this process may use: its CPU affinity, capped by a cgroup CPU quota
-    (a container CPU limit such as Docker's `--cpus` or Cloud Run's `--cpu`), rounded up, at
-    least 1."""
+    (a container CPU limit such as Docker's `--cpus`), rounded up, at least 1."""
     try:
         count = len(os.sched_getaffinity(0))
     except (AttributeError, OSError):
@@ -511,16 +495,6 @@ def _pinned_options(options: Any) -> Any:
     return options
 
 
-def _session_info(session: Any, model: object) -> SessionInfo:
-    options = session.get_session_options()
-    return SessionInfo(
-        model=Path(str(model)).name,
-        intra_op_threads=options.intra_op_num_threads,
-        inter_op_threads=options.inter_op_num_threads,
-        spinning=options.get_session_config_entry("session.intra_op.allow_spinning"),
-    )
-
-
 def _pin_layout_sessions() -> None:
     """Make every onnxruntime session made from pymupdf's own model files use the pinned
     thread settings. pymupdf.layout builds its sessions with `ort.SessionOptions()` and no
@@ -544,8 +518,6 @@ def _pin_layout_sessions() -> None:
             if ours:
                 sess_options = _pinned_options(sess_options)
             super().__init__(path_or_bytes, sess_options, *args, **kw)
-            if ours:
-                LAYOUT_SESSIONS.append(_session_info(self, path_or_bytes))
 
     setattr(ort, "InferenceSession", PinnedSession)  # noqa: B010  (ty: a subclass)
 
@@ -781,12 +753,15 @@ def propose(page: pymupdf.Page, budget: DetectorBudget | None = None) -> list[Pr
         if finder is None:
             _missed(budget)
             return []
-        proposals = []
+        proposals, unread = [], False
         for table in finder.tables:
             try:
                 proposals.append(_proposal(table))
             except Exception as exc:  # a malformed grid from a damaged page
                 log.warning("table grid unreadable: %s", type(exc).__name__)
+                unread = True
+    if unread:  # a table found and not read is a search not made, said once for the page
+        _missed(budget)
     return proposals
 
 
@@ -851,28 +826,6 @@ class _Word:
 
     def __post_init__(self) -> None:
         self.marked = self.marked or self.text
-
-
-@dataclass(frozen=True)
-class PrintedWord:
-    """One word printed inside a table's box, with its place and its raised digits marked
-    (`text` writes a run of superscripts in superscript characters, as a grid cell does).
-    The box is in whatever frame the glyphs were given in; `layout.table_words` gives it in
-    pixels of the table's crop."""
-
-    text: str
-    x0: float
-    y0: float
-    x1: float
-    y1: float
-
-
-def printed_words(pieces: list[list[GlyphLike]]) -> list[PrintedWord]:
-    """The words of the glyphs in a table's box, line by line and left to right, split and
-    marked as the grid read from the same glyphs is (`_visual_lines`, `_segments`), but not
-    placed in any cell: the grid is what a reader that is given these words must not see."""
-    _, words, _ = _segments(_visual_lines(pieces), [])
-    return [PrintedWord(w.marked, w.x0, w.y0, w.x1, w.y1) for w in words]
 
 
 def _raised(chars: Sequence[GlyphLike]) -> set[int]:
@@ -1032,15 +985,20 @@ class _PageView:
                 out[i] = hit
         return out
 
-    def picks_in(self, box: BBox, pad: float = CLAIM_PAD) -> dict[int, list[int]]:
+    def picks_in(self, box: BBox) -> dict[int, list[int]]:
         """What a table whose cells are the glyphs in `box` takes: per line, the characters
-        whose centre lies in the box (grown by `pad`), as `_text_grid` reads them, each word
+        whose centre lies in the box (grown by `CLAIM_PAD`), as `_text_grid` reads them, each word
         whole to the side that holds most of it (`_whole_words`). Unlike `picks`, no test is
         made of the line: a table the file states has its box from the characters of its cells,
         so what it holds is what lies in it."""
         out: dict[int, list[int]] = {}
-        x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
-        for i in self._centred(box, pad):
+        x0, y0, x1, y1 = (
+            box[0] - CLAIM_PAD,
+            box[1] - CLAIM_PAD,
+            box[2] + CLAIM_PAD,
+            box[3] + CLAIM_PAD,
+        )
+        for i in self._centred(box, CLAIM_PAD):
             line = self.lines[i]
             inside = [
                 x0 <= (ch.x0 + ch.x1) / 2 <= x1 and y0 <= (ch.y0 + ch.y1) / 2 <= y1
@@ -1051,16 +1009,21 @@ class _PageView:
                 out[i] = hit
         return out
 
-    def picks(self, box: BBox, pad: float = CLAIM_PAD) -> dict[int, list[int]]:
+    def picks(self, box: BBox) -> dict[int, list[int]]:
         """What a table with this box takes of the page's lines: the characters of each line
-        that lies in the box (its centre inside, grown by `pad`) and whose centre does too, by
+        that lies in the box (its centre inside, grown by `CLAIM_PAD`) and whose centre does too, by
         index. A line running across the box gives only the part in it, cut at a word gap: a
         word goes whole to the side that holds most of its width (`_whole_words`), so no word
         is said by a cell and by the page both. A line that does not lie in the box gives
         nothing (its characters in the box are its own), and neither does one that runs past
         both of its sides: a row of a table cannot go beyond the table on both ends, so that
         line (a title over a figure, with the table's box in its middle) is the page's."""
-        x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
+        x0, y0, x1, y1 = (
+            box[0] - CLAIM_PAD,
+            box[1] - CLAIM_PAD,
+            box[2] + CLAIM_PAD,
+            box[3] + CLAIM_PAD,
+        )
         out: dict[int, list[int]] = {}
         for i, line in enumerate(self.lines):
             lx0, ly0, lx1, ly1 = line.bbox

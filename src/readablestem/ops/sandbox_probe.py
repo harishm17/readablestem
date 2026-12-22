@@ -24,6 +24,12 @@ What it checks, and what each answer means:
 - `sandbox_memory_cap`, `sandbox_wall_cap`, `sandbox_output_cap`: the limits are enforced (an
   allocation past the address-space cap fails; a sleeping program is killed at the wall limit; a
   program that fills its output folder is killed).
+- `parser_child`, `pid1_environ_readable`, `parser_child_inet_socket`: a child started the way
+  every child that parses uploaded bytes is started (`sandbox.confined`: a PDF probe, the page
+  conversion, LibreOffice) tries to read `/proc/1/environ` and this process's environ (where the
+  keys are) and to open an INET socket; both must be refused (`fail` when it can).
+  `parser_child` says whether that start is confined here (`landlock`) or not (`unconfined`, and
+  then both checks fail).
 - `latexml`: a one-line document converted inside the sandbox, with the time it took
   (`missing` when the image was built without LaTeXML; that does not fail the probe unless
   `--require-latexml` is given).
@@ -58,8 +64,6 @@ SECRET_NAME = "READABLESTEM_PROBE_SECRET"
 SECRET_VALUE = "probe-secret-value-1234"
 
 _PR_SET_DUMPABLE = 4
-_SYS_LANDLOCK_CREATE_RULESET = 444  # x86-64 and arm64 share the number
-_LANDLOCK_CREATE_RULESET_VERSION = 1
 _CLONE_NEWUSER = 0x10000000
 _CLONE_NEWNET = 0x40000000
 
@@ -410,18 +414,6 @@ def _check_latexml(report: Report, tmp: Path, *, require: bool) -> None:
 # ------------------------------------------------------------------------------- information
 
 
-def landlock_abi() -> str:
-    """The Landlock ABI version the kernel reports, or the reason it does not."""
-    try:
-        libc = ctypes.CDLL(None, use_errno=True)
-        rc = libc.syscall(_SYS_LANDLOCK_CREATE_RULESET, None, 0, _LANDLOCK_CREATE_RULESET_VERSION)
-    except (OSError, AttributeError):
-        return "unknown"
-    if rc >= 0:
-        return str(rc)
-    return f"unavailable-errno-{ctypes.get_errno()}"
-
-
 def seccomp_mode() -> str:
     """The seccomp mode of this process from /proc/self/status (0 none, 1 strict, 2 filter)."""
     try:
@@ -583,7 +575,6 @@ def _information(report: Report) -> None:
     _can_checks(report)
     report.add("seccomp_mode", seccomp_mode(), required=False)
     report.add("user", f"uid-{os.getuid()}", required=False)
-    report.add("pid1_environ_readable", "yes" if _can_read_pid1() else "no", required=False)
     report.add("init_process", _init_process(), required=False)
     report.add(
         "same_uid_environ_readable_default",
@@ -624,12 +615,45 @@ def _dumpable() -> str:
         return "unknown"
 
 
-def _can_read_pid1() -> bool:
+_PARSER_REACH = """
+import socket, sys
+seen = []
+for pid in ("1", sys.argv[1]):
     try:
-        Path("/proc/1/environ").read_bytes()
+        open(f"/proc/{pid}/environ", "rb").read()
+        seen.append("environ")
     except OSError:
-        return False
-    return True
+        pass
+try:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    seen.append("inet")
+    s.settimeout(1)
+    s.connect_ex(("127.0.0.1", 9))
+except OSError:
+    pass
+print(",".join(seen) or "none")
+"""
+
+
+def _check_parser_child(report: Report) -> None:
+    """What a child that parses uploaded bytes can reach, started as production starts one."""
+    report.add(
+        "parser_child",
+        "landlock" if sandbox.confinement_available() else "unconfined",
+        required=False,
+    )
+    command = [sys.executable, "-I", "-S", "-c", _PARSER_REACH, str(os.getpid())]
+    try:
+        done = sandbox.run_confined(command, {"PATH": "/usr/bin:/bin"}, b"", 30)
+        seen = done.stdout.decode(errors="replace").strip().split(",")
+        started = done.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        seen, started = [], False
+    if not started:
+        report.add("parser_child_start", "fail")
+        return
+    report.add("pid1_environ_readable", "fail" if "environ" in seen else "no")
+    report.add("parser_child_inet_socket", "fail" if "inet" in seen else "no")
 
 
 # ------------------------------------------------------------------------------------- entry
@@ -645,6 +669,7 @@ def probe(*, require_latexml: bool = False) -> Report:
             _check_latexml(report, tmp, require=require_latexml)
         else:
             report.add("latexml", "skip", required=False)
+        _check_parser_child(report)
         _information(report)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

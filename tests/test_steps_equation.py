@@ -16,17 +16,12 @@ from readablestem.pipeline.equation_step import (
     clean_latex,
     transcribe,
 )
+from steps_support import equation_element, make_settings
 from test_steps_figure import out as figure_out
 from test_steps_figure import run as run_figure
-from test_steps_support import equation_element, make_settings, use_fallback_router
 
 PNG = b"\x89PNG equation crop"
 SETTINGS = make_settings()
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def out(latex: str = r"\Delta t = t_\text{f} - t_0", confidence: float = 0.95, is_eq=True):
@@ -83,6 +78,10 @@ def test_accepted_fix_has_latex_mathml_speech_checks_and_calls():
         (r"\sigma_+^2 = x^-_a", r"\sigma_+^2 = x^-_a"),
         # a wide bar written as the `bar` and `accents` packages do is the converter's overline
         (r"\widebar{AB} + \overbar{x}", r"\overline{AB} + \overline{x}"),
+        # an equation number or label the model added: no maths, and the converter refuses it
+        (r"x = 1 \tag{3.2} \label{eq:a} \nonumber", "x = 1"),
+        # a Markdown code fence around the answer
+        ("```latex\nx = 1\n```", "x = 1"),
     ],
 )
 def test_clean_latex(raw, clean):
@@ -124,8 +123,10 @@ def test_markup_in_text_fails_without_a_proposal(latex):
 @pytest.mark.parametrize("latex", INJECTIONS)
 def test_markup_stays_literal_text_even_if_the_latex_check_is_skipped(latex, monkeypatch):
     """Defence in depth: safe_latex_to_mathml keeps \\text{} markup as text by itself, so
-    no element or attribute can be injected even when check_latex is bypassed."""
+    no element or attribute can be injected even when check_latex is bypassed (and the
+    words-only rule, which `\\text{<script>...}` would otherwise meet first)."""
     monkeypatch.setattr(equation_step, "check_latex", lambda _: [])
+    monkeypatch.setattr(equation_step, "words_only", lambda _: False)
     fix = run(by_model(main=out(latex, 0.99)))
     assert fix.equation is not None
     root = DET.fromstring(fix.equation.mathml)
@@ -222,13 +223,8 @@ def test_no_parse_fails_with_model_outcome(step, client, reason):
     assert (fix.equation if step == "equation" else fix.figure) is None
 
 
-@pytest.mark.parametrize(
-    "payload",
-    [
-        {**out(), "extra": "field"},
-    ],
-)
-def test_schema_is_strict(payload):
+def test_schema_is_strict():
+    payload = {**out(), "extra": "field"}
     fix = run(FakeVisionClient(defaults={"equation": payload}))
     assert fix.status == Status.FAILED and fix.reason == "model_invalid_output"
 
@@ -254,6 +250,27 @@ def test_invalid_latex_fails(latex, code):
     assert fix.equation is None
 
 
+@pytest.mark.parametrize(
+    "latex",
+    [
+        r"\text{I cannot read this image}",  # a refusal written as the reading: words only
+        "{}",  # prints nothing
+        r"\begin{matrix}\end{matrix}",  # prints nothing a student can hear
+        "\x0crac{1}{2}",  # \frac with its backslash eaten by JSON: a form feed and "rac"
+    ],
+)
+def test_a_reading_that_cannot_be_said_right_is_never_accepted(latex):
+    # With no text layer nothing held these: each was accepted, said as the words, as nothing,
+    # or (the form feed stripped) as "r a c".
+    fix = run(by_model(main=out(latex, 0.9)), equation_element(text=None))
+    assert fix.status is not Status.ACCEPTED and fix.review == "required"
+
+
+@pytest.mark.parametrize("latex", [r"\text{NaCl}", r"\text{Net force = mass}"])
+def test_a_formula_written_in_text_is_a_reading(latex):
+    assert "empty" not in codes(run(by_model(main=out(latex, 0.99)), equation_element(text=None)))
+
+
 # ------------------------------------------------------------- text-layer cross-check
 
 
@@ -276,16 +293,9 @@ def test_any_symbol_difference_needs_a_decision(text_layer, latex):
     assert check.severity == "warning" and not check.passed
 
 
-@pytest.mark.parametrize(
-    ("text_layer", "latex"),
-    [
-        pytest.param("\U0001d44a\u02c6= 2", "W = 2", id="dropped-hat"),
-    ],
-)
-def test_an_accent_the_reading_dropped_or_changed_is_a_decision_with_no_second_reading(
-    text_layer, latex
-):
+def test_an_accent_the_reading_dropped_or_changed_is_a_decision_with_no_second_reading():
     # The letters agree, so the letter checks pass and a sure answer used to stand unseen.
+    text_layer, latex = ("\U0001d44a\u02c6= 2", "W = 2")
     client = by_model(main=out(latex, 0.99))
     fix = run(client, equation_element(display="inline", text=text_layer))
     assert codes(fix) == {equation_step.ACCENT_CODE}
@@ -293,13 +303,8 @@ def test_an_accent_the_reading_dropped_or_changed_is_a_decision_with_no_second_r
     assert models(client) == [MAIN_MODEL]  # the check itself asks no model
 
 
-@pytest.mark.parametrize(
-    ("text", "cause"),
-    [
-        ("\u2192", "no_usable_characters"),  # an arrow and nothing else
-    ],
-)
-def test_a_reading_the_file_has_nothing_to_hold_against_is_accepted_and_says_why(text, cause):
+def test_a_reading_the_file_has_nothing_to_hold_against_is_accepted_and_says_why():
+    text, cause = ("\u2192", "no_usable_characters")
     fix = run(by_model(main=out(r"a \to b", 0.95)), equation_element(text=text))
     assert fix.status == Status.ACCEPTED and not fix.failed_checks
     assert [c.code for c in fix.checks if c.name == "equation.not_compared"] == [cause]

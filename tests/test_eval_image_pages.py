@@ -80,37 +80,3 @@ def test_the_pooled_numbers_count_flags_and_the_second_reading():
     assert flags["inline"]["asked"] == 2 and flags["display"]["recall"] == 0.0
     assert metrics["second_reading"]["agreed"] == 2 and metrics["second_reading"]["disagreed"] == 0
     assert image_pages.metrics([{"id": "typed"}], 5) is None
-
-
-# --------------------------------------------------------------------- scanned media
-
-
-class Inner:
-    """What `scan_media.ScannedMedia` needs of the media it wraps."""
-
-    def __init__(self) -> None:
-        self.closed = False
-
-    def page_pdf(self, records: list[dict]) -> bytes:
-        import pymupdf
-
-        doc = pymupdf.open()
-        doc.new_page(width=612, height=792).insert_text(
-            (72, 100), "A typed page of text", fontsize=12
-        )
-        return doc.tobytes()
-
-    def equation_png(self, record: dict) -> bytes:
-        return b"png"
-
-    def equation_text(self, record: dict) -> str | None:
-        return "text"
-
-    def equation_context(self, record: dict) -> str | None:
-        return "context"
-
-    def figure_png(self, url: str) -> bytes:
-        return b"fig"
-
-    def close(self) -> None:
-        self.closed = True

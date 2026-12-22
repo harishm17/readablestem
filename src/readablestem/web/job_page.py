@@ -67,7 +67,7 @@ from readablestem.pipeline.checked_words import (
 )
 from readablestem.pipeline.source_facts import flattened_parts
 from readablestem.pipeline.speech import GREEK, SYMBOLS, refresh_readings
-from readablestem.web import notice_places
+from readablestem.web import notice_places, outcome
 from readablestem.web.messages import HANDLED_MESSAGES, explain_notice
 from readablestem.web.outcome import unread_phrase
 
@@ -87,7 +87,7 @@ STAGE_ORDER = ("layout", "pages", "equations", "figures", "tables", "assemble", 
 # announces a change per step.
 STAGE_SENTENCES = {
     "layout": "Reading the layout of your PDF.",
-    "pages": "Reading the scanned pages.",
+    "pages": "Reading the pages.",
     "equations": "Reading the equations and checking each against your PDF's text.",
     "figures": "Describing the figures.",
     "tables": "Looking at the tables.",
@@ -185,9 +185,9 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
     if pages is not None and _count(pages, "total"):
         done, total = _count(pages, "done"), _count(pages, "total")
         if _finished(pages):
-            lines.append(StageLine(f"Read the scanned pages: {plural(total, 'page')}", "done"))
+            lines.append(StageLine(f"Read the pages: {plural(total, 'page')}", "done"))
         else:
-            read = f"Reading the scanned pages: {done} of {plural(total, 'page')}"
+            read = f"Reading the pages: {done} of {plural(total, 'page')}"
             lines.append(StageLine(read, "now", done, total))
     for stage, verb in (
         ("equations", "read and checked against your PDF's text"),
@@ -265,7 +265,7 @@ def slow_after(expected_s: float | None) -> float:
 
 @dataclass
 class Breakdown:
-    """Every item (fix) in exactly one of three places, plus what is shown as an image.
+    """Every item (fix) in exactly one of three places.
 
     `waiting + accepted + decided == items`. `decisions` counts the waiting items the way
     the review screen does (a group of repeated headings is one decision)."""
@@ -277,37 +277,13 @@ class Breakdown:
     notes: int = 0  # ... of them with a note nobody has acted on
     decided: int = 0  # accepted, changed or kept as an image by the instructor
     decided_units: int = 0  # ... as decisions
-    as_image: int = 0  # shown as an image of the original (not converted)
-    as_image_kinds: dict[str, int] = field(default_factory=dict)
-    # Waiting decisions that hold more than one item: repeated headings, and pages (or
-    # handwriting) kept as images for one reason.
-    heading_groups: int = 0
-    page_groups: int = 0
-    # Pages read for their text whose drawings were not analysed (`drawings_not_analysed`):
-    # the page cannot say everything was converted.
-    unanalysed_pages: int = 0
 
 
-def shown_as_image(fix: Fix) -> bool:
-    """The original is kept as an image in the HTML file (T1-3). Not a heading: "Make bold
-    text" rejects a heading too (`Status.REJECTED`), but what the student file gets is the
-    heading's text as bold text, which a screen reader reads."""
-    # An image the instructor described in words (T3-16) is read out: not a silent image.
-    return (
-        fix.kind is not Kind.HEADING
-        and fix.status in KEPT_ORIGINAL_STATUSES
-        and not (fix.described or "").strip()
-    )
-
-
-def breakdown(fixes: list[Fix], notices: Iterable[Notice] = ()) -> Breakdown:
-    """Where each of `fixes` is; with the result's `notices`, the pages whose drawings were
-    not analysed as well."""
+def breakdown(fixes: list[Fix]) -> Breakdown:
+    """Where each of `fixes` is."""
     waiting = [f for f in fixes if f.pending]
     decided = [f for f in fixes if not f.pending and f.decided_by_reviewer]
     accepted = [f for f in fixes if not f.pending and not f.decided_by_reviewer]
-    images = [f for f in fixes if shown_as_image(f)]
-    grouped = [unit[0] for unit in triage.units(waiting) if len(unit) > 1]
     return Breakdown(
         items=len(fixes),
         waiting=len(waiting),
@@ -316,11 +292,6 @@ def breakdown(fixes: list[Fix], notices: Iterable[Notice] = ()) -> Breakdown:
         notes=sum(f.optional_note for f in fixes),
         decided=len(decided),
         decided_units=len(triage.units(decided)),
-        as_image=len(images),
-        as_image_kinds=dict(Counter(word_kind(f) for f in images)),
-        heading_groups=sum(f.kind is Kind.HEADING for f in grouped),
-        page_groups=sum(word_kind(f) in ("page", "handwriting") for f in grouped),
-        unanalysed_pages=len({n.page for n in notices if n.code == "drawings_not_analysed"}),
     )
 
 
@@ -765,6 +736,10 @@ class NoticeLine:
     snippet: str = ""
     lead: str = ""
     place: str = ""
+    page: int = 0  # 1-based; 0 for the whole document
+    # The same notice on several pages, said once (`_one_line_per_repeat`): each page's number
+    # and the review screen address of its place there.
+    pages: tuple[tuple[int, str], ...] = ()
 
 
 # Notices whose element's fix is the decision they describe (a table kept as an image, a
@@ -779,7 +754,8 @@ DECISION_NOTICES = (
 @dataclass(frozen=True)
 class HandledLine:
     """What was found and converted, of one kind, with its count: "3 footnotes: kept where
-    they fall in the text" (`core.page_checks.HANDLED_CODES`)."""
+    they fall in the text" (the rows of
+    `core.page_checks.TABLE` whose section is "handled")."""
 
     code: str
     count: int
@@ -802,6 +778,7 @@ def _line(
     fixes: dict[str, Fix],
     labels: dict[str, str],
     elements: dict[str, Element] | None = None,
+    not_read: frozenset[int] = frozenset(),
 ) -> NoticeLine:
     fix = fixes.get(notice.element_id or "")
     decision: Literal["open", "made"] | None = None
@@ -810,7 +787,7 @@ def _line(
         decision = "open" if fix.pending else "made"
         label = labels.get(fix.element_id, "")
     where = f"Page {notice.page + 1}" if notice.page is not None else "The whole document"
-    explained = explain_notice(notice)
+    explained = explain_notice(notice, not_read=notice.page in not_read)
     text, count = explained.text, notice.count
     if explained.counted:  # the count is in the sentence (characters), not "N times"
         count = 1
@@ -827,6 +804,7 @@ def _line(
         snippet=found.snippet,
         lead=found.lead,
         place=found.address,
+        page=notice.page + 1 if notice.page is not None else 0,
     )
 
 
@@ -837,12 +815,13 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
     fixes = _first_fixes(result)
     labels = item_labels(result)
     elements = {e.id: e for e in result.elements}
+    not_read = outcome.not_read_pages(result)
     lists = NoticeLists()
     current = notice_rules.current(result)
     for notice in current:
         if notice_rules.section(notice) == "handled":
             continue
-        line = _line(notice, fixes, labels, elements)
+        line = _line(notice, fixes, labels, elements, not_read)
         if notice.code == "source_error" and (names := _unknown_commands(result)):
             line = replace(line, names=names, lead="The commands LaTeX did not know", place="")
         if notice.code == notice_rules.CUT_OFF and notice.page is not None:
@@ -873,9 +852,32 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
             lists.worth_checking.append(line)
         else:
             lists.not_handled.append(line)
-    lists.not_handled = _one_line_per_kept_page(lists.not_handled, fixes, labels)
+    lists.not_handled = _one_line_per_repeat(
+        _one_line_per_kept_page(lists.not_handled, fixes, labels)
+    )
+    lists.worth_checking = _one_line_per_repeat(lists.worth_checking)
     lists.handled = handled_lines(current)
     return lists
+
+
+def _one_line_per_repeat(lines: list[NoticeLine]) -> list[NoticeLine]:
+    """A notice that says the same thing on several pages is one line, where the first of
+    them was, naming the pages ("Pages 6, 7, 8 and 9: ..."), each a link to it on its page,
+    with the times added up (ux-visual-design #18). A line about a decision or a named link,
+    figure or paragraph keeps its own line: what it names differs from page to page."""
+    groups: dict[tuple[str, str], list[NoticeLine]] = {}
+    for line in lines:
+        if line.page and not (line.decision or line.with_label or line.names or line.snippet):
+            groups.setdefault((line.code, line.text), []).append(line)
+    out: list[NoticeLine] = []
+    for line in lines:
+        same = groups.get((line.code, line.text), [])
+        if len(same) < 2 or not any(line is s for s in same):
+            out.append(line)
+        elif line is same[0]:
+            pages = tuple((s.page, s.place) for s in same)
+            out.append(replace(line, where="Pages", pages=pages, count=sum(s.count for s in same)))
+    return out
 
 
 def handled_lines(notices: Iterable[Notice]) -> list[HandledLine]:
@@ -934,8 +936,6 @@ def _one_line_per_kept_page(
 
 # --------------------------------------------------------------------------- language
 
-# Notices that ask the instructor to confirm the language; confirming answers them.
-LANGUAGE_NOTICES = frozenset({"lang_detected", "lang_assumed", "lang_mixed"})
 SOURCE_WORDS = {
     "pdf": "from your PDF",
     "detected": "detected; your PDF did not say",
@@ -1113,7 +1113,7 @@ def page_data(
 ) -> PageData:
     from readablestem.web import queue
 
-    counts = breakdown(result.fixes, result.notices)
+    counts = breakdown(result.fixes)
     plan = suggested_plan(result, filename)
     summary = checked.of_result(result, reviewed_on=last_decision)
     notices = notice_lists(result)

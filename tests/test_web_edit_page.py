@@ -39,7 +39,7 @@ CODE = "p1-e8"
 ENTRY = "p1-e9"
 NEXT = "p1-e10"  # a plain paragraph, then another: the two sit side by side
 AFTER = "p1-e11"
-OPTIONS = "p1-e12"  # "(A) 3 m (B) 5 m (C) 7 m", layout flagged it: a decision waits
+OPTIONS = "p1-e12"  # list item "(A) 3 m (B) 5 m (C) 7 m", layout flagged it: a decision waits
 
 EQUATION_ANSWER = {"is_equation": True, "latex": "x^2 + 1", "confidence": 0.99}
 
@@ -62,8 +62,9 @@ def edit_output() -> ConversionOutput:
                     order=52 + number, text=f"A paragraph beside it, number {number + 1}.")
         )  # fmt: skip
     options = Element(
-        id=OPTIONS, kind=Kind.PARAGRAPH, page=0, bbox=(72.0, 720.0, 540.0, 735.0), order=54,
-        text="(A) 3 m (B) 5 m (C) 7 m", reasons=["option_labels"],
+        id=OPTIONS, kind=Kind.LIST_ITEM, page=0, bbox=(72.0, 720.0, 540.0, 735.0), order=54,
+        text="3 m (B) 5 m (C) 7 m", list_marker="(A)", list_ordered=True, list_level=0,
+        reasons=["option_labels"],
     )  # fmt: skip
     result.elements.append(options)
     result.fixes.extend(notice_rules.text_decisions([options], {}))
@@ -104,6 +105,35 @@ def text_of(html: str) -> str:
 def element(env, element_id: str) -> Element:
     found = next(e for e in stored(env).elements if e.id == element_id)
     return found
+
+
+def test_options_run_together_are_split_from_their_card(edits):
+    """A list item whose options ran together: its card's main choice splits it one part per
+    option (the page tools' split), and "keep the original", which would give students the
+    same words as "Looks right", is not a choice."""
+    page = edits.browser.get(f"/jobs/{edits.job_id}/review?item={OPTIONS}").text
+    form = re.search(
+        rf'<form[^>]*action="/jobs/{edits.job_id}/edit/{OPTIONS}".*?</form>', page, re.S
+    )
+    assert form is not None and 'name="action" value="split"' in form.group(0)
+    assert re.search(r'class="button" data-role="split-options"', page)
+    lines = unescape(re.search(r'name="lines" value="([^"]*)"', form.group(0)).group(1))
+    path = f"/jobs/{edits.job_id}/review"
+    reject = {
+        "csrf_token": token(edits.browser, path),
+        "version": version(edits),
+        "action": "reject",
+    }
+    assert edits.browser.post(f"{path}/{OPTIONS}", data=reject).status_code == 422
+    assert edit_post(edits, OPTIONS, action="split", lines=lines).status_code == 303
+    result = stored(edits)
+    parts = [e for e in result.elements if e.kind is Kind.LIST_ITEM and e.order >= 54]
+    assert [(e.list_marker, e.text) for e in parts][:3] == [
+        ("(A)", "3 m"),
+        ("(B)", "5 m"),
+        ("(C)", "7 m"),
+    ]
+    assert not any(f.pending for f in result.fixes if f.element_id == OPTIONS)
 
 
 # --------------------------------------------------------------------------- the words
@@ -413,6 +443,6 @@ def test_reads_are_rate_limited_per_person(tmp_path):
         env.job_id = job_id_from(upload(client, review_pdf()))
         env.run_worker()
         with_model(env, EQUATION_ANSWER)
-        env.ctx.limiter.rules["reread"] = type(env.ctx.limiter.rules["reread"])(2, 600)
-        codes = [add_post(env, "equation").status_code for _ in range(4)]
-        assert codes[:2] == [303, 303] and codes[2] == 429
+        env.ctx.limiter.rules["reread"] = type(env.ctx.limiter.rules["reread"])(1, 600)
+        codes = [add_post(env, "equation").status_code for _ in range(2)]
+        assert codes == [303, 429]

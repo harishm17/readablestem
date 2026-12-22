@@ -28,7 +28,6 @@ characters the page cannot tell from another element's is left out and counted
 
 from __future__ import annotations
 
-import contextlib
 import logging
 import re
 from collections.abc import Iterable
@@ -121,8 +120,7 @@ def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
     """The tagged headings and figure alt texts of the analysed `pages` (0-based); empty
     for an untagged PDF. Never raises. Holds layout's PyMuPDF lock."""
     wanted = set(pages)
-    lock = getattr(layout, "_LOCK", None)
-    with lock if lock is not None else contextlib.nullcontext():
+    with layout._LOCK:
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:

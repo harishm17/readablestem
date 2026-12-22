@@ -14,14 +14,12 @@ from sqlalchemy import select
 from fixtures.web.support import ALICE, WebEnv, csrf_from, login
 from readablestem.web.database import as_utc
 from readablestem.web.db import Course, CourseNotation, Job, ReviewEdit, User, session_scope
-from test_audit_authz import CRON, ROUTES, fill, site  # noqa: F401  (site is a fixture)
+from test_audit_authz import ROUTES, fill, site  # noqa: F401  (site is a fixture)
 
 STATE_CHANGING = [
     (method, path)
-    for (method, path), who in ROUTES.items()
-    if method == "POST"
-    and who != CRON
-    and path not in {"/login", "/login/microsoft", "/login/email"}
+    for method, path in ROUTES
+    if method == "POST" and path not in {"/login", "/login/microsoft", "/login/email"}
 ]
 
 

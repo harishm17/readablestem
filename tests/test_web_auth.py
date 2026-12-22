@@ -13,6 +13,7 @@ from fixtures.web.support import (
     login,
     make_settings,
 )
+from readablestem.web import identities, linked_emails
 from readablestem.web.app import RotatingSessionMiddleware, create_app
 from readablestem.web.db import User, session_scope
 from readablestem.web.security import SecurityHeadersMiddleware
@@ -86,7 +87,7 @@ def prod_settings(tmp_path, **overrides):
         "session_secret": "s" * 40,
         "google_client_id": "client-id",
         "google_client_secret": "client-secret",
-        "openai_api_key": "sk-test",
+        "anthropic_api_key": "sk-test",
     }
     return make_settings(tmp_path, **(values | overrides))
 
@@ -102,7 +103,7 @@ def test_production_cookie_is_secure_and_hsts_is_on(tmp_path):
 @pytest.mark.parametrize(
     ("overrides", "named"),
     [
-        ({"cron_token": "   "}, "CRON_TOKEN"),
+        ({"google_client_secret": "   "}, "GOOGLE_CLIENT_SECRET"),
         ({"session_secret": "short"}, "SESSION_SECRET must be at least 32"),
     ],
 )
@@ -205,7 +206,7 @@ def test_every_state_changing_route_rejects_a_missing_csrf_token(web):
         "/admin/reports/{report_id}/close",  # the operator closes a problem report
         "/admin/users/block",  # open sign-up: stop an account, or let it back
         "/admin/users/unblock",
-        # Courses and their notation (FEATURE_NOTATION_MEMORY): CSRF before the flag.
+        # Courses and their notation.
         "/courses",
         "/courses/{course_id}/delete",
         "/courses/{course_id}/documents",  # add converted documents to a course
@@ -219,7 +220,6 @@ def test_every_state_changing_route_rejects_a_missing_csrf_token(web):
         "/courses/{course_id}/starter",  # add the ticked starter symbols
         "/courses/{course_id}/suggestions",
         "/dev-login",
-        "/internal/cron/aggregate-and-purge",  # token-authenticated, no session
         "/jobs",
         "/jobs/{job_id}/accept/{slug}",  # many accepts at once, after a preview
         "/jobs/{job_id}/cancel",  # stop a waiting or converting document
@@ -234,16 +234,12 @@ def test_every_state_changing_route_rejects_a_missing_csrf_token(web):
         "/jobs/{job_id}/pages/{number}/add",  # a picture or an equation the tool missed (T3-5)
         "/jobs/{job_id}/pages/{number}/omit",  # a page left out (T3-16)
         "/jobs/{job_id}/pages/{number}/restore",
+        "/jobs/{job_id}/read-pages",  # read the pages kept as pictures (ux-instructor row 8)
         "/jobs/{job_id}/report",  # a problem report to the operator
         "/jobs/{job_id}/retry",  # try a stopped document again (T3-1)
         "/jobs/{job_id}/review/{element_id}",
         "/jobs/{job_id}/review/{element_id}/check",  # changes nothing, but sends LaTeX
         "/jobs/{job_id}/share",  # give a named person access, or change their right (G1)
-        "/jobs/{job_id}/share/link",  # the class link (WS27.2), and its changes
-        "/jobs/{job_id}/share/link/pause",
-        "/jobs/{job_id}/share/link/remove",
-        "/jobs/{job_id}/share/link/resume",
-        "/jobs/{job_id}/share/link/update",
         "/jobs/{job_id}/share/{share_id}/revoke",  # take it away (G1)
         "/jobs/{job_id}/symbols",
         "/jobs/{job_id}/tables/accept-clean",  # the clean tables, in one write (T3-11)
@@ -334,6 +330,74 @@ def test_google_sign_in_for_allowlisted_verified_email(google):
     with session_scope(google.ctx.factory) as session:
         user = session.scalar(select(User).where(User.email == ALICE))
         assert user is not None and user.name == "Alice"
+
+
+def test_an_address_signs_in_only_with_the_google_account_it_first_used(google):
+    google.allow(ALICE)
+    callback = "/auth/callback?code=c&state=abc"
+    google.userinfo = {"email": ALICE, "email_verified": True, "sub": "g-first"}
+    assert google.browser.get(callback).status_code == 303
+    google.browser.cookies.clear()
+    google.userinfo = {**google.userinfo, "sub": "g-recreated"}  # same address, new account
+    assert google.browser.get(callback).status_code == 403
+    assert google.browser.get("/app").status_code == 303
+    # Each address keeps its own account: a linked address's first sign-in still links.
+    with session_scope(google.ctx.factory) as session:
+        linked_emails.link(session, ALICE, "alice.personal@gmail.com")
+    google.userinfo = {"email": "alice.personal@gmail.com", "email_verified": True, "sub": "g-p"}
+    assert google.browser.get(callback).status_code == 303
+    google.browser.cookies.clear()
+    google.userinfo = {"email": ALICE, "email_verified": True, "sub": "g-first"}
+    assert google.browser.get(callback).status_code == 303
+    # The operator forgets the recorded accounts: the sessions end, the next one is taken.
+    with session_scope(google.ctx.factory) as session:
+        assert identities.forget_google(session, ALICE) == 2
+    assert google.browser.get("/app").status_code == 303
+    google.userinfo = {"email": ALICE, "email_verified": True, "sub": "g-recreated"}
+    assert google.browser.get(callback).status_code == 303
+
+
+def test_a_google_account_recorded_without_its_address_holds_all_the_addresses(google):
+    """A row from before the address was kept may be any of the person's addresses, so no other
+    account signs in on one until that account does, or the admin takes the link away."""
+    from readablestem.web.db import AuthIdentity
+    from readablestem.web.identities import GOOGLE_ISSUER
+
+    personal = "alice.personal@gmail.com"
+    google.allow(ALICE)
+
+    def recorded() -> dict[str, str | None]:
+        with session_scope(google.ctx.factory) as session:
+            return {i.subject: i.email for i in session.scalars(select(AuthIdentity))}
+
+    def sign_in(email: str, sub: str) -> int:
+        google.browser.cookies.clear()
+        google.userinfo = {"email": email, "email_verified": True, "sub": sub}
+        return google.browser.get("/auth/callback?code=c&state=abc").status_code
+
+    with session_scope(google.ctx.factory) as session:
+        linked_emails.link(session, ALICE, personal)
+        user = session.scalar(select(User).where(User.email == ALICE))
+        assert user is not None
+        old = AuthIdentity(user_id=user.id, provider="google", issuer=GOOGLE_ISSUER, subject="old")
+        ms = AuthIdentity(user_id=user.id, provider="microsoft", issuer="i", subject="ms")
+        session.add_all([old, ms])
+    assert sign_in(ALICE, "new") == 403 and sign_in(personal, "new") == 403
+    assert recorded() == {"old": None, "ms": None}
+    # The account itself signs in and its row takes the address: the other address is free.
+    assert sign_in(personal, "old") == 303
+    assert sign_in(personal, "new") == 403 and sign_in(ALICE, "own") == 303
+    assert recorded() == {"old": personal, "own": ALICE, "ms": None}
+    # An admin who takes the link away clears a row with no address, and no Microsoft one.
+    with session_scope(google.ctx.factory) as session:
+        old = session.scalar(select(AuthIdentity).where(AuthIdentity.subject == "own"))
+        assert old is not None
+        old.email = None
+    assert sign_in(ALICE, "new") == 403
+    with session_scope(google.ctx.factory) as session:
+        assert linked_emails.unlink(session, personal)
+    assert recorded() == {"ms": None}
+    assert sign_in(ALICE, "new") == 303
 
 
 def test_google_sign_in_requires_a_verified_email(google):

@@ -70,8 +70,8 @@ def test_a_development_score_meets_no_bar(tmp_path, capsys, side, settings):
     assert "bar met" not in out
 
 
-@pytest.mark.parametrize("field", ["split"])
-def test_a_report_that_lacks_a_stamp_is_refused(tmp_path, capsys, field):
+def test_a_report_that_lacks_a_stamp_is_refused(tmp_path, capsys):
+    field = "split"
     code, out = bar(report(tmp_path, split.HELD_OUT, **{field: None}), capsys)
     assert code == 2
     assert out.startswith("refused")

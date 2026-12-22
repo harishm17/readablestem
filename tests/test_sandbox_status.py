@@ -1,6 +1,6 @@
 """The sandbox probe at start-up, its place on /healthz/ops, and the switch it is for LaTeX source
-(`web/sandbox_status.py`): FEATURE_LATEX_SOURCE, FEATURE_BEAMER_SOURCE and a FEATURE_BATCH_ZIP zip
-with a LaTeX project take effect only while the last probe PASSED."""
+(`web/sandbox_status.py`): FEATURE_LATEX_SOURCE takes effect only while the last probe
+PASSED."""
 
 from __future__ import annotations
 
@@ -12,16 +12,14 @@ from dataclasses import dataclass, field
 import pytest
 from sqlalchemy import select
 
-from fixtures.web.support import ADMIN, ALICE, WebEnv, csrf_from, login, make_pdf
+from fixtures.web.support import ADMIN, ALICE, WebEnv, csrf_from, login
 from readablestem.core import sandbox
 from readablestem.observability.logging import FIELDS_ATTR
 from readablestem.source import latexml
 from readablestem.web.db import Job, session_scope
 from readablestem.web.sandbox_status import SandboxStatus, run_probe
-from source_support import make_zip
 
 ARTICLE = "\\documentclass{article}\n\\begin{document}\nHello $x^2$.\n\\end{document}\n"
-DECK = "\\documentclass{beamer}\n\\begin{document}\\begin{frame}x\\end{frame}\\end{document}"
 
 
 @dataclass
@@ -104,8 +102,6 @@ def source_env(tmp_path, monkeypatch):
     env = WebEnv(
         tmp_path,
         feature_latex_source=True,
-        feature_beamer_source=True,
-        feature_batch_zip=True,
         per_user_daily_page_quota=500,
     )
     with env.running() as client:
@@ -135,14 +131,3 @@ def test_a_tex_file_is_unavailable_unless_the_probe_passed(source_env, state):
     response = send(source_env, ARTICLE.encode(), "a.tex")
     assert response.status_code == 503 and response.headers["retry-after"] == "3600"
     assert job_names(source_env) == []
-
-
-def test_a_batch_zip_places_its_pdfs_but_not_its_projects_unless_the_probe_passed(source_env):
-    data = make_zip({"p1/main.tex": ARTICLE, "slides.pdf": make_pdf(1)})
-    source_env.ctx.sandbox.set("fail")
-    response = send(source_env, data, "term.zip")
-    assert response.status_code in (303, 503)
-    assert job_names(source_env) == ["slides.pdf"]  # the project was not accepted
-    source_env.ctx.sandbox.set("pass")
-    send(source_env, data, "term2.zip")
-    assert job_names(source_env) == ["p1.zip", "slides.pdf", "slides.pdf"]

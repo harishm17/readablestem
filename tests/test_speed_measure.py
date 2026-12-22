@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from readablestem.cli.main import main
 from readablestem.core.types import StageFact, StepFacts
+from readablestem.eval import measure
 from readablestem.eval.measure import Converted
+from readablestem.pipeline import tables
 
 PAGES = 10
 
@@ -57,3 +61,10 @@ def test_a_slower_layout_shows_in_its_stage_and_fails_the_bar(tmp_path, capsys):
     # The scan did not change, and the same record against itself meets the bar.
     assert "scan:" not in said.split("bar: NOT met")[1]
     assert speed("--from", slower, "--against", after) == 0
+
+
+def test_a_measure_run_refuses_to_start_on_a_machine_without_the_table_detector(monkeypatch):
+    # Its table searches would not be made, and no fact says so: its numbers would lack tables.
+    monkeypatch.setattr(tables, "load_detector", lambda: False)
+    with pytest.raises(measure.NoTableDetector):
+        measure.run([measure.Upload("w_lecture_5111")])

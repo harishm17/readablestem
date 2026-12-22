@@ -30,6 +30,7 @@ from readablestem.web import db
 from readablestem.web.quota import pages_used, try_consume_pages
 from readablestem.web.spend import DbSpendGuard
 from readablestem.web.worker import Worker
+from test_web_migrations import schema_changes
 
 pytestmark = pytest.mark.postgres
 
@@ -216,8 +217,6 @@ def test_worker_stores_a_result_whose_text_contains_nul(factory, tmp_path):
 
 def test_initial_migration_matches_the_models_on_postgres(pg_url):
     from alembic import command
-    from alembic.autogenerate import compare_metadata
-    from alembic.runtime.migration import MigrationContext
 
     from readablestem.web.database import alembic_config, require_migrated
 
@@ -226,8 +225,7 @@ def test_initial_migration_matches_the_models_on_postgres(pg_url):
     command.upgrade(config, "head")
     engine = create_engine(pg_url)
     try:
-        with engine.connect() as conn:
-            assert compare_metadata(MigrationContext.configure(conn), db.Base.metadata) == []
+        assert schema_changes(engine) == []
         require_migrated(engine)  # production start check passes
     finally:
         engine.dispose()
@@ -398,51 +396,6 @@ def test_settlements_and_releases_racing_for_the_same_holds_release_each_once(fa
         assert session.scalar(select(func.count()).select_from(db.SpendHold)) == 0
 
 
-def test_the_class_link_purge_and_cascade_on_postgres(factory):
-    """WS27.2: the purge's published-copy step (an EXISTS over `job_links`), a document kept past
-    its link's last day on its own clock, and the job-to-link cascade run on Postgres, not only
-    on SQLite."""
-    from datetime import UTC, datetime
-
-    from readablestem.ops.retention import purge_expired
-    from readablestem.web import links
-
-    now = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
-    closes = now - timedelta(minutes=30)
-    user_id = add_user(factory)
-    with db.session_scope(factory) as session:
-        job = db.Job(
-            user_id=user_id,
-            filename="a.pdf",
-            page_count=1,
-            status=db.JobStatus.DONE,
-            retain_until=closes + timedelta(hours=24),  # the last day plus the document's window
-            created_at=now - timedelta(days=3),
-        )
-        session.add(job)
-        session.flush()
-        job_id = job.id
-        session.add(
-            db.JobLink(job_id=job_id, token_hash="p" * 64, closes_at=closes, created_at=now)
-        )
-        session.add(
-            db.Blob(
-                job_id=job_id,
-                kind=links.PUBLISHED,
-                element_id="v1",
-                media_type="text/html",
-                content=b"<p>x</p>",
-            )
-        )
-    assert purge_expired(factory, now).jobs_deleted == 0  # still kept, its copy is freed
-    with db.session_scope(factory) as session:
-        assert session.scalar(select(func.count()).select_from(db.Blob)) == 0
-    with db.session_scope(factory) as session:
-        session.delete(session.get(db.Job, job_id))  # the foreign key cascades the link row
-    with db.session_scope(factory) as session:
-        assert session.scalar(select(func.count()).select_from(db.JobLink)) == 0
-
-
 def test_job_cap_on_the_job_row_does_not_overshoot_with_20_threads(factory, tmp_path, monkeypatch):
     """Every reservation adds its hold to the job's row in one conditional UPDATE, so 20
     step threads (or a dead attempt plus a retry) cannot pass the job's cap together."""
@@ -456,18 +409,19 @@ def test_job_cap_on_the_job_row_does_not_overshoot_with_20_threads(factory, tmp_
     assert claim is not None
     attempt = worker._start_attempt(claim, 0.0, 0, 1)
     max_usd, _ = worker_caps(worker)
+    hold_usd = 0.02  # so the dollar cap is reached before the cap on calls
     granted = []
     lock = threading.Lock()
 
     def reserve_many() -> None:
         for _ in range(10):
             with contextlib.suppress(BudgetExceeded):
-                reservation = attempt.budget.reserve(0.01)
+                reservation = attempt.budget.reserve(hold_usd)
                 with lock:
                     granted.append(reservation)
 
     run_threads(20, reserve_many)
-    assert len(granted) == round(max_usd / 0.01)
+    assert len(granted) == round(max_usd / hold_usd)
     with db.session_scope(factory) as session:
         job = session.get(db.Job, job_id)
         assert job is not None

@@ -11,7 +11,6 @@ page draws and nothing else, and it is used only to check readings of those form
 | File | What it is |
 |---|---|
 | `outline-glyphs.json.gz` | The table. Every glyph with an outline (its contours in font units, y down, rounded to 0.01, and the id of its class) and every class (canonical character, style, base characters, the rule that chose the character, height and bottom in font units, and whether MathJax sets it on the maths axis: a size variant, a stretched piece, a large operator). 7,758 glyphs, 7,051 classes |
-| `classes.txt` | The class audit: every class with more than one member (465), its canonical character and the rule that chose it, and the glyphs that pass the round-shape test |
 | `faces.json` | The 55 faces it was built from: each face's SHA-256, size and name IDs 0, 13 and 14 (the text of each name is written once, in `names`) |
 | `OFL.txt` | The SIL Open Font License 1.1, with the fonts' copyright statement, as the archive ships it |
 | `NOTICE-copyright.txt` | The fonts' copyright notice (name ID 0) |
@@ -27,9 +26,11 @@ the SIL Open Font License 1.1; the fonts' own text (name ID 13) says it is based
 
 `scripts/build_outline_table.py` builds the table from those faces. It fetches them with
 `gh api` (or reads a folder given with `--fonts`), stops if a face's SHA-256 differs from
-`faces.json`, and writes the three generated files here. `--check` compares a rebuild with the
-committed files. Run it with `uv run python scripts/build_outline_table.py`. fontTools is needed
-for it (the `dev` group) and is not a runtime dependency.
+`faces.json`, and writes the two generated files here. `--check` compares a rebuild with the
+committed files; `--audit FILE` writes the class audit (every class with more than one member, 465
+of them, its canonical character and the rule that chose it). Run it with
+`uv run python scripts/build_outline_table.py`. fontTools is needed for it (the `dev` group) and is
+not a runtime dependency.
 
 ## Licence
 

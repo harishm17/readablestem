@@ -21,13 +21,8 @@ Uploads are untrusted bytes from the internet, so:
   reads it from a pipe. So each costs about three times its size: with the defaults (3 at once,
   up to 100 MB each: `MAX_LARGE_UPLOAD_MB`) that is at most about 900 MB when all three are as
   large as allowed, and near 100 MB for ordinary 5 to 10 MB files, however many requests arrive
-  at once (the limit was set when Cloud Run sent up to 20 at a time); see
-  docs/deploy-railway.md, "Request size", for the memory to allow. A batch zip
-  (`FEATURE_BATCH_ZIP`, docs/web.md "memory, per request") adds to that the text of its `.tex`
-  files (24 MB) and one unpacked document (at most 100 MB, the budget of
-  `min(2 x MAX_UPLOAD_MB, MAX_LARGE_UPLOAD_MB)`): about 425 MB a request against 300 MB for a
-  plain large upload, so 3 at once stay near 1.3 GB, inside the 2 GB the service is sized at;
-  a batch is the largest consumer, by that one document. Over the limit the user
+  at once; see
+  docs/deploy-railway.md, "Request size", for the memory to allow. Over the limit the user
   gets a short "try again in a moment" page before any of the body is read.
 
 Every rejection is an `UploadRejected` with a category `code`, safe to log.
@@ -35,9 +30,12 @@ Every rejection is an `UploadRejected` with a category `code`, safe to log.
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
+import os
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -51,15 +49,13 @@ from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import Request
 
-from readablestem.core import structure_move
+from readablestem.core import sandbox, structure_move
 from readablestem.core.childenv import child_env
 from readablestem.source import intake as source_intake
 from readablestem.web import archive_intake, office_convert
 from readablestem.web.pdf_probe import (
     EXIT_OUT_OF_MEMORY,
-    ProbeRejected,
     looks_like_pdf,
-    probe,
 )
 
 if TYPE_CHECKING:
@@ -69,9 +65,6 @@ if TYPE_CHECKING:
 # Room for the multipart boundaries and the small text fields around the file itself.
 FORM_OVERHEAD_BYTES = 64 * 1024
 INSPECT_TIMEOUT_S = 30.0
-# Files in one upload (each becomes a document of its own; `routes.jobs`).
-MAX_FILES_PER_UPLOAD = 10
-
 # Status code per rejection code.
 REJECTION_STATUS = {
     "missing_file": 400,
@@ -155,15 +148,13 @@ def one_document(settings: Settings) -> str:
     return f"{settings.max_pages_per_job} pages and {settings.max_upload_mb} MB"
 
 
-def zip_limits(unpacked_bytes: int | None = None) -> str:
-    """What a zip may be, as the pages say it: "20 MB, 100 MB unpacked and 500 files", read
-    from the limits the intake enforces (`archive_intake.DEFAULT_LIMITS`); `unpacked_bytes`
-    for a zip of documents, whose unpacked size is the request's budget."""
+def zip_limits() -> str:
+    """What a project zip may be, as the pages say it: "20 MB, 100 MB unpacked and 500 files", read
+    from the limits the intake enforces (`archive_intake.DEFAULT_LIMITS`)."""
     limits = archive_intake.DEFAULT_LIMITS
     mb = 1024 * 1024
-    unpacked = limits.max_unpacked_bytes if unpacked_bytes is None else unpacked_bytes
     return (
-        f"{limits.max_zip_bytes // mb} MB, {unpacked // mb} MB unpacked and "
+        f"{limits.max_zip_bytes // mb} MB, {limits.max_unpacked_bytes // mb} MB unpacked and "
         f"{limits.max_entries} files"
     )
 
@@ -210,11 +201,6 @@ class UploadGate:
     def leave(self, user_id: str) -> None:
         with self._lock:
             self._users.discard(user_id)
-
-    @property
-    def in_progress(self) -> int:
-        with self._lock:
-            return len(self._users)
 
 
 class _InMemoryParser(MultiPartParser):
@@ -310,14 +296,6 @@ def safe_filename(raw: str | None, *, limit: int = 200) -> str:
     return name or "document.pdf"
 
 
-def inspect_pdf(data: bytes, *, max_pages: int, allow_image_pages: bool = False) -> int:
-    """Return the page count, or raise UploadRejected. In-process: prefer the isolated one."""
-    try:
-        return probe(data, max_pages=max_pages, allow_image_pages=allow_image_pages)
-    except ProbeRejected as exc:
-        raise UploadRejected(exc.code, exc.pages) from None
-
-
 # --------------------------------------------------------------------------- isolation
 
 
@@ -328,7 +306,8 @@ def inspect_pdf_isolated(
     timeout_s: float = INSPECT_TIMEOUT_S,
     allow_image_pages: bool = False,
 ) -> int:
-    """`inspect_pdf` in a child process (`web.pdf_probe`); a crash or hang is "unreadable".
+    """The page count, or UploadRejected, from `web.pdf_probe.inspect` in a child process; a crash
+    or hang is "unreadable".
 
     Cheap checks (empty, magic bytes) run here first so obvious junk never starts a child.
     Costs about 0.1 s per upload. Call it from a worker thread, not the event loop.
@@ -400,15 +379,12 @@ def _run_child(args: list[str], data: bytes, timeout_s: float, *, moved: bool = 
     it does not finish in time or cannot start, `"too_large"` where it ran out of memory without
     an answer (`_out_of_memory`). The child is told the bytes are moved where
     `moved` or `data` is `structure_move.Moved`: the server vouches for them."""
+    command = [sys.executable, "-m", "readablestem.web.pdf_probe", *args]
     try:
-        completed = subprocess.run(
-            [sys.executable, "-m", "readablestem.web.pdf_probe", *args],
-            input=data,
-            capture_output=True,  # MuPDF's own messages are discarded, never logged
-            timeout=timeout_s,
-            check=False,
-            env=child_env(moved=moved or isinstance(data, structure_move.Moved)),  # no secrets
-        )
+        # no secrets, and confined: no other process's environment, no network. MuPDF's own
+        # messages (stderr) are discarded, never logged.
+        env = child_env(moved=moved or isinstance(data, structure_move.Moved))
+        completed = sandbox.run_confined(command, env, data, timeout_s)
     except (subprocess.TimeoutExpired, OSError):
         raise UploadRejected("unreadable") from None
     if _out_of_memory(completed.returncode):
@@ -427,21 +403,30 @@ def _run_move_child(
     read as they come, so nothing over the cap is held here. A child that does not end with exit
     code 0 (it died part-way through its output) gives `UploadRejected("unreadable")`, never
     its bytes; one that ran out of memory without an answer (`_out_of_memory`), "too_large"."""
-    try:
-        child = subprocess.Popen(
-            [sys.executable, "-m", "readablestem.web.pdf_probe", *args],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,  # MuPDF's own messages are discarded, never logged
-            env=child_env(),
-        )
-    except OSError:
-        raise UploadRejected("unreadable") from None
+    with sandbox.confined(
+        [sys.executable, "-m", "readablestem.web.pdf_probe", *args], child_env()
+    ) as (argv, env):
+        try:
+            child = subprocess.Popen(
+                argv,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,  # MuPDF's own messages are discarded, never logged
+                env=env,
+            )
+        except OSError:
+            raise UploadRejected("unreadable") from None
+        return _read_moved(child, data, timeout_s, max_bytes)
+
+
+def _read_moved(
+    child: subprocess.Popen[bytes], data: bytes, timeout_s: float, max_bytes: int
+) -> tuple[bytes, bytes]:
     fired = threading.Event()
 
     def expire() -> None:
         fired.set()
-        child.kill()
+        sandbox.stop(child)
 
     stop = threading.Timer(timeout_s, expire)
     stop.start()
@@ -467,8 +452,7 @@ def _run_move_child(
         status = child.wait()
     finally:
         stop.cancel()
-        child.kill()  # one that is done is not touched; one still running is stopped
-        child.wait()
+        sandbox.stop(child)  # one that is done is not touched; one still running is stopped
         feeder.join()
     if fired.is_set() or status != 0:  # a child that died has not said it all, whatever it said
         raise UploadRejected(
@@ -580,22 +564,17 @@ def extract_part_isolated(
     saved at `SHRINK_TO_DPI` when `shrink`. Raises `ExtractFailed`. Call it from a worker
     thread, not the event loop."""
     spec = ",".join(str(p) for p in pages)
+    command = [
+        sys.executable,
+        "-m",
+        "readablestem.web.pdf_probe",
+        "extract",
+        spec,
+        "1" if shrink else "0",
+    ]
     try:
-        completed = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "readablestem.web.pdf_probe",
-                "extract",
-                spec,
-                "1" if shrink else "0",
-            ],
-            input=data,
-            capture_output=True,
-            timeout=timeout_s,
-            check=False,
-            env=child_env(moved=isinstance(data, structure_move.Moved)),
-        )
+        env = child_env(moved=isinstance(data, structure_move.Moved))
+        completed = sandbox.run_confined(command, env, data, timeout_s)
     except (subprocess.TimeoutExpired, OSError):
         raise ExtractFailed from None
     if completed.returncode != 0 or not looks_like_pdf(completed.stdout):
@@ -610,15 +589,10 @@ def outline_starts_isolated(data: bytes, *, timeout_s: float = OUTLINE_TIMEOUT_S
     """The 0-based pages where the PDF's top-level bookmarks point, read in a child process
     like the probe; empty when it has none or anything goes wrong (the suggestion then cuts
     evenly). Call it from a worker thread, not the event loop."""
+    command = [sys.executable, "-m", "readablestem.web.pdf_probe", "outline"]
     try:
-        completed = subprocess.run(
-            [sys.executable, "-m", "readablestem.web.pdf_probe", "outline"],
-            input=data,
-            capture_output=True,
-            timeout=timeout_s,
-            check=False,
-            env=child_env(moved=isinstance(data, structure_move.Moved)),
-        )
+        env = child_env(moved=isinstance(data, structure_move.Moved))
+        completed = sandbox.run_confined(command, env, data, timeout_s)
         if completed.returncode != 0:
             return []
         answer = json.loads(completed.stdout.decode("utf-8").strip().splitlines()[-1])
@@ -666,24 +640,8 @@ def check_word_isolated(data: bytes) -> tuple[office_convert.Census, int]:
     """The gate of the Word reader (`source.docx_package.check`) run in a child process, as
     the conversion is: the file's census and the pages it will count as, or `UploadRejected`
     with the category the Office route uses for the same file. Nothing is converted."""
-    try:
-        child = subprocess.Popen(
-            [sys.executable, "-m", "readablestem.web.office_convert", "--check"],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            env=child_env(),
-            start_new_session=True,
-        )
-    except OSError:
-        raise UploadRejected("office_failed") from None
-    try:
-        out, _ = child.communicate(data, timeout=WORD_CHECK_TIMEOUT_S)
-    except (subprocess.TimeoutExpired, OSError):
-        office_convert.kill_group(child)
-        raise UploadRejected("office_failed") from None
-    finally:
-        office_convert.kill_group(child)
+    command = [sys.executable, "-m", "readablestem.web.office_convert", "--check"]
+    out = _office_child(command, data, WORD_CHECK_TIMEOUT_S)
     try:
         answer = json.loads(out.partition(b"\n")[0].decode("utf-8"))
     except ValueError:
@@ -704,24 +662,8 @@ def check_word_isolated(data: bytes) -> tuple[office_convert.Census, int]:
 def _run_office_child(
     data: bytes, soffice: str, timeout_s: float
 ) -> tuple[bytes, office_convert.Census]:
-    try:
-        child = subprocess.Popen(
-            [sys.executable, "-m", "readablestem.web.office_convert", soffice, str(timeout_s)],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,  # whatever LibreOffice says is discarded, never logged
-            env=child_env(),
-            start_new_session=True,
-        )
-    except OSError:
-        raise UploadRejected("office_failed") from None
-    try:
-        out, _ = child.communicate(data, timeout=timeout_s + OFFICE_OVERHEAD_S)
-    except (subprocess.TimeoutExpired, OSError):
-        office_convert.kill_group(child)
-        raise UploadRejected("office_failed") from None
-    finally:
-        office_convert.kill_group(child)
+    command = [sys.executable, "-m", "readablestem.web.office_convert", soffice, str(timeout_s)]
+    out = _office_child(command, data, timeout_s + OFFICE_OVERHEAD_S, soffice=soffice)
     header, _, body = out.partition(b"\n")
     try:
         answer = json.loads(header.decode("utf-8"))
@@ -734,3 +676,59 @@ def _run_office_child(
             raise UploadRejected("office_failed") from None
     code = answer.get("code") if isinstance(answer, dict) else None
     raise UploadRejected(code if code in REJECTION_STATUS else "office_failed")
+
+
+# LibreOffice makes its single-instance pipe in /tmp whatever TMPDIR says (sal's pipe code), and
+# will not start without it. A confined child that runs it may make a socket there and nothing
+# else; it cannot remove the pipe, so its parent does.
+_OFFICE_PIPE_DIR = "/tmp"
+
+
+def _office_pipes() -> set[str]:
+    """LibreOffice's pipes in `_OFFICE_PIPE_DIR` that this user owns."""
+    found: set[str] = set()
+    with contextlib.suppress(OSError), os.scandir(_OFFICE_PIPE_DIR) as entries:
+        for entry in entries:
+            if not entry.name.startswith("OSL_PIPE_"):
+                continue
+            with contextlib.suppress(OSError):
+                info = entry.stat(follow_symlinks=False)
+                if stat.S_ISSOCK(info.st_mode) and info.st_uid == os.getuid():
+                    found.add(entry.path)
+    return found
+
+
+def _office_child(
+    command: list[str], data: bytes, timeout_s: float, *, soffice: str | None = None
+) -> bytes:
+    """The stdout of an Office child (`web.office_convert`) given `data`, confined
+    (`sandbox.confined`: LibreOffice writes only its private folder; with `soffice`, the program
+    it runs, its install is executable and it makes its pipe in `_OFFICE_PIPE_DIR`, removed
+    here), in a process group of its own that is ended with it (`sandbox.stop`);
+    `UploadRejected("office_failed")` where it cannot start or does not end in `timeout_s`."""
+    libreoffice = soffice is not None
+    sockets = (_OFFICE_PIPE_DIR,) if libreoffice else ()
+    programs = (office_convert.install_folder(soffice),) if soffice is not None else ()
+    before = _office_pipes() if libreoffice else set()
+    with sandbox.confined(command, child_env(), sockets=sockets, programs=programs) as (argv, env):
+        try:
+            child = subprocess.Popen(
+                argv,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,  # whatever LibreOffice says is discarded, never logged
+                env=env,
+                start_new_session=True,
+            )
+        except OSError:
+            raise UploadRejected("office_failed") from None
+        try:
+            out, _ = child.communicate(data, timeout=timeout_s)
+        except (subprocess.TimeoutExpired, OSError):
+            raise UploadRejected("office_failed") from None
+        finally:
+            sandbox.stop(child, group=True)  # LibreOffice starts helpers
+            for pipe in (_office_pipes() - before) if libreoffice else ():
+                with contextlib.suppress(OSError):
+                    os.unlink(pipe)
+    return out

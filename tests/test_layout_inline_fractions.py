@@ -13,7 +13,6 @@ from __future__ import annotations
 import pymupdf
 
 from readablestem.core.types import Element, Kind
-from readablestem.pipeline import layout
 from readablestem.pipeline.layout import analyze
 
 BODY = 11.0
@@ -75,15 +74,3 @@ def test_a_binomial_keeps_its_brackets_and_both_entries():
 
     found = equations(prose_page(fill))
     assert [spaceless(e.text) for e in found] == ["(52)"]
-
-
-# ------------------------------------------------------ half a fraction (T2-11)
-
-
-def glyphs(text: str, x: float, y0: float, size: float = SMALL) -> layout._Row:
-    chars, at = [], x
-    for ch in text:
-        width = pymupdf.get_text_length(ch, fontname="tiit", fontsize=size)
-        chars.append(layout._Char(ch, at, y0, at + width, y0 + size, y0 + size - 1, size, "x", 0))
-        at += width
-    return layout._Row(chars)

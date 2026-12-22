@@ -8,7 +8,6 @@ import signal
 import socket
 import subprocess
 import sys
-import threading
 import time
 import urllib.error
 import urllib.request
@@ -16,20 +15,16 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from fixtures.web.support import (
     ADMIN,
     WebEnv,
-    fake_client_factory,
-    job_id_from,
     login,
-    make_pdf,
-    upload,
 )
 from readablestem.ops import heartbeat
-from readablestem.web import health, worker_rows, worker_service
-from readablestem.web.db import OpsHeartbeat, session_scope, utcnow
+from readablestem.web import health
+from readablestem.web.db import Job, User, session_scope, utcnow
 
 SECRET_KEY = "sk-never-in-the-output-0123456789"
 
@@ -40,7 +35,7 @@ def running(tmp_path, **overrides):
 
 
 def test_readyz_is_ready_with_a_key_and_shows_no_secret(tmp_path):
-    _env, client = running(tmp_path, openai_api_key=SECRET_KEY)
+    _env, client = running(tmp_path, anthropic_api_key=SECRET_KEY)
     with client as web:
         response = web.get("/readyz")
     assert response.status_code == 200
@@ -63,7 +58,7 @@ def test_the_health_routes_with_stale_tasks_and_under_a_held_write_lock(tmp_path
     lock goes (a real second connection, measured, nothing mocked)."""
     import sqlite3
 
-    env, client = running(tmp_path, openai_api_key=SECRET_KEY)
+    env, client = running(tmp_path, anthropic_api_key=SECRET_KEY)
     anonymous = env.client()
 
     def beat(backup_age: timedelta, cron_age: timedelta) -> None:
@@ -86,6 +81,25 @@ def test_the_health_routes_with_stale_tasks_and_under_a_held_write_lock(tmp_path
         public = anonymous.get("/healthz/ops")
         assert (public.status_code, public.json()) == (200, {"status": "ok"})
         assert admin.get("/admin/health").json()["stale"] == []
+
+        # A document that could start has waited 31 minutes: the queue is stuck, and the
+        # owner hears of it through the same 503.
+        with session_scope(env.ctx.factory) as session:
+            owner = session.scalar(select(User.id).where(User.email == ADMIN))
+            late = utcnow() - timedelta(minutes=31)
+            session.add(
+                Job(
+                    user_id=owner,
+                    filename="a.pdf",
+                    page_count=1,
+                    created_at=late,
+                    retain_until=late + timedelta(days=1),
+                )
+            )
+        assert anonymous.get("/healthz/ops").status_code == 503
+        assert admin.get("/admin/health").json()["stale"] == ["queue"]
+        with session_scope(env.ctx.factory) as session:
+            session.execute(update(Job).values(status="done"))
 
         # The backup is past its 26 hours and the cron past its 2: both named for the admin,
         # and the public body is still the status word and nothing else.
@@ -119,7 +133,7 @@ def test_the_health_routes_with_stale_tasks_and_under_a_held_write_lock(tmp_path
 
 
 def test_readyz_reports_the_worker_alive_stalled_and_stopping(tmp_path, monkeypatch):
-    env, client = running(tmp_path, openai_api_key=SECRET_KEY, run_worker=True)
+    env, client = running(tmp_path, anthropic_api_key=SECRET_KEY, run_worker=True)
     with client as web:
         assert web.get("/readyz").json()["checks"]["worker"] == "ok"
         worker = env.ctx.worker
@@ -130,58 +144,6 @@ def test_readyz_reports_the_worker_alive_stalled_and_stopping(tmp_path, monkeypa
         worker.begin_shutdown()
         stopping = web.get("/readyz")
         assert stopping.status_code == 503 and stopping.json()["checks"]["worker"] == "stopping"
-
-
-def test_with_the_worker_as_its_own_service_the_web_process_reads_its_rows(tmp_path):
-    """WS9.4. `WORKER_MODE=service`: the web process starts no worker and a queued job waits;
-    `worker_service.run` (the `readablestem worker` command) converts it; `/readyz` and `/status`
-    answer from the worker's `ops_heartbeat` rows, and `/readyz` is not ready once they are old."""
-    env = WebEnv(tmp_path, openai_api_key=SECRET_KEY, worker_mode="service")
-    with env.running() as web:
-        env.allow("alice@example.org")
-        login(web, "alice@example.org")
-        job_id = job_id_from(upload(web, make_pdf(1)))
-        assert env.ctx.worker is None
-        assert web.get("/readyz").json()["checks"]["worker"] == "not_started"
-        assert env.job(job_id).status == "queued"
-
-        stop = threading.Event()
-        service = threading.Thread(
-            target=worker_service.run,
-            args=(env.settings,),
-            kwargs={
-                "stop": stop,
-                "converter": env.converter,
-                "client_factory": fake_client_factory,
-            },
-        )
-        service.start()
-        try:
-            deadline = time.monotonic() + 30
-            while env.job(job_id).status != "done" and time.monotonic() < deadline:
-                time.sleep(0.2)
-            assert env.job(job_id).status == "done"
-            ready = web.get("/readyz")
-            assert ready.status_code == 200 and ready.json()["checks"]["worker"] == "ok"
-            worker_rows.write(
-                env.ctx.factory,
-                worker_rows.PROVIDER,
-                {"calls": [[time.time(), 0], [time.time(), 1]]},
-            )
-            assert "1 of 2 requests" in web.get("/status").text
-        finally:
-            stop.set()
-            service.join(30)
-        assert not service.is_alive()
-        assert web.get("/readyz").json()["checks"]["worker"] == "stopping"
-        with session_scope(env.ctx.factory) as session:  # nothing has beaten for a few minutes
-            session.execute(
-                update(OpsHeartbeat)
-                .where(OpsHeartbeat.name.like("worker.%"))
-                .values(last_ok_at=utcnow() - timedelta(minutes=5))
-            )
-        gone = web.get("/readyz")
-        assert gone.status_code == 503 and gone.json()["checks"]["worker"] == "stopped"
 
 
 # ------------------------------------------------------------- a real server and SIGTERM
@@ -236,7 +198,7 @@ def test_a_served_app_answers_readyz_and_exits_quickly_on_sigterm(tmp_path):
             began = time.monotonic()
             proc.send_signal(signal.SIGTERM)
             proc.wait(timeout=10)
-            assert time.monotonic() - began < 8  # Cloud Run kills at 10 s
+            assert time.monotonic() - began < 8  # the host kills at 10 s
         finally:
             if proc.poll() is None:
                 proc.kill()

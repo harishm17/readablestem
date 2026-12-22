@@ -131,7 +131,6 @@ class StagingClient:
     def __init__(self, builder: AnthropicVisionClient, pool: PendingPool) -> None:
         self._builder = builder
         self._pool = pool
-        self.verifier = None
         self.owner: Any = None  # the `CachedClient` in front of this one (its `record`)
         self.stages = True  # tells `CachedClient` its answers are placeholders
 
@@ -283,7 +282,8 @@ class BatchRunner:
                 )
                 return
             if time.monotonic() - started > self._timeout_s:
-                sdk.messages.batches.cancel(batch_id)
+                # a dropped connection must not leave the batch running (and billed)
+                with_retries(lambda: sdk.messages.batches.cancel(batch_id))
                 raise TimeoutError(f"batch {batch_id} did not end in {self._timeout_s:.0f} s")
             self._sleep(self._poll_s)
 

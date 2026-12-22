@@ -32,7 +32,6 @@ from readablestem.eval.render import math_tokens
 from readablestem.gold.openstax import write_manifest
 from readablestem.models.base import VisionRequest
 
-FIXTURES = Path(__file__).parent / "fixtures" / "eval"
 CC_BY = "http://creativecommons.org/licenses/by/4.0/"
 ARCHIVE = "https://openstax.org/apps/archive/20990101.000000"
 
@@ -44,6 +43,8 @@ EQ_F = '<math display="block"><mi>F</mi><mo>=</mo><mi>m</mi><mi>a</mi></math>'
 
 
 def settings(**overrides) -> Settings:
+    """The OpenAI models unless a test names a provider: the eval tests name their ids."""
+    overrides.setdefault("model_provider", "openai")
     return Settings(_env_file=None, **overrides)  # type: ignore[call-arg]
 
 

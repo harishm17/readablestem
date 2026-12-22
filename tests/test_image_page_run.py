@@ -5,7 +5,6 @@ of the display equations, the fallback to a kept image, the cost, and the output
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
 import pymupdf
@@ -18,7 +17,6 @@ from readablestem.core import triage
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import ConversionOptions, DocumentResult, Kind, Status
 from readablestem.models.fake import FakeVisionClient
-from readablestem.ops.report import render_report
 from readablestem.pipeline import run
 from readablestem.pipeline.assemble import CHECKER, IMAGE_PAGE_NOTE, say
 
@@ -27,7 +25,6 @@ def settings(**kw: Any) -> Settings:
     return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
 
 
-DAY = date(2026, 11, 11)
 PAGE = {
     "blocks": [
         block("heading", level=1, runs=[text("Motion in one dimension")], y0=40, y1=80),
@@ -119,14 +116,11 @@ def test_a_scanned_page_becomes_elements_and_fixes_with_a_tier_each():
     # is another model than the cheap one that reads the crop when the main one is out
     page_read = [e for e in result.elements if e.kind is Kind.EQUATION and e.page_latex]
     assert page_read and {e.page_model for e in page_read} == {Settings().main_model}
-    # Every counter says the same one. The command's summary, the eval's review load and
-    # the weekly report once left out a page's paragraphs, which the review screen counts.
+    # Every counter says the same one: the command's summary and the eval's review load once
+    # left out a page's paragraphs, which the review screen counts.
     load = triage.review_load(result.fixes)
     assert load.required_decisions == triage.required_decisions(result.fixes) == 1
     assert load.required_by_kind["paragraph"] == 1
-    counts = {(kind, "decisions:required"): n for kind, n in load.required_by_kind.items()}
-    weekly = render_report(counts | {("job", "pages"): 1}, since=DAY, until=DAY)
-    assert "1 (1.00 per page)" in weekly
 
 
 def test_a_page_only_the_fallback_model_read_asks_on_every_fix():

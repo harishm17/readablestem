@@ -143,13 +143,8 @@ def test_several_files_each_become_a_document_or_say_why(web):
 # ------------------------------------------------------------------ refused, at no cost
 
 
-@pytest.mark.parametrize(
-    ("snippet", "words"),
-    [
-        ("\\immediate\\write18{id}", "will not run"),
-    ],
-)
-def test_a_plain_escape_is_refused_with_the_pdf_advice(web, snippet, words):
+def test_a_plain_escape_is_refused_with_the_pdf_advice(web):
+    snippet, words = ("\\immediate\\write18{id}", "will not run")
     source = f"\\documentclass{{article}}\\begin{{document}}{snippet}\\end{{document}}"
     for upload in ((source.encode(), "a.tex"), (make_zip({"main.tex": source}), "a.zip")):
         text = refused(web, *upload)

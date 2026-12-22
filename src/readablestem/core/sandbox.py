@@ -110,17 +110,29 @@ def _nproc_counted_inside() -> bool:
         return False
 
 
+# The one machine-wide lock a child confined by `confined` takes (`exclusive`): one source
+# conversion at a time (`source.convert.GATE_NAME`).
+SOURCE_LOCK = "source-conversion"
+# Where the machine's locks are, for a confined child whose temporary folder is its own.
+LOCK_DIR_ENV = "RS_LOCK_DIR"
+
+
+def _lock_path(name: str, folder: str | None = None) -> Path:
+    return Path(folder or os.environ.get(LOCK_DIR_ENV) or tempfile.gettempdir()) / (
+        f"readablestem-{name}.lock"
+    )
+
+
 @contextlib.contextmanager
 def exclusive(name: str, timeout_s: float):
     """One holder at a time across every process of this machine (an `flock` on a file in the
-    temporary folder): waits up to `timeout_s`, then raises `TimeoutError`. Used so that one
-    source conversion runs at a time, which makes `tasks x address space` the bound for the whole
-    server and not for each conversion."""
+    temporary folder, or the folder `LOCK_DIR_ENV` names in a confined child): waits up to
+    `timeout_s`, then raises `TimeoutError`. Used so that one source conversion runs at a time,
+    which makes `tasks x address space` the bound for the whole server and not for each
+    conversion."""
     import fcntl
-    import tempfile
 
-    path = Path(tempfile.gettempdir()) / f"readablestem-{name}.lock"
-    handle = path.open("a")
+    handle = _lock_path(name).open("a")
     deadline = time.monotonic() + timeout_s
     try:
         while True:
@@ -213,6 +225,8 @@ BACKEND_ENV = "READABLESTEM_SANDBOX_BACKEND"  # "bwrap" or "landlock": try only 
 # keep a signal or an abstract unix socket inside the sandbox (6).
 LANDLOCK_MIN_ABI = 6
 LAUNCHER = Path(__file__).with_name("landlock_exec.py")
+# The interpreter the Landlock launcher runs in: this process's own, as it started.
+_INTERPRETER = sys.executable
 # Shown in place of a file of the system that must look absent (`hide`), on the Landlock backend:
 # an executable that does nothing, first on PATH.
 _STUB = "#!/bin/sh\nexit 0\n"
@@ -483,10 +497,6 @@ def _tree_usage(roots: tuple[Path, ...], cap: int) -> tuple[int, int]:
     return total, entries
 
 
-def _tree_bytes(*roots: Path) -> int:
-    return _tree_usage(roots, 1 << 62)[0]
-
-
 _CGROUP_TAG = "readablestem-sandbox"
 # Writes the shell's own pid into the cgroup, then becomes the program (a failed write only means
 # the limits are the per-process ones; the sandbox still runs).
@@ -585,6 +595,172 @@ def run(
     )  # fmt: skip
 
 
+# What a confined child may read beyond the system trees: `/proc` (Landlock still refuses the
+# `environ`, `mem` and `maps` of every process outside the child's own domain: the web process,
+# the launcher, pid 1), the processor and cgroup facts ONNX Runtime and LibreOffice read, the
+# font cache, and LibreOffice's own settings (Debian links its `main.xcd` there).
+_CONFINED_READS = (
+    "/proc", "/sys/devices/system/cpu", "/sys/fs/cgroup", "/var/cache/fontconfig",
+    "/etc/libreoffice",
+)  # fmt: skip
+_CONFINED_DEVICES = ("/dev/zero", "/dev/urandom", "/dev/random")
+
+
+def _python_trees() -> list[str]:
+    """The folders the interpreter and the installed packages are in: the environment, the base
+    interpreter it links to, and the folder holding this package (site-packages, or `src/` in a
+    checkout)."""
+    import sysconfig
+
+    installed = sysconfig.get_paths()
+    paths = {
+        sys.prefix, sys.exec_prefix, sys.base_prefix, sys.base_exec_prefix,
+        *(installed.get(key, "") for key in ("stdlib", "platstdlib", "purelib", "platlib")),
+        str(Path(__file__).resolve().parents[2]),
+    }  # fmt: skip
+    return sorted(path for path in paths if path and Path(path).is_dir())
+
+
+def confinement_available() -> bool:
+    """Whether `confined` confines here: Landlock in the kernel and a seccomp filter for this
+    machine. The probe's `pid1_environ_readable` says what a confined child can read."""
+    from readablestem.core import seccomp as filters
+
+    return filters.supported() and landlock_abi() >= 1
+
+
+@contextlib.contextmanager
+def confined(
+    command: list[str],
+    env: dict[str, str],
+    *,
+    read: tuple[Path, ...] = (),
+    keep_fds: tuple[int, ...] = (),
+    source: bool = False,
+    sockets: tuple[str, ...] = (),
+    programs: tuple[Path, ...] = (),
+):
+    """`(argv, env)` to start `command` (with `env`, its whole environment) as a child that parses
+    uploaded bytes: through the Landlock launcher (`core/landlock_exec.py`), so a code-execution
+    bug in MuPDF or LibreOffice cannot read the keys or reach the network.
+
+    The child reads and executes the system trees and the interpreter's folders (`_python_trees`),
+    reads `read` and `_CONFINED_READS`, reads and executes `command[0]` and `programs` (files or
+    folders: a configured LibreOffice), and writes only a private folder made for this run (its
+    `TMPDIR` and working folder, removed when the block ends). It cannot read another process's
+    environment or memory (Landlock: a process outside its domain), open a socket other than
+    AF_UNIX, or act on another process of the user (`seccomp.program(parser=True)`). From ABI 6
+    it cannot signal a process outside its domain either. Descriptors in `keep_fds` stay open
+    (the conversion child's socket to its parent), as do stdin, stdout and stderr; the exit
+    status is the program's. `source`: the conversion child of a LaTeX or Word source job, which
+    runs its own sandbox (`run`) inside this one: it also takes the machine's source lock
+    (`exclusive`) and makes its cgroup under this process's. Only the Landlock backend can start
+    inside (the filter refuses the namespaces bubblewrap is made of), so where that backend is
+    not to be had (the kernel's ABI, or `env` names bubblewrap) this child is not confined, and
+    bubblewrap holds the LaTeX program as before. `sockets`: folders it may make a Unix socket
+    in, and nothing else there (LibreOffice's pipe, `uploads._office_child`).
+
+    Where the kernel has no Landlock or the machine no filter (`confinement_available`), the
+    command is started as it is, as before; the deployed probe fails on that
+    (`ops/sandbox_probe.py`, `pid1_environ_readable`)."""
+    import base64
+    import json
+
+    from readablestem.core import seccomp as filters
+
+    program = filters.program(parser=True)
+    needed = LANDLOCK_MIN_ABI if source else 1
+    if program is None or landlock_abi() < needed or (source and env.get(BACKEND_ENV) == "bwrap"):
+        yield command, env
+        return
+    scratch = Path(tempfile.mkdtemp(prefix="rs-child-"))
+    environment = {**env, "TMPDIR": str(scratch)}
+    trees, reads = system_paths()
+    files_rw = ["/dev/null"]
+    write = [str(scratch)]
+    if source:
+        lock = _lock_path(SOURCE_LOCK)
+        lock.touch()
+        files_rw.append(str(lock))
+        environment[LOCK_DIR_ENV] = str(lock.parent)
+        group = cgroup_parent()
+        if group is not None:
+            write.append(str(group))
+    spec = {
+        "min_abi": 1,
+        "cwd": str(scratch),
+        "exec": [*trees, *_python_trees(), str(scratch), str(Path(command[0]).resolve())]
+        + [str(path) for path in programs],
+        "read": [*reads, *_CONFINED_READS, *(str(path) for path in read)],
+        "write": write,
+        "files_rw": files_rw,
+        "files_read": [d for d in _CONFINED_DEVICES if Path(d).exists()],
+        "sockets": list(sockets),
+        "env": environment,
+        "limits": {"core": 0},
+        "seccomp": base64.b64encode(program).decode(),
+        "cmd": command,
+        "keep_fds": list(keep_fds),
+        "parent_pid": os.getpid(),
+    }
+    try:
+        yield (
+            [_INTERPRETER, "-I", "-S", str(LAUNCHER), json.dumps(spec)],
+            {"PATH": "/usr/bin:/bin"},
+        )
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def run_confined(
+    command: list[str],
+    env: dict[str, str],
+    data: bytes,
+    timeout_s: float,
+    *,
+    read: tuple[Path, ...] = (),
+) -> subprocess.CompletedProcess[bytes]:
+    """`command` run to its end as a `confined` child (reading `read` too), with `data` on its
+    stdin and its stdout and stderr captured; raises what `subprocess.run` raises
+    (`TimeoutExpired`, once `stop` has ended it, and `OSError`)."""
+    with (
+        confined(command, env, read=read) as (argv, environment),
+        subprocess.Popen(
+            argv,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=environment,
+        ) as proc,
+    ):
+        try:
+            out, err = proc.communicate(data, timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            stop(proc)
+            raise
+        return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+
+
+def stop(proc: subprocess.Popen, *, group: bool = False) -> None:
+    """End a child started with `confined` and reap it. SIGTERM first: the launcher's supervisor
+    answers it by killing and reaping everything the program started, so nothing is left as a
+    zombie or an orphan. Then SIGKILL, to its process group with `group` (a child started with
+    `start_new_session`), the backstop for one that did not end. Where the child is the program
+    itself (no confinement on this machine) the SIGTERM goes to the program."""
+    if proc.poll() is None:
+        with contextlib.suppress(ProcessLookupError):
+            proc.send_signal(signal.SIGTERM)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=TERM_GRACE_SECONDS)
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        if group:
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        proc.wait(timeout=TERM_GRACE_SECONDS)
+
+
 def _landlock_spec(
     command: list[str],
     *,
@@ -680,7 +856,7 @@ def _run(
             scratch=scratch, stubs=stubs, program=program, busy_marker=str(marker),
             step_file=str(marker_dir / "step"),
         )  # fmt: skip
-        argv = [sys.executable, "-I", "-S", str(LAUNCHER), json.dumps(spec)]
+        argv = [_INTERPRETER, "-I", "-S", str(LAUNCHER), json.dumps(spec)]
         rw_hosts = (*(host for host, _ in rw), scratch)
     else:
         program = filters.program() if seccomp else None

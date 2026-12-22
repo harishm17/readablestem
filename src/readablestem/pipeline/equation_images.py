@@ -57,7 +57,6 @@ MIN_COMPONENTS = 1
 MIN_DISPLAY_COMPONENTS = 3
 FRAME_WIDTH = 0.7  # one piece this wide AND
 FRAME_HEIGHT = 0.6  # this tall frames the picture: a plot, a box, a drawing
-INLINE_MAX_BODY = 3.5  # a picture within a line of text is at most this tall (body sizes)
 
 
 @dataclass(frozen=True)

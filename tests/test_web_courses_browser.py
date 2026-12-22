@@ -1,12 +1,11 @@
-"""Courses and course notation in a real browser (Playwright Chromium), with
-FEATURE_NOTATION_MEMORY on:
+"""Courses and course notation in a real browser (Playwright Chromium):
 
 - axe-core with the WCAG 2.2 AA and best-practice rules, failing on moderate and above,
   on every courses page (empty, with entries, an entry's edit page, the delete
   question, each form with an error), the upload form with its course choice, the job
   page naming the course, and the review screen with the course line and the
   "remember" offer;
-- no sideways scrolling at 320 CSS px, also with the WCAG 1.4.12 text-spacing override;
+- no sideways scrolling at 320 CSS px;
 - the whole flow works without JavaScript: add a course and a symbol, convert for it,
   use bold omega on the review screen and remember it for the course.
 
@@ -38,7 +37,6 @@ def site(tmp_path_factory) -> Iterator[WebEnv]:
     env = WebEnv(
         tmp_path_factory.mktemp("courses-browser"),
         per_user_daily_page_quota=1000,
-        feature_notation_memory=True,
         feature_course_grants=True,
     )
     with live_site(env, output=review_output()):
@@ -121,23 +119,12 @@ def test_without_javascript_a_course_symbol_and_a_remembered_letter(site, browse
     remember.wait_for()
     remember.click()
     page.wait_for_url(f"{site.base}/jobs/{job_id}/review?item=*")
-    assert (
-        "Remembered for No script course: bold ω is a vector."
-        in page.locator("#decision-notice").inner_text()
-    )
+    assert "Remembered for this document's course." in page.locator("#decision-notice").inner_text()
     page.goto(f"{site.base}/courses")
     page.get_by_role("link", name="No script course", exact=True).click()
     row = page.get_by_role("row", name="bold ω")
     assert "From a review" in row.inner_text()
     context.close()
-
-
-def with_notation(output):
-    """The review document with notation in the equation that `v = d / t` was."""
-    for fix in output.result.fixes:
-        if fix.equation is not None and fix.equation.latex == "v = d / t":
-            fix.equation.latex = r"\mathbf{d} \in \mathbb{R}^3, \ \vec{v} = \hat{x}"
-    return output
 
 
 def test_the_people_section_passes_axe_empty_filled_and_with_an_error(site, browser, axe_source):

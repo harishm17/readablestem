@@ -9,7 +9,6 @@ model) and with the model step, and report the same format as the other tasks.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pymupdf
@@ -134,18 +133,6 @@ def gold_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def authored_dir(tmp_path: Path) -> Path:
-    root = tmp_path / "authored"
-    (root / "doc").mkdir(parents=True)
-    (root / "doc" / "doc.pdf").write_bytes(pdf_of("authored-doc", ["Medium Speed (m/s) Air 343"]))
-    gold = {"id": "authored/doc/T1", "page": 0, "is_layout": False, "html": SPEEDS_HTML}
-    (root / "doc" / "gold.jsonl").write_text(json.dumps(gold) + "\n", encoding="utf-8")
-    index = {"documents": [{"id": "doc", "pdf": "doc/doc.pdf", "gold": "doc/gold.jsonl"}]}
-    (root / "index.json").write_text(json.dumps(index), encoding="utf-8")
-    return root
-
-
-@pytest.fixture
 def detected(monkeypatch):
     """Layout finds: the speeds table (page 2) with a misread cell in its local grid, the
     units table, the Key Terms grid called a layout table, and one false table."""
@@ -195,16 +182,11 @@ def call(cost: float = 0.0007) -> ModelCall:
 
 
 def model_rebuild(answers: dict[str, Fix]):
-    """`table_step.rebuild` stand-in: the given fix per element id; records the options."""
-    seen = []
+    """`table_step.rebuild` stand-in: the given fix per element id."""
 
     def rebuild(element, png, *, client, settings, context_text=None):
-        from readablestem.pipeline import options
-
-        seen.append((element.id, options.current().tables, context_text))
         return answers[element.id].model_copy()
 
-    rebuild.seen = seen  # type: ignore[attr-defined]
     return rebuild
 
 
@@ -247,7 +229,6 @@ def test_model_mode_scores_the_proposal_and_counts_cost_and_unflagged_wrong_cell
             styles=("grid",),
         )
     ).report
-    assert all(on for _, on, _ in rebuild.seen)  # tables on for the step
     m = report["metrics"]
     assert report["mode"] == "model" and report["complete"]
     assert m["teds"] < 1.0 and m["teds_found"] < 1.0

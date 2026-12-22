@@ -47,8 +47,6 @@ from readablestem.eval.measure import Converted
 from readablestem.ops import limits
 from readablestem.ops.step_report import percentile
 
-WHOLE_DOCUMENT = "left_out"
-
 
 @dataclass(frozen=True)
 class Added:

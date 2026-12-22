@@ -42,7 +42,6 @@ def test_actions_are_pinned_to_commit_shas(path):
         "docs/deploy.md",
         "docs/deploy-railway.md",
         "docs/operations.md",
-        "deploy/deploy.sh",
         "Dockerfile",
     ],
 )
@@ -76,32 +75,6 @@ def test_no_expressions_inside_run_scripts(path):
             assert "${{" not in step.get("run", ""), step.get("name")
 
 
-def test_live_eval_is_weekly_or_manual_capped_and_skips_without_a_key():
-    import json
-
-    data = workflow(ROOT / ".github" / "workflows" / "eval-live.yml")
-    triggers = data[True] if True in data else data["on"]  # YAML 1.1 reads `on` as True
-    assert set(triggers) == {"schedule", "workflow_dispatch"}  # never on a pull request
-    assert len(triggers["schedule"]) == 1
-    tasks = json.loads(data["env"]["TASKS"])
-    assert {t["task"] for t in tasks} == {"equations", "headings", "figures", "document", "tables"}
-    assert all(0 < t["max_usd"] <= 1.0 for t in tasks)  # each task has its own small hard cap
-    assert sum(t["max_usd"] for t in tasks) <= float(data["env"]["MAX_WEEKLY_USD"]) <= 3.0
-    # Production provider; every task has a baseline except tables (floors alone).
-    assert data["env"]["PROVIDER"] == "anthropic"
-    assert {t["task"] for t in tasks if not t["baseline"]} == {"tables"}
-    plan = "\n".join(s.get("run", "") for s in data["jobs"]["plan"]["steps"])
-    assert "ANTHROPIC_API_KEY" in str(data["jobs"]["plan"]["steps"])
-    assert "skipped" in plan and "::notice::" in plan  # a scheduled run without the key
-    assert data["jobs"]["live"]["if"] == "needs.plan.outputs.run == 'true'"
-    runs = "\n".join(s.get("run", "") for s in data["jobs"]["live"]["steps"])
-    assert '--max-usd "$MAX_USD"' in runs and "eval gate" in runs and "--require-current" in runs
-    uploads = [s for s in data["jobs"]["live"]["steps"] if "upload-artifact" in s.get("uses", "")]
-    assert uploads and uploads[0]["if"] == "always()"
-    assert "git commit" not in runs and "git push" not in runs  # reports are never committed
-    assert data["permissions"] == {"contents": "read"}
-
-
 def test_dockerfile_builds_a_locked_non_root_image():
     text = (ROOT / "Dockerfile").read_text()
     for line in (ln for ln in text.splitlines() if ln.startswith("FROM ")):
@@ -112,14 +85,6 @@ def test_dockerfile_builds_a_locked_non_root_image():
     assert "USER 10001:10001" in text
     assert 'CMD ["readablestem", "serve", "--host", "0.0.0.0", "--port", "8080"]' in text
     assert "EXPOSE 8080" in text
-    # Cloud Build may use the legacy builder (deploy/deploy.sh), which rejects BuildKit-only syntax:
-    # no `# syntax=` line, no heredoc instruction, and only the flags the legacy builder knows.
-    assert not re.search(r"^# *syntax=", text, re.MULTILINE)
-    for line in text.splitlines():
-        found = re.match(r"(RUN|COPY|ADD|FROM)\s+((?:--\S+\s+)*)(.*)", line)
-        if found:
-            assert set(re.findall(r"--([a-z-]+)", found[2])) <= {"from", "chown", "platform"}, line
-            assert not found[3].startswith("<<"), line
 
 
 def test_dockerignore_keeps_private_and_local_files_out():

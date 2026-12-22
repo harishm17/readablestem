@@ -25,7 +25,6 @@ from sqlalchemy.orm import Session
 from readablestem.core.types import CallFact, NotFinished, StageFact, StepFacts
 from readablestem.ops import step_report
 from readablestem.ops.step_report import Measured
-from readablestem.pipeline import shadow
 from readablestem.web.db import Job, JobCall, JobNotFinished, JobStage, JobStatus
 from readablestem.web.logsafe import log_event
 
@@ -130,7 +129,8 @@ def measured(
             settled_usd=float(job.cost_usd or 0.0),
             counted_calls=int(job.model_calls or 0),
             wall_s=(job.finished_at - job.started_at).total_seconds()
-            if job.started_at and job.finished_at
+            # Started after it finished: a later run that ended without a result (`retry.stop`).
+            if job.started_at and job.finished_at and job.finished_at >= job.started_at
             else None,
         )
         for job in jobs
@@ -141,10 +141,8 @@ def measured(
 def log_job(job_id: str, pages: int, facts: StepFacts) -> None:
     """The job's facts as log lines: one `job_steps` line for each step and model, one
     `job_not_finished` line for each step that stopped early, one `job_shadow` line for
-    each step run in shadow, and one `job_stages` line with the seconds of each stage.
-
-    What the shadow steps said is logged and not kept in the database: it is read over many
-    jobs, from the log, and a job's own rows have no use for it."""
+    each check the conversion skipped because it raised (the conservation check), and one
+    `job_stages` line with the seconds of each stage."""
     made = step_report.report([Measured(pages=pages, facts=facts)])
     for row in made.steps:
         log_event(
@@ -174,7 +172,10 @@ def log_job(job_id: str, pages: int, facts: StepFacts) -> None:
             done=stop.done,
             of=stop.of,
         )
-    for step, said in shadow.agreement(facts.shadow).items():
-        log_event(logger, "job_shadow", job_id=job_id, step=step, **said)
+    skipped: dict[str, int] = {}
+    for fact in facts.shadow:
+        skipped[fact.step] = skipped.get(fact.step, 0) + (fact.outcome == "failed")
+    for step, failed in sorted(skipped.items()):
+        log_event(logger, "job_shadow", job_id=job_id, step=step, failed=failed)
     seconds: dict[str, Any] = {f"{fact.stage}_s": round(fact.seconds, 2) for fact in facts.stages}
     log_event(logger, "job_stages", job_id=job_id, pages=pages, **seconds)

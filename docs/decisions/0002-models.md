@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Accepted** (Harish, 2026-10-07); current for the code defaults, while production uses the Claude pair (see the update below) |
+| Status | **Accepted** (Harish, 2026-10-07); since 2026-12-22 the default is the Claude pair production uses (see the updates below) |
 | Date | 2026-10-07 |
 | Decider | Harish |
 
@@ -34,6 +34,9 @@ above, but production runs `MODEL_PROVIDER=anthropic`: `claude-opus-5-5` (main) 
 path still works as an alternative.
 
 **Update (2026-11-04).** Unchanged: production runs `MODEL_PROVIDER=anthropic`. The Claude prices the app uses are in `models/pricing.py` (claude-opus-5-5 $4 / $20 per million tokens, claude-haiku-5-5 $0.10 / $0.50); the OpenAI table above is the 2026-10-07 reading and was not re-checked.
+
+**Update (2026-12-22).** The code's default is now `MODEL_PROVIDER=anthropic` too, so a checkout runs
+what production runs; the OpenAI path stays an alternative.
 
 ## Smoke test (2026-10-07)
 

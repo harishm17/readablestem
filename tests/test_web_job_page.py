@@ -8,6 +8,7 @@ shaped like them, so each page state can be checked on its own.
 
 from __future__ import annotations
 
+import base64
 import re
 from html import unescape
 
@@ -112,16 +113,18 @@ def test_a_pdf_with_no_content_says_so_in_the_status_box(web):
 
 
 def test_the_job_page_shows_no_model_cost(web):
-    """T1-11, then WS10.9: the model's cost is for the admin page. The owner's page says one
-    thing about money, once the job is done: what the document has cost in all (`$0.50` here)."""
+    """T1-11, then WS10.9: the model's cost is for the admin page. The owner is told one thing
+    about money, once the job is done, on the document's Record page (not the document page):
+    what the document has cost in all (`$0.50` here)."""
     job_id = convert(web)
     with session_scope(web.ctx.factory) as session:
         job = session.get(Job, job_id)
         assert job is not None
         job.cost_usd = 0.5  # an earlier attempt was interrupted after spending
     html = web.browser.get(f"/jobs/{job_id}").text
-    assert "Model cost" not in html and "$0.012" not in html
-    assert html.count("$0.50") == 1 and 'id="settled-cost"' in html
+    assert "Model cost" not in html and "$0.012" not in html and "$0.50" not in html
+    record = web.browser.get(f"/jobs/{job_id}/record").text
+    assert record.count("$0.50") == 1 and 'id="settled-cost"' in record
 
 
 @pytest.fixture
@@ -158,17 +161,20 @@ def title_field(html: str) -> str:
 
 
 def test_setting_a_title_remakes_the_file_and_names_everything(titled):
-    change(titled, "/title", title="  Calculus   week 3 ")
+    response = change(titled, "/title", title="  Calculus   week 3 ")
     job = titled.job(titled.job_id)
     assert job.title_override == "Calculus week 3"
     assert title(job.html) == "Calculus week 3"
     html = own_page(titled)
     assert "<h1>Calculus week 3</h1>" in html
     assert title_field(html) == "Calculus week 3"
-    assert "The title students hear is now “Calculus week 3”" in page_text(html)
+    # the notice lives in the session cookie, which carries no content (`deps.flash`)
+    cookie = response.headers["set-cookie"].split("=", 1)[1].split(".", 1)[0]
+    assert "Calculus" not in base64.b64decode(cookie + "=" * (-len(cookie) % 4)).decode()
     assert ">Calculus week 3</a>" in titled.browser.get("/app").text
     response = fetch(titled.browser, f"/jobs/{titled.job_id}/download")
-    assert 'filename="calculus-week-3-' in response.headers["content-disposition"]
+    # The file keeps the uploaded file's name, so it sits beside the original (finding 17).
+    assert 'filename="week3-' in response.headers["content-disposition"]
     assert "<title>Calculus week 3</title>" in response.text
 
 

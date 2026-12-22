@@ -153,7 +153,6 @@ def test_page_titles_are_unique(pages):
 
 def test_privacy_and_terms_describe_real_behaviour(pages):
     for path in ("/privacy", "/terms"):
-        assert "Draft" not in pages[path] and "draft-note" not in pages[path]
         assert "help@example.org" in pages[path]
     privacy = " ".join(pages["/privacy"].split())
     assert "deleted automatically <strong>24 hours</strong> after you last worked on it" in privacy
@@ -216,7 +215,7 @@ def test_a_production_server_does_not_answer_builder_pages_or_serve_stored_data(
         session_secret="s" * 40,
         google_client_id="client-id",
         google_client_secret="client-secret",
-        openai_api_key="sk-test",
+        anthropic_api_key="sk-test",
     )
     stored = sorted(p.name for p in (WEB / "demo").iterdir())
     assert stored, "the demo folder holds the stored demo"

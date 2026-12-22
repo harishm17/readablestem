@@ -70,10 +70,8 @@ def figure_states(page, url: str, check) -> None:
     check("table added")
 
 
-@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1440px"])
-def test_the_figure_card_passes_wcag22_aa_and_best_practice(
-    site, browser, job, axe_source, viewport
-):
+def test_the_figure_card_passes_wcag22_aa_and_best_practice(site, browser, job, axe_source):
+    viewport = DESKTOP
     context, page = open_page(browser, site, viewport=viewport)
     found: dict[str, list[dict]] = {}
 

@@ -25,7 +25,7 @@ from readablestem.core.content_budget import PAGE_CONTENT_BUDGET_BYTES
 from readablestem.core.types import Status
 from readablestem.web import states
 from readablestem.web.db import Job, JobStatus, session_scope
-from readablestem.web.pdf_probe import ProbeRejected, probe
+from readablestem.web.pdf_probe import ProbeRejected, inspect
 
 LAYOUT = Path(__file__).resolve().parent / "fixtures" / "layout"
 
@@ -98,7 +98,7 @@ def truncated_pdf() -> bytes:
 
 def test_a_damaged_pdf_is_not_called_empty():
     with pytest.raises(ProbeRejected) as refused:
-        probe(truncated_pdf(), max_pages=50)
+        inspect(truncated_pdf(), max_pages=50)
     assert refused.value.code == "damaged"
 
 
@@ -134,7 +134,7 @@ def test_a_download_cut_off_mid_file_keeps_the_pages_it_has(tagged, damage):
         assert entry in data[table:]
         data[table:] = data[table:].replace(entry, b"%010d 00000 n \n" % (start + 5), 1)
         damaged = bytes(data)
-    assert probe(damaged, max_pages=50) == 6
+    assert inspect(damaged, max_pages=50)[0] == 6
     with pymupdf.open(stream=structure_move.for_pages(damaged), filetype="pdf") as moved:
         assert moved.page_count == 6
         assert not structure_move.has_tree(moved)
@@ -161,10 +161,10 @@ def test_a_page_whose_content_inflates_past_the_budget_is_refused(inflated, refu
     data = page_of_content(inflated)
     assert len(data) < inflated // 100  # small in the file, large once inflated
     if not refused:
-        assert probe(data, max_pages=50) == 1
+        assert inspect(data, max_pages=50)[0] == 1
         return
     with pytest.raises(ProbeRejected) as refusal:
-        probe(data, max_pages=50)
+        inspect(data, max_pages=50)
     assert refusal.value.code == "content_too_large"
 
 
@@ -178,24 +178,6 @@ def test_the_privacy_notice_mentions_usage_events(web):
 
 
 # --------------------------------------------------------------------------- list facts
-
-
-class Reads:
-    """The SQL an engine runs while attached (statements only)."""
-
-    def __init__(self, env) -> None:
-        from sqlalchemy import event
-
-        self.engine = env.ctx.factory.kw["bind"]
-        self.sql: list[str] = []
-        self._listener = lambda conn, cur, statement, *rest: self.sql.append(statement)
-        event.listen(self.engine, "before_cursor_execute", self._listener)
-
-    def stop(self) -> list[str]:
-        from sqlalchemy import event
-
-        event.remove(self.engine, "before_cursor_execute", self._listener)
-        return self.sql
 
 
 def test_a_stopped_document_is_listed_with_what_needs_you_and_offers_try_again(web):

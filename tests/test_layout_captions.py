@@ -1,4 +1,4 @@
-"""Inline maths in a figure's caption (docs/eval-realworld.md: "figure (caption or panel)").
+"""Inline maths in a figure's caption.
 
 A caption was kept as one plain string, so `$K(t)$` in "Figure 3: the capacity K(t) of ..." was
 never an equation: 177 of the real-world development set's gold equations are typed in a figure

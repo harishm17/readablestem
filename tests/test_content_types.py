@@ -16,7 +16,6 @@ from readablestem.core.types import (
     GRID_PROBLEMS,
     MAX_TABLE_COLS,
     MAX_TABLE_ROWS,
-    ColourRun,
     DocumentResult,
     Element,
     FigureFix,
@@ -58,7 +57,7 @@ def test_a_result_stored_before_the_content_features_loads_with_defaults():
     assert result.notices == [] and result.source_facts is None
     assert result.lang_source == "default"
     for element in result.elements:
-        assert element.table is None and element.links == [] and element.colour_runs == []
+        assert element.table is None and element.links == []
         assert element.lang is None
     for fix in result.fixes:
         assert fix.table is None
@@ -82,7 +81,7 @@ def test_a_result_with_every_new_field_round_trips_through_json():
         source="model",
     )
     text = f"See {inline_marker('p1-e2')} at https://example.org in red."
-    url, red = text.index("https"), text.index("red")
+    url = text.index("https")
     paragraph = Element(
         id="p1-e1",
         kind=Kind.PARAGRAPH,
@@ -91,7 +90,6 @@ def test_a_result_with_every_new_field_round_trips_through_json():
         order=0,
         text=text,
         links=[Link(start=url, end=url + 19, kind="uri", href="https://example.org")],
-        colour_runs=[ColourRun(start=red, end=red + 3, rgb=(200, 0, 0))],
         lang="fr",
     )
     table = Element(id="p1-e3", kind=Kind.TABLE, page=0, bbox=(0, 0, 1, 1), order=2, table=grid)
@@ -126,7 +124,6 @@ def test_a_result_with_every_new_field_round_trips_through_json():
     )
     again = DocumentResult.model_validate_json(result.model_dump_json())
     assert again == result
-    assert again.elements[0].colour_runs[0].rgb == (200, 0, 0)
     assert again.fixes[0].review == "none" and again.fixes[1].review == "required"
 
 
@@ -161,13 +158,8 @@ def test_a_hostile_grid_is_judged_quickly():
 # --------------------------------------------------------------------------- links, colour, lang
 
 
-@pytest.mark.parametrize(
-    "href",
-    [
-        "https://example.org/a?b=c#d",
-    ],
-)
-def test_web_and_email_links_are_kept(href):
+def test_web_and_email_links_are_kept():
+    href = "https://example.org/a?b=c#d"
     assert is_safe_href(href)
     assert Link(start=0, end=4, kind="uri", href=href).href == href
 

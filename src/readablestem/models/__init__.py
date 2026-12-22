@@ -5,8 +5,6 @@
 - `anthropic_client`: `AnthropicVisionClient` (Messages API, same contract and accounting)
 - `fake`: `FakeVisionClient` (deterministic, offline)
 - `router`: `call_with_fallback` (main model, then the other one once)
-- `verifier`, `decisions_client`, `claude_verifier`: the second automated check (OpenAI
-  Decisions API; a different Claude model with an audit prompt under Anthropic)
 - `pricing`, `prompts`: prices and versioned prompt text
 
 `make_vision_client` is the one place that picks the real or the offline client, so the
@@ -29,7 +27,6 @@ from readablestem.models.router import (
     call_with_fallback,
     calls_made,
 )
-from readablestem.models.verifier import any_check_enabled, job_verifier, make_verifier
 
 __all__ = [
     "OFFLINE_DEFAULTS",
@@ -76,7 +73,7 @@ OFFLINE_DEFAULTS: dict[str, dict | None] = {  # same shape as FakeVisionClient.d
         ],
     },
 }
-# With long descriptions on, the figure step asks for more fields (`figure_long.md`).
+# Outside an exam the figure step asks for more fields (`figure_long.md`).
 _OFFLINE_LONG_FIGURE = {
     "long_description": "",
     "long_description_unsure": False,
@@ -111,48 +108,34 @@ def make_vision_client(
     reserves and settles against `budget`, so spend limits behave as they would for real.
     Otherwise the client of `settings.model_provider`: an `OpenAIVisionClient` or an
     `AnthropicVisionClient`; it reads the API key on its first call, not here.
-
-    The client carries the job's second automated check on the same budget (offline, the
-    fake): with the OpenAI provider the Decisions API (`models.verifier`) unless both
-    uses of it are switched off in the settings; with the Anthropic provider the Claude
-    check (`models.claude_verifier`) when CLAUDE_SECOND_CHECK is shadow or enforce (off by default).
     """
-    verifier = job_verifier(settings, budget, fake=fake)
     if fake:
         defaults = copy.deepcopy(OFFLINE_DEFAULTS)
         return FakeVisionClient(
             defaults=defaults,
             responders={"figure": _offline_figure(defaults)},
             budget=budget,
-            verifier=verifier,
         )
     if settings.model_provider == "anthropic":
         from readablestem.models.anthropic_client import AnthropicVisionClient
 
-        return AnthropicVisionClient(settings, budget, verifier=verifier)
+        return AnthropicVisionClient(settings, budget)
     from readablestem.models.openai_client import OpenAIVisionClient
 
-    return OpenAIVisionClient(settings, budget, verifier=verifier)
+    return OpenAIVisionClient(settings, budget)
 
 
-def make_live_client(
-    settings: Settings, budget: JobBudget, *, second_check: bool = True
-) -> VisionClient:
-    """The real client of `settings.model_provider` for an eval, proof or CLI run.
+def make_live_client(settings: Settings, budget: JobBudget) -> VisionClient:
+    """The real client of `settings.model_provider` for an eval or CLI run.
 
     Unlike `make_vision_client` this checks the provider's API key now, so a run fails
-    before any work rather than on its first call (`config.ConfigError`). `second_check`
-    False leaves the OpenAI client without the Decisions API check (a judge alone).
+    before any work rather than on its first call (`config.ConfigError`).
     """
     settings.require_provider_key()
     if settings.model_provider == "anthropic":
         from readablestem.models.anthropic_client import AnthropicVisionClient
 
-        verifier = job_verifier(settings, budget) if second_check else None
-        return AnthropicVisionClient(settings, budget, verifier=verifier)
+        return AnthropicVisionClient(settings, budget)
     from readablestem.models.openai_client import OpenAIVisionClient
 
-    verifier = (
-        make_verifier(settings, budget) if second_check and any_check_enabled(settings) else None
-    )
-    return OpenAIVisionClient(settings, budget, verifier=verifier)
+    return OpenAIVisionClient(settings, budget)

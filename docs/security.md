@@ -1,6 +1,6 @@
 # Security
 
-The threat model, the controls that answer it, what the pre-launch audit found, and how to
+The threat model, the controls that answer it, and how to
 report a problem. The controls are exercised by tests, named below; where a statement here and
 a test disagree, the test is right and this page is the bug. The policy for reporters is in
 [SECURITY.md](../SECURITY.md).
@@ -15,7 +15,7 @@ cookie; the model provider's API key and the daily spend it can create; the data
 
 | Actor | What they can do | Main controls |
 |---|---|---|
-| Anyone on the internet | Reach public pages, the sign-in routes and the cron route; send anything | Sign-in (the allowlist, or with `SIGNUP_MODE=open` a verified Google or allowed Microsoft identity), CSRF, rate limits, body-size caps, security headers |
+| Anyone on the internet | Reach public pages and the sign-in routes; send anything | Sign-in (the allowlist, or with `SIGNUP_MODE=open` a verified Google or allowed Microsoft identity), CSRF, rate limits, body-size caps, security headers |
 | Someone who makes many accounts (open sign-up) | Use the free quota again and again, run up model spend, fill the database | A verified identity, 5 new accounts an hour per address, `MAX_NEW_ACCOUNTS_PER_DAY` for the service, lower daily pages and model reads for a new account, a separate spend pool inside the daily cap, block on `/admin` |
 | A signed-in instructor (curious or malicious) | Call every route with other people's ids, send hostile files, send floods | Owner check on every job and course route, 404 for strangers, per-person quotas and queue caps |
 | A crafted PDF | Crash or stall the parser, balloon memory, smuggle text that becomes HTML or a prompt | Isolated probe process with time and memory limits, the conversion itself in a killable child with memory, CPU and time limits, page and size limits, escaping and allowlists on everything that reaches HTML |
@@ -35,7 +35,9 @@ provider's own handling of what is sent to it (see "Where document data goes").
   Microsoft, PKCE. Only a verified email is trusted from Google. Microsoft accounts must come
   from a tenant in `MS_ALLOWED_TENANTS`, the ID token is checked against that tenant's keys
   (`web/microsoft.py`), and an email whose domain the directory has not verified is not
-  trusted. Tests: `test_web_auth.py`, `test_web_auth_microsoft.py`.
+  trusted. Once an address has signed in with a Google account, a Google sign-in for that
+  address with another `sub` is refused (`login_refused reason=subject_mismatch`; docs/web.md,
+  "Google"). Tests: `test_web_auth.py`, `test_web_auth_microsoft.py`.
 - Another Google account for one instructor (T3-10): an admin links a second address to an
   allowed instructor (`web/linked_emails.py`). Google's verified email is still the only
   thing trusted; the instructor's own `is_allowed` decides on every request, so removing
@@ -80,8 +82,7 @@ provider's own handling of what is sent to it (see "Where document data goes").
 ### CSRF
 
 Every state-changing route is a POST that checks a per-session token in the form body
-(`deps.require_csrf`); the upload checks it after streaming the file, the cron route uses a
-shared secret instead. `test_audit_csrf.py` posts to every one of them without a token, with
+(`deps.require_csrf`); the upload checks it after streaming the file. `test_audit_csrf.py` posts to every one of them without a token, with
 an empty one, with another session's, with the token in the query string or a header, and as
 JSON, and checks nothing changed. GET routes change nothing the owner would notice (same
 test). Because the route list in `test_audit_authz.py` must match the app's, a new route
@@ -97,9 +98,6 @@ cannot skip these checks unnoticed.
 | Signed-in user, owner or a person the owner shared the document with (below) | `/account`, `/account/delete` (GET, POST), `POST /account/keep-default` and `POST /account/name` (CSRF-checked; set the caller's own "keep 7 days by default" and name only), `GET /account/export` ("Download everything": the caller's own ready documents in each file type, their review records, courses and settings, built from the same rows as `/app/download`), `/app`, `/app/documents`, `/app/download`, `/app/batch/{id}` and `/app/batch/{id}/download` (the answer to an upload of several files, kept an hour; the uploader only), `POST /jobs`, `POST /sample`, everything under `/jobs/{id}/...`, everything under `/uploads/{id}` (a large file kept for choosing its pages, including the owner-only `GET /uploads/{id}/preview`), everything under `/courses/...` (including `/courses/{id}/download`, and the CSRF-checked `POST /courses/{id}/starter` and `POST /courses/{id}/documents`, which touch only the caller's own course and documents) |
 | Admin | `/admin`, `/admin/health` (late scheduled tasks, storage, sandbox probe), `POST /admin/allowlist`, `POST /admin/allowlist/remove` and `POST /admin/users/block` (each answers with a question first and acts only with `confirm=yes`; the address is in the form, never in a URL), `POST /admin/users/unblock`, `POST /admin/linked-emails`, `POST /admin/linked-emails/remove`, `GET /admin/reports`, `POST /admin/reports/{report_id}/close` (the problem reports, readable by the operator only) |
 | Analytics proxy (only with `ANALYTICS_ENABLED`) | `GET`/`POST /m/{path}`: no sign-in, no cookie, reaches PostHog's two hosts only (fixed in code, `..` refused), rate limited per address (`analytics`, 300 per 10 minutes), the visitor's address is not forwarded (PostHog sees the relay's own), bodies capped by the global 1 MiB limit; `tests/test_analytics.py` checks it. Absent from the route table above while the setting is off |
-| Cron token | `POST /internal/cron/aggregate-and-purge` (header `X-Cron-Token`, constant-time compare; production refuses a `CRON_TOKEN` shorter than 32 characters; wrong tokens count against the cron limit below) |
-
-`GET /s/{token}` (the class link, `FEATURE_CLASS_LINK`, off; `routes/class_link.py`) is the one route that returns a user's document content without a sign-in, and it returns only the published student copy of the one document its token was made for. It never calls `job_access` or touches the session (no cookie), answers every wrong, paused, removed, not-yet-open or closed token with one identical 404, is limited by address (`class_link`, `class_link_miss`), sends `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store` and the `/view` sandbox CSP, and stores only the token's SHA-256. The token is in the URL, so a browser history, a proxy or any log that records URLs holds it; the app's own request log records the route template, not the address. `POST /jobs/{id}/share/link` and `/share/link/pause`, `/resume`, `/remove`, `/update` are owner-only (not a person shared with, at any rank) and CSRF-checked; with the switch off all of them and `/s/...` answer 404 (docs/web.md, "The class link").
 
 `GET /jobs/{id}/share` and `POST /jobs/{id}/share` and `/share/{share_id}/revoke` (who can open a document, below) are owner-only; the POSTs are CSRF-checked and not rate limited (they send nothing, and a document holds at most 10 shares).
 
@@ -283,9 +281,8 @@ script injected into an app page is refused by the policy.
 | Page size | 5000 pt a side | probe |
 | Uploads in progress | 3 per instance, 1 per person; each is held once while it is read and twice more by the database driver when it is stored, so at most about 900 MB at the largest size (`MAX_LARGE_UPLOAD_MB`) | `UploadGate` |
 | Stored bytes per person | `STORAGE_PER_USER_MB` (300, invited) or `STORAGE_OPEN_TIER_MB` (250, open tier): everything they have stored (the uploaded file, whether a PDF, a LaTeX source or a Word file, or the PDF made from a PowerPoint or Word file; crops, results, kept large files) that is not past its deletion time, counted in the same transaction as the job with the person's row locked, so two uploads cannot both pass; a new upload that would go over is refused (413) with how much is used and to delete documents. The old worst case was 2.2 GB a person | `web/storage.py`, `web/intake.py`, `web/pending.py` |
-| Stored upload bytes, whole service | `STORAGE_GLOBAL_MAX_MB` (2000): over it new uploads get a plain 503 before the body is read, and `/healthz/ops` goes 503 (`/admin/health` names `storage`), until the hourly purge has deleted enough | `web/storage.py`, `routes/jobs.py`, `web/health.py` |
+| Database size, whole service | `STORAGE_GLOBAL_MAX_MB` (2000, 40% of the volume; `storage.database_bytes`, every table): over it new uploads get a plain 503 before the body is read, and `/healthz/ops` goes 503 (`/admin/health` names `storage`), until the hourly purge has deleted enough | `web/storage.py`, `routes/jobs.py`, `web/health.py` |
 | Files in one upload | 30 for invited people and pilots, 10 for an account made by open sign-up (`access.files_per_upload`, also the cap on documents waiting or converting); the request, files together, at most `MAX_LARGE_UPLOAD_MB` (100); each file after the first counts as an upload for `upload_user`, and a file that is refused (or a part that is not started) gives its count back, so the per-person rule counts accepted files only while the per-address `upload` rule stays on requests; the probes of one request share 120 s | `web/uploads.py`, `web/access.py`, `routes/jobs.py` |
-| Zip of documents (`FEATURE_BATCH_ZIP`) | The zip rules of LaTeX source (20 MB, 500 entries, no links, absolute or `..` paths, nested zips, EPS or SVG, an extension allowlist) with one unpacked budget per request (twice the upload limit, shared by all its zips), the documents read one at a time and a PDF over the upload limit refused unread (docs/web.md, "memory, per request"); a member that does not read, or a header that lies about its size, is a refusal; each document is then held to every control an upload has; the zip counts once for the upload rate limit | `web/batch_intake.py`, `web/archive_intake.py` |
 | Large files kept for choosing their pages | 2 per person, up to 100 MB and 500 pages, deleted after `RETENTION_HOURS`; their parts are held to the page quota and the caps below | `web/pending.py`, `web/intake.py` |
 | LaTeX source (`FEATURE_LATEX_SOURCE`) | A `.tex` file or a zip of at most 20 MB, 100 MB unpacked, 500 entries, 50 MB a file, expansion at most 200 times, depth 8; no symlinks, absolute or `..` paths, encrypted members, nested zips, EPS or SVG; an extension allowlist; the lint; checked again in the conversion child; LaTeXML in the sandbox below | `web/archive_intake.py`, `source/intake.py`, `source/lint.py`, `source/convert.py` |
 | Zip of ready documents | 25 documents and 80 MB, in memory | `web/bundle.py` |
@@ -310,14 +307,13 @@ script injected into an app page is refused by the policy.
 | Sign-in starts, per address | 10 per 5 minutes | `web/abuse.py` |
 | Emailed sign-in links, per target address (off) | 3 per 15 minutes, whoever asks | `web/abuse.py` (`email_link`) |
 | Sign-in callbacks, per address | 20 per 5 minutes | `web/abuse.py` |
-| Uploads, per address / per person | 30 / 15 per 10 minutes | `web/abuse.py` |
+| Uploads, per address / per person | 30 / 15 per 10 minutes; 60 per person for an invited or office account (`access.uploads_per_window`) | `web/abuse.py`, `web/access.py` |
 | Zip downloads, per person (`/app/download`, `/courses/{id}/download`, `/app/batch/{id}/download`, `/account/export`: one allowance for the four) | 15 per 10 minutes | `web/abuse.py` (`zip_user`), counted in `routes/bundle.py` |
-| Cron route, per address (every call counts, so wrong tokens are limited too) | 10 per 5 minutes | `web/abuse.py` |
 | Analytics relay `/m/` (only with `ANALYTICS_ENABLED`), per address | 300 per 10 minutes | `web/abuse.py` (`analytics`) |
 
 A zip build loads every ready document of the person and builds each one's files, which takes a
 minute or more for a large set; 15 in 10 minutes is more than anyone downloads by hand (the
-upload rule's size). The count is taken when the build starts and is not given back when the
+open sign-up's upload rule's size). The count is taken when the build starts and is not given back when the
 build fails or answers 409 ("nothing ready"): the work was already done, so refunding would
 let a script repeat a failing build without limit. A HEAD request builds nothing and does not
 count. The refusal is a 429 page that says how long to wait (`Retry-After`). The single-document
@@ -373,8 +369,7 @@ files). Whether the platform allows it is checked on the deployed
 image by `readablestem ops sandbox-probe` (docs/operations.md, "Sandbox probe"; the web process also runs it at start-up and LaTeX source is
 refused with a 503 unless it passed, `web/sandbox_status.py`); a FAIL there means
 LaTeX upload must stay off. In production (2026-11-04) the probe passes on the Landlock backend, so `FEATURE_LATEX_SOURCE`
-is on; `FEATURE_BEAMER_SOURCE` and `FEATURE_BATCH_ZIP` stay off until real decks and course sources
-have been tried. `FEATURE_WORD_SOURCE` (off) puts pandoc on an uploaded Word file: it is given a rebuilt working copy and never the upload (`source/docx_package.py`), runs under the same sandbox and lock, with `--sandbox` and limits of its own, and each of a zip bomb, a member name that leaves the package, an outside reference in a relationship, a macro part, an embedded object and an XML entity is refused or made inert before pandoc sees the file (`tests/workflows/test_wf49_hostile_input.py`). The residual risks below, and under "Residual risks, accepted for the beta", still hold.
+is on. `FEATURE_WORD_SOURCE` (off) puts pandoc on an uploaded Word file: it is given a rebuilt working copy and never the upload (`source/docx_package.py`), runs under the same sandbox and lock, with `--sandbox` and limits of its own, and each of a zip bomb, a member name that leaves the package, an outside reference in a relationship, a macro part, an embedded object and an XML entity is refused or made inert before pandoc sees the file (`tests/workflows/test_wf49_hostile_input.py`). The residual risks below, and under "Residual risks, accepted for the beta", still hold.
 
 **Landlock backend** (`core/landlock_exec.py`, `core/sandbox.py`; `tests/test_sandbox_landlock.py`).
 Chosen automatically when bubblewrap cannot start (`sandbox.backend()`; `READABLESTEM_SANDBOX_BACKEND`
@@ -581,8 +576,7 @@ as the same file again) and the deleted-account tombstones (`web/tombstones.py`,
 deleted before the rotation who signs up again the same day is no longer matched to the
 earlier use). Both are only statistics and quota carry-over for that day.
 
-`CRON_TOKEN` and the provider keys rotate by changing the variable on the service (and on the
-scheduler that calls the route, if any); the token needs at least 32 characters in production.
+The provider keys rotate by changing the variable on the service.
 
 A Word or PowerPoint file (T3-30) is handled the same way, with more care because
 LibreOffice is far larger than MuPDF and, unlike it, reads files and not pipes. In a child
@@ -609,11 +603,46 @@ file that passes the probe and still crashes, exhausts memory or hangs MuPDF in 
 fails that one job and nothing else, where it used to take the whole web process (every session,
 the worker, and again on each retry) down. The child has no API key, no database URL and no
 token; it asks the parent for model requests and progress over a socket, and what it sends is
-JSON and bytes that the parent validates and never unpickles, so a compromised child can
-only do what a conversion of that document could: ask for requests under the job's spend caps
-(only models the deployment is configured with, only the steps' own schemas, a bounded number of requests, bounded frames), and return a result. The parent kills it at the job's
-time limit, when the job is deleted or taken over, and at shutdown. The exposure that remains is
-the model request itself: a compromised child could choose its text and images.
+JSON and bytes that the parent validates and never unpickles. The parent kills it at the job's
+time limit, when the job is deleted or taken over, and at shutdown.
+
+An empty environment is not enough on its own: the child runs as the same user as the web
+process, and `/proc/1/environ` (tini, the image's pid 1, is not made undumpable) and the web
+process's own environ hold the keys. So every child that parses uploaded bytes (the PDF probe,
+the outline, part and page-move children in `web/uploads.py`, the page images, the conversion
+child, the Word check and LibreOffice's child) is started through `sandbox.confined`: the
+Landlock launcher of the LaTeX sandbox (`core/landlock_exec.py`) with the parser seccomp filter
+(`core/seccomp.py`, `program(parser=True)`). Under it the child reads and runs only the system
+trees, the interpreter's folders, its own program and LibreOffice's install folder (wherever
+`SOFFICE_PATH` puts it), reads the model folder, writes only a private folder that is removed
+when it ends, cannot read another process's environ or memory (Landlock's scope: a
+process outside its domain), cannot open a socket other than AF_UNIX, cannot use the calls that
+act on another process (pidfd, `process_madvise`, `kcmp` and the like), and from Landlock ABI 6
+cannot signal a process outside its domain. LibreOffice's child may also make a Unix socket in
+`/tmp` and nothing else there: LibreOffice puts its single-instance pipe there whatever `TMPDIR`
+says and will not start without it; the parent removes it afterwards, and the profile names
+LibreOffice's build so that it does not restart itself and trip over its own pipe
+(`web/office_convert.py`, `_build_id`). What the child starts itself (the layout probes,
+LibreOffice, the LaTeX sandbox of a source job) inherits all of it. The filter refuses the
+namespaces bubblewrap is made of, so inside this confinement the LaTeX sandbox is always the
+Landlock one; where Landlock's ABI is below 6, or `READABLESTEM_SANDBOX_BACKEND=bwrap`, the
+conversion child of a source job starts unconfined and bubblewrap holds LaTeX. A child that runs too long
+or is cancelled is stopped through its launcher (`sandbox.stop`: SIGTERM, which the launcher
+answers by killing and reaping everything the program started; then SIGKILL to the group as the
+backstop), so nothing it started is left behind. Railway has no user
+namespaces, so bubblewrap is not used here; Landlock and seccomp are what the deployed kernel
+has (the probe passed on the Landlock backend, 2026-11-04). `ops sandbox-probe` starts such a
+child and fails when it can read `/proc/1/environ` or this process's environ
+(`pid1_environ_readable`) or open an INET socket (`parser_child_inet_socket`); a machine without
+Landlock or seccomp starts the child unconfined, as before, and fails the probe.
+`tests/test_childenv_limits.py` checks the same from a test.
+
+So a compromised child can do what a conversion of that document could: ask for requests under
+the job's spend caps (only models the deployment is configured with, only the steps' own
+schemas, a bounded number of requests, bounded frames), and return a result; and it can read
+what the system trees, the interpreter's folders and the model folder hold (no keys are kept in
+files). The exposure that remains is the model request itself (a compromised child could choose
+its text and images) and what is listed under "Residual risks, accepted for the beta".
 `test_audit_uploads.py` feeds it a decompression bomb, a page tree that points at itself, a
 page count that lies, a page a million points wide, a stream length past the end of the file,
 truncated and garbage files, and files that are not PDFs; each ends in a category, never an
@@ -629,10 +658,9 @@ that decodes an image reads its width and height first (the PNG or image header 
 the PDF object's `Width` and `Height` with MuPDF) and does not decode one over
 `core.images.MAX_IMAGE_PIXELS` (40 million): the layout step treats it as "not plain" and
 keeps the picture, the figure and image-page steps leave the image as it is, and the docx
-export and the proof replay skip it. The sites are `pipeline/layout/figures.py`,
+export skips it. The sites are `pipeline/layout/figures.py`,
 `pipeline/image_page.py`, `pipeline/image_page_check.py`, `pipeline/figure_images.py`,
-`pipeline/export_docx.py`, `source/figures.py`, `models/images.py`,
-`models/math_readers/local_reader.py`, `proof/replay.py` and `eval/invented/figures.py`; new
+`pipeline/export_docx.py`, `source/figures.py` and `models/images.py`; new
 code opens images through `core.images.open_within_budget`. In the layout step a page's
 picture list is read once per document (a picture shown on every page is decoded or hashed
 once, not once per page), and the time spent decoding is summed against `DECODE_BUDGET_S`
@@ -733,29 +761,11 @@ happens: **MuPDF never runs a page of a file whose catalog has a `/StructTreeRoo
   parts stored before the move, whose tree was dropped for its cost then; new uploads never have
   it. `structure_unread` is gone with the count it reported.
 
-Measured 2026-12-07: a render and a structure text pass of a 100,000-listing page that alternates
-two elements 4,000 times took 3.9 s and 4.4 s with the tree under `/StructTreeRoot` and 0.01 s each
-once it is moved. Every hostile file of reviews 109, 111, 112 and 113 is moved at upload and its
-pages converted in the time its stripped file takes (the table is in the wave-15 result, T1h).
-
-**A real paper over the page budget** (measured 2026-11-19 on a public 23-page, 11.8 MB paper
-from the development set, the one real file the corpus work found refused by it). One page
-inflates to 71.5 MiB (the next largest 2.9 MiB; the document 77.5 MiB, under its budget). The
-page holds one content stream, two forms that inflate to about 31 and 41 MiB, 8 pictures and
-18 fonts, no annotations. The check that refuses it is the page budget of
-`content_budget.check`, reached first from the upload probe (`web/pdf_probe.py`) and again from
-`layout.analyze`; the person is told what every `content_too_large` file is told ("...is too
-large to read: a page of it, or the file as a whole, holds far more drawing instructions than a
-course document does. Save it as a PDF again (Print to PDF makes a simpler file), or split it
-into parts, and upload that."). The smallest budget that accepts it is 72 MiB, and the count
-itself is cheap there (the probe's check passes in 0.2 s, 64 MB), but a second limit then
-stops the page: the layout step's own child process (`access.PROBE_MEMORY_BYTES`, 768 MB plus
-twice the file) refuses it as `too_complex` ("the PDF needs more memory than a page may use"),
-and at 1024 MB the child dies ("could not be rendered"). With both raised (72 MiB and 1536 MB)
-`layout.analyze` of the document took 102 to 106 s on one CPU of that box and the converting
-process peaked at 1.32 GB, with a 1.12 GB child beside it: well past the 0.4 to 0.9 GB that
-docs/deploy-railway.md plans for one conversion. The budget stays at 32 MiB. A budget that
-admits this paper would have to come with a memory plan for the layout child.
+**A real paper over the page budget.** One was found: a public 23-page paper with a page that inflates to
+71.5 MiB. The person is told what every `content_too_large` file is told. The budget stays at 32 MiB: with
+it and the layout child's memory limit (`access.PROBE_MEMORY_BYTES`) both raised, that paper took 1.32 GB
+in the converting process and 1.12 GB in the child beside it, past what docs/deploy-railway.md plans for
+one conversion. A budget that admits it would have to come with a memory plan for the layout child.
 
 Not bounded by the budget, and what stops each (measured 2026-11-19 on a box running 3 to 5
 times slower than normal, with generated files; times are as measured there):
@@ -833,13 +843,15 @@ a wrong alt text or equation, which the instructor reviews.
   `test_audit_privacy.py` runs a canary document (a marker in the PDF text, file name, LaTeX,
   alt text, caption, heading and an error message) through upload, conversion, review,
   download, failure and deletion and finds the markers in no log record, stdout line, cookie,
-  response header, event, aggregate or quota row. `test_web_ops.py` does the same for logs
+  response header, event, aggregate or quota row. The one exception is a download's
+  `Content-Disposition`, which names the file from the uploaded file's name for its owner
+  (before 2026-12-14 from the title's slug, which carried the heading in lower case). `test_web_ops.py` does the same for logs
   alone.
 - Retention: 24 hours by default (`RETENTION_HOURS`), 7 days when the person checks "Keep for 7 days" (or sets it as the default on the Account page), 30 days with the opt-in checkbox. A document past its time
   answers 404 immediately, and the hourly purge (cron, with the worker as a backstop) deletes
-  the job, its blobs and review edits. `test_audit_privacy.py` moves a clock through the
-  upload route, the job page and the cron endpoint to check 23 h 59 min, 24 h 1 min, 29 days
-  and 30 days 1 min. "Delete now" removes the same rows at once.
+  the job, its blobs and review edits. `test_web_jobs.py` checks the deadline each choice gives
+  and that a document past it is not served, `test_ops_retention.py` what the purge deletes.
+  "Delete now" removes the same rows at once.
 - The same clock covers what is made from a document: a large file kept while its pages are
   chosen (`pending_uploads`, `RETENTION_HOURS` after it was made), the answer page of a
   multi-file upload (`upload_results`, an hour after it was made) and the sample document. Usage
@@ -876,9 +888,7 @@ a wrong alt text or equation, which the instructor reviews.
 | Recipient | What | How long |
 |---|---|---|
 | Railway (the web service, Railway Postgres and the `backup` volume) | The PDF, results and HTML while retained; sessions; logs without content | Until the retention time; backups up to about a week more |
-| The model provider (`MODEL_PROVIDER`; production's is in `src/readablestem/ops/production.profile.toml`) | What `web/recipients.py` `sent_material` lists for the settings: always, images cut from the page (equations and figures) with a short fenced piece of nearby text, and the review screen's regions and table cells (below); tables with `FEATURE_TABLES`; a course's notation with `FEATURE_NOTATION_MEMORY`; a picture of each scanned or handwritten page the instructor asks to have converted with `FEATURE_IMAGE_PAGES`; a picture of each whole page with its lines of text as a numbered list; a picture of each page the page reader takes, with its text layer, and a 400 dpi close-up of a figure that needs one, with `FEATURE_PAGE_READER` (the same provider, on `PAGE_READER_MODEL`; whole typed pages that hold math, also when they have handwriting or a picture on them; scanned or handwritten pages only when the instructor asks to have them converted, and to the page reader only with `PAGE_READER_SCANS`; typed pages with no math that hold a table or a figure, or characters the file gives no reading for, only with `PAGE_READER_NO_MATH_PAGES`, which is off; `docs/page-reader.md`). No file name, no email, not the PDF file. A production start is refused while a setting that sends one of these is on and the privacy page does not state it with its date, or before the day the page says the sending starts (`ops.launch.sent_material_problems`) | OpenAI: requests are sent with `store=False`. Anthropic: per its published policy, deleted from its systems within 30 days (longer for material its safety systems flag); zero retention only by agreement |
-| A handwriting reader (`MATH_READER_CLAUDE_ENABLED`, `MATH_READER_OPENAI_ENABLED`; off; the pipeline calls one only when `IMAGE_PAGES_SECOND_READER` names it, and in the hosted conversion child only the local reader can run) | One tight crop of an expression, no text | Anthropic: deleted within 30 days (longer if flagged). OpenAI: sent with `store=False`. Turning one on can add a recipient to this table and to the privacy page (`docs/math-readers.md`). The local reader (`MATH_READER_LOCAL_ENABLED`) runs in the conversion child, sends nothing and adds no recipient |
-| Langfuse (only if tracing is on) | Timings, model names, token counts, costs, error categories, random ids; payloads are masked | Set in the Langfuse project |
+| The model provider (`MODEL_PROVIDER`; production's is in `src/readablestem/ops/production.profile.toml`) | What `web/recipients.py` `sent_material` lists for the settings: always, images cut from the page (equations, figures and tables) with a short fenced piece of nearby text, a course's notation for a document of that course, and the review screen's regions and table cells (below); a picture of each scanned or handwritten page the instructor asks to have converted with `FEATURE_IMAGE_PAGES`; a picture of each whole page with its lines of text as a numbered list; a picture of each page the page reader takes, with its text layer, and a 400 dpi close-up of a figure that needs one, with `FEATURE_PAGE_READER` (the same provider, on `PAGE_READER_MODEL`; whole typed pages that hold math, also when they have handwriting or a picture on them; scanned or handwritten pages only when the instructor asks to have them converted, and to the page reader only with `PAGE_READER_SCANS`; typed pages with no math that hold a table or a figure, or characters the file gives no reading for, only with `PAGE_READER_NO_MATH_PAGES`, which is off; `docs/page-reader.md`). No file name, no email, not the PDF file. A production start is refused while a setting that sends one of these is on and the privacy page does not state it with its date, or before the day the page says the sending starts (`ops.launch.sent_material_problems`) | OpenAI: requests are sent with `store=False`. Anthropic: per its published policy, deleted from its systems within 30 days (longer for material its safety systems flag); zero retention only by agreement |
 
 Two review actions send the model provider the same kind of material after the conversion has
 finished (T3-5, T3-11): marking a region of a page as an equation sends its image with the
@@ -891,63 +901,11 @@ What is known as of the audit is above; re-read the provider's policy page on th
 launch. No zero-data-retention agreement is requested for the beta. A document deleted here
 can remain at the provider for up to 30 days.
 
-## Pre-launch audit: findings
-
-This section and "Scanners" are a dated record of the audit, kept as history: the numbers and addresses in them are those of 2026-10-14 and are not re-measured. The current limits are in "Uploads and abuse limits".
-
-Audit date 2026-10-14, branch `feat/launch-audit`, from `feat/public-proof`. Findings 1 to 6
-have regression tests; 7 to 9 are wording.
-
-| # | Severity | Finding | Fix |
-|---|---|---|---|
-| 1 | Medium | No rate limit anywhere: sign-in starts and callbacks, uploads (each non-PDF still costs a probe process) and the cron token were unlimited | Per-address and per-person limits (`web/abuse.py`), 429 page with `Retry-After`; `test_audit_ratelimit.py` |
-| 2 | Medium | One person could queue or keep any number of documents (bounded only by the daily page count, which one-page files stretch) | Caps of 10 waiting or running and 40 kept (waiting or running is now 30 invited, 10 open tier); `test_audit_uploads.py` |
-| 3 | Low | The three child processes that read untrusted PDFs inherited the server's whole environment (session secret, API keys, database URL) | `core/childenv.py`: a minimal environment; `test_audit_uploads.py` |
-| 4 | Low | Setting `ANTHROPIC_LOG=debug` or `OPENAI_LOG=debug` makes the SDKs log whole request bodies (document text and images); the Anthropic logger was not clamped | Variables removed and the loggers clamped at start; `test_audit_privacy.py` |
-| 5 | Low | The session cookie had no `__Host-` prefix in production | Prefix in production; `test_audit_headers.py` |
-| 6 | Low | No `Cross-Origin-Resource-Policy` | Added; `test_audit_headers.py` |
-| 7 | Low | The privacy page did not say that a document deleted here can remain with Anthropic for up to 30 days | Stated; the wording is final for the beta |
-| 8 | Info | The privacy page had no "how it is protected", "where it is processed" or "changes" section, and the terms had no accounts, institution or changes section | Sections added; the defaults are now the wording |
-| 9 | Info | SECURITY.md names a different email address (outlook) from the project metadata (gmail) | Left for Harish to confirm (on 2026-11-04 SECURITY.md and `pyproject.toml` name the same address) |
-
-Checked and found sound (tests added as regression guards, no code change): headers on
-every response kind; CSRF on every state-changing route; owner checks and IDOR on all 29
-routes that take an id; admin routes; session fixation and cross-copy sign-out; dev login in
-production; Microsoft tenant and Google allowlist behavior; size, page and probe limits
-including a 1 GiB decompression bomb; hostile PDFs; file name handling; escaping of every
-model and PDF field; no document content in logs, events, aggregates, cookies or headers;
-the retention clock and erasure; no 500 for junk in any parameter of any route.
-
-## Scanners
-
-| Tool | Result |
-|---|---|
-| `uv audit` (lockfile, 89 packages) | No known vulnerabilities, no adverse project statuses |
-| `pip-audit` on the exported lockfile | No known vulnerabilities |
-| `bandit -r src` | 0 high, 9 medium, 55 low (triage below) |
-| `ruff check --select S src` | 43 findings, the same set as bandit plus asserts (triage below) |
-| `semgrep` (`p/python`, `p/secrets`, `p/flask`, `p/owasp-top-ten`; 265 rules, 224 files, including the Dockerfile and deploy script) | 2 findings, both false positives |
-| Secrets in history | A regex scan of every added line in 695 commits (keys, tokens, private keys, connection strings with passwords, Google client secrets) found only the placeholders that tests use to prove secrets are not printed |
-
-Triage of what the scanners reported:
-
-| Rule | Where | Verdict |
-|---|---|---|
-| B704 / S704 `Markup` (4) | `web/mathml.py`, `routes/review.py`, `web/table_card.py` (2) | False positives: each wraps the output of the allowlisting serialisers (`sanitize_mathml`, `render_table`, `text_html`), not raw input; covered by `test_audit_escaping.py` |
-| B314 / S314 `xml.etree` parse (3) | `eval/equations.py`, `gold/openstax.py` | Real pattern, not reachable from the server: developer tools parsing the project's own gold data. Every parse on the server path uses defusedxml with DTDs forbidden |
-| B405 `xml.etree` import (13) | `pipeline/*`, `web/*` | False positives: the import builds elements or provides types; parsing goes through defusedxml |
-| B310 / S310 `urlopen` (2) | `eval/render.py`, `gold/openstax.py` | Developer tools fetching fixed https sources; not part of the server |
-| B603, B607, B404, S603, S607 `subprocess` (10) | `uploads.py`, `page_images.py`, `layout.py`: fixed argv, `sys.executable`, no shell, the PDF over stdin, minimal environment. `proof/*`, `eval/reproduce.py`: developer tools | False positives for the server; developer tools run only on the developer's machine |
-| B105 / S105 hardcoded password (13) | `pipeline/vendor/rapid_table.py`, `core/notation.py`, `web/compare.py`, others | False positives: variables named `token` that hold text tokens, and the OAuth `code_challenge_method` constant |
-| B311 / S311 `random` (6) | evaluation sampling, retry back-off in `models/openai_client.py` | False positives: no token, id or secret is made with `random` (ids use `uuid4`, tokens use `secrets`) |
-| B101 / S101 `assert` (5) | exception-handler type narrowing | False positives: not used for authorisation or validation |
-| semgrep `plaintext-http-link` (2) | `web/demo/index.html` | False positive: the Creative Commons license link inside the OpenStax attribution the license requires; a link, not a resource |
-
 ## Residual risks, accepted for the beta
 
 - Word and PowerPoint input puts LibreOffice, a large C++ program, in front of files from
   the internet. The checks, the limits and the unreachable proxy reduce that and do not remove
-  it: a bug in LibreOffice's own parsers is contained by the child's environment, limits and
+  it: a bug in LibreOffice's own parsers is contained by the child's confinement, limits and
   timeout, not prevented. Turning `OFFICE_INPUT_ENABLED` off, or not installing LibreOffice
   (the production image does not unless built with it), removes the exposure.
 - The emailed sign-in link (when it is switched on) is in a URL: Railway's request logs and
@@ -966,6 +924,23 @@ Triage of what the scanners reported:
 - Deleted documents live on in the database's dead rows and in the daily backups for up to about a week (the last 6 dumps are kept),
   and at the model provider for up to 30 days.
 - Prompt injection in a PDF can degrade a conversion (not leak or act); review catches it.
+- A compromised parser child (`sandbox.confined`, "Uploads and abuse limits") still runs as the
+  web process's user. It can connect to a pathname Unix socket that user may open (none is
+  served in the image), and LibreOffice's child can make socket files in `/tmp`; before
+  Landlock ABI 6 it could signal the user's processes; it can
+  read the system trees, the interpreter's folders and the model folder; the conversion child
+  of a LaTeX or Word source job can write in this process's cgroup folder (its own sandbox
+  makes its cgroup there). Its CPU, memory and time are bounded by its own limits, as before.
+  Where Landlock or seccomp is missing the child starts unconfined; the probe fails there.
+- pandoc run on our own HTML for the Word export (`pipeline/export_docx.py`) is not confined:
+  its input is the converted HTML, not the upload, and pandoc is written in a memory-safe
+  language.
+- The Google binding (`sub` per address) holds from the migration (d2b6e8a41c57) for a user
+  with no linked address. For a user who has one, the migration cannot tell which address an
+  older identity row signed in with. Until that account signs in again (its row then takes the
+  address), a Google account that is not already the user's is refused on every one of their
+  addresses. An admin who removes one of the linked addresses clears such rows, and each address
+  is then bound at its next Google sign-in: do that when the older account no longer exists.
 
 ## How to report a problem
 

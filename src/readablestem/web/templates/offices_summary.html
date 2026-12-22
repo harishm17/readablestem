@@ -9,7 +9,7 @@
    web/offices.py, no script, no outside request. It is the short form of
    /for-accessibility-offices and is written from the same settings and the same list of data
    (web/offices.py `data_items`), so the two cannot name different recipients or times. It
-   should fit one printed Letter or A4 page; tests/test_web_ux2_lane_d_browser.py prints it. #}
+   should fit one printed Letter or A4 page. #}
 {{ style_tag }}
 </head>
 <body>
@@ -20,7 +20,7 @@
   contract or an audit. <a href="{{ site_url }}{{ page_path }}">Open the live page</a>, which
   may be newer.</p>
 <p>ReadableSTEM assists instructors who turn a STEM course PDF into an accessible web page:
-  equations as MathML, real headings{% if tables_on %}, tables{% endif %} and alt text for
+  equations as MathML, real headings, tables and alt text for
   figures. The result is a web page, with {% if word_export %}Word, {% endif %}EPUB and Canvas
   versions if wanted. The instructor reviews what the tool is unsure about. Built and
   maintained by Harish Manoharan; the code is open source

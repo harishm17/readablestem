@@ -1,50 +1,7 @@
 """PDF -> document layout: elements in reading order. Deterministic; no model calls.
 
-How a page is read (thresholds and known failure modes: docs/layout.md):
-
-1. Characters come from PyMuPDF's raw text dictionary with accurate glyph boxes, so the
-   numerator and denominator rows of a fraction do not overlap. All geometry is turned
-   into display coordinates (the page's /Rotate applied), the space `crop` clips in.
-2. Decoration is dropped: running headers/footers (text in the top/bottom 7 % of the
-   page that repeats on at least half of the pages, digits normalised, unless it is
-   larger or bolder than body text and changes from page to page; and a small line in the
-   top/bottom 10 % at the same place on at least half of the left (or right) pages, whatever
-   its words, so a head whose text changes with the section goes too), bare page numbers,
-   images and drawings repeated in those bands (logos), and watermarks (diagonal text in
-   a large font, or rotated text repeated at the same place).
-3. Columns: a vertical white gap in the x-coverage of narrow lines splits a page into
-   two columns. Lines that cross it are full-width and split the reading flow, and so are
-   narrow lines at a section break across both columns (nothing beside them, both
-   columns resuming below them at the same height).
-4. PyMuPDF lines on one baseline are merged into rows (it splits justified text and
-   inline maths into several "lines"). Rows are put in reading order and grouped into
-   runs: paragraphs, list items, headings, display equations, captions. PyMuPDF's own
-   blocks are not trusted: they glue captions onto the next paragraph and a fraction's
-   denominator onto the text below it. A row starting with a bullet, a drawn bullet or
-   an ordered marker confirmed by a sibling starts a list item (`_list_markers`).
-5. Equations: rows that score as maths (`parse.equation_score`) and contain no prose word
-   are display-equation rows. Rows on one fraction bar or radical, or side by side on one
-   baseline, form lines; stacked lines form one display equation when one continues the
-   other (starts with "="), is not a whole equation, or has its relation aligned with it
-   (`_equation_regions`). An equation number beside it ("(2.4)", "Eq. 2.4", or a bare
-   "2.4" to its right) becomes `Element.equation_label`, outside the box and the text.
-   Inside paragraphs and list items, runs of maths characters (maths fonts, math-italic
-   letters, Greek, maths symbols) or an italic single letter next to an operator become
-   inline equations, and the text gets `core.types.inline_marker(id)` in their place.
-6. Figures: raster images and clusters of vector drawings, minus equation rules, text
-   underlines, page borders and boxes or tables drawn around text (rounded or not).
-   Short labels inside or right next to a figure belong to it; running text never does,
-   and an image with running text on it is a background, not a figure. A "Figure N"
-   caption within reach is attached.
-7. Text is document content: the inline-marker brackets are replaced by look-alikes
-   wherever they occur in it, so only real inline equations have markers.
-8. Slide decks (`pipeline/slides.py`): a Beamer file, slide-shaped pages that share page
-   labels, or slide-shaped pages with a title on most of them (a PowerPoint or Keynote deck
-   exported as PDF) is read frame by frame: overlay steps that a frame's last page repeats are
-   not read, frame titles are headings, the headline and slide numbers are dropped, and short
-   two-column frames are read left then right. A file may hold several decks (a new one starts
-   at a title slide or a new page size) and each is leveled on its own (docs/layout.md "Slide
-   decks").
+How a page is read, step by step, with the thresholds and the known failure modes: docs/layout.md,
+"How a page is read".
 
 Untrusted input: MuPDF is C code parsing bytes from the internet, and some damaged files
 make it abort the whole process (a glibc double free while rendering). Before a page is
@@ -90,7 +47,6 @@ from readablestem.pipeline.layout.context import (
     LayoutError,
 )
 from readablestem.pipeline.layout.display import (
-    _equation_regions,
     _mark_case_rows,
 )
 from readablestem.pipeline.layout.document import (
@@ -109,7 +65,6 @@ from readablestem.pipeline.layout.glyphs import (
     _BOLD_FONT,
     _TEXT_MAP,
     _Char,
-    _regular_letters,
 )
 from readablestem.pipeline.layout.inline_runs import (
     _classify_row,
@@ -134,13 +89,10 @@ from readablestem.pipeline.layout.rows import (
     line_glyphs,
     page_glyphs,
     page_paint,
-    table_words,
     take_form_fields,
 )
 from readablestem.pipeline.layout.shared import (
     REASON_DRAWING_FRAGMENTS,
-    _CharInfo,
-    _Region,
     _Row,
 )
 from readablestem.pipeline.layout.tables import (
@@ -175,12 +127,9 @@ __all__ = [
     "LayoutError",
     "Strike",
     "_Char",
-    "_CharInfo",
-    "_Region",
     "_Row",
     "_cell_maths",
     "_classify_row",
-    "_equation_regions",
     "_inline_runs",
     "_join_signatures",
     "_line_break",
@@ -188,7 +137,6 @@ __all__ = [
     "_meaningful_title",
     "_page_paths",
     "_page_rows",
-    "_regular_letters",
     "analyze",
     "check_page",
     "crop",
@@ -201,7 +149,6 @@ __all__ = [
     "page_paint",
     "release",
     "render_page",
-    "table_words",
     "tagged_level",
     "take_form_fields",
 ]

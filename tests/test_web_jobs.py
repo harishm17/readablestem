@@ -235,10 +235,10 @@ def test_uploads_in_progress_are_bounded_in_total_and_per_user(web):
             gate.leave(other)
     assert count(web, Job) == 0
 
+    # The place is free again after a success and after a rejection: no 429 follows either.
     assert upload(web.browser, make_pdf(1)).status_code == 303
-    assert gate.in_progress == 0  # released after a success ...
     assert upload(web.browser, b"not a pdf").status_code == 415
-    assert gate.in_progress == 0  # ... and after a rejection
+    assert upload(web.browser, make_pdf(2)).status_code == 303
 
 
 def test_daily_page_quota_returns_429_and_changes_nothing(web):
@@ -277,9 +277,14 @@ def test_when_the_daily_spend_cap_is_reached_uploads_get_a_friendly_503(web):
 def test_status_poll_after_the_session_ends_sends_the_page_to_sign_in(web):
     job_id = job_id_from(upload(web.browser, make_pdf(1)))
     web.browser.cookies.clear()
-    response = web.browser.get(f"/jobs/{job_id}/status?v=x", headers={"HX-Request": "true"})
+    page = f"http://testserver/jobs/{job_id}"
+    headers = {"HX-Request": "true", "HX-Current-URL": page}
+    response = web.browser.get(f"/jobs/{job_id}/status?v=x", headers=headers)
     assert response.status_code == 401
     assert response.headers["hx-redirect"] == "/login"  # not a sign-in page swapped in
+    # The sign-in page says why it is shown, and signing in comes back to the job page.
+    assert "Your session ended." in web.browser.get("/login").text
+    assert login(web.browser, ALICE).headers["location"] == f"/jobs/{job_id}"
 
 
 def test_the_status_answer_of_a_job_that_finishes_carries_the_finished_page(web):
@@ -303,7 +308,7 @@ def test_download_view_and_crops_of_a_finished_job(web):
     download = fetch(web.browser, f"/jobs/{job_id}/download")
     assert download.status_code == 200
     assert download.headers["content-disposition"].startswith(
-        f'attachment; filename="secret-heading-kinematics-{job_id[:6]}-draft.html"'
+        f'attachment; filename="notes-{job_id[:6]}-draft.html"'  # the uploaded file's name
     )
     assert download.headers["content-security-policy"] == VIEW_CSP
     assert "SECRET-DOC-TEXT" in download.text
@@ -363,6 +368,9 @@ def test_delete_now_removes_the_job_and_everything_derived(web):
     # The notice takes focus: a live region present at page load is not announced.
     box = re.search(r"<div[^>]*>\s*<p>[^<]*have been deleted", page)
     assert box and 'role="status"' in box.group(0) and " autofocus>" in box.group(0)
+    # The line says which document went, by its upload time and pages (not its name: the
+    # notice lives in the session cookie, which holds no content).
+    assert "uploaded" in box.group(0) and "(2 pages)" in box.group(0)
     assert web.browser.get(f"/jobs/{job_id}").status_code == 404
     # The upload's usage event stays for the counts, without the file's fingerprint.
     from readablestem.web.db import Event

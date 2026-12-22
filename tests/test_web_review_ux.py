@@ -95,7 +95,8 @@ def test_a_write_from_an_out_of_date_tab_is_refused_and_says_so(ux):
     assert version_of(ux) == 1 and len(edits(ux)) == 1
     page = response.text
     box = section(page, '<div class="error-summary stale-notice"', "</div>")
-    assert 'role="alert"' in box and "autofocus" in box
+    # It takes focus as the page loads, which reads it once: no alert role to read it twice.
+    assert "autofocus" in box and 'role="alert"' not in box
     assert "Your choice was not saved" in box
     assert "changed in another tab or window after this page was opened" in box
     assert "Equation 1 is now: accepted by you." in text_of(box)

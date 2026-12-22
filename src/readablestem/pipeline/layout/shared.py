@@ -243,7 +243,7 @@ class _Row:
     def code(self) -> bool:
         """A line of program code: monospaced throughout (`CODE_MONO_SHARE` of its glyphs),
         upright text, with no picture of a formula in it (code keeps no inline maths). Whether
-        a run of such lines is a code block is `_code_run`'s call."""
+        a run of such lines is a code block is `blocks._code_groups`' call."""
         ink = [c for c in self.ink if not c.blank]
         return (
             bool(ink)
