@@ -305,8 +305,9 @@ What the numbers say, and what they do not:
   `HE` (the gold's own typo), a nuclide with no symbol and a cut-off answer: each a failed fix with
   a required decision.
 
-`scripts/dev_chem.py` and the commands to repeat this (they need an API key and about $3 at list
-price; the replays are free):
+`scripts/dev_chem.py` and the commands that made this (they needed an API key and about $3 at list
+price; the replays were free). The `scripts/dev_*.py` named on this page were removed; they are in
+git at `079619a8`:
 
 ```
 uv run readablestem eval pipeline --task document --set dev-v2 --provider anthropic --max-usd 2.5 \

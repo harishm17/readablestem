@@ -9,7 +9,6 @@ people's material, its `ATTRIBUTION.md` or README names the source and the licen
 | [`eval/`](eval/) | The committed reports: the `baseline-*.json` files the CI regression gate compares against, the `latest-*.json` reports, the gate's tolerances and the corpus records | [docs/eval.md](../docs/eval.md), "How to rerun" |
 | [`gold/`](gold/) | The first answer keys, from OpenStax (CC BY 4.0): equations, headings and figures, layout pages and table pages, with a manifest of hashes | [docs/eval.md](../docs/eval.md) |
 | [`dev-v2/`](dev-v2/) | The extended development set | its [README](dev-v2/README.md) |
-| [`gold-figures-v2/`](gold-figures-v2/) | The second figure answer key, for long descriptions | [docs/eval-figures-long.md](../docs/eval-figures-long.md) |
 | [`authored/`](authored/) | Table documents written for this project (MIT): sources, PDFs and answer keys | [`authored/tables/README.md`](authored/tables/README.md) |
 | [`real-tables/`](real-tables/), [`real-tables-heldout/`](real-tables-heldout/), [`real-tables-heldout2/`](real-tables-heldout2/) | Tables in real, openly licensed documents: a development set and two held-out sets | each folder's README; [docs/tables.md](../docs/tables.md) |
 | [`realworld/`](realworld/) | Real papers from arXiv: the registration of each fresh split with its hash, the candidates, selections, manifests and result records | [docs/eval-realworld.md](../docs/eval-realworld.md), [docs/eval-equation-fresh5.md](../docs/eval-equation-fresh5.md) |
