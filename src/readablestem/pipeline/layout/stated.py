@@ -73,9 +73,9 @@ the page is matched to exactly one owner, by evidence that cannot be satisfied t
   content it was shown in, the one the processor saw (`shown`), and where it was shown in more
   than one the page cannot say whose it is (`CHARS`), so an artifact's clip text on an element's
   line, in its font, is never the element's;
-- every sequence that paints and has an owner resolves through the `ParentTree` to an element
-  whose `/P` links reach the root and that its parent's `/K` lists (else `MCID`). There is no
-  second account to compare with: MuPDF is not asked which element a call is in.
+- a sequence is resolved through the `ParentTree`, to an element whose `/P` links reach the root
+  and that its parent's `/K` lists; one whose element does not is no element's (`_resolve`).
+  There is no second account to compare with: MuPDF is not asked which element a call is in.
 
 A page that fails is read for what it can give (figures from its sequences alone; the headings
 it names are left out and counted), with the cause logged (the constants below say what each
@@ -145,7 +145,6 @@ CHARS = "chars"
 # call's glyphs are (one the font does not map to text reads as U+FFFD; one the text layer left
 # out, as a root sign did on a census page, maps well): the call is no character's, so no one's.
 NO_CHAR = "no_char"
-MCID = "mcid"  # the ParentTree gives a sequence an element whose `/P` chain does not reach the root
 LIMIT = "limit"  # more work than a page may take (a hostile file), or too many paths
 
 MAX_ELEMENTS = 250_000  # structure elements walked on one page: a hostile file is not read
@@ -1210,10 +1209,6 @@ def tags(page: pymupdf.Page) -> Tags:
     text: two census books set a numbered heading as a list item, `L > LI > [Lbl, Lbody > H1]`,
     the number in the `Lbl` beside the `Lbody` the `H1` is in, so the stated text is the heading
     without its number. Never raises."""
-    return _read_tags(page, headings=True)
-
-
-def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
     try:
         tree = _tree_of(page)
         if tree.root is None:
@@ -1222,9 +1217,9 @@ def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
         page_type.turn_page(page)
         # The one content run of the page, for the figures and the headings both. Its painting
         # calls are recorded (the run that also runs the pattern cells) only for a page with a
-        # tiling pattern, or one whose sequences may name a heading for a caller that wants them,
-        # and MuPDF's device runs (`_paint`) only if they do.
-        full = _reads_pattern_cells(page, tree) or (headings and _may_name_heading(page, tree))
+        # tiling pattern, or one whose sequences may name a heading, and MuPDF's device runs
+        # (`_paint`) only if they do.
+        full = _reads_pattern_cells(page, tree) or _may_name_heading(page, tree)
         marks = _marks_or_none(page, tree) if full else None
         recorded = marks is not None
         if marks is None:  # the sequences alone: no painting is read, no heading is
@@ -1234,12 +1229,10 @@ def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
         found = _figures_of(nodes, marks, tree, page)
     except _Failed as failure:  # more work than a page may take
         log.warning("stated: a page's figures were not read: %s", failure.why)
-        return _unread_tags(page, headings)
+        return _unread_tags(page)
     except Exception as exc:
         log.warning("stated: a page's figures could not be read: %s", type(exc).__name__)
-        return _unread_tags(page, headings)
-    if not headings:
-        return Tags(found)
+        return _unread_tags(page)
     shown, left_out, empty = _headings_of(page, tree, nodes, marks if recorded else None, owners)
     return Tags(found, shown, left_out, empty)
 
@@ -1257,17 +1250,15 @@ def _marks_or_none(page: pymupdf.Page, tree: _Tree) -> _Marks | None:
     return None
 
 
-def _unread_tags(page: pymupdf.Page, headings: bool) -> Tags:
+def _unread_tags(page: pymupdf.Page) -> Tags:
     """What a page whose reading failed gives: no figures and no headings, the page marked
-    unread, and (for a caller that wants the headings) the count of those its own sequences
-    name (`_named_headings`), so the headings the failure took are left out and counted, not
-    lost. Never raises."""
+    unread, and the count of the headings its own sequences name (`_named_headings`), so the
+    headings the failure took are left out and counted, not lost. Never raises."""
     left_out = 0
     with contextlib.suppress(Exception):
         tree = _tree_of(page)
         tree.unread.add(page.number or 0)
-        if headings:
-            left_out = _named_headings(page, tree)
+        left_out = _named_headings(page, tree)
     return Tags(left_out=left_out)
 
 
@@ -1685,18 +1676,10 @@ _UNMARKED, _ARTIFACT, _MASKED = -1, -2, -4
 _DOUBT = -5  # `_attribute`: a character that several owners may have painted and no rule settles
 
 
-def _shown_owners(run: _Run, owners: list[int], *, strict: bool = True) -> set[int]:
+def _shown_owners(run: _Run, owners: list[int]) -> set[int]:
     """The owners of the marked content that text which paints nothing (a clip) was shown in,
-    from the processor. Raises `_Failed(MCID)` for one in a sequence whose element the file's
-    tree does not hold (`_check_reported`), unless `strict` is off (the headings, which read only
-    the elements they name)."""
-    found: set[int] = set()
-    for seq in run.marks.unpainted:
-        owner = owners[seq] if seq >= 0 else _UNMARKED
-        if owner == -3 and strict:
-            raise _Failed(MCID)
-        found.add(owner)
-    return found
+    from the processor."""
+    return {owners[seq] if seq >= 0 else _UNMARKED for seq in run.marks.unpainted}
 
 
 def _owner_of_call(run: _Run, owners: list[int], call: int) -> int:
@@ -1889,7 +1872,7 @@ def _read_headings(
     _, owned, doubt = _attribute(
         facts,
         lambda call: _owner_of_call(run, run.owners, call),
-        _shown_owners(run, run.owners, strict=False),
+        _shown_owners(run, run.owners),
     )
     spoiled = {
         head_of[c]
