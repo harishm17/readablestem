@@ -9,6 +9,10 @@
   used: the list of printed words sent with a table, the prompt `table_facts`, and the rule that
   sent a very large table to the cheap model alone. The vendor document no longer mentions it.
   Conversion output is unchanged.
+- Removed the setting `FIGURE_LABELS_ALWAYS` (off in production, never on). The prompts it could
+  turn on for every figure stay in use where they already were: a box with typed words the main
+  model called no equation. The eval guard now asks for a figure measurement when one of them
+  changes. Conversion output is unchanged.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

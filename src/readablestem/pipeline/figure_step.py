@@ -201,8 +201,9 @@ LONG_PROMPT_VERSION = load_prompt(LONG_PROMPT_NAME).version
 # fields, and alt text rules that describe what is shown and never the result.
 EXAM_PROMPT_NAME = "figure_exam"
 EXAM_PROMPT_VERSION = load_prompt(EXAM_PROMPT_NAME).version
-# The three prompts sent instead with `FIGURE_LABELS_ALWAYS`: the same, and the context
-# part says what "Labels in the figure:" is for and is not.
+# The three prompts sent instead for a box with typed words that the main model called no
+# equation (`describe(labels=True)`): the same, and the context part says what "Labels in the
+# figure:" is for and is not.
 FACTS_PROMPT_NAMES = {
     PROMPT_NAME: "figure_facts",
     LONG_PROMPT_NAME: "figure_long_facts",
@@ -389,7 +390,7 @@ def figure_context(
     element: Element, context_text: str | None, *, labels: bool = False
 ) -> str | None:
     """Caption plus nearby text, for `VisionRequest.context_text` (fenced by the client).
-    With `labels` (long descriptions on, or `FIGURE_LABELS_ALWAYS`), also the text printed in
+    With `labels` (long descriptions on, or `describe(labels=True)`), also the text printed in
     the figure itself, so the model can read tick labels, category names and values exactly.
     A chart's own values are not read from the file's drawing paths."""
     caption = (element.caption or "").strip()
@@ -921,21 +922,20 @@ def describe(
     description, data table and colour flag). Never raises for model or validation
     problems (they become FAILED/ABSTAINED fixes); raises BudgetExceeded when spend is
     refused. `labels`: the characters the PDF has under the box go with the request as the
-    labels printed in the figure, whatever the settings say (a box the main model called no
+    labels printed in the figure, in every mode (a box the main model called no
     equation that is not prose, `pipeline.not_equation`)."""
     options = run_options.current()
     exam = options.exam_mode
     long = options.long_descriptions and not exam  # values and trends are results
     name = EXAM_PROMPT_NAME if exam else LONG_PROMPT_NAME if long else PROMPT_NAME
-    always = settings.figure_labels_always or labels
-    prompt = load_prompt(FACTS_PROMPT_NAMES[name] if always else name)
+    prompt = load_prompt(FACTS_PROMPT_NAMES[name] if labels else name)
     schema: type[FigureOutput] = (
         FigureLongOutput if long else FigureTextOutput if exam else FigureOutput
     )
     # An exam asks for the transcription of a picture of writing and nothing else long.
     limit = LONG_MAX_OUTPUT_TOKENS if long or exam else MAX_OUTPUT_TOKENS
     tiny = is_tiny(element)
-    context = figure_context(element, context_text, labels=long or always)
+    context = figure_context(element, context_text, labels=long or labels)
     # The model reads a reduced copy when `figure_model_max_edge_px` is set; `png` itself is
     # what everything a person sees keeps using.
     sent = shrink_png(png, settings.figure_model_max_edge_px)
@@ -985,7 +985,7 @@ def describe(
         short = (
             _alt_only(prompt)
             if exam
-            else load_prompt(FACTS_PROMPT_NAMES[PROMPT_NAME] if always else PROMPT_NAME)
+            else load_prompt(FACTS_PROMPT_NAMES[PROMPT_NAME] if labels else PROMPT_NAME)
         )
         again = attempt(settings.main_model, short, FigureOutput, MAX_OUTPUT_TOKENS)
         again.calls = [*candidate.calls, *again.calls]

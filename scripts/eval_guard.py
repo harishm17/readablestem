@@ -197,23 +197,23 @@ WHOLE_PIPELINE_REPORTS = ("latest-document.json", REPLAY_RECORD)
 # never sends it.
 UNMAPPED = "unmapped: "
 # Prompt file (without .md) -> the committed reports that send it. A prompt that is not listed
-# fails (`DEFAULT_PROMPT_REPORTS`). Listed nowhere on purpose: `figure_facts`,
-# `figure_long_facts`, `figure_exam_facts` and `table_facts` (off in every report and in
-# production: whoever turns one on measures it and maps it here).
+# fails (`DEFAULT_PROMPT_REPORTS`).
 PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     "equation": ("latest-equations.json", "latest-document.json"),
     "equation_line": ("latest-equations.json", "latest-document.json"),
     "equation_notation": ("latest-equations.json", "latest-document.json"),
     "figure": ("latest-figures.json", "latest-document.json"),
     "figure_exam": ("latest-figures.json", "latest-document.json"),
+    "figure_exam_facts": ("latest-figures.json", "latest-document.json"),
+    "figure_facts": ("latest-figures.json", "latest-document.json"),
     "figure_long": ("latest-figures.json", "latest-document.json"),
+    "figure_long_facts": ("latest-figures.json", "latest-document.json"),
     "judge_figure": ("latest-figures.json",),
     "judge_long_description": ("latest-figures.json",),
     "table": ("latest-tables-local.json", "latest-document.json"),
     # The scanned and handwritten pages pass is not in the document task's sections (typed
     # PDFs), so its report is the practice-set run of the pass itself (docs/eval-handwriting.md).
     "image_page": ("latest-image-pages.json",),
-    "image_page_notation": ("latest-image-pages.json",),
     "page_reader": PAGE_READER_REPORTS,
     "page_reader_figure": PAGE_READER_REPORTS,
     # Page order is always on (`config.page_order_model`), so the document task sends it.

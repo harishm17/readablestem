@@ -113,9 +113,6 @@ class Settings(BaseSettings):
     # Output limit of one page's call, thinking included: 16,000 is what the development
     # measurement ran with (a page of a hundred lines answers with about as many numbers).
     page_order_max_output_tokens: int = Field(default=16000, ge=1024, le=32000)
-    # WS6.12 part 3: the labels printed inside a figure go with every figure request, not only
-    # with long descriptions, and all three figure prompts say what they are for.
-    figure_labels_always: bool = False
     # The table search without its time limit (pipeline.tables.DetectorBudget), for evals and
     # replays only (eval.measure.replay_settings): a score must not depend on how busy the
     # machine was. A job keeps the limit; a page it stops is listed in the job's facts.

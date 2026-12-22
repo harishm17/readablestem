@@ -236,13 +236,13 @@ same single call per attempt (`max_output_tokens` 4,096), and the context also g
 (`Element.text`, at most 600 characters, fenced like the rest). Routing and
 the status rules above are unchanged; the answer adds (`pipeline/figure_details.py`):
 
-With `FIGURE_LABELS_ALWAYS` on (off in code and in production; turning it on needs a
-`PIPELINE_VERSION` bump), the labels go with the figure request in every mode (off, on, an
-exam), and the step sends `figure_facts.md`, `figure_long_facts.md` or `figure_exam_facts.md`
-instead of `figure.md`, `figure_long.md` or `figure_exam.md`: the same text, with a part that
-says what the labels are for (spelling and reading a printed label or number exactly) and what
-they are not (a description, or an order of the labels; in an exam, no reason to state a
-result). Chart paths stay withheld. Off, every request is what it was.
+For a box with typed words that the main model called no equation, the labels go with the
+figure request in every mode (long descriptions off or on, an exam), and the step sends
+`figure_facts.md`, `figure_long_facts.md` or `figure_exam_facts.md` instead of `figure.md`,
+`figure_long.md` or `figure_exam.md`: the same text, with a part that says what the labels are
+for (spelling and reading a printed label or number exactly) and what they are not (a
+description, or an order of the labels; in an exam, no reason to state a result). Chart paths
+stay withheld.
 
 | Field on `FigureFix` | Stored when | Check and tier |
 |---|---|---|
