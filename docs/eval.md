@@ -25,10 +25,8 @@ system.
 
 ## Versions of the committed reports
 
-The package version in `pyproject.toml` (0.1.0) is never bumped and is not named anywhere
-the product shows (the package's `__version__` was deleted on 2026-12-14, when the review
-record still said "ReadableSTEM 0.1.0"). The version a result is measured under is the
-**pipeline version**,
+The package version in `pyproject.toml` (0.1.0) is never bumped and is not named anywhere the product
+shows. The version a result is measured under is the **pipeline version**,
 `PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.35 as of 2026-12-14; its comment lists what
 each bump changed). Every report records it as `pipeline_version`, and so does a converted
 document (`DocumentResult.pipeline_version`); `eval gate` lists a change of it under the
@@ -54,33 +52,20 @@ wrote as text and one is another kind, all held by the text layer: 0.968 without
 1.000 without all 11), 0 axe and 0
 static violations, $0.200. `eval gate --require-current` passes both against their baselines.
 
-Made again at 0.5.35 (2026-12-14, headings at `186b4d39`, tables local at `083aba26`, both clean trees). The layout switches are gone (CHANGELOG 0.5.35), so both tasks now read the layout production runs; until now they called `layout.analyze` with its defaults, every switch off, whatever the settings said. Headings: 113 predicted (105 before), precision 0.850 (96 of 113; 0.914 before), recall 0.793 (96 of 121) and level accuracy 0.740 the same, F1 0.821 (0.850). The 8 more are two bold run-in labels of the worked examples, 4 each, all on weak evidence (optional notes 28 to 36, no decision). The cleanup did not make them: the commit before it (`b16462ec`) gives 105 with the eval's old call and 113 when that call is given production's six switches, so production has made these headings since the switch release of 2026-11-23 and this record is the first to measure it. The run-in label rule (`layout/joins.py`, `_mark_run_in_labels`) does not mark them under the production layout; open, briefs/wave-16/OPEN-PROBLEMS.md. The gate passes (the baseline's precision is 0.850). Tables local: one false table fewer (5 to 4), detection precision 0.974 to 0.980, required decisions 200 to 199; every other score the same. `eval gate --require-current` passes for both.
-
-Made again at 0.5.33 (2026-12-12): every headings score and every tables-local score is the same as at 0.5.32 (the label and page-check changes touch only page-reader answers, which neither task reads; only the timing percentiles moved); `eval gate --require-current` passes for both. Made again at 0.5.32 (2026-12-12): every headings score and every tables-local score is the same as at 0.5.31 (the label fix touches only page-reader answers, which neither task reads). Made again at 0.5.31 (2026-12-11): every headings score and every tables-local score is the same as at 0.5.30 (the step 2 changes touch neither task); `eval gate --require-current` passes for both. Made again at 0.5.30 (2026-12-10): every headings score and every tables-local score is
-the same as at 0.5.29 (the review-172 cell fixes change no cell of the recorded tables). Made again at 0.5.29 (2026-12-09): every headings score and every
-tables-local score is the same as at 0.5.28. Made again at 0.5.28 (2026-12-08, same 3 sections and 45 documents). Headings: detection is the
-same as at 0.5.27 (F1 0.850, 96 of 121); the review load is not. Weak evidence for a heading is
-an optional note now and no longer a decision,
-so the 8 headings that were asked about at 0.5.27 (4 decisions, 6 of the 8 wrong) are accepted:
-required decisions 4 to 0, accepted headings 97 to 105 with precision 0.969 to 0.914 (3 wrong to
-9), flag recall 0.18 to 0, optional notes 20 to 28. Six wrong headings that a reviewer was asked
-about are now shown only as notes. Tables local: detection, structure and header scores are
-the same; TEDS is 0.9161 (0.9155 at 0.5.27), TEDS with headers 0.9006 (0.9000), and the same two
-with the tables the page found 0.9448 and 0.9289 (0.9442, 0.9283). The whole move is one table of
-one document, the grid style of `physics/6-3-rotational-motion` (`tab-002`). Its overbar glyph
-(a one-glyph Type 3 font Chromium prints a macron with) was given a box 219 pt tall by MuPDF, which
-took the table's `x = v̄t` cell away from it at 0.5.28 (at 0.5.27 the table took two lines of a paragraph
-that run past it and said none of their words);
-`pipeline/glyph_boxes.py` now keeps a glyph's box at its glyph, and that cell reads again with
-its overbar (the table still fails in local mode, `table_not_rebuilt`, either way). The false-table
-count stays 5.
+Made again at 0.5.35 (2026-12-14, headings at `186b4d39`, tables local at `083aba26`, both clean
+trees). Both tasks read the layout production runs; before 0.5.35 they ran it with every switch
+off. Headings: 113 predicted (105 before), precision 0.850 (96 of 113; 0.914 before), recall 0.793
+(96 of 121) and level accuracy 0.740 the same, F1 0.821 (0.850). The 8 more are two bold run-in
+labels of the worked examples, 4 each, all on weak evidence (optional notes, no decision);
+production has made them since 0.5.18. Tables local: 4 false tables (5 before), detection precision
+0.980; every other score the same. The accounts of 0.5.28 to 0.5.33 are in git
+([history.md](history.md)).
 
 **What CI holds a pull request to.** The gate measures the code as it is: a `latest-*.json`
 report is held to its baseline only when this pipeline version made it (`eval gate
 --require-current` refuses `pipeline X (code: Y)`). Headings and tables-local cost nothing,
-so CI's `eval-gate` job gates those two, re-made at 0.5.28. Equations, figures and document
-need a paid run, so no PR gate reads them: equations and document were re-made by hand at
-0.5.28 (table above), figures is a historical record of the 0.5.0 system. A recording could not
+so CI's `eval-gate` job gates those two. Equations, figures and document need a paid run, so no PR
+gate reads them; the table above says when each was made by hand. A recording could not
 stand in for a paid run: a replay of the recorded answers held none of the requests those three
 tasks make (0 of 60, 26 and 114 answered). A paid recording of the three is owed before they can
 gate a pull request. The same job replays the corpus against the committed record (`eval burden
@@ -357,10 +342,7 @@ equation scorer used to leave out, which made correct output count as "not found
 - *Table cells.* A rebuilt table is one TABLE element, but its cells hold formulas, and the
   output HTML a student reads has them inside the table. Every math cell (validated MathML),
   and every cell of text that states math with raised or lowered characters (`x²`,
-  `10^(-3)`), is an inline equation of the page that the scorer aligns to the gold. This used
-  to be a second reading kept beside the registered one (`table_maths_reading`, read by
-  `flag_features.read_items`); it is the one reading now, and items recorded before this change
-  keep the old key, which `read_items` still merges.
+  `10^(-3)`), is an inline equation of the page that the scorer aligns to the gold.
 - *Math written as text with raised or lowered characters.* An equation element the pipeline
   left as text (`Element.script_runs`: `H₂O`, `cm³`) and a text token with Unicode
   superscript or subscript characters or a `^(...)` run are read as scripts, `<msub>` or
@@ -460,9 +442,7 @@ gains `metrics.long_descriptions` and a "Long descriptions" table:
 | `required_decisions`, `tables_offered` | figures needing a decision; data tables read from the image, offered as optional extras (not in the file until a reviewer adds them, never a decision; `required_for_values` in reports before 2026-10-09, when each was a decision) |
 
 The long judge is not calibrated against human labels yet. The 13 gold figures are too few for a
-pass-rate claim; a 50-figure set (`data/gold-figures-v2/`, drawn by a written seeded rule from CC BY
-sources) and a draft pre-registration with a plan for comparing the judge with a person are in
-[eval-figures-long.md](eval-figures-long.md).
+pass-rate claim. A 50-figure set was drafted and never run; it is in git ([history.md](history.md)).
 
 ### document
 
@@ -640,10 +620,10 @@ those `UNGUARDED_SETTINGS` names with a reason (the model ids, which `models` re
 colors and the spoken reading in the output page; which file kinds the upload takes in; sharing
 and packaging), so a setting added to the profile is guarded from the start; and the module
 constants of `GUARDED_CONSTANTS`: the confidence bars and rules that accept or review
-an answer (`equation_step.PAGE_AGREE_CONFIDENCE`, `figure_step`, `heading_step.ACCEPT_AT`), and what a request holds (output room,
-effort, the crop's padding and resolution, the text sent with it). Not in it: where a line or a
-table sits on the page, language and outline rules, parser safety limits, spend, retries,
-timeouts, and a number written inside a function; those are what the pipeline version and the
+an answer (`equation_step.PAGE_AGREE_CONFIDENCE`, `figure_step`), and what a request holds
+(output room, effort, the crop's padding and resolution, the text sent with it). Not in it:
+where a line or a table sits on the page, language and outline rules, parser safety limits, spend,
+retries, timeouts, and a number written inside a function; those are what the pipeline version and the
 replay of the corpus (`eval burden`) are for. A run uses the settings of its environment (the
 code's defaults) unless it is given `--profile production`; the gate compares a report with the
 code's defaults, or with the profile's values when the report says it ran under the profile, so a
@@ -834,8 +814,9 @@ real cost, so a fake run checks the plumbing and nothing else (all scores are 0)
 contains one of the strings (`--sections latex-matrices 5-2-solve`): a slice of a set for a run
 that has to stay small, applied before `--every` and `--limit`; the report's `dataset` records
 it.
-The real-world set (arXiv papers compiled by their authors, gold from the authors' own LaTeX, a registered
-held-out split; `scripts/realworld_*.py`): its report is `eval-realworld.md` in git ([history.md](history.md)).
+The real-world set (arXiv papers compiled by their authors, gold from the authors' own LaTeX, a
+registered held-out split) is built by `scripts/realworld_build.py`. Its report, `eval-realworld.md`,
+is in git ([history.md](history.md)).
 
 `--scanned` (document task, development sets) turns every printed page into the image-only PDF
 of a degraded scan before it is converted, adds a prose word error rate and, with
@@ -955,23 +936,15 @@ never a home path; the command prints the full path (`kept: ...`). `$XDG_CACHE_H
 for a `--fake` run, a replay (`--answers-offline`), the tables task in local mode (no model), or
 the sealed dev-v2 check part (its items are not listed, by design). A folder is made fresh for
 each run, so a held-out run never replays an earlier one. The scripts that already keep an
-answers file and items per run (`scripts/realworld_run.py`, `handwriting_eval.py`,
-`typed_scans_check.py`) are unchanged.
+answers file and items per run (`scripts/handwriting_eval.py`, `typed_scans_check.py`) are
+unchanged.
 
-**Privacy and pruning.** A recording holds the text layers of the evaluated PDFs and the model's
-answers: `runs/` and each run folder are mode 0700 and every file in them 0600. Delete old runs
-with
+**Privacy.** A recording holds the text layers of the evaluated PDFs and the model's
+answers: `runs/` and each run folder are mode 0700 and every file in them 0600. Old runs are
+deleted by hand. Keep every run a committed report names under `recording.run`.
 
-```
-uv run readablestem eval prune --older-than 90 --dry-run
-uv run readablestem eval prune --older-than 90 [--set dev-v2 ...]
-```
-
-which removes the runs of `~/.cache/readablestem/<set>/runs/` older than that many days (by the
-timestamp in the folder name; any other folder is left alone) and keeps every run a committed
-report names under `recording.run` (it reads the tracked `*.json` files of the repository).
-`--dry-run` lists what would go. The chemistry block's `chem_right_excl_times` and `silent_harm`
-are report fields to read; no gate, floor or tolerance uses them.
+The chemistry block's `chem_right_excl_times` and `silent_harm` are report fields to read; no gate,
+floor or tolerance uses them.
 
 ### Eval guard (`eval-guard.yml`)
 
@@ -985,8 +958,8 @@ unchanged is not a change) fails unless it also changes the matching
 `data/eval/latest-*.json` report(s). The message points to "How to rerun". The mapping is in
 `scripts/eval_guard.py` (tests: `tests/test_eval_guard.py`): a prompt needs the reports of
 the tasks that use it (`equation*.md`: equations and document; `figure*.md`: figures and
-document; `judge_*`: figures; `check_equation` and `check_figure`: that task; `table.md`:
-tables local and document; `image_page*.md`, `IMAGE_PAGES_MODEL` and
+document; `judge_*`: figures; `table.md`: tables local and document; `image_page*.md`,
+`IMAGE_PAGES_MODEL` and
 `ANTHROPIC_EFFORT_IMAGE_PAGES`: `latest-image-pages.json`, a run of the scanned and handwritten
 pages pass (the document task reads typed PDFs and never calls that pass; the committed one is the
 36-page typed-scans run of `scripts/typed_scans_check.py`, first made at 0.5.28, docs/eval-image-pages.md;
@@ -997,8 +970,7 @@ reader is off); a change to the Claude model pair
 needs all four Claude reports (equations, headings, figures, document); the OpenAI pair
 needs the tables report, which records it. A prompt or a model setting the tables do not
 list fails with the name of the table to add it to (`PROMPT_REPORTS`, `MODEL_REPORTS`): no
-report is assumed to send it. Unlisted on purpose, because no report sends them: the `*_facts`
-prompts (off everywhere) and `DECISIONS_MODEL`.
+report is assumed to send it.
 
 **A report counts when it was made with the change that needs it, judged by content.** Let R be
 the commit the report says made it: `provenance.commit` of a report or record (the top-level
@@ -1115,14 +1087,10 @@ the same file in different places (GitHub's merge commit of a pull request).
 The guard prints the waiver and the reports it did not need, so a reviewer sees it. Prompt text a
 model reads is never a refactor: change it and re-run.
 
-## Tables (`--task tables`, 2026-10-09)
+## Tables (`--task tables`)
 
-Code: `eval/tables.py`; the design is in the author's private research notes, which are not in this
-repository. The numbers of the model mode, and of the document task with tables on and off, are in
-[tables.md](tables.md), "Tables on, on the development sets". The document task's report has a
-`table_cell_maths` block (formulas of the gold's table cells found in the output's cells;
-`eval/table_maths.py`).
-
+Code: `eval/tables.py`. The document task's report has a `table_cell_maths` block (formulas of the
+gold's table cells found in the output's cells; `eval/table_maths.py`).
 
 | Set | Where | License | Documents | Data tables | Layout tables |
 |---|---|---|---|---|---|
@@ -1200,12 +1168,10 @@ research archive.
 
 ### Real documents (the gate's second part)
 
-The OpenStax prints cannot show what the research's challenge found on four real lab
-manuals (393 pages): vector figures, tables of contents and equations taken for tables
-(precision 0.68) and blank worksheet tables cut to their header row (full-extent recall
-0.72). So the task also checks detection on a private set of real course PDFs when there
-is one: `private-inputs/tables/` (git-ignored; or `--real-dir`) with the PDFs and
-`labels.json`:
+The OpenStax prints cannot show what real course files do to a detector: vector figures, tables of
+contents and equations taken for tables, and blank worksheet tables cut to their header row. So the
+task also checks detection on a private set of real course PDFs when there is one:
+`private-inputs/tables/` (git-ignored; or `--real-dir`) with the PDFs and `labels.json`:
 
 ```
 {"schema_version": 1,
@@ -1224,24 +1190,16 @@ at least 75% of that prediction lies inside it (not cut short, not merged with a
 `metrics.real_documents` holds counts only: documents, pages, labeled, predicted and true
 tables, `precision`, `full_extent_recall` (Wilson intervals), `any_extent_recall`, error
 codes and the labels file's SHA-256. No file name, page or text leaves the private folder.
-The research's four public manuals are copyrighted: use them for local work only, never
-commit them or their labels.
 
 `data/real-tables/` is a committed set of the same shape: five openly licensed (CC BY 4.0)
 lecture notes, textbook and tutorial extracts, 64 pages, 25 labeled tables, with the floors and
 the licenses in its README. Run it with `--real-dir data/real-tables`, free and without a model
-(about four minutes). First measured 2026-10-21: precision 1.000 (14 of 14), full-extent recall
-0.560 (14 of 25): the recall floor was missed. It is a development set now (the detector was
-tuned on it, docs/tables.md "Recall on real documents"): after the fixes precision 1.000 (23 of 23)
-and recall 0.920 (23 of 25). `data/real-tables-heldout/` is a fresh set of seven CC BY papers, 58
-pages, 39 labeled tables, registered (documents, labels, floors, selection rule) before any
-detection ran on it and run once: precision 0.914, full-extent recall 0.744, both under the floors
-(docs/tables.md has the table-by-table account). A second fresh set, `data/real-tables-heldout2/`
-(ten CC BY documents, 100 pages, 58 tables, registered before the run), gave precision 1.000 (55 of
-55) and full-extent recall 0.948 (55 of 58), both floors met, the same on `main` and on the
-round-two branch; `data/real-tables-heldout` is a development set from that round on. The committed `latest-tables-*` reports are made
-without a real-document directory; check the floors on them with `eval gate --current <a run made
-with --real-dir>`. A private `private-inputs/tables/` of your own course PDFs is still the better
+(about four minutes). It and `data/real-tables-heldout/` (seven CC BY papers, 39 tables) are
+development sets: the detector was changed on both. The held-out result is from
+`data/real-tables-heldout2/` (ten CC BY documents, 58 tables): both floors met
+([tables.md](tables.md), "Recall on real documents"). The committed `latest-tables-*` reports are
+made without a real-document directory; check the floors on them with `eval gate --current <a run
+made with --real-dir>`. A private `private-inputs/tables/` of your own course PDFs is still the better
 test (lab-manual worksheets are not among the twelve papers).
 
 ### Gate
@@ -1340,7 +1298,6 @@ small synthetic set.
 uv run readablestem gold fetch --set heldout --allow-retired --date 2026-10-13   # ~25 requests
 uv run readablestem gold verify --set heldout
 uv run readablestem eval render --set heldout --all            # prints 15 PDFs, counts pages
-uv run readablestem eval equations --set heldout --self-check  # plumbing only, always 1.0
 uv run readablestem eval pipeline --set heldout --task document --max-usd N
 ```
 
@@ -1387,8 +1344,8 @@ It is a development set: numbers on it say nothing about documents in general, a
 tuned against it is not validated until it passes a set nobody tuned against.
 
 **What it holds.** Gold for OpenStax sections and authored documents, with every item
-labeled with the Tier 2 classes it belongs to. Items per class (the `summary.md` table;
-`readablestem gold devset summary` prints it; Check counts are totals of the sealed part):
+labeled with the Tier 2 classes it belongs to. Items per class (Check counts are totals of the
+sealed part):
 
 | Class | Item | Backlog | Target | OpenStax | Authored | Dev | Check |
 |---|---|---|---|---|---|---|---|
@@ -1450,23 +1407,23 @@ editions are accepted by the decision of 2026-10-13
    Chemistry: Atoms First 19.3 and 14.7 (1.0), Algebra and Trigonometry 7.2 (0.82) and
    Elementary Algebra 5.5 (0.65, a mixture-application section that repeats Intermediate
    Algebra 4.3). The chosen sections' values are in
-   `selection.json` (highest: 0.031); `gold devset verify --overlap` recomputes
-   them against the held-out folder's archive cache.
+   `selection.json` (highest: 0.031).
 3. `gold devset verify` (and a test) fails if a dev file is from a held-out section or book.
 
 The held-out sections' archive pages are read from `~/.cache/readablestem/heldout/openstax` only
 to compute these numbers; none is stored in the repository or its caches.
 
-**How the sections are chosen** (`gold/devset.py`, `gold devset select`, deterministic and
-pinned to archive 20260604.144757): candidates are the numbered sections of the candidate
-books with at least 300 words and overlap below 0.05, not used in earlier development. Each
-candidate's items are classified (`gold/devset_classify.py`: MathML shape, the sup and sub
-elements of the page, heading text, `dl`/`pre` blocks). A greedy rule takes the section with
-the most still-needed items per printed page until the class targets in `selection.json` are
-met, prints each winner first (Chromium, as `eval render` does) and drops one longer than
-30 Letter pages, the most the pipeline accepts; sections that repeat a chosen section
-(8-gram overlap above 0.2) are skipped. Key-terms pages of the chosen chapters supply the
-glossary entries. The dev part is 17 sections and one key-terms page of OpenStax (233 Letter pages) and 10 authored documents (105 pages): 28 documents, 338 pages, `manifest.json` SHA-256 `df760b3f59cdebe6c7eda3d6c13663d7ae5535881503f0b12da92fc60ecdf9c6`. The check part is 5 OpenStax sections and 4 authored documents, 101 pages. No section is over the limit (the longest is 30 pages).
+**How the sections were chosen** (deterministic, pinned to archive 20260604.144757; the rules are in
+`selection.json`): candidates were the numbered sections of the candidate books with at least
+300 words and overlap below 0.05, not used in earlier development. Each candidate's items were
+classified by MathML shape, the sup and sub elements of the page, heading text and `dl`/`pre`
+blocks. A greedy rule took the section with the most still-needed items per printed page until
+the class targets were met, and dropped one longer than 30 Letter pages. Sections that repeat a
+chosen section (8-gram overlap above 0.2) were skipped. Key-terms pages of the chosen chapters
+supply the glossary entries. The dev part is 17 sections and one key-terms page of OpenStax (233
+Letter pages) and 10 authored documents (105 pages): 28 documents, 338 pages, `manifest.json`
+SHA-256 `df760b3f59cdebe6c7eda3d6c13663d7ae5535881503f0b12da92fc60ecdf9c6`. The check part is 5
+OpenStax sections and 4 authored documents, 101 pages.
 
 **Records.** OpenStax records are the four kinds `gold fetch` writes (equation, figure, table,
 heading; ids and fields unchanged) with `classes` added, equations also with
@@ -1508,20 +1465,18 @@ depends on the installed fonts and hyphenation dictionaries, so the committed PD
 rebuild, are the inputs.
 
 ```
-uv run readablestem gold devset summary                  # items per class
-uv run readablestem gold devset verify [--overlap]       # manifest, seal, held-out rules
-uv run readablestem eval equations --set dev-v2 --self-check
+uv run readablestem gold devset verify       # manifest, seal, held-out rules
 uv run readablestem eval pipeline --task document --set dev-v2 --fake
 uv run readablestem eval pipeline --task headings --set dev-v2 --part check --max-usd 2
 uv run readablestem eval pipeline --task tables --set dev-v2 --fake
 ```
 
-The set is committed whole. The command that built it (`gold devset build`) is in git at `bfe933e8`;
-the authored part's builder is `data/dev-v2/authored/build_authored.py`.
+The set is committed whole. The commands that chose and built it (`gold devset select` and `build`) are
+in git at `bfe933e8`; the authored part's builder is `data/dev-v2/authored/build_authored.py`.
 
 `--set dev-v2` works on `eval pipeline` (equations, headings, figures, document and tables;
 reports go to `.local/eval/dev-v2/` for dev, not to `data/eval/`), `eval equations`
-(`--self-check`, dev only) and `eval render` (dev pages). `--fake` is allowed on both
+(dev only) and `eval render` (dev pages). `--fake` is allowed on both
 parts: a fake run still prints the sections and runs the layout and heading code, with every
 model call refused at zero cost (the cost lines of a fake run are simulated reservations,
 not spend).
@@ -1552,8 +1507,7 @@ the equation results. **Plumbing run (2026-10-14, `--fake`, no model call).** Al
 finished complete, without page errors: on dev equations 1,809 of 1,809, headings 28 of 28
 pages, figures 28 of 28, tables 31 of 31 documents, document 28 of 28 pages (338 Letter pages;
 0 static and 0 axe violations); on check equations 508, headings 10 pages, figures 11, tables 14
-documents, document 10 pages (101 pages). `eval equations --set dev-v2 --self-check` scores
-the 1,809 gold equations against themselves 1.0 with 0 errors. The fake client refuses every
+documents, document 10 pages (101 pages). The fake client refuses every
 model call, so the model tasks score zero by construction (equations: every one `failed`,
 exact_lenient 0.000; document: matched_exact_lenient 0.000) and say nothing about quality. The two
 tasks that run no model give a first look at how the layout step does here, on the dev part:
@@ -2224,9 +2178,7 @@ LaTeX document, gave fewer than 3 gold pages, were over 200 pages or failed in L
 pages and 351 blocks. 45 documents, 176 pages and 2,139 blocks in all. The registry
 (`data/gold/layout/layout-heldout-2.json`) is committed as the first set's was; the files stay
 in the cache folder. No page, gold block or picture of the set was opened or printed, and no
-reader or `eval order` was run on it. The commands left out the papers of every registered set
-already; `draw-books` and `draw-course` did not read the layout registries, so a first-set
-book or repository could have been drawn again, and they do now (`registered_sources`).
+reader or `eval order` was run on it. The commands left out the papers of every registered set.
 
 No page of the held-out set was opened while it was built, and none is while the reader is
 worked on: `eval bar` reads its scores, and a failing page is not looked at. What it still
@@ -2619,6 +2571,12 @@ uv run readablestem eval outputs --only r18_arxiv_opt        # one file
 uv run readablestem eval outputs --from kept.json            # report on a kept replay
 ```
 
+**Pictures.** Beside the audit, each upload's row holds `pictures` (`eval/pictures.py`):
+`not_converted`, the figures shown as the picture of the original, by reason; `other_pictures`,
+equations, tables and paragraphs shown as pictures; `empty_alt`, pictures the page does not mark as
+decoration and gives no alt text; and `handwriting_regions`, the page and box of each region called
+handwriting. Counts and boxes only, no words.
+
 It spends nothing and gates nothing. Exit code 0: measured; 2: nothing could be measured.
 An upload whose recording lacks an answer is reported apart, as in the other reports.
 
@@ -2905,8 +2863,7 @@ limits is still owed.
 | `src/readablestem/eval/cost.py`, `eval/speed.py`, `eval/burden.py` | `eval cost`, `eval speed` and `eval burden`: the reports made from a measured replay, and the speed and review-load bars |
 | `src/readablestem/pipeline/output_audit.py`, `eval/outputs.py` | the output audit (a reader for each file a student is given, and the counts) and `eval outputs`, which builds the files from a measured replay and reports the counts |
 | `data/eval/outputs-corpus.json` | the last output-audit record of the corpus (development set) |
-| `src/readablestem/eval/pictures.py` | the count of pictures (not converted by reason, content pictures with empty alt, regions called handwriting) from the measured replay, and the reading of those regions against the truth list |
-| `data/eval/pictures-corpus.json`, `data/eval/pen-truth.json` | the last pictures record of the corpus, and the regions seen as pen strokes or not |
+| `src/readablestem/eval/pictures.py` | the count of pictures (not converted by reason, content pictures with empty alt, regions called handwriting) that `eval outputs` keeps for each upload |
 | `src/readablestem/eval/order.py`, `eval/order_report.py` | the reading-order scorer, and `eval order`: its figures on the measured replay or on a layout gold set, and the bar that no right page is made wrong |
 | `data/eval/order-corpus.json`, `data/eval/order-layout-dev-1.json` | the last reading-order records of the corpus and of the layout development set |
 | `src/readablestem/eval/ledger.py` | the quality ledger and `eval ledger`: every row from the kept records, with counts, a bound, a label and the two bars |
@@ -2923,7 +2880,7 @@ limits is still owed.
 | `src/readablestem/gold/heldout.py` | the pre-registered held-out set: its 15 sections, registered hashes and page counts, pinned fetch, `verify_gold` |
 | `src/readablestem/cli/heldout.py` | `--set heldout`: where its files live (outside the repository), the guards |
 | `tests/test_heldout.py` | held-out registration, fetch, verification and CLI (offline; one `network` test rebuilds the registered gold) |
-| `src/readablestem/gold/devset.py`, `devset_classify.py`, `devset_build.py` | the extended development set: classes, selection against the held-out text, parts, seal, verification, build |
+| `src/readablestem/gold/devset.py` | the extended development set: classes, parts, seal, verification |
 | `src/readablestem/cli/devset.py`, `src/readablestem/eval/devset_media.py` | `gold devset ...`, `--set dev-v2`; authored PDFs as eval inputs |
 | `data/dev-v2/` | the extended development set (`README.md` there): dev gold, authored documents and their builder, sealed check archive, seal, selection |
 | `tests/test_devset*.py` | classes, selection, seal and the committed set (offline) |
