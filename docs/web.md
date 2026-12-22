@@ -1154,8 +1154,8 @@ becomes **a job of its own**, with the course, exam and keeping choices of the f
   against the person (`upload_user`), so ten files cost ten of the uploads a person may make
   in ten minutes: 15 for an account made by open sign-up, 60 for an invited or office account
   (`access.uploads_per_window`; the refusal says the rule and when it clears, and the upload
-  form says it once with the file types); a zip counts once: below. The same file twice in
-  one upload is converted and counted once (`routes.jobs._loaded`);
+  form says it once with the file types). The same file twice in one upload is converted and
+  counted once (`routes.jobs._without_repeats`);
 - the token, once, and the upload gate (one request in progress per person).
 
 One file is answered as before (303 to its job page, or the upload form again with the
@@ -2702,7 +2702,7 @@ From top to bottom:
 6. **Results**: what was found, and decisions as the one unit everywhere (MF6, T1-3,
    T1-11): "Decisions to make" and "Decisions made" ("Decisions still open" for a person who can only view it), counted as on the review
    screen and in My documents (a group of repeated headings is one decision). A heading
-   made bold text is a decision, never "shown as an image" (`job_page.shown_as_image`),
+   made bold text is a decision, never "shown as an image" (`pipeline/checked.py`),
    so it does not keep a job from "Ready to post". Items are not counted, and
    there is no model cost, internal code or confidence here (cost is on `/admin`). One
    line says how many parts were accepted by the tool with an optional note nobody has
@@ -3554,7 +3554,7 @@ text kept. Describing an item that waits for a decision keeps it as an image (it
 decision); an empty box takes the description away; accepting or editing the item converts it
 and drops the description. The page is still marked "Not converted" (it is an image, not
 text), and a described image is no longer counted as one "that screen readers cannot read"
-(`job_page.shown_as_image`). The description is `Fix.described`, in the snapshot Undo puts
+(`pipeline/checked.py`). The description is `Fix.described`, in the snapshot Undo puts
 back. For a group of kept pages each page has its own box.
 
 **Notices that name their place** (T3-7; `web/notice_places.py`). A notice stays a code, a page
