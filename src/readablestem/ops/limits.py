@@ -311,24 +311,3 @@ def _open_signup_findings(
             f"OPEN_TIER_DAILY_PAGE_QUOTA {settings.open_tier_daily_page_quota} is above "
             f"PER_USER_DAILY_PAGE_QUOTA {invited}: new accounts would get more than invited ones"
         )
-
-
-def main() -> int:
-    """`python -m readablestem.ops.limits`: check the spend limits in the process environment
-    (deploy/deploy.sh runs it before it deploys anything). Exit 3 when an error was found,
-    0 otherwise; warnings are printed. Reads no `.env` file."""
-    from readablestem.config import Settings
-
-    settings = Settings(_env_file=None)  # type: ignore[call-arg]
-    findings = spend_findings(settings)
-    for finding in findings:
-        print(finding)
-    print(
-        f"provider={settings.model_provider} errors={sum(f.severity == 'error' for f in findings)} "
-        f"warnings={sum(f.severity == 'warning' for f in findings)}"
-    )
-    return 3 if any(f.severity == "error" for f in findings) else 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

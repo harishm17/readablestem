@@ -536,10 +536,11 @@ async def microsoft_callback(request: Request) -> Response:
 
 
 def _back_from_admin_consent(request: Request) -> Response:
-    """A university's IT admin coming back from the admin consent link (deploy.md, step
-    3b): Microsoft sends them to the same callback, with `admin_consent` and no code. Not a
-    sign-in; the `tenant` Microsoft adds decides nothing (anyone can type the URL), so
-    the page only thanks them, or says the approval did not finish."""
+    """A university's IT admin coming back from the admin consent link (deploy.md,
+    "Microsoft sign-in app"): Microsoft sends them to the same callback, with
+    `admin_consent` and no code. Not a sign-in; the `tenant` Microsoft adds decides
+    nothing (anyone can type the URL), so the page only thanks them, or says the approval
+    did not finish."""
     approved = not request.query_params.get("error")
     log_event(logger, "ms_admin_consent_returned", approved=approved)
     flash(

@@ -78,7 +78,7 @@ value and where that value came from. This page does not repeat those values.
 | `PER_USER_DAILY_PAGE_QUOTA` | Pages per invited user per UTC day (`quota_days`); open-tier accounts have `OPEN_TIER_DAILY_PAGE_QUOTA` instead |
 | `STORAGE_PER_USER_MB` (300), `STORAGE_OPEN_TIER_MB` (250), `STORAGE_GLOBAL_MAX_MB` (2000) | Stored-bytes caps (`web/storage.py`, docs/operations.md "How much the uploads weigh"): per person by tier, counted with the quota checks in the job's own transaction, and for the database as a whole, 40% of its volume (over it, uploads get a 503 until the purge has caught up) |
 | `MAX_UPLOAD_MB` (50), `MAX_PAGES_PER_JOB` (100), `MAX_CONCURRENT_UPLOADS` (3) | Upload limits (the last: uploads taken in at once per instance, one per user) |
-| `MAX_LARGE_UPLOAD_MB` (100), `MAX_SOURCE_PAGES` (500) | A file over the limits above, up to these, is kept so its pages can be chosen and converted in parts ("Large files in parts"); `MAX_LARGE_UPLOAD_MB` is also the most one upload request may carry, files together (the old 30 was sized for Cloud Run's 32 MiB request limit, which a Cloud Run deployment still has; Railway documents none). Equal to the limits above, they turn the feature off: such files are refused |
+| `MAX_LARGE_UPLOAD_MB` (100), `MAX_SOURCE_PAGES` (500) | A file over the limits above, up to these, is kept so its pages can be chosen and converted in parts ("Large files in parts"); `MAX_LARGE_UPLOAD_MB` is also the most one upload request may carry, files together (Railway documents no request-size limit). Equal to the limits above, they turn the feature off: such files are refused |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
 | `FEATURE_BEAMER_SOURCE` | Takes Beamer decks within LaTeX source ("LaTeX source" below). Off by default (production's value: the production profile); off, a Beamer deck is taken as a PDF and its source gets "cannot convert from source yet"; needs `FEATURE_LATEX_SOURCE` |
 | `FEATURE_BATCH_ZIP` | Takes a `.zip` of documents as a batch ("Zip of documents and the batch page" below). Off by default (production's value: the production profile) |
@@ -130,7 +130,7 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/auth/callback` | Google | Finishes sign-in; with open sign-up a new verified address gets an account (303 to `/app`); 403 page if not allowlisted (allowlist mode), blocked (open mode) or email not verified; 503 "Sign-ups are full for today" when the day's new accounts are used up; 429 when one address has made too many accounts |
 | POST `/login/email`, GET and POST `/login/email/confirm` | anyone | The emailed sign-in link (404 unless `EMAIL_LOGIN_ENABLED`): the form answers with the same page for every address; the link opens a page with a button, and only the button's POST (CSRF-checked) uses the link up. See "Sign-in, sessions and CSRF" |
 | POST `/login/microsoft` | anyone | Redirects to Microsoft (CSRF-checked form); 503 when Microsoft sign-in is not set up |
-| GET `/auth/microsoft/callback` | Microsoft | Finishes sign-in (with open sign-up, makes the account of an allowed tenant's new address, as for Google); 403 page if the organization is not set up for the beta or the person is not allowlisted or is blocked, 400 for any token that fails a check. With `admin_consent` (an IT admin back from the approval link, deploy.md step 3b): a thank-you notice on `/login`, nothing else |
+| GET `/auth/microsoft/callback` | Microsoft | Finishes sign-in (with open sign-up, makes the account of an allowed tenant's new address, as for Google); 403 page if the organization is not set up for the beta or the person is not allowlisted or is blocked, 400 for any token that fails a check. With `admin_consent` (an IT admin back from the approval link, deploy.md, "Microsoft sign-in app"): a thank-you notice on `/login`, nothing else |
 | GET, POST `/dev-login` | dev/test only | Any email, no password; the mode and the allowlist still apply |
 | POST `/account/keep-default` | signed in | "Keep new documents for 7 days by default" (CSRF-checked): sets whether the upload form's 7-day box starts checked; changes no document already uploaded |
 | GET `/account` | signed in | The address and name held, the access tier, today's limits, and the "Delete my account" link ("Sign-up modes and access tiers") |
@@ -256,7 +256,7 @@ page is added to `SECTIONS` when it belongs to a section the frame names.
   `MS_ALLOWED_TENANTS` are all set (`web/microsoft.py`). The sign-in page and the landing
   page then offer "Sign in with your university account (Microsoft)" first and "Sign in
   with Google" second (the secondary button style); without them, Google only, as
-  before. One multi-tenant app registration (deploy.md, step 3b) at the authority
+  before. One multi-tenant app registration (deploy.md, "Microsoft sign-in app") at the authority
   `https://login.microsoftonline.com/organizations/v2.0` (work and school accounts),
   scope `openid profile email`, the authorisation code flow with state, nonce and PKCE
   (S256), the client secret sent in the token request's body, and `prompt=select_account`
@@ -531,8 +531,7 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    user (`uploads.UploadGate`). Each upload costs about three times its size in memory
    while it is read, copied and probed, so this keeps uploads to at most about 900 MB (three
    of the largest allowed, 100 MB each; near 100 MB for ordinary files) however many
-   requests arrive at once (the limit was set for Cloud Run's `--concurrency=20`; it was near
-   200 MB with 20 MB uploads, and the service now needs 2 GB: docs/deploy-railway.md, "Memory, CPU and request size"). Over the limit: a 503
+   requests arrive at once (the service needs 2 GB: docs/deploy-railway.md, "Memory, CPU and request size"). Over the limit: a 503
    (busy) or 429 (your own upload is still in progress) page with `Retry-After`, before
    the body is read;
 3. size: a declared `Content-Length` over the limit is refused before reading, and the

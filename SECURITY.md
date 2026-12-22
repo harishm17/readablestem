@@ -42,7 +42,7 @@ Account page when you are done.
 - Secrets in the repository, its history, the CI workflows or the deploy scripts.
 
 Out of scope: findings that need an already compromised account or machine, volumetric
-denial of service, social engineering, and problems in OpenAI, Anthropic, Railway, Google Cloud or Microsoft
+denial of service, social engineering, and problems in OpenAI, Anthropic, Railway, Google or Microsoft
 services (report those to the provider). A wrong equation or a poor alt text is a
 quality bug, not a vulnerability, unless it also leaks data. Please open an ordinary issue
 for those.
@@ -75,8 +75,7 @@ These are design statements that the tests exercise; they are not guarantees.
   cost before it is sent. OpenAI requests are sent with `store=False`; Anthropic's retention
   is described in `docs/security.md`.
 - **Secrets stay out of the repository.** `.env` is git-ignored, CI scans the full history
-  with gitleaks, and production secrets live in Railway's service variables (`docs/deploy-railway.md`; Secret
-  Manager on the Google Cloud path, `docs/deploy.md`).
+  with gitleaks, and production secrets live in Railway's service variables (`docs/deploy-railway.md`).
 
 ## Dependencies
 

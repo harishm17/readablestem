@@ -1,7 +1,7 @@
 """Structured JSON logs that cannot carry document content.
 
-One JSON object per stdout line, which Railway's log viewer and Cloud Logging both read;
-`severity`, `message` and `time` are the keys Cloud Logging understands. Every record, from
+One JSON object per stdout line, which Railway's log viewer reads; `severity`, `message` and
+`time` are on every line. Every record, from
 our own code or a third-party library, goes through the same processor chain, and two
 processors in it exist only to keep course material out of the logs:
 
@@ -272,7 +272,7 @@ def log_fields(
 
 
 def cloud_severity(_: WrappedLogger, method_name: str, event_dict: EventDict) -> EventDict:
-    """Cloud Logging reads `severity` (DEBUG, INFO, WARNING, ERROR, CRITICAL)."""
+    """The level as `severity` (DEBUG, INFO, WARNING, ERROR, CRITICAL)."""
     level = str(event_dict.pop("level", method_name)).lower()
     event_dict["severity"] = _SEVERITY.get(level, "DEFAULT")
     return event_dict

@@ -219,9 +219,8 @@ class Settings(BaseSettings):
     # Larger than a conversion takes (MAX_PAGES_PER_JOB pages, MAX_UPLOAD_MB): a file up to
     # this many MB and pages is kept so the person can choose which pages to convert, in
     # parts that each fit (web/pending.py). Also the most one upload request may carry, files
-    # together. The old 30 was chosen under Cloud Run's 32 MiB request limit; Railway documents no
-    # request-size limit (docs/deploy-railway.md). Equal to the limits above, it
-    # turns the feature off (the file is refused, as before).
+    # together. Railway documents no request-size limit (docs/deploy-railway.md). Equal to the
+    # limits above, it turns the feature off (the file is refused, as before).
     max_large_upload_mb: int = Field(default=100, gt=0)
     max_source_pages: int = Field(default=500, gt=0)
     # Word and PowerPoint uploads (T3-30): converted to a tagged PDF by LibreOffice in a
@@ -308,8 +307,8 @@ class Settings(BaseSettings):
     # touched. The web process and its child share the host's RAM (web/isolated_convert.py).
     conversion_memory_mb: int = Field(default=3072, ge=1536, le=16384)
     # How many proxies in front of the app write the caller's address into the right-hand end
-    # of X-Forwarded-For (web/abuse.py): 1 with the platform's front end alone (Railway,
-    # Cloud Run), 2 with another proxy such as Cloudflare's as well, 0 with none (the peer
+    # of X-Forwarded-For (web/abuse.py): 1 with the platform's front end alone
+    # (Railway), 2 with another proxy such as Cloudflare's as well, 0 with none (the peer
     # address is used and the header is ignored).
     trusted_proxy_hops: int = Field(default=1, ge=0, le=5)
     # The per-address and per-person rate limits (web/abuse.py). On by default and required in

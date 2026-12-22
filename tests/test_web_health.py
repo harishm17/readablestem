@@ -198,7 +198,7 @@ def test_a_served_app_answers_readyz_and_exits_quickly_on_sigterm(tmp_path):
             began = time.monotonic()
             proc.send_signal(signal.SIGTERM)
             proc.wait(timeout=10)
-            assert time.monotonic() - began < 8  # Cloud Run kills at 10 s
+            assert time.monotonic() - began < 8  # the host kills at 10 s
         finally:
             if proc.poll() is None:
                 proc.kill()

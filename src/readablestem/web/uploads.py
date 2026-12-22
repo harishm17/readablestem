@@ -21,8 +21,7 @@ Uploads are untrusted bytes from the internet, so:
   reads it from a pipe. So each costs about three times its size: with the defaults (3 at once,
   up to 100 MB each: `MAX_LARGE_UPLOAD_MB`) that is at most about 900 MB when all three are as
   large as allowed, and near 100 MB for ordinary 5 to 10 MB files, however many requests arrive
-  at once (the limit was set when Cloud Run sent up to 20 at a time); see
-  docs/deploy-railway.md, "Request size", for the memory to allow. A batch zip
+  at once; see docs/deploy-railway.md, "Request size", for the memory to allow. A batch zip
   (`FEATURE_BATCH_ZIP`, docs/web.md "memory, per request") adds to that the text of its `.tex`
   files (24 MB) and one unpacked document (at most 100 MB, the budget of
   `min(2 x MAX_UPLOAD_MB, MAX_LARGE_UPLOAD_MB)`): about 425 MB a request against 300 MB for a

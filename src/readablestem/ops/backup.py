@@ -172,8 +172,7 @@ def restore_drill(database_url: str, *, pg_bin: Path | None = None) -> DrillResu
     """Dump `database_url`, restore into a scratch database on the same server, check it.
 
     The scratch database is dropped and the dump deleted whatever happens. Needs the
-    CREATE DATABASE privilege on the server (the `postgres` user; on Cloud SQL the
-    default `postgres` user, not the app's `a11y` user).
+    CREATE DATABASE privilege on the server (the `postgres` user).
     """
     url = make_url(database_url)
     if not url.drivername.startswith("postgresql"):
@@ -233,8 +232,8 @@ def restore_drill(database_url: str, *, pg_bin: Path | None = None) -> DrillResu
 
 
 def _connection_flags(url: URL, *, with_dbname: bool = True) -> list[str]:
-    """Host, port, user and database as flags. A `?host=/cloudsql/...` query (Cloud SQL's
-    unix socket) is the host. The password is not here: see `_run`."""
+    """Host, port, user and database as flags. A `?host=/...` query (a unix socket's
+    folder) is the host. The password is not here: see `_run`."""
     host = url.query.get("host") or url.host
     flags = []
     if host:

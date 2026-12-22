@@ -67,7 +67,7 @@ def test_the_window_slides_and_refused_attempts_do_not_extend_it():
 
 
 def test_the_address_is_the_one_the_trusted_proxy_wrote_not_one_the_client_wrote():
-    # Cloud Run appends the address it saw to whatever the client sent.
+    # A front end appends the address it saw to whatever the client sent.
     spoofed = request_with({"x-forwarded-for": "6.6.6.6, 203.0.113.7"})
     assert client_ip(spoofed, trusted_hops=1) == "203.0.113.7"
     behind_balancer = request_with({"x-forwarded-for": "6.6.6.6, 203.0.113.7, 130.211.0.1"})

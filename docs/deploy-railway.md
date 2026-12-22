@@ -1,8 +1,7 @@
-# Deploying ReadableSTEM on Railway (current)
+# Deploying ReadableSTEM on Railway
 
-This is the current deploy guide. The Google Cloud Run guide ([deploy.md](deploy.md)) still
-works and still explains the settings, spend limits and sizing in detail; this page covers
-what is different on Railway. Day-to-day running is in [operations.md](operations.md).
+This is the deploy guide. [deploy.md](deploy.md) explains the settings, spend limits, sizing and
+sign-in clients in detail. Day-to-day running is in [operations.md](operations.md).
 
 Railway documentation was read on 2026-10-14 (docs.railway.com: config as code, healthchecks,
 pre-deploy command, cron jobs, Dockerfiles, backups, networking limits, pricing) and again on
@@ -106,8 +105,7 @@ Rules that keep the plan honest:
 ## Standing decisions
 
 1. **Backups and the privacy page. Decided: daily only, kept 6 days; the privacy page says a
-   deleted document can remain in a backup for up to about a week.** The earlier sentence ("one
-   daily backup", "up to about one more day") was the Cloud SQL setting. A deleted document stays
+   deleted document can remain in a backup for up to about a week.** A deleted document stays
    in any dump taken before it was deleted. The `backup` service keeps the last 6 daily dumps and
    there are no weekly or monthly ones: more would stretch the promise, and the privacy page
    (`privacy.html`) would have to change first. Railway's own volume backups (daily kept 6 days,
@@ -152,7 +150,6 @@ production if a required one is missing, and logs the reason):
 | `SOURCE_URL` | The footer's link to the source (AGPL). The default is the public repository, `https://github.com/harishm17/readablestem`, which has to exist before the first sign-in. | Leave unset, or set it to the deployed commit's URL. |
 | `MAX_USD_PER_JOB`, `MAX_USD_PER_PAGE` | Per-conversion dollar caps. | Leave unset: the defaults for Claude are $6.00 and $1.00 (a 100-page document is $1.50 spent plus about $1.1 held at once; with tables on the job cap must be at least $5.71), and the start-up check refuses numbers that cannot work. A value set earlier (a job cap of $3.00 or $4.70) is too low for 100-page documents: unset it. |
 | `FEEDBACK_URL` | The footer's Feedback link. | Leave unset: it becomes an email to `CONTACT_EMAIL`. A form service is a new data processor to name on the privacy page. |
-| `ALERT_EMAIL` | Read only by `deploy/deploy.sh` (Google Cloud alert policies). The app ignores it, so setting it on Railway does nothing. | Skip. Use Railway's project notifications and the GitHub uptime checks (below). |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | Defaults 24 hours after the last activity, and 30 days for a document whose owner also lets the developer look at the results; "Keep for 7 days" is a per-upload choice with a fixed length (`web/retention.py`). Neither is named in `railway.ts`, so production uses the defaults. | Leave unset. If you set them, the cron service needs the same values (reference the web service's). |
 | `INSTALL_LIBREOFFICE` | Build argument, see decision 4. | Unset. |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project (docs/web.md, "LaTeX source"; ADR 0008). Declared on `web` in `railway.ts`. | Production's value is in the production profile (it was turned on 2026-11-04 13:53 UTC, once the start-up sandbox probe passed on Railway, see "LaTeXML" below). Turn it on only after the image has LaTeXML (`INSTALL_LATEXML`) and `railway ssh -s web -- readablestem ops sandbox-probe --require-latexml` prints PASS. |
@@ -312,8 +309,8 @@ Microsoft sign-in ("Sign in with your university account") is built (`web/micros
 until three variables exist on the **web** service. `.railway/railway.ts` already names them
 (`MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_ALLOWED_TENANTS`, all `preserve()`), so `railway config apply`
 keeps whatever you set. Naming a variable that has no value yet changes nothing in the plan. Cron does
-not need them. The portal labels below are explained in deploy.md, "3b. Optional: create the Microsoft
-sign-in app (Entra ID)"; how the app checks the tokens is in web.md, "Sign-in, sessions and CSRF".
+not need them. The portal labels below are explained in deploy.md, "Microsoft sign-in app
+(Entra ID)"; how the app checks the tokens is in web.md, "Sign-in, sessions and CSRF".
 
 **1. Register the app** at entra.microsoft.com, in your own directory (a free one works), not a
 university's.
@@ -474,7 +471,7 @@ needs only the database.
    `aggregated_jobs=0 jobs_deleted=0 blobs_deleted=0 unaggregated_deleted=0`. To run it once by hand,
    open the cron service's latest deployment and redeploy it (**confirm** the dashboard offers it); the
    private database hostname does not resolve from your own machine, so `railway run` cannot do it.
-6. The Cloud Run alerts that watched `cron_done` do not exist here. The cron service's failed runs show
+6. The cron service's failed runs show
    in its deployments list; `purge_backstop_deleted` in the web logs means the cron is late.
 
 The cron service runs the same image as the web service and is billed only for the seconds it runs.
@@ -506,9 +503,7 @@ restored copy (schema at head, tables present, an admin). Both need the Postgres
 database URL reachable from where you run them; use Railway's public TCP proxy URL for a one-off,
 then remove the proxy.
 
-**Optional off-site copy (decision 2).** `deploy/backups.sh` is for Cloud SQL only (it calls
-`gcloud sql backups`) and does nothing on Railway. For R2 nothing is built yet, because it needs an
-R2 bucket and an API token from your Cloudflare account and an image with `pg_dump` and an S3 client,
+**Optional off-site copy (decision 2).** Nothing is built yet, because it needs an R2 bucket and an API token from your Cloudflare account and an image with `pg_dump` and an S3 client,
 which the app image does not have. The shape, if you choose it: a second cron service
 (`0 3 * * *`) from a small Dockerfile with `postgresql-client` and `awscli`, running
 `pg_dump --format=custom "$DATABASE_URL_PLAIN" | aws s3 cp - s3://BUCKET/readablestem-$(date +%F).dump --endpoint-url https://ACCOUNT.r2.cloudflarestorage.com`,
@@ -561,8 +556,7 @@ within 5 % of conversion 1 failed in 2 of 9 runs on this box (one run went 215 M
 
 **CPU.** One vCPU is enough (deploy.md: about 20 CPU-seconds for a 30-page document, about 25 for 100 pages and 35 for 100 pages with 51 MB of pictures, measured 2026-11-03 on one CPU with fake models: 31 s and 44 s of wall time). Replicas: 1.
 
-**Request size.** `MAX_LARGE_UPLOAD_MB=100` (and `MAX_UPLOAD_MB=50`) apply on Railway; the old 30 and 20 were
-sized for Cloud Run's 32 MiB request cap, which a Cloud Run deployment still has (set both to 30 or less there). The app enforces its own limits: it refuses a request whose declared length or
+**Request size.** `MAX_LARGE_UPLOAD_MB=100` (and `MAX_UPLOAD_MB=50`) apply. The app enforces its own limits: it refuses a request whose declared length or
 streamed size is over `MAX_LARGE_UPLOAD_MB` (middleware in `web/security.py`, `web/uploads.py`) and
 the form tells the person. Railway's documentation (networking specs and limits) states no maximum
 request body size; it states that a request body must finish uploading within 5 minutes, a request
@@ -576,8 +570,7 @@ connections: 100 MB in 5 minutes needs about 2.7 Mbit/s (30 MB needed 0.8). A sl
 Railway makes a service's variables available to Dockerfile builds, which a Dockerfile must pick up
 with `ARG`. So setting the service variable `INSTALL_LIBREOFFICE=true` and redeploying installs
 LibreOffice Writer and Impress. Check the build log for the `apt-get install` step, and that the
-upload form then offers Word and PowerPoint. Unset it to go back. (On Cloud Run this needed a code
-change because `gcloud builds submit --tag` cannot pass build arguments.)
+upload form then offers Word and PowerPoint. Unset it to go back.
 
 **LaTeXML.** The Dockerfile declares `ARG INSTALL_LATEXML=false` in its final stage. Setting the
 service variable `INSTALL_LATEXML=true` (declared in `railway.ts`, so an apply keeps it) and
@@ -682,8 +675,9 @@ more while two Word files are made. Check the build log for the pandoc version l
 ## Ship a new version
 
 If the change alters how the public demo page or the student page looks, take the landing
-page's picture again first (`scripts/hero_screenshot.py`, see "Ship a new version" in
-`deploy.md`) and commit it with the change.
+page's picture again first (`PYTHONPATH=tests uv run python scripts/hero_screenshot.py`, which
+writes `web/static/hero/product.png`), look at it, and commit it with the change. No test
+compares the picture with the page, so nothing else tells you it is out of date.
 
 Production is deployed from a checkout; none of its services is connected to GitHub (`source` is empty
 in `railway.ts`, so `railway config apply` does not change that).
@@ -726,7 +720,7 @@ Then fix on a branch and ship forward.
   `purge_done`, `purge_backstop_deleted` (the cron is late), `rate_limited`, `launch_blockers` (count at start),
   `sigterm_received`, `schema_ahead`.
 - Railway keeps logs for a limited time (**confirm** for Hobby), so they are not a record of anything.
-- Alerts: the Cloud Monitoring policies in `deploy.sh` have no Railway equivalent. Use Railway's project
+- Alerts: use Railway's project
   notifications (Settings > Notifications, for failed deploys and crashes; **confirm**), the GitHub
   uptime workflow (`/readyz` every 5 minutes; `/healthz/ops`, which goes 503 when the daily backup or the
   hourly cron did not finish, every 3 hours), and the model provider's own spend alert (the hard stops are the provider's workspace limit
@@ -774,8 +768,3 @@ pages a week cost a few dollars). With open sign-up, accounts that signed themse
 `OPEN_TIER_DAILY_SPEND_CAP_USD` ($4) of that cap a day, and the day's cap still binds them too. Set the provider's own monthly workspace limit as the hard stop. Railway has
 a usage limit setting under billing (**confirm** on Hobby): set it a little above the estimate so a runaway
 service cannot bill without bound.
-
-## The Cloud Run files
-
-`deploy/deploy.sh`, `deploy/backups.sh` and `deploy/deploy.env.example` are the Google Cloud path and are not used
-on Railway. They are kept, with deploy.md, as the documented alternative.
