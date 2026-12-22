@@ -2,45 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
-from pydantic import BaseModel
-
-from readablestem.config import MAIN_MODEL, Settings
+from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.models import (
-    VisionRequest,
     make_vision_client,
 )
 
 SETTINGS = Settings(_env_file=None)  # type: ignore[call-arg]  (no API key)
 
 
-class EquationOut(BaseModel):
-    is_equation: bool
-    latex: str
-    confidence: float
-
-
-class FigureOut(BaseModel):
-    figure_type: Literal["chart", "diagram", "photo", "illustration", "table_image", "other"]
-    decorative: bool
-    alt: str
-    confidence: float
-
-
 def budget() -> JobBudget:
     return JobBudget(guard=InMemorySpendGuard(cap_usd=1), max_usd=1, max_calls=10)
-
-
-def request(step: Literal["equation", "figure"]) -> VisionRequest:
-    return VisionRequest(
-        step=step,
-        model=MAIN_MODEL,
-        prompt_version=f"{step}-test",
-        instructions="i",
-        images=[b"\x89PNG\r\n\x1a\nimg"],
-    )
 
 
 def test_offline_tables_and_long_figures_get_a_placeholder_that_asks_for_a_decision():

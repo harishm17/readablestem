@@ -12,20 +12,6 @@ from readablestem.pipeline import equation_step as es
 from readablestem.pipeline.validate import check_latex, has_errors
 
 
-def _element():
-    from readablestem.core.types import Element, Kind
-
-    return Element(
-        id="p1-e0",
-        kind=Kind.EQUATION,
-        page=1,
-        bbox=(0, 0, 10, 10),
-        order=0,
-        text="x",
-        display="block",
-    )
-
-
 def _tokens(mathml: str) -> list[str]:
     root = ET.fromstring(mathml)
     return [
@@ -56,13 +42,8 @@ def test_an_equilibrium_arrow_with_two_labels():
     assert not has_errors(check_latex(latex))
 
 
-@pytest.mark.parametrize(
-    "bad",
-    [
-        "CaCO3 ->[a][b][c] CaO",  # three parts
-    ],
-)
-def test_a_label_outside_the_subset_is_still_refused(bad):
+def test_a_label_outside_the_subset_is_still_refused():
+    bad = "CaCO3 ->[a][b][c] CaO"
     with pytest.raises(chem.CeError):
         chem.ce_to_latex(bad)
 

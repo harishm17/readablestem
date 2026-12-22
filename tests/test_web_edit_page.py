@@ -443,6 +443,6 @@ def test_reads_are_rate_limited_per_person(tmp_path):
         env.job_id = job_id_from(upload(client, review_pdf()))
         env.run_worker()
         with_model(env, EQUATION_ANSWER)
-        env.ctx.limiter.rules["reread"] = type(env.ctx.limiter.rules["reread"])(2, 600)
-        codes = [add_post(env, "equation").status_code for _ in range(4)]
-        assert codes[:2] == [303, 303] and codes[2] == 429
+        env.ctx.limiter.rules["reread"] = type(env.ctx.limiter.rules["reread"])(1, 600)
+        codes = [add_post(env, "equation").status_code for _ in range(2)]
+        assert codes == [303, 429]

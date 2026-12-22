@@ -132,30 +132,14 @@ def test_a_table_not_rebuilt_keeps_its_image_flagged():
     assert "1 item could not be converted and is shown as a picture of the original" in html
 
 
-@pytest.mark.parametrize(
-    ("fix", "reason"),
-    [
-        (None, "no_fix"),
-    ],
-)
-def test_anything_but_a_usable_rebuilt_table_keeps_the_image(fix, reason):
+def test_anything_but_a_usable_rebuilt_table_keeps_the_image():
+    fix, reason = (None, "no_fix")
     html = render([table_element()], [fix] if fix else [], {"p1-e1": png()})
     assert TABLE_NOT_CONVERTED_ALT in html and "<table>" not in html
     if reason:
         assert f'data-reason="{reason}"' in html
     else:
         assert "data-reason" not in html
-
-
-def text_fix(rows: list[list[str]], caption: str | None = None) -> Fix:
-    cells = [
-        TableCell(row=r, col=c, text=t) for r, row in enumerate(rows) for c, t in enumerate(row)
-    ]
-    grid = TableGrid(
-        rows=len(rows), cols=len(rows[0]), cells=cells, is_data=False, source="local",
-        caption=caption,
-    )  # fmt: skip
-    return table_fix(table=TableFix(grid=grid), review="optional")
 
 
 def continued_part(*, header: bool, cols: int = 2) -> tuple[Element, Fix]:
@@ -174,13 +158,8 @@ def continued_part(*, header: bool, cols: int = 2) -> tuple[Element, Fix]:
     return element, table_fix("p2-e1", table=TableFix(grid=part))
 
 
-@pytest.mark.parametrize(
-    ("header", "cols", "named", "said"),
-    [
-        (False, 2, 2, False),  # the part has no header: the first part's is carried
-    ],
-)
-def test_a_table_that_goes_on_from_the_page_before_names_its_columns(header, cols, named, said):
+def test_a_table_that_goes_on_from_the_page_before_names_its_columns():
+    header, cols, named, said = (False, 2, 2, False)
     first = table_element()
     second, second_fix = continued_part(header=header, cols=cols)
     fixes = [table_fix(table=TableFix(grid=grid())), second_fix]

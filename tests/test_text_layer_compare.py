@@ -11,14 +11,9 @@ from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import text_layer_compare as tl
 from readablestem.pipeline.equation_step import text_layer_number_case_checks, transcribe
 from readablestem.pipeline.validate import safe_latex_to_mathml
-from test_steps_support import equation_element, make_settings, use_fallback_router
+from steps_support import equation_element, make_settings
 
 SETTINGS = make_settings()
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def ml(latex: str) -> str:

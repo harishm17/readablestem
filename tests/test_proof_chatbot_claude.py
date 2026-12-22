@@ -100,7 +100,6 @@ def one_pdf(tmp_path, monkeypatch):
 
 
 OPUS = chatbot.ARM_BY_ID["chatbot-opus-purdue"]
-HAIKU = chatbot.ARM_BY_ID["chatbot-haiku-purdue"]
 
 
 def _meta(out: Path, arm: chatbot.ChatArm, stem: str = "book__page.run1") -> dict:

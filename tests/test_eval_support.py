@@ -32,7 +32,6 @@ from readablestem.eval.render import math_tokens
 from readablestem.gold.openstax import write_manifest
 from readablestem.models.base import VisionRequest
 
-FIXTURES = Path(__file__).parent / "fixtures" / "eval"
 CC_BY = "http://creativecommons.org/licenses/by/4.0/"
 ARCHIVE = "https://openstax.org/apps/archive/20990101.000000"
 

@@ -2757,9 +2757,10 @@ From top to bottom:
    line: its hidden text that was not used is said on it, and only the first page of a
    group has "Decide it"; the others say "It is decided together with page 2."
    A paragraph or list item flagged `rtl_text` or `option_labels` has a decision of its own
-   (`notices.text_decisions`, reason `text.rtl_order` or `text.option_labels`; a paragraph or
-   list item whose words the finished page lacks has `text.not_on_page` the same way,
-   `notices.not_on_page_decisions`): its notice is
+   (`notices.text_decisions`, reason `text.rtl_order` or `text.option_labels`; an element of
+   any kind whose words the finished page lacks has `text.not_on_page` the same way,
+   `notices.not_on_page_decisions`, and a heading, a table or a figure keeps its own card and
+   choices): its notice is
    derived from that decision while it waits and is gone once it is made, so the job is
    "Needs your decisions" and then "Ready to post" like any other. Its review card shows the
    words as the PDF gives them (`dir="auto"`, the element's `lang`) and "Looks right"; a
@@ -4366,8 +4367,8 @@ ring's colors from the stylesheet. What they cover and do not is in `docs/acr/`.
 `tests/test_web_browser.py` runs axe-core on every page (zero serious or critical
 violations), including an unfinished job page with JavaScript on and as a no-JS browser
 parses it; runs the WCAG 2.2 AA and best-practice rules at moderate and above; checks
-every page at 320 CSS px with a long underscored file name, with and without the WCAG
-1.4.12 text-spacing override; checks where focus goes after errors and after deleting,
+every page at 320 CSS px with a long underscored file name (no test applies the WCAG
+1.4.12 text-spacing override); checks where focus goes after errors and after deleting,
 and that following an error summary link leaves the field's label and error message in
 view, with and without JavaScript (`test_web_review_browser.py` does the same for the
 heading-level and LaTeX errors at 320 CSS px); and walks the upload-to-review flow with

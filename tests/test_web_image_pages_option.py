@@ -15,7 +15,6 @@ from fixtures.web.support import (
     upload,
 )
 from image_page_support import scan_pdf
-from readablestem.config import Settings
 from readablestem.models import make_vision_client
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web.database import utc_today
@@ -24,12 +23,7 @@ from readablestem.web.pdf_probe import inspect
 from readablestem.web.quota import give_back_pages, pages_used
 from readablestem.web.worker import Worker
 
-OFFER = "Convert scanned or handwritten pages</label>"
 IMAGE_REASONS = {"scanned_page", "handwritten_page"}
-
-
-def settings(**kw) -> Settings:
-    return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
 
 
 def mixed_pdf() -> bytes:
@@ -199,17 +193,14 @@ def test_the_page_quota_refuses_a_scan_like_any_other_document(tmp_path):
         assert "you can convert" in response.text or "pages" in response.text
 
 
-# ----------------------------------------------------------------------------- the job caps
-
-
 # ---------------------------------------------------------------------- large files in parts
 
 
-@pytest.mark.parametrize("answer", ["read"])
-def test_a_file_of_mostly_scans_waits_for_the_choice_before_anything_is_converted(offered, answer):
+def test_a_file_of_mostly_scans_waits_for_the_choice_before_anything_is_converted(offered):
     """WS7.8: more than half the pages are scans or handwriting, the box not checked: the file
     is kept (no job, no pages counted) with the same message the upload gives for fewer, and the
     person chooses whether the scanned pages are read; the document keeps its own name."""
+    answer = "read"
     client = offered.browser
     response = upload(client, mixed_pdf(), filename="notes.pdf")
     assert response.status_code == 303 and response.headers["location"].startswith("/uploads/")

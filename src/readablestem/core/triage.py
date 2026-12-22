@@ -95,7 +95,7 @@ SOURCE_ROWS = (
     # under the bar, a repeated heading
     Source(PIPELINE, DOUBT, None, frozenset()),
     # layout doubts a paragraph or list item: right-to-left words, or option labels
-    # (`pipeline.notices.text_decisions`); or the finished page lacks its words
+    # (`pipeline.notices.text_decisions`); or the finished page lacks an element's words
     # (`pipeline.notices.not_on_page_decisions`)
     Source(
         "text", DOUBT, 2, frozenset({"text.rtl_order", "text.option_labels", "text.not_on_page"})
@@ -348,7 +348,10 @@ REASONS: tuple[Reason, ...] = (
     *_rows(READERS, _P | _E | _T | _F, "reader_doubt"),
     # the page reader said a figure's description cannot give what the task needs
     *_rows(NOTHING_MADE, _F, "description_not_enough"),
-    *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels", "text.not_on_page"),
+    *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels"),
+    # the finished page lacks the words of an element: every kind whose words the check holds
+    # (`pipeline.output_audit.held_words`; an equation's are counted by another check)
+    *_rows(LAYOUT, _P | _T | _F, "text.not_on_page"),
     # words of the reading the page's own text layer does not have, added or changed: held
     # against the file (`page_reader_layer_check`)
     *_rows(FILE, _P | _T | _F, "layer_words_differ"),

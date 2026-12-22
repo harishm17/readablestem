@@ -9,8 +9,6 @@ without the flag are as before.
 
 from __future__ import annotations
 
-import pytest
-
 from readablestem.core.types import ConversionOptions, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.prompts import load_prompt
@@ -21,16 +19,11 @@ from readablestem.pipeline.figure_step import (
     PROMPT_VERSION,
     describe,
 )
-from test_steps_support import figure_element, make_settings, use_fallback_router
+from steps_support import figure_element, make_settings
 
 PNG = b"\x89PNG figure crop"
 SETTINGS = make_settings()
 EXAM_ALT = "Line graph of position in metres versus time in seconds; one straight line segment."
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def answer(alt: str = EXAM_ALT) -> dict:

@@ -8,7 +8,6 @@ from base64 import b64encode
 
 import pytest
 from itsdangerous import TimestampSigner
-from starlette.requests import Request
 
 from fixtures.web.support import WebEnv, make_settings
 from readablestem.config import ConfigError
@@ -47,14 +46,6 @@ def test_production_refuses_analytics_while_the_notice_says_there_is_none(tmp_pa
     with pytest.raises(ConfigError, match="ANALYTICS_ENABLED=true is refused"):
         prod(tmp_path, analytics_enabled=True).check_production()
     prod(tmp_path).check_production()  # off: fine
-
-
-# ------------------------------------------------------------------ proxy hops
-
-
-def request_with(headers: dict[str, str]) -> Request:
-    raw = [(k.lower().encode(), v.encode()) for k, v in headers.items()]
-    return Request({"type": "http", "headers": raw, "client": ("10.0.0.9", 1)})
 
 
 # ------------------------------------------------------------------ session secret rotation

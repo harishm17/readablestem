@@ -3,8 +3,6 @@ that it sits beside the unchanged primary scorer."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from readablestem.core.types import (
@@ -14,9 +12,6 @@ from readablestem.core.types import (
 from readablestem.eval import equations_v2 as v2
 from readablestem.eval import pipeline_eval as pe
 from test_eval_support import eq_fix, equation
-
-GOLD = Path(__file__).parent.parent / "data" / "gold"
-PREDICTIONS = Path(__file__).parent / "fixtures" / "sample_latex_predictions.jsonl"
 
 
 def mml(body: str) -> str:

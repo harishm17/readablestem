@@ -32,25 +32,6 @@ OPENSTAX_DELTA_T = """
 """
 
 
-# Copied verbatim from data/gold (openstax/physics/2-1-.../eq-005). OpenStax writes every
-# bold vector as an mstyle wrapper; 16 of the 30 sample equations contain one.
-OPENSTAX_BOLD_D1 = """<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow>
-                  <mrow>
-                    <mtext>Δ</mtext><msub>
-                      <mstyle mathvariant="bold" mathsize="normal"><mi>d</mi></mstyle>
-                      <mn>1</mn>
-                    </msub>
-
-                  </mrow>
-                </mrow><annotation-xml encoding="MathML-Content"><mrow>
-                    <mtext>Δ</mtext><msub>
-                      <mstyle mathvariant="bold" mathsize="normal"><mi>d</mi></mstyle>
-                      <mn>1</mn>
-                    </msub>
-
-                  </mrow></annotation-xml></semantics></math>"""
-
-
 @pytest.mark.parametrize(
     ("a", "b"),
     [

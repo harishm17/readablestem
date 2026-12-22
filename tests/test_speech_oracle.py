@@ -27,7 +27,6 @@ def math(body: str) -> str:
 
 
 HALF = math("<mfrac><mn>1</mn><mn>2</mn></mfrac>")
-TABLE = math("<mtable><mtr><mtd><mn>1</mn></mtd></mtr><mtr><mtd><mn>2</mn></mtd></mtr></mtable>")
 BROKEN = "<math><mi>"
 
 

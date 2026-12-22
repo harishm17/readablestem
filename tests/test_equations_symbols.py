@@ -43,20 +43,6 @@ def test_a_wrong_charge_or_subscript_is_still_wrong():
     assert not same(GOLD_H3O, GOLD_H3O.replace("<mn>0</mn></msub><mo>=", "<mn>1</mn></msub><mo>="))
 
 
-# ------------------------------------------------------------------------ tables
-
-
-def cell(body: str = "") -> str:
-    return f"<mtd>{body}</mtd>"
-
-
-def row(*cells: str) -> str:
-    return "<mtr>" + "".join(cells) + "</mtr>"
-
-
-# ---------------------------------------------------------- what must stay different
-
-
 # --------------------------------------------------------------- the document task
 
 

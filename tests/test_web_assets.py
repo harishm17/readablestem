@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 
 import pytest
@@ -20,10 +19,6 @@ def client(tmp_path):
     app = create_app(make_settings(tmp_path))
     with TestClient(app, follow_redirects=False) as browser:
         yield browser
-
-
-def digest(name: str) -> str:
-    return hashlib.sha256((STATIC / name).read_bytes()).hexdigest()[:12]
 
 
 @pytest.mark.parametrize("path", ["/", "/limits", "/privacy"])

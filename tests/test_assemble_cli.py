@@ -241,15 +241,13 @@ def test_missing_api_key_is_an_error(pdf, tmp_path, pipeline, monkeypatch, capsy
     assert sum(c.runs for c in clients) == 0  # caught before any element was processed
 
 
-@pytest.mark.parametrize(
-    ("error", "message"),
-    [
-        (ConfigError("OPENAI_API_KEY is not set (in .env)"), "OPENAI_API_KEY is not set (in .env)"),
-    ],
-)
 def test_client_setup_error_on_the_first_request_is_an_error(
-    pdf, tmp_path, pipeline, monkeypatch, capsys, error, message
+    pdf, tmp_path, pipeline, monkeypatch, capsys
 ):
+    error, message = (
+        ConfigError("OPENAI_API_KEY is not set (in .env)"),
+        "OPENAI_API_KEY is not set (in .env)",
+    )
     runs: list[str] = []
 
     class SetupFails:
@@ -281,13 +279,8 @@ def test_unpriced_model_is_an_error_before_converting(pdf, tmp_path, pipeline, m
     assert pipeline.analyze_pages is None and not (tmp_path / "o.html").exists()
 
 
-@pytest.mark.parametrize(
-    ("pages", "message"),
-    [
-        ("0", "page(s) 0 out of range"),
-    ],
-)
-def test_bad_pages_exit_2(pdf, tmp_path, pipeline, capsys, pages, message):
+def test_bad_pages_exit_2(pdf, tmp_path, pipeline, capsys):
+    pages, message = ("0", "page(s) 0 out of range")
     assert run(pdf, "--out", tmp_path / "o.html", "--fake", "--pages", pages) == 2
     err = capsys.readouterr().err
     assert err.startswith("error: ") and message in err

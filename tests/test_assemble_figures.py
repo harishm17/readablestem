@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import base64
 import random
 import re
 
@@ -178,13 +177,6 @@ def test_a_long_description_keeps_its_lists_and_maths_and_estimated_facts_wait()
 # ---------------------------------------------------------------------- MF23 images
 
 
-def embedded(html: str) -> list[tuple[str, bytes]]:
-    return [
-        (mime, base64.b64decode(data))
-        for mime, data in re.findall(r'src="data:(image/\w+);base64,([^"]+)"', html)
-    ]
-
-
 def size_of(data: bytes) -> tuple[int, int]:
     pixmap = pymupdf.Pixmap(data)
     return pixmap.width, pixmap.height
@@ -334,8 +326,8 @@ def opened(html: str) -> str:
 
 
 @pytest.mark.browser
-@pytest.mark.parametrize("state", ["open"])
-def test_axe_finds_no_problems_with_a_described_figure(state):
+def test_axe_finds_no_problems_with_a_described_figure():
+    state = "open"
     pytest.importorskip("playwright.sync_api")
     from readablestem.pipeline import html_checks
 

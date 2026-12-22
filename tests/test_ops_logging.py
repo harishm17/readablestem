@@ -55,10 +55,6 @@ def parse(out: str) -> list[dict]:
     return [json.loads(line) for line in out.splitlines() if line.strip()]
 
 
-def lines(capsys) -> list[dict]:
-    return parse(capsys.readouterr().out)
-
-
 @pytest.mark.parametrize("key", sorted(DENYLIST)[:3])
 def test_every_denylisted_key_is_dropped(key):
     assert privacy_filter(None, "info", {"event": "x", key: SENTINEL}) == {"event": "x"}

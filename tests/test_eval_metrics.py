@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from readablestem.core.types import Check, Element, ModelCall
+from readablestem.core.types import Check
 from readablestem.eval import pipeline_eval as pe
 
 MAIN, CHEAP = "gpt-6.1-sol", "gpt-6-luna"
@@ -62,25 +62,6 @@ def test_equation_metrics_count_missing_proposals_as_wrong():
     assert low < 0.5 < high
 
 
-def call(model, *, fallback=False, outcome="ok"):
-    return ModelCall(
-        step="equation", model=model, prompt_version="v", is_fallback=fallback, outcome=outcome
-    )
-
-
-def _settings():
-    from test_eval_support import settings
-
-    return settings()
-
-
-# -------------------------------------------------------------------- alignment
-
-
-def same(a, b):
-    return 1.0 if a == b else 0.0
-
-
 # --------------------------------------------------------------------- headings
 
 
@@ -112,31 +93,7 @@ def test_heading_page_item_matches_fuzzy_text_and_relative_levels():
     assert [m["level_correct"] for m in row["pairs"]] == [True, False, True]
 
 
-# ---------------------------------------------------------------------- figures
-
-
-def fig(outcome, *, passed=None, score=None, checks=True, proposal=True, factual=False):
-    return {
-        "judge_outcome": outcome,
-        "judge_pass": passed,
-        "judge_score": score,
-        "judge_factual_error": factual if outcome == "judged" else None,
-        "checks_passed": checks and proposal,
-        "failed_checks": [] if checks else ["alt.too_long"],
-        "has_proposal": proposal,
-        "status": "accepted" if proposal else "abstained",
-        "figure_type": "diagram" if proposal else None,
-        "decorative": False if proposal else None,
-    }
-
-
 # --------------------------------------------------------------------- document
-
-
-def element(eid, kind, order, text=None, display=None):
-    return Element(
-        id=eid, kind=kind, page=0, bbox=(0, 0, 1, 1), order=order, text=text, display=display
-    )
 
 
 # WP4's html_checks results, verbatim: what axe_checks returns when it did not run.

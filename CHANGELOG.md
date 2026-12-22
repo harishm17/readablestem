@@ -441,6 +441,22 @@
 - Review screens: the alt text and description hints no longer say "(this has N)". The count was
   fixed when the page was drawn, so it was wrong as soon as the text changed; the field's
   1,000-character limit and the checks on save still apply.
+- Tests: the equation, figure, table, notation and style step tests run the production model
+  router; the stand-in written while the router was a stub, and its 21 fixtures, are gone.
+- Tests: 177 test helpers, fixtures and constants that nothing used are deleted (about 1,200
+  lines, with the imports only they needed), and `tests/test_model_cost_levers.py`, which held
+  no test. The collected tests are the same 3,651.
+- Tests: `tests/test_steps_support.py`, which holds no test, is `tests/steps_support.py`, as the
+  other support modules are named.
+- A heading, a table or a figure caption whose words the finished page lacks is a required
+  decision with its notice, as a paragraph or list item already was: the conservation check
+  found them and then dropped every kind but those two. The heading, table or figure keeps its
+  own card. The wording of the decision and the notice no longer names the kind.
+- Tests: the upload, batch and read limit tests reach their limit with a limit of 1 or 2 and 2 or
+  3 uploads or reads instead of 10, 15 or 30. The 86 parametrize decorators with one value are gone, the
+  value set in the test, and the branches they left dead with them, among them the text-spacing
+  branch the browser reflow tests kept switched off: no test applies the WCAG 1.4.12
+  text-spacing override (none has since November), and the docstrings that said so are fixed.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

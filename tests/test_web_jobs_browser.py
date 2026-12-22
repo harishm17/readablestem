@@ -45,8 +45,6 @@ sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
 
 WIDE = {"width": 1280, "height": 900}
-PHONE = {"width": 375, "height": 800}
-NARROW = {"width": 320, "height": 640}
 SIZES = pytest.mark.parametrize("viewport", [WIDE], ids=["1280"])
 
 

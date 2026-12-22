@@ -180,24 +180,6 @@ def test_the_privacy_notice_mentions_usage_events(web):
 # --------------------------------------------------------------------------- list facts
 
 
-class Reads:
-    """The SQL an engine runs while attached (statements only)."""
-
-    def __init__(self, env) -> None:
-        from sqlalchemy import event
-
-        self.engine = env.ctx.factory.kw["bind"]
-        self.sql: list[str] = []
-        self._listener = lambda conn, cur, statement, *rest: self.sql.append(statement)
-        event.listen(self.engine, "before_cursor_execute", self._listener)
-
-    def stop(self) -> list[str]:
-        from sqlalchemy import event
-
-        event.remove(self.engine, "before_cursor_execute", self._listener)
-        return self.sql
-
-
 def test_a_stopped_document_is_listed_with_what_needs_you_and_offers_try_again(web):
     """F-414: a stopped document is not grouped with the ones still working: it is under
     "Needs you" with its reason in its label and "Try again" as its next step."""

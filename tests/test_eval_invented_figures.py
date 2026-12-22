@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
-from readablestem.eval.invented import figures, read
+from readablestem.eval.invented import figures
 from readablestem.models.fake import FakeVisionClient
 from test_eval_support import settings
 
@@ -21,16 +21,6 @@ def image_bytes(fmt: str = "PNG", color: str = "red") -> bytes:
     buffer = io.BytesIO()
     Image.new("RGB", (8, 5), color).save(buffer, format=fmt)
     return buffer.getvalue()
-
-
-def reference(number, caption, alt="", image=None, ident=None):
-    return figures.FigureReference(
-        ident or f"openstax/physics/p/fig-{number}", number, caption, alt, None, image
-    )
-
-
-def description(text, caption=None, image=None, source="alt", authored=False):
-    return read.Description(text, source, 1, caption, image, authored)
 
 
 # ------------------------------------------------------------------ the judge

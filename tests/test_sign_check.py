@@ -31,7 +31,7 @@ from readablestem.pipeline.layout import Layout, analyze
 from readablestem.pipeline.signs import compare_signs
 from readablestem.pipeline.validate import safe_latex_to_mathml
 from readablestem.web.messages import explain_check
-from test_steps_support import equation_element, make_settings, use_fallback_router
+from steps_support import equation_element, make_settings
 
 FIXTURES = Path(__file__).parent / "fixtures" / "layout"
 LATEX = FIXTURES / "latex"
@@ -128,11 +128,6 @@ def test_the_same_signs_do_not_flag(text_layer, latex):
 
 
 # ------------------------------------------------------------------ the equation step
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def out(latex: str, confidence: float = 0.95) -> dict:

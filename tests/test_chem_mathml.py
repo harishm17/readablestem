@@ -175,8 +175,6 @@ def test_chemistry_beside_other_maths_gets_no_intent(latex: str) -> None:
 
 # --------------------------------------------------------------------- the allowlists (security)
 
-MATH = '<math xmlns="http://www.w3.org/1998/Math/MathML">{}</math>'
-
 
 def with_intent(value: str) -> str:
     return f'<math xmlns="http://www.w3.org/1998/Math/MathML" intent="{value}"><mi>x</mi></math>'

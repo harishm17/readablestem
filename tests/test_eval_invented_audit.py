@@ -5,29 +5,6 @@ from __future__ import annotations
 import pytest
 
 from readablestem.eval.invented import audit
-from readablestem.eval.invented.score import Verdict
-from readablestem.eval.invented.text import Reference
-
-REFERENCE = Reference.from_pages(
-    ["Average speed is the distance traveled divided by the time.\nA drop of 5 degrees today."]
-)
-
-
-def verdicts(n_flagged, n_unflagged, kind="sentence"):
-    out = []
-    for i in range(n_flagged):
-        out.append(Verdict(kind, i, f"invented words number {i} appear here", True))
-    for i in range(n_unflagged):
-        out.append(Verdict(kind, n_flagged + i, f"average speed is the distance {i}", False))
-    return out
-
-
-def sources():
-    return [
-        audit.AuditSource("alpha", "s1", "1", verdicts(80, 120), REFERENCE),
-        audit.AuditSource("alpha", "s2", "1", verdicts(10, 10, "heading"), REFERENCE),
-        audit.AuditSource("beta", "s1", "1", verdicts(10, 0), REFERENCE),
-    ]
 
 
 def test_precision_recall_and_the_audited_rate_from_labels():

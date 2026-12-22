@@ -4,13 +4,10 @@ every text fenced and capped), and what the report says about it."""
 
 from __future__ import annotations
 
-import pytest
-
 from readablestem.eval import pipeline_eval as pe
 from readablestem.models.fake import FakeVisionClient, image_key
 from readablestem.models.prompts import load_prompt
 from test_eval_support import FakeMedia, fake_png, figure, settings, write_gold
-from test_steps_support import use_fallback_router
 
 ARCHIVE = "https://openstax.org/apps/archive/20990101.000000"
 LONG = (
@@ -22,11 +19,6 @@ ALT_VERDICT = {"conveys_key_information": True, "factual_error": False, "score":
                "confidence": 0.8}  # fmt: skip
 LONG_VERDICT = {"accurate": True, "complete": True, "invented_values": False, "score": 4,
                 "table_values_ok": True, "table_wrong_values": 0, "confidence": 0.7}  # fmt: skip
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def answer(figure_type: str, *, long: str = "", table=None, unsure=False, colour=False) -> dict:

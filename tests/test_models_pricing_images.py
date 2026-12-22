@@ -55,12 +55,12 @@ def test_a_one_page_claude_job_can_hold_four_worst_case_calls_by_default():
 
 @pytest.mark.parametrize("model", sorted(ANTHROPIC_MODELS))
 @pytest.mark.parametrize(("width", "height", "_"), MEASURED[::6])
-@pytest.mark.parametrize("limit", [1024])
-def test_the_reservation_is_still_an_upper_bound(model, width, height, _, limit):
+def test_the_reservation_is_still_an_upper_bound(model, width, height, _):
     """Whatever the crop, the most a call can bill is below the reservation: the measured
     image tokens with the tokenizer margin, the instructions and schema (3500), the text
     at a dense 0.5 token per character, all written to the cache, and the output limit
     plus the whole thinking allowance used."""
+    limit = 1024
     image = png(width, height)
     text_chars = 1500
     estimate = estimate_max_cost_usd(

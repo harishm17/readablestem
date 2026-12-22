@@ -38,7 +38,7 @@ from readablestem.pipeline.table_step import (
     grid_from_output,
     rebuild,
 )
-from test_steps_support import make_settings
+from steps_support import make_settings
 
 PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
 
@@ -194,13 +194,8 @@ def test_every_check_passed_is_accepted_with_nothing_to_note():
     assert fix.cost_usd > 0
 
 
-@pytest.mark.parametrize(
-    "changes",
-    [
-        {"2_1": "9.3"},  # a misread digit
-    ],
-)
-def test_a_cell_that_differs_from_the_pdf_needs_review(changes):
+def test_a_cell_that_differs_from_the_pdf_needs_review():
+    changes = {"2_1": "9.3"}
     bad = free_fall(**changes)
     fix = run(by_model(main=bad))
     assert models(fix) == [MAIN_MODEL]
@@ -224,13 +219,8 @@ def test_spacing_only_is_a_note():
     assert codes(fix) == {"whitespace_differs"} and fix.optional_note
 
 
-@pytest.mark.parametrize(
-    ("printed", "read"),
-    [
-        ("m/s", "m s"),  # metres per second read as metre seconds
-    ],
-)
-def test_a_symbol_that_carries_meaning_is_compared(printed, read):
+def test_a_symbol_that_carries_meaning_is_compared():
+    printed, read = ("m/s", "m s")
     pdf = [["Quantity", "Value"], ["a", printed]]
     model = answer(with_header_row([["Quantity", "Value"], ["a", read]]))
     fix = run(by_model(main=model), element(local(pdf)))
@@ -688,12 +678,3 @@ def misread(cell: dict) -> None:
     old = cell[field][at]
     new = {"9": "8", "z": "y", "Z": "Y"}.get(old, chr(ord(old) + 1))
     cell[field] = cell[field][:at] + new + cell[field][at + 1 :]
-
-
-# --------------------------------------------------------------------------- split rows
-
-SPLIT = [
-    ["Length (m)", "Phenomenon"],
-    ["10^21", "Diameter of the Milky Way Galaxy"],
-    ["10^26", "Distance from Earth to the edges of the known universe"],
-]

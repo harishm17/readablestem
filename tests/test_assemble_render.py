@@ -132,15 +132,13 @@ def test_block_equation_is_display_block_mathml(sample_html):
     assert "<img" not in equation
 
 
-@pytest.mark.parametrize(
-    ("element_id", "status", "alt", "label"),
-    [
-        ("p1-e5", "failed", EQUATION_NOT_CONVERTED_ALT, "Not converted."),
-    ],
-)
-def test_not_converted_items_keep_the_original_with_a_visible_note(
-    sample_html, element_id, status, alt, label
-):
+def test_not_converted_items_keep_the_original_with_a_visible_note(sample_html):
+    element_id, status, alt, label = (
+        "p1-e5",
+        "failed",
+        EQUATION_NOT_CONVERTED_ALT,
+        "Not converted.",
+    )
     item = block(sample_html, element_id)
     assert item.startswith(f'<div class="flagged" id="{element_id}" data-status="{status}"')
     assert 'src="data:image/png;base64,' in item
@@ -194,23 +192,6 @@ def test_a_paragraph_with_a_role_is_written_as_a_sidebar_or_a_quotation():
     # An element with no role is stored without the field.
     assert "role" not in elements[0].model_dump(mode="json")
     assert Element.model_validate(elements[1].model_dump(mode="json")).role == "aside"
-
-
-def heading(eid: str, order: int, level: int, status=Status.ACCEPTED) -> tuple[Element, Fix]:
-    element = Element(
-        id=eid, kind=Kind.HEADING, page=0, bbox=(0, 0, 10, 10), order=order, text=f"H {eid}"
-    )
-    fix = Fix(
-        element_id=eid,
-        kind=Kind.HEADING,
-        status=status,
-        heading=HeadingFix(level=level, text=f"H {eid}"),
-    )
-    return element, fix
-
-
-def outline(html: str) -> list[str]:
-    return [tag for tag, _ in re.findall(r'<(h\d|p) id="([a-z])"', html)]
 
 
 # --------------------------------------------------------------------------- escaping

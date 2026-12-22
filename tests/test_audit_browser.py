@@ -10,8 +10,6 @@ Run with: uv run pytest -m browser tests/test_audit_browser.py
 
 from __future__ import annotations
 
-import socket
-
 import pytest
 
 from fixtures.web.live import live_site
@@ -31,12 +29,6 @@ HOSTILE_DOCUMENT = """<!doctype html><html lang="en"><head><title>x</title>
 <form action="/logout" method="post" id="f"><button id="b">go</button></form>
 <a id="a" href="javascript:window.__pwned='href'">link</a>
 </main></body></html>"""
-
-
-def free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
 
 
 @pytest.fixture(scope="module")

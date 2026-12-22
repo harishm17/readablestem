@@ -9,8 +9,6 @@ real layout, for synthetic equations and for every equation in the gold set.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from readablestem.core.types import (
@@ -26,7 +24,6 @@ from readablestem.pipeline.assemble import (
 )
 from readablestem.pipeline.html_checks import axe_checks
 
-GOLD = Path(__file__).resolve().parents[1] / "data" / "gold" / "openstax"
 SHORT = "<math><mi>v</mi><mo>=</mo><mfrac><mi>d</mi><mi>t</mi></mfrac></math>"
 
 

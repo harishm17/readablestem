@@ -57,11 +57,10 @@ def open_screen(page, site, job: str, *, unfold: bool = False) -> None:
     wait_images(page)
 
 
-@pytest.mark.parametrize("unfold", [True], ids=["unfolded"])
-@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1440px"])
-def test_the_screen_passes_axe(site, browser, job, axe_source, viewport, unfold):
+def test_the_screen_passes_axe(site, browser, job, axe_source):
+    viewport = DESKTOP
     context, page = open_page(browser, site, viewport=viewport)
-    open_screen(page, site, job, unfold=unfold)
+    open_screen(page, site, job, unfold=True)
     violations = strict_axe(page, axe_source)
     context.close()
     assert not violations, describe(violations)
@@ -114,8 +113,8 @@ def test_a_symbol_is_changed_from_the_keyboard_alone_and_undone(site, browser, j
     context.close()
 
 
-@pytest.mark.parametrize("viewport", [NARROW], ids=["320px"])
-def test_every_control_is_a_44px_target_and_nothing_scrolls_sideways(site, browser, job, viewport):
+def test_every_control_is_a_44px_target_and_nothing_scrolls_sideways(site, browser, job):
+    viewport = NARROW
     context, page = open_page(browser, site, viewport=viewport)
     open_screen(page, site, job, unfold=True)
     selectors = [

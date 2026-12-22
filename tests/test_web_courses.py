@@ -20,7 +20,6 @@ from readablestem.web.recipients import model_vendor
 
 BOLD_D = "\U0001d41d"
 BOLD_OMEGA = "\U0001d6da"
-REALS = chr(0x211D)  # DOUBLE-STRUCK CAPITAL R
 
 
 @pytest.fixture

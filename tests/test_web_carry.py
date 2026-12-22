@@ -31,7 +31,6 @@ from readablestem.core.types import (
     EquationFix,
     FigureFix,
     Fix,
-    HeadingFix,
     Kind,
     Status,
 )
@@ -107,20 +106,6 @@ def test_an_accept_is_not_carried_when_the_tool_now_proposes_something_else():
     assert new_f.pending
 
 
-def heading(eid: str, text: str, order: int, level: int = 2) -> tuple[Element, Fix]:
-    element = Element(
-        id=eid, kind=Kind.HEADING, page=0, bbox=(0, order * 30, 100, order * 30 + 20),
-        order=order, text=text, font_size=14, bold=True,
-    )  # fmt: skip
-    fix = Fix(
-        element_id=eid,
-        kind=Kind.HEADING,
-        status=Status.NEEDS_REVIEW,
-        heading=HeadingFix(level=level, text=text),
-    )
-    return element, fix
-
-
 # --------------------------------------------------------------------------- the whole path
 
 
@@ -152,14 +137,6 @@ def revised_output() -> ConversionOutput:
     output = first_output()
     output.crops = {"p1-e3": png(3), "p1-e4": png(40), "p1-e5": png(5)}
     return output
-
-
-def stored(env, job_id: str) -> Job:
-    with session_scope(env.ctx.factory) as session:
-        job = session.get(Job, job_id)
-        assert job is not None
-        session.expunge(job)
-        return job
 
 
 def revise(env, client, first: str, name: str = "notes-v2.pdf") -> str:

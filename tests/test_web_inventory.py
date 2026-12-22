@@ -113,10 +113,6 @@ def followed(env, response):
     return response
 
 
-def form_of(html: str, symbol_id: str) -> str:
-    return section(html, f'<h3 id="{symbol_id}-title"', "</form>")
-
-
 # --------------------------------------------------------------------------- the screen
 
 
@@ -225,18 +221,3 @@ def test_a_page_from_before_another_change_is_refused(symbols):
     assert response.status_code == 409
     assert "This page is out of date" in text_of(response.text)
     assert latex_of(symbols, "p1-e5") == "X + X = \\rho v"  # nothing from the old page applied
-
-
-def choose(env, symbol: str, to: str, *, include: tuple[str, ...], version: str | None = None):
-    """The screen's own form: the places that stay ticked are posted, `places=chosen`."""
-    html = page(env)
-    data: dict[str, object] = {
-        "csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"),
-        "version": version if version is not None else version_of(html),
-        "view": "split",
-        "symbol": symbol,
-        "to": to,
-        "places": "chosen",
-        "include": list(include),
-    }
-    return followed(env, env.browser.post(f"/jobs/{env.job_id}/symbols", data=data))

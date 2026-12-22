@@ -3,18 +3,9 @@
 from __future__ import annotations
 
 import pymupdf
-import pytest
 
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline import layout
-from test_steps_support import use_fallback_router
-
-PNG = b"\x89PNG equation crop"
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def line_pdf() -> bytes:
@@ -47,7 +38,3 @@ def test_line_crop_boxes_the_span_and_reaches_past_it():
     assert line.height > alone.height  # and some height above and below it
     assert red(pymupdf.Pixmap(layout.crop(pdf, span))) == 0  # the span's own crop is unmarked
     layout.release()
-
-
-def answer(req):
-    return {"is_equation": True, "latex": r"T = 2\pi\sqrt{m/k}", "confidence": 0.95}

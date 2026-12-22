@@ -9,16 +9,15 @@ import pytest
 from test_web_browser import (
     ALICE,
     axe_violations,
-    browser,
     describe,
-    finished_job,
     sign_in,
-    site,
 )
-from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
+from test_web_browser import axe_source as axe_source  # fixtures, re-exported for pytest
+from test_web_browser import browser as browser
+from test_web_browser import finished_job as finished_job
+from test_web_browser import site as site
 
 pytestmark = pytest.mark.browser
-_ = (browser, finished_job, site)
 
 PHONE = {"width": 390, "height": 844}
 SMALL = {"width": 320, "height": 640}
@@ -35,9 +34,9 @@ def open_as(browser, site, path: str, *, scheme="light", viewport=WIDE, signed_i
     return context, page
 
 
-@pytest.mark.parametrize("scheme", ["light"])
-@pytest.mark.parametrize("viewport", [WIDE], ids=["wide"])
-def test_the_share_page_passes_axe(site, browser, finished_job, axe_source, scheme, viewport):
+def test_the_share_page_passes_axe(site, browser, finished_job, axe_source):
+    scheme = "light"
+    viewport = WIDE
     context, page = open_as(
         browser, site, f"/jobs/{finished_job}/share", scheme=scheme, viewport=viewport
     )
@@ -84,10 +83,8 @@ def test_copy_link_confirms_in_a_status_line_and_leaves_the_address_selectable(
     context.close()
 
 
-@pytest.mark.parametrize("scheme", ["light"])
-def test_the_comparison_guide_stacks_on_a_phone_and_keeps_its_table_wide(
-    site, browser, axe_source, scheme
-):
+def test_the_comparison_guide_stacks_on_a_phone_and_keeps_its_table_wide(site, browser, axe_source):
+    scheme = "light"
     path = "/guides/readablestem-mathpix-latexml"
     context, page = open_as(browser, site, path, scheme=scheme, viewport=PHONE, signed_in=False)
     assert not page.locator("table.compare-table").is_visible()
@@ -106,8 +103,8 @@ def test_the_comparison_guide_stacks_on_a_phone_and_keeps_its_table_wide(
     assert not violations, describe(violations)
 
 
-@pytest.mark.parametrize("scheme", ["light"])
-def test_the_phone_comparison_topics_are_keyboard_disclosures(site, browser, axe_source, scheme):
+def test_the_phone_comparison_topics_are_keyboard_disclosures(site, browser, axe_source):
+    scheme = "light"
     path = "/guides/readablestem-mathpix-latexml"
     context, page = open_as(browser, site, path, scheme=scheme, viewport=PHONE, signed_in=False)
     topics = page.locator("details.compare-topic")
@@ -142,17 +139,10 @@ def test_the_phone_comparison_topics_are_keyboard_disclosures(site, browser, axe
     assert not violations, describe(violations)
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/guides/ada-title-ii-stem-course-materials",
-    ],
-)
-def test_the_contents_links_move_focus_to_their_headings_and_fit_320_px(
-    site, browser, axe_source, path
-):
+def test_the_contents_links_move_focus_to_their_headings_and_fit_320_px(site, browser, axe_source):
     # Buttons and links transition colour for 120 ms unless the reader asks for reduced motion
     # (controls.css): with it, axe cannot read a mid-way colour after the scheme switch.
+    path = "/guides/ada-title-ii-stem-course-materials"
     context, page = open_as(
         browser, site, path, viewport=SMALL, signed_in=False, reduced_motion="reduce"
     )

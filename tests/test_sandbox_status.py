@@ -21,7 +21,6 @@ from readablestem.web.sandbox_status import SandboxStatus, run_probe
 from source_support import make_zip
 
 ARTICLE = "\\documentclass{article}\n\\begin{document}\nHello $x^2$.\n\\end{document}\n"
-DECK = "\\documentclass{beamer}\n\\begin{document}\\begin{frame}x\\end{frame}\\end{document}"
 
 
 @dataclass

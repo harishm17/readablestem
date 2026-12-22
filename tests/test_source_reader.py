@@ -288,13 +288,8 @@ def test_a_reference_the_source_makes_is_a_link_to_the_element_it_names(tmp_path
         ] == [("site", "uri", "https://example.org/c"), ("2", "internal", "Next")]
 
 
-@pytest.mark.parametrize(
-    "bad",
-    [
-        b'<!DOCTYPE html [<!ENTITY x "y">]><html xmlns="http://www.w3.org/1999/xhtml"><body/></html>',
-    ],
-)
-def test_an_xhtml_that_is_not_plain_is_refused(bad, tmp_path):
+def test_an_xhtml_that_is_not_plain_is_refused(tmp_path):
+    bad = b'<!DOCTYPE html [<!ENTITY x "y">]><html xmlns="http://www.w3.org/1999/xhtml"><body/></html>'
     with pytest.raises(reader.ReadError):
         reader.read(bad, tmp_path)
 

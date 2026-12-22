@@ -33,8 +33,6 @@ from readablestem.web.db import (
 )
 from source_support import make_zip
 
-ARTICLE = "\\documentclass{article}\n\\begin{document}\nHello $x$.\n\\end{document}\n"
-
 
 def text_of(html: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()
@@ -107,14 +105,8 @@ def test_a_zip_of_pdfs_becomes_a_document_each_and_the_batch_page(web):
         assert name in text
 
 
-@pytest.mark.parametrize(
-    ("bad", "words"),
-    [
-        ({"bad.pdf": b"not a pdf"}, "bad.pdf is not a PDF"),
-    ],
-    ids=["not-a-pdf"],
-)
-def test_a_bad_document_in_a_zip_is_one_refusal_beside_the_others(web, bad, words):
+def test_a_bad_document_in_a_zip_is_one_refusal_beside_the_others(web):
+    bad, words = ({"bad.pdf": b"not a pdf"}, "bad.pdf is not a PDF")
     data = make_zip({"good.pdf": make_pdf(1), **bad})
     url = batch_url(send_zip(web.alice, data))
     text = text_of(web.alice.get(url).text)
@@ -123,14 +115,8 @@ def test_a_bad_document_in_a_zip_is_one_refusal_beside_the_others(web, bad, word
     assert pages_used(web) == 1  # a refusal costs nothing
 
 
-@pytest.mark.parametrize(
-    ("data", "words"),
-    [
-        (make_zip({"../x.pdf": b"x"}), "path or a link"),
-    ],
-    ids=["traversal"],
-)
-def test_a_refused_zip_costs_nothing_and_says_why(web, data, words):
+def test_a_refused_zip_costs_nothing_and_says_why(web):
+    data, words = (make_zip({"../x.pdf": b"x"}), "path or a link")
     response = send_zip(web.alice, data)
     text = text_of(
         response.text if response.status_code != 303 else web.alice.get(batch_url(response)).text
@@ -149,16 +135,16 @@ def make_open(env, email: str) -> None:
         user.access_tier = access.OPEN
 
 
-def test_an_open_account_gets_ten(web):
+def test_an_open_account_gets_the_open_tiers_number(web, monkeypatch):
+    monkeypatch.setattr(access, "OPEN_FILES_PER_UPLOAD", 2)
     make_open(web, ALICE)
-    data = make_zip({f"d{i:02d}.pdf": make_pdf(1) for i in range(12)})
+    data = make_zip({f"d{i}.pdf": make_pdf(1) for i in range(3)})
     url = batch_url(send_zip(web.alice, data))
-    assert len(jobs(web)) == 10
+    assert len(jobs(web)) == 2
     text = text_of(web.alice.get(url).text)
-    assert "10 of 12 files uploaded" in text and "one upload takes 10 documents at a time" in text
-    assert "up to 10 files" in text_of(
-        web.alice.get("/app").text
-    ).lower() or "10 at a time" in text_of(web.alice.get("/app").text)
+    assert "2 of 3 files uploaded" in text and "one upload takes 2 documents at a time" in text
+    app = text_of(web.alice.get("/app").text).lower()
+    assert "up to 2 files" in app or "2 at a time" in app
 
 
 # --------------------------------------------------------------------------- the batch page
@@ -329,9 +315,10 @@ def test_the_owner_of_a_file_that_looks_cut_off_continues_and_is_asked_once(web)
     assert web.alice.post(page + "/cut-off", data=answer).status_code == 409
 
 
-def test_documents_waiting_are_capped_by_tier_too(web):
+def test_documents_waiting_are_capped_by_tier_too(web, monkeypatch):
+    monkeypatch.setattr(access, "OPEN_FILES_PER_UPLOAD", 2)
     make_open(web, ALICE)
-    for n in range(10):
+    for n in range(2):
         response = web.alice.post(
             "/jobs",
             data={"csrf_token": token(web.alice)},
@@ -343,4 +330,4 @@ def test_documents_waiting_are_capped_by_tier_too(web):
         data={"csrf_token": token(web.alice)},
         files={"pdf": ("late.pdf", make_pdf(1), "application/pdf")},
     )
-    assert late.status_code == 429 and "You already have 10 documents waiting" in text_of(late.text)
+    assert late.status_code == 429 and "You already have 2 documents waiting" in text_of(late.text)

@@ -32,16 +32,6 @@ def web(tmp_path):
         yield env
 
 
-@pytest.fixture
-def with_notation(tmp_path):
-    env = WebEnv(tmp_path, feature_notation_memory=True)
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        env.browser = client
-        yield env
-
-
 # --------------------------------------------------------------------------- the box
 
 

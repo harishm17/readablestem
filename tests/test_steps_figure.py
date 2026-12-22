@@ -12,17 +12,12 @@ from readablestem.models.prompts import load_prompt
 from readablestem.pipeline.figure_step import (
     describe,
 )
-from test_steps_support import figure_element, make_settings, use_fallback_router
+from steps_support import figure_element, make_settings
 
 PNG = b"\x89PNG figure crop"
 SETTINGS = make_settings()
 ALT = "Line graph of position versus time: position rises steadily, then levels off at 5 km."
 TINY = (72.0, 72.0, 110.0, 100.0)  # 38 x 28 pt
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def out(alt: str = ALT, confidence: float = 0.92, *, decorative=False, figure_type="chart"):
@@ -73,13 +68,8 @@ def test_caption_copy_needs_a_decision():
     assert fix.review == "required"
 
 
-@pytest.mark.parametrize(
-    ("alt", "code"),
-    [
-        ("", "empty"),
-    ],
-)
-def test_invalid_alt_fails(alt, code):
+def test_invalid_alt_fails():
+    alt, code = ("", "empty")
     fix = run(by_model(main=out(alt, 0.9)))
     assert fix.status == Status.FAILED and fix.reason == "invalid_alt"
     assert code in codes(fix) and fix.figure is None

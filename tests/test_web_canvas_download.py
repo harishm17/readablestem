@@ -7,11 +7,9 @@ from __future__ import annotations
 
 import io
 import zipfile
-from pathlib import Path
 
 import pytest
 
-import readablestem
 from fixtures.web.support import (
     ALICE,
     BOB,
@@ -25,8 +23,6 @@ from fixtures.web.support import (
 from readablestem.core.types import Status
 from readablestem.web.db import Job, session_scope
 from readablestem.web.security import VIEW_CSP
-
-DEMO = Path(readablestem.__file__).parent / "web" / "demo" / "index.html"
 
 
 @pytest.fixture

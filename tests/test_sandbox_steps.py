@@ -8,15 +8,13 @@ from __future__ import annotations
 
 import errno
 import importlib.util
-import json
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-from readablestem.core import sandbox, seccomp
+from readablestem.core import sandbox
 
 
 def launcher_module():
@@ -45,31 +43,6 @@ def launcher(monkeypatch):
     monkeypatch.setattr(module, "fail", fail)
     monkeypatch.setattr(module.ctypes, "get_errno", lambda: errno.EPERM)
     return module
-
-
-# ------------------------------------------- the launcher's own (supervisor-side) checks
-
-
-def _spec(tmp_path: Path, cmd=None, **limits) -> dict:
-    out = tmp_path / "out"
-    out.mkdir(exist_ok=True)
-    return sandbox._landlock_spec(
-        cmd or ["/usr/bin/true"], ro=(), rw=((out, "/out"),), tools=(), env=None, cwd="/",
-        limits=sandbox.Limits(wall_s=20, **limits), hide=(), scratch=out, stubs=out,
-        program=seccomp.program(strict=True), busy_marker=str(tmp_path / "busy"),
-        step_file=str(tmp_path / "step"),
-    )  # fmt: skip
-
-
-def _launch(spec: dict) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [sys.executable, "-I", "-S", str(sandbox.LAUNCHER), json.dumps(spec)],
-        capture_output=True,
-        text=True,
-        stdin=subprocess.DEVNULL,
-        timeout=30,
-        start_new_session=True,  # as `sandbox.run` starts it: the leader of a group of its own
-    )
 
 
 # ----------------------------------------- the task limit is the kernel's count, not /proc's

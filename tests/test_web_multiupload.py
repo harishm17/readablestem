@@ -26,7 +26,7 @@ from fixtures.web.support import (
     make_pdf,
     token,
 )
-from readablestem.web.access import INVITED_FILES_PER_UPLOAD as FILES_PER_UPLOAD
+from readablestem.web import access
 from readablestem.web.db import Event, Job, QuotaDay, session_scope
 
 
@@ -114,11 +114,12 @@ def test_a_file_that_cannot_be_used_does_not_stop_the_others(web):
     assert pages_used(web) == 2  # the refused file used none
 
 
-def test_more_files_than_allowed_is_refused_whole(web):
-    files = [(f"f{n}.pdf", make_pdf(1)) for n in range(FILES_PER_UPLOAD + 1)]
+def test_more_files_than_allowed_is_refused_whole(web, monkeypatch):
+    monkeypatch.setattr(access, "INVITED_FILES_PER_UPLOAD", 2)
+    files = [(f"f{n}.pdf", make_pdf(1)) for n in range(3)]
     response = send(web.alice, files)
     assert response.status_code == 400
-    assert f"more than {FILES_PER_UPLOAD} files" in text_of(response.text)
+    assert "more than 2 files" in text_of(response.text)
     assert jobs_of(web) == []
 
 
@@ -292,34 +293,24 @@ def test_with_courses_off_the_course_zip_is_a_404(tmp_path):
         assert client.get(f"/courses/{'0' * 32}/download").status_code == 404
 
 
-def test_every_file_after_the_first_counts_for_the_rate_limit(tmp_path):
-    from readablestem.web import access
-    from readablestem.web.db import User
-
+def test_every_file_after_the_first_counts_for_the_rate_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(access, "INVITED_FILES_PER_UPLOAD", 2)
+    monkeypatch.setattr(access, "INVITED_UPLOADS_PER_WINDOW", 3)
     env = WebEnv(tmp_path, rate_limits_enabled=True, per_user_daily_page_quota=1000)
     with env.running() as client:
         env.allow(ALICE)
-        with session_scope(env.ctx.factory) as session:  # an open account: 10 files, 15 uploads
-            user = session.scalar(select(User).where(User.email == ALICE))
-            assert user is not None
-            user.access_tier = access.OPEN
         login(client, ALICE)
-        limit = access.uploads_per_window(access.OPEN)
-        files = [(f"f{n}.pdf", make_pdf(1)) for n in range(10)]
-        statuses = []
-        for _ in range(3):
-            statuses.append(send(client, files).status_code)
-        # 10 files cost 10 of the 15 allowed uploads: the second request would need 10 more.
-        assert limit == 15
-        assert statuses[0] == 303 and statuses[1] == 429
-        assert len(jobs_of(env)) == 10
+        files = [(f"f{n}.pdf", make_pdf(1)) for n in range(2)]
+        statuses = [send(client, files).status_code for _ in range(2)]
+        # 2 files cost 2 of the 3 allowed uploads: the second request would need 2 more.
+        assert statuses == [303, 429]
+        assert len(jobs_of(env)) == 2
 
 
-def test_the_cap_on_documents_waiting_holds_for_each_file(web):
-    send(web.alice, [(f"w{n}.pdf", make_pdf(1)) for n in range(FILES_PER_UPLOAD)])
-    assert len(jobs_of(web)) == FILES_PER_UPLOAD
+def test_the_cap_on_documents_waiting_holds_for_each_file(web, monkeypatch):
+    monkeypatch.setattr(access, "INVITED_FILES_PER_UPLOAD", 2)
+    send(web.alice, [("w1.pdf", make_pdf(1)), ("w2.pdf", make_pdf(1))])
+    assert len(jobs_of(web)) == 2
     response = send(web.alice, [("late1.pdf", make_pdf(1)), ("late2.pdf", make_pdf(1))])
-    assert len(jobs_of(web)) == FILES_PER_UPLOAD
-    assert f"You already have {FILES_PER_UPLOAD} documents waiting" in text_of(
-        answer(web.alice, response).text
-    )
+    assert len(jobs_of(web)) == 2
+    assert "You already have 2 documents waiting" in text_of(answer(web.alice, response).text)

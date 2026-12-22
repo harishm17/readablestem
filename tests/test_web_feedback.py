@@ -81,8 +81,8 @@ def test_other_people_cannot_see_or_answer(web):
     assert answers(web) == []
 
 
-@pytest.mark.parametrize("off", ["feedback_questions_enabled"])
-def test_no_questions_when_they_or_the_events_are_off(tmp_path, off):
+def test_no_questions_when_they_or_the_events_are_off(tmp_path):
+    off = "feedback_questions_enabled"
     env = WebEnv(tmp_path, **{off: False})
     with env.running() as client:
         env.allow(ALICE)

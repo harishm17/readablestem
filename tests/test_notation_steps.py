@@ -23,20 +23,13 @@ from readablestem.pipeline.notation_memory import (
     notation_context,
 )
 from readablestem.pipeline.run import convert_pdf
-from readablestem.pipeline.validate import safe_latex_to_mathml
-from test_steps_support import equation_element, make_settings, use_fallback_router
+from steps_support import equation_element, make_settings
 
 PNG = b"\x89PNG equation crop"
 SETTINGS = make_settings()
 BOLD_D = "\U0001d41d"
 BOLD_A = "\U0001d41a"
-BOLD_OMEGA = "\U0001d6da"
 ITALIC_D = "\U0001d451"
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def entry(symbol: str, meaning: str = "vector", source: str = "user") -> NotationEntry:
@@ -59,14 +52,6 @@ def answer(latex: str, confidence: float = 0.95) -> FakeVisionClient:
 
 def run(client, element=None, **kw):
     return transcribe(element or equation_element(), PNG, client=client, settings=SETTINGS, **kw)
-
-
-def mathml(latex: str) -> str:
-    return safe_latex_to_mathml(latex, "block")
-
-
-def failed_codes(fix) -> set[str]:
-    return {c.code for c in fix.failed_checks}
 
 
 # --------------------------------------------------------------------------- hints

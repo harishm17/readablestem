@@ -11,9 +11,8 @@ import pytest
 from sqlalchemy import select
 
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, make_pdf, upload
-from readablestem.core.types import Element, Fix, Kind, ProgressEvent, Status
+from readablestem.core.types import ProgressEvent
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline.layout import Layout
 from readablestem.web import worker as worker_module
 from readablestem.web.db import Job, JobStatus, session_scope
 from readablestem.web.worker import JobCancelled
@@ -23,28 +22,6 @@ def png() -> bytes:
     pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 20), False)
     pixmap.set_rect(pixmap.irect, (30, 30, 30))
     return pixmap.tobytes("png")
-
-
-def el(eid: str, kind: Kind, order: int, page: int = 0, **kw) -> Element:
-    return Element(id=eid, kind=kind, page=page, bbox=(72, 72, 272, 172), order=order, **kw)
-
-
-def document() -> Layout:
-    elements = [
-        el("p1-e0", Kind.HEADING, 0, text="Motion", font_size=18, bold=True),
-        el("p1-e1", Kind.PARAGRAPH, 1, text="Speed is distance over time."),
-        el("p1-e2", Kind.EQUATION, 2, display="block"),
-        el("p1-e3", Kind.EQUATION, 3, display="block"),
-        el("p1-e4", Kind.FIGURE, 4, caption="Figure 1 A cart."),
-        el("p2-e0", Kind.PARAGRAPH, 5, page=1, text="More text."),
-        el("p2-e1", Kind.EQUATION, 6, page=1, display="block"),
-    ]
-    return Layout(elements=elements, page_count=2, pages=[0, 1], title="Motion", lang="en")
-
-
-def accepted(element, png, *, client, settings, context_text=None) -> Fix:
-    return Fix(element_id=element.id, kind=element.kind, status=Status.ABSTAINED,
-               reason="low_confidence")  # fmt: skip
 
 
 # --------------------------------------------------------------------------- the worker

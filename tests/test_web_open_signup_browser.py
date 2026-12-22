@@ -16,7 +16,6 @@ from readablestem.web.auth import set_blocked
 from readablestem.web.db import session_scope
 from test_web_browser import (
     STRICT_IMPACTS,
-    TEXT_SPACING,
     WCAG_TAGS,
     describe,
     sign_in,
@@ -57,8 +56,8 @@ def axe_violations(page, axe_source: str) -> list[dict]:
     return [v for v in results["violations"] if v["impact"] in STRICT_IMPACTS]
 
 
-@pytest.mark.parametrize("path", ["/login"])
-def test_the_public_pages_in_open_mode_pass_axe(site, browser, axe_source, path):
+def test_the_public_pages_in_open_mode_pass_axe(site, browser, axe_source):
+    path = "/login"
     context = browser.new_context(bypass_csp=True)
     page = context.new_page()
     response = page.goto(site.base + path)
@@ -137,16 +136,12 @@ def _today():
     return utc_today()
 
 
-@pytest.mark.parametrize("spacing", [False], ids=["plain"])
-@pytest.mark.parametrize("path", ["/account"])
-def test_the_new_pages_reflow_at_320_css_pixels(site, browser, path, spacing):
+def test_the_new_pages_reflow_at_320_css_pixels(site, browser):
+    path = "/account"
     context = browser.new_context(viewport={"width": 320, "height": 256}, bypass_csp=True)
     page = context.new_page()
-    if path != "/login":
-        sign_in(page, site.base, CAROL)
+    sign_in(page, site.base, CAROL)
     page.goto(site.base + path)
-    if spacing:
-        page.add_style_tag(content=TEXT_SPACING)
     width = page.evaluate(
         "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
     )

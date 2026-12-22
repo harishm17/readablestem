@@ -525,10 +525,10 @@ def test_deleting_the_document_deletes_its_shares_and_erasing_a_person_those_tha
         assert session.scalar(select(func.count()).select_from(JobShare)) == 0
 
 
-@pytest.mark.parametrize(("actor", "email"), [(REVIEWER, DAVE)])
-def test_a_reread_by_a_reviewer_counts_against_the_owner(site, actor, email):
+def test_a_reread_by_a_reviewer_counts_against_the_owner(site):
     """The allowance used is the document owner's, whoever asks, and the reviewer is told so
     before they ask (F-093)."""
+    actor, email = (REVIEWER, DAVE)
     from html import unescape
 
     from readablestem.models.fake import FakeVisionClient

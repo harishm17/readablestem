@@ -16,14 +16,9 @@ from readablestem.pipeline import chem_check as cc
 from readablestem.pipeline.equation_step import transcribe
 from readablestem.pipeline.validate import safe_latex_to_mathml
 from readablestem.web import edit_check
-from test_steps_support import equation_element, make_settings, use_fallback_router
+from steps_support import equation_element, make_settings
 
 SETTINGS = make_settings()
-
-
-@pytest.fixture(autouse=True)
-def _router(monkeypatch):
-    use_fallback_router(monkeypatch)
 
 
 def ml(latex: str) -> str:
@@ -43,7 +38,6 @@ PBCRO4_TEX = (
     r"\text{Pb}^{2+}\text{(aq)} + \text{CrO}_4^{2-}\text{(aq)} \longrightarrow "
     r"\text{PbCrO}_4\text{(s)}"
 )
-WATER = "H2 O(𝑔) −→H2 O(𝑙)"
 
 
 # ------------------------------------------------------------------ right readings
@@ -83,7 +77,6 @@ IONIZATION = "H2 O(𝑙) ⇌H+ (𝑎𝑞) + OH−(𝑎𝑞)"
 IONIZATION_TEX = (
     r"2\text{HO}\text{(l)} \rightleftharpoons \text{H}^+\text{(aq)} + \text{OH}^-\text{(aq)}"
 )
-SPLIT = "2 H2 O(𝑙) −→2 H2 (𝑔) + O2 (𝑔)"
 HF = "HF(aq) ⇌H+ (aq) + F−(aq)"
 PEROXIDE = "H2 O2 (l) −→H2 O(l) + O2 (g)"
 PEROXIDE_TEX = (

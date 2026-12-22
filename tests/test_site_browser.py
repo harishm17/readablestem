@@ -97,8 +97,8 @@ def describe(found: list[dict]) -> str:
     return "; ".join(f"{v['id']} ({v['impact']}): {v['nodes']}" for v in found)
 
 
-@pytest.mark.parametrize("width", [1280])
-def test_own_pages_have_no_axe_violations(site, browser, width):
+def test_own_pages_have_no_axe_violations(site, browser):
+    width = 1280
     problems = {}
     for rel in [*OWN_PAGES, *example_pages(site)]:
         found = violations(browser, (site / rel).as_uri(), width)
@@ -107,9 +107,9 @@ def test_own_pages_have_no_axe_violations(site, browser, width):
     assert not problems
 
 
-@pytest.mark.parametrize("width", [1280])
-def test_converted_pages_have_no_serious_axe_violations(site, browser, width):
+def test_converted_pages_have_no_serious_axe_violations(site, browser):
     """The tool's own output, linked from every example."""
+    width = 1280
     problems = {}
     for rel in converted_pages(site):
         found = [
@@ -122,8 +122,8 @@ def test_converted_pages_have_no_serious_axe_violations(site, browser, width):
     assert not problems
 
 
-@pytest.mark.parametrize("width", [1280])
-def test_stemcheck_report_has_no_serious_axe_violations(site, browser, width):
+def test_stemcheck_report_has_no_serious_axe_violations(site, browser):
+    width = 1280
     found = [
         v
         for v in violations(browser, (site / "stemcheck/sample-report.html").as_uri(), width)

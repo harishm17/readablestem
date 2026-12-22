@@ -9,7 +9,6 @@ model) and with the model step, and report the same format as the other tasks.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pymupdf
@@ -131,18 +130,6 @@ def gold_dir(tmp_path: Path) -> Path:
         base_record("units", "table", 1, html=TERMS_HTML, is_layout=True),
     ]
     return write_gold(tmp_path, records)
-
-
-@pytest.fixture
-def authored_dir(tmp_path: Path) -> Path:
-    root = tmp_path / "authored"
-    (root / "doc").mkdir(parents=True)
-    (root / "doc" / "doc.pdf").write_bytes(pdf_of("authored-doc", ["Medium Speed (m/s) Air 343"]))
-    gold = {"id": "authored/doc/T1", "page": 0, "is_layout": False, "html": SPEEDS_HTML}
-    (root / "doc" / "gold.jsonl").write_text(json.dumps(gold) + "\n", encoding="utf-8")
-    index = {"documents": [{"id": "doc", "pdf": "doc/doc.pdf", "gold": "doc/gold.jsonl"}]}
-    (root / "index.json").write_text(json.dumps(index), encoding="utf-8")
-    return root
 
 
 @pytest.fixture

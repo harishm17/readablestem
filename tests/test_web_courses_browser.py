@@ -6,7 +6,7 @@ FEATURE_NOTATION_MEMORY on:
   question, each form with an error), the upload form with its course choice, the job
   page naming the course, and the review screen with the course line and the
   "remember" offer;
-- no sideways scrolling at 320 CSS px, also with the WCAG 1.4.12 text-spacing override;
+- no sideways scrolling at 320 CSS px;
 - the whole flow works without JavaScript: add a course and a symbol, convert for it,
   use bold omega on the review screen and remember it for the course.
 
@@ -127,14 +127,6 @@ def test_without_javascript_a_course_symbol_and_a_remembered_letter(site, browse
     row = page.get_by_role("row", name="bold ω")
     assert "From a review" in row.inner_text()
     context.close()
-
-
-def with_notation(output):
-    """The review document with notation in the equation that `v = d / t` was."""
-    for fix in output.result.fixes:
-        if fix.equation is not None and fix.equation.latex == "v = d / t":
-            fix.equation.latex = r"\mathbf{d} \in \mathbb{R}^3, \ \vec{v} = \hat{x}"
-    return output
 
 
 def test_the_people_section_passes_axe_empty_filled_and_with_an_error(site, browser, axe_source):

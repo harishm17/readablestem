@@ -36,13 +36,8 @@ def test_a_couple_is_not_a_quotient(latex: str, speech: str) -> None:
     assert say(latex) == speech
 
 
-@pytest.mark.parametrize(
-    ("latex", "speech"),
-    [
-        (r"x/y", "x divided by y"),
-    ],
-)
-def test_division_still_reads_as_division(latex: str, speech: str) -> None:
+def test_division_still_reads_as_division() -> None:
+    latex, speech = (r"x/y", "x divided by y")
     assert say(latex) == speech
 
 

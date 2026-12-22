@@ -24,10 +24,6 @@ pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
 
 WIDE = {"width": 1280, "height": 900}
-NARROW = {"width": 320, "height": 640}
-# A laptop window at 200% and at 400% zoom: 1280x900 and 1280x900 CSS px divided by two or four.
-SHORT = {"width": 1280, "height": 450}
-TINY = {"width": 320, "height": 225}
 STRICT = {"moderate", "serious", "critical"}
 
 HTML = as_current(

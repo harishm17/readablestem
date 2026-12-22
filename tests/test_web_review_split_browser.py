@@ -5,8 +5,8 @@ group (3), an optional note.
 - axe-core with the WCAG 2.2 AA and best-practice rules (target size included), failing
   on moderate and above, at 1440 and 390 CSS px, in every state: each decision, an
   optional check opened, accepted items shown, a refused edit, everything decided;
-- no sideways scrolling of the page at 320 CSS px in any state, also with the WCAG 1.4.12
-  text-spacing override; the page image scrolls inside its own named region instead;
+- no sideways scrolling of the page at 320 CSS px in any state; the page image scrolls
+  inside its own named region instead;
 - every mark on the page image is a link at least 24 x 24 CSS px;
 - the whole review can be completed without JavaScript, and after each decision focus is
   on the next decision's heading (with and without JavaScript);
@@ -30,7 +30,7 @@ from fixtures.web.live import live_site, uploaded_job
 from fixtures.web.review_doc import GROUP, review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv
 from fixtures.web.table_doc import table_pdf
-from test_web_browser import TEXT_SPACING, WCAG_TAGS, describe, sign_in
+from test_web_browser import WCAG_TAGS, describe, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 from test_web_review_browser import sideways_overflow, unfold_everything
@@ -158,16 +158,13 @@ def test_every_state_passes_wcag22_aa_and_best_practice(request, browser, axe_so
 
 
 @pytest.mark.parametrize("case", WALKS)
-@pytest.mark.parametrize("spacing", [False], ids=["plain"])
-def test_no_state_scrolls_sideways_at_320_css_px(request, browser, case, spacing):
+def test_no_state_scrolls_sideways_at_320_css_px(request, browser, case):
     site = request.getfixturevalue(case.site)
     job = uploaded_job(site, browser, case.pdf(), name=case.name)
     context, page = open_page(browser, site, viewport=NARROW)
     widths: dict[str, int] = {}
 
     def check(state: str) -> None:
-        if spacing:
-            page.add_style_tag(content=TEXT_SPACING)
         unfold_everything(page)
         widths[state] = sideways_overflow(page)
 
@@ -207,9 +204,8 @@ def mark_in_region(page) -> bool:
     [NARROW, {"width": 1280, "height": 720}],
     ids=["320x640", "1280x720"],
 )
-@pytest.mark.parametrize("item", ["?item=p1-e6"])
 def test_the_selected_mark_is_inside_the_page_region_and_the_window_stays_at_the_top(
-    site, browser, job, viewport, item
+    site, browser, job, viewport
 ):
     """Stacked, the page region starts below the window. app.js used to add a window term
     to the region's scroll, which scrolled it to its very end: the mark sat above the
@@ -217,6 +213,7 @@ def test_the_selected_mark_is_inside_the_page_region_and_the_window_stays_at_the
     header, so a low mark was below the window and the script moved the window (1280x720,
     the figure: 40 px). The mark must be inside the region, in the window when the pane is
     beside the decision, and the window must not move."""
+    item = "?item=p1-e6"
     context, page = open_page(browser, site, viewport=viewport)
     page.goto(f"{site.base}/jobs/{job}/review{item}")
     wait_images(page)
@@ -234,9 +231,9 @@ def test_the_selected_mark_is_inside_the_page_region_and_the_window_stays_at_the
     context.close()
 
 
-@pytest.mark.parametrize("viewport", [PHONE], ids=["390"])
-def test_every_mark_is_a_link_of_at_least_24_css_px(site, browser, job, viewport):
+def test_every_mark_is_a_link_of_at_least_24_css_px(site, browser, job):
     """On each page of the document, which has its own stylesheet of mark positions."""
+    viewport = PHONE
     context, page = open_page(browser, site, viewport=viewport)
     found = {}
     for number in (1, 2):
@@ -257,11 +254,8 @@ def test_every_mark_is_a_link_of_at_least_24_css_px(site, browser, job, viewport
     assert a[4] + a[2] <= b[4] or b[4] + b[2] <= a[4] or a[5] + a[3] <= b[5] or b[5] + b[3] <= a[5]
 
 
-@pytest.mark.parametrize("javascript", [True], ids=["js"])
-def test_focus_moves_to_the_next_decisions_heading_after_each_decision(
-    site, browser, job, javascript
-):
-    context, page = open_page(browser, site, javascript=javascript)
+def test_focus_moves_to_the_next_decisions_heading_after_each_decision(site, browser, job):
+    context, page = open_page(browser, site)
     url = f"{site.base}/jobs/{job}/review"
     page.goto(url)
     page.get_by_role("button", name="Accept anyway equation 1").click()
