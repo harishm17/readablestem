@@ -106,7 +106,7 @@ def test_every_allowed_command_converts_without_leftovers():
     assert leftovers == []
 
 
-# Found on real LaTeX PDFs (arXiv papers, docs/eval-realworld.md): proposals the allowlist refused.
+# Found on real LaTeX PDFs (arXiv papers): proposals the allowlist refused.
 _REAL_WORLD_COMMANDS = {
     "arg": r"\arg\min_{x} f(x)",
     "substack": r"\sum_{\substack{i<j \\ k>0}} x_{ij}",

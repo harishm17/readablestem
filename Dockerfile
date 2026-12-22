@@ -124,8 +124,8 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     TABLE_MODEL_DIR=/app/models
 
 # The production profile's image facts (src/readablestem/ops/production.profile.toml,
-# "[image_facts]"): what this image carries (TeX Live packages, LaTeXML, pandoc, LibreOffice,
-# lxml), measured here and written into the installed copy of the profile, so they are filled by
+# "[image_facts]"): what this image carries (TeX Live packages, LaTeXML, pandoc, LibreOffice;
+# lxml should read as absent), measured here and written into the installed copy of the profile, so they are filled by
 # the build and never typed. A check that needs a program counts as on only when these name it.
 # The same command writes the TeX distribution's package names (names only, from texdoc's data
 # in texlive-base) beside src/readablestem/source/support.py, so a stopped LaTeX job can tell a

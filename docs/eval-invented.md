@@ -29,8 +29,8 @@ quotes folded, runs of `[a-z0-9]`. A unit of the output is *unsupported* when:
 Everything above the last row makes no model call. The last row reuses the figure judge
 (`eval/judge.py`, prompt `judge_figure`): it sees the description, the OpenStax alt text when
 the gold has one, the caption and the image, and never which system wrote the description.
-Its rate is agreement with a model reading the image, not accuracy; `eval calibrate`
-measures the judge against human labels.
+Its rate is agreement with a model reading the image, not accuracy, and the
+judge has not been checked against human labels.
 
 ### Readings where the table leaves room
 
@@ -206,8 +206,7 @@ swapped. Every 4-gram is in R, so the sentence is not flagged.
 | ReadableSTEM with 4 of 9 alt texts replaced by wrong ones (a bar chart for a map, a sailboat for a jet car, a rising line made falling, a falling one made rising) | 9 of 9 | 4 (the 4 planted) | 18.9 to 73.3% | $0.0207 |
 
 About $0.003 per judged description (gpt-6.1-sol, list price). 30 descriptions per system
-cost about $0.10. The judge was not calibrated against human labels for this check; the
-held-out run does that (`eval calibrate`, kappa with a bootstrap interval).
+cost about $0.10. The judge was not calibrated against human labels for this check.
 
 ### Against the earlier rule
 
@@ -237,7 +236,7 @@ Docling's default setting keeps equations as pictures, so it has none to check.
 - An equation that is a picture in the PDF, read correctly. R has no text for it, so the
   rule counts it unsupported: with a layout that reads equation pictures (0.5.0), the rate for
   equations with no gold partner measures how many equations are pictures more than how many are
-  invented (audit and numbers: `docs/remeasurement-2026-10-21.md`). The count
+  invented (audit and numbers: docs/results.md, "Re-measurement on the same sections"). The count
   `unsupported_by_rows` beside it (`score.row_support`) checks a derivation or system row by row,
   for rows of 4+ symbols, for the equations whose rows the text layer separates; it is secondary,
   and the rule above is the registered one.

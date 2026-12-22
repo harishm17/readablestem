@@ -76,12 +76,13 @@ Where it lives: `models/decisions_client.py`, `models/verifier.py`, `models/pric
 (`DECISIONS_PRICES`), `pipeline/figure_step.py` (`second_check`),
 `pipeline/equation_shadow.py`, `core/types.py` (`Verification`, `Fix.verifications`),
 `ops/aggregate.py`, `ops/report.py`, `ops/canary.py`, `eval/verifier_metrics.py`. Details:
-docs/steps.md "Second automated check", docs/eval.md, docs/operations.md.
+docs/steps.md, docs/eval.md and docs/operations.md as they were then
+([history.md](../history.md)).
 
 **Update (2026-10-29).** The Decisions API is OpenAI's, so this check runs only with
 `MODEL_PROVIDER=openai`. Production runs `anthropic`, where the `DECISIONS_*` settings (still
 listed in `.railway/railway.ts`) do nothing and the Claude second check
-([steps.md](../steps.md), "Second check on Claude") takes its place. The daily canary only runs
+takes its place. The daily canary only runs
 in the HTTP cron route, which production does not call (its cron service runs `ops cron`).
 
 ## Measured on this branch (2026-10-08)

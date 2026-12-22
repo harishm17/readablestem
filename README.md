@@ -99,9 +99,11 @@ flowchart LR
   L --> H[Headings: outline repair]
   L --> E[Equations: crop, LaTeX, checks against the text layer, MathML, speech text]
   L --> F[Figures: classify, short alt text, checks]
+  L --> P[Page reader, where switched on: pages with math, scans and handwriting read from the page picture, checked against the text layer]
   E & F --> R[Router: cheap model for simple inline equations, main model otherwise, escalation on doubt]
   R --> M[Anthropic Claude API: the cheap and main models set in config.py]
-  H & E & F --> A[Assemble one HTML file and a report]
+  P --> M
+  H & E & F & P --> A[Assemble one HTML file and a report]
   A --> C[Static and axe-core checks]
   A --> V[Review screen: accept, edit or reject]
 ```
@@ -183,7 +185,7 @@ eval regression gate that compares each tracked metric with the committed baseli
 | [`migrations/`](migrations/), `alembic.ini` | The database schema |
 | `Dockerfile`, [`.railway/`](.railway/), [`deploy/`](deploy/) | The container, the Railway project as code, and the Cloud Run alternative |
 | [`PRODUCT.md`](PRODUCT.md), [`DESIGN.md`](DESIGN.md) | The product brief and the design system of the web app |
-| [`CHANGELOG.md`](CHANGELOG.md) | Every change, by pipeline version (before 0.5.13: [`docs/changelog-archive.md`](docs/changelog-archive.md)) |
+| [`CHANGELOG.md`](CHANGELOG.md) | Every change, by pipeline version (before 0.5.30: [`docs/history.md`](docs/history.md)) |
 
 ## Limits
 

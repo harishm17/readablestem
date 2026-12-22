@@ -146,8 +146,8 @@ answer is read again (2026-12-05, ADR 0012).
 | 6 | Otherwise | ACCEPTED (review `optional` with notes, else `none`) | |
 
 (Rules 5 and 6 of the table above 2026-12-05 were "confidence under the accept bar" and "confidence
-at or over it"; the line, the style comparisons `style_mismatch` and `glyph_style_mismatch`, the
-picture's `no_text_layer` and the flag policy are notes now.)
+at or over it"; the line, the style comparisons `style_mismatch` and `glyph_style_mismatch`,
+and the picture's `no_text_layer` are notes now.)
 
 Rule 4's `empty`: a reading with nothing printable (`{}`, `\text{}`, an empty matrix) fails for
 every caller (`validate.check_latex`). A model's reading that is words alone with no maths in it (a
@@ -490,7 +490,7 @@ Both are failed warnings with a meaning-level code: the fix needs a decision, th
 is scaled by 0.6 once (with the other meaning-level checks). A reviewer's edit gets them too (`web.edit_check`) and
 the compare table says them as "Number" and "Case" rows. Table cells are not covered here
 (`table.math_symbols` has its own number rule, docs/tables.md). Measured on dev-v2
-(docs/eval.md, "`symbol_mismatch` on perfect transcriptions"): 1 false number flag and 0
+(2026-10-14): 1 false number flag and 0
 case flags on 1,748 gold equations compared with their own print; on synthetic errors, 457
 of 481 digit swaps and 1,438 of 1,438 case flips are found.
 
@@ -592,33 +592,11 @@ equation).
 once with the other meaning-level checks. A reviewer's edit gets the check too (`web.edit_check`), and the compare table names
 the species ("Species" rows).
 
-**Measured (2026-11-03, $0).** `scripts/chem_check_replay.py`, on the recorded development
-answers (`round4/on.jsonl`, 1,519 aligned pairs of 28 documents):
-
-- applied to 147 pairs (all chemistry: the two documents that are not chemistry's own hold
-  five chemistry equations among their 48 pairs); flagged 0 (7 of the 147 are wrong readings,
-  none of them one the text layer shows); 0 flags on the 140 right readings it applied to (a count of the development set
-  it was written on);
-- 0 of the 1,262 pairs of the non-chemistry documents (algebra, the authored exercises, matrices
-  and Word documents) got the check, and for them the step's checks and confidence are
-  identical with the check off (`--step-diff`); in the chemistry documents the only change is
-  the added check, passed, on the 147 pairs it applies to;
-- the gold readings of the 1,369 equations of the registered held-out set against their own
-  print (15 sections, 3 of them chemistry; the set is used for this count only, nothing was
-  tuned on it afterwards): the check applied to 35 of the 97 chemistry equations and to none of
-  the 1,272 others, and flagged 1 of the 35 (a unit letter stuck to a formula by the text
-  layer, `MCH3 CO2`);
-- errors written into the right readings it applies to (`--mutate`): a subscript read as
-  a coefficient 77 of 77 (the other text-layer checks: 0), an arrow changed 89 of 91 (0), a
-  charge dropped 78 of 78 (77), and the same-bag errors the symbol and signs checks already
-  catch (a neighbor formula 134 of 134, a flipped sign 78 of 78, a cut reaction 85 of 85,
-  a state 91 of 91, an element 73 of 73).
-
 What it cannot see: a reading that is wrong where the text layer is as wrong (`H2O(g) → H2O(l)`
 cut to `H2O(g)` when layout's text itself stops at `H2O(g)`), a word the text layer does not
 hold (`average mass` with "mass" missing), and how a right transcription is spoken (an arrow
 read "right arrow" in an array cell is a speech defect, docs/chemistry.md). The 2026-10-21
-chemistry held-out answers are in no cache (docs/eval-chemistry-heldout.md), so the check could
+chemistry held-out answers are in no cache, so the check could
 not be replayed on them.
 
 ## Letter-style check (equations)
@@ -666,14 +644,7 @@ returns `None` (the text layer says nothing about style), `"match"`, `"meaning"`
   sans-serif or monospace style, and a plain letter of unknown weight made bold (a font
   that does not mark bold says nothing).
 
-Measured cases (2026-10-08): OpenStax 2.1's `d_0` and `d_f` with bold subscripts and the
-LaTeX handout's `\mathbb{R}^n` are cosmetic; the handout's bold omega read as `\omega` is
-meaning-level. A review of the triage added the vectors in the scripts of a plain base
-and the encoded double-struck, script and fraktur letters (both were cosmetic for a day;
-neither changes a verdict on the 181 recorded real answers). `tests/test_style_check.py`
-pins each. On 2026-10-09 layout started reading the TeX style fonts (above), so the
-handout's `\mathbb{R}^n` is now a match, not a cosmetic note, and `\mathbb{R}` read as
-`R` there is meaning-level (`tests/test_letter_style_fonts.py`, on a Tectonic PDF).
+`tests/test_style_check.py` pins the cases.
 
 ## Glyph checks (equations)
 
@@ -734,8 +705,6 @@ the glyphs say bold italic, including fonts whose name the text layer does not c
 (Latin Modern's `LMMathItalic10-Bold`: its letters come out as plain bold code points). Without
 glyphs nothing changes.
 
-Measured by replay on the recorded fresh4 run (docs/eval-equation-glyph-checks.md).
-
 ### Corrections from the glyphs
 
 Five deterministic rules after the model, none of which changes a request (so recorded answers
@@ -771,12 +740,10 @@ not the PDF's is still flagged.
   gets `restyle_bold_italic` against the PDF cell it stands on (`table_step.restyle_cells`), as the
   crop path always had: `\bm g` in a cell was `\mathbf{g}`.
 
-Measured in docs/eval-dev-baseline-2026-11-03.md, "Reading push".
-
-### Edges and faces the reading gets from the text layer (2026-10-21)
+### Edges and faces the reading gets from the text layer
 
 Two corrections of the model's LaTeX, applied after `clean_latex`, deterministic, so a recorded answer
-replays to the same result (docs/eval-equation-rootcause.md):
+replays to the same result:
 
 - **A bracket or mark that is the neighbor's** (`drop_neighbour_brackets`, `drop_neighbour_marks`; inline equations
   only). The crop of an inline formula is padded by 2 pt and takes in half of the parenthesis or hyphen
@@ -810,7 +777,7 @@ evidence, and every check above runs on them as it does on a text layer:
   `reading_layer` adds what a reading reaches past the box. For an element without a complete decode both are
   `Element.text` with the span, exactly as before; for one with it the text is the span's characters, typed
   and decoded together in the order of the page's content stream. Every reader of "the PDF's characters"
-  takes the layer (the step, the flag policy, `web.edit_check`, `web.compare`, `web.notation`); `Element.text`
+  takes the layer (the step, `web.edit_check`, `web.compare`, `web.notation`); `Element.text`
   stays what it was (the first model, and the readers that mean the PDF's own text: the job page's "what the
   PDF reads aloud", the review screen's text layer). `equation.no_text_layer` and the picture blanking do not
   apply to a complete decode; an element with a refused, unmatched, stroked or raster part keeps them.
@@ -879,15 +846,6 @@ answers replay. On, the request changes, so a recorded equation answer no longer
 - **Replay.** `EQUATION_FILE_FACTS=true` in the environment turns the switch on in a replay
   (`eval.measure.with_arm_from_environment`, used by `hashrun.py`, `eval burden` and the workflow
   harness). The production profile names it off; a live run takes it from the settings.
-
-## Flag policy (withdrawn 2026-12-05)
-
-A calibrated rule (`pipeline/flag_policy.py`, setting `FLAG_POLICY`) once turned an accepted equation
-into a required decision when a small logistic model said it looked like the readings that turned out
-wrong. It is gone: on held-out equations it asked about 25 and 4 were wrong, so it spent a mark on
-a reading that was right six times in seven. The code, the setting, its fitted constants and the
-held-out record are deleted. Stored results that carry the check `equation.flag_policy` still load
-and still show its sentence (`web/messages.py`). The history stays in docs/eval.md and the changelog.
 
 ## Sign and relation check (equations)
 
@@ -1060,24 +1018,6 @@ symbol streams (letter weight left out):
 
 Agreement never overrides a text-layer check.
 
-## Page math pass (removed)
-
-The page math pass (one cheap-model call per page that placed the equations over layout's own,
-[ADR 0006](decisions/0006-page-math-pass.md)) was removed on 2026-12-13 with the layout hook, the
-`FEATURE_PAGE_MATH`, `PAGE_MATH_*` and `ANTHROPIC_EFFORT_PAGE_MATH` settings and its prompt. It was off
-in production. The confidence lift on agreement it had a setting for is plain code and always on. A
-stored result with a `page_math` summary still loads (the field is ignored). Its measurements stay in
-[eval-page-math.md](eval-page-math.md).
-
-## Page witness (removed)
-
-The page witness, one call per math page that read every formula and was laid against the formulas layout found, was
-removed on 2026-12-13. It was off in production: the one measurement, on 12 development papers with Sonnet as the
-witness (docs/eval-equation-round5.md), found no change in any reading and no detection addition. The page reader
-(docs/steps.md, "The page reader") now reads typed pages that hold math in one call. A stored result that still has
-`witness_*` fields loads, and the fields are ignored. `EquationFix.other_latex` stays: the page reader's reading and
-the crop's, where they differ, are shown beside each other (docs/web.md, "The other reading").
-
 ## Course notation (equations)
 
 With `FEATURE_NOTATION_MEMORY` on and a job converted for a course with notation entries
@@ -1117,24 +1057,8 @@ happens and every request is as before (same prompt, same version, same context)
   review "none". This needs only the flag, not a course. Anything else (two letters, a
   plain letter, a letter without the reason) goes to the model as before.
 
-Measured on 2026-10-09, OpenStax physics gold (30 equations), course notation "bold d,
-v and a are vectors", real models (docs/eval.md "Course notation"):
-
-- With the hints: the same accuracy as without (exact lenient 23 of 30 in both runs that
-  day and in the committed run), no escalations (6 the same day without the list, all on
-  equations with a bold d), 30 model calls instead of 36, $0.038 instead of $0.048.
-- The course evidence never fires on that gold as printed (Chromium marks every weight).
-  On the same transcriptions with every style removed from the text layer (a font that
-  marks no weight; `python -m readablestem.eval.notation_flags`), it flags 6 of 30, all
-  false: the equations that print a plain v (average speed) or a plain d (`d_Q`), which
-  the course list does not mention. Listing plain v and d as well removes all 6. On two
-  earlier runs (2026-10-08, before later pipeline fixes; `equations-run1` and `-run2` in
-  the main checkout's `.local/eval/`) whose answers often dropped a bold letter, the
-  style check as printed flags 16 and 5 answers; with styles removed and the course list,
-  it flags every one of them again, plus the same 6.
-  So the case is worth its required decision only where a course writes a letter one
-  way; the course page asks instructors to add both forms when they use both.
-  Kept required for the beta.
+The required decision for bold evidence is worth it only where a course writes a letter one way; the
+course page asks instructors to add both forms when they use both.
 
 ## Validators and codes
 
@@ -1545,8 +1469,7 @@ braces around one symbol, `x^b_a` as `x_a^b`); `spoken` (`speech.mathml_to_speec
 symbol; `detail` is formula text and is never logged. It makes no model call. The registered scorer
 script `scripts/rw_notation_neutral.py` does not import it (its hash is part of the registrations); a
 test checks that its folding, conversion and speech helpers agree with theirs. The spoken-equal scorer
-`scripts/rw_spoken.py` imports `speakable_latex` and `repair_converter_gaps` from it (docs/eval-realworld.md,
-"The spoken-equal scorer"); `compare` does not use them.
+`scripts/rw_spoken.py` imports `speakable_latex` and `repair_converter_gaps` from it; `compare` does not use them.
 
 ## Privacy
 
@@ -1568,7 +1491,6 @@ never reaches the instructions, and that the equation's text layer is never sent
 | `tests/test_sign_check.py` | the sign and relation check: flips and drops that must flag, hyphens, ranges, product style, accents and long arrows that must not; tiers, escalation and the single confidence factor; the LaTeX fixtures' CMSY signs and the Chromium fixtures; a course page printed by Chromium (`browser`); a result stored by pipeline 0.2.0 still loads |
 | `tests/test_notation_steps.py` | course notation: keys as words and LaTeX, the fenced block (first, capped, no notes), its own prompt only with entries, spoken readings, the course evidence in the style check (only where the PDF shows no bold), escalation, the bold letter fix without a model call |
 | `tests/test_layout_bold_letters.py` | bold letters in prose: evidence, labels, bold words, sentence capitals, the flag off, the course; no misses and no false positives on the LaTeX fixtures |
-| `tests/test_eval_notation_flags.py` | the false-flag count and `eval pipeline --notation` |
 | `tests/test_steps_figure.py` | the same for figures, plus decorative handling, tiny figures (main model at low detail) and a fallback description asking |
 | `tests/test_steps_figure_long.py` | long descriptions on and off: the request off is what it was, the long prompt and fenced labels on, cleaning and dropping long descriptions, the unsure note, values from the text or the image (and the note when nothing held them), a picture of a table as a grid, read out or a decision, the cut-off long answer and its retry, tables that are dropped, color only, number normalisation and the data grid |
 | `tests/test_steps_figure_exam.py` | exam mode off: the default prompt and its version; on: the exam prompt and version on every call (a tiny figure's cheap and main calls too), exam wins over long descriptions, the prompt's rules, none of the default examples, the shared output fields and the unchanged recorded identity |
@@ -1621,14 +1543,3 @@ decorative rules were added; the prompt versions have changed since.
   be. The model sometimes mentions the data table in its description despite the
   prompt; with the table only offered (or removed), that sentence may point at a table
   the student file does not have.
-
-## Second automated check (removed)
-
-The second automated check, a second model asked fixed questions about each accepted figure and
-equation ([ADR 0005](decisions/0005-decisions-api.md): the OpenAI Decisions API, and later the same
-check on Claude, T2-20), was removed on 2026-12-14 with its canaries, the `DECISIONS_*`,
-`CLAUDE_SECOND_CHECK`, `CLAUDE_CHECK_*` and `CLAUDE_CANARY*` settings, its prompts and its
-`ops decisions-canary` and `ops claude-canary` commands. It was off in production. A stored result
-whose fixes hold `verifications` still loads (the field is ignored), and a proof recording's
-`"t": "verify"` rows are skipped on replay. Its measurements stay in docs/eval.md and the dated eval
-notes.

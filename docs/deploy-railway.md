@@ -20,17 +20,11 @@ Backup service "backup" (postgres:18 image, daily) ── pg_dump ──> Postgr
 GitHub uptime.yml (every 5 min: GET /readyz; every 3 h: GET /healthz/ops and /demo) ──> readablestem.com
 ```
 
-## As deployed (first deploy 2026-10-14; settings read from `.railway/railway.ts` on 2026-11-04)
+## As deployed
 
-What the first deploy found, and how production is actually configured:
+Production's settings are in `.railway/railway.ts`, next to the code:
 
-- **Railway ignores `railway.json` for new services.** `railway config migrate status` reported
-  "No services in production read Config as Code", so the first deploy ran no migration and
-  crash-looped on an empty database. The settings were applied through Railway's API instead
-  (`railway api 'mutation { serviceInstanceUpdate(...) }'`). Since 2026-10-21 they are described in
-  `.railway/railway.ts` (imported from the live project with `railway config pull`; the old
-  `railway.json` and `deploy/railway.cron.json` were deleted because nothing read them). What
-  production uses:
+- **Services.**
 
   | Service | Settings |
   |---|---|
@@ -49,14 +43,11 @@ What the first deploy found, and how production is actually configured:
   `$PGURL`, which is the live database). Every run also restores the new dump into a scratch database `restore_check`, checks it against
   the live database (every table, the same `alembic_version`), drops it and logs
   `backup_ok file=... tables=... alembic=...`; a dump that is cut short, does not restore or lacks a
-  table fails the run and is not kept (`backup_failed reason=...`, docs/operations.md). First
-  verified run: 2026-10-14, 17 tables.
+  table fails the run and is not kept (`backup_failed reason=...`, docs/operations.md).
 - **Google sign-in** is published (In production): any Google account can reach the sign-in.
   With `SIGNUP_MODE=allowlist` the app's own allowlist decides who gets in (`/admin`); with
   `SIGNUP_MODE=open` anyone with a verified Google account gets an account at the first
   sign-in, with the open-tier limits below.
-- **Smoke test, 2026-10-14:** sign-in, the sample job, a 2-page LaTeX handout converted in 19 s
-  (31 model calls, $0.087), and a 28.9 MB upload accepted into "choose pages".
 
 ## What is in the repository
 
@@ -65,11 +56,6 @@ What the first deploy found, and how production is actually configured:
 | `.railway/railway.ts` | The whole Railway project as code: services `web`, `cron`, `backup`, the Postgres service, both volumes, domains, schedules, start and pre-deploy commands, health check. Every variable is listed by name with `preserve()`; values stay in Railway. |
 | `.railway/package.json`, `.railway/package-lock.json` | Only the `railway` npm package (the TypeScript SDK that `railway.ts` imports). The app is Python; nothing else uses Node. |
 | `tests/test_railway_config.py` | Fails if `railway.ts` stops naming the services, the health-check path stops being a route, the pre-deploy and start commands stop being real commands, a literal secret appears in it, or a `railway.json` comes back. |
-
-`railway.json` and `deploy/railway.cron.json` (Config as Code) are gone. Railway stops reading
-them on 2026-12-01 and names Infrastructure as Code as the replacement;
-`railway config migrate status` reports that no service in production reads them, so deleting
-them changes nothing live.
 
 ### Changing the infrastructure
 
@@ -120,7 +106,7 @@ Rules that keep the plan honest:
    /internal/cron/aggregate-and-purge`) and `ops cron` do the same work and send no model
    request.
 4. **LibreOffice in the image (Word and PowerPoint uploads).** Off by default. To turn it on:
-   variable `INSTALL_LIBREOFFICE=true` on the web service and a memory allowance of 2 GB (below).
+   variable `INSTALL_LIBREOFFICE=true` on the web service.
    Check `readablestem ops launch-check` first.
 5. **Google sign-in client.** Published (In production), see "As deployed".
 
@@ -158,7 +144,7 @@ production if a required one is missing, and logs the reason):
 | `INSTALL_LIBREOFFICE` | Build argument, see decision 4. | Unset. |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project (docs/web.md, "LaTeX source"; ADR 0008). Declared on `web` in `railway.ts`. | Production's value is in the production profile (it was turned on 2026-11-04 13:53 UTC, once the start-up sandbox probe passed on Railway, see "LaTeXML" below). Turn it on only after the image has LaTeXML (`INSTALL_LATEXML`) and `railway ssh -s web -- readablestem ops sandbox-probe --require-latexml` prints PASS. |
 | `FEATURE_BATCH_ZIP` | Takes a `.zip` of PDFs and LaTeX project folders as a batch of documents (docs/web.md, "Zip of documents and the batch page"). Declared on `web` in `railway.ts`. | Production's value is in the production profile; keep it off until real course sources (zips of projects) have been tried. Zips of LaTeX projects also need `FEATURE_LATEX_SOURCE` (on). |
-| `FEATURE_WORD_SOURCE` | Reads a `.docx` from the file itself (pandoc in the sandbox, `source/docx_reader.py`) instead of from a LibreOffice PDF; needs pandoc, a passing sandbox probe, and takes only files the reader's gate accepts, the rest go the PDF route (docs/web.md, "Word files read from the file"). Not declared on `web` in `railway.ts` yet. | Production's value is in the production profile; off until real Word files have been read both ways. |
+| `FEATURE_WORD_SOURCE` | Reads a `.docx` from the file itself (pandoc in the sandbox, `source/docx_reader.py`) instead of from a LibreOffice PDF; needs pandoc, a passing sandbox probe, and takes only files the reader's gate accepts, the rest go the PDF route (docs/web.md, "Word files read from the file"). Declared on `web` in `railway.ts`. | Production's value is in the production profile; off until real Word files have been read both ways. |
 | `FEATURE_CLASS_LINK` | The class link: an owner's link that opens the published student version without a sign-in (docs/web.md, "The class link"). Declared on `web` in `railway.ts`. | Off, and stays off until the list in "Before `FEATURE_CLASS_LINK` is turned on" below is done. |
 | `FEATURE_COURSE_GRANTS` | Course grants: an owner gives a person every document of a course (docs/web.md, "Course grants"). Needs `FEATURE_NOTATION_MEMORY`. Declared on `web` in `railway.ts`. | Off, and stays off until the list in "Before `FEATURE_COURSE_GRANTS` is turned on" below is done. |
 | `FEATURE_BEAMER_SOURCE` | Takes Beamer decks within LaTeX source (needs `FEATURE_LATEX_SOURCE`; docs/web.md). Declared on `web` in `railway.ts`. | Production's value is in the production profile; keep it off until a few real decks have been converted and read. |
@@ -387,60 +373,36 @@ https://login.microsoftonline.com/<directory-id>/v2.0/adminconsent?client_id=<ap
 
 Publisher verification (Branding & properties) is only needed if an IT team asks for it.
 
-## First deploy: checklist
+## Rules for the web service
 
-1. **Project.** One Railway project with the web service (deployed from a checkout of `main`
-   with `railway up`, see "Ship a new version"), the Postgres service, and the custom domain
-   `readablestem.com` on the web service. (Done.)
-2. **Variables** as above. `DATABASE_URL` must use the `postgresql+psycopg://` scheme and Railway's
-   private hostname, as a reference to the Postgres service (for example
-   `postgresql+psycopg://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}`).
-   Production refuses SQLite, a non-https `BASE_URL`, and any missing key.
-3. **Web service settings.** Source: the repository (deployed with `railway up`); the repository Dockerfile is built; no start command; no cron
-   schedule; replicas 1. `.railway/railway.ts` sets the rest. Do not scale beyond one replica: rate limits
-   and the upload gate are per process, and a second worker would only take pages.
-4. **Migrations run before each deploy** through `preDeployCommand`:
-   `readablestem db upgrade` (`alembic upgrade head`) in a separate container on the private
-   network with the service's variables. The app does not migrate itself: in production it refuses to
-   start against a schema that is missing or behind its code (`require_migrated`), and it accepts one
-   that is ahead, so a failed pre-deploy command stops the deploy and the old version keeps serving. Write migrations additively (deploy.md, "Roll back").
-5. **Settings of the web service** (declared in `.railway/railway.ts`; set by hand only if the
-   service is ever rebuilt from scratch):
-
-   | Setting | Value |
-   |---|---|
-   | Builder setting | `RAILPACK` as `railway.ts` records it; the deployments are built from the repository `Dockerfile` |
-   | Pre-deploy command | `readablestem db upgrade` |
-   | Healthcheck path | `/healthz` (timeout 300 s) |
-   | Restart policy | Not set in `railway.ts`: Railway's default, on failure with 10 retries |
-   | Start command | empty |
-
-   Why `/healthz` and not `/readyz`: Railway uses the health check only to decide whether a new
-   deployment may take traffic. `/healthz` needs the database and nothing else. `/readyz` also needs
-   the worker thread and the model provider to be set up, so a provider problem would block a deploy
-   that is otherwise fine and a worker starting late would be read as a failed deploy. `/readyz` is
-   what the GitHub uptime check (every 5 minutes) and your own monitoring should read. `/healthz/ops`
-   says the backup and the cron ran lately, as a status word only (below); the admin page and
-   `/admin/health` say which one is late. Railway's health check
-   sends its requests from the host name `healthcheck.railway.app`; the app does not restrict host
-   names, so nothing needs adding.
-6. **Deploy,** watch the build and deploy logs. The first deploy creates the schema.
-7. **Create the first admin.** `ADMIN_EMAILS` makes admins at startup; check with
-   `railway ssh -s web -- readablestem users list` (**confirm** the `ssh` flags for your CLI
-   version with `railway ssh --help`). Add instructors with `readablestem users allow EMAIL`
-   (people who sign themselves up with `SIGNUP_MODE=open` need no step; allowing one of them makes
-   them invited, with the instructors' limits).
-8. **Cron service** (next section).
-9. **Backups** (below).
-10. **Check it:** `curl https://readablestem.com/healthz`, `/readyz` (each worker, database, provider
-    word should read ok), sign in at the domain, convert one small PDF, download, delete.
-11. **Run the launch check** against production settings (below) and clear its list.
-12. **GitHub:** repository variable `LIVE_URL=https://readablestem.com` turns on the
-    `uptime.yml` checks: `/readyz` every 5 minutes, `/healthz/ops` and `/demo` every 3 hours. Set it
-    after the first `cron` run and the first `backup` run on a release that has `ops_heartbeat`
-    (`/healthz/ops` is 503 until both have reported). GitHub emails a failed run to the repository
-    owner, and turns scheduled workflows off after 60 days without a commit to a public
-    repository (docs/operations.md, "Health, readiness and shutdown").
+- **One replica.** Rate limits and the upload gate are per process, and a second worker would only
+  take pages.
+- **`DATABASE_URL`** uses the `postgresql+psycopg://` scheme and Railway's private hostname, as a
+  reference to the Postgres service (for example
+  `postgresql+psycopg://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}`).
+  Production refuses SQLite, a non-https `BASE_URL`, and any missing key.
+- **Migrations run before each deploy,** through `preDeployCommand`: `readablestem db upgrade`
+  (`alembic upgrade head`) in a separate container on the private network with the service's
+  variables. The app does not migrate itself: in production it refuses to start against a schema that
+  is missing or behind its code (`require_migrated`), and it accepts one that is ahead, so a failed
+  pre-deploy command stops the deploy and the old version keeps serving. Write migrations additively
+  (deploy.md, "Roll back").
+- **The health check reads `/healthz`, not `/readyz`.** Railway uses it only to decide whether a new
+  deployment may take traffic. `/healthz` needs the database and nothing else. `/readyz` also needs
+  the worker thread and the model provider to be set up, so a provider problem would block a deploy
+  that is otherwise fine and a worker starting late would be read as a failed deploy. `/readyz` is
+  what the GitHub uptime check (every 5 minutes) and your own monitoring should read. `/healthz/ops`
+  says the backup and the cron ran lately, as a status word only (below); the admin page and
+  `/admin/health` say which one is late. Railway's health check sends its requests from the host name
+  `healthcheck.railway.app`; the app does not restrict host names, so nothing needs adding.
+- **Admins.** `ADMIN_EMAILS` makes admins at startup; `railway ssh -s web -- readablestem users list`
+  shows them. `readablestem users allow EMAIL` invites an instructor; allowing someone who signed up
+  with `SIGNUP_MODE=open` gives them the invited limits.
+- **Uptime checks.** The repository variable `LIVE_URL=https://readablestem.com` turns on
+  `uptime.yml`: `/readyz` every 5 minutes, `/healthz/ops` and `/demo` every 3 hours. On a new project
+  set it after the first `cron` and `backup` runs (`/healthz/ops` is 503 until both have reported).
+  Who gets the failure emails, and when GitHub turns the schedule off: docs/operations.md, "Health,
+  readiness and shutdown".
 
 ## Cron
 
@@ -522,58 +484,21 @@ restored copy (schema at head, tables present, an admin). Both need the Postgres
 database URL reachable from where you run them; use Railway's public TCP proxy URL for a one-off,
 then remove the proxy.
 
-**Optional off-site copy (decision 2).** `deploy/backups.sh` is for Cloud SQL only (it calls
-`gcloud sql backups`) and does nothing on Railway. For R2 nothing is built yet, because it needs an
-R2 bucket and an API token from your Cloudflare account and an image with `pg_dump` and an S3 client,
-which the app image does not have. The shape, if you choose it: a second cron service
-(`0 3 * * *`) from a small Dockerfile with `postgresql-client` and `awscli`, running
-`pg_dump --format=custom "$DATABASE_URL_PLAIN" | aws s3 cp - s3://BUCKET/readablestem-$(date +%F).dump --endpoint-url https://ACCOUNT.r2.cloudflarestorage.com`,
-an R2 lifecycle rule deleting objects after 3 days, bucket access for that one token only, and the
-privacy sentence from decision 1 covering the new longest window. (`DATABASE_URL_PLAIN` is the
-connection string without the `+psycopg` driver suffix, which `pg_dump` does not accept.)
-
 ## Memory, CPU and request size
 
-**Memory.** Measured on the development box, a conversion of a document of 6 to 30 pages peaks near 0.5 GB including the web app
-(deploy.md "Sizing": 437-504 MB for 30 dense pages; a 100-page document 494 MB and a 51 MB, 100-page one with a picture on every page 745 MB, resident, for the child alone, measured 2026-11-03). The layout work on a lecture PDF with the new
-limits (merged from `feat/perf-layout`) measured up to about 413 MB for the layout step alone, and a
-page over the drawing limits is no longer read at all. The probe that checks an upload before layout
-has its own address-space cap of 768 MB (a 117 MB, 500-page PDF was probed in 8 s inside it). Each conversion runs in a child process of the web service
-(docs/web.md, "The conversion runs in a child process"; it loads the table models itself, so
-`PRELOAD_TABLE_MODELS` no longer preloads them in the web process): while a job converts expect the
-web process plus a child of about 0.3-0.5 GB resident. Recommendation:
-**allow 2 GB, expect 0.4 to 0.9 GB resident, and do not set a limit below 1 GB** (an upload is held once while it is read and twice more by the database driver when it is stored, measured with SQLite: so one of 100 MB adds about 300 MB, and `MAX_CONCURRENT_UPLOADS=3` of them 900 MB: 1 GB was enough for 20 MB uploads); with
-`INSTALL_LIBREOFFICE=true` allow 2 GB (LibreOffice's own process holds about 190 MB while a Word file
-converts and is not running when the child peaks, so the peak is the child's: 0.41 to 0.42 GB, measured
-2026-11-19, below). Railway bills memory by use, not by what is allowed, so a higher allowance costs nothing
-until it is used. Railway's Hobby plan lists up to 48 GB per service in its pricing page;
-a service memory limit is a setting only if you want to cap it (Settings > Resource limits, **confirm**). `.railway/railway.ts` configures no memory limit for `web` (nor CPU), so there is none to raise: leave it unset, or if you set one, set **2 GB** for `web` (three 100 MB uploads in memory at once are about 900 MB, plus the 0.5 to 0.9 GB of a conversion).
-Watch the Metrics tab during the first real conversions and the first 500-page upload.
+**Memory.** Each conversion runs in a child process of the web service (docs/web.md, "The conversion
+runs in a child process"), and what the document holds sets the child's peak, not its page count: about
+0.5 GB for 6 to 30 pages, about 2 GB for a dense 100-page document (hundreds of equations, dozens of
+figures and tables). The web process holds about 0.2 GB beside it and does not grow with the documents it
+has converted. LibreOffice adds nothing to the peak: it has ended before the child reaches it (measured
+with Word files; PowerPoint is not measured). An upload is held once while it is read and twice more by
+the database driver when it is stored, so one of 100 MB adds about 300 MB, and
+`MAX_CONCURRENT_UPLOADS=3` of them 900 MB. The probe that checks an upload before layout has its own
+address-space cap of 768 MB.
 
-**Measured peaks, 2026-11-19.** On the development box (Python 3.12, 16 cores, load average 14 to 17 from
-other jobs, so times are 3 to 5 times a quiet machine's; memory is not affected). Each figure is the peak
-resident memory (`VmHWM`) of the conversion child, or of the process named, with the real conversion child,
-fake model answers and production's behavior settings; the Word and two-parser runs pinned to one CPU
-(`taskset -c 0`) as `docs/deploy.md` "Sizing" did.
-
-| What was converted | Peak resident memory |
-|---|---|
-| **Word**: three files (a 41 KB handout, a 43 KB lecture, a 147 KB file with equations as pictures) through the app with LibreOffice 26.2 | the conversion child 424, 407 and 406 MB; `soffice.bin` 187 to 193 MB, a 58 MB sandbox helper beside it; everything running at one moment peaked at 411, 399 and 406 MB, less than the child and LibreOffice added together, so LibreOffice is not running when the child peaks; the web process 177 MB |
-| **PowerPoint** | not measured: this box has no Impress (`libreoffice-impress-nogui`, which the Dockerfile installs). Do not read the Word line as PowerPoint's. |
-| **MuPDF and the second parser**: a 28-page paper, layout alone, then layout with PDFium (pypdfium2 5.14, not a dependency yet) reading every character box (56,424 characters, 0.3 to 0.4 s) from the same bytes | 545 and 556 MB with MuPDF alone; 547 and 551 MB with both holding the document: no addition the process peak shows (run to run the figure moves about 10 MB) |
-| **100 dense pages** (public papers: 928 equations, 95 figures, 31 tables, 14.5 MB), one conversion | the child 2.0 to 2.1 GB (three runs); a 28-page paper 0.55 to 0.63 GB |
-
-These correct two figures above. "One conversion peaks near 0.5 GB" holds for 6 to 30 pages and not for a
-dense 100-page document, which needs about 2 GB for the child alone (the 494 and 745 MB figures for 100 pages
-above, measured 2026-11-03, were other documents: what a document holds sets the peak, not its page count). "LibreOffice
-adds about 300 MB" was too high, and it does not add to the peak at all. If you set a memory limit on `web`,
-make it 4 GB, so that a 100-page dense document and the web process fit. The web process does not grow
-with the documents it has converted: twelve conversions of one 6-page document through the worker went from
-209 to 232 MB in the first ten and then stayed there (what Python allocated stayed at 5.0 to 5.2 MB; the rest
-is memory the allocator keeps, 15 to 18 MB of it given back by `malloc_trim`); with SQLite's default page
-cache it grows more (247 to 340 MB over twelve conversions of a 28-page paper), which is the database
-driver's cache, not the app's: Postgres keeps its pages in the server. A test that asks conversion 10 to be
-within 5 % of conversion 1 failed in 2 of 9 runs on this box (one run went 215 MB after conversion 1, 232 MB after conversion 10), so none is kept.
+`.railway/railway.ts` sets no memory limit for `web` (nor CPU). Leave it unset: Railway bills memory by
+use, not by what is allowed. If you set one (Settings > Resource limits, **confirm**), make it **4 GB**,
+so that a dense 100-page document and the web process fit.
 
 **CPU.** One vCPU is enough (deploy.md: about 20 CPU-seconds for a 30-page document, about 25 for 100 pages and 35 for 100 pages with 51 MB of pictures, measured 2026-11-03 on one CPU with fake models: 31 s and 44 s of wall time). Replicas: 1.
 
@@ -598,7 +523,7 @@ change because `gcloud builds submit --tag` cannot pass build arguments.)
 **LaTeXML.** The Dockerfile declares `ARG INSTALL_LATEXML=false` in its final stage. Setting the
 service variable `INSTALL_LATEXML=true` (declared in `railway.ts`, so an apply keeps it) and
 redeploying installs the distribution's `latexml` package (0.8.8) with `--no-install-recommends`; it
-depends on TeX Live's base (`texlive-latex-base`), ImageMagick and their Perl bindings. The same step installs `bubblewrap` (the sandbox LaTeX source runs in) and `util-linux` (`prlimit`), and the build fails if `bwrap` or `prlimit` is missing, so `readablestem ops sandbox-probe` on Railway tests the sandbox of this image (it currently fails: see "Status today" below). Right after
+depends on TeX Live's base (`texlive-latex-base`), ImageMagick and their Perl bindings. The same step installs `bubblewrap` (the sandbox LaTeX source runs in) and `util-linux` (`prlimit`), and the build fails if `bwrap` or `prlimit` is missing, so `readablestem ops sandbox-probe` on Railway tests the sandbox of this image. Right after
 the install the build replaces ImageMagick's `policy.xml` with `src/readablestem/source/imagemagick-policy.xml`:
 nothing is allowed except PNG, JPEG and GIF, and PS, EPS, PDF, XPS, URL, HTTP(S), FTP, MVG, MSL, TEXT,
 LABEL, SVG and `@file` paths are named as denied. The build fails if no policy file was replaced or
@@ -613,23 +538,16 @@ until `readablestem ops sandbox-probe --require-latexml` prints PASS on the depl
 on `/admin/health` under `sandbox` (admin only), and keeps the source features switched off in effect unless it
 passed, so a flag set by mistake does nothing under a FAIL.
 
-**Status on 2026-11-04.** `FEATURE_LATEX_SOURCE` was turned on in production at 13:53 UTC (its value
-now: the production profile, "Feature flags in production" above): the start-up sandbox probe passes on Railway with the Landlock backend (`init_process=tini` as pid 1; the
-isolation, memory, task, task-growth and real-LaTeXML checks all ok). `FEATURE_BEAMER_SOURCE` and
-`FEATURE_BATCH_ZIP` exist in the code (their values: the profile). How the probe got there:
+**The sandbox on Railway.** The start-up sandbox probe passes with the Landlock backend, and
+`FEATURE_LATEX_SOURCE` was turned on in production on 2026-11-04 (its value now: the production profile,
+"Feature flags in production" above). `FEATURE_BEAMER_SOURCE` and `FEATURE_BATCH_ZIP` exist in the code
+(their values: the profile).
 
 - **Bubblewrap cannot start on Railway.** The platform gives no unprivileged user namespaces (the
-  probe reported `bwrap=ok` but `sandbox_start=fail`), and the container already runs under seccomp
+  probe reports `bwrap=ok` but `sandbox_start=fail`), and the container already runs under seccomp
   mode 2 as uid 10001 (`seccomp_mode=2`, `user=uid-10001`). So the sandbox is the Landlock backend
-  (`core/landlock_exec.py`; docs/security.md, "Landlock backend"): the kernel reported Landlock
-  ABI 7, and every call the launcher needs worked in a throwaway child under the container's own
-  filter (`can_landlock_create_ruleset`, `can_landlock_restrict_self`, `can_no_new_privs`,
-  `can_seccomp_syscall`, `can_seccomp_prctl`, `can_prlimit_self` all `yes`; `process_dumpable=0`).
-- **The launcher had a bug there**, found by the probe's step codes and the container reproduction
-  below: it exited silently when its parent was pid 1, and the web process is pid 1 in the
-  container, so the Landlock backend never started (`landlock_step=no_report`, `landlock_exit=125`).
-  Fixed in PR #153 (the launcher now checks its parent is the process that started it, and every
-  launcher-side check has a step code), verified in the container reproduction and then on Railway.
+  (`core/landlock_exec.py`; docs/security.md, "Landlock backend"); the container's own filter allows
+  every call the launcher needs (the probe's `can_...` lines).
 - **Orphans and pid 1.** With the web app as pid 1 of the container, nothing reaps what the
   sandbox leaves when its caller is killed (a deadline kill of the conversion child, a crash): the
   program's orphans and the launcher itself are re-parented to pid 1 and stay as zombies, and a
@@ -642,19 +560,10 @@ isolation, memory, task, task-growth and real-LaTeXML checks all ok). `FEATURE_B
   `/admin/health` (`sandbox.checks`, admin only) shows the ENTRYPOINT is in force; any other name means the
   app is pid 1 again. In the container reproduction below, the cleanup probe leaves one zombie
   with the app as pid 1 and none with an init (`podman run --init`).
-- **The task limit must be the kernel's count, not `/proc`'s** (found after #153 was deployed).
-  With the launcher running, the probe passed every isolation check but failed
-  `sandbox_group_memory_cap` (its three tasks could not be made) and `latexml` (120 s, the wall
-  clock): the launcher worked out `RLIMIT_NPROC` as the user's tasks visible in `/proc` plus the
-  allowance, but the kernel counts every task of uid 10001 in the user namespace, including ones
-  this container's `/proc` does not show, so the limit was below the real count, every fork
-  failed, and LaTeXML (which forks for `kpsewhich`'s stand-in) waited and retried. The launcher
-  now asks the kernel (`landlock_exec.fork_fits`, `count_tasks`). Reproduced locally with 400 tasks
-  of the same user in another pid namespace of one container (`tests/test_sandbox_steps.py`,
-  `test_a_program_can_fork_and_latexml_converts_when_most_of_the_users_tasks_are_hidden`), also with
-  `--cpus=0.5`. A failed probe now also prints `latexml_step=`, `latexml_exit=`,
-  `latexml_timed_out=` and `latexml_log=` (the end of LaTeXML's own output for the probe's fixed
-  document, paths removed), and `group_cap_forked=`, `group_cap_exit=`, `group_cap_timed_out=`.
+- **The task limit is the kernel's count, not `/proc`'s.** The kernel counts every task of uid 10001 in
+  the user namespace, including ones this container's `/proc` does not show, so the launcher asks the
+  kernel (`landlock_exec.fork_fits`, `count_tasks`) before it sets `RLIMIT_NPROC`. A limit below the
+  real count makes every fork fail.
 - **When LaTeX source is switched on.** `FEATURE_LATEX_SOURCE` takes effect only while the web
   process's start-up probe reports PASS (`/admin/health`, `sandbox.result`); it was switched on after
   a deploy showed PASS there (2026-11-04), and a later FAIL switches it off in effect. `FEATURE_BEAMER_SOURCE` and `FEATURE_BATCH_ZIP` stay off even
@@ -684,8 +593,7 @@ allowed, bubblewrap will start and the Landlock backend is not tried; to see the
 there, add `-e READABLESTEM_SANDBOX_BACKEND=landlock`. The output ends in `PASS` or `FAIL`; when the
 Landlock backend does not start, `landlock_step=` names the setup step that failed
 (docs/security.md, "Why it did not start") and `can_<call>=` says whether the container's seccomp
-profile allows each call the launcher needs. This reproduction is how the pid-1 bug above was
-found (the pre-fix image printed `landlock_step=no_report` in it, as Railway did).
+profile allows each call the launcher needs.
 
 **pandoc.** The Dockerfile installs pandoc from the distribution in every build (no build argument):
 it makes the Word download (docs/output.md, "The Word export"). It adds about 200 MB to the image (the
@@ -698,8 +606,9 @@ more while two Word files are made. Check the build log for the pandoc version l
 ## Ship a new version
 
 If the change alters how the public demo page or the student page looks, take the landing
-page's picture again first (`scripts/hero_screenshot.py`, see "Ship a new version" in
-`deploy.md`) and commit it with the change.
+page's picture again first (`PYTHONPATH=tests uv run python scripts/hero_screenshot.py`, which
+writes `web/static/hero/product.png`), look at it, and commit it with the change. No test
+compares the picture with the page, so nothing else tells you it is out of date.
 
 Production is deployed from a checkout; none of its services is connected to GitHub (`source` is empty
 in `railway.ts`, so `railway config apply` does not change that).

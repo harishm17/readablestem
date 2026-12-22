@@ -479,7 +479,7 @@ local` (docs/eval.md, "Tables").
   documents"). Still missed: lists of relations (`X_n ~ f(n)  if ... -> 1`, 2 of 25 on the real-document
   development set), an unruled table of bare numbers with no caption (a matrix looks the same), and
   label-value pairs joined by leader lines.
-- **Tables found and refused on the olmOCR-Bench pages** (`docs/eval-parsing-benchmark.md`,
+- **Tables found and refused on the olmOCR-Bench pages** (`eval-parsing-benchmark.md`, in git: [history.md](history.md);
   development half, 2026-11-18): after the corner-square fix, 6 of 79 pages with a failed
   table check still have a box refused as `no_grid` (and 5 more with a `figure` verdict) (an unruled table whose number columns do
   not line up, a monospace print-out, a striped table with no rules, a two-line table, a
@@ -939,7 +939,7 @@ itself is described in docs/web.md "The table card" and "Rough edges"):
 ## Math cells from glyphs (T10, 2026-11-03)
 
 The table step's model reads a table once and writes a cell's math as LaTeX when it sees it. Most of the math of a table
-that the pipeline missed was cells it wrote as text ([eval-equation-diagnostics.md](eval-equation-diagnostics.md), D1). A
+that the pipeline missed was cells it wrote as text (`eval-equation-diagnostics.md`, in git: [history.md](history.md), D1). A
 table of a TeX paper now has a second reader for the cells whose glyphs say they are math:
 
 1. **Layout** (`layout._cell_maths`, TeX-made PDFs only, not a rotated table). The glyphs of a cell are read as a row of
@@ -974,7 +974,7 @@ table of a TeX paper now has a second reader for the cells whose glyphs say they
    recorded change of the same write, so Undo takes both back, and the page, every re-render of the review screen and the
    files made from the page show the person's reading. The card marks such a cell "(also an equation)" and says so in its form.
 
-Measured offline with the layout alone (`scripts/eq_span_edges.py`, [eval-equation-diagnostics.md](eval-equation-diagnostics.md),
+Measured offline with the layout alone (`scripts/eq_span_edges.py`, `eval-equation-diagnostics.md`,
 "Table-cell math"): gold equations typed in floats found 661 to 892 of 2,153 over the five development and replay parts.
 What the glyphs cannot see: a number set in math mode in a text font (`0.50` in `0.50 kg`, `1.57 s`) has no glyph that says
 so. Revised uploads carry the equation like any inline equation (by its element), which moves when the table's cells do.
@@ -1091,12 +1091,12 @@ outage with the flag on writes the local grid with no header cells (the fake cli
 ### On real papers (2026-10-21): the real-world dev set, flag on
 
 The real-world arXiv dev split (25 papers, 114 PDF pages, 2,350 gold equations, of which 223 are
-typed in a table; docs/eval-realworld.md on branch `feat/realworld-eval`) converted with
+typed in a table; its report is in git, docs/history.md) converted with
 `FEATURE_TABLES=true` and the equation answers of its tables-off run replayed (one new recording,
 $0.81 at list price, of which about $0.23 re-asked equations whose context a layout change had
 altered; the cap was $4). The comparison is the same code and the same answers with the flag off,
 replayed free. The published tables-off result of that branch is 0.562 primary; this branch scores
-0.550 on the same answers because its converter changed (docs/chemistry.md, "Side effect"): the
+0.550 on the same answers because its converter changed: the
 gold of that set was made with the old converter. `on` and `off` below are this branch.
 
 | 25 papers, 114 pages | flag off | flag on |
@@ -1198,7 +1198,7 @@ Spend of this measurement (list price, from the answer files; cap $4): the table
 mode $2.26 (249 calls for 183 tables), the table calls of the five document sections $0.51 (36
 calls); the real-world dev run $0.81 (2026-10-21, second measurement, above); total **$3.58** of the $4 and
 $4 caps. The equation and figure answers those sections replay are the chemistry
-work's (docs/chemistry.md, "Spend").
+work's.
 
 ## Recall on real documents (2026-10-21, branch `fix/table-recall`)
 

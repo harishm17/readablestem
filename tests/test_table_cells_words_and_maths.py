@@ -2,8 +2,7 @@
 formula.
 
 `pipeline.table_cells` cuts the LaTeX the table step gives for a cell at its `\\text{}` runs;
-`table_html` writes the pieces. Found on the real-world development set
-(docs/eval-equation-round2.md):
+`table_html` writes the pieces. Found on the real-world development set:
 "Muon (mu)", "Array of the Transverse Momenta (p_T) of the muons" were one `<math>` holding a "
 "sentence.
 """

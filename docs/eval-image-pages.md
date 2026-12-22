@@ -21,22 +21,7 @@ costs seventeen times as much. The price is review: 3.5 required decisions per p
 development pages (1.7 on the papers, where most mathematics is inline) against 1.4 for typed pages
 and 0.17 before, because no display equation or table of an image page can be accepted without a
 person. **Decision (2026-10-21): ship it as an opt-in per upload with the main model, default off;**
-reasons and the open risks are at the end.
-
-## What was built
-
-| Part | Where |
-|---|---|
-| The pass: prompt, strict output schema, validation, review tiers, the rescue of an unreadable crop | `src/readablestem/pipeline/image_page.py`, `src/readablestem/models/prompts/image_page.md` |
-| Integration (kept pages, crops, headings, cost, notices) | `pipeline/run.py` (`_image_pages_pass`), `pipeline/layout/document.py` (`REASON_IMAGE_HEADING`), `pipeline/heading_step.py` unchanged |
-| Output: notice, "Show the original page", about note, rejected text as a picture | `pipeline/assemble.py` |
-| Review of the text of an image page; upload of scans; job outcome | `web/review.py`, `web/routes/review.py`, `web/routes/split.py`, templates, `web/pdf_probe.py`, `web/uploads.py`, `web/worker.py` |
-| The upload option (per document): the checkbox, the probe's count of scanned and handwritten pages, `Job.image_pages` (migration `c4e7a2b9d150`), the job's spend allowance, large files in parts | `web/templates/app.html`, `web/routes/jobs.py`, `web/routes/parts.py`, `web/pdf_probe.py`, `web/uploads.py`, `pipeline/page_type.py` (`count_image_pages`), `web/intake.py`, `web/pending.py`, `web/worker.py` (`job_caps`), `web/notation.py` (`conversion_options`), `ops/limits.py` |
-| Settings | `FEATURE_IMAGE_PAGES` (the offer), `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE`, `IMAGE_PAGES_MAX_USD_PER_JOB`, `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK`, `IMAGE_PAGES_RECOVER_OMISSIONS`, `IMAGE_PAGES_VECTOR_CHECKS`; `VisionRequest.timeout_s` |
-| Eval: scans, prose word error rate, image page numbers | `eval/scan.py`, `eval/scan_media.py`, `eval/prose_wer.py`, `eval/image_pages.py`; `eval pipeline --scanned [--scan-seed]` |
-| Held-out check | `data/image-pages/PREREGISTRATION-HELDOUT-SCANS.md` (+ `.sha256`), `scripts/realworld_scanned.py` |
-| Dev scripts | `scripts/image_pages_probe.py` (read pages live, or a picture), `scripts/image_pages_table.py` (reports side by side) |
-| Tests | `tests/test_image_page.py`, `test_image_page_run.py`, `test_web_image_pages.py`, `test_eval_scan.py`, `test_eval_image_pages.py`, `test_web_image_pages_option.py`; browser: `test_image_page_browser.py`, `test_image_page_option_browser.py` |
+the reasons are under "The offer".
 
 ## How it was measured
 
@@ -140,52 +125,12 @@ did not run ($0.24 of the $0.77).
   model at its rates (a chemistry page whose content tripped a classifier); they are in the means.
   At Opus rates a 30-page scanned document costs about $3.2 all in, which is over the default
   `MAX_USD_PER_JOB` of $3: the job would stop on its cap.
-
-### The review flags
-
-| | Haiku | Sonnet | Opus |
-|---|---|---|---|
-| matched equations (display / inline) | 216 (100 / 116) | 193 (114 / 79) | 227 (113 / 114) |
-| display equations: crop did not show an equation (kept as the page reader's reading, required) | 26 | 1 | 0 |
-| display equations: crop and page readings disagree | 18 | 1 | 0 |
-| display equations: readings agree and the equation is wrong by `exact_lenient` | 25 of 52 | 50 of 112 | 49 of 113 |
-| wrong equations nobody is asked about, per 100 answer-key equations (`exact_lenient`) | 4.3 | 1.6 | 11.1 |
-| ... wrong in the symbols | 0.8 | 0.8 | 5.9 |
-| flag precision / recall, `exact_lenient` (asked: required fix, an inline formula through its paragraph) | 0.51 / 0.87 | 0.51 / 0.95 | 0.43 / 0.64 |
-
-Every display equation is asked about, so display recall is 1.00 by construction. The unasked wrong
-equations are all inline formulas, which ride with their paragraph (ADR 0007, "Trust"): a paragraph
-the model calls `high` is an optional note whatever formulas it holds. Opus calls almost every
-block `high` (1 % of blocks `medium` or `low`; Haiku 5 %, Sonnet 7 %), so for Opus nothing about the
-inline formulas reaches a person: 28 wrong by `exact_lenient`, 15 by the symbols score, and every
-one of those 15 that was looked at is the key's stray bracket, not a wrong reading. So **no inline
-formula the model read wrongly was found on these pages, and none would have been asked about**.
-The policy cost is therefore not measured as large here, and not measured as nil: if inline
-formulas became required, the load rises by the inline formulas of the page (about 3 per page on
-this slice) and the flag recall of inline formulas becomes 1.00.
-
-**The second reading is only as independent as its two readers.** With Opus on both sides the readings
-agree on every equation, including the 49 the scorer calls wrong: the same model reads the same
-ink the same way twice, so agreement says almost nothing. With Haiku as the page reader they disagree
-on 18 equations and the crop shows no equation for 26 more (its boxes are the problem: Haiku's
-boxes are visibly off the equation, Opus's are close), and those are the equations a
-person is sent to with the sharpest reason. A cheap page reader with the main model's second
-reading is the combination in which the second reading carries information.
-
-### Settings (Haiku, same 36 pages)
-
-| | default (effort low, 200 dpi) | 150 dpi | effort medium |
-|---|---|---|---|
-| equations right (`exact_lenient` / symbols) | 0.522 / 0.715 | 0.557 / 0.739 | 0.573 / 0.719 |
-| heading F1 | 0.934 | 0.934 | 0.873 |
-| prose WER (all / 3+ letter words) | 0.055 / 0.024 | 0.065 / 0.033 | 0.110 / 0.076 |
-| pages read / kept as image | 36 / 0 | 36 / 0 | 35 / 1 |
-| seconds per page | 12.4 | 10.6 | 17.1 |
-
-Resolution makes no measurable difference between 150 and 200 dpi on these pages (the scans are at
-150 to 200 dpi themselves); effort `medium` is not better and one page of it was not usable. `low`
-and 200 dpi stay the defaults. Haiku also fell back to the page image never at the default and once
-at `medium` (a cut-off answer).
+- **Settings.** 150 and 200 dpi make no measurable difference on these pages (the scans are 150 to 200 dpi
+  themselves), and effort `medium` is not better than `low` (Haiku, same 36 pages). `low` and 200 dpi stay the
+  defaults.
+- **The second reading is only as independent as its two readers.** With Opus on both sides the page and
+  crop readings agreed on every equation, the 49 the scorer calls wrong among them, so agreement says
+  almost nothing.
 
 ## Held-out check on real papers as scans (2026-10-21, registered before the run)
 
@@ -279,68 +224,6 @@ ink, 0.23 and 0.30 for 6% to 12%, and 0.04 to 0.08 below 6%: a dropped column or
 a dropped line next to a block is not. Details and what the check cannot catch are in
 eval-handwriting.md, "The omission check".
 
-## Real pages (no answer key; qualitative)
-
-Eight pages, found for this purpose, public domain or CC BY-SA, in
-`.local/image-pages/real` (not committed; sources and licenses in its `SOURCES.tsv`): four handwritten
-(van 't Hoff's laboratory notes, a Ramanujan notebook page, an 1904 student's algebra, Bredig's pencil
-notes with a graph) and four scanned prints (Poynting's *Physics* 1914, Edwards's *Differential
-Calculus* 1896, a curved-page photograph of Beeton's *Chemistry*, Hedrick's logarithm tables 1920).
-Read live by Haiku ($0.03 for all) and Opus ($0.64). Results, as seen by eye on the pictures:
-
-| | Haiku | Opus |
-|---|---|---|
-| pages read / kept as image | 8 / 0 | 7 / 1 (the logarithm table: the answer reached the 8,192-token output limit, so it is kept as an image, $0.18) |
-| required decisions per page | 0 to 13, 8 pages: 10, 12, 8, 13, 3, 9, 0, 2 | 14, 9, 7, 9, 6, 9, 0, 1 |
-| `[illegible]` markers | 10 on Bredig's notes | 15 on Bredig's notes |
-| cost per page | $0.001 to $0.012 | $0.04 to $0.11 |
-
-- **Handwriting, Opus** reads the student's algebra (picture below: `docs/images/image-pages-handwritten-algebra.jpg`)
-  nearly line for line: the fractions, the radicals, the section numbers "IV." and "V." and the
-  teacher's "correct". Haiku read "IV." as "II." and the second "V." as "I.", and called both
-  `high`: the one wrong, confident, optional-note reading found anywhere in this work, in a heading.
-  An 1890s hand with Ramanujan's ligatures (the factorial `⌊n`) is read in part: required, and
-  partly wrong, as it should be.
-- **Scanned print.** Poynting's page, with the black scanner bar and speckle, is read correctly
-  except one equation (`E₁ sin θ₁ = E₂ sin θ` lost its subscript and full stop, in the picture
-  below), which is why every equation is a decision. The curved, shadowed Beeton page, in a
-  yellowed photograph, is transcribed word for word (including the printer's `(HS)`), as optional
-  notes only: the case where a confident, correct page needs no decision, and the case where a
-  confident wrong one would not get one.
-- **Where it fails.** A dense table of numbers (60 rows of ten) does not fit in the output
-  allowance; the page stays an image, as designed.
-
-![A student's handwritten algebra, as read by Opus](images/image-pages-handwritten-algebra.jpg)
-
-![A scanned physics page and the converted output page, Opus](images/image-pages-scanned-physics.jpg)
-
-![A scientist's handwritten notes, as read by Opus](images/image-pages-handwritten-chemistry.jpg)
-
-(On the left, the picture; on the right, the output page with the original closed. The
-screenshots are of the saved HTML at 760 px.)
-
-## Spend
-
-Recorded live spend, summed over every call in the answers files (what each call was charged at
-list price). **Development material $9.23** of the $15 cap; **held-out check $8.15** of its own
-$9 cap, approved separately: $17.38 in all.
-
-| Step and model, development material | $ |
-|---|---|
-| page reader, `claude-opus-5-5` (36 slice pages, 8 real pages, 2 probe pages) | 4.06 |
-| page reader, `claude-sonnet-5-5` | 1.79 |
-| page reader, `claude-haiku-5-5` (pilot, slice, settings runs, real pages) | 0.32 |
-| equation step, `claude-opus-5-5` (second readings and the typed baseline) | 2.75 |
-| equation step `claude-haiku-5-5`, figure step, shadow second check (typed baseline only) | 0.31 |
-
-| Held-out check | $ |
-|---|---|
-| page reader, `claude-opus-5-5`: 59 pages read (42 scored, 17 in flight when the cap stopped the run) | 7.93 |
-| equation step, `claude-opus-5-5` | 0.22 |
-
-No run was repeated to confirm another; the final tables were re-scored from the recordings at
-no cost (`--answers-offline`).
-
 ## What this does not show
 
 - Synthetic scans are a model of a scan. They are clean about the page's geometry (a printed
@@ -363,107 +246,13 @@ no cost (`--answers-offline`).
   of how long they take or how many wrong readings a tired person lets through. That is the
   risk this design leans on most.
 
-## Decision and what stays open
+## The offer
 
-**Decided (2026-10-21): offer the conversion as an option on the upload form, per document, with the
-main model, default off.** It is `FEATURE_IMAGE_PAGES` on the server (the offer), the checkbox
-"Convert scanned or handwritten pages (slower; every converted equation and table needs your check)"
-(the choice, `Job.image_pages`), and a job spend allowance of `IMAGE_PAGES_USD_PER_PAGE` ($0.25) a
-page of the document, at most `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), inside the daily caps and the
-open-tier pool. Why this and not the alternatives:
-
-- **Opt-in, not default:** it costs four to six times a typed page, takes a person's check of every
-  display equation and table, and was measured on synthetic scans, nine papers and eight real pages;
-  a person chooses it knowing that.
-- **The main model:** the only reader that matched the typed pipeline on equations on the
-  development pages, read handwriting without a confident misread, and cut boxes good enough for the
-  second reading to read what the page reader meant. Haiku at $0.003 a page is the cheap option
-  (`IMAGE_PAGES_MODEL`), at 12 points fewer symbols-correct equations on the development pages;
-  Sonnet is not recommended.
-- **The allowance:** the held-out papers cost $0.136 a page on average and $0.33 for the densest,
-  so $0.15 would have stopped a dense document half way; $0.25 leaves room and is still a
-  tenth of what the daily open-tier pool ($4) allows per day.
-
-**Open for the author** (ADR 0007, "Consequences"; decided afterwards, see "Update: math always required": every inline formula is asked about): whether inline formulas stay part of their
-paragraph's item (on the papers this leaves 5 wrong per 100 gold equations unasked, fewer than
-the typed pipeline's 10, and asks 1.7 things a page instead of 6.4); whether a display equation the
-two readers agree on may become an optional note (agreement is no evidence when the same model reads
-twice, and 49 agreed development equations and 19 agreed held-out ones were wrong by the strict
-score); how much review a 30-page scan may ask of an instructor (about 105 decisions on the
-development pages, about 50 on the papers); and a measurement of reviewers, which this work does
-not make.
-
-## Update (2026-10-22): the reader after the handwriting fixes
-
-[eval-handwriting.md](eval-handwriting.md), "Root causes and fixes", changed the image page reader:
-a paragraph or list item that holds one formula and no words is a display equation (marker as its
-number), the stretches of ink the first reading left out are read from a picture of just that part
-(`IMAGE_PAGES_RECOVER_OMISSIONS`), a second reading of `medium` lines with a formula was tried, did not
-improve accuracy and was removed (`IMAGE_PAGES_SECOND_READING`, wave 18), and the prompt (`image_page-7a9e3a80`)
-says display lines are equations, plain letters stay plain, every drawn mark is copied and a bar
-over symbols is `\overline`. This checks that it did not lose anything on the typed scans: the six
-development documents above (36 pages), the same synthetic scans, `claude-opus-5-5` at effort low
-and 200 dpi, run once with `scripts/typed_scans_check.py`; the control is the unchanged pipeline
-(`origin/main` at `f206326`, prompt `image_page-632b4d29`) on the same pages, **re-run today with
-today's equation step**, because the equation step's recorded answers above are for an earlier
-equation prompt (`equation-df0e12f1`; the chemistry change merged in between). Development material
-only: the held-out and check parts were not used. One run of each, no interval.
-
-| | Control (unchanged) | After the fixes |
-|---|---|---|
-| pages read / converted | 36 / 36 | 36 / 36 |
-| **equations right end to end, primary `exact_lenient`** | 0.597 | 0.597 |
-| symbols (credit) | 0.834 | 0.834 |
-| detection recall / precision | 0.897 / 0.622 | 0.901 / 0.644 |
-| heading F1 / relative level right | 0.961 / 0.662 | 0.961 / 0.716 |
-| prose WER, all words / 3+ letters | 0.051 / 0.034 | 0.058 / 0.038 |
-| required decisions / optional notes per page | 3.50 / 10.19 | 3.58 / 10.19 |
-| blocks `medium` or `low` | 1.0% | 0.4% |
-| silent wrong equations (inline, not asked), symbols / strict | 15 / 30 | 15 / 30 |
-| display equation blocks / paragraphs | 113 / 200 | 119 / 197 |
-| page read: $ per page / whole pipeline | 0.095 / 0.106 | 0.093 / 0.107 |
-| seconds per page | 20.8 | 20.5 |
-
-Nothing regressed beyond what one stochastic run each can show: the primary and symbols scores are
-the same, headings are the same or better, detection is a little better, and the prose word error
-rate is 0.7 points higher on all words and 0.4 on words of 3 letters or more (the two runs read the
-same pages with different words wrong; this document says above that a few points between arms are
-inside the noise of one run of a stochastic model on 36 pages). The pass asks 3 more questions in 36 pages (129 required
-decisions against 126): six more display equation blocks (three fewer paragraphs: lines that were
-one formula, and the prompt's rule), and still none for inline formulas (they are accepted with their
-paragraph and the reader calls 99% of typed blocks `high`). One page was flagged
-for a stretch its reading left out and read again (one extra request, no decision left). The cost per
-page is unchanged. The silent wrong equations are the same count, 15 inline formulas, as
-before: a typed page's inline formula is not a decision, and about 6 in 100 gold equations are inline
-formulas wrong by the symbols score and not asked about.
-
-## Update: math always required (2026-10-22)
-
-The handwriting measurement found the reader's `high` untrustworthy (the fresh set's two silent wrong
-equations were `high` blocks) and the owner decided ([ADR 0007](decisions/0007-image-pages.md), point 12;
-[eval-handwriting.md](eval-handwriting.md), "Math always required"): on a page read from an image, every
-block that holds math is a required decision whatever the model's confidence
-(`IMAGE_PAGES_MATHS_ALWAYS_REQUIRED`, on; withdrawn 2026-12-05, ADR 0007 point 12). Typed born-digital pages and the typed equation step are not
-touched, and plain prose blocks keep their tiers. This is where the cost lands. Replayed at $0 from the
-recorded answers (`--answers-offline`, nothing sent), off and on:
-
-| | Typed scans, 36 development pages (the update above's reader) | Scanned papers, held-out recording (59 pages read, 15 papers) |
-|---|---|---|
-| required decisions / page, off to on | 3.58 to **6.44** | 2.00 to **5.69** |
-| optional notes / page, off to on | 10.19 to 7.33 | 7.92 to 4.22 |
-| silent wrong equations, symbols / strict, off to on | 15 / 30 to **0 / 0** | 46 / 78 to **0 / 0** |
-| inline formulas asked about / matched, off to on | 0 of 114 to 114 of 114 | 253 of 1,142 to 1,142 of 1,142 |
-| primary `exact_lenient` | 0.597 and 0.597 | 0.578 and 0.578 |
-
-The silent wrong equations of these sets were inline formulas in confident paragraphs (about 6 in 100 gold
-equations on the typed scans, above); they are now all asked about, so the count is 0 by construction and
-verified. The price is review: a typed scan of 36 pages goes from 129 to 232 required decisions (about 3
-more a page; a 30-page scanned document from about 107 to about 193) and a scanned paper from 2.0 to 5.7 a
-page. That is what "you check every item" costs on printed pages the reader reads well; an owner who wants
-the earlier load back switches the setting off, and then the silent wrong equations above are back. The
-papers' recording is the first run's (image page prompt `image_page-632b4d29`, the equation step's recorded
-answers for an older prompt, recovery not asked): its primary is not comparable with the tables above,
-only between its two arms, which are equal (the replay script was deleted with the rule).
+Decided 2026-10-21 ([ADR 0007](decisions/0007-image-pages.md)): an option per upload, with the main model,
+because it costs four to six times a typed page and was measured on synthetic scans, nine papers and eight
+real pages looked at by eye. The job's allowance is `IMAGE_PAGES_USD_PER_PAGE` ($0.25) a page, at most
+`IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50): the held-out papers cost $0.136 a page on average and $0.33 for the
+densest.
 
 ## Made again at 0.5.28 (2026-12-08): the first committed report
 

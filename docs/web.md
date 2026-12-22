@@ -116,7 +116,7 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/privacy`, `/terms` | anyone | Each opens with a short summary (privacy: a retention table, `_retention_table.html`, the default and every exception, from the settings; terms: "In short"). The beta wording, describing the real behavior (hourly purge, the `backup` service's daily database dumps kept about 6 days). `readablestem ops launch-check` lists any unfinished wording left on the public pages |
 | GET `/privacy/retention` | anyone | The retention summary, a one-page HTML download for an office (`retention_summary.html`): what is kept, for how long, who receives it and the deletion rules, from the same settings, data list (`offices.data_items`), recipients and `_deletion_rules.html` as `/privacy` and `/security`. Linked from `/privacy` and `/security` |
 | GET `/for-accessibility-offices` | anyone | The page for an accessibility or procurement office (`web/offices.py`, `offices.html`): data flow (an SVG with a described list as its text equivalent), a table by kind of data (what is sent where and for how long) at the top, written from `offices.data_items`, a pointer to the table by company on `/security#by-company` (one row per entry of `web/recipients.py`, the list `/privacy` uses), retention from the settings (`_retention_table.html`), no training and the `store` setting (OpenAI path only), student records (FERPA), what the tool does not do, an eight-step pilot checklist. It makes no conformance claim (`tests/test_web_offices.py`). Linked from every footer, in the sitemap and `llms.txt` |
-| GET `/for-accessibility-offices/summary` | anyone | The same facts on one printable page, a self-contained HTML file sent as a download (`offices_summary.html`, inline style, no script, `VIEW_CSP`); not indexed. Its table of data is the page's (`offices.data_items`), the pilot is an ordered list, and it prints on one Letter or A4 page (`tests/test_web_ux2_lane_d_browser.py`) |
+| GET `/for-accessibility-offices/summary` | anyone | The same facts on one printable page, a self-contained HTML file sent as a download (`offices_summary.html`, inline style, no script, `VIEW_CSP`); not indexed. Its table of data is the page's (`offices.data_items`), the pilot is an ordered list, and it is meant to print on one Letter or A4 page |
 | GET `/limits` | anyone | Known limits: what you can upload first (file types, size, daily limits, storage, how long it is kept), then what it handles and does not do, how much review it needs, and the measured accuracy (including tables, links, color, language and file types, as this server is set up) |
 | GET `/help` | anyone | The help pages and what each one answers (WS25.4, F-384): how to review, posting, when a LaTeX upload fails, and the known limits page (linked, not repeated). The list is `templates/_help_pages.html`, which every help page ends with as a row of links; a "Help" link is in the footers (not the sign-in pages' one-task footer) |
 | GET `/help/review` | anyone | "Reviewing a converted document": the kinds of item, what each button does in the screen's own words, the keyboard shortcuts and their switch, accepting many at once, the page tools, what happens to a decision left open, and how to tell a document is ready to post. Linked from the review screen and the list view |
@@ -533,8 +533,7 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    user (`uploads.UploadGate`). Each upload costs about three times its size in memory
    while it is read, copied and probed, so this keeps uploads to at most about 900 MB (three
    of the largest allowed, 100 MB each; near 100 MB for ordinary files) however many
-   requests arrive at once (the limit was set for Cloud Run's `--concurrency=20`; it was near
-   200 MB with 20 MB uploads, and the service now needs 2 GB: docs/deploy-railway.md, "Memory, CPU and request size"). Over the limit: a 503
+   requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). Over the limit: a 503
    (busy) or 429 (your own upload is still in progress) page with `Retry-After`, before
    the body is read;
 3. size: a declared `Content-Length` over the limit is refused before reading, and the
@@ -1217,7 +1216,7 @@ file goes through (`_place_files`: the probe, the page quota, the caps):
   after the limit is reached is refused unopened. With the defaults that is at the peak of a request
   about 425 MB (the body 100 MB held three times over, 300 MB, the text 24 MB, one document up to
   100 MB) against 300 MB for a plain large upload, so 3 at once (the upload gate) are about 1.3 GB against
-  900 MB, inside the 2 GB the web service is sized at: **a batch is now the largest consumer**, by that one
+  900 MB, inside the 4 GB a memory limit on the web service should be: **a batch is now the largest consumer**, by that one
   document and the text. The cap keeps it from growing with the large-upload limit beyond that; check this
   sum against
   the gate and the memory size whenever it changes;

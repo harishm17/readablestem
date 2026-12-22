@@ -5,8 +5,8 @@ inline equation of the table, its id on `TableCell.equation_id`. The equation st
 cell's crop like any inline equation, with its line context, its checks and its place in the
 review. The table step's model reads the whole table once and writes a cell's maths as LaTeX
 when it sees it; the cells it wrote as text (a lone plus-or-minus sign, a symbol, `p < 0.05`)
-were most of the maths of a table that the pipeline missed (docs/eval-equation-diagnostics.md,
-D1). This puts what the equation step read into those cells when the page is written.
+were most of the maths of a table that the pipeline missed. This puts what the equation step
+read into those cells when the page is written.
 
 Rules, all on the grids and fixes (no model, no text layer):
 

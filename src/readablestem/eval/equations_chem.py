@@ -12,7 +12,7 @@ chemistry gold comes from two places and each spells a formula its own way:
 
 A transcription that writes `\ce{H2O}`, `\text{H}_2\text{O}`, `\mathrm{H_2O}` or `H_2O` is
 the same water, and on the primary scorer it matches only the spelling of whichever gold it
-happens to share. The development run of 2026-10-21 (docs/chemistry.md, "Scorer finding")
+happens to share. The development run of 2026-10-21 (docs/chemistry.md, "Accuracy")
 has 104 of the authored document's 108 equations right on this scorer and 4 on the primary.
 
 This is a labelled secondary measure, reported beside the primary one and never in its place:

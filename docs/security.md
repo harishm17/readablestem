@@ -1,6 +1,6 @@
 # Security
 
-The threat model, the controls that answer it, what the pre-launch audit found, and how to
+The threat model, the controls that answer it, and how to
 report a problem. The controls are exercised by tests, named below; where a statement here and
 a test disagree, the test is right and this page is the bug. The policy for reporters is in
 [SECURITY.md](../SECURITY.md).
@@ -769,29 +769,11 @@ happens: **MuPDF never runs a page of a file whose catalog has a `/StructTreeRoo
   parts stored before the move, whose tree was dropped for its cost then; new uploads never have
   it. `structure_unread` is gone with the count it reported.
 
-Measured 2026-12-07: a render and a structure text pass of a 100,000-listing page that alternates
-two elements 4,000 times took 3.9 s and 4.4 s with the tree under `/StructTreeRoot` and 0.01 s each
-once it is moved. Every hostile file of reviews 109, 111, 112 and 113 is moved at upload and its
-pages converted in the time its stripped file takes (the table is in the wave-15 result, T1h).
-
-**A real paper over the page budget** (measured 2026-11-19 on a public 23-page, 11.8 MB paper
-from the development set, the one real file the corpus work found refused by it). One page
-inflates to 71.5 MiB (the next largest 2.9 MiB; the document 77.5 MiB, under its budget). The
-page holds one content stream, two forms that inflate to about 31 and 41 MiB, 8 pictures and
-18 fonts, no annotations. The check that refuses it is the page budget of
-`content_budget.check`, reached first from the upload probe (`web/pdf_probe.py`) and again from
-`layout.analyze`; the person is told what every `content_too_large` file is told ("...is too
-large to read: a page of it, or the file as a whole, holds far more drawing instructions than a
-course document does. Save it as a PDF again (Print to PDF makes a simpler file), or split it
-into parts, and upload that."). The smallest budget that accepts it is 72 MiB, and the count
-itself is cheap there (the probe's check passes in 0.2 s, 64 MB), but a second limit then
-stops the page: the layout step's own child process (`access.PROBE_MEMORY_BYTES`, 768 MB plus
-twice the file) refuses it as `too_complex` ("the PDF needs more memory than a page may use"),
-and at 1024 MB the child dies ("could not be rendered"). With both raised (72 MiB and 1536 MB)
-`layout.analyze` of the document took 102 to 106 s on one CPU of that box and the converting
-process peaked at 1.32 GB, with a 1.12 GB child beside it: well past the 0.4 to 0.9 GB that
-docs/deploy-railway.md plans for one conversion. The budget stays at 32 MiB. A budget that
-admits this paper would have to come with a memory plan for the layout child.
+**A real paper over the page budget.** One was found: a public 23-page paper with a page that inflates to
+71.5 MiB. The person is told what every `content_too_large` file is told. The budget stays at 32 MiB: with
+it and the layout child's memory limit (`access.PROBE_MEMORY_BYTES`) both raised, that paper took 1.32 GB
+in the converting process and 1.12 GB in the child beside it, past what docs/deploy-railway.md plans for
+one conversion. A budget that admits it would have to come with a memory plan for the layout child.
 
 Not bounded by the budget, and what stops each (measured 2026-11-19 on a box running 3 to 5
 times slower than normal, with generated files; times are as measured there):
@@ -926,58 +908,6 @@ The privacy page's wording for the model provider is the beta wording.
 What is known as of the audit is above; re-read the provider's policy page on the day of
 launch. No zero-data-retention agreement is requested for the beta. A document deleted here
 can remain at the provider for up to 30 days.
-
-## Pre-launch audit: findings
-
-This section and "Scanners" are a dated record of the audit, kept as history: the numbers and addresses in them are those of 2026-10-14 and are not re-measured. The current limits are in "Uploads and abuse limits".
-
-Audit date 2026-10-14, branch `feat/launch-audit`, from `feat/public-proof`. Findings 1 to 6
-have regression tests; 7 to 9 are wording.
-
-| # | Severity | Finding | Fix |
-|---|---|---|---|
-| 1 | Medium | No rate limit anywhere: sign-in starts and callbacks, uploads (each non-PDF still costs a probe process) and the cron token were unlimited | Per-address and per-person limits (`web/abuse.py`), 429 page with `Retry-After`; `test_audit_ratelimit.py` |
-| 2 | Medium | One person could queue or keep any number of documents (bounded only by the daily page count, which one-page files stretch) | Caps of 10 waiting or running and 40 kept (waiting or running is now 30 invited, 10 open tier); `test_audit_uploads.py` |
-| 3 | Low | The three child processes that read untrusted PDFs inherited the server's whole environment (session secret, API keys, database URL) | `core/childenv.py`: a minimal environment; `test_audit_uploads.py` |
-| 4 | Low | Setting `ANTHROPIC_LOG=debug` or `OPENAI_LOG=debug` makes the SDKs log whole request bodies (document text and images); the Anthropic logger was not clamped | Variables removed and the loggers clamped at start; `test_audit_privacy.py` |
-| 5 | Low | The session cookie had no `__Host-` prefix in production | Prefix in production; `test_audit_headers.py` |
-| 6 | Low | No `Cross-Origin-Resource-Policy` | Added; `test_audit_headers.py` |
-| 7 | Low | The privacy page did not say that a document deleted here can remain with Anthropic for up to 30 days | Stated; the wording is final for the beta |
-| 8 | Info | The privacy page had no "how it is protected", "where it is processed" or "changes" section, and the terms had no accounts, institution or changes section | Sections added; the defaults are now the wording |
-| 9 | Info | SECURITY.md names a different email address (outlook) from the project metadata (gmail) | Left for Harish to confirm (on 2026-11-04 SECURITY.md and `pyproject.toml` name the same address) |
-
-Checked and found sound (tests added as regression guards, no code change): headers on
-every response kind; CSRF on every state-changing route; owner checks and IDOR on all 29
-routes that take an id; admin routes; session fixation and cross-copy sign-out; dev login in
-production; Microsoft tenant and Google allowlist behavior; size, page and probe limits
-including a 1 GiB decompression bomb; hostile PDFs; file name handling; escaping of every
-model and PDF field; no document content in logs, events, aggregates, cookies or headers;
-the retention clock and erasure; no 500 for junk in any parameter of any route.
-
-## Scanners
-
-| Tool | Result |
-|---|---|
-| `uv audit` (lockfile, 89 packages) | No known vulnerabilities, no adverse project statuses |
-| `pip-audit` on the exported lockfile | No known vulnerabilities |
-| `bandit -r src` | 0 high, 9 medium, 55 low (triage below) |
-| `ruff check --select S src` | 43 findings, the same set as bandit plus asserts (triage below) |
-| `semgrep` (`p/python`, `p/secrets`, `p/flask`, `p/owasp-top-ten`; 265 rules, 224 files, including the Dockerfile and deploy script) | 2 findings, both false positives |
-| Secrets in history | A regex scan of every added line in 695 commits (keys, tokens, private keys, connection strings with passwords, Google client secrets) found only the placeholders that tests use to prove secrets are not printed |
-
-Triage of what the scanners reported:
-
-| Rule | Where | Verdict |
-|---|---|---|
-| B704 / S704 `Markup` (4) | `web/mathml.py`, `routes/review.py`, `web/table_card.py` (2) | False positives: each wraps the output of the allowlisting serialisers (`sanitize_mathml`, `render_table`, `text_html`), not raw input; covered by `test_audit_escaping.py` |
-| B314 / S314 `xml.etree` parse (3) | `eval/equations.py`, `gold/openstax.py` | Real pattern, not reachable from the server: developer tools parsing the project's own gold data. Every parse on the server path uses defusedxml with DTDs forbidden |
-| B405 `xml.etree` import (13) | `pipeline/*`, `web/*` | False positives: the import builds elements or provides types; parsing goes through defusedxml |
-| B310 / S310 `urlopen` (2) | `eval/render.py`, `gold/openstax.py` | Developer tools fetching fixed https sources; not part of the server |
-| B603, B607, B404, S603, S607 `subprocess` (10) | `uploads.py`, `page_images.py`, `layout.py`: fixed argv, `sys.executable`, no shell, the PDF over stdin, minimal environment. `proof/*`, `eval/reproduce.py`: developer tools | False positives for the server; developer tools run only on the developer's machine |
-| B105 / S105 hardcoded password (13) | `pipeline/vendor/rapid_table.py`, `core/notation.py`, `web/compare.py`, others | False positives: variables named `token` that hold text tokens, and the OAuth `code_challenge_method` constant |
-| B311 / S311 `random` (6) | evaluation sampling, retry back-off in `models/openai_client.py` | False positives: no token, id or secret is made with `random` (ids use `uuid4`, tokens use `secrets`) |
-| B101 / S101 `assert` (5) | exception-handler type narrowing | False positives: not used for authorisation or validation |
-| semgrep `plaintext-http-link` (2) | `web/demo/index.html` | False positive: the Creative Commons license link inside the OpenStax attribution the license requires; a link, not a resource |
 
 ## Residual risks, accepted for the beta
 

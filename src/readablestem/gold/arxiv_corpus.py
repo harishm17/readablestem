@@ -1,4 +1,4 @@
-"""Corpus selection for the real-world evaluation set (docs/eval-realworld.md).
+"""Corpus selection for the real-world evaluation set (its report: docs/history.md).
 
 Papers come from arXiv, under licences that allow derived data to be redistributed (CC BY of any
 version and CC0). Nothing here reads the wall clock or a random source that is not seeded: given the

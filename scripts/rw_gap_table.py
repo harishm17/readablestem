@@ -1,4 +1,4 @@
-"""Real-world set: where each arm loses equations, by mechanism (docs/eval-equation-rootcause.md).
+"""Real-world set: where each arm loses equations, by mechanism (docs/history.md).
 
     uv run python scripts/rw_gap_table.py --part dev --rs rs-allow [--rs-b base-main]
 

@@ -5,8 +5,8 @@ parts (9,321 equations, recorded runs) it calls 669 accepted equations wrong. Re
 370 of those print the same as the key and differ only in how the LaTeX is spelled (`\text`
 against `\mathrm`, braces round one token, `\ldots` against `\dots`), about 200 are paired with
 another region's key (the answer says what the file's own characters say, the key does not), and
-55 to 100 are really wrong (docs/eval.md, "The printed score"). A rate on the old score moves with
-the key's style and with the pairing more than with accuracy.
+55 to 100 are really wrong (docs/eval.md, "The printed-form score"). A rate on the old score moves
+with the key's style and with the pairing more than with accuracy.
 
 Two things here, both pure functions of text, no model, no network:
 
