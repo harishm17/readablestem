@@ -64,6 +64,8 @@
   and the static checks are on `result.html_checks`, where they already were. The conversion
   child no longer sends them twice. Reads that allowed for a layout, a prompt or a setting
   without the field (`getattr` with a default) are plain attributes.
+- `classes.txt` (100 KB), the class audit of the outline glyph table, no longer ships in the
+  package: `scripts/build_outline_table.py --audit FILE` writes it.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 
