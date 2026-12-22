@@ -1,4 +1,4 @@
-"""Command line: `readablestem gold ...`, `readablestem eval ...`, `readablestem proof ...`.
+"""Command line: `readablestem gold ...`, `readablestem eval ...`, `readablestem proof --check`.
 
 Default paths (data/gold, .cache/openstax) are resolved against the project root: the
 nearest parent of the working directory whose pyproject.toml names this project. Outside

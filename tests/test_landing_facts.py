@@ -1,7 +1,7 @@
 """The public pages' numbers and licence wording agree with PROOF.md, the README and the eval
 reports.
 
-PROOF.md is written by `make proof` from the recorded held-out run (CI replays it and fails on
+PROOF.md is written from the recorded held-out run (CI replays it at its tag and fails on
 any difference), so it is the source of the registered numbers. The re-measurement numbers
 are those of docs/results.md; the real-world, development, chemistry and handwriting numbers
 are their own reports' (docs/eval-*.md). /limits states them all in prose and the landing page

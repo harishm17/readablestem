@@ -314,23 +314,18 @@ def make_judge(
     settings: Settings,
     budget: JobBudget,
     *,
-    run_client: VisionClient | None,
+    run_client: VisionClient,
     provider: Provider | None = None,
     model: str | None = None,
     fake: bool = False,
 ) -> JudgeSetup:
     """The judge for a run. Reuses the run's client when the judge settings are the run's
     (OpenAI, nothing chosen); otherwise builds the judge's own client on the same
-    `budget`, so one cap covers the run and its judge. `run_client` None: there is no run
-    (the invented-content judge), so the judge always gets its own. `fake` gives an
-    offline `FakeVisionClient`. Raises `ConfigError` when the judge provider's key is
+    `budget`, so one cap covers the run and its judge. `fake`: the run's client is the
+    offline one, and it judges too. Raises `ConfigError` when the judge provider's key is
     missing, now and not on the first call."""
     chosen = judge_settings(settings, provider, model)
-    if fake:
-        from readablestem.models.fake import FakeVisionClient
-
-        return JudgeSetup(run_client or FakeVisionClient(budget=budget), chosen)
-    if run_client is not None and chosen == settings:
+    if fake or chosen == settings:
         return JudgeSetup(run_client, chosen)
     from readablestem.models import make_live_client
 

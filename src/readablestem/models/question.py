@@ -24,17 +24,14 @@ the requests it touches. The same key names an answer in a recorded answers file
 `difference` says in content-free words why a request has no recorded answer, from the
 lists stored beside the recorded ones ("q" on each row).
 
-Two older keys are kept. `request_key` is the key of the sealed proof bundle
-(`proof.replay`), whose recorded answers are committed; it does not change. `legacy_key` is
-what answers files used before `KEY_VERSION` 2; `eval.answers.CachedClient` reads it only
-when asked to re-key a file.
+`legacy_key` is what answers files used before `KEY_VERSION` 2; `eval.answers.CachedClient`
+reads it only when asked to re-key a file.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import struct
 from collections.abc import Iterable, Mapping
 from functools import cache
 from typing import Any, Final
@@ -48,8 +45,6 @@ from readablestem.models.base import VisionRequest, sent_context, sent_system
 KEY_VERSION: Final = 2
 # The "answer format" of a free-text request (`VisionRequest.free_text`): never a schema hash.
 FREE_TEXT_FORMAT: Final = "free_text"
-PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
-IDENTITY_KEYWORD: Final = "a11y-proof-identity"
 
 
 def _sha(text: str) -> str:
@@ -59,25 +54,7 @@ def _sha(text: str) -> str:
 # --------------------------------------------------------------------------- images
 
 
-def declared_identity(png: bytes) -> str | None:
-    """The identity a stand-in PNG declares in its text chunk, if it has one."""
-    if png[:8] != PNG_SIGNATURE:
-        return None
-    pos = 8
-    while pos + 8 <= len(png):
-        (length,) = struct.unpack(">I", png[pos : pos + 4])
-        kind = png[pos + 4 : pos + 8]
-        if kind == b"tEXt":
-            key, _, value = png[pos + 8 : pos + 8 + length].partition(b"\x00")
-            if key == IDENTITY_KEYWORD.encode("ascii"):
-                return value.decode("ascii", "replace")
-        if kind in (b"IDAT", b"IEND"):
-            return None
-        pos += 12 + length
-    return None
-
-
-def pixel_identity(png: bytes) -> str:
+def image_identity(png: bytes) -> str:
     """SHA-256 of the decoded pixels ("px:..."), or of the bytes ("raw:...") when the
     data is not an image PIL can read."""
     try:
@@ -88,10 +65,6 @@ def pixel_identity(png: bytes) -> str:
     digest = hashlib.sha256(f"{rgba.width}x{rgba.height}".encode())
     digest.update(rgba.tobytes())
     return "px:" + digest.hexdigest()
-
-
-def image_identity(png: bytes) -> str:
-    return declared_identity(png) or pixel_identity(png)
 
 
 # ----------------------------------------------------------------------------- keys
@@ -187,8 +160,8 @@ def question_key(
     return key_of(asked(settings, request, schema))
 
 
-def request_key(request: VisionRequest) -> str:
-    """The key of the sealed proof bundle's recorded answers (unchanged since they were made)."""
+def legacy_key(settings: Settings, request: VisionRequest) -> str:
+    """The key answers files used before `KEY_VERSION` 2 (no schema, fence or fallback)."""
     parts = [
         request.step,
         request.model,
@@ -199,16 +172,12 @@ def request_key(request: VisionRequest) -> str:
         request.max_output_tokens,
         request.image_detail,
     ]
-    return _sha(json.dumps(parts, ensure_ascii=False, separators=(",", ":")))
-
-
-def legacy_key(settings: Settings, request: VisionRequest) -> str:
-    """The key answers files used before `KEY_VERSION` 2 (no schema, fence or fallback)."""
     extra = [
         effective_effort(settings, request),
         bool(getattr(settings, "anthropic_notice_in_system", False)),
     ]
-    return _sha(request_key(request) + json.dumps(extra, separators=(",", ":")))
+    base = _sha(json.dumps(parts, ensure_ascii=False, separators=(",", ":")))
+    return _sha(base + json.dumps(extra, separators=(",", ":")))
 
 
 # --------------------------------------------------------------------------- misses

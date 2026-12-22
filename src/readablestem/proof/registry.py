@@ -1,16 +1,15 @@
 """Proof sets: which OpenStax sections a proof covers, and the pins that make it checkable.
 
 A proof set is one JSON file in `proof/sets/`. It names the sections (book slug and page
-slug), how to fetch their answer key from OpenStax (the archive release is fixed by the
-`retrieved_at` date written into every gold record), and the SHA-256 of the gold set's
+slug), the archive release their answer key was read from, and the SHA-256 of the gold set's
 `manifest.json`, which in turn lists the SHA-256 of every gold file. It also names where
-the recorded run (the "bundle") lives, how often each task is repeated, and, for a
-held-out set, the preregistration file and its SHA-256.
+the recorded run (the "bundle") lives and, for a held-out set, the preregistration file and
+its SHA-256. The files also say how the run was made (tasks, repeats, dates, the cap): the
+code at the tag that made it reads those fields, nothing here does.
 
-Pins are checked before anything runs. A pin that does not match stops the run
-(`PinMismatch`); a file that is simply not in this checkout is reported as "absent" and
-the report says so, so a missing preregistration copy is visible and not silently
-skipped.
+A pin that does not match stops the check (`PinMismatch`); a file that is simply not in this
+checkout is reported as "absent", so a missing preregistration copy is visible and not
+silently skipped.
 
 Nothing here reads the clock or the network.
 """
@@ -28,9 +27,6 @@ from readablestem.proof.errors import PinMismatch, ProofError
 SCHEMA_VERSION = 1
 SETS_DIR = Path("proof") / "sets"
 INDEX_FILE = "index.json"
-TASKS = ("document", "equations", "headings", "figures")
-# Tasks that call a model; "headings" runs the layout and the heading rules only.
-MODEL_TASKS = ("document", "equations", "figures")
 SHA256_LEN = 64
 
 
@@ -46,13 +42,10 @@ class SectionRef:
 
 @dataclass(frozen=True)
 class FetchSpec:
-    """How to rebuild the gold set from OpenStax (`gold fetch`, one call per book)."""
+    """What the gold set was rebuilt from."""
 
-    date: str  # recorded as `retrieved_at` in every record, so it is part of the hash
-    allow_retired: bool
     sections: tuple[SectionRef, ...]
-    # book slug -> (archive release, book version): read the book from that release and not
-    # the current one. Needed when OpenStax may have published a newer release since.
+    # book slug -> (archive release, book version) the book was read from.
     pins: dict[str, tuple[str, str]] = field(default_factory=dict)
 
 
@@ -60,7 +53,6 @@ class FetchSpec:
 class Prereg:
     file: str  # path in this checkout where a public copy would live
     sha256: str
-    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -68,27 +60,17 @@ class ProofSet:
     id: str
     title: str
     held_out: bool
-    description: str
     gold_dir: str | None  # relative to the project root; None: the bundle's own gold/
     gold_manifest_sha256: str
     fetch: FetchSpec
     prereg: Prereg | None
-    repeats: dict[str, int]
-    tasks: tuple[str, ...]
-    concurrency: int
     bundle: str
     signoff: tuple[str, ...] = ()
-    suggested_max_usd: float | None = None
-    notes: tuple[str, ...] = field(default_factory=tuple)
-    limits: tuple[str, ...] = field(default_factory=tuple)
+    limits: tuple[str, ...] = ()
 
     @property
     def sections(self) -> tuple[SectionRef, ...]:
         return self.fetch.sections
-
-    def runs(self) -> list[tuple[str, int]]:
-        """(task, repeat) in run order; repeats count from 1."""
-        return [(task, n) for task in self.tasks for n in range(1, self.repeats[task] + 1)]
 
 
 # ------------------------------------------------------------------------- loading
@@ -134,46 +116,26 @@ def parse_set(data: dict[str, Any], *, where: str = "proof set") -> ProofSet:
         )
     if len({s.id for s in sections}) != len(sections):
         raise ProofError(f"{where}: a section is listed twice")
-    tasks = tuple(data.get("tasks", TASKS))
-    unknown = [t for t in tasks if t not in TASKS]
-    if unknown or not tasks:
-        raise ProofError(f"{where}: tasks must come from {', '.join(TASKS)}; got {list(tasks)}")
-    repeats = {t: int(data.get("repeats", {}).get(t, 1)) for t in tasks}
-    if any(n < 1 for n in repeats.values()):
-        raise ProofError(f"{where}: repeats must be 1 or more")
     prereg = None
     if data.get("preregistration"):
         raw = data["preregistration"]
         prereg = Prereg(
             file=str(_need(raw, "file", str, f"{where} preregistration")),
             sha256=_sha(_need(raw, "sha256", str, f"{where} preregistration"), where),
-            note=str(raw.get("note", "")),
         )
     held_out = bool(_need(data, "held_out", bool, where))
     if held_out and prereg is None:
         raise ProofError(f"{where}: a held-out set must pin its preregistration")
-    cap = data.get("suggested_max_usd")
     return ProofSet(
         id=str(_need(data, "id", str, where)),
         title=str(_need(data, "title", str, where)),
         held_out=held_out,
-        description=str(data.get("description", "")),
         gold_dir=gold.get("dir"),
         gold_manifest_sha256=_sha(_need(gold, "manifest_sha256", str, f"{where} gold"), where),
-        fetch=FetchSpec(
-            date=str(_need(fetch, "date", str, f"{where} gold.fetch")),
-            allow_retired=bool(fetch.get("allow_retired", False)),
-            sections=sections,
-            pins=pins,
-        ),
+        fetch=FetchSpec(sections=sections, pins=pins),
         prereg=prereg,
-        repeats=repeats,
-        tasks=tasks,
-        concurrency=int(data.get("concurrency", 4)),
         bundle=str(_need(data, "bundle", str, where)),
         signoff=tuple(str(s) for s in data.get("signoff", ())),
-        suggested_max_usd=float(cap) if cap is not None else None,
-        notes=tuple(str(n) for n in data.get("notes", ())),
         limits=tuple(str(n) for n in data.get("limits", ())),
     )
 

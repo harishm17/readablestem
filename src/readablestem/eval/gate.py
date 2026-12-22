@@ -538,7 +538,7 @@ def _recorded(value: Any) -> Any:
 def guarded_settings(settings: Any) -> dict[str, Any]:
     """The behavior settings of the production profile that are not in `UNGUARDED_SETTINGS`,
     by setting name, with the value `settings` holds. The one list of what decides what the
-    pipeline asks and accepts: a report's flags and a proof's recorded identity read it."""
+    pipeline asks and accepts: a report's flags read it."""
     from readablestem.ops import profile
 
     return {

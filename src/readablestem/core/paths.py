@@ -18,6 +18,6 @@ def cache_home() -> Path:
     return Path(base) if base else Path.home() / ".cache"
 
 
-def cache_dir(*parts: str, name: str = NAME) -> Path:
-    """`<cache home>/<name>/<parts>`."""
-    return cache_home().joinpath(name, *parts)
+def cache_dir(*parts: str) -> Path:
+    """`<cache home>/readablestem/<parts>`."""
+    return cache_home().joinpath(NAME, *parts)

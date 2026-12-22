@@ -17,7 +17,7 @@ Answers and costs are the recording's: a cost read from the file is the one the 
 call paid at list price.
 
 The file is JSON lines, one `{"t": "model", "k": key, "q": what was asked, ...}` row per
-answer, the format of `proof.replay`. "q" is the content-free list the key is the hash of
+answer. "q" is the content-free list the key is the hash of
 (`models.question.asked`); with it a request the file cannot answer is counted by reason
 ("prompt equation-1a2b3c4d recorded, equation-9f8e7d6c asked"). It holds model outputs for
 development-set items only (public OpenStax and project-authored text); keep it outside the
@@ -200,14 +200,12 @@ class CachedClient:
             )
         moved = None
         with self._lock:
-            row = self._answers.model(key, request.step)
+            row = self._answers.take(key)
             if row is None:
-                # AnswerSet counted the miss as a replay miss; a live call is not one.
-                self._answers.stats.misses.pop()
                 row = self._answers.finished_under_lower_cap(parts)
                 self.raised_cap += row is not None
                 if row is None and self._rekey:
-                    row = moved = self._answers.taken(legacy_key(self._settings, request))
+                    row = moved = self._answers.take(legacy_key(self._settings, request))
             if row is not None:
                 self.hits += 1
                 self.rekeyed += moved is not None

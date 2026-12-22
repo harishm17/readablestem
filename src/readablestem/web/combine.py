@@ -62,7 +62,7 @@ def kept_parts(session: Session, job: Job, now: datetime | None = None) -> list[
     older one left out, so the file never holds a page twice."""
     # Imported here: `output` imports the app's dependencies, which import the worker, and the
     # worker imports this module. At the top it made `import readablestem.web.worker` fail on
-    # its own (the proof report's limits table, tests/test_ops_limits.py run alone).
+    # its own (tests/test_ops_limits.py run alone).
     from readablestem.web import output
 
     if not job.part_group:

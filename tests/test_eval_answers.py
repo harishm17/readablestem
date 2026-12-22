@@ -53,14 +53,41 @@ def test_a_request_is_asked_once_and_replayed_with_its_recorded_cost(tmp_path: P
     assert again.hits == 1 and again.replayed_cost_usd == call.cost_usd
 
 
-def test_a_changed_picture_or_context_asks_again(tmp_path: Path) -> None:
+def test_a_request_changed_in_anything_it_carries_asks_again(tmp_path: Path) -> None:
     inner = FakeVisionClient(defaults={"equation": ANSWER})
     client = CachedClient(inner, tmp_path / "a.jsonl", settings())
+    changes: tuple[dict[str, Any], ...] = (
+        {},
+        {"model": "claude-haiku-5-5"},
+        {"prompt_version": "equation-test-2"},
+        {"instructions": "Transcribe twice."},
+        {"images": [PNG + b"!"]},
+        {"images": [PNG, PNG]},
+        {"context_text": "near the equation"},
+        {"image_detail": "low"},
+    )
+    for change in changes:
+        client.run(request(**change), EquationOutput)
+    assert len(inner.requests) == len(changes) and client.hits == 0
     client.run(request(), EquationOutput)
-    client.run(request(images=[PNG + b"!"]), EquationOutput)
-    client.run(request(context_text="near the equation"), EquationOutput)
+    assert len(inner.requests) == len(changes) and client.hits == 1
+
+
+def test_answers_recorded_twice_come_back_in_order_and_a_failure_as_the_failure(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "answers.jsonl"
+    client = CachedClient(FakeVisionClient(defaults={"equation": ANSWER}), path, settings())
     client.run(request(), EquationOutput)
-    assert len(inner.requests) == 3 and client.hits == 1
+    row = load_rows(path)[0]
+    refused = {**row, "payload": None}
+    refused["call"] = {**row["call"], "outcome": "refused", "cost_usd": 0.01}
+    path.write_text("".join(json.dumps(r) + "\n" for r in (row, refused)), encoding="utf-8")
+
+    replay = CachedClient(None, path, settings())
+    got = [replay.run(request(), EquationOutput) for _ in range(3)]
+    assert [parsed is not None for parsed, _ in got] == [True, False, True]
+    assert (got[1][1].outcome, got[1][1].cost_usd) == ("refused", 0.01)
 
 
 def test_offline_refuses_a_missing_answer_and_sends_nothing(tmp_path: Path) -> None:
