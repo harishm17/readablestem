@@ -653,10 +653,9 @@ _PAINT_OPS = {"f": (_FILL,), "F": (_FILL,), "fstar": (_FILL,), "S": (_STROKE,), 
               "B": (_FILL, _STROKE), "Bstar": (_FILL, _STROKE), "b": (_FILL, _STROKE),
               "bstar": (_FILL, _STROKE)}  # fmt: skip
 # A run that records the sequences and the pictures only (`_run_marks(emit=False)`) looks at these
-# operators; the probe at the ones that open marked content; a full run at every operator that
-# makes a call MuPDF's device is told of, or changes how the next is made.
+# operators; a full run at every operator that makes a call MuPDF's device is told of, or changes
+# how the next is made.
 _SEQ_OPS = ("cm", "q", "Q", "Do_image", "Do_form", "BDC", "BMC", "EMC")
-_PROBE_OPS = ("BDC", "BMC", "Do_form")
 _FULL_OPS = tuple(dict.fromkeys((
     *_SEQ_OPS, "sc_pattern", "SC_pattern", *_FLUSH_OPS, *_PAINT_OPS, "Tj", "TJ", "squote", "dquote",
     "Tr", "sh", "BI",
@@ -686,14 +685,10 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
     sequences and the pictures only. With the structure tree moved out of the catalog MuPDF
     runs none of the tree's work on a page, so nothing here counts it."""
 
-    def __init__(
-        self, doc: Any, tree: _Tree, page_key: int, *, emit: bool, probe: bool = False
-    ) -> None:
+    def __init__(self, doc: Any, tree: _Tree, page_key: int, *, emit: bool) -> None:
         super().__init__()
-        for name in _PROBE_OPS if probe else _FULL_OPS if emit else _SEQ_OPS:
+        for name in _FULL_OPS if emit else _SEQ_OPS:
             getattr(self, "use_virtual_op_" + name)()
-        self.probe = probe  # only whether there is a marked-content operator (`_has_marks`)
-        self.found = False
         self.doc = doc
         self.tree = tree
         self.emit = emit
@@ -970,10 +965,6 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
     # -- marked content
     def _begin(self, tag: str, props: Any) -> None:
         self._flush()
-        if self.probe:
-            self.found = True
-            self._stop()
-            return
         if self.over or len(self.seqs) >= MAX_SEQUENCES or len(self.open) >= MAX_DEPTH:
             self._stop()
             return
