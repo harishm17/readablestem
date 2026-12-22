@@ -5695,16 +5695,7 @@ PyMuPDF objects were three times slower). A crop takes about 0.1 s.
   layer over a diagram with no picture; each must end in an element or a kept page.
   Its controls pin what must still add nothing: boxes and panels round text, rules that
   do not meet end to end, a repeated footer logo, a plain or gradient page background,
-  a spacer, a running footer and page numbers, white paint on the white page. The
-  second final verify's cases (2026-10-12) are committed fixtures built by
-  `make_fixtures.py` (`build_edge_cases`): `full_page_plots.pdf` (one-curve plots
-  filling the page, framed or not, axes as two lines or one L-shaped path: the axes,
-  tick labels and axis title are the figure's), `open_axes.pdf` (axes drawn as one path
-  of two separate lines), `timelines.pdf` (a timeline across the top of a page as one
-  path and as separate lines, and a running header over a rule, which adds nothing) and
-  `marks_over_text.pdf` (a check mark, a cross and a slash over typed lines, cut out; an
-  underline, a box round a word and a cancel stroke, still part of the text); with a
-  frame of four lines and a header rule with end marks as controls.
+  a spacer, a running footer and page numbers, white paint on the white page.
 - `tests/test_layout_drawings.py` rebuilds the drawings sweep's cases (2026-10-13)
   small: slide and letter plots with a title, a note or a legend inside their axes, a
   title slide's L-shaped accent and wave (no figure swallows its title), a scatter plot

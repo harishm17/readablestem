@@ -250,11 +250,6 @@ def test_a_picture_over_the_pixel_budget_is_kept_and_never_decoded():
     assert layout.analyze(page_over_a_background(9000)).kept_pages == {0: "unread_page"}
 
 
-# --------------------------------------------------------------------------- axes and rulers
-# The second final verify (2026-10-12), on committed fixtures
-# (tests/fixtures/handwriting/make_fixtures.py, `build_edge_cases`).
-
-
 # --------------------------------------------------------------------------- end to end
 
 
