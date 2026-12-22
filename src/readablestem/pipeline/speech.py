@@ -87,6 +87,7 @@ from readablestem.core.tex_functions import (
 from readablestem.core.types import EquationFix
 from readablestem.eval.equations import APPLIED, SOURCE, SPACED, TIMES, normalize
 from readablestem.pipeline import speech_chem
+from readablestem.pipeline.chem_mathml import shape_chemistry
 from readablestem.pipeline.mathml_shape import normal_form
 from readablestem.pipeline.speech_nuclides import ELEMENTS, nuclide_words
 from readablestem.pipeline.speech_units import is_unit_symbol, unit_words
@@ -127,7 +128,10 @@ MAX_DEPTH = 64
 # 6: a sign is said by where it stands (`x != y` "not equal to", `n! = 6` a factorial, `\exists!`,
 #    `\triangleq`, `\bot`, `x^\star`, a complement, a double-struck digit); letters an invisible
 #    times parts are not joined into one unit name.
-SPEECH_VERSION = 6
+# 7: chemistry is decided once, where the MathML gets its shape (`chem_mathml.has_evidence`), and
+#    the reading follows it: a formula typed in one group (`\\mathrm{S_8}`, `\\ce{O2}`) is said as
+#    one, "S 8".
+SPEECH_VERSION = 7
 
 
 class SpeechError(ValueError):
@@ -288,13 +292,11 @@ def _prepare(root: ET.Element) -> ET.Element:
     # name applied to an argument marked, `Pr` the element or the function), whichever way the
     # MathML arrived: a stored reading, a table's, Listen's and a book's are not in it until it
     # is asked, so the alt text and the page cannot disagree about a name.
+    shape_chemistry(root, carry=True)
+    _restore_upright_symbols(root)
     normal_form(root)
     normalized = normalize(root, for_speech=True)
-    if root.get("intent") in ALLOWED_INTENTS:  # the converter found all of it chemistry
-        for node in normalized.iter():
-            node.set(speech_chem.FORMULA, "true")
     # "The concentration of" is decided once for the whole expression, not bracket by bracket.
-    speech_chem.mark_indices(normalized)
     speech_chem.mark_concentrations(normalized)
     return normalized
 

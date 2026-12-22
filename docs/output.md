@@ -1532,10 +1532,9 @@ The speech says an interpreting word (a function, a unit, an element, "the conce
 Otherwise it reads the symbols as written ("cap F", "R e", "A B"). A spelled reading is safe, a
 confident wrong word is the worst result, so a rule that would interpret on weaker evidence is
 narrowed or deleted. What counts as the expression's own evidence: a group right after a
-function name; a number and a space (or a decimal) before a unit word of two letters or more; a
-species by itself (a counted formula, two or more element symbols that spell elements, a
-charge, anything after `(aq)`: `speech_chem.is_species`, the one test the states, the arrow, "the
-concentration of" and the chemistry row all ask; docs/chemistry.md) for chemistry; the author's
+function name; a number and a space (or a decimal) before a unit word of two letters or more;
+what only chemistry writes (`chem_mathml.has_evidence`, the one test the page's MathML, the states,
+the arrow and "the concentration of" all follow; docs/chemistry.md) for chemistry; the author's
 `cases` environment for cases; a joined
 upright token that is a function name, a unit or a lowercase word. A lone `(s)` after a letter, a bare
 `(x)` after an element name, one upright capital after a variable and a joined token of capitals
@@ -1648,20 +1647,13 @@ LaTeXML source MathML at ingest:
   kelvins, and the letter of `5\,\mathrm{J/kg\ K}`). The mark is the writer's
   own: `:unit` in stored or model MathML is refused like any intent other than the chemistry
   two, and the EPUB drops every `intent` in maths (epubcheck refuses the attribute).
-- A row is chemistry only with evidence: two or more species, a reaction arrow between species,
-  `(aq)` or two state symbols after species (one `(s)`, `(l)` or `(g)` is not
-  evidence), a charge, `\ce`, or the chemistry intent. One upright capital
-  with a script (`\mathrm{C}_1 e^x + \mathrm{C}_2`, `\mathrm{B}_0`, `\mathrm{H}_0`) is a
-  constant and one upright `e` with a power (`3\mathrm{e}^{i\pi}`) is Euler's number, each read as
-  the capital with its subscript or the letter. "The concentration of" is decided once for an
-  expression: when any bracket holds a species, or a delta stands before a bracket of a formula
-  (`\Delta[\mathrm{NO}]/\Delta t`), or two or more brackets each hold only an upright formula (a run
-  of capitals, a letter with a count: `k[\mathrm{NO}]^2[\mathrm{O}_2]`), every bracketed upright
-  letter or formula in it is a concentration (`[A][B]/[C]`), otherwise none is; a bracket round a
-  charged letter, a count or a formula counts (`K_a=[\mathrm{H}^+][\mathrm{A}^-]/[\mathrm{HA}]`: all
-  three are concentrations). A two-letter element symbol with a count of two or more is a formula
-  (`\mathrm{Cl}_2`) unless it names a dimensionless group (`\mathrm{Re}_2` keeps "sub"). Capitals in
-  an `mtext` that spell element symbols (`NO`, `CO`) are said as letters.
+- A row is chemistry only with evidence, decided once for the page and the speech
+  (`chem_mathml.has_evidence`; docs/chemistry.md, "MathML shape"). One upright capital with a script
+  (`\mathrm{C}_1 e^x + \mathrm{C}_2`, `\mathrm{B}_0`, `\mathrm{K}_5`) is a constant or a name and one
+  upright `e` with a power (`3\mathrm{e}^{i\pi}`) is Euler's number, each read as the capital with its
+  subscript or the letter. "The concentration of" is decided once for an expression, every bracket
+  or none (docs/chemistry.md, "Reading it aloud"). Capitals in an `mtext` that spell element
+  symbols (`NO`, `CO`) are said as letters.
 - TeX's function names are one list, `core.tex_functions` (the 32 names the LaTeX kernel defines,
   the ten of them that take limits, and the one name added, `mod`). The speech tables, the
   name pass, the canonical form, the layout's maths words, the slide text rule, the allowed

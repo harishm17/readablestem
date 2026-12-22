@@ -18,6 +18,12 @@
 - The decoder that named the characters of a formula drawn as outlines is gone, with its table of
   7,758 glyph shapes: it worked for one publisher's fonts and named nothing in 187 unseen files.
   Such a formula is read from its picture, as every other drawn formula already was.
+- Whether something is chemistry is decided once, where the page's MathML is written, and the spoken
+  reading follows that answer; the speech had a second set of rules. `\mathrm{CO}_{2}`,
+  `{}^{4}_{2}\mathrm{He}` and `2\mathrm{NO}` are now chemistry in the page as they are in `\ce`, and a
+  formula with one symbol (`\ce{S8}`) is said "S 8". A graph `\mathrm{K}_5`, a Reynolds number
+  `\mathrm{Re}_2` and `5\mathrm{N}` are no longer marked as chemistry. Speech version 7: a stored
+  reading is made again when it is shown.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

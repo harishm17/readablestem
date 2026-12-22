@@ -138,49 +138,30 @@ and a long arrow is an operator and not an identifier.
 
 ## Reading it aloud
 
-`pipeline/speech_chem.py`; the same strings are on the review screen and in Listen. One predicate, `speech_chem.is_species`, decides whether a token is a
-species by itself, and every chemistry reading asks only it: the state symbols, the reaction
-arrow, "the concentration of" and the chemistry-row test (`is_chem_row`). **Yes:** a formula with
-a count of two or more (`H_2O`, `CO_2`), a two-letter element symbol with a count of two or more
-(`Cl_2`, `Br_2`) unless it names a dimensionless group (`Re`, `Fr`, `Pr`, `Ca`, `Sc`, `Bi`, `Ra`,
-`Ar`, `Eu`, `Ga`: `\mathrm{Re}_2` is "R e sub 2"), two or more element symbols that spell elements with a
-lowercase letter in them (`NaCl`, `HCl`), a nuclide (its mass number and atomic number, or its
-mass number before a plain element symbol; `{}^2\mathrm{B}_2` is not one), any charged species
-(`H^+`, `Cl^-`, `SO_4^{2-}`), a letter with a count of two or more beside an element symbol, no
-space between (`H_2O`), and anything after `(aq)`. A count may be text, as a book writes `NO_2`.
-**Only with evidence beside it:** a run of single capitals (`NO`, `HI`, `CO`, and `NP`, `PV`,
-`CPU`, `NPV`, which are as often an acronym or a product): a species with a coefficient, a count
-or a state of its own (`2NO`, `NO_2`, `NO(g)` in a reaction; two counted letters, `C_2H_4`, need a `(g)`, `(l)` or `(aq)` after them, or to be typed in one `\mathrm{}` group, which the converter marks `:chemical-formula`), or beside a species that needs
-nothing beside it (`CO + NO_2`, `2NO + O_2`). **No:** one upright capital or lowercase letter
-however often it repeats and whatever stands beside it (a state symbol, an arrow, a bracket, a
-number), one element symbol (`Na`, `Re`), a letter with a plain script or a subscript of 1
-(`\mathrm{C}_1`, `\mathrm{Fr}_1`, `\mathrm{Re}_2`, `\mathrm{x}^-`), a letter below a run of
-capitals (`\mathrm{SS}_{\mathrm{B}}`: an index, a formula's only in a row that is chemistry), a run of
-capitals any of whose subscripts in the expression is no count (`\mathrm{CF}_0`, `\mathrm{CF}_1`,
-`\mathrm{CF}_2`: indexed everywhere, `speech_chem.mark_indices`; a lone `\mathrm{CF}_2` stays a
-formula), and a count that an author's
-space cuts off (`\mathrm{V}\,\mathrm{I}_2`, `P_2=\mathrm{V}_2\mathrm{I}_2`), because each is the same
-token as a variable, a constant or a name. `\implies` and `\Longrightarrow` are logic and never a
-reaction arrow. A row is chemistry only when it holds at least one such species, so a variable
-that is set upright is not "H", `\mathrm{V}(s)=\mathrm{I}(s)` is not "solid" and
-`T:\mathrm{V}\rightarrow\mathrm{W}` is "right arrow"; a state word belongs to the species it
-follows (`\mathrm{NO}(s)=\mathrm{Y}(s)` reads "Y open parenthesis s close parenthesis"). A bracket
-around lone capitals (`[\mathrm{M}]`, `[\mathrm{A}][\mathrm{B}]/[\mathrm{C}]`) is a bracket: spelled
-is safe, a wrong "concentration of" is not. "The concentration of" is decided once per
-expression: when any bracket holds a species (`[\mathrm{H}^+]`, `[\mathrm{H_3O^+}]`,
-`[\mathrm{NH_3}]`, two or more counted letters `[\mathrm{N}_2\mathrm{O}_5]`) or a delta stands
-before a bracket of a formula (`\Delta[\mathrm{NO}]/\Delta t`), or two or more brackets each hold
-only an upright formula (a run of capitals, or a letter with a count: `k[\mathrm{NO}]^2[\mathrm{O}_2]`,
-`[\mathrm{HI}]^2/([\mathrm{H}_2][\mathrm{I}_2])`), every bracketed upright letter or formula in it
-reads as one (`[\mathrm{N_2}]`, `[\mathrm{HA}]`); `[\mathrm{F}]=[\mathrm{M}][\mathrm{L}]` holds no
-formula and stays brackets. OpenStax's `]^m` (the power on the closing bracket alone) is the
-bracket with its power (`_nest_bracket_powers`). Capitals that spell element symbols as text
-(`<mtext>NO</mtext>`) are said as letters, whatever the row: "N O", never the word "no". A charged capital in a bracket is a species like any other (`[\mathrm{A}^+]`
-beside `[\mathrm{HA}]`), and in a row with no species it is read as written (`x=[\mathrm{A}^+]b`).
-Both shapes of MathML
-are read: the converter's (one `mi` per element symbol, see "MathML shape" below) and
-OpenStax's (`mtext` for `HSO` or `2e`, an empty-based charge). A state is read as `(` `aq` `)` or as
-one `mtext (aq)`, a nuclide as `mmultiscripts` or as an empty base with its numbers.
+`pipeline/speech_chem.py`; the same strings are on the review screen and in Listen. Whether a row of
+an expression is chemistry is decided in one place for the page's MathML and for our speech:
+`chem_mathml.has_evidence`, asked by `chem_mathml.shape_chemistry` ("MathML shape", below, says what
+is evidence). The speech runs the same shaping on the MathML it is given, which leaves the answer on
+the nodes of the row (`data-chemistry`, in the speech's own tree only), and `speech_chem` reads it: the
+state symbols, the reaction arrow and "the concentration of" are said only in a row that is
+chemistry. So the review screen's reading and the page a screen reader follows cannot disagree
+about what is a formula. `\implies` and `\Longrightarrow` are logic and never a reaction arrow.
+A variable that is set upright is not "H", `\mathrm{V}(s)=\mathrm{I}(s)` is not "solid" and
+`T:\mathrm{V}\rightarrow\mathrm{W}` is "right arrow"; a state word belongs to the species it follows.
+
+One thing needs the whole expression: "the concentration of" is decided once for it
+(`mark_concentrations`). When any bracket holds chemistry (`[\mathrm{H}^+]`, `[\mathrm{NH_3}]`,
+`[\mathrm{N}_2\mathrm{O}_5]`), a delta stands before a bracket of a formula
+(`\Delta[\mathrm{NO}]/\Delta t`), or two or more brackets hold a formula by their letters
+(`k[\mathrm{NO}]^2[\mathrm{O}_2]`), every bracketed upright letter or formula in it reads as one
+(`[\mathrm{HA}]`, `[\mathrm{A}^-]`). A bracket around lone capitals (`[\mathrm{M}]`,
+`[\mathrm{A}][\mathrm{B}]/[\mathrm{C}]`) is a bracket: spelled is safe, a wrong "concentration of" is
+not. OpenStax's `]^m` (the power on the closing bracket alone) is the bracket with its power
+(`_nest_bracket_powers`). Capitals that spell element symbols as text (`<mtext>NO</mtext>`) are said
+as letters, whatever the row: "N O", never the word "no". Both shapes of MathML are read: the
+converter's (one `mi` per element symbol) and OpenStax's (`mtext` for `HSO` or `2e`, an empty-based
+charge). A state is read as `(` `aq` `)` or as one `mtext (aq)`, a nuclide as `mmultiscripts` or as an
+empty base with its numbers.
 
 | Page | Spoken |
 |---|---|
@@ -275,23 +256,32 @@ and precipitate marks are the operators `↑` and `↓` after the species (MathC
 "precipitate"); the excited nuclide is as above. Every one of them reads through both our speech
 (`tests/test_mathml_shape.py`) and MathCAT (`tests/test_screenreader_shape.py`).
 
-A bare word of capitals is not evidence by itself, because `ON`, `IS`, `SO`, `IN`, `OK`, `PH`,
-`NY`, `FBI`, `CPU`, `HIV` and `V_{\text{IN}}` are words and acronyms as often as formulas: a
-multi-symbol `mtext` needs a lowercase letter (`NaCl`, `HCl`, `NaOH`), or a count or charge, or a
-state, or a coefficient in front of it, or a bracket pair with a count on it (`Ca(OH)_2`, where `OH`
-is then a group), or a reaction arrow with such a species somewhere in it; an arrow between two
-bare words does not count. An `mi` word that is not upright (`\operatorname{Co}`, `\mathit{Na}`)
-is not a symbol. `tests/test_chem_mathml.py` keeps a list of words, acronyms and units that must
-convert exactly as before.
+A row is chemistry only with evidence (`has_evidence`):
 
-A row is chemistry only with evidence: a symbol with a count or a charge, a nuclide prefix, two
-or more symbols side by side that spell elements, or a state after `(aq)` (the reading of a row
-follows `speech_chem.is_species`, above; this paragraph is the converter's shape). A lone
-`\text{H}` (hydrogen or a variable), `\text{No}`, `\text{Pa}` or `\mathrm{d}x` is left as it was.
-A count is 2 or more: no formula writes 0 or 1, so `\mathrm{B}_0`, `\mathrm{H_0}` and
-`\mathrm{C}_1` are constants; a prefix of a nuclide is numbers (`{}^{14}_{6}`), never a degree
-sign (`37\,{}^\circ\mathrm{C}`); and a formula below a letter (the partial pressure
-`\mathrm{P}_{\mathrm{H_2}}`) is reshaped but makes no `intent`.
+- a symbol or a bracket group with a count of 2 or more or a charge (`Cl_2`, `Na^+`, `Ca(OH)_2`, where
+  `OH` is then a group), or the electron with its charge;
+- a word of two or more symbols with a lowercase letter in it (`NaCl`, `HCl`, `NaOH`);
+- a nuclide's numbers before a symbol (`{}^{14}_{6}`, never a degree sign, `37\,{}^\circ\mathrm{C}`);
+- two symbols side by side, one of them of two letters or with a count (`\mathrm{C}_2\mathrm{H}_4`);
+- a coefficient before two or more symbols (`2\mathrm{NO}`);
+- a state after a symbol: `\text{(s)}`, or `(aq)` typed as math. `(s)`, `(l)` and `(g)` typed as math are
+  an argument as often (`\mathrm{V}(s)`).
+
+What looks like it and is not:
+
+- One upright letter with the count typed outside its group (`\mathrm{K}_5`, a graph; `\mathrm{C}_2`, a
+  constant), and the name of a dimensionless group (`\mathrm{Re}_2`), are chemistry only with other
+  evidence beside them. Typed in one group (`\mathrm{S_8}`) or written `\ce{O2}`, it is a formula.
+- One symbol after a number is a unit as often (`5\mathrm{N}`).
+- A run of capitals any of whose subscripts in the expression is no count (`\mathrm{CF}_0`,
+  `\mathrm{CF}_2`, `\mathrm{SS}_{\mathrm{B}}`) is indexed everywhere in it.
+- Words of capitals (`ON`, `IS`, `SO`, `PH`, `CPU`, `HIV`, `V_{\text{IN}}`), with an arrow between them or
+  not, and an `mi` that is not upright (`\operatorname{Co}`, `\mathit{Na}`).
+- No formula writes a count of 0 or 1, so `\mathrm{B}_0`, `\mathrm{H_0}` and `\mathrm{C}_1` are constants.
+
+A row without evidence converts exactly as if this step did not exist (`tests/test_chem_mathml.py` keeps
+a list). A formula below a letter (the partial pressure `\mathrm{P}_{\mathrm{H_2}}`) is reshaped but
+makes no `intent`.
 
 Every spelling of a formula is the same MathML. The converter writes `\mathrm{H}_{2}\mathrm{O}`
 as an `mrow` round each letter and round the count (the braces, and the braces

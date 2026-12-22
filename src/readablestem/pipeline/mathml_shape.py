@@ -113,8 +113,7 @@ from readablestem.core.mathml_intent import (
     TYPED_EMPTY_CELL,
 )
 from readablestem.core.tex_functions import FUNCTION_NAMES
-from readablestem.eval.equations import normalize
-from readablestem.pipeline import speech_chem
+from readablestem.pipeline.chem_mathml import has_evidence
 from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols
 from readablestem.pipeline.speech_units import is_unit_symbol
 
@@ -493,8 +492,7 @@ def _is_element_name(node: ET.Element) -> bool:
 def _reads_as_element(name: ET.Element, row: list[ET.Element]) -> bool:
     """Is `name`, a name that is also an element symbol (`Re`, `Pr`), an element in `row`?
     The one rule: it is only where the row is chemistry on evidence other than element names
-    (`speech_chem.is_chem_row`, which asks `speech_chem.is_species`): a second species, a
-    charge, an arrow beside a species, a formula with a count
+    (`chem_mathml.has_evidence`): a second species, a charge, a formula with a count
     (`\\mathrm{Pr}(\\mathrm{NO}_3)_3`). The name is not evidence for itself, and neither is
     another occurrence of it (`\\Pr(A)+\\Pr(B)`) or any other name the markup writes as an
     operator (`\\operatorname{Re}(s)+\\operatorname{Si}(z)`): such a name is a function and says
@@ -513,7 +511,7 @@ def _reads_as_element(name: ET.Element, row: list[ET.Element]) -> bool:
             node = ET.Element(_as_identifier(node))  # no symbol: it is not evidence
             node.text = "\u2205"
         math.append(node)
-    return speech_chem.is_chem_row(list(normalize(math)))
+    return has_evidence(list(math))
 
 
 def applies_to_argument(
