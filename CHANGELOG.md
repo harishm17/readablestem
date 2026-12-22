@@ -2,8 +2,14 @@
 
 ## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
 
-- Docs: finished measurement reports and the release notes before 0.5.30 are out of the tree;
-  `docs/history.md` says what each found and how to read it in git.
+- Docs: finished measurement reports and the release notes before 0.5.30 are out of the tree, with the
+  measurement stories inside the guides that stay (`eval.md`, `chemistry.md`, `steps.md` and others);
+  `docs/history.md` says what each found and how to read it in git. No setting or limit changed.
+- Docs: the Railway guide gives production's rules instead of the story of the first deploy, with one
+  memory recommendation (no limit, or 4 GB). The page for accessibility offices links to that guide.
+- `/limits` links its older results to `docs/results.md`. Its numbers and wording are the same.
+- The page reader's four settings are in `.env.example`. The make targets `sync`, `heldout-pdfs` and
+  `proof-add-parsers`, which nothing named, are gone; the commands they ran are not.
 - A passage the page reader left out that the text-layer check cannot put back (20 letters or
   more, or most of a line) is now a required decision at its place, "writing the reading left
   out", with the page's own words in a reviewer note; before, it was only counted. On the planted
