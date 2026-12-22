@@ -130,7 +130,7 @@ its image exactly as before.
    page whose ink is vector, the same comparison is made with the pen strokes (groups of strokes
    that no box is within 1.2 glyph heights of; `pipeline/image_page_vector.py`,
    `IMAGE_PAGES_VECTOR_CHECKS`), which sees pale ink; the same figure and decision result
-   ([eval-handwriting.md](../eval-handwriting.md), "Checks from strokes").
+   ([eval-handwriting.md](../eval-handwriting.md), "Leftover ink from strokes").
 
 9. **A line that holds only a formula is a display equation** (added 2026-10-22,
    `image_page.lone_formula`; [eval-handwriting.md](../eval-handwriting.md), "Root causes and fixes").
@@ -308,4 +308,4 @@ pages" there ([deploy-railway.md](../deploy-railway.md), "Feature flags in produ
 allowance per such job is `IMAGE_PAGES_USD_PER_PAGE` ($0.25 a page of the document) up to
 `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), inside the $10 daily cap and the open tier's $4 pool.
 
-Handwriting follow-ups of 2026-11-03 sit under the same flag or behind their own settings: pen-stroke checks on vector ink are on with the offer; a second reader (`IMAGE_PAGES_SECOND_READER`) and the choice of readings on the review card were built with all three readers off; the second reader was removed on 2026-12-14 without being turned on, and the choices stay, filled from the doubts the page reader names.
+Handwriting follow-ups of 2026-11-03 sit under the same flag or behind their own settings: the check for writing left out reads the pen strokes of vector ink (its letter-case and script checks were removed on 2026-12-22); a second reader (`IMAGE_PAGES_SECOND_READER`) and the choice of readings on the review card were built with all three readers off; the second reader was removed on 2026-12-14 without being turned on, and the choices stay, filled from the doubts the page reader names.

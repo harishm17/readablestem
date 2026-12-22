@@ -131,7 +131,7 @@ PAGE_READER_NO_MATH_PAGES = { value = false, source = "not stated; code default"
 IMAGE_PAGES_DPI = { value = 200, source = "not stated; code default" }
 IMAGE_PAGES_OMISSION_CHECK = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
 IMAGE_PAGES_RECOVER_OMISSIONS = { value = true, source = "not stated; code default", reason = "Reads a stretch the first reading left out from a picture of just that part, so it is converted and not only flagged.", eval = "none" }
-IMAGE_PAGES_VECTOR_CHECKS = { value = true, source = "not stated; code default", reason = "Each check adds a reason or an omission note; the letter and power checks ask a person to decide only where the closed list of reasons says so.", eval = "docs/eval-handwriting.md" }
+IMAGE_PAGES_VECTOR_CHECKS = { value = true, source = "not stated; code default", reason = "On handwriting stored as vector paths, writing the reading left out is looked for in the pen strokes, which sees pale ink.", eval = "docs/eval-handwriting.md" }
 
 # What the production image carries, written by the image build (`readablestem ops image-facts
 # --write`, Dockerfile), never typed. In the repository every fact is "unknown", and every

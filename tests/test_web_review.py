@@ -624,7 +624,7 @@ def test_every_review_write_records_a_content_free_outcome(tmp_path):
             ).all()
     standing = {(k, r, o, w): n for k, r, o, w, n in sums if n}
     assert standing == {
-        ("equation", "style_mismatch", "kept", "single"): 1,
+        ("equation", "below_accept", "kept", "single"): 1,
         ("heading", "heading.repeated_label", "kept", "group"): 3,
         ("figure", "below_accept", "kept", "group"): 1,
         ("equation", "none", "edited", "single"): 1,  # accepted before: nobody asked

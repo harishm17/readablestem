@@ -1174,7 +1174,7 @@ def read_again(
         asked.status = Status.NEEDS_REVIEW
     asked.review = "required"  # a person marked it by hand: their request is the reason, no code
     asked.reviewed = False
-    asked.group_key = fix.group_key
+    # (No `group_key`: another reading is another answer than the places it was asked with.)
     asked.band = fix.band  # the same place in the review order
     triage.stamp([asked])
     result.fixes[next(n for n, f in enumerate(result.fixes) if f is fix)] = asked

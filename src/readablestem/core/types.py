@@ -1184,9 +1184,10 @@ class Fix(BaseModel):
     # Review tier (see `Review`). Results stored before tiers existed get it from their
     # status (`default_review`): needs_review, failed, abstained -> required, else none.
     review: Review = "none"
-    # Repeated headings decided together: every heading with the same label and style that
-    # needed a decision shares this id ("hg-" + the first one's element id) and the group's
-    # size, and the review screen asks once for the whole group. None when on its own.
+    # Fixes decided together share this id and the group's size, and the review screen asks
+    # once for all of them: "sg-" + the first one's element id for the places of one page with
+    # the same doubt and the same answer (`triage.join_places`), "pg-" for the pages kept as
+    # images for one reason, "hg-" for a stored result's repeated headings. None when on its own.
     group_key: str | None = None
     group_size: int | None = None
     # The reviewer's description in words of an item kept as an image (an equation, a

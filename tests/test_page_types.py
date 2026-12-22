@@ -84,8 +84,8 @@ def refusal(path: Path) -> str | None:
         # hidden recognition layer over them: handwriting, kept and refused.
         ("note_titled_layer.pdf", ["handwritten_ocr"], ["handwritten_page"], "handwritten"),
         # Letters written as single curves (too simple for the stroke test) under a hidden
-        # layer: handwriting, not machine drawings; refused at upload as before.
-        ("ios_single_curves.pdf", ["handwritten_ocr"] * 2, ["handwritten_page"] * 2, "handwritten"),
+        # layer: drawings, whose picture the page reader reads; not refused as a scan.
+        ("ios_single_curves.pdf", ["vector_no_text"] * 2, [None] * 2, None),
         # Pages of handwriting each under a short typed title: refused at upload too.
         (
             "ink_titled_pages.pdf",

@@ -34,6 +34,22 @@
 - A paragraph whose words were changed and that was then split into parts gets both edits again on
   a new conversion, or both are listed as not made again: the changed words were lost with nothing
   said. Of two paragraphs that say the same, a split is made again on the one in its place.
+- Why a decision was asked lists only what asked: a note beside it (a long description) is no longer
+  counted as a reason, in the figures, the usage events and the review order.
+- A table's caption is counted once when the finished page is held against the result, so a table
+  whose caption is on the page is no longer asked about as text missing from it.
+- A heading has one note, that only weak signs say it is a heading; the six others and the
+  confidence number, which decided nothing, are gone.
+- Several places of a page with the same doubt and the same proposed answer are one decision. Its
+  card shows every place, one accept takes them together, and each can still be opened and
+  answered alone.
+- On handwriting stored as pen strokes, the letter-case and raised-mark checks are gone (they found
+  about half or fewer of the errors put in); writing the reading left out is still looked for. On a
+  page the page reader read from its picture, the note about ink outside its blocks is gone: it found
+  none of 3 real losses and was wrong 28 times.
+- A page of drawings under a hidden text layer is one of two things: pen strokes are handwriting,
+  anything else is drawings. It is no longer refused as handwriting because its marks are simple
+  curves.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

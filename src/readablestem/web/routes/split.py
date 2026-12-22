@@ -8,7 +8,8 @@ decision first):
   difference as a short table (`web.compare`); for a figure its image and the alt text
   field; for a table its image and the table as the student would get it, with what can
   be changed (`web.table_card`, `templates/_table_card.html`; after a change to a table
-  the reviewer stays on it); for repeated headings one card for the whole group. Accept,
+  the reviewer stays on it); for repeated headings, and for places of the page with the
+  same doubt and the same answer, one card for the whole group. Accept,
   Save edit and Reject post to the same route as the list view (`routes/review.py`),
   which redirects to the next decision still open (`?item=<key>`), where the decision's
   heading takes focus and says what just changed;
@@ -102,7 +103,7 @@ from readablestem.web.edit_check import EditCheck, check_equation_edit
 from readablestem.web.listen import speakable
 from readablestem.web.logsafe import log_event
 from readablestem.web.mathml import try_sanitize_mathml
-from readablestem.web.messages import KIND_LABELS, explain_check, explain_notice, explain_reason
+from readablestem.web.messages import KIND_LABELS, explain_check, explain_notice
 from readablestem.web.page_edits import (
     HEADING_CODE,
     HEADING_TOO_LONG,
@@ -130,6 +131,7 @@ from readablestem.web.review import (
     heading_levels_that_fit,
     heading_places,
     is_kept_image,
+    is_same_group_key,
     item_labels,
     item_numbers,
 )
@@ -143,6 +145,7 @@ from readablestem.web.routes.review import (
     Loaded,
     PageGroupView,
     ReviewItem,
+    SameGroupView,
     _heading_group,
     _item,
     _load_result,
@@ -150,9 +153,11 @@ from readablestem.web.routes.review import (
     decider_names,
     name_decider,
     page_group_view,
+    same_group_view,
     stale_notice,
     times_phrase,
     undo_offer,
+    why_asked,
 )
 from readablestem.web.shares import REVIEW
 from readablestem.web.speech_diff import SpokenDiff, spoken_diff
@@ -419,6 +424,7 @@ class Panel:
     status: str = ""  # in words; the pill's colour only repeats it
     status_class: str = ""
     item: ReviewItem | None = None
+    same: SameGroupView | None = None  # places of a page with one doubt and one answer
     group: HeadingGroupView | None = None
     pages: PageGroupView | None = None  # pages (or handwriting) kept as images
     why: str | None = None
@@ -644,16 +650,10 @@ def _first_lower(words: str) -> str:
 def _why(
     fix: Fix, compare: EquationCompare | None, scan_cost: str = "", not_read: bool = False
 ) -> str | None:
-    """The one sentence that says what to look at. `not_read`: as in `explain_reason`."""
+    """The one sentence that says what to look at: the difference found, else `why_asked`."""
     if compare is not None and compare.summary:
         return compare.summary
-    if fix.reason:
-        return explain_reason(fix.reason, scan_cost=scan_cost, not_read=not_read).text
-    for check in fix.failed_checks:
-        return explain_check(check, fix=fix).text
-    if fix.pending and fix.confidence is not None:
-        return "Every check passed, but the model was not sure enough to accept it alone."
-    return None
+    return why_asked(fix, scan_cost, not_read)
 
 
 class SplitBuilder:
@@ -773,15 +773,16 @@ class SplitBuilder:
 
     def select(self, key: str) -> tuple[queue.Decision | None, Fix | None]:
         """The decision named by `key`, or an item outside the queue (an optional item or
-        an accepted item), or the first decision still open. `key` may be an element's
+        an accepted item), or the first decision still open. Both for one of the places a
+        decision lists, named by its own id: it is opened alone. `key` may be an element's
         stable id (`core.uid`); one that names nothing is not looked for by place."""
         if key and uid.is_uid(key):
             key = uid.assign(self.result).resolve(key) or ""
         if key and ELEMENT_ID.match(key):
             decision = queue.find(self.queue, key)
-            if decision is not None:
-                return decision, None
             fix = self.result.fix_for(key)
+            if decision is not None:
+                return decision, fix if decision.is_same_group else None
             if fix is not None and fix.kind in REVIEW_KINDS:
                 return None, fix
         return queue.first_open(self.queue), None
@@ -908,7 +909,13 @@ class SplitBuilder:
             if decision.is_page_group:
                 self._page_group_panel(panel, decision)
                 return panel
-            fix = lead
+            if decision.is_same_group and fix is None:
+                self._same_group_panel(panel, decision)
+                return panel
+            if fix is not None:  # one of the places the decision lists, on its own
+                panel.back_href = self.decision_url(decision)
+                panel.back_label = f"Back to all {len(decision.fixes)} places"
+            fix = fix or lead
         else:
             assert fix is not None
             tier = _tier(fix)
@@ -1167,6 +1174,21 @@ class SplitBuilder:
             for p in pages
         ]
 
+    def _same_group_panel(self, panel: Panel, decision: queue.Decision) -> None:
+        """Places of one page with the same doubt and the same answer: one card that shows
+        each of them."""
+        for fix in decision.fixes:
+            self.item(fix)
+        lead = decision.lead
+        why = why_asked(lead) if decision.open else None
+        same = same_group_view(self.result, decision.key, self.items, self.elements, why)
+        panel.same = same
+        panel.why = why
+        panel.subtitle = f"{same.kind}, page {same.page}"
+        panel.show_on_page = self.url(
+            item=decision.key, page=same.page, anchor=f"box-{lead.element_id}"
+        )
+
     def _page_group_panel(self, panel: Panel, decision: queue.Decision) -> None:
         """Pages (or handwriting) kept as images: one card for all of them, with the
         first one's image."""
@@ -1196,9 +1218,11 @@ class SplitBuilder:
     # ------------------------------------------------------------------ page
 
     def _item_href(self, number: int, fix: Fix, decision_of: dict[str, Any]) -> str:
-        """The link to an item's panel on page `number`: its decision while that is open."""
+        """The link to an item's panel on page `number`: its decision while that is open, and
+        the place itself when the decision lists several of the page."""
         decision = decision_of.get(fix.element_id)
-        key = decision.key if decision is not None and decision.open else fix.element_id
+        own = decision is None or not decision.open or decision.is_same_group
+        key = fix.element_id if own else decision.key
         return self.url(item=key, page=number, anchor="decision-title")
 
     def _page_slips(
@@ -1619,8 +1643,9 @@ class SplitBuilder:
                 label = f"{group.title}, {len(decision.fixes)}"
                 out.append(OptionalLine(label=label, note=group.state, href=href))
                 continue
-            fix = decision.fixes[0]
-            out.append(self._line(fix, self.item(fix).status_label + ".", href))
+            for fix in mine:  # each place of a decision that lists several
+                here = href if len(decision.fixes) == 1 else self.url(item=fix.element_id)
+                out.append(self._line(fix, self.item(fix).status_label + ".", here))
         far = (1 << 30, 1 << 30)
         rank = {e.id: (e.page, e.order) for e in self.result.elements}
         others = sorted(
@@ -1685,7 +1710,9 @@ def _notice(
     if target.startswith(HEADING_GROUP_FLASH):
         key = target.removeprefix(HEADING_GROUP_FLASH)
         first = next((f for f in result.fixes if f.group_key == key), None)
-        if first is not None and is_kept_image(first):
+        if is_same_group_key(key):
+            label = ""  # "Accepted 5." says it
+        elif first is not None and is_kept_image(first):
             label = page_group_view(result, [first], {}).title
         else:
             text = first.heading.text if first is not None and first.heading else ""
@@ -1748,17 +1775,16 @@ def split_page(
         errors = invalid[1].errors
         _apply_invalid(panel, invalid)
     # The page shown: the one asked for, else the one the item is on.
-    shown_fix = (decision.lead if decision is not None else fix) if (decision or fix) else None
+    shown_fix = fix or (decision.lead if decision is not None else None)
     number = int(page) if page.isdecimal() and 1 <= int(page) <= builder.page_count else 0
     if not number:
         number = (builder.page_of(shown_fix) if shown_fix is not None else None) or 1
         if place is not None and place.notice.page is not None:
             number = place.notice.page + 1
-    selected = (
-        {f.element_id for f in decision.fixes}
-        if decision is not None
-        else ({fix.element_id} if fix is not None else set())
-    )
+    if fix is not None:  # an item, or one place of a decision
+        selected = {fix.element_id}
+    else:
+        selected = {f.element_id for f in decision.fixes} if decision is not None else set()
     if place is not None and place.notice.element_id:
         selected = {place.notice.element_id}
     current_key = decision.key if decision is not None else (fix.element_id if fix else None)
@@ -1872,6 +1898,9 @@ def _flash_target(flashes: list[dict[str, Any]]) -> str:
 
 def _apply_invalid(panel: Panel, invalid: tuple[str, ReviewInvalid]) -> None:
     target, exc = invalid
+    if panel.same is not None and panel.same.key == target:
+        panel.same.error = " ".join(e.message for e in exc.errors)
+        return
     if panel.group is not None and panel.group.key == target:
         panel.group.error = " ".join(e.message for e in exc.errors)
         panel.group.values.update(exc.values)

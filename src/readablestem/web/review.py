@@ -276,7 +276,7 @@ class FixGroup:
 
     @property
     def units(self) -> list[list[Fix]]:
-        """The decisions waiting: one per fix, one per group of repeated headings, the
+        """The decisions waiting: one per fix, one per group (`Fix.group_key`), the
         higher risk bands first (`triage.risk_rank`), each band in page order."""
         return sorted(triage.units(self.pending), key=lambda unit: triage.risk_rank(unit[0]))
 
@@ -332,12 +332,20 @@ def kept_images_apart(groups: list[FixGroup]) -> list[FixGroup]:
 
 def group_fixes(result: DocumentResult) -> list[FixGroup]:
     """Non-empty groups in priority order (equations, figures, tables, headings, text, list
-    items)."""
+    items). Places decided together are listed together, under the kind of the first one: a
+    paragraph and the list items after it can be one decision."""
     position = _positions(result)
+    first_of: dict[str, Kind] = {}
+    for f in sorted(
+        (f for f in result.fixes if is_same_group_key(f.group_key or "")),
+        key=lambda f: position[f.element_id][1:],
+    ):
+        first_of.setdefault(f.group_key or "", f.kind)
     groups = []
     for kind in GROUP_KINDS:
         fixes = sorted(
-            (f for f in result.fixes if f.kind is kind), key=lambda f: position[f.element_id]
+            (f for f in result.fixes if first_of.get(f.group_key or "", f.kind) is kind),
+            key=lambda f: position[f.element_id][1:],
         )
         if fixes:
             pending = [f for f in fixes if f.status in PENDING]
@@ -420,17 +428,19 @@ def _kept_image_labels(result: DocumentResult) -> dict[str, str]:
 
 def next_to_review(result: DocumentResult, element_id: str) -> str | None:
     """The first decision still waiting after `element_id` in review order, wrapping
-    round to the first one; None when nothing is left. A group of headings is one
-    decision, named by its first member still waiting (`review_anchor` finds its card).
+    round to the first one; None when nothing is left. A group is one decision, named by
+    its first member still waiting (`review_anchor` finds its card).
 
-    After one heading of a group was decided on its own, the rest of its group is still
+    After one member of a group was decided on its own, the rest of its group is still
     the decision at hand, so that comes first."""
     position = _positions(result)
     fix = result.fix_for(element_id)
     own_group = fix.group_key if fix is not None else None
     if own_group:
         rest = [
-            f.element_id for f in pending_members(result, own_group) if f.element_id != element_id
+            f.element_id
+            for f in group_members(result, own_group)
+            if f.pending and f.element_id != element_id
         ]
         if rest:
             return rest[0]
@@ -483,7 +493,7 @@ def next_note(result: DocumentResult, element_id: str, *, same_page: bool) -> st
 
 def review_anchor(result: DocumentResult, element_id: str) -> str:
     """The id of the card that shows this fix on the review screen while it waits: its
-    own, or its heading group's."""
+    own, or its group's."""
     fix = result.fix_for(element_id)
     if fix is not None and fix.group_key and fix.pending:
         return group_anchor(fix.group_key)
@@ -1422,30 +1432,43 @@ def _edit_heading(
     return []
 
 
-# --------------------------------------------------------------------------- heading groups
+# --------------------------------------------------------------------------- groups
 
-GROUP_PREFIX = "hg-"  # pipeline.heading_step.GROUP_PREFIX (element ids start with "p")
+# The three kinds of `Fix.group_key` (element ids start with "p").
+GROUP_PREFIX = "hg-"  # repeated headings, in a stored result
+PAGE_GROUP_PREFIX = "pg-"  # pipeline.run.PAGE_GROUP_PREFIX
 
 
 def is_group_key(target: str) -> bool:
+    """A group of repeated headings."""
     return target.startswith(GROUP_PREFIX)
 
 
+def is_page_group_key(target: str) -> bool:
+    """Pages (or handwriting) kept as images for one reason."""
+    return target.startswith(PAGE_GROUP_PREFIX)
+
+
+def is_same_group_key(target: str) -> bool:
+    """Places of one page with the same doubt and the same answer (`triage.join_places`)."""
+    return target.startswith(triage.SAME_GROUP_PREFIX)
+
+
+def names_group(target: str) -> bool:
+    return is_group_key(target) or is_page_group_key(target) or is_same_group_key(target)
+
+
 def group_members(result: DocumentResult, group_key: str) -> list[Fix]:
-    """Every heading of one group, in reading order."""
+    """Every fix of one group, in reading order."""
     position = _positions(result)
-    members = [f for f in result.fixes if f.group_key == group_key and f.kind is Kind.HEADING]
-    return sorted(members, key=lambda f: position[f.element_id])
-
-
-def pending_members(result: DocumentResult, group_key: str) -> list[Fix]:
-    return [f for f in group_members(result, group_key) if f.pending]
+    members = [f for f in result.fixes if f.group_key == group_key]
+    return sorted(members, key=lambda f: position[f.element_id][1:])
 
 
 @dataclass
 class GroupOutcome:
     changes: list[ReviewChange]
-    left: list[Fix]  # members still waiting (their level would move: decide them one by one)
+    left: list[Fix]  # members still waiting (each has to be decided on its own)
 
 
 def apply_group(
@@ -1471,9 +1494,10 @@ def apply_group(
 
     Raises LookupError for an unknown group and ReviewInvalid for a bad level.
     """
-    members = group_members(result, group_key) if every else pending_members(result, group_key)
-    if not group_members(result, group_key):
+    found = group_members(result, group_key)
+    if not found:
         raise LookupError(group_key)
+    members = [f for f in found if every or f.pending]
     fid = field_id("group-level", group_key)
     if action not in ACTIONS:
         raise ReviewInvalid([FieldError(field_id("group-actions", group_key), "Choose an action.")])
@@ -1525,7 +1549,6 @@ def apply_group(
 # reason share a group key ("pg-" + the first one's element id, pipeline.run) and are one
 # decision: keep them as images, marked "Not converted". A kept image has no proposal,
 # so the decision is the same as "Keep as image" (reject) on each of them.
-PAGE_GROUP_PREFIX = "pg-"  # pipeline.run.PAGE_GROUP_PREFIX
 KEPT_IMAGE_ONLY = (
     "This stays an image of the original, marked “Not converted”: there is nothing else "
     "to choose for it."
@@ -1565,25 +1588,21 @@ def is_kept_image(fix: Fix) -> bool:
     return fix.kind is Kind.FIGURE and fix.reason in KEPT_IMAGE_REASONS
 
 
-def is_page_group_key(target: str) -> bool:
-    return target.startswith(PAGE_GROUP_PREFIX)
-
-
-def page_group_members(result: DocumentResult, group_key: str) -> list[Fix]:
-    """Every kept image of one group, in reading order."""
-    position = _positions(result)
-    members = [f for f in result.fixes if f.group_key == group_key and is_kept_image(f)]
-    return sorted(members, key=lambda f: position[f.element_id])
-
-
-def apply_page_group(result: DocumentResult, group_key: str) -> GroupOutcome:
-    """Keep every image of the group still waiting as it is, marked "Not converted" (each
-    one's "Keep as image"). Raises LookupError for an unknown group."""
-    members = page_group_members(result, group_key)
+def apply_to_waiting(result: DocumentResult, group_key: str) -> GroupOutcome:
+    """The one answer of a group for every place of it still waiting: kept images are kept as
+    they are, marked "Not converted" (each one's "Keep as image"), and places with the same
+    doubt and the same answer are accepted. One that cannot be accepted as it is (`can_accept`)
+    is left waiting. Raises LookupError for an unknown group."""
+    members = group_members(result, group_key)
     if not members:
         raise LookupError(group_key)
-    changes = [apply_review(result, f.element_id, "reject", {}) for f in members if f.pending]
-    return GroupOutcome(changes, [])
+    waiting = [f for f in members if f.pending]
+    if is_page_group_key(group_key):
+        taken, action = waiting, "reject"
+    else:
+        taken, action = [f for f in waiting if can_accept(f)], "accept"
+    changes = [apply_review(result, f.element_id, action, {}) for f in taken]
+    return GroupOutcome(changes, [f for f in waiting if f not in taken])
 
 
 def _already(fix: Fix, action: str, level: int | None) -> bool:

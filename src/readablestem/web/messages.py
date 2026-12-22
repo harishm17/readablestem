@@ -494,7 +494,7 @@ REASON_MESSAGES: dict[str, str] = {
     # is its own text, as the PDF gives it.
     "text.rtl_order": "This text is written right to left (Arabic or Hebrew). The PDF may store "
     "its words in a different order from the one they are read in, so compare them with the "
-    "original: if they read right, choose Looks right; if not, change the words.",
+    "original: if they read right, accept them as they are; if not, change the words.",
     "text.option_labels": "Answer options (A, B, C and so on) run together in one paragraph or "
     "list item, so a screen reader reads them as one block. If each option can still be told "
     "from the next, choose Looks right; if not, split it into one part per option, or change "

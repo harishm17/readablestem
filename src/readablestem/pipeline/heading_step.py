@@ -5,56 +5,30 @@ Levels come from layout clustering (`layout.heading_levels`); this step repairs 
 so it never skips a level going down (h1 -> h3 becomes h1 -> h2) and the first heading is
 h1 or h2, and decides which headings need a person's decision.
 
-Evidence and confidence (also in docs/layout.md):
-
-| Evidence (from layout `Element.reasons`)          | Base | Strong? |
-|---------------------------------------------------|------|---------|
-| larger font (>= 1.15 x body text)                 | 0.90 | yes     |
-| ... plus a section number ("2.3", "Chapter 2")    | 0.95 | yes     |
-| tagged heading (the PDF's own tags: H1-H6), or a bookmark | 0.90 | yes     |
-| ... plus a section number                         | 0.95 | yes     |
-| bold body-size line, or a standalone numbered line | 0.60 | no      |
-| ... plus a section number                         | 0.88 | yes     |
-
-At body size, layout only gives the "numbered section" reason for a real section shape
-(`layout.section_heading_number`: "2.3 Units of Speed", "Chapter 2"; not "2 kg",
-"12 Metres", "0.5 s" or "10 October 2026"), so quantities and dates are never accepted as
-numbered headings.
-
-Penalties: all caps -0.15, fewer than 4 letters -0.20, list-style number ("1.", "A)")
-without a larger font -0.15, outline repaired -0.03. A heading is *certain* only with
-strong evidence and none of the first three penalties (confidence >= 0.85, the default
-`Settings.auto_accept_confidence`). Check codes are content-free categories
-("heading.level_repaired", "heading.weak_evidence").
-
-Review tiers ("meaning-level only" policy, 2026-10-08; every heading doubt became a note on
-2026-12-05). Every heading is written as a heading either way, and no heading asks a person to
-decide because of what the heading step knows about it: a heading has no reading to check against
-anything, only evidence, and weak evidence is not a checked reason (`core.triage.REASONS`). The
-tier only says whether there is a note:
-
-- certain: ACCEPTED, review "none" ("optional" when the outline repair moved it);
-- uncertain (weak evidence, all capitals, very short, list-like, a sentence or a lead-in, a
-  numbered line only its neighbours' numbers made a heading): ACCEPTED, review "optional", its
-  checks are the notes. It is cheap to fix later, and a copy of the same label is not a decision
-  of its own: the groups of repeated uncertain labels that made one required decision, and the
-  sentence-like and numbered-unconfirmed headings that were required, are withdrawn
-  (docs/layout.md "Review tiers" has the counts on the real files of step 0). A stored result
-  keeps its groups and its words.
+Every heading is written as a heading, and none asks a person to decide because of what this
+step knows about it: a heading has evidence and no reading to check, and weak evidence is not a
+checked reason (`core.triage.REASONS`). The one thing the step says is whether the evidence is
+weak: the note `heading.weak_evidence`, review "optional". A heading has strong evidence when it
+is set larger than the body text, has a section number, is a heading in the PDF's own tags or
+bookmarks, or is the word "Abstract" alone on its line. At body size, layout only gives the
+"numbered section" reason for a real section shape (`layout.section_heading_number`: "2.3 Units
+of Speed", "Chapter 2"; not "2 kg", "12 Metres", "0.5 s" or "10 October 2026"), so quantities and
+dates are never numbered headings. All capitals, few letters, a list-style number or a full stop at
+the end say nothing against a heading with strong evidence, and nothing more about one without it.
+A stored result keeps its groups, its older notes and its words.
 
 Bold run-in labels ("Solution", "Discussion", "Procedure" in an OpenStax worked example)
 are not headings in OpenStax's gold outline. No geometric rule separated them from real
 box headings (docs/layout.md, "Run-in labels"), but a narrow one is used: a bold line at
 body size whose text is one of a few label words and which repeats in the document gets
 `layout.REASON_RUN_IN_LABEL` and is written as bold text (`run_in_labels`). Any other bold
-line is not guessed at: on its own it is an optional note, repeated it forms a group.
+line is not guessed at: it is a heading with the note.
 """
 
 from __future__ import annotations
 
 import unicodedata
 from collections.abc import Sequence
-from dataclasses import dataclass
 from itertools import pairwise
 
 from readablestem.core import triage
@@ -70,18 +44,11 @@ from readablestem.core.types import (
 from readablestem.pipeline.layout import (
     REASON_ABSTRACT,
     REASON_LARGER_FONT,
-    REASON_LIST_NUMBER,
     REASON_NUMBERED,
-    REASON_NUMBERED_UNCONFIRMED,
     REASON_RUN_IN_LABEL,
     heading_levels,
     tagged_level,
 )
-
-MIN_LETTERS = 4  # fewer letters than this ("Ex.", "A") is too little to trust
-MIN_SENTENCE_WORDS = 3  # a shorter line ("Answer:", "Definition.") is a label, not a sentence
-SENTENCE_ENDS = ".?:"
-_CLOSERS = "\"'\u2019\u201d)]"  # closing quotes and brackets after the final mark
 
 
 def heading_fixes(elements: list[Element]) -> list[Fix]:
@@ -103,7 +70,7 @@ def heading_fixes(elements: list[Element]) -> list[Fix]:
     )
     raw = heading_levels(headings)
     levels = repair_outline([raw[h.id] for h in headings])
-    fixes = [_fix(h, raw[h.id], level) for h, level in zip(headings, levels, strict=True)]
+    fixes = [_fix(h, level) for h, level in zip(headings, levels, strict=True)]
     bold = [_bold_text_fix(e) for e in elements if e.id in repeats]
     order = {e.id: e.order for e in elements}
     return sorted([*fixes, *bold], key=lambda fix: order[fix.element_id])
@@ -178,64 +145,17 @@ def label_key(text: str) -> str:
     return " ".join("".join(ch if ch.isalnum() else " " for ch in folded).split())
 
 
-def sentence_like(text: str) -> bool:
-    """Does a line read as a sentence or a lead-in rather than a title: it ends in a full
-    stop, a question mark or a colon (closing quotes and brackets aside) and has at least
-    `MIN_SENTENCE_WORDS` words?"""
-    stripped = text.rstrip().rstrip(_CLOSERS).rstrip()
-    return stripped[-1:] in SENTENCE_ENDS and len(text.split()) >= MIN_SENTENCE_WORDS
-
-
-@dataclass(frozen=True)
-class _Evidence:
-    larger_font: bool
-    numbered: bool
-    list_like: bool
-    all_caps: bool
-    very_short: bool
-    tagged: bool = False  # the PDF's own tags call it a heading (`pipeline.tagged`)
-    named: bool = False  # the word "Abstract" alone on its line (`REASON_ABSTRACT`)
-
-    @property
-    def strong(self) -> bool:
-        return self.larger_font or self.numbered or self.tagged or self.named
-
-    @property
-    def maybe_list_item(self) -> bool:
-        """A body-size "1. Measure the cart" reads like a list item; in a large font,
-        "1. Introduction" is an ordinary heading style."""
-        return self.list_like and not (self.larger_font or self.tagged)
-
-    def confidence(self, repaired: bool) -> float:
-        if self.larger_font or self.tagged:
-            value = 0.95 if self.numbered else 0.90
-        else:
-            value = 0.88 if self.numbered or self.named else 0.60
-        value -= 0.15 * self.all_caps + 0.20 * self.very_short + 0.15 * self.maybe_list_item
-        value -= 0.03 * repaired
-        return round(min(0.99, max(0.05, value)), 2)
-
-
-def _evidence(element: Element, text: str) -> _Evidence:
-    """Evidence from layout's reason codes; a heading without any is weak by default."""
-    reasons = set(element.reasons)
-    letters = [c for c in text if c.isalpha()]
-    return _Evidence(
-        larger_font=REASON_LARGER_FONT in reasons,
-        numbered=REASON_NUMBERED in reasons,
-        list_like=REASON_LIST_NUMBER in reasons,
-        all_caps=len(letters) >= MIN_LETTERS and all(c.isupper() for c in letters),
-        very_short=len(letters) < MIN_LETTERS,
-        tagged=tagged_level(element) is not None,
-        named=REASON_ABSTRACT in reasons,
+def _strong(element: Element) -> bool:
+    """Does something in the file say this is a heading (layout's reason codes): a larger font, a
+    section number, the PDF's own tags or bookmarks, the word "Abstract" alone on its line? A
+    heading with none of them (bold at body size) is weak."""
+    return (
+        not {REASON_LARGER_FONT, REASON_NUMBERED, REASON_ABSTRACT}.isdisjoint(element.reasons)
+        or tagged_level(element) is not None
     )
 
 
-def _check(name: str, passed: bool, code: str) -> Check:
-    return Check(name=name, passed=passed, severity="warning", code=None if passed else code)
-
-
-def _fix(element: Element, raw_level: int, level: int) -> Fix:
+def _fix(element: Element, level: int) -> Fix:
     text = " ".join((element.text or "").split())
     if not text:
         return Fix(
@@ -246,27 +166,19 @@ def _fix(element: Element, raw_level: int, level: int) -> Fix:
             checks=[Check(name="heading.text", passed=False, code="heading.empty_text")],
             review=triage.required("heading.empty_text", Kind.HEADING, element_id=element.id),
         )
-    evidence = _evidence(element, text)
-    repaired = level != raw_level
-    checks = [
-        _check("heading.outline", not repaired, "heading.level_repaired"),
-        _check("heading.evidence", evidence.strong, "heading.weak_evidence"),
-        _check("heading.all_caps", not evidence.all_caps, "heading.all_caps"),
-        _check("heading.length", not evidence.very_short, "heading.very_short"),
-        _check("heading.list_like", not evidence.maybe_list_item, "heading.list_like"),
-    ]
-    sentence = not evidence.strong and sentence_like(text)
-    checks.append(_check("heading.sentence", not sentence, "heading.sentence_like"))
-    unconfirmed = REASON_NUMBERED_UNCONFIRMED in element.reasons and not evidence.strong
-    if unconfirmed:  # only when it fails: every stored heading fix keeps exactly its checks
-        checks.append(_check("heading.numbered", False, "heading.numbered_unconfirmed"))
-    # Accepted, every failed check an optional note: none of them is on the list of what asks.
+    strong = _strong(element)
     return Fix(
         element_id=element.id,
         kind=Kind.HEADING,
         status=Status.ACCEPTED,
-        confidence=evidence.confidence(repaired),
         heading=HeadingFix(level=level, text=text),
-        checks=checks,
-        review="optional" if any(not c.passed for c in checks) else "none",
+        checks=[
+            Check(
+                name="heading.evidence",
+                passed=strong,
+                severity="warning",
+                code=None if strong else "heading.weak_evidence",
+            )
+        ],
+        review="none" if strong else "optional",
     )
