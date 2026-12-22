@@ -23,6 +23,9 @@
   and offers it again.
 - The queue alarm and the waiting time on a document's page count from when the document was last
   queued (`jobs.queued_at`), not from its earlier run or its upload.
+
+## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
+
 - A passage the page reader left out that the text-layer check cannot put back (20 letters or
   more, or most of a line) is now a required decision at its place, "writing the reading left
   out", with the page's own words in a reviewer note; before, it was only counted. On the planted
@@ -103,6 +106,9 @@
   read the missing tags as dropped text and began to doubt the rest of the file. A document that
   prints such tags now reads them. The `teacher_tag` glyph reason is gone: no stored record
   checks a reason against the list, so older records that carry it still load.
+
+## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
+
 - The bold labels inside a worked-example box ("Solution", "Discussion", "Procedure") are bold
   text again, not headings. Since the region tree went on, each drawn box is a column of its own,
   and the rule that compared a label with its column's text edge found no edge or an inset of

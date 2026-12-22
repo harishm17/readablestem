@@ -63,7 +63,6 @@ from readablestem.core.types import (
     IMAGE_PAGE_ORIGINAL_REASON,
     IMAGE_PAGE_REASON,
     KEPT_ORIGINAL_STATUSES,
-    LAYER_DISPLAY_REASON,
     Check,
     DocumentResult,
     Element,
@@ -289,10 +288,6 @@ def converted(
         elif element.kind is Kind.FIGURE:
             if IMAGE_PAGE_ORIGINAL_REASON in element.reasons:
                 continue  # the original of a page converted from its image, shown beside it
-            if LAYER_DISPLAY_REASON in element.reasons:  # a display the reading left out
-                counts["equations"] += 1
-                pictures.append(Picture(element.id, "equation", page))
-                continue
             counts["figures"] += 1
             proposal = fix.figure if fix is not None else None
             unproven = proposal is not None and proposal.decorative

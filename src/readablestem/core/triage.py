@@ -349,9 +349,6 @@ REASONS: tuple[Reason, ...] = (
     # the finished page lacks the words of an element: every kind whose words the check holds
     # (`pipeline.output_audit.held_words`; an equation's are counted by another check)
     *_rows(LAYOUT, _P | _T | _F, "text.not_on_page"),
-    # words of the reading the page's own text layer does not have, added or changed: held
-    # against the file (`page_reader_layer_check`)
-    *_rows(FILE, _P | _T | _F, "layer_words_differ"),
     # --- nothing usable was made, whatever the kind (`Fix.reason` of a failed or abstained fix)
     *_rows(
         NOTHING_MADE,

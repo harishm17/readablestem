@@ -130,9 +130,7 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   cite no layer lines. It aligns the page's words with the words of the blocks the reader wrote (word
   level first, then letters inside the gaps; digits count), leaving out page furniture (the
   lines layout's own ledger let go of as running heads, footers and page numbers, and a line of
-  page digits at the edge), the margin band, the pictures' own text (lines in layout's figure
-  boxes or the reader's figures that no block cites: a ruled table or a boxed example that a
-  block cites is compared) and maths runs. A stretch
+  page digits at the edge), the margin band, the pictures' own text and maths runs. A stretch
   with no partner is not a flag when it has `MOVED_MIN` or more letters and stands as a run of
   the same words in one stretch of the output that has no layer partner either (it moved within
   the page), when every line it touches is a line of `MOVED_MIN` or more letters
@@ -145,40 +143,11 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   is the reviewer's: it is on the review screen ("Checked against the page's own text") and
   never in the student's file, and the job page counts the pages that have one
   (`layer_words_noted`, optional). The note prints the words put back, a power as `x^2` and
-  never as LaTeX. Every other stretch is counted (`layer_unrestored`). Stretches sharing layer
-  lines are one group, and a group of `DROP_MIN` (20) letters or more, one stretch or stretches
-  holding `LINE_SHARE` of their lines' letters, or whole lines no equation cites (a table's
-  row, whatever its size), is a lost passage: it becomes the required
-  "writing the reading left out" decision (`omitted_region`) at its place, with a "layer" note
-  of the page's words for the reviewer (not counted as words put back). Shorter groups are
-  counted only: in a blind check of the notes on census pages (2026-12-11) 1 of 12 was a real
-  loss, the rest words the reader wrote in another block, running heads outside the margin band
-  and pieces of equations. A whole line found once among the output's own unpartnered runs, and
-  whole lines of a figure's labels given in its description, are not flags, nor is a stretch
-  whose two sides hold the same letters in another order (a right-to-left word the layer
-  stores in pieces). The other way, words of a block the layer speaks for that the layer does
-  not have, or that differ from its word by `EDIT_MIN` letters or more, are words the reader
-  added or changed: unless the layer has them where it is not compared (a figure's or the
-  margin's text, a maths run) or left them unpartnered elsewhere (a moved line), or they are
-  the reader's own (LaTeX, notes, list markers, equation labels; a caption's formulas said in
-  words), a run of `ADDED_MIN` such letters asks `layer_words_differ` on the block, with the
-  words in a "layer" note (a heading has it once the steps have made its fix,
-  `page_reader_layer_check.add_checks`). Lost stretches in one run of lines no block cites are
-  one passage (one decision); a lost passage whose lines print a formula (more digits, signs,
-  maths runs and lone letters than letters of words) and that no table cites is a display the
-  reader left out (`LAYER_DISPLAY_REASON`), which the page's summary counts as an equation that
-  is not MathML (`checked.converted`). Maths: blocks that share cited lines are one group, and
-  in a group with an equation whose LaTeX's letters and digits the layer holds (`MATHS_SHOWN`
-  of them, outside the group's words: a page that draws its formulas as pictures has none), the
-  digits and the signs and relations of its lines are compared with those its reading prints
-  (words, LaTeX, labels, markers; a hyphen next to a letter or between digits is an uncertain
-  minus). A digit that differs asks the equation check's `symbol_mismatch`, a sign or relation
-  `sign_mismatch`: on each equation that holds what the reading has too much of (any equation,
-  when the reading only lacks something) and whose own characters do not stand in the lines, in
-  order and spaces aside, as the reading has them; when all stand, on the first that holds it
-  alone. An equation that stands only with other digits in the places of its own (digits
-  exchanged between equations, which no count shows) asks `symbol_mismatch` too. The check
-  reports and repairs only: a page it cannot judge is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
+  never as LaTeX. Every other stretch is counted (`layer_unrestored`) and not noted: in a blind
+  check of the notes on census pages (2026-12-11) 1 of 12 was a real loss, the rest words the
+  reader wrote in another block, running heads outside the margin band and pieces of
+  equations. The check reports and repairs only: a page it cannot judge
+  is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
   record also counts the letters compared (`layer_letters`), the flags (`layer_flags`) and the
   time in ms (`layer_ms`).
 
