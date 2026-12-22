@@ -35,9 +35,6 @@ from test_web_browser import AXE_CACHE, WCAG_TAGS, free_port, sign_in
 PRODUCTION_LIKE = {
     "model_provider": "anthropic",
     "feature_image_pages": True,
-    "feature_tables": True,
-    "feature_long_descriptions": True,
-    "feature_notation_memory": True,
     "signup_mode": "open",
     "google_client_id": "readablestem.apps.googleusercontent.com",
     "google_client_secret": "not-a-real-secret",

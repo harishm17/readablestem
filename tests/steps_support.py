@@ -8,9 +8,21 @@ from __future__ import annotations
 from readablestem.config import Settings
 from readablestem.core.types import Element, Kind
 
+# The fields of a figure answer beyond its alt text, for a figure that needs none of them.
+NO_FIGURE_DETAILS = {
+    "long_description": "",
+    "long_description_unsure": False,
+    "data_table": None,
+    "table": None,
+    "values_printed": False,
+    "colour_only": False,
+}
+
 
 def make_settings(**kw) -> Settings:
-    """Settings that ignore any local .env (thresholds: accept 0.85, abstain 0.4)."""
+    """Settings that ignore any local .env (thresholds: accept 0.85, abstain 0.4), with the
+    OpenAI models: the step tests name MAIN_MODEL and CHEAP_MODEL and replay their answers."""
+    kw.setdefault("model_provider", "openai")
     return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
 
 

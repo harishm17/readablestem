@@ -192,7 +192,7 @@ def test_a_pair_the_child_met_that_the_list_does_not_hold_is_logged_by_the_paren
 
 def test_a_conversion_in_the_child_gives_what_convert_pdf_gives_and_spends_the_same():
     pdf = LECTURE_NOTES.read_bytes()
-    settings = offline_settings(feature_tables=True)
+    settings = offline_settings()
     own_client, own_budget = offline_client(settings)
     kid_client, kid_budget = offline_client(settings)
     own = convert_pdf(pdf, settings=settings, client=own_client)

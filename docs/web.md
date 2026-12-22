@@ -58,10 +58,9 @@ value and where that value came from. This page does not repeat those values.
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_ALLOWED_TENANTS` | Microsoft (Entra ID) sign-in, on only with all three set; tenants are directory ids, comma-separated. Half of them set refuses to start (`check_production`, any environment). See "Sign-in, sessions and CSRF" |
 | `EMAIL_LOGIN_ENABLED`, `EMAIL_SENDER`, `EMAIL_LINK_MINUTES` | Sign in by an emailed one-time link (T3-10). **Off, and no email provider is wired in.** `EMAIL_SENDER` names a registered sender (`web/email_senders.py`); the settings check refuses `EMAIL_LOGIN_ENABLED=true` without one in any environment, and in production refuses a sender that is for development only, which today means always. See "Sign-in, sessions and CSRF" |
 | `FEATURE_WORD_SOURCE` | Off by default. Reads a `.docx` from the file itself with pandoc in the sandbox, in place of a LibreOffice PDF; the PDF route stays the fallback for what the reader does not take. See "Word files read from the file" |
-| `FEATURE_COURSE_GRANTS` | Off by default; needs `FEATURE_NOTATION_MEMORY`. Course grants (WS27.1, `web/shares.py`, `routes/courses.py`): the owner of a course gives a person, by the address they sign in with, the right to `view` or `review` every document in it, now and later. Off, the People section is not there, `/courses/{id}/people...` answer 404, and a `course_grants` row that exists gives no right. See "Course grants" below and docs/deploy-railway.md, "Before `FEATURE_COURSE_GRANTS` is turned on" |
+| `FEATURE_COURSE_GRANTS` | Off by default. Course grants (WS27.1, `web/shares.py`, `routes/courses.py`): the owner of a course gives a person, by the address they sign in with, the right to `view` or `review` every document in it, now and later. Off, the People section is not there, `/courses/{id}/people...` answer 404, and a `course_grants` row that exists gives no right. See "Course grants" below and docs/deploy-railway.md, "Before `FEATURE_COURSE_GRANTS` is turned on" |
 | `FEATURE_CLASS_LINK` | Off by default. The class link (WS27.2, `web/links.py`, `routes/class_link.py`): the owner of a ready document makes one link that opens the published student version at `/s/{token}` without a sign-in, until a last day at most 180 days away. Off, there is no section on the share page and `/s/...` answers 404. See "The class link" below and docs/deploy-railway.md, "Before `FEATURE_CLASS_LINK` is turned on" |
 | `OFFICE_INPUT_ENABLED`, `SOFFICE_PATH`, `OFFICE_TIMEOUT_S` | Word and PowerPoint uploads (T3-30). On by default but taken only where LibreOffice is installed (`SOFFICE_PATH`, else `soffice` on `PATH`); `OFFICE_TIMEOUT_S` (90) is how long LibreOffice may take for one file. See "Uploads and limits" |
-| `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS`, `FEATURE_NOTATION_MEMORY` | Content features, all off by default in code; which are on in production is in the production profile |
 | `FEEDBACK_QUESTIONS_ENABLED`, `EVENTS_ENABLED` | The two questions after a download, and content-free usage events (`events` table; see "Usage events"). Both on by default; the questions are stored as events, so they need both |
 | `ANALYTICS_ENABLED` | Product analytics (see "Product analytics"): PostHog loaded and sent through this app's own `/m/` proxy, page views plus a few named funnel events. **Off by default**: the privacy notice's "Cookies" section says there are no analytics. Production refuses to start with it on until the notice (`web/templates/privacy.html`) names PostHog and no longer says "no analytics" (`ops.launch.analytics_notice_problem`; `launch-check` lists the same). The notice has no version number, so the check reads its text |
 | `FEEDBACK_URL` | Where the footer's "Send feedback" link goes (http or https only). Unset: an email to `CONTACT_EMAIL`. A form service here is a new data processor: name it in the privacy notice first |
@@ -83,7 +82,7 @@ value and where that value came from. This page does not repeat those values.
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
 | `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $0.30 and 80; with `MODEL_PROVIDER=anthropic`, as in production, the dollar default is $1.00), so one dense page cannot use a long document's allowance |
 | `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: a letter in the other case, a power lost, added or moved, and ink no block accounts for are flagged by comparing the reading with the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
-| `MODEL_PROVIDER`, `OPENAI_API_KEY`, `MAIN_MODEL`, `CHEAP_MODEL` | Which provider answers (`openai` is the default in code; production's provider is in the production profile) and its key and models |
+| `MODEL_PROVIDER`, `OPENAI_API_KEY`, `MAIN_MODEL`, `CHEAP_MODEL` | Which provider answers (`anthropic` is the default, and what production runs), and the key and models of `openai` |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP`, `ANTHROPIC_REFUSAL_FALLBACK` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, how hard the models think, and the server-side refusal fallback. `MAIN_MODEL`/`CHEAP_MODEL` are then not used. docs/deploy.md, "Using Claude" |
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without an OpenAI key. Refused in production |
 | `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_REKEY`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). `MODEL_ANSWERS_REKEY=true` reads a file recorded before 2026-11-11 through its older keys and writes each row found that way again under the new one (docs/eval.md, "Recorded answers"). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
@@ -190,7 +189,7 @@ the owner shared the document with by email has it if their right is that one or
 | POST `/jobs/{id}/tables/{element_id}/read-cell` | review | Read a table's math cell with the equation step and check it like a typed edit (T3-11); rate limited (`reread`), one read at a time, spend capped |
 | GET, POST `/jobs/{id}/delete` | owner | A "Delete “<title>”?" confirmation page (the file, its upload time, the decisions made on it; the button is named `Delete “<title>”`, cut at 48 characters, and "No, keep it" is a button of the same size); only a POST with `confirm=yes` from that page deletes the job and everything made from it (WCAG 3.3.4, works without JavaScript). The list's Delete links open it with `?from=app`, so "No, keep it" goes back to the list. The account, course and upload-discard confirmations follow the same pattern (`page-confirm` body class, compact footer), and so do the questions for removing a person (a course's People section, the share page, the Admin page), a symbol and a class link: one heading that is the question, a short paragraph of what is lost, and two choices of the same size, the destructive button named for the thing and "No, keep it". `_delete_notes.html` ("Not reached by deleting": backups, what was already sent to the AI providers) is added to the pages that delete stored documents, files, a course or the account, since only those leave copies behind; removing access deletes nothing, so those pages do not carry it. The older delete pages and the newer ones are the one shape (WS24.6, O-108) |
 | GET, POST `/jobs/{id}/feedback` | view | The two optional questions after a download, on a page of their own; POST stores them as usage events, once per document (404 when the questions are off) |
-| GET, POST `/courses` | signed in | Courses (with `FEATURE_NOTATION_MEMORY` only, else 404): the user's courses; add one ("Courses and notation" below) |
+| GET, POST `/courses` | signed in | Courses: the user's courses; add one ("Courses and notation" below) |
 | GET `/courses/{id}/download` | owner | One zip of the ready documents converted for the course ("Several files, courses and download all"); `?format=` as for `/app/download` |
 | GET `/courses/{id}`; POST `/courses/{id}/rename`, `/courses/{id}/entries` | owner | A course's notation (an editable starter set of common bold vectors and matrices while it has none), its documents, rename and delete as separate sections; add a symbol |
 | POST `/courses/{id}/starter` | owner | Add the checked starter rows as edited (`notation.add_starter`); nothing is added unchecked |
@@ -1315,7 +1314,7 @@ with it), nothing is converted or counted, and the person is sent to `/uploads/{
 
 ### Several files, courses and download all
 
-With `FEATURE_NOTATION_MEMORY` on, the course page lists the documents converted for the
+The course page lists the documents converted for the
 course ("Documents in this course", the same list as My documents, polling
 `/app/documents?course=<id>` while any is converting) and offers "Download all N ready
 documents (zip)". My documents offers the same for everything the person has (when more are ready
@@ -1431,7 +1430,7 @@ wants a colleague or an accessibility coordinator to read it or to review it wit
 
 An owner gives a person, by the address they sign in with, the right to `view` or `review` every
 document of one course, now and later. Behind `FEATURE_COURSE_GRANTS` (off in code and in the
-production profile; it also needs `FEATURE_NOTATION_MEMORY`, because courses do). Off, there is no
+production profile). Off, there is no
 People section, the two routes answer the same 404 as a wrong address, and a `course_grants` row
 that exists gives **no** right. Before turning it on read docs/deploy-railway.md, "Before
 `FEATURE_COURSE_GRANTS` is turned on". docs/security.md, "Course grants", has the access rule.
@@ -1877,13 +1876,10 @@ purpose: the operator console and `ops` reports (ISO days, for sorting and pasti
 
 ## Courses and notation (`web/routes/courses.py`, `web/notation.py`)
 
-Only with `FEATURE_NOTATION_MEMORY` on. Off, every `/courses` route is a 404, the upload
-form shows no course choice and ignores a `course` field, and the job page and review
-screen show nothing about courses. The pipeline side is in docs/steps.md "Course
-notation" and docs/layout.md "Bold letters in prose".
+The pipeline side is in docs/steps.md "Course notation" and docs/layout.md "Bold letters in
+prose".
 
-- **Courses** (`/courses`, "Courses" in the main navigation for a signed-in user while
-  the flag is on): a table of the user's courses with how many symbols each has,
+- **Courses** (`/courses`, "Courses" in the main navigation for a signed-in user): a table of the user's courses with how many symbols each has,
   and a form to add one. A name is one line of up to 200 characters, not the same as
   another of the user's courses (ignoring case); up to 50 courses. A course page lists
   its symbols (the styled letter, its words, what it means, the note, "By you" or "From a
@@ -1942,9 +1938,9 @@ notation" and docs/layout.md "Bold letters in prose".
   LaTeX source are not seen: the PDF holds the expanded symbols, so the commands above
   are what can be found.
 - **Worker.** Before converting, `notation.conversion_options` loads the course's symbols
-  into the run's `ConversionOptions` (the settings' flags plus `notation`). The list is
+  into the run's `ConversionOptions` (`notation`). The list is
   read when the job runs, so a symbol added while it waits is used. A job without a
-  course, or a course without symbols, runs with the settings' flags as before.
+  course, or a course without symbols, runs without notation.
 - **Review screen.** For an equation whose PDF text or proposal has a letter the course
   lists, the card has one line: "Your course notation: bold d is a vector." When the
   course was the reason for the decision (the PDF's text cannot show bold), a second line
@@ -2627,10 +2623,10 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   process also means one document is never in memory another was in). Measured on the
   development box (16 cores, other work running; fake models; a warm web process for the
   in-process figure): the 2-page `lecture_notes.pdf`, median of 7 runs, 0.43 s in process and
-  2.46 s in the child (+2.0 s; with `FEATURE_TABLES` 0.36 s and 2.49 s); a 7-page paper, median of
+  2.46 s in the child (+2.0 s; with tables rebuilt 0.36 s and 2.49 s); a 7-page paper, median of
   3 runs, 12.3 s and 13.6 s (+1.4 s; with tables 12.8 s and 14.5 s, +1.7 s). The overhead is
-  about 1.4-2 s a job here, from starting Python and importing the pipeline; with
-  `FEATURE_TABLES` the child also loads the table models, which `PRELOAD_TABLE_MODELS` no
+  about 1.4-2 s a job here, from starting Python and importing the pipeline; the
+  child also loads the table models, which `PRELOAD_TABLE_MODELS` no
   longer does in the web process (the models would only sit in memory there). On one vCPU the
   imports and the model load take longer (deploy.md, "Sizing": 4-5 s for the models alone).
 - *Still in the web process.* Not conversions: the sample document's crops (`web/sample.py`,
@@ -3031,7 +3027,7 @@ image itself without script).
   from them, **Keep without a description**: the one choice that takes the description from students who use
   a screen reader, so it needs a checkbox ("I understand: screen reader users get no description"; the server
   refuses it unchecked, `FIGURE_KEEP_ACK`). The alt-text help is for the kind of figure it is
-  (`routes/review.ALT_GUIDANCE`: chart, diagram, photo, illustration, table image, other). With long descriptions on (docs/steps.md), a chart's
+  (`routes/review.ALT_GUIDANCE`: chart, diagram, photo, illustration, table image, other). A chart's
   data table comes right under the image (`table_html`, in a box that scrolls sideways
   and takes focus; its cells never break a number across lines, `table-view`). When its
   values were read from the image it is not in the student file: it is offered as an
@@ -3051,7 +3047,7 @@ image itself without script).
   either changed is refused like a changed alt text ("You changed the longer
   description. Choose Save edit ..."). The long description field is shown when the
   figure has a long description or a table in the file, and, empty, for a chart or
-  diagram described with long descriptions on but left without one (the notice
+  diagram described with the long prompt but left without one (the notice
   `long_description_missing`), and for a picture of writing without a transcription (the notice
   `picture_writing_not_transcribed`), so the reviewer can write it (text a reviewer writes or
   changes for such a figure is recorded as its text, `FigureFix.transcribed`; the details then say
@@ -3210,7 +3206,7 @@ for the decision went away. Now an edit gets what the equation step runs on a pr
 the same cleaning, the LaTeX validators, the conversion, the MathML checks, the spoken
 version, and the cross-checks against the PDF's own text (letters, digits and Greek
 letters; letter styles, such as a vector's bold, and the style of each letter against its glyph's font; signs and relations; a reading that goes on past the box is compared with the glyphs it covers, `docs/steps.md`), with the step's
-check names and codes. With FEATURE_NOTATION_MEMORY and a job read for a course, the
+check names and codes. For a job read for a course, the
 check runs with that course's notation in force (`web.notation.in_force`, the options
 the run had): a letter the course writes bold is evidence for the style check where the
 PDF shows no bold at all, and the spoken version reads it by its meaning ("vector d"),
@@ -4520,7 +4516,7 @@ test fails when a table with a user id is added without it.
 | `uv run pytest tests/test_web_office_upload_together.py` | Word files among several files, a large Word file kept for choosing its pages, Word as a revised version, the time budget of one upload |
 | `uv run pytest tests/test_web_record.py` | The review record: the page and the CSV, decisions with who and when, what was not checked, no "certification", owner only, nothing changed by asking, formula-safe cells |
 | `uv run pytest tests/test_notation_suggest.py tests/test_web_course_suggestions.py` | Notation suggested from documents: what is found and guessed, the course and job pages, checking and meanings, ownership, CSRF, skipped duplicates, logs without symbols |
-| `uv run pytest tests/test_web_courses.py` | Courses and notation: the flag off, ownership (404), CSRF, every accepted symbol form and the errors, the upload's course, the worker's options, the review card and "remember", logs without course content, erasure |
+| `uv run pytest tests/test_web_courses.py` | Courses and notation: ownership (404), CSRF, every accepted symbol form and the errors, the upload's course, the worker's options, the review card and "remember", logs without course content, erasure |
 | `uv run pytest -m browser tests/test_web_courses_browser.py` | Chromium: axe on every courses page and error state, the upload choice, the job page and the remember offer; 320 px reflow with text spacing; the whole flow without JavaScript |
 | `uv run pytest -m browser tests/test_web_job_page_browser.py` | Chromium: the job page in each state (axe at 1280 and 320 px, reflow with text spacing, htmx steps outside the live region, draft and language without JavaScript, the one-click download) |
 | `uv run pytest -m browser tests/test_web_ux_browser.py` | Chromium: My documents, the posting help, the questions after a download, the deleted-document page and the usage tables (axe at 1280 and 320 px, reflow with text spacing, no-JS), local times, the upload check, the list refreshing with focus kept |

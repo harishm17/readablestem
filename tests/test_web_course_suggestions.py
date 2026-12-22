@@ -32,7 +32,7 @@ VEC_V = canonical_symbol(r"\vec{v}")
 
 @pytest.fixture
 def web(tmp_path):
-    env = WebEnv(tmp_path, feature_notation_memory=True)
+    env = WebEnv(tmp_path)
     with env.running() as client:
         env.allow(ALICE)
         env.allow(BOB)

@@ -43,6 +43,8 @@ EQ_F = '<math display="block"><mi>F</mi><mo>=</mo><mi>m</mi><mi>a</mi></math>'
 
 
 def settings(**overrides) -> Settings:
+    """The OpenAI models unless a test names a provider: the eval tests name their ids."""
+    overrides.setdefault("model_provider", "openai")
     return Settings(_env_file=None, **overrides)  # type: ignore[call-arg]
 
 

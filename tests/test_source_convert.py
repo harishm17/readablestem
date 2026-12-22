@@ -13,6 +13,7 @@ from readablestem.source import envelope
 from readablestem.source.convert import SourceFailed, convert_source
 from readablestem.source.support import SUPPORT
 from source_support import LOSSES, fixture, loss_upload, make_zip, needs_latexml, png_bytes
+from steps_support import NO_FIGURE_DETAILS
 
 pytestmark = needs_latexml
 
@@ -106,6 +107,7 @@ def test_figures_from_the_project_go_through_the_figure_step():
             "decorative": False,
             "alt": "A red box",
             "confidence": 0.95,
+            **NO_FIGURE_DETAILS,
         }
 
     client = FakeVisionClient(responders={"figure": figure})

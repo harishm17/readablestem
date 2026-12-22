@@ -642,7 +642,7 @@ its checks and the width estimate's calibration: [tables.md](tables.md).
 
 ## Long descriptions and chart data
 
-With long descriptions on (FEATURE_LONG_DESCRIPTIONS, docs/steps.md), a chart, diagram
+A chart, diagram
 or complex illustration can have a long description and a chart its data table
 (`FigureFix.long_description`, `data_table`). Following the W3C WAI complex images
 tutorial (a short alt on the image, a long description next to it), they are written
@@ -1845,7 +1845,7 @@ draws bullets with Symbol glyphs at private-use code points); the HTML file stay
 5. A step that raises becomes FAILED `internal_error`; a crop that fails, FAILED
    `crop_error`. Only the exception type is logged, never its message (it may quote the
    document). The exception is a misconfigured run: `config.ConfigError` (no
-   OPENAI_API_KEY; WP1's client reads it on its first request) or
+   API key for the provider; the client reads it on its first request) or
    `pricing.UnknownModelError` (an unpriced model) would fail every element the same
    way, so the first one stops the run (queued steps are cancelled, nothing new starts)
    and `convert_pdf` re-raises it. The CLI turns it into `error: ...`; the web worker
@@ -1873,7 +1873,7 @@ draws bullets with Symbol glyphs at private-use code points); the HTML file stay
    `static_checks`.
 11. `pipeline.notices.from_fixes` derives the notices that follow from the fixes (a
    table shown as an image, a scanned page, a color-only figure, a chart or diagram
-   without a long description when long descriptions are on) and merges them with the
+   without a long description) and merges them with the
    others on `DocumentResult.notices` (one per code and element, or code and page with a
    count).
 
@@ -1902,10 +1902,11 @@ line under "Draft:" says the file is a draft because decisions are still open.
 
 `--max-usd` caps this run with an in-memory spend guard; `MAX_USD_PER_JOB` and
 `MAX_MODEL_CALLS_PER_JOB` cap it too. Before converting, a real run checks that
-OPENAI_API_KEY is set and that MAIN_MODEL and CHEAP_MODEL have prices: either problem is
+the provider's key is set (`ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` with
+`MODEL_PROVIDER=openai`) and that its two models have prices: either problem is
 `error: ...` and exit 2, and nothing is written. `--fake` uses the offline fake client
 (no key needed); its answers are placeholders (an equation "x", a figure "Figure
-(offline placeholder)", with long descriptions on an empty one, and with tables on a
+(offline placeholder)" with an empty long description, a
 one-cell table "Table (offline placeholder)", each a decision: `models.OFFLINE_DEFAULTS`),
 so the HTML opens with the note "Offline test run: equations, figure descriptions and tables in
 this file are placeholders from a fake model, not conversions. Do not publish it." Progress
@@ -1955,8 +1956,7 @@ Keep the two in step when a limit changes.
 - An equation wider than the screen does not wrap: it scrolls sideways inside its own
   box (a tab stop when it may not fit a phone screen).
 - NEEDS_REVIEW items look like converted ones in an export made before review.
-- A data table is rebuilt only with `FEATURE_TABLES` on (off by default in code; production's value is in `src/readablestem/ops/production.profile.toml`). Off, or when
-  the model cannot read it, the table stays an image with its "not converted" note and a
+- When the model cannot read a data table, it stays an image with its "not converted" note and a
   required decision. A table the detector misses (an unruled table of numbers only)
   stays in the text flow, sometimes read as a display equation; a grid of key terms
   printed with rules becomes a list of its terms.

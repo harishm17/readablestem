@@ -42,11 +42,11 @@ def test_the_key_is_a_secret_and_never_in_the_repr():
 
 def test_production_needs_the_key_of_the_selected_provider_only():
     with pytest.raises(ConfigError, match="OPENAI_API_KEY"):
-        settings(**PROD).check_production()
+        settings(**PROD, model_provider="openai").check_production()
     with pytest.raises(ConfigError, match="ANTHROPIC_API_KEY"):
         settings(**PROD, model_provider="anthropic", openai_api_key="sk-o").check_production()
     settings(**PROD, model_provider="anthropic", anthropic_api_key="sk-ant").check_production()
-    settings(**PROD, openai_api_key="sk-o").check_production()
+    settings(**PROD, model_provider="openai", openai_api_key="sk-o").check_production()
     # A blank Anthropic key is as missing as no key.
     with pytest.raises(ConfigError, match="ANTHROPIC_API_KEY"):
         settings(**PROD, model_provider="anthropic", anthropic_api_key="  ").check_production()
@@ -64,7 +64,7 @@ def test_production_needs_the_key_of_the_selected_provider_only():
 def test_the_privacy_page_names_the_provider_that_receives_the_images(tmp_path):
     from fixtures.web.support import WebEnv
 
-    with WebEnv(tmp_path / "openai").running() as client:
+    with WebEnv(tmp_path / "openai", model_provider="openai").running() as client:
         page = client.get("/privacy").text
     assert "OpenAI." in page and "Anthropic" not in page
 

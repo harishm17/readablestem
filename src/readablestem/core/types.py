@@ -1928,26 +1928,21 @@ class AppliedSymbol(BaseModel):
 
 
 class ConversionOptions(BaseModel):
-    """Per-conversion choices beyond `Settings`: the feature flags in force and the
-    course's notation. `pipeline.run.convert_pdf` takes one (from the job: the flags and
-    the job's course); with none it uses `from_settings`. Steps read the one in force
-    with `pipeline.options.current()`.
+    """Per-conversion choices beyond `Settings`: the course's notation and what was chosen
+    at upload. `pipeline.run.convert_pdf` takes one (from the job); with none it uses
+    `from_settings`. Steps read the one in force with `pipeline.options.current()`.
 
     Options decide what the steps produce, never how a stored result is rendered: the
     review screen re-renders the HTML from the stored result alone.
     """
 
     notation: list[NotationEntry] = Field(default_factory=list)
-    tables: bool = False
-    long_descriptions: bool = False
-    notation_memory: bool = False
     # Scanned and handwritten pages are read from an image of the page (ADR 0007).
     image_pages: bool = False
     # The document is an exam or graded assessment: figure alt text describes what is
     # shown and never the result (prompt `figure_exam.md`), and the long description and
-    # data table, which give values and trends, are not asked for even when
-    # `long_descriptions` is on. A per-job choice (the upload form), not a deployment
-    # flag, so `from_settings` leaves it off.
+    # data table, which give values and trends, are not asked for. A per-job choice (the
+    # upload form), not a deployment flag, so `from_settings` leaves it off.
     exam_mode: bool = False
     # The language the person chose at upload ("Language of the document"): the document's
     # language, stated (`text_pass`). Left out of the dump, so it is no part of a step's key:
@@ -1956,13 +1951,8 @@ class ConversionOptions(BaseModel):
 
     @classmethod
     def from_settings(cls, settings: Settings) -> ConversionOptions:
-        """The flags from settings (FEATURE_*), no notation."""
-        return cls(
-            tables=settings.feature_tables,
-            long_descriptions=settings.feature_long_descriptions,
-            notation_memory=settings.feature_notation_memory,
-            image_pages=settings.feature_image_pages,
-        )
+        """What the settings say for every conversion: no notation, not an exam."""
+        return cls(image_pages=settings.feature_image_pages)
 
 
 # Stages of a conversion as the job page shows them, in order.

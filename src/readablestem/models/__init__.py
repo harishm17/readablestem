@@ -73,7 +73,7 @@ OFFLINE_DEFAULTS: dict[str, dict | None] = {  # same shape as FakeVisionClient.d
         ],
     },
 }
-# With long descriptions on, the figure step asks for more fields (`figure_long.md`).
+# Outside an exam the figure step asks for more fields (`figure_long.md`).
 _OFFLINE_LONG_FIGURE = {
     "long_description": "",
     "long_description_unsure": False,

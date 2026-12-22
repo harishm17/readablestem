@@ -53,7 +53,7 @@ RULES = ("max_drop", "max_rel_increase", "max_increase")
 # file that does not exist yet (the table step's, until it sends prompts) is skipped.
 PROMPT_FILES = {
     "equation": "equation",
-    "figure": "figure",
+    "figure": "figure_long",
     "judge": "judge_figure",
     "table": "table",
 }
@@ -657,6 +657,10 @@ RETIRED_FLAGS: dict[str, Any] = {
     "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
     "pipeline.page_order.DEFAULT_EFFORT": "medium",
     "ACCEPT_CONFIDENCE_BY_MODEL": {},
+    # ... and the content features production had on, which are how a conversion works now
+    "FEATURE_TABLES": True,
+    "FEATURE_LONG_DESCRIPTIONS": True,
+    "FEATURE_NOTATION_MEMORY": True,
 }
 
 
@@ -706,9 +710,10 @@ def check_current(
     for key, version in sorted((report.get("prompt_versions") or {}).items()):
         if key in versions and version != versions[key]:
             stale.append(f"{key} prompt {version} (code: {versions[key]})")
-    for key, model in sorted((report.get("models") or {}).items()):
-        if key in models and model != models[key]:
-            stale.append(f"{key} model {model} (code: {models[key]})")
+    if report.get("client") not in NO_MODEL_CLIENTS:  # (no model called: none to be stale)
+        for key, model in sorted((report.get("models") or {}).items()):
+            if key in models and model != models[key]:
+                stale.append(f"{key} model {model} (code: {models[key]})")
     if flags is not None:
         recorded = report.get("flags")
         if isinstance(recorded, dict):
@@ -979,10 +984,6 @@ def run_gate(
             else:
                 main, cheap = MAIN_MODEL, CHEAP_MODEL
             models = {"main": main, "cheap": cheap, "judge": main}
-            if (
-                current.get("client") == "fake"
-            ):  # a run that called no model has no model to be stale
-                models = {}
             check_current(current, code_versions(), models, PIPELINE_VERSION, code_flags(current))
         result = gate(
             current, baseline, load_tolerances(tolerance_path), load_floors(tolerance_path)

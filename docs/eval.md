@@ -445,10 +445,10 @@ the 2000-character fence limit; 2 of the 13 sample references exceed 800 charact
 Output schema: `conveys_key_information` (bool), `factual_error` (bool), `score` (1-5),
 `confidence` (0-1).
 
-#### Long descriptions (FEATURE_LONG_DESCRIPTIONS on)
+#### Long descriptions
 
-With `FEATURE_LONG_DESCRIPTIONS=true` in the environment, the figures task runs the step
-with the options the app would use (`ConversionOptions.from_settings`), so it sends the
+The figures task runs the step with the options the app would use
+(`ConversionOptions.from_settings`), so it sends the
 long prompt (`figure_long.md`). The gold figures are images, so the step gets no PDF
 text from inside the figure: every data table counts as read from the image. A second
 judge (`judge.judge_long`, prompt `models/prompts/judge_long_description.md`, a rubric of
@@ -921,8 +921,8 @@ uv run readablestem gold fetch --book physics --pages 3 --chapter 2 --date 2026-
 printed from and the equation contexts are read from. After that, rendering is offline
 except for figure images (downloaded once).
 
-Real runs need `OPENAI_API_KEY` in `.env` (or `ANTHROPIC_API_KEY` with `--provider
-anthropic`) and a spend cap. Each model call reserves its
+Real runs need `ANTHROPIC_API_KEY` in `.env` (or `OPENAI_API_KEY` with `--provider
+openai`) and a spend cap. Each model call reserves its
 worst case before it is sent (about $0.020 on gpt-6.1-sol, $0.001 on gpt-6-luna, from
 `estimate_max_cost_usd`), so the cap must stay above actual spend by at least one
 reservation. When a reservation is refused the run stops, keeps what finished, and marks
@@ -961,12 +961,6 @@ uv run readablestem eval pipeline --task equations --max-usd 0.50 --items data/e
 uv run readablestem eval pipeline --task headings  --max-usd 0.01
 uv run readablestem eval pipeline --task figures   --max-usd 0.50 --items data/eval/judged.jsonl
 uv run readablestem eval pipeline --task document  --max-usd 2.00 --items data/eval/items-document.jsonl
-```
-
-The figures task with long descriptions on (about $0.13 for the 13 gold figures):
-
-```
-FEATURE_LONG_DESCRIPTIONS=true uv run readablestem eval pipeline --task figures --max-usd 1.00 --out .local/eval/figures-long.json --items .local/eval/figures-long.jsonl
 ```
 
 `--limit N` takes the first N equations or figures, or the first N pages. `--fake` swaps
@@ -1249,10 +1243,9 @@ pages pass (the document task reads typed PDFs and never calls that pass; the co
 production profile, because the `latest-*` reports run at the code defaults, where the page
 reader is off); a change to the Claude model pair
 needs all four Claude reports (equations, headings, figures, document); the OpenAI pair
-needs the tables report, which records it. A prompt or a model setting the tables do not
-list fails with the name of the table to add it to (`PROMPT_REPORTS`, `MODEL_REPORTS`): no
-report is assumed to send it. Unlisted on purpose, because no report sends them: the `*_facts`
-prompts (off everywhere) and `DECISIONS_MODEL`.
+needs none, because no committed report was made with it. A prompt or a model setting the tables
+do not list fails with the name of the table to add it to (`PROMPT_REPORTS`, `MODEL_REPORTS`): no
+report is assumed to send it.
 
 **A report counts when it was made with the change that needs it, judged by content.** Let R be
 the commit the report says made it: `provenance.commit` of a report or record (the top-level
@@ -1669,8 +1662,8 @@ cells; `eval/table_maths.py`), and the chemistry measurements are in [chemistry.
 
 | Mode | What runs | Scored grid | Review load | Spend |
 |---|---|---|---|---|
-| `local` | `layout.analyze` (detection and the grid from the PDF's own words and lines) | `Element.table` | `table_step.rebuild` with tables off: each table kept as an image, a required decision | none (no `--max-usd`) |
-| `model` | the same, then `table_step.rebuild` on each table's crop with tables on (pool of `--concurrency` threads) | `Fix.table.grid`; a table kept as an image scores 0 | the step's own tiers | `--max-usd` caps it (`--fake` for plumbing) |
+| `local` | `layout.analyze` (detection and the grid from the PDF's own words and lines) | `Element.table` | none of the table step: each table counts as kept as an image, a required decision | none (no `--max-usd`) |
+| `model` | the same, then `table_step.rebuild` on each table's crop (pool of `--concurrency` threads) | `Fix.table.grid`; a table kept as an image scores 0 | the step's own tiers | `--max-usd` caps it (`--fake` for plumbing) |
 
 Detection is matched on the detector's own grid in both modes, so a table the step kept as
 an image still counts as found. A step that raises becomes a FAILED fix

@@ -75,8 +75,6 @@ PARTS = ("dev", "dev2", "heldout", "fresh", "fresh2", "fresh3", "fresh4", *FRESH
 # The registered settings of the two ReadableSTEM arms of fresh5 (registration section 3); a
 # run gets these and nothing else from its environment but the key.
 _FRESH5_COMMON = {
-    "FEATURE_TABLES": "true",
-    "FEATURE_NOTATION_MEMORY": "true",
     "ANTHROPIC_MAIN_MODEL": "claude-opus-5-5",
     "ANTHROPIC_CHEAP_MODEL": "claude-haiku-5-5",
     "ANTHROPIC_EFFORT_MAIN": "medium",
@@ -310,10 +308,6 @@ def cmd_rs(args: argparse.Namespace) -> int:
         if args.part not in FRESH5_PARTS:
             raise SystemExit("--settings is for the fresh5 folders")
         apply_registered_settings(args.settings)
-    if args.tables:
-        os.environ["FEATURE_TABLES"] = "true"
-    if args.notation_memory:
-        os.environ["FEATURE_NOTATION_MEMORY"] = "true"
     from readablestem.cli import eval_cli
     from readablestem.cli.main import build_parser
 
@@ -680,10 +674,6 @@ def main() -> int:
             p.add_argument("--max-usd", type=float, required=True)
             p.add_argument("--tag", default="rs")
             p.add_argument("--offline", action="store_true")
-            p.add_argument("--tables", action="store_true", help="FEATURE_TABLES on")
-            p.add_argument(
-                "--notation-memory", action="store_true", help="FEATURE_NOTATION_MEMORY on"
-            )
             p.add_argument(
                 "--seed-answers-from", help="tag whose answers file this run starts from"
             )

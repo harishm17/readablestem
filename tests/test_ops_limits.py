@@ -38,10 +38,6 @@ def test_affordable_concurrency_follows_the_money_that_is_left():
     assert limits.affordable_concurrency(claude, budget_usd=0.0) == 1
     four = settings(model_provider="anthropic", model_concurrency=4)
     assert limits.affordable_concurrency(four, budget_usd=10.0) == 4
-    # long descriptions on do not cost a one-page job on Claude any of its seven at $1.00:
-    # the roomy retry of a cut-off figure answer holds its own worst case only if it happens
-    described = settings(model_provider="anthropic", feature_long_descriptions=True)
-    assert limits.affordable_concurrency(described, budget_usd=1.0) == 7
 
 
 def test_openai_page_cap_on_claude_is_refused_in_production():
@@ -56,7 +52,7 @@ def test_a_daily_cap_below_the_calls_held_at_once_is_refused_in_production():
     with pytest.raises(ConfigError, match="DAILY_SPEND_CAP_USD"):
         s.check_production()
     # the same cap is fine on OpenAI, whose reservations are a tenth of the size
-    settings(**{**PROD, "daily_spend_cap_usd": 1.0}).check_production()
+    settings(**{**PROD, "model_provider": "openai", "daily_spend_cap_usd": 1.0}).check_production()
 
 
 def test_a_job_cap_below_one_reservation_for_each_step_at_once_is_refused_when_it_is_set():

@@ -65,8 +65,8 @@ class Finding:
 
 def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) -> float:
     """Worst-case cost of the dearest single call the enabled steps can make: equations
-    and figures always; long descriptions and tables when their flags are on and
-    `optional_steps` is True. The images are priced at their largest, a 2048 px crop (what
+    and short figure answers always; long descriptions and tables when `optional_steps`
+    is True. The images are priced at their largest, a 2048 px crop (what
     the pipeline's crops are cut to), and the neighbouring text at its largest."""
     from readablestem.models.base import fence_untrusted
     from readablestem.models.pricing import (
@@ -90,9 +90,8 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
             # than its row was sized for each hold the row plus the extra output they ask for
             # when they happen, and are skipped or refused when the budget cannot hold it, so
             # they do not size how many calls of a job run at once.
-            if optional_steps and settings.feature_long_descriptions:
+            if optional_steps:
                 limits.append(("figure", figure_step.LONG_MAX_OUTPUT_TOKENS))
-            if optional_steps and settings.feature_tables:
                 limits.append(("table", RESERVATION_OUTPUT_TOKENS["table"]))
             for step, tokens in limits:
                 worst = estimate_max_cost_usd(

@@ -32,7 +32,7 @@ def test_production_refuses_dev_login_and_sqlite():
         google_client_id="id",
         google_client_secret="secret",
         cron_token="t" * 40,
-        openai_api_key="sk-test",
+        anthropic_api_key="sk-test",
         contact_email="a@example.org",
         base_url="https://example.org",
     )

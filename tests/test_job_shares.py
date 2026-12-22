@@ -153,7 +153,6 @@ def _site(tmp_path, *, ready: bool):
     env = WebEnv(
         tmp_path,
         feature_class_link=True,
-        feature_notation_memory=True,
         feature_course_grants=True,
     )
     with env.running() as owner:

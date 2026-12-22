@@ -38,7 +38,6 @@ def text_of(html: str) -> str:
 def web(tmp_path):
     env = WebEnv(
         tmp_path,
-        feature_notation_memory=True,
         max_upload_mb=1,
         max_large_upload_mb=4,
         max_pages_per_job=30,
@@ -283,14 +282,6 @@ def test_the_zip_is_bounded(monkeypatch):
     monkeypatch.setattr(bundle, "MAX_BYTES", 20)
     made = bundle.build([("A", "a.html", "x" * 15), ("B", "b.html", "y" * 15)])
     assert [n for _, n in made.included] == ["a.html"] and made.left_out_size == 1
-
-
-def test_with_courses_off_the_course_zip_is_a_404(tmp_path):
-    env = WebEnv(tmp_path)  # FEATURE_NOTATION_MEMORY off
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        assert client.get(f"/courses/{'0' * 32}/download").status_code == 404
 
 
 def test_every_file_after_the_first_counts_for_the_rate_limit(tmp_path, monkeypatch):

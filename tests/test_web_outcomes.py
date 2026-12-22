@@ -53,7 +53,7 @@ CAP = 1.0
 
 def costly_client(settings: Settings, budget: JobBudget) -> FakeVisionClient:
     """Offline answers whose calls really cost something: a main-model call settles at
-    about $0.02, so a few of them use up a small remainder of the daily cap."""
+    about $0.05, so a few of them use up a small remainder of the daily cap."""
     return FakeVisionClient(
         defaults=copy.deepcopy(OFFLINE_DEFAULTS), budget=budget, output_tokens=2000
     )
@@ -155,7 +155,7 @@ def test_a_job_the_daily_cap_stops_part_way_is_not_shown_as_a_normal_success(env
     """The audit's at-cap scenario: before, this ended "Finished. The accessible HTML is
     ready." with error_code None and no hint that most of it was not converted."""
     job_id = job_id_from(upload(env.browser, (LAYOUT / "lecture_notes.pdf").read_bytes()))
-    leave_under_cap(env, 0.05)  # more than one call's worth, so the job is claimed
+    leave_under_cap(env, 0.2)  # more than one call's worth, so the job is claimed
     assert real_worker(env, costly_client).run_once() == job_id
 
     job = env.job(job_id)
@@ -340,7 +340,7 @@ def test_fake_models_answer_offline_and_are_refused_in_production(tmp_path):
         google_client_id="id",
         google_client_secret="secret",
         cron_token="t" * 32,
-        openai_api_key="k",
+        anthropic_api_key="k",
         contact_email="c@example.org",
         database_url="postgresql+psycopg://x@localhost/db",
         base_url="https://example.org",

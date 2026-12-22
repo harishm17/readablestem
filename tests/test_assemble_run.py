@@ -43,6 +43,7 @@ from readablestem.pipeline import (
 )
 from readablestem.pipeline.layout import Layout, LayoutError
 from readablestem.pipeline.run import CONTEXT_CHARS, PipelineOutput, convert_pdf
+from steps_support import NO_FIGURE_DETAILS
 
 PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
 
@@ -528,6 +529,7 @@ def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_a
                 "decorative": False,
                 "alt": "A bar chart of three values.",
                 "confidence": 0.9,
+                **NO_FIGURE_DETAILS,
             },
         },
         budget=JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100),

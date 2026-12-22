@@ -111,7 +111,7 @@ def test_an_accept_is_not_carried_when_the_tool_now_proposes_something_else():
 
 @pytest.fixture
 def web(tmp_path):
-    env = WebEnv(tmp_path, feature_notation_memory=True)
+    env = WebEnv(tmp_path)
     with env.running() as client:
         env.allow(ALICE)
         env.allow(BOB)

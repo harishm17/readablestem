@@ -1,6 +1,6 @@
 """Long descriptions and chart data tables of complex figures (owned by the figures work).
 
-With long descriptions on (`ConversionOptions.long_descriptions`), the figure step asks
+Outside an exam (`ConversionOptions.exam_mode`), the figure step asks
 for more than short alt text (prompt `figure_long.md`): a long description for charts,
 diagrams and complex illustrations, the values of a chart as a data table, and whether
 the figure tells things apart by colour alone. This module holds the deterministic parts

@@ -234,11 +234,9 @@ def _zip_response(
     )
 
 
-def _courses_json(request: Request, user) -> bytes | None:
-    """The person's courses with their notation, or None when courses are switched off."""
+def _courses_json(request: Request, user) -> bytes:
+    """The person's courses with their notation."""
     ctx = get_ctx(request)
-    if not notation.enabled(ctx.settings):
-        return None
     courses = []
     with session_scope(ctx.factory) as session:
         for view in notation.list_courses(session, user.id):
@@ -312,9 +310,7 @@ def download_everything(request: Request, user: UserDep) -> Response:
             )
     for job_id, name in record_ids:
         files.append((bundle.record_path(name), record_csv_file(request, job_id, user)[0]))
-    courses = _courses_json(request, user)
-    if courses is not None:
-        files.append(("courses.json", courses))
+    files.append(("courses.json", _courses_json(request, user)))
     files.append(("account.json", _account_json(request, user)))
     log_event(logger, "everything_zipped", documents=len(record_ids))
     return Response(
@@ -339,9 +335,9 @@ def download_course(
     request: Request, course_id: str, user: UserDep, format: str = "html"
 ) -> Response:
     """The ready documents converted for one course, as one zip (a 404 for someone else's
-    course, or with courses switched off). `format` is as for `/app/download`."""
+    course). `format` is as for `/app/download`."""
     ctx = get_ctx(request)
-    if not notation.enabled(ctx.settings) or not JOB_ID.match(course_id):
+    if not JOB_ID.match(course_id):
         raise PageError(404, *NOT_FOUND)
     with session_scope(ctx.factory) as session:
         course = notation.owned_course(session, course_id, user.id)

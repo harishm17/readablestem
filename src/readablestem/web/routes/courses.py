@@ -1,7 +1,6 @@
 """Courses and their notation: /courses, a course's page, and "remember for this course".
 
-Only with `FEATURE_NOTATION_MEMORY` on; otherwise every route here is a 404, like any
-address that does not exist. With `FEATURE_COURSE_GRANTS` also on, the course page has a
+With `FEATURE_COURSE_GRANTS` on, the course page has a
 "People" section and two more owner-only POSTs (add or change a person, remove one) that give
 a person the right to view or review every document of the course (`web.shares`); with it off
 those two are 404 for everyone. The course pages themselves are the owner's alone either way.
@@ -69,11 +68,6 @@ COURSE_NOT_FOUND = (
 NOT_ADDED = "a document joins a course only when it is finished, yours and in no other course"
 
 
-def _require_feature(request: Request) -> None:
-    if not notation.enabled(get_ctx(request).settings):
-        raise PageError(404, *COURSE_NOT_FOUND)
-
-
 def _course(session: Session, course_id: str, user: CurrentUser) -> Course:
     if not JOB_ID.match(course_id):
         raise PageError(404, *COURSE_NOT_FOUND)
@@ -127,14 +121,12 @@ def _courses_page(
 
 @router.get("/courses")
 def courses_page(request: Request, user: UserDep) -> Response:
-    _require_feature(request)
     return _courses_page(request, user)
 
 
 @router.post("/courses", dependencies=[Depends(require_csrf)])
 @submit_once("course.create")
 def create_course(request: Request, user: UserDep, name: Field = "") -> Response:
-    _require_feature(request)
     try:
         with session_scope(get_ctx(request).factory) as session:
             course = notation.create_course(session, user.id, name)
@@ -188,7 +180,7 @@ def _course_page(
                 1 for row in listing.rows if row.status == "done" and not row.open_decisions
             ),
             "word_export": export_docx.available(),  # "Download all as Word" needs pandoc
-            "suggestions": notation.course_suggestions(session, get_ctx(request).settings, course),
+            "suggestions": notation.course_suggestions(session, course),
             "starter": notation.STARTER if not course.notation else (),
             "attachable": _attachable(session, user, course),
             "attach_cap": notation.MAX_ATTACH,
@@ -202,7 +194,7 @@ def _course_page(
 def _people(settings, session: Session, course: Course) -> dict[str, Any] | None:
     """What the "People" section prints (WS27.1): who has a grant on this course and with what
     right, the form's rights and the limit. None, so no section, while course grants are off."""
-    if not notation.course_grants_enabled(settings):
+    if not settings.feature_course_grants:
         return None
     return {
         "rows": [
@@ -238,14 +230,12 @@ def _attachable(session: Session, user: CurrentUser, course: Course) -> list[doc
 
 @router.get("/courses/{course_id}")
 def course_page(request: Request, course_id: str, user: UserDep) -> Response:
-    _require_feature(request)
     return _course_page(request, course_id, user)
 
 
 @router.post("/courses/{course_id}/rename", dependencies=[Depends(require_csrf)])
 @submit_once("course.rename")
 def rename_course(request: Request, course_id: str, user: UserDep, name: Field = "") -> Response:
-    _require_feature(request)
     try:
         with session_scope(get_ctx(request).factory) as session:
             course = _course(session, course_id, user)
@@ -268,7 +258,6 @@ def _confirm_delete_page(request: Request, course_id: str, user: CurrentUser) ->
 
 @router.get("/courses/{course_id}/delete")
 def confirm_delete(request: Request, course_id: str, user: UserDep) -> Response:
-    _require_feature(request)
     return _confirm_delete_page(request, course_id, user)
 
 
@@ -277,7 +266,6 @@ def confirm_delete(request: Request, course_id: str, user: UserDep) -> Response:
 def delete_course(request: Request, course_id: str, user: UserDep, confirm: Field = "") -> Response:
     """Delete only with `confirm=yes`; the "Delete course" button gets the question
     first. The documents converted for the course keep their results."""
-    _require_feature(request)
     if confirm != "yes":
         return _confirm_delete_page(request, course_id, user)
     with session_scope(get_ctx(request).factory) as session:
@@ -304,7 +292,7 @@ GRANT_OUTCOME = {
 def _require_people(request: Request) -> None:
     """404 for everyone, as for any address that is not there, while course grants are off.
     Asked before the course, so the answer does not say whether the course exists."""
-    if not notation.course_grants_enabled(get_ctx(request).settings):
+    if not get_ctx(request).settings.feature_course_grants:
         raise PageError(404, *COURSE_NOT_FOUND)
 
 
@@ -394,7 +382,6 @@ def add_entry(
     meaning: Field = "",
     note: Field = "",
 ) -> Response:
-    _require_feature(request)
     try:
         entry = notation.parse_entry(symbol, meaning, note)
         with session_scope(get_ctx(request).factory) as session:
@@ -438,7 +425,6 @@ def _entry_page(
 
 @router.get("/courses/{course_id}/entries/{entry_id}")
 def entry_page(request: Request, course_id: str, entry_id: str, user: UserDep) -> Response:
-    _require_feature(request)
     return _entry_page(request, course_id, entry_id, user)
 
 
@@ -453,7 +439,6 @@ def save_entry(
     meaning: Field = "",
     note: Field = "",
 ) -> Response:
-    _require_feature(request)
     try:
         entry = notation.parse_entry(symbol, meaning, note)
         with session_scope(get_ctx(request).factory) as session:
@@ -473,7 +458,6 @@ def confirm_remove_entry(
     request: Request, course_id: str, entry_id: str, user: UserDep
 ) -> Response:
     """The question the entry page's "Remove" link opens: it names the symbol and the course."""
-    _require_feature(request)
     with session_scope(get_ctx(request).factory) as session:
         course = _course(session, course_id, user)
         row = _entry(course, entry_id)
@@ -487,7 +471,6 @@ def confirm_remove_entry(
 @router.post("/courses/{course_id}/entries/{entry_id}/delete", dependencies=[Depends(require_csrf)])
 @submit_once("course.remove_entry")
 def remove_entry(request: Request, course_id: str, entry_id: str, user: UserDep) -> Response:
-    _require_feature(request)
     with session_scope(get_ctx(request).factory) as session:
         course = _course(session, course_id, user)
         owned_id = course.id  # the redirect is built from the owned row, not the request
@@ -515,7 +498,6 @@ def add_suggestions(
     (T3-12, source "document"). Each row of the form has a hidden key and a meaning; `pick`
     holds the row numbers that were ticked. Only symbols the documents use now are taken
     (the offer is worked out again here), and nothing is added when none is ticked."""
-    _require_feature(request)
     ctx = get_ctx(request)
     chosen: dict[str, str] = {}
     for number in pick:
@@ -535,7 +517,7 @@ def add_suggestions(
         if not chosen:
             added, skipped = [], 0
         else:
-            offered = notation.course_suggestions(session, ctx.settings, course, row)
+            offered = notation.course_suggestions(session, course, row)
             added, skipped = notation.add_suggested(session, course, offered, chosen)
     if not chosen:
         flash(
@@ -572,7 +554,6 @@ def add_starter(
     """Add the starter symbols the instructor ticked, as they edited them (a small set of
     bold vectors and matrices, `notation.STARTER`). Each row has a symbol and a meaning;
     `pick` holds the row numbers that were ticked. Nothing is added when none is ticked."""
-    _require_feature(request)
     rows: list[tuple[str, str]] = []
     for number in pick:
         if number.isascii() and number.isdigit() and int(number) < min(len(symbol), len(meaning)):
@@ -617,7 +598,6 @@ def add_documents(
 ) -> Response:
     """Add documents already converted, with no course yet, to this course. They are listed
     under it and their review screen uses its notation; they are not converted again."""
-    _require_feature(request)
     ids = list(dict.fromkeys(j for j in job if JOB_ID.match(j)))
     with session_scope(get_ctx(request).factory) as session:
         course = _course(session, course_id, user)
@@ -674,7 +654,6 @@ def remember(
 ) -> Response:
     """Add a letter a review decision settled to the job's course (source "review"),
     then go back to the review screen where the reviewer was."""
-    _require_feature(request)
     from readablestem.web.routes.split import review_url
 
     if not JOB_ID.match(job):
@@ -732,10 +711,8 @@ def review_context(
     """For the review screen (`routes/split.py`): `course_notation`, what the job's
     course says about the equation shown (`shown`, an element id), and `remember`, the
     offer to keep a styled letter the last decision settled (the last one-time notice
-    names its element). Empty with the feature off."""
+    names its element)."""
     ctx = get_ctx(request)
-    if not notation.enabled(ctx.settings):
-        return {}
     last = flashes[-1].get("element_id") if flashes else None
     decided = last if isinstance(last, str) and ELEMENT_ID.match(last) else None
     with session_scope(ctx.factory) as session:
@@ -744,10 +721,10 @@ def review_context(
             return {}
         fix = result.fix_for(shown) if shown else None
         element = next((e for e in result.elements if e.id == shown), None) if shown else None
-        card = notation.card_notation(session, ctx.settings, job, element, fix)
+        card = notation.card_notation(session, job, element, fix)
         # Keeping a letter changes the owner's course, so only the owner is offered it.
         offer = (
-            notation.remember_offer(session, ctx.settings, job, result, decided)
+            notation.remember_offer(session, job, result, decided)
             if decided and job.user_id == user.id
             else None
         )

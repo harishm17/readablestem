@@ -1,8 +1,7 @@
-"""Long descriptions, chart data tables and the colour-only flag (FEATURE_LONG_DESCRIPTIONS)
-in the figure step, with FakeVisionClient: the option off sends exactly what it did
-before; on, the long prompt, the figure's labels as fenced context, and the review tiers
-of the content features (unsure description: a note; values read from the
-image: a required decision; colour only: no change)."""
+"""Long descriptions, chart data tables and the colour-only flag in the figure step, with
+FakeVisionClient: the long prompt, the figure's labels as fenced context, and the review tiers
+(unsure description: a note; values read from the image: a required decision; colour only: no
+change)."""
 
 from __future__ import annotations
 
@@ -26,7 +25,6 @@ from readablestem.pipeline.figure_step import (
     LONG_PROMPT_VERSION,
     LONG_RETRY_MAX_OUTPUT_TOKENS,
     MAX_OUTPUT_TOKENS,
-    PROMPT_VERSION,
     describe,
     long_description_missing,
 )
@@ -47,12 +45,6 @@ ROWS = [["0", "400"], ["0.50", "525"], ["6.40", "2000"]]
 MINUS, EN, THIN, SUP3, ZWSP = chr(0x2212), chr(0x2013), chr(0x2009), chr(0xB3), chr(0x200B)
 # The labels layout found in the figure region (Element.text of a figure).
 LABELS = "Position, d (m) 2400 2000 1600 1200 800 525 0 1 2 3 4 5 6 7 8 0.50 6.40 d0 = 400"
-
-
-@pytest.fixture
-def long_on():
-    with options.using(ConversionOptions(long_descriptions=True)):
-        yield
 
 
 def element(text: str | None = LABELS, caption: str | None = "Figure 2.3 A car.") -> Element:
@@ -100,13 +92,13 @@ def codes(fix: Fix) -> set[str | None]:
     return {c.code for c in fix.failed_checks}
 
 
-# ---------------------------------------------------------------------- option on
+# ---------------------------------------------------------------- what is asked
 
 
-def test_on_sends_the_long_prompt_with_the_labels_fenced(long_on):
+def test_a_figure_is_asked_with_the_long_prompt_with_the_labels_fenced():
     _, client = run(long())
     (request,) = client.requests
-    assert request.prompt_version == LONG_PROMPT_VERSION != PROMPT_VERSION
+    assert request.prompt_version == LONG_PROMPT_VERSION
     assert request.instructions == load_prompt("figure_long").text
     assert request.max_output_tokens == LONG_MAX_OUTPUT_TOKENS
     assert request.model == MAIN_MODEL
@@ -115,7 +107,7 @@ def test_on_sends_the_long_prompt_with_the_labels_fenced(long_on):
     assert LABELS not in request.instructions  # document text only travels as data
 
 
-def test_a_long_description_is_stored_cleaned_and_needs_nothing(long_on):
+def test_a_long_description_is_stored_cleaned_and_needs_nothing():
     messy = f"  Line graph of the position of a car{ZWSP} against time.  \n\n" + LONG
     fix, _ = run(long(long_description=messy, data_table=None))
     assert fix.status is Status.ACCEPTED and fix.review == "none"
@@ -136,7 +128,7 @@ def test_a_long_description_is_stored_cleaned_and_needs_nothing(long_on):
         + " ".join(f"\\(x_{{{n}}}\\)" for n in range(201)),  # more formulas than a page draws
     ],
 )
-def test_an_unusable_long_description_is_dropped_without_a_decision(long_on, text):
+def test_an_unusable_long_description_is_dropped_without_a_decision(text):
     fix, _ = run(long(long_description=text, data_table=None))
     assert fix.figure is not None and fix.figure.long_description is None
     assert fix.status is Status.ACCEPTED and fix.review == "none"
@@ -150,32 +142,22 @@ TRANSCRIPT = (
 )
 
 
-@pytest.mark.parametrize("long_descriptions", [True, False], ids=["long-on", "long-off"])
-def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions):
-    """With long descriptions on, a `text_image` gets its transcription as the long description
-    (a web address, a tag and a LaTeX command are its content, not markup) and no notice; with
-    them off there is no transcription, and the figure has the notice (never a decision)."""
+def test_a_picture_of_writing_is_transcribed():
+    """A `text_image` gets its transcription as the long description (a web address, a tag and a
+    LaTeX command are its content, not markup), and no notice."""
     fields = {"figure_type": "text_image", "alt": "Handwritten working for problem 3."}
-    answer = (
-        long(**fields, long_description=TRANSCRIPT, data_table=None, values_printed=False)
-        if long_descriptions
-        else short(**fields)  # the short prompt's schema has no long-description fields
-    )
-    with options.using(ConversionOptions(long_descriptions=long_descriptions)):
-        fix, _ = run(answer)
+    fix, _ = run(long(**fields, long_description=TRANSCRIPT, data_table=None, values_printed=False))
     assert fix.figure is not None and fix.status is Status.ACCEPTED
     assert (fix.figure.role, fix.figure.figure_type) == ("text-image", "other")
-    assert (fix.figure.long_description == TRANSCRIPT) is long_descriptions
-    assert fix.figure.transcribed is long_descriptions  # recorded on the figure
-    found = from_fixes([element()], [fix], long_descriptions=long_descriptions)
-    expected = [] if long_descriptions else ["picture_writing_not_transcribed"]
-    assert [n.code for n in found] == expected
+    assert fix.figure.long_description == TRANSCRIPT
+    assert fix.figure.transcribed  # recorded on the figure
+    assert from_fixes([element()], [fix]) == []
 
 
 @pytest.mark.parametrize(
     "case", ["maths-fails", "table-not-shown", "all-disagree", "value-misread", "stray-numbers"]
 )
-def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case):
+def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(case):
     """A formula in the model's transcription that cannot be written as maths would reach the
     student as raw LaTeX, and a picture's table that was given and is not shown (the region's
     text holds some of the table's own numbers but not all, or as many numbers as the table and
@@ -218,7 +200,7 @@ def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case)
 
 
 @pytest.mark.parametrize("kind", ["transcription", "grid", "row-text", "lost"])
-def test_a_doubted_copy_of_a_picture_goes_to_a_reviewer_not_dropped(long_on, kind):
+def test_a_doubted_copy_of_a_picture_goes_to_a_reviewer_not_dropped(kind):
     """The confidence covers every word of a copy, so a low one means a person checks the copy
     (the text, the table or its rows read out), whichever way it was kept; a table that could
     not be kept at all is a decision whose proposal is its rows as the model gave them."""
@@ -247,7 +229,7 @@ def test_a_doubted_copy_of_a_picture_goes_to_a_reviewer_not_dropped(long_on, kin
         assert "A \\ B" in (fix.figure.long_description or "")
 
 
-def test_program_code_in_a_transcription_keeps_its_layout_in_a_code_block(long_on):
+def test_program_code_in_a_transcription_keeps_its_layout_in_a_code_block():
     # A block (its fence may name the language), and a one-line block written inline: the
     # words after it stay words, with their maths.
     code = '```python\n  for i in range(3):\n      print(i)\nm = re.match(r"\\(\\d\\)", s)\n```'
@@ -298,7 +280,7 @@ def test_a_long_answer_that_does_not_finish_is_asked_again_with_room_then_short(
             LONG_RETRY_MAX_OUTPUT_TOKENS if roomy == "cut-off" else LONG_MAX_OUTPUT_TOKENS,
         ),
     )
-    with options.using(ConversionOptions(long_descriptions=True, exam_mode=exam)):
+    with options.using(ConversionOptions(exam_mode=exam)):
         fix = describe(element(), PNG, client=client, settings=SETTINGS)
     assert fix.figure is not None and fix.figure.alt == ALT
     assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
@@ -448,7 +430,7 @@ def tags(page: str, name: str) -> dict[str, str]:
     ],
 )  # fmt: skip
 def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decision(
-    long_on, figure_type, field, rows, header_rows, title, shows, decision, printed
+    figure_type, field, rows, header_rows, title, shows, decision, printed
 ):
     """The table of a picture, in either field the model may use, is the table step's own grid
     in the student file; every cell goes through one rule: its maths is maths (marked, `$..$`
@@ -489,7 +471,7 @@ def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decisio
     if figure_type == "text_image":
         assert fix.figure.transcribed  # its writing stays its transcription beside a table
     if figure_type == "table_image":
-        notices = [n.code for n in from_fixes([element()], [fix], long_descriptions=True)]
+        notices = [n.code for n in from_fixes([element()], [fix])]
         assert notices == []  # delivered, or a decision that holds its notice back
 
 
@@ -503,7 +485,7 @@ def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decisio
     ids=["two-level-header", "row-group", "blank-number"],
 )
 def test_the_merged_cells_of_a_picture_of_a_table_label_the_cells_they_cover(
-    long_on, rows, header_rows, label, attribute
+    rows, header_rows, label, attribute
 ):
     """A header written once over several columns, and a row group written once over several
     rows (the cells they cover are empty strings), are merged cells in the student file, so a
@@ -526,7 +508,7 @@ def test_the_merged_cells_of_a_picture_of_a_table_label_the_cells_they_cover(
         assert "" in page  # the blank is a cell of its own
 
 
-def test_a_picture_of_a_table_too_long_for_one_answer_is_delivered_by_the_second(long_on):
+def test_a_picture_of_a_table_too_long_for_one_answer_is_delivered_by_the_second():
     table = picture_of_table(
         [[f"col {c}" for c in range(10)], *[[f"{r}.{c}" for c in range(10)] for r in range(70)]]
     )
@@ -541,7 +523,7 @@ def test_a_picture_of_a_table_too_long_for_one_answer_is_delivered_by_the_second
     assert "69.9" in student_page(fix)  # the last row's cells reach the student
 
 
-def test_a_transcription_over_the_cap_is_dropped_and_a_person_is_asked(long_on):
+def test_a_transcription_over_the_cap_is_dropped_and_a_person_is_asked():
     answer = long(
         figure_type="text_image",
         alt="Typed page of notes.",
@@ -552,17 +534,17 @@ def test_a_transcription_over_the_cap_is_dropped_and_a_person_is_asked(long_on):
     assert fix.figure is not None and fix.figure.long_description is None
     assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
     assert codes(fix) == {"picture_writing_lost"}  # (the notice waits for the decision)
-    assert [n.code for n in from_fixes([element()], [fix], long_descriptions=True)] == []
+    assert [n.code for n in from_fixes([element()], [fix])] == []
 
 
-def test_unclosed_formula_marks_cost_time_in_line_with_the_text(long_on):
+def test_unclosed_formula_marks_cost_time_in_line_with_the_text():
     # Each unclosed `\(` once made the formula search scan to the end of the text.
     started = time.perf_counter()
     fix, _ = run(long(long_description="The curve rises " + "\\(" * 100_000, data_table=None))
     assert fix.figure is not None and time.perf_counter() - started < 5
 
 
-def test_values_read_off_the_image_are_an_optional_extra_not_a_decision(long_on):
+def test_values_read_off_the_image_are_an_optional_extra_not_a_decision():
     # Additive extras never add a required decision: the table is kept on the fix,
     # offered on the review screen, and not written until a reviewer adds it.
     from readablestem.pipeline import figure_details
@@ -615,7 +597,7 @@ BARS = {
     ],
 )
 def test_values_printed_in_a_picture_are_content_and_are_written(
-    long_on, region_text, table, reaches_student, checked_by_a_person
+    region_text, table, reaches_student, checked_by_a_person
 ):
     """A table of numbers the model copied from print in the picture is written into the student
     file; where the region's own text holds numbers (several, as axis ticks do) every number of
@@ -631,7 +613,7 @@ def test_values_printed_in_a_picture_are_content_and_are_written(
     assert ("values_printed_unchecked" in codes(fix)) is checked_by_a_person
 
 
-def test_a_picture_of_a_table_of_words_is_not_held_against_the_numbers_of_the_region(long_on):
+def test_a_picture_of_a_table_of_words_is_not_held_against_the_numbers_of_the_region():
     """A table with no numbers has nothing to check against the region's text (which here is
     the page's own numbering), so it is written as printed."""
     words = picture_of_table([["Month", "Colour"], ["May", "red"]])
@@ -662,7 +644,7 @@ MARKUP = "See https://example.com/figure for the data behind this picture, <b>bo
     ],
 )  # fmt: skip
 def test_values_that_do_not_fit_a_data_table_are_dropped_if_estimated_else_read_out_or_asked(
-    long_on, figure_type, table, printed, shows, decision, description
+    figure_type, table, printed, shows, decision, description
 ):
     """Values read off a drawing are an extra and are dropped when they do not fit. Values
     printed on the figure exist nowhere else: a table that does not fit (80 rows) is read out

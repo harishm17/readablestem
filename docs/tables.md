@@ -260,8 +260,7 @@ rules above.
    twice, empty cells only at the end, less than a row of them) is claimed but marked
    not data (`TableGrid.is_data` False, reason `"grid of terms"`): layout writes its
    terms as list items in reading order, in the grid's place (`layout._term_items`), so
-   a screen reader hears a list, with no table, image or decision, whatever
-   `FEATURE_TABLES` says. These are the ruled "Key Terms" boxes OpenStax prints
+   a screen reader hears a list, with no table, image or decision. These are the ruled "Key Terms" boxes OpenStax prints
    (displacement | distance | kinematics | magnitude); left in the text flow their
    lines ran together ("position reference frame scalar vector"), claimed as data they
    were an image and a required decision. A grid of one column, or two columns whose
@@ -337,10 +336,7 @@ rules above.
 
 What layout does with the result: the table's lines, rules and caption lines leave the
 page, and a TABLE element is placed in reading order like a figure (a grid of terms:
-its list items). This happens whatever `FEATURE_TABLES` says: with the flag off the
-table step keeps a data table as an image with a required decision
-(`table_not_rebuilt`), which fixes today's misreadings (numeric tables as equations,
-blank tables as figures) without rebuilding anything; meaning would be lost otherwise.
+its list items), so a numeric table is not read as equations nor a blank one as a figure.
 
 ### Where it runs, and what it costs
 
@@ -446,9 +442,9 @@ What claiming changes: with detection switched off, layout put a display equatio
 falls in the table's box); now each is one TABLE element.
 
 **These numbers are optimistic.** The arbitration was developed on these same pages, so
-expect lower precision and recall on new documents. Before `FEATURE_TABLES` is turned on,
+expect lower precision and recall on new documents. Before tables were turned on, the rule was to
 check it on a private set of 3-5 real course PDFs kept out of git (the challenge's
-recommendation); that was the rule when this was written. `FEATURE_TABLES` was turned on in production by the 2026-10-21 decision (its value now: `src/readablestem/ops/production.profile.toml`); the measurement of what turning
+recommendation). They were turned on by the 2026-10-21 decision; the measurement of what turning
 it on does, and how the blockers were closed, is at the end of this page ("Tables on, on the development
 sets").
 
@@ -498,9 +494,8 @@ local` (docs/eval.md, "Tables").
   inline equations are read would not be a contained change: the body's path finds the run
   (`layout._inline_runs`) and then sends it to the equation step, a model call, for its
   LaTeX; the grid keeps no per-glyph font data, and a table cell is not an inline element.
-  Left as it is. With `FEATURE_TABLES` off the table is a picture and the
-  formulas in its cells are lost (102 of the 335 gold equations of the dev chemistry sections);
-  with it on the table step reads them (59% found there), see the end of this page.
+  Left as it is. The table step reads the formulas in cells (59% of the 102 found on the dev
+  chemistry sections), see the end of this page.
 - **Without the model file**, a booktabs table whose cell has a wide gap in it (a spanning
   header, "p = mv") no longer gets an extra column when the text's own cells have fewer
   (three columns or more, no running text). Tables of two columns, with running text in a
@@ -511,8 +506,7 @@ local` (docs/eval.md, "Tables").
   grid printed so that a term wraps onto a row of its own (one print of the gold's
   1-3 page) is not a grid of terms and stays a data table. So does a form set out as two
   columns of a label and a value with digits in it (the authored contact grid:
-  Instructor | Dr. Alex Rivera, Office | Science Building 2.104): with `FEATURE_TABLES`
-  off it is an image and a required decision; the local check cannot tell it from a
+  Instructor | Dr. Alex Rivera, Office | Science Building 2.104): the local check cannot tell it from a
   two-column table of data.
 - **A row split by a page break in an unruled table** is joined when the next page's part
   repeats the table's header rows (see "Continued tables"). A table with no header rows, a
@@ -576,9 +570,7 @@ exception's class name), never text. MuPDF's own messages are counted and droppe
 ### When it runs
 
 `pipeline.run` sends every TABLE element to `table_step.rebuild` with its crop, like an
-equation or a figure. Rebuilding is behind `FEATURE_TABLES` (`ConversionOptions.tables`,
-off by default in code; production's value is in `src/readablestem/ops/production.profile.toml`). Off, the table is kept as an image of the table with a required decision
-(FAILED, reason `table_not_rebuilt`) before any model work.
+equation or a figure.
 
 ### What the model is asked
 
@@ -889,7 +881,7 @@ tables evaluation in model mode is in [eval.md](eval.md) ("Tables").
 
 | File | What it covers |
 |---|---|
-| `tests/test_steps_table.py` | every route and tier with recorded JSON answers (`FakeVisionClient`), the bijection (misread, dropped, duplicated, invented, moved, signs, symbols, case, spacing), grid agreement, math cells (MathML, symbols, signs, style, invalid LaTeX), the header policy, placement, the local-grid fallback, budget, the request (no table words, fenced context), model HTML and script in cells escaped, the recorded real answers and a misread in each, a conversion with the flag on, axe on every shape (`browser`) |
+| `tests/test_steps_table.py` | every route and tier with recorded JSON answers (`FakeVisionClient`), the bijection (misread, dropped, duplicated, invented, moved, signs, symbols, case, spacing), grid agreement, math cells (MathML, symbols, signs, style, invalid LaTeX), the header policy, placement, the local-grid fallback, budget, the request (no table words, fenced context), model HTML and script in cells escaped, the recorded real answers and a misread in each, a whole conversion, axe on every shape (`browser`) |
 | `tests/test_assemble_tables.py` | the scroll box and tab stop, the width estimate, the caption kept, the HTML table rules, axe and 320 px reflow in Chromium (`browser`) |
 | `tests/test_table_html.py` | the serialiser (contracts work) |
 
@@ -958,14 +950,15 @@ so. Revised uploads carry the equation like any inline equation (by its element)
 
 ## Tables on, on the development sets (2026-10-21): measured, and the decision
 
-Until 2026-10-21 production ran with `FEATURE_TABLES` off (it is on now, see the decision below): a detected data table is kept as a picture of the
-table with a required decision (`table_not_rebuilt`), and the formulas in its cells are lost
+Until 2026-10-21 production ran with `FEATURE_TABLES` off: a detected data table was kept as a picture of the
+table with a required decision (`table_not_rebuilt`), and the formulas in its cells were lost
 (2.7% of the registered held-out gold, 102 of 335 equations of the development chemistry
-sections: the "A2" bucket of the 2026-10-20 analysis). This is what the flag does on the
+sections: the "A2" bucket of the 2026-10-20 analysis). This is what the flag did on the
 development sets, measured for this decision. Nothing on the held-out set was run.
 
-**Decision (2026-10-21, the owner's): `FEATURE_TABLES=true` in production**, with the settings in
-"The decision" below. The code default stays off. The blockers this section first listed were
+**Decision (2026-10-21, the owner's): `FEATURE_TABLES=true` in production** (every conversion
+rebuilds tables since 2026-12-22, and the setting is gone), with the settings in
+"The decision" below. The blockers this section first listed were
 closed or measured: the gate floor (`wrong cells not flagged` 2 to 0), the real-document check
 (a public labeled set, "Real documents": precision 1.00, full-extent recall **0.56 against a
 floor of 0.85: missed**), the spend caps (the figures first given here were wrong; "The
@@ -1140,12 +1133,9 @@ papers was labeled, so how many real tables 17 is cannot be said.
 
 ### The decision
 
-`FEATURE_TABLES=true` in the production deployment (`deploy/deploy.env.example`, which `deploy.sh`
-reads; `Settings.feature_tables` stays `False` by default, so a checkout, the tests and every
-other deployment behave as before), with, for `MODEL_PROVIDER=anthropic`:
+Tables rebuilt in the production deployment, with, for `MODEL_PROVIDER=anthropic`:
 
 ```
-FEATURE_TABLES=true
 MAX_USD_PER_PAGE=2.20
 MAX_USD_PER_JOB=6.00
 ```
@@ -1154,8 +1144,7 @@ MAX_USD_PER_JOB=6.00
 (on 2026-10-21 with 30 pages a job, `MAX_USD_PER_JOB=4.70` and a quota of 90). The minimum it
 accepts is $0.53 and $5.71; the page cap is $2.20 so that a one-page job holds four
 calls at once (at $0.53 its table and equation steps would run one after another), the job cap
-$6.00 is the default. Nothing else needs to move; the tests of the step with the flag
-on (`tests/test_steps_table.py`, "a conversion with the flag on") already cover it. What to look
+$6.00 is the default. What to look
 at in the first week: the share of tables that need a decision (0.30 expected), `table_not_rebuilt`
 gone, `local_grid` (a model outage), the review screen's table card, and how many tables of
 lists or wrapped text readers report as missed.
@@ -1167,7 +1156,7 @@ uv run readablestem eval pipeline --task tables --mode local --out tables-local.
 uv run readablestem eval pipeline --task tables --mode model --provider anthropic --max-usd 3 \
   --concurrency 2 --answers tables.jsonl --out tables-model.json
 uv run readablestem eval gate --current tables-model.json
-FEATURE_TABLES=true uv run readablestem eval pipeline --task document --set dev-v2 --provider anthropic \
+uv run readablestem eval pipeline --task document --set dev-v2 --provider anthropic \
   --max-usd 1.2 --answers A.jsonl --sections 1-4-measurements 12-3-the-second 16-3-standard 17-3-rate 2-3-atomic
 ```
 

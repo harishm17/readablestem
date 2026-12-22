@@ -18,7 +18,6 @@ from fixtures.web.support import make_pdf
 from readablestem.config import CHEAP_MODEL, MAIN_MODEL
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
-    ConversionOptions,
     Element,
     Fix,
     Kind,
@@ -28,7 +27,6 @@ from readablestem.core.types import (
 )
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.prompts import load_prompt
-from readablestem.pipeline import options
 from readablestem.pipeline.assemble import render_html
 from readablestem.pipeline.html_checks import static_checks
 from readablestem.pipeline.table_step import (
@@ -51,12 +49,6 @@ FREE_FALL = [
     ["1", "9.8", "4.9"],
     ["2", "19.6", "19.6"],
 ]
-
-
-@pytest.fixture(autouse=True)
-def _tables_on():
-    with options.using(ConversionOptions(tables=True)):
-        yield
 
 
 # --------------------------------------------------------------------------- builders
@@ -164,14 +156,6 @@ def texts(fix: Fix) -> list[list[str]]:
 
 
 # --------------------------------------------------------------------------- tiers
-
-
-def test_flag_off_keeps_the_image_before_any_model_work():
-    client = by_model(main=free_fall())
-    with options.using(ConversionOptions(tables=False)):
-        fix = run(client)
-    assert (fix.status, fix.reason, fix.review) == (Status.FAILED, "table_not_rebuilt", "required")
-    assert fix.table is None and fix.calls == [] and client.requests == []
 
 
 def test_every_check_passed_is_accepted_with_nothing_to_note():
@@ -608,9 +592,7 @@ def test_a_conversion_with_tables_on_writes_the_rebuilt_table(monkeypatch):
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=10)
     client = by_model(main=free_fall())
     client.budget = budget
-    settings = make_settings(feature_tables=True)
-    with options.using(ConversionOptions()):  # convert_pdf puts the settings' flags in force
-        result = run_module.convert_pdf(PDF, settings=settings, client=client).result
+    result = run_module.convert_pdf(PDF, settings=make_settings(), client=client).result
     fix = result.fix_for("p1-e1")
     assert fix is not None and (fix.status, fix.review) == (Status.ACCEPTED, "none")
     assert result.prompt_versions["table"] == PROMPT_VERSION

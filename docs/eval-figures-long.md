@@ -8,7 +8,7 @@ written at the bottom, as the other pre-registrations do).
 
 The v1 figure gold ([eval.md](eval.md), "figures") is 13 OpenStax Physics figures. The
 long-description feature (long descriptions and chart data tables,
-[steps.md](steps.md#long-descriptions-data-tables-and-color-feature_long_descriptions)) was
+[steps.md](steps.md#long-descriptions-data-tables-and-color)) was
 judged on them once (2026-10-09): 9 figures got a judged long description, all 9 passed, and the
 Wilson 95% interval for 9 of 9 runs from 0.70 to 1.00. The long judge is not calibrated against
 human labels. Three data tables were judged. That cannot support a bar, and 4 charts in 13 is too

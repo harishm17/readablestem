@@ -35,7 +35,7 @@ def running(tmp_path, **overrides):
 
 
 def test_readyz_is_ready_with_a_key_and_shows_no_secret(tmp_path):
-    _env, client = running(tmp_path, openai_api_key=SECRET_KEY)
+    _env, client = running(tmp_path, anthropic_api_key=SECRET_KEY)
     with client as web:
         response = web.get("/readyz")
     assert response.status_code == 200
@@ -58,7 +58,7 @@ def test_the_health_routes_with_stale_tasks_and_under_a_held_write_lock(tmp_path
     lock goes (a real second connection, measured, nothing mocked)."""
     import sqlite3
 
-    env, client = running(tmp_path, openai_api_key=SECRET_KEY)
+    env, client = running(tmp_path, anthropic_api_key=SECRET_KEY)
     anonymous = env.client()
 
     def beat(backup_age: timedelta, cron_age: timedelta) -> None:
@@ -133,7 +133,7 @@ def test_the_health_routes_with_stale_tasks_and_under_a_held_write_lock(tmp_path
 
 
 def test_readyz_reports_the_worker_alive_stalled_and_stopping(tmp_path, monkeypatch):
-    env, client = running(tmp_path, openai_api_key=SECRET_KEY, run_worker=True)
+    env, client = running(tmp_path, anthropic_api_key=SECRET_KEY, run_worker=True)
     with client as web:
         assert web.get("/readyz").json()["checks"]["worker"] == "ok"
         worker = env.ctx.worker

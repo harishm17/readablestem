@@ -32,7 +32,7 @@ Design choices:
 Pass rule: `conveys_key_information and not factual_error`. The score is reported
 separately (mean score) and used by the length-bias probe.
 
-Long descriptions and chart data tables (FEATURE_LONG_DESCRIPTIONS) have a rubric of
+Long descriptions and chart data tables have a rubric of
 their own, `judge_long` (prompt `judge_long_description.md`, always with the image):
 accurate, complete, no invented values, and the table's values within tolerance. It is
 not calibrated against human labels yet.

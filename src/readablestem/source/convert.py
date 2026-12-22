@@ -478,7 +478,7 @@ def _finish(
     triage.stamp(ordered)  # the risk band each decision was asked at
     stats = pipeline._stats(page_list, elements, ordered, run.page_ms, wall_ms)
     derived = [
-        *notice_rules.from_fixes(elements, ordered, long_descriptions=options.long_descriptions),
+        *notice_rules.from_fixes(elements, ordered),
         *notice_rules.from_runs(elements),
         *_source_lines(report),
     ]

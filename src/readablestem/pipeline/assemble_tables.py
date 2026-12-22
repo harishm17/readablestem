@@ -19,8 +19,8 @@ lands here and not in `assemble.py`. It writes:
   two columns of a term and its text, else one paragraph per cell; no table, no image;
 - otherwise the image of the table, kept and flagged like a figure or an equation that
   was not converted: a fixed alt text, the caption, a border and a "Not converted."
-  note (never colour alone). `data-reason` says why ("table_not_rebuilt" when rebuilding
-  tables is off, a step's reason, or "no_fix" / "no_output" from assembly).
+  note (never colour alone). `data-reason` says why (a step's reason, or
+  "no_fix" / "no_output" from assembly).
 
 A table that goes on from the page before (`REASON_CONTINUED`) is written with the header rows
 of the part before it, when it has none of its own and the columns are the same

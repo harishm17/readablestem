@@ -2,10 +2,9 @@
 
 `pipeline.run` calls it like the other steps, on a pool thread with the table's crop:
 `rebuild(element, png, *, client, settings, context_text) -> Fix` with `kind=Kind.TABLE`,
-the proposal on `Fix.table` and every model call on `Fix.calls`. The options in force
-(`pipeline.options.current()`) say whether rebuilding is on (`ConversionOptions.tables`,
-FEATURE_TABLES). When it is off the table is kept as an image of the table with a
-required decision, FAILED "table_not_rebuilt", decided before any model work.
+the proposal on `Fix.table` and every model call on `Fix.calls`. Layout only makes a table
+element of a grid its local check calls data (`tables.find`: a grid of terms becomes a list,
+prose grids stay paragraphs), so this is a data table.
 
 Routing (the equation step's shape): the main model reads the crop, first and once,
 through `models.router.call_with_fallback`, so an outage on the main model falls back to the
@@ -83,10 +82,7 @@ Checks (content-free codes; docs/tables.md):
   as a note). Only when the grids agree, so the PDF cell is known.
 
 Status rules, in order:
-1. rebuilding off -> FAILED "table_not_rebuilt" (required; the image is kept). Layout
-   only makes a table element of a grid its local check calls data (`tables.find`: a
-   grid of terms becomes a list, prose grids stay paragraphs), so this is a data table;
-2. the answer says it is not a data table (a verdict only the fallback model gave asks,
+1. the answer says it is not a data table (a verdict only the fallback model gave asks,
    `fallback_not_reread`, above) -> its cells' text in
    reading order (`text_grid`: the grid read from the PDF, `is_data` False), ACCEPTED
    with the note `written_as_text` (review "optional": the local check called it data,
@@ -96,13 +92,13 @@ Status rules, in order:
    (`numeric_grid`) is not written as text: its values would lose their columns. The
    grid read from the PDF with the header rows it found itself is proposed instead, NEEDS_REVIEW
    (check `table.kind`, code `numbers_not_a_table`);
-3. no usable answer from any attempt (the API unavailable, or answers that cannot be a
+2. no usable answer from any attempt (the API unavailable, or answers that cannot be a
    grid) -> the local grid with the header rows it found itself, NEEDS_REVIEW (check `table.source`,
    code `local_grid`); without a local grid FAILED "model_<outcome>" or "invalid_table";
-4. every check passed -> ACCEPTED, review "none";
-5. only notes failed (`core.triage.REASONS`: spacing, a cosmetic maths style, row headers
+3. every check passed -> ACCEPTED, review "none";
+4. only notes failed (`core.triage.REASONS`: spacing, a cosmetic maths style, row headers
    dropped) -> ACCEPTED, review "optional";
-6. otherwise (a failed bijection, grid agreement, maths or header check)
+5. otherwise (a failed bijection, grid agreement, maths or header check)
    -> NEEDS_REVIEW with the proposal (review "required").
 The model gives no confidence: the checks decide, so `Fix.confidence` is None.
 """
@@ -139,7 +135,6 @@ from readablestem.core.types import (
 from readablestem.models import router
 from readablestem.models.base import T, VisionClient, VisionRequest
 from readablestem.models.prompts import load_prompt
-from readablestem.pipeline import options
 from readablestem.pipeline.assemble_tables import flattened_cells
 
 # The equation step's comparison rules, imported rather than copied so a maths cell and
@@ -1271,13 +1266,6 @@ def rebuild(
     """Rebuild one table from its crop. Never raises for model or validation problems
     (they become NEEDS_REVIEW, ABSTAINED or FAILED fixes); raises BudgetExceeded when
     spend is refused."""
-    if not options.current().tables:
-        return Fix(
-            element_id=element.id,
-            kind=Kind.TABLE,
-            status=Status.FAILED,
-            reason="table_not_rebuilt",
-        )
     prompt = load_prompt(PROMPT_NAME)
     context = table_context(element, context_text)
 

@@ -177,10 +177,10 @@ def section_heading_number(text: str) -> bool:
     return not (unit and not after[:1].isupper())  # "Second Law" is a title, "Seconds for" not
 
 
-# With FEATURE_NOTATION_MEMORY on, a single bold letter in running text ("the projection
-# of a vector **b**") becomes an inline equation that the equation step fixes without a
-# model call (`pipeline.notation_memory.bold_letter_fix`). docs/layout.md "Bold letters
-# in prose" has the rules and their measured precision and recall.
+# A single bold letter in running text ("the projection of a vector **b**") becomes an inline
+# equation that the equation step fixes without a model call
+# (`pipeline.notation_memory.bold_letter_fix`). docs/layout.md "Bold letters in prose" has the
+# rules and their measured precision and recall.
 
 # What may touch a lone letter on either side: a space, the row's edge or punctuation. A
 # letter, digit, hyphen or slash next to it makes it part of a word ("x-axis", "a2").
@@ -197,12 +197,9 @@ class _BoldLetters:
     before: str = ""  # the last non-blank character of the rows so far
 
     @classmethod
-    def start(cls) -> _BoldLetters | None:
-        """None unless the conversion has the feature on (`pipeline.options`)."""
-        current = run_options.current()
-        if not current.notation_memory:
-            return None
-        return cls(frozenset(e.canonical for e in current.notation))
+    def start(cls) -> _BoldLetters:
+        """With the course notation of the conversion in progress (`pipeline.options`)."""
+        return cls(frozenset(e.canonical for e in run_options.current().notation))
 
 
 def _bold_key(text: str) -> str | None:
@@ -225,7 +222,7 @@ def _bold_word(chars: list[_Char], start: int, end: int) -> bool:
 def _bold_letter_runs(
     row: _Row,
     runs: list[tuple[int, int, list[str]]],
-    state: _BoldLetters | None,
+    state: _BoldLetters,
     *,
     document: _Document,
 ) -> list[tuple[int, int, list[str]]]:
@@ -238,10 +235,8 @@ def _bold_letter_runs(
     sentence); a label ("(b)" anywhere, "a)" or "A." starting the paragraph); a capital
     starting a sentence ("A" is also the article), unless the course lists it. A
     candidate the course lists keeps `EVIDENCE_COURSE`; the others wait for evidence
-    from the whole document (`_settle_bold_letters`). Unchanged when the feature is off.
+    from the whole document (`_settle_bold_letters`).
     """
-    if state is None:
-        return runs
     chars = row.chars
     info = _CharInfo.of(row, document=document)
     covered: set[int] = set()

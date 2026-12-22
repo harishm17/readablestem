@@ -400,9 +400,7 @@ def test_answer_options_inside_one_block_are_split_or_flagged_never_silent(lines
     # the flagged block has a decision of its own, and its notice follows that decision
     fixes = text_decisions(options, {})
     assert [f.reason for f in fixes] == ["text.option_labels"] * flagged
-    assert [n.code for n in from_fixes(options, fixes, long_descriptions=False)] == [
-        "option_labels"
-    ] * flagged
+    assert [n.code for n in from_fixes(options, fixes)] == ["option_labels"] * flagged
     assert from_reasons(options, fixes) == []
 
 

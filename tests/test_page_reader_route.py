@@ -1365,7 +1365,7 @@ def matrix_layout() -> Any:
     doc.set_page_labels([{"startpage": 0, "prefix": "", "style": "D", "firstpagenum": 4}])
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
     fake = FakeVisionClient(budget=budget)
-    return run.convert_pdf(doc.tobytes(), settings=settings(feature_tables=True), client=fake)
+    return run.convert_pdf(doc.tobytes(), settings=settings(), client=fake)
 
 
 EDITED = (Kind.HEADING, Kind.PARAGRAPH, Kind.LIST_ITEM)

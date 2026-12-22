@@ -20,7 +20,6 @@ from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import Element, Kind, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import table_model
-from readablestem.pipeline.assemble_tables import TABLE_NOT_CONVERTED_ALT
 from readablestem.pipeline.layout import Layout, analyze, release
 from readablestem.pipeline.run import convert_pdf
 
@@ -109,27 +108,6 @@ def test_word_tables_are_found_with_their_captions(word):
         "Amplitude",
         "Uncertainty",
     ]
-
-
-def test_a_detected_table_is_kept_as_an_image_with_a_required_decision():
-    """FEATURE_TABLES off (the default): the table is claimed from the text flow but the
-    table step keeps its image, flagged, as a required decision."""
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
-    output = convert_pdf(
-        WORD.read_bytes(),
-        settings=Settings(_env_file=None),  # type: ignore[call-arg]
-        client=FakeVisionClient(budget=budget),
-    )
-    result = output.result
-    fixes = [f for f in result.fixes if f.kind == Kind.TABLE]
-    assert len(fixes) == 3  # the two captioned tables and the unruled "Key terms" table
-    assert all(
-        (f.status, f.reason, f.review) == (Status.FAILED, "table_not_rebuilt", "required")
-        for f in fixes
-    )
-    assert result.html.count(f'alt="{TABLE_NOT_CONVERTED_ALT}"') == 3
-    assert "<figcaption>Table 2. Record your data here</figcaption>" in result.html
-    assert "17.94" not in result.html  # the numbers are in the image, not in paragraphs
 
 
 def test_flattened_maths_in_the_grid_read_from_the_pdf_never_reaches_the_student_file():

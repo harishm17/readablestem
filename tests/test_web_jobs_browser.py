@@ -53,7 +53,6 @@ def site(tmp_path_factory) -> Iterator[WebEnv]:
     env = WebEnv(
         tmp_path_factory.mktemp("jobs-browser"),
         per_user_daily_page_quota=1000,
-        feature_notation_memory=True,
         max_pages_per_job=5,
         max_large_upload_mb=5,
         max_source_pages=40,

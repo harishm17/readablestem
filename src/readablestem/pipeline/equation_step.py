@@ -39,13 +39,12 @@ context's) is compared with the glyphs it covers, not the box's text (`reading_l
 `text_layer_compare.extend_text_layer`): every check below uses that layer. And the style of each
 letter in the reading's LaTeX is compared with its glyph's font (`glyph_style_check`: italic
 against upright, bold against bold italic, script, double-struck): the meaning-level
-`glyph_style_mismatch`. Without the setting nothing here changes.
+`glyph_style_mismatch`.
 
-Course notation (`pipeline.notation_memory`, with `FEATURE_NOTATION_MEMORY` on and the
-job's course list in the run's options): the list goes to the model as a fenced block
-of the untrusted context, under a prompt version of its own (`NOTATION_PROMPT_NAME`;
-without entries nothing changes); a letter the course writes bold, in a PDF whose text
-layer shows no bold at all, read as a plain variable is the meaning-level
+Course notation (`pipeline.notation_memory`, the job's course list in the run's options): the
+list goes to the model as a fenced block of the untrusted context, under a prompt version of
+its own (`NOTATION_PROMPT_NAME`; without entries nothing changes); a letter the course writes
+bold, in a PDF whose text layer shows no bold at all, read as a plain variable is the meaning-level
 `style_mismatch`; speech reads such a letter by its meaning ("vector d"); and a bold
 letter layout found in running text gets its fix without a model call.
 

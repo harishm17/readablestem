@@ -147,14 +147,12 @@ reader, neither to find them nor as a second opinion
    rules and `"Table N"` caption leave the page, and each comes back as one TABLE element
    placed in reading order like a figure. So a table's numbers are not a display
    equation, its bold header cells not headings, its drawn grid not a figure, and its
-   columns not text columns. This happens whatever `FEATURE_TABLES` says; with the flag
-   off the table step keeps the table as an image with a required decision. A grid of
+   columns not text columns. A grid of
    prose (one column, or a term and its long definition) is not claimed and is read as
    before. In a TeX-made PDF a cell that is one formula by its glyphs (the rules that
    find inline math in prose, applied to the cell alone) is also an inline equation
    element of the table, `TableCell.equation_id` naming it (`_cell_maths`,
-   [tables.md](tables.md) "Math cells from glyphs"); `run.py` drops these when the flag
-   is off.
+   [tables.md](tables.md) "Math cells from glyphs").
 1. **Characters.** PyMuPDF's raw text dictionary with `TEXT_ACCURATE_BBOXES`, so glyph boxes
    are tight. Without it, a fraction's numerator and denominator boxes overlap the main
    line and cannot be told apart. Ligatures are expanded. A glyph the file's own table does
@@ -2395,8 +2393,7 @@ to the model-led layout work.
 
 ### Bold letters in prose
 
-Only with `FEATURE_NOTATION_MEMORY` on (the run's `ConversionOptions.notation_memory`);
-with it off nothing here runs and the output is as before. A single bold letter in
+A single bold letter in
 running text ("the projection of **b** onto **a**") is a vector the text would otherwise
 give as a plain letter, heard as the article "a" (UX review MF2). Layout makes it an
 inline equation, and the equation step fixes it without a model call
@@ -4568,11 +4565,10 @@ $0.10 a page at the main model), which is a paid run.
   L: the curve is a figure, the axes are neither in it nor kept. Unfilled bars with no
   baseline joining them are one figure each (a decision each), their category labels
   paragraphs. None of these loses the chart's content (the drawings sweep, 2026-10-13);
-- with `FEATURE_TABLES` on, drawn marks inside a claimed table's cells (check-mark and cross
+- drawn marks inside a claimed table's cells (check-mark and cross
   icons, a hand check mark over a cell) exist only in the table's crop: a model that leaves
   those cells empty passes the check against the PDF's words, and the marks are lost.
-  Not tested offline (the fake client's table is always a decision); with the flag off,
-  the default, the table is kept as an image with a decision;
+  Not tested offline (the fake client's table is always a decision);
 - typed text turned into outlines (no text layer) is read as figures where it clusters
   into blocks; lines that do not are lost, so the safety net keeps the page image too
   (one decision for the document's kept pages).

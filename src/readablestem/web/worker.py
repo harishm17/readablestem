@@ -861,13 +861,13 @@ class Worker:
         """The converter's optional arguments, each passed only when set (`Converter`).
 
         Content features add theirs here, each in its
-        own block: `options` (the job's course notation; with none, `convert_pdf` uses
-        the settings' feature flags) and `stage_progress` (live progress by stage).
+        own block: `options` (the job's course notation and what was chosen at upload; with
+        none, `convert_pdf` uses the settings alone) and `stage_progress` (live progress by stage).
         """
         kwargs: dict[str, Any] = {}
 
-        # options: the job's course notation (FEATURE_NOTATION_MEMORY); without a course
-        # with entries, convert_pdf uses the settings' flags as before.
+        # options: the job's course notation and what was chosen at upload; with none,
+        # convert_pdf uses the settings alone.
         from readablestem.web import notation
 
         options = notation.conversion_options(self.factory, self.settings, attempt.claim.job_id)
@@ -1266,9 +1266,7 @@ class Worker:
             from readablestem.web import notation
             from readablestem.web import output as output_rules  # imports the app's deps
 
-            result.notation_applied = notation.applied_record(
-                self.settings, job, result, attempt.notation
-            )
+            result.notation_applied = notation.applied_record(job, result, attempt.notation)
             earlier = self._earlier_version(session, job)  # before its crops are replaced
             session.execute(delete(Blob).where(Blob.job_id == job.id, Blob.kind == "crop"))
             for element_id, png in output.crops.items():

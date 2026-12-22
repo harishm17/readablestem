@@ -1,7 +1,5 @@
-{# The upload form's course choice (notation memory, routes/courses.py). `courses` is
-   None when FEATURE_NOTATION_MEMORY is off: then nothing shows. #}
+{# The upload form's course choice (notation memory, routes/courses.py). #}
 {% from "components/fields.html" import field %}
-{% if courses is defined and courses is not none %}
 {% set course_error = field_errors.get("course") %}
 {% if courses or course_error %}
 {% set course_hint %}Read with the course’s notation. {{ notation_words.upload }} <a href="/courses">Your courses</a>{% endset %}
@@ -13,5 +11,4 @@
 {% endcall %}
 {% else %}
 <p class="hint"><a href="/courses">Add a course</a> to read documents with its notation.</p>
-{% endif %}
 {% endif %}

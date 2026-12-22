@@ -7,7 +7,7 @@ are: `run` copies the context into each pool thread, so a step on a pool thread 
 same options as the thread that started the run.
 
 Outside a conversion (a step called on its own, the eval calling a step directly)
-`current()` is the defaults: every feature off, no notation.
+`current()` is the defaults: no notation, no pages read from their image, not an exam.
 """
 
 from __future__ import annotations

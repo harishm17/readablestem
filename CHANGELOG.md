@@ -19,6 +19,13 @@
   requests, the accept bar and the size of the page picture cache are what they were. A report
   made before still counts as made with this code's settings (`eval/gate.py`, `RETIRED_FLAGS`),
   except that the page order's output limit is now a recorded constant.
+- Removed the settings `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS` and
+  `FEATURE_NOTATION_MEMORY`: all three are on in production and are now always on, everywhere.
+  Gone with them: the paths that ran with one of them off, the environment rows and the checks
+  that compared them with the site's pages. A development or CLI run now rebuilds tables, writes
+  long descriptions and uses course notation as production does. Production output is unchanged.
+- `MODEL_PROVIDER` defaults to `anthropic`, the production value (it was `openai`): a run without
+  the setting needs `ANTHROPIC_API_KEY` and has the Anthropic allowance a page.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

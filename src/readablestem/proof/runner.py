@@ -85,9 +85,6 @@ IDENTITY_SETTINGS = (
     "abstain_confidence",
     "max_pages_per_job",
     "model_max_retries",
-    "feature_tables",
-    "feature_long_descriptions",
-    "feature_notation_memory",
 )
 # Report keys that depend on the machine or on how the run was funded, not on the answers.
 VOLATILE_COST_KEYS = ("budget_spent_usd", "budget_calls", "dropped_usd")
@@ -121,7 +118,7 @@ def proof_settings(
     """
     base = Settings(_env_file=None, max_pages_per_job=PROOF_MAX_PAGES_PER_JOB)  # type: ignore[call-arg]
     if provider == "openai" and main_model is None and cheap_model is None:
-        # The environment may set another provider; a proof does not follow it.
+        # Neither the default provider nor the environment's; a proof does not follow them.
         return base if base.model_provider == "openai" else with_provider(base, "openai")
     return with_provider(base, provider, main_model=main_model, cheap_model=cheap_model)
 

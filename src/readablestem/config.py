@@ -19,13 +19,11 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 if TYPE_CHECKING:
     from readablestem.ops.profile import Profile
 
-# The OpenAI pair Harish chose on 2026-10-07 (ADR 0002), used when MODEL_PROVIDER=openai,
-# which is the default in code. What production runs is in the production profile
-# (ops/production.profile.toml).
+# The OpenAI pair Harish chose on 2026-10-07 (ADR 0002), used when MODEL_PROVIDER=openai.
 # Each model is the other's fallback.
 MAIN_MODEL = "gpt-6.1-sol"
 CHEAP_MODEL = "gpt-6-luna"
-# The Claude models used when MODEL_PROVIDER=anthropic:
+# The Claude models used when MODEL_PROVIDER=anthropic (the default, as in production):
 # the main model reads first, and each is the other's fallback, as with the OpenAI pair.
 ANTHROPIC_MAIN_MODEL = "claude-opus-5-5"
 ANTHROPIC_CHEAP_MODEL = "claude-haiku-5-5"
@@ -35,10 +33,10 @@ Provider = Literal["openai", "anthropic"]
 # identity is verified, with smaller daily limits for those who were not invited.
 SignupMode = Literal["allowlist", "open"]
 # The job spend caps differ by provider, because a call's worst-case reservation does: about
-# $0.03 on gpt-6.1-sol, about $0.14 on claude-opus-5-5 ($0.22 with long descriptions; a
+# $0.03 on gpt-6.1-sol, about $0.22 on claude-opus-5-5 (a figure's long description, a
 # 2,048-token thinking allowance and the crop's size). Up to `model_concurrency` (8) calls are
-# held at once; a one-page job holds as many as its cap allows, seven on Claude and four with
-# long descriptions (`ops.limits.affordable_concurrency`). Used for a cap
+# held at once; a one-page job holds as many as its cap allows, four on Claude
+# (`ops.limits.affordable_concurrency`). Used for a cap
 # the environment does not set (`Settings._provider_limits`); the measurements and the
 # reasoning are in docs/deploy.md, "Spend limits".
 PROVIDER_LIMIT_DEFAULTS: dict[str, dict[str, float]] = {
@@ -71,12 +69,12 @@ class Settings(BaseSettings):
     env: Literal["dev", "test", "prod"] = "dev"
 
     # --- models
-    # Which provider answers the model requests. "openai" (the default) uses
-    # OPENAI_API_KEY with MAIN_MODEL / CHEAP_MODEL; "anthropic" uses ANTHROPIC_API_KEY with
-    # ANTHROPIC_MAIN_MODEL / ANTHROPIC_CHEAP_MODEL. Either way the rest of the code reads
+    # Which provider answers the model requests. "anthropic" (the default)
+    # uses ANTHROPIC_API_KEY with ANTHROPIC_MAIN_MODEL / ANTHROPIC_CHEAP_MODEL; "openai" uses
+    # OPENAI_API_KEY with MAIN_MODEL / CHEAP_MODEL. Either way the rest of the code reads
     # `main_model` and `cheap_model`: with "anthropic" they are set from the Anthropic pair
     # (`_resolve_models`), and MAIN_MODEL / CHEAP_MODEL are ignored.
-    model_provider: Provider = "openai"
+    model_provider: Provider = "anthropic"
     openai_api_key: SecretStr | None = None
     main_model: str = MAIN_MODEL
     cheap_model: str = CHEAP_MODEL
@@ -301,17 +299,7 @@ class Settings(BaseSettings):
     analytics_enabled: bool = False
 
     # --- content features. Each is off by default in code until its eval
-    # says it helps (which ones production turns on: ops/production.profile.toml);
-    # ConversionOptions.from_settings reads them for every conversion.
-    # Rebuild data tables as <table> (off: a detected table is kept as an image of the
-    # table with a required decision, "table not rebuilt").
-    feature_tables: bool = False
-    # Long descriptions and data tables for complex figures, and the colour-only flag.
-    feature_long_descriptions: bool = False
-    # Keep coloured text (colours adjusted to 4.5:1 contrast) and note colour references.
-    # Per-course notation memory: hints for the equation step, spoken readings, bold
-    # letters in running text as maths, "remember for this course" on the review screen.
-    feature_notation_memory: bool = False
+    # says it helps (which ones production turns on: ops/production.profile.toml).
     # Scanned and handwritten pages (`page_type`) can be read from an image of the page by one
     # vision call each and put into the document as elements that are all review items (ADR 0007,
     # pipeline/image_page.py). In the web app this flag only OFFERS the option: the upload form
@@ -377,7 +365,7 @@ class Settings(BaseSettings):
     feature_class_link: bool = False
     # Course grants (`web.shares`, WS27.1): the owner of a course gives a person (by the address
     # they sign in with) the right to view or review every document in it, now and later, from
-    # the course page's "People" section. Needs `FEATURE_NOTATION_MEMORY` (the course pages).
+    # the course page's "People" section.
     # OFF: no People section, its routes answer 404 for everyone, and a grant row gives no right
     # even if one exists. Not to be turned on until the public pages say who can see a document
     # (docs/deploy-railway.md, "Before FEATURE_COURSE_GRANTS is turned on").

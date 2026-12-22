@@ -101,9 +101,9 @@ load_config() {
     fi
   fi
   IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/$AR_REPO/$SERVICE:$IMAGE_TAG"
-  # Which company's models answer: openai (the default) or anthropic (docs/deploy.md,
+  # Which company's models answer: anthropic (the default) or openai (docs/deploy.md,
   # "Using Claude"). Only the selected provider's key is a secret of the service.
-  MODEL_PROVIDER=${MODEL_PROVIDER:-openai}
+  MODEL_PROVIDER=${MODEL_PROVIDER:-anthropic}
   case "$MODEL_PROVIDER" in
     openai) SECRETS="OPENAI_API_KEY=openai-api-key:latest" ;;
     anthropic) SECRETS="ANTHROPIC_API_KEY=anthropic-api-key:latest" ;;
@@ -112,10 +112,9 @@ load_config() {
   SECRETS="$SECRETS,SESSION_SECRET=session-secret:latest"
   SECRETS="$SECRETS,GOOGLE_CLIENT_SECRET=google-client-secret:latest,CRON_TOKEN=cron-token:latest"
   SECRETS="$SECRETS,DATABASE_URL=database-url:latest"
-  # The content features are true/false; anything else the app would refuse at start.
+  # The switches are true/false; anything else the app would refuse at start.
   local flag
-  for flag in FEATURE_TABLES FEATURE_LONG_DESCRIPTIONS FEATURE_NOTATION_MEMORY \
-    EVENTS_ENABLED FEEDBACK_QUESTIONS_ENABLED; do
+  for flag in EVENTS_ENABLED FEEDBACK_QUESTIONS_ENABLED; do
     case "${!flag:-}" in
       "" | true | false) ;;
       *) die "$flag must be true or false" ;;
@@ -364,8 +363,8 @@ write_env_file() {
     yaml_line CONTACT_EMAIL "$CONTACT_EMAIL"
     yaml_line ADMIN_EMAILS "$ADMIN_EMAILS"
     yaml_line RUN_WORKER true
+    yaml_line MODEL_PROVIDER "$MODEL_PROVIDER"
     if [ "$MODEL_PROVIDER" = anthropic ]; then
-      yaml_line MODEL_PROVIDER anthropic
       for name in ANTHROPIC_WORKSPACE_ID ANTHROPIC_MAIN_MODEL ANTHROPIC_CHEAP_MODEL; do
         if [ -n "${!name:-}" ]; then yaml_line "$name" "${!name}"; fi
       done
@@ -374,10 +373,8 @@ write_env_file() {
       yaml_line MS_CLIENT_ID "$MS_CLIENT_ID"
       yaml_line MS_ALLOWED_TENANTS "$MS_ALLOWED_TENANTS"
     fi
-    # Content features (docs/deploy.md, "Content features"): the beta defaults are set in
-    # deploy.env.example, and an unset name here leaves the app's own default (off).
-    for name in FEATURE_TABLES FEATURE_LONG_DESCRIPTIONS \
-      FEATURE_NOTATION_MEMORY FEEDBACK_URL FEEDBACK_QUESTIONS_ENABLED EVENTS_ENABLED; do
+    # Feedback and usage events: an unset name here leaves the app's own default.
+    for name in FEEDBACK_URL FEEDBACK_QUESTIONS_ENABLED EVENTS_ENABLED; do
       if [ -n "${!name:-}" ]; then yaml_line "$name" "${!name}"; fi
     done
     for name in ANTHROPIC_EFFORT_MAIN ANTHROPIC_EFFORT_CHEAP ANTHROPIC_REFUSAL_FALLBACK \

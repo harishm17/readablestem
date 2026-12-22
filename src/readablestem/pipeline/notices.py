@@ -214,12 +214,8 @@ def _writing_not_transcribed(fix: Fix) -> bool:
     return figure_step.picture_writing_untranscribed(fix)
 
 
-def from_fixes(
-    elements: Iterable[Element], fixes: Iterable[Fix], *, long_descriptions: bool
-) -> list[Notice]:
-    """The notices that follow from these fixes, one per (code, element), in reading
-    order. `long_descriptions`: whether the run wrote long descriptions (the flag);
-    without it, a chart without one is the expected output, not something to check."""
+def from_fixes(elements: Iterable[Element], fixes: Iterable[Fix]) -> list[Notice]:
+    """The notices that follow from these fixes, one per (code, element), in reading order."""
     from readablestem.pipeline import assemble_tables  # (it imports the layout, which imports this)
 
     elements = sorted(elements, key=lambda e: e.order)
@@ -241,7 +237,7 @@ def from_fixes(
             add(fix.reason, fix)
         if fix.figure is not None and fix.figure.colour_only:
             add(COLOUR_ONLY, fix)
-        if long_descriptions and _missing_long_description(fix):
+        if _missing_long_description(fix):
             add(LONG_DESCRIPTION_MISSING, fix)
         if _writing_not_transcribed(fix) and not fix.pending:  # (a pending one is its own card)
             add(PICTURE_WRITING_NOT_TRANSCRIBED, fix)
@@ -299,11 +295,11 @@ def current(result: DocumentResult) -> list[Notice]:
     again from the fixes as they are (after review decisions), merged with the stored
     notices of every other code, in page and reading order.
 
-    Whether a figure was described with long descriptions on is in its own model calls
+    Whether a figure was asked for a long description is in its own model calls
     (the long prompt's version), so the notice follows the fix as it is now.
     """
     derived = [
-        *from_fixes(result.elements, result.fixes, long_descriptions=True),
+        *from_fixes(result.elements, result.fixes),
         *from_runs(result.elements),
         *from_layer_notes(result.elements),
         *from_medium(result.elements),

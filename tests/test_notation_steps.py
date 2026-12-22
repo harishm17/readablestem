@@ -41,8 +41,8 @@ def entry(symbol: str, meaning: str = "vector", source: str = "user") -> Notatio
 COURSE = [entry("bold d"), entry("bold v"), entry("bold a"), entry(r"\mathbb{R}", "set")]
 
 
-def course(entries=COURSE, *, on: bool = True) -> ConversionOptions:
-    return ConversionOptions(notation=list(entries), notation_memory=on)
+def course(entries=COURSE) -> ConversionOptions:
+    return ConversionOptions(notation=list(entries))
 
 
 def answer(latex: str, confidence: float = 0.95) -> FakeVisionClient:
@@ -97,18 +97,17 @@ def test_anything_but_one_bold_letter_goes_to_the_model(text):
 # --------------------------------------------------------------------------- a whole run
 
 
-def convert_handout(on: bool):
+def convert_handout():
     """The two-column handout of MF2 through the real run, with a model client that
     refuses every call (so only the deterministic fixes are usable)."""
     pdf = (Path(__file__).parent / "fixtures/layout/latex/linear_algebra_twocol.pdf").read_bytes()
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=200)
     client = FakeVisionClient(budget=budget)
-    opts = ConversionOptions(notation_memory=on)
-    return convert_pdf(pdf, settings=SETTINGS, client=client, options=opts).result
+    return convert_pdf(pdf, settings=SETTINGS, client=client).result
 
 
 def test_a_run_makes_the_handouts_bold_letters_maths_without_a_model_call():
-    result = convert_handout(on=True)
+    result = convert_handout()
     letters = [e for e in result.elements if BOLD_LETTER_REASON in e.reasons]
     assert len(letters) == 11  # 10 bold vectors in the prose and a bold omega
     for element in letters:

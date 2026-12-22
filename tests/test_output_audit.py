@@ -235,7 +235,7 @@ def read_as_printed(element) -> dict:
 def test_an_element_whose_words_the_page_lacks_is_a_required_decision(monkeypatch, pdf, kind):
     # A rendering fault drops the words of one element the check holds, whatever its kind:
     # its accepted fix (or none) becomes a required decision, with its notice.
-    settings = Settings(_env_file=None, feature_tables=True)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
     data = pdf.read_bytes()
     first = convert_pdf(data, settings=settings, client=FakeVisionClient()).result
     element = next(e for e in first.elements if e.kind is kind)

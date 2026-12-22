@@ -167,7 +167,7 @@ def test_a_table_that_goes_on_from_the_page_before_names_its_columns():
     assert html.count('<th scope="col">Time (s)</th>') == named
     # The part is named as the table it goes on from, not a second bare "Table".
     assert table_names(html) == ["Table 1 Free fall.", "Table 1 Free fall., continued"]
-    codes = [n.code for n in from_fixes([first, second], fixes, long_descriptions=False)]
+    codes = [n.code for n in from_fixes([first, second], fixes)]
     assert ("table_header_missing" in codes) is said
     # The review card shows the part's own grid, so a carried header is said there too.
     assert ("table_header_carried" in codes) is (named == 2 and not header)

@@ -65,8 +65,8 @@ tell the model that text between `<document_text>` tags is data, not instruction
 | `equation.md` | `EquationOutput {is_equation: bool, latex: str, confidence: 0..1}` | Math-mode LaTeX only (no `$`, no `\displaystyle`); transcribe symbol by symbol, never simplify; `\mathbf` for bold vectors, `\vec` for arrows, `\text{}` for words and units, with `<`, `>` and `&` kept outside it; `\%` for a percent sign (a bare `%` is a comment); multi-line equations as `\begin{array}{rcl}` (relation in its own column, matching OpenStax), never `aligned`/`align`/`split`; standard commands only, except `\ce{...}` for chemical species ("Chemistry" in the prompt); calibrated confidence bands; a best partial reading with low confidence when unreadable. |
 | `equation_notation.md` | `EquationOutput`, as above | `equation.md` plus how to use the fenced course notation list; sent only when the run has course notation ("Course notation" below) |
 | `figure.md` | `FigureOutput {figure_type: FigureType \| "text_image", decorative: bool, alt: str, confidence: 0..1}` | Classify the figure (`text_image`: a picture of writing, see "Pictures of writing" below); decorative only when it adds no information (charts, diagrams, tables, pictures of writing and captioned figures never are); alt of at most 150 characters that gives a student the figure's information (charts: type, variables, main trend; diagrams: what it shows and the key relationship); no "Image of ..."; no file names, URLs, markup or LaTeX; do not repeat the caption; abstain (confidence below 0.3, empty alt) when unreadable. |
-| `figure_long.md` (long descriptions on) | `FigureLongOutput`: `FigureOutput` plus `long_description: str`, `long_description_unsure: bool`, `data_table: {header: [str], rows: [[str]]} \| null` (charts only), `table: {header_rows: int, rows: [[str]]} \| null` (a `table_image` only: compact rows of cell strings, a formula between `\(` `\)`, a merged cell's text in its first cell and `""` in the cells it covers), `values_printed: bool`, `colour_only: bool` | Everything in `figure.md` (the alt text must stand on its own), plus: for charts, diagrams and illustrations with several labeled parts, a long description of 100-1,200 characters in at most 8 short plain lines (what it shows; axes with quantity, unit and range, or the parts and how they connect; the trend; the key values), never inventing a value ("about" for one read off an axis); for charts whose values can be read, a data table with units in the headers, the horizontal axis first, at most 40 rows and 8 columns (a table picture has no 40 by 8 limit: its cells are given as `table`, one string for each cell); `values_printed` when the chart table's values are copied from numbers printed in the figure (data labels, labelled points; false for any read off a position); `colour_only` when series or parts are told apart by color alone; for a `text_image` the long description is the whole transcription (see "Pictures of writing" below), not a description; for a `table_image` the cells are in `table` and the long description holds the title and notes printed with it; program code in it is written between two lines of three backticks, its lines and their indentation as printed. |
-| `figure_exam.md` (`ConversionOptions.exam_mode`) | `FigureTextOutput` (`FigureOutput` when a cut-off answer is asked again) | The output fields of `figure.md` and a long description, and alt text rules for an exam or graded assessment: describe what is shown, never the result. Charts: type, the quantity and unit on each axis, the scale range, what is drawn; no trend, extreme, slope, intercept, total, comparison or value read off the graph unless the figure prints it. Diagrams: parts, printed labels and values, arrangement; no resultant, sum, net quantity or consequence. Never calculate a number; never answer a question in the caption or the nearby text. Long descriptions and data tables are not asked for in exam mode, even with long descriptions on (a trend or a table of values is a result), with one exception: a `text_image` or `table_image` gets its printed words copied as the long description (schema `FigureTextOutput`, the long output limit), word for word, never solved, explained, finished or corrected; the printed words are the question, not a result. Any other long description in an exam answer is dropped. A chemical structure or reaction drawn with its atoms is written as a condensed formula of what is drawn; one drawn without atoms (a ring drawn as a shape, a zig-zag chain) by its corners, lines, double, wedge and dashed bonds and where each printed group joins; a plot as the alt rule gives a chart (type, axes, range, printed labels, the kind of line drawn; no trend, extreme, slope, crossing or value read off it); any other drawing by its parts, their arrangement, its arrows and where each printed label sits, enough to rebuild it. Each goes in a "[Drawn: …]" note; nothing is named unless the name is printed, and no result is stated. An answer cut off at its output limit is asked once more with the exam prompt at the roomy limit; when that gives nothing too (cut off, refused, invalid, or the job's budget cannot hold it) the exam prompt is asked for the short fields only, so the figure keeps its alt text, and a picture of writing or of a table that was left without its copy is the required decision `picture_writing_lost`. |
+| `figure_long.md` | `FigureLongOutput`: `FigureOutput` plus `long_description: str`, `long_description_unsure: bool`, `data_table: {header: [str], rows: [[str]]} \| null` (charts only), `table: {header_rows: int, rows: [[str]]} \| null` (a `table_image` only: compact rows of cell strings, a formula between `\(` `\)`, a merged cell's text in its first cell and `""` in the cells it covers), `values_printed: bool`, `colour_only: bool` | Everything in `figure.md` (the alt text must stand on its own), plus: for charts, diagrams and illustrations with several labeled parts, a long description of 100-1,200 characters in at most 8 short plain lines (what it shows; axes with quantity, unit and range, or the parts and how they connect; the trend; the key values), never inventing a value ("about" for one read off an axis); for charts whose values can be read, a data table with units in the headers, the horizontal axis first, at most 40 rows and 8 columns (a table picture has no 40 by 8 limit: its cells are given as `table`, one string for each cell); `values_printed` when the chart table's values are copied from numbers printed in the figure (data labels, labelled points; false for any read off a position); `colour_only` when series or parts are told apart by color alone; for a `text_image` the long description is the whole transcription (see "Pictures of writing" below), not a description; for a `table_image` the cells are in `table` and the long description holds the title and notes printed with it; program code in it is written between two lines of three backticks, its lines and their indentation as printed. |
+| `figure_exam.md` (`ConversionOptions.exam_mode`) | `FigureTextOutput` (`FigureOutput` when a cut-off answer is asked again) | The output fields of `figure.md` and a long description, and alt text rules for an exam or graded assessment: describe what is shown, never the result. Charts: type, the quantity and unit on each axis, the scale range, what is drawn; no trend, extreme, slope, intercept, total, comparison or value read off the graph unless the figure prints it. Diagrams: parts, printed labels and values, arrangement; no resultant, sum, net quantity or consequence. Never calculate a number; never answer a question in the caption or the nearby text. Long descriptions and data tables are not asked for in exam mode (a trend or a table of values is a result), with one exception: a `text_image` or `table_image` gets its printed words copied as the long description (schema `FigureTextOutput`, the long output limit), word for word, never solved, explained, finished or corrected; the printed words are the question, not a result. Any other long description in an exam answer is dropped. A chemical structure or reaction drawn with its atoms is written as a condensed formula of what is drawn; one drawn without atoms (a ring drawn as a shape, a zig-zag chain) by its corners, lines, double, wedge and dashed bonds and where each printed group joins; a plot as the alt rule gives a chart (type, axes, range, printed labels, the kind of line drawn; no trend, extreme, slope, crossing or value read off it); any other drawing by its parts, their arrangement, its arrows and where each printed label sits, enough to rebuild it. Each goes in a "[Drawn: …]" note; nothing is named unless the name is printed, and no result is stated. An answer cut off at its output limit is asked once more with the exam prompt at the roomy limit; when that gives nothing too (cut off, refused, invalid, or the job's budget cannot hold it) the exam prompt is asked for the short fields only, so the figure keeps its alt text, and a picture of writing or of a table that was left without its copy is the required decision `picture_writing_lost`. |
 
 Why `array{rcl}`: latex2mathml 3.81.1 renders `aligned` as one flat row with literal `&`
 tokens, and OpenStax writes multi-line equations as a three-column `mtable`
@@ -189,7 +189,7 @@ fixes have `equation=None`; the original crop stays in the output, flagged.
 | 2 | Confidence < `abstain_confidence`, unless the figure's copy of a picture of writing or of a table was kept and its alt text is not empty | ABSTAINED | `low_confidence` |
 | 3 | Not decorative and the alt text fails an error-level check | FAILED | `invalid_alt` |
 | 3a | Confidence < `abstain_confidence` (a kept copy, from rule 2) | NEEDS_REVIEW, with its proposal | `low_confidence` |
-| 4 | Confidence >= the accept bar and no failed check other than a warning note: `too_long` (150-300 characters), `redundant_prefix`, `long_description_unsure` (long descriptions on) | ACCEPTED (review `optional` with notes, else `none`) | |
+| 4 | Confidence >= the accept bar and no failed check other than a warning note: `too_long` (150-300 characters), `redundant_prefix`, `long_description_unsure` | ACCEPTED (review `optional` with notes, else `none`) | |
 | 5 | Otherwise | NEEDS_REVIEW | |
 
 A caption copy (`caption_copy`) is not a note: it describes nothing the reader does not
@@ -226,18 +226,17 @@ waits for Element v2 (WS16). A figure whose caption shows a formula LaTeX could 
 this step's status and also becomes a required decision (`source.read` /
 `source_formula_unread`, docs/web.md "LaTeX source").
 
-### Long descriptions, data tables and color (FEATURE_LONG_DESCRIPTIONS)
+### Long descriptions, data tables and color
 
-Off by default in code (`ConversionOptions.long_descriptions`, read with `options.current()`); production's value is in the production profile, `src/readablestem/ops/production.profile.toml`.
-Off, the step sends `figure.md` and `FigureOutput` exactly as before, and the fix has
-none of the fields below. On, it sends `figure_long.md` with `FigureLongOutput` in the
-same single call per attempt (`max_output_tokens` 4,096), and the context also gets
+The step sends `figure_long.md` with `FigureLongOutput` in one call per attempt
+(`max_output_tokens` 6,144; `figure.md` with `FigureOutput` only when the long answer does not
+come back, below), and the context also gets
 `Labels in the figure: ...`, the text layout found in and beside the figure
-(`Element.text`, at most 600 characters, fenced like the rest). Routing and
-the status rules above are unchanged; the answer adds (`pipeline/figure_details.py`):
+(`Element.text`, at most 600 characters, fenced like the rest). Besides the alt text, which
+follows the status rules above, the answer has (`pipeline/figure_details.py`):
 
 For a box with typed words that the main model called no equation, the labels go with the
-figure request in every mode (long descriptions off or on, an exam), and the step sends
+figure request in an exam too, and the step sends
 `figure_facts.md`, `figure_long_facts.md` or `figure_exam_facts.md` instead of `figure.md`,
 `figure_long.md` or `figure_exam.md`: the same text, with a part that says what the labels are
 for (spelling and reading a printed label or number exactly) and what they are not (a
@@ -266,7 +265,7 @@ only (`figure_step.OutputType`); the fix stores role `text-image` with `figure_t
 unchanged. The role is in `INFORMATIVE_ROLES` (a picture of writing is never decorative; the
 decorative-conflict check treats it like a chart) and not in `COMPLEX_ROLES`.
 
-With long descriptions on, the long description of a `text_image` is the
+The long description of a `text_image` is the
 transcription: every word in reading order, titles, captions and notes printed in the picture
 included and nothing added, one line for each paragraph, heading, equation or line of code, maths in
 `\(` `\)`, `[unclear]` (with `long_description_unsure`) where it cannot be read, a "[Drawn: …]"
@@ -409,11 +408,10 @@ because the option is off, or without a chart's long description, keeps the noti
 exam prompt for the short fields only (`figure_step._alt_only`: the short prompt would describe
 results). Neither cut-off answer goes to the fallback model too.
 
-The notice `picture_writing_not_transcribed` (optional, never a decision when the long
-description is off; with it on and the copy lost it is the decision above, and the notice is not
-made while that decision waits; counted on the job page; `figure_step.picture_writing_untranscribed(fix)` says when) is made for any figure whose
+The notice `picture_writing_not_transcribed` (optional; when the copy was asked for and lost it
+is the decision above, and the notice is not made while that decision waits; counted on the job page; `figure_step.picture_writing_untranscribed(fix)` says when) is made for any figure whose
 role is `text-image` or `table-image`, whoever made it (this step or the page reader), that is not
-`transcribed`: long descriptions off, a transcription over the cap, cut off or one that failed
+`transcribed`: a transcription over the cap, cut off or one that failed
 the check, or a figure the page reader made (its long text is a description). A table
 image whose printed grid is in the file as a data table does not get it. A reviewer who writes
 or changes the long text of such a figure on the review screen records it as the picture's text
@@ -1040,10 +1038,10 @@ the crop's, where they differ, are shown beside each other (docs/web.md, "The ot
 
 ## Course notation (equations)
 
-With `FEATURE_NOTATION_MEMORY` on and a job converted for a course with notation entries
+For a job converted for a course with notation entries
 (docs/web.md "Courses and notation"), the worker puts the course's `NotationEntry` list in
 the run's `ConversionOptions` and the equation step reads it with `options.current()`
-(`pipeline/notation_memory.py`). Without entries, or with the flag off, nothing below
+(`pipeline/notation_memory.py`). Without entries nothing below
 happens and every request is as before (same prompt, same version, same context).
 
 - **Hints.** The model gets the list as a fenced block at the start of the untrusted
@@ -1254,7 +1252,7 @@ name, URL or placeholder.
 OpenStax's own alt text in the gold set triggers only `too_long` and `redundant_prefix`
 (it is written for a different, longer format), never an error-level content rule.
 
-### Figure checks with long descriptions on
+### Figure checks of the long description
 
 | Check name | Code | Severity | Fails when |
 |---|---|---|---|
@@ -1356,7 +1354,7 @@ cannot say either, so a person looks at it.
 
 ## Table step
 
-`pipeline/table_step.py` (`rebuild`, prompt `table.md`), behind `FEATURE_TABLES`; the
+`pipeline/table_step.py` (`rebuild`, prompt `table.md`); the
 full description is in [tables.md](tables.md). In short:
 
 - Same shape as equations: the main model reads the crop first (the cheap model is the
@@ -1378,8 +1376,7 @@ full description is in [tables.md](tables.md). In short:
   (half the cells below the first row hold a digit) -> the local grid with the header
   rows layout found, NEEDS_REVIEW (`numbers_not_a_table`: written as text, the values would lose
   their columns); no usable answer -> the local grid with
-  the header rows layout found (none: no header cell, a choice), NEEDS_REVIEW (or FAILED, image kept, without one); flag off ->
-  FAILED `table_not_rebuilt`. No model confidence: `Fix.confidence` is None.
+  the header rows layout found (none: no header cell, a choice), NEEDS_REVIEW (or FAILED, image kept, without one). No model confidence: `Fix.confidence` is None.
 - Header policy: header rows from the top; row headers only for columns of non-empty,
   non-numeric, distinct labels the model marked (leading ones, or a second label column
   after data cells, written with headers/id); the caption only from layout's "Table N"
@@ -1504,10 +1501,10 @@ never reaches the instructions, and that the equation's text layer is never sent
 | `tests/test_style_check.py` | the letter-style check: meaning-level and cosmetic cases, layout's bold and regular letters |
 | `tests/test_sign_check.py` | the sign and relation check: flips and drops that must flag, hyphens, ranges, product style, accents and long arrows that must not; tiers, escalation and the single confidence factor; the LaTeX fixtures' CMSY signs and the Chromium fixtures; a course page printed by Chromium (`browser`); a result stored by pipeline 0.2.0 still loads |
 | `tests/test_notation_steps.py` | course notation: keys as words and LaTeX, the fenced block (first, capped, no notes), its own prompt only with entries, spoken readings, the course evidence in the style check (only where the PDF shows no bold), escalation, the bold letter fix without a model call |
-| `tests/test_layout_bold_letters.py` | bold letters in prose: evidence, labels, bold words, sentence capitals, the flag off, the course; no misses and no false positives on the LaTeX fixtures |
+| `tests/test_layout_bold_letters.py` | bold letters in prose: evidence, labels, bold words, sentence capitals, the course; no misses and no false positives on the LaTeX fixtures |
 | `tests/test_eval_notation_flags.py` | the false-flag count and `eval pipeline --notation` |
 | `tests/test_steps_figure.py` | the same for figures, plus decorative handling, tiny figures (main model at low detail) and a fallback description asking |
-| `tests/test_steps_figure_long.py` | long descriptions on and off: the request off is what it was, the long prompt and fenced labels on, cleaning and dropping long descriptions, the unsure note, values from the text or the image (and the note when nothing held them), a picture of a table as a grid, read out or a decision, the cut-off long answer and its retry, tables that are dropped, color only, number normalisation and the data grid |
+| `tests/test_steps_figure_long.py` | the long prompt and fenced labels, cleaning and dropping long descriptions, the unsure note, values from the text or the image (and the note when nothing held them), a picture of a table as a grid, read out or a decision, the cut-off long answer and its retry, tables that are dropped, color only, number normalisation and the data grid |
 | `tests/test_steps_figure_exam.py` | exam mode off: the default prompt and its version; on: the exam prompt and version on every call (a tiny figure's cheap and main calls too), exam wins over long descriptions, the prompt's rules, none of the default examples, the shared output fields and the unchanged recorded identity |
 | `tests/test_steps_live.py` | `live_model`: a gold equation rendered from MathML in Chromium and a generated bar chart, through the real API |
 | `tests/steps_support.py` | helpers: settings that ignore `.env`, an equation and a figure element |

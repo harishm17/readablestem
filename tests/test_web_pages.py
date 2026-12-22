@@ -216,7 +216,7 @@ def test_a_production_server_does_not_answer_builder_pages_or_serve_stored_data(
         session_secret="s" * 40,
         google_client_id="client-id",
         google_client_secret="client-secret",
-        openai_api_key="sk-test",
+        anthropic_api_key="sk-test",
     )
     stored = sorted(p.name for p in (WEB / "demo").iterdir())
     assert stored, "the demo folder holds the stored demo"

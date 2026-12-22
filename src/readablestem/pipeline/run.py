@@ -987,9 +987,9 @@ def _behaviour(settings: Settings) -> str:
 # mode, for an equation or a table) leaves its stored answers findable. A step that starts
 # to read another option names it here, or it would be given an answer made without it.
 _STEP_OPTIONS: dict[Kind, tuple[str, ...]] = {
-    Kind.EQUATION: ("notation", "notation_memory"),  # `notation_memory.entries_in_force`
-    Kind.TABLE: ("tables",),  # `table_step.rebuild`
-    Kind.FIGURE: ("exam_mode", "long_descriptions"),  # `figure_step.describe`
+    Kind.EQUATION: ("notation",),  # `notation_memory.entries_in_force`
+    Kind.TABLE: (),
+    Kind.FIGURE: ("exam_mode",),  # `figure_step.describe`
 }
 
 
@@ -2372,8 +2372,6 @@ def _convert(
         tables_late.update(getattr(doc, "tables_not_searched", None) or ())
         watch.stage("layout")
         elements = sorted(doc.elements, key=lambda e: e.order)
-        if not options.tables:  # a table kept as its picture has no cell to write maths in
-            elements = table_math.without_cell_equations(elements)
         kept: dict[int, str] = dict(getattr(doc, "kept_pages", None) or {})
         sizes = dict(zip(doc.pages, getattr(doc, "page_sizes", None) or [], strict=False))
         image_built: dict[int, image_page.Built] = {}
@@ -2466,8 +2464,6 @@ def _convert(
                 if ordered is not doc:  # laid again: the pages not built are read from it
                     doc = ordered
                     elements = sorted(doc.elements, key=lambda e: e.order)
-                    if not options.tables:
-                        elements = table_math.without_cell_equations(elements)
                     ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
                     tables_late.update(getattr(doc, "tables_not_searched", None) or ())
             watch.stage("layout")
@@ -2784,7 +2780,7 @@ def _convert(
         *page_order.notices(order_summary.stopped_pages, order_summary.unchecked_pages),
     ]
     derived = [
-        *notice_rules.from_fixes(elements, ordered, long_descriptions=options.long_descriptions),
+        *notice_rules.from_fixes(elements, ordered),
         *notice_rules.from_reasons(elements, ordered),
     ]
     notices = notice_rules.ordered(notice_rules.merge(derived, notices), elements)

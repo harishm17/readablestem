@@ -17,20 +17,21 @@ from fixtures import office
 from fixtures.web.support import ALICE, WebEnv, csrf_from, login
 
 # The vendor line is built from what the settings send (web/recipients.py `sent_material`);
-# its two forms, each pinned: the cut-outs and the whole pages every conversion sends for the
-# reading order; and tables and scanned pages on (production's sentence).
-CUTOUTS_LINE = (
-    "Pictures of the equations and figures in your file, with a little nearby text, go to "
-    "Anthropic's Claude models to propose readings, and so do whole pages, to say in what order "
-    "to read them. They are not used to train models."
+# its two forms, each pinned: what every conversion sends; and scanned pages on (production's
+# sentence).
+ALWAYS_LINE = (
+    "Pictures of the equations, figures and tables in your file, with a little nearby text and, "
+    "for a document in one of your courses, the course's notation, go to Anthropic's Claude "
+    "models to propose readings, and so do whole pages, to say in what order to read them. They "
+    "are not used to train models."
 )
 ANTHROPIC_LINE = (
-    "Pictures of the equations, figures and tables in your file, with a little nearby text, go to "
-    "Anthropic's Claude models to propose readings, and so do whole pages, to say in what order "
-    "to read them and whole pages you ask to have read as scans. They are not used to train "
-    "models."
+    "Pictures of the equations, figures and tables in your file, with a little nearby text and, "
+    "for a document in one of your courses, the course's notation, go to Anthropic's Claude "
+    "models to propose readings, and so do whole pages, to say in what order to read them and "
+    "whole pages you ask to have read as scans. They are not used to train models."
 )
-TABLES_AND_SCANS = {"feature_tables": True, "feature_image_pages": True}
+SCANS = {"feature_image_pages": True}
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 NO_OFFICE_NOTE = "For a Word or PowerPoint file, save a copy as a PDF first."
 
@@ -62,10 +63,10 @@ def upload(env: WebEnv, name: str, data: bytes, content_type: str):
 @pytest.mark.parametrize(
     "sending,line",
     [
-        ({}, CUTOUTS_LINE),
-        (TABLES_AND_SCANS, ANTHROPIC_LINE),
+        ({}, ALWAYS_LINE),
+        (SCANS, ANTHROPIC_LINE),
     ],
-    ids=["cut-outs", "tables and scans"],
+    ids=["always", "scans"],
 )
 def test_the_vendor_line_names_anthropic_beside_the_upload_button_and_on_the_landing_page(
     tmp_path, sending, line
@@ -119,14 +120,15 @@ def test_each_refused_file_type_is_told_its_own_next_step(tmp_path):
 
 
 OPENAI_LINE = (
-    "Pictures of the equations, figures and tables in your file, with a little nearby text, go to "
-    "OpenAI's models to propose readings, and so do whole pages, to say in what order to read "
-    "them and whole pages you ask to have read as scans. They are not used to train models."
+    "Pictures of the equations, figures and tables in your file, with a little nearby text and, "
+    "for a document in one of your courses, the course's notation, go to OpenAI's models to "
+    "propose readings, and so do whole pages, to say in what order to read them and whole pages "
+    "you ask to have read as scans. They are not used to train models."
 )
 
 
 def test_the_vendor_line_follows_the_provider(tmp_path):
-    env = WebEnv(tmp_path, model_provider="openai", **TABLES_AND_SCANS)
+    env = WebEnv(tmp_path, model_provider="openai", **SCANS)
     with env.running() as client:
         signed_in(env, client)
         app = text_of(client.get("/app").text)

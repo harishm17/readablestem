@@ -244,12 +244,12 @@ MODULE_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("table", PROMPT_REPORTS["table"]),
     ("image_page", PROMPT_REPORTS["image_page"]),
 )
-# Model constant (name, lower case) -> the reports that record those models. The OpenAI
-# pair is recorded by the tables report (a local run, no model); the Claude pair by the
-# model tasks. A model setting that is not listed fails (`DEFAULT_MODEL_REPORTS`).
+# Model constant (name, lower case) -> the reports made with those models. The Claude pair made
+# the reports of the model tasks; no committed report was made with the OpenAI pair. A model
+# setting that is not listed fails (`DEFAULT_MODEL_REPORTS`).
 MODEL_REPORTS: dict[str, tuple[str, ...]] = {
-    "main_model": ("latest-tables-local.json",),
-    "cheap_model": ("latest-tables-local.json",),
+    "main_model": (),
+    "cheap_model": (),
     "anthropic_main_model": ANTHROPIC_REPORTS,
     "anthropic_cheap_model": ANTHROPIC_REPORTS,
     "anthropic_effort_main": ANTHROPIC_REPORTS,

@@ -87,7 +87,7 @@ def prod_settings(tmp_path, **overrides):
         "session_secret": "s" * 40,
         "google_client_id": "client-id",
         "google_client_secret": "client-secret",
-        "openai_api_key": "sk-test",
+        "anthropic_api_key": "sk-test",
     }
     return make_settings(tmp_path, **(values | overrides))
 
@@ -206,7 +206,7 @@ def test_every_state_changing_route_rejects_a_missing_csrf_token(web):
         "/admin/reports/{report_id}/close",  # the operator closes a problem report
         "/admin/users/block",  # open sign-up: stop an account, or let it back
         "/admin/users/unblock",
-        # Courses and their notation (FEATURE_NOTATION_MEMORY): CSRF before the flag.
+        # Courses and their notation.
         "/courses",
         "/courses/{course_id}/delete",
         "/courses/{course_id}/documents",  # add converted documents to a course
