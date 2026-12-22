@@ -71,7 +71,7 @@ def effective_effort(settings: Settings, request: VisionRequest) -> str | None:
     """The thinking effort a Claude client will send for `request` (None: not Claude)."""
     if settings.model_provider != "anthropic":
         return None
-    return request.effort or settings.anthropic_effort_for(request.model)
+    return settings.anthropic_effort_for(request.step, request.model, request.effort)
 
 
 def _notice_in_system(settings: Settings) -> bool:

@@ -16,7 +16,8 @@ from readablestem.pipeline.equation_step import (
     clean_latex,
     transcribe,
 )
-from steps_support import equation_element, make_settings
+from readablestem.pipeline.figure_step import describe
+from steps_support import equation_element, figure_element, make_settings
 from test_steps_figure import out as figure_out
 from test_steps_figure import run as run_figure
 
@@ -197,6 +198,21 @@ def test_main_outage_falls_back_to_cheap():
     # The cheap model's answer is the only reading and the main model cannot read it: asks.
     assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
     assert codes(fix) == {"fallback_not_reread"}
+
+
+def test_a_step_with_a_model_of_its_own_asks_it_and_the_main_model_only_when_it_is_out():
+    new, main = "claude-opus-5-6", "claude-opus-5-5"
+    settings = make_settings(model_provider="anthropic", anthropic_step_models={"equation": new})
+    answers = {"equation": out(), "figure": figure_out()}
+    up = FakeVisionClient(defaults=answers)
+    fix = transcribe(equation_element(), PNG, client=up, settings=settings)
+    assert models(up) == [new] and fix.status == Status.ACCEPTED  # its own word counts
+    describe(figure_element(), PNG, client=up, settings=settings)
+    assert models(up) == [new, main]  # a step not named keeps its model
+
+    down = FakeVisionClient(fail_models={new: "api_error"}, defaults=answers)
+    fix = transcribe(equation_element(), PNG, client=down, settings=settings)
+    assert models(down) == [new, main] and codes(fix) == {"fallback_not_reread"}
 
 
 # --------------------------------------------------------------------- status paths

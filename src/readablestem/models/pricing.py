@@ -7,7 +7,7 @@ context). Reasoning tokens are billed as output tokens and are already included 
 
 The Anthropic rows (`claude-*`) are from the Claude API model and pricing table
 (https://platform.claude.com/docs/en/about-claude/pricing; first-party API, standard tier, no
-batch discount), read again on 2026-11-11; see the block above them for the cache rules. Thinking
+batch discount), read again on 2026-12-22; see the block above them for the cache rules. Thinking
 tokens are billed as output tokens and are included in `output_tokens`. Change the rows only from a
 new reading of that table, and update the date with them.
 """
@@ -74,11 +74,12 @@ PRICES: dict[str, Price] = {
 # --- Anthropic Claude API ---------------------------------------------------------------
 #
 # From the model table of the Claude API reference and its prompt-caching and model notes,
-# as read on 2026-11-11. Cache reads are 0.1x the input rate on Haiku 5.5,
-# 0.05x on Opus 5.5 ($0.20) and on Sonnet 5.5 ($0.10), and 0.025x on Fable 5.2 ($0.20). A
-# cache write costs 1.25x the input rate for the 5-minute lifetime (the only one the client
-# asks for; 2x for 1 hour). Haiku 5.5 has two rate cards, chosen by prompt length: $0.10 /
-# $0.50 up to 100K tokens, $0.50 / $2.50 beyond, with the same multipliers.
+# as read on 2026-12-22. Cache reads are 0.1x the input rate on Haiku 5.5,
+# 0.05x on Opus 5.5 and 5.6 ($0.20) and on Sonnet 5.5 and 5.6 ($0.10), and 0.025x on
+# Fable 5.2 ($0.20). A cache write costs 1.25x the input rate for the 5-minute lifetime (the
+# only one the client asks for; 2x for 1 hour). Haiku 5.5 has two rate cards, chosen by
+# prompt length: $0.10 / $0.50 up to 100K tokens, $0.50 / $2.50 beyond, with the same
+# multipliers.
 #
 # claude-fable-5-2 has a row so that a ladder with it can be costed from a recording. No
 # step is set to it, and the client's requests have not been tried against it: by the API
@@ -94,9 +95,9 @@ PRICES: dict[str, Price] = {
 #   plus THINKING_ALLOWANCE_TOKENS and the reservation prices exactly that many output
 #   tokens;
 # - input is priced at the cache-write rate where that is dearer than the input rate;
-# - claude-opus-5-5 can be served by its refusal fallback (claude-opus-5 or
-#   claude-opus-4-8, both $5 / $25, cache reads $0.50, writes $6.25): the reservation uses
-#   the dearer of the two models' rates.
+# - claude-opus-5-5 and claude-opus-5-6 can be served by a refusal fallback
+#   (claude-opus-5 or claude-opus-4-8, both $5 / $25, cache reads $0.50, writes $6.25): the
+#   reservation uses the dearer of the two models' rates.
 ANTHROPIC_IMAGE_TOKENS = 6500
 ANTHROPIC_BASE_INPUT_TOKENS = 3500
 # Thinking is part of `max_tokens`, so the request asks for the step's limit plus this much
@@ -175,7 +176,10 @@ PRICES.update(
         ),
     }
 )
-# The Message Batches API bills every token at half the standard rate (re-read 2026-11-11).
+# The 5.6 models cost what the 5.5 ones do, cache prices and batch discount included.
+PRICES["claude-opus-5-6"] = PRICES["claude-opus-5-5"]
+PRICES["claude-sonnet-5-6"] = PRICES["claude-sonnet-5-5"]
+# The Message Batches API bills every token at half the standard rate (re-read 2026-12-22).
 BATCH_DISCOUNT = 0.5
 ANTHROPIC_MODELS: frozenset[str] = frozenset(m for m in PRICES if m.startswith("claude-"))
 # Priced so that a recording can be costed with them, and not to be set as a role's model:
@@ -339,6 +343,12 @@ RESERVATIONS: dict[tuple[str, str], float] = {
 }
 
 
+# A model with no measured call yet that holds the rows of another: the same prices, and an
+# answer written under the same output limits. Give it rows of its own from a replay of its
+# own recording, and take it out.
+_SIZED_AS: dict[str, str] = {"claude-opus-5-6": "claude-opus-5-5"}
+
+
 # The output limit the calls of a `RESERVATIONS` row were measured at and the row is sized for,
 # by step (both models of a step ran at the same one). A request that asks for more output than
 # that is not what the row measured, so it holds the row plus the extra output it asks for,
@@ -371,7 +381,7 @@ def reservation_usd(
     output it asks for at the model's output price, never more than its worst case.
     A call that costs more than that is settled at what it cost and logged
     (`AnthropicVisionClient._send`, `model_call_over_reservation`)."""
-    measured = RESERVATIONS.get((step, model))
+    measured = RESERVATIONS.get((step, _SIZED_AS.get(model, model)))
     if measured is None:
         return worst_case_usd
     sized_for = RESERVATION_OUTPUT_TOKENS.get(step)

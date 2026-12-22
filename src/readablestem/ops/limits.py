@@ -79,7 +79,9 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
 
     context = fence_untrusted("x" * (run.CONTEXT_CHARS + 64))
     largest = 0.0
-    for model in (settings.main_model, settings.cheap_model):
+    models = {settings.main_model, settings.cheap_model}
+    models |= {settings.model_for(step) for step in ("equation", "figure", "table")}
+    for model in models:
         try:
             limits = [
                 ("equation", equation_step.output_limit(model)),
@@ -127,7 +129,7 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
     if settings.feature_page_reader:
         from readablestem.pipeline import page_reader, page_reader_figures
 
-        reader_model = settings.page_reader_model
+        reader_model = settings.model_for("page_reader")
         with contextlib.suppress(UnknownModelError):  # refused at the first call anyway
             for text_chars, max_tokens in (
                 (READER_TEXT_LAYER_CHARS, page_reader.MAX_OUTPUT_TOKENS),

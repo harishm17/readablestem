@@ -18,9 +18,10 @@ What is specific to Claude:
   fenced document text come after the breakpoint. `base.fence_untrusted` and
   `defang_context` apply exactly as for OpenAI.
 - Structured output: `output_config.format` carries the step's Pydantic schema (through
-  `anthropic.transform_schema`, the transformation `messages.parse` applies), and the reply
-  is checked against the original schema here. That is `messages.parse` split in two on
-  purpose: `parse` raises on a cut-off or schema-invalid reply and drops the response, but
+  `anthropic.transform_schema` (`_request_schema`), the transformation `messages.parse`
+  applies), and the reply is checked against the original schema here. That
+  is `messages.parse` split in two on purpose: `parse` raises on a cut-off or schema-invalid
+  reply and drops the response, but
   such a call is still billed and its usage must be recorded.
 - Model rules, from the claude-api reference: no `temperature`, `top_p` or `top_k` (the
   newest models reject non-default values), no assistant prefill, no `tool_choice` (forced
@@ -30,7 +31,7 @@ What is specific to Claude:
   (`Settings.anthropic_effort_main` / `_cheap`) is the control. Thinking counts toward
   `max_tokens`, so the client sends the step's output limit plus
   `pricing.THINKING_ALLOWANCE_TOKENS`, and the reservation prices that same limit.
-- Refusal fallback: for claude-opus-5-5 and claude-sonnet-5-5 the request goes to the beta
+- Refusal fallback: for the models of `FALLBACK_MODELS` the request goes to the beta
   Messages endpoint with `fallbacks="default"` and the beta header
   `server-side-fallback-2026-07-01`, so a request a safety classifier declines is re-run by
   Anthropic on the model it recommends, inside the same call
@@ -43,6 +44,8 @@ What is specific to Claude:
   (thinking included, as billed) and `reasoning_tokens` the thinking part when reported.
 - Outcomes: `stop_reason == "refusal"` is `refused` (`stop_details` is read only then, for
   its category code in the log); `max_tokens` (or a full context window) is
+  `invalid_output`; `schema_enforcement_failed` (the models after 5.5: a billed answer that
+  does not match its schema) is sent once more to the same model and is then
   `invalid_output`; `RateLimitError`, a status of 500 or more (529 overloaded included),
   `APIConnectionError` and other API errors are `api_error`, `APITimeoutError` is
   `timeout`; a 400 (`BadRequestError`) is `api_error` and not retried.
@@ -51,7 +54,7 @@ What is specific to Claude:
   measured on recorded answers counts thinking, so no allowance is added, and the reservation
   prices that same limit); the answer is read from a stream, as the prototype that recorded the
   page reader's answers did, so a long answer is not one request that must finish inside a read
-  timeout. No server-side refusal fallback (a refusal is an outcome for the step to handle).
+  timeout. No server-side refusal fallback (`router.ask_text` asks another model once).
   A stop at `max_tokens` is the outcome "cut_off" with the text so far kept. With
   `strict_picture_size`, a picture the provider would shrink is refused (`transformations:
   {oversized_image: error}` on the image block) and that 400 is the outcome "oversized_image"
@@ -118,7 +121,9 @@ log = logging.getLogger(__name__)
 
 # The models that accept the server-side refusal fallback. claude-haiku-5-5 has none (a
 # `fallbacks` list is a 400 there).
-FALLBACK_MODELS: Final[frozenset[str]] = frozenset({"claude-opus-5-5", "claude-sonnet-5-5"})
+FALLBACK_MODELS: Final[frozenset[str]] = frozenset(
+    {"claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6"}
+)
 FALLBACK_BETA: Final = "server-side-fallback-2026-07-01"
 IMAGE_MEDIA_TYPE: Final = "image/png"
 
@@ -135,6 +140,9 @@ CACHE_LEAD_WAIT_S: Final = 30.0
 _FINISHED: Final = frozenset({"end_turn", "stop_sequence"})
 # Cut off: by `max_tokens` (thinking included) or by the context window.
 _CUT_OFF: Final = frozenset({"max_tokens", "model_context_window_exceeded"})
+# The answer cannot match its schema (the models after 5.5; HTTP 200, billed, the content cut
+# short or empty). The request is valid, so the same model is asked once more.
+_SCHEMA_FAILED: Final = "schema_enforcement_failed"
 
 
 @dataclass(frozen=True)
@@ -317,7 +325,11 @@ class AnthropicVisionClient:
             charged += charge
             if reply.billed_unseen:
                 unseen += charge
-            if not reply.retryable or len(replies) > self._settings.model_max_retries:
+            if reply.code == _SCHEMA_FAILED:
+                again = [r.code for r in replies].count(_SCHEMA_FAILED) == 1
+            else:
+                again = reply.retryable and len(replies) <= self._settings.model_max_retries
+            if not again:
                 break
             try:
                 reservation = self._budget.reserve(estimate)
@@ -607,7 +619,9 @@ class AnthropicVisionClient:
                 "messages": [{"role": "user", "content": content}],
                 "thinking": {"type": "adaptive"},
                 "output_config": {
-                    "effort": request.effort or self._settings.anthropic_effort_for(request.model)
+                    "effort": self._settings.anthropic_effort_for(
+                        request.step, request.model, request.effort
+                    )
                 },
             }
         return {
@@ -622,8 +636,10 @@ class AnthropicVisionClient:
             ],
             "messages": [{"role": "user", "content": content}],
             "output_config": {
-                "effort": request.effort or self._settings.anthropic_effort_for(request.model),
-                "format": {"type": "json_schema", "schema": anthropic.transform_schema(schema)},
+                "effort": self._settings.anthropic_effort_for(
+                    request.step, request.model, request.effort
+                ),
+                "format": {"type": "json_schema", "schema": _request_schema(schema)},
             },
         }
 
@@ -684,7 +700,7 @@ class AnthropicVisionClient:
                 code=stop,
                 served_by=served_by,
             )
-        if stop in _CUT_OFF:
+        if stop in _CUT_OFF or stop == _SCHEMA_FAILED:
             return _Reply(
                 "invalid_output", usage=usage, charge=charge, code=stop, served_by=served_by
             )
@@ -732,6 +748,25 @@ def build_sdk(
         max_retries=0,
         http_client=http_client,
     )
+
+
+def _request_schema(schema: type[BaseModel]) -> dict[str, Any]:
+    """The JSON schema of `schema` as every measured request has sent it. SDK 2 leaves out the
+    `type` beside an `enum`, which says the same in other bytes; it is put back, so that an SDK
+    release does not change what the model reads."""
+
+    def typed(node: Any) -> Any:
+        if isinstance(node, list):
+            return [typed(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        out = {key: typed(value) for key, value in node.items()}
+        choices = out.get("enum")
+        if isinstance(choices, list) and all(isinstance(choice, str) for choice in choices):
+            out = {"type": "string", **out}
+        return out
+
+    return cast("dict[str, Any]", typed(anthropic.transform_schema(schema)))
 
 
 def _sleep(seconds: float) -> None:

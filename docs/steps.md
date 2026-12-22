@@ -79,6 +79,9 @@ hallucinations.
 
 ## Routing
 
+`main_model` below is the step's own model where `ANTHROPIC_STEP_MODELS` names one
+(`Settings.model_for`); the main model is then its fallback.
+
 | Step | First model | When the answer comes from the fallback model |
 |---|---|---|
 | Equation | `main_model`, every equation (display or inline, short or long) | an answer made by `cheap_model` after the main call failed is held to what a cheap answer is held to (the accept bar and every check); with no second reader it is a decision (`fallback_not_reread`), see below |

@@ -1433,7 +1433,7 @@ def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
     An answer the main model gave is never weak in this sense."""
     if candidate.output is None or candidate.confidence is None:
         return False
-    if _served(candidate) == settings.main_model:
+    if _served(candidate) == settings.model_for("equation"):
         return False
     if not candidate.output.is_equation:
         return True  # "not an equation" counts only from the main model (`pipeline.not_equation`)
@@ -1458,7 +1458,7 @@ def _owes_main_reading(
     with, is not owed; nor is a box that asks whatever a second reading says (half a fraction)."""
     if candidate.output is None or not candidate.output.is_equation or not candidate.usable:
         return False
-    if _served(candidate) == settings.main_model:
+    if _served(candidate) == settings.model_for("equation"):
         return False
     if layout.REASON_HALF_FRACTION in element.reasons:
         return False  # asks anyway (`HALF_FRACTION_CODE`); a second reading cannot show the rest
@@ -1637,7 +1637,7 @@ def _fix(
         # The verdict counts when the main model gave it: the box goes back to what the PDF has
         # there (`pipeline.not_equation`). A cheap model's alone (the main one could not be
         # asked again) is a decision.
-        if _served(candidate) != settings.main_model:
+        if _served(candidate) != settings.model_for("equation"):
             candidate.checks.append(
                 Check(
                     name="equation.not_equation",
@@ -1726,7 +1726,7 @@ def transcribe(
     # The main model reads first, always: a reading by the cheap model alone is never accepted,
     # and two readings by the same cheap model are no independent check, so starting cheap
     # would only add a call. The cheap model answers only as the router's fallback.
-    candidate = first = attempt(settings.main_model)
+    candidate = first = attempt(settings.model_for("equation"))
     calls = list(candidate.calls)
     page = _page_stream(element)  # the page pass's reading of this span, when it has one
     first_agrees = _agrees(first, page)
@@ -1736,7 +1736,7 @@ def transcribe(
         candidate.output is not None
         and candidate.output.is_equation  # (a "not an equation" verdict has its own check)
         and first.calls
-        and _served(first) != settings.main_model
+        and _served(first) != settings.model_for("equation")
     ):
         # The main model was asked and the router's fallback answered. The main model has just
         # failed, so the answer cannot be read again by it: when it is owed that reading

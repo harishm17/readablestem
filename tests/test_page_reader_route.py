@@ -4,6 +4,7 @@ into its output limit is read again as two halves."""
 
 from __future__ import annotations
 
+import dataclasses
 import io
 import re
 import threading
@@ -393,8 +394,8 @@ def settings(**kw: Any) -> Settings:
 @pytest.mark.parametrize(
     "refused",
     [
-        {"page_reader_model": "claude-opus-5-5"},
-        {"page_reader_model": "claude-sonnet-5-4"},
+        {"anthropic_step_models": {"page_reader": "claude-opus-5-5"}},
+        {"anthropic_step_models": {"page_reader": "claude-sonnet-5-5:low"}},
         {"model_provider": "openai"},
     ],
 )
@@ -406,7 +407,7 @@ def test_the_reader_does_not_start_on_a_model_or_provider_it_was_not_measured_on
     reader_off = settings(**refused)  # off: nothing is checked
     assert not reader_off.feature_page_reader
     measured = settings(feature_page_reader=True, anthropic_main_model="claude-opus-5-5")
-    assert measured.page_reader_model == "claude-sonnet-5-5" != measured.main_model
+    assert measured.model_for("page_reader") == "claude-sonnet-5-5" != measured.main_model
 
 
 def convert(answer: str) -> Any:
@@ -1477,3 +1478,45 @@ def test_every_producer_keeps_what_it_makes_through_html_word_epub_and_listen(pr
     result = PRODUCERS[producer]().result
     lost = {name: found for name, probes in expected.items() if (found := missing(result, probes))}
     assert not lost, lost
+
+
+NEW, OLD = "claude-sonnet-5-6", "claude-sonnet-5-5"
+
+
+@pytest.mark.parametrize(
+    ("fake", "asked", "reason"),
+    [
+        ({"fail_models": {NEW: "refused"}}, [NEW, OLD], ""),
+        ({"fail_models": {NEW: "refused", OLD: "refused"}}, [NEW, OLD], "model:refused"),
+        (
+            {"fail_models": {NEW: "refused"}, "text_outcomes": {"page_reader": "cut_off"}},
+            [NEW, OLD, OLD, OLD],  # the page, then its two halves, of the model that answered
+            "halves_failed",
+        ),
+    ],
+)
+def test_a_page_its_model_refuses_is_asked_once_of_another_and_recorded_under_it(
+    fake: dict[str, Any], asked: list[str], reason: str
+):
+    client = FakeVisionClient(
+        text_responders={
+            "page_reader": lambda request: FIGURES_ANSWER,
+            "page_reader_figure": lambda request: CLOSE_UP,
+        },
+        **fake,
+    )
+    outcome = page_reader_pass.read_pages(
+        client,
+        settings(anthropic_step_models={"page_reader": NEW}),
+        scan_pdf(),
+        [0],
+        {},
+        box_default=(0, 0, 612, 792),
+    )[0]
+    reader = [r for r in client.requests if r.step == "page_reader"]
+    assert [r.model for r in reader] == [c.model for c in outcome.calls] == asked
+    assert reader[0] == dataclasses.replace(reader[1], model=NEW)  # the reader's own request
+    assert (outcome.reason, outcome.model) == (reason, OLD)
+    assert (outcome.built is not None) is (reason == "")
+    if outcome.built is not None:
+        assert {r.model for r in client.requests if r.step == "page_reader_figure"} == {OLD}

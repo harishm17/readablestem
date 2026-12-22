@@ -155,7 +155,7 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
 
 A picture of each page it takes, with the page's text, and a 400 dpi close-up of a figure that
 needs one, go to the model provider (Anthropic only: the setting refuses to start with another
-provider) on `PAGE_READER_MODEL`. This includes whole typed pages with maths, a table, a figure or a gap in their text layer,
+provider) on the reader's model. This includes whole typed pages with maths, a table, a figure or a gap in their text layer,
 not only scanned or handwritten ones. The privacy page, the vendor line and the offices pages state it from one
 row of `web/recipients.py` (`page_reader`), dated 2026-12-11 and starting 2026-12-12; a
 production start with the setting on is refused before that day. Scanned, handwritten and other
@@ -185,8 +185,11 @@ same on the version before the route). It is a setting of its own because it sen
 pages the privacy notice does not name yet: its row (`page_reader_no_math`) has no date, so a
 production start with it on is refused until the notice states it. The corpus also has no
 recorded reader answers for its 25 R3 pages (17 uploads); they are recorded when it goes on.
-`PAGE_READER_MODEL` (default `claude-sonnet-5-5`) names the model. The settings refuse to start
-the reader on a (model, prompt version) pair that was not measured (`page_reader.MEASURED` and
+The model is `claude-sonnet-5-5` unless `ANTHROPIC_STEP_MODELS` names another for `page_reader`
+(the close-up included). A page or a close-up another model refuses is asked once more, the same
+request, of `claude-sonnet-5-5`; the page is recorded under the model that answered, its halves
+and close-ups go to that model, and a second refusal ends as any refusal. The settings refuse to
+start the reader on a (model, prompt version) pair, or at an effort, that was not measured (`page_reader.MEASURED` and
 `page_reader_figures.MEASURED`); the pairs are Sonnet 5.5 with prompt v7 and with v8
 (`page_reader-30bfbe08`, `page_reader_figure-e19c4f6f`), v8 measured by the S4 run of 2026-12-10.
 

@@ -13,7 +13,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, Literal
 
 import httpx2
 import pytest
@@ -161,12 +161,43 @@ def no_backoff(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 # --- the request ----------------------------------------------------------------------
 
 
-def test_key_is_sent_as_the_api_key_header_and_never_logged(caplog: pytest.LogCaptureFixture):
+def test_key_is_sent_as_a_bearer_token_and_never_logged(caplog: pytest.LogCaptureFixture):
     wire = Wire(message_body())
     with caplog.at_level(logging.DEBUG):
         run(wire)
-    assert wire.requests[0].headers["x-api-key"] == "sk-ant-test"
+    assert wire.requests[0].headers["authorization"] == "Bearer sk-ant-test"
     assert "sk-ant-test" not in caplog.text
+
+
+def test_a_choice_field_is_sent_with_its_type():
+    # What the model reads must not change with an SDK release (SDK 2 leaves this `type` out).
+    class Choice(BaseModel):
+        side: Literal["left", "right"]
+
+    wire = Wire(message_body(text='{"side": "left"}'))
+    run(wire, schema=Choice)
+    side = wire.body()["output_config"]["format"]["schema"]["properties"]["side"]
+    assert (side["type"], side["enum"]) == ("string", ["left", "right"])
+
+
+@pytest.mark.parametrize(
+    ("model", "step", "effort"),
+    [
+        (OPUS, "figure", "medium"),
+        (HAIKU, "figure", "low"),
+        ("claude-opus-5-6", "figure", "high"),  # set with the step's model
+        ("claude-opus-5-6", "table", "medium"),  # not set: any model but the cheap one gets this
+    ],
+)
+def test_a_step_is_asked_at_the_effort_set_for_it_or_its_models(model, step, effort):
+    models = {"figure": "claude-opus-5-6:high", "table": "claude-opus-5-6"}
+    wire = Wire(message_body(model=model))
+    run(
+        wire,
+        make_request(step=step, model=model),
+        settings=make_settings(anthropic_step_models=models),
+    )
+    assert wire.body()["output_config"]["effort"] == effort
 
 
 # --- the workspace header -------------------------------------------------------------
@@ -292,6 +323,19 @@ def test_max_tokens_is_invalid_output_with_its_usage_recorded():
 
 
 # --- errors, retries, charges ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("second, outcome", [("end_turn", "ok"), (None, "invalid_output")])
+def test_an_answer_that_never_matched_its_schema_is_asked_once_more(no_backoff, second, outcome):
+    failed = message_body(text='{"latex": "x', stop_reason="schema_enforcement_failed")
+    wire = Wire(failed, message_body(stop_reason=second or "schema_enforcement_failed"))
+    budget = make_budget()
+    parsed, call = run(wire, budget=budget)
+    assert (parsed is not None, call.outcome) == (outcome == "ok", outcome)
+    assert len(wire.requests) == 2 and wire.body(0) == wire.body(1)
+    # Both answers are billed.
+    assert call.output_tokens == 100
+    assert budget.spent_usd == pytest.approx(call.cost_usd) and call.cost_usd > 0
 
 
 def test_rate_limit_is_retried_after_the_wait_the_server_asked_for(no_backoff):

@@ -519,6 +519,7 @@ _KEY_SETTINGS = (
     "model_provider",
     "main_model",
     "cheap_model",
+    "anthropic_step_models",
 )
 # The packages whose code and prompts make a fix out of a model's answer.
 _CONVERSION_PACKAGES = ("core", "models", "pipeline", "source")
