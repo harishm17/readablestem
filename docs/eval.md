@@ -33,8 +33,8 @@ system.
 | Result | Report |
 |---|---|
 | fresh5, 2026-11-04: 26 documents, 1,715 gold equations. Registered verdict on the primary score: no difference this set can detect from the Opus chatbot (0.840 against 0.836); silent-error and flag-recall criteria not met; stratum D (chemistry) not a success. Pipeline 0.5.9 | [eval-equation-fresh5.md](eval-equation-fresh5.md) |
-| fresh4, 2026-10-26: 15 papers, 1,600 equations | [eval-equation-round3.md](eval-equation-round3.md) |
-| fresh3, 2026-10-23: a third set of papers | [eval-equation-round2.md](eval-equation-round2.md) |
+| fresh4, 2026-10-26: 15 papers, 1,600 equations | `eval-equation-round3.md` in git ([history.md](history.md)) |
+| fresh3, 2026-10-23: a third set of papers | `eval-equation-round2.md` in git ([history.md](history.md)) |
 | Real-world held-out part, 2026-10-21: 15 arXiv papers, 1,826 equations | [eval-realworld.md](eval-realworld.md) |
 | First registered result, 2026-10-14: 15 OpenStax sections. Pipeline 0.4.0 | [PROOF.md](../PROOF.md) (the replayed report, frozen at the tag) |
 
@@ -980,9 +980,6 @@ that has to stay small, applied before `--every` and `--limit`; the report's `da
 it.
 The real-world set (arXiv papers compiled by their authors, gold from the authors' own LaTeX, a registered
 held-out split; `scripts/realworld_*.py`): [eval-realworld.md](eval-realworld.md).
-Results of the deleted page math pass on the development sets: [eval-page-math.md](eval-page-math.md). The second secondary equation
-score (`secondary_symbols`) and what the secondary scores say about the held-out run:
-[eval-secondary-metrics.md](eval-secondary-metrics.md).
 
 `--scanned` (document task, development sets) turns every printed page into the image-only PDF
 of a degraded scan before it is converted, adds a prose word error rate and, with

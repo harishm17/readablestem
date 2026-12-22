@@ -1827,14 +1827,14 @@ steps are kept whole (one page each, labeled) rather than merged.
 
 ### Inline formulas in LaTeX papers (2026-10-21)
 
-Found by the error analysis of the real-world set ([eval-equation-rootcause.md](eval-equation-rootcause.md)):
+Found by the error analysis of the real-world set (`eval-equation-rootcause.md`, in git: [history.md](history.md)):
 a paper page is mostly `$x$` in running text, in a font the OpenStax prints never use. What the
 layout learned from it, all from the text layer and the glyph boxes, no model call. The rules that
 come from what a TeX author types (italic variables, bold letters with an index, the edges: parentheses, units,
 citations, word spaces) apply to PDFs typeset by TeX only (`_TEX_MADE`, from `page_type.producer_hint`: the producer or creator names pdfTeX, XeTeX or XeLaTeX (`xdvipdfmx`, what Overleaf offers), LuaTeX, LuaHBTeX, dvips, dvipdfm(x), Tectonic, arXiv's `tex2pdf` ("arXiv GenPDF (tex2pdf:...)", one word that `tex` does not match) or VTeX, or says LaTeX or TeX, as whole words in `page_type.TEX_PRODUCER`; a substring match took Quartz's "PDFContext" and iText for TeX): an
 OpenStax print from Chromium, where emphasis is italic and the unit is inside the math, is read as before
 (`scripts/layout_identity.py` on 126 PDFs: 111 identical, the rest explained in
-[eval-equation-rootcause.md](eval-equation-rootcause.md) section 7). Captions, ellipsis lists and `:=` apply to every producer.
+`eval-equation-rootcause.md`, section 7). Captions, ellipsis lists and `:=` apply to every producer.
 
 - **Italic variables** (`_italic_variables`, evidence `italic variable in prose`). mathptmx, mathpazo,
   Charter and newtx set the Latin letters of a formula in the text family's italic, so a lone `S`,
@@ -1873,7 +1873,7 @@ OpenStax print from Chromium, where emphasis is italic and the unit is inside th
   exponent figures, other factors after a space: `24h`, `5 m`, `10^{-11} m^3 kg^{-1}`) is out of it,
   except raised figures with no number before them (`15O`, a nuclide). The unit rule replaces the old
   one-letter case (`_tail_outside_maths`). Measured with `scripts/eq_span_edges.py` on the development
-  gold, layout alone: [eval-equation-diagnostics.md](eval-equation-diagnostics.md), "Inline span edges".
+  gold, layout alone: `eval-equation-diagnostics.md` (in git: [history.md](history.md)), "Inline span edges".
   What it does not do: a formula the author split in two (`h = $1.0 \times 10^7$`, the relation set as
   text) cannot be told from one formula by the glyphs, accents drawn as a separate glyph that PyMuPDF
   puts in another line (`\widetilde W`) still end a run, and a top-level comma between two variables
@@ -1883,7 +1883,7 @@ OpenStax print from Chromium, where emphasis is italic and the unit is inside th
   `\geq 2`, `\geq 90\%`) is one inline formula when the glyph before the relation is no math and no digit: the run finder
   dropped such a relation as the tail of a formula that a line break cut, and the number had no evidence of its own. A
   run that is only the number is replaced by the whole; a longer run is left alone. Measured, with the evidence that was
-  tried and left out, in [eval-equation-diagnostics.md](eval-equation-diagnostics.md), "Simple inline math": a number
+  tried and left out, in `eval-equation-diagnostics.md`, "Simple inline math": a number
   with a percent sign, a number with a unit, an equation reference `(1)`, a bare number and an upright letter have no
   glyph that tells the author's `$...$` from text (a percent rule predicted 20 and aligned 4), so none is a formula
   here; a page number, a citation, a list marker, a year and a figure number are never taken
@@ -4188,7 +4188,7 @@ had 317. The other 6 pages, all in one file, had 484 to 2,767 each, mostly words
 the page, beside drawings made of hundreds of paths and, on four of them, almost no visible text:
 a text layer for words drawn as shapes. That is the case that holds the job; below 400 the line
 stays optional. The tool that would keep such a page's hidden words was not built (docs/layout.md
-"Not built", `CHANGELOG.md`).
+"Not built", and the old changelog: [history.md](history.md)).
 
 **Page types.** `page_type.classify` reads the rawdict and the drawings layout already
 extracts (`_read_page`; image boxes come from MuPDF's image blocks, which decode no

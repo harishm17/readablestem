@@ -734,8 +734,6 @@ the glyphs say bold italic, including fonts whose name the text layer does not c
 (Latin Modern's `LMMathItalic10-Bold`: its letters come out as plain bold code points). Without
 glyphs nothing changes.
 
-Measured by replay on the recorded fresh4 run (docs/eval-equation-glyph-checks.md).
-
 ### Corrections from the glyphs
 
 Five deterministic rules after the model, none of which changes a request (so recorded answers
@@ -776,7 +774,7 @@ Measured in docs/eval-dev-baseline-2026-11-03.md, "Reading push".
 ### Edges and faces the reading gets from the text layer (2026-10-21)
 
 Two corrections of the model's LaTeX, applied after `clean_latex`, deterministic, so a recorded answer
-replays to the same result (docs/eval-equation-rootcause.md):
+replays to the same result:
 
 - **A bracket or mark that is the neighbor's** (`drop_neighbour_brackets`, `drop_neighbour_marks`; inline equations
   only). The crop of an inline formula is padded by 2 pt and takes in half of the parenthesis or hyphen

@@ -479,7 +479,7 @@ local` (docs/eval.md, "Tables").
   documents"). Still missed: lists of relations (`X_n ~ f(n)  if ... -> 1`, 2 of 25 on the real-document
   development set), an unruled table of bare numbers with no caption (a matrix looks the same), and
   label-value pairs joined by leader lines.
-- **Tables found and refused on the olmOCR-Bench pages** (`docs/eval-parsing-benchmark.md`,
+- **Tables found and refused on the olmOCR-Bench pages** (`eval-parsing-benchmark.md`, in git: [history.md](history.md);
   development half, 2026-11-18): after the corner-square fix, 6 of 79 pages with a failed
   table check still have a box refused as `no_grid` (and 5 more with a `figure` verdict) (an unruled table whose number columns do
   not line up, a monospace print-out, a striped table with no rules, a two-line table, a
@@ -939,7 +939,7 @@ itself is described in docs/web.md "The table card" and "Rough edges"):
 ## Math cells from glyphs (T10, 2026-11-03)
 
 The table step's model reads a table once and writes a cell's math as LaTeX when it sees it. Most of the math of a table
-that the pipeline missed was cells it wrote as text ([eval-equation-diagnostics.md](eval-equation-diagnostics.md), D1). A
+that the pipeline missed was cells it wrote as text (`eval-equation-diagnostics.md`, in git: [history.md](history.md), D1). A
 table of a TeX paper now has a second reader for the cells whose glyphs say they are math:
 
 1. **Layout** (`layout._cell_maths`, TeX-made PDFs only, not a rotated table). The glyphs of a cell are read as a row of
@@ -974,7 +974,7 @@ table of a TeX paper now has a second reader for the cells whose glyphs say they
    recorded change of the same write, so Undo takes both back, and the page, every re-render of the review screen and the
    files made from the page show the person's reading. The card marks such a cell "(also an equation)" and says so in its form.
 
-Measured offline with the layout alone (`scripts/eq_span_edges.py`, [eval-equation-diagnostics.md](eval-equation-diagnostics.md),
+Measured offline with the layout alone (`scripts/eq_span_edges.py`, `eval-equation-diagnostics.md`,
 "Table-cell math"): gold equations typed in floats found 661 to 892 of 2,153 over the five development and replay parts.
 What the glyphs cannot see: a number set in math mode in a text font (`0.50` in `0.50 kg`, `1.57 s`) has no glyph that says
 so. Revised uploads carry the equation like any inline equation (by its element), which moves when the table's cells do.

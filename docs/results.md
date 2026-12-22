@@ -8,7 +8,7 @@ the definitions; each result's own report is linked from its section.
 |---|---|---|---|---|
 | [fresh5](#latest-registered-result-fresh5-2026-11-04): 26 documents, 1,715 equations | 2026-11-04 | 0.5.9 | No: registered, run once; strata A to C read again at 0.5.23 (2026-11-27) to decide the flag policy (eval-flag-policy.md (deleted 2026-12-05, see decisions/0011-flag-policy-withdrawn.md)) | [eval-equation-fresh5.md](eval-equation-fresh5.md) |
 | [First registered held-out run](#first-registered-held-out-result-2026-10-14): 15 OpenStax sections, 242 pages | 2026-10-14 | 0.4.0 | No: registered | [PROOF.md](../PROOF.md) |
-| [Re-measurement on the same 15 sections](#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result) | 2026-10-21 | 0.5.0 and later | Yes: not a blind result | [remeasurement-2026-10-21.md](remeasurement-2026-10-21.md) |
+| [Re-measurement on the same 15 sections](#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result) | 2026-10-21 | 0.5.0 and later | Yes: not a blind result | [history.md](history.md) |
 | [Scanned and handwritten pages](#scanned-and-handwritten-pages-converted-on-request-2026-10-21) | 2026-10-21 and later | 0.5.0 and later | Partly: said in the section | [eval-image-pages.md](eval-image-pages.md), [eval-handwriting.md](eval-handwriting.md) |
 | [Development sample](#development-sample-pipeline-040-2026-10-12): 3 OpenStax sections | 2026-10-12 | 0.4.0 | Yes: the rules were tuned on it | [eval.md](eval.md) |
 
@@ -189,7 +189,7 @@ SET=smoke-physics-2 PROOF_EXTRA="--out proof/PROOF-development-sample.md"`).
 
 ## Re-measurement on the same sections, 2026-10-21 (not a blind result)
 
-The current system (pipeline 0.5.0 and later changes, `docs/remeasurement-2026-10-21.md`) was run
+The current system (pipeline 0.5.0 and later changes; the full report is in git, [history.md](history.md)) was run
 again, through the same held-out path, on the same 15 sections: two runs, production settings, the
 page math pass off. **These sections have been examined since the registered run** (the errors of the
 registered run were read, and the 0.5.0 rules were written to fix classes of them), so these numbers
@@ -216,10 +216,9 @@ interval -0.069 to +0.020, sign-flip p = 0.39): no difference this set can detec
 registered run had -0.118 (-0.199 to -0.025). The change of ReadableSTEM itself on these sections is
 +0.093 (95% +0.039 to +0.144, sign-flip p = 0.023). What got worse: equations with no gold partner and no match in the PDF went from 0.027 to 0.234 by the registered rule (0.011 to 0.208 with the rows of a derivation checked one at a time). An audit of 30 of them (seeded, by section) found no wrong or invented reading: 25 were correct readings the check cannot support (22 are pictures of equations, which the 0.5.0 layout now reads and 0.4.0 left as figures, so the PDF holds no text for them; 3 are derivations whose rows are not one run of the text layer) and 5 were spans that swallowed neighboring text. The comparable number is the equations that have a text layer: 0.035 (0.015 by rows) against 0.027 (0.011) registered. The check asks whether an equation without an answer-key partner can be found in the PDF's text; it cannot tell a right reading of a picture from a wrong one. The share of wrong equations a person is asked about fell (flag recall 0.34 to
 0.21, precision 0.79 to 0.89). Chemistry is as before (0.04). Recorded spend $9.23. The same recipe
-on the development sets (one run each, `docs/eval-page-math.md`): Haiku 0.514 against 0.486 on 114
-pages, Opus 0.586 and ReadableSTEM 0.597 on 49, a tie on math sections; the symbols score is in
-`docs/eval-page-math.md`. A replay of this run reproduces every number but one axe-core count
-(`docs/remeasurement-2026-10-21.md`, deviation 1). The recording is not committed
+on the development sets (one run each): Haiku 0.514 against 0.486 on 114
+pages, Opus 0.586 and ReadableSTEM 0.597 on 49, a tie on math sections. A replay of this run
+reproduces every number but one axe-core count. The recording is not committed
 (`~/.cache/a11y-proof/heldout-remeasure-2026-10-21`).
 
 ## Scanned and handwritten pages, converted on request (2026-10-21)

@@ -2,8 +2,8 @@
 
 The rules are pure functions of a row's characters, tested here on hand-made rows; the
 layout-level tests build small PDFs of a pdfTeX producer with the base-14 fonts, so no real
-document is needed. Cases come from the real-world development set
-(docs/eval-equation-diagnostics.md, "Inline span edges"): `\\rho_{m,q}(x)` read as `q(x)`,
+document is needed. Cases come from the real-world development set:
+`\\rho_{m,q}(x)` read as `q(x)`,
 `\\mathcal O(\\sqrt T)` as `O(\\sqrt`, `\\Delta t = 24` read with its `h`, `\\phi = 5\\%` cut short,
 `\\operatorname{supp}(X)` as `X`.
 """

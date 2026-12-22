@@ -12,7 +12,7 @@ Reads the items of each arm that was run (ReadableSTEM `runs/PART/rs/items.jsonl
   gold, unsupported predictions per prediction, cost per PDF page;
 - paired differences ReadableSTEM minus each chatbot on the papers both ran on (cluster bootstrap
   and the sign-flip test), for the primary and the symbols-credited scores;
-- the buckets of docs/eval-page-math.md (correct, scorer, span, recognition, no proposal,
+- the buckets (correct, scorer, span, recognition, no proposal,
   undetected) per arm, and the primary score by stratum: display or inline, single symbol or
   longer, style of paper, alignment environments;
 - with `--examples N`: failures of ReadableSTEM, a seeded draw from every bucket.

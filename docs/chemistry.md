@@ -11,7 +11,7 @@ held-out results were read to describe the problem, below).
 ## The problem
 
 Chemistry was the book where the system scored worst (primary `exact_lenient` 0.041 on the
-registered held-out run, the same for the chatbots; `docs/remeasurement-2026-10-21.md`). The
+registered held-out run, the same for the chatbots). The
 analysis of that run (2026-10-20) found, for a student who listens to the page, five causes
 that are about what the output says and not about the answer key:
 
@@ -840,7 +840,7 @@ scorers as the existing secondary ones.
   not teach `\ce`, though `table_step` expands it. A candidate that fixed both (and added states
   with conditions, marks, the excited nuclide, half-reactions, couples and cell notation) was
   re-recorded on the dev sets and did not move chemically right (-0.5 points on 385 gold
-  equations), so it is not in the prompts: `docs/eval-chemistry-round2.md`.
+  equations), so it is not in the prompts.
 - **Real screen readers were not run.** MathCAT and Speech Rule Engine were, built from source
   ("MathML shape"); what NVDA, JAWS and VoiceOver say with their own settings and what VoiceOver
   does with `intent` and `mmultiscripts` is the manual test of docs/mathml-alttext.md and was not

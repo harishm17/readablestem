@@ -237,7 +237,7 @@ Docling's default setting keeps equations as pictures, so it has none to check.
 - An equation that is a picture in the PDF, read correctly. R has no text for it, so the
   rule counts it unsupported: with a layout that reads equation pictures (0.5.0), the rate for
   equations with no gold partner measures how many equations are pictures more than how many are
-  invented (audit and numbers: `docs/remeasurement-2026-10-21.md`). The count
+  invented (audit and numbers: docs/results.md, "Re-measurement on the same sections"). The count
   `unsupported_by_rows` beside it (`score.row_support`) checks a derivation or system row by row,
   for rows of 4+ symbols, for the equations whose rows the text layer separates; it is secondary,
   and the rule above is the registered one.
