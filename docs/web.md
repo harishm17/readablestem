@@ -2968,7 +2968,7 @@ image itself without script).
   either changed is refused like a changed alt text ("You changed the longer
   description. Choose Save edit ..."). The long description field is shown when the
   figure has a long description or a table in the file, and, empty, for a chart or
-  diagram described with the long prompt but left without one (the notice
+  diagram asked for a long description but left without one (the notice
   `long_description_missing`), and for a picture of writing without a transcription (the notice
   `picture_writing_not_transcribed`), so the reviewer can write it (text a reviewer writes or
   changes for such a figure is recorded as its text, `FigureFix.transcribed`; the details then say
@@ -3831,7 +3831,7 @@ the last decision still works.
 
 - the status in words ("Needs your decision", "Not converted (error)"; the colored border
   only repeats it) and the confidence as a word and a number, "Low (45%)" (High from
-  85%, the default auto-accept bar; Medium from 60%);
+  85%; Medium from 60%). The number is not why a figure is here: a named reason is;
 - why it is here: each failed check and `Fix.reason` as a sentence from
   `web/messages.py`, its severity in words ("Must be fixed", "Worth a look"), and the
   raw code as a small secondary line for bug reports;

@@ -359,7 +359,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("table.kind", "numbers_not_a_table"): "The model judged that this is not a table of data, "
     "but its cells hold numbers, so this is the grid built from the PDF's own text: compare it "
     "with the image.",
-    # Long descriptions and chart data tables (pipeline.figure_step, long descriptions on)
+    # Long descriptions and chart data tables (pipeline.figure_step)
     ("figure.data_values", "values_from_image"): "A data table was read from the picture, so "
     "its values may be off, or may not match the numbers the PDF itself prints there; it is "
     "added only if you choose to after looking at them.",
@@ -800,9 +800,7 @@ SEVERITY_LABELS = {"error": "Must be fixed", "warning": strings.WORTH_A_LOOK}
 # never block anything, so they are labelled as notes, not by severity.
 NOTE_LABEL = "Note"
 
-# Confidence words. "High" starts at the default auto-accept bar
-# (Settings.auto_accept_confidence), so a "High" item in review was held back by a check,
-# not by the model's own doubt.
+# Confidence words.
 CONFIDENCE_WORDS = ((85, "High"), (60, "Medium"), (0, "Low"))
 
 

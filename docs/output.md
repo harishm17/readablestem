@@ -670,8 +670,8 @@ right after the figure, folded, by `pipeline/figure_details.py render_details`:
 - Each line of the long description is a `<p>`; everything the model wrote is escaped.
 - The data table goes through `table_html.render_table` like a rebuilt table, in a box
   that scrolls sideways and takes focus, named by its caption. It is written only when
-  `figure_details.data_table_shown`: every number is in the PDF's text ("Data shown in
-  Figure 2.3"), or the values were read from the image and a reviewer chose "Add the
+  `figure_details.data_table_shown`: the values are printed ("Data shown in
+  Figure 2.3"; docs/steps.md, "Printed or estimated"), or the values were read from the image and a reviewer chose "Add the
   data table" (`FigureFix.data_table_added`; "Data read from Figure 2.3; the values are
   approximate"). A table read from the image that nobody added stays on the fix as an
   optional extra and is not in the file (a figure with only that has no `<details>`).

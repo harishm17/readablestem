@@ -56,8 +56,8 @@ from readablestem.core.types import (
 
 _log = logging.getLogger(__name__)
 
-# Reason for a required fix with no failed check and no Fix.reason: the model's own
-# confidence stayed below the auto-accept bar.
+# Reason for a required fix with no failed check and no Fix.reason: the model's own confidence
+# was under the line (a figure has not asked for this since 2026-12-22).
 BELOW_ACCEPT = "below_accept"
 # Reason for a member of a group of repeated headings (`Fix.group_key`).
 REPEATED_LABEL = "heading.repeated_label"

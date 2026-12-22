@@ -1335,9 +1335,9 @@ def long_description_fields(fix: Fix, judgement: judge_mod.LongJudgement | None)
         "long_unsure": "long_description_unsure" in failed,
         "data_table": judge_mod.table_text(table) if table is not None else None,
         "data_table_rows": table.rows - table.header_rows if table is not None else 0,
-        # (the table is written as printed: every number held in the PDF's text where that text
-        # covers the table, else the model's word alone; `values_printed_unchecked` is the latter
-        # for a chart. The key keeps its name, so reports before 2026-12-12 compare with it.)
+        # (the table is written as printed: every number is in the PDF's text of the figure, or
+        # that text has none, `values_printed_unchecked` for a chart. The key keeps its name, so
+        # reports before 2026-12-12 compare with it.)
         "data_values_from_text": (
             figure.data_basis == "printed" if figure is not None and figure.data_basis else None
         ),
@@ -1359,7 +1359,7 @@ def long_description_fields(fix: Fix, judgement: judge_mod.LongJudgement | None)
 
 
 def long_description_metrics(items: Sequence[dict]) -> dict:
-    """What the long prompt adds, over the figures described with it.
+    """What the longer text and the table add, over the figures described.
 
     Pass rates are over judged long descriptions (a figure with only a table has no
     description to grade); table accuracy over judged tables. `required_decisions` is

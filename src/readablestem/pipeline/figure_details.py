@@ -58,7 +58,7 @@ from readablestem.pipeline.validate import check_alt, clean_alt, strip_invisible
 LONG_MIN_CHARS = 40
 # The longest transcription of a picture of writing (role `text-image`) that is kept. An answer
 # cut off at the output limit is already caught (`figure_step`: asked again with more room, then
-# the short prompt), so this only stops a runaway. It is above what the 6,144-token answer can
+# for the alt text alone), so this only stops a runaway. It is above what the 6,144-token answer can
 # hold (about 9,000 characters of LaTeX inside JSON; the longest of 84 measured transcriptions
 # was 2,853 characters) but below what the 18,432-token retry can: a complete transcription over
 # it is dropped, not cut (a transcription that stops half way reads as if it were complete), and

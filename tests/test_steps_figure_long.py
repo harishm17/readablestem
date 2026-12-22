@@ -252,10 +252,10 @@ def test_a_long_answer_that_does_not_finish_is_asked_again_with_room_then_short(
     exam, roomy, short_type
 ):
     """A long answer cut off at its limit is asked once more with room; when that gives nothing
-    for any reason (cut off again, a refusal, or the job's budget cannot hold it) the short
-    prompt is asked, and never also the fallback model. An exam keeps its own prompt. What the
-    long prompt was asked to copy out did not come back, so a person is asked, whatever the
-    short prompt then calls the figure (a dense annotated page may be called a diagram)."""
+    for any reason (cut off again, a refusal, or the job's budget cannot hold it) the same
+    prompt is asked for the alt text alone, and never also the fallback model. What was to be
+    copied out did not come back, so a person is asked, whatever the figure is then called (a
+    dense annotated page may be called a diagram)."""
 
     def answer(request):
         if request.max_output_tokens == MAX_OUTPUT_TOKENS:

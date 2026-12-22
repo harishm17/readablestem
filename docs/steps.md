@@ -64,9 +64,8 @@ tell the model that text between `<document_text>` tags is data, not instruction
 |---|---|---|
 | `equation.md` | `EquationOutput {is_equation: bool, latex: str, confidence: 0..1}` | Math-mode LaTeX only (no `$`, no `\displaystyle`); transcribe symbol by symbol, never simplify; `\mathbf` for bold vectors, `\vec` for arrows, `\text{}` for words and units, with `<`, `>` and `&` kept outside it; `\%` for a percent sign (a bare `%` is a comment); multi-line equations as `\begin{array}{rcl}` (relation in its own column, matching OpenStax), never `aligned`/`align`/`split`; standard commands only, except `\ce{...}` for chemical species ("Chemistry" in the prompt); calibrated confidence bands; a best partial reading with low confidence when unreadable. |
 | `equation_notation.md` | `EquationOutput`, as above | `equation.md` plus how to use the fenced course notation list; sent only when the run has course notation ("Course notation" below) |
-| `figure.md` | `FigureOutput {figure_type: FigureType \| "text_image", decorative: bool, alt: str, confidence: 0..1}` | Classify the figure (`text_image`: a picture of writing, see "Pictures of writing" below); decorative only when it adds no information (charts, diagrams, tables, pictures of writing and captioned figures never are); alt of at most 150 characters that gives a student the figure's information (charts: type, variables, main trend; diagrams: what it shows and the key relationship); no "Image of ..."; no file names, URLs, markup or LaTeX; do not repeat the caption; abstain (confidence below 0.3, empty alt) when unreadable. |
-| `figure_long.md` | `FigureLongOutput`: `FigureOutput` plus `long_description: str`, `long_description_unsure: bool`, `data_table: {header: [str], rows: [[str]]} \| null` (charts only), `table: {header_rows: int, rows: [[str]]} \| null` (a `table_image` only: compact rows of cell strings, a formula between `\(` `\)`, a merged cell's text in its first cell and `""` in the cells it covers), `values_printed: bool`, `colour_only: bool` | Everything in `figure.md` (the alt text must stand on its own), plus: for charts, diagrams and illustrations with several labeled parts, a long description of 100-1,200 characters in at most 8 short plain lines (what it shows; axes with quantity, unit and range, or the parts and how they connect; the trend; the key values), never inventing a value ("about" for one read off an axis); for charts whose values can be read, a data table with units in the headers, the horizontal axis first, at most 40 rows and 8 columns (a table picture has no 40 by 8 limit: its cells are given as `table`, one string for each cell); `values_printed` when the chart table's values are copied from numbers printed in the figure (data labels, labelled points; false for any read off a position); `colour_only` when series or parts are told apart by color alone; for a `text_image` the long description is the whole transcription (see "Pictures of writing" below), not a description; for a `table_image` the cells are in `table` and the long description holds the title and notes printed with it; program code in it is written between two lines of three backticks, its lines and their indentation as printed. |
-| `figure_exam.md` (`ConversionOptions.exam_mode`) | `FigureTextOutput` (`FigureOutput` when a cut-off answer is asked again) | The output fields of `figure.md` and a long description, and alt text rules for an exam or graded assessment: describe what is shown, never the result. Charts: type, the quantity and unit on each axis, the scale range, what is drawn; no trend, extreme, slope, intercept, total, comparison or value read off the graph unless the figure prints it. Diagrams: parts, printed labels and values, arrangement; no resultant, sum, net quantity or consequence. Never calculate a number; never answer a question in the caption or the nearby text. Long descriptions and data tables are not asked for in exam mode (a trend or a table of values is a result), with one exception: a `text_image` or `table_image` gets its printed words copied as the long description (schema `FigureTextOutput`, the long output limit), word for word, never solved, explained, finished or corrected; the printed words are the question, not a result. Any other long description in an exam answer is dropped. A chemical structure or reaction drawn with its atoms is written as a condensed formula of what is drawn; one drawn without atoms (a ring drawn as a shape, a zig-zag chain) by its corners, lines, double, wedge and dashed bonds and where each printed group joins; a plot as the alt rule gives a chart (type, axes, range, printed labels, the kind of line drawn; no trend, extreme, slope, crossing or value read off it); any other drawing by its parts, their arrangement, its arrows and where each printed label sits, enough to rebuild it. Each goes in a "[Drawn: …]" note; nothing is named unless the name is printed, and no result is stated. An answer cut off at its output limit is asked once more with the exam prompt at the roomy limit; when that gives nothing too (cut off, refused, invalid, or the job's budget cannot hold it) the exam prompt is asked for the short fields only, so the figure keeps its alt text, and a picture of writing or of a table that was left without its copy is the required decision `picture_writing_lost`. |
+| `figure.md` | `FigureLongOutput {figure_type, decorative, alt, confidence, long_description, long_description_unsure, table: {header_rows, rows: [[str]]} \| null, values_printed, colour_only}` | Copy what is printed, describe what is drawn, put values that are read by row and column in the table, and say so when something cannot be read. The prompt's text is the whole list of rules; the forms the code reads are `\(` `\)`, `[unclear]`, `[Drawn: …]`, three backticks around code, and one line per paragraph, item or row |
+| `figure.md` + `figure_exam_part.md` (`ConversionOptions.exam_mode`) | `FigureTextOutput`: the same without `table`, `values_printed` and `colour_only` | The same rules and one more: the facts a sighted student gets by looking, and nothing to calculate, compare, recognize or conclude. No table, values, trend or result can be given. A long description is kept only as the copy of a picture of writing or of a table. The version names both files (`figure-…+figure_exam_part-…`) |
 
 Why `array{rcl}`: latex2mathml 3.81.1 renders `aligned` as one flat row with literal `&`
 tokens, and OpenStax writes multi-line equations as a three-column `mtable`
@@ -97,8 +96,8 @@ accepted. The cheap model reads as the router's fallback.
 
 **A main-model request that the fallback answered (equations, figures, tables, image pages).**
 The router tries the other model when a call fails, so a request that went to `main_model`
-can come back from `cheap_model`. Such an answer is held to what a cheap answer is held to (the
-accept bar and every check) and says so: the check `equation.fallback_reading` /
+can come back from `cheap_model`. Such an answer is held to every check (an equation's also to
+the accept bar, `auto_accept_confidence`) and says so: the check `equation.fallback_reading` /
 `figure.fallback_reading` / `table.fallback_reading` / `image_page.fallback_reading`. An
 equation answer is a decision (`fallback_not_reread`) when it is the only reading
 (`equation_step._owes_main_reading`): no reading by another model agrees with it (a page reader's
@@ -128,8 +127,8 @@ Thresholds come from settings: `auto_accept_confidence` (default 0.85) and
 `triage.asks_check` and `triage.ask_if_checked`: a code that is not on the list asks, and a test
 fails until a new code is classified. A fix is ACCEPTED when no check on the list asks; it then
 has `review="optional"` if a note failed, else `"none"`. Every other status has
-`review="required"`. The model's confidence is a reason for nothing but a picture (a figure's
-`below_accept`, an image page's figure `read_low` and `read_medium`, and an equation no check can
+`review="required"`. The model's confidence is a reason for nothing but a picture (a figure
+under `abstain_confidence`, an image page's figure `read_low` and `read_medium`, and an equation no check can
 hold, below); for an equation, a table or a page's reading it otherwise only decides whether the
 answer is read again (2026-12-05, ADR 0012).
 
@@ -189,21 +188,23 @@ fixes have `equation=None`; the original crop stays in the output, flagged.
 | 2 | Confidence < `abstain_confidence`, unless the figure's copy of a picture of writing or of a table was kept and its alt text is not empty | ABSTAINED | `low_confidence` |
 | 3 | Not decorative and the alt text fails an error-level check | FAILED | `invalid_alt` |
 | 3a | Confidence < `abstain_confidence` (a kept copy, from rule 2) | NEEDS_REVIEW, with its proposal | `low_confidence` |
-| 4 | Confidence >= the accept bar and no failed check other than a warning note: `redundant_prefix`, `long_description_unsure` | ACCEPTED (review `optional` with notes, else `none`) | |
-| 5 | Otherwise | NEEDS_REVIEW | |
+| 4 | A failed check that asks (`core.triage.REASONS`): `long_description_unsure`, `picture_writing_lost`, `values_not_in_text`, `caption_copy`, `decorative_conflict`, `fallback_not_reread` | NEEDS_REVIEW | |
+| 5 | Otherwise | ACCEPTED (review `optional` with notes, else `none`) | |
 
 A caption copy (`caption_copy`) is not a note: it describes nothing the reader does not
 already hear, so the figure has no usable description and needs a decision.
 
-The accept bar is `auto_accept_confidence`. An answer that calls the figure decorative and
+A figure asks for a named reason, never for how sure the model says it is: since 2026-12-22 there
+is no accept bar for figures (`below_accept` is read in stored results only). A confidence under
+`abstain_confidence` (0.4) still asks, because it is how the prompt has the model say it cannot
+tell what the figure shows. An answer that calls the figure decorative and
 describes it all the same is taken as its description, judged like any other. One with no
 description gets `FigureFix(alt="", decorative=True)`.
 
 Such an answer is also cross-checked against itself and the page. If the model's
 `figure_type` is `chart`, `diagram`, `table_image` or `text_image`, or the figure has a
 caption, the warning check `figure.decorative_consistency` fails
-with code `decorative_conflict`. The fix then goes to review whatever the confidence,
-(every figure is asked of the main model first).
+with code `decorative_conflict`, which asks.
 
 The model's word is not enough for empty alt text (WS6.4). After every step,
 `decoration.settle` keeps a decorative answer only with evidence: the picture repeats on
@@ -226,206 +227,136 @@ those descriptions where it spent nothing before (the upload's reservation alrea
 waits for Element v2 (WS16). A formula in a figure's caption is an equation of
 its own, and this step is sent the caption with the formula said in words, as it is for a PDF.
 
-### Long descriptions, data tables and color
+### Long descriptions, tables and color
 
-The step sends `figure_long.md` with `FigureLongOutput` in one call per attempt
-(`max_output_tokens` 6,144; `figure.md` with `FigureOutput` only when the long answer does not
-come back, below), and the context also gets
-`Labels in the figure: ...`, the text layout found in and beside the figure
-(`Element.text`, at most 600 characters, fenced like the rest). Besides the alt text, which
-follows the status rules above, the answer has (`pipeline/figure_details.py`):
+Every figure gets one call with one prompt (`figure_step.describe`; `max_output_tokens` 6,144),
+with the caption, the nearby text and `Labels in the figure: ...`, the PDF's own characters in and
+beside the figure (`Element.text`, at most 600), all fenced, in an exam too. The prompt says what
+the labels are for: reading a printed label exactly. Chart paths are never sent.
 
-For a box with typed words that the main model called no equation, the labels go with the
-figure request in an exam too, and the step sends
-`figure_facts.md`, `figure_long_facts.md` or `figure_exam_facts.md` instead of `figure.md`,
-`figure_long.md` or `figure_exam.md`: the same text, with a part that says what the labels are
-for (spelling and reading a printed label or number exactly) and what they are not (a
-description, or an order of the labels; in an exam, no reason to state a result). Chart paths
-stay withheld.
+An answer cut off at its limit fails the schema (outcome `invalid_output`, billed in full). The
+same question is then asked once more with three times the room (`LONG_RETRY_MAX_OUTPUT_TOKENS`),
+if the job's budget can hold that call (`pricing.reservation_usd`). When that gives nothing
+either, the same prompt with one more sentence (`figure_step.ALT_ONLY`) asks for the alt text
+alone, in an exam and elsewhere, so the figure keeps its alt text, and what was lost is the required
+decision `picture_writing_lost`. None of these cut-off answers goes to the fallback model.
 
 | Field on `FigureFix` | Stored when | Check and tier |
 |---|---|---|
-| `long_description` | the answer is usable after cleaning (one paragraph per line, invisible characters removed): at least `LONG_MIN_CHARS` (40) characters, not thousands of formulas, no URL, markup, file name or placeholder (the alt-text rules of those codes); for a `text_image` or a `table_image` it is the transcription and the rules are `figure_details.transcription_ok` (some letter or digit, at most `TRANSCRIPTION_MAX_CHARS` = 20,000 characters, a guard against a runaway only, not thousands of formulas; a web address, a `<tag>` or a LaTeX command is the picture's own content there). Anything else is dropped, never shown (a transcription over the cap is dropped whole, not cut) | `figure.long_description` passes; `long_description_unsure` (warning, a note: `core.triage.REASONS`) when the model said part of the figure was hard to read: review "optional". A chart or diagram left without one gets the notice `long_description_missing` (optional; `figure_step.long_description_missing(fix)` says when); a picture of writing without a transcription gets `picture_writing_not_transcribed` (below) |
-| `data_table` | a chart or another figure whose body holds numbers (a `table_image`'s or `text_image`'s grid is made from `table`, below; their rows in this field go the same way), when the rows are rectangular, at most 60 rows and 12 columns, no cell over 120 characters, and the body has at least one number: a `TableGrid` (source "model", the header row as column headers, the first column as row headers) | `figure.data_values` passes when `data_values_from_text` |
-| `data_values_from_text` | with a data table | The data basis "printed" (the key keeps its name): the model says the values are printed in the figure (a table picture's cells are print by what it is), **and** where the PDF's own text in the figure region (`Element.text`) is a layer (`figure_details.layer_covers`, one function with two cases: for a chart or any other figure, the text has at least `LAYER_MIN_NUMBERS` = 2 distinct numbers of its own, its axis ticks; for a picture of a table or of writing, whose cells are print, the text is its layer when it holds at least 2 distinct numbers of the table, or when its numbers counted as written (a repeated value each time) are at least as many as the table's distinct numbers, and 2, so a table whose numbers disagree with the text is held against it whether or not it matches any, and a stray "Page 12" beside a table of three numbers is never one (nor is a text of one number: a one-number table beside one number keeps the model's word); a table with no numbers is never held against it) every number in the table appears there; for a picture of a table or of writing, as often as the table has it, so a repeated value misread as another value the text holds (a 0/1 column) is caught too, while two values exchanged are not (the text has no positions), nor a misread paid for by a surplus copy of the value elsewhere in the region (a caption's number). Where the text is no layer (a raster picture, or a caption with a stray number) the model's word stands alone and is written; for a chart the check `figure.values_checked` / `values_printed_unchecked` (warning, a note) then says so, optional. Numbers are read the same way on both sides: minus signs (U+2212, en dash, figure dash) become "-", but only where they cannot be a dash between two numbers or words; thousands separators (",", thin and no-break spaces before a group of three) are removed; "0.50" equals "0.5" and ".5"; subscripts are not numbers, and a run of superscripts is a number of its own (10²⁴ is 10 and 24, as "10^24" is), so an exponent is compared too. Otherwise False: the warning `values_from_image` fails, a note (`core.triage.REASONS`): the figure keeps the tier its alt text earns (ACCEPTED, review "optional", when that clears the bar), and the table is an optional extra kept on the fix, offered on the review screen ("Add the data table") and written only once a reviewer adds it (`FigureFix.data_table_added`, `figure_details.data_table_shown`). Additive extras never add a required decision (decided 2026-10-09). A raster chart whose model says the values are read off positions has its table offered, not written |
-| `colour_only` | the model says the figure tells things apart by color alone | none: the status and tier do not change; the job page lists the notice `colour_only` |
+| `long_description` | usable after cleaning (one paragraph per line, invisible characters removed): at least `LONG_MIN_CHARS` (40) characters, no URL, markup, file name or placeholder. The copy of a picture of writing or of a table is held to `figure_details.transcription_ok` instead: some letter or digit, at most `TRANSCRIPTION_MAX_CHARS` (20,000) characters; a web address, a `<tag>` or LaTeX is its content. Both: not thousands of formulas. Anything else is dropped whole, never cut | `figure.long_description` |
+| `data_table`, `data_basis` | the answer's `table`, as below | `figure.data_values`, `figure.values_checked` |
+| `colour_only` | the model says the figure tells things apart by color alone | none; the job page lists the notice `colour_only` |
 
-Decorative answers carry none of these. Both conditions on `data_values_from_text` are
-needed: a table whose numbers are all tick labels can still have been placed by eye. Known limit: each number need only appear somewhere in the figure text, so values rounded to the axis ticks pass this half of the check (only the model's own claim then guards them), and an exponent is not paired with its own mantissa.
+A part the model marks as hard to read (`long_description_unsure`) asks a person, whether or not a
+long description was kept. A chart or diagram left without a long description gets the optional
+notice `long_description_missing` (`figure_step.long_description_missing`). A decorative answer
+carries none of these fields.
+
+**The table** is one answer in one field, decided by what the figure is
+(`figure_step._table_answer`):
+
+- **a picture of a table or of writing**: its cells are print, so it becomes the table step's own
+  grid (`figure_step.picture_grid`, below);
+- **a chart, or another figure whose values the model says are printed**: its rows are values
+  (`figure_details.data_grid`: one heading row, at most 60 rows and 12 columns, no cell over 120
+  characters, a number in the body; the first column is row headers);
+- print that no grid can hold is read out row by row into the long description
+  (`_rows_as_text`); when a cell cannot be read there either, it is lost
+  (`picture_writing_lost`). Estimated values that no grid can hold are dropped.
+
+**Printed or estimated** (`figure_details.value_basis`) is one comparison: the numbers of the
+table that the PDF's own text in the figure lacks (`missing_from_text`). Numbers are read the same
+way on both sides: minus signs (U+2212, en dash, figure dash) are "-" where they cannot be a dash
+between two numbers or words; thousands separators are removed; "0.50" equals "0.5" and ".5"; a
+subscript is no number, and a run of superscripts is a number of its own, so an exponent is
+compared too.
+
+| The model says | The PDF's text in the figure | Basis | Tier |
+|---|---|---|---|
+| read off a scale | any | estimated | the note `values_from_image`: an optional extra, offered as "Add the data table" and not in the file until a reviewer adds it |
+| printed | has every number of the table | printed: written | none |
+| printed | has no number (a raster picture) | printed: written | a chart gets the note `values_printed_unchecked` |
+| printed | has numbers and lacks some of the table's | a chart: estimated, offered; a picture of a table: its rows go to the long description box | asks: `values_not_in_text`; a picture of a table `picture_writing_lost` |
+
+Known limits: the comparison is of the set of numbers, so two values exchanged, or a repeated
+value misread as another number the figure prints, are not caught; nor is a value rounded to a
+tick label, for which only the model's own claim stands.
 
 ### Pictures of writing (`text_image`)
 
-A photographed or scanned page of handwriting, a picture of typed text, a screenshot of code or
-a table pasted in as a picture is writing that a student who cannot see the picture gets none of
-unless it is read out. The figure prompts (all six) ask for it as the type `text_image`, one
-contrast pair beside it (a photographed page of working is `text_image`; a free-body diagram that
-carries the labels "N" and "mg" is a `diagram`). `text_image` is a type of the step's answer
-only (`figure_step.OutputType`); the fix stores role `text-image` with `figure_type` `other`
-(`figure_step._identity`), so `FigureType`, `TYPE_OF_ROLE` and the other readers of the type are
-unchanged. The role is in `INFORMATIVE_ROLES` (a picture of writing is never decorative; the
-decorative-conflict check treats it like a chart) and not in `COMPLEX_ROLES`.
+A page of handwriting, a picture of typed text, a screenshot of code or a table pasted in as a
+picture is writing that a student who cannot see it gets none of unless it is copied out.
+`text_image` is a type of the step's answer only (`figure_step.OutputType`); the fix stores role
+`text-image` with `figure_type` `other` (`_identity`). The role is in `INFORMATIVE_ROLES` (never
+decorative) and not in `COMPLEX_ROLES`.
 
-The long description of a `text_image` is the
-transcription: every word in reading order, titles, captions and notes printed in the picture
-included and nothing added, one line for each paragraph, heading, equation or line of code, maths in
-`\(` `\)`, `[unclear]` (with `long_description_unsure`) where it cannot be read, a "[Drawn: …]"
-note for a drawing inside the picture (a structure drawn with its atoms as a formula of what is
-drawn; one drawn without atoms, such as a ring drawn as a shape or a zig-zag chain, by its corners
-and lines, double bonds, wedge or dashed bonds and where each printed group joins; any other
-sketch described enough to rebuild it; nothing named unless the name is printed; in exam mode a
-plot is given as the exam alt rule gives a chart, with no trend, shape beyond the kind of line
-drawn, or value read off it), a table inside the writing read row by row, `data_table` and `table` of `null`. For such a picture the answer's
-`confidence` covers the copy too (prompt and `FigureTextOutput` answer format), kept at 0.5 or
-more whenever the model can say what kind of writing or table it is, so an unsure copy is a
-decision for a reviewer. The step keeps that so whatever the number: a figure whose copy was
-kept and whose alt text is not empty is never abstained, and under `abstain_confidence` it is
-NEEDS_REVIEW `low_confidence` with its proposal; only a picture with no copy kept is abstained. The alt text says what kind of writing it is. Program code (a screenshot of code, or
-code a `text_image` holds) is written between two lines of three backticks with its lines and
-the spaces that start them as printed; `figure_details.clean_long_description` keeps those
-lines as they are (invisible characters removed, tabs as four spaces) and the page writes them
-as `<pre><code>`, not as paragraphs. The page shows the rest as the long description, escaped,
-with its maths rebuilt from the allowlist. The fix records that its long description is the
-picture's text (`FigureFix.transcribed`, optional, left out when false), and the details say
-"Text of Figure N" instead of "Description of Figure N".
+The long description of a `text_image` is the copy (`FigureFix.transcribed`; the details then say
+"Text of Figure N"). Program code between two lines of three backticks keeps its lines and
+indentation and is written as `<pre><code>`; the rest is escaped and its maths rebuilt from the
+allowlist. The answer's `confidence` covers every word of the copy, so a kept copy is never thrown
+away for a low one: under `abstain_confidence` it is NEEDS_REVIEW `low_confidence` with its
+proposal, and only a picture with no copy kept is abstained.
 
-A `table_image` is delivered as the table itself. The answer's `table` is compact rows
-(`TablePictureOutput`: `header_rows`, and for each row one string for each cell, every row the
-same length; a formula is written between `\(` and `\)`; a merged cell's text is in its first
-(top-left) cell and the cells it covers are `""`, with no text repeated). A cell as an object
-(`{"text": ..., "latex": ..., "header": ..., "row_span": ..., "col_span": ...}`) costs 31 to 36
-output tokens (measured on the 29 recorded table-step calls of 20 cells or more, about 70
-characters a cell at 2.1 characters a token), so a table of 700 cells, a printed table of values,
-could never fit; a cell string costs about 3 to 4 (the recorded data tables of figures are 7.4
-characters a cell in compact JSON, at 2.1 to 2.65 characters a token; a cell with a formula about
-10 to 15 by the same density), about a tenth; a measured 781-cell table took 7,395 output tokens in all, 3,924 of them thinking, above the 6,144-token answer and below the 18,432-token retry. `figure_step.picture_grid` turns the rows into the table step's own cells and
-grid (`table_step.grid_from_output`: the header policy applies, and a first column of different
-words is a column of row headers) and the formulas become MathML through the table step's own
-cell code (`table_step.cell_from_output`: there is no second converter). A grid is written only when it passes
-the table step's own checks (`table_step.structure_checks`: `table.grid` `grid_invalid` and
-`table.headers` `header_problem`, the problems the table step refuses or asks about) and every
-formula converted, and with at least one header cell (`no_headers`, which the table step
-also asks about); a grid with any of those is never written. Every cell of every table a model gives (a grid, a chart's values grid, row text) goes through one
-rule, `cell_intake.intake`, which returns ready content (words, and formulas that convert) or
-"unreadable". It reads a cell in three steps. (1) A formula the model marked `\(...\)`, and a
-`$...$` pair with a maths signal in it (`\`, `^`, `_`, `{` or a letter) that does not end in a
-separator (digits and separators alone are money: `$5-$10`, `$3.50/$4.00`, words), go through the
-table step's own cell code (`table_step.cell_from_output`). A formula that converts is maths. One
-the converter says is not maths is only words, `table_step.plain_text` of it (`\(50\%\)` is `50%`,
-`\(\text{N/A}\)` `N/A`, `\(3{,}000\)` `3,000`, `\(1.5\,\text{kg}\)` `1.5 kg`); if a backslash or a
-brace is left in them, or maths does not convert, the cell is unreadable. (2) In the words, never in
-a formula, `\%`, `\&`, `\#`, `\$` and `\_` are the character, and `\,` is nothing between two digits
-(`5\,000` is `5000`, one number) and a space anywhere else. (3) A whitespace token of the words (a trailing `,.;:` aside) with no backslash is words, exactly as written: `n^2`, `H_2O`, `Ca(OH)_2`, `t_1/2`, `Fe^3+`, `max_len`, `__init__`, `^C`, `____`, `http://a.b/c_d`. Unmarked notation is the model's plain text, read character by character, and it is never guessed into maths: from the characters alone nothing tells `H_2O` the formula from `max_len` the name of code, so every guess wrote some column two ways (raw next to maths). The prompt tells the model to mark every formula with `\(...\)`, and a column reads one way whenever the model marked it one way. A token with a backslash is read as a marked formula is: maths when the whole token converts (`\alpha`, `T:\Omega\to\Omega`), its words when the converter says it is not maths (`\text{N/A}` is `N/A`); else words when it is a path (a capital drive letter, `:\`, plain names: `C:\temp\notes.txt`); else unreadable (`A \ B`, `\\`, `\n`). Only a `~` in the words next to a formula
-is mapped (to `\sim`). A grid with an unreadable cell is read out as row text; row text with one
-is the decision `picture_writing_lost`. No LaTeX command reaches the student as text: a backslash
-is written only in a path, and the `^`, `_` and braces of unmarked notation (`x^{2}`) only as the
-model gave them.
-Because the row text's formulas are converted by another converter than the table step's
-(`equation_step.inline_reading`), `_details` also counts the formulas of the final long
-description that do not convert (`figure_details.unconverted_maths`): any is the decision
-`picture_writing_lost`, for every model transcription. A merged cell is rebuilt as a spanning cell where it cannot be read two ways
-(`figure_step._merged`): in a header row, the `""` cells after a filled header whose columns have
-a filled cell under them in the next header row become its `col_span` ("Density" over "(g/cm3)"
-and "(kg/m3)"); in the first column of the body, only when that column is a column of row-header
-labels (its filled cells are different words and not numbers, `table_step.is_label_column`, the
-header policy's own test), the `""` cells directly under a filled label, in rows with other
-cells, become its `row_span` ("Alkali" over "Na" and "K"; a section row covers nothing). A blank in
-a column of numbers or of repeating values stays an empty cell (a missing value is not a merge),
-and so does any other empty cell; `structure_checks` judges the rebuilt grid. The long
-description holds the title and notes printed with the table. The grid is written to the student
-file (`FigureFix.data_basis` "printed", or "reviewed" once a reviewer has checked it; the caption
-of a reviewed table picture does not call its values approximate). A table that cannot be a grid
-(more than the table step's size limits, rows of different lengths, a formula that does not
-convert, an unreadable cell, a grid or header problem) is read out row by row into the long
-description instead (`figure_step._rows_as_text`, through `clean_long_description`; each cell led
-by its column heading when the table has one row of headings, a cell with no value left out; the
-cell's maths between `\(` and `\)` as the intake marks it, so the transcription's maths rebuild
-applies; the cap applies); when that fails too, it is the required decision `picture_writing_lost`, never
-silent. The proposal that decision carries holds the model's rows raw, one line a row, in the
-long description (`figure_step._proposal`, `_rows_as_text(raw=True)`), for the reviewer to
-correct. Raw text never reaches a student because of one rule, for every cause of the decision
-(no copy, the raw-rows proposal, a formula that does not convert, `[unclear]`):
-`figure_details.writing_lost_open(fix.checks)` is true while `picture_writing_lost` fails, and
-then (1) `web.review.can_accept` is false, so the card offers no Accept and a forced one is
-refused, bulk accept leaves it out (`web.bulk_accept.is_bulk_candidate` refuses a fix with a failed
-check), and (2) `assemble` writes no long description of the figure to any draft or student file,
-the owner's draft download included; the figure keeps its alt text and its notice
-(`pipeline/assemble.py`, the figure block). Only a deciding save closes the decision: "Save and
-accept" validates the text again (`_edited_details`; it also accepts the proposal as it is, once
-seen) and is refused, with an error on the box, when the long description field is missing from the
-form or the text still holds `[unclear]`. "Save, decide later" saves the text and keeps the lost
-check on the fix, and refuses an unchanged save like any other, so the copy stays out of the
-draft, Accept and bulk accept. The card says whether the box holds the model's uncorrected reading
-(`web.messages.PICTURE_TEXT_PROPOSED`) or nothing was copied (`CHECK_MESSAGES`), and names the
-buttons "Save and accept" and "Save, decide later". A copy that was kept but cannot be relied on
-is the required decision `figure.transcription` too: a formula of it that does not convert, or
-`[unclear]` in any long description that would be written (the mark the prompt defines for a word
-that could not be read). No figure's grid holds `[unclear]`: a table with such a cell is print that
-is lost (a picture's table, or values the model says are printed, a chart's too) or estimated values
-that are dropped. A table of print that was given and is not shown, for
-any reason, is `lost` the one way (`figure_step._lost_answer`), whatever else was kept (a
-`text_image`'s transcription included): the reasons are a layer that does not hold its numbers
-(`figure_details.layer_covers`), a grid with an `[unclear]` cell, and a table that is neither a grid
-nor read out. Its data table is dropped, its rows as the model gave them follow the description in
-the long description box, and the check is raised, so the reviewer always corrects one text box and
-"Add the data table" is never offered on a lost decision.
+**A picture's table** is compact rows: a cell as an object costs 31 to 36 output tokens and a cell
+string 3 to 4, so a printed table of 700 cells fits only as strings (a measured 781-cell table took
+7,395 output tokens). `picture_grid` turns the rows into the table step's own cells and grid
+(`table_step.grid_from_output`), with these rules:
 
-Each figure ends in one outcome (`figure_step.Outcome`): `grid`, `read_out`, `lost` or `none`.
-One predicate, `figure_details.copy_kept` (a data table shown, or a transcription with its
-paragraphs), says whether the copy is kept; the low-confidence rule and the page reader's
-`ask_for_lost_writing` use it, so the three cannot disagree.
+- the grid is written only when it passes `table_step.structure_checks` (no `grid_invalid`,
+  `header_problem` or `no_headers`) and every formula converts;
+- a merged cell is written once, with `""` in the cells it covers, and is rebuilt only where that
+  cannot be read two ways (`_merged`): in a header row, the `""` cells after a filled heading whose
+  columns have a filled cell under them in the next header row ("Density" over "(g/cm3)" and
+  "(kg/m3)"); in a first column of row labels (`table_step.is_label_column`), the `""` cells under a
+  filled label in rows with other cells. Any other empty cell stays empty: a missing value is not a
+  merge;
+- the long description holds the title and notes printed with the table. A `table_image` with no
+  table has nothing kept and is a decision: a description is never taken for its rows.
 
-The table is one answer, decided by what the figure is and not by which field the model used
-(`figure_step._table_answer`, called once by `_details`). It may be given in `table` or in the chart field `data_table` (the
-first row the headings); `table` wins when both are given. The cells of a picture of a table
-or of writing (`TRANSCRIBED_TYPES`: a `table_image` or a `text_image`, in either field) go the
-way above, the figure's long description staying its title and notes.
-The rows of any other figure, in either field, are values: with `values_printed` true and a
-number in the body (a chart, a diagram, anything else) they are its data table, kept when it fits
-(`figure_details.data_grid`, at most 60 rows and 12 columns, a cell at most 120 characters, every
-cell through the intake so its maths is MathML), and the model's `values_printed=false` is
-respected, never overridden by the field it used; when
-it does not fit they are read out row by row into the long description as its transcription, and
-only when that fails too is it the decision `picture_writing_lost`: values copied from print
-exist nowhere else. A chart's estimated values (`values_printed` false) are an optional extra and
-are dropped when they do not fit. A `text_image` with a table keeps its transcription as its transcription (the details say "Text of
-Figure N"). A `table_image` with no table in either field has nothing kept
-and is that decision: a long description is never taken for its rows (the earlier guess,
-`reads_as_rows`, is removed).
+**Every cell of every table a model gives** goes through one rule, `cell_intake.intake`, which
+returns ready content or "unreadable". (1) A formula marked `\(...\)`, and a `$...$` pair with a
+maths signal in it (`\`, `^`, `_`, `{` or a letter) that does not end in a separator (`$5-$10` is
+money), go through the table step's cell code (`table_step.cell_from_output`): maths when it
+converts, its words when the converter says it is not maths (`\(50\%\)` is `50%`), else the cell is
+unreadable. (2) In the words, `\%`, `\&`, `\#`, `\$` and `\_` are the character, and `\,` is nothing
+between two digits and a space elsewhere. (3) A token with no backslash is words exactly as written
+(`H_2O`, `max_len`): unmarked notation is never guessed into maths. A token with a backslash is
+maths when the whole of it converts, words when it is a path (`C:\temp\notes.txt`), else
+unreadable. Only a `~` next to a formula is mapped (to `\sim`). A grid with an unreadable cell is
+read out as row text, and row text with one is the decision `picture_writing_lost`. The row text's
+formulas go through another converter (`equation_step.inline_reading`), so `_details` also counts
+those of the final long description that do not convert (`figure_details.unconverted_maths`): any
+is the same decision.
 
-The output limit of a long answer is `LONG_MAX_OUTPUT_TOKENS` (6,144, with the thinking
-allowance on top): a dense typed page, about 6,000 characters of LaTeX inside JSON, is about
-4,700 tokens. A long answer the model's limit cut off fails the schema (outcome
-`invalid_output`, billed in full); the step then asks again once with the same prompt and
-`LONG_RETRY_MAX_OUTPUT_TOKENS` (three times the limit), and when that gives nothing too (cut off again, refused, invalid, or
-the job's budget refuses the retry's hold, which is reserved before anything is
-sent: `pricing.reservation_usd` with the retry's limit, the row plus the extra output at the model's output price; a dollar refusal first waits for the job's other calls to settle, at most `SETTLE_WAIT_ROUNDS` rounds of `SETTLE_WAIT_S`, the job's other reservations queueing behind it) with the short prompt, so the figure
-keeps its alt text. A picture of writing or a table left without
-its copy that way (or by a copy over the cap or one that failed its check) makes the required
-decision `figure.transcription` / `picture_writing_lost` ("illegible" class, so a reviewer
-writes the text or marks the figure decorative); a figure left without a long description
-because the option is off, or without a chart's long description, keeps the notices
-`picture_writing_not_transcribed` and `long_description_missing`. An exam answer cut off the same way is asked again with the
-exam prompt for the short fields only (`figure_step._alt_only`: the short prompt would describe
-results). Neither cut-off answer goes to the fallback model too.
+**A copy that is lost or cannot be relied on** is the required decision `figure.transcription` /
+`picture_writing_lost`: a copy cut off, too long or refused; a table that is neither a grid nor read
+out, or whose numbers the figure's own text lacks; `[unclear]` in any text or table that would be
+written; a formula that does not convert. A lost table has one shape whatever the cause
+(`_lost_answer`): no data table, and its rows as the model gave them after the description in the
+long description box, so the reviewer corrects one text box. While the check fails
+(`figure_details.writing_lost_open`):
 
-The notice `picture_writing_not_transcribed` (optional; when the copy was asked for and lost it
-is the decision above, and the notice is not made while that decision waits; counted on the job page; `figure_step.picture_writing_untranscribed(fix)` says when) is made for any figure whose
-role is `text-image` or `table-image`, whoever made it (this step or the page reader), that is not
-`transcribed`: a transcription over the cap, cut off or one that failed
-the check, or a figure the page reader made (its long text is a description). A table
-image whose printed grid is in the file as a data table does not get it. A reviewer who writes
-or changes the long text of such a figure on the review screen records it as the picture's text
-(`transcribed`), which clears the notice; saving only the alt text changes nothing. The review screen offers the long-description box for these figures.
-The grid of a `table_image` is the figure's `data_table` (`figure_step.picture_grid`, above),
-a TableGrid with `data_basis` `printed`: the model copied it from print, so it is content and is
-written. A chart's values the model says are printed (`values_printed`: data labels, labelled
-points) are written the same way; values read off positions, gridlines or bar heights stay
-`estimated`, an optional extra the reviewer can add (`figure_details.value_basis` is the one
-rule). Where the region has PDF text that covers the table, the numbers are checked against it
-first: a table whose numbers the text lacks is demoted to `estimated`. The image-page route's
-figure blocks give printed values in `rows` and the page reader's close-up keeps the draft's
-`<table class="data">` (`data-basis="printed"` marks it).
-A reviewer can still remove a shown table on the review screen.
+- `web.review.can_accept` is false, so there is no Accept, and bulk accept leaves the figure out;
+- `assemble` writes no long description of it to any draft or student file; the figure keeps its
+  alt text and its notice;
+- only "Save and accept" closes it. It validates the text again (`_edited_details`) and is refused
+  while the box is missing from the form or still holds `[unclear]`. "Save, decide later" keeps the
+  text and the open decision.
+
+Each figure ends in one outcome (`figure_step.Outcome`: `grid`, `read_out`, `lost` or `none`), and
+one predicate, `figure_details.copy_kept`, says whether a copy is kept; the low-confidence rule and
+the page reader's `ask_for_lost_writing` use it.
+
+The notice `picture_writing_not_transcribed` (optional; `figure_step.picture_writing_untranscribed`)
+is made for any figure whose role is `text-image` or `table-image`, whoever made it, that is not
+`transcribed` and has no table in the file; it waits while the decision above is open. The page
+reader's long text of a figure is a description, so its pictures of writing have the notice. A
+reviewer who writes or changes the long text of such a figure records it as the picture's text,
+which clears the notice.
+
+Values from other routes follow the same rule (`figure_details.value_basis`, `data_table_shown`):
+the image-page route's figure blocks give printed values in `rows`, and the page reader marks them
+`data-basis="printed"`. A reviewer can remove a shown table on the review screen.
 
 ## Text-layer cross-check (equations)
 
@@ -1181,9 +1112,10 @@ OpenStax's own alt text in the gold set triggers only `too_long` and `redundant_
 
 | Check name | Code | Severity | Fails when |
 |---|---|---|---|
-| `figure.long_description` | `long_description_unsure` | warning (a note) | the model marked its long description unsure |
+| `figure.long_description` | `long_description_unsure` | warning, required decision | the model says a part of the figure could not be read with confidence |
 | `figure.data_values` | `values_from_image` | warning (a note: the table is an optional extra, not in the file until a reviewer adds it) | some value of the data table is not printed in the PDF text inside the figure, or the model says it read one off the chart |
-| `figure.values_checked` | `values_printed_unchecked` | warning (a note, optional) | a chart's data table is written as printed on the model's word alone: the figure region has no PDF text that covers the table, so nothing held it (`figure_details.layer_covers`) |
+| `figure.values_checked` | `values_printed_unchecked` | warning (a note, optional) | a chart's data table is written as printed on the model's word alone: the PDF has no numbers in the figure to hold it against |
+| `figure.values_checked` | `values_not_in_text` | warning, required decision | the model says a chart's values are printed, and the PDF's own text in the figure has numbers but not all of these. The table is offered, not written |
 | `figure.transcription` | `picture_writing_lost` | warning, required decision | a picture of writing or of a table has no transcription, no shown table and (on the page reader's route) no long text and fewer than `HELD_WRITING_MIN_WORDS` (30) words in page elements of the reader's, whose own boxes were placed, inside its box. The reviewer writes or corrects the text in the long description box (a lost table's rows, as the model gave them, are in it) and chooses "Save and accept"; "Save, decide later" keeps it open |
 
 ## Equations as pictures
@@ -1427,8 +1359,8 @@ never reaches the instructions, and that the equation's text layer is never sent
 | `tests/test_notation_steps.py` | course notation: keys as words and LaTeX, the fenced block (first, capped, no notes), its own prompt only with entries, spoken readings, the course evidence in the style check (only where the PDF shows no bold), escalation, the bold letter fix without a model call |
 | `tests/test_layout_bold_letters.py` | bold letters in prose: evidence, labels, bold words, sentence capitals, the course; no misses and no false positives on the LaTeX fixtures |
 | `tests/test_steps_figure.py` | the same for figures, plus decorative handling, tiny figures (main model at low detail) and a fallback description asking |
-| `tests/test_steps_figure_long.py` | the long prompt and fenced labels, cleaning and dropping long descriptions, the unsure note, values from the text or the image (and the note when nothing held them), a picture of a table as a grid, read out or a decision, the cut-off long answer and its retry, tables that are dropped, color only, number normalisation and the data grid |
-| `tests/test_steps_figure_exam.py` | exam mode off: the default prompt and its version; on: the exam prompt and version on every call (a tiny figure's cheap and main calls too), exam wins over long descriptions, the prompt's rules, none of the default examples, the shared output fields and the unchanged recorded identity |
+| `tests/test_steps_figure_long.py` | the fenced labels, cleaning and dropping long descriptions, what asks and what does not, values printed or estimated, a picture of a table as a grid, read out or a decision, the cut-off long answer and its retry, tables that are dropped, color only, number normalisation and the data grid |
+| `tests/test_steps_figure_exam.py` | exam mode adds the exam rules and records both versions on every call; no description, values or table of any other figure is kept |
 | `tests/steps_support.py` | helpers: settings that ignore `.env`, an equation and a figure element |
 
 Offline: `uv run pytest`.

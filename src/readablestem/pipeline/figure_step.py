@@ -92,7 +92,7 @@ ALT_ONLY = (
 # The roles of a picture of writing (the notice `picture_writing_not_transcribed`).
 WRITING_ROLES = frozenset({"text-image", "table-image"})
 # The check that asks when a picture's writing or table was asked for and is not there, or a copy
-# of it cannot be relied on, and the marker the prompts define for a word that could not be read.
+# of it cannot be relied on, and the marker the prompt defines for a word that could not be read.
 TRANSCRIPTION_CHECK = figure_details.TRANSCRIPTION_CHECK
 UNCLEAR = "[unclear]"
 TINY_FIGURE_MAX_SIDE_PT = 72.0  # one inch on the page
@@ -104,7 +104,7 @@ MAX_OUTPUT_TOKENS = 1024
 # are token-dense), and the other fields ~200, so the limit leaves room for it (the longest
 # of 84 measured transcriptions was 2,853 characters). A longer one is cut off (`_cut_off`).
 # `models.pricing.RESERVATIONS` holds a figure call at this size (a reservation of the step
-# is one number for every figure call, short or long); the limit is the one the row was sized for
+# is one number for every figure call); the limit is the one the row was sized for
 # (`models.pricing.RESERVATION_OUTPUT_TOKENS`).
 LONG_MAX_OUTPUT_TOKENS = RESERVATION_OUTPUT_TOKENS["figure"]
 # A long answer that runs into its limit is asked again once with this much room before the
@@ -195,8 +195,8 @@ def _call(
     asks_again_if_cut_off: bool = False,
 ) -> tuple[T | None, list[ModelCall]]:
     """One routed call (model, then its fallback). Looked up on the module at call time
-    so tests can substitute the router. `asks_again_if_cut_off`: `describe` asks again with
-    a short answer when this one stops at its output limit (`router.call_with_fallback`)."""
+    so tests can substitute the router. `asks_again_if_cut_off`: `describe` asks again itself
+    when this one stops at its output limit (`router.call_with_fallback`)."""
     return router.call_with_fallback(
         client, request, schema, settings=settings, asks_again_if_cut_off=asks_again_if_cut_off
     )
@@ -815,8 +815,8 @@ def _cut_off(candidate: _Candidate, limit: int) -> bool:
 def _writing_lost(candidate: _Candidate, asked_and_lost: bool) -> bool:
     """A figure whose content was asked for and nobody has: a person is asked. That is:
     - a long answer that was asked and never came back (`asked_and_lost`: cut off twice, a
-      refusal, no budget for the roomy ask), whatever the short prompt then called the figure:
-      the picture held what the long prompt was asked to copy out;
+      refusal, no budget for the roomy ask), whatever the figure was called when it was asked
+      for its alt text alone: the picture held what the first ask was to copy out;
     - printed values or a table given and neither kept nor read out (`Outcome` "lost");
     - an answer that says the figure is a picture of writing or of a table, and no copy was kept
       (`figure_details.copy_kept`: no transcription and no table that is shown).
@@ -847,7 +847,7 @@ def picture_writing_untranscribed(fix: Fix) -> bool:
     waits until that is answered (`pipeline.notices.from_fixes`).
 
     Transcribed means: a figure whose long description is recorded as the picture's text
-    (`FigureFix.transcribed`: this step's answer to the long or exam prompt, or the text a
+    (`FigureFix.transcribed`: this step's answer, or the text a
     reviewer wrote), or a table image whose grid is shown. The page reader's long text of a
     figure is a description, so a figure it made always has the notice. A figure kept as its
     original (failed, abstained, rejected) has a decision already;
