@@ -133,7 +133,10 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # 13: a list whose first item keeps an outer label before its own ("1. (i)", "(ii)") is one
 # list, not two; a figure's long description writes program code in a code block and its summary
 # of a picture of writing's text says "Text of Figure N".
-RENDER_VERSION = 13
+# 14: a page marker comes once in nested lists; every table and figure description has a name of its
+# own; a blank in a table cell or caption is said "blank"; units, quantities and chemical formulas
+# carry the MathML intent a screen reader needs; every spelling of a formula is the same MathML.
+RENDER_VERSION = 14
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII

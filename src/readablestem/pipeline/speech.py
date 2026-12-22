@@ -124,7 +124,10 @@ MAX_DEPTH = 64
 #    text (an underlined space, a run of underscores of its own) is "blank", but an underscore
 #    between a letter or digit and another, or in a font group, is the printed underscore, and
 #    bold text is said as its own letters.
-SPEECH_VERSION = 5
+# 6: a sign is said by where it stands (`x != y` "not equal to", `n! = 6` a factorial, `\exists!`,
+#    `\triangleq`, `\bot`, `x^\star`, a complement, a double-struck digit); letters an invisible
+#    times parts are not joined into one unit name.
+SPEECH_VERSION = 6
 
 
 class SpeechError(ValueError):

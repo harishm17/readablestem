@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
+## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): dropped or changed words on a typed page ask, confined parsers, and what nothing used is deleted
 
 - A decision carried onto a corrected file never copies or affirms words the new file changed (a
   unit's case, an equation's new id, a new caption): a decision about the words is asked again,
@@ -12,52 +12,6 @@
   in lines with two formulas or more: 286 of 291 on the right formula (was 113), 36 decisions on
   others (was 177). Digits exchanged between formulas, which no count shows, now ask too (195 of
   196 planted). The unchanged pages still ask nothing.
-- The Google Cloud Run path is gone: `deploy/`, its tests and fake `gcloud`,
-  `python -m readablestem.ops.limits`, and its steps in `docs/deploy.md`, which keeps the settings,
-  spend limits, sizing, sign-in clients and roll-back rules. Railway is the only deployment; the
-  offices page's "how to deploy it" goes to `docs/deploy-railway.md`, and the `Dockerfile` still
-  builds a copy of your own.
-- The HTTP cron route `POST /internal/cron/aggregate-and-purge` and the `CRON_TOKEN` setting are
-  gone: production's cron service runs `readablestem ops cron`. The name stays in
-  `.railway/railway.ts` until the next release, because the release before this one does not start
-  without it.
-- Tests: fixtures no test reads are gone (seven handwriting PDFs, three golden pages, the Beamer gold
-  files and deck), with the code that built them.
-- Tests: accessibility scans and a reflow check that another browser file already makes are gone, and
-  the accessibility report draft names the files that remain.
-- The accessibility report draft no longer says text spacing (1.4.12) is supported: no test applies
-  the override, so it is "Not yet evaluated".
-- Tests: a paid live test with its own client, a strict xfail, a result stored by pipeline 0.2.0, a
-  copy pin and a test that skipped without the network are gone.
-- Tests: the axe scan of code, definitions and contents has the `browser` marker, so it runs; the
-  checks that no address is in the session cookie decode the cookie first.
-- The class link (a public address for a published student page, switched off since it was built)
-  is deleted with its setting `FEATURE_CLASS_LINK`. Its table `job_links` stays until the next
-  release's migration drops it; `alembic check` leaves it out (`web.database.TABLES_WITHOUT_A_MODEL`).
-- A zip of several documents (switched off since it was built) is deleted with its setting
-  `FEATURE_BATCH_ZIP`. The batch page stays for uploads of several files.
-- `docs/web.md` no longer repeats what each migration did; the migrations say it.
-- Styles no page uses are deleted from `app.css` and `tokens.css`.
-- Unread fields, parameters and constants of the web code are deleted, and the reasons a page or
-  picture is kept as an image are listed once (`pipeline/page_type.py`).
-- `latinmodern-math.otf` (733 KB) moves to `scripts/assets/`: only two scripts read it, and the
-  site served it for nothing.
-- The IndexNow key and the address that served it are deleted.
-- `readablestem ops report` is deleted; the table it read (`error_aggregates`) stays.
-- The Word and PowerPoint counts no longer hold `units` and `units_exact`, which nothing read.
-- The finished real-world research scripts (selecting, registering, running, comparing and
-  reporting the arXiv sets, and the gap tables) and the figures v2 draft are deleted.
-- The layout and runtime benchmarks and the design screenshot script are deleted.
-- The interim held-out report is reproduced at the tag, with the tag's own command; its CI job and
-  its make targets here are gone.
-- Twelve functions nothing called and the `parse` command are deleted. `ops export-opted-in`, the
-  one way to look at uploads people opted in, stays and is now in docs/operations.md.
-- The small eval commands nothing ran (`eval prune`, `gold devset summary`,
-  `eval equations --self-check`) and the retired settings no gated report names are deleted.
-- The proof engine, its chatbot, parser and statistics modules and `eval invented` are deleted:
-  only the pipeline at the tag `proof-heldout-2026-10` can replay the recorded run. `make proof`,
-  `make proof-sources` and `make proof-live` say so and name the tag; `make proof-check` still
-  checks the pins and hashes on every commit, and CI still replays at the tag weekly.
 - A file is made and handed out from one version of the document: a change made while the file is
   being built (a title, a contact line, a decision) can no longer be missing from it, or let a
   document with a decision open out as a ready file, in any download, view, Listen page or zip.
@@ -69,57 +23,6 @@
   and offers it again.
 - The queue alarm and the waiting time on a document's page count from when the document was last
   queued (`jobs.queued_at`), not from its earlier run or its upload.
-- Removed the setting `EQUATION_FILE_FACTS` (off in production, never on) with everything only it
-  used: the module `pipeline/file_account.py`, the prompt `equation_file` and two stored equation
-  fields. Conversion output is unchanged.
-- Removed the setting `TABLE_FILE_FACTS` (off in production, never on) with everything only it
-  used: the list of printed words sent with a table, the prompt `table_facts`, and the rule that
-  sent a very large table to the cheap model alone. The vendor document no longer mentions it.
-  Conversion output is unchanged.
-- Removed the setting `FIGURE_LABELS_ALWAYS` (off in production, never on). The prompts it could
-  turn on for every figure stay in use where they already were: a box with typed words the main
-  model called no equation. The eval guard now asks for a figure measurement when one of them
-  changes. Conversion output is unchanged.
-- Settings with one value are now constants or gone: `ANTHROPIC_EFFORT_EQUATION`,
-  `ANTHROPIC_EFFORT_FIGURE` and `ANTHROPIC_EFFORT_PAGE_ORDER`, `PAGE_ORDER_MODEL` and
-  `PAGE_ORDER_MAX_OUTPUT_TOKENS`, `ACCEPT_CONFIDENCE_BY_MODEL` and `PAGE_IMAGE_CACHE_MB`. The
-  requests, the accept bar and the size of the page picture cache are what they were. A report
-  made before still counts as made with this code's settings (`eval/gate.py`, `RETIRED_FLAGS`),
-  except that the page order's output limit is now a recorded constant.
-- Removed the settings `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS` and
-  `FEATURE_NOTATION_MEMORY`: all three are on in production and are now always on, everywhere.
-  Gone with them: the paths that ran with one of them off, the environment rows and the checks
-  that compared them with the site's pages. A development or CLI run now rebuilds tables, writes
-  long descriptions and uses course notation as production does. Production output is unchanged.
-- `MODEL_PROVIDER` defaults to `anthropic`, the production value (it was `openai`): a run without
-  the setting needs `ANTHROPIC_API_KEY` and has the Anthropic allowance a page.
-- Comments and guides that told the history of deleted steps (the flag policy, the page math
-  pass, the page witness, the second automated check, the page classifier's versions) are gone;
-  the measurements stay in the eval notes and the decision records.
-- The version history in the comments of `pipeline/run.py` (380 lines) is gone; the changelog and
-  its archive have it. What it alone said about rolling back past 0.5.12, 0.5.17 to 0.5.28 and
-  0.5.29 is now in docs/deploy.md, "Roll back".
-- Layout code nothing used is gone: a list of pages only a test read, arguments with one value,
-  a probe mode nothing started, and comments about how rules came to be. Conversion output is
-  unchanged.
-
-## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
-
-- Docs: finished measurement reports and the release notes before 0.5.30 are out of the tree, with the
-  measurement stories inside the guides that stay (`eval.md`, `chemistry.md`, `steps.md` and others);
-  `docs/history.md` says what each found and how to read it in git. No setting or limit changed.
-- Docs: the Railway guide gives production's rules instead of the story of the first deploy, with one
-  memory recommendation (no limit, or 4 GB). The page for accessibility offices links to that guide.
-- `/limits` links its older results to `docs/results.md`. Its numbers and wording are the same.
-- The page reader's four settings are in `.env.example`. The make targets `sync`, `heldout-pdfs` and
-  `proof-add-parsers`, which nothing named, are gone; the commands they ran are not.
-- Docs: finished measurement reports and the release notes before 0.5.30 are out of the tree;
-  `docs/history.md` says what each found and how to read it in git.
-- Docs: `layout.md`, `tables.md` and `eval.md` state the rules the code follows and the known limits;
-  what each rule changed when it was added is in git (`docs/history.md`). Three data files nothing
-  reads are gone: `table-search-seconds.json`, `pen-truth.json` and `pictures-corpus.json`.
-- The README's table recall on real documents is the second held-out set's: 0.948, 55 of 58 tables (was
-  0.56, an older development figure).
 - A passage the page reader left out that the text-layer check cannot put back (20 letters or
   more, or most of a line) is now a required decision at its place, "writing the reading left
   out", with the page's own words in a reviewer note; before, it was only counted. On the planted
@@ -147,47 +50,6 @@
   gains none. A display formula the reader left out is now counted in the page's summary as an
   equation that is not MathML ("16 of 17 equations are MathML", was "16 of 16"), and stretches
   left out in one run of uncited lines are one decision.
-- Reading Beamer source (`FEATURE_BEAMER_SOURCE`, never on in production) is removed: a LaTeX slide
-  deck's source is always refused with "Upload the compiled PDF". A deck's PDF converts as before.
-- The setting `MATHML_ALTTEXT` (off by default, never on in production) and what it wrote are
-  gone: an equation's `<math>` carries no `alttext`, as before. The rules of the spoken reading
-  and of the MathML's shape moved from `docs/mathml-alttext.md` to `docs/output.md`.
-- A stored figure no longer repeats its data basis under the two older names
-  (`data_values_from_text`, `data_table_added`); they are still read. docs/deploy.md says how far
-  back a release can be rolled back.
-- Two stored fields nothing wrote are gone: `Element.colour_runs` (colored passages are counted,
-  as before) and `Fix.escalation`. A result stored with either still loads.
-- `MODEL_ANSWERS_REKEY`, `eval pipeline --answers-rekey` and `corpus_refresh.py --from` are gone: a
-  file of recorded answers from before 2026-11-11 is no longer read through its older keys.
-- Constants, counters and stored fields nothing read are gone. A page's stored type no longer
-  holds `ink_rows`, `ink_repeat_share`, `ink_pen_share` and `ink_size_twins` (the classifier's
-  rules still use the values; older results load, and the four keys are ignored). The regression
-  gate no longer guards `heading_step.ACCEPT_AT`, a threshold no step used. The Word reader
-  returns its reading only, without the counters beside it. Among the rest: `HANDLED_CODES`,
-  `BANDS`, `KEPT_REASONS`, `REFUSAL_CODES`, `FAILURE_CODES`, `STOP_CODES`, `PROMPT_SHA10`,
-  `LAYOUT_SESSIONS`; the dates and the source of the price table are now in its comments.
-- Stored fields only a test read are gone: `Check.added_on` (with `html_checks.RULE_ADDED`) and
-  `ImagePagesSummary.left_typed`. New results no longer hold the keys and older ones load as
-  before. The constants only a test read went with them
-  (`triage.CLASSES`, `ABOUT_WORDING`, `LONG_PROMPT_VERSION`, `EXAM_PROMPT_VERSION`,
-  `DARK_BACKGROUND`, `chem_check.STATES`).
-- Arguments no caller passed are gone: `of_result(version=, with_checks=)`,
-  `text_layer_style(regular_letters=, course_bold=)`, `export_docx(pandoc=, timeout_s=)` (the
-  program is the `pandoc` on PATH), `export_epub(identifier=, modified=)`,
-  `probe_pages(budget_s=)`, `image_page_vector.analyse(budget=)`, the `pad` of `picks`, `picks_in`
-  and the ink's `region`, `intake.inspect(limits=)`, `latexml.convert(html5=, limits=)` and
-  `pandoc.read(limits=)`.
-- `run.PipelineOutput` is gone: `convert_pdf` and `convert_source` return a `ConversionOutput`,
-  and the static checks are on `result.html_checks`, where they already were. The conversion
-  child no longer sends them twice. Reads that allowed for a layout, a prompt or a setting
-  without the field (`getattr` with a default) are plain attributes.
-- `classes.txt` (100 KB), the class audit of the outline glyph table, no longer ships in the
-  package: `scripts/build_outline_table.py --audit FILE` writes it.
-- The eval gate still accepts a committed report that recorded the removed `ACCEPT_AT`, at the
-  value it had (`RETIRED_FLAGS`): the constant decided nothing, so its removal makes no report stale.
-
-## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
-
 - Review: the symbol choices on an equation card are headed "Symbols the tool was unsure of": they
   are the page reader's own doubts (`Element.alternatives`), and no second reader is left to differ.
 - Word export: a link to a list whose first item opens with a paragraph or a page marker lands in the
@@ -198,8 +60,6 @@
 - The course notices name neither the symbol nor the course: "Symbol added.", "Symbol removed.",
   "Added 2 symbols to the course.", "Remembered for this document's course." A notice lives in the
   session cookie, which is signed but not encrypted, so it carries no user content (`deps.flash`).
-- CI, the Makefile and CONTRIBUTING.md no longer pass `--all-extras` to `uv sync`: the package has
-  no extra left since the tracing extra went.
 - An equation reading with nothing printable (`{}`, `\text{}`, an empty matrix) fails as `empty` for every caller, and a model's reading that is words alone (a refusal written as `\text{...}`, plain prose) fails in the equation step and the page reader; before, both were accepted with no speech.
 - An equation with no speech (`speech_empty`, `speech_failed`) asks a person; it was an optional note. The page reader's equations follow the same row.
 - A main-model reading of an equation no check can hold (no text layer, no agreeing page reading) asks when its stated confidence is under `abstain_confidence`, as a figure's does (`triage.unchecked_under_line`).
@@ -212,7 +72,6 @@
 - A proof run records a job whose page render or input count failed as crashed and runs the next job; before, the error ended the run. A batch's cancel is asked again after a dropped connection.
 - LaTeX holding a control character other than a newline (a backslash a JSON string ate: `\frac` read as a form feed and `rac`) is refused (`control_character`) and goes to review; before, `clean_latex` stripped a leading one and the rest converted, said as "r a c". A table cell holding one is maths that fails (`invalid_latex`), not words. LaTeX from a `.tex` or Word source or typed in the review screen has no JSON in between: its tabs and CR line ends are read as white space first (`validate.tex_white_space`), and the converter itself (gold, eval and proof scoring) is unchanged.
 - On the image-page pass a figure's or table's caption formula that does not validate asks (`inline_math_invalid`), as one in a paragraph does; it stayed in the caption as bracketed LaTeX with no ask.
-
 - The review record says what an edit changed: each edited LaTeX, alt text, description, heading or
   text row carries its before and after.
 - The review record names the file's version (`183ec7-3`, as on the job page) in place of a bare
@@ -238,7 +97,6 @@
   as My documents shows them (not its name: the notice lives in the session cookie).
 - Downloads named from the uploaded file carry that name in `Content-Disposition`, the one header
   the privacy canary now allows it in.
-
 - The printed level tags of a teacher edition ("[BL]", "[OL]", "[AL]", "[All]") stay in the
   paragraph they start, as `[Visual]` already did. Layout took them off on purpose, but a
   disability-office director and a blind student comparing the public demo with its PDF both
@@ -251,78 +109,12 @@
   zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
-- The second automated check is deleted (ADR 0005, superseded): the OpenAI Decisions check, the
-  Claude check, their daily canaries and `ops decisions-canary` / `ops claude-canary`, the 14
-  `DECISIONS_*`, `CLAUDE_SECOND_CHECK`, `CLAUDE_CHECK_*` and `CLAUDE_CANARY*` settings, its prompts
-  and `eval/verifier_metrics.py`. It was off in production. Stored results with `verifications`
-  and proof recordings with `"t": "verify"` rows still load; those answers are ignored.
-- The second maths readers are deleted: `models/math_readers` (the Claude, OpenAI and local
-  TexTeller readers), the step that compared their reading with the page's
-  (`pipeline/image_page_reconcile.py`), the 12 `MATH_READER_*` and `IMAGE_PAGES_SECOND_READER*`
-  settings, the Dockerfile's `INSTALL_MATH_READER` stage and `docs/math-readers.md`. They were off
-  in production. The one-click choices for a doubtful symbol on the review card stay (the page
-  reader names its own doubts); a stored result with `image_pages.second_reader` still loads.
-- Langfuse tracing is deleted: `observability/tracing.py`, the tracer passed through the
-  pipeline, the worker and the CLI, the `TRACING_ENABLED` and `LANGFUSE_*` settings, the
-  `tracing` extra and the 14 packages it locked. It was off in production. The privacy, security
-  and offices pages name the model provider and Railway only, as they did in production.
-- The colour switch is deleted: `FEATURE_COLOUR`, `ConversionOptions.colour`, the `tc-` colour
-  classes and their CSS (`student_sheet.colour`, `contrast.with_contrast`), the
-  `html.text_contrast` check and the `colour_reference` notice. It was off in production.
-  Coloured passages are still found and counted (the `colour_used` notice; the LaTeX reader now
-  counts them as it reads), and a stored result with `colour_runs` still loads; they are not
-  written.
-- The worker as its own service is deleted: `WORKER_MODE`, `WORKER_SLOTS`, the
-  `readablestem worker` command (`web/worker_service.py`) and the `ops_heartbeat` rows it shared
-  with the web process (`web/worker_rows.py`). It was never deployed; the worker is the web
-  process's thread, as in production. The `ops_heartbeat` table and the backup and cron
-  heartbeats stay; old `worker.*`, `provider` and `sandbox` rows are ignored.
-- The say-once measure and the shadow helper are deleted: `pipeline/say_once.py` (with the words
-  and set-aside ink layout recorded for it on every page), `pipeline/shadow.py`,
-  `eval/say_once_report.py`, `eval say-once` and `docs/eval-say-once.md`. The measure ran in
-  shadow and changed nothing. The conservation check stays and still records a skip as one
-  `failed` step fact (`job_shadow` now logs `failed` only); its word folding moved into
-  `output_audit`. Stored step facts with `same`/`differs` shadow rows still load.
 - The eval guard asks for the replay record (`burden-corpus.json`) when the page reader's
   prompts, modules or model change: the `latest-*` reports are made at the code defaults, where
   the reader is off, so a re-made document report passed a reader change it never sent. A
   prompt, a text held in Python or a model setting that no table of `scripts/eval_guard.py`
   maps is now refused with the table to add it to, instead of passing on the document report;
   the ones that were on that default are mapped to the reports that send them.
-- 34 finished measurement scripts are removed from `scripts/` (the `dev_*`, `eq_*`, `handwriting_*`,
-  `heldout_*`, `image_pages_*`, `figures_v2_build`/`_pool`, `fresh5_report`, `outline_labels`,
-  `tables_label`, `page_type_corpus_compare`, `chem_check_replay`, `make_social_card` and two
-  `realworld_*` ones), with their tests (`test_handwriting_own`, `test_handwriting_copy_set`,
-  `test_fresh5_run`, `test_gold_figures_v2`, the outline-label cases of `test_openstax`), what only
-  they called (`eval/outline_labels.py`, most of `gold/figures_v2.py`, `run_record.sealed_reason`,
-  `uploads.inspect_pdf`) and six data files only they read. Git keeps them at 079619a8. The six
-  registration-hashed scripts are frozen: ruff skips them. Scripts committed with a registration
-  that could not be checked stay for now (`scripts/README.md`). `image_page_omission_replay.py`
-  stays: the page reader's ink check waits on its `replay --reader` measurement.
-- The eval commands of finished measurements are removed: `eval sample`, `calibrate`,
-  `figures-spotcheck`, `parsing-bench`, `pictures` and `classes` (`eval/sample.py`,
-  `calibration.py`, `figures_spotcheck.py`, `olmocr_bench.py`, `proof/parsers/runners/olmocr_check.py`;
-  the `pictures` counts stay in `eval outputs` and the scorers stay in `prose_classes`), the five
-  `python -m` one-offs (`eval/bold_letters`, `structure_check`, `table_search`, `notation_flags`,
-  `page_types`), and the dataset builders `gold devset select/build` (`gold/devset_build.py` and
-  the page classifier of `devset_classify.py`) and `gold layout draw-*/register/sample/agreement`
-  (`gold/layout_sources.py` and the builders of `gold/layout_gold.py`). `gold devset
-  summary/verify`, `gold layout verify`, `eval bar`, `outputs`, `order` and `ledger` stay. Their
-  tests go (`test_eval_calibration`, `test_eval_figures_spotcheck`, `test_bench_adapter`,
-  `test_eval_notation_flags`); the writers the dev-v2 test fixture needs moved into
-  `tests/devset_support.py`. Git keeps them at 079619a8; docs/eval.md still names them until the
-  docs cleanup.
-- CI runs less on each pull request. The 3.14 `static` leg and CodeQL run on `main`, weekly and by
-  hand (`ci.yml` gains a Monday schedule); `proof.yml` no longer runs on a pull request, and
-  `tests/test_proof_interim.py` is marked `slow` so the main suite skips it while proof.yml's
-  `interim` job runs it with `-m slow`. The `latex source` job is folded into the workflow suite
-  job, which already installed LaTeXML and bubblewrap (sandbox probe and source tests, with
-  `READABLESTEM_REQUIRE_SANDBOX_TESTS=1`). The `make site` job is removed: `tests/test_site_build.py`
-  now builds the site twice and compares the bytes, and the `docker` job runs `site/build.py`.
-  `eval-live.yml`, the weekly paid run, is deleted with its test; the five `baseline-*.json`
-  files stay (the gate and docs/eval.md read them). docs/development.md's CI section says what
-  runs where; docs/eval.md, deploy.md and operations.md still name `eval-live.yml` until the docs
-  cleanup.
 - The showcase's links to the app work again: `site/build.py` had `APP_URL` with a trailing
   slash, so every footer link was `https://readablestem.com//demo` and the like (404).
   `tests/test_site_build.py` now fails on a doubled slash after the host. The showcase's headline
@@ -361,19 +153,16 @@
   is stopped through its launcher, which reaps what the program started, and a program killed by
   SIGKILL is reported as killed (the launcher had exited 125). The HTML of every `tests/fixtures` PDF and a Word
   file is byte-identical before and after.
-
 - A conversion killed from outside twice (the host short of memory for other work, an operator,
   a stop) ends `conversion_interrupted`, said as on our side and offered "Try again" with the
   finished steps kept, instead of `conversion_oom` ("split it", no retry). `conversion_oom` stays
   for the child's own memory cap, and for the kernel's OOM killer taking it on both runs.
-
 - The owner and the user can see a stuck queue. `/status` has a "Conversions" line from the
   worker's own word ("Running", or "paused by a problem on our side"), and a waiting or converting
   document's page says the same while it lasts. `/healthz/ops` (and so the uptime email) also
   fails when a document that could start has waited 30 minutes or more than 3 stopped on our
   side in an hour; `/admin` shows both numbers. The uptime workflow fails from day 51 without a
   commit, before GitHub turns its schedule off at 60.
-
 - Nothing waits on the database without an end. On Postgres a connection is given up after 10 s,
   TCP keepalives find a dead one within about a minute, a row lock is waited for 15 s
   (`lock_timeout`) and a transaction left idle is ended after 10 minutes. A worker whose loop
@@ -383,7 +172,6 @@
   are drawn before the result's transaction, with the lease kept, not under the job's row lock.
   On SQLite a read that asks for a row lock begins with `BEGIN IMMEDIATE`, so two review tabs
   that change different items both save (one was lost before).
-
 - The whole-service storage cap counts the database, not only the uploads: every table, results,
   step records, events and documents the purge has not yet deleted (`pg_database_size`, with the
   room a purge freed inside the upload tables left out; on SQLite the file less its free pages).
@@ -391,8 +179,7 @@
   check restores a second copy on it. `/admin` calls the line "Database size". The restore
   runbook is six numbered steps into a new database (drill: not yet done), and no longer says to
   pipe a dump into `$PGURL`, which is the live database.
-- The page reader's answer is parsed and built without silent loss (wave 19 reader-route review,
-  findings 3-9, 14, 17, 19; branch w19-reader-parse; owes a pipeline version): words between or
+- The page reader's answer is parsed and built without silent loss: words between or
   after blocks are kept as paragraphs; `<iostream>`, `vector<int>` and any tag but an inline one
   inside code are text; every dropped element leaves a doubt mark; `data-kind` is allowed on a
   note paragraph; blocks in a list item, definition or cell keep their own place (code, a table
@@ -403,8 +190,7 @@
   report and a figure table with no grid now reach the page record and the existing
   omitted-words note (a fenced report is read). The 39 recorded answers build to the same
   elements except one figure long description, whose table cells now have spaces between them.
-- The ink omission check runs on pages the page reader read from their picture alone
-  (simplify-pipeline batch 10, first half; branch w19-reader-parse; owes a pipeline version):
+- The ink omission check runs on pages the page reader read from their picture alone:
   `image_page.omitted_regions` takes the blocks' boxes and is the one check both routes call.
   On reader pages a region is counted (`ink_regions`, `ink_unjudged` when a block has no box)
   and gives the existing optional omitted-words note; `READER_INK_CHECK_REQUIRED = False` keeps
@@ -595,6 +381,207 @@
 - Review screens: the alt text and description hints no longer say "(this has N)". The count was
   fixed when the page was drawn, so it was wrong as soon as the text changed; the field's
   1,000-character limit and the checks on save still apply.
+- A heading, a table or a figure caption whose words the finished page lacks is a required
+  decision with its notice, as a paragraph or list item already was: the conservation check
+  found them and then dropped every kind but those two. The heading, table or figure keeps its
+  own card. The wording of the decision and the notice no longer names the kind.
+
+### Removed, and changes to tests and docs
+
+- The Google Cloud Run path is gone: `deploy/`, its tests and fake `gcloud`,
+  `python -m readablestem.ops.limits`, and its steps in `docs/deploy.md`, which keeps the settings,
+  spend limits, sizing, sign-in clients and roll-back rules. Railway is the only deployment; the
+  offices page's "how to deploy it" goes to `docs/deploy-railway.md`, and the `Dockerfile` still
+  builds a copy of your own.
+- The HTTP cron route `POST /internal/cron/aggregate-and-purge` and the `CRON_TOKEN` setting are
+  gone: production's cron service runs `readablestem ops cron`. The name stays in
+  `.railway/railway.ts` until the next release, because the release before this one does not start
+  without it.
+- Tests: fixtures no test reads are gone (seven handwriting PDFs, three golden pages, the Beamer gold
+  files and deck), with the code that built them.
+- Tests: accessibility scans and a reflow check that another browser file already makes are gone, and
+  the accessibility report draft names the files that remain.
+- The accessibility report draft no longer says text spacing (1.4.12) is supported: no test applies
+  the override, so it is "Not yet evaluated".
+- Tests: a paid live test with its own client, a strict xfail, a result stored by pipeline 0.2.0, a
+  copy pin and a test that skipped without the network are gone.
+- Tests: the axe scan of code, definitions and contents has the `browser` marker, so it runs; the
+  checks that no address is in the session cookie decode the cookie first.
+- The class link (a public address for a published student page, switched off since it was built)
+  is deleted with its setting `FEATURE_CLASS_LINK`. Its table `job_links` stays until the next
+  release's migration drops it; `alembic check` leaves it out (`web.database.TABLES_WITHOUT_A_MODEL`).
+- A zip of several documents (switched off since it was built) is deleted with its setting
+  `FEATURE_BATCH_ZIP`. The batch page stays for uploads of several files.
+- `docs/web.md` no longer repeats what each migration did; the migrations say it.
+- Styles no page uses are deleted from `app.css` and `tokens.css`.
+- Unread fields, parameters and constants of the web code are deleted, and the reasons a page or
+  picture is kept as an image are listed once (`pipeline/page_type.py`).
+- `latinmodern-math.otf` (733 KB) moves to `scripts/assets/`: only two scripts read it, and the
+  site served it for nothing.
+- The IndexNow key and the address that served it are deleted.
+- `readablestem ops report` is deleted; the table it read (`error_aggregates`) stays.
+- The Word and PowerPoint counts no longer hold `units` and `units_exact`, which nothing read.
+- The finished real-world research scripts (selecting, registering, running, comparing and
+  reporting the arXiv sets, and the gap tables) and the figures v2 draft are deleted.
+- The layout and runtime benchmarks and the design screenshot script are deleted.
+- The interim held-out report is reproduced at the tag, with the tag's own command; its CI job and
+  its make targets here are gone.
+- Twelve functions nothing called and the `parse` command are deleted. `ops export-opted-in`, the
+  one way to look at uploads people opted in, stays and is now in docs/operations.md.
+- The small eval commands nothing ran (`eval prune`, `gold devset summary`,
+  `eval equations --self-check`) and the retired settings no gated report names are deleted.
+- The proof engine, its chatbot, parser and statistics modules and `eval invented` are deleted:
+  only the pipeline at the tag `proof-heldout-2026-10` can replay the recorded run. `make proof`,
+  `make proof-sources` and `make proof-live` say so and name the tag; `make proof-check` still
+  checks the pins and hashes on every commit, and CI still replays at the tag weekly.
+- Removed the setting `EQUATION_FILE_FACTS` (off in production, never on) with everything only it
+  used: the module `pipeline/file_account.py`, the prompt `equation_file` and two stored equation
+  fields. Conversion output is unchanged.
+- Removed the setting `TABLE_FILE_FACTS` (off in production, never on) with everything only it
+  used: the list of printed words sent with a table, the prompt `table_facts`, and the rule that
+  sent a very large table to the cheap model alone. The vendor document no longer mentions it.
+  Conversion output is unchanged.
+- Removed the setting `FIGURE_LABELS_ALWAYS` (off in production, never on). The prompts it could
+  turn on for every figure stay in use where they already were: a box with typed words the main
+  model called no equation. The eval guard now asks for a figure measurement when one of them
+  changes. Conversion output is unchanged.
+- Settings with one value are now constants or gone: `ANTHROPIC_EFFORT_EQUATION`,
+  `ANTHROPIC_EFFORT_FIGURE` and `ANTHROPIC_EFFORT_PAGE_ORDER`, `PAGE_ORDER_MODEL` and
+  `PAGE_ORDER_MAX_OUTPUT_TOKENS`, `ACCEPT_CONFIDENCE_BY_MODEL` and `PAGE_IMAGE_CACHE_MB`. The
+  requests, the accept bar and the size of the page picture cache are what they were. A report
+  made before still counts as made with this code's settings (`eval/gate.py`, `RETIRED_FLAGS`),
+  except that the page order's output limit is now a recorded constant.
+- Removed the settings `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS` and
+  `FEATURE_NOTATION_MEMORY`: all three are on in production and are now always on, everywhere.
+  Gone with them: the paths that ran with one of them off, the environment rows and the checks
+  that compared them with the site's pages. A development or CLI run now rebuilds tables, writes
+  long descriptions and uses course notation as production does. Production output is unchanged.
+- `MODEL_PROVIDER` defaults to `anthropic`, the production value (it was `openai`): a run without
+  the setting needs `ANTHROPIC_API_KEY` and has the Anthropic allowance a page.
+- Comments and guides that told the history of deleted steps (the flag policy, the page math
+  pass, the page witness, the second automated check, the page classifier's versions) are gone;
+  the measurements stay in the eval notes and the decision records.
+- The version history in the comments of `pipeline/run.py` (380 lines) is gone; this changelog and git
+  (`docs/history.md`) have it. What it alone said about rolling back past 0.5.12, 0.5.17 to 0.5.28 and
+  0.5.29 is now in docs/deploy.md, "Roll back".
+- Layout code nothing used is gone: a list of pages only a test read, arguments with one value,
+  a probe mode nothing started, and comments about how rules came to be. Conversion output is
+  unchanged.
+- Docs: finished measurement reports and the release notes before 0.5.30 are out of the tree, with the
+  measurement stories inside the guides that stay (`eval.md`, `chemistry.md`, `steps.md` and others);
+  `docs/history.md` says what each found and how to read it in git. No setting or limit changed.
+- Docs: the Railway guide gives production's rules instead of the story of the first deploy, with one
+  memory recommendation (no limit, or 4 GB). The page for accessibility offices links to that guide.
+- `/limits` links its older results to `docs/results.md`. Its numbers and wording are the same.
+- The page reader's four settings are in `.env.example`. The make targets `sync`, `heldout-pdfs` and
+  `proof-add-parsers`, which nothing named, are gone; the commands they ran are not.
+- Docs: `layout.md`, `tables.md` and `eval.md` state the rules the code follows and the known limits;
+  what each rule changed when it was added is in git (`docs/history.md`). Three data files nothing
+  reads are gone: `table-search-seconds.json`, `pen-truth.json` and `pictures-corpus.json`.
+- The README's table recall on real documents is the second held-out set's: 0.948, 55 of 58 tables (was
+  0.56, an older development figure).
+- Reading Beamer source (`FEATURE_BEAMER_SOURCE`, never on in production) is removed: a LaTeX slide
+  deck's source is always refused with "Upload the compiled PDF". A deck's PDF converts as before.
+- The setting `MATHML_ALTTEXT` (off by default, never on in production) and what it wrote are
+  gone: an equation's `<math>` carries no `alttext`, as before. The rules of the spoken reading
+  and of the MathML's shape moved from `docs/mathml-alttext.md` to `docs/output.md`.
+- A stored figure no longer repeats its data basis under the two older names
+  (`data_values_from_text`, `data_table_added`); they are still read. docs/deploy.md says how far
+  back a release can be rolled back.
+- Two stored fields nothing wrote are gone: `Element.colour_runs` (colored passages are counted,
+  as before) and `Fix.escalation`. A result stored with either still loads.
+- `MODEL_ANSWERS_REKEY`, `eval pipeline --answers-rekey` and `corpus_refresh.py --from` are gone: a
+  file of recorded answers from before 2026-11-11 is no longer read through its older keys.
+- Constants, counters and stored fields nothing read are gone. A page's stored type no longer
+  holds `ink_rows`, `ink_repeat_share`, `ink_pen_share` and `ink_size_twins` (the classifier's
+  rules still use the values; older results load, and the four keys are ignored). The regression
+  gate no longer guards `heading_step.ACCEPT_AT`, a threshold no step used. The Word reader
+  returns its reading only, without the counters beside it. Among the rest: `HANDLED_CODES`,
+  `BANDS`, `KEPT_REASONS`, `REFUSAL_CODES`, `FAILURE_CODES`, `STOP_CODES`, `PROMPT_SHA10`,
+  `LAYOUT_SESSIONS`; the dates and the source of the price table are now in its comments.
+- Stored fields only a test read are gone: `Check.added_on` (with `html_checks.RULE_ADDED`) and
+  `ImagePagesSummary.left_typed`. New results no longer hold the keys and older ones load as
+  before. The constants only a test read went with them
+  (`triage.CLASSES`, `ABOUT_WORDING`, `LONG_PROMPT_VERSION`, `EXAM_PROMPT_VERSION`,
+  `DARK_BACKGROUND`, `chem_check.STATES`).
+- Arguments no caller passed are gone: `of_result(version=, with_checks=)`,
+  `text_layer_style(regular_letters=, course_bold=)`, `export_docx(pandoc=, timeout_s=)` (the
+  program is the `pandoc` on PATH), `export_epub(identifier=, modified=)`,
+  `probe_pages(budget_s=)`, `image_page_vector.analyse(budget=)`, the `pad` of `picks`, `picks_in`
+  and the ink's `region`, `intake.inspect(limits=)`, `latexml.convert(html5=, limits=)` and
+  `pandoc.read(limits=)`.
+- `run.PipelineOutput` is gone: `convert_pdf` and `convert_source` return a `ConversionOutput`,
+  and the static checks are on `result.html_checks`, where they already were. The conversion
+  child no longer sends them twice. Reads that allowed for a layout, a prompt or a setting
+  without the field (`getattr` with a default) are plain attributes.
+- `classes.txt` (100 KB), the class audit of the outline glyph table, no longer ships in the
+  package: `scripts/build_outline_table.py --audit FILE` writes it.
+- CI, the Makefile and CONTRIBUTING.md no longer pass `--all-extras` to `uv sync`: the package has
+  no extra left since the tracing extra went.
+- The second automated check is deleted (ADR 0005, superseded): the OpenAI Decisions check, the
+  Claude check, their daily canaries and `ops decisions-canary` / `ops claude-canary`, the 14
+  `DECISIONS_*`, `CLAUDE_SECOND_CHECK`, `CLAUDE_CHECK_*` and `CLAUDE_CANARY*` settings, its prompts
+  and `eval/verifier_metrics.py`. It was off in production. Stored results with `verifications`
+  and proof recordings with `"t": "verify"` rows still load; those answers are ignored.
+- The second maths readers are deleted: `models/math_readers` (the Claude, OpenAI and local
+  TexTeller readers), the step that compared their reading with the page's
+  (`pipeline/image_page_reconcile.py`), the 12 `MATH_READER_*` and `IMAGE_PAGES_SECOND_READER*`
+  settings, the Dockerfile's `INSTALL_MATH_READER` stage and `docs/math-readers.md`. They were off
+  in production. The one-click choices for a doubtful symbol on the review card stay (the page
+  reader names its own doubts); a stored result with `image_pages.second_reader` still loads.
+- Langfuse tracing is deleted: `observability/tracing.py`, the tracer passed through the
+  pipeline, the worker and the CLI, the `TRACING_ENABLED` and `LANGFUSE_*` settings, the
+  `tracing` extra and the 14 packages it locked. It was off in production. The privacy, security
+  and offices pages name the model provider and Railway only, as they did in production.
+- The colour switch is deleted: `FEATURE_COLOUR`, `ConversionOptions.colour`, the `tc-` colour
+  classes and their CSS (`student_sheet.colour`, `contrast.with_contrast`), the
+  `html.text_contrast` check and the `colour_reference` notice. It was off in production.
+  Coloured passages are still found and counted (the `colour_used` notice; the LaTeX reader now
+  counts them as it reads), and a stored result with `colour_runs` still loads; they are not
+  written.
+- The worker as its own service is deleted: `WORKER_MODE`, `WORKER_SLOTS`, the
+  `readablestem worker` command (`web/worker_service.py`) and the `ops_heartbeat` rows it shared
+  with the web process (`web/worker_rows.py`). It was never deployed; the worker is the web
+  process's thread, as in production. The `ops_heartbeat` table and the backup and cron
+  heartbeats stay; old `worker.*`, `provider` and `sandbox` rows are ignored.
+- The say-once measure and the shadow helper are deleted: `pipeline/say_once.py` (with the words
+  and set-aside ink layout recorded for it on every page), `pipeline/shadow.py`,
+  `eval/say_once_report.py`, `eval say-once` and `docs/eval-say-once.md`. The measure ran in
+  shadow and changed nothing. The conservation check stays and still records a skip as one
+  `failed` step fact (`job_shadow` now logs `failed` only); its word folding moved into
+  `output_audit`. Stored step facts with `same`/`differs` shadow rows still load.
+- 34 finished measurement scripts are removed from `scripts/` (the `dev_*`, `eq_*`, `handwriting_*`,
+  `heldout_*`, `image_pages_*`, `figures_v2_build`/`_pool`, `fresh5_report`, `outline_labels`,
+  `tables_label`, `page_type_corpus_compare`, `chem_check_replay`, `make_social_card` and two
+  `realworld_*` ones), with their tests (`test_handwriting_own`, `test_handwriting_copy_set`,
+  `test_fresh5_run`, `test_gold_figures_v2`, the outline-label cases of `test_openstax`), what only
+  they called (`eval/outline_labels.py`, most of `gold/figures_v2.py`, `run_record.sealed_reason`,
+  `uploads.inspect_pdf`) and six data files only they read. Git keeps them at 079619a8. The six
+  registration-hashed scripts are frozen: ruff skips them. Scripts committed with a registration
+  that could not be checked stay for now (`scripts/README.md`). `image_page_omission_replay.py`
+  stays: the page reader's ink check waits on its `replay --reader` measurement.
+- The eval commands of finished measurements are removed: `eval sample`, `calibrate`,
+  `figures-spotcheck`, `parsing-bench`, `pictures` and `classes` (`eval/sample.py`,
+  `calibration.py`, `figures_spotcheck.py`, `olmocr_bench.py`, `proof/parsers/runners/olmocr_check.py`;
+  the `pictures` counts stay in `eval outputs` and the scorers stay in `prose_classes`), the five
+  `python -m` one-offs (`eval/bold_letters`, `structure_check`, `table_search`, `notation_flags`,
+  `page_types`), and the dataset builders `gold devset select/build` (`gold/devset_build.py` and
+  the page classifier of `devset_classify.py`) and `gold layout draw-*/register/sample/agreement`
+  (`gold/layout_sources.py` and the builders of `gold/layout_gold.py`). `gold devset
+  summary/verify`, `gold layout verify`, `eval bar`, `outputs`, `order` and `ledger` stay. Their
+  tests go (`test_eval_calibration`, `test_eval_figures_spotcheck`, `test_bench_adapter`,
+  `test_eval_notation_flags`); the writers the dev-v2 test fixture needs moved into
+  `tests/devset_support.py`. Git keeps them at 079619a8.
+- CI runs less on each pull request. The 3.14 `static` leg and CodeQL run on `main`, weekly and by
+  hand (`ci.yml` gains a Monday schedule); `proof.yml` no longer runs on a pull request, and
+  `tests/test_proof_interim.py` is marked `slow` so the main suite skips it while proof.yml's
+  `interim` job runs it with `-m slow`. The `latex source` job is folded into the workflow suite
+  job, which already installed LaTeXML and bubblewrap (sandbox probe and source tests, with
+  `READABLESTEM_REQUIRE_SANDBOX_TESTS=1`). The `make site` job is removed: `tests/test_site_build.py`
+  now builds the site twice and compares the bytes, and the `docker` job runs `site/build.py`.
+  `eval-live.yml`, the weekly paid run, is deleted with its test; the five `baseline-*.json`
+  files stay (the gate and docs/eval.md read them). docs/development.md's CI section says what
+  runs where.
 - Tests: the equation, figure, table, notation and style step tests run the production model
   router; the stand-in written while the router was a stub, and its 21 fixtures, are gone.
 - Tests: 177 test helpers, fixtures and constants that nothing used are deleted (about 1,200
@@ -602,10 +589,6 @@
   no test. The collected tests are the same 3,651.
 - Tests: `tests/test_steps_support.py`, which holds no test, is `tests/steps_support.py`, as the
   other support modules are named.
-- A heading, a table or a figure caption whose words the finished page lacks is a required
-  decision with its notice, as a paragraph or list item already was: the conservation check
-  found them and then dropped every kind but those two. The heading, table or figure keeps its
-  own card. The wording of the decision and the notice no longer names the kind.
 - Tests: the upload, batch and read limit tests reach their limit with a limit of 1 or 2 and 2 or
   3 uploads or reads instead of 10, 15 or 30. The 86 parametrize decorators with one value are gone, the
   value set in the test, and the branches they left dead with them, among them the text-spacing
@@ -884,7 +867,7 @@ may need the retry. The table is one
   (`tests/workflows/test_replay_complete.py`) asks for were recorded again at `6bf9e2b7`, so it
   finds none missing. The prompts are unchanged by the later fixes.
 
-## Unreleased: a recording's dollar limit holds calls that are still out
+### A recording's dollar limit holds calls that are still out
 
 Nothing in the pipeline changes. A live refresh of recorded answers (`corpus_refresh.py --live`,
 and every eval that passes a live limit to `eval/answers.CachedClient`) now holds each call's
@@ -1128,7 +1111,7 @@ forward.
   with "(b)", and "2. •" with the bullets after it. A list with an outer label is printed with its
   markers, never numbered or bulleted by the browser ("1. a." then "b."; "2. •" then "•").
 
-## Unreleased: the page reader reads typed maths pages only, unless `PAGE_READER_SCANS` is on
+### The page reader reads typed maths pages only, unless `PAGE_READER_SCANS` is on
 
 - New setting `PAGE_READER_SCANS` (off by default). With the page reader on and this off, the
   reader reads only pages routed as typed maths (R2, or a page with another route that also
