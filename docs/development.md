@@ -104,9 +104,7 @@ hand, not on a pull request. `make ci-local` runs both.
 
 **What runs elsewhere.** The proof replay at the tag (`make proof`, `.github/workflows/
 proof.yml`) checks out the tag's own code and lockfile, so a branch cannot change its result:
-it runs weekly and by hand. Its `interim` job runs `tests/test_proof_interim.py` (marked
-`slow`, so the main suite skips it) with the held-out answer key fetched at the tag, also
-weekly and by hand, never on a pull request. CodeQL (`codeql.yml`) scans on `main` and
+it runs weekly and by hand. CodeQL (`codeql.yml`) scans on `main` and
 weekly. The slow-machine replay of the whole corpus (`tests/test_determinism.py`, about 17
 minutes) is a `slow` test, run by hand before a release. The EPUB validators (`epub.yml`)
 run on changes to the export. No workflow calls a paid model: the live measurements of
