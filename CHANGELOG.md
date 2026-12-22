@@ -21,6 +21,7 @@
   copy pin and a test that skipped without the network are gone.
 - Tests: the axe scan of code, definitions and contents has the `browser` marker, so it runs; the
   checks that no address is in the session cookie decode the cookie first.
+
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 
 - A passage the page reader left out that the text-layer check cannot put back (20 letters or
