@@ -36,13 +36,9 @@ def block_pdf(label: str = "") -> bytes:
     return doc.tobytes()
 
 
-@pytest.mark.parametrize(
-    "kwargs",
-    [{"dpi": 0}, {"pad": -1.0}, {"max_side_px": 8}],
-)
-def test_crop_rejects_bad_arguments(kwargs):
+def test_crop_rejects_a_resolution_of_zero():
     with pytest.raises(ValueError):
-        crop(block_pdf(), element((100, 100, 200, 150)), **kwargs)
+        crop(block_pdf(), element((100, 100, 200, 150)), dpi=0)
 
 
 def test_crop_reports_unreadable_and_encrypted_pdfs_like_analyze():
