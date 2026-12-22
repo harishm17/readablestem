@@ -944,9 +944,14 @@ def refresh_heading_fixes(result: DocumentResult) -> bool:
     True if anything changed. The heading step needs no model (`heading_step`), so a stored
     result can follow a change to its rules without a new conversion: each heading's fix is
     replaced (same element, same place in the list), and the review counts in `stats` are
-    counted again. Every other fix, and the models' answers, stay as stored."""
+    counted again. A heading that still asks a person goes on asking: nobody has answered it, and
+    the sample document needs a decision to show. Every other fix, and the models' answers, stay
+    as stored."""
     fresh = {f.element_id: f for f in heading_step.heading_fixes(result.elements)}
-    fixes = [fresh.get(f.element_id, f) if f.kind is Kind.HEADING else f for f in result.fixes]
+    fixes = [
+        fresh.get(f.element_id, f) if f.kind is Kind.HEADING and f.review != "required" else f
+        for f in result.fixes
+    ]
     if fixes == result.fixes:
         return False
     result.fixes = fixes

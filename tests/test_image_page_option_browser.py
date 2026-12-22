@@ -129,7 +129,7 @@ def test_the_option_is_a_labelled_unchecked_checkbox_with_its_explanation(browse
     label = page.locator("label[for=image_pages]").inner_text()
     assert label.strip() == OFFER  # short; the rule is the first thing the hint says
     hint = " ".join(page.locator("#image-pages-hint").inner_text().split())
-    assert hint.startswith("Needed for a PDF that is all scans or handwriting")
+    assert hint.startswith("Reads a PDF that is all scans or handwriting")
     assert "Slower" in hint
     described = box.get_attribute("aria-describedby")
     assert described == "image-pages-hint"

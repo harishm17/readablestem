@@ -81,7 +81,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && tini --version
 
-# LaTeX and Beamer source uploads are converted by LaTeXML, run as a Perl child inside
+# LaTeX source uploads are converted by LaTeXML, run as a Perl child inside
 # bubblewrap (src/readablestem/core/sandbox.py, src/readablestem/source/). The distribution's
 # `latexml` package (with bubblewrap, the sandbox it runs in, and util-linux's `prlimit`; the
 # build fails when either program is missing) pulls in TeX Live's base (texlive-latex-base), ImageMagick and their Perl

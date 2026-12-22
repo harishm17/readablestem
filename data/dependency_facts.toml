@@ -210,7 +210,7 @@ runs_in = "a child process with a time limit; for an upload, the sandbox (core/s
 hostile = ["tests/test_export_docx.py", "tests/test_sandbox_steps.py", "tests/test_office_convert.py", "tests/workflows/test_wf49_hostile_input.py"]
 
 [system.latexml]
-use = "converts uploaded LaTeX and Beamer source to XML and HTML (source/latexml.py); pulls in TeX Live's base, ImageMagick and Perl"
+use = "converts uploaded LaTeX source to XML and HTML (source/latexml.py); pulls in TeX Live's base, ImageMagick and Perl"
 license = "public domain (a work of NIST); TeX Live's base is LPPL-1.3c and other free licenses; ImageMagick's own license"
 run_only = true
 reads = "every uploaded LaTeX project"
