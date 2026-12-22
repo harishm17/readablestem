@@ -9,9 +9,10 @@ here, and only onto an item that is the same as the one they were made on:
 
 - **Words and headings** are matched by what the item said *before* the edits (read back
   from the earlier version's `ReviewEdit` rows, checked against the result as it stands),
-  its kind, size and weight, and by position when several say the same. A paragraph whose
-  words changed in the new file is not touched. The equations inside a text must be the
-  same pictures, in the same order, or the text is left alone.
+  its kind, size and weight, and by position when several say the same. Changed words are put
+  back, and a paragraph left out again, only where the words were exactly the same before the
+  edit, case included, with the same pictures of equations in the same order
+  (`carry.same_words`).
 - **Pictures and equations added by hand** are put back only where the page, drawn in the
   region, looks exactly as it did (the caller compares the two PDFs: `Unchanged`), the
   same page, and where the tool has found nothing in that place this time. A picture the
@@ -107,6 +108,9 @@ class EditsCarried:
     dropped: int = 0
     not_applied: list[tuple[str, int | None]] = field(default_factory=list)
     crops: dict[str, bytes] = field(default_factory=dict)
+    # The earlier ids whose changed words were not put back: a decision on such an item was made
+    # on words the new file does not have (`carry.carry_decisions`).
+    reworded: set[str] = field(default_factory=set)
     changes: dict[tuple[str, str], page_edits.StructureChange] = field(default_factory=dict)
 
     def drop(self, kind: str, page: int | None) -> None:
@@ -119,6 +123,7 @@ class EditsCarried:
         self.dropped += other.dropped
         self.not_applied.extend(other.not_applied)
         self.crops.update(other.crops)
+        self.reworded.update(other.reworded)
         self.changes.update(other.changes)
 
     @property
@@ -269,36 +274,16 @@ def _markers(text: str) -> list[str]:
 
 
 def _typed_text(
-    old: DocumentResult,
-    old_crops: Mapping[str, carry.Crop],
-    old_element: Element,
-    origin: Origin,
-    new: DocumentResult,
-    new_crops: dict[str, bytes],
-    new_element: Element,
+    old_element: Element, origin: Origin, names: Mapping[str, str], new: DocumentResult, new_id: str
 ) -> str | None:
-    """The edited text of `old_element`, as the box in the review shows it for
-    `new_element` ("[equation N]" for each inline equation), or None when the equations of
-    the two are not the same pictures in the same order."""
-    old_ids = _markers(origin.text)
-    new_ids = _markers(new_element.text or "")
-    final = _markers(old_element.text or "")
-    if len(old_ids) != len(new_ids) or sorted(final) != sorted(old_ids):
-        return None
-    old_by = {e.id: e for e in old.elements}
-    new_by = {e.id: e for e in new.elements}
-    swap: dict[str, str] = {}
-    for before, after in zip(old_ids, new_ids, strict=True):
-        a, b = old_by.get(before), new_by.get(after)
-        if a is None or b is None:
-            return None
-        print_ = carry.fingerprint(a, old_crops)
-        if print_ is None or print_ != carry.fingerprint(b, new_crops):
-            return None
-        swap[before] = after
-    tokens, _ = page_edits.equation_tokens(new, new_element)
+    """The edited text of `old_element`, as the box in the review shows it for the new element
+    ("[equation N]" for each inline equation), or None when the edit did not keep its
+    equations. `names`: the new id of each equation of the words before the edit."""
     text = old_element.text or ""
-    return INLINE_MARKER_RE.sub(lambda m: tokens[swap[m.group(1)]], text)
+    if sorted(_markers(text)) != sorted(_markers(origin.text)):
+        return None
+    tokens, _ = page_edits.equation_tokens(new, page_edits.text_element(new, new_id))
+    return INLINE_MARKER_RE.sub(lambda m: tokens[names[m.group(1)]], text)
 
 
 def _carry_words(
@@ -387,6 +372,8 @@ def _carry_words(
             ]
             for kind in lost:
                 out.drop(kind, old_by[old_id].page)
+            if TEXT in lost:
+                out.reworded.add(old_id)
         else:
             carried, changes = kinds
             out.items.extend((kind, new_id) for kind in carried)
@@ -416,10 +403,21 @@ def _apply_words(
     listed as not made again."""
     new_element = next(e for e in new.elements if e.id == new_id)
     typed = None
-    if old_element.text != origin.text:
-        typed = _typed_text(old, old_crops, old_element, origin, new, new_crops, new_element)
-        if typed is None:
+    if old_element.text != origin.text or leave_out:
+        names = carry.same_words(
+            origin.text,
+            {e.id: e for e in old.elements},
+            old_crops,
+            new_element.text,
+            {e.id: e for e in new.elements},
+            new_crops,
+        )
+        if names is None:
             return None
+        if old_element.text != origin.text:
+            typed = _typed_text(old_element, origin, names, new, new_id)
+            if typed is None:
+                return None
     level = None
     if "make_heading" in origin.ops:
         if old_fix is None or old_fix.heading is None or old_element.kind is not Kind.HEADING:

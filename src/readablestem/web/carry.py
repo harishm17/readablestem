@@ -9,9 +9,17 @@ when, and only when, the item is the same item:
   figure or a table that is the SHA-256 of its crop (the picture cut from the page), plus
   the display mode of an equation and the caption of a figure, which the figure's alt text
   is written for. For a heading it is its words, size and weight. For a paragraph or list item
-  with a decision (`pipeline.notices.text_decisions`) it is its words, and the decision is
-  carried only onto the same words. A crop that differs by a single pixel is a different
-  fingerprint: a changed item never inherits a decision.
+  with a decision (`pipeline.notices.text_decisions`) it is its words. A crop that differs by a
+  single pixel is a different fingerprint: a changed item never inherits a decision.
+- **The same item is not the same words.** The fingerprint is the one stable ids are made from:
+  it folds case ("Dose in mg", "Dose in Mg") and counts an inline equation without saying which
+  one. That finds the item. A decision that copies or affirms words is carried only when the
+  words are the same exactly, whitespace aside, and the formulas in them are the same pictures
+  (`same_words`): the accept or rejection of a paragraph or list item, words a person wrote in a
+  heading, and a figure's description, written for its caption. Otherwise the person is asked
+  again. What a decision did not change is the new document's own: a heading level goes onto the
+  new heading's words, a table edit keeps the new table's caption, and no carried value names an
+  inline equation by its id in the earlier version.
 - **Position** chooses between items that share a fingerprint (the same small figure on
   twenty pages): the nearest one on the page and in the reading order is matched first, one
   earlier item to one new item. It also finds the items that *changed*: an earlier decided
@@ -37,18 +45,22 @@ from __future__ import annotations
 
 import hashlib
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 from readablestem.core import triage, uid
 from readablestem.core.types import (
+    INLINE_MARKER_RE,
     PENDING_STATUSES,
     DocumentResult,
     Element,
     Fix,
+    HeadingFix,
     Kind,
     Status,
+    TableFix,
+    inline_marker,
 )
 from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
 
@@ -188,6 +200,43 @@ def fingerprint(element: Element, crops: Mapping[str, Crop]) -> str | None:
     return None
 
 
+def _spaced(text: str | None) -> str:
+    """Text with whitespace collapsed and nothing else changed."""
+    return " ".join((text or "").split())
+
+
+def _renamed(text: str, names: Mapping[str, str]) -> str:
+    """`text` with its inline equations named by their ids in the new document."""
+    return INLINE_MARKER_RE.sub(lambda m: inline_marker(names.get(m[1], m[1])), text)
+
+
+def same_words(
+    old_text: str | None,
+    old_elements: Mapping[str, Element],
+    old_crops: Mapping[str, Crop],
+    new_text: str | None,
+    new_elements: Mapping[str, Element],
+    new_crops: Mapping[str, Crop],
+) -> dict[str, str] | None:
+    """Do the two texts say exactly the same thing: the same words, case included (whitespace
+    aside), and the same pictures behind their inline equations, in the same order? Then the
+    new id of each of those equations by its old one, else None. An equation with no picture is
+    not known to be the same."""
+    before = INLINE_MARKER_RE.findall(old_text or "")
+    after = INLINE_MARKER_RE.findall(new_text or "")
+    if len(before) != len(after):
+        return None
+    names: dict[str, str] = {}
+    for a, b in zip(before, after, strict=True):
+        if a not in old_elements or b not in new_elements:
+            return None
+        print_ = fingerprint(old_elements[a], old_crops)
+        if print_ is None or print_ != fingerprint(new_elements[b], new_crops):
+            return None
+        names[a] = b
+    return names if _spaced(_renamed(old_text or "", names)) == _spaced(new_text) else None
+
+
 # --------------------------------------------------------------------------- position
 
 
@@ -247,8 +296,9 @@ def _proposal(fix: Fix) -> dict[str, Any]:
 
 
 def _same_proposal(old: Fix, new: Fix) -> bool:
+    """Does the tool propose now what `old` (its ids already the new document's) held?"""
     if new.kind in TEXT_DECISION_KINDS:
-        return True  # the proposal is the element's own words: the same fingerprint, the same
+        return True  # the proposal is the element's own words (`_onto`: they are the same)
     return _proposal(old) == _proposal(new) and bool(_proposal(new))
 
 
@@ -265,14 +315,76 @@ def _wants_decision(fix: Fix) -> bool:
     return fix.status in PENDING_STATUSES
 
 
-def _carry_one(old: Fix, new: Fix) -> str | None:
-    """None when `old`'s decision can be put on `new`, else why not ("suggestion_changed")."""
-    if old.status is Status.ACCEPTED:
-        if not _wants_decision(new):
-            return "same"  # already accepted by the tool: nothing to carry, nothing lost
-        if not _same_proposal(old, new):
-            return "suggestion_changed"
-    return None
+def _table_onto(table: TableFix, element: Element, new: Fix, *, edited: bool) -> TableFix:
+    """An earlier table's grid for the new document: a cell that is also an equation names the
+    new one (`TableCell.equation_id`). An `edited` grid takes the new caption: the picture of
+    the table does not hold it, and the table card does not change it."""
+    local = element.table
+    ids = {(c.row, c.col): c.equation_id for c in local.cells} if local is not None else {}
+    update: dict[str, Any] = {
+        "cells": [
+            c.model_copy(update={"equation_id": ids.get((c.row, c.col))}) if c.equation_id else c
+            for c in table.grid.cells
+        ]
+    }
+    if edited:
+        proposed = new.table.grid if new.table is not None else local
+        update["caption"] = proposed.caption if proposed is not None else element.caption
+        update["caption_latex"] = proposed.caption_latex if proposed is not None else None
+        update["caption_links"] = list(proposed.caption_links) if proposed is not None else []
+    return TableFix(grid=table.grid.model_copy(deep=True, update=update))
+
+
+def _decided_words(element: Element) -> str | None:
+    """The words of the page a decision on this item rests on: a figure's caption, else its
+    text."""
+    if element.kind is Kind.FIGURE:
+        return element.caption_marked or element.caption
+    return element.text
+
+
+def _onto(
+    old: Fix,
+    old_element: Element,
+    new: Fix,
+    new_element: Element,
+    names: Mapping[str, str] | None,
+    *,
+    reworded: bool,
+) -> Fix | None:
+    """The earlier decision as it reads on the new item, or None when the words it copies or
+    affirms are not the new item's (ask again). `names` is `same_words` of the two items' text
+    (a figure's caption), `reworded` whether a person changed the earlier heading's words by a
+    page edit that was not made again on this one."""
+    update: dict[str, Any] = {}
+    rejected = old.status is Status.REJECTED
+    if new.kind in TEXT_DECISION_KINDS:
+        if names is None:
+            return None
+    elif new.kind is Kind.FIGURE:
+        if names is None:
+            if not rejected or old.described:
+                return None
+            update["figure"] = new.figure  # kept as a picture: nothing of the words is used
+    elif new.kind is Kind.HEADING:
+        if rejected:
+            update["heading"] = new.heading  # not a heading: its words are the element's own
+        elif old.heading is not None:
+            own = _spaced(old.heading.text) != _spaced(old_element.text)
+            if names is not None:
+                text = _renamed(old.heading.text, names)
+                if set(INLINE_MARKER_RE.findall(old.heading.text)) - set(names):
+                    return None
+            elif own or reworded or old.status is Status.ACCEPTED:
+                return None
+            else:  # the person chose the level: the words are the new document's
+                proposed = new.heading.text if new.heading is not None else ""
+                text = proposed if proposed.strip() else _spaced(new_element.text)
+            update["heading"] = HeadingFix(level=old.heading.level, text=text)
+    elif new.kind is Kind.TABLE and old.table is not None:
+        edited = old.status is not Status.ACCEPTED
+        update["table"] = _table_onto(old.table, new_element, new, edited=edited)
+    return old.model_copy(update=update)
 
 
 def carry_decisions(
@@ -280,8 +392,12 @@ def carry_decisions(
     old_crops: Mapping[str, Crop],
     new: DocumentResult,
     new_crops: Mapping[str, Crop],
+    *,
+    reworded: Collection[str] = (),
 ) -> tuple[CarryReport, list[CarriedChange]]:
     """Put the decisions made on `old` onto `new` (in place) where the item is the same.
+    `reworded` are the earlier ids whose words a person changed and `carry_edits` could not
+    change again (`EditsCarried.reworded`).
 
     Returns the report and the changes made. The caller stores a `ReviewEdit` per change,
     writes the HTML again from `new` and keeps the report.
@@ -333,17 +449,28 @@ def carry_decisions(
     # Reading order, so a heading's level is checked against the headings before it.
     order = {e.id: e.order for e in new.elements}
     for new_id in sorted(matched, key=lambda i: order.get(i, 0)):
-        old_fix, fix = old_fixes[matched[new_id]], new_fixes[new_id]
+        old_id = matched[new_id]
+        old_fix, fix = old_fixes[old_id], new_fixes[new_id]
         if not _decided(old_fix):
             continue
-        verdict = _carry_one(old_fix, fix)
-        if verdict == "same":
-            continue
-        if verdict is not None:
+        accepted = old_fix.status is Status.ACCEPTED
+        if accepted and not _wants_decision(fix):
+            continue  # already accepted by the tool: nothing to carry, nothing lost
+        old_element, element = old_elements[old_id], new_elements[new_id]
+        names = same_words(
+            _decided_words(old_element),
+            old_elements,
+            old_crops,
+            _decided_words(element),
+            new_elements,
+            new_crops,
+        )
+        decided = _onto(old_fix, old_element, fix, element, names, reworded=old_id in reworded)
+        if decided is None or (accepted and not _same_proposal(decided, fix)):
             report.suggestion_changed.append(new_id)
             continue
         before = review.snapshot(fix)
-        _put_decision(fix, old_fix)
+        _put_decision(fix, decided)
         if (
             fix.kind is Kind.HEADING
             and fix.heading is not None
@@ -396,7 +523,7 @@ def _put_decision(target: Fix, source: Fix) -> None:
     An accept is carried only where the tool proposes the same thing now (`_same_proposal`), so
     the new fix already has that proposal, made by the current pipeline (its MathML shape and
     reading): only the decision is copied, not the earlier result. An edit or a rejection is the
-    person's own words and is copied whole."""
+    person's own words and is copied whole, as `_onto` made it for the new item."""
     if source.status is Status.ACCEPTED:
         target.status = source.status
         target.reviewed = True
