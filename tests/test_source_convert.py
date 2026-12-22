@@ -4,6 +4,8 @@ working bubblewrap is missing (docs/development.md, "LaTeX source tests")."""
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from readablestem.config import get_settings
@@ -323,7 +325,7 @@ def test_a_formula_a_link_and_a_block_keep_their_structure_wherever_they_stand()
     assert all("a plus 1 over b" in (caption or "") for caption in captions)
     for place in "udtnrp":
         assert f'href="https://example.org/{place}"' in result.html
-    assert "<dt><strong>Speed <math" in result.html
+    assert re.search(r"<dt[^>]*><strong>Speed <math", result.html)
 
 
 # ------------------------------------------------------------ classes and packages (WS18.1)
