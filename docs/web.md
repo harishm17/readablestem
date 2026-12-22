@@ -3839,7 +3839,7 @@ the last decision still works.
   (re-serialised from an allowlisted tree by `web/mathml.py`, never pasted as a string)
   in a box that scrolls sideways when the equation is wide (a named tab stop, so it can
   be scrolled from the keyboard), the speech text and an editable LaTeX box; for figures,
-  the proposed alt text, the caption, an alt text box with the 150-character guideline
+  the proposed alt text, the caption, an alt text box with the 300-character limit
   and the current count written out (no JavaScript), and a "decorative" box; for
   headings, the text and a level select;
 - "Save edit", "Accept" (only when the proposal passed every error-level check) and

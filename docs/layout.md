@@ -2808,8 +2808,8 @@ them first (no stated table on the page, or a file without `MarkInfo/Marked`, an
 detector's way as before). A stated table is checked against the page: every cell has a row (a
 child of a row that is no cell, such as the `Span` some producers use for a row's shading and
 rules, is left out of the grid where it owns no character and no `Figure`, and the table is
-refused where it owns one), no character of the cells' boxes belongs to another element, every
-row has the table's columns, the cells' characters fall in distinct column and row bands, no cell
+refused where it owns one), no character of the cells' boxes belongs to another element, the
+cells fill the table's rows and columns, the cells' characters fall in distinct column and row bands, no cell
 is prose (250 characters) or a fifth of the page tall, none holds a list or table. A table that passes gets a lattice from the
 painted bands, grown along its own rules and fills to the painted extent (never past a foreign
 character or another table, and stopped at its own border rule), interior edges snapped to drawn
@@ -2822,8 +2822,11 @@ are dropped, the words by `tables.fill`,
 and the header rows the file states (`THead`, or a row of `TH`; else the detector's evidence for
 the same table). A table that fails goes to the detector alone on its own region
 (`stated grid refused: scoped detector`); the page's detector boxes that overlap an accepted
-table are dropped, the rest search what is left of the page. A stated `ColSpan` or `RowSpan` is
-refused, a layout table is left to today's path, and one page work budget (shared with the tree reader) bounds all of it.
+table are dropped, the rest search what is left of the page. A cell that states a `ColSpan` or
+`RowSpan` covers that many columns and rows, and a table whose cells do not then fill its grid, each
+place once, is refused (a row of one cell that states none is the whole width of the table). A
+cell over a page break is cut with its table. A layout table is left to the page's own path, and one
+page work budget (shared with the tree reader) bounds all of it.
 
 Lists and table header cells are not read from the tags. A tag's header cells would belong on the
 table step's answer, never in its request.

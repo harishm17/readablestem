@@ -100,32 +100,29 @@ what is drawn on the page, not on its tables:
    It is dropped as a table of contents (dot leaders, or titles each ending in an
    ascending page number), a list (most cells start with a bullet), diagram labels (no
    cell longer than two letters or digits, unless a "Table N" line stands over a grid that lines
-   up: a truth table), a figure (curves or raster images in it,
-   unless the text grid covers half its lines), or "no grid". Rules that run through
-   words (graph paper) are not evidence. When two kept boxes overlap, the larger stays; the
+   up: a truth table), a picture, or "no grid". A box is a picture (`_picture`) when it holds
+   ink that is neither a rule nor the shade behind text: four drawn shapes (plotted lines, dots,
+   bars, arrows), or curves and images over 5 % of it. In a box the detector proposed, a text
+   grid that covers half the lines says the pictures or marks stand in the table's cells; for
+   a box made here the shapes within 30 pt round it count too (a legend beside its plot).
+   Rules that run through words (graph paper) are not evidence. When two kept boxes overlap, the larger stays; the
    detector's boxes first, so a box made here never replaces one (but a box made here that
-   holds a smaller table of its own is a callout's outline and yields to it, and the
-   detector's box that holds two text blocks of its own is two lists, `_split_stacked`).
-   A ruled box with a "Table N" caption just above or
-   below it (Roman numerals too: "TABLE II.") is a table whatever its columns look like, so is a
-   box of the detector with only a top and a bottom rule, two columns and three lines beside such a
-   caption, and
-   a ruled two-column box of prose under a caption is data (`is_layout_grid` is decided after
-   the captions are attached); columns of justified text, whose padding is narrower than a
+   holds a smaller table of its own is a callout's outline and yields to it).
+   One rule covers captions. A "Table N" line just above or below a box (Roman numerals too:
+   "TABLE II.") makes it a table whatever its columns look like, when the box is ruled or, for
+   the detector's, has three lines with text in two columns; a ruled two-column box of prose
+   under a caption is data (`is_layout_grid` is decided after the captions are attached);
+   columns of justified text, whose padding is narrower than a
    cell gap, come from the strips no word crosses (`_word_gutters`); a numbered equation or
-   reaction at the top or bottom of a box is cut off it, and so is a numbered question that goes
-   on the page's run of numbered items just beside the box ("8. Explain ...  (4 points)" under
-   the three rows of question 7: `_without_captions`); and a box made
-   here is dropped as a chart (curves, scatter dots, bars, small lettering; a filled square no
-   bigger than a rule's thickness that lies on a drawn rule is the corner of the rules, which
-   Word fills at every crossing, and is not counted), page text (two
+   reaction at the top or bottom of a box is cut off it, and a line that opens with an item
+   number left of all the rows above it ("8. Explain ...  (4 points)" under the three rows of
+   question 7) ends a text block (`_text_blocks`); and a box made here is dropped as lettering
+   smaller than the page's (a diagram), page text (two
    prose columns, or one gutter in the middle of the page), references, numbered or bulleted
    lines, algorithm lines, equations (lines of relations, equation numbers), authors and
    addresses, a block of bare numbers (a matrix), bold terms with their descriptions
    (`_bold_terms`, a LaTeX `description` list) or running text in a box (`_text_block_dropped`).
-   The detector's boxes are asked the chart test too: four or more filled bars on one line, side
-   by side, of three or more lengths, mostly with no text on them, are a chart (`_bars`). Lines of
-   relations whose last cells open with "if", "when", "where" or the like are a list of
+   Lines of relations whose last cells open with "if", "when", "where" or the like are a list of
    definitions, not equations (`_conditions`). Groups of rows between far-apart rules are one
    table when the spans follow each other with no space between and the detector's box covers
    part of the stack (`_joined_frames`).
@@ -133,37 +130,7 @@ what is drawn on the page, not on its tables:
    columns and whose body keeps to them in two lines or more (every cell in one column, lined
    up with a header cell by left edge, right edge or center) is a table even with text in only
    one column (`_sparse_stack`); a note framed by the same rules, with a title and running
-   text, is not. A kept unruled box of the detector that holds two tables is cut at a clear
-   separator (`_split_boxes`): a "Table N" line in the middle of it, or a gap at least twice
-   the usual one between lines (and 1.5 x the text size) where the two sides differ in columns
-   or each begins with a header row; each part must be kept by `judge` on its own, else the
-   box stays as it was. A table and a plot in one box, and two ruled tables in one box, are
-   not split.
-   Two rules keep an unruled table whose cells do not line up as one column each. A
-   white strip that a few lines cross is still a gap between columns when at least five other
-   lines have cells on both sides of it, four for each line that crosses it, and every line
-   over the strip runs past it on both sides (`_gap_in_spite_of_labels`: a group's name or a
-   "Total" set across some columns; the ragged end of a column, where only its longest entry
-   reaches into the strip, is not a gap). Such a strip only adds tables: a box whose plain
-   grid is strong is read on the plain grid, and a box the strip does not make a table is
-   judged again as if the strip were not a gap (`judge`'s `tolerant` off), so what the plain
-   reading judged, a numbered system of equations and a ruled table under its caption with
-   long panel titles across it among them, stays as it was. A box it rescued that is no table
-   by rules, caption or a stack of rules is asked the page-text, numbered-line and word tests
-   of the boxes made here (`_text_block_dropped`), and two columns with no rule and no
-   "Table N" line are no table (labeled questions with a "Part B" line among them). Two
-   things differ for a box read this way, because the strip is weaker evidence than a gap no
-   cell crosses. A "Table N" line only names it when it stands
-   over the box (a line under a box may be the next table's: an algorithm's frame with the
-   caption of the table that follows it is not a table). And the label of a numbered item is
-   the cell that opens its line, not only the first column: a strip that a few cells cross
-   is often an indent, so the "i." to "v." of a nested list, with blanks to write on after the
-   items, are list lines (`_numbered`). And a box it made that holds two lines of running
-   text across its columns (`_running_text`) is a table with the paragraph under it taken in,
-   not a table. A second rule: a box under a "Table N" line with no rules, of
-   three columns or more, six grid lines and alignment 0.5 (not 0.75) is a table: the caption
-   is the reason, as it is for a layout grid (`CAPTION_COLUMNS`, `CAPTION_GRID_LINES`,
-   `CAPTION_ALIGNMENT`). And two text columns (a body and its sidebar, paired at their
+   text, is not. Two text columns (a body and its sidebar, paired at their
    sentence ends) are not a table: two columns, prose in one of them, and fewer than half the
    lines with a cell in each (`TEXT_COLUMN_SHARE`; a line or two that stand level are no rows).
    A "Table N" line under it still makes it one, and so do short labels that each stand level
@@ -191,8 +158,7 @@ what is drawn on the page, not on its tables:
    splits between cells, or puts side by side in one cell); on a tie, the drawn grid,
    then SLANet-plus, then PyMuPDF. A fourth, the
    **text cell grid** (`_text_slots`: columns between the gutters, a row for each line with text
-   in the first column, the wrapped end of a cell stays in its row, header rows above the first
-   rule between rows), is the structure of a box found from the text, where on a tie it beats a
+   in the first column, the wrapped end of a cell stays in its row), is the structure of a box found from the text, where on a tie it beats a
    model's reading (SLANet-plus joins neighboring rows of a list), and of last resort for any
    box that no other structure fits.
    Without the model file (a fallback for environments without SLANet-plus: the production image
@@ -212,9 +178,11 @@ what is drawn on the page, not on its tables:
    flattened exponent never reads as other digits. Other math in a cell is flattened
    to its characters (`K = ¹2mv²` for `K = ½mv²`); the table step's model gives LaTeX
    for math cells.
-5. **Headers.** The top rows are column headers when SLANet-plus or PyMuPDF marks them,
+5. **Headers.** The rows above the first rule that runs the table's width between two rows
+   are column headers, years and other numbers among them (`_rows_over_rule`), unless a rule
+   runs between every two rows. Else the top rows are when SLANet-plus or PyMuPDF marks them,
    except when a header cell starts with a number ("Mass | 2 kg" is a label and its
-   value) or a header cell would span into the body. Empty cells are never headers.
+   value). A header cell never spans into the body. Empty cells are never headers.
 6. **Data or layout** (the local data-vs-layout check). Without a "Table N" caption, a
    **grid of terms** (`is_term_grid`: at least three columns and at most six rows, no
    digit, every term at most four words with a word of three letters or more, no term
@@ -364,9 +332,10 @@ boxes kept in order, bounded span parsing).
   (a glossary, LaTeX `description`) with no caption. An unruled table whose number columns do not
   line up, a monospace print-out, a striped table with no rules and a two-line table are refused:
   no rule separates them from prose.
-- **Read as a figure:** a table whose marks are vector drawings (check marks, ticks and stars), or
-  whose rotated first-column labels are drawn as paths.
-- **A chart read as a table:** a bar chart with values printed on most of its bars, or a plot drawn
+- **Read as a figure:** a table whose cells hold four or more vector drawings (check marks,
+  ticks and stars) and whose text does not line up on half its lines, or whose rotated
+  first-column labels are drawn as paths.
+- **A chart read as a table:** a bar chart with values printed on its bars, or a plot drawn
   as a ruled grid, when the detector's model boxes it.
 - **A caption in small capitals** that layout splits into one row per word is not attached, so a
   table of words under it can be written as a list (a grid of terms).
@@ -378,10 +347,7 @@ boxes kept in order, bounded span parsing).
   that names two columns (see "How a page's tables are found"). One with only a top and a
   bottom rule, a header-less one, or one whose only filled column lines up with no header
   cell is still dropped.
-- **Two tables in one box** are split when they are unruled, one under the other, and
-  separated by a caption or a wide gap that the table's own structure confirms, each at
-  least three lines long. Not split: two ruled tables in one box, a table and a plot, tables
-  side by side, and a table of two lines or fewer.
+- **Two tables in one box** are not split: a detector's box that holds two stays one table.
 - **Math in cells** is flattened to characters in the local grid (only superscripts are
   kept, as superscript characters). The table step writes them as math, and a TeX paper's cells
   have a second reader ("Math cells from glyphs").
@@ -445,9 +411,7 @@ exception's class name), never text. MuPDF's own messages are counted and droppe
   license files and the vendored pre- and post-processing.
 - `tests/test_tables_structure.py`: generated pages: the split row of an
   unruled table joined across the page break and its negatives, a sparse booktabs table with its
-  one filled column first, in the middle and last, two tables in one box split (other columns,
-  same columns with header rows, a caption in the middle) and a gap inside one table left
-  alone, and the booktabs cell with a gap in it that gets no extra column without the model file.
+  one filled column first, in the middle and last, and the booktabs cell with a gap in it that gets no extra column without the model file.
 - `tests/test_tables_recall.py`: the real-document misses one by one (pages of `data/real-tables`),
   unruled lists and what must stay text (page columns, numbered equations, references, algorithm
   lines, matrices), a table set sideways, Roman-numeral captions, a caption over a ruled box, a
@@ -569,7 +533,7 @@ All codes are content-free (`Check.name`, `Check.code`); each has a sentence in
 | `table.grid` | `grid_invalid` | cells overlap or reach outside the table (`grid_problems`) | required |
 | `table.headers` | `header_problem` | a header below the body, a data cell among the headers, a header spanning into the body, headers covering the table | required |
 | `table.headers` | `no_headers` | a data table with no header cell at all | required |
-| `table.grid_agreement` | `grid_size_differs`, `spans_differ` | the model and the local grid disagree on rows x columns or merged cells (only with a local grid) | required |
+| `table.grid_agreement` | `grid_size_differs`, `spans_differ` | words that share a row, a column or a merged cell in the PDF's grid do not in the model's (only with a local grid that holds words). A row or column with nothing written in it, or a merge of empty cells, that only one of the two grids has is no difference (`table_step._facing`) | required |
 | `table.cell_text` | `text_mismatch` | a word, number or meaningful symbol dropped, added twice, invented or changed | required |
 | `table.cell_text` | `row_mismatch` | every word is there, one is in another row than in the PDF | required |
 | `table.cell_text` | `cell_mismatch` | every row's words are there, one is in another column of its row (an empty cell left out, two values swapped) | required |
@@ -597,7 +561,7 @@ one, pdfTeX's U+2206 into Δ; case is kept (mW is not MW); brackets, quotes, com
 full stops are not compared. The
 non-math cells of the answer, as a multiset, must equal the PDF's words:
 
-- with a local grid of the same size, **cell by cell**: each answer cell against the
+- with a local grid of the same rows and columns (empty ones aside), **cell by cell**: each answer cell against the
   local cell in its place (row by row when the merged cells differ, which is
   `spans_differ` anyway), leaving out the local cells where the answer has math (the
   math checks compare those). A failure whose row totals still match is
@@ -614,7 +578,7 @@ This catches dropped, duplicated and invented numbers that a substring test cann
 wrong "1" when a "1" appears elsewhere in the table).
 
 **Math cells** are compared with the PDF glyphs of the local cell in the same place
-(only when the grids are the same size): `equation_step.text_layer_symbols_differ`,
+(only when the grids stand on each other, `_facing`): `equation_step.text_layer_symbols_differ`,
 `signs.compare_signs` when the letters mostly agree, and `text_layer_style`, the same
 rules and thresholds as an equation. Unlike an equation, a math cell where the PDF has
 no letters or digits at all is a `symbol_mismatch`: the rest of the table has a text
@@ -627,7 +591,7 @@ First matching rule wins:
 | # | Condition | Status | `reason` | Tier |
 |---|---|---|---|---|
 | 1 | rebuilding off | FAILED | `table_not_rebuilt` | required (image kept) |
-| 2a | the answer kept says it is not a data table, but the grid read from the PDF is a grid of numbers (`numeric_grid`: half its cells below the first row hold a digit) | NEEDS_REVIEW, the local grid with the header rows layout found | (check `table.kind` `numbers_not_a_table`) | required |
+| 2a | the answer kept says it is not a data table, but the grid read from the PDF is a grid of numbers (`numeric_grid`: half its cells below the first row hold a digit; the number a cell opens with as a list item, "3. ____", is a label and is not counted) | NEEDS_REVIEW, the local grid with the header rows layout found | (check `table.kind` `numbers_not_a_table`) | required |
 | 2 | the answer kept says it is not a data table | ACCEPTED, the grid read from the PDF (`is_data` False) written as its text in reading order | (check `table.kind` `written_as_text`) | optional |
 | 2b | ... and there is no grid read from the PDF to write (none, no text, flattened math) | ABSTAINED | `not_data_table` | required (image kept) |
 | 3 | no usable answer, a local grid exists | NEEDS_REVIEW, the local grid with the header rows layout found | (check `local_grid`) | required |
@@ -657,9 +621,9 @@ keyboard user can only scroll a box that takes focus, and a tab stop on every sm
 table would make a long document tedious. A table with no caption is named on the table
 and on its box (`assemble_tables.table_names`), never with an invented caption: a part
 that goes on from a captioned table on the page before is "<caption>, continued", any
-other is "Table 2 of 4", counted over the tables written as tables ("Table" when there is
-one), as sidebars are counted, so a screen reader's list of tables and regions tells them
-apart. The width estimate (`estimate_min_width_em`:
+other is "Untitled table 1 of 2", counted over the tables with no name of their own ("Untitled
+table" when there is one), so a screen reader's list of tables and regions tells them apart
+and no name is taken for a table's printed number. The width estimate (`estimate_min_width_em`:
 per column the longest word at 0.6 em a character, or a math cell's estimated width,
 plus 1.4 em of padding and borders a cell; tab stop from 13 em of the 16 em available)
 errs wide, so that no table overflows without being a tab stop. A proposal without a

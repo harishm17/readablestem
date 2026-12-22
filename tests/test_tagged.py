@@ -894,6 +894,30 @@ def test_two_tables_the_file_states_stay_two_tables_each_to_its_own_rules():
     assert all(a[0] != b[0] or a[2] <= b[1] for a, b in itertools.pairwise(held))
 
 
+def test_a_stated_table_keeps_the_cells_that_cover_more_than_one_row_or_column():
+    rows = [
+        [("site", 2, 1), ("yield", 1, 2)],
+        ["dry", "wet"],
+        ["north", "12", "15"],
+        [("south", 2, 1), "9", "11"],
+        ["8", "10"],
+    ]
+    (table,) = _tables(table_file([(72, 100, [80, 80, 80], 18, rows)]))
+    assert "stated table grid" in table.reasons[-1]
+    spans = {c.text: (c.row, c.col, c.row_span, c.col_span) for c in table.table.cells}
+    assert spans["site"] == (0, 0, 2, 1) and spans["yield"] == (0, 1, 1, 2)
+    assert spans["south"] == (3, 0, 2, 1) and spans["10"] == (4, 2, 1, 1)
+    assert len(spans) == len(table.table.cells) == 12
+    # a file whose spans do not make a grid (a cell said to be one row high that the page paints
+    # over two) states none
+    rows[0][0] = ("site", 1, 1)
+    assert not any(
+        "stated table grid" in r
+        for t in _tables(table_file([(72, 100, [80, 80, 80], 18, rows)]))
+        for r in t.reasons
+    )
+
+
 def test_a_drawing_in_a_cell_of_a_stated_table_stays_a_drawing():
     rows = [["h1", "h2"], ["one", "two"], ["three", "four"]]
     data = table_file([(72, 100, [120, 120], 30, rows)], figure_in_cell=(0, 2, 1))

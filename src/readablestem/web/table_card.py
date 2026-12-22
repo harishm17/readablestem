@@ -173,16 +173,14 @@ def cell_choices(
     maths cell with a place on the page is marked readable by the equation step."""
     out = []
     flat = {id(c) for c in flattened_cells(grid)}
+    local = element.table if element is not None else None
+    equations = table_math.cell_equations(grid, local) if local is not None else {}
     for cell in sorted(grid.cells, key=lambda c: (c.row, c.col)):
         if find_cell(grid, cell.row, cell.col) is not cell:
             continue  # a second cell at the same place (a broken grid): never reachable
         position = cell_label(cell)
         maths = is_maths_cell(grid, cell)
-        tied = (
-            element is not None
-            and element.table is not None
-            and table_math.equation_id_of(cell, element.table) is not None
-        )
+        tied = (cell.row, cell.col) in equations
         out.append(
             CellChoice(
                 ref=f"r{cell.row}c{cell.col}",

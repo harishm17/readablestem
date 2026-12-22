@@ -163,10 +163,15 @@ def test_a_table_that_goes_on_from_the_page_before_names_its_columns():
     first = table_element()
     second, second_fix = continued_part(header=header, cols=cols)
     fixes = [table_fix(table=TableFix(grid=grid())), second_fix]
-    html = render([first, second], fixes)
-    assert html.count('<th scope="col">Time (s)</th>') == named
-    # The part is named as the table it goes on from, not a second bare "Table".
-    assert table_names(html) == ["Table 1 Free fall.", "Table 1 Free fall., continued"]
+    third = table_element("p4-e1", 3).model_copy(update={"page": 3})
+    third_fix = table_fix("p4-e1", table=TableFix(grid=grid(None)))
+    html = render([first, second, third], [*fixes, third_fix])
+    assert html.count('<th scope="col">Time (s)</th>') == named + 1
+    # The part is named as the table it goes on from, and one with no caption never by a number
+    # that a caption of another table may print ("Table 3").
+    names = table_names(html)
+    assert names[:2] == ["Table 1 Free fall.", "Table 1 Free fall., continued"]
+    assert names[2] and not re.search(r"Table \d", names[2])
     codes = [n.code for n in from_fixes([first, second], fixes)]
     assert ("table_header_missing" in codes) is said
     # The review card shows the part's own grid, so a carried header is said there too.
