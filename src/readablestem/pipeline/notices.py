@@ -65,6 +65,7 @@ from readablestem.core import triage
 from readablestem.core.page_checks import NOT_HANDLED_CODES, TABLE, Section, make
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
+    LAYER_DECISION_REASON,
     DocumentResult,
     Element,
     Fix,
@@ -347,8 +348,15 @@ def from_layer_notes(elements: Iterable[Element]) -> list[Notice]:
     """`layer_words_noted` for the pages with a note of kind "layer" (words the reading had
     left out, put back from the page's own text): "Worth a look",
     never a decision, one line for the document with the first page and how many pages. The
-    notes are the reviewer's, so this line is how an instructor finds them."""
-    pages = sorted({e.page for e in elements if any(n.kind == "layer" for n in e.notes)})
+    notes are the reviewer's, so this line is how an instructor finds them. The notes of a block
+    the check made a decision of (`LAYER_DECISION_REASON`) are on its card, not counted here."""
+    pages = sorted(
+        {
+            e.page
+            for e in elements
+            if LAYER_DECISION_REASON not in e.reasons and any(n.kind == "layer" for n in e.notes)
+        }
+    )
     if not pages:
         return []
     return [make(LAYER_WORDS_NOTED, page=pages[0], count=len(pages))]

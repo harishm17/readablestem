@@ -1,6 +1,37 @@
 # Changelog
 
 ## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
+## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
+
+- A passage the page reader left out that the text-layer check cannot put back (20 letters or
+  more, or most of a line) is now a required decision at its place, "writing the reading left
+  out", with the page's own words in a reviewer note; before, it was only counted. On the planted
+  faults 22 of 22 counted dropped paragraphs are told (was 0); the unchanged replay gains none.
+  Right-to-left lines are compared in reading order, combining accents stay in their word, a
+  margin mark the reader moved beside its question and a figure's labels given in its description
+  are no longer flags.
+- A table row the page reader left out is now a required decision too. A ruled table (or a boxed
+  worked example) is a box layout keeps as a figure, and the text-layer check left every line in
+  such a box out, so a dropped row raised nothing; lines a block of the reading cites are now
+  compared, and whole dropped lines no equation cites ask whatever their length. Planted dropped
+  rows: 4 of 5 uploads told (was 0); the unchanged replay gains one decision, a box heading the
+  reading did leave out.
+- Words the page reader added or changed that the page's own text does not have now ask a
+  person (`layer_words_differ`, with the words in a reviewer note); before, the check looked
+  only for words left out. What the reader writes of its own right (maths, notes, markers,
+  labels, a caption's formulas said in words) and words the layer holds where it is not
+  compared are not asked about. Planted faults: 27 of 38 invented sentences and 24 of 39
+  substituted words told (was 0 and 0); the unchanged replay gains none.
+- A digit, sign or relation of a formula that differs from the page's own text now asks a person
+  on that formula (the equation check's `symbol_mismatch` or `sign_mismatch`), on typed pages
+  whose text layer holds the formula; the page reader's equations had no such check. Planted
+  faults: 15 of 24 changed digits and 2 of 3 flipped signs told (was 0 and 0; the rest are on
+  pages that draw their formulas as pictures, or in a figure's caption); the unchanged replay
+  gains none. A display formula the reader left out is now counted in the page's summary as an
+  equation that is not MathML ("16 of 17 equations are MathML", was "16 of 16"), and stretches
+  left out in one run of uncited lines are one decision.
+
+## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 
 - Review: the symbol choices on an equation card are headed "Symbols the reader was unsure of": they
   are the page reader's own doubts (`Element.alternatives`), and no second reader is left to differ.

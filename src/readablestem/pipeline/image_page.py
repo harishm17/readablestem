@@ -1332,22 +1332,30 @@ def region_bbox(box: BBox, region: omission.Region) -> BBox:
 def add_omitted_region(builder: _Builder, bbox: BBox) -> None:
     """A figure element with a required decision for a stretch of the page nothing accounts
     for, placed after the last element above it. The caller renumbers `order` afterwards."""
-    element_id = builder.new_id()
-    element = Element(
-        id=element_id,
-        kind=Kind.FIGURE,
-        page=builder.page,
-        bbox=bbox,
-        order=0,
-        reasons=[IMAGE_PAGE_OMISSION_REASON],
-    )
+    element, fix = omitted_region(builder.new_id(), builder.page, bbox)
     above = [
         i
         for i, e in enumerate(builder.elements)
         if i > 0 and e.bbox is not None and e.bbox[1] <= bbox[1]
     ]
     builder.elements.insert((above[-1] if above else 0) + 1, element)
-    builder.fixes[element_id] = Fix(
+    builder.fixes[element.id] = fix
+    builder.omitted += 1
+
+
+def omitted_region(element_id: str, page: int, bbox: BBox) -> tuple[Element, Fix]:
+    """The figure element standing for a stretch of the page the reading left out, and its
+    required decision (`omitted_region`): the reviewer sees the picture of that part of the
+    page and writes what it says or keeps it as an image. `order` is the caller's to set."""
+    element = Element(
+        id=element_id,
+        kind=Kind.FIGURE,
+        page=page,
+        bbox=bbox,
+        order=0,
+        reasons=[IMAGE_PAGE_OMISSION_REASON],
+    )
+    return element, Fix(
         element_id=element_id,
         kind=Kind.FIGURE,
         status=Status.NEEDS_REVIEW,
@@ -1363,7 +1371,6 @@ def add_omitted_region(builder: _Builder, bbox: BBox) -> None:
         ],
         review=triage.required("omitted_region", Kind.FIGURE, element_id=element_id),
     )
-    builder.omitted += 1
 
 
 def _kept_typed(typed: Sequence[Element], blocks: Sequence[Block]) -> list[Element]:

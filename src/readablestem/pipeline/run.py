@@ -2640,6 +2640,9 @@ def _convert(
         page_reader_build.add_doubt_checks(elements, run.fixes)
         for page, lost in page_reader_build.add_omitted_words_checks(elements, run.fixes).items():
             omitted_notes.setdefault(page, Counter()).update(lost)
+        # the text-layer check's decisions on blocks that had no fix at the check
+        for page, late in page_reader_layer_check.add_checks(elements, run.fixes).items():
+            omitted_notes.setdefault(page, Counter()).update(late)
         if image_summary is not None:
             page_reader_build.add_to_records(image_summary.per_page, omitted_notes)
     if settings.image_pages_vector_checks and vector_pages and image_built:

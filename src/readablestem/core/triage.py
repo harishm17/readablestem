@@ -349,6 +349,9 @@ REASONS: tuple[Reason, ...] = (
     # the page reader said a figure's description cannot give what the task needs
     *_rows(NOTHING_MADE, _F, "description_not_enough"),
     *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels", "text.not_on_page"),
+    # words of the reading the page's own text layer does not have, added or changed: held
+    # against the file (`page_reader_layer_check`)
+    *_rows(FILE, _P | _T | _F, "layer_words_differ"),
     # --- nothing usable was made, whatever the kind (`Fix.reason` of a failed or abstained fix)
     *_rows(
         NOTHING_MADE,
