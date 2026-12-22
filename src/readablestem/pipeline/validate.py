@@ -647,14 +647,40 @@ def _rewrite_spellings(latex: str) -> str:
     )
 
 
-# `x != y` (code's "not equal") and `n! = 6` (a factorial) give the same MathML, two `<mo>`s.
-# Only the source spacing tells them apart: `!=` with a space or nothing before it is one sign.
-# It is grouped here and joined into one `<mo>!=</mo>` after conversion (`_join_not_equal`).
+# `x != y` (code's "not equal") and `n! = 6` (a factorial) give the same MathML, two `<mo>`s, and
+# in TeX the space between them means nothing. Who wrote the LaTeX decides:
+# - an author's (a `.tex` or Word file) is TeX: always a factorial and an equals sign. The source
+#   readers say so once, in the spelling they keep (`author_factorials`), so every later
+#   conversion of that LaTeX, a reviewer's edit of it included, reads it the same way;
+# - a model's answer and what a reviewer types may copy the `!=` of printed code: with a space or
+#   nothing before it, it is one sign (`_group_not_equal`), joined into one `<mo>!=</mo>` after
+#   conversion (`_join_not_equal`).
 _NOT_EQUAL = re.compile(r"(?:^|(?<=\s))!=")
+# A `!` that is not part of a `!=`. Not factorials: the space `\!`, `\exists!`, and a `!` set
+# against what follows it and not what is before it (code's `!p`).
+_BANG = re.compile(r"\\n?exists\s*!|\\!|(?:^|(?<=[\s({\[&|=,]))!(?=[\w(])|(?P<factorial>!)(?!=)")
+
+
+def author_factorials(latex: str) -> str:
+    r"""LaTeX an author wrote, with the `!=` that could be taken for "not equal" (`n != 6`)
+    spelled as what TeX sets, a factorial and an equals sign (`n ! = 6`)."""
+    return sub_outside_text(_NOT_EQUAL, "! =", latex)
 
 
 def _group_not_equal(latex: str) -> str:
-    r"""`x != y` -> `x {!=} y`, outside text; `n! = 6` and `n!=6` stay a factorial."""
+    r"""`x != y` -> `x {!=} y`, outside text, in a model's or a reviewer's LaTeX; `n! = 6` and
+    `n!=6` stay a factorial, and so does every `!=` of an expression that has another factorial
+    (`n != n(n-1)!`).
+
+    What is left is a guess: `n != 6` alone may be a factorial with a space TeX ignores. Nothing in
+    the expression says which, and "not equal" is taken because a reading keeps the spaces of
+    printed code (`while x != 0`), while a factorial is written against its operand."""
+    spans = text_spans(latex)
+    if any(
+        m["factorial"] and not any(start <= m.start() < end for start, end in spans)
+        for m in _BANG.finditer(latex)
+    ):
+        return latex
     return sub_outside_text(_NOT_EQUAL, "{!=}", latex)
 
 

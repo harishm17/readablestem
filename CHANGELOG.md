@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
+
+- A decision carried onto a corrected file never copies or affirms words the new file changed (a
+  unit's case, an equation's new id, a new caption): a decision about the words is asked again,
+  and only what does not depend on them (a level, a table's edited cells) is carried.
+- `n != 6` in a file an author wrote is read as a factorial, as TeX sets it; in a reading or a
+  typed correction a spaced `!=` stays "not equal", unless the expression has another factorial.
+
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 
 - A passage the page reader left out that the text-layer check cannot put back (20 letters or

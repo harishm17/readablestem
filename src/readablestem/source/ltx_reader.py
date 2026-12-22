@@ -1635,6 +1635,7 @@ def equation_fix(
     the LaTeX reader and the Word reader (`source.docx_reader`), so a source equation is judged
     by one set of checks."""
     from readablestem.pipeline.speech import SPEECH_VERSION, SpeechError, mathml_to_speech
+    from readablestem.pipeline.validate import author_factorials
     from readablestem.web.mathml import UnsafeMathML, sanitize_mathml
 
     latex = re.sub(r"^\\displaystyle\s*", "", latex).strip()
@@ -1680,7 +1681,7 @@ def equation_fix(
         status=Status.ACCEPTED,
         confidence=1.0,
         equation=EquationFix(
-            latex=latex,
+            latex=author_factorials(latex),
             mathml=mathml_ok,
             speech=speech,
             speech_version=SPEECH_VERSION,
@@ -1702,13 +1703,14 @@ def _own_conversion(latex: str, display: Display) -> EquationFix | None:
         from readablestem.pipeline.speech import SPEECH_VERSION
         from readablestem.pipeline.validate import (
             LatexConversionError,
+            author_factorials,
             check_latex,
             has_errors,
             safe_latex_to_mathml,
             tex_white_space,
         )
 
-        cleaned = read_latex(tex_white_space(latex))
+        cleaned = read_latex(author_factorials(tex_white_space(latex)))
         if has_errors(check_latex(cleaned)):
             return None
         mathml = safe_latex_to_mathml(cleaned, display)
@@ -1734,6 +1736,8 @@ def _grid(
 ) -> TableGrid | None:
     """The grid of `table`. `refs` takes the links of its cells to a place in the document as
     (row, col, start, end, id): they are made once every element exists (`link_internal`)."""
+    from readablestem.pipeline.validate import author_factorials
+
     rows: list[tuple[Node, str]] = []  # (tr, section)
     for section in table:
         tag = _local(section.tag)
@@ -1775,7 +1779,7 @@ def _grid(
             latex = mathml = None
             maths = [m for m in cell.iter() if _local(m.tag) == "math"]
             if len(maths) == 1 and not _squash(_text_without_math(cell)):
-                latex = (maths[0].get("alttext") or "").strip() or None
+                latex = author_factorials((maths[0].get("alttext") or "").strip()) or None
                 mathml = _serialise_math(maths[0]) or None
             elif maths and not any("ltx_ERROR" in _classes(n) for n in cell.iter()):
                 latex, mathml = _mixed_cell(cell)  # words and formulas: the whole cell as maths
@@ -1954,6 +1958,8 @@ def _mixed_cell(cell: Node) -> tuple[str | None, str | None]:
     from html import escape
     from xml.etree.ElementTree import tostring
 
+    from readablestem.pipeline.validate import author_factorials
+
     parts: list[str | Node] = []  # words, and each formula's node
 
     def visit(item: Node) -> None:
@@ -1982,7 +1988,7 @@ def _mixed_cell(cell: Node) -> tuple[str | None, str | None]:
                 inner.append(f"<mtext>{escape(words.replace(' ', chr(160)), quote=False)}</mtext>")
             continue
         _drop_empty_tokens(part)
-        latex.append((part.get("alttext") or "").strip())
+        latex.append(author_factorials((part.get("alttext") or "").strip()))
         tail, part.tail = part.tail, None
         try:
             inner.extend(tostring(child, encoding="unicode") for child in part)
