@@ -4,6 +4,11 @@
 
 - Docs: finished measurement reports and the release notes before 0.5.30 are out of the tree;
   `docs/history.md` says what each found and how to read it in git.
+- Docs: `layout.md`, `tables.md` and `eval.md` state the rules the code follows and the known limits;
+  what each rule changed when it was added is in git (`docs/history.md`). Three data files nothing
+  reads are gone: `table-search-seconds.json`, `pen-truth.json` and `pictures-corpus.json`.
+- The README's table recall on real documents is the second held-out set's: 0.948, 55 of 58 tables (was
+  0.56, an older development figure).
 - A passage the page reader left out that the text-layer check cannot put back (20 letters or
   more, or most of a line) is now a required decision at its place, "writing the reading left
   out", with the page's own words in a reviewer note; before, it was only counted. On the planted

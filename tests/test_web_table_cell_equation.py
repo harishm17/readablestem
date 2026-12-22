@@ -4,7 +4,7 @@ A reviewer who types a cell's LaTeX on the table card changes the equation behin
 checks, recorded as its own change, taken back with it by Undo), and one who edits the equation
 changes the cell. The page, every re-render of the review screen and the files made from the page
 show the person's reading. Offline: a result built by hand, the real apply_review, undo_last and
-renderer (docs/tables.md, "Maths cells from glyphs").
+renderer (docs/tables.md, "Math cells from glyphs").
 """
 
 from __future__ import annotations

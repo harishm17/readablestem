@@ -210,7 +210,7 @@ log = logging.getLogger(__name__)
 # inline formula of a TeX-made PDF can start or end at another glyph, so its crop, its id and the
 # paragraph's marker text change. Results from 0.5.3 load unchanged.
 # 0.5.5 (2026-11-03): a table cell that is one formula by its glyphs is an inline equation of the
-# table (`layout._cell_maths`, `pipeline/table_math.py`, docs/tables.md "Maths cells from glyphs"):
+# table (`layout._cell_maths`, `pipeline/table_math.py`, docs/tables.md "Math cells from glyphs"):
 # the equation step reads its crop and the page writes the reading into the table's cell when the
 # table step wrote it as text. TeX-made PDFs with tables on: more equation elements and model
 # calls, and `<math>` in table cells. Results from 0.5.4 load unchanged.

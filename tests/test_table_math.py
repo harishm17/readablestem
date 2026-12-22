@@ -3,7 +3,7 @@
 `layout._cell_maths` makes a cell that is one formula (by the glyphs, TeX-made PDFs only) an
 inline equation of its table; `pipeline.table_math` puts what the equation step read into the
 table step's cells that have no maths of their own when the page is written
-(docs/tables.md, "Maths cells from glyphs"). Everything here is offline: small PDFs built in the
+(docs/tables.md, "Math cells from glyphs"). Everything here is offline: small PDFs built in the
 test, grids and fixes written by hand.
 """
 
