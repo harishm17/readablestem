@@ -1498,7 +1498,8 @@ MathML in the output is re-serialised by `safe_html.sanitize_mathml` (also impor
    when it makes the MathML (`validate.safe_latex_to_mathml`) and the sanitiser does it
    again for MathML stored before, so every screen reader says "bold omega" and every
    browser draws it bold (`tests/test_math_bold_greek.py`, Chromium). Other variants are
-   left as they were. Digits are not styled (`\mathbf{3}` is a plain 3). `normal_form` also
+   left as they were. One bold digit is written so too (`\mathbf{0}`, the zero vector); a longer number and an
+   index are not styled. `normal_form` also
    joins a spelled function name or an upright word into one `mi`, writes a prime as
    `<mo>′</mo>`, drops `mathvariant` from operators and records, on every table, whether it is
    the aligned rows of one equation (`data-aligned-rows`, kept by the sanitiser; guessed once
@@ -1700,8 +1701,9 @@ LaTeXML source MathML at ingest:
   (`lost_row`).
   `\mathrm{Cov}` and `\mathbf{LUx}` stay one `mi` per letter, because TeX does not say whether
   they are a name.
-- Digits are never styled: no `𝟏𝟎` and no `mathvariant="bold"` on `mn` (the double-struck digit
-  symbol stays).
+- One bold digit is a symbol, as one bold letter is, and keeps its bold: `\mathbf{1}` is `𝟏`, "bold
+  1". A longer number is a value and a digit in a script an index: no `𝟏𝟎` and no
+  `mathvariant="bold"` on `mn` (the double-struck digit symbol stays).
 - A converter attribute that no engine or MathML Core uses is dropped (`mathvariant` on `mo`).
 - A prime is an operator in the superscript, `<msup><mi>f</mi><mo>′</mo></msup>`, not an `mi`.
 - Every table carries `data-aligned-rows` ("true" for the rows of one equation, "false" for a

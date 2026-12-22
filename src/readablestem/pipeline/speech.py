@@ -130,7 +130,7 @@ MAX_DEPTH = 64
 #    times parts are not joined into one unit name.
 # 7: chemistry is decided once, where the MathML gets its shape (`chem_mathml.has_evidence`), and
 #    the reading follows it: a formula typed in one group (`\\mathrm{S_8}`, `\\ce{O2}`) is said as
-#    one, "S 8".
+#    one, "S 8". A bold digit that is a symbol (`\\mathbf{0}`) is said "bold 0".
 SPEECH_VERSION = 7
 
 

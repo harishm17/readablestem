@@ -24,6 +24,8 @@
   formula with one symbol (`\ce{S8}`) is said "S 8". A graph `\mathrm{K}_5`, a Reynolds number
   `\mathrm{Re}_2` and `5\mathrm{N}` are no longer marked as chemistry. Speech version 7: a stored
   reading is made again when it is shown.
+- A bold digit (`\mathbf{0}`, the zero vector; `{\bf 1}`, the vector of ones) keeps its bold in the
+  page and in the reading, "bold 0", as a bold letter does.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

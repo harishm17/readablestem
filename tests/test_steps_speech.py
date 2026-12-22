@@ -85,6 +85,7 @@ def test_every_gold_equation_has_speech():
         # letters, Greek, fonts, accents
         (r"\Delta t", "cap delta t"),
         (r"\mathbf{d}", "bold d"),
+        (r"\mathbf{0}+{\bf 1}+x_{\mathbf{a}}", "bold 0 plus bold 1 plus x sub bold a"),
         # functions and text
         (r"\sin x", "sine x"),
         (
