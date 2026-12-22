@@ -49,7 +49,7 @@ wrote as text and one is another kind, all held by the text layer: 0.968 without
 1.000 without all 11), 0 axe and 0
 static violations, $0.200. `eval gate --require-current` passes both against their baselines.
 
-Made again at 0.5.36 (2026-12-22, both at `1f92a089`, a clean tree). Headings: 101 predicted (113
+Made again at 0.5.36 (2026-12-22, both at `61c6b66b`, a clean tree). Headings: 101 predicted (113
 at 0.5.35), precision 0.950 (96 of 101; 0.850 before), recall 0.793 (96 of 121) and level accuracy
 0.740 the same, F1 0.865 (0.821). The 12 fewer are the bold run-in labels inside worked-example boxes
 ("Solution", "Discussion"), bold text again since 0.5.36. Tables local: every score the same (4 false

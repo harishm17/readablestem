@@ -9,11 +9,11 @@ import pytest
 
 from readablestem.cli.main import main
 from readablestem.config import Settings
-from readablestem.core.types import Kind, Status
+from readablestem.core.types import Element, Fix, Kind, Status, TableCell, TableFix, TableGrid
 from readablestem.eval import outputs
 from readablestem.eval.measure import Converted
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import output_audit
+from readablestem.pipeline import assemble, output_audit
 from readablestem.pipeline.output_audit import CODES, Facts
 from readablestem.pipeline.run import CONSERVATION_CHECK, convert_pdf
 
@@ -254,6 +254,38 @@ def test_an_element_whose_words_the_page_lacks_is_a_required_decision(monkeypatc
     )
     notices = result.result.notices
     assert any(n.code == "text_not_on_page" and n.element_id == element.id for n in notices)
+
+
+def test_a_table_whose_caption_is_kept_twice_is_not_said_to_lack_words():
+    caption = "Table 3: Scores of the four settings, with the best of each in the last row"
+    grid = TableGrid(
+        rows=2,
+        cols=1,
+        cells=[
+            TableCell(row=0, col=0, text="Score", header="col"),
+            TableCell(row=1, col=0, text="6"),
+        ],
+        caption=caption,
+    )
+    table = Element(
+        id="p1-e1",
+        kind=Kind.TABLE,
+        page=0,
+        bbox=(0, 0, 100, 100),
+        order=0,
+        text="Score 6",
+        caption=caption,
+        table=grid,
+    )
+    fix = Fix(
+        element_id=table.id, kind=table.kind, status=Status.ACCEPTED, table=TableFix(grid=grid)
+    )
+    html = assemble.render_html(title="T", lang="en", elements=[table], fixes=[fix], crops={})
+
+    held = output_audit.held_words([table], [fix])
+
+    assert held[table.id]
+    assert output_audit.text_off_page(output_audit.read_html(html), held) == []
 
 
 def test_the_check_that_fails_is_skipped_counted_and_the_job_finishes(monkeypatch):

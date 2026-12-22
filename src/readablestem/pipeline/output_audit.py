@@ -1014,19 +1014,23 @@ def wanted_words(element: Element) -> Counter[str]:
     formulas is drawn from its marked text (`Element.caption_marked`), so that is what is held."""
     if element.kind == Kind.EQUATION:
         return Counter()
-    parts = [element.caption_marked or element.caption or ""]
+    caption = element.caption_marked or element.caption or ""
+    parts = []
     if element.kind == Kind.TABLE:
         if element.table is not None:
-            parts += [cell.text for cell in element.table.cells]
-            parts.append(element.table.caption or "")
-            # A caption with maths is written with MathML (`TableGrid.caption_latex`): the page
-            # shows its words only, so only they are wanted, not the spoken formula.
-            said = table_cells.words_only(element.table.caption_latex)
+            grid = element.table
+            parts += [cell.text for cell in grid.cells]
+            # The page draws one caption: the grid's own copy, else the element's. One with
+            # maths is written with MathML (`TableGrid.caption_latex`): the page shows its
+            # words only, so only they are wanted, not the spoken formula.
+            said = table_cells.words_only(grid.caption_latex)
             if said is not None:
-                parts = [said, *parts[1:-1]]
+                caption = said
+            elif grid.caption and grid.caption.strip():
+                caption = grid.caption
     elif element.kind != Kind.FIGURE:
         parts.append(element.text or "")
-    return Counter(fold(INLINE_MARKER_RE.sub(" ", " ".join(parts))))
+    return Counter(fold(INLINE_MARKER_RE.sub(" ", " ".join([caption, *parts]))))
 
 
 def _shown_words(page: Inventory) -> dict[str, Counter[str]]:
