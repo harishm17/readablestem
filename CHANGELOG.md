@@ -66,6 +66,8 @@
   without the field (`getattr` with a default) are plain attributes.
 - `classes.txt` (100 KB), the class audit of the outline glyph table, no longer ships in the
   package: `scripts/build_outline_table.py --audit FILE` writes it.
+- The eval gate still accepts a committed report that recorded the removed `ACCEPT_AT`, at the
+  value it had (`RETIRED_FLAGS`): the constant decided nothing, so its removal makes no report stale.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

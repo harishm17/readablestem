@@ -644,6 +644,8 @@ RETIRED_FLAGS: dict[str, Any] = {
     "EQUATION_LINE_CONTEXT": True,
     "EQUATION_GLYPH_CHECKS": True,
     "EQUATION_GLYPH_RECONCILE": True,
+    # wave 19: a bar of the heading step that nothing read
+    "pipeline.heading_step.ACCEPT_AT": 0.85,
 }
 
 
