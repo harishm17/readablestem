@@ -149,8 +149,8 @@ Rule 4's `empty`: a reading with nothing printable (`{}`, `\text{}`, an empty ma
 every caller (`validate.check_latex`). A model's reading that is words alone with no maths in it (a
 refusal such as `\text{I cannot read this image}`, or plain prose) fails in the equation step and
 the page reader's equations (`equation_step.convert_reading`). `clean_latex` drops what a model
-adds that carries no maths: `$…$`, `\[…\]`, a Markdown code fence, `\displaystyle`, `\tag{…}`,
-`\label{…}`, `\nonumber`, `\notag`.
+adds that carries no maths: `$…$`, `\[…\]`, a Markdown code fence, and the commands that only
+change how a formula looks or number it (`pipeline/latex_spellings.py`).
 
 Rule 5's confidence: a main-model reading of an equation that no check can hold (a picture with no
 text layer, `no_characters` and the like, and no agreeing page reading) is all the step has, so a
@@ -1069,11 +1069,19 @@ where there is one (`≠ ∉ ≰ ⊄`), the relation and U+0338 otherwise.
 cap F", not the text "F").
 
 Before checking, the equation step removes wrappers the prompt forbids but models still
-add: `$...$`, `$$...$$`, `\[...\]`, `\(...\)`, `equation` environments, `\displaystyle`,
+add: `$...$`, `$$...$$`, `\[...\]`, `\(...\)`, `equation` environments,
 and a trailing `\\` (`equation_step.clean_latex`). It also escapes every bare `%` as
 `\%` (`validate.escape_percent_signs`): in one transcribed equation a `%` is a percent
 sign, never a comment. None of this changes the mathematics. Other callers of
 `check_latex` (for example a reviewer's LaTeX edit) get `comment` for a bare `%`.
+
+The same step writes out the LaTeX the converter does not take (`pipeline/latex_spellings.py`, one
+table). A command that only changes the looks goes: a size, `\displaystyle`, `\color`,
+`\textcolor`, `\phantom` (a space), `\smash`, `\tag`, `\label`, `\nonumber`. Another spelling
+becomes the one that converts and is spoken right: `\cancelto`, `\prescript`, `\ket`, `\bra`, `\SI`
+and `\qty` with a unit in letters, `\genfrac` for a plain fraction or a binomial, `smallmatrix`,
+`dcases`, `rcases`. The rest is refused as before: `\sideset` (its marks have no right MathML
+here), `\SI` with unit macros, `\genfrac` with other brackets.
 
 Chemistry: the prompt asks for mhchem, `\ce{...}`, for chemical species, and
 `equation_step.read_latex` (`expand_ce`, then `clean_latex`; used on every LaTeX path, see

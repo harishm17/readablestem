@@ -457,12 +457,7 @@ _STYLE_SWITCHES: dict[str, str | None] = {
     "tt": None,
 }
 # A command and its argument that print no letters of the formula.
-_NO_LETTERS = frozenset(
-    (
-        *("begin", "end", "label", "tag", "ref", "eqref", "cite", "color", "textcolor"),
-        *("hspace", "vspace", "phantom", "hphantom", "vphantom", "href", "url"),
-    )
-)
+_NO_LETTERS = frozenset(("begin", "end", "hspace"))
 _COMMAND = re.compile(r"\\([A-Za-z]+)\*?")
 
 

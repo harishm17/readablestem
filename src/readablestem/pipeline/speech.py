@@ -241,6 +241,7 @@ OVER_ACCENTS = {
     "→": "vector {}", "⃗": "vector {}", "^": "{} hat", "ˆ": "{} hat", "̂": "{} hat",
     "¯": "{} bar", "―": "{} bar", "‾": "{} bar", "̄": "{} bar", "_": "{} bar",
     "˙": "{} dot", "̇": "{} dot", "¨": "{} double dot", "̈": "{} double dot",
+    "⃛": "{} triple dot",
     "~": "{} tilde", "˜": "{} tilde", "̃": "{} tilde", "←": "{} with left arrow above",
     "↔": "{} with left right arrow above", "⏞": "{} with overbrace", "ˇ": "{} check",
 }  # fmt: skip

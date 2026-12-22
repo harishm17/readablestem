@@ -10,6 +10,11 @@
 - A wrong digit, sign or unit in an ordinary sentence of a typed page is noted for the reviewer, at
   its place, with the reading and the PDF's own text; before, it passed without a word. It is a
   note, not a question, and only where the words on both sides agree.
+- LaTeX that only changes how a formula looks (`\textcolor`, `\scriptstyle`, `\phantom`, `\smash`)
+  no longer fails the whole formula, and `\cancelto`, `\prescript`, `\ket`, `\bra`, `\dddot`, `\SI`
+  and `\qty` with a plain unit, `\genfrac` for a fraction or a binomial, `smallmatrix`, `rcases` and
+  an underlined space (a line to fill in) are converted and spoken. `\sideset`, `\SI` with unit
+  macros and `\genfrac` with other brackets are still refused.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

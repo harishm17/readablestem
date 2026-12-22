@@ -141,6 +141,7 @@ from readablestem.pipeline import (
 from readablestem.pipeline.chem import expand_ce as chem_expand_ce
 from readablestem.pipeline.chem_check import compare_species
 from readablestem.pipeline.drawn_marks import MarkDiff, compare_marks, single_operator
+from readablestem.pipeline.latex_spellings import written_out
 from readablestem.pipeline.layout import outline_table
 from readablestem.pipeline.output_chars import NOT_TEXT
 from readablestem.pipeline.signs import bars_as_minus, compare_signs
@@ -255,14 +256,6 @@ _WRAPPERS = [
         r"^\\begin\{(?:equation\*?|displaymath)\}(.*)\\end\{(?:equation\*?|displaymath)\}$", re.S
     ),
 ]
-_DISPLAYSTYLE = re.compile(r"\\(?:displaystyle|textstyle)(?![A-Za-z])")
-# An equation number or a cross-reference name the model wrote into the reading (the prompt
-# forbids them): they print no maths, and the converter refuses each, so one would fail the
-# whole equation. The number the page prints is read from its glyphs (`glyph_reconcile`).
-_NUMBERING = re.compile(r"\\(?:tag\*?|label)\s*\{[^{}]*\}|\\(?:nonumber|notag)(?![A-Za-z])")
-# A wide bar over a group, as `\widebar` (the `bar` package) and `\overbar` (`accents`) write
-# it: the converter's `\overline`, which draws the same bar.
-_WIDE_OVERLINE = re.compile(r"\\(?:widebar|overbar)(?![A-Za-z])")
 
 
 # A script with nothing before it: at the start, or after a sign or an opening bracket. LaTeX
@@ -299,21 +292,19 @@ def read_latex(latex: str) -> str:
 
 def clean_latex(latex: str) -> str:
     r"""Remove wrappers the prompt forbids but models still add ($...$, \[...\],
-    equation environments, a Markdown code fence, \displaystyle, \tag, \label, \nonumber),
-    escape bare `%` signs, and give a script that
-    has nothing before it an empty base (`^{14}_{6}C` -> `{}^{14}_{6}C`, `+ ^{4}_{2}He` ->
-    `+ {}^{4}_{2}He`), and write `\\widebar` and `\\overbar` as `\\overline`. Never changes
-    the mathematics: a bare `%` in one transcribed equation is a percent sign, but the
-    converter would treat it as a comment and silently drop the rest of the line; a script
-    with no base belongs to no symbol, and the converter would give it to the sign before it."""
+    equation environments, a Markdown code fence), write what the converter does not take as
+    what it does (`latex_spellings`: a size, a color, `\tag`, `\cancelto`), escape bare `%`
+    signs, and give a script that has nothing before it an empty base (`^{14}_{6}C` ->
+    `{}^{14}_{6}C`, `+ ^{4}_{2}He` -> `+ {}^{4}_{2}He`). Never changes the mathematics: a bare
+    `%` in one transcribed equation is a percent sign, but the converter would treat it as a
+    comment and silently drop the rest of the line; a script with no base belongs to no symbol,
+    and the converter would give it to the sign before it."""
     text = latex.strip()
     for pattern in _WRAPPERS:
         match = pattern.match(text)
         if match:
             text = match.group(1).strip()
-    text = _DISPLAYSTYLE.sub("", text)
-    text = _NUMBERING.sub("", text).strip()
-    text = _WIDE_OVERLINE.sub(r"\\overline", text)
+    text = written_out(text).strip()
     text = text.removesuffix("\\\\").strip()
     text = _BARE_SCRIPT.sub(lambda m: m.group(1) + "{}", text)
     return escape_percent_signs(text)
