@@ -120,7 +120,7 @@ made this way: one `h1`, the dark color scheme and the labeled "About this versi
 - `tests/test_site_browser.py` (`-m browser`): axe-core at 1280 and 320 CSS pixels on the
   site's pages (all rules, including WCAG 2.2 and best practice), on the converted pages and
   the stemcheck report (serious and critical only, since those are other tools' output), no
-  sideways scrolling at 320 px, text spacing, scrollable regions reachable by keyboard, the
+  sideways scrolling at 320 px, scrollable regions reachable by keyboard, the
   skip link, and every page with JavaScript off.
 
 ## Publishing
