@@ -213,7 +213,7 @@ The order and the regions of a page are found by rules, with no learned layout r
    `pipeline/page_labels.py` reads the PDF's page labels and the numbers printed in the margins
    separately (docs/output.md "Navigation").
 
-   Figures in the outer 7 % (raster images, and drawings clustered within the band) whose
+   Figures in the outer 14 % (raster images, and drawings clustered within the band) whose
    box, rounded to a point, repeats on half of the reference pages are logos and are dropped
    too. Turned text repeated at the same place on half of the reference pages is a watermark
    and goes. One line goes without repeating (`_is_side_stamp`): the stamp arXiv prints up the
@@ -1225,13 +1225,12 @@ page (size, PDF page label, text rows, big pictures) and the file's `/Creator`.
   Superposition Cases") becomes the heading in place of that figure. Every frame is therefore a
   section, and the assembler writes one `<h2>` a frame (docs/output.md "One h1"). The dropped steps of a frame are no reference pages for the margin filter
   (`_reference_pages(skip=)`), so a title that repeats on them is not a running header.
-- **Furniture.** After the blocks are made, `slides.finish` drops, with their inline equations:
-  paragraphs above the title that are at most 0.8 x its size, in the top fifth (the headline's
-  section and subsection names); a drawn bar across the page (at least 60 % of the width, at most
-  18 % of the height, in the top fifth); and a bare number or "3 / 20" in the top or bottom 12 % that is furniture: the page's own label
-  ("3" on slide 3) or a number in the same place on most slides. Any other number there is content.
-  The footline text, the navigation symbols and other repeated bands are the margin filter's. The headline's text is kept on `Deck.context` (page to names, top to bottom) and is not
-  in the output.
+- **Furniture.** After the blocks are made, `slides.finish` drops, with its inline equations, a
+  bare number or "3 / 20" in the top or bottom 12 % that is furniture: the page's own label ("3"
+  on slide 3) or a number in the same place on most slides. Any other number there is content.
+  Section names, title bars, footlines and navigation symbols are the margin filter's, as on any
+  page: they go when they repeat. A line or a picture above the title that no other slide shows
+  is read out: a section name whose section has one slide, for example.
 - **A bullet that wraps onto a line of math** ("The energy is zero at" / "x = 0.") is no display
   equation: in a deck `_wrapped_maths` compares the line with the marker's x, since a list
   item's text starts after its marker. Elsewhere the paragraph's left margin counts.

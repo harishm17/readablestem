@@ -9,6 +9,8 @@
   as "150" or "mild" was dropped as a page number without a notice. An instruction set like the
   text that stands on every page ("Show all work.") is read once. A one-page file now has its
   page number read out.
+- On a slide, a line or a wide picture above the title is left out only when it repeats from slide
+  to slide; it was dropped from every slide without a notice.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

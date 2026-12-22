@@ -29,8 +29,8 @@ from readablestem.pipeline.layout.lists import roman_value
 from readablestem.pipeline.layout.rows import _page_rows, take_form_fields
 from readablestem.pipeline.layout.shared import _area, _box_key, _Display, _Path, _Row
 
-MARGIN_BAND = 0.07  # top/bottom share of the page where a repeated drawing is a logo
-MARGIN_PLACE_BAND = 0.14  # ... and where a repeated line is searched for (`_MarginFilter`)
+MARGIN_BAND = 0.07  # top/bottom share of the page that is its margin: no text begins there
+MARGIN_PLACE_BAND = 0.14  # ... and where what repeats is searched for (`_MarginFilter`)
 MARGIN_PLACE_PT = 2.0  # rows of two pages this near in height are in one place
 MARGIN_SIZE_PT = 0.5  # ... and this near in font size are of one size
 NOTE_MARK_RATIO = 0.85  # x row size: a first character this small is a note's mark
@@ -357,13 +357,13 @@ class _MarginFilter:
         )
 
     def drops_figure(self, box: BBox, height: float) -> bool:
-        zone = box_zone(box, height)
+        zone = box_zone(box, height, MARGIN_PLACE_BAND)
         return zone is not None and (zone, _box_key(box)) in self.figures
 
     def drops_mark(self, box: BBox, height: float) -> bool:
         """A drawing or image in the header or footer band that repeats there (part of a
         logo or of the template), or that a repeated band figure holds."""
-        zone = box_zone(box, height)
+        zone = box_zone(box, height, MARGIN_PLACE_BAND)
         if zone is None:
             return False
         if (zone, _box_key(box)) in self.marks:
@@ -399,13 +399,13 @@ def _band_figures(
 ) -> set[tuple[str, tuple]]:
     """(zone, rounded box) of the figures a page has in its header/footer band."""
     rect, height = page.rect, page.rect.height
-    band_paths = [p for p in paths if box_zone(p.bbox, height) is not None]
+    band_paths = [p for p in paths if box_zone(p.bbox, height, MARGIN_PLACE_BAND) is not None]
     figures = _merge_figures(
         _raster_figures(page, rect) + _vector_figures(band_paths, [], rect, document=document)
     )
     keys = set()
     for figure in figures:
-        zone = box_zone(figure.bbox, height)
+        zone = box_zone(figure.bbox, height, MARGIN_PLACE_BAND)
         if zone is not None:
             keys.add((zone, _box_key(figure.bbox)))
     return keys
@@ -416,7 +416,11 @@ def _band_marks(page: pymupdf.Page, paths: list[_Path]) -> set[tuple[str, tuple]
     height = page.rect.height
     display = _Display.of(page)
     boxes = [p.bbox for p in paths] + [display.box(i["bbox"]) for i in page.get_image_info()]
-    return {(zone, _box_key(b)) for b in boxes if (zone := box_zone(b, height)) is not None}
+    return {
+        (zone, _box_key(b))
+        for b in boxes
+        if (zone := box_zone(b, height, MARGIN_PLACE_BAND)) is not None
+    }
 
 
 def _page_pictures(page: pymupdf.Page) -> list[int]:
