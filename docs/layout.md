@@ -1596,95 +1596,14 @@ Not done: equations that Word exports as vector drawings (EMF/WMF, drawn as path
 considered when the layout already made them a figure by `_vector_figures`; they are
 classified like a raster picture, but they have not been measured; handwritten equations.
 
-### Formulas drawn as outlines: the decode and the span
+### Formulas drawn as outlines
 
 An OpenStax formula is drawn as filled outlines, one path per glyph, so it has no text layer. Layout
-(`layout/outlines.py`, `layout/outline_table.py`) names its characters by an exact match of each
-outline against a shipped table (`pipeline/data/outline-glyphs/`: 7,758 glyphs in 7,051 classes, each class the
-glyphs that are one shape). A mark whose class has several members is decided by the rules R1 to R4 (a
-generic mark, a bar or a dot, also needs an anchor on its line); one no rule decides is refused. The result is
-`Element.outline` (`OutlineDecode`), set on a picture equation: the marks in content-stream order, the thin
-rules that are no character (a fraction bar, the bar of a root), and `complete` when there is a decoded mark
-and every paint item is a decoded mark or a thin rule. The causes of an incomplete decode are `refused`,
-`raster`, `stroke`, `unmatched` and `stray`. `stray`: a mark that is no thin rule lies inside the box of the
-picture equation (its pictures together) and no picture equation of the page has it among its members
-(`outlines.resolve` counts them on `_Figure.stray`). Layout grouped it with nothing, or made it a figure of
-its own (on `layout-dev-1`, the `11` between two wide gaps of a two-line display, a small mark of an inline
-formula); the crop shows it and the decode never saw it, so the characters are not all there.
-
-`line_glyphs` stays the one reader of an element's glyphs. For a complete decode its span holds the typed
-characters in the box and the decoded marks together, in the order of the page's content stream: a typed
-character takes its place from `page.get_texttrace()` (joined by origin), a decoded mark from its drawing
-(`OutlineMark.seq`). `GlyphContext.drawn` has one code per pair of the span: `-` for typed, otherwise the
-class id as one character (`types.drawn_code`). `tex` is False, `scr` holds no decoded mark, `labels` is
-computed over typed and decoded alike (a drawn "(1.2)" beside a display is its number), and `before` and
-`after` are as for any equation. An element without a complete decode keeps today's span exactly, and
-`Element.text` is never written: it decides the first model and so is part of the question key.
-`run.read_glyphs` reads a complete decode though the element has no text. The checks that read the span:
-docs/steps.md, "Glyph checks".
-
-**Edge marks of an outlined formula** (`outlines.edge_marks`, called from `elements._page_elements`).
-MathJax draws the comma or full stop that follows a formula, the bracket that goes on into the words
-around it and the hyphen of "x-axis" in the formula's ink, so a picture equation that sits in a
-paragraph holds marks that are the sentence's. For typed maths layout keeps them out of the formula's
-box and in the paragraph (`blocks._clear_of_punctuation`); for an inline picture equation with a
-complete decode it now does the same, at the moment the elements are built (the decode exists only after
-`outlines.resolve`, so `blocks._paragraph_pieces` cannot do it):
-
-- at the right edge: one of `, . ; : ?` (never `!`, after maths a factorial) and, beyond what is left of
-  it, a closing bracket with no partner inside the formula, an opening bracket with no partner (the
-  sentence's bracket goes on after the formula) or a hyphen; at the left edge: an opening or a closing
-  bracket with no partner inside, or a hyphen. A mark must be at the edge on the page (it overlaps the
-  ink inside it by at most `EDGE_OVERLAP_PT`), two sentence marks together are left alone (a row of dots
-  is an ellipsis), and never every mark is taken.
-- a formula that holds typed characters beside the drawn ones (`_Inline.typed`, the typed glyphs of the
-  span) is tested with their boxes too: the edge is the edge of the drawn ink and the typed glyphs
-  together, so a drawn mark is at the edge only if no typed glyph lies beyond it. A bracket of the typed
-  layer with no partner inside (the `(` of `R_2(`, the sentence's opening bracket) is taken like a drawn
-  one and leaves `EdgeMarks.text`, the element's typed text; a typed comma, full stop or hyphen stays
-  where it is (the typed layer's own punctuation is its text), and no typed glyph is taken unless the
-  new box leaves its centre outside.
-- the taken marks go into the parent's text beside the marker (`lead + marker + trail`; in a figure
-  caption, into `caption_marked`), in the order the page shows them. They leave `outline.marks`, and the
-  element's box is the old box less the ink of what was taken, grown to at least the least size of a
-  picture and moved back inside the old box. `Element.glyphs` is built from the element's box (typed
-  characters inside it) and `outline.marks`, so box, marks, span and parent text agree by construction,
-  and the equation step's evidence is the formula alone, with no edge hyphen dropped.
-- a hyphen taken at the right edge joins its word: the text layer keeps a blank after the picture
-  (`x-intercept` is `x`, the picture, a blank, `intercept` there), so the blank after a trailing hyphen
-  and the one before a leading hyphen are dropped (`elements._join_hyphen_word`, `_join_hyphen_lead`),
-  except before and/or/nor/to/through (a suspended hyphen, `x- and y-axis`; `hyphens.SUSPENDED`,
-  `compound_after_formula`, which also needs a letter to start the next word: a formula split as `a -`
-  and `3` is a subtraction, not the compound `a-3`). A hyphen at the left edge with a digit after it
-  inside the formula is a sign ("-3x") and stays in the formula (`outlines.edge_marks`: `takes` is
-  given the mark that follows). A typed formula followed by a hyphen at a line end is joined the same way
-  (`blocks._append_row`: `n-` then `sheeted` on the next line). The blank of every other moved mark
-  goes by the mark's side, written in one place for leads and trails of paragraphs and captions
-  (`elements._write_marked`): a closing bracket or a sentence mark is the word's
-  before it and is written in one piece with it (`⟦x⟧),`; as a lead, `word), ⟦x⟧`); an opening bracket
-  is the next word's (`(⟦x⟧` as a lead; as a trail `⟦x⟧ (which`, the blank the page's text holds after
-  the formula standing before the bracket).
-- left as they were: an incomplete decode (its marks are unknown), a run that wraps across lines
-  (`REASON_WRAPPED_MATHS`), a typed sentence mark or hyphen inside the span, a drawn mark with a typed
-  glyph beyond it, and a picture in a table cell (no parent text). A mark such a formula draws at its
-  edge is still in the picture, and `equation.drawn_marks` (docs/steps.md) checks it there. The
-  reading keeps it: `equation_step.strip_trailing_punctuation` strips a trailing mark from an inline
-  reading only as far as the element's own evidence does not draw it at its end
-  (`equation_step.trailing_marks`, a complete decode's evidence), so the mark is in the reading
-  once, and the mark check compares like with like.
-
-The decode of a mark that stands beside a stretched bracket or a large operator is placed by the
-baseline of the nearest anchor of its own size that is not one: MathJax sets those on the formula's
-axis, so their scale counts and their baseline does not (a full stop after `P(x>32)` fit the middle
-dot's height against the bracket's baseline). Which glyphs those are is one fact of the outline table,
-`OutlineClass.axis`, built by `scripts/build_outline_table.py`: a class is on the axis when every
-member is a glyph of a Size face (the size variants of a delimiter, the stretched pieces, the wide
-accents and braces) or a character of Unicode math class L (n-ary sums and products, integrals, big
-unions and intersections, and the radical signs). `outlines._anchors`
-and `formula_lines._exact_em` both read the flag: a marked glyph gives a scale and no baseline.
-
-The text layer an element's reading is compared with is the formula; the sentence mark that follows is
-the paragraph's, as it is for a typed formula.
+finds it by its ink ("Math drawn as outlines", below) and it goes to the equation step as a picture, like
+a pasted one: nothing in the PDF names its characters, so its reading is held against no text and
+carries the note `equation.no_text_layer`. A sentence mark drawn in that ink (MathJax draws the comma
+after a formula with it) is in the picture, and an inline reading drops it at its end like any other
+(`equation_step.strip_trailing_punctuation`).
 
 ### Answer options and right-to-left text
 
@@ -2100,30 +2019,8 @@ math by the document's evidence; the equation step's own tiers then decide it.
   marks calls it: `figures._inline_formulas`, `figures._formulas_in_a_box`,
   `page._leftover_drawings` (the unread groups that become display blocks) and
   `inline_runs._row_pieces` (rasters keep the lane cut above). It reads the ink, not the rows. The paths of a group are merged into
-  vertical bands. A band whose marks the outline decode matched to glyphs that agree on height
-  and bottom edge (`outline_table.common_metrics`, shared with `outlines._anchors`) has an exact
-  text scale and baseline: em = 1000 x box height / glyph height, baseline = box bottom - glyph
-  bottom x scale; a glyph set on the maths axis gives the scale and no baseline (`OutlineClass.axis`,
-  below), and a band whose only exact marks are such glyphs has no baseline and is no boundary. A *text band* has a scale within `SCALE_TOL` (0.15) of the group's largest, or
-  is the numerator or denominator of a fraction (a thin bar next to it: a fraction in text style
-  is script size throughout). Two consecutive text bands are two lines when their baselines are
-  `LINE_EM` (1.0) em or more apart and no thin rule joins them (`_ruled`): scripts and limits (70 %
-  or less, and on baselines 1.0 to 1.3 em from the text's in the Σ limits measured) never make a
-  boundary, and neither does a fraction's numerator or denominator. A thin rule joins two bands
-  when it lies between their baselines and the upper band's ink stands directly over it (its
-  numerator) or the lower band's directly under it (its denominator): the geometry holds whether
-  the rule is a band of its own (a fraction alone on its line) or shares a band with other ink,
-  as the bar of an inline fraction does beside `x =`. The ink must be the other band's and
-  within `RULE_REACH` (0.75) ems of the bar: a rule of the lower band is joined to the upper band
-  by ink of the upper band directly over it, a rule of the upper band to the lower by ink of the
-  lower directly under it, and a fraction has ink on both sides of its bar; a root's bar (a
-  radical sign, a mark the outline table says is `√`, ends at its left end: `_roots`) is no
-  fraction bar, and the ink of a rule's own band, or of the line above a fraction's bar, says
-  nothing. The test is also met by an overline or a
-  bar accent over the lower band's ink; those never cut. A band with no exact scale at all
-  goes with its nearest text band, unless it is more than `STRAY_EM` (0.3) em from it (a
-  heading's icon, 0.48 em): that one is a mark of its own. A group whose bands have no exact
-  scale (a font the table does not hold) is cut by the rows of text beside each band. Each
+  vertical bands, and each band goes with the row of text it stands beside (a band beside no row
+  goes with the one before it). Each
   boundary between two consecutive lines is decided on its own (`_kept_together`): it is cut
   when either line has words beside it (`_words_beside`: an inline formula belongs to its own
   line, so it is cut from the display lines above and below it), when the lower line starts

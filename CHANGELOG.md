@@ -15,6 +15,9 @@
   and `\qty` with a plain unit, `\genfrac` for a fraction or a binomial, `smallmatrix`, `rcases` and
   an underlined space (a line to fill in) are converted and spoken. `\sideset`, `\SI` with unit
   macros and `\genfrac` with other brackets are still refused.
+- The decoder that named the characters of a formula drawn as outlines is gone, with its table of
+  7,758 glyph shapes: it worked for one publisher's fonts and named nothing in 187 unseen files.
+  Such a formula is read from its picture, as every other drawn formula already was.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

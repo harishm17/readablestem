@@ -177,7 +177,6 @@ REASONS: tuple[Reason, ...] = (
         "case_mismatch",
         "species_mismatch",
         "accent_mismatch",
-        "mark_mismatch",
         "box_ends",
         "script_lost",
         "script_added",

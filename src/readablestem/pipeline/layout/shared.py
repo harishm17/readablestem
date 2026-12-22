@@ -12,7 +12,6 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
-from typing import TYPE_CHECKING
 
 import pymupdf
 
@@ -27,9 +26,6 @@ from readablestem.pipeline.layout.glyphs import (
     _clean,
     _font_family,
 )
-
-if TYPE_CHECKING:
-    from readablestem.pipeline.layout.outlines import Mark
 
 SCRIPT_RATIO = 0.85  # characters smaller than this x the row size are sub/superscripts
 
@@ -700,30 +696,17 @@ class _Inline:
     # The page it is on, only when that is not its paragraph's page (the paragraph goes on
     # over a page break, `_join_page_splits`).
     page: int | None = None
-    # The pictures of formulas it holds (`_Char.picture`): the drawings the outline decode
-    # reads for the element made from it.
-    pictures: tuple[_Figure, ...] = ()
-    # The typed characters of its span (the placeholder of a picture left out), blanks too, in the
-    # order of the row: `text` is made from them, and `outlines.edge_marks` takes a bracket that
-    # is the sentence's off an edge of them as it does off a picture's.
-    typed: tuple[_Char, ...] = ()
+    # The typed characters the element made from it holds (`Element.owned_glyphs`): its span's
+    # (the placeholder of a picture left out), blanks too, in the order of the row; for a formula
+    # that wrapped from one row to the next (`blocks._wrapped_inline`), both halves'.
+    own: tuple[_Char, ...] = ()
     # Drawing ink lies in or against its box (`page._mark_ink`): `Element.ink_near`.
     inked: bool = False
-    # The typed characters of the halves of a formula that wrapped from one row to the next
-    # (`blocks._wrapped_inline`), or of a formula that is a table cell (`tables._cell_maths`): the
-    # element holds them (`Element.owned_glyphs`) but the outline decode does not read them, so a
-    # joined formula decodes as it always did.
-    wrapped: tuple[_Char, ...] = ()
     # The inked characters of its row before it, when it is the first formula of the row, and
     # after it, when it is the last (`blocks._paragraph_pieces`): the characters a formula that
     # wrapped holds between its halves are the page's own (`blocks._connector_chars`).
     before: tuple[_Char, ...] = ()
     after: tuple[_Char, ...] = ()
-
-    @property
-    def own(self) -> tuple[_Char, ...]:
-        """The characters of the element made from this formula (`Element.owned_glyphs`)."""
-        return self.typed + self.wrapped
 
 
 CHEM_WORD_GAP = 0.25  # x glyph size: a wider gap between two glyphs of a row ends a word
@@ -818,9 +801,6 @@ class _Path:
     # with the rest of their group.
     pen: bool = False
     lines: tuple[tuple[float, float, float, float], ...] = ()
-    # What the outline decode read in the drawing (`outlines.read_marks`): its table matches,
-    # thin rules and contours that match nothing. Only an outlined mark has any.
-    marks: tuple[Mark, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -901,9 +881,6 @@ class _Figure:
     # picture to a line.
     small: bool = False
     cut: bool = False
-    # The outlined marks inside the box of the picture equation this is part of that no picture
-    # equation of the page has among its members (`outlines.resolve`): its decode is incomplete.
-    stray: int = 0
     # The filled panel a figure of pictures alone sits on, with its header labels (`_panels`).
     panel: BBox | None = None
     # The box of what is drawn (the box before any label is added to it).
@@ -1017,8 +994,6 @@ class _Block:
     # stays in its page's blocks for the notices and the safety net, and makes no element.
     parts: list[tuple[int, _Block]] = field(default_factory=list)
     joined: bool = False
-    # Display equations drawn as pictures: the pictures the element is made from.
-    pictures: tuple[_Figure, ...] = ()
     # Equations: drawing ink lies in or against the box (`page._mark_ink`): `Element.ink_near`.
     inked: bool = False
     # The characters this block holds that are in none of its rows (`ownership`): a display

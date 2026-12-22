@@ -144,9 +144,6 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("equation.text_layer_accents", "accent_mismatch"): "An accent differs from the PDF (a hat "
     "or tilde dropped or added, or a tilde for a hat, a check for a breve), so look at "
     "the marks over the letters in the image.",
-    ("equation.drawn_marks", "mark_mismatch"): "A bracket, comma, dot, prime or other mark differs "
-    "from the characters drawn in the PDF (one dropped, added or changed), so look at the "
-    "brackets, punctuation and dots in the image.",
     ("equation.text_layer_species", "species_mismatch"): "A formula, charge, state or arrow "
     "differs from the PDF (a count, element or minus sign changed, a reaction cut short, or "
     "a neighboring word taken in), so compare each formula with the image.",
@@ -816,13 +813,6 @@ class Explained:
     counted: bool = False  # the sentence already holds the notice's count (a notice's "{count}")
 
 
-def _drawn_wording(text: str) -> str:
-    """`text` for a formula the PDF draws as outlines: its characters are drawn, not stored."""
-    return text.replace("the text stored in the PDF", "the characters drawn in the PDF").replace(
-        "the PDF stores at", "the PDF draws at"
-    )
-
-
 # The same decision when the model gave a reading: its own copy of the picture (for a table, its
 # rows as it gave them), which nobody has corrected. It is in no file a student gets until the
 # reviewer decides with "Save and accept".
@@ -851,8 +841,6 @@ def explain_check(check: Check, *, fix: Fix | None = None) -> Explained:
     ):
         text = PICTURE_TEXT_PROPOSED
     if text is not None:
-        if check.drawn:
-            text = _drawn_wording(text)
         return Explained(text, code, known=True)
     if check.name.startswith(AXE_RULE_PREFIX) and check.code:
         return Explained(AXE_RULE_MESSAGE.format(rule=check.code), code, known=True)

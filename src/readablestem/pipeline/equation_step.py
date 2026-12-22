@@ -114,7 +114,6 @@ from readablestem.core.mathchars import (
     char_variant,
 )
 from readablestem.core.types import (
-    DRAWN_TYPED,
     IMAGE_PAGE_READER_PROPOSAL_REASON,
     IMAGE_PAGE_READER_REREAD_REASON,
     Check,
@@ -140,11 +139,9 @@ from readablestem.pipeline import (
 )
 from readablestem.pipeline.chem import expand_ce as chem_expand_ce
 from readablestem.pipeline.chem_check import compare_species
-from readablestem.pipeline.drawn_marks import MarkDiff, compare_marks, single_operator
 from readablestem.pipeline.latex_spellings import written_out
-from readablestem.pipeline.layout import outline_table
 from readablestem.pipeline.output_chars import NOT_TEXT
-from readablestem.pipeline.signs import bars_as_minus, compare_signs
+from readablestem.pipeline.signs import compare_signs
 from readablestem.pipeline.speech import SPEECH_VERSION, SpeechError, mathml_to_speech
 from readablestem.pipeline.text_layer_compare import (
     Glyph,
@@ -152,7 +149,6 @@ from readablestem.pipeline.text_layer_compare import (
     compare_case,
     compare_letter_styles,
     extend_text_layer,
-    fold_reading,
     mathml_text,
     numbers_differ,
     stored_wrongly,
@@ -348,13 +344,11 @@ def drop_neighbour_brackets(latex: str, text_layer: str | None) -> str:
 
     An inline run's crop is padded by 2 pt, which takes in half of the parenthesis next to the
     formula ("(x = 0.9)" in a sentence), and the reading then writes `(x = 0.9)`, `x = 0.9\ (`
-    or `x_1)`. The text layer of the run says what the run holds (for a picture drawn as
-    outlines, whose decode is complete, layout has already moved the sentence's bracket into the
-    paragraph's text, `outlines.edge_marks`, and the padding may still show a sliver of the
-    next), so a parenthesis at an edge of the reading that has no counterpart there is the
-    sentence's. A pair that encloses the whole
-    reading goes when the text layer has neither; one with a comma at its top level is a tuple
-    and stays; an unmatched one at an edge goes when the text layer has fewer than the reading."""
+    or `x_1)`. The text layer of the run says what the run holds, so a parenthesis at an
+    edge of the reading that has no counterpart there is the sentence's. A pair that encloses
+    the whole reading goes when the text layer has neither; one with a comma at its top level is
+    a tuple and stays; an unmatched one at an edge goes when the text layer has fewer than the
+    reading."""
     if not text_layer:
         return latex
     out = latex.strip()
@@ -395,8 +389,7 @@ _TRAILING_CDOT = re.compile(rf"{_GAP}\\cdot\s*$")
 def drop_neighbour_marks(latex: str, text_layer: str | None) -> str:
     r"""`latex` without a hyphen or a centred dot at an edge that the run's text layer lacks.
 
-    The padded crop of "(k-1)-regular" shows the start of the hyphen (a typed one; the hyphen a
-    picture draws is the paragraph's text, `outlines.edge_marks`), and the reading is
+    The padded crop of "(k-1)-regular" shows the start of the hyphen, and the reading is
     `(k-1)\text{-}`. It has one dash more than the text layer of the run, `(k -1)`, so the one
     at the edge is the sentence's. A bare sign at the start of a reading stays (it may be the
     formula's own); a dash the text layer has stays."""
@@ -473,44 +466,22 @@ def _without_last_mark(text: str) -> str | None:
     return stripped if stripped.strip() else None
 
 
-def trailing_marks(layer: TextLayer) -> str:
-    """The sentence marks (, . ; : ?) a complete outline decode draws at the end of its
-    evidence, in order; "" for evidence that is not a decode's (typed characters, an incomplete
-    decode: the marks layout left in the picture are not known there). These are in the
-    element: layout moved the marks it could into the paragraph (`outlines.edge_marks`), so a
-    mark that is still drawn at the end is one it could not move (a typed glyph lies beyond it,
-    the run wraps) and is the reading's to keep."""
-    if not layer.decoded or not layer.text:
-        return ""
-    text = layer.text.rstrip()
-    return text[len(text.rstrip(",.;:?")) :]
+def strip_trailing_punctuation(latex: str) -> str:
+    r"""Drop sentence punctuation (, . ; : ?) from the end of an inline transcription.
 
-
-def strip_trailing_punctuation(latex: str, drawn: str = "") -> str:
-    r"""Drop sentence punctuation (, . ; : ?) from the end of an inline transcription, except
-    the marks the element's own evidence draws there (`drawn`, from `trailing_marks`).
-
-    The paragraph text keeps the mark that follows an inline equation's marker (layout makes
-    that so: for typed maths `blocks._clear_of_punctuation` keeps it out of the box, for a
-    picture drawn as outlines with a complete decode `outlines.edge_marks` moves it into the
-    paragraph's text), so if the model also transcribes it (the crop showed part of it) the
-    output reads "d0, ,". When the decode is complete and its evidence still ends with a mark,
-    layout did not move it (a typed glyph lies beyond it, or the run wraps): neither the
-    paragraph nor the reading would have it, and the reader would lose it, so the reading
-    keeps as many marks at its end as the evidence draws. An incomplete decode, or typed
-    characters, give no such evidence: the mark is stripped, as before. Spacing left in front
-    of a stripped mark goes with it. A mark after a backslash is
-    a command (\, \; \: are spaces) and stays; so does LaTeX that would be left empty.
+    The paragraph text keeps the mark that follows an inline equation's marker (layout keeps
+    a typed one out of the box, `blocks._clear_of_punctuation`), so if the model also
+    transcribes it (the crop showed part of it) the output reads "d0, ,". Spacing left in
+    front of a stripped mark goes with it. A mark after a backslash is a command (\, \; \: are
+    spaces) and stays; so does LaTeX that would be left empty.
     "!" stays: after maths it is a factorial. The "." of `\right.` and `\left.` is the
     invisible delimiter that closes (or opens) a brace and is not punctuation either.
     Display equations keep their punctuation: it is part of the line the reader sees.
     """
     text = latex.rstrip()
-    steps: list[str] = []  # the reading with one more mark off, as far as marks can go
-    while (fewer := _without_last_mark(steps[-1] if steps else text)) is not None:
-        steps.append(fewer)
-    gone = len(steps) - len(drawn)  # the evidence draws the last `len(drawn)` of them
-    return steps[gone - 1] if gone > 0 else text
+    while (fewer := _without_last_mark(text)) is not None:
+        text = fewer
+    return text
 
 
 # Typesetting artefacts that are not symbols: the dotless i and j a LaTeX accent sits on
@@ -940,6 +911,13 @@ def _accent_counts(text: str) -> Counter[str]:
     )
 
 
+def _single_operator(node: Any) -> Any:
+    """The `mo` that is all of `node` (inside any `mrow` of one child), else None."""
+    while node.tag.rsplit("}", 1)[-1] == "mrow" and len(node) == 1:
+        node = node[0]
+    return node if node.tag.rsplit("}", 1)[-1] == "mo" else None
+
+
 def _mathml_accents(mathml: str) -> Counter[str]:
     """The accents of a MathML: an over-script accent character on a base that is no operator
     (`\\overset{\\sim}{=}` is no accent), and the accents the letters of its text and
@@ -951,9 +929,9 @@ def _mathml_accents(mathml: str) -> Counter[str]:
         if node.tag.rsplit("}", 1)[-1] in ("mtext", "mi"):
             counts.update(_accent_counts(node.text or ""))
         if node.tag.rsplit("}", 1)[-1] in ("mover", "munderover") and len(node) >= 2:
-            over = single_operator(node[-1])
+            over = _single_operator(node[-1])
             kind = OVER_ACCENT.get("".join(over.itertext()).strip()) if over is not None else None
-            if kind is not None and single_operator(node[0]) is None:
+            if kind is not None and _single_operator(node[0]) is None:
                 counts[kind] += 1
     return counts
 
@@ -992,38 +970,6 @@ def accent_check(element: Element, mathml: str) -> Check | None:
     if not accent_differences(element, mathml):
         return None
     return Check(name=ACCENT_CHECK, passed=False, severity="warning", code=ACCENT_CODE)
-
-
-# The marks a decoded formula draws against the reading's (`drawn_marks`): brackets, primes,
-# products, punctuation and every other character that is no letter, digit or sign the checks
-# above compare. Made only against the exact evidence of a complete outline decode.
-MARKS_CHECK = "equation.drawn_marks"
-MARKS_CODE = "mark_mismatch"
-
-
-def mark_difference(layer: TextLayer, mathml: str) -> MarkDiff | None:
-    """The marks the formula draws and the reading lacks, and the reverse, when the layer is
-    a complete decode's evidence the reading was compared with whole: not a layer of typed
-    characters, not one a reading reached past the span of (`extended`) or was trimmed to.
-    `mathml` is the reading as the character checks compare it (`TextLayer.reading`). None
-    when there is nothing to compare; a `MarkDiff` that does not `differ` when the marks agree."""
-    if not layer.decoded or layer.extended or not layer.text:
-        return None
-    return compare_marks(layer.text, mathml)
-
-
-def marks_check(layer: TextLayer, mathml: str) -> Check | None:
-    """`equation.drawn_marks`, passed or failed with `mark_mismatch` (meaning-level), or None
-    when `mark_difference` has nothing to compare."""
-    diff = mark_difference(layer, mathml)
-    if diff is None:
-        return None
-    return Check(
-        name=MARKS_CHECK,
-        passed=not diff.differ,
-        severity="warning",
-        code=MARKS_CODE if diff.differ else None,
-    )
 
 
 @dataclass
@@ -1116,55 +1062,17 @@ GLYPH_STYLE_CHECK = "equation.glyph_style"
 @dataclass(frozen=True)
 class TextLayer:
     """The text layer a reading is compared with: the span's text, or the text of the glyphs the
-    reading covers when it reaches past the span (`extended`), and the style of each glyph."""
+    reading covers when it reaches past the span, and the style of each glyph."""
 
     text: str | None
     glyphs: tuple[Glyph, ...] = ()
-    extended: bool = False
-    # An outline decode's layer (`GlyphContext.drawn`): the text is the characters the formula
-    # is drawn with, typed and decoded, and `fold` pairs a member of each decoded class with the
-    # class's character, for the reading (`reading`).
-    decoded: bool = False
-    fold: tuple[tuple[str, str], ...] = ()
-
-    def reading(self, mathml: str) -> str:
-        """The reading as the checks of characters compare it with this layer: each character of
-        a decoded class that the PDF draws turned into the class's own, so a drawn bar and a
-        reading's divides sign are one. A layer of typed characters leaves the reading as it is."""
-        return fold_reading(mathml, self.fold)
-
-
-def is_decoded(element: Element) -> bool:
-    """The element's characters are drawn: its picture is outlines and the decode of them is
-    complete (`Element.outline`), and its glyph read (`Element.glyphs`) has them in its span."""
-    return (
-        element.outline is not None
-        and element.outline.complete
-        and element.glyphs is not None
-        and bool(element.glyphs.drawn)
-    )
 
 
 def evidence(element: Element) -> TextLayer:
     """The characters the PDF gives for this formula, before any reading reaches past them: the
-    one source of that evidence. For an element without a complete outline decode it is
-    `Element.text` with the span's glyphs, exactly as ever. For one with it, the text is the
-    span's characters, typed and decoded, in the order of the page's content stream (`drawn`
-    says which are which), and `fold` has the members of each decoded class for the reading
-    (a class the PDF also types a member of is left out). The marks at an inline picture's
-    edges that are the sentence's (a comma, an unpaired bracket, the hyphen of "x-axis") are
-    not in the element: layout put them in the paragraph's text (`layout.outlines.edge_marks`)."""
+    one source of that evidence. `Element.text` with the span's glyphs."""
     context = element.glyphs
-    if context is None:
-        return TextLayer(element.text)
-    span = context.span_glyphs
-    if not is_decoded(element):
-        return TextLayer(element.text, span)
-    pairs = list(zip(span, context.drawn, strict=False))
-    typed = {c for (c, _), code in pairs if code == DRAWN_TYPED}
-    fold = outline_table.class_fold(set(context.drawn_classes), typed)
-    text = bars_as_minus("".join(c for (c, _), _ in pairs))
-    return TextLayer(text, span, decoded=True, fold=fold)
+    return TextLayer(element.text, context.span_glyphs if context is not None else ())
 
 
 def reading_layer(element: Element, mathml: str, base: TextLayer | None = None) -> TextLayer:
@@ -1182,40 +1090,14 @@ def reading_layer(element: Element, mathml: str, base: TextLayer | None = None) 
     if context.before or context.after:
         extent = extend_text_layer(
             base.text,
-            base.reading(mathml),
+            mathml,
             base.glyphs,
             context.before_glyphs,
             context.after_glyphs,
         )
         if extent is not None:
-            fold = base.fold
-            if base.decoded:  # the glyphs it took in are typed
-                typed = {c for c, _ in extent.glyphs[: extent.before]}
-                typed |= {c for c, _ in extent.glyphs[len(extent.glyphs) - extent.after :]}
-                fold = tuple((m, c) for m, c in fold if m not in typed and c not in typed)
-            return TextLayer(extent.text, extent.glyphs, True, base.decoded, fold)
+            return TextLayer(extent.text, extent.glyphs)
     return base
-
-
-# The checks whose sentence names the PDF's text (`web.messages`): said as drawn characters
-# when the layer is a decoded outline.
-DRAWN_WORDED = frozenset(
-    {
-        "equation.text_layer",
-        "equation.text_layer_numbers",
-        "equation.text_layer_case",
-    }
-)
-
-
-def mark_drawn(checks: list[Check], layer: TextLayer) -> None:
-    """Mark the failed checks of `DRAWN_WORDED` as made against drawn characters when the
-    layer they compared with is a decoded outline."""
-    if layer.decoded:
-        checks[:] = [
-            c.model_copy(update={"drawn": True}) if c.name in DRAWN_WORDED and not c.passed else c
-            for c in checks
-        ]
 
 
 def glyph_style_check(layer: TextLayer, latex: str) -> Check | None:
@@ -1248,7 +1130,7 @@ def _evaluate(
     if element.glyphs is not None:
         candidate.latex = glyph_reconcile.restyle_script(candidate.latex, element.glyphs.scr)
     if display == "inline":
-        candidate.latex = strip_trailing_punctuation(candidate.latex, trailing_marks(base))
+        candidate.latex = strip_trailing_punctuation(candidate.latex)
         candidate.latex = drop_neighbour_brackets(candidate.latex, base.text)
         candidate.latex = drop_neighbour_marks(candidate.latex, base.text)
     candidate.mathml, candidate.checks = convert_reading(candidate.latex, display)
@@ -1278,9 +1160,8 @@ def _evaluate(
 def _compared_layer(element: Element, mathml: str, base: TextLayer) -> TextLayer:
     """The layer a reading's checks compare it with (`reading_layer`), or none: a crop that holds
     a picture (outlined maths, an image) holds ink the text layer does not, so the characters it
-    has are part of the formula and cannot be compared with the whole. Unless the outline decode
-    names every mark of the picture: its characters are then drawn."""
-    if equation_images.REASON in element.reasons and not base.decoded:
+    has are part of the formula and cannot be compared with the whole."""
+    if equation_images.REASON in element.reasons:
         return TextLayer(None)
     return reading_layer(element, mathml, base)
 
@@ -1311,10 +1192,9 @@ def layer_checks(
     factor = 1.0
     meaning = False  # a meaning-level difference from the text layer
     mismatch = False  # the strong symbol mismatch: the text layer is no use for signs
-    read = layer.reading(mathml)  # what the checks of characters compare
-    differ = text_layer_symbols_differ(layer.text, read)
+    differ = text_layer_symbols_differ(layer.text, mathml)
     if differ is not None:
-        similarity = text_layer_similarity(layer.text, read)
+        similarity = text_layer_similarity(layer.text, mathml)
         mismatch = similarity is not None and similarity < TEXT_LAYER_MISMATCH_BELOW
         # A strong mismatch (likely a hallucination) also lowers the confidence; any
         # other difference in the symbols (a wrong digit, a misread Greek letter) keeps
@@ -1336,11 +1216,11 @@ def layer_checks(
     if differ is False:
         # The letters and digits agree as multisets: are the numbers the same numbers,
         # and the capitals the same capitals?
-        extra = text_layer_number_case_checks(layer.text, read)
+        extra = text_layer_number_case_checks(layer.text, mathml)
         checks.extend(extra)
         meaning = any(not c.passed for c in extra)
     style = text_layer_style_check(
-        layer.text, read, regular_letters=regular_letters, course_bold=course_bold
+        layer.text, mathml, regular_letters=regular_letters, course_bold=course_bold
     )
     if style is not None:
         checks.append(style)
@@ -1358,7 +1238,7 @@ def layer_checks(
     # Signs and relations: only against a text layer whose letters and digits mostly
     # agree with the transcription (it has some, and no strong mismatch), so a garbled
     # layer or a different equation never adds a sign flag on top.
-    signs = compare_signs(layer.text, read) if differ is not None and not mismatch else None
+    signs = compare_signs(layer.text, mathml) if differ is not None and not mismatch else None
     if signs is not None:
         checks.append(
             Check(
@@ -1369,12 +1249,6 @@ def layer_checks(
             )
         )
         meaning = meaning or signs.mismatch
-    # The marks a complete decode draws (brackets, primes, dots, punctuation): exact, so any
-    # difference is meaning-level, with the same gate as the signs.
-    marks = marks_check(layer, read) if differ is not None and not mismatch else None
-    if marks is not None:
-        checks.append(marks)
-        meaning = meaning or not marks.passed
     # Chemistry: the species (formulas with their counts, charges and states) and arrows of
     # the text layer against the reading's, in order. Only a text layer with chemistry
     # evidence is asked, and not one the symbol check already found to be another equation.
@@ -1389,7 +1263,6 @@ def layer_checks(
             )
         )
         meaning = meaning or named.differ
-    mark_drawn(checks, layer)
     return LayerChecks(checks, factor * MEANING_MISMATCH_FACTOR if meaning else factor)
 
 
@@ -1895,7 +1768,6 @@ def transcribe(
         )
     if (
         equation_images.REASON in element.reasons
-        and not is_decoded(element)  # every mark of the picture is a character the PDF draws
         and candidate.output is not None
         and candidate.output.is_equation
     ):

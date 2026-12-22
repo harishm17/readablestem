@@ -3123,9 +3123,8 @@ as for the proposal. What fails is said in plain words, in three kinds:
   required decision: `symbol_mismatch`, `text_layer_mismatch`, `style_mismatch`, `course_notation_mismatch`, `glyph_style_mismatch` (for a
   proposal these are notes, except the course's own notation, since 2026-12-05; a typed edit is held to
   all three: a person is present and has **Use my edit anyway**, and an edit has no second reading to
-  settle it), `sign_mismatch`, `number_mismatch`, `case_mismatch`, `species_mismatch`, `accent_mismatch`, `mark_mismatch`
-  (a bracket, comma, dot, prime or other mark the formula draws that the edit lacks, or the reverse; only for a
-  formula drawn as outlines whose decode is complete)): not used. The card says what differs, in the compare table's words
+  settle it), `sign_mismatch`, `number_mismatch`, `case_mismatch`, `species_mismatch`, `accent_mismatch`):
+  not used. The card says what differs, in the compare table's words
   ("The ω is bold in the PDF (a vector) but plain in your edit."), and offers **Use my
   edit anyway** (the PDF's text is sometimes wrong). Choosing it saves the edit with the
   failed checks kept on the fix, and its `ReviewEdit` records `"anyway": true`;

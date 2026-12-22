@@ -758,62 +758,17 @@ replays to the same result:
   pair), an unmatched `(` or `)` at an edge goes when the text layer has fewer than the reading, a
   trailing `\text{-}`, `-` or `\cdot` and a leading `\text{-}` go when the text layer has fewer dashes or dots. Only
   punctuation: a letter or digit that is not in the text layer is what `text_layer_symbols_differ` already asks about.
-  Both counts include the marks a complete outline decode draws, so a bracket or dash the formula itself
-  draws at its edge is kept.
 - **A trailing sentence mark** (`strip_trailing_punctuation`, mirrored in `web.edit_check`; inline equations only).
-  The paragraph keeps the mark after an inline equation's marker (layout moves it there,
-  `outlines.edge_marks`), so a mark the model also transcribes is stripped from the reading, except as many
-  trailing marks as the element's own evidence draws at its end (`trailing_marks`: only a complete outline
-  decode gives that evidence). Such a mark is one layout could not move (a typed glyph lies beyond it, the run
-  wraps): stripping it from the reading as well lost it from the page, and the mark check then failed the right
-  reading (review 77, item 3). `image_page` and `image_page_check` strip with no evidence (a page read as an
-  image has no text layer), as before. The inline equation prompt (`equation.md`, rule 9: keep the punctuation
+  The paragraph keeps the mark after an inline equation's marker, so a mark the model also transcribes
+  is stripped from the reading. The inline equation prompt (`equation.md`, rule 9: keep the punctuation
   that is part of the image) agrees with it.
 - **Bold italic** (`restyle_bold_italic`). `\mathbf{x}` becomes `\boldsymbol{x}` when the PDF draws `x` in a bold
   italic font (the text layer has the bold-italic code point and no upright bold one for that letter; layout:
   `CMMIB`, newtx's `bmi`, Nimbus `MediItal`, any `BoldItalic`). A crop shows a bold vector as bold and the model
   writes `\mathbf`; `\bm` and `\boldsymbol` are what the author typed (62 equations of the development set).
 
-**A formula the PDF draws as outlines.** OpenStax PDFs (MathJax, STIX fonts) draw a formula as filled
-paths, so the box has no text. When layout's outline decode (`Element.outline`; docs/layout.md,
-"Formulas drawn as outlines") names every mark of the picture, the characters it decoded are the
-evidence, and every check above runs on them as it does on a text layer:
-
-- **One accessor.** `equation_step.evidence(element)` is the characters the PDF gives for a formula, and
-  `reading_layer` adds what a reading reaches past the box. For an element without a complete decode both are
-  `Element.text` with the span, exactly as before; for one with it the text is the span's characters, typed
-  and decoded together in the order of the page's content stream. Every reader of "the PDF's characters"
-  takes the layer (the step, `web.edit_check`, `web.compare`, `web.notation`); `Element.text`
-  stays what it was (the first model, and the readers that mean the PDF's own text: the job page's "what the
-  PDF reads aloud", the review screen's text layer). `equation.no_text_layer` and the picture blanking do not
-  apply to a complete decode; an element with a refused, unmatched, stroked or raster part keeps them.
-- **The class fold.** A decoded mark is a class of the glyph table, not one character. A reading may use any
-  member of the class (`text_layer_compare.fold_reading`: the divides sign or a vertical-line extension for a
-  drawn bar; the Cyrillic Ф for a drawn Φ). Two exceptions: the classes of rule 2 (Latin letters over Greek
-  and Cyrillic look-alikes) fold nothing, so a Greek capital for a drawn Latin letter still fails, and a class
-  the PDF also types a member of is not folded, because a typed character is compared exactly. No class has a
-  member that `signs` counts, so the fold changes the letter, number and case checks, not the sign check.
-- **`⎯`.** `signs.bars_as_minus` decides what a drawn `⎯` is, by the rule `signs` reads arrows with: a shaft before a head that points right or after one that points left (`⎯→`, `←⎯`, so `←⎯→` is one arrow), a minus anywhere else (`x → ⎯∞` is an arrow and a minus).
-- **A hyphen at an edge.** The decode tells a hyphen from a minus by its shape, and MathJax draws every maths minus as `−` and a hyphen only in text. So a hyphen it names at the edge of an inline formula is the word hyphen of "x-axis" (`x\text{-}`, the word typed after it): layout moves it, with the comma, full stop and unpartnered bracket at the edges, into the paragraph's text beside the marker (docs/layout.md, "Edge marks of an outlined formula"), and the evidence is the formula alone. The evidence itself leaves nothing out; a typed hyphen is evidence as ever. A formula whose decode is incomplete, wraps across lines or sits in a table cell keeps the marks in its picture, so a hyphen drawn at its edge counts as a mark of the formula (the marks check below); one that mixes typed characters with the drawn ones is tested with the typed glyphs' boxes as well, and a drawn mark with a typed glyph beyond it stays.
-- **The marks.** The checks above leave brackets, products other than the vector product, primes and
-  punctuation out, because a typed layer is noisy there (a hyphen that is a word's, a dot that is a layout
-  artefact). A complete decode is exact, so `pipeline/drawn_marks.py` compares it exactly:
-  `equation.drawn_marks` (severity warning, code `mark_mismatch`) takes every character of the evidence that is
-  no letter, digit, Greek letter, space or invisible operator (U+2061 to U+2064), and the same of the reading's
-  MathML (its text, as the symbol check reads it), as multisets. It runs on a decoded layer that does not reach
-  past the span (`TextLayer.decoded` and not `extended`), after the symbol and sign checks have found no
-  mismatch. A failure is meaning-level like the sign check's: a decision, the confidence scaled by 0.6.
-  `web.edit_check` (`MEANING_CODES`), `web.compare` (a "Mark" row) and `web.messages`
-  carry it. Each equivalence is a fact about how MathML or LaTeX writes a mark: `msqrt` and `mroot` print `√`;
-  `mfrac` with `bevelled="true"` prints `/` and a bar fraction no mark; the minus sign, hyphen-minus, the
-  hyphens U+2010 and U+2011, the en dash and the small and fullwidth hyphen-minus are one dash; `·`, `⋅` and `∙` one
-  product dot; `″` is two primes, `‴` three, `'` one; `∣` is `|` and `‖` or `∥` two bars; `∘` and `°` one mark;
-  `…` and `⋯` one; `~` and `*` the tilde and asterisk operators; the decode's `═` is `=`. Accents are left out
-  on both sides (the decode has them as marks, the reading as the script of `mover` or `munder`), and so are
-  arrows with the shaft (a minus, dash, equals or `⎯`) that touches one: the signs check compares arrows.
-- **Messages.** A failed check of the text says "the characters drawn in the PDF" (`Check.drawn`, set by
-  `mark_drawn`), and the live check of an edit that matches says "it matches the characters the PDF draws".
-
+**A formula the PDF draws as outlines** (OpenStax, whose MathJax draws each glyph as a filled path) has no
+text to compare with: it is read as a picture, with the note `equation.no_text_layer`.
 
 ## Sign and relation check (equations)
 

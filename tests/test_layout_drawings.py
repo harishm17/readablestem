@@ -643,6 +643,16 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
     assert "Fe Cu Al Zn" not in _text_of(out)
 
 
+def _drawn_glyphs(page, x0: float, y: float, n: int, size: float = 5.0) -> None:
+    """`n` filled outlines on the baseline `y`, as a formula drawn without text has."""
+    for k in range(n):
+        x = x0 + 8 * k
+        shape = page.new_shape()
+        shape.draw_oval(pymupdf.Rect(x, y - size, x + size, y))
+        shape.finish(color=None, fill=BLACK)
+        shape.commit()
+
+
 def test_formulas_drawn_as_outlines_in_a_sentence_are_equations_there_and_marks_are_not():
     # "Solve ⟨six glyphs⟩. Then ... where ⟨one small glyph⟩ is ...": a textbook PDF prints
     # inline maths as filled outlines, so the text layer has the words and nothing between
@@ -652,18 +662,10 @@ def test_formulas_drawn_as_outlines_in_a_sentence_are_equations_there_and_marks_
     doc = pymupdf.open()
     page = _page(doc)
 
-    def glyphs(x0: float, y: float, n: int, size: float = 5.0) -> None:
-        for k in range(n):
-            x = x0 + 8 * k
-            shape = page.new_shape()
-            shape.draw_oval(pymupdf.Rect(x, y - size, x + size, y))
-            shape.finish(color=None, fill=BLACK)
-            shape.commit()
-
     _label(page, (72, 120), "Solve", 11)
-    glyphs(112, 120, 6)
+    _drawn_glyphs(page, 112, 120, 6)
     _label(page, (162, 120), ". Then check it in the original equation, where", 11)
-    glyphs(415, 120, 1, 4.5)
+    _drawn_glyphs(page, 415, 120, 1, 4.5)
     _label(page, (425, 120), "is a number.", 11)
     _label(page, (72, 150), "A word with a line under it and a box round another word.", 11)
     _rect(page, (72, 152, 120, 152.6), colour=None, width=0, fill=BLACK)
@@ -679,6 +681,30 @@ def test_formulas_drawn_as_outlines_in_a_sentence_are_equations_there_and_marks_
     assert len(equations) == 2 and all(equation_images.REASON in e.reasons for e in equations)
     assert all(e.bbox[1] < 125 for e in equations)  # both are the ones in the first line
     assert not _figures(out)
+
+
+@pytest.mark.parametrize(
+    ("beside", "x", "count"),
+    [
+        ({130: "(1)", 144: "(2)"}, 500, 2),  # each line has an equation number of its own
+        ({130: "(1)"}, 500, 1),  # one number for the two lines: one display
+        ({130: "(a)", 144: "(b)"}, 170, 2),  # lettered parts, each on its own line
+        ({130: "so that", 144: "and then"}, 150, 2),  # words beside each line
+    ],
+)
+def test_two_lines_of_drawn_formulas_are_cut_by_the_text_beside_them(beside, x, count):
+    # Two lines of text are about 6 pt apart and drawn marks are grouped within 12 pt: what is
+    # typed beside the lines says whether they are one display or two formulas.
+    doc = pymupdf.open()
+    page = _page(doc)
+    _label(page, (72, 80), "The relations are", 11)
+    for y in (130, 144):
+        _drawn_glyphs(page, 200, y, 3)
+        if y in beside:
+            _label(page, (x, y), beside[y], 11)
+    _label(page, (72, 200), "The paragraph below has words in it.", 11)
+    out = layout.analyze(doc.tobytes())
+    assert len([e for e in out.elements if e.kind is Kind.EQUATION]) == count
 
 
 # --------------------------------------------------------------------------- formulas, circuits

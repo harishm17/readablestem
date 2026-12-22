@@ -54,7 +54,6 @@ MEANING_CODES = frozenset(
         "case_mismatch",
         "species_mismatch",
         "accent_mismatch",
-        "mark_mismatch",
     }
 )
 # What the compare sentences (`web.compare`) are about, for each meaning-level code.
@@ -69,7 +68,6 @@ _SAID_FOR = {
     "case_mismatch": ("case",),
     "species_mismatch": ("species",),
     "accent_mismatch": ("accent",),
-    "mark_mismatch": ("mark",),
 }
 MAX_NAMED = 3  # unknown commands named in one message
 # `\left`, `\middle` and `\right` take one delimiter: a bracket, a bar, a slash or a dot. The
@@ -104,7 +102,6 @@ class EditCheck:
     notes: list[str] = field(default_factory=list)  # ... small things, saved anyway
     unchanged: bool = False  # the LaTeX the fix already has
     has_text_layer: bool = False  # the PDF has text for this equation to compare with
-    decoded: bool = False  # that text is the characters the PDF draws as outlines
 
     @property
     def empty(self) -> bool:
@@ -129,11 +126,10 @@ def check_equation_edit(element: Element | None, fix: Fix, typed: str) -> EditCh
         equation_step.evidence(element) if element is not None else equation_step.TextLayer(None)
     )
     if display == "inline":
-        latex = equation_step.strip_trailing_punctuation(latex, equation_step.trailing_marks(layer))
+        latex = equation_step.strip_trailing_punctuation(latex)
     text = layer.text
     out = EditCheck(latex=latex, mathml=None, speech="", checks=[], display=display)
     out.has_text_layer = bool(text and any(ch.isalnum() for ch in text))
-    out.decoded = element is not None and equation_step.is_decoded(element)
     if not latex:
         return out
     out.unchanged = fix.equation is not None and _same(latex, fix.equation.latex)
