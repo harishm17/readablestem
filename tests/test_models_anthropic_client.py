@@ -183,14 +183,14 @@ def test_a_choice_field_is_sent_with_its_type():
 @pytest.mark.parametrize(
     ("model", "step", "effort"),
     [
-        (OPUS, "figure", "medium"),
-        (SONNET, "figure", "low"),
-        ("claude-opus-5-6", "figure", "high"),  # set with the step's model
-        ("claude-opus-5-6", "table", "medium"),  # not set: any model but the cheap one gets this
+        (SONNET, "figure", "high"),  # set with the step's model
+        (OPUS, "figure", "medium"),  # another model of the step: its role's effort
+        (SONNET, "table", "low"),
+        (OPUS, "table", "medium"),
     ],
 )
 def test_a_step_is_asked_at_the_effort_set_for_it_or_its_models(model, step, effort):
-    models = {"figure": "claude-opus-5-6:high", "table": "claude-opus-5-6"}
+    models = {"figure": "claude-sonnet-5-6:high"}
     wire = Wire(message_body(model=model))
     run(
         wire,
