@@ -859,11 +859,10 @@ class SplitBuilder:
             facts = states.Facts.of(job)
         summary = checked.of_result(self.result, reviewed_on=when)
         state = states.state_of(facts, states.counts_of(summary))
-        # "Ready to post" says it all; "Ready" and "Partly converted" say what remains.
-        said = state.key in {"partly_converted", "ready_remains"}
+        # "Ready to post" says it all; the others say what remains.
         return ReadyView(
             title=state.label,
-            sentence=state.message if said else "",
+            sentence="" if state.key == "ready" else state.message,
             finish=checked_words.finish_sentence(summary),
             notes=checked_words.notes_line(summary),
             shareable=state.shareable,

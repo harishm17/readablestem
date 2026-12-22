@@ -227,14 +227,11 @@ def _set_state(job: Job, key: str) -> None:
         "ready",
         "ready_remains",
         "sample",
-        "confirm_language",
-        "file_cut_off",
+        "look_first",
     }:
         job.result_json = _decide_all(job.result_json or {})
-        if key in {"confirm_language", "file_cut_off"}:  # a question nobody has answered yet
-            asks = {"code": "lang_assumed", "review": "required"}
-            if key == "file_cut_off":  # the file's last page is empty after a repair
-                asks = {"code": "file_cut_off", "page": 1, "count": 1, "review": "required"}
+        if key == "look_first":  # the file's last page is empty after a repair, and nobody answered
+            asks = {"code": "file_cut_off", "page": 1, "count": 1, "review": "required"}
             job.result_json = {
                 **job.result_json,
                 "notices": [*job.result_json.get("notices", []), asks],
@@ -265,9 +262,9 @@ def test_the_owner_of_a_file_that_looks_cut_off_continues_and_is_asked_once(web)
     run_all(web)
     with session_scope(web.ctx.factory) as session:
         job = session.scalars(select(Job)).one()
-        _set_state(job, "file_cut_off")
+        _set_state(job, "look_first")
         page = f"/jobs/{job.id}"
-    asked = states.TABLE["file_cut_off"].label
+    asked = states.TABLE["look_first"].label.format(things="1 thing")
 
     def title() -> str:
         return text_of(re.search(r"<title>(.*?)</title>", web.alice.get(page).text, re.S)[1])

@@ -62,7 +62,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 
 from readablestem.core import triage
-from readablestem.core.page_checks import NOT_HANDLED_CODES, TABLE, Section, make
+from readablestem.core.page_checks import TABLE, Section, make
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
     DocumentResult,
@@ -146,9 +146,8 @@ DERIVED_CODES = frozenset(
 # "Handled in this file", never listed as left out (F-043): the
 # table's rows of section "handled".
 # The language is a check on the document (SW20a): the owner confirms or changes it before the
-# file is "Ready to post" (`web.states`), whatever `review` an older stored notice has:
-# `LANGUAGE_CODES`, the table's rows that are always listed as not handled.
-LANGUAGE_CODES = NOT_HANDLED_CODES
+# file is "Ready to post", and the answer (`text_pass.set_document_language`) takes these off.
+LANGUAGE_CODES = frozenset({"lang_assumed", "lang_mixed"})
 
 # A PDF repaired when it was opened (`source_facts.repair_notices`). `file_cut_off`: its last
 # pages are empty. It is required until the owner continues with the pages before them
@@ -184,11 +183,11 @@ def continue_cut_off(result: DocumentResult) -> DocumentResult:
 
 
 def section(notice: Notice) -> Section:
-    """ "Handled in this file" for what was found and converted, "Not
-    handled in this file" for the other required and none, "Worth a look" for optional."""
+    """Where the row says, else "Not handled in this file" for a line that holds the document
+    and for the other required and none, "Worth a look" for optional."""
     row = TABLE.get(notice.code)
-    if row is not None and row.section is not None:
-        return row.section
+    if row is not None and (row.section is not None or row.holds):
+        return row.section or "not_handled"
     return "worth_checking" if notice.review == "optional" else "not_handled"
 
 

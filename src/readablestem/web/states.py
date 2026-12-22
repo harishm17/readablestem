@@ -38,7 +38,9 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from readablestem.core.types import DocumentResult, Notice
+from readablestem.core.page_checks import ROWS
+from readablestem.core.page_checks import TABLE as CHECK_LINES
+from readablestem.core.types import DocumentResult
 from readablestem.pipeline import checked, checked_words
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline.checked import CheckedSummary
@@ -110,33 +112,21 @@ TABLE: dict[str, Row] = {
     "being_checked": Row("Being checked", NEEDS_YOU, True),
     "partly_converted": Row("Partly converted", GAPS, True),
     "ready": Row("Ready to post", DONE, True),
-    # Finished with no decision open, but the language is a guess (SW20a): the owner confirms or
-    # changes it first, with the control on the job page. Said to the owner only; a document
-    # already shared stays shared.
-    "confirm_language": Row("Converted: confirm the language", GAPS, True),
-    # Finished with no decision open, but the PDF looks cut off (`file_cut_off`): the owner
-    # uploads a fresh copy or continues with the pages before the empty ones first.
-    "file_cut_off": Row("Converted: the file looks cut off", GAPS, True),
+    # Finished with no decision open, but some lines hold it until a person has looked
+    # (`core.page_checks`, `holds`): the message lists every one. A document already shared
+    # stays shared.
+    "look_first": Row("Converted: {things} to look at", GAPS, True),
     # Finished with no decision open, but a part is a picture, a page is left out or a
     # structure check failed (or none is stored): "Ready" and what remains (SW7).
     "ready_remains": Row("Ready", GAPS, True),
     "sample": Row("Sample", SAMPLE, True),
     "deleted": Row("Deleted on {date}", WAITING, True),
 }
-# The states that have something to keep, so "Keep for 7 days" is offered (F-316).
-KEEPS = frozenset(
-    {
-        "needs_decisions",
-        "partly_converted",
-        "ready",
-        "ready_remains",
-        "confirm_language",
-        "file_cut_off",
-    }
-)
 # The finished states with no decision open and no gap note: their message is the
-# summary's (`pipeline.checked`), never a template's.
-READY_KEYS = frozenset({"ready", "ready_remains"})
+# summary's (`pipeline.checked`) and the notices', never a template's.
+READY_KEYS = frozenset({"ready", "ready_remains", "look_first"})
+# The states that have something to keep, so "Keep for 7 days" is offered (F-316).
+KEEPS = READY_KEYS | {"needs_decisions", "partly_converted"}
 # Gap notes that converting again cannot close, so the job can still be shared.
 FINAL_GAPS = frozenset({"pages_as_pictures", "source_unread"})
 
@@ -178,7 +168,8 @@ class Step:
     """A next step: its words, where it goes, and whether it is a POST form (with the CSRF
     token) rather than a link. `kind` names it for the surfaces that draw it."""
 
-    kind: str  # "review", "download", "share", "retry", "missing", "upload", "open", "read_pages"
+    # "review", "answer", "download", "share", "retry", "missing", "upload", "open", "read_pages"
+    kind: str
     label: str
     href: str
     form: bool = False
@@ -230,6 +221,11 @@ class State:
         return self.key in KEEPS
 
     @property
+    def asks(self) -> bool:
+        """The owner has a question to answer first (`_QUESTIONS`), on the job page."""
+        return any(s.kind == "answer" for s in self.steps)
+
+    @property
     def shareable(self) -> bool:
         """Whole enough to give to students: ready (the student page says what is a picture
         or left out, `pipeline.checked`), or partly converted only because pages are kept as
@@ -237,7 +233,7 @@ class State:
         cannot read either); not a job a cap or an outage stopped part way, whose missing
         parts can still be converted."""
         if self.key in READY_KEYS:
-            return True
+            return not self.asks
         return self.key == "partly_converted" and all(g.code in FINAL_GAPS for g in self.gaps)
 
     @property
@@ -269,7 +265,7 @@ class State:
     def download_in_status(self) -> bool:
         """The status box ends with the download button: a finished state that asks the owner
         nothing first (the language and a cut-off file have their question on the page)."""
-        return self.key in ("ready", "ready_remains", "partly_converted")
+        return self.key in READY_KEYS | {"partly_converted"} and not self.asks
 
 
 @dataclass(frozen=True)
@@ -712,127 +708,35 @@ def stopped_for_scans(job: Facts) -> bool:
     return job.status == JobStatus.FAILED and job.error_code in words.IMAGE_PAGE_FAILS
 
 
-def _unanalysed_pages(result: Mapping[str, Any] | None) -> int:
-    """Pages of a stored result whose drawings were not analysed (a notice each)."""
-    notices = (result or {}).get("notices") or []
-    return len({n.get("page") for n in notices if n.get("code") == "drawings_not_analysed"})
-
-
-# Required notices that no decision stands behind, so the summary cannot count them: each keeps a
-# finished job at "Ready", with its sentence. A required notice whose fix is the decision (a
-# table kept as an image, a formula LaTeX could not read) is not here: the summary counts that.
-_HOLDS = {
-    # `web.office_census`: the PDF may show deleted words, so it is not known to be the final text
-    "office_tracked_changes": (
-        "The Word file still has tracked changes, so look at the notes before you post it."
-    ),
-    # `source.docx_reader`: the file has the text as if every change were accepted
-    "word_tracked_changes": (
-        "The Word file still has tracked changes, so look at the notes before you post it."
-    ),
-    "word_table_flattened": (
-        "A table of the Word file is written as a list, so look at the notes before you post it."
-    ),
-    "word_objects": (
-        "Diagrams or charts in the Word file are not in this file, so look at the notes "
-        "before you post it."
-    ),
-    # `source.convert._source_lines`: LaTeX errors with no place in the result, so no decision
-    # can stand behind them
-    "source_unplaced": (
-        "LaTeX reported problems that could not be matched to a place in the converted file, so "
-        "look at the notes before you post it."
-    ),
-    # `source.convert._source_lines`: nothing compiled or printed the source, so the text was not
-    # compared with its pages; "every part the tool found was converted" would read as if it had
-    "source_not_compared": (
-        "This file was converted from the source itself and was not compared with its printed "
-        "pages: read the converted file against your own copy before you post it."
-    ),
-    # `pipeline.notices.TEXT_CODES`: a result stored before the text decision existed has the
-    # notice and no decision behind it. A result with the decision is counted by the summary.
-    "rtl_text": (
-        "The words of right-to-left text may be out of order, so look at the notes before you "
-        "post it."
-    ),
-    "option_labels": (
-        "Answer options may be run together, so look at the notes before you post it."
-    ),
-    # `layout._not_searched_notices`: the table search was not made or not finished on this page
-    # (time, or the detector could not run), so a table there may be plain text
-    "tables_not_searched": (
-        "The search for tables was not made or not finished on some pages, so a table there may "
-        "be read as plain text: look at the notes before you post it."
-    ),
-    # `layout.notices._hidden_text_notices`: a paragraph or more of words nobody sees on a typed
-    # page is left out, and may be what the page says
-    "hidden_text_check": (
-        "A page has a lot of hidden text that was left out, so compare it with the original "
-        "before you post it."
-    ),
-    # `text_pass.comment_notes`: a comment may have been written for the instructor alone (an
-    # answer, a co-author's remark), and every one is a paragraph of the student file
-    "annotations_read": (
-        "Comments in the PDF are in this file as paragraphs, so read them before you post it."
-    ),
+# The lines that hold a document until its owner answers a question on the job page (the language,
+# SW20a; a PDF that looks cut off, WS14.5): the words of the step and the heading it goes to. The
+# answer takes the line off or sets its review to "none" (`text_pass.set_document_language`,
+# `pipeline.notices.continue_cut_off`).
+_QUESTIONS = {
+    notice_rules.CUT_OFF: ("See the empty pages", "cut-off-heading"),
+    **dict.fromkeys(notice_rules.LANGUAGE_CODES, ("Confirm the language", "language-heading")),
 }
 
 
-# The language checks (SW20a), the one place they are counted: the job page, the documents list and
-# the batch page all read the state, so none keeps a rule of its own. `lang_assumed` and
-# `lang_mixed` are on the result until the owner confirms or changes the language
-# (`text_pass.set_document_language` takes them off).
-_LANGUAGE_CHECKS = {
-    "lang_assumed": (
-        "The language of this document is assumed to be English, so confirm it before you "
-        "post it: a screen reader reads the whole file in that language's voice."
-    ),
-    "lang_mixed": (
-        "No one language makes up most of this document, so confirm which it is before you "
-        "post it: a screen reader reads the whole file in that language's voice."
-    ),
-}
-
-
-def _language_check(result: Mapping[str, Any] | None) -> str:
-    """The sentence of the language check a stored result still has, "" when it has none."""
-    codes = {n.get("code") for n in (result or {}).get("notices") or []}
-    return next((text for code, text in _LANGUAGE_CHECKS.items() if code in codes), "")
-
-
-def _cut_off_check(result: Mapping[str, Any] | None) -> str:
-    """The question of a PDF that looks cut off while its owner has not answered it ("" when
-    there is none, or it is answered: the pages stay missing, which the summary says)."""
-    notices = [
-        Notice.model_validate(n) for n in (result or {}).get("notices") or [] if isinstance(n, dict)
-    ]
-    pages = notice_rules.cut_off_pages(notices, open_only=True)
-    return checked_words.cut_off_question(tuple(p + 1 for p in pages)) if pages else ""
-
-
-def _held_by_notice(result: Mapping[str, Any] | None) -> str:
-    """The sentence of a stored result's notice that holds it back (`_HOLDS`), "" when none.
-    A text notice whose element has the decision (`pipeline.notices.text_decisions`) does not:
-    that decision is in the summary's count, open or made."""
+def _held(result: Mapping[str, Any] | None, owner: bool = True) -> list[str]:
+    """The codes of every line of a stored result that holds it (`core.page_checks`, `holds`), the
+    questions first. A question is for the owner only. A text notice whose element has the
+    decision (`pipeline.notices.text_decisions`) does not hold: that decision is in the
+    summary's count, open or made."""
     data = result or {}
     decided = {
         (f.get("element_id"), notice_rules.TEXT_NOTICE_OF[f["reason"]])
         for f in data.get("fixes") or []
         if f.get("reason") in notice_rules.TEXT_NOTICE_OF
     }
-    codes = {
+    found = {
         n.get("code")
         for n in data.get("notices") or []
-        if (n.get("element_id"), n.get("code")) not in decided
+        if n.get("review") != "none" and (n.get("element_id"), n.get("code")) not in decided
     }
-    return next((message for code, message in _HOLDS.items() if code in codes), "")
-
-
-def _unanalysed_message(pages: int) -> str:
-    return (
-        f"The drawings on {checked_words.plural(pages, 'page')} were not analyzed, so look at the "
-        "notes before you post it."
-    )
+    held = [r.code for r in ROWS if r.holds and r.code in found]
+    asked = [c for c in held if c in _QUESTIONS and owner]
+    return asked + [c for c in held if c not in _QUESTIONS]
 
 
 def _facts_stamp() -> str:
@@ -846,8 +750,7 @@ def _facts_stamp() -> str:
 
 def _facts_current(stored: object) -> bool:
     """`jobs.state_facts` made by this code."""
-    # A result stored before the language check has no "language" fact: read once, made again.
-    return isinstance(stored, dict) and stored.get("by") == _facts_stamp() and "language" in stored
+    return isinstance(stored, dict) and stored.get("by") == _facts_stamp()
 
 
 def finished_facts(result: object) -> dict[str, Any] | None:
@@ -855,7 +758,7 @@ def finished_facts(result: object) -> dict[str, Any] | None:
     in `jobs.state_facts` whenever a result is stored (the `Job.result_json` set event in
     `web.db`): what its summary says (`whole`, `remains`: `counts_of`), the version that made
     it (`rerun_step`) and `plain`, whether none of the result's gap notes or notices has a
-    word to add (`gaps_of`, `_unanalysed_pages`, `_held_by_notice`). A plain result is read by
+    word to add (`gaps_of`, `_held`). A plain result is read by
     `load` from these alone; any other has its result read. `by` names the code that made
     them (`_facts_stamp`): facts made by other code are made again on first sight, so a list
     never shows a sentence or a "Ready to post" that this code would not say. None for a
@@ -872,14 +775,8 @@ def finished_facts(result: object) -> dict[str, Any] | None:
         "remains": counts.remains,
         "version": version if isinstance(version, str) else None,
         "by": _facts_stamp(),
-        "language": bool(_language_check(result)),
         "plain": not (
-            _language_check(result)
-            or _cut_off_check(result)
-            or words.outage_message(result)
-            or words.unread_message(result)
-            or _unanalysed_pages(result)
-            or _held_by_notice(result)
+            words.outage_message(result) or words.unread_message(result) or _held(result)
         ),
     }
 
@@ -895,30 +792,35 @@ def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | Non
         )
     download = Step("download", "Download", f"/jobs/{job.id}/download")
     share = Step("share", "Share", f"/jobs/{job.id}#sharing-heading")
+    held = _held(job.result_json, owner=viewer == "owner")
+    things = list(dict.fromkeys(CHECK_LINES[c].holds for c in held))
+    look = ""
+    if things:
+        which = "this" if len(things) == 1 else "these"
+        look = f"Look at {which} before you post it: {'; '.join(things)}."
     if gaps:
         actions = [g.action for g in gaps if g.action is not None]
         steps = (*actions, download) if actions else (download,)
-        return _make("partly_converted", " ".join(g.text for g in gaps), steps, gaps)
+        return _make("partly_converted", _said(*(g.text for g in gaps), look), steps, gaps)
     steps = (download, share) if viewer == "owner" else (download,)
-    if viewer == "owner" and (cut := _cut_off_check(job.result_json)):
-        see = Step("cut_off", "See the empty pages", f"/jobs/{job.id}#cut-off-heading")
-        return _make("file_cut_off", cut, (see, *steps))
-    if viewer == "owner" and (check := _language_check(job.result_json)):
-        confirm = Step("language", "Confirm the language", f"/jobs/{job.id}#language-heading")
+    if things:
+        asked = dict.fromkeys(_QUESTIONS[c] for c in held if c in _QUESTIONS)
+        answers = [Step("answer", label, f"/jobs/{job.id}#{at}") for label, at in asked]
         return _make(
-            "confirm_language", " ".join(p for p in (check, counts.remains) if p), (confirm, *steps)
+            "look_first",
+            _said(look, counts.remains),
+            (*answers, *steps),
+            things=checked_words.plural(len(things), "thing"),
         )
     if counts.whole:
-        if pages := _unanalysed_pages(job.result_json):
-            # The ink analysis ran out of work on these pages (`drawings_not_analysed`): the
-            # page cannot say everything was converted.
-            return _make("ready_remains", _unanalysed_message(pages), steps)
-        if held := _held_by_notice(job.result_json):
-            return _make("ready_remains", held, steps)
         return _make("ready", checked_words.READY_ALL, steps)
     # Not known to be whole (no summary), or a part is a picture, a page is left out or a
     # structure check failed: "Ready", and what remains, never "Ready to post".
     return _make("ready_remains", counts.remains, steps)
+
+
+def _said(*sentences: str) -> str:
+    return " ".join(s for s in sentences if s)
 
 
 # --------------------------------------------------------------------------- loading

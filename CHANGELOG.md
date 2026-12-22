@@ -18,6 +18,10 @@
 - A conversion stopped by a file with far too many drawing instructions or links says that this
   file cannot be converted as it is, not that the cause is unknown with a "Try again": each stop
   code states its kind once, beside its sentence (`outcome.FAILURES`).
+- A finished document that a person should look at before posting says "Converted: 2 things to
+  look at" and names them all: only the first was said, and none beside a part shown as a picture
+  or not converted. A Word or LaTeX file is no longer held back because nothing compared it with
+  its printed pages, which is true of every one: that line is under "How this file was read".
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

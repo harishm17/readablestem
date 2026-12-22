@@ -1,10 +1,10 @@
 """Read-only view models for templates: plain data, no ORM objects past the session.
 
 Error codes are categories; the user-facing sentences for them are `web.outcome.FAILURES`, and
-those that name what a source file holds are made here. The job page's own data (progress, the honest headline, the
-before/after card, notices, language) is built by `web.job_page` from what is read here:
-the job row, its stored progress and result, the queue ahead of it, and the day of the
-last review decision.
+those that name what a source file holds are made here. The job page's own data (progress, the
+honest headline, the before/after card, notices, language) is built by `web.job_page` from what
+is read here: the job row, its stored progress and result, the queue ahead of it, and the day of
+the last review decision.
 """
 
 from __future__ import annotations

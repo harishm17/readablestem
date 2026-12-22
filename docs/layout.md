@@ -3110,8 +3110,8 @@ The decisions in the rules, with the measured values next to each threshold in t
   a hang: 60 s a page (`INK_GUARD_S`). Such a page says
   `ink_not_analysed`, and its stored page type says why (`ink_cause`: `work` or `time`); the
   conversion writes a "not finished" fact for it (`page_type`, `work_budget` or `time_limit`),
-  and a page read for its text gets the notice `drawings_not_analysed` ("Worth a look"), so
-  the job page does not say "Everything was converted". A page not analyzed with less than a
+  and a page read for its text gets the notice `drawings_not_analysed` ("Not handled in this file"), which
+  holds the document, so the job page does not say "Everything was converted". A page not analyzed with less than a
   line of typed text is kept as its image beside that text; with a line or more it is read as
   before (its drawings are figures for the figure model), unless a drawing fills the page,
   which keeps the page image (the safety net below).
@@ -3218,7 +3218,7 @@ work, groups the kept images with one reason into one decision (`Fix.group_key`
 content-free records on `DocumentResult.page_types` (docs/output.md). Notices:
 `ocr_text_layer_ignored` (review "none") for the hidden characters of a kept page,
 `hidden_text_ignored` (optional) for those of a typed page, `hidden_text_check` (required, and
-held at "Ready" by `states._HOLDS`) when that page has 400 or more of them, and one per kept image with
+it holds the document until a person has looked) when that page has 400 or more of them, and one per kept image with
 its reason (required: its decision is the image's fix).
 
 **At upload** (`page_type.probe_pages`, in the probe child): the text of every page

@@ -1019,13 +1019,13 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   first words, and the finished job has the gap note "Parts not read" (`states.gaps_of`), so
   it is "Partly converted" and never "Ready to post".
   Three more lines go through `core.page_checks` (`convert._source_lines`): `source_unplaced`
-  (required: LaTeX reported errors the reader could not tie to a place, counted; the job is held
-  at "Ready" with its sentence), `source_figure_missing` (required: pictures the source names
-  that are not in the upload or cannot be read, counted) and `source_not_compared` (worth
-  checking): no compile witness runs for a job and
-  nothing prints a Word source, so the text was not compared with its printed pages, and the job
-  page says so, in one sentence for both kinds, instead of "Every part the tool found was
-  converted". A job stored before this has no such line and reads as before.
+  (required: LaTeX reported errors the reader could not tie to a place, counted; it holds the
+  document until a person has looked), `source_figure_missing` (required: pictures the source names
+  that are not in the upload or cannot be read, counted) and `source_not_compared` (how
+  the file was made): no compile witness runs for a job and nothing prints a Word source, so the
+  text was not compared with its printed pages. The job page says so once, in "How this file was
+  read", for both kinds, and the record lists it as not checked. It is true of every source and
+  says nothing of this one, so it holds nothing.
 - **A formula is read the same wherever it stands**, in LaTeX and in Word: in a sentence, a
   heading, a note, a term or a figure's caption it is an equation element of the block that holds
   it, so it is written as maths, and one that could not be read is that equation's one required
@@ -1479,14 +1479,15 @@ offer and the admin queue (F-213).
 | `partly_converted` | Partly converted | finished, none open, a gap note | Ready | Convert the missing items, or Download |
 | `ready` | Ready to post | finished, none open, no gap note, and the summary says ready (below) | Ready | Download, Share |
 | `ready_remains` | Ready | finished, none open, no gap note, but a part is a picture, a page is left out or a structure check failed: the message says which | Ready | Download, Share |
+| `look_first` | Converted: 2 things to look at | finished, none open, no gap note, but lines hold it until a person has looked (`holds` in `core.page_checks`): the message lists every one, then what remains | Ready | See the empty pages or Confirm the language when that is one of them, Download, Share |
 | `sample` | Sample | the recorded sample | its state's | Open |
 | `deleted` | Deleted on Nov 11, 2026 | past its deletion time (the batch page) | Needs you | Upload it again |
 
 A finished job's gaps (an outage, a budget stop, pages kept as pictures) are notes under
 the state ("Outcome codes on finished jobs", below); a note with nothing in it is not
 shown (F-319). A stopped job says nothing about decisions in its old result (F-314) and is
-not offered "Keep for 7 days": only `needs_decisions`, `partly_converted`, `ready` and
-`ready_remains` have something to keep (F-316). Steps are the owner's; a reviewer gets Review, a viewer none.
+not offered "Keep for 7 days": only `needs_decisions`, `partly_converted`, `ready`,
+`ready_remains` and `look_first` have something to keep (F-316). Steps are the owner's; a reviewer gets Review, a viewer none.
 The badge color (`status-*` in app.css) comes from the tone and only repeats the words.
 `tests/test_web_batch.py` walks every key and checks each surface prints its label.
 
@@ -1517,6 +1518,13 @@ checked, the day of the last decision and the version.
   none) the job is never "Ready to post". The documents list reads the result of every
   finished job with no decision open to get this label; a job with decisions open needs only
   its stored count.
+- A notice no decision stands behind can hold a document too. It says so once, in its row of
+  `core.page_checks` (`holds`, the name of what to look at): comments of the PDF kept as
+  paragraphs, tracked changes, hidden text left out, an assumed language, a file that looks cut
+  off. `states._held` reads the rows, so the state is `look_first` and its message names all of
+  them ("Look at these before you post it: ..."). The language and the cut-off file are questions
+  only the owner can answer: they come first, with their step, no download button stands in the
+  status box until they are answered, and a reviewer or reader is not told them.
 - "Every part the tool found was converted." is the sentence for a whole job, never
   "Everything was converted": ink the tool did not find is not counted until page facts exist.
   A LaTeX source whose reader left words or pictures unread (`checked.unread_of`, from
@@ -2640,7 +2648,8 @@ From top to bottom:
    offered it says such pages are read only when asked for and gives that route, and does not
    say the tool cannot convert them; without the option it says it cannot.
    **Every line is made in one place.** `core/page_checks.py` is the table of the lines a job can
-   show (code, page or document, tier, what measures it, where it is listed, whether the record
+   show (code, page or document, tier, what measures it, where it is listed, what it asks a person
+   to look at before the file is posted, whether the record
    lists it as not checked), and `page_checks.make` is the only way a `Notice` is made: it takes
    the tier from the table and refuses a code that is not in it, so a measured fact cannot be
    left without a line, a tier or a sentence. A test keeps the table equal to the message table, and
@@ -2671,8 +2680,8 @@ From top to bottom:
    derived from that decision while it waits and is gone once it is made, so the job is
    "Needs your decisions" and then "Ready to post" like any other. Its review card shows the
    words as the PDF gives them (`dir="auto"`, the element's `lang`) and "Looks right"; a
-   result stored before has the bare notice and keeps the job at "Ready"
-   (`states._HOLDS`). A decision on the same words carries over to a revised upload
+   result stored before has the bare notice, which holds the job
+   (`page_checks`, `holds`). A decision on the same words carries over to a revised upload
    (`carry.CARRIED_KINDS`, the words as the fingerprint).
    (`job_page.notice_lists`). The Results list counts "Pages kept as images" and
    "Handwriting kept as images" apart from the figures, the decisions name them ("the
@@ -2716,7 +2725,7 @@ From top to bottom:
 7. **Language**, one line with a "Change" control folded behind a details element:
    "Language: English (detected; your PDF did not say)" ("from your PDF",
    "assumed; ...", "you chose it" (an assumed or mixed language is a required check: the
-   job's state is "Converted: confirm the language" until this control is used,
+   job's state lists it as a thing to look at until this control is used,
    `web.states`); a result made before detection existed counts as
    "from your PDF" when the PDF has /Lang) and a select of the languages in
    `pipeline.language.LANGUAGE_NAMES` (35) with "Confirm this language" (when it was
@@ -2730,9 +2739,8 @@ From top to bottom:
    **A file that looks cut off** (F-505, `source_facts.repair_notices`): a PDF that MuPDF had to
    repair when it opened it (a download that did not finish) and whose last pages are empty
    (page type "blank": no text, picture or drawing) gets one required notice, `file_cut_off`
-   (`page` the first empty page, `count` how many, to the end of the file). The job's state is
-   "Converted: the file looks cut off" and says "This file looks cut off: pages 4 to 6 are empty.
-   Upload a fresh copy, or continue with pages 1 to 3." The owner has two ways on, in the section
+   (`page` the first empty page, `count` how many, to the end of the file). The job's state lists it as a
+   thing to look at, with the step "See the empty pages". The owner has two ways on, in the section
    "The file looks cut off" (`_job_cut_off.html`): "Upload a fresh copy" (the revise path) and
    "Continue with pages 1 to 3" (`POST /jobs/{id}/cut-off`, CSRF-checked, owner only, finished jobs
    only: `notices.continue_cut_off` sets the notice's review to "none"; the student file is not

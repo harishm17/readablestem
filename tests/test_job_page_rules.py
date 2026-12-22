@@ -8,6 +8,7 @@ layer, the notices lists and the language.
 
 from __future__ import annotations
 
+from readablestem.core import page_checks
 from readablestem.core.types import (
     DocumentResult,
     DocumentStats,
@@ -72,11 +73,31 @@ def test_a_notice_no_decision_stands_behind_holds_back_ready_to_share():
     assert state("office_comments", "optional").key == "ready"
     # a formula LaTeX could not read has its own decision: the notice is not a second hold
     assert state("source_error", "required").key == "ready"
-    held = state("office_tracked_changes", "required")
-    assert held.key == "ready_remains" and "tracked changes" in held.message
-    assert state("rtl_text", "required").key == state("option_labels", "required").key == held.key
-    # a PDF's comments are in the student file, and one may be the instructor's own note
-    assert state("annotations_read", "required").key == held.key
+    # how a Word or LaTeX file was made says nothing of this file in particular
+    assert state("source_not_compared", "optional").key == "ready"
+    holding = [
+        "office_tracked_changes",
+        "word_tracked_changes",
+        "word_table_flattened",
+        "word_objects",
+        "source_unplaced",
+        "rtl_text",
+        "option_labels",
+        "tables_not_searched",
+        "hidden_text_check",
+        "annotations_read",
+        "drawings_not_analysed",
+        "file_cut_off",
+        "lang_assumed",
+        "lang_mixed",
+    ]
+    for code in holding:
+        assert state(code, page_checks.TABLE[code].tier).key == "look_first", code
+    # every one is said, not the first alone, and so is what else remains
+    notices = [{"code": c, "review": "required"} for c in ("rtl_text", "annotations_read")]
+    facts = states.Facts(id="j", status="done", result_json={"notices": notices})
+    said = states.state_of(facts, states.Counts(0, False, "1 table is an image.")).message
+    assert "right-to-left" in said and "comments" in said and "1 table is an image." in said
 
 
 # --------------------------------------------------------------------------- the card

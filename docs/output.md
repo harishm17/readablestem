@@ -1165,8 +1165,8 @@ is listed under what was not checked. Only files stored before the structure tre
 catalog (`core/structure_move.py`) can say it: a file uploaded now keeps its tree and is read.
 
 `lang_assumed` and `lang_mixed` are required checks: until the owner confirms the language
-or changes it, the job is not "Ready to post" (the state "Converted: confirm the
-language", `web.states`) and the open item is counted. Where the document language
+or changes it, the job is not "Ready to post" (the state says it is a thing to look at,
+`web.states`). Where the document language
 came from is `DocumentResult.lang_source`. The job page shows the language and lets the
 instructor change it: the route calls `text_pass.set_document_language(result, tag)` (a
 BCP 47 tag such as "fr" or "pt-BR", or an English name such as "French"; ValueError
@@ -1442,8 +1442,8 @@ not 25 mL.", after the text it marks, in every output: a paragraph in the HTML (
 Common Cartridge and EPUB too), a paragraph in Word, a sentence in Listen. A struck date and
 the caret that gives the new one read "October 3 ... deleted ... Note on the page: October 10"; a
 caret the file calls a replacement says "Note on the page: replace with October 10". The notice
-`annotations_read` (required) counts them and keeps a finished job at "Ready" (`web.states`
-`_HOLDS`): a comment may have been written for the instructor alone, and every one is in the
+`annotations_read` (required) counts them and holds a finished job until a person has looked
+(`core.page_checks`, `holds`): a comment may have been written for the instructor alone, and every one is in the
 student file. `attachments_not_converted` (optional) names the files attached to the PDF ("The
 files: “rubric.txt”") on the job page. Neither adds a decision; the note paragraph is an
 ordinary one, whose words an instructor may change. No tool takes one paragraph out: the
