@@ -1708,7 +1708,6 @@ def summarise(
         pages=len(records),
         converted=converted,
         fell_back=len(records) - converted - len(left_typed),
-        left_typed=len(left_typed),
         calls=sum(r.calls for r in records),
         cost_usd=round(sum(r.cost_usd for r in records), 8),
         blocks=sum(r.blocks for r in records),

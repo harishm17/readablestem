@@ -139,8 +139,6 @@ LAYOUT = "layout"  # layout doubts the words of a paragraph or list item
 UNPROVEN = "unproven"  # a figure called decorative that nothing proves is
 NOTE = "note"  # never asks
 
-CLASSES = (FILE, READERS, GEOMETRY, NOTHING_MADE, UNDER_LINE, SOURCE, LAYOUT, UNPROVEN, NOTE)
-
 
 @dataclass(frozen=True)
 class Reason:

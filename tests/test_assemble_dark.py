@@ -74,13 +74,14 @@ def test_the_page_text_reaches_contrast_in_both_schemes():
     plain, dark = split_dark_css(student_sheet.CORE)
     light_bg, light_fg = declared(plain, "body", "background"), declared(plain, "body", "color")
     dark_bg, dark_fg = declared(dark, "body", "background"), declared(dark, "body", "color")
-    assert light_bg == contrast.OUTPUT_BACKGROUND and dark_bg == contrast.DARK_BACKGROUND
+    assert light_bg == contrast.OUTPUT_BACKGROUND
     assert ratio(light_fg, light_bg) >= 7 and ratio(dark_fg, dark_bg) >= 7
 
 
 def test_borders_and_focus_rings_reach_3_to_1_in_both_schemes():
     plain, dark = split_dark_css(student_sheet.CORE)
-    for css, bg in ((plain, contrast.OUTPUT_BACKGROUND), (dark, contrast.DARK_BACKGROUND)):
+    dark_bg = declared(dark, "body", "background")
+    for css, bg in ((plain, contrast.OUTPUT_BACKGROUND), (dark, dark_bg)):
         boxes = (
             declared(css, ".flagged, .notice, .flagged-inline", "border-color")
             if css is dark
@@ -94,13 +95,15 @@ def test_borders_and_focus_rings_reach_3_to_1_in_both_schemes():
             >= 3
         )
     # The note's rule above the about section, and a figure's edge in the dark page.
-    assert ratio(declared(dark, ".about", "border-top-color"), contrast.DARK_BACKGROUND) >= 3
-    assert ratio(declared(dark, "img", "outline"), contrast.DARK_BACKGROUND) >= 3
+    assert ratio(declared(dark, ".about", "border-top-color"), dark_bg) >= 3
+    assert ratio(declared(dark, "img", "outline"), dark_bg) >= 3
 
 
 def test_highlighted_words_reach_contrast_in_both_schemes_and_show_in_forced_colors():
     light, dark = split_dark_css(student_sheet.HIGHLIGHT)
-    for css, page in ((light, contrast.OUTPUT_BACKGROUND), (dark, contrast.DARK_BACKGROUND)):
+    _, dark_page = split_dark_css(student_sheet.CORE)
+    dark_bg = declared(dark_page, "body", "background")
+    for css, page in ((light, contrast.OUTPUT_BACKGROUND), (dark, dark_bg)):
         band = declared(css, "mark", "background")
         assert ratio(declared(css, "mark", "color"), band) >= 4.5
         # The line under the words is what shows where the band does not (paper, forced colors).

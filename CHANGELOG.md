@@ -49,6 +49,11 @@
   returns its reading only, without the counters beside it. Among the rest: `HANDLED_CODES`,
   `BANDS`, `KEPT_REASONS`, `REFUSAL_CODES`, `FAILURE_CODES`, `STOP_CODES`, `PROMPT_SHA10`,
   `LAYOUT_SESSIONS`; the dates and the source of the price table are now in its comments.
+- Stored fields only a test read are gone: `Check.added_on` (with `html_checks.RULE_ADDED`) and
+  `ImagePagesSummary.left_typed`. New results no longer hold the keys and older ones load as
+  before. The constants only a test read went with them
+  (`triage.CLASSES`, `ABOUT_WORDING`, `LONG_PROMPT_VERSION`, `EXAM_PROMPT_VERSION`,
+  `DARK_BACKGROUND`, `chem_check.STATES`).
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

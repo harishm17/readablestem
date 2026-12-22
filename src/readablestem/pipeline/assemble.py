@@ -296,9 +296,6 @@ def about_opening(origin: str = "pdf", medium: str = "web") -> str:
     )
 
 
-ABOUT_WORDING = about_opening()
-
-
 def with_medium(html: str, medium: str) -> str:
     """The finished page with the note's first sentence saying what this file is ("an EPUB
     version"), for the exports made from the page, which read the page and not the result. The

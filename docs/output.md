@@ -1980,10 +1980,6 @@ what it uses. `tests/test_assemble_dark.py` runs axe in both schemes in Chromium
 | `html.characters` | `unreadable_character` (a character that is not text, or the gap that stands for one; see "Characters that are not text") |
 | `html.sentence_holes` | `sentence_hole` (a page kept for unread content only: a lone stop or a dangling "the -x" in its text) |
 
-A failed check of a rule added after launch carries `added_on`, the day the rule was
-added (`html_checks.RULE_ADDED`), so a document that was ready can be told why it is not
-now. Checks stored without the field load with `added_on=None`.
-
 `html_checks.axe_checks(html)` runs the vendored axe-core 4.14.0
 (`src/readablestem/pipeline/vendor/README.md`) in headless Chromium with the `wcag2a`,
 `wcag2aa`, `wcag21aa` and `wcag22aa` rules (`AXE_TAGS`; `wcag22aa` is axe's WCAG 2.2 AA set,

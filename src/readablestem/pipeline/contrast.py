@@ -15,10 +15,9 @@ import math
 RGB = tuple[int, int, int]
 
 WHITE: RGB = (255, 255, 255)
-# The output's backgrounds (`student_sheet.CORE`: body background #ffffff, and #121212 for a
-# reader whose browser asks for dark colours).
+# The output's background (`student_sheet.CORE`: body background #ffffff; a reader whose browser
+# asks for dark colours gets #121212).
 OUTPUT_BACKGROUND: RGB = WHITE
-DARK_BACKGROUND: RGB = (18, 18, 18)
 MIN_TEXT_CONTRAST = 4.5  # WCAG 1.4.3 (AA), normal-size text
 
 

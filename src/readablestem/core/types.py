@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator, Sequence
-from datetime import date
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
@@ -174,11 +173,6 @@ class Check(BaseModel):
     passed: bool
     severity: Literal["error", "warning"] = "error"
     code: str | None = None  # category when it fails, e.g. "unknown_command"
-    # The day the failed rule was added to the checks, for a rule that has one: a release's
-    # new rule can reopen a document that was ready, and the job page can say since when
-    # the rule exists. None for a check stored before rules carried a date, and for rules
-    # without one. A date, never content.
-    added_on: date | None = None
     # The check compared the reading with characters the PDF draws as outlines (decoded by
     # the layout), not with text the PDF stores: only the sentence that explains it differs.
     drawn: bool = Field(default=False, exclude_if=lambda v: not v)
@@ -1567,9 +1561,6 @@ class ImagePagesSummary(BaseModel):
     blocks: int = 0
     stopped_by: str | None = None  # a spend cap that ended the pass early
     per_page: list[ImagePageRecord] = Field(default_factory=list)
-    # Pages the page reader was asked about and could not read that stay as layout read them
-    # (maths pages, mixed pages): counted here, not in `fell_back`, which is pages kept as images.
-    left_typed: int = Field(default=0, exclude_if=lambda v: not v)
     # Results stored before 2026-12-14 may hold `second_reader`, the counts of a second reading
     # of handwritten equations that is gone; the key is ignored when they load.
 

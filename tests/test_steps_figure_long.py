@@ -23,7 +23,7 @@ from readablestem.pipeline import figure_details, options
 from readablestem.pipeline.assemble import render_html
 from readablestem.pipeline.figure_step import (
     LONG_MAX_OUTPUT_TOKENS,
-    LONG_PROMPT_VERSION,
+    LONG_PROMPT_NAME,
     LONG_RETRY_MAX_OUTPUT_TOKENS,
     MAX_OUTPUT_TOKENS,
     PROMPT_VERSION,
@@ -106,7 +106,7 @@ def codes(fix: Fix) -> set[str | None]:
 def test_on_sends_the_long_prompt_with_the_labels_fenced(long_on):
     _, client = run(long())
     (request,) = client.requests
-    assert request.prompt_version == LONG_PROMPT_VERSION != PROMPT_VERSION
+    assert request.prompt_version == load_prompt(LONG_PROMPT_NAME).version != PROMPT_VERSION
     assert request.instructions == load_prompt("figure_long").text
     assert request.max_output_tokens == LONG_MAX_OUTPUT_TOKENS
     assert request.model == MAIN_MODEL
