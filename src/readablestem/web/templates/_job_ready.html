@@ -4,60 +4,62 @@
    Plain text, no check marks or scores: it assists, it does not certify. The state is said once,
    in the status box (web/states.py); this heading names the task (F-415).
 
-   ux2-lane-a: "Where will you post it?" lists the ways the file leaves the tool, one
-   recommended, each with its own link; the posting steps are said once, in the recommended
-   one, and the checks before posting once, below. #}
+   ux2-lane-a, then ux-visual-design #12: "Where will you post it?" says the recommended way
+   once, with the posting steps; the other formats are one list of links; the checks before
+   posting are said once, below. #}
 <section id="ready" aria-labelledby="ready-heading">
   <h2 id="ready-heading">{{ state.task if state is defined else "Download" }}</h2>
   <p>{{ pg.finish.line(job.audience) }}</p>
+  {# One filled button, "Download the HTML file": at the end of the status box when the state
+     asks nothing first (`State.download_in_status`), here otherwise. #}
+  {% set in_status = state is defined and state.download_in_status and not job.is_sample %}
   <ul class="actions">
-    <li><a class="button" href="/jobs/{{ job.id }}/download">Download the HTML file</a></li>
+    {% if not in_status %}<li><a class="button" href="/jobs/{{ job.id }}/download">Download the HTML file</a></li>{% endif %}
     <li><a href="/jobs/{{ job.id }}/view" data-ph-event="result_opened">Preview the student version</a></li>
     <li><a href="/jobs/{{ job.id }}/listen">{{ "Listen as a student" if job.is_owner else "Listen to it" }}</a></li>
   </ul>
 
   {% if job.is_owner %}
+  {# ux-visual-design #12: where to post the HTML file, said once; then every other format as
+     one plain list of links, each with a one-line note. #}
   <h3 id="post-heading">Where will you post it?</h3>
-  <ul class="routes" aria-labelledby="post-heading">
-    <li class="route route-recommended" id="route-web">
-      <h4>A course site or any web page <span class="tag tag-ok">Recommended</span></h4>
-      <p>Upload the HTML file to your course and link to it where the PDF was. Do not paste it
-        into a page editor. <a href="/help/posting">How to post it in your course</a></p>
+  <div id="route-web">
+    <p><strong>A course site or any web page (recommended).</strong> Upload the HTML file to your
+      course and link to it where the PDF was. Do not paste it into a page editor.
+      <a href="/help/posting">How to post it in your course</a></p>
+  </div>
+  <h3 id="formats-heading">Other formats</h3>
+  <ul class="format-list" aria-labelledby="formats-heading">
+    {# For Canvas (pipeline/export_canvas.py): a plain link, so it works without JavaScript.
+       The course number is optional; with it the zip also holds a page to paste (a GET form). #}
+    <li id="route-canvas">
+      <a href="/jobs/{{ job.id }}/download/canvas">For Canvas (zip with images)</a>:
+      <span id="canvas-help">Canvas strips pictures from pasted pages, so the zip keeps
+        each as a file; a course number (after /courses/ in its address) adds a page to paste.</span>
+      <details class="canvas-course">
+        <summary>With a page to paste</summary>
+        <form class="canvas-download" method="get" action="/jobs/{{ job.id }}/download/canvas">
+          <div class="field">
+            <label for="canvas-course">Canvas course number (optional)</label>
+            <input type="text" id="canvas-course" name="course" class="input-short" inputmode="numeric"
+                   pattern="[0-9]{1,20}" maxlength="20" autocomplete="off">
+          </div>
+          <button type="submit" class="button-secondary" aria-describedby="canvas-help">For Canvas (zip with images)</button>
+        </form>
+      </details>
     </li>
-    {# For Canvas (pipeline/export_canvas.py): a plain GET form, so it works without
-       JavaScript. The course number is optional; with it the zip also holds a page to paste. #}
-    <li class="route" id="route-canvas">
-      <form class="canvas-download" method="get" action="/jobs/{{ job.id }}/download/canvas"
-            aria-labelledby="canvas-heading">
-        <h4 id="canvas-heading">For Canvas</h4>
-        <p id="canvas-help" class="hint">Canvas strips pictures from pasted pages, so the zip keeps
-          each as a file; a course number (after /courses/ in its address) adds a page to paste.</p>
-        <div class="field">
-          <label for="canvas-course">Canvas course number (optional)</label>
-          <input type="text" id="canvas-course" name="course" class="input-short" inputmode="numeric"
-                 pattern="[0-9]{1,20}" maxlength="20" autocomplete="off">
-        </div>
-        <button type="submit" class="button-secondary" aria-describedby="canvas-help">For Canvas (zip with images)</button>
-      </form>
-      {# T3-8: the same page as an IMS Common Cartridge, which Canvas, Blackboard, Moodle and
-         D2L import. Not yet tried in a live course; the page says so. #}
-      <p class="canvas-download"><a href="/jobs/{{ job.id }}/download/cartridge">Download as a Common Cartridge (.imscc)</a>
-        for Canvas, Blackboard, Moodle or D2L. Not yet tried in a live course:
-        <a href="/help/posting#cartridge">steps</a>.</p>
-    </li>
+    {# T3-8: the same page as an IMS Common Cartridge, which Canvas, Blackboard, Moodle and
+       D2L import. Not yet tried in a live course; the page says so. #}
+    <li id="route-cartridge"><a href="/jobs/{{ job.id }}/download/cartridge">Download as a Common Cartridge (.imscc)</a>:
+      for Canvas, Blackboard, Moodle or D2L. Not yet tried in a live course:
+      <a href="/help/posting#cartridge">steps</a>.</li>
     {# Word and EPUB (routes/exports.py): plain links to GET routes, so they work without
        JavaScript. Word needs pandoc on the server (`word_export`). #}
     {% if word_export|default(false) %}
-    <li class="route" id="route-word">
-      <h4>Word</h4>
-      <p><a class="button-secondary" href="/jobs/{{ job.id }}/download.docx">Download as Word (.docx)</a></p>
-      {% include "_word_as_words.html" %}
-    </li>
+    <li id="route-word"><a href="/jobs/{{ job.id }}/download.docx">Download as Word (.docx)</a>
+      {% include "_word_as_words.html" %}</li>
     {% endif %}
-    <li class="route" id="route-epub">
-      <h4>EPUB</h4>
-      <p><a class="button-secondary" href="/jobs/{{ job.id }}/download.epub">Download as EPUB</a></p>
-    </li>
+    <li id="route-epub"><a href="/jobs/{{ job.id }}/download.epub">Download as EPUB</a></li>
   </ul>
   {% else %}
   <ul class="actions" id="other-files">

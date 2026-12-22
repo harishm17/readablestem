@@ -11,6 +11,9 @@
 <p class="doc-file">{{ record.title }}</p>
 <p>{{ statement }}</p>
 <p class="no-print">{{ keep_note }}</p>
+{# The owner's, moved here from the document page: what the document has cost in all, from
+   the stored total (after a re-run, both runs). Not printed: the record is about the document. #}
+{% if cost_usd is not none %}<p class="no-print" id="settled-cost">Converting this document has cost {{ cost_usd|usd }} in all.</p>{% endif %}
 <ul class="actions no-print">
   <li><a class="button" href="/jobs/{{ job_id }}/record.csv">Download as a CSV file</a></li>
   <li><a href="/jobs/{{ job_id }}">Back to the document</a></li>

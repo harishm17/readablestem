@@ -2984,11 +2984,11 @@ image itself without script).
   taken off; posted as an edit, so it goes through the same checks, and offered only
   when those checks pass and the same comparison then finds no meaning-level
   difference), the edit box open, and Accept as the secondary **Accept anyway**.
-  **Symbols the reader was unsure of** (a symbol the page reader named as one it was unsure of, with what else it
+  **Symbols the tool was unsure of** (a symbol the page reader named as one it was unsure of, with what else it
   may be; `Element.alternatives`, `web/reading_chips.py`, `pipeline/page_reader_build.py`):
-  under the proposal, "Symbols the reader was unsure of" with one button for each other reading,
+  under the proposal, "Symbols the tool was unsure of" with one button for each other reading,
   grouped by the symbol of the page reading it replaces ("Where the proposal above has `X` (said
-  "capital X"), the reader was unsure; it may be:"; "the 2nd `x`" when the symbol stands more than once). A button's words say what the choice means ("Use capital X",
+  "capital X"), the tool was unsure; it may be:"; "the 2nd `x`" when the symbol stands more than once). A button's words say what the choice means ("Use capital X",
   "Use Greek rho", "Use the digit 1": from the choice's kind and the way the symbol is spoken) and
   a hidden "in equation 3" says which item; beside it, how the whole equation would then be read
   aloud, tied to the button with `aria-describedby`. At most three symbols of three options. Each is
@@ -3368,8 +3368,12 @@ px high and the lines 12 pt apart, so numbers that would cover each other move a
 to a free place (`marks._space_tags`: in a margin one of the places one number wide that fit in
 it, nearest first; beside a frame further left; where none fits they stay), at the sizes of the
 smallest page, whatever is decided.
-Under the page image the same marks are a text list in reading order (`PageView.listed`), each
-a link to the item its frame opens, with its number, kind and first words. The marks keep their own colors in forced-colors mode
+Each mark is a named link on the picture (its number or "Note", kind and state); there is no
+second list of the marks under the image: in the sticky pane it took the room of the picture and
+ran over the footer (2.4.11), and the marks and the page tabs already do its job. The pane holds
+the page's heading, its tabs, the legend and the picture only; the page's notes (the reader's
+notes, slips and the checks against the PDF's text) follow it as `.page-notes-area`, in the
+flow of the right column on a wide screen and under the picture on a narrow one. The marks keep their own colors in forced-colors mode
 (`forced-color-adjust: none` on the page frame): the page image stays white whatever the
 theme, and system colors would make them white on white. The page itself never scrolls
 sideways (320 CSS px included).
@@ -4035,7 +4039,10 @@ for the reviewer.
 "All items as a list" on the review screen, only while there is something to accept. A link
 opens `GET /jobs/{id}/accept/{equations|figures}`: the count, a sentence saying what is and is
 not included, the list (each item's label, page, the original crop beside the proposal as the card shows
-it, and a link to decide it on its own), the **Accept these N equations** button and **Cancel**. Nothing is
+it, a checkbox ticked by default, and a link to decide it on its own), the **Accept the ticked equations**
+button and **Cancel**. The form posts the ticked ids (`ids`) and every id listed (`shown`): none ticked
+accepts none, and the items left unticked come back unticked (`?out=`) when the next page of the list
+opens; a form without `shown` (an older page) accepts every id it sends, as before. Nothing is
 written by looking. The button is at the top of the list and at the bottom, so it is on screen when the page
 opens (at 1,280 and at 430 px, measured: 372 and 457 px from the top where it was 7,587 and 11,704 px down
 with 31 equations). The list is paged, `bulk_accept.PAGE_SIZE` (20) items a page, with Previous page and Next

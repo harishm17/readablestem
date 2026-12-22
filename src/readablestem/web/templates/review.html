@@ -17,6 +17,14 @@
 {% endmacro %}
 
 {% macro counted(n, one, many) %}{{ n }} {{ one if n == 1 else many }}{% endmacro %}
+{# The optional notes as the job page counts them (`triage.review_load`), then the notices. #}
+{% macro notes_checked_line() -%}
+{%- set n = notes_load.notes -%}
+{%- if n %}{{ notes_load.checked_notes }} of {{ counted(n, "note", "notes") }} checked{% endif -%}
+{%- if n and note_rows %}, {% endif -%}
+{%- if note_rows %}{{ counted(note_rows|length, "notice", "notices") }}{% endif -%}
+{%- if not n and not note_rows %}none{% endif -%}
+{%- endmacro %}
 
 {% from "_review_shared.html" import error_line, speech_lines, latex_field, alt_fields, figure_choices, figure_fallback, keep_original, own_choices, own_notes with context %}
 {% from "components/fields.html" import field, field_classes, field_error, field_aria %}
@@ -67,7 +75,9 @@
 <div class="fix-body">
   {% if item.kind in ("equation", "figure", "table", "paragraph", "list_item") and (item.crop_url or not from_source) %}
   <figure class="crop">
-    {% if item.crop_url %}
+    {% if item.omitted_writing %}
+    {{ region_image("/jobs/" ~ job.id ~ "/regions/" ~ eid ~ ".png", item.label ~ " in the PDF, outlined, with the lines around it.", none, name) }}
+    {% elif item.crop_url %}
     {{ crop_image(item, "The original " ~ name ~ " from page " ~ item.page ~ " of the " ~ (source|default("PDF")) ~ ", as an image.") }}
     {% else %}
     <p>No image of the original is available.</p>
@@ -104,7 +114,7 @@
     {# Long descriptions on: what students will also get. A data table whose values were
        read from the image is not in the student file: an optional extra, added below. #}
     {% if item.not_enough %}
-    <p class="part-label">The reader says a description cannot be enough</p>
+    <p class="part-label">The tool says a description cannot be enough</p>
     <p class="needs-proposal">{{ item.needs or "It did not say what the student must do with it." }}</p>
     {% endif %}
     {% if item.description_html %}
@@ -181,7 +191,7 @@
   <div class="button-row" id="actions-{{ eid }}" tabindex="-1">
     {% if item.kind not in ("paragraph", "list_item") %}<button type="submit" name="action" value="edit" class="button">Save edit<span class="visually-hidden"> to {{ name }}</span></button>{% endif %}
     {% if item.override %}<button type="submit" name="action" value="edit_anyway" class="button-secondary" aria-describedby="latex-error-{{ eid }}">Use my edit anyway<span class="visually-hidden"> for {{ name }}</span></button>{% endif %}
-    {% if item.can_accept %}
+    {% if item.offers_accept %}
     <button type="submit" name="action" value="accept" class="button-secondary">{{ item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
     {% endif %}
     {% if item.kind == "equation" %}{{ own_choices(item) }}{% endif %}
@@ -385,7 +395,7 @@
           <li><a href="{{ parts.link('group-' ~ g.slug) }}">{{ g.title }}</a>: {{ group_counts(g) }}</li>
           {% endfor %}
         </ul>{% endif %}</li>
-      <li><a href="{{ parts.link('optional-checks') }}">{{ strings.OPTIONAL_ITEMS }}</a>: {{ optional|length + note_rows|length }}</li>
+      <li><a href="{{ parts.link('optional-checks') }}">{{ strings.OPTIONAL_ITEMS }}</a>: {{ notes_checked_line() }}</li>
       <li><a href="{{ parts.link('decided') }}">Your decisions</a>: {{ mine|length }}</li>
       <li><a href="{{ parts.link('accepted') }}">Accepted automatically</a>: {{ auto|length }}</li>
       {% if has_pages %}<li><a href="{{ parts.link('page-changes') }}">Page changes</a></li>{% endif %}
@@ -523,7 +533,7 @@
 
 {% if parts.shows("optional-checks", "optional", "notes") %}
 <section id="optional-checks" class="review-section" aria-labelledby="optional-checks-title" tabindex="-1">
-  <h2 id="optional-checks-title">{{ strings.OPTIONAL_ITEMS }} ({{ optional|length + note_rows|length }})</h2>
+  <h2 id="optional-checks-title">{{ strings.OPTIONAL_ITEMS }}: {{ notes_checked_line() }}</h2>
   {% if optional %}
   <p>Accepted automatically with a small note; you can still change any.</p>
   {% if optional_shown %}

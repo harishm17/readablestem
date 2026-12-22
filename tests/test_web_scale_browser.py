@@ -116,7 +116,7 @@ def test_accept_all_equations_from_the_keyboard_then_undo(site, browser, job):
         "Accept equations that passed every check"
     )
     assert page.locator(".bulk-preview > li").count() == 2
-    accept = page.get_by_role("button", name="Accept these 2 equations").first  # one at each end
+    accept = page.get_by_role("button", name="Accept the ticked equations").first  # one at each end
     presses = tab_to(page, accept)
     assert presses <= 20
     page.keyboard.press("Enter")

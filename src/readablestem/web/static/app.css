@@ -188,6 +188,9 @@ main:focus { outline: none; }
 
 main { padding-bottom: var(--space-6); }
 main :is(p, li, dd) { max-width: 75ch; }
+/* A card on the list and bulk screens pairs the picture with the proposal: it takes the page's
+   width, and its sentences keep the measure above (ux-office 16). */
+main :is(.fix-list, .done-list, .bulk-preview) > li { max-width: none; }
 .lede { font-size: var(--step-2); line-height: 1.5; color: var(--ink); }
 
 /* Buttons (primary, secondary, danger, small, disabled, link) are in controls.css, shared with
@@ -389,24 +392,33 @@ tbody th { font-weight: 700; }
 }
 .status-done, .fix-accepted, .fix-edited { border-color: var(--ok); color: var(--ok); }
 .status-failed, .fix-failed { border-color: var(--err); color: var(--err); }
-.status-running, .fix-needs_review { border-color: var(--warn); color: var(--warn); }
+/* Converting, Waiting, Stopping and Canceled are drawn in ink, like any plain word: the warning
+   color means only "needs you" (decisions, a part left, a fix to review). */
+.fix-needs_review { border-color: var(--warn); color: var(--warn); }
 .status-decisions, .status-partial { border-color: var(--warn); color: var(--warn); }
 .status-sample { border-color: var(--ink-muted); color: var(--ink-muted); }
 
-.job-status { padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+.job-status { padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); }
 .job-status p { margin: var(--space-1) 0; }
+/* One row: the tag, the words beside it (a second line starts under the words, not the tag),
+   and the next step at the end; on a phone the button wraps under them. */
+.status-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.status-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); flex: 1 1 20rem; min-width: 0; }
+.status-line .status-badge { flex: none; }
+.status-text { flex: 1 1 12rem; min-width: 0; } /* under the tag only when there is no room beside it */
+.status-next { flex: none; }
 .progress-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .progress-row label { font-weight: 700; }
-progress { width: 16rem; height: 1.1rem; }
+progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
 
 .summary-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--space-2) var(--space-4); margin: var(--space-2) 0 var(--space-4); }
-.summary-list div { background: var(--surface); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); }
+/* Plain: a rule over each pair, the label muted, the value in normal weight (no tinted tiles). */
+.summary-list div { border-top: 1px solid var(--border-subtle); padding: var(--space-2) 0 0; }
 .summary-list dt { color: var(--ink-muted); }
-.summary-list dd { margin: 0; font-weight: 700; }
+.summary-list dd { margin: 0; }
 /* An address or a file name: the full row, normal weight, breaking only at its <wbr> points. */
 .summary-list .summary-long { grid-column: 1 / -1; }
 .summary-list .summary-long dd { font-weight: 400; overflow-wrap: break-word; }
-@media (forced-colors: active) { .summary-list div { border: 1px solid CanvasText; } }
 /* A state's symbol (✓ fine, ⚠ needs attention, – not known) beside its word: the shape says it
    without color, and the word still says it to a screen reader (the symbol is aria-hidden). */
 .state { margin-right: var(--space-1); }
@@ -439,6 +451,11 @@ progress { width: 16rem; height: 1.1rem; }
 .crop-scroll:focus-visible { outline-offset: 0; }
 .crop-scroll .crop-image { display: block; max-width: none; max-height: none; flex: none; border: 1px solid var(--border-subtle); background: var(--paper); }
 .crop-more { margin: var(--space-1) 0 0; color: var(--ink-muted); font-size: var(--step--1); }
+/* The picture a decision card is about, drawn larger (`crop_image(..., zoom=true)`): centred in a
+   box at least 8rem tall. Auto margins, not centring, so one wider than the box still scrolls
+   from its left edge. */
+.crop-zoom .crop-scroll { display: flex; min-height: 8rem; }
+.crop-zoom .crop-image { margin: auto; }
 .crop-box[data-more]::after {
   content: ""; position: absolute; top: 0; right: 0; width: 1.5rem; height: 100%; pointer-events: none;
   background: linear-gradient(to right, transparent, var(--border-control)); opacity: 0.45;
@@ -536,20 +553,25 @@ math[intent] mi { text-transform: none; }
 @media (min-width: 64rem) {
   .split {
     grid-template-columns: minmax(0, 1.12fr) minmax(24rem, 1fr);
-    grid-template-areas: "page decision" "page optional";
-    grid-template-rows: auto 1fr;
+    grid-template-areas: "page decision" "page optional" "page notes";
+    grid-template-rows: auto auto 1fr;
     align-items: start;
   }
   .decision-area { grid-area: decision; }
   .optional-area { grid-area: optional; }
+  .page-notes-area { grid-area: notes; }
   .page-area {
     grid-area: page; position: sticky; top: var(--sticky-offset);
     /* The window's height less what is above the pane (the header, with the window at the top:
        app.js measures --page-top) and the offset below it, so its lower edge is in the window
        on load; with no script it is the window less two offsets. */
     max-height: calc(100vh - var(--page-top, var(--sticky-offset)) - var(--sticky-offset)); display: flex; flex-direction: column;
+    /* The pane holds the page, its tabs and the picture only (the page's notes follow it in
+       the flow), so it fits the window; a document with very many page tabs scrolls inside
+       it rather than running over the footer (2.4.11). The picture keeps most of it. */
+    overflow-y: auto;
   }
-  .page-scroll { flex: 1 1 auto; min-height: 14rem; }
+  .page-scroll { flex: 1 1 auto; min-height: min(60vh, 32rem); }
 }
 /* Short windows (400% zoom on a laptop): nothing sticks, so nothing hides content. */
 @media (min-width: 64rem) and (max-height: 32rem) {
@@ -559,7 +581,7 @@ math[intent] mi { text-transform: none; }
 /* The decision */
 .decision-area {
   background: var(--bg); border: 2px solid var(--border-subtle); border-radius: var(--radius-frame);
-  padding: var(--space-4) var(--space-5) var(--space-4); box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  padding: var(--space-4) var(--space-5) var(--space-4);
   overflow-wrap: anywhere;
 }
 @media (max-width: 40rem) { .decision-area { padding: var(--space-4) var(--space-4) var(--space-4); } }
@@ -573,8 +595,15 @@ math[intent] mi { text-transform: none; }
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4);
 }
 .decision-notice p { margin: 0; }
-/* The status line when nothing was saved: empty, and a note only when a key had nothing to do. */
+/* The status line when nothing was saved: a quiet placeholder beside a decision, and a note when
+   a key had nothing to do.
+   It keeps the notice's height (one line with its 44px Undo), so the buttons below are in the
+   same place before the first decision and after it (ux-office 18). */
+.decision-notice, .decision-status:has(.status-idle) { box-sizing: border-box; min-height: calc(44px + 2 * var(--space-2) + 2px); margin: 0 0 var(--space-4); }
 .decision-status { margin: 0; }
+.decision-status:has(.status-idle) { display: flex; align-items: center; padding: var(--space-2) var(--space-3); border: 1px dashed var(--border-subtle); border-radius: var(--radius-control); }
+.status-idle { color: var(--ink-muted); font-size: var(--step--1); }
+.decision-status:has([data-key-note]:not(:empty)) .status-idle { display: none; }
 .decision-status:has([data-key-note]:not(:empty)) { margin: 0 0 var(--space-4); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-control); background: var(--surface); border-radius: var(--radius-control); }
 @media (forced-colors: active) { .decision-status:has([data-key-note]:not(:empty)) { border: 2px solid CanvasText; } }
 .undo-form { margin: 0; }
@@ -780,8 +809,10 @@ button[data-tone="quiet"]:hover { background: var(--surface); color: var(--ink);
 .decision-nav { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); }
 .decision-nav a[rel="next"] { margin-left: auto; }
 .done-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
-.shortcuts { margin-top: var(--space-4); font-size: var(--step--1); }
-.shortcuts .part-label { margin: 0 0 var(--space-1); }
+/* In the review header, under "How reviewing works": closed, one line (review_split.html). */
+.shortcuts { margin-top: var(--space-1); font-size: var(--step--1); }
+.shortcuts > summary { color: var(--ink-muted); }
+.shortcuts[open] > summary { margin-bottom: var(--space-2); }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0; }
 .keys div { display: contents; }
 .keys div[hidden] { display: none; }
@@ -831,7 +862,10 @@ fieldset.fallback > legend { padding-right: var(--space-2); }
 /* The page */
 .page-area { background: var(--desk); border-radius: var(--radius-frame); padding: var(--space-3) var(--space-4) var(--space-4); min-width: 0; }
 .page-area:focus { outline: none; }
-@media (max-width: 40rem) { .page-area { padding: var(--space-2); } }
+/* The page's notes: the page's own ground, in the flow after the sticky pane. */
+.page-notes-area { background: var(--desk); border-radius: var(--radius-frame); padding: var(--space-3) var(--space-4) var(--space-4); min-width: 0; overflow-wrap: anywhere; }
+.page-notes-area > .reader-notes:first-child { margin-top: 0; }
+@media (max-width: 40rem) { .page-area, .page-notes-area { padding: var(--space-2); } }
 .page-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); }
 .page-head h2 { margin: 0; }
 .page-of { font-weight: 400; color: var(--ink-muted); }
@@ -923,7 +957,7 @@ fieldset.fallback > legend { padding-right: var(--space-2); }
     position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-fixed);
     padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-control);
   }
-  .wrap-review { padding-bottom: 5rem; }
+  main.wrap-review { padding-bottom: 5rem; } /* the page body, not the header row or footer that share the class */
   html:has(.view-toggle) { scroll-padding-bottom: 5rem; } /* a focused control is never under the bar */
   /* The footer's last links stay above the bar when the page is scrolled to its end. */
   body:has(.view-toggle) .site-footer { padding-bottom: calc(var(--space-4) + 4rem); }
@@ -1119,15 +1153,18 @@ section.job-group { padding-top: 0; }
 #counts-detail { margin: 0 0 var(--space-4); }
 #counts-detail .summary-list { margin-top: var(--space-3); }
 
-/* "Where will you post it?": one flat list, each way with its own link, the recommended one
-   first. */
-.routes { list-style: none; margin: var(--space-2) 0 var(--space-5); padding: 0; max-width: var(--prose-max); }
-.route { border-top: 1px solid var(--border-subtle); padding: var(--space-3) 0; }
-.route:last-child { border-bottom: 1px solid var(--border-subtle); }
-.route h4 { margin: 0 0 var(--space-1); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
-.route p { margin: 0 0 var(--space-2); }
-.route .canvas-download { margin: var(--space-3) 0 0; }
-.route form.canvas-download { margin: 0; }
+/* "Other formats" (_job_ready.html): one plain list of links, each with its one-line note. */
+.format-list { list-style: none; margin: var(--space-2) 0 var(--space-5); padding: 0; }
+.format-list > li { border-top: 1px solid var(--border-subtle); padding: var(--space-2) 0; }
+.format-list > li:last-child { border-bottom: 1px solid var(--border-subtle); }
+.canvas-course { margin-top: var(--space-1); }
+.canvas-course .canvas-download { margin: var(--space-2) 0 0; }
+
+/* The document page is an Operate screen: prose, forms, the status box, cards and the rules
+   between groups are one column (`--column-max`) on the left; a table that is wider scrolls in
+   its own box, and the section that holds one may run wider. */
+main.job-page > *, main.job-page #job-body > * { max-width: var(--column-max); }
+main.job-page #job-body > section:has(.table-scroll) { max-width: none; }
 
 /* How long a document has been waiting, and the plain note when it is longer than usual. */
 .wait-note { margin: var(--space-2) 0 var(--space-3); }
@@ -1160,11 +1197,7 @@ section.job-group { padding-top: 0; }
 .text-lines li:first-child { border-top: 0; }
 .text-lines a[aria-current="true"] { font-weight: 700; }
 .line-kind { color: var(--ink-muted); }
-/* The page's marks as text, under the image (review_split.html). */
-.mark-list { list-style: none; margin: var(--space-2) 0; padding: 0; }
-.mark-list li { padding: var(--space-1) 0; border-top: 1px solid var(--border-subtle); }
-.mark-list li:first-child { border-top: 0; }
-.mark-list a[aria-current="true"] { font-weight: 700; }
+/* The page's marks as text, folded under the image (review_split.html). */
 .tool-editor { margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--mark-current); background: var(--surface); border-radius: var(--radius-control); }
 .tool-editor h4 { margin: 0 0 var(--space-2); }
 .tool-editor .heading-make { margin-top: var(--space-3); }
@@ -1204,6 +1237,9 @@ section.job-group { padding-top: 0; }
 .bulk-preview { padding-left: var(--space-5); }
 .bulk-preview li { margin: 0 0 var(--space-4); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
 .bulk-preview li p { margin: 0 0 var(--space-1); }
+.bulk-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-1); }
+.bulk-pick input { width: 1.5rem; height: 1.5rem; margin: 0; }
+.bulk-pick label { cursor: pointer; }
 .report-link { margin: var(--space-3) 0 0; font-size: var(--step-0); }
 .report-link a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .report-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }

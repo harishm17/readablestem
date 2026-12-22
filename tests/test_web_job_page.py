@@ -113,16 +113,18 @@ def test_a_pdf_with_no_content_says_so_in_the_status_box(web):
 
 
 def test_the_job_page_shows_no_model_cost(web):
-    """T1-11, then WS10.9: the model's cost is for the admin page. The owner's page says one
-    thing about money, once the job is done: what the document has cost in all (`$0.50` here)."""
+    """T1-11, then WS10.9: the model's cost is for the admin page. The owner is told one thing
+    about money, once the job is done, on the document's Record page (not the document page):
+    what the document has cost in all (`$0.50` here)."""
     job_id = convert(web)
     with session_scope(web.ctx.factory) as session:
         job = session.get(Job, job_id)
         assert job is not None
         job.cost_usd = 0.5  # an earlier attempt was interrupted after spending
     html = web.browser.get(f"/jobs/{job_id}").text
-    assert "Model cost" not in html and "$0.012" not in html
-    assert html.count("$0.50") == 1 and 'id="settled-cost"' in html
+    assert "Model cost" not in html and "$0.012" not in html and "$0.50" not in html
+    record = web.browser.get(f"/jobs/{job_id}/record").text
+    assert record.count("$0.50") == 1 and 'id="settled-cost"' in record
 
 
 @pytest.fixture

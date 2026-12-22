@@ -184,17 +184,15 @@ MATERIALS: tuple[Material, ...] = (
         key="page_reader",
         switches=("feature_page_reader",),
         what="A picture of each typed page that holds math, with the page's own text, for the "
-        "page reader to read the page, also when the page has handwriting or a picture on it; "
+        "tool to read the page, also when the page has handwriting or a picture on it; "
         "and, for a figure that needs a closer look, a larger picture of that figure. Scanned "
         "and handwritten pages are sent only when you ask for them to be converted.",
         stored="The page as read, its text, its equations, tables and figure descriptions, is "
         "kept with the document, and what it read that needs your decision is shown to you "
         "to decide.",
         short="page pictures",
-        label="Pictures of whole pages the page reader takes, with their text, and of figures",
-        vendor=(
-            ("also", "pictures of whole pages, and of figures on them, that the page reader reads"),
-        ),
+        label="Pictures of whole pages the tool takes, with their text, and of figures",
+        vendor=(("also", "pictures of whole pages, and of figures on them, that the tool reads"),),
         # Stated in public as a coming change on 2026-12-11, a day before the switch goes on in
         # production (privacy.html, "Changes to this notice": before it takes effect).
         stated=date(2026, 12, 11),
@@ -205,17 +203,14 @@ MATERIALS: tuple[Material, ...] = (
         key="page_reader_no_math",
         switches=("page_reader_no_math_pages",),
         what="A picture of each typed page with no math that holds a table or a figure, or "
-        "characters the file gives no reading for, with the page's own text, for the page "
-        "reader to read the page; and, for a figure that needs a closer look, a larger picture "
+        "characters the file gives no reading for, with the page's own text, for the "
+        "tool to read the page; and, for a figure that needs a closer look, a larger picture "
         "of that figure.",
         stored="The page as read, its text, its tables and figure descriptions, is kept with "
         "the document, and what it read that needs your decision is shown to you to decide.",
         short="page pictures",
-        label="Pictures of typed pages with a table or a figure and no math that the page "
-        "reader takes",
-        vendor=(
-            ("also", "pictures of typed pages with a table or a figure that the page reader reads"),
-        ),
+        label="Pictures of typed pages with a table or a figure and no math that the tool takes",
+        vendor=(("also", "pictures of typed pages with a table or a figure that the tool reads"),),
         # Not stated in public yet, so no date: the route (R3) is built and measured (wave 18)
         # and off in production. A production start with the switch on is refused while this
         # row has no date; it gets `stated` and `starts` with the notice that announces it.
@@ -225,16 +220,16 @@ MATERIALS: tuple[Material, ...] = (
     Material(
         key="page_reader_scans",
         switches=("page_reader_scans",),
-        what="If you check “Convert scanned or handwritten pages”, the page reader also takes "
+        what="If you check “Convert scanned or handwritten pages”, the tool also takes "
         "each scanned or handwritten page and each typed page with something its text cannot "
         "explain: a picture of the whole page, with the page's own text, and a larger picture "
         "of a figure that needs a closer look, to read it.",
         stored="The page as read is kept with the document, and what it read that needs your "
         "decision is shown to you to decide.",
         short="page pictures",
-        label="Pictures of scanned, handwritten and other pages the page reader takes when you "
+        label="Pictures of scanned, handwritten and other pages the tool takes when you "
         "ask for scans",
-        vendor=(("also", "pictures of the pages the page reader takes when you ask for scans"),),
+        vendor=(("also", "pictures of the pages the tool takes when you ask for scans"),),
         # Stated in public as a coming change on 2026-12-12, a day before the switch goes on in
         # production (privacy.html, "Changes to this notice": before it takes effect).
         stated=date(2026, 12, 12),

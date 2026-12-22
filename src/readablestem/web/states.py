@@ -310,6 +310,12 @@ class State:
         """The heading over a finished job's actions: the task, never the label again (F-415)."""
         return "Review" if self.key == "needs_decisions" else "Download"
 
+    @property
+    def download_in_status(self) -> bool:
+        """The status box ends with the download button: a finished state that asks the owner
+        nothing first (the language and a cut-off file have their question on the page)."""
+        return self.key in ("ready", "ready_remains", "partly_converted")
+
 
 @dataclass(frozen=True)
 class Facts:

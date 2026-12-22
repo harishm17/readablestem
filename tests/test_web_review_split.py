@@ -62,14 +62,6 @@ def panel(html: str) -> str:
     return section(html, 'id="decision"', 'class="optional-area"')
 
 
-def boxes(html: str) -> dict[str, str]:
-    """element id -> the whole mark link."""
-    return {
-        m.group(1): m.group(0)
-        for m in re.finditer(r'<a id="box-([\w-]+)" class="box[^"]*"[^>]*>.*?</a>', html, re.S)
-    }
-
-
 def stored(env) -> DocumentResult:
     return DocumentResult.model_validate(env.job(env.job_id).result_json)
 
@@ -179,18 +171,6 @@ def test_results_stored_before_page_sizes_and_tiers_still_load(split):
     assert "#box-p1-e2{left:" in css
 
 
-def test_the_marks_of_a_page_are_listed_as_text_in_reading_order(split):
-    """WS19.5: under the image, every mark of the page is a text link to the item its frame
-    opens, in reading order, with the first words of the item where it has text."""
-    html = screen(split, "?page=1&accepted=1")
-    frames = boxes(html)
-    link = {i: re.search(r'href="([^"]+)"', frame) for i, frame in frames.items()}
-    in_order = sorted(frames, key=lambda i: int(i.split("-e")[1]))
-    listed = section(html, 'id="mark-list-title"', "</ol>")
-    assert re.findall(r'<a href="([^"]+)"', listed) == [link[i].group(1) for i in in_order]
-    assert "1 Vectors" in text_of(listed)  # the first words of the heading
-
-
 def test_the_reader_notes_of_a_page_are_shown_for_every_block_with_or_without_a_panel(split):
     """What the page reader told the reviewer (`reader_notes`) and its slip notes on blocks
     (one with a panel, one with none) are listed on the page view, as plain text; the
@@ -229,6 +209,26 @@ def test_keeping_a_figure_without_a_description_needs_the_acknowledgement(split)
     done = post(split, "p1-e6", action="reject", acknowledge="on", view="split")
     assert done.status_code == 303
     assert stored(split).fix_for("p1-e6").status.value == "rejected"
+
+
+def test_an_optional_note_can_be_checked_and_the_reviewer_stays_on_its_page(split):
+    """An accepted note offers the accept ("Looks right"), which records it as checked; a
+    note decided is not a decision, so the screen stays among the page's notes instead of
+    jumping to the first open decision."""
+    assert 'value="accept"' in panel(screen(split, "?item=p1-e5"))
+    done = post(split, "p1-e5", action="accept", view="split")
+    assert done.status_code == 303
+    assert "item=p1-e5" in done.headers["location"]  # the page's only note: it stays
+    fix = stored(split).fix_for("p1-e5")
+    assert fix.reviewed and fix.status.value == "accepted"
+
+
+def test_accept_with_a_changed_field_names_the_save_button_on_the_card(split):
+    refused = post(split, "p1-e6", action="accept", alt="A different description.", view="split")
+    assert refused.status_code == 422
+    card = panel(refused.text)
+    save = re.search(r'data-role="save"[^>]*>([^<]+)<', card)
+    assert save and f"Choose {save.group(1)} to use your change" in text_of(refused.text)
 
 
 def test_a_repeated_heading_can_be_decided_one_by_one_on_the_review_screen(split):

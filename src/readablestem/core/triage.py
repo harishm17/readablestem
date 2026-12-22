@@ -766,6 +766,14 @@ class ReviewLoad:
     # person, of any kind (as the tier counts above are). Not in `as_dict`: the eval reports
     # what the pipeline asked for.
     actions: Counter[str] = field(default_factory=Counter)
+    # Optional notes a person acted on (pressed "Looks right", edited, kept the picture): with
+    # `unopened`, every optional note. The screens' "N of M notes checked" (`notes`).
+    checked_notes: int = 0
+
+    @property
+    def notes(self) -> int:
+        """Optional notes, checked or not: a heading group counts once."""
+        return self.checked_notes + self.unopened
 
     @property
     def open_decisions(self) -> int:
@@ -800,6 +808,7 @@ class ReviewLoad:
         self.required_by_class.update(other.required_by_class)
         self.optional_by_reason.update(other.optional_by_reason)
         self.actions.update(other.actions)
+        self.checked_notes += other.checked_notes
 
     def as_dict(self) -> dict:
         return {
@@ -843,4 +852,6 @@ def review_load(fixes: Sequence[Fix]) -> ReviewLoad:
     for unit in units(fixes):
         if (action := action_of(unit)) is not None:
             load.actions[action] += 1
+            if action in DECIDED_ACTIONS and unit[0].review == "optional":
+                load.checked_notes += 1
     return load

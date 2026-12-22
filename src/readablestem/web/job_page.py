@@ -765,6 +765,10 @@ class NoticeLine:
     snippet: str = ""
     lead: str = ""
     place: str = ""
+    page: int = 0  # 1-based; 0 for the whole document
+    # The same notice on several pages, said once (`_one_line_per_repeat`): each page's number
+    # and the review screen address of its place there.
+    pages: tuple[tuple[int, str], ...] = ()
 
 
 # Notices whose element's fix is the decision they describe (a table kept as an image, a
@@ -828,6 +832,7 @@ def _line(
         snippet=found.snippet,
         lead=found.lead,
         place=found.address,
+        page=notice.page + 1 if notice.page is not None else 0,
     )
 
 
@@ -875,9 +880,32 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
             lists.worth_checking.append(line)
         else:
             lists.not_handled.append(line)
-    lists.not_handled = _one_line_per_kept_page(lists.not_handled, fixes, labels)
+    lists.not_handled = _one_line_per_repeat(
+        _one_line_per_kept_page(lists.not_handled, fixes, labels)
+    )
+    lists.worth_checking = _one_line_per_repeat(lists.worth_checking)
     lists.handled = handled_lines(current)
     return lists
+
+
+def _one_line_per_repeat(lines: list[NoticeLine]) -> list[NoticeLine]:
+    """A notice that says the same thing on several pages is one line, where the first of
+    them was, naming the pages ("Pages 6, 7, 8 and 9: ..."), each a link to it on its page,
+    with the times added up (ux-visual-design #18). A line about a decision or a named link,
+    figure or paragraph keeps its own line: what it names differs from page to page."""
+    groups: dict[tuple[str, str], list[NoticeLine]] = {}
+    for line in lines:
+        if line.page and not (line.decision or line.with_label or line.names or line.snippet):
+            groups.setdefault((line.code, line.text), []).append(line)
+    out: list[NoticeLine] = []
+    for line in lines:
+        same = groups.get((line.code, line.text), [])
+        if len(same) < 2 or not any(line is s for s in same):
+            out.append(line)
+        elif line is same[0]:
+            pages = tuple((s.page, s.place) for s in same)
+            out.append(replace(line, where="Pages", pages=pages, count=sum(s.count for s in same)))
+    return out
 
 
 def handled_lines(notices: Iterable[Notice]) -> list[HandledLine]:

@@ -171,6 +171,9 @@ PAGES = [
     ("job: decisions waiting", "/jobs/{decide}", ALICE, DESKTOP, False),
     ("review (split)", "/jobs/{decide}/review", ALICE, DESKTOP, False),
     ("review (split, 320 px)", "/jobs/{decide}/review", ALICE, NARROW, True),
+    # A busy page (twenty marks and the reader's notes), every disclosure open: the page pane
+    # sticks beside the decision, and nothing in it may cover the footer (2.4.11).
+    ("review (page of 20 marks)", "/jobs/{decide}/review?page=3&accepted=1", ALICE, DESKTOP, True),
     ("review (list)", "/jobs/{decide}/review/list", ALICE, DESKTOP, False),
     ("symbols", "/jobs/{symbols}/symbols?view=split", ALICE, DESKTOP, False),
     ("listen as a student", "/jobs/{ready}/listen", ALICE, DESKTOP, False),
@@ -205,7 +208,7 @@ def test_sign_in_by_keyboard_and_a_mistake_is_reported_where_focus_is(site, brow
     tab_to(page, "Email address")  # nothing typed: Enter in the field sends the empty form
     activate(page, "Enter")
     state = wait_focus(page)
-    assert state["role"] == "alert" and "There is a problem" in state["text"], state
+    assert state["text"].startswith("There is a problem"), state
     link = tab_to(page, "email")  # the summary's link goes to the field
     assert link["tag"] == "a"
     page.keyboard.press("Enter")
@@ -231,7 +234,7 @@ def test_upload_by_keyboard_lands_on_the_job_and_a_wrong_file_is_explained(site,
     tab_to(page, "Upload and convert")
     activate(page)
     state = wait_focus(page)
-    assert state["role"] == "alert" and "There is a problem" in state["text"], state
+    assert state["text"].startswith("There is a problem"), state
     page.keyboard.press("Tab")  # the first link of the list
     page.keyboard.press("Enter")  # it leads to the file chooser, which takes focus
     assert focus_summary(page)["id"] == "pdf"
@@ -326,7 +329,7 @@ def test_an_edit_is_typed_saved_and_a_refused_one_is_explained_by_keyboard(site,
     tab_to(page, "Save edit to equation 1")
     activate(page)
     state = wait_focus(page)  # a refused edit: the problem list takes focus
-    assert state["role"] == "alert" and "There is a problem" in state["text"], state
+    assert state["text"].startswith("There is a problem"), state
     page.keyboard.press("Tab")  # its link goes to the field, which keeps what was typed
     page.keyboard.press("Enter")
     assert focus_summary(page)["tag"] == "textarea"

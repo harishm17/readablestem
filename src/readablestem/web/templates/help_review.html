@@ -99,8 +99,8 @@
     may run together. For a LaTeX source with no picture to keep, the
     button is <strong>Leave as written</strong>: students see the LaTeX as it was written,
     marked “Not converted”.</li>
-  <li>Sometimes the reader was unsure of a symbol and named what else it may be. Then a
-    section named “Symbols the reader was unsure of” offers one button for each, such as
+  <li>Sometimes the tool was unsure of a symbol and named what else it may be. Then a
+    section named “Symbols the tool was unsure of” offers one button for each, such as
     “Use ...”.
     Nothing is chosen for you.</li>
 </ul>
@@ -217,8 +217,9 @@
   check passed. For figures, it also means the alt text was generated and is not marked
   decorative.</p>
 <p>The link opens a list of those items, {{ bulk_page_size }} to a page, each with the original and the
-  proposal. The button on the list (“Accept these N equations” or “Accept these N alt
-  texts”) accepts the ones listed on that page and nothing on the other pages. “Cancel” goes
+  proposal, and a checkbox, ticked, beside each. Untick any you want to decide on its own. The
+  button on the list (“Accept the ticked equations” or “Accept the ticked alt texts”) accepts
+  the ticked ones on that page and nothing on the other pages. “Cancel” goes
   back. Anything that failed a check or was flagged stays for you. Undo reverses the whole step.</p>
 
 <h2 id="tools">Change a page</h2>
@@ -252,9 +253,11 @@
 </ul>
 
 <h2 id="optional">Optional items</h2>
-<p>“Optional items (N)” lists items the tool accepted for you, each with a small note.
-  Nothing needs doing unless you disagree: choose one to open it and change it. “Your
-  decisions (N)” lists what you decided.</p>
+<p>“Optional items” lists items the tool accepted for you, each with a small note, and counts
+  how many of the notes you have checked. Nothing needs doing unless you disagree: choose one
+  to open it. <strong>Looks right</strong> records it as checked and keeps you on the same page,
+  on its next note; a change you save there keeps you on the page too. “Your decisions (N)”
+  lists what you decided.</p>
 
 <h2 id="undecided">Decisions you leave open</h2>
 <p>A decision you leave open is not decided for you. The document stays a draft until every

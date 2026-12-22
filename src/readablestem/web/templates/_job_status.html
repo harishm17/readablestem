@@ -8,8 +8,24 @@
 {% if page_title|default("") %}<title>{{ page_title }} | ReadableSTEM</title>
 {% endif %}
 <div id="job-status" class="job-status"{% if not job.finished %} hx-get="/jobs/{{ job.id }}/status?v={{ status_version|default(job.version) }}" hx-trigger="{{ poll_trigger }}" hx-swap="outerHTML"{% else %} data-finished="{{ job.status }}" data-state="{{ state.key }}" data-title="{{ state.label }}: {{ job.title }}" data-summary="{{ state.label }}. {{ state.message }}"{% endif %}>
-  <p><span class="status-badge status-{{ state.badge }}">{{ state.label }}</span>
-    {{ state.message }}</p>
+  {# The tag, the words, and the next step at the end of the same row (ux-visual-design #3,
+     #17): the review while decisions are open, the download once the file can go to
+     students. A state that asks the owner something first (the language, a cut-off file)
+     has its question below and no button here. #}
+  {% set next_step = none %}
+  {% if job.finished and job.status == "done" and job.summary and job.page and job.audience != "reader" and not job.is_sample %}
+    {% if state.key == "needs_decisions" and job.can_review %}
+      {% set n = job.summary.counts.decisions %}
+      {% set next_step = ("/jobs/" ~ job.id ~ "/review" ~ ("?item=" ~ job.page.first_open if job.page.first_open else ""), "Review " ~ n ~ (" decision" if n == 1 else " decisions")) %}
+    {% elif state.download_in_status %}
+      {% set next_step = ("/jobs/" ~ job.id ~ "/download", "Download the HTML file") %}
+    {% endif %}
+  {% endif %}
+  <div class="status-head">
+    <p class="status-line"><span class="status-badge status-{{ state.badge }}">{{ state.label }}</span>
+      <span class="status-text">{{ state.message }}</span></p>
+    {% if next_step %}<a class="button status-next" id="next-step" href="{{ next_step[0] }}">{{ next_step[1] }}</a>{% endif %}
+  </div>
   {# A stopped source: every file or command that stopped it, from LaTeX's own report
      (web/views.py, `source_stop_names`). Names from the source, escaped. #}
   {% if job.stop_names %}

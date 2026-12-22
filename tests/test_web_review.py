@@ -343,9 +343,25 @@ def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
 
 
 def test_figure_needs_alt_text_or_decorative(web):
+    from readablestem.web.db import Job
+
     response = post(web, "p1-e4", action="edit", alt="")
     assert response.status_code == 422
     assert "Enter alt text, or mark the figure as decorative." in response.text
+    # A figure the reader wrote nothing for has nothing to accept: Accept would keep it as a
+    # picture with no description, the outcome "Keep without a description" asks a tick for.
+    with session_scope(web.ctx.factory) as session:
+        job = session.get(Job, web.job_id)
+        assert job is not None and job.result_json is not None
+        data = DocumentResult.model_validate(job.result_json)
+        fix = data.fix_for("p1-e4")
+        assert fix is not None and fix.figure is not None
+        fix.figure.alt = ""
+        job.result_json = data.model_dump(mode="json", exclude={"html"})
+    assert 'value="accept"' not in card(review_page(web), "p1-e4")
+    response = post(web, "p1-e4", action="accept")
+    assert response.status_code == 422
+    assert "no description to accept" in response.text
 
 
 def test_a_proposal_that_failed_a_required_check_cannot_be_accepted_as_is(web):

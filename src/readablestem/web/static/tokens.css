@@ -97,6 +97,7 @@
   --page-max: 75rem;
   --review-max: 90rem;
   --prose-max: 68ch;
+  --column-max: 48rem; /* the column of an Operate screen (the document page) */
 
   /* Layers, lowest to highest. --z-raised and --z-raised-top order things inside one positioned
      parent (a sticky table heading, the current mark on a page image). --z-sticky is a bar that

@@ -31,8 +31,11 @@ from readablestem.web.views import audience_of
 router = APIRouter()
 
 
-def _record(request: Request, job_id: str, user: CurrentUser) -> tuple[record.Record, str]:
-    """The job's record, and the base of its file name."""
+def _record(
+    request: Request, job_id: str, user: CurrentUser
+) -> tuple[record.Record, str, float | None]:
+    """The job's record, the base of its file name, and what converting the document has
+    cost in all: the owner's only (WS10.9), None for anyone it is shared with."""
     ctx = get_ctx(request)
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, VIEW)
@@ -96,14 +99,16 @@ def _record(request: Request, job_id: str, user: CurrentUser) -> tuple[record.Re
             scan_cost=outcome.image_pages_cost_offered(ctx.settings),
         )
         name = download_filename(job.filename, title, job.id).removesuffix(".html")
-        return made, f"review-record-{name}"
+        cost = job.settled_usd if is_owner else None
+        return made, f"review-record-{name}", cost
 
 
 @router.get("/jobs/{job_id}/record")
 def record_page(request: Request, job_id: str, user: UserDep) -> Response:
-    made, _ = _record(request, job_id, user)
+    made, _, cost = _record(request, job_id, user)
     context = {
         "record": made,
+        "cost_usd": cost,
         "job_id": job_id,
         "statement": record.STATEMENT,
         "keep_note": record.KEEP_NOTE,
@@ -114,7 +119,7 @@ def record_page(request: Request, job_id: str, user: UserDep) -> Response:
 
 def record_csv_file(request: Request, job_id: str, user: CurrentUser) -> tuple[bytes, str]:
     """The record as the bytes of its CSV file and the file's name."""
-    made, name = _record(request, job_id, user)
+    made, name, _ = _record(request, job_id, user)
     # The mark lets Excel read the letters right.
     return ("\ufeff" + record.to_csv(made)).encode("utf-8"), name + ".csv"
 

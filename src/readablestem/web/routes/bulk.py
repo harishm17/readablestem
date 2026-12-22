@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse, Response
@@ -45,6 +46,7 @@ from readablestem.web.routes.review import (
 from readablestem.web.routes.split import review_url
 
 logger = logging.getLogger(__name__)
+NONE_TICKED = "Nothing was ticked, so nothing was accepted."
 router = APIRouter()
 
 
@@ -72,6 +74,8 @@ def confirm_page(
     labels = item_labels(result)
     found = bulk_accept.candidates(result, slug)
     listed, page, pages = bulk_accept.page_of(found, page)
+    # Items the person left unticked last time (`accept`): listed, but not ticked again.
+    left_out = set(request.query_params.getlist("out"))
     items = [
         _item(fix, elements.get(fix.element_id), numbers[fix.element_id], job.id, crop_ids, None,
               labels.get(fix.element_id), origin=result.origin)
@@ -92,6 +96,7 @@ def confirm_page(
         "job": job,
         "spec": spec,
         "items": items,
+        "left_out": left_out,
         "count": len(found),
         "counted": f"{len(found)} {spec.one if len(found) == 1 else spec.many}",
         "shown": len(items),
@@ -126,13 +131,21 @@ def accept(
     version: Annotated[str, Form()] = "",
     view: Annotated[str, Form()] = "",
     ids: Annotated[list[str] | None, Form()] = None,
+    shown: Annotated[list[str] | None, Form()] = None,
 ) -> Response:
-    """Accept the items the page listed (`ids`: the page the person was shown; without them,
-    every candidate), in one write (one Undo takes all back)."""
+    """Accept the items the page listed and the person left ticked (`ids`; `shown`: every
+    item the page listed, so that none ticked accepts none; without either, every
+    candidate), in one write (one Undo takes all back)."""
     spec = _spec(slug)
     view = _view(view)
     if not version.strip():  # a form without the version it was drawn at proves nothing
         return _stale_page(request, job_id, user, view, slug)
+    if shown is not None:
+        ids = [i for i in ids or [] if i in shown]
+        if not ids:
+            flash(request, NONE_TICKED, undo=False, kind="warning")
+            query = urlencode([("view", view), *(("out", i) for i in shown)])
+            return RedirectResponse(f"/jobs/{job_id}/accept/{spec.slug}?{query}", 303)
     try:
         changes, result, owned_id = write_review(
             request,
@@ -163,7 +176,15 @@ def accept(
     log_event(logger, "review_accept_bulk", job_id=job_id, group=slug, changed=n)
     what = spec.one if n == 1 else spec.many
     message = f"Accepted {n} {what} {spec.tail}. Undo takes them all back in one step."
-    left = len(bulk_accept.candidates(result, slug)) if ids is not None else 0
+    # What is left on the other pages: an item the person saw and left unticked stays for
+    # them to decide on its own, not offered here again.
+    passed = set(shown or ())
+    left = (
+        sum(f.element_id not in passed for f in bulk_accept.candidates(result, slug))
+        if ids is not None
+        else 0
+    )
+    unticked = [i for i in shown or () if i not in (ids or ())]
     if left:  # a page of a longer list: the next page is where the person goes on
         what_left = f"{left} more {spec.one if left == 1 else spec.many}"
         rest = f"{what_left} {'is' if left == 1 else 'are'} listed below."
@@ -171,7 +192,9 @@ def accept(
             request, f"{message} Undo is on the review screen. {rest}", undo=False, kind="success"
         )
         # The stored job's id and the kind's own name, not the address asked for.
-        where = f"/jobs/{owned_id}/accept/{spec.slug}?view={view}"
+        where = f"/jobs/{owned_id}/accept/{spec.slug}?" + urlencode(
+            [("view", view), *(("out", i) for i in unticked)]
+        )
         return RedirectResponse(where, status_code=303)
     flash(request, message, element_id=GROUP_FLASH + slug, kind="success")
     if view == LIST_VIEW:

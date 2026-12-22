@@ -16,14 +16,15 @@
 <input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="version" value="{{ job.result_version }}">
 {%- endmacro %}
 
-{# "This grid is not a table" (T3-11): its words are written one after another. #}
-{% macro not_a_table(item, view) %}
+{# "This grid is not a table" (T3-11): its words are written one after another. `main`: the
+   card's one filled button (the tool judged it not a table of data). #}
+{% macro not_a_table(item, view, main=False) %}
 {% set t = item.table %}
 {% if t and t.can_text %}
 {% set eid = item.element_id %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form not-a-table"}) %}
   {{ table_fields(view) }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="not_a_table">
-  <button type="submit" class="button-secondary" data-role="not-a-table" aria-describedby="not-a-table-note-{{ eid }}">This grid is not a table<span class="visually-hidden"> ({{ item.label|lower }})</span></button>
+  <button type="submit" class="{{ 'button' if main else 'button-secondary' }}" data-role="not-a-table" aria-describedby="not-a-table-note-{{ eid }}">This grid is not a table<span class="visually-hidden"> ({{ item.label|lower }})</span></button>
   <p class="hint" id="not-a-table-note-{{ eid }}">Its words are written in order, without rows and columns.</p>
 {% endcall %}
 {% endif %}
@@ -31,20 +32,23 @@
 
 {# The choice of a table no cell of which is a header (web/table_card.py `needs_headers`):
    the first row, the first column, or both, as the same `headers` edit "Change the table" makes
-   (the reviewer's choice is stored as the headers' source), and "not a table" beside them. #}
+   (the reviewer's choice is stored as the headers' source), and "not a table" beside them.
+   When the tool judged it not a table of data (`judged_not_data`, a matching exercise set out
+   in two columns), "not a table" comes first and is the filled button; else the first row. #}
 {% macro header_choice(item, view) %}
 {% set t = item.table %}
+{% if t.judged_not_data %}{{ not_a_table(item, view, main=True) }}{% endif %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
 {% for role, row, col, label in [("headers", true, false, "Use the first row as headers"), ("headers-col", false, true, "Use the first column as headers"), ("headers-both", true, true, "Use the first row and column as headers")] %}
 {% if row or t.can_header_col %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
   {{ table_fields(view) }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="headers">{% if row %}<input type="hidden" name="header_row" value="on">{% endif %}{% if col %}<input type="hidden" name="header_col" value="on">{% endif %}
-  <button type="submit" class="{{ 'button' if loop.first else 'button-secondary' }}" data-role="{{ role }}"{% if loop.first and view == "split" %} aria-describedby="headers-note-{{ eid }}"{% endif %}>{{ label }}<span class="visually-hidden"> in {{ name }}</span></button>
+  <button type="submit" class="{{ 'button' if loop.first and not t.judged_not_data else 'button-secondary' }}" data-role="{{ role }}"{% if loop.first and view == "split" %} aria-describedby="headers-note-{{ eid }}"{% endif %}>{{ label }}<span class="visually-hidden"> in {{ name }}</span></button>
 {% endcall %}
 {% endif %}
 {% endfor %}
-{{ not_a_table(item, view) }}
+{% if not t.judged_not_data %}{{ not_a_table(item, view) }}{% endif %}
 {% endmacro %}
 
 {# "Accept all N clean tables" (T3-11): the tables that wait although nothing was found wrong
@@ -108,6 +112,11 @@
       {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form finding-action"}) %}
         {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
         <button type="submit" class="button-secondary button-small" data-role="finding-grid">{{ f.label }}<span class="visually-hidden"> for {{ name }}</span></button>
+      {% endcall %}
+      {% elif f.fix == "not_table" and not t.needs_headers %}
+      {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form finding-action"}) %}
+        {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="not_a_table">
+        <button type="submit" class="button-secondary button-small" data-role="finding-not-a-table">{{ f.label }}<span class="visually-hidden"> ({{ name }})</span></button>
       {% endcall %}
       {% elif f.fix == "edit" %}
       <a class="finding-action" href="#table-correct-{{ eid }}" data-role="finding-edit">{{ f.label }}<span class="visually-hidden"> ({{ name }}): headers and cells</span></a>
@@ -240,35 +249,6 @@
 {% set t = item.table %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
-{{ error_line(item, "actions") }}
-{% if t.proposal and (item.can_accept or t.needs_headers) %}
-<div class="decision-bar" role="group" aria-label="Choices for {{ name }}">
-  <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
-    {% if t.needs_headers %}
-    {# No cell is a header: a person chooses (WS5.2): the first row, the first column, both, or
-       not a table. Accepting without headers is not one of the answers. #}
-    {{ header_choice(item, "split") }}
-    {% elif item.can_accept %}
-    {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
-      {{ table_fields("split") }}
-      <button type="submit" name="action" value="accept" class="button" data-role="accept">Accept<span class="visually-hidden"> {{ name }}</span></button>
-    {% endcall %}
-    {% endif %}
-  </div>
-  {% if t.needs_headers %}<p class="hint decide-note" id="headers-note-{{ eid }}">Screen readers read each header with its cells.</p>{% endif %}
-</div>
-{% elif t.local and not t.proposal %}
-<div class="decision-bar" role="group" aria-labelledby="bar-lead-{{ eid }}">
-  <p class="bar-lead" id="bar-lead-{{ eid }}">No rebuilt table: the PDF's own grid is the other way to get a table</p>
-  <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
-    {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
-      {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
-      <button type="submit" class="{{ 'button-secondary' if t.local_flat else 'button' }}" data-role="use-local" aria-describedby="local-note-{{ eid }}">Use the grid read from the PDF<span class="visually-hidden"> for {{ name }}</span></button>
-    {% endcall %}
-  </div>
-  <p class="hint decide-note" id="local-note-{{ eid }}">Students get the grid as a table, as read from the PDF; compare it with the image first.</p>
-</div>
-{% endif %}
 <div class="compare table-compare" role="group" aria-labelledby="tbl-title-{{ eid }}">
   <h3 id="tbl-title-{{ eid }}" class="part-label">{% if t.proposal %}The table in the PDF, and rebuilt{% elif t.local %}The table in the PDF, and the grid read from it{% else %}The table in the PDF{% endif %}</h3>
   <p class="cmp-label">In the PDF</p>
@@ -288,6 +268,37 @@
 </div>
 {{ table_findings(item) }}
 {{ table_correct(item, p) }}
+{# The choices come after what they are about (the two tables, the findings, the way to
+   correct it), so the bar's sticky bottom holds it in view while those are read. #}
+{{ error_line(item, "actions") }}
+{% if t.proposal and (item.offers_accept or t.needs_headers) %}
+<div class="decision-bar" role="group" aria-label="Choices for {{ name }}">
+  <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
+    {% if t.needs_headers %}
+    {# No cell is a header: a person chooses (WS5.2): the first row, the first column, both, or
+       not a table. Accepting without headers is not one of the answers. #}
+    {{ header_choice(item, "split") }}
+    {% elif item.offers_accept %}
+    {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
+      {{ table_fields("split") }}
+      <button type="submit" name="action" value="accept" class="button" data-role="accept">{{ item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
+    {% endcall %}
+    {% endif %}
+  </div>
+  {% if t.needs_headers %}<p class="hint decide-note" id="headers-note-{{ eid }}">Screen readers read each header with its cells.</p>{% endif %}
+</div>
+{% elif t.local and not t.proposal %}
+<div class="decision-bar" role="group" aria-labelledby="bar-lead-{{ eid }}">
+  <p class="bar-lead" id="bar-lead-{{ eid }}">No rebuilt table: the PDF's own grid is the other way to get a table</p>
+  <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
+    {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
+      {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
+      <button type="submit" class="{{ 'button-secondary' if t.local_flat else 'button' }}" data-role="use-local" aria-describedby="local-note-{{ eid }}">Use the grid read from the PDF<span class="visually-hidden"> for {{ name }}</span></button>
+    {% endcall %}
+  </div>
+  <p class="hint decide-note" id="local-note-{{ eid }}">Students get the grid as a table, as read from the PDF; compare it with the image first.</p>
+</div>
+{% endif %}
 {{ table_fallback(item, not t.proposal and (not t.local or t.local_flat)) }}
 {{ accept_clean(p.clean_tables, "split") }}
 {{ describe_box(item, "split") }}
@@ -333,10 +344,10 @@
   <div class="button-row" id="actions-{{ eid }}" tabindex="-1">
     {% if t.proposal and t.needs_headers %}
     {{ header_choice(item, "list") }}
-    {% elif t.proposal and item.can_accept %}
+    {% elif t.proposal and item.offers_accept %}
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
       {{ table_fields("list") }}
-      <button type="submit" name="action" value="accept" class="button">Accept<span class="visually-hidden"> {{ name }}</span></button>
+      <button type="submit" name="action" value="accept" class="button">{{ item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
     {% endcall %}
     {% endif %}
     {# Also for a grid written as text (the model said it is not a data table): the

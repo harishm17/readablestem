@@ -33,7 +33,7 @@
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 
-- Review: the symbol choices on an equation card are headed "Symbols the reader was unsure of": they
+- Review: the symbol choices on an equation card are headed "Symbols the tool was unsure of": they
   are the page reader's own doubts (`Element.alternatives`), and no second reader is left to differ.
 - Word export: a link to a list whose first item opens with a paragraph or a page marker lands in the
   item's words; before, its bookmark was an empty paragraph that took the item's number.
@@ -368,6 +368,79 @@
 - Requests sent together on a prompt the provider's cache does not hold (not sent in the last 4
   minutes) wait for the first one's answer to begin, at most 30 s, so the prompt is written to
   the cache once instead of once per request (Anthropic client).
+- Review screen: a figure with no alt text that is not decorative has nothing to accept. Accept
+  is no longer offered or taken for it (it kept the figure as a picture marked "Not converted"
+  without the tick "Keep without a description" asks for); "Save and accept" is the one filled
+  button.
+- Review screen: the page pane scrolls and the page picture keeps at least 60% of it, so the last
+  marks of a busy page can be reached; the marks as a list are folded under the picture.
+- Review screen: each decision's choices come after the picture, reading and fields they decide,
+  so the bar stays in view while you type (figure, equation, text, heading, group and table
+  cards).
+- Review screen: a small figure is drawn up to twice as large in its card; a whole page is not
+  repeated in its card; the "In words" part is left out of figure and page cards with no reading.
+- Review screen: keyboard shortcuts are one closed "Keyboard shortcuts" disclosure in the header,
+  remembered open or closed, and not shown once every decision is made.
+- Review screen at phone width: no empty band under the header (the bottom padding is for the page
+  body only).
+- Document page: the title, one muted line (file, version and date), then the status box with
+  the next step ("Review N decisions" or "Download the HTML file") at the end of its row; the
+  retention line and the exam choice are in "Settings and sharing" (the retention line stays
+  under the status box when the document is deleted within six hours).
+- Document page: the cost line ("Converting this document has cost ... in all") is on the
+  document's Record page, for the owner only, and not printed.
+- Document page: one filled download button; the other formats are one plain list of links with a
+  note each, and "(recommended)" is said in words instead of a tag.
+- Document page: a notice that repeats on several pages is one line naming the pages, each a link.
+- Document page: prose, forms, the status box and cards are one 48rem column; summary lists are
+  plain (no tinted tiles, values in normal weight); the decision card has no shadow.
+- Converting, Waiting, Stopping and Canceled are drawn in ink; the warning colour means only
+  "needs you". Progress bars use the accent colour.
+- Cancel on a converting document says "Stopping. Your file is kept." as a neutral notice, and the
+  elapsed time and steps are hidden once it is stopping; a waiting or converting document has one
+  "Delete this document" link under Cancel instead of a delete section.
+- Review screen: a table with no header cell that the check judged not a table of data (a matching
+  exercise in two columns) has "This grid is not a table" as its one filled choice, before the
+  header choices; its finding offers the same choice instead of "Change the table".
+- Review screens, messages, the record and the "who receives the pictures" list call the model
+  "the tool" (and its other reading "the second reading"), never "the reader" or "the page
+  reader". What is sent and to whom is unchanged.
+- Review screen: writing on a converted page that the reading left out has its field labelled
+  "What the writing says", shows the part outlined among the lines around it, keeps "Save and
+  accept" as the filled button, and its other choice says that students get a picture marked
+  "Not converted" that a screen reader does not read. Real figures keep "Alt text".
+- Review screen: a paragraph or list item whose answer options ran together lists the parts the
+  split would give and has "Split into one part per option" as its filled button (the page tools'
+  split, in one step). "Looks right" says students get the text as the PDF has it, and a list
+  item no longer offers "Keep the original", which gave students the same file.
+- Review screens: an optional note the tool accepted has a "Looks right" button that records it
+  as checked, and the optional list says "N of M notes checked" with the count the document
+  page's "notes not opened" comes from (`triage.review_load`); the page notices are counted apart,
+  so the three screens no longer give three numbers for the notes.
+- Review screens: checking or saving an optional note (anything that is not a decision) keeps
+  the reviewer on its page, on the next note there nobody has checked, else on the same item; it
+  used to jump to the first open decision or the finished panel. The list view does the same.
+- Review screens: "You changed the alt text" and the other unsaved-change refusals name the save
+  button the card shows ("Save and accept", "Save changes" or "Save edit"), and the keyboard
+  shortcut list names the item's own accept button ("Looks right", "Accept").
+- Review screen: the finished panel links to the next document that needs a decision, the one
+  "Review next" on My documents opens.
+- Review screens: the status line above a decision keeps the height of the "Accepted … Undo"
+  notice, so the buttons do not move after the first decision; on the list and bulk screens the
+  picture and proposal take the page's width instead of a 75-character column.
+- Accept many at once: each item has a checkbox, ticked by default; only the ticked ones are
+  accepted, none ticked accepts none, and the button reads "Accept the ticked alt texts".
+- Review screen: the list of a page's marks under the picture is gone, and the page's notes
+  (the reader's notes and the checks against the PDF's text) follow the page pane instead of
+  sitting inside it. On a page of twenty marks the pane ran past the window and its text was
+  painted over the footer, so a focused footer link could be hidden (WCAG 2.4.11); each mark on
+  the picture is already a named link.
+- Forms: the "There is a problem" summary and the out-of-date-page notice no longer carry
+  `role="alert"`. They take focus as the page loads, which reads them; the alert as well could
+  make a screen reader read them twice. Every page with a form error has it.
+- Review screens: the alt text and description hints no longer say "(this has N)". The count was
+  fixed when the page was drawn, so it was wrong as soon as the text changed; the field's
+  1,000-character limit and the checks on save still apply.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
