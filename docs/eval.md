@@ -44,8 +44,9 @@ The package version in `pyproject.toml` (0.1.0) is never bumped and is not named
 the product shows (the package's `__version__` was deleted on 2026-12-14, when the review
 record still said "ReadableSTEM 0.1.0"). The version a result is measured under is the
 **pipeline version**,
-`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.35 as of 2026-12-14; its comment lists what
-each bump changed). Every report records it as `pipeline_version`, and so does a converted
+`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.35 as of 2026-12-14; what each
+raise changed is in [CHANGELOG.md](../CHANGELOG.md) and the
+[changelog archive](changelog-archive.md)). Every report records it as `pipeline_version`, and so does a converted
 document (`DocumentResult.pipeline_version`); `eval gate` lists a change of it under the
 table. A number in these docs is quoted with the pipeline version that produced it, and a
 report from an older version is not edited to look current: it stays labeled with the
