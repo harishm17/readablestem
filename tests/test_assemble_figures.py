@@ -258,9 +258,9 @@ DECORATIVE_ANSWER = {
 )
 def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(answer):
     """WS6.4 (F-246): a logo repeated on every page and a thin rule are decoration; a photo
-    the model calls decorative, or could not read, is not: every output writes "Figure not
-    described" for it, and the job has a required decision for it, until a person decides
-    it is decoration."""
+    the model calls decorative, or could not read, is not. Every output writes words for it:
+    what kind of picture it is, with nothing to decide, or "Figure not described" and a
+    required decision when it could not be read. A person can still say it is decoration."""
     import zipfile
     from io import BytesIO
 
@@ -275,7 +275,11 @@ def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(answer
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
     output = convert_pdf(decorated_pdf(), settings=settings, client=client)
     result, html = output.result, output.result.html
-    expected = sorted(["", "", "", "", FIGURE_NOT_DESCRIBED_ALT])  # 3 logos, the rule, the photo
+    (photo,) = [e for e in result.elements if e.kind is Kind.FIGURE and e.bbox[3] - e.bbox[1] > 100]
+    proposal = result.fix_for(photo.id).figure
+    said = proposal.alt if proposal else FIGURE_NOT_DESCRIBED_ALT
+    assert said
+    expected = ["", "", "", "", said]  # 3 logos, the rule, the photo
 
     def alts(page: str) -> list[str]:
         return sorted(re.findall(r'<img\b[^>]*?\balt="([^"]*)"', page.split("<main", 1)[-1]))
@@ -284,7 +288,7 @@ def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(answer
     assert alts(export_epub.export_epub(html).content) == expected
     assert alts(export_canvas.export_canvas(html, title="T", folder="t").index_html) == expected
     heard = [i for i in listen.build_transcript(html) if i.role.startswith("Image")]
-    assert [FIGURE_NOT_DESCRIBED_ALT in i.text for i in heard] == [True]  # decoration: silent
+    assert [said in i.text for i in heard] == [True]  # decoration: silent
     if export_docx.available():
         with zipfile.ZipFile(BytesIO(export_docx.export_docx(html, title="T").data)) as docx:
             xml = docx.read("word/document.xml").decode()
@@ -293,14 +297,12 @@ def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(answer
             for tag in re.findall(r"<wp:docPr\b[^>]*>", xml)
         )
         assert described == expected
-    # The evidenced decoration passes the output's checks; the photo is the one decision.
+    # The evidenced decoration passes the output's checks; the unread photo is the one decision.
     assert all(c.passed for c in static_checks(html) if c.name.startswith("html.img_alt"))
-    (photo,) = [e for e in result.elements if e.kind is Kind.FIGURE and e.bbox[3] - e.bbox[1] > 100]
-    assert result.fix_for(photo.id).review == "required"
-    assert triage.required_decisions(result.fixes) == 1
-    # A person's decision is evidence: accepting "decorative", or checking "Decorative".
-    action, form = ("accept", {}) if answer else ("edit", {"alt": "", "decorative": "on"})
-    review.apply_review(result, photo.id, action, form)
+    assert result.fix_for(photo.id).review == ("optional" if answer else "required")
+    assert triage.required_decisions(result.fixes) == (0 if answer else 1)
+    # A person's decision is evidence.
+    review.apply_review(result, photo.id, "edit", {"alt": "", "decorative": "on"})
     assert alts(review.rerender_html(result, output.crops)) == [""] * 5
     assert triage.open_decisions(result.fixes) == 0
 

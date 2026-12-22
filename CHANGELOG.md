@@ -18,6 +18,11 @@
   ("Region | 2019 | 2020"): a value in the first row kept it from being marked.
 - A table with no caption is called "Untitled table 1 of 2" to a screen reader, not "Table 2 of 4",
   which stood beside another table's printed "Table 3".
+- A picture only the model calls decoration no longer asks a person: its own description is written
+  when the model gave one, else the file's alternative text or its kind ("Photo, probably
+  decoration"), with an optional note. A chart, a diagram or a captioned figure called decorative
+  still asks.
+- Alternative text has one limit, 300 characters. The note at 150 is gone.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

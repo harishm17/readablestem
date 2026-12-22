@@ -66,7 +66,7 @@ from readablestem.pipeline import checked_words, table_math
 from readablestem.pipeline.layout import CROP_PAD, REASON_LARGER_FONT
 from readablestem.pipeline.notices import TEXT_NOTICE_OF
 from readablestem.pipeline.speech import refresh_readings
-from readablestem.pipeline.validate import ALT_WARN_CHARS
+from readablestem.pipeline.validate import ALT_MAX_CHARS
 from readablestem.web import (
     bulk_accept,
     events,
@@ -1929,7 +1929,7 @@ def _page(
         "remaining": sum(len(g.units) for g in fix_groups),
         "stopping_line": queue.stopping_words(result.fixes),
         "remaining_by_kind": [decisions_label(g.units, g.kind) for g in fix_groups if g.pending],
-        "alt_guideline": ALT_WARN_CHARS,
+        "alt_guideline": ALT_MAX_CHARS,
         "result_version": version,
         "undo": bool(top) and undo_offer(request, view.id, user, version),
         "stale": None

@@ -52,7 +52,7 @@ from readablestem.core import triage, uid
 from readablestem.core.types import INLINE_MARKER_RE, DocumentResult, Element, Fix, Kind, Status
 from readablestem.pipeline import table_math
 from readablestem.pipeline.notices import OPTION_LABELS_REASON
-from readablestem.pipeline.validate import ALT_WARN_CHARS
+from readablestem.pipeline.validate import ALT_MAX_CHARS
 from readablestem.web import (
     bulk_accept,
     documents,
@@ -1808,7 +1808,7 @@ def split_page(
         "focus_decision": bool(flashes) and not errors,
         "errors": [{"field_id": e.field_id, "message": e.message} for e in errors],
         "flash": [],  # shown as the decision's status line instead
-        "alt_guideline": ALT_WARN_CHARS,
+        "alt_guideline": ALT_MAX_CHARS,
         "evidence_image_only": IMAGE_ONLY,
         "show_accepted": show_accepted,
         "list_url": f"/jobs/{builder.job_id}/review/list",

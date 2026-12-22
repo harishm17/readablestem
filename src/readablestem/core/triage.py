@@ -115,7 +115,8 @@ SOURCE_ROWS = (
             }
         ),
     ),
-    # a figure called decorative that nothing proves is (`pipeline.decoration`)
+    # a figure called decorative that nothing proves is: asked until 0.5.36, a note since
+    # (`pipeline.decoration`); stored results name it
     Source("decoration", RULE, 2, frozenset({"decoration_unproven"})),
 )
 SOURCES: dict[str, Source] = {row.name: row for row in SOURCE_ROWS}
@@ -136,7 +137,6 @@ NOTHING_MADE = "nothing_made"  # no usable reading: the original stays, the cont
 UNDER_LINE = "under_line"  # a picture's description, the main model's confidence under the bar
 SOURCE = "source"  # a LaTeX or Word source the reader could not read
 LAYOUT = "layout"  # layout doubts the words of a paragraph or list item
-UNPROVEN = "unproven"  # a figure called decorative that nothing proves is
 NOTE = "note"  # never asks
 
 
@@ -287,7 +287,6 @@ REASONS: tuple[Reason, ...] = (
     *_rows(FILE, _F, "decorative_conflict", "source_alt_unchecked"),
     # the main model could not answer and the cheap model's description stands unread by it
     *_rows(READERS, _F, "fallback_not_reread"),
-    *_rows(UNPROVEN, _F, "decoration_unproven"),
     *_rows(
         NOTE,
         _F,
@@ -298,6 +297,7 @@ REASONS: tuple[Reason, ...] = (
         "values_printed_unchecked",
         "fallback_answer",
         "decoration_by_rule",
+        "decoration_unproven",
         "image_page",
     ),
     # an image page's figure is a picture too: its reader's confidence stays a reason

@@ -139,19 +139,18 @@ Status rules, in order:
    confidence covers every word of the copy;
 3. non-decorative alt text failing an error-level check -> FAILED "invalid_alt";
 4. ACCEPTED when confidence clears the bar and no check failed other than a note
-   (`core.triage.REASONS`: alt text a little long, a redundant "image of"); the bar is
-   settings.auto_accept_confidence, raised to DECORATIVE_ACCEPT_CONFIDENCE for
-   decorative figures, because marking a figure decorative hides it from screen-reader
-   users entirely. Review "optional" with notes, else "none";
+   (`core.triage.REASONS`: a redundant "image of"); the bar is
+   settings.auto_accept_confidence. Review "optional" with notes, else "none";
 5. otherwise NEEDS_REVIEW.
 Rules 1-3 and 5 are review "required": the figure has no usable description yet (none
 at all, one that failed a check, one the model doubts, a caption copy, or a
 decorative answer that contradicts itself).
-Decorative figures get `FigureFix(alt="", decorative=True)` whatever alt the model wrote.
-A decorative answer that contradicts itself (a chart, diagram or table image; a figure
-with a caption; or a non-empty alt) fails the warning check
-`figure.decorative_consistency` (code `decorative_conflict`), so it is never ACCEPTED on
-confidence alone.
+An answer that calls the figure decorative and describes it is taken as its description:
+words cost a listener a second, a hidden figure cannot be asked for. A decorative answer
+with no description gets `FigureFix(alt="", decorative=True)`, which `pipeline.decoration`
+keeps only with evidence. One that contradicts itself (a chart, diagram or table image, or
+a figure with a caption) fails the warning check `figure.decorative_consistency` (code
+`decorative_conflict`), so it is never ACCEPTED on confidence alone.
 """
 
 from __future__ import annotations
@@ -215,7 +214,6 @@ WRITING_ROLES = frozenset({"text-image", "table-image"})
 TRANSCRIPTION_CHECK = figure_details.TRANSCRIPTION_CHECK
 UNCLEAR = "[unclear]"
 TINY_FIGURE_MAX_SIDE_PT = 72.0  # one inch on the page
-DECORATIVE_ACCEPT_CONFIDENCE = 0.95
 MAX_OUTPUT_TOKENS = 1024
 # A long description and a table are up to ~1,000 tokens more, plus reasoning: an answer
 # cut off by the limit fails the schema and is billed anyway. A transcription of a picture
@@ -447,19 +445,22 @@ class _Candidate:
         return self.output is not None and not has_errors(self.checks)
 
 
+def _decorative(output: FigureOutput) -> bool:
+    """Called decorative, and not described all the same."""
+    return output.decorative and not clean_alt(output.alt)
+
+
 def _decorative_conflict(output: FigureOutput, element: Element) -> bool:
     """A decorative answer that its own fields (or the page) contradict."""
-    return (
-        _identity(output.figure_type)[0] in INFORMATIVE_ROLES
-        or bool((element.caption or "").strip())
-        or bool(output.alt.strip())
+    return _identity(output.figure_type)[0] in INFORMATIVE_ROLES or bool(
+        (element.caption or "").strip()
     )
 
 
 def _evaluate(output: FigureOutput | None, calls: list[ModelCall], element: Element) -> _Candidate:
     if output is None:
         return _Candidate(output, calls)
-    if output.decorative:
+    if _decorative(output):
         conflict = _decorative_conflict(output, element)
         consistency = Check(
             name="figure.decorative_consistency",
@@ -802,14 +803,6 @@ def _rows_as_text(table: TablePictureOutput, *, raw: bool = False) -> str:
     return "\n".join(line for line in lines if line.strip("; "))
 
 
-def _accept_bar(candidate: _Candidate, settings: Settings) -> float:
-    """The accept bar for this answer, raised for a decorative one."""
-    bar = settings.auto_accept_confidence
-    if candidate.output is not None and candidate.output.decorative:
-        return max(bar, DECORATIVE_ACCEPT_CONFIDENCE)
-    return bar
-
-
 def _tagged_proposal(
     element: Element, calls: list[ModelCall], confidence: float | None = None
 ) -> Fix | None:
@@ -847,7 +840,7 @@ def _proposal(candidate: _Candidate) -> FigureFix | None:
         role=role,
         figure_type=figure_type,
         alt=candidate.alt,
-        decorative=candidate.output.decorative,
+        decorative=_decorative(candidate.output),
         long_description=details.long_description,
         data_table=details.data_table,
         data_basis=details.data_basis,
@@ -901,7 +894,7 @@ def _fix(
         return make(Status.NEEDS_REVIEW, "low_confidence", proposal=True)
     failed = [c for c in candidate.checks if not c.passed]
     notes_only = not any(triage.asks_check(Kind.FIGURE, c, element_id=element.id) for c in failed)
-    if output.confidence >= _accept_bar(candidate, settings) and notes_only:
+    if output.confidence >= settings.auto_accept_confidence and notes_only:
         return make(Status.ACCEPTED, proposal=True, review="optional" if failed else "none")
     return make(Status.NEEDS_REVIEW, proposal=True)
 
