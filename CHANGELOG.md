@@ -83,6 +83,27 @@
   reading is made again when it is shown.
 - A bold digit (`\mathbf{0}`, the zero vector; `{\bf 1}`, the vector of ones) keeps its bold in the
   page and in the reading, "bold 0", as a bold letter does.
+- A rebuilt table is asked about only when a word stands in another row, column or merged cell than
+  in the PDF: an empty row or column, or a merge of empty cells, that one of the two readings has
+  and the other lacks asks nothing (`table_step._facing`). The equations in a table's cells, the
+  table card and "Read this cell again" find a cell's place in the PDF the same way.
+- A matching question the model calls no table is written as text without a question: the numbers its
+  items open with ("3. ____") are labels, not values that would lose their column.
+- Tables a tagged PDF states are read with their merged cells (`ColSpan`, `RowSpan`). A table with one merged cell was refused before, and its grid guessed from the page.
+- The table finder has 19 fewer constants and 440 fewer lines. Gone: splitting one box into two tables,
+  strips that some cells cross, the numbered question cut off a box, and the frames joined when the
+  detector is stopped. One test says a box is a picture (four drawn shapes with no text on them, or
+  pictures over 5 % of it) where there were three, and one rule says what a "Table N" line proves.
+  Two unruled tables in one box now stay one table.
+- The rows above the first rule drawn across a table are its header, also when they hold numbers
+  ("Region | 2019 | 2020"): a value in the first row kept it from being marked.
+- A table with no caption is called "Untitled table 1 of 2" to a screen reader, not "Table 2 of 4",
+  which stood beside another table's printed "Table 3".
+- A picture only the model calls decoration no longer asks a person: its own description is written
+  when the model gave one, else the file's alternative text or its kind ("Photo, probably
+  decoration"), with an optional note. A chart, a diagram or a captioned figure called decorative
+  still asks.
+- Alternative text has one limit, 300 characters. The note at 150 is gone.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

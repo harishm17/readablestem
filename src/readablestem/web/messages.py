@@ -21,7 +21,7 @@ import math
 from dataclasses import dataclass
 
 from readablestem.core.types import Check, DocumentResult, Fix, Kind, Notice
-from readablestem.pipeline.validate import ALT_MAX_CHARS, ALT_WARN_CHARS, MAX_LATEX_CHARS
+from readablestem.pipeline.validate import ALT_MAX_CHARS, MAX_LATEX_CHARS
 from readablestem.web import strings
 
 # Failed checks, keyed by (check name, code). Names are what was checked, codes are what
@@ -266,8 +266,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "text, so clear the text or uncheck Decorative.",
     ("alt.not_empty", "empty"): "The alt text is empty: describe the figure, or mark it as "
     "decorative.",
-    ("alt.length", "too_long"): f"The alt text is long: aim for {ALT_WARN_CHARS} characters or "
-    f"fewer (over {ALT_MAX_CHARS} it cannot be saved).",
+    ("alt.length", "too_long"): f"The alt text is long: keep it to {ALT_MAX_CHARS} "
+    "characters or fewer.",
     ("alt.no_redundant_prefix", "redundant_prefix"): "The alt text starts with words like "
     '"image of", which screen readers already say, so start with what it shows.',
     ("alt.not_filename", "filename"): "The alt text looks like a file name, so describe what "
@@ -286,8 +286,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "description), so look at it before hiding it from screen readers.",
     # Decoration with evidence only (pipeline.decoration, WS6.4)
     ("figure.decoration", "decoration_unproven"): "Only the model says this figure is "
-    "decoration: it is not repeated on the pages and is not a rule, so students hear "
-    '"Figure not described" until you decide. Describe it, or accept that it is decoration.',
+    "decoration: it is not repeated on the pages and is not a rule, so it is not hidden from "
+    "screen readers. Describe it, or mark it as decorative.",
     ("figure.decoration", "decoration_by_rule"): "The figure could not be read, and it is "
     "decoration by its shape or because it repeats on the pages, so screen readers skip it; "
     "worth a look.",

@@ -189,28 +189,29 @@ fixes have `equation=None`; the original crop stays in the output, flagged.
 | 2 | Confidence < `abstain_confidence`, unless the figure's copy of a picture of writing or of a table was kept and its alt text is not empty | ABSTAINED | `low_confidence` |
 | 3 | Not decorative and the alt text fails an error-level check | FAILED | `invalid_alt` |
 | 3a | Confidence < `abstain_confidence` (a kept copy, from rule 2) | NEEDS_REVIEW, with its proposal | `low_confidence` |
-| 4 | Confidence >= the accept bar and no failed check other than a warning note: `too_long` (150-300 characters), `redundant_prefix`, `long_description_unsure` | ACCEPTED (review `optional` with notes, else `none`) | |
+| 4 | Confidence >= the accept bar and no failed check other than a warning note: `redundant_prefix`, `long_description_unsure` | ACCEPTED (review `optional` with notes, else `none`) | |
 | 5 | Otherwise | NEEDS_REVIEW | |
 
 A caption copy (`caption_copy`) is not a note: it describes nothing the reader does not
 already hear, so the figure has no usable description and needs a decision.
 
-The accept bar is `auto_accept_confidence`, raised to 0.95 (`DECORATIVE_ACCEPT_CONFIDENCE`)
-for decorative figures: marking a figure decorative hides it from screen-reader users
-entirely, so it needs more certainty. Decorative figures always get
-`FigureFix(alt="", decorative=True)`, whatever alt text the model wrote.
+The accept bar is `auto_accept_confidence`. An answer that calls the figure decorative and
+describes it all the same is taken as its description, judged like any other. One with no
+description gets `FigureFix(alt="", decorative=True)`.
 
-A decorative answer is also cross-checked against itself and the page. If the model's
-`figure_type` is `chart`, `diagram`, `table_image` or `text_image`, the figure has a caption, or the
-model wrote alt text anyway, the warning check `figure.decorative_consistency` fails
+Such an answer is also cross-checked against itself and the page. If the model's
+`figure_type` is `chart`, `diagram`, `table_image` or `text_image`, or the figure has a
+caption, the warning check `figure.decorative_consistency` fails
 with code `decorative_conflict`. The fix then goes to review whatever the confidence,
 (every figure is asked of the main model first).
 
 The model's word is not enough for empty alt text (WS6.4). After every step,
 `decoration.settle` keeps a decorative answer only with evidence: the picture repeats on
 the pages, it is a rule by its shape, or a person decided (docs/output.md "Decoration").
-Without evidence, an ACCEPTED decorative figure becomes NEEDS_REVIEW with review
-`required` and the warning check `figure.decoration` (`decoration_unproven`). A figure
+Without evidence, an ACCEPTED decorative figure is written with words, the file's own
+alternative text (`Element.source_alt`) or its kind ("Photo, probably decoration"), and stays
+ACCEPTED with review `optional` and the warning check `figure.decoration`
+(`decoration_unproven`): nobody is asked. A figure
 whose reading failed or abstained becomes ACCEPTED decoration (review `optional`, code
 `decoration_by_rule`) when the evidence says it is one, and stays a decision otherwise.
 
@@ -1137,7 +1138,7 @@ All are error-level. All 30 gold MathML equations pass.
 |---|---|---|---|
 | `alt.decorative` | `decorative_with_text` | error | decorative but the alt is not empty (returned alone) |
 | `alt.not_empty` | `empty` | error | informative figure with blank alt, or alt made only of invisible characters such as U+200B (returned alone) |
-| `alt.length` | `too_long` | warning over 150 characters, error over 300 | |
+| `alt.length` | `too_long` | error | more than 300 characters (`ALT_MAX_CHARS`) |
 | `alt.no_redundant_prefix` | `redundant_prefix` | warning | starts with "image of", "picture of", "graphic of", "photo of" or "photograph of" (optionally after "a", "an" or "the") |
 | `alt.not_filename` | `filename` | error | contains a file name with an image or document extension, or is a single camera or export name (`IMG_2041`, `DSC0042`, `figure_3_2`) |
 | `alt.no_url_or_markup` | `url_or_markup` | error | a URL, `www.`, a `javascript:` or `vbscript:` URL, a data URI, HTML tags or entities, a Markdown link, or a LaTeX command |

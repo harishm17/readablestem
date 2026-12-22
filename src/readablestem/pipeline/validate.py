@@ -1330,7 +1330,6 @@ def check_mathml(mathml: str, latex: str | None = None) -> list[Check]:
 
 # ======================================================================== alt text
 
-ALT_WARN_CHARS = 150
 ALT_MAX_CHARS = 300
 
 _REDUNDANT_PREFIX = re.compile(
@@ -1489,12 +1488,6 @@ def check_alt(alt: str, *, decorative: bool, caption: str | None = None) -> list
     if not text:
         return [_check("alt.not_empty", "empty")]
     plain = _plain(text)
-    if len(text) > ALT_MAX_CHARS:
-        length = _check("alt.length", "too_long")
-    elif len(text) > ALT_WARN_CHARS:
-        length = _check("alt.length", "too_long", "warning")
-    else:
-        length = _check("alt.length", None)
     is_filename = _has_file_name(text) or (" " not in text and _is_file_stem(text))
     is_placeholder = _is_placeholder(text, plain)
     is_caption_copy = bool(caption and caption.strip()) and _plain(
@@ -1502,7 +1495,7 @@ def check_alt(alt: str, *, decorative: bool, caption: str | None = None) -> list
     ) == _plain(_without_figure_label(caption or ""))
     return [
         _check("alt.not_empty", None),
-        length,
+        _check("alt.length", "too_long" if len(text) > ALT_MAX_CHARS else None),
         _check(
             "alt.no_redundant_prefix",
             "redundant_prefix" if _REDUNDANT_PREFIX.match(text) else None,

@@ -365,7 +365,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     ),
     "readablestem.pipeline.figure_step": (
         "TINY_FIGURE_MAX_SIDE_PT",
-        "DECORATIVE_ACCEPT_CONFIDENCE",
         "MAX_OUTPUT_TOKENS",
         "LONG_MAX_OUTPUT_TOKENS",
         "LONG_RETRY_MAX_OUTPUT_TOKENS",
@@ -403,7 +402,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "CROP_MARGIN_PX",
         "MIN_CROP_HEIGHT_PX",
     ),
-    "readablestem.pipeline.validate": ("MAX_LATEX_CHARS", "ALT_WARN_CHARS", "ALT_MAX_CHARS"),
+    "readablestem.pipeline.validate": ("MAX_LATEX_CHARS", "ALT_MAX_CHARS"),
     "readablestem.pipeline.tables": ("CROP_DPI", "CROP_PAD"),
     "readablestem.pipeline.layout.access": ("CROP_PAD", "LINE_BAND", "LINE_SIDE", "LINE_MARK"),
     # what is kept of a figure's description and data table, whoever wrote it

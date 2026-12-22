@@ -10,7 +10,7 @@ lands here and not in `assemble.py`. It writes:
   browser, and the file works without scripts, so every rebuilt table gets the wrapper:
   a narrow one simply does not scroll. A table that may be too wide for a 320 px screen
   (`estimate_min_width_em`) also takes focus, so keyboard users can scroll it, and is a
-  named group (the caption, else "Table"), so the extra tab stop says what it is. A
+  named group (the caption, else "Untitled table"), so the extra tab stop says what it is. A
   table with no caption of its own gets the element's "Table N" caption, which layout
   took out of the text, so the caption is never lost;
 - a grid that is not a table of data (`TableGrid.is_data` False: the model said so,
@@ -257,7 +257,7 @@ def _scroll_attrs(grid: TableGrid, prefix: str, name: str | None = None) -> str:
             else f'aria-labelledby="{prefix}-caption"'
         )
     else:
-        label = f'aria-label="{escape_text(name or "Table")}"'
+        label = f'aria-label="{escape_text(name or "Untitled table")}"'
     return f' role="group" {label} tabindex="0"'
 
 
@@ -331,8 +331,9 @@ def table_names(elements: Iterable[Element], fixes: Mapping[str, Fix]) -> dict[s
     """The name of each table written as a table that has no caption, by element id, so a
     screen reader's list of tables and regions tells them apart: a part that goes on from a
     captioned table on the page before (`REASON_CONTINUED`) is "<that caption>, continued";
-    any other is "Table 2 of 4", counted over the tables written as tables, as sidebars are
-    ("Table" when there is one). A caption is never invented: the name is said, not shown.
+    any other is "Untitled table 1 of 2", counted over the tables with no name of their own
+    ("Untitled table" when there is one), never "Table 2": that is another table's printed
+    number. A caption is never invented: the name is said, not shown.
     `elements` in reading order."""
     written = [
         (element, grid)
@@ -342,19 +343,23 @@ def table_names(elements: Iterable[Element], fixes: Mapping[str, Fix]) -> dict[s
         and (grid := rebuilt_grid(fix)) is not None
     ]
     names: dict[str, str] = {}
+    untitled: list[str] = []
     named_on_page: dict[int, str] = {}  # the caption of the last table of a page, if it has one
-    for number, (element, grid) in enumerate(written, 1):
+    for element, grid in written:
         caption = " ".join((grid.caption or element.caption or "").split())
         before = named_on_page.get(element.page - 1)
         if not caption and before and REASON_CONTINUED in element.reasons:
             names[element.id] = f"{before}, continued"
             caption = before
         elif not caption:
-            names[element.id] = f"Table {number} of {len(written)}" if len(written) > 1 else "Table"
+            untitled.append(element.id)
         if caption:
             named_on_page[element.page] = caption
         else:
             named_on_page.pop(element.page, None)
+    for number, element_id in enumerate(untitled, 1):
+        count = f" {number} of {len(untitled)}" if len(untitled) > 1 else ""
+        names[element_id] = f"Untitled table{count}"
     return names
 
 

@@ -748,7 +748,8 @@ def _written_through(
         if not (_INDEX.fullmatch(form.get("row", "")) and _INDEX.fullmatch(form.get("col", ""))):
             return []
         cell = find_cell(fix.table.grid, int(form["row"]), int(form["col"]))
-        eq_id = table_math.equation_id_of(cell, element.table) if cell is not None else None
+        tied = table_math.cell_equations(fix.table.grid, element.table)
+        eq_id = tied.get((cell.row, cell.col)) if cell is not None else None
         eq_fix = result.fix_for(eq_id) if eq_id else None
         if cell is None or not cell.latex or eq_id is None or eq_fix is None:
             return []
@@ -1857,8 +1858,11 @@ def cell_region(
         return "Only a cell that holds math is read as an equation."
     box = cell.bbox
     if box is None and element.table is not None:
-        counterpart = find_cell(element.table, cell.row, cell.col)
-        box = counterpart.bbox if counterpart is not None else None
+        from readablestem.pipeline.table_step import cells_behind
+
+        box = next(
+            (b[0].bbox for c, b in cells_behind(grid, element.table) if c is cell and b), None
+        )
     if box is None:
         return "This cell has no place on the page to read from. Type the LaTeX yourself."
     return grid, cell, box

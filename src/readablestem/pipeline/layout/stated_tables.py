@@ -18,7 +18,7 @@ import logging
 import statistics
 from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import pymupdf
 from pymupdf import mupdf
@@ -51,13 +51,20 @@ ACCEPT, LAYOUT, REFUSE = "accept", "layout", "refuse"
 
 @dataclass
 class Cell:
-    r: int  # stated row
-    c: int  # column
+    r: int  # stated row, the first of `rows`
+    c: int  # column, the first of `cols`
     th: bool
+    rows: int = 1  # how many rows and columns it covers (`RowSpan`, `ColSpan`)
+    cols: int = 1
     nchars: int = 0
     box: BBox | None = None  # the union of the boxes of the characters the tree gives the cell
     nested: bool = False  # a list or a table inside the cell
-    merged: bool = False  # the one cell of a row that is the whole width of the table
+
+    @property
+    def slots(self) -> list[tuple[int, int]]:
+        return list(
+            itertools.product(range(self.r, self.r + self.rows), range(self.c, self.c + self.cols))
+        )
 
 
 @dataclass
@@ -74,7 +81,7 @@ class PageChars:
 class STable:
     chars: PageChars
     index: int  # in the page's tables
-    status: str = "ok"  # ok, or why the grid was not read: walk_over, caps, span, unattributable
+    status: str = "ok"  # ok, or why the grid was not read: walk_over, caps, span, ragged...
     rows: int = 0
     cols: int = 0
     cells: list[Cell] = field(default_factory=list)
@@ -186,13 +193,12 @@ def _walk(
 
 def _grid(st: STable, els: list[_El]) -> list[list[int]] | None:
     """The rows of the Table (its `TR`s in order, through `THead`, `TBody` and `TFoot`) as the
-    elements of their cells, with the size of the grid set in `st`. None, with `st.status` set,
-    where the table is over the caps (`caps`) or states a span (`span`: a cell whose `ColSpan`
-    or `RowSpan` is not 1 is not read). A child of a row that is no cell (a `Span` that holds the
-    row's rules and shading) states nothing of the grid and is left out; `read` marks the table
-    where such a child owns a character or a Figure (`STable.stray`), which `decide` refuses. A
-    row of one cell in a table of more columns is the whole width of the table (`Cell.merged`);
-    any other row shorter or longer than the table is refused by `decide` (`ragged`)."""
+    elements of their cells, with the size of the grid and its cells set in `st` (`_place`).
+    None, with `st.status` set, where the table is over the caps (`caps`), states a span that is
+    no whole number of rows or columns (`span`), or its rows do not fill one grid (`ragged`). A
+    child of a row that is no cell (a `Span` that holds the row's rules and shading) states
+    nothing of the grid and is left out; `read` marks the table where such a child owns a
+    character or a Figure (`STable.stray`), which `decide` refuses."""
     rows: list[list[int]] = []
     stack = [(k, False) for k in reversed(els[0].kids)]
     cells = 0
@@ -217,14 +223,42 @@ def _grid(st: STable, els: list[_El]) -> list[list[int]] | None:
             st.loose = True  # a cell no row holds
         # a Caption, or anything else the file puts in a Table, is no part of the grid
     st.rows = len(rows)
-    st.cols = max((len(row) - 1 for row in rows), default=0)
-    for row in rows:
+    st.status = _place(st, els, rows)
+    return rows if st.status == "ok" else None
+
+
+def _place(st: STable, els: list[_El], rows: list[list[int]]) -> str:
+    """The cells of `rows` set in `st.cells`, in order, each in the first columns of its row that no
+    cell above reaches down into, as HTML places them; "ok", or why they make no grid. A row of
+    one cell that states no span, in a table of more columns, is the whole width of the table.
+    Every other row must fill the table's columns, once each."""
+    taken: set[tuple[int, int]] = set()
+    alone: list[Cell] = []
+    for r, row in enumerate(rows):
+        col = 0
         for k in row[1:]:
-            spans = (_attribute(els[k].obj, "ColSpan"), _attribute(els[k].obj, "RowSpan"))
-            if any(s is not None and s != 1 for s in spans):
-                st.status = "span"
-                return None
-    return rows
+            across, down = (_attribute(els[k].obj, name) for name in ("ColSpan", "RowSpan"))
+            cols, height = 1 if across is None else across, 1 if down is None else down
+            if cols < 1 or height < 1:
+                return "span"
+            while (r, col) in taken:
+                col += 1
+            height = min(height, st.rows - r)
+            if col + cols > MAX_TABLE_COLS or len(taken) + cols * height > MAX_TABLE_CELLS:
+                return "caps"
+            cell = Cell(r, col, els[k].std == "TH", height, cols)
+            if not taken.isdisjoint(cell.slots):
+                return "ragged"
+            taken.update(cell.slots)
+            st.cells.append(cell)
+            if len(row) == 2 and cell.slots == [(r, 0)]:
+                alone.append(cell)
+    st.cols = max((c for _, c in taken), default=-1) + 1
+    for cell in alone:
+        if not any((cell.r, c) in taken for c in range(1, st.cols)):
+            cell.cols = st.cols
+            taken.update(cell.slots)
+    return "ok" if len(taken) == st.rows * st.cols else "ragged"
 
 
 def read(page: pymupdf.Page) -> list[STable] | None:
@@ -358,18 +392,17 @@ def _read(page: pymupdf.Page, tree: stated._Tree) -> list[STable] | None:
         if rows is None:
             continue
         tree.spend(len(els))
-        for r, row in enumerate(rows):
+        members = [k for row in rows for k in row[1:]]
+        for at, k in enumerate(members):  # the cells of `st` are in this order (`_place`)
+            if els[k].node >= 0:
+                cell_of[els[k].node] = (i, at)
+        for row in rows:
             st.row_here.append(els[row[0]].node >= 0)
             stray_nodes.update(
                 els[k].node
                 for k in els[row[0]].kids
                 if els[k].std not in CELLS and els[k].node >= 0
             )
-            merged = len(row) == 2 and st.cols > 1
-            for c, k in enumerate(row[1:]):
-                st.cells.append(Cell(r, c, els[k].std == "TH", merged=merged))
-                if els[k].node >= 0:
-                    cell_of[els[k].node] = (i, len(st.cells) - 1)
     raw: list[dict] = []
     try:
         facts = stated._conserve(page, drawings, run, raw)
@@ -497,11 +530,12 @@ def decide(st: STable, width: float, height: float, equation: Callable[[Cell], b
     """Whether the page paints the stated table as a table of data. A statement the page does
     not bear out is refused with the check that failed: structure (a cell with no row, or a
     character or a Figure in a child of a row that is no cell), spoiled
-    (a character the table and something else may have painted), no_chars, ragged (a row whose
-    cells are not the table's columns), the lattice (`bands`, `cell_outside_slot`), too_wide, and
+    (a character the table and something else may have painted), no_chars, the lattice
+    (`bands`, `cell_outside_slot`), too_wide, and
     foreign (a character the tree gives to anything else inside the grid's box, where the cells'
     words are taken from). The rows kept are those the page paints, and those between them: a
-    table that goes on over pages is cut for each. `equation` is asked of the body cells with
+    table that goes on over pages is cut for each, and so is a cell that covers rows on both
+    sides of the cut. `equation` is asked of the body cells with
     characters (`_layout_like`)."""
     if st.status != "ok":
         return Decision(REFUSE, st.status)
@@ -509,21 +543,20 @@ def decide(st: STable, width: float, height: float, equation: Callable[[Cell], b
     if not here:
         return Decision(REFUSE, "no_rows_here")
     first, last = here[0], here[-1]
-    cells = [c for c in st.cells if first <= c.r <= last]
+    cells = []
+    for c in st.cells:
+        top, end = max(c.r, first), min(c.r + c.rows, last + 1)
+        if top < end:
+            cells.append(replace(c, r=top, rows=end - top))
     kind = _layout_like(st, cells, height, equation)
     if kind:
         return Decision(LAYOUT, kind)
-    per_row: dict[int, int] = {}
-    for c in cells:
-        per_row[c.r] = per_row.get(c.r, 0) + 1
     if st.loose or st.stray:
         return Decision(REFUSE, "structure")
     if st.spoiled:
         return Decision(REFUSE, "spoiled")
     if not any(c.box for c in cells):
         return Decision(REFUSE, "no_chars")
-    if any(n != st.cols and not (n == 1 and st.cols > 1) for n in per_row.values()):
-        return Decision(REFUSE, "ragged")
     lattice = build_lattice(cells, st.cols, first, last, width, height)
     if isinstance(lattice, str):
         return Decision(REFUSE, lattice)
@@ -657,7 +690,7 @@ def build_lattice(
     outer: BBox | None = None,
 ) -> Lattice | str:
     """The `Lattice` of the rows `first` to `last`: the column edges from the bands the cells'
-    characters cover (a merged row's cell is in no column), the row edges likewise, interior
+    characters cover (a cell over several columns tells of none), the row edges likewise, interior
     edges on the drawn rules `vrules` and `hrules` where there are any (`_edges`), and the
     outer edges at `outer` (the grid's painted extent) where that is wider. A code where the
     cells cannot be told apart by where they are, or one's characters leave its slot."""
@@ -667,9 +700,10 @@ def build_lattice(
     for c in cells:
         if c.box is None:
             continue
-        if not c.merged:
+        if c.cols == 1:
             column_bands.setdefault(c.c, []).append((c.box[0], c.box[2]))
-        row_bands.setdefault(c.r - first, []).append((c.box[1], c.box[3]))
+        if c.rows == 1:
+            row_bands.setdefault(c.r - first, []).append((c.box[1], c.box[3]))
     xs = _edges(column_bands, cols, (0.0, width), vrules)
     ys = _edges(row_bands, rows, (0.0, height), hrules)
     if isinstance(xs, str) or isinstance(ys, str):
@@ -682,8 +716,8 @@ def build_lattice(
     for c in cells:
         if c.box is None:
             continue
-        x0, x1 = (xs[0], xs[-1]) if c.merged else (xs[c.c], xs[c.c + 1])
-        y0, y1 = ys[c.r - first], ys[c.r - first + 1]
+        x0, x1 = xs[c.c], xs[c.c + c.cols]
+        y0, y1 = ys[c.r - first], ys[c.r - first + c.rows]
         b = c.box
         if (
             b[0] < x0 - SLOT_TOL
