@@ -97,7 +97,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
@@ -124,6 +124,7 @@ from readablestem.core.types import (
     Kind,
     ModelCall,
     OtherSource,
+    Review,
     Status,
 )
 from readablestem.models import router
@@ -141,15 +142,20 @@ from readablestem.pipeline.chem import expand_ce as chem_expand_ce
 from readablestem.pipeline.chem_check import compare_species
 from readablestem.pipeline.drawn_marks import MarkDiff, compare_marks, single_operator
 from readablestem.pipeline.layout import outline_table
+from readablestem.pipeline.output_chars import NOT_TEXT
 from readablestem.pipeline.signs import bars_as_minus, compare_signs
 from readablestem.pipeline.speech import SPEECH_VERSION, SpeechError, mathml_to_speech
 from readablestem.pipeline.text_layer_compare import (
     Glyph,
+    Stored,
     compare_case,
     compare_letter_styles,
     extend_text_layer,
     fold_reading,
+    mathml_text,
     numbers_differ,
+    stored_wrongly,
+    without,
 )
 from readablestem.pipeline.validate import (
     LatexConversionError,
@@ -865,7 +871,7 @@ def not_compared(text_layer: str | None) -> Check:
     text = (text_layer or "").strip()
     if not text:
         cause = "no_characters"
-    elif any(unicodedata.category(c) in ("Co", "Cn", "Cs", "Cc") or c == "�" for c in text):
+    elif NOT_TEXT.search(text):
         cause = "unmapped_characters"
     else:
         cause = "no_usable_characters"
@@ -1262,26 +1268,68 @@ def _evaluate(
         base = replace(base, text=glyph_reconcile.without_label(base.text, candidate.label))
     candidate.speech, speech_check = _speech(candidate.mathml, spoken)
     candidate.checks.append(speech_check)
+    compared = layer_checks(
+        _compared_layer(element, candidate.mathml, base),
+        candidate.latex,
+        candidate.mathml,
+        regular_letters=element.regular_letters,
+        course_bold=course_bold,
+    )
+    candidate.checks.extend(compared.checks)
+    if candidate.confidence is not None:
+        candidate.confidence *= compared.factor
+    candidate.checks.extend(
+        glyph_reconcile.NOTES[code].model_copy() for code in dict.fromkeys(candidate.corrections)
+    )
+    return candidate
+
+
+def _compared_layer(element: Element, mathml: str, base: TextLayer) -> TextLayer:
+    """The layer a reading's checks compare it with (`reading_layer`), or none: a crop that holds
+    a picture (outlined maths, an image) holds ink the text layer does not, so the characters it
+    has are part of the formula and cannot be compared with the whole. Unless the outline decode
+    names every mark of the picture: its characters are then drawn."""
+    if equation_images.REASON in element.reasons and not base.decoded:
+        return TextLayer(None)
+    return reading_layer(element, mathml, base)
+
+
+@dataclass(frozen=True)
+class LayerChecks:
+    """What the PDF's characters say about a reading: the checks, and what they leave of the
+    model's confidence."""
+
+    checks: list[Check]
+    factor: float
+
+
+def layer_checks(
+    layer: TextLayer,
+    latex: str,
+    mathml: str,
+    *,
+    regular_letters: str | None = None,
+    course_bold: frozenset[str] = frozenset(),
+    species: bool = True,
+) -> LayerChecks:
+    """A reading against the characters the PDF gives for it (`reading_layer`): the one
+    comparison, for the model's reading (`_evaluate`), for a reading whose evidence changed
+    (`believe_fonts`) and for a reviewer's edit (`web.edit_check`). `species`: also the
+    chemistry check (a table's cell has none)."""
+    checks: list[Check] = []
+    factor = 1.0
     meaning = False  # a meaning-level difference from the text layer
     mismatch = False  # the strong symbol mismatch: the text layer is no use for signs
-    # A crop that holds a picture (outlined maths, an image) holds ink the text layer does not:
-    # the characters it has are part of the formula, so they cannot be compared with the whole.
-    # Unless the outline decode names every mark of the picture: its characters are then drawn.
-    layer = (
-        TextLayer(None)
-        if equation_images.REASON in element.reasons and not base.decoded
-        else reading_layer(element, candidate.mathml, base)
-    )
-    mathml = layer.reading(candidate.mathml)  # what the checks of characters compare
-    differ = text_layer_symbols_differ(layer.text, mathml)
+    read = layer.reading(mathml)  # what the checks of characters compare
+    differ = text_layer_symbols_differ(layer.text, read)
     if differ is not None:
-        similarity = text_layer_similarity(layer.text, mathml)
+        similarity = text_layer_similarity(layer.text, read)
         mismatch = similarity is not None and similarity < TEXT_LAYER_MISMATCH_BELOW
         # A strong mismatch (likely a hallucination) also lowers the confidence; any
         # other difference in the symbols (a wrong digit, a misread Greek letter) keeps
         # it but still needs a decision.
         symbols = "text_layer_mismatch" if mismatch else ("symbol_mismatch" if differ else None)
-        candidate.checks.append(
+        checks.append(
             Check(
                 name=TEXT_LAYER_CHECK,
                 passed=symbols is None,
@@ -1291,23 +1339,20 @@ def _evaluate(
         )
         if mismatch and similarity is not None:
             # scale towards half confidence as the symbol overlap goes to zero
-            candidate.confidence = output.confidence * (0.5 + 0.5 * similarity)
+            factor = 0.5 + 0.5 * similarity
     else:
-        candidate.checks.append(not_compared(layer.text))
+        checks.append(not_compared(layer.text))
     if differ is False:
         # The letters and digits agree as multisets: are the numbers the same numbers,
         # and the capitals the same capitals?
-        extra = text_layer_number_case_checks(layer.text, mathml)
-        candidate.checks.extend(extra)
+        extra = text_layer_number_case_checks(layer.text, read)
+        checks.extend(extra)
         meaning = any(not c.passed for c in extra)
     style = text_layer_style_check(
-        layer.text,
-        mathml,
-        regular_letters=element.regular_letters,
-        course_bold=course_bold,
+        layer.text, read, regular_letters=regular_letters, course_bold=course_bold
     )
     if style is not None:
-        candidate.checks.append(style)
+        checks.append(style)
         meaning = meaning or style.code in (COURSE_NOTATION_CODE, "style_mismatch")
     # Letter styles the text of the layer cannot show (italic against upright, bold against
     # bold italic): from the glyphs' fonts. Only when the symbols agree and the text-based
@@ -1315,16 +1360,16 @@ def _evaluate(
     if differ is False and (
         style is None or style.code not in (COURSE_NOTATION_CODE, "style_mismatch")
     ):
-        glyph_style = glyph_style_check(layer, candidate.latex)
+        glyph_style = glyph_style_check(layer, latex)
         if glyph_style is not None:
-            candidate.checks.append(glyph_style)
+            checks.append(glyph_style)
             meaning = True
     # Signs and relations: only against a text layer whose letters and digits mostly
     # agree with the transcription (it has some, and no strong mismatch), so a garbled
     # layer or a different equation never adds a sign flag on top.
-    signs = compare_signs(layer.text, mathml) if differ is not None and not mismatch else None
+    signs = compare_signs(layer.text, read) if differ is not None and not mismatch else None
     if signs is not None:
-        candidate.checks.append(
+        checks.append(
             Check(
                 name="equation.text_layer_signs",
                 passed=not signs.mismatch,
@@ -1335,31 +1380,26 @@ def _evaluate(
         meaning = meaning or signs.mismatch
     # The marks a complete decode draws (brackets, primes, dots, punctuation): exact, so any
     # difference is meaning-level, with the same gate as the signs.
-    marks = marks_check(layer, mathml) if differ is not None and not mismatch else None
+    marks = marks_check(layer, read) if differ is not None and not mismatch else None
     if marks is not None:
-        candidate.checks.append(marks)
+        checks.append(marks)
         meaning = meaning or not marks.passed
     # Chemistry: the species (formulas with their counts, charges and states) and arrows of
     # the text layer against the reading's, in order. Only a text layer with chemistry
     # evidence is asked, and not one the symbol check already found to be another equation.
-    species = None if mismatch else compare_species(layer.text, candidate.mathml)
-    if species is not None:
-        candidate.checks.append(
+    named = compare_species(layer.text, mathml) if species and not mismatch else None
+    if named is not None:
+        checks.append(
             Check(
                 name="equation.text_layer_species",
-                passed=not species.differ,
+                passed=not named.differ,
                 severity="warning",
-                code="species_mismatch" if species.differ else None,
+                code="species_mismatch" if named.differ else None,
             )
         )
-        meaning = meaning or species.differ
-    if meaning and candidate.confidence is not None:
-        candidate.confidence *= MEANING_MISMATCH_FACTOR
-    candidate.checks.extend(
-        glyph_reconcile.NOTES[code].model_copy() for code in dict.fromkeys(candidate.corrections)
-    )
-    mark_drawn(candidate.checks, base)
-    return candidate
+        meaning = meaning or named.differ
+    mark_drawn(checks, layer)
+    return LayerChecks(checks, factor * MEANING_MISMATCH_FACTOR if meaning else factor)
 
 
 def _reconcile(candidate: _Candidate, element: Element, display: Display, base: TextLayer) -> None:
@@ -1651,16 +1691,123 @@ def _fix(
         return make(Status.ABSTAINED, "low_confidence")
     if not candidate.valid:
         return make(Status.FAILED, "invalid_latex")
-    failed = [c for c in candidate.checks if not c.passed]
+    status, review = _standing(candidate.checks, confidence, settings, element.id)
+    return make(status, proposal=True, review=review)
+
+
+def _standing(
+    checks: Sequence[Check], confidence: float | None, settings: Settings, element_id: str
+) -> tuple[Status, Review]:
+    """The status and review tier of a usable reading with these checks (rules 5 and 6)."""
+    failed = [c for c in checks if not c.passed]
     if any(
-        triage.asks_check(Kind.EQUATION, c, element_id=element.id) for c in failed
+        triage.asks_check(Kind.EQUATION, c, element_id=element_id) for c in failed
     ) or triage.unchecked_under_line(
-        Kind.EQUATION, candidate.checks, confidence, settings.abstain_confidence
+        Kind.EQUATION, checks, confidence, settings.abstain_confidence
     ):
-        return make(Status.NEEDS_REVIEW, proposal=True)
+        return Status.NEEDS_REVIEW, "required"
     # Notes only, or none: accepted, the notes listed as optional items on the review screen. The
     # model's confidence is not asked about here, unless nothing could hold the reading (above).
-    return make(Status.ACCEPTED, proposal=True, review="optional" if failed else "none")
+    return Status.ACCEPTED, "optional" if failed else "none"
+
+
+# ------------------------------------------------- the fonts, once every formula is read
+
+
+def _unbelieved(element: Element, wrong: frozenset[Stored]) -> Element:
+    """The element with the glyphs of `wrong` unnamed in its evidence (`Element.text` and
+    `Element.glyphs`), so that every later check, a reviewer's edit included, sees them so."""
+    context = element.glyphs
+    if context is None:
+        return element
+    runs = (context.span, context.before, context.after)
+    stored = [
+        list(zip(fonts, run[::2], strict=False))
+        for run, fonts in zip(runs, context.fonts, strict=True)
+    ]
+    if not any(pair in wrong for pairs in stored for pair in pairs):
+        return element
+    span, before, after = (
+        "".join(
+            char + style
+            for char, style in zip(without(run[::2], pairs, wrong), run[1::2], strict=True)
+        )
+        for run, pairs in zip(runs, stored, strict=True)
+    )
+    glyphs = context.model_copy(update={"span": span, "before": before, "after": after})
+    text = without(element.text or "", stored[0], wrong)
+    return element.model_copy(update={"text": text, "glyphs": glyphs})
+
+
+def believe_fonts(
+    elements: Sequence[Element], fixes: Mapping[str, Fix], settings: Settings
+) -> tuple[list[Element], dict[str, Fix], int]:
+    """The formulas of a document compared again without the characters its fonts store wrongly.
+
+    A journal's maths font may give "¼" for its equals sign: each of its formulas then differs
+    from the PDF's text, and each would ask. All the readings of the document together say which
+    font stores which character wrongly (`text_layer_compare.stored_wrongly`); those glyphs are
+    unnamed in the evidence and the checks are made again. Fonts whose names are exact
+    (`GlyphContext.tex`) are believed as ever. Returns the elements, the fixes and how many
+    formulas have such a character."""
+    read = {
+        e.id: (e.glyphs, fix.equation.mathml)
+        for e in elements
+        if e.glyphs is not None
+        and not e.glyphs.tex
+        and (fix := fixes.get(e.id)) is not None
+        and fix.equation is not None
+    }
+    wrong = stored_wrongly(
+        (zip(glyphs.fonts[0], glyphs.span[::2], strict=False), mathml_text(mathml))
+        for glyphs, mathml in read.values()
+    )
+    out, settled, changed = list(elements), dict(fixes), 0
+    for index, element in enumerate(elements if wrong else ()):
+        if element.id not in read:
+            continue
+        believed = _unbelieved(element, wrong)
+        if believed is not element:
+            out[index] = believed
+            settled[element.id] = _compared_again(element, believed, fixes[element.id], settings)
+            changed += 1
+    return out, settled, changed
+
+
+def _compared_again(old: Element, new: Element, fix: Fix, settings: Settings) -> Fix:
+    """`fix` with the checks against the PDF's characters made with the evidence of `new` in
+    place of `old`'s, and the status that follows."""
+    equation = fix.equation
+    if equation is None:
+        return fix
+    course_bold = notation_memory.course_bold_letters(notation_memory.entries_in_force())
+    numbered = any(c.code == glyph_reconcile.NUMBER_CODE for c in fix.checks)
+
+    def compared(element: Element) -> LayerChecks:
+        base = evidence(element)
+        if numbered and element.equation_label:
+            text = glyph_reconcile.without_label(base.text, element.equation_label)
+            base = replace(base, text=text)
+        return layer_checks(
+            _compared_layer(element, equation.mathml, base),
+            equation.latex,
+            equation.mathml,
+            regular_letters=element.regular_letters,
+            course_bold=course_bold,
+        )
+
+    before, after = compared(old), compared(new)
+    names = {c.name for c in (*before.checks, *after.checks)}
+    first = next((n for n, c in enumerate(fix.checks) if c.name in names), len(fix.checks))
+    checks = [c for c in fix.checks if c.name not in names]
+    checks[first:first] = after.checks
+    confidence = fix.confidence
+    if confidence is not None:
+        confidence = min(1.0, confidence * after.factor / before.factor)
+    status, review = _standing(checks, confidence, settings, fix.element_id)
+    return fix.model_copy(
+        update={"checks": checks, "confidence": confidence, "status": status, "review": review}
+    )
 
 
 def transcribe(

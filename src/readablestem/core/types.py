@@ -911,6 +911,11 @@ class GlyphContext(BaseModel):
     # a typed-only element is stored and hashed as before. The checks fold a decoded character
     # to its class (`DRAWN_BASE`, `text_layer_compare.fold_reading`).
     drawn: str = Field(default="", exclude_if=lambda v: not v)
+    # The font of each pair of `span`, `before` and `after`, while the conversion runs
+    # (`text_layer_compare.stored_wrongly`): never stored with the element.
+    fonts: tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]] = Field(
+        default=((), (), ()), exclude=True, repr=False
+    )
 
     @staticmethod
     def encode(glyphs: Iterable[tuple[str, str | None]]) -> str:

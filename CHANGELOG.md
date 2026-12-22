@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- A font that stores a sign under the wrong name (a journal's printed "=" stored as "¼") no longer
+  makes every formula set in it a question. The document's own readings say which characters a font
+  names wrongly; those say nothing for or against a reading, in the equation checks and in the page
+  reader's comparison alike, and the file gets one note (`signs_misnamed`). A wrong digit or letter
+  in such a formula still asks.
+
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
 - A decision carried onto a corrected file never copies or affirms words the new file changed (a

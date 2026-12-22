@@ -651,6 +651,18 @@ through `equation_step.reading_layer`: the step's `_evaluate`, a reviewer's edit
 (`web.edit_check.evaluate`), the review screen's table (`web.compare`) and the eval's
 "supported" test (`pipeline_eval._text_layer_supported`), so they agree about what the PDF says.
 
+**A font that names a glyph wrongly.** A journal's maths font may give "¼" for the equals sign it
+draws. A font says which character a glyph is once, for the whole file, so a wrong name is
+contradicted wherever the glyph is drawn: a stored character that the readings lack in three
+formulas or more, and in more than half of those that have it, is not believed
+(`text_layer_compare.stored_wrongly`; no list of fonts or of signs). When every formula is read,
+`equation_step.believe_fonts` replaces those glyphs with U+FFFD, the text layer's own mark for a
+glyph with no name, and makes the comparison again (`equation_step.layer_checks`, the one
+comparison: the step, this second look and a reviewer's edit share it). The file gets one note,
+`signs_misnamed`, with the number of formulas. A font whose names are exact (`GlyphContext.tex`) is
+always believed. The page reader's text-layer check asks the same question of the lines each block
+cites (`page_reader_layer_check.stored_wrongly`).
+
 **The extent.** A reading of the line goes on past the box when the math
 does: `T = 2\pi` boxed, `\sqrt{m/k}` right after it. The box's text then has fewer letters than
 the reading, and every text-layer check (symbols, numbers, case, style, signs, species) compared

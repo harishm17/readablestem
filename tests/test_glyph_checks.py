@@ -24,6 +24,7 @@ from readablestem.pipeline import text_layer_compare as tl
 from readablestem.pipeline.equation_step import (
     transcribe,
 )
+from readablestem.pipeline.run import convert_pdf
 from steps_support import make_settings
 
 
@@ -133,6 +134,33 @@ def test_a_bold_upright_vector_read_as_bold_italic_is_a_note(pdf):
     fix = run(with_glyphs(pdf, span_of(pdf, "v", y=430)), r"\boldsymbol{v}")
     assert "glyph_style_mismatch" in failed_codes(fix)
     assert fix.review == "optional"
+
+
+# ------------------------------------------------ a font that stores a sign under a wrong name
+
+
+def test_a_sign_every_formula_contradicts_is_one_note_and_a_wrong_digit_still_asks():
+    """The four formulas print an equals sign their font calls "¼" (as journals' maths fonts
+    do): no formula asks about it, and the one with a misread digit still does."""
+    rules = ["E = k + 7", "F = q + r", "G = h + 5", "H = m + n"]
+    doc = pymupdf.open()
+    page = doc.new_page()
+    for k, rule in enumerate(rules):
+        x, y = 250.0, 100 + 60 * k
+        lead = "We then have, for every one of the cases that were given above, this rule:"
+        page.insert_text((72, y), lead, fontsize=11, fontname="Times-Roman")
+        left, right = rule.replace(" ", "").split("=")
+        for text, font in ((left, "Times-Italic"), ("¼", "Courier"), (right, "Times-Italic")):
+            page.insert_text((x, y + 28), text, fontsize=11, fontname=font)
+            x += pymupdf.get_text_length(text, font, 11) + 4
+    readings = iter(["E = k + 1", *rules[1:]])
+    client = FakeVisionClient(responders={"equation": lambda req: answer(next(readings))(req)})
+    result = convert_pdf(
+        doc.tobytes(), settings=make_settings(), client=client, concurrency=1
+    ).result
+    asked = {f.equation.latex: f.review for f in result.fixes if f.equation is not None}
+    assert asked == {"E = k + 1": "required", **dict.fromkeys(rules[1:], "none")}
+    assert [n.count for n in result.notices if n.code == "signs_misnamed"] == [4]
 
 
 # ------------------------------------------------ bold italic from the glyph's font

@@ -602,6 +602,9 @@ NOTICE_MESSAGES: dict[str, str] = {
     "layer_words_noted": "Pages where the reading had left out words that the PDF's own text "
     "has: {count}. The words were put back, and the review page notes each place. Students do "
     "not see these notes; compare each place with the PDF.",
+    "signs_misnamed": "Formulas set in a font that gives some of its signs the wrong name (an "
+    "equals sign stored as “¼”, for example): {count}. Those signs were read from the picture and "
+    "could not be compared with the PDF's own text.",
     "struck_text": "Text struck through on the page is kept, shown struck through and read "
     "out as deleted: if students no longer need it, take it out with the page tools.",
     "struck_not_kept": "Something in this table or equation is struck through on the page. The "

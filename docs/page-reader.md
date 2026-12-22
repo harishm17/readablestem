@@ -130,7 +130,8 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   cite no layer lines. It aligns the page's words with the words of the blocks the reader wrote (word
   level first, then letters inside the gaps; digits count), leaving out page furniture (the
   lines layout's own ledger let go of as running heads, footers and page numbers, and a line of
-  page digits at the edge), the margin band, the pictures' own text and maths runs. A stretch
+  page digits at the edge), the margin band, the pictures' own text, maths runs and lines with a
+  character the layer cannot name or its font names wrongly (docs/steps.md, "Glyph checks"). A stretch
   with no partner is not a flag when it has `MOVED_MIN` or more letters and stands as a run of
   the same words in one stretch of the output that has no layer partner either (it moved within
   the page), when every line it touches is a line of `MOVED_MIN` or more letters

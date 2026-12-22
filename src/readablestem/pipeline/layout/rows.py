@@ -164,8 +164,9 @@ def line_glyphs(
         scripts: set[str] = set()
         seqnos = _text_seqnos(page) if decoded else {}
         typed: list[tuple[int, tuple[str, str | None]]] = []  # a decoded span: place, glyph
-        left: list[tuple[float, tuple[str, str | None]]] = []
-        right: list[tuple[float, tuple[str, str | None]]] = []
+        left: list[tuple[float, tuple[str, str | None], str]] = []
+        right: list[tuple[float, tuple[str, str | None], str]] = []
+        span_fonts: list[str] = []
         for block in _text_blocks(page, clip=clip):
             if block.get("type") != 0:
                 continue
@@ -185,6 +186,7 @@ def line_glyphs(
                         if x0 - 0.5 <= cx <= x1 + 0.5 and y0 - 0.5 <= cy <= y1 + 0.5:
                             if not decoded:
                                 span.append(entry)
+                                span_fonts.append(font)
                             elif entry[0].strip():
                                 ox, oy = ch["origin"]
                                 place = seqnos.get((round(ox, 1), round(oy, 1)), NO_SEQ)
@@ -195,7 +197,7 @@ def line_glyphs(
                             if text.isalpha() and glyph_reconcile.script_font(font):
                                 scripts.add(base_char(text))
                         elif inline and row[0] <= cy <= row[1]:
-                            nearest = (abs(cx - (x0 if cx < x0 else x1)), entry)
+                            nearest = (abs(cx - (x0 if cx < x0 else x1)), entry, font)
                             (left if cx < x0 else right).append(nearest)
         drawn = ""
         if decoded and element.outline is not None:
@@ -207,8 +209,13 @@ def line_glyphs(
         right.sort(key=lambda pair: pair[0])
         return GlyphContext(
             span=GlyphContext.encode(span),
-            before=GlyphContext.encode(g for _, g in left[:LINE_GLYPH_REACH]),
-            after=GlyphContext.encode(g for _, g in right[:LINE_GLYPH_REACH]),
+            before=GlyphContext.encode(g for _, g, _ in left[:LINE_GLYPH_REACH]),
+            after=GlyphContext.encode(g for _, g, _ in right[:LINE_GLYPH_REACH]),
+            fonts=(
+                tuple(span_fonts),
+                tuple(font for _, _, font in left[:LINE_GLYPH_REACH]),
+                tuple(font for _, _, font in right[:LINE_GLYPH_REACH]),
+            ),
             tex=fonts_exact,
             drawn=drawn,
             labels=" ".join(glyph_reconcile.edge_labels(items)),

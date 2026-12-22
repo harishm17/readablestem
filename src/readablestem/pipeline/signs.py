@@ -93,7 +93,7 @@ from typing import Any
 import defusedxml.ElementTree as DET
 
 from readablestem.core.mathchars import STYLE_GROUPS, char_variant
-from readablestem.pipeline.output_chars import ADOBE_PIECES, GAP
+from readablestem.pipeline.output_chars import ADOBE_PIECES, GAP, NOT_TEXT
 
 MINUS = "minus"
 PLUS = "plus"
@@ -259,6 +259,11 @@ _UNDER_OVER = frozenset({"mover", "munder", "munderover"})
 _ANNOTATIONS = frozenset({"annotation", "annotation-xml"})
 
 
+def sign_class(ch: str) -> str | None:
+    """The class of a sign or relation character (any dash is a minus here), or None."""
+    return MINUS if ch in _DASHES else _SIGNS.get(ch)
+
+
 def _unknown_arrow(ch: str) -> bool:
     """An arrow or harpoon not in `_SIGNS` (↪, ⇌, ↑): it may print as any arrow."""
     if ch in _SIGNS or unicodedata.category(ch) not in ("Sm", "So"):
@@ -277,13 +282,11 @@ _NO_SIGN = (ADOBE_PIECES - _ARROW_EXTENDERS) | {"\uf6be"}
 
 
 def _unnamed(ch: str) -> bool:
-    """A glyph the PDF could not name (private use or the replacement character) that may
-    be any sign: not one of the pieces and letters of `_NO_SIGN` or `_ARROW_EXTENDERS`.
-    U+FFFD stays any sign: Tectonic writes brace pieces there, but newtx writes \\cong and
-    vector accents there too. So does the text layer's gap mark, a glyph the file does not name."""
-    if ch in _NO_SIGN or ch in _ARROW_EXTENDERS:
-        return False
-    return ch in ("\N{REPLACEMENT CHARACTER}", GAP) or unicodedata.category(ch) == "Co"
+    """A glyph the PDF could not name (`output_chars.NOT_TEXT`: private use, a control, the
+    replacement character, the gap mark) that may be any sign: not one of the pieces and
+    letters of `_NO_SIGN` or `_ARROW_EXTENDERS`. U+FFFD stays any sign: Tectonic writes brace
+    pieces there, but newtx writes \\cong and vector accents there too."""
+    return ch not in _NO_SIGN and ch not in _ARROW_EXTENDERS and bool(NOT_TEXT.match(ch))
 
 
 # KaTeX's \not glyph (`\@not` in its symbol table, font KaTeX_Main), laid over a relation.
