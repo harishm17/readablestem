@@ -9,6 +9,11 @@
 - A matching question the model calls no table is written as text without a question: the numbers its
   items open with ("3. ____") are labels, not values that would lose their column.
 - Tables a tagged PDF states are read with their merged cells (`ColSpan`, `RowSpan`). A table with one merged cell was refused before, and its grid guessed from the page.
+- The table finder has 19 fewer constants and 440 fewer lines. Gone: splitting one box into two tables,
+  strips that some cells cross, the numbered question cut off a box, and the frames joined when the
+  detector is stopped. One test says a box is a picture (four drawn shapes with no text on them, or
+  pictures over 5 % of it) where there were three, and one rule says what a "Table N" line proves.
+  Two unruled tables in one box now stay one table.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
