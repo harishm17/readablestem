@@ -1,5 +1,5 @@
 # Common tasks. Everything runs through uv; no global installs needed.
-.PHONY: site sync test test-fast test-network lint fmt check ci-local gold gold-licenses eval-plumbing eval-latex-check \
+.PHONY: site sync test test-fast test-network lint fmt check ci-local gold gold-licenses eval-latex-check \
 	table-model fuzz-tables proof proof-check proof-list proof-sources proof-live proof-add-chatbot proof-add-parsers reproduce reproduce-rerun
 
 # Sample gold set: 3 numbered sections of chapter 2 of OpenStax Physics (CC BY 4.0).
@@ -77,11 +77,6 @@ gold:
 
 gold-licenses:
 	uv run readablestem gold licenses --csv data/openstax-licenses.csv
-
-# Pipeline plumbing only: scores each gold equation against itself, so it prints 1.0
-# even if normalisation is broken. It does NOT test the scorer. Use eval-latex-check.
-eval-plumbing:
-	uv run readablestem eval equations --gold data/gold --self-check
 
 # Scorer check: known-correct LaTeX for every sample equation must match leniently
 # (known gaps are strict xfails). Then prints the summary for the same predictions.

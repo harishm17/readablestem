@@ -2463,9 +2463,7 @@ def _cost(task: str, items: Sequence[dict], budget: JobBudget | None) -> dict:
     refused) was paid for but is not in `items`. `budget_spent_usd` includes it;
     `dropped_usd` is the difference.
     """
-    # Items stored before 2026-12-14 may carry `verifier_cost_usd`, the spend of a second
-    # automated check that is gone; it was part of what the pipeline spent.
-    step_cost = sum(i.get("cost_usd", 0.0) + i.get("verifier_cost_usd", 0.0) for i in items)
+    step_cost = sum(i.get("cost_usd", 0.0) for i in items)
     judge_cost = sum(
         i.get("judge_cost_usd", 0.0) + i.get("long_judge_cost_usd", 0.0) for i in items
     )

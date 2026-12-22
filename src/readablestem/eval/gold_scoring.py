@@ -94,8 +94,8 @@ def load_predictions(path: Path) -> dict[str, dict]:
     return preds
 
 
-def score_equations(gold: list[dict], preds: dict[str, dict] | None, display: str = "all") -> dict:
-    """Score predictions; preds=None scores gold against itself (pipeline sanity check).
+def score_equations(gold: list[dict], preds: dict[str, dict], display: str = "all") -> dict:
+    """Score predictions by id.
 
     The summary is the primary scorer's. `secondary_stream_v2` beside it is the labelled
     secondary (`eval.equations_v2`); the rows carry `exact_stream_v2` too."""
@@ -105,10 +105,7 @@ def score_equations(gold: list[dict], preds: dict[str, dict] | None, display: st
     for record in gold:
         if display != "all" and record.get("display") != display:
             continue
-        if preds is None:
-            score = score_mathml(record["mathml"], record["mathml"])
-            stream = v2.score_stream(record["mathml"], record["mathml"])
-        elif record["id"] not in preds:
+        if record["id"] not in preds:
             size = score_mathml(record["mathml"], record["mathml"]).gold_nodes
             score = EquationScore(False, False, size, 0.0, size, 0, "missing prediction")
             stream = v2.missing_stream(record["mathml"])
@@ -132,9 +129,8 @@ def score_equations(gold: list[dict], preds: dict[str, dict] | None, display: st
     summary = summarize(scores)
     if scores:
         summary["secondary_stream_v2"] = v2.summarize(secondary)
-    if preds is not None:
-        gold_ids = {record["id"] for record in gold}
-        unknown = sorted(pid for pid in preds if pid not in gold_ids)
-        summary["unknown_ids"] = len(unknown)
-        summary["unknown_ids_first"] = unknown[:UNKNOWN_IDS_SHOWN]
+    gold_ids = {record["id"] for record in gold}
+    unknown = sorted(pid for pid in preds if pid not in gold_ids)
+    summary["unknown_ids"] = len(unknown)
+    summary["unknown_ids_first"] = unknown[:UNKNOWN_IDS_SHOWN]
     return {"summary": summary, "items": rows}

@@ -128,7 +128,6 @@ def pipeline(monkeypatch) -> Pipeline:
     monkeypatch.setattr(equation_step, "transcribe", fake.transcribe)
     monkeypatch.setattr(figure_step, "describe", fake.transcribe)
     monkeypatch.setattr(convert_cli, "get_settings", cli_settings)
-    monkeypatch.delattr(models, "make_vision_client", raising=False)
     return fake
 
 

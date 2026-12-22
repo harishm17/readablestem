@@ -53,7 +53,6 @@ well. The rule is to run the check part, read the totals, and not open it.
 uv run readablestem gold devset verify                  # files vs manifest, archive vs seal
 uv run readablestem eval pipeline --task document --set dev-v2 --fake
 uv run readablestem eval pipeline --task headings --set dev-v2 --part check --max-usd 5
-uv run readablestem eval equations --set dev-v2 --self-check
 ```
 
 The set was built by `gold devset select` and `gold devset build`, which were removed on

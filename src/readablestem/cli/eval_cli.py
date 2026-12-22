@@ -570,8 +570,6 @@ def _run_pipeline_in(
             return _error(f"could not build the eval input (no model calls made): {exc}")
         except staged_error() as exc:
             return _error(str(exc))
-        except NotImplementedError as exc:
-            return _error(f"a pipeline module is still a stub ({exc}); integrate it first")
     run.report.update(extra or {})
     if getattr(args, "speech", False):
         speech = _speech_block(args.task, run.items, gold_dir)
@@ -1663,8 +1661,6 @@ def _cmd_demo_build(args: argparse.Namespace) -> int:
         )
     except (GoldError, render.RenderError) as exc:
         return _error(str(exc))
-    except NotImplementedError as exc:
-        return _error(f"a pipeline module is still a stub ({exc}); integrate it first")
     stats = report["result"]["stats"]
     print(
         f"demo for {args.book}/{args.page}: {stats['pages']} PDF pages, "
