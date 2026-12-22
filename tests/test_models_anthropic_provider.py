@@ -13,7 +13,6 @@ from readablestem.config import (
     Settings,
 )
 
-HAIKU, SONNET, OPUS = "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"
 PROD = {
     "env": "prod",
     "daily_spend_cap_usd": 5,

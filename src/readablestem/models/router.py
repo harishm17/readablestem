@@ -24,7 +24,7 @@ import dataclasses
 import logging
 from typing import Final
 
-from readablestem.config import Settings
+from readablestem.config import ANTHROPIC_MAIN_MODEL, Settings
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import ModelCall
 from readablestem.models.base import T, TextClient, VisionClient, VisionRequest
@@ -37,9 +37,8 @@ RETRYABLE = {"api_error", "timeout", "invalid_output", "refused"}
 # answer that is not valid ran into its output limit, and the step has its own way to ask
 # again for that.
 PAGE_RETRYABLE = frozenset({"api_error", "timeout", "refused"})
-# Who is asked a free-text request that its model refused: the model the page reader and its
-# close-up were measured on.
-REFUSED_TEXT_MODEL: Final = "claude-sonnet-5-5"
+# Who is asked a free-text request (the page reader's and its close-up's) that its model refused.
+REFUSED_TEXT_MODEL: Final = ANTHROPIC_MAIN_MODEL
 
 
 class FallbackBudgetExceeded(BudgetExceeded):

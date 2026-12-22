@@ -185,13 +185,14 @@ same on the version before the route). It is a setting of its own because it sen
 pages the privacy notice does not name yet: its row (`page_reader_no_math`) has no date, so a
 production start with it on is refused until the notice states it. The corpus also has no
 recorded reader answers for its 25 R3 pages (17 uploads); they are recorded when it goes on.
-The model is `claude-sonnet-5-5` unless `ANTHROPIC_STEP_MODELS` names another for `page_reader`
+The model is `claude-sonnet-5-6` unless `ANTHROPIC_STEP_MODELS` names another for `page_reader`
 (the close-up included). A page or a close-up another model refuses is asked once more, the same
-request, of `claude-sonnet-5-5`; the page is recorded under the model that answered, its halves
+request, of `claude-opus-5-6`; the page is recorded under the model that answered, its halves
 and close-ups go to that model, and a second refusal ends as any refusal. The settings refuse to
 start the reader on a (model, prompt version) pair, or at an effort, that was not measured (`page_reader.MEASURED` and
-`page_reader_figures.MEASURED`); the pairs are Sonnet 5.5 with prompt v7 and with v8
-(`page_reader-30bfbe08`, `page_reader_figure-e19c4f6f`), v8 measured by the S4 run of 2026-12-10.
+`page_reader_figures.MEASURED`); the pair is Sonnet 5.6 with
+`page_reader-30bfbe08` and `page_reader_figure-e19c4f6f`. What is measured below was measured on
+Sonnet 5.5, which it replaced on 2026-12-22.
 
 ## What was measured
 

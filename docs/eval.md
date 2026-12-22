@@ -761,23 +761,21 @@ reservation. When a reservation is refused the run stops, keeps what finished, a
 the report partial.
 
 With `--provider anthropic` (key `ANTHROPIC_API_KEY`) the same run is made with Claude:
-`--main-model` and `--cheap-model` choose the models (defaults `claude-opus-5-5` and
-`claude-haiku-5-5`; for example `--cheap-model claude-sonnet-5-5`), the report's `client` is
+`--main-model` and `--cheap-model` choose the models (defaults `claude-opus-5-6` and
+`claude-sonnet-5-6`), the report's `client` is
 `anthropic` and `models` holds the Claude ids, and `--max-usd` works the same. A reservation is larger because it covers thinking (8,192 tokens above the step's
-output limit) and a large image: about $0.29 on claude-opus-5-5, $0.12 on claude-sonnet-5-5
-and $0.006 on claude-haiku-5-5 for one image and 1,024 output tokens, so keep `--max-usd`
-well above one main-model reservation (the actual cost of a call is far less; a real
-equation crop costs a fraction of a cent on haiku). `eval promote` refuses a Claude report
+output limit) and a large image: about $0.29 on claude-opus-5-6 and $0.12 on claude-sonnet-5-6
+for one image and 1,024 output tokens, so keep `--max-usd`
+well above one main-model reservation (the actual cost of a call is far less). `eval promote` refuses a Claude report
 unless `--out-dir` is given, so it cannot replace the OpenAI baselines the CI gate reads;
 `eval gate` between a Claude and an OpenAI report prints the differences and notes that
 `models` and `client` changed.
 
 Who judges the figures is a choice of its own: `--judge-provider` and `--judge-model` on
 `eval pipeline --task figures`. The default is the run's provider: its main model on OpenAI, and
-`claude-opus-5-5` on Anthropic whatever the run's main model is, so a run with Sonnet as
+`claude-opus-5-6` on Anthropic whatever the run's main model is, so a run with Sonnet as
 main model is still graded by the same judge as one with Opus. The judge has its own client
-on the run's budget (one `--max-usd` covers both), the same prompt on both providers, and on
-Claude no server-side refusal fallback. The report records it: `models.judge` and
+on the run's budget (one `--max-usd` covers both), the same prompt on both providers. The report records it: `models.judge` and
 `judge_client` (provider and model). Figure pass rates graded by an OpenAI judge and
 by a Claude judge are two instruments and do not compare (the gate refuses, `judge_changed`).
 

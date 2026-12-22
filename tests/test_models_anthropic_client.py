@@ -38,7 +38,7 @@ from readablestem.models.pricing import (
 PNG = PNG_SIGNATURE + b"tiny test image"
 INSTRUCTIONS = "Transcribe the equation in the image as LaTeX."
 SECRET = "SECRET-DOCUMENT-TEXT"
-HAIKU, SONNET, OPUS = "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"
+SONNET, OPUS = "claude-sonnet-5-6", "claude-opus-5-6"
 
 
 class Out(BaseModel):
@@ -63,7 +63,7 @@ def make_budget(cap: float = 1.0, max_calls: int = 100) -> JobBudget:
 def make_request(**kw: Any) -> VisionRequest:
     fields: dict[str, Any] = {
         "step": "equation",
-        "model": HAIKU,
+        "model": SONNET,
         "prompt_version": "equation-test",
         "instructions": INSTRUCTIONS,
         "images": [PNG],
@@ -90,7 +90,7 @@ def message_body(
     stop_reason: str = "end_turn",
     stop_details: dict[str, Any] | None = None,
     usage: dict[str, Any] | None = None,
-    model: str = HAIKU,
+    model: str = SONNET,
     content: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """A Messages API body as the server sends it."""
@@ -184,7 +184,7 @@ def test_a_choice_field_is_sent_with_its_type():
     ("model", "step", "effort"),
     [
         (OPUS, "figure", "medium"),
-        (HAIKU, "figure", "low"),
+        (SONNET, "figure", "low"),
         ("claude-opus-5-6", "figure", "high"),  # set with the step's model
         ("claude-opus-5-6", "table", "medium"),  # not set: any model but the cheap one gets this
     ],
@@ -201,58 +201,6 @@ def test_a_step_is_asked_at_the_effort_set_for_it_or_its_models(model, step, eff
 
 
 # --- the workspace header -------------------------------------------------------------
-
-
-# --- the refusal fallback -------------------------------------------------------------
-
-
-def test_a_fallback_that_served_the_request_is_charged_for_every_attempt():
-    usage = usage_block(
-        input_tokens=100,
-        read=0,
-        write=0,
-        output=10,
-        iterations=[
-            {
-                "type": "message",
-                "model": OPUS,
-                "input_tokens": 100,
-                "output_tokens": 10,
-                "cache_read_input_tokens": 0,
-                "cache_creation_input_tokens": 0,
-            },
-            {
-                "type": "fallback_message",
-                "model": "claude-opus-4-8",  # not in the price table
-                "input_tokens": 100,
-                "output_tokens": 40,
-                "cache_read_input_tokens": 0,
-                "cache_creation_input_tokens": 0,
-            },
-        ],
-    )
-    body = message_body(
-        model="claude-opus-4-8",
-        usage=usage,
-        content=[
-            {"type": "text", "text": '{"latex": "declined partial", "confidence": 0.1}'},
-            {
-                "type": "fallback",
-                "from": {"model": OPUS},
-                "to": {"model": "claude-opus-4-8"},
-            },
-            {"type": "text", "text": OK_TEXT},
-        ],
-    )
-    parsed, call = run(Wire(body), make_request(model=OPUS))
-    assert parsed == Out(latex="x^2", confidence=0.9)  # the text after the switch point
-    assert (call.input_tokens, call.output_tokens) == (200, 50)
-    # The declined attempt at claude-opus-5-5 rates, the unpriced fallback model at the
-    # fallback ceiling ($5 / $25 per 1M tokens).
-    expected = (100 * 4 + 10 * 20) / 1e6 + (100 * 5 + 40 * 25) / 1e6
-    assert call.cost_usd == pytest.approx(expected)
-    # the call says who answered; the model asked stays what was asked
-    assert (call.model, call.served_model) == (OPUS, "claude-opus-4-8")
 
 
 # --- one cache write per prompt -------------------------------------------------------
@@ -319,7 +267,7 @@ def test_max_tokens_is_invalid_output_with_its_usage_recorded():
     parsed, call = run(wire)
     assert parsed is None and call.outcome == "invalid_output"
     assert (call.input_tokens, call.output_tokens, call.reasoning_tokens) == (100, 9000, 8500)
-    assert call.cost_usd == pytest.approx(cost_usd(HAIKU, 100, 0, 9000))
+    assert call.cost_usd == pytest.approx(cost_usd(SONNET, 100, 0, 9000))
 
 
 # --- errors, retries, charges ---------------------------------------------------------
@@ -353,8 +301,8 @@ def test_a_timeout_after_sending_is_charged_its_full_reservation():
     budget = make_budget()
     estimate = reservation_usd(
         "equation",
-        HAIKU,
-        estimate_max_cost_usd(HAIKU, n_images=1, text_chars=0, max_output_tokens=1024),
+        SONNET,
+        estimate_max_cost_usd(SONNET, n_images=1, text_chars=0, max_output_tokens=1024),
     )
     wire = Wire(httpx2.ReadTimeout("slow"))
     parsed, call = run(wire, budget=budget)
@@ -453,11 +401,11 @@ def test_a_call_asked_for_more_room_than_its_row_holds_the_row_plus_the_extra_ou
 
 
 def test_haiku_switches_rate_card_above_100k_prompt_tokens():
-    short = cost_usd(HAIKU, 100_000, 0, 1000)
+    short = cost_usd("claude-haiku-5-5", 100_000, 0, 1000)
     assert short == pytest.approx((100_000 * 0.10 + 1000 * 0.50) / 1e6)
-    long = cost_usd(HAIKU, 100_001, 0, 1000)
+    long = cost_usd("claude-haiku-5-5", 100_001, 0, 1000)
     assert long == pytest.approx((100_001 * 0.50 + 1000 * 2.50) / 1e6)
     # The cached part counts toward the prompt length, and reads/writes use the long card.
-    assert cost_usd(HAIKU, 150_000, 100_000, 0, 10_000) == pytest.approx(
+    assert cost_usd("claude-haiku-5-5", 150_000, 100_000, 0, 10_000) == pytest.approx(
         (40_000 * 0.50 + 100_000 * 0.05 + 10_000 * 0.625) / 1e6
     )

@@ -103,17 +103,16 @@ operations = [
 
 [settings]
 MODEL_PROVIDER = { value = "anthropic", source = "docs/deploy-railway.md:133-134 at 693cca24, set by hand (written 2026-10-14); docs/web.md:85, 2026-11-04", reason = "not stated", eval = "none" }
-MAIN_MODEL = { value = "claude-opus-5-5", source = "config.py _resolve_models: ANTHROPIC_MAIN_MODEL under MODEL_PROVIDER=anthropic; data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "not stated", eval = "none" }
-CHEAP_MODEL = { value = "claude-haiku-5-5", source = "config.py _resolve_models: ANTHROPIC_CHEAP_MODEL under MODEL_PROVIDER=anthropic; data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "not stated", eval = "none" }
-ANTHROPIC_MAIN_MODEL = { value = "claude-opus-5-5", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "not stated", eval = "none" }
-ANTHROPIC_CHEAP_MODEL = { value = "claude-haiku-5-5", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "not stated", eval = "none" }
+MAIN_MODEL = { value = "claude-opus-5-6", source = "config.py, the code defaults; no model is set in the deployment (read 2026-12-22)", reason = "The 5.6 models replaced the 5.5 ones on 2026-12-22 (docs/decisions/0002-models.md).", eval = "none" }
+CHEAP_MODEL = { value = "claude-sonnet-5-6", source = "config.py, the code defaults; no model is set in the deployment (read 2026-12-22)", reason = "The 5.6 models replaced the 5.5 ones on 2026-12-22 (docs/decisions/0002-models.md).", eval = "none" }
+ANTHROPIC_MAIN_MODEL = { value = "claude-opus-5-6", source = "config.py, the code defaults; no model is set in the deployment (read 2026-12-22)", reason = "The 5.6 models replaced the 5.5 ones on 2026-12-22 (docs/decisions/0002-models.md).", eval = "none" }
+ANTHROPIC_CHEAP_MODEL = { value = "claude-sonnet-5-6", source = "config.py, the code defaults; no model is set in the deployment (read 2026-12-22)", reason = "The 5.6 models replaced the 5.5 ones on 2026-12-22 (docs/decisions/0002-models.md).", eval = "none" }
 ANTHROPIC_EFFORT_MAIN = { value = "medium", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04" }
 ANTHROPIC_EFFORT_CHEAP = { value = "low", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04" }
 ANTHROPIC_STEP_MODELS = { value = {}, source = "not stated; code default", reason = "Every step on its role's model: no other was measured.", eval = "none" }
 ANTHROPIC_EFFORT_IMAGE_PAGES = { value = "unset", source = "not stated; code default" }
 ANTHROPIC_NOTICE_IN_SYSTEM = { value = true, source = "not stated; code default", reason = "The same answers on the development sets and 6-10% less per call once the cache is warm.", eval = "docs/eval.md" }
 FIGURE_MODEL_MAX_EDGE_PX = { value = "unset", source = "not stated; code default" }
-ANTHROPIC_REFUSAL_FALLBACK = { value = true, source = "not stated; code default", reason = "A request a safety classifier declines is re-run by Anthropic on the model it recommends, not returned as a refusal.", eval = "none" }
 AUTO_ACCEPT_CONFIDENCE = { value = 0.85, source = "not stated; code default" }
 ABSTAIN_CONFIDENCE = { value = 0.4, source = "not stated; code default" }
 # Word and PowerPoint uploads work only where the image has the converter. Before an image

@@ -224,7 +224,7 @@ reproduces every number but one axe-core count. The recording is not committed
 
 Behind an option on the upload form ("Convert scanned or handwritten pages", offered when the
 server sets `FEATURE_IMAGE_PAGES`), each scanned or handwritten page is read from its picture by
-one call to the main model (`claude-opus-5-5`); its equations are read again from a cut of their
+one call to the main model (`claude-opus-5-5` when this was measured); its equations are read again from a cut of their
 place on the page, every equation and table is a decision for the instructor, and the original page
 is kept in the file for checking. The numbers, which are not the ones above (different documents and
 a different job; [docs/eval-image-pages.md](eval-image-pages.md), [ADR 0007](decisions/0007-image-pages.md)):

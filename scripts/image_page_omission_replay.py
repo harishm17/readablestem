@@ -34,6 +34,9 @@ and the regions, and `reader.jsonl` under `pages/<set>` has each page's regions 
 the page). A set whose answers file holds no reader answers has its reader requests refused, so
 its pages go the image-page way and the reader columns are 0: the reader answers must be
 recorded for that set first. The image-page columns are then the fallback pages only.
+
+The answers recorded up to 2026-12-22 are claude-opus-5-5's: replay those from a checkout of
+0.5.36, the last version that may be set to it.
 """
 
 from __future__ import annotations
@@ -75,7 +78,7 @@ def environment(arm: str, reader: bool = False) -> dict[str, str]:
         env.update(FEATURE_PAGE_READER="true", PAGE_READER_SCANS="true")
     env.update(
         FEATURE_IMAGE_PAGES="true",
-        IMAGE_PAGES_MODEL="claude-opus-5-5",
+        IMAGE_PAGES_MODEL="claude-opus-5-6",
         IMAGE_PAGES_OMISSION_CHECK="true" if arm == "on" else "false",
     )
     env.pop("IMAGE_PAGES_DPI", None)
@@ -187,7 +190,7 @@ def run_real(arm: str) -> dict:
     from readablestem.pipeline import run
 
     settings = with_provider(
-        Settings(feature_image_pages=True, image_pages_model="claude-opus-5-5"), "anthropic"
+        Settings(feature_image_pages=True, image_pages_model="claude-opus-5-6"), "anthropic"
     )
     client = CachedClient(None, REAL_ANSWERS, settings)
     pages = required = optional = omitted = flagged = 0

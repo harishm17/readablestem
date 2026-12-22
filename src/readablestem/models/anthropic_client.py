@@ -25,26 +25,20 @@ What is specific to Claude:
   such a call is still billed and its usage must be recorded.
 - Model rules, from the claude-api reference: no `temperature`, `top_p` or `top_k` (the
   newest models reject non-default values), no assistant prefill, no `tool_choice` (forced
-  tool use is rejected on the 5.5 models, which is why structured outputs carry the
-  schema), no `thinking` field. claude-opus-5-5 cannot turn thinking off and
-  claude-sonnet-5-5 / claude-haiku-5-5 think by default, so `output_config.effort`
+  tool use is rejected, which is why structured outputs carry the schema), no `thinking`
+  field: the models cannot turn thinking off, so `output_config.effort`
   (`Settings.anthropic_effort_main` / `_cheap`) is the control. Thinking counts toward
   `max_tokens`, so the client sends the step's output limit plus
   `pricing.THINKING_ALLOWANCE_TOKENS`, and the reservation prices that same limit.
-- Refusal fallback: for the models of `FALLBACK_MODELS` the request goes to the beta
-  Messages endpoint with `fallbacks="default"` and the beta header
-  `server-side-fallback-2026-07-01`, so a request a safety classifier declines is re-run by
-  Anthropic on the model it recommends, inside the same call
-  (`Settings.anthropic_refusal_fallback`; claude-haiku-5-5 has no server-side fallback).
-  When a fallback ran, the cost is the sum over `usage.iterations`, each priced at the
-  model that ran it (unknown models at the reservation's ceiling rates).
+- Refusals: `fallbacks` is not sent, because Anthropic's own retry goes to an earlier model. A
+  refused request goes once to the other model of the pair instead (`models.router`).
 - Usage: `input_tokens` excludes cached tokens in Anthropic's numbers; `ModelCall.input_tokens`
   is the whole prompt (uncached + cache read + cache write), `cached_input_tokens` the cache
   read, `cache_creation_input_tokens` the write, `output_tokens` everything generated
   (thinking included, as billed) and `reasoning_tokens` the thinking part when reported.
 - Outcomes: `stop_reason == "refusal"` is `refused` (`stop_details` is read only then, for
   its category code in the log); `max_tokens` (or a full context window) is
-  `invalid_output`; `schema_enforcement_failed` (the models after 5.5: a billed answer that
+  `invalid_output`; `schema_enforcement_failed` (a billed answer that
   does not match its schema) is sent once more to the same model and is then
   `invalid_output`; `RateLimitError`, a status of 500 or more (529 overloaded included),
   `APIConnectionError` and other API errors are `api_error`, `APITimeoutError` is
@@ -54,7 +48,7 @@ What is specific to Claude:
   measured on recorded answers counts thinking, so no allowance is added, and the reservation
   prices that same limit); the answer is read from a stream, as the prototype that recorded the
   page reader's answers did, so a long answer is not one request that must finish inside a read
-  timeout. No server-side refusal fallback (`router.ask_text` asks another model once).
+  timeout.
   A stop at `max_tokens` is the outcome "cut_off" with the text so far kept. With
   `strict_picture_size`, a picture the provider would shrink is refused (`transformations:
   {oversized_image: error}` on the image block) and that 400 is the outcome "oversized_image"
@@ -108,8 +102,6 @@ from readablestem.models.openai_client import (
 )
 from readablestem.models.pricing import (
     BATCH_DISCOUNT,
-    PRICES,
-    ceiling_cost_usd,
     cost_usd,
     estimate_max_cost_usd,
     output_token_limit,
@@ -119,12 +111,6 @@ from readablestem.observability.logging import log_fields
 
 log = logging.getLogger(__name__)
 
-# The models that accept the server-side refusal fallback. claude-haiku-5-5 has none (a
-# `fallbacks` list is a 400 there).
-FALLBACK_MODELS: Final[frozenset[str]] = frozenset(
-    {"claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6"}
-)
-FALLBACK_BETA: Final = "server-side-fallback-2026-07-01"
 IMAGE_MEDIA_TYPE: Final = "image/png"
 
 # One cache write per prompt. A prompt-cache entry can be read only once the first response that
@@ -140,7 +126,7 @@ CACHE_LEAD_WAIT_S: Final = 30.0
 _FINISHED: Final = frozenset({"end_turn", "stop_sequence"})
 # Cut off: by `max_tokens` (thinking included) or by the context window.
 _CUT_OFF: Final = frozenset({"max_tokens", "model_context_window_exceeded"})
-# The answer cannot match its schema (the models after 5.5; HTTP 200, billed, the content cut
+# The answer cannot match its schema (HTTP 200, billed, the content cut
 # short or empty). The request is valid, so the same model is asked once more.
 _SCHEMA_FAILED: Final = "schema_enforcement_failed"
 
@@ -388,7 +374,7 @@ class AnthropicVisionClient:
 
     def batch_params(self, request: VisionRequest, schema: type[T]) -> dict[str, Any]:
         """The Messages parameters of `request` for one entry of a Message Batch: what `run`
-        would send, less the refusal fallback (the Batches API takes none). Raises
+        would send. Raises
         `ValueError` for a malformed request, as `run` does."""
         context = self._context_of(request)
         return self._params(request, schema, _user_content(request, context))
@@ -514,12 +500,7 @@ class AnthropicVisionClient:
         if timeout_s > self._settings.model_timeout_s:
             sdk = sdk.with_options(timeout=timeout_s, max_retries=0)
         try:
-            if self._uses_fallback(request.model):
-                raw = sdk.beta.messages.with_raw_response.create(
-                    **params, betas=[FALLBACK_BETA], fallbacks="default"
-                )
-            else:
-                raw = sdk.messages.with_raw_response.create(**params)
+            raw = sdk.messages.with_raw_response.create(**params)
         except anthropic.AnthropicError as exc:
             reply = _error_reply(exc)
             if reply.outcome == "timeout" and not resend_after_timeout(
@@ -663,21 +644,13 @@ class AnthropicVisionClient:
             request.instructions, notice_in_system=self._settings.anthropic_notice_in_system
         )
 
-    def _uses_fallback(self, model: str) -> bool:
-        return self._settings.anthropic_refusal_fallback and model in FALLBACK_MODELS
-
     def _read_message(
         self, request: VisionRequest, schema: type[BaseModel] | None, message: Any
     ) -> _Reply:
         usage, charge = _usage_and_cost(message, request.model)
         served = _read(message, "model")
-        # The model that answered is compared with the one asked for as plain strings. The result
-        # differs only when a server-side refusal fallback ran, on the assumption that a request
-        # answered by its own model gets back the id it sent (every `FALLBACK_MODELS` id is a
-        # full id, not an alias). It would break if the API returned a resolved or dated id for a
-        # plain request: every call would then read as served by another model and no reading
-        # would be taken as made by the model asked. The live check is `served_by` on the
-        # recorded calls of a conversion, which must be None on a request with no fallback.
+        # Compared as plain strings: a request answered by its own model gets back the id it
+        # sent. An answer that names another model is never taken as made by the model asked.
         served_by = served if isinstance(served, str) and served != request.model else None
         stop = _read(message, "stop_reason")
         if stop == "refusal":
@@ -814,9 +787,7 @@ def _answer_text(message: Any) -> str:
     parts: list[str] = []
     for block in _read(message, "content") or []:
         kind = _read(block, "type")
-        if kind == "fallback":
-            parts.clear()
-        elif kind == "text":
+        if kind == "text":
             text = _read(block, "text")
             if isinstance(text, str):
                 parts.append(text)
@@ -829,20 +800,10 @@ def _is_message_body(body: object) -> bool:
 
 
 def _usage_and_cost(message: Any, model: str) -> tuple[Usage, float]:
-    """Usage and its cost. With a refusal fallback that ran, the sum over the attempts."""
+    """Usage and its cost."""
     usage = _read(message, "usage")
     if usage is None:
         return Usage(), 0.0
-    iterations = _read(usage, "iterations")
-    entries = [e for e in iterations or [] if _read(e, "type") in ("message", "fallback_message")]
-    if any(_read(e, "type") == "fallback_message" for e in entries):
-        total = Usage()
-        cost = 0.0
-        for entry in entries:
-            part = _one_usage(entry)
-            total = _add(total, part)
-            cost += _entry_cost(_read(entry, "model"), model, part)
-        return total, cost
     one = _one_usage(usage)
     return one, cost_usd(
         model,
@@ -864,21 +825,6 @@ def _one_usage(usage: object) -> Usage:
         output_tokens=_count(_read(usage, "output_tokens")),
         reasoning_tokens=_count(_read(usage, "output_tokens_details", "thinking_tokens")),
     )
-
-
-def _entry_cost(ran: object, asked: str, usage: Usage) -> float:
-    """One attempt's cost: at the rates of the model that ran it when that model is priced,
-    else at the dearer of the asked model's rates and its fallback ceiling."""
-    model = ran if isinstance(ran, str) and ran in PRICES else None
-    args = (
-        usage.input_tokens,
-        usage.cached_input_tokens,
-        usage.output_tokens,
-        usage.cache_creation_input_tokens,
-    )
-    if model is not None:
-        return cost_usd(model, *args)
-    return ceiling_cost_usd(asked, *args)
 
 
 def _add(a: Usage, b: Usage) -> Usage:

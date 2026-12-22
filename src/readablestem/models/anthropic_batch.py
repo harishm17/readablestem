@@ -14,10 +14,9 @@ requests, so a run is made in stages instead:
    collects nothing: its results are the run's results.
 
 Nothing about a request changes: the prompts, images, schema and effort are what `run`
-sends (`AnthropicVisionClient.batch_params`), less the refusal fallback, which the Batches
-API does not take. Only the price (every token at `BATCH_DISCOUNT`) and the wait differ, and
-a batch's prompt-cache hits are best effort, so a staged run's cache numbers say nothing
-about the live path.
+sends (`AnthropicVisionClient.batch_params`). Only the price (every token at `BATCH_DISCOUNT`)
+and the wait differ, and a batch's prompt-cache hits are best effort, so a staged run's cache
+numbers say nothing about the live path.
 
 A request the placeholder answered is never a real fallback: the router sends its second
 attempt only after a failure, so the second attempt is dropped while the first is pending.

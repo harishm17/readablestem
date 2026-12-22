@@ -440,7 +440,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     ),
     "readablestem.models.base": ("UNTRUSTED_NOTICE",),
     "readablestem.models.pricing": ("THINKING_ALLOWANCE_TOKENS",),
-    "readablestem.models.anthropic_client": ("FALLBACK_MODELS", "FALLBACK_BETA"),
 }
 
 # The numeric module constants of the step modules and of the modules that hold a bar or a

@@ -41,7 +41,7 @@ def pdf() -> bytes:
 
 
 def test_the_page_readers_answer_is_asked_once_then_replayed(pdf: bytes, tmp_path: Path) -> None:
-    built = page_reader.build_request(pdf, 0, model="claude-sonnet-5-5")
+    built = page_reader.build_request(pdf, 0, model="claude-sonnet-5-6")
     assert built.request.free_text and built.text_layer_lines == 2
     assert "<text_layer>\nL1 Hello page reader\nL2 x\n</text_layer>" in str(
         built.request.context_text
@@ -68,7 +68,7 @@ def test_the_page_readers_answer_is_asked_once_then_replayed(pdf: bytes, tmp_pat
     cut = FakeVisionClient(
         text_defaults={"page_reader": "<page_html><p>Hel"}, text_outcomes={"page_reader": "cut_off"}
     )
-    read = page_reader.read_page(cut, pdf, 0, model="claude-sonnet-5-5")
+    read = page_reader.read_page(cut, pdf, 0, model="claude-sonnet-5-6")
     assert read.cut_off and read.text == "<page_html><p>Hel" and not read.finished
 
     # OpenAI does not answer in free text: an outcome, nothing sent.
@@ -83,10 +83,10 @@ def test_the_page_readers_answer_is_asked_once_then_replayed(pdf: bytes, tmp_pat
 def test_a_picture_the_provider_would_shrink_is_sent_once_more_at_the_size_it_names(
     pdf: bytes,
 ) -> None:
-    width, height = page_reader.build_request(pdf, 0, model="claude-sonnet-5-5").picture_size
+    width, height = page_reader.build_request(pdf, 0, model="claude-sonnet-5-6").picture_size
     limit = (width - 300, height - 300)
     fake = FakeVisionClient(text_defaults={"page_reader": ANSWER}, largest_picture=limit)
-    read = page_reader.read_page(fake, pdf, 0, model="claude-sonnet-5-5")
+    read = page_reader.read_page(fake, pdf, 0, model="claude-sonnet-5-6")
     assert [c.outcome for c in read.calls] == ["oversized_image", "ok"]
     assert read.calls[0].picture_limit == list(limit)
     assert read.calls[1].picture_retries == 1 and read.finished and read.text == ANSWER

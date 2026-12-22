@@ -2,7 +2,7 @@
 
 Every model call reserves its worst-case cost before it is sent (`core.budget`), and the
 reservations count against the job's and the day's caps like spend does. The worst case is
-not the same on every provider: a call on claude-opus-5-5 holds about $0.30 (a thinking
+not the same on every provider: a call on claude-opus-5-6 holds about $0.30 (a thinking
 allowance on top of the answer, and a large image), against about $0.03 on gpt-6.1-sol.
 Caps sized for one provider therefore break the other: with OpenAI's $0.30 per page, a
 one-page document on Claude could not hold two calls at once and its elements would come
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from readablestem.config import Settings
 
 # What a dense page costs, rounded up from the measurements (docs/deploy.md): on Claude
-# (claude-opus-5-5 main, claude-haiku-5-5 cheap, effort medium and low) a development
+# (measured on claude-opus-5-5 and claude-haiku-5-5, effort medium and low) a development
 # page costs $0.0030-0.0047 and a dense held-out page about $0.014; on OpenAI $0.0037.
 PLANNING_USD_PER_PAGE = 0.015
 

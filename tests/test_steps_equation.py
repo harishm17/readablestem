@@ -201,7 +201,7 @@ def test_main_outage_falls_back_to_cheap():
 
 
 def test_a_step_with_a_model_of_its_own_asks_it_and_the_main_model_only_when_it_is_out():
-    new, main = "claude-opus-5-6", "claude-opus-5-5"
+    new, main = "claude-sonnet-5-6", "claude-opus-5-6"
     settings = make_settings(model_provider="anthropic", anthropic_step_models={"equation": new})
     answers = {"equation": out(), "figure": figure_out()}
     up = FakeVisionClient(defaults=answers)

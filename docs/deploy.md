@@ -36,8 +36,7 @@ processor for the app, so the privacy page changes with the setting and
 
 Things that differ from OpenAI, all on by default and safe to leave:
 
-- `claude-opus-5-5` cannot turn thinking off, and `claude-sonnet-5-5` and `claude-haiku-5-5`
-  think by default; the control is `ANTHROPIC_EFFORT_MAIN` (default `medium`) and
+- `claude-opus-5-6` and `claude-sonnet-5-6` cannot turn thinking off; the control is `ANTHROPIC_EFFORT_MAIN` (default `medium`) and
   `ANTHROPIC_EFFORT_CHEAP` (default `low`). Thinking is billed as output, and it counts
   toward `max_tokens`, so each request asks for the step's output limit plus a
   2,048-token thinking allowance (`THINKING_ALLOWANCE_TOKENS`). Measured on the held-out
@@ -48,14 +47,10 @@ Things that differ from OpenAI, all on by default and safe to leave:
   example `{"figure": "claude-opus-5-6:high"}` (steps `equation`, `figure`, `table`,
   `page_order`, `page_reader`; without an effort, the step's own or `ANTHROPIC_EFFORT_MAIN`).
   The main model is its fallback. The page reader starts only on what it was measured on.
-- Refusal fallback: for the Opus and Sonnet models each request with a schema asks
-  Anthropic to re-run a request its safety classifiers decline on the model it recommends
-  (`fallbacks: "default"`, beta header `server-side-fallback-2026-07-01`,
-  `ANTHROPIC_REFUSAL_FALLBACK=false` turns it off). `claude-haiku-5-5` has no such fallback;
-  a decline there is a `refused` outcome, which the app then retries on the other model as
-  usual. The fallback model is billed at its own rates; the reservation uses the dearer.
-  The page reader's requests carry no schema and no such fallback: one its model refuses goes
-  once to `claude-sonnet-5-5` (`models/router.py`, `ask_text`).
+- Refusals: a request that a model's safety classifiers decline is a `refused` outcome, and goes
+  once to the other model (`Settings.fallback_for`; a page reader's request to
+  `claude-opus-5-6`, `models/router.py`). Anthropic's own `fallbacks` is not used: it answers
+  with an earlier model.
 - Prices: `models/pricing.py` holds the price of every model the app can call (input, output,
   cache read and write, and the date they were checked) and refuses a model with no row. They
   are not copied here.
@@ -106,7 +101,7 @@ Things that differ from OpenAI, all on by default and safe to leave:
 ## Spend limits
 
 How the numbers were chosen, so they can be re-chosen. Every figure is Claude
-(`claude-opus-5-5` main at effort medium, `claude-haiku-5-5` cheap at effort low, the
+(measured before the 5.6 models, on `claude-opus-5-5` at effort medium and `claude-haiku-5-5` at effort low, the
 Decisions second check off), measured with `readablestem convert` on 1 vCPU
 (`taskset -c 0`) on 2026-10-14, plus the existing development reports in
 `.local/eval/claude-dev/`.
@@ -136,7 +131,7 @@ calls are in flight at once (`MODEL_CONCURRENCY`, "Concurrency" below).
 | `MAX_USD_PER_JOB` | **$6.00** | $6.00 | A 100-page dense document is $1.50 spent plus about $1.1 held at once, so $2.6 at worst: it never reaches $6.00; a runaway stops at 4x a normal document. It was $3.00 and $2.00 when a job took 30 pages |
 | `MAX_MODEL_CALLS_PER_JOB` / `_PER_PAGE` | 1200 / 80 | 1200 / 80 | Measured 2-2.7 calls a page before the model's page order. That step (on since 0.5.23) adds one call a page (none on a page the page reader builds), two when a call falls back to the other model (the held-out run: 1,013 calls for 1,013 pages), so 3-3.7 a page and about 370 calls for 100 pages: 3x room. Our own densest 100-page test document (equations, figures and tables on most pages) made 652 calls with the offline client before the step, so about 752 with it, which the old 400 would have stopped at about 53 pages. The step also runs layout a second time when an answer holds: the 100-page bench document (offline client, production profile, one core, 2026-11-27) took 54.7 s and 568 MB peak with it on against 30.8 s and 523 MB with it off, the second layout run 18.8 s of the difference |
 | `IMAGE_PAGES_USD_PER_PAGE` / `IMAGE_PAGES_MAX_USD_PER_JOB` | **$0.25** / **$7.50** (only with `FEATURE_IMAGE_PAGES=true`) | any | A job that asked for its scanned and handwritten pages to be converted may spend this much per page of the document, at most this per job (the main model reads a page for $0.10 to $0.13; $0.33 for the densest held-out paper's pages). At $7.50 a job (unchanged when the page limit went from 30 to 100) a fully scanned document is converted to about 55 pages at the measured $0.136 a page and stops on the cap after that ("not converted" pages, as for any budget stop); a typed 100-page document is not affected. The daily cap and the open pool still bound it |
-| `FEATURE_PAGE_READER` / `page_reader` in `ANTHROPIC_STEP_MODELS` | **on from 2026-12-12 UTC** / `claude-sonnet-5-5` | refused at start-up | New in 0.5.29; on in production from 2026-12-12 UTC for typed pages with maths (a start before that day is refused: the privacy row's start). On, each typed page with maths is read by one whole-page call; with `PAGE_READER_SCANS=true` (**on from 2026-12-13 UTC**; a start before that day is refused: the privacy row `page_reader_scans`'s start) each page the image-page pass would read is too; with `PAGE_READER_NO_MATH_PAGES=true` (default off, **off in production**; a production start with it on is refused while its privacy row `page_reader_no_math` has no date) each typed page with no maths that has a table, a figure or a gap in its text layer is too. Each is one whole-page call on that model (output cap 16,000 tokens, thinking included) and each figure on it by one 400 dpi close-up; every call reserves its worst case on that model. Start-up is refused for a (model, prompt version) pair that was never measured. It went on after a blind-graded run over 11 real course PDFs: typed maths pages with a high-severity error 2 of 45 with the reader against 10 of 45 before. Scanned pages follow after OP-46 step 3 and a second run over the course PDFs: a high-severity error on 19 of 31 switched pages with the reader against 21 of 31 without (`docs/page-reader.md`) |
+| `FEATURE_PAGE_READER` / `page_reader` in `ANTHROPIC_STEP_MODELS` | **on from 2026-12-12 UTC** / `claude-sonnet-5-6` | refused at start-up | New in 0.5.29; on in production from 2026-12-12 UTC for typed pages with maths (a start before that day is refused: the privacy row's start). On, each typed page with maths is read by one whole-page call; with `PAGE_READER_SCANS=true` (**on from 2026-12-13 UTC**; a start before that day is refused: the privacy row `page_reader_scans`'s start) each page the image-page pass would read is too; with `PAGE_READER_NO_MATH_PAGES=true` (default off, **off in production**; a production start with it on is refused while its privacy row `page_reader_no_math` has no date) each typed page with no maths that has a table, a figure or a gap in its text layer is too. Each is one whole-page call on that model (output cap 16,000 tokens, thinking included) and each figure on it by one 400 dpi close-up; every call reserves its worst case on that model. Start-up is refused for a (model, prompt version) pair that was never measured. It went on after a blind-graded run over 11 real course PDFs: typed maths pages with a high-severity error 2 of 45 with the reader against 10 of 45 before. Scanned pages follow after OP-46 step 3 and a second run over the course PDFs: a high-severity error on 19 of 31 switched pages with the reader against 21 of 31 without (`docs/page-reader.md`) |
 | `DAILY_SPEND_CAP_USD` | **$10** (set by you) | any | One instructor converting the full quota of 300 pages is 300 x $0.015 = $4.50, plus the calls in flight (two instances x $1.1) = $6.70. Two of them reach the cap, so the cap, not the quota, is the bound on a busy day |
 | `PER_USER_DAILY_PAGE_QUOTA` | **300** (set by you) | any | Three full-size (100-page) documents a day each; a course week of lecture notes |
 | `SIGNUP_MODE` | `allowlist` (default), **`open`** for a beta anyone can try | any | See "Open sign-up" below |

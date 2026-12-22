@@ -110,12 +110,12 @@ def _add_spend_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--main-model",
         metavar="ID",
-        help="main model of the chosen provider (default: the setting, e.g. claude-opus-5-5)",
+        help="main model of the chosen provider (default: the setting, e.g. claude-opus-5-6)",
     )
     parser.add_argument(
         "--cheap-model",
         metavar="ID",
-        help="cheap model of the chosen provider (default: the setting, e.g. claude-haiku-5-5)",
+        help="cheap model of the chosen provider (default: the setting, e.g. claude-sonnet-5-6)",
     )
     parser.add_argument(
         "--profile",
@@ -137,7 +137,7 @@ def _add_judge_args(parser: argparse.ArgumentParser) -> None:
         "--judge-model",
         metavar="ID",
         help="model of the figure judge (default: the run's main model on openai, "
-        "claude-opus-5-5 on anthropic, whatever the run's main model is)",
+        "claude-opus-5-6 on anthropic, whatever the run's main model is)",
     )
 
 
@@ -1777,7 +1777,7 @@ def register(
         action="store_true",
         help="with --answers and --provider anthropic: send what the file cannot answer as "
         "Message Batches (half price, minutes to wait) in stages, the same requests as a "
-        "live run less the refusal fallback (models/anthropic_batch.py)",
+        "live run (models/anthropic_batch.py)",
     )
     pipeline.add_argument(
         "--answers-offline",

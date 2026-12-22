@@ -59,15 +59,9 @@ if TYPE_CHECKING:
 PROMPT_NAME: Final = "page_reader_figure"
 PROMPT: Final = load_prompt(PROMPT_NAME)
 PROMPT_VERSION: Final = PROMPT.version  # "page_reader_figure-e19c4f6f"
-# The (model, prompt version) pairs the close-up was measured on (P5: Sonnet 5.5, the
-# ae32c3ab prompt; v8 by the S4 graded run, docs/page-reader.md "What was measured",
-# which passed its gate); `config.Settings` refuses to start with the reader on for any other pair.
-MEASURED: Final = frozenset(
-    {
-        ("claude-sonnet-5-5", "page_reader_figure-ae32c3ab"),
-        ("claude-sonnet-5-5", "page_reader_figure-e19c4f6f"),
-    }
-)
+# The (model, prompt version) pairs the close-up may run on (docs/page-reader.md, "What was
+# measured"); `config.Settings` refuses to start with the reader on for any other pair.
+MEASURED: Final = frozenset({("claude-sonnet-5-6", "page_reader_figure-e19c4f6f")})
 
 STEP: Final = "page_reader_figure"
 DPI: Final = 400  # above a scan's own dpi this only enlarges, which gives each detail more patches

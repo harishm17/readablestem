@@ -25,18 +25,18 @@ MAIN_MODEL = "gpt-6.1-sol"
 CHEAP_MODEL = "gpt-6-luna"
 # The Claude models used when MODEL_PROVIDER=anthropic (the default, as in production):
 # the main model reads first, and each is the other's fallback, as with the OpenAI pair.
-ANTHROPIC_MAIN_MODEL = "claude-opus-5-5"
-ANTHROPIC_CHEAP_MODEL = "claude-haiku-5-5"
-# The page reader and its figure close-up, not the main model: every measurement was made on
-# it (`pipeline.page_reader.MEASURED`).
-PAGE_READER_MODEL = "claude-sonnet-5-5"
+ANTHROPIC_MAIN_MODEL = "claude-opus-5-6"
+ANTHROPIC_CHEAP_MODEL = "claude-sonnet-5-6"
+# The page reader and its figure close-up, whatever the pair above is set to: the model they
+# may run on (`pipeline.page_reader.MEASURED`).
+PAGE_READER_MODEL = "claude-sonnet-5-6"
 Provider = Literal["openai", "anthropic"]
 # Who may sign in (`Settings.signup_mode`, docs/web.md "Sign-up modes"): "allowlist" admits
 # only people an admin added; "open" admits anyone whose Google (or allowed Microsoft)
 # identity is verified, with smaller daily limits for those who were not invited.
 SignupMode = Literal["allowlist", "open"]
 # The job spend caps differ by provider, because a call's worst-case reservation does: about
-# $0.03 on gpt-6.1-sol, about $0.22 on claude-opus-5-5 (a figure's long description, a
+# $0.03 on gpt-6.1-sol, about $0.22 on claude-opus-5-6 (a figure's long description, a
 # 2,048-token thinking allowance and the crop's size). Up to `model_concurrency` (8) calls are
 # held at once; a one-page job holds as many as its cap allows, four on Claude
 # (`ops.limits.affordable_concurrency`). Used for a cap
@@ -89,7 +89,7 @@ class Settings(BaseSettings):
     anthropic_workspace_id: str | None = None
     anthropic_main_model: str = ANTHROPIC_MAIN_MODEL
     anthropic_cheap_model: str = ANTHROPIC_CHEAP_MODEL
-    # How hard the Claude models think (`output_config.effort`). claude-opus-5-5 cannot
+    # How hard the Claude models think (`output_config.effort`). They cannot
     # turn thinking off, so effort is the control; the cheap model is asked to be less
     # careful than the main one and any other.
     anthropic_effort_main: Effort = "medium"
@@ -111,11 +111,6 @@ class Settings(BaseSettings):
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
-    # Server-side refusal fallback on the Opus and Sonnet models (`fallbacks:
-    # "default"`, beta header server-side-fallback-2026-07-01): a request a safety
-    # classifier declines is re-run by Anthropic on the model it recommends. Turn off to
-    # have a refusal come back as a refusal.
-    anthropic_refusal_fallback: bool = True
     # Seconds one model send may take, at least: a send that may write a long answer gets longer
     # (`models.base.send_timeout_s`: 30 s plus its output limit, thinking included, at 60 tokens a
     # second; a table's 16,384 tokens get about 5 minutes).
@@ -424,6 +419,7 @@ class Settings(BaseSettings):
                 (f"ANTHROPIC_STEP_MODELS {step}", self._step_model(step)[0])
                 for step in self.anthropic_step_models
             ),
+            *([("IMAGE_PAGES_MODEL", self.image_pages_model)] if self.image_pages_model else []),
         )
         for step in self.anthropic_step_models:
             effort = self._step_model(step)[1]
@@ -442,8 +438,8 @@ class Settings(BaseSettings):
         if untried:
             raise ValueError(
                 ", ".join(untried)
-                + ": the model has a price so that a recording can be costed with it, and"
-                " the client's requests have not been tried against it (models/pricing.py)"
+                + ": priced only so that recordings made with it can be costed, and not used"
+                " (models/pricing.py)"
             )
         self.main_model = self.anthropic_main_model
         self.cheap_model = self.anthropic_cheap_model

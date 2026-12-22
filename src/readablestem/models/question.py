@@ -78,15 +78,6 @@ def _notice_in_system(settings: Settings) -> bool:
     return settings.model_provider == "anthropic" and settings.anthropic_notice_in_system
 
 
-def _refusal_fallback(settings: Settings, model: str) -> bool:
-    """Whether a refusal by `model` may be answered by another model (Claude only)."""
-    if settings.model_provider != "anthropic" or not settings.anthropic_refusal_fallback:
-        return False
-    from readablestem.models.anthropic_client import FALLBACK_MODELS
-
-    return model in FALLBACK_MODELS
-
-
 @cache
 def schema_hash(schema: type[BaseModel]) -> str:
     """The answer format as the model is given it: field names, types and descriptions."""
@@ -94,8 +85,8 @@ def schema_hash(schema: type[BaseModel]) -> str:
 
 
 def _asked_free_text(settings: Settings, request: VisionRequest) -> dict[str, Any]:
-    """`asked` for a free-text request: the user text is sent as given (no fence, no notice,
-    no refusal fallback), so those are not in it; the lead-in line and the answer format
+    """`asked` for a free-text request: the user text is sent as given (no fence, no
+    notice), so those are not in it; the lead-in line and the answer format
     ("free_text", which no schema hash equals) are."""
     return {
         "v": KEY_VERSION,
@@ -109,7 +100,6 @@ def _asked_free_text(settings: Settings, request: VisionRequest) -> dict[str, An
         "max_output_tokens": request.max_output_tokens,
         "image_detail": request.image_detail,
         "effort": effective_effort(settings, request),
-        "fallback": False,
         "schema": FREE_TEXT_FORMAT,
     }
 
@@ -137,7 +127,6 @@ def asked(
         "max_output_tokens": request.max_output_tokens,
         "image_detail": request.image_detail,
         "effort": effective_effort(settings, request),
-        "fallback": _refusal_fallback(settings, request.model),
         "schema": schema_hash(schema),
     }
 
@@ -166,13 +155,10 @@ _PART_NAMES: Final = {
     "effort": "effort",
     "max_output_tokens": "token limit",
     "image_detail": "image detail",
-    "fallback": "refusal fallback",
     "v": "key version",
 }
 # Parts short and content-free enough to print both values of.
-_PRINTED: Final = frozenset(
-    {"model", "prompt", "effort", "max_output_tokens", "image_detail", "fallback", "v"}
-)
+_PRINTED: Final = frozenset({"model", "prompt", "effort", "max_output_tokens", "image_detail", "v"})
 
 
 def _differing(parts: Mapping[str, Any], other: Mapping[str, Any]) -> list[str]:
