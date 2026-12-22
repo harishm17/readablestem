@@ -293,7 +293,7 @@ Decisions second check off), measured with `readablestem convert` on 1 vCPU
 
 `readablestem eval cost` measures these from a replay of the test corpus, by page kind and
 by step, and `readablestem eval speed` the seconds and the memory (eval.md, "What a page
-costs and how long it takes"). The two figures the public pages are built from,
+costs, how long it takes"). The two figures the public pages are built from,
 `TYPICAL_PAGE_USD` and `DENSE_PAGE_USD` are kept in `ops/limits.py` (with the values) and are
 changed only from a replay of held-out documents.
 
@@ -746,10 +746,6 @@ A second instance (`--max-instances=2`) only runs, and costs, under load.
   every 3 hours, and fails (GitHub emails you) if one does not answer 2xx (`/healthz/ops` is
   503 until the hourly cron and the daily backup have both reported). In a public repository GitHub disables scheduled
   workflows after 60 days without activity; re-enable it from the Actions tab.
-- **Live eval**: repository secret `ANTHROPIC_API_KEY`, from a separate Anthropic workspace
-  with its own small hard limit (the weekly run spends at most $2.95, about $0.70 expected).
-  `eval-live.yml` runs weekly and by hand; without the secret a scheduled run skips with a
-  notice. Each task has its own `--max-usd` (`docs/eval.md`, "Weekly live run").
 
 ## Before the first real users
 

@@ -378,8 +378,8 @@ log = logging.getLogger(__name__)
 # drops the caption links, so a caption written by 0.5.16 again has no links.
 # The roll-back limit stays at 0.5.12 (docs/deploy.md "Roll back").
 # 0.5.18 (2026-11-23): the production profile turns on REGION_TREE,
-# LAYOUT_INLINE_JOINS, LAYOUT_DISPLAY_GROUPING and LAYOUT_JOIN_PANELS (docs/eval.md "The switch
-# release of 2026-11-23"), so a PDF's columns are found by the region tree, an inline formula or
+# LAYOUT_INLINE_JOINS, LAYOUT_DISPLAY_GROUPING and LAYOUT_JOIN_PANELS, so a
+# PDF's columns are found by the region tree, an inline formula or
 # a display set over several lines is one equation box, and the panels of one figure are one
 # figure: what a PDF's result holds and what its equation and figure requests carry move. The
 # result's schema is the same, so results from 0.5.10 to 0.5.17 load unchanged and their page is

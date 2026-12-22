@@ -896,7 +896,4 @@ Nothing it prints is document content.
 Every action is pinned to a commit SHA with its tag in a comment; Dependabot proposes
 updates weekly. `eval-guard.yml` fails a pull request that changes a model constant or a
 prompt without the matching `data/eval/latest-*.json` (label `eval-unchanged` or trailer
-`Eval-Unchanged: <reason>` to opt out). `eval-live.yml` (costs money; weekly and by hand)
-runs every eval task against the production provider with a hard cap per task (at most
-$2.95 a week), gates each report against its baseline and uploads it as an artifact; it
-skips with a notice while `ANTHROPIC_API_KEY` is not set. Both: `docs/eval.md`.
+`Eval-Unchanged: <reason>` to opt out). See `docs/eval.md`, "Eval guard".

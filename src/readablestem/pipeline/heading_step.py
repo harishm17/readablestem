@@ -117,7 +117,7 @@ def repeated_above(elements: Sequence[Element]) -> set[str]:
     same after `label_key` (case, spacing and punctuation aside); the level does not
     matter, so "Teacher Support" at h2 over "Teacher Support" at h3 is one heading (T1-13
     first required the same level too, because the development set's gold counts both
-    lines as headings; the student-facing outline won, see docs/eval.md 2026-10-14). A
+    lines as headings; the student-facing outline won). A
     third copy repeats the second, so a run of copies keeps only the first as a heading.
     A label with no letters or digits ("-") never counts."""
     found: set[str] = set()

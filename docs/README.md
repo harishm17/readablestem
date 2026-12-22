@@ -27,7 +27,7 @@ On this page: [Results and how they are measured](#results-and-how-they-are-meas
 |---|---|
 | What are all the results, and which were measured on documents the system had never seen? | [results.md](results.md) |
 | What is the newest registered result, and what may be claimed from it? | [eval-equation-fresh5.md](eval-equation-fresh5.md) (fresh5, 26 documents, 2026-11-04: no difference from the Opus chatbot this set can detect) |
-| How is quality measured, on what data, with what error bars? | [eval.md](eval.md): "The idea", "Metrics", "Results", then "What the numbers do not show" |
+| How is quality measured, on what data, with what error bars? | [eval.md](eval.md): "The idea", "Metrics", then "What the numbers do not show"; the numbers are in [results.md](results.md) |
 | How is the recorded proof run replayed with one command (`make proof`)? | [proof.md](proof.md); [../PROOF.md](../PROOF.md) |
 | How is the invented-content rate (output the PDF does not support) computed? | [eval-invented.md](eval-invented.md) |
 | Where are older reports and release notes? | [history.md](history.md) |

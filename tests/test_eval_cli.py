@@ -1,4 +1,4 @@
-"""CLI wiring for eval pipeline/calibrate/render and demo build (offline)."""
+"""CLI wiring for eval pipeline/render and demo build (offline)."""
 
 from __future__ import annotations
 
@@ -90,7 +90,7 @@ def test_real_runs_require_a_spend_cap(gold, tmp_path, fake_inputs, capsys):
     assert not (tmp_path / "report.json").exists()
 
 
-# ---------------------------------------------------------------------- calibrate
+# ------------------------------------------------------------------------ promote
 
 
 def test_promote_copies_only_complete_real_and_current_reports(tmp_path, capsys):

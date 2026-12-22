@@ -490,7 +490,7 @@ Both are failed warnings with a meaning-level code: the fix needs a decision, th
 is scaled by 0.6 once (with the other meaning-level checks). A reviewer's edit gets them too (`web.edit_check`) and
 the compare table says them as "Number" and "Case" rows. Table cells are not covered here
 (`table.math_symbols` has its own number rule, docs/tables.md). Measured on dev-v2
-(docs/eval.md, "`symbol_mismatch` on perfect transcriptions"): 1 false number flag and 0
+(2026-10-14): 1 false number flag and 0
 case flags on 1,748 gold equations compared with their own print; on synthetic errors, 457
 of 481 digit swaps and 1,438 of 1,438 case flips are found.
 

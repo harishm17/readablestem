@@ -1363,9 +1363,6 @@ def _cmd_promote(args: argparse.Namespace) -> int:
     return 0
 
 
-# ======================================================================= calibrate
-
-
 def _write_json(data: dict, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

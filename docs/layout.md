@@ -788,7 +788,7 @@ changed nothing in production.
    is not told from a fourth term. Moving what is read before a figure or an equation under the
    exercise moves the text of its request, so the recorded answer of such an item stops
    matching: that is why it stayed behind a switch until the corpus was re-recorded under it.
-   Measured on 2026-11-26 at 0.5.21 (docs/eval.md "The switch release of 2026-11-26"): on the 547
+   Measured on 2026-11-26 at 0.5.21: on the 547
    public files and layout-dev-1 no page moves; `e1_mc_columns` page 1 becomes right (corpus
    gold pages right 83 to 84 of 91).
 9. Index pages (`entries.starts_entry`, asked by `figures._continues`): on a page of 20 or more lines, half ending in a page number, median line seven words or
@@ -906,7 +906,7 @@ drawn as vectors at the top of a column beside text is placed by its labels only
 
 **Why it is off in code.** Changing it changes the output of pages, so it needs a
 `PIPELINE_VERSION` bump and a recorded re-measurement; production turned it on with pipeline
-0.5.18 (docs/eval.md, "The switch release of 2026-11-23").
+0.5.18.
 
 ### Headings
 
@@ -964,8 +964,7 @@ drawn as vectors at the top of a column beside text is placed by its labels only
   groups. The same text with a paragraph or any other element between the two copies is a
   real second heading and stays one. History: T1-13 first demoted only same-level repeats,
   because the development set's gold (OpenStax's own markup) counts both lines as headings
-  and the broader rule lowered heading F1; on 2026-10-14 the student-facing outline won
-  (docs/eval.md "2026-10-14, doubled box headings").
+  and the broader rule lowered heading F1; on 2026-10-14 the student-facing outline won.
 - A bare chapter number (`4`, `Chapter 4`) in a large font directly above the title is
   merged into it (`4 Energy and Work`).
 - **Lines of one heading share a typeface and a size** (T2-8, 2026-10-14). Two bold lines
@@ -2480,7 +2479,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   change, and 2 uploads differ (that one and r21_infographic_orcid); with it off, 0 of 73
   uploads and 0 of 996 analyze entries differ. Turning it on
   needed a re-recording of those requests and a `PIPELINE_VERSION` bump (0.5.22; measured with no
-  model call on 2026-11-26, docs/eval.md "The switch release of 2026-11-26"). The three things that were owed before it
+  model call on 2026-11-26). The three things that were owed before it
   could go on are in (wave 6): the order of figures that stand side by side, the narrower label
   test for pen figures ("Pen figures") and the clip read in the readers of strike and highlight.
   - *Order*: with the switch on, `order._top_down` puts an item that goes to a new line only
@@ -3569,7 +3568,7 @@ digit right after a letter set in a math font ("p1", "m0", "n2") is a subscript 
 no mark (`_after_math_letter`; `_layout_notices` and `_flag_text_marks`): the 29 of them on
 w_notes_6042_ch2 had taken the place of the raised "1" of a real note, and the link of that note
 (p4-e21) went to the page header (p4-e0); it goes to the note (p4-e44). Count on the public gold
-(the 158 PDFs of `docs/eval.md`): 131 destinations, notes 139 to 141, linked 135 to 137, false 0
+(158 PDFs): 131 destinations, notes 139 to 141, linked 135 to 137, false 0
 before and after, no note lost. Measured and not built, because no real file shows them (the review
 probes do): a raised range over notes ("1-3", review 13 `n_range.pdf`, whose separator is a middle
 dot, which no file prints) marks no note (0.5.14 marked the two ends); and a unit's exponent
@@ -4580,8 +4579,7 @@ $0.10 a page at the main model), which is a paid run.
   into blocks; lines that do not are lost, so the safety net keeps the page image too
   (one decision for the document's kept pages).
 
-**Accuracy, honestly.** Measured with `python -m readablestem.eval.page_types --labels
-LABELS.json` (docs/eval.md "Page types") on sets that are not in this repository (they
+**Accuracy, honestly.** Measured on sets that are not in this repository (they
 hold derivatives of a real lecturer's notes and local research PDFs). "Right action"
 means the app does with the page what its true kind calls for (read the text, keep the
 page as an image, cut out the ink); the scorer does not run layout, so the safety net,
@@ -5295,8 +5293,7 @@ from, and 2 whose answer named an item twice, kept the rules. About $0.0011 a pa
 recorded for the 260 pages the recording answers). A conversion asks every page, not only the
 gold ones: about 933 on this set, so a live run of the whole set costs about $1.
 
-**On held-out pages** (`layout-heldout-1`, one run for 0.5.23, 2026-11-27; docs/eval.md "The
-switch release of 2026-11-27"), against the rules of 0.5.22 on the same 247 gold pages of 49
+**On held-out pages** (`layout-heldout-1`, one run for 0.5.23, 2026-11-27), against the rules of 0.5.22 on the same 247 gold pages of 49
 documents, in the student page: 192 pages right against 191, 140 with no fault against 113,
 furniture read aloud on 13 pages against 20, a paragraph cut on 36 against 52, paragraphs
 run together on 30 against 68; 21 documents with every gold page right against 20. The run

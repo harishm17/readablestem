@@ -189,8 +189,8 @@ The long judge has never been compared with a person. Before a bar is claimed:
    table (no judge verdict, no arm, no reference text) and answers three questions: accurate,
    complete, invented values (yes or no). About 90 seconds each, 40 minutes in all.
 3. Report, per field and for pass/fail: raw agreement, Cohen's kappa with the seeded bootstrap
-   interval (`eval calibrate`, [eval.md](eval.md#judge-calibration-eval-calibrate)), and the
-   confusion matrix. 25 items give a wide interval; it is printed.
+   interval, and the
+   confusion matrix (no command does this today: `eval calibrate` was removed). 25 items give a wide interval; it is printed.
 4. **Accepted** when kappa for pass/fail is at least 0.6 and the judge missed no more than a
    quarter of the fails the person found. Otherwise revise the judge prompt once and re-judge the same
    outputs (no new figure runs); the person re-labels only the items the revision changed. If kappa
@@ -200,11 +200,10 @@ The long judge has never been compared with a person. Before a bar is claimed:
    it. A judge from the same model family as the writer can favor its own wording; the human
    labels are the check on that.
 
-After the confirmatory run C, a short spot check reads what the judge decided on that run:
-`eval figures-spotcheck` ([eval.md](eval.md#figure-spot-check-eval-figures-spotcheck)) writes a
-blind sheet of every judge fail and 10 sampled passes, offline and free, and reports how many fails
-the person confirms and how many of the passes they would fail, each with n and an interval. It
-adds no bar and does not replace the kappa calibration above.
+After the confirmatory run C, a short spot check reads what the judge decided on that run: a blind sheet
+of every judge fail and 10 sampled passes, and how many fails the person confirms and how many of the
+passes they would fail, each with n and an interval. It adds no bar and does not replace the comparison
+above. (No command writes the sheet today: `eval figures-spotcheck` was removed.)
 
 ### 3.7 Not claimed
 

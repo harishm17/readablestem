@@ -3,19 +3,16 @@
 Why a judge: alt text has no exact-match metric. Two good descriptions of one graph can
 share few words, so string overlap (BLEU, ROUGE) mostly measures phrasing. The judge
 answers two narrow questions instead (does the candidate carry the key information; does
-it state anything false) plus a 1-5 usefulness score. It is not checked against Harish's
-own labels (the `eval calibrate` command that measured that was removed; it is in git at
-079619a8).
+it state anything false) plus a 1-5 usefulness score. It is not checked against a
+person's own labels.
 
 Design choices:
 - The image, when given. The figures eval passes the figure's PNG (`image=`), and the
   prompt then makes the image the ground truth: OpenStax alt texts vary from 39 to 980
   characters, and some leave out what a figure shows. Without an image the reference is
   the ground truth (the text-only mode). The two modes are different instruments: the
-  gate refuses to compare reports graded by different judge prompts, and the bias
-  probes record which mode they ran in (`judge_mode`).
-- Blind. Nothing in the request says which system wrote the candidate (the bias probes
-  in `calibration.py` even feed it the reference itself as a candidate).
+  gate refuses to compare reports graded by different judge prompts.
+- Blind. Nothing in the request says which system wrote the candidate.
 - Main model (`settings.main_model`, gpt-6.1-sol) with no fallback: a judge that silently
   switched models would change the measuring instrument mid-run. A failed call is
   recorded and the item is left unjudged.
