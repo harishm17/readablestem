@@ -90,7 +90,6 @@ from readablestem.pipeline.layout.context import (
     LayoutError,
 )
 from readablestem.pipeline.layout.display import (
-    _equation_regions,
     _mark_case_rows,
 )
 from readablestem.pipeline.layout.document import (
@@ -109,7 +108,6 @@ from readablestem.pipeline.layout.glyphs import (
     _BOLD_FONT,
     _TEXT_MAP,
     _Char,
-    _regular_letters,
 )
 from readablestem.pipeline.layout.inline_runs import (
     _classify_row,
@@ -138,8 +136,6 @@ from readablestem.pipeline.layout.rows import (
 )
 from readablestem.pipeline.layout.shared import (
     REASON_DRAWING_FRAGMENTS,
-    _CharInfo,
-    _Region,
     _Row,
 )
 from readablestem.pipeline.layout.tables import (
@@ -174,12 +170,9 @@ __all__ = [
     "LayoutError",
     "Strike",
     "_Char",
-    "_CharInfo",
-    "_Region",
     "_Row",
     "_cell_maths",
     "_classify_row",
-    "_equation_regions",
     "_inline_runs",
     "_join_signatures",
     "_line_break",
@@ -187,7 +180,6 @@ __all__ = [
     "_meaningful_title",
     "_page_paths",
     "_page_rows",
-    "_regular_letters",
     "analyze",
     "check_page",
     "crop",
