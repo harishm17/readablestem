@@ -203,6 +203,8 @@ def test_a_picture_asked_for_again_is_not_drawn_again_and_goes_with_its_job(web,
     drawn = []
     real = page_images._child
     monkeypatch.setattr(page_images, "_child", lambda *a: (drawn.append(a[0]), real(*a))[1])
+    empty = page_images.RenderCache(page_images.CACHE_BYTES)  # holds this test's pictures only
+    monkeypatch.setattr(page_images, "CACHE", empty)
     base = f"/jobs/{web.job_id}"
     pictures = [f"{base}/pages/1.png", f"{base}/regions/p1-e2.png"]
     first = [web.browser.get(url) for url in pictures]

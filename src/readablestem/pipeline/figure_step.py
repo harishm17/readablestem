@@ -804,10 +804,8 @@ def _rows_as_text(table: TablePictureOutput, *, raw: bool = False) -> str:
 
 
 def _accept_bar(candidate: _Candidate, settings: Settings) -> float:
-    """The accept bar for this answer: the bar of the model that wrote it
-    (`Settings.accept_confidence_by_model`), raised for a decorative answer."""
-    model = candidate.calls[-1].served_model if candidate.calls else None
-    bar = settings.accept_confidence_for(model)
+    """The accept bar for this answer, raised for a decorative one."""
+    bar = settings.auto_accept_confidence
     if candidate.output is not None and candidate.output.decorative:
         return max(bar, DECORATIVE_ACCEPT_CONFIDENCE)
     return bar
@@ -953,7 +951,6 @@ def describe(
             context_text=context,
             max_output_tokens=tokens,
             image_detail="low" if tiny else "high",
-            effort=settings.anthropic_effort_figure,
         )
         output, calls = _call(client, request, answer, settings, asks_again_if_cut_off=asks_again)
         return _evaluate(output, calls, element)

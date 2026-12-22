@@ -111,15 +111,9 @@ ANTHROPIC_MAIN_MODEL = { value = "claude-opus-5-5", source = "data/realworld/PRE
 ANTHROPIC_CHEAP_MODEL = { value = "claude-haiku-5-5", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "not stated", eval = "none" }
 ANTHROPIC_EFFORT_MAIN = { value = "medium", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04" }
 ANTHROPIC_EFFORT_CHEAP = { value = "low", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04" }
-ANTHROPIC_EFFORT_EQUATION = { value = "unset", source = "not stated; code default" }
-ANTHROPIC_EFFORT_FIGURE = { value = "unset", source = "not stated; code default" }
-ANTHROPIC_EFFORT_PAGE_ORDER = { value = "unset", source = "not stated; code default (medium)" }
 ANTHROPIC_EFFORT_IMAGE_PAGES = { value = "unset", source = "not stated; code default" }
 ANTHROPIC_NOTICE_IN_SYSTEM = { value = true, source = "not stated; code default", reason = "The same answers on the development sets and 6-10% less per call once the cache is warm.", eval = "docs/eval.md" }
-PAGE_ORDER_MODEL = { value = "unset", source = "not stated; code default (the cheap model)", reason = "not stated", eval = "none" }
-PAGE_ORDER_MAX_OUTPUT_TOKENS = { value = 16000, source = "not stated; code default" }
 FIGURE_MODEL_MAX_EDGE_PX = { value = "unset", source = "not stated; code default" }
-ACCEPT_CONFIDENCE_BY_MODEL = { value = {}, source = "not stated; code default" }
 ANTHROPIC_REFUSAL_FALLBACK = { value = true, source = "not stated; code default", reason = "A request a safety classifier declines is re-run by Anthropic on the model it recommends, not returned as a refusal.", eval = "none" }
 AUTO_ACCEPT_CONFIDENCE = { value = 0.85, source = "not stated; code default" }
 ABSTAIN_CONFIDENCE = { value = 0.4, source = "not stated; code default" }
@@ -150,7 +144,6 @@ IMAGE_PAGES_OMISSION_CHECK = { value = true, source = "not stated; code default"
 IMAGE_PAGES_RECOVER_OMISSIONS = { value = true, source = "not stated; code default", reason = "Reads a stretch the first reading left out from a picture of just that part, so it is converted and not only flagged.", eval = "none" }
 IMAGE_PAGES_VECTOR_CHECKS = { value = true, source = "not stated; code default", reason = "Each check adds a reason or an omission note; the letter and power checks ask a person to decide only where the closed list of reasons says so.", eval = "docs/eval-handwriting.md" }
 MATHML_ALTTEXT = { value = false, source = "not stated; code default", reason = "Off until a person has checked it with NVDA and MathCAT (and ideally JAWS and VoiceOver): some screen readers read it in place of the maths structure.", eval = "none" }
-PAGE_IMAGE_CACHE_MB = { value = 32, source = "not stated; code default" }
 
 # What the production image carries, written by the image build (`readablestem ops image-facts
 # --write`, Dockerfile), never typed. In the repository every fact is "unknown", and every

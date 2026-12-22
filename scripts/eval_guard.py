@@ -150,7 +150,6 @@ ANSWER_SETTINGS = frozenset(
         "cheap_model",
         "anthropic_main_model",
         "anthropic_cheap_model",
-        "page_order_model",
         "image_pages_model",
         "page_reader_model",
         "figure_model_max_edge_px",
@@ -216,7 +215,7 @@ PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     "image_page": ("latest-image-pages.json",),
     "page_reader": PAGE_READER_REPORTS,
     "page_reader_figure": PAGE_READER_REPORTS,
-    # Page order is always on (`config.page_order_model`), so the document task sends it.
+    # Page order is always on, so the document task sends it.
     "page_order": ("latest-document.json",),
 }
 DEFAULT_PROMPT_REPORTS = (f"{UNMAPPED}PROMPT_REPORTS",)
@@ -255,12 +254,7 @@ MODEL_REPORTS: dict[str, tuple[str, ...]] = {
     "anthropic_cheap_model": ANTHROPIC_REPORTS,
     "anthropic_effort_main": ANTHROPIC_REPORTS,
     "anthropic_effort_cheap": ANTHROPIC_REPORTS,
-    "anthropic_effort_equation": PROMPT_REPORTS["equation"],
-    "anthropic_effort_figure": PROMPT_REPORTS["figure"],
     "figure_model_max_edge_px": PROMPT_REPORTS["figure"],
-    "page_order_model": PROMPT_REPORTS["page_order"],
-    "anthropic_effort_page_order": PROMPT_REPORTS["page_order"],
-    "page_order_max_output_tokens": PROMPT_REPORTS["page_order"],
     "image_pages_model": ("latest-image-pages.json",),
     "anthropic_effort_image_pages": ("latest-image-pages.json",),
     "page_reader_model": PAGE_READER_REPORTS,

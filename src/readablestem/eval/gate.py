@@ -340,7 +340,6 @@ UNGUARDED_SETTINGS: dict[str, str] = {
     "CHEAP_MODEL": "a report's `models` records it and the gate compares it",
     "ANTHROPIC_MAIN_MODEL": "a report's `models` records it and the gate compares it",
     "ANTHROPIC_CHEAP_MODEL": "a report's `models` records it and the gate compares it",
-    "PAGE_IMAGE_CACHE_MB": "the size of a cache of page pictures for the review screen",
     "MATHML_ALTTEXT": "the spoken reading as an attribute of the output math: presentation",
     "FEATURE_BATCH_ZIP": "whether the upload page takes a zip: packaging, no request, no bar",
     "FEATURE_CLASS_LINK": "sharing with a class: access, no request, no bar",
@@ -396,10 +395,11 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     ),
     "readablestem.pipeline.page_order": (
         "CONTEXT_CHARS",
-        "DEFAULT_EFFORT",
+        "EFFORT",
         "EQUATION_CHARS",
         "FURNITURE_CHARS",
         "FURNITURE_SHARE",
+        "MAX_OUTPUT_TOKENS",
     ),
     "readablestem.pipeline.image_page": (
         "MAX_SIDE_PX",
@@ -644,6 +644,19 @@ RETIRED_FLAGS: dict[str, Any] = {
     "EQUATION_LINE_CONTEXT": True,
     "EQUATION_GLYPH_CHECKS": True,
     "EQUATION_GLYPH_RECONCILE": True,
+    # wave 19: the file-facts switches (off in production) and what only they used
+    "EQUATION_FILE_FACTS": False,
+    "TABLE_FILE_FACTS": False,
+    "FIGURE_LABELS_ALWAYS": False,
+    "pipeline.table_step.CONTEXT_CHARS": 8000,
+    # wave 19: settings with one value that became constants or went
+    "ANTHROPIC_EFFORT_EQUATION": None,
+    "ANTHROPIC_EFFORT_FIGURE": None,
+    "ANTHROPIC_EFFORT_PAGE_ORDER": None,
+    "PAGE_ORDER_MODEL": None,
+    "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
+    "pipeline.page_order.DEFAULT_EFFORT": "medium",
+    "ACCEPT_CONFIDENCE_BY_MODEL": {},
 }
 
 

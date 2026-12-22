@@ -1432,12 +1432,6 @@ def _served(candidate: _Candidate) -> str | None:
     return candidate.calls[-1].served_model if candidate.calls else None
 
 
-def _accept_at(candidate: _Candidate, settings: Settings) -> float:
-    """The confidence from which this candidate is accepted: the bar of the model that
-    wrote it (`Settings.accept_confidence_by_model`), else the common one."""
-    return settings.accept_confidence_for(_served(candidate))
-
-
 def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
     """The answer the fallback model gave is unsure, unusable, or disagrees with the text layer
     in any way, a cosmetic style difference included: the style rule is a heuristic, so a
@@ -1457,7 +1451,7 @@ def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
         for c in candidate.checks
     )
     return (
-        candidate.confidence < _accept_at(candidate, settings) or not candidate.usable or disagrees
+        candidate.confidence < settings.auto_accept_confidence or not candidate.usable or disagrees
     )
 
 
@@ -1736,7 +1730,6 @@ def transcribe(
             context_text=context_text,
             max_output_tokens=output_limit(model),
             image_detail="high",
-            effort=settings.anthropic_effort_equation,
         )
         output, calls = _call(client, request, EquationOutput, settings)
         return _evaluate(

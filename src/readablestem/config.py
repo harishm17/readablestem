@@ -92,27 +92,12 @@ class Settings(BaseSettings):
     # careful than the cheap one.
     anthropic_effort_main: Effort = "medium"
     anthropic_effort_cheap: Effort = "low"
-    # Effort of the equation and the figure step, whichever model answers (T3-22). Unset:
-    # the model's own effort above. The measurement is in docs/eval.md "Model cost".
-    anthropic_effort_equation: Effort | None = None
-    anthropic_effort_figure: Effort | None = None
-    # Effort of the page order step (`pipeline/page_order.py`). Unset: medium.
-    anthropic_effort_page_order: Effort | None = None
     # Effort of the image page pass (ADR 0007). Unset: `pipeline.image_page.DEFAULT_EFFORT`.
     anthropic_effort_image_pages: Effort | None = None
     # The fixed untrusted-text notice rides in the cached system block instead of in every
     # request's user message (T3-23). Claude only. On by default: the same answers on the
     # development sets, 6-10% less per call once the cache is warm (docs/eval.md "Model cost").
     anthropic_notice_in_system: bool = True
-    # A model groups and orders each page's text (`pipeline/page_order.py`, docs/layout.md "The
-    # model's page order"): one call a page with the page picture and the items layout found,
-    # whose answer is checked and then laid over layout's rules (`layout.analyze(page_order=...)`).
-    # Always on; it is listed with what is sent (`web.recipients`). `page_order_model` None: the
-    # cheap model.
-    page_order_model: str | None = None
-    # Output limit of one page's call, thinking included: 16,000 is what the development
-    # measurement ran with (a page of a hundred lines answers with about as many numbers).
-    page_order_max_output_tokens: int = Field(default=16000, ge=1024, le=32000)
     # The table search without its time limit (pipeline.tables.DetectorBudget), for evals and
     # replays only (eval.measure.replay_settings): a score must not depend on how busy the
     # machine was. A job keeps the limit; a page it stops is listed in the job's facts.
@@ -120,9 +105,6 @@ class Settings(BaseSettings):
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
-    # Accept bar per model (T2-19), model id -> confidence. A model not listed uses
-    # `auto_accept_confidence`. The bar is applied to the model that wrote the answer.
-    accept_confidence_by_model: dict[str, float] = Field(default_factory=dict)
     # Server-side refusal fallback on claude-opus-5-5 and claude-sonnet-5-5 (`fallbacks:
     # "default"`, beta header server-side-fallback-2026-07-01): a request a safety
     # classifier declines is re-run by Anthropic on the model it recommends. Turn off to
@@ -437,13 +419,6 @@ class Settings(BaseSettings):
     # away navigation inside the equation. Steps: docs/mathml-alttext.md.
     mathml_alttext: bool = False
 
-    # The web process keeps the review screen's page and region pictures it just made, so a page
-    # asked for again does not start MuPDF again (`web.page_images.RenderCache`). The bound is
-    # the bytes of the pictures: a 144 dpi page is 100 to 400 KB, so 32 MB holds a 100-page
-    # review, and the web process on the small production plan has little memory to give. 0
-    # keeps nothing.
-    page_image_cache_mb: int = Field(default=32, ge=0, le=512)
-
     log_level: str = "INFO"
 
     @field_validator("signup_mode", mode="before")
@@ -621,12 +596,6 @@ class Settings(BaseSettings):
         return (
             self.anthropic_effort_main if model == self.main_model else self.anthropic_effort_cheap
         )
-
-    def accept_confidence_for(self, model: str | None) -> float:
-        """The confidence from which an answer of `model` is accepted without review."""
-        if model is not None and model in self.accept_confidence_by_model:
-            return self.accept_confidence_by_model[model]
-        return self.auto_accept_confidence
 
     def require_anthropic_key(self) -> str:
         key = self.anthropic_api_key

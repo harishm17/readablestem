@@ -49,7 +49,6 @@ from readablestem.web import (
     forms,
     notation,
     output,
-    page_images,
     poll,
     seo,
     strings,
@@ -479,7 +478,6 @@ def create_app(
     factory = make_sessionmaker(
         engine, course_grants=lambda: notation.course_grants_enabled(settings)
     )
-    page_images.CACHE.configure(settings.page_image_cache_mb * 1024 * 1024)
     forms.install(factory)  # a form's request token rides on its action's commit (SW43)
     ctx = AppContext(
         settings=settings,

@@ -5172,9 +5172,9 @@ order. `items` are the lines of text (`r<k>`), each display equation (`e<k>`), e
 (`f<k>`) and each table (`t<k>`). The collecting hook answers None, so the first pass is the
 rules' own.
 
-**The call.** One request a page, step `page_order`, `PAGE_ORDER_MODEL` (the cheap model when
-unset) at `ANTHROPIC_EFFORT_PAGE_ORDER` (medium), `PAGE_ORDER_MAX_OUTPUT_TOKENS` (16,000, the
-measured value, thinking included). It carries the page picture and the items as a numbered
+**The call.** One request a page, step `page_order`, the cheap
+model at medium effort (`page_order.EFFORT`), at most 16,000 output tokens
+(`page_order.MAX_OUTPUT_TOKENS`, the measured value, thinking included). It carries the page picture and the items as a numbered
 list (`<number> | <left>,<top> | line | <size>pt | <text>`, the edges as a percentage of the
 page), fenced as untrusted context: the item text never enters the instructions
 (`models/prompts/page_order.md`). The list is cut at 30,000 characters (the longest of the 267

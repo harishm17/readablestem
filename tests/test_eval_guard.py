@@ -20,7 +20,7 @@ MAIN_MODEL = "gpt-6.1-sol"
 ANTHROPIC_MAIN_MODEL = "claude-opus-5-5"  # production
 class Settings:
     anthropic_cheap_model: str = ANTHROPIC_CHEAP_MODEL
-    page_order_model: str | None = None
+    image_pages_model: str | None = None
     retries: int = 3
 """
 PROMPT = "src/readablestem/models/prompts/equation.md"

@@ -13,6 +13,12 @@
   turn on for every figure stay in use where they already were: a box with typed words the main
   model called no equation. The eval guard now asks for a figure measurement when one of them
   changes. Conversion output is unchanged.
+- Settings with one value are now constants or gone: `ANTHROPIC_EFFORT_EQUATION`,
+  `ANTHROPIC_EFFORT_FIGURE` and `ANTHROPIC_EFFORT_PAGE_ORDER`, `PAGE_ORDER_MODEL` and
+  `PAGE_ORDER_MAX_OUTPUT_TOKENS`, `ACCEPT_CONFIDENCE_BY_MODEL` and `PAGE_IMAGE_CACHE_MB`. The
+  requests, the accept bar and the size of the page picture cache are what they were. A report
+  made before still counts as made with this code's settings (`eval/gate.py`, `RETIRED_FLAGS`),
+  except that the page order's output limit is now a recorded constant.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

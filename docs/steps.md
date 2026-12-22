@@ -81,7 +81,7 @@ hallucinations.
 
 | Step | First model | When the answer comes from the fallback model |
 |---|---|---|
-| Equation | `main_model`, every equation (display or inline, short or long) | an answer made by `cheap_model` after the main call failed is held to what a cheap answer is held to (its own accept bar and every check); with no second reader it is a decision (`fallback_not_reread`), see below |
+| Equation | `main_model`, every equation (display or inline, short or long) | an answer made by `cheap_model` after the main call failed is held to what a cheap answer is held to (the accept bar and every check); with no second reader it is a decision (`fallback_not_reread`), see below |
 | Figure | `main_model`, with `image_detail="low"` if the figure is tiny (no side longer than 72 pt, one inch on the page), else `"high"`. Nothing on the closed list can hold a description against the file, so a description is never delivered on the cheap model's word | the check `figure.fallback_reading` with `fallback_not_reread`: a decision |
 | Table | `main_model`, every table ([tables.md](tables.md)) | the check `table.fallback_reading` with `fallback_not_reread`: a decision, a "not a data table" verdict included |
 | Image page | `image_pages_model`, else `main_model` ([ADR 0007](decisions/0007-image-pages.md)) | every fix made from the page carries `image_page.fallback_reading` / `fallback_not_reread`: a decision |
@@ -94,8 +94,8 @@ accepted. The cheap model reads as the router's fallback.
 
 **A main-model request that the fallback answered (equations, figures, tables, image pages).**
 The router tries the other model when a call fails, so a request that went to `main_model`
-can come back from `cheap_model`. Such an answer is held to what a cheap answer is held to (its
-own accept bar and checks) and says so: the check `equation.fallback_reading` /
+can come back from `cheap_model`. Such an answer is held to what a cheap answer is held to (the
+accept bar and every check) and says so: the check `equation.fallback_reading` /
 `figure.fallback_reading` / `table.fallback_reading` / `image_page.fallback_reading`. An
 equation answer is a decision (`fallback_not_reread`) when it is the only reading
 (`equation_step._owes_main_reading`): no reading by another model agrees with it (a page reader's

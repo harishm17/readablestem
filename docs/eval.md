@@ -2833,7 +2833,7 @@ What each result says:
 - **T3-22, lower effort: no saving, leave it off.** The models think very little on these
   crops (an equation answer is about 80 output tokens at medium as at low), so effort does not
   move the bill: 0.0% on the original set, 1% on dev-v2, 0.2% per page. Answers are the same.
-  The setting stays (`ANTHROPIC_EFFORT_EQUATION`, `_FIGURE`), unset.
+  No setting lowers it for one step.
 - **T3-23, notice in the system block: kept, on by default.** The fixed notice (61 tokens) is
   cached with the instructions instead of being billed as input in every request. Live, in order
   and with the cache warm: an Opus equation call $0.00239 to $0.00216 (-9.6%), a 13-figure run
@@ -2864,13 +2864,13 @@ What each result says:
   lower (many at 0.80-0.82 where Opus says 0.88-0.95; high or low, they do not separate right
   from wrong in either model), so at the 0.85 bar it asks for 39 decisions instead of 21 on
   dev-v2, 28 instead of 10 on the document task, and 5 of 16 figures need review. With
-  `ACCEPT_CONFIDENCE_BY_MODEL='{"claude-sonnet-5-5": 0.80}'` the load is the baseline's or less
+  a bar of 0.80 for Sonnet 5.5 the load is the baseline's or less
   (12 of 302, 12 of 43 pages) and the wrong equations nobody is asked about are 129 against 128.
   Figures are the cost: judge pass 0.83 against 1.00 on dev-v2 and mean score 4.17 against 4.50
   (4.54 against 4.77 on the original set), on 14 and 13 figures, so one or two figures. The page
   crops in the document task passed the judge 13 of 13. So: 0.80 is evidence from three small
-  development sets and calibrates nothing; no default changed. The setting
-  (`accept_confidence_by_model`) is in and empty, and the main model is the existing
+  development sets and calibrates nothing; no default changed. There is one
+  accept bar (`AUTO_ACCEPT_CONFIDENCE`), and the main model is the existing
   `ANTHROPIC_MAIN_MODEL`. Not run on any held-out set.
 - **T3-21, batches.** The same requests as a live call (`batch_params`), less the refusal
   fallback. Batch against live on the same 10 equations: 8 of 10 the same LaTeX and the same
