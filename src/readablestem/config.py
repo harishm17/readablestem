@@ -447,12 +447,6 @@ class Settings(BaseSettings):
     # open-tier pool bound it all the same (`web.worker.job_caps`).
     image_pages_usd_per_page: float = Field(default=0.25, gt=0)
     image_pages_max_usd_per_job: float = Field(default=7.5, gt=0)
-    # Write each converted equation's stored speech text (`pipeline.speech`, the reading
-    # shown on the review screen) as the `alttext` attribute of its <math>. OFF until a
-    # person has checked it with NVDA + MathCAT (and ideally JAWS and VoiceOver): some
-    # screen readers read `alttext` in place of the maths structure, which would take
-    # away navigation inside the equation. Steps: docs/mathml-alttext.md.
-    mathml_alttext: bool = False
 
     # The web process keeps the review screen's page and region pictures it just made, so a page
     # asked for again does not start MuPDF again (`web.page_images.RenderCache`). The bound is

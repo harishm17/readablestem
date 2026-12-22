@@ -389,7 +389,7 @@ _READING_MAX = 400
 def _mark_equations(root: _Node, token: str) -> tuple[list[str], set[int]]:
     """Wrap every `<math>` in `<span data-eq="TOKEN-N" data-reading="...">`, so the filter
     can try each equation and write words where Word cannot hold it (`data/export_docx.lua`).
-    The reading is the stored speech (`alttext`) or else the equation's own characters.
+    The reading is the equation's own characters.
     Returns the element id of each equation (the nearest id on or above it, "" when none),
     by N, and the N of each equation whose reading is too long to write: the file would hold
     nothing of such an equation if Word cannot hold it."""
@@ -400,7 +400,7 @@ def _mark_equations(root: _Node, token: str) -> tuple[list[str], set[int]]:
         while holder is not None and not holder.attrs.get("id"):
             holder = holder.parent
         ids.append(holder.attrs["id"] if holder is not None else "")
-        reading = _normal(node.attrs.get("alttext", "")) or _normal(_text(node))
+        reading = _normal(_text(node))
         attrs = {"data-eq": f"{token}-{len(ids) - 1}"}
         if 0 < len(reading) <= _READING_MAX:
             attrs["data-reading"] = reading

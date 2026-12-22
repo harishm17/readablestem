@@ -144,9 +144,7 @@ def language_check(kept: list[KeptPart]) -> str:
     return ""
 
 
-def combined_html(
-    session: Session, kept: list[KeptPart], *, math_alttext: bool | None = None
-) -> tuple[str, str]:
+def combined_html(session: Session, kept: list[KeptPart]) -> tuple[str, str]:
     """(the one HTML file, its title) for `kept` parts. Raises `combine.CombineError`."""
     parts = []
     for item in kept:
@@ -167,7 +165,7 @@ def combined_html(
         parts.append(combine.Part(result, crops, item.pages))
     title = title_of(kept[0].job)
     contact = next((k.job.contact_line for k in kept if k.job.contact_line), None)
-    return combine.combine(parts, title=title, contact=contact, math_alttext=math_alttext), title
+    return combine.combine(parts, title=title, contact=contact), title
 
 
 def combined_file(
@@ -175,16 +173,15 @@ def combined_file(
     kept: list[KeptPart],
     file_type: str,
     *,
-    math_alttext: bool | None = None,
     make: Callable[[str, str], bytes],
 ) -> bytes:
     """The combined file as `file_type` ("html", or what `make(html, title)` builds), built
-    once for these parts and kept like the other exports (`web.export_store`) on the first
-    part. The key is the first part's version and `RENDER_VERSION`, and a digest of the title,
-    the setting, and each part's id, version, pages and stored result, so a new decision, a
-    release, a part added, deleted or made again each build once more. It is deleted with any
-    part of the group (`ops.retention.delete_jobs`). Raises what `combined_html` and `make`
-    raise; nothing is kept then."""
+    once for these parts and kept like the other exports (`web.export_store`) on the first part.
+    The key is the first part's version and `RENDER_VERSION`, and a digest of the title and each
+    part's id, version, pages and stored result, so a new decision, a release, a part added,
+    deleted or made again each build once more. It is deleted with any part of the group
+    (`ops.retention.delete_jobs`). Raises what `combined_html` and `make` raise; nothing is kept
+    then."""
     title = title_of(kept[0].job)
     contact = next((k.job.contact_line for k in kept if k.job.contact_line), None)
     parts = [
@@ -196,10 +193,10 @@ def combined_file(
         )
         for k in kept
     ]
-    options = "|".join([*parts, str(math_alttext), contact or ""])
+    options = "|".join([*parts, contact or ""])
 
     def build() -> bytes:
-        html, _ = combined_html(session, kept, math_alttext=math_alttext)
+        html, _ = combined_html(session, kept)
         return html.encode("utf-8") if file_type == "html" else make(html, title)
 
     return export_store.get_or_build(

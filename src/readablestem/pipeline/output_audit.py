@@ -379,9 +379,7 @@ class _HtmlReader:
             self.close(node, inner, own)
             return
         if node.tag == "math":
-            alttext = node.attrs.get("alttext", "")
             element_id, page = self.at(inner)
-            _note_chars(self.inventory, alttext, page, element_id)
             self.inventory.equations.append(Equation(element_id, page, True, True))
             run.words.append(THING)
         elif node.tag == "img":

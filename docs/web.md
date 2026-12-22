@@ -2165,8 +2165,8 @@ the site is built, with the same component and the same script).
   section), tables (caption, size, column headers, then up to 8 rows read with their headers
   and "…N more rows"), pictures kept as images ("Image, not converted"), page breaks and
   language changes. An equation is spoken by the same speech rules as "Read aloud roughly
-  as" on the review screen: the stored reading of that equation when the job has one, else the
-  file's `alttext`, else `pipeline.speech` on the MathML. A reading that looks like LaTeX is
+  as" on the review screen: the stored reading of that equation when the job has one, else
+  `pipeline.speech` on the MathML. A reading that looks like LaTeX is
   never used (`listen.speakable`, the rule the review screen's `speakable` filter applies).
   **Role words** are plain words from the app's string table, `web/messages.py`, the one the
   review screen takes its item names from (`KIND_LABELS`: Equation, Figure, Table, Heading,

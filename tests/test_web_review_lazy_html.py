@@ -30,54 +30,6 @@ def test_every_way_to_get_the_file_or_its_checks_refreshes_it(site, path):
     assert site.job(site.job_id).html_stale is False, path
 
 
-def test_the_file_made_again_keeps_the_mathml_setting_of_the_first_render(site):
-    """`MATHML_ALTTEXT` is in the settings the app runs with: a re-render (a click, the
-    contact line) writes the same <math> attributes as the conversion would, not the
-    process-wide default."""
-    from readablestem.core.types import EquationFix, Fix, Kind, Status
-
-    mathml = (
-        '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi><mo>=</mo><mn>2</mn></math>'
-    )
-    with session_scope(site.ctx.factory) as session:
-        job = session.get(Job, site.job_id)
-        assert job is not None
-        result = DocumentResult.model_validate(job.result_json)
-        target = next(e for e in result.elements if e.kind is Kind.EQUATION)
-        equation = EquationFix(latex="x = 2", mathml=mathml, speech="x equals 2", display="block")
-        result.fixes = [
-            Fix(
-                element_id=target.id,
-                kind=Kind.EQUATION,
-                status=Status.ACCEPTED,
-                confidence=0.99,
-                equation=equation,
-            ),
-            *[f for f in result.fixes if f.element_id != target.id],
-        ]
-        job.result_json = result.model_dump(mode="json", exclude={"html"})
-        job.html_stale = True
-    assert 'alttext="' not in fetch(site.browser, f"/jobs/{site.job_id}/download").text
-
-    site.ctx.settings.mathml_alttext = True
-    try:
-        with session_scope(site.ctx.factory) as session:
-            job = session.get(Job, site.job_id)
-            assert job is not None
-            job.html_stale = True
-        served = fetch(site.browser, f"/jobs/{site.job_id}/download").text
-        assert 'alttext="x equals 2"' in served
-        token = csrf_from(site.browser.get(f"/jobs/{site.job_id}/review").text)
-        contact = site.browser.post(
-            f"/jobs/{site.job_id}/contact",
-            data={"contact": "help@example.org", "csrf_token": token},
-        )
-        assert contact.status_code == 303
-        assert 'alttext="x equals 2"' in (site.job(site.job_id).html or "")
-    finally:
-        site.ctx.settings.mathml_alttext = False
-
-
 def test_a_page_made_by_an_older_renderer_is_made_again_once(site):
     """A stored page with no render version (made before pages carried one, or by an older
     release) is made again from the stored result when it is next opened, once, and the

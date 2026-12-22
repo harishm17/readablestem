@@ -12,7 +12,7 @@ The rule applies to every file a student gets, where students read:
 
 - the student page (`assemble.render_html`) never prints one: in text it writes a marked
   gap, `UNREADABLE` in the "not converted" style, which every output made from the page
-  carries and Listen speaks; in an attribute (`alt`, `aria-label`, `alttext`, `title`) and
+  carries and Listen speaks; in an attribute (`alt`, `aria-label`, `title`) and
   in maths it writes the same words as plain text;
 - the static checks (`html_checks.static_checks`) fail on a page that holds one or a gap,
   so the job page says so, at every render;

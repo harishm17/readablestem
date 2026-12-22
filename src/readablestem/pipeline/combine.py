@@ -275,7 +275,6 @@ def combine(
     *,
     title: str,
     contact: str | None = None,
-    math_alttext: bool | None = None,
 ) -> str:
     """The one HTML file for `parts` (see the module docstring). `title` is written as typed,
     like a title the instructor chose."""
@@ -288,7 +287,6 @@ def combine(
         fixes=joined.fixes,
         crops=joined.crops,
         contact=contact,
-        math_alttext=math_alttext,
         omitted_pages=joined.omitted_pages or None,
         left_out_blocks=joined.left_out_blocks or None,
         page_labels=joined.page_labels,

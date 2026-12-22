@@ -131,24 +131,11 @@ def _attributes(node: XmlElement) -> str:
     return "".join(kept)
 
 
-# Longest speech written as alttext. A reading cut short would mislead more than none, so a
-# longer one is left out and the screen reader reads the MathML itself.
-MAX_ALTTEXT_CHARS = 300
-
-
-def alttext_from_speech(speech: str | None) -> str | None:
-    """A reading as an `alttext` value (one line of text), or None when there is none or it
-    is too long to be a useful label. Body equations and table cells both write it."""
-    text = " ".join((speech or "").split())
-    return text if text and len(text) <= MAX_ALTTEXT_CHARS else None
-
-
 def sanitize_mathml(
     mathml: str,
     *,
     display: Display,
     element_id: str | None = None,
-    alttext: str | None = None,
 ) -> str | None:
     """Re-serialise MathML from an allowlisted tree, or None if it cannot be shown.
 
@@ -158,8 +145,6 @@ def sanitize_mathml(
     back, with all text escaped. Unknown attributes are dropped; an unknown element
     rejects the whole equation (the caller then shows the original image). `display`
     is forced to where the equation is placed; `element_id` becomes the root id.
-    `alttext` (plain text, already checked by the caller) becomes the root's `alttext`
-    attribute, escaped; blank means none.
     """
     try:
         root = SafeET.fromstring(mathml, forbid_dtd=True)
@@ -181,7 +166,6 @@ def sanitize_mathml(
         writer = _MathWriter(units=frozenset(map(id, units)))
         inner = writer.children(root, depth=1)
     id_attr = f' id="{escape_text(element_id)}"' if element_id else ""
-    alt_attr = f' alttext="{escape_text(alttext)}"' if alttext and alttext.strip() else ""
     intent = root.get("intent", "")
     intent_attr = f' intent="{intent}"' if intent_allowed(intent) else ""  # one of the two values
-    return f'<math display="{display}"{id_attr}{alt_attr}{intent_attr}>{inner}</math>'
+    return f'<math display="{display}"{id_attr}{intent_attr}>{inner}</math>'

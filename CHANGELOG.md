@@ -32,6 +32,9 @@
   left out in one run of uncited lines are one decision.
 - Reading Beamer source (`FEATURE_BEAMER_SOURCE`, never on in production) is removed: a LaTeX slide
   deck's source is always refused with "Upload the compiled PDF". A deck's PDF converts as before.
+- The setting `MATHML_ALTTEXT` (off by default, never on in production) and what it wrote are
+  gone: an equation's `<math>` carries no `alttext`, as before. The rules of the spoken reading
+  and of the MathML's shape moved from `docs/mathml-alttext.md` to `docs/output.md`.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

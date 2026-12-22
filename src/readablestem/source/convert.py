@@ -455,7 +455,6 @@ def _finish(
         crops=run.crops,
         source_note=source_note,
         notice=notice,
-        math_alttext=settings.mathml_alttext,
         origin=origin,
         unread=(reading.unread_words, reading.unread_pictures),
         pipeline_version=pipeline.PIPELINE_VERSION,

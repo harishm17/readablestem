@@ -55,11 +55,11 @@ PAGE = (
     '<h3 id="p1-e1">Deep first</h3><h2>Then shallower</h2>'
     '<hr role="doc-pagebreak" aria-label="Page 2" id="pb2"><span>Page 2</span>'
     '<hr role="doc-pagebreak" aria-label="Page iii">'
-    '<p><math id="eq1" display="block" alttext="v equals d over t"><mi>v</mi><mo>=</mo>'
+    '<p><math id="eq1" display="block"><mi>v</mi><mo>=</mo>'
     '<mfrac><mi>d</mi><mi>t</mi></mfrac><mspace width="1em"></mspace></math></p>'
     # a matrix with a cell the writer left empty: `data-typed-empty` is a global attribute, and
     # EPUBCheck (CI) says whether it is valid in a package
-    '<p><math display="block" alttext="the 2 by 2 matrix; row 1: 1, 2; row 2: 3, blank">'
+    '<p><math display="block">'
     '<mrow><mo>(</mo><mtable data-aligned-rows="false"><mtr><mtd><mn>1</mn></mtd>'
     '<mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>3</mn></mtd><mtd data-typed-empty="true">'
     "<mrow></mrow></mtd></mtr></mtable><mo>)</mo></mrow></math></p>"
@@ -194,7 +194,6 @@ def test_math_stays_native_with_namespace_and_property():
     export, parts = make(PAGE)
     content = xml(parts, ee.CONTENT)
     math, matrix = content.iter(f"{MATHML}math")
-    assert math.get("alttext") == "v equals d over t"
     assert [c.tag for c in math] == [f"{MATHML}{t}" for t in ("mi", "mo", "mfrac", "mspace")]
     cells = [c.get("data-typed-empty") for c in matrix.iter(f"{MATHML}mtd")]
     assert cells == [None, None, None, "true"]  # the writer's empty cell survives the export
@@ -380,9 +379,6 @@ def test_nothing_loads_runs_or_submits():
 
 
 def test_features_need_every_item_to_have_them():
-    two_maths = PAGE.replace("<mspace", "<mi>x</mi></math><math><mi>y</mi><mspace")
-    features = metadata(make(two_maths)[1])["schema:accessibilityFeature"]
-    assert "MathML" in features and "describedMath" not in features
     one_blank_alt = PAGE.replace("</main>", f'<img src="{DATA_URI}" alt=""></main>')
     assert "alternativeText" not in metadata(make(one_blank_alt)[1])["schema:accessibilityFeature"]
     bare = PAGE.replace("</main>", "<figure><p>x</p></figure></main>")

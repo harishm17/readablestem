@@ -2707,7 +2707,6 @@ def _convert(
             crops=run.crops,
             source_note=source_note,
             notice=notice,
-            math_alttext=settings.mathml_alttext,
             page_labels=labels,
             footnote_ids=footnotes,
             cut_off_pages=cut_off,

@@ -10,10 +10,9 @@ Follows the W3C WAI tables tutorial (https://www.w3.org/WAI/tutorials/tables/):
   because browsers do not dependably name a table from MathML.
 - The first `header_rows` rows go in `<thead>`, the rest in `<tbody>`.
 - Maths in a cell is written as maths in the text is (`assemble.converted_mathml`): the
-  sanitized `<math display="inline">`, with the reading as its `alttext` when the page writes
-  readings (`Settings.mathml_alttext`). A cell stores no reading, so it is made the way
-  `speech.reading_for` makes one for a stored equation with no current reading. A header with
-  maths in it also gets that reading as its `aria-label`: browsers name a `<th>` from its text,
+  sanitized `<math display="inline">`. A header with maths in it also gets the formula's reading
+  as its `aria-label` (a cell stores none, so it is made the way `speech.reading_for` makes one
+  for a stored equation with no current reading): browsers name a `<th>` from its text,
   never from MathML, and screen readers announce a cell's headers by name. The MathML stays
   in the tree, so a braille display gets the maths. Where no reading can be made the header
   has no name, and the table check `html.table_header_text` says so.
@@ -54,12 +53,7 @@ from dataclasses import dataclass, field
 
 from readablestem.core.types import EquationFix, TableCell, TableGrid
 from readablestem.pipeline.equation_step import read_latex
-from readablestem.pipeline.safe_html import (
-    Display,
-    alttext_from_speech,
-    escape_text,
-    sanitize_mathml,
-)
+from readablestem.pipeline.safe_html import Display, escape_text, sanitize_mathml
 from readablestem.pipeline.speech import reading_for
 from readablestem.pipeline.table_cells import cell_pieces
 from readablestem.pipeline.validate import (
@@ -206,24 +200,20 @@ def render_table(
     *,
     id_prefix: str,
     math_display: Display = "inline",
-    math_alttext: bool = False,
     marked: frozenset[tuple[int, int]] = frozenset(),
     name: str | None = None,
 ) -> str:
     """The grid as one `<table>` element (see the module docstring). `id_prefix` must be
     unique in the document (e.g. the element id); every id written starts with it.
     `name`: what a table with no caption is called (`assemble_tables.table_names`), said.
-    `math_alttext`: write each formula's reading as its `alttext`, as the text's equations are
-    (`Settings.mathml_alttext`). `marked` is for the review card only: the (row, column) of
+    `marked` is for the review card only: the (row, column) of
     cells that get `class="cell-differs"`; no output of the document passes it."""
     if not _ID_PREFIX.fullmatch(id_prefix):
         raise ValueError("id_prefix must be a plain id (a letter, then letters, digits, -_.:)")
     layout = _Layout.of(grid)
     if not grid.is_data:
-        return _layout_table(layout, math_display, math_alttext)
-    writer = _Writer(
-        layout, id_prefix, math_display, math_alttext, ids=_needs_ids(layout), marked=marked
-    )
+        return _layout_table(layout, math_display)
+    writer = _Writer(layout, id_prefix, math_display, ids=_needs_ids(layout), marked=marked)
     caption = _caption_html(grid, writer) if grid.caption and grid.caption.strip() else None
     named = caption is not None and "<math" in caption
     label = f' aria-label="{escape_text(" ".join((grid.caption or "").split()))}"' if named else ""
@@ -251,7 +241,7 @@ def caption_has_maths(grid: TableGrid) -> bool:
     are named by the caption's words, said (`assemble_tables._scroll_attrs`)."""
     if not grid.caption_latex or not (grid.caption and grid.caption.strip()):
         return False
-    writer = _Writer(_Layout.of(grid), "", "inline", False, ids=False)
+    writer = _Writer(_Layout.of(grid), "", "inline", ids=False)
     mixed = writer.words_and_maths_of(grid.caption_latex)
     return mixed is not None and "<math" in mixed
 
@@ -271,9 +261,9 @@ def _caption_html(grid: TableGrid, writer: _Writer) -> str:
     return render_words(words, grid.caption_links if words == grid.caption else ())
 
 
-def _layout_table(layout: _Layout, math_display: Display, math_alttext: bool) -> str:
+def _layout_table(layout: _Layout, math_display: Display) -> str:
     """A layout table (`is_data` False): cells only, no headers, marked presentational."""
-    writer = _Writer(layout, "", math_display, math_alttext, ids=False, plain=True)
+    writer = _Writer(layout, "", math_display, ids=False, plain=True)
     return f'<table role="presentation">{writer.rows(range(layout.rows))}</table>'
 
 
@@ -282,7 +272,6 @@ class _Writer:
     layout: _Layout
     id_prefix: str
     math_display: Display
-    math_alttext: bool
     ids: bool  # write headers/id (irregular table)
     plain: bool = False  # layout table: every cell a <td>, no scope
     marked: frozenset[tuple[int, int]] = frozenset()  # cells to mark (the review card)
@@ -322,8 +311,8 @@ class _Writer:
         if header and "<math" in content:
             # Browsers give a header cell no name from MathML, and screen readers announce a
             # column's or a row's header by its name as they move through the cells. The
-            # name is the cell's reading, the same one its `<math>` takes as `alttext`; the
-            # MathML itself stays exposed (a braille display needs it).
+            # name is the cell's reading; the MathML itself stays exposed (a braille display
+            # needs it).
             name = self.reading(placed.cell.mathml or "")
             if name:
                 attrs += f' aria-label="{escape_text(name)}"'
@@ -339,8 +328,7 @@ class _Writer:
     def math(self, mathml: str) -> str | None:
         """One formula as the text writes an equation (`assemble.converted_mathml`), or None
         when it cannot be shown."""
-        alttext = alttext_from_speech(self.reading(mathml)) if self.math_alttext else None
-        return sanitize_mathml(mathml, display=self.math_display, alttext=alttext)
+        return sanitize_mathml(mathml, display=self.math_display)
 
     def scope(self, placed: _Placed) -> str:
         if placed.cell.header == "col":

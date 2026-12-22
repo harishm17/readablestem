@@ -53,7 +53,6 @@ from xml.etree.ElementTree import ParseError
 import defusedxml.ElementTree as SafeET
 from defusedxml import DefusedXmlException
 
-from readablestem.config import get_settings
 from readablestem.core import inline
 from readablestem.core.types import (
     HEADING_REPEATS_ABOVE,
@@ -90,7 +89,7 @@ from readablestem.pipeline.safe_html import MATHML_NS as MATHML_NS
 from readablestem.pipeline.safe_html import MATHML_UNWRAP as MATHML_UNWRAP
 from readablestem.pipeline.safe_html import MAX_MATHML_DEPTH as MAX_MATHML_DEPTH
 from readablestem.pipeline.safe_html import MAX_MATHML_NODES as MAX_MATHML_NODES
-from readablestem.pipeline.safe_html import Display, alttext_from_speech, sanitize_mathml
+from readablestem.pipeline.safe_html import Display, sanitize_mathml
 from readablestem.pipeline.safe_html import escape_text as _escape
 from readablestem.pipeline.safe_html import split_tag as _split_tag
 
@@ -1169,8 +1168,6 @@ class _Renderer:
     outline: Outline = field(default_factory=Outline)
     # CSS a feature added for this document (`add_style`), by name.
     styles: dict[str, str] = field(default_factory=dict)
-    # Write the stored speech as each <math>'s alttext (Settings.mathml_alttext).
-    math_alttext: bool = False
     # Where each heading is written under the document's one H1 (SW6c, `title_plan`).
     titles: TitlePlan = field(default_factory=lambda: TitlePlan(DEFAULT_TITLE, None, 0))
     # The scale an unconverted equation's picture is shown at (T3-15).
@@ -1683,10 +1680,7 @@ class _Renderer:
         if fix.equation is None or not fix.equation.mathml.strip():
             return None, "no_output"
         claimed = self.claim_id(element.id) if with_id else None
-        alttext = alttext_from_speech(fix.equation.speech) if self.math_alttext else None
-        mathml = sanitize_mathml(
-            fix.equation.mathml, display=display, element_id=claimed, alttext=alttext
-        )
+        mathml = sanitize_mathml(fix.equation.mathml, display=display, element_id=claimed)
         if mathml is None:
             if claimed:
                 self.used_ids.discard(claimed)  # the flagged fallback carries it instead
@@ -1848,7 +1842,6 @@ class _Renderer:
                 element.caption,
                 table_id=table_id,
                 authored_class=AUTHORED_CLASS,
-                math_alttext=self.math_alttext,
                 name=name,
             )
             return html + details
@@ -2430,7 +2423,6 @@ def render_html(
     checked_on: date | None = None,
     title_set: bool = False,
     contact: str | None = None,
-    math_alttext: bool | None = None,
     omitted_pages: list[int] | None = None,
     left_out_blocks: list[int] | None = None,
     page_labels: Mapping[int, str] | None = None,
@@ -2472,9 +2464,7 @@ def render_html(
     title is `document_title` of the PDF's, the headings and `filename` (SW14). The page has
     exactly one `<h1>` and its
     `<title>` is the H1's text (`title_plan`, SW6c). `contact`: the instructor's contact
-    line for the note at the end of `<main>` (T1-17). `math_alttext`: write each equation's
-    stored speech as the `alttext` of its <math> (None: `Settings.mathml_alttext`, off by
-    default).
+    line for the note at the end of `<main>` (T1-17).
     `omitted_pages`: 0-based pages the instructor left out (T3-16); the elements are not
     here, and the student note says so. `left_out_blocks`: the 0-based page of each paragraph
     or list item the instructor left out; they are not here either, and the note counts them.
@@ -2503,15 +2493,12 @@ def render_html(
     ordered = _kept_prose(ordered, first_fix)
     first_fix = table_math.with_cell_readings(ordered, first_fix)  # a table's maths cells
     equations = {e.id: e for e in ordered if e.kind is Kind.EQUATION}
-    if math_alttext is None:
-        math_alttext = get_settings().mathml_alttext
 
     titles = title_plan(ordered, fixes, title=title, title_set=title_set, filename=filename)
     renderer = _Renderer(
         fixes=first_fix,
         crops=crops,
         equations=equations,
-        math_alttext=math_alttext,
         titles=titles,
         scale_of=equation_scale.scaler(ordered),
         page_labels=page_labels or {},

@@ -1494,9 +1494,7 @@ class Worker:
                 from readablestem.web import notation
 
                 with notation.in_force(self.factory, self.settings, job.id):
-                    result.html = rerender_job_html(
-                        job, result, crops, math_alttext=self.settings.mathml_alttext
-                    )
+                    result.html = rerender_job_html(job, result, crops)
         except Exception as exc:  # the result is as the pipeline made it, with every decision new
             log_exception(logger, "carry_failed", exc, job_id=job.id)
             for name in type(result).model_fields:

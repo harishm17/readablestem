@@ -27,7 +27,7 @@ What is kept and what changes:
 
 Accessibility metadata is written from what is in the document, not from a fixed list:
 `schema:accessMode`, `accessibilityFeature` (structural navigation, tableOfContents, MathML,
-alternativeText, longDescription, describedMath, pageNavigation). `accessibilitySummary`,
+alternativeText, longDescription, pageNavigation). `accessibilitySummary`,
 `accessModeSufficient` and `accessibilityHazard` are the page's statement of what was converted
 and reviewed (`pipeline.checked`, read from the page's head): the summary says how many
 equations are MathML, how much a person reviewed and what is a picture or left out;
@@ -140,12 +140,9 @@ def _clean(text: str) -> str:
 
 
 def _text(node: _Node | str) -> str:
-    """The words of a node, for a contents entry: a `<math>` counts as its `alttext` when it
-    has one, else its token text."""
+    """The words of a node, for a contents entry: a `<math>` counts as its token text."""
     if isinstance(node, str):
         return node
-    if node.tag == "math" and node.attrs.get("alttext"):
-        return node.attrs["alttext"]
     if node.attrs.get("aria-hidden") == "true":
         return ""
     return "".join(_text(c) for c in node.children)
@@ -426,11 +423,8 @@ def _features(
     features = []
     if n_headings:  # the one-entry fallback is not a contents list
         features += ["tableOfContents", "structuralNavigation"]
-    maths = [n for n in root.walk() if n.tag == "math"]
     if has_math:
         features.append("MathML")
-        if maths and all(n.attrs.get("alttext", "").strip() for n in maths):
-            features.append("describedMath")
     # Decoration with evidence has empty alt text on purpose (WS6.4): only content needs it.
     if images and all(n.attrs.get("alt", "").strip() or _decoration(n) for n in images):
         features.append("alternativeText")

@@ -60,7 +60,7 @@ from functools import lru_cache
 from readablestem.core.types import Check, Fact, FigureFix, TableGrid, ValueBasis
 from readablestem.pipeline import cell_intake, table_step
 from readablestem.pipeline.maths_marks import formulas
-from readablestem.pipeline.safe_html import alttext_from_speech, escape_text, sanitize_mathml
+from readablestem.pipeline.safe_html import escape_text, sanitize_mathml
 from readablestem.pipeline.table_html import render_table
 from readablestem.pipeline.validate import check_alt, clean_alt, strip_invisible
 
@@ -475,31 +475,29 @@ def too_many_formulas(*texts: str | None) -> bool:
 
 
 @lru_cache(maxsize=2048)
-def _maths_html(latex: str, alttext: bool) -> str | None:
+def _maths_html(latex: str) -> str | None:
     from readablestem.pipeline import equation_step
 
     reading = equation_step.inline_reading(latex)
     if reading is None:
         return None
-    _, mathml, speech = reading
-    return sanitize_mathml(
-        mathml, display="inline", alttext=alttext_from_speech(speech) if alttext else None
-    )
+    _, mathml, _ = reading
+    return sanitize_mathml(mathml, display="inline")
 
 
 def unconverted_maths(text: str | None) -> int:
     """How many formulas in `text` cannot be written as maths (they stay as LaTeX words)."""
-    return sum(_maths_html(latex, False) is None for latex in maths_in(text))
+    return sum(_maths_html(latex) is None for latex in maths_in(text))
 
 
-def rich_text(text: str, *, math_alttext: bool = False) -> str:
+def rich_text(text: str) -> str:
     """A description's words as HTML: escaped, with each formula as MathML."""
     out: list[str] = []
     at = 0
     for found in formulas(text):
         out.append(escape_text(text[at : found.start]))
         mark = text[found.start : found.end]
-        out.append(_maths_html(found.latex, math_alttext) or escape_text(mark))
+        out.append(_maths_html(found.latex) or escape_text(mark))
         at = found.end
     out.append(escape_text(text[at:]))
     return "".join(out)
@@ -560,12 +558,8 @@ def _blocks(text: str | None) -> list[tuple[str, list[str]]]:
     ]
 
 
-def long_description_html(text: str | None, *, math_alttext: bool = False) -> str:
+def long_description_html(text: str | None) -> str:
     """The long description: paragraphs and lists, each line's maths as MathML."""
-
-    def words(line: str) -> str:
-        return rich_text(line, math_alttext=math_alttext)
-
     parts: list[str] = []
     for kind, items in _blocks(text):
         if kind == "code":
@@ -573,24 +567,22 @@ def long_description_html(text: str | None, *, math_alttext: bool = False) -> st
             stop = ' tabindex="0" role="group" aria-label="Program code"' if wide else ""
             parts.append(f"<pre{stop}><code>{escape_text(chr(10).join(items))}</code></pre>")
         elif kind == "p":
-            parts.append(f"<p>{words(items[0])}</p>")
+            parts.append(f"<p>{rich_text(items[0])}</p>")
         else:
-            parts.append(f"<{kind}>{''.join(f'<li>{words(i)}</li>' for i in items)}</{kind}>")
+            parts.append(f"<{kind}>{''.join(f'<li>{rich_text(i)}</li>' for i in items)}</{kind}>")
     return "".join(parts)
 
 
-def facts_html(figure: FigureFix, *, math_alttext: bool = False) -> str:
+def facts_html(figure: FigureFix) -> str:
     """The facts the student file lists, as a list (none waiting for a reviewer)."""
     facts = facts_shown(figure)
-    items = "".join(f"<li>{rich_text(f.text, math_alttext=math_alttext)}</li>" for f in facts)
+    items = "".join(f"<li>{rich_text(f.text)}</li>" for f in facts)
     return f'<ul class="figure-facts">{items}</ul>' if facts else ""
 
 
-def description_html(figure: FigureFix, *, math_alttext: bool = False) -> str:
+def description_html(figure: FigureFix) -> str:
     """What follows the figure's summary: the long description, then the facts as a list."""
-    return long_description_html(figure.long_description, math_alttext=math_alttext) + facts_html(
-        figure, math_alttext=math_alttext
-    )
+    return long_description_html(figure.long_description) + facts_html(figure)
 
 
 def render_details(
@@ -599,7 +591,6 @@ def render_details(
     *,
     table_id: str | None,
     authored_class: str,
-    math_alttext: bool = False,
     name: str | None = None,
 ) -> str:
     """The `<details>` written right after a figure (`name`: an unnumbered figure's,
@@ -613,11 +604,11 @@ def render_details(
     parts = [
         f'<details class="figure-description"><summary class="{authored_class}">{summary}</summary>'
     ]
-    parts.append(description_html(figure, math_alttext=math_alttext))
+    parts.append(description_html(figure))
     grid = figure.data_table if data_table_shown(figure) else None
     if grid is not None and table_id is not None:
         grid = grid.model_copy(update={"caption": table_caption(figure, caption, name)})
-        table = render_table(grid, id_prefix=table_id, math_alttext=math_alttext)
+        table = render_table(grid, id_prefix=table_id)
         parts.append(
             f'<div class="table-scroll" role="group" aria-labelledby="{table_id}-caption" '
             f'tabindex="0">{table}</div>'

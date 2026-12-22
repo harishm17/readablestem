@@ -1211,7 +1211,7 @@ applies it to the chatbot arms' recorded LaTeX. See [chemistry.md](chemistry.md)
    `intent` on `<math>` for a formula or reaction on its own; docs/chemistry.md, "MathML shape"),
    then `mathml_shape.normal_form` as the last step: bold letters, function names and the
    function application after one that takes an argument, plain digits, the prime, the
-   aligned-rows record of every table (docs/mathml-alttext.md).
+   aligned-rows record of every table (docs/output.md, "Shape for screen readers").
 6. Re-serialises with `serialize_mathml`, which writes one MathML `xmlns` on the root and
    refuses (`UnsafeMathMLError`, message = the code) any tree that fails the allowlist
    rules of `check_mathml`: an unknown element or attribute, markup inside a token, a
@@ -1360,7 +1360,7 @@ purpose: `ab_2` and `{ab}_2` (the same print), round and square matrix brackets,
 `\mathrm{diff}` and a plain `diff` (upright letters are read one by one: units; a name is
 marked by the reading, not guessed here: `\operatorname{diff}` is one `mi`, spoken as a word,
 whatever its argument holds (`\operatorname*{arg\,max}`, `SHA-256`, `\operatorname{\mathbf{rref}}`),
-and see `docs/mathml-alttext.md`).
+and see `docs/output.md`).
 
 **Stored readings.** What keeps its old words and what takes the new ones, for a document converted
 before a change to these rules:
@@ -1370,7 +1370,7 @@ before a change to these rules:
   `speech.SPEECH_VERSION`, 5 since a name of two letters or more the markup made an operator is one name (a unit symbol such as `eV` or `Hz` after a number is read as the unit's words) and a name applied to an argument is never a unit (`2\min(a,b)`; also `2\mathrm{min}(a,b)`), a sized null delimiter reads as nothing, an empty cell the writer typed is "blank" in any table (book spacing is not said), a single upright letter or a spaced run after a number is a unit, and an augmented matrix says its bar (counts: CHANGELOG, "Unreleased"); 4 since the set-builder bar before an absolute value, the norm with a script and the cross inside bars; 3 since the scope ends and "the absolute value of"; 2 since "cap" and the pauses in a formula; 0 where none was stored).
   A stored reading made by older rules and not written by a person is made again from its MathML,
   without a model, where it is read: `speech.refresh_readings` on the result in
-  `web.review.rerender_html` (the page, the EPUB's `describedMath` and the Word fallback text),
+  `web.review.rerender_html` (the page),
   `routes.review._load_versioned` (every review screen), `job_page._examples` and
   `listen.stored_speeches` (Listen). All of them show the same string, and the stored result is
   brought up to date the next time it is saved. A reading a person wrote has a negative version

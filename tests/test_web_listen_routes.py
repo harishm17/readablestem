@@ -28,7 +28,7 @@ HTML = as_current(
     '<!doctype html><html lang="en"><head><title>Kinematics notes</title></head><body><main>'
     "<h1>Kinematics</h1><p>The speed is "
     '<math id="p1-e2"><mi>v</mi><mo>=</mo><mi>d</mi><mo>/</mo><mi>t</mi></math>.</p>'
-    '<div class="equation" id="p1-e3"><math display="block" alttext="\\frac{x}{2}"><mi>x</mi>'
+    '<div class="equation" id="p1-e3"><math display="block"><mi>x</mi>'
     "<mo>+</mo><mn>1</mn></math></div></main></body></html>"
 )
 

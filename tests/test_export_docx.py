@@ -385,7 +385,7 @@ def test_one_equation_pandoc_cannot_write_does_not_fail_the_file():
     bad = '<mi mathvariant="bold">&quot;</mi>'
     html = (
         '<html lang="en"><head><title>T</title></head><body><main><h1>T</h1>'
-        f'<p>a <math id="m1" alttext="quote">{bad}</math> b <math id="m2"><mi>x</mi></math>'
+        f'<p>a <math id="m1">{bad}</math> b <math id="m2"><mi>x</mi></math>'
         ' c <math id="m3"></math></p>'
         f'<div class="equation" id="m4"><math display="block">{bad}</math></div>'
         '<div class="equation" id="m5"><math display="block"><mi>y</mi></math></div>'
@@ -399,10 +399,10 @@ def test_one_equation_pandoc_cannot_write_does_not_fail_the_file():
     assert xml.count("<m:oMath>") == 2
     assert xml.count("it is complete on the web page") == 3
     assert xml.count('<w:rStyle w:val="NotConverted" />') == 3
-    assert "quote. This equation could not be written" in xml
+    assert '". This equation could not be written' in unescape(xml)
     assert "$" not in xml and "mathbf" not in xml
     # A reading too long to write would leave nothing of the equation in the file: no file.
-    long_reading = html.replace('alttext="quote"', f'alttext="{"a plus b " * 60}"')
+    long_reading = html.replace(bad, f"{bad}<mtext>{'a plus b ' * 60}</mtext>", 1)
     with pytest.raises(ed.DocxExportError) as error:
         ed.export_docx(long_reading)
     assert error.value.code == "equations"
