@@ -590,11 +590,14 @@ def _page_blocks(
             apart,
             document=document,
         )
-        if page_sized:
-            blocks.extend(found)
-        elif mixed_ink:  # a page with handwriting: what is left over is cut out with it
+        if mixed_ink:  # a page with handwriting: what is left over is cut out with it
             marks += [b.bbox for b in found]
-        else:  # a page with ink the checks did not confirm: its image, not a figure
+        elif page_sized or ink_sources:  # a drawing without pen evidence is a figure
+            blocks.extend(found)
+            found = []
+        if not (page_sized or mixed_ink):
+            # Pen marks the page's checks did not confirm, or drawings on a page whose ink was
+            # not analysed (no `ink_sources` to tell them by): the page's image, not a figure.
             leftover, marks = bool(found or marks), []
     # Handwriting too light for a mixed_ink page (a short note, a signature, a circle and
     # a tick) that no figure holds: cut out like the rest of handwriting on a typed page,

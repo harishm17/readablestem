@@ -106,6 +106,9 @@
 - Alternative text has one limit, 300 characters. The note at 150 is gone.
 - In a PDF, a formula keeps the bold vector at its edge: **k** in "2 i − 3 k" was cut off as the
   unit of the number, and **A** in "A = 2 i" was left in the sentence as the article "A".
+- A printed page with an icon beside its figures is no longer kept as a picture with a decision
+  because a figure on it has curves that look like pen strokes: the icon is a figure of its own,
+  and only pen marks outside every figure keep the page.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

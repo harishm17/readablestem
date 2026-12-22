@@ -2022,9 +2022,9 @@ math by the document's evidence; the equation step's own tiers then decide it.
   Being an open stroke is no evidence by itself: a skeletal
   structure's single straight bonds, meeting at their ends or running parallel, go to the
   figure step as drawings, while a grader's tick, cross or signature stays handwriting.
-  On a `mixed_ink` page all of them are cut out with the handwriting; on a
-  page with ink the checks rejected or did not analyze, the safety net keeps the page
-  image instead. Not counted: a drawn list bullet, a mark repeated in the header or
+  On a `mixed_ink` page all of them are cut out with the handwriting. On a page
+  with ink the checks rejected, a drawing without pen evidence is a figure and pen marks keep
+  the page image; on a page whose ink was not analyzed, either keeps it. Not counted: a drawn list bullet, a mark repeated in the header or
   footer band (a logo), horizontal and vertical lines and boxes alone (an empty answer
   box, a black box over a line) unless they are a ruler (a timeline), bonds or boxes
   joined by lines (below), dots alone (4 pt or less: dot leaders, bullets the bullet

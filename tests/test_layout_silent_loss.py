@@ -190,6 +190,31 @@ def test_white_drawings_on_a_dark_slide_are_seen():
     assert _figures(layout.analyze(doc.tobytes())) == []
 
 
+def _curl(shape, x: float, y: float, size: float) -> None:
+    """A printed curl that the page type's tests take for a pen stroke."""
+    turns = [0.4 * k for k in range(16)]
+    turn = [(x + size * t * math.cos(t), y + size * t * math.sin(t)) for t in turns]
+    shape.draw_polyline(turn)
+    shape.finish(color=(0.1, 0.4, 0.6), width=1, closePath=False)
+
+
+def test_an_icon_on_a_page_whose_figure_has_pen_like_curves_does_not_keep_the_page():
+    doc = pymupdf.open()
+    page = _page(doc)
+    _title(page, "Why connect")
+    _paragraphs(page, n=2)
+    shape = page.new_shape()
+    for n in range(30):  # a printed pattern: half of it repeats, so it is no handwriting
+        _curl(shape, 170 + 15 * (n % 6), 440 + 15 * (n // 6), 1 + 0.05 * max(0, n - 14))
+    shape.draw_circle((90, 700), 9)
+    shape.finish(fill=(0.9, 0.5, 0.1), color=None)
+    shape.commit()
+    out = layout.analyze(doc.tobytes())
+    assert "ink_rejected" in out.page_types[0].reasons
+    assert _held(out, 0, (170, 440, 245, 500)) and _held(out, 0, (81, 691, 99, 709))
+    assert out.kept_pages == {}
+
+
 # --------------------------------------------------------------------------- pictures
 
 
