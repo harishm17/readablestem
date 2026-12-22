@@ -12,6 +12,9 @@
   formula in a table's caption is written as maths and said in words. LaTeX: a table too large to
   keep as a table is a list with a required notice, at the limits a Word file has (a 310-row table
   became 310 items with nothing said).
+- Word: hidden, struck and fixed-pitch words are found through the styles a style is based on
+  (hidden words styled that way were shown to students), a run that switches its style's hiding or
+  strike off is read, and a font is fixed-pitch when the file's own font table says so.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

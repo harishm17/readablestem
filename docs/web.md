@@ -876,8 +876,11 @@ pandoc or no passing sandbox probe (the same condition as LaTeX source).
   copy and counted (`word_hidden_text`); the language of a run (dropped by pandoc) is read from
   `w:lang`, the document language is the most common one; headers and footers (dropped) are
   counted (`word_headers_footers`, optional); color (dropped) is counted from the file's runs
-  (`colour_used`, optional); a font set on a run, not in a style (dropped), makes a run "Verbatim
-  Char" when it is fixed-pitch; a default table style (read as a header row by
+  (`colour_used`, optional); a fixed-pitch font (dropped) makes a run
+  "Verbatim Char". Whether words are hidden, struck or in a fixed-pitch font is the run's own
+  setting, else its character style's, else its paragraph style's (not for the font), each through
+  the styles it is based on; the file's font table says which fonts are fixed-pitch, and the
+  font's name only where the table does not (`docx_package._Styles`); a default table style (read as a header row by
   pandoc) is told from a marked header row; SmartArt, charts and embedded objects (silent) are
   counted as the required notice `word_objects`; the Title style, which pandoc moves to its
   metadata (with Subtitle, Author, Date and Abstract), is the title and a level 1 heading, the
