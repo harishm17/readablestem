@@ -1,5 +1,5 @@
 """What search engines and crawlers see (web.seo, routes/discovery.py): HEAD, canonical
-addresses, robots.txt, sitemap.xml, llms.txt, the IndexNow key, noindex on private pages,
+addresses, robots.txt, sitemap.xml, llms.txt, noindex on private pages,
 structured data on public ones, and the showcase."""
 
 from __future__ import annotations

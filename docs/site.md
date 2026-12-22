@@ -25,7 +25,7 @@ pages in `/sitemap.xml` under their canonical address (a folder's `index.html` i
 and nothing links to it; `make site OUT=src/readablestem/web/showcase` makes one.
 
 Search engines and AI crawlers: `web/seo.py` lists the public pages once (the sitemap names them;
-every other page is `noindex`), and writes `/robots.txt`, `/llms.txt` and the IndexNow key file.
+every other page is `noindex`), and writes `/robots.txt` and `/llms.txt`.
 `PUBLIC_PAGES` is the one list: path, title, blurb and the files the page's text comes from. The
 sitemap, `llms.txt` and the structured-data dates all read it. A page's date is in
 `web/page_dates.json`, written from `git log` by `scripts/page_dates.py` (the Docker image has no

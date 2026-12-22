@@ -1,5 +1,5 @@
 """What search engines and AI crawlers read: the list of public pages, robots.txt,
-sitemap.xml, llms.txt, the IndexNow key, the structured data (JSON-LD) of the public pages,
+sitemap.xml, llms.txt, the structured data (JSON-LD) of the public pages,
 and the middleware that answers requests the way crawlers make them.
 
 The public pages are the ones a person can read without signing in. They are listed once,
@@ -43,10 +43,6 @@ DESCRIPTION = (
     "Turns STEM course PDFs into accessible web pages: equations as MathML a screen reader "
     "can read, real headings and described figures. Free and open source."
 )
-
-# IndexNow (indexnow.org): a search engine fetches /<key>.txt to check that a ping for this
-# site came from its owner. The key is public by design.
-INDEXNOW_KEY = "18149cf3a15bfa791042a3df7fdc0388"  # gitleaks:allow (public by design)
 
 SHOWCASE_DIR = Path(__file__).resolve().parent / "showcase"
 SHOWCASE_PREFIX = "/showcase/"

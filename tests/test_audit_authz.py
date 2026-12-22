@@ -62,7 +62,6 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/robots.txt"): PUBLIC,
     ("GET", "/sitemap.xml"): PUBLIC,
     ("GET", "/llms.txt"): PUBLIC,
-    ("GET", "/18149cf3a15bfa791042a3df7fdc0388.txt"): PUBLIC,  # IndexNow key
     ("GET", "/favicon.ico"): PUBLIC,
     ("GET", "/apple-touch-icon.png"): PUBLIC,
     ("GET", "/site.webmanifest"): PUBLIC,
