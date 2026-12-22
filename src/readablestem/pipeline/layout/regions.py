@@ -618,7 +618,7 @@ def _nearest_cell(cells: Sequence[BBox], box: BBox) -> int:
 @dataclass
 class RegionTree:
     """What `_prepare_rows` makes: the page's tree, its footnote zones
-    and the text of its lines (`order._Ordering`)."""
+    and the text of its lines."""
 
     root: _Node
     pitch: float
