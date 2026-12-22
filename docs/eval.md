@@ -1074,11 +1074,7 @@ Each row also holds the parts of its question (`"q"`), so a miss is reported wit
 the report's `answers_file.answers_file_missed_because` counts misses by what differs from the nearest
 recorded question ("prompt equation-5 recorded, equation-6 asked", "nearby text changed",
 "no answer recorded for this picture"). A file recorded before 2026-11-11 is keyed by an
-older list (no answer format, no context limit). `--answers-rekey` moves it: a request found
-only under the older key is answered from that row, and the row is appended under the new key
-with its parts (`answers_file.answers_file_rekeyed` counts them). Run it once, with the code and settings
-the file was recorded with, then drop the flag; a request that changed since the recording is
-a miss either way.
+older list (no answer format, no context limit) and has to be recorded again.
 
 ```
 uv run readablestem eval pipeline --task equations --provider anthropic --max-usd 2 --answers .local/answers.jsonl
@@ -3055,7 +3051,6 @@ files whose answers are kept out of the repository and keeps their answers.
 ```bash
 uv run python scripts/corpus_refresh.py --check                # replay; write nothing
 uv run python scripts/corpus_refresh.py                        # replay; drop unread answers
-uv run python scripts/corpus_refresh.py --from OLD.jsonl       # move an older recording to today's keys
 uv run python scripts/corpus_refresh.py --live --max-usd 0.50  # pay for what is missing
 ```
 

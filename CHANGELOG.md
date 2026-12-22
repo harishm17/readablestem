@@ -40,6 +40,8 @@
   back a release can be rolled back.
 - Two stored fields nothing wrote are gone: `Element.colour_runs` (colored passages are counted,
   as before) and `Fix.escalation`. A result stored with either still loads.
+- `MODEL_ANSWERS_REKEY`, `eval pipeline --answers-rekey` and `corpus_refresh.py --from` are gone: a
+  file of recorded answers from before 2026-11-11 is no longer read through its older keys.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

@@ -23,11 +23,6 @@ answer, the format of `proof.replay`. "q" is the content-free list the key is th
 development-set items only (public OpenStax and project-authored text); keep it outside the
 repository.
 
-A file recorded under the older key (before the answer format and the fence were part of
-it) is read with `rekey`: a request found only under its old key is answered from that row,
-and the row is appended again under the new key, so one replay of the runs a file was made
-for moves it to the new keys without a call. Rows no run asks for stay as they were.
-
 `live_limit_usd` bounds what a process spends on new answers for one file. Before a call is
 sent it holds the client's estimate of that call (`estimate_usd`, the reservation the job
 budget makes) against the limit, next to what earlier calls paid and what calls still out
@@ -66,7 +61,7 @@ from typing import Any
 from readablestem.config import Settings
 from readablestem.core.types import ModelCall
 from readablestem.models.base import T, VisionRequest
-from readablestem.models.question import asked, effective_effort, key_of, legacy_key
+from readablestem.models.question import asked, key_of
 from readablestem.models.question import question_key as answer_key
 from readablestem.proof.bundle import dump_line
 from readablestem.proof.replay import AnswerSet
@@ -74,7 +69,6 @@ from readablestem.proof.replay import AnswerSet
 __all__ = [
     "CachedClient",
     "answer_key",
-    "effective_effort",
     "load_rows",
 ]
 
@@ -130,8 +124,6 @@ class CachedClient:
     """A `VisionClient` that answers from a file and asks `inner` only for what is missing.
 
     `inner` None (offline): a miss comes back refused, with no call and no cost.
-    `rekey`: a request the file holds only under its older key is answered from that row and
-    the row is written again under the new key (module docstring).
     `live_limit_usd`: the most this process may pay for new answers in this file; a call
     holds its estimate against it while it is out (module docstring)."""
 
@@ -141,13 +133,11 @@ class CachedClient:
         path: Path,
         settings: Settings,
         *,
-        rekey: bool = False,
         live_limit_usd: float | None = None,
     ) -> None:
         self._inner = inner
         self._path = path
         self._settings = settings
-        self._rekey = rekey
         self._live_limit = live_limit_usd
         self._lock = threading.Lock()
         self._answers = AnswerSet([row for row in load_rows(path) if not unserved(row)])
@@ -156,7 +146,6 @@ class CachedClient:
         self.misses = 0
         # Of the misses, those this client then answered live and wrote down (`unanswered`).
         self.answered_live = 0
-        self.rekeyed = 0
         # Of the hits, those answered by a finished answer recorded under a lower output cap.
         self.raised_cap = 0
         self.missed_because: Counter[str] = Counter()
@@ -198,7 +187,6 @@ class CachedClient:
                 is_fallback=True,
                 outcome="api_error",
             )
-        moved = None
         with self._lock:
             row = self._answers.model(key, request.step)
             if row is None:
@@ -206,17 +194,12 @@ class CachedClient:
                 self._answers.stats.misses.pop()
                 row = self._answers.finished_under_lower_cap(parts)
                 self.raised_cap += row is not None
-                if row is None and self._rekey:
-                    row = moved = self._answers.taken(legacy_key(self._settings, request))
             if row is not None:
                 self.hits += 1
-                self.rekeyed += moved is not None
                 self.used.add(key)
             else:
                 self.misses += 1
                 self.missed_because[self._answers.why_missing(parts)] += 1
-        if moved is not None:
-            self._write({**moved, "k": key, "q": parts})
         if row is not None:
             call = ModelCall.model_validate(row["call"])
             self.replayed_cost_usd += call.cost_usd
@@ -327,7 +310,7 @@ class CachedClient:
 
     def reset(self) -> None:
         """Zero the counters (a staged run counts its last pass only)."""
-        self.hits = self.misses = self.answered_live = self.rekeyed = 0
+        self.hits = self.misses = self.answered_live = 0
         self.missed_because = Counter()
         self.live_cost_usd = self.replayed_cost_usd = 0.0
         self._steps = {}
@@ -362,8 +345,6 @@ class CachedClient:
 
     def summary(self) -> dict[str, Any]:
         extra: dict[str, Any] = {}
-        if self.rekeyed:
-            extra["answers_file_rekeyed"] = self.rekeyed
         if self.missed_because:
             extra["answers_file_missed_because"] = dict(self.missed_because.most_common())
         return {

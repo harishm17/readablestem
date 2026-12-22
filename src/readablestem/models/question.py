@@ -24,10 +24,8 @@ the requests it touches. The same key names an answer in a recorded answers file
 `difference` says in content-free words why a request has no recorded answer, from the
 lists stored beside the recorded ones ("q" on each row).
 
-Two older keys are kept. `request_key` is the key of the sealed proof bundle
-(`proof.replay`), whose recorded answers are committed; it does not change. `legacy_key` is
-what answers files used before `KEY_VERSION` 2; `eval.answers.CachedClient` reads it only
-when asked to re-key a file.
+One older key is kept: `request_key`, the key of the sealed proof bundle (`proof.replay`),
+whose recorded answers are committed; it does not change.
 """
 
 from __future__ import annotations
@@ -200,15 +198,6 @@ def request_key(request: VisionRequest) -> str:
         request.image_detail,
     ]
     return _sha(json.dumps(parts, ensure_ascii=False, separators=(",", ":")))
-
-
-def legacy_key(settings: Settings, request: VisionRequest) -> str:
-    """The key answers files used before `KEY_VERSION` 2 (no schema, fence or fallback)."""
-    extra = [
-        effective_effort(settings, request),
-        bool(getattr(settings, "anthropic_notice_in_system", False)),
-    ]
-    return _sha(request_key(request) + json.dumps(extra, separators=(",", ":")))
 
 
 # --------------------------------------------------------------------------- misses

@@ -199,11 +199,6 @@ class AnswerSet:
                     return rows[index % len(rows)]
         return None
 
-    def taken(self, key: str) -> dict[str, Any] | None:
-        """The next recorded model answer under `key`, or None, with nothing counted (a
-        second place to look for a request that `model` did not find)."""
-        return self._take(self._model, "model", key)
-
     @classmethod
     def load(cls, bundle: Bundle, task: str, repeat: int) -> AnswerSet:
         return cls(bundle.jsonl(f"answers/{task}.run{repeat}.jsonl"))

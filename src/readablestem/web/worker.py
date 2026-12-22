@@ -250,7 +250,6 @@ def default_client_factory(settings: Settings, budget: JobBudget) -> VisionClien
         None if offline else client,
         settings.model_answers_file,
         settings,
-        rekey=settings.model_answers_rekey,
         live_limit_usd=settings.model_answers_live_usd,
     )
 
