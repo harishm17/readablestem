@@ -3670,10 +3670,12 @@ an edit or an error, and when `tools=1`) with, in this order:
   page operations that do (one `ReviewEdit` `split_block` with an Undo snapshot of the block and
   the order, counted among the changes to pages; stale after any write since the page was drawn).
   The record names it by the words the block had. A document converted again carries it over
-  (`carry_edits._carry_split`, kind `block_split`): the block that says the same words before the
-  split, when exactly one does, is split at the same lines; an undone split is not carried, and one
-  whose parts were changed since, or with no single matching block, is listed as "paragraph you
-  split into parts". No keyboard shortcut. Not built: text decisions on any other kind of text
+  (`carry_edits._carry_split`, kind `block_split`): the block that says what this
+  one said before any edit (`_pair`, the rule for changed words too: two that say the same are told
+  apart by place, when the new file has as many) gets the words changed before the split and is
+  split at the same lines; an undone split is not carried, and one whose parts were changed since,
+  or with no matching block, is listed as "paragraph you split into parts", with the changed words
+  if there were any. No keyboard shortcut. Not built: text decisions on any other kind of text
   than right-to-left order and options run together (no other kind has a producer, and nothing
   measured needs one); the reorder of right-to-left text (held, SW54b); and a cut that reorders
   words. Options set in two columns whose lines interleave ("(a) one two (b) three four five six"

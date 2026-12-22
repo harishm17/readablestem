@@ -22,6 +22,9 @@
   look at" and names them all: only the first was said, and none beside a part shown as a picture
   or not converted. A Word or LaTeX file is no longer held back because nothing compared it with
   its printed pages, which is true of every one: that line is under "How this file was read".
+- A paragraph whose words were changed and that was then split into parts gets both edits again on
+  a new conversion, or both are listed as not made again: the changed words were lost with nothing
+  said. Of two paragraphs that say the same, a split is made again on the one in its place.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
