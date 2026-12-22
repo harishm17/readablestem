@@ -7,6 +7,11 @@
   no term is no longer lost, a theorem's title stands before a formula or list that opens it, and
   a list item's formulas and paragraphs keep the order of the source. Word: a definition keeps its
   formulas, links and pictures.
+- LaTeX and Word: a formula in a heading, a note or a figure's caption is written as maths, as in a
+  sentence, not shown as LaTeX code, and one that could not be read is one required decision; a
+  formula in a table's caption is written as maths and said in words. LaTeX: a table too large to
+  keep as a table is a list with a required notice, at the limits a Word file has (a 310-row table
+  became 310 items with nothing said).
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

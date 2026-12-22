@@ -870,9 +870,8 @@ pandoc or no passing sandbox probe (the same condition as LaTeX source).
   (`m:oMath`): pandoc writes LaTeX, which goes through `read_latex`, `check_latex` and
   `safe_latex_to_mathml` and then to the same fix a LaTeX equation gets. One that cannot be
   converted is shown as its LaTeX and is a required decision (the equation element is listed
-  as not converted, and the job stays "Ready"); a formula in a heading or in a table cell has
-  no element of its own, so the heading or the table is the required decision
-  (`source_formula_unread`), as in a LaTeX source.
+  as not converted, and the job stays "Ready"); where a formula stands makes no difference, as in a
+  LaTeX source (below).
 - **Where pandoc is wrong or silent**: hidden text (printed by pandoc) is removed in the working
   copy and counted (`word_hidden_text`); the language of a run (dropped by pandoc) is read from
   `w:lang`, the document language is the most common one; headers and footers (dropped) are
@@ -894,7 +893,8 @@ pandoc or no passing sandbox probe (the same condition as LaTeX source).
   row, no first-row flag) is the choice a PDF table with no header has: `table.headers`
   `no_headers`, required, with the first row, the first column, both, or "not a table", and no
   Accept; no model is asked (`ltx_reader.headers_to_choose`, which a LaTeX source's table gets
-  too). A table too large for a grid (over 300 rows, 60 columns or 5,000 cells) is a list, one
+  too). A table too large for a grid (over 300 rows, 60 columns or 5,000 cells; one rule
+  for both kinds of source) is its caption and a list, one
   item for each row; a formula in it is an equation element of the item, read and checked like
   any other, and the table is the required notice `word_table_flattened`. A failed equation is
   counted in `Report.math_failed` and is a required decision where it is shown; the reading's
@@ -1009,9 +1009,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   words with no paragraph inside is a paragraph. A theorem's or a proof's title and the term of a
   `description` are read as any words are, and open the paragraph after them (a term and its words
   are a glossary entry, docs/output.md); before a formula, a list or a table they are a line of
-  their own. A list item's blocks are read in the order of the source. A formula LaTeX could
-  not read that a table, a heading or a caption shows as LaTeX code makes that item a required
-  decision (`source.read` / `source_formula_unread`). After the walk the reader counts what no
+  their own. A list item's blocks are read in the order of the source. After the walk the reader counts what no
   rule read and no entry of its skip list (`ltx_reader.SKIP`, each entry with its reason)
   covers: `SourceReport.unread_words`, `unread_pictures` and the first 12 words. Either above 0
   adds the required notice `source_unread`, whose line on the job page gives the counts and the
@@ -1025,6 +1023,13 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   nothing prints a Word source, so the text was not compared with its printed pages, and the job
   page says so, in one sentence for both kinds, instead of "Every part the tool found was
   converted". A job stored before this has no such line and reads as before.
+- **A formula is read the same wherever it stands**, in LaTeX and in Word: in a sentence, a
+  heading, a note, a term or a figure's caption it is an equation element of the block that holds
+  it, so it is written as maths, and one that could not be read is that equation's one required
+  decision. A table keeps the formulas of its cells and caption as LaTeX beside their words
+  (`TableCell.latex`, `TableGrid.caption_latex`), so there the table is the required decision
+  (`source.read` / `source_formula_unread`). Where only plain words can stand (`caption`, a list
+  marker, a Word picture's alt text) a formula is said in words, never written as LaTeX code.
 - **Front matter and table heads** (SW18.3, WS18.10). The title is a heading with no `\thanks`
   in it; the `\thanks` of the title is a line of its own after it ("(note: ...)"). Each author
   is one paragraph: the name, then the lines under it (where they work, an address, an email),

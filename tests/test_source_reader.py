@@ -468,9 +468,10 @@ def test_a_formula_keeps_its_structure_wherever_a_word_file_puts_it():
 
     styles = "".join(
         f'<w:style w:type="paragraph" w:styleId="{i}"><w:name w:val="{n}"/></w:style>'
-        for i, n in (("DefTerm", "Definition Term"), ("Def", "Definition"))
+        for i, n in (("DefTerm", "Definition Term"), ("Def", "Definition"), ("Cap", "caption"))
     )
     body = styled("DefTerm", "Speed") + styled("Def", "is") + styled("Def", "and", "")
+    body += styled("Heading1", "On") + _cells("a|b", marked=True) + styled("Cap", "Rates")
     reading = read_word(word(body, styles=styles))
     latex = {i: f.equation.latex for i, f in reading.fixes.items() if f.equation is not None}
     assert set(latex.values()) == {r"\frac{a + 1}{b}"}
@@ -478,6 +479,12 @@ def test_a_formula_keeps_its_structure_wherever_a_word_file_puts_it():
     markers = [f"\u27e6{e.id}\u27e7" for e in reading.elements if e.parent_id == entry.id]
     assert entry.text == f"Speed {markers[0]} is {markers[1]}"
     assert entry.text[: entry.term_end] == f"Speed {markers[0]}"
+    heading = next(e for e in reading.elements if e.kind is Kind.HEADING)
+    inside = next(e for e in reading.elements if e.parent_id == heading.id)
+    assert heading.text == f"On \u27e6{inside.id}\u27e7" and len(latex) == 3
+    grid = next(e.table for e in reading.elements if e.table)
+    assert grid.caption_latex == r"\text{Rates }\frac{a + 1}{b}"
+    assert "a plus 1 over b" in (grid.caption or "")
 
 
 @pytest.mark.parametrize(

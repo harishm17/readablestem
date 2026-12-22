@@ -371,7 +371,7 @@ REASONS: tuple[Reason, ...] = (
         _ALL,
         "source_figure_missing",
         "unknown_command",
-        "source_formula_unread",  # a formula in a heading, table or figure the reader kept as TeX
+        "source_formula_unread",  # a formula in a table's cells or caption, kept as TeX
     ),
     *_rows(SOURCE, _T, "source_table_picture"),  # a picture beside a table cell the reader dropped
 )

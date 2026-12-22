@@ -426,11 +426,6 @@ def _finish(
     finally:
         run.pool.shutdown(wait=True, cancel_futures=True)
     decoration.settle(elements, run.fixes, run.crops, kept=assemble.KEPT_IMAGE_WORDS)  # WS6.4
-    for element_id in reading.unread_formulas:  # a figure step's fix holds the decision too
-        if element_id in run.fixes:
-            run.fixes[element_id] = ltx_reader.needs_decision(
-                run.fixes[element_id], ltx_reader.FORMULA_UNREAD
-            )
     watch.stage("assemble")
     ordered = pipeline._ordered_fixes(elements, run.fixes)
     pipeline._send(stage_progress, "assemble")

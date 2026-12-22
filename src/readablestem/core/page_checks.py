@@ -182,7 +182,7 @@ ROWS: tuple[CheckLine, ...] = (
     _document("word_objects", "required", not_checked=True),
     # Word reader: tracked changes taken as accepted
     _document("word_tracked_changes", "required"),
-    # Word reader: a table too large for a grid, as a list
+    # a source's table too large for a grid, as a list
     _document("word_table_flattened", "required"),
     # Word reader: right-to-left paragraphs
     _document("word_rtl_text", "optional"),

@@ -1382,9 +1382,11 @@ paragraph (a cell's link to its own table makes none). The table's page writes t
 `<a>` inside the cell, and a cell edit in the review screen drops them with the runs. A table
 too large for a grid is a list, one item a row: its rows keep their runs and links, and a
 formula in a row is an equation of its own item. A caption (`Element.caption`,
-`TableGrid.caption`) stays plain text, which the figure and table steps and the readers of it
-take as they did; its links are beside it, as offsets into it: `Element.caption_links` for a
-figure and `TableGrid.caption_links` for a table, left out of a stored result when empty. A
+`TableGrid.caption`) stays plain text, with each formula said in words, which the figure and table
+steps and the readers of it take as they did; its links are beside it: `Element.caption_links` for a
+figure (offsets into `caption_marked` when the caption has formulas, else into `caption`) and
+`TableGrid.caption_links` for a table (offsets into `caption`), left out of a stored result when
+empty. A
 web address and a reference to a place in the document (a heading, equation, theorem, figure
 or table) are links as in a cell; the figure's `<figcaption>` and the table's `<caption>` write
 them as `<a>`, and the page writer leaves a link whose target is not in the document off. The

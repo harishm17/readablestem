@@ -1770,8 +1770,7 @@ class _Renderer:
         fix = self.fixes.get(element.id)
         caption_text = element.caption_marked or element.caption
         # the caption's links (a Word or LaTeX source's), blanks and checkboxes, as a page's
-        links = element.caption_links if caption_text == element.caption else []
-        holder = inline_text.words_holder(caption_text or "", links)
+        holder = inline_text.words_holder(caption_text or "", element.caption_links)
         words = self.rich(caption_text, holder) if caption_text else ""
         caption = (
             f"<figcaption>{words}</figcaption>" if caption_text and caption_text.strip() else ""

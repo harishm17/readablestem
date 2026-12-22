@@ -1050,8 +1050,9 @@ class Element(BaseModel):
     # formula was (`parent_id` of those equations is the figure). `caption` stays plain text.
     caption_marked: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # Figures of a Word or LaTeX source: words of `caption` that link to a web address or to a
-    # place in the document ("uri" and "internal" links, offsets into `caption`). `caption`
-    # stays plain text; a PDF's captions have none.
+    # place in the document ("uri" and "internal" links), as offsets into the caption as the
+    # page writes it: `caption_marked` when it has formulas, else `caption`. A PDF's captions
+    # have none.
     caption_links: list[Link] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Equations: letters of `text` the PDF draws, not bold, in a font known to have a bold
     # face (Computer Modern, Times, ...), sorted, no repeats. Such a letter is known to be
