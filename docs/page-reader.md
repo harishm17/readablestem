@@ -215,87 +215,25 @@ recorded reader answers for its 25 R3 pages (17 uploads); they are recorded when
 `PAGE_READER_MODEL` (default `claude-sonnet-5-5`) names the model. The settings refuse to start
 the reader on a (model, prompt version) pair that was not measured (`page_reader.MEASURED` and
 `page_reader_figures.MEASURED`); the pairs are Sonnet 5.5 with prompt v7 and with v8
-(`page_reader-30bfbe08`, `page_reader_figure-e19c4f6f`), v8 measured by the S4 run below.
+(`page_reader-30bfbe08`, `page_reader_figure-e19c4f6f`), v8 measured by the S4 run of 2026-12-10.
 
 ## What was measured
 
-All numbers are exact 95% Clopper-Pearson intervals unless marked. The S4 run (v8, 2026-12-10)
-cost $2.85 of a $6.50 cap. Graders were blind model reviewers (Opus for set U; Fable for the
-doubts and set T), three per part. The pages are a small private sample of real course and
-handwritten pages, so the intervals are wide and none of this is a claim about other documents.
+December 2026, on a small private sample of real course and handwritten pages, graded by blind model
+reviewers. The intervals are wide and none of it is a claim about other documents; the tables are in git
+([history.md](history.md)).
 
-**Set U** (15 pages of handwritten, scanned and mixed course pages, reader against today's path):
-
-- The gate (no more regressions than improvements by a margin) passed: regressed 3 pages,
-  improved 6; weighted errors 147 for the reader, 122 for today's path. One page of dense small
-  handwriting (page15) carries 114 of the reader's 147; without it 33 against 64. The gate is a
-  no-regression rule, not a test that the reader is better.
-- Preference, 15 pages: the reader on 14 (0.933, [0.681, 0.998]).
-- Tasks met on the 5 handwritten or mixed pages (55 tasks each): reader 31/55 (0.564,
-  [0.423, 0.697]; pages resampled [0.292, 0.864]); today's path 23/55 (0.418, [0.287, 0.559];
-  [0.096, 0.83]). Neither reaches the 0.80 bar.
-- Cost: reader $0.81 and 446 s for 15 pages; today's path $0.67 and 202 s.
-
-**Set T** (6 handwritten pages, reader alone, 7 checks each): 37/42 met (0.881, [0.744, 0.960];
-pages resampled [0.762, 0.976]). Not met: struck terms kept with their reasons (3 of 6 pages
-failed), and no value copied twice (2 of 6 failed).
-
-**Doubts and notes** (reader only): notes that describe the page 31/36 (0.861, [0.705, 0.953]),
-4 false. Doubts that were needed: 5/16 (0.312, [0.110, 0.587]); the 27 frozen spots covered 5/27
-(0.185, [0.063, 0.381]), 20 of them on page15. That is why the marks stay reviewer-only.
-
-**Display equations on scans and handwriting (OP-40)**: the reader's reading was compared with
-the crop's on the 25 displays that differed in the maths (three blind judges, majority). Reader
-right 11/25 (0.440, [0.244, 0.651]); crop right 8/25 (0.320, [0.149, 0.535]); both right 2,
-neither 2, no majority 2.
-
-| set | n | reader right | crop right |
-|---|---|---|---|
-| T | 19 | 11/19 (0.579, [0.335, 0.797]) | 5/19 (0.263, [0.091, 0.512]) |
-| U | 6 | 0/6 (0.000, [0.000, 0.459]) | 3/6 (0.500, [0.118, 0.882]) |
-| pooled | 25 | 11/25 | 8/25 |
-
-The reader's reading alone keeps struck terms and their reasons; the crop readings repeat a
-neighbour's lines where boxes overlap (3 displays). The intervals overlap on every row, so this
-does not show that either reading is more accurate; it is why the reader's reading is the
-served one and the crop's is a second reading that asks when they differ.
-
-**Left-out words (S3)**, the second text-layer aligner (deleted 2026-12-13; the text-layer check
-above does its work, from the page's own text): it was right on 15/21 flags (0.714, [0.478,
-0.887]; arXiv 11/16, course 4/5) with 0.10 false flags a page.
-
-**OP-46 step 3: hard scanned pages** (2026-12-11, 20 pages of 16 files chosen to be hard: 11 of
-handwriting, 1 of typed text and handwriting, 8 typed scans of exams, tables and other pages; arm
-(a) `PAGE_READER_SCANS=true`, arm (b) off, both at the same code; three blind Opus labellers a
-page). The pages over-sample failures by design.
-
-| per page | (a) reader | (b) image-page path |
-|---|---|---|
-| a line or more lost with no mark | 3/20 (0.150, [0.032, 0.379]) | 6/20 (0.300, [0.119, 0.543]) |
-| wrong maths | 2/20 (0.100, [0.012, 0.317]) | 3/20 (0.150, [0.032, 0.379]) |
-| invented content | 0/20 | 5/20 |
-| required review items (mean) | 0.85 | 1.55 |
-| cost in the pass (mean) | $0.047 | $0.072 |
-
-The paired difference in silent loss is not significant (discordant 2 against 5, exact p 0.453).
-Graders preferred (a) on 10 pages, (b) on 4, with 6 ties. One of (a)'s losses was a product bug
-(a printed option number on a table cell was dropped by the vocabulary), fixed in 0.5.32.
-
-**The 11 course PDFs, second run** (2026-12-11): the 31 pages of the 11 real course PDFs that the
-switch moves (27 scanned, 2 mixed, 2 others), both arms at the same code, graded by blind Opus
-graders in two rounds (three a page in the second).
-
-| per page | (a) reader | (b) image-page path |
-|---|---|---|
-| a high-severity error | 19/31 (0.613, [0.422, 0.782]) | 21/31 (0.677, [0.486, 0.833]) |
-| a high-severity error, scanned pages | 18/27 (0.667, [0.460, 0.835]) | 20/27 (0.741, [0.537, 0.889]) |
-| no high or medium error | 9/31 (0.290, [0.142, 0.480]) | 5/31 (0.161, [0.055, 0.337]) |
-| errors, high / medium / low | 45 / 24 / 38 | 69 / 36 / 42 |
-
-Graders preferred (a) on 20 of the 29 pages they did not tie (0.690, [0.492, 0.847]); (a)
-improved 8 pages and regressed 4 (pages whose count of high-severity errors went down, and up). The switch cuts about a third of the high-severity errors, but
-two thirds of scanned pages still carry one: scanned course pages are not yet as good as typed
-ones.
+- Handwritten, scanned and mixed pages, the reader against the image-page path: graders preferred the
+  reader on 14 of 15 pages, and the gate (no more regressions than improvements, by a margin) passed.
+- Hard scanned pages (OP-46 step 3, 20 pages): the reader lost a line with no mark on 3 pages against 6,
+  and invented content on 0 against 5. The difference in lost lines is not significant.
+- The 31 pages of 11 real course PDFs that `PAGE_READER_SCANS` moves: high-severity errors 45 against 69.
+  Two thirds of the scanned pages still carry one, so scanned course pages are not yet as good as typed
+  ones.
+- 5 of 16 of the reader's own doubts were needed. That is why the marks stay reviewer-only.
+- Where the reader's display equation and the crop's differ, neither reading was shown to be more
+  accurate (reader right on 11 of 25, crop on 8). The reader's is served, because it alone keeps struck
+  terms with their reasons, and the crop's is the second reading that asks when they differ.
 
 What none of this shows: any document type beyond these samples, whether students read the page
 better for it, or a result against another model.

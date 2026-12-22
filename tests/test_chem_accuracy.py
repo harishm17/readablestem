@@ -1,5 +1,5 @@
-"""Fixes from the chemistry accuracy investigation (docs/chemistry.md, "Accuracy: what the
-low primary score was"): each is a form the recorded development run got wrong."""
+"""Fixes from the chemistry accuracy investigation (docs/chemistry.md, "Accuracy"): each is
+a form the recorded development run got wrong."""
 
 from __future__ import annotations
 

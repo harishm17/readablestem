@@ -194,8 +194,7 @@ snapshot before the change (from an old `src/` as above) and one after.
 |---|---|
 | `src/readablestem/gold/openstax.py` | OpenStax fetcher: book lookup, CC BY gate, page selection, extraction, JSONL + manifest |
 | `src/readablestem/gold/heldout.py` | the pre-registered held-out set: 15 sections, registered hashes, pinned fetch, `verify_gold` (see docs/eval.md) |
-| `src/readablestem/gold/layout_gold.py` | reading-order gold from a document's source (LaTeXML HTML, OpenStax XHTML, a written unit list), the page rules, a set's registry and the sample a person checks (see docs/eval.md) |
-| `src/readablestem/gold/layout_sources.py` | fetches the sources of a reading-order gold set and picks its documents by seeded rules with no model: arXiv papers and course handouts through LaTeXML in the sandbox, CC BY OpenStax books by position (see docs/eval.md) |
+| `src/readablestem/gold/layout_gold.py` | reading-order gold from a document's source (LaTeXML HTML, OpenStax XHTML, a written unit list), the page rules and a set's registry (see docs/eval.md) |
 | `src/readablestem/eval/split.py` | development and held-out by document, and `eval bar`: only a held-out score under the production profile meets a bar |
 | `src/readablestem/eval/measure.py` | a measured replay of the test corpus under the production profile: each upload converted as a job is, in its own process (page kinds, step facts, dollars, seconds, memory) |
 | `src/readablestem/eval/cost.py` | `eval cost`: dollars a page by page kind and by step, the steps not built yet with their estimates, the open pool's reach |
@@ -246,28 +245,6 @@ Missing predictions count as failures. Output: `exact_strict`, `exact_lenient`,
 `mean_teds`, `errors`, plus `unknown_ids` / `unknown_ids_first` (prediction ids that match
 no gold record, e.g. typos). See the `equations.py` docstring for what each normalisation
 does.
-
-### Scorer check on the sample (2026-10-06)
-
-`tests/fixtures/sample_latex_predictions.jsonl` holds correct LaTeX for each of the 30
-sample equations (a scorer test input written from the gold MathML, not a gold label).
-With it:
-
-| | exact_strict | exact_lenient | mean TEDS |
-|---|---|---|---|
-| Before the mstyle fix (commit 03a537c) | 0.27 | 0.33 | 0.72 |
-| Now | 0.43 | 0.83 | 0.87 |
-
-The 5 remaining lenient misses are known gaps, kept as strict xfails in
-`tests/test_gold_sample.py`: OpenStax packs operators into text (`<mtext>time =</mtext>`,
-`<mtext>m/s)(46 s)</mtext>`, an `=` column written as `<mtext>=</mtext>`). Whether lenient
-mode should split operators out of text is an open scoring decision (ADR 0001, question 3).
-Strict misses are mostly `<mtext>Δ</mtext>` (OpenStax) vs `<mi>Δ</mi>` (LaTeX `\Delta`).
-
-Found while writing it: latex2mathml 3.81.1 does not render `\begin{aligned}` as a table
-(it emits a flat row with a literal `&`). OpenStax multi-line equations are 3-column
-`mtable`s, which `\begin{array}{rcl}` reproduces. The vision-step prompt (or a converter
-step) needs to account for this.
 
 ## Rules that the code and repo enforce
 

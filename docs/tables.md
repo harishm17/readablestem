@@ -1096,7 +1096,7 @@ typed in a table; its report is in git, docs/history.md) converted with
 $0.81 at list price, of which about $0.23 re-asked equations whose context a layout change had
 altered; the cap was $4). The comparison is the same code and the same answers with the flag off,
 replayed free. The published tables-off result of that branch is 0.562 primary; this branch scores
-0.550 on the same answers because its converter changed (docs/chemistry.md, "Side effect"): the
+0.550 on the same answers because its converter changed: the
 gold of that set was made with the old converter. `on` and `off` below are this branch.
 
 | 25 papers, 114 pages | flag off | flag on |
@@ -1198,7 +1198,7 @@ Spend of this measurement (list price, from the answer files; cap $4): the table
 mode $2.26 (249 calls for 183 tables), the table calls of the five document sections $0.51 (36
 calls); the real-world dev run $0.81 (2026-10-21, second measurement, above); total **$3.58** of the $4 and
 $4 caps. The equation and figure answers those sections replay are the chemistry
-work's (docs/chemistry.md, "Spend").
+work's.
 
 ## Recall on real documents (2026-10-21, branch `fix/table-recall`)
 
