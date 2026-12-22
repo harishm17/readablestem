@@ -11,6 +11,29 @@
 - `ANTHROPIC_STEP_MODELS` gives one step (equation, figure, table, page order, page reader) a model
   and an effort of its own. It replaces `PAGE_READER_MODEL`. A model that is neither the main nor
   the cheap one is asked at the main effort, not the cheap one.
+- LaTeX: a description list, a theorem's or proof's title, an author's lines and `\date` keep their
+  formulas (a fraction was read "a+1b"), links and nested lists, tables and displays; an entry with
+  no term is no longer lost, a theorem's title stands before a formula or list that opens it, and
+  a list item's formulas and paragraphs keep the order of the source. Word: a definition keeps its
+  formulas, links and pictures.
+- LaTeX and Word: a formula in a heading, a note or a figure's caption is written as maths, as in a
+  sentence, not shown as LaTeX code, and one that could not be read is one required decision; a
+  formula in a table's caption is written as maths and said in words. LaTeX: a table too large to
+  keep as a table is a list with a required notice, at the limits a Word file has (a 310-row table
+  became 310 items with nothing said).
+- Word: hidden, struck and fixed-pitch words are found through the styles a style is based on
+  (hidden words styled that way were shown to students), a run that switches its style's hiding or
+  strike off is read, and a font is fixed-pitch when the file's own font table says so.
+- A conversion stopped by a file with far too many drawing instructions or links says that this
+  file cannot be converted as it is, not that the cause is unknown with a "Try again": each stop
+  code states its kind once, beside its sentence (`outcome.FAILURES`).
+- A finished document that a person should look at before posting says "Converted: 2 things to
+  look at" and names them all: only the first was said, and none beside a part shown as a picture
+  or not converted. A Word or LaTeX file is no longer held back because nothing compared it with
+  its printed pages, which is true of every one: that line is under "How this file was read".
+- A paragraph whose words were changed and that was then split into parts gets both edits again on
+  a new conversion, or both are listed as not made again: the changed words were lost with nothing
+  said. Of two paragraphs that say the same, a split is made again on the one in its place.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

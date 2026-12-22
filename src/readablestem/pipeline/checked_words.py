@@ -347,18 +347,6 @@ def cut_off_owner_pages(pages: tuple[int, ...]) -> str:
     )
 
 
-def cut_off_question(pages: tuple[int, ...]) -> str:
-    """The question the owner answers before a cut-off PDF is ready: `pages` are the empty
-    ones (1-based, consecutive, to the end of the file)."""
-    before = pages[0] - 1
-    kept = "page 1" if before == 1 else f"pages 1 to {before}"
-    verb = "is" if len(pages) == 1 else "are"
-    return (
-        f"This file looks cut off: {page_range(pages)} {verb} empty. Upload a fresh copy, or "
-        f"continue with {kept}."
-    )
-
-
 def checks_failed_sentence(s: CheckedSummary) -> str:
     if not s.checks_failed:
         return ""

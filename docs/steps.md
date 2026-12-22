@@ -222,9 +222,8 @@ this step, outside a float too: a picture centered on its own, in a sentence, in
 in a table cell is a figure straight after the block that holds it, so a source job spends on
 those descriptions where it spent nothing before (the upload's reservation already counted every
 `\includegraphics`). A picture inside a sentence follows the sentence; its place inside the text
-waits for Element v2 (WS16). A figure whose caption shows a formula LaTeX could not read keeps
-this step's status and also becomes a required decision (`source.read` /
-`source_formula_unread`, docs/web.md "LaTeX source").
+waits for Element v2 (WS16). A formula in a figure's caption is an equation of
+its own, and this step is sent the caption with the formula said in words, as it is for a PDF.
 
 ### Long descriptions, data tables and color
 

@@ -220,14 +220,14 @@ LOSSES: dict[str, Loss] = {
         ("error", "undefined", "\\mystery", "main.tex"),
         files=("f2.png",),
         figures=1,
-        decision="source_formula_unread",
+        decision="unknown_command",
     ),
     "heading_formula": Loss(
         _article("\\subsection{About $\\mystery{k}$}Text."),
         None,
         "About",
         ("error", "undefined", "\\mystery", "main.tex"),
-        decision="source_formula_unread",
+        decision="unknown_command",
     ),
     # ...and the stop rule's holes: a bibliography that is not there, a package with no
     # binding whose command fails before a syntax error, a ^ in the text.

@@ -262,6 +262,70 @@ def test_every_construct_is_read_or_said(name):
     assert sum(1 for e in result.elements if e.kind is Kind.FIGURE) == asked
 
 
+PLACES = r"""
+\documentclass{article}\usepackage{amsmath,hyperref,graphicx}\newtheorem{thm}{Theorem}
+\title{Waves}\author{Ada $\frac{a+1}{b}$ Writer \\ \href{https://example.org/u}{Her place}}
+\begin{document}\maketitle
+\begin{description}
+\item[Speed $\frac{a+1}{b}$] is \href{https://example.org/d}{a ratio}.
+\begin{equation}z=1\end{equation}
+\begin{itemize}\item nested\end{itemize}
+\begin{tabular}{ll}A & 90\end{tabular}
+\item with no term.
+\end{description}
+\begin{thm}[Bound $\frac{a+1}{b}$, \href{https://example.org/t}{source}] Holds.\end{thm}
+\begin{thm}\begin{equation}y=2\end{equation}\end{thm}
+\begin{enumerate}\item Solve \begin{equation}x=3\end{equation} for $x$.\end{enumerate}
+\section{On $\frac{a+1}{b}$}
+See\footnote{Note $\frac{a+1}{b}$, \href{https://example.org/n}{here}.} it.
+\begin{table}\caption{Rates $\frac{a+1}{b}$, \href{https://example.org/r}{there}}
+\begin{tabular}{l}A\end{tabular}\end{table}
+\begin{figure}\includegraphics{f.png}
+\caption{Plot $\frac{a+1}{b}$, \href{https://example.org/p}{again}}\end{figure}
+\end{document}
+"""
+
+
+def test_a_formula_a_link_and_a_block_keep_their_structure_wherever_they_stand():
+    project = make_zip({"main.tex": PLACES.strip().encode(), "f.png": png_bytes()})
+    blob = envelope.wrap("zip", "places.zip", "main.tex", project)
+    result = convert_source(blob, settings=get_settings(), client=FakeVisionClient()).result
+    latex = {f.element_id: f.equation.latex for f in result.fixes if f.equation is not None}
+
+    def shown(element) -> str:
+        text = element.text or element.caption_marked or latex.get(element.id, "")
+        for equation in result.elements:
+            text = text.replace(f"\u27e6{equation.id}\u27e7", f"${latex.get(equation.id)}$")
+        return f"{element.kind.value}: {text}"
+
+    bar = r"$\frac{a+1}{b}$"
+    assert [shown(e) for e in result.elements if e.display != "inline"] == [
+        "heading: Waves",
+        f"paragraph: Ada {bar} Writer Her place",
+        f"paragraph: Speed {bar} is a ratio.",
+        "equation: z=1",
+        "list_item: nested",
+        "table: ",
+        "paragraph: with no term.",
+        f"paragraph: Theorem 1 (Bound {bar}, source) Holds.",
+        "paragraph: Theorem 2",
+        "equation: y=2",  # after the title it belongs to
+        "list_item: Solve",
+        "equation: x=3",  # in the order of the source
+        "paragraph: for $x$.",
+        f"heading: On {bar}",
+        f"paragraph: See (note: Note {bar}, here.) it.",
+        "table: ",
+        f"figure: Plot {bar}, again",
+    ]
+    assert result.html.count("<mfrac>") == 7  # the six above and the table's caption
+    captions = [e.table.caption if e.table else e.caption for e in result.elements[-3:-1]]
+    assert all("a plus 1 over b" in (caption or "") for caption in captions)
+    for place in "udtnrp":
+        assert f'href="https://example.org/{place}"' in result.html
+    assert "<dt><strong>Speed <math" in result.html
+
+
 # ------------------------------------------------------------ classes and packages (WS18.1)
 
 

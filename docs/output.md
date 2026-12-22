@@ -1165,8 +1165,8 @@ is listed under what was not checked. Only files stored before the structure tre
 catalog (`core/structure_move.py`) can say it: a file uploaded now keeps its tree and is read.
 
 `lang_assumed` and `lang_mixed` are required checks: until the owner confirms the language
-or changes it, the job is not "Ready to post" (the state "Converted: confirm the
-language", `web.states`) and the open item is counted. Where the document language
+or changes it, the job is not "Ready to post" (the state says it is a thing to look at,
+`web.states`). Where the document language
 came from is `DocumentResult.lang_source`. The job page shows the language and lets the
 instructor change it: the route calls `text_pass.set_document_language(result, tag)` (a
 BCP 47 tag such as "fr" or "pt-BR", or an English name such as "French"; ValueError
@@ -1382,9 +1382,11 @@ paragraph (a cell's link to its own table makes none). The table's page writes t
 `<a>` inside the cell, and a cell edit in the review screen drops them with the runs. A table
 too large for a grid is a list, one item a row: its rows keep their runs and links, and a
 formula in a row is an equation of its own item. A caption (`Element.caption`,
-`TableGrid.caption`) stays plain text, which the figure and table steps and the readers of it
-take as they did; its links are beside it, as offsets into it: `Element.caption_links` for a
-figure and `TableGrid.caption_links` for a table, left out of a stored result when empty. A
+`TableGrid.caption`) stays plain text, with each formula said in words, which the figure and table
+steps and the readers of it take as they did; its links are beside it: `Element.caption_links` for a
+figure (offsets into `caption_marked` when the caption has formulas, else into `caption`) and
+`TableGrid.caption_links` for a table (offsets into `caption`), left out of a stored result when
+empty. A
 web address and a reference to a place in the document (a heading, equation, theorem, figure
 or table) are links as in a cell; the figure's `<figcaption>` and the table's `<caption>` write
 them as `<a>`, and the page writer leaves a link whose target is not in the document off. The
@@ -1440,8 +1442,8 @@ not 25 mL.", after the text it marks, in every output: a paragraph in the HTML (
 Common Cartridge and EPUB too), a paragraph in Word, a sentence in Listen. A struck date and
 the caret that gives the new one read "October 3 ... deleted ... Note on the page: October 10"; a
 caret the file calls a replacement says "Note on the page: replace with October 10". The notice
-`annotations_read` (required) counts them and keeps a finished job at "Ready" (`web.states`
-`_HOLDS`): a comment may have been written for the instructor alone, and every one is in the
+`annotations_read` (required) counts them and holds a finished job until a person has looked
+(`core.page_checks`, `holds`): a comment may have been written for the instructor alone, and every one is in the
 student file. `attachments_not_converted` (optional) names the files attached to the PDF ("The
 files: “rubric.txt”") on the job page. Neither adds a decision; the note paragraph is an
 ordinary one, whose words an instructor may change. No tool takes one paragraph out: the

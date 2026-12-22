@@ -23,10 +23,14 @@ a picture from the package, not pandoc), and every relationship that points outs
 The same pass reads what pandoc drops or prints wrongly (K209g, K209h) and writes it into the
 working copy or into `Facts`:
 
-- hidden text (`w:vanish`, in the run, its character style or its paragraph style) is taken out
-  of the working copy and counted, so that pandoc cannot print it;
-- text set in a fixed-pitch font (or a character style that sets one) is given the character
-  style "Verbatim Char", the one style pandoc reads as code, and counted;
+- how a run looks (`_Styles`) is what the run itself says, else its character style, else its
+  paragraph's style, each through the styles it is based on, as Word resolves it: hidden text
+  (`w:vanish`) is taken out of the working copy and counted, so that pandoc cannot print it, and
+  struck text is written the one way pandoc reads it;
+- text set in a fixed-pitch font is given the character style "Verbatim Char", the one style
+  pandoc reads as code, and counted. The file's font table says which fonts are fixed-pitch; a
+  font it gives no pitch for goes by its name. A paragraph's style is not asked: a paper set in
+  Courier is not code;
 - coloured passages (a run's own colour, links left out) are counted: pandoc keeps no colour;
 - the header rows a table is marked with (`w:tblHeader`) ride through pandoc on the table's
   style id (`HEADER_STYLE`): pandoc reads a table's `firstRow` look as a header too, and the
@@ -44,7 +48,7 @@ import io
 import posixpath
 import re
 import zipfile
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from xml.etree import ElementTree as ET
@@ -120,8 +124,10 @@ _BR, _CR = f"{{{W}}}br", f"{{{W}}}cr"
 _RFONTS, _COLOR = f"{{{W}}}rFonts", f"{{{W}}}color"
 _HYPERLINK, _STYLE_ID, _STYLE_NAME = f"{{{W}}}hyperlink", f"{{{W}}}styleId", f"{{{W}}}name"
 _STRIKES, _BASED_ON = (f"{{{W}}}strike", f"{{{W}}}dstrike"), f"{{{W}}}basedOn"
+_STYLE, _FONT, _PITCH = f"{{{W}}}style", f"{{{W}}}font", f"{{{W}}}pitch"
 CODE_STYLE = "VerbatimChar"  # the id of "Verbatim Char", which pandoc reads as code
-# "Monotype Corsiva" is a script face named for its foundry, not a fixed-pitch one
+# The names of fixed-pitch fonts, for a font the file's font table gives no pitch. "Monotype
+# Corsiva" is a script face named for its foundry, not a fixed-pitch one.
 _MONO = re.compile(
     r"mono(?!type)|courier|consolas|menlo|monaco|lucida console|andale|typewriter", re.I
 )
@@ -282,9 +288,12 @@ def prepare(data: bytes, census: Census | None = None) -> Prepared:
         facts.embedded = sum(1 for n in names if n.startswith("word/embeddings/"))
         facts.charts = sum(1 for n in names if re.fullmatch(r"word/charts/chart[^/]*\.xml", n))
         facts.smartart = sum(1 for n in names if re.fullmatch(r"word/diagrams/data[^/]*\.xml", n))
-        hidden_styles = _hidden_styles(archive, names)
-        code_styles = _code_styles(archive, names)
-        struck_styles = _struck_styles(archive, names)
+        styles = _Styles(
+            *(
+                _parse(archive, name, MAX_SMALL_PART_BYTES) if name in names else None
+                for name in ("word/styles.xml", "word/fontTable.xml")
+            )
+        )
         out: dict[str, bytes] = {}
         out["[Content_Types].xml"] = _read_bytes(archive, "[Content_Types].xml", 1 << 20)
         out["_rels/.rels"] = _filter_rels(
@@ -295,9 +304,9 @@ def prepare(data: bytes, census: Census | None = None) -> Prepared:
             if name not in names:
                 continue
             root = _parse(archive, name, MAX_PART_BYTES)
-            _hide(root, hidden_styles, facts)
-            _keep_strikes(root, struck_styles, code_styles)
-            _mark_code(root, code_styles, facts)
+            _hide(root, styles, facts)
+            _keep_strikes(root, styles)
+            _mark_code(root, styles, facts)
             facts.coloured += _coloured(root)
             _count(root, facts, main=name == "word/document.xml")
             if name == "word/document.xml":
@@ -413,106 +422,94 @@ def _default_language(archive: zipfile.ZipFile, names: set[str]) -> str:
     return ""
 
 
-def _hidden_styles(archive: zipfile.ZipFile, names: set[str]) -> set[str]:
-    """Ids of the styles that hide what they style."""
-    if "word/styles.xml" not in names:
-        return set()
-    root = _parse(archive, "word/styles.xml", MAX_SMALL_PART_BYTES)
-    hidden: set[str] = set()
-    for style in root.iter(f"{{{W}}}style"):
-        for props in (style.find(_RPR),):
-            if props is not None and _is_on(props.find(_VANISH)):
-                hidden.add(style.get(f"{{{W}}}styleId", ""))
-    return hidden
+@dataclass(frozen=True)
+class _Look:
+    """What properties say of the words they style; None where they say nothing."""
+
+    hidden: bool | None = None
+    struck: bool | None = None
+    fixed: bool | None = None  # set in a fixed-pitch font
+
+    def over(self, base: _Look) -> _Look:
+        """This look, with `base` where it says nothing."""
+        return _Look(
+            base.hidden if self.hidden is None else self.hidden,
+            base.struck if self.struck is None else self.struck,
+            base.fixed if self.fixed is None else self.fixed,
+        )
 
 
-def _is_mono(props: ET.Element | None) -> bool:
-    """Do these run properties set a fixed-pitch font?"""
-    fonts = props.find(_RFONTS) if props is not None else None
-    return fonts is not None and any(_MONO.search(fonts.get(f"{{{W}}}{a}", "")) for a in _FACES)
+class _Styles:
+    """The file's styles and font table, asked how a run looks."""
 
+    def __init__(self, styles: ET.Element | None, fonts: ET.Element | None):
+        self._styles = {} if styles is None else {s.get(_STYLE_ID): s for s in styles.iter(_STYLE)}
+        self._pitch: dict[str, str] = {}
+        for font in () if fonts is None else fonts.iter(_FONT):
+            if (pitch := font.find(_PITCH)) is not None:
+                self._pitch[font.get(_STYLE_NAME, "")] = pitch.get(_VAL, "")
+        self._looks: dict[str, _Look] = {}
 
-def _code_styles(archive: zipfile.ZipFile, names: set[str]) -> set[str]:
-    """Ids of the character styles that set a fixed-pitch font."""
-    if "word/styles.xml" not in names:
-        return set()
-    root = _parse(archive, "word/styles.xml", MAX_SMALL_PART_BYTES)
-    return {
-        style.get(_STYLE_ID, "")
-        for style in root.iter(f"{{{W}}}style")
-        if style.get(f"{{{W}}}type") == "character" and _is_mono(style.find(_RPR))
-    }
+    def run(self, props: ET.Element | None) -> _Look:
+        """A run's look by its own properties and its character style."""
+        return self._own(props).over(self.named(props, _RSTYLE))
 
+    def named(self, props: ET.Element | None, tag: str) -> _Look:
+        """The look of the style `props` names with `tag`, through the styles it is based on."""
+        node = props.find(tag) if props is not None else None
+        first = node.get(_VAL, "") if node is not None else ""
+        if first not in self._looks:
+            look, name, seen = _Look(), first, set[str]()
+            while name not in seen and (style := self._styles.get(name)) is not None:
+                seen.add(name)
+                look = look.over(self._own(style.find(_RPR)))
+                based = style.find(_BASED_ON)
+                name = based.get(_VAL, "") if based is not None else ""
+            self._looks[first] = look
+        return self._looks[first]
 
-def _struck_styles(archive: zipfile.ZipFile, names: set[str]) -> set[str]:
-    """Ids of the character and paragraph styles that strike their text through, with one line
-    or two: by their own setting, or that of the style they are based on."""
-    if "word/styles.xml" not in names:
-        return set()
-    root = _parse(archive, "word/styles.xml", MAX_SMALL_PART_BYTES)
-    own: dict[str, bool | None] = {}  # None: the style says nothing, so its base decides
-    base: dict[str, str] = {}
-    for style in root.iter(f"{{{W}}}style"):
-        if style.get(f"{{{W}}}type") not in ("character", "paragraph"):
-            continue
-        name = style.get(_STYLE_ID, "")
-        own[name] = _struck(style.find(_RPR))
-        based = style.find(_BASED_ON)
-        base[name] = based.get(_VAL, "") if based is not None else ""
-
-    def struck(name: str, seen: frozenset[str] = frozenset()) -> bool:
-        if name not in own or name in seen:
-            return False
-        said = own[name]
-        return said if said is not None else struck(base[name], seen | {name})
-
-    return {name for name in own if struck(name)}
-
-
-def _struck(props: ET.Element | None) -> bool | None:
-    """Do these run properties strike the text through (`w:strike`, or `w:dstrike` for two
-    lines)? None when they say nothing about it."""
-    marks = [] if props is None else [m for m in map(props.find, _STRIKES) if m is not None]
-    return any(_is_on(m) for m in marks) if marks else None
-
-
-def _keep_strikes(root: ET.Element, struck_styles: set[str], code_styles: set[str]) -> None:
-    """Write every strike the way pandoc reads one: `w:strike` on the run itself. Pandoc does
-    not read a double strike (`w:dstrike`), so "~~x = 5~~" set that way came out as live text;
-    and a struck run in a code style came out as code, which carries no strike, so the style
-    goes (a struck "x = 5" read as live code is the answer the author took back). A run whose
-    character style strikes it gets the strike itself, so it holds when `_mark_code` gives the
-    run another style. A paragraph style that strikes (a "Deleted" style for a whole answer)
-    strikes the runs of its paragraphs the same way: pandoc reads no strike from a style of a
-    paragraph."""
-    in_struck_paragraph: set[int] = set()
-    if struck_styles:
-        for paragraph in root.iter(_P):
-            props = paragraph.find(_PPR)
-            pstyle = props.find(_PSTYLE) if props is not None else None
-            if pstyle is not None and pstyle.get(_VAL, "") in struck_styles:
-                in_struck_paragraph.update(id(run) for run in _own_runs(paragraph))
-    for run in root.iter(_R):
-        props = run.find(_RPR)
+    def _own(self, props: ET.Element | None) -> _Look:
         if props is None:
-            if id(run) not in in_struck_paragraph:
+            return _Look()
+        vanish, fonts = props.find(_VANISH), props.find(_RFONTS)
+        strikes = [m for m in map(props.find, _STRIKES) if m is not None]
+        faces = [] if fonts is None else [f for a in _FACES if (f := fonts.get(f"{{{W}}}{a}"))]
+        return _Look(
+            _is_on(vanish) if vanish is not None else None,
+            any(map(_is_on, strikes)) if strikes else None,
+            any(map(self._fixed_pitch, faces)) if faces else None,
+        )
+
+    def _fixed_pitch(self, font: str) -> bool:
+        pitch = self._pitch.get(font)
+        return pitch == "fixed" if pitch in ("fixed", "variable") else bool(_MONO.search(font))
+
+
+def _keep_strikes(root: ET.Element, styles: _Styles) -> None:
+    """Write every strike the way pandoc reads one: `w:strike` on the run itself. Pandoc does
+    not read a double strike (`w:dstrike`), so "~~x = 5~~" set that way came out as live text,
+    nor a strike of a paragraph's style (a "Deleted" style for a whole answer); and a struck run
+    in a code style came out as code, which carries no strike, so the style goes (a struck
+    "x = 5" read as live code is the answer the author took back). The strike of a character
+    style is written on the run too, so it holds when `_mark_code` gives the run another style."""
+    for paragraph in root.iter(_P):
+        base = styles.named(paragraph.find(_PPR), _PSTYLE)
+        for run in _own_runs(paragraph):
+            props = run.find(_RPR)
+            if not styles.run(props).over(base).struck:
                 continue
-            props = ET.Element(_RPR)
-            run.insert(0, props)
-        style = props.find(_RSTYLE)
-        said = _struck(props)
-        if said is None:
-            said = (style is not None and style.get(_VAL, "") in struck_styles) or (
-                id(run) in in_struck_paragraph
-            )
-        if not said:
-            continue
-        for tag in _STRIKES:
-            for mark in props.findall(tag):
-                props.remove(mark)
-        ET.SubElement(props, _STRIKES[0])
-        if style is not None and style.get(_VAL, "") in code_styles | {CODE_STYLE}:
-            props.remove(style)
+            if props is None:
+                props = ET.Element(_RPR)
+                run.insert(0, props)
+            for tag in _STRIKES:
+                for mark in props.findall(tag):
+                    props.remove(mark)
+            ET.SubElement(props, _STRIKES[0])
+            style = props.find(_RSTYLE)
+            if style is not None and (
+                style.get(_VAL) == CODE_STYLE or styles.named(props, _RSTYLE).fixed
+            ):
+                props.remove(style)
 
 
 def _own_runs(paragraph: ET.Element):
@@ -526,23 +523,21 @@ def _own_runs(paragraph: ET.Element):
                 stack.append(child)
 
 
-def _mark_code(root: ET.Element, code_styles: set[str], facts: Facts) -> None:
+def _mark_code(root: ET.Element, styles: _Styles, facts: Facts) -> None:
     """Give each run set in a fixed-pitch font the style `CODE_STYLE`. A run struck through
     (`_keep_strikes` has written each strike on its run) keeps what it has: code carries no
     strike."""
     for run in root.iter(_R):
         props = run.find(_RPR)
-        if props is None or not _text_of(run).strip():
-            continue
-        if _struck(props):
+        look = styles.run(props)
+        if props is None or not look.fixed or look.struck or not _text_of(run).strip():
             continue
         style = props.find(_RSTYLE)
-        if _is_mono(props) or (style is not None and style.get(_VAL, "") in code_styles):
-            if style is None:
-                style = ET.Element(_RSTYLE)
-                props.insert(0, style)
-            style.set(_VAL, CODE_STYLE)
-            facts.code_runs += 1
+        if style is None:
+            style = ET.Element(_RSTYLE)
+            props.insert(0, style)
+        style.set(_VAL, CODE_STYLE)
+        facts.code_runs += 1
 
 
 def _with_code_style(styles: bytes) -> bytes:
@@ -603,15 +598,21 @@ def _text_of(node: ET.Element) -> str:
     return "".join(t.text or "" for t in node.iter(_T))
 
 
-def _hide(root: ET.Element, hidden_styles: set[str], facts: Facts) -> None:
-    """Take hidden runs (and paragraphs of a hidden style) out of `root`, counting them."""
-    stack = [root]
+def _hide(root: ET.Element, styles: _Styles, facts: Facts) -> None:
+    """Take hidden runs out of `root`, counting them, and a paragraph whose style hides it once
+    nothing is left in it (an empty one would be a blank list item)."""
+    stack = [(root, _Look())]
+    emptied: list[tuple[ET.Element, ET.Element]] = []
     while stack:
-        parent = stack.pop()
-        for child in list(parent):
-            if (child.tag == _R and _run_hidden(child, hidden_styles)) or (
-                child.tag == _P and _paragraph_hidden(child, hidden_styles)
-            ):
+        parent, base = stack.pop()
+        children = deque(parent)
+        while children:
+            child, look = children.popleft(), base
+            if child.tag == _P:
+                look = styles.named(child.find(_PPR), _PSTYLE)
+                if look.hidden:
+                    emptied.append((parent, child))
+            if child.tag == _R and styles.run(child.find(_RPR)).over(base).hidden:
                 facts.hidden_runs += 1
                 parent.remove(child)
             elif child.tag == _FLDSIMPLE and not child.get(_INSTR, "").lstrip().upper().startswith(
@@ -623,37 +624,14 @@ def _hide(root: ET.Element, hidden_styles: set[str], facts: Facts) -> None:
                 parent.remove(child)
                 for offset, inner in enumerate(list(child)):
                     parent.insert(at + offset, inner)
-                    stack.append(inner)
+                children.extendleft(reversed(child))
             else:
                 if child.tag == _CR:  # pandoc reads a carriage return as nothing; a break is read
                     child.tag = _BR
-                stack.append(child)
-
-
-def _run_hidden(run: ET.Element, hidden_styles: set[str]) -> bool:
-    props = run.find(_RPR)
-    if props is None:
-        return False
-    if _is_on(props.find(_VANISH)):
-        return True
-    style = props.find(_RSTYLE)
-    return style is not None and style.get(_VAL, "") in hidden_styles
-
-
-def _paragraph_hidden(paragraph: ET.Element, hidden_styles: set[str]) -> bool:
-    props = paragraph.find(_PPR)
-    if props is None:
-        return False
-    style = props.find(_PSTYLE)
-    return (
-        style is not None
-        and style.get(_VAL, "") in hidden_styles
-        and not _paragraph_math(paragraph)
-    )
-
-
-def _paragraph_math(paragraph: ET.Element) -> bool:
-    return next(paragraph.iter(_OMATH), None) is not None
+                stack.append((child, look))
+    for parent, paragraph in emptied:
+        if not any(node.tag in (_R, _OMATH) for node in paragraph.iter()):
+            parent.remove(paragraph)
 
 
 def _count(root: ET.Element, facts: Facts, *, main: bool) -> None:

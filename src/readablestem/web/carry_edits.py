@@ -30,7 +30,7 @@ A try-again compares a file with itself, so the page looks the same by definitio
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -286,6 +286,34 @@ def _typed_text(
     return INLINE_MARKER_RE.sub(lambda m: tokens[names[m.group(1)]], text)
 
 
+def _pair(
+    old: DocumentResult, new: DocumentResult, was: Mapping[str, tuple[Element, Origin | None]]
+) -> dict[str, str]:
+    """The block of the new file each edited block of the earlier one is, by id: the one that says
+    what it said before the edits, at the same size and weight. `was` has each edited block as
+    it was. Two that said the same are told apart by place, and only when the new file has as
+    many of them: one more or fewer, and which one is which is a guess."""
+    said_old = Counter(
+        _said(*was.get(e.id, (e, None))) for e in old.elements if e.kind in page_edits.TEXT_KINDS
+    )
+    said_new: defaultdict[str, list[Element]] = defaultdict(list)
+    for element in new.elements:
+        if element.kind in page_edits.TEXT_KINDS:
+            said_new[_said(element)].append(element)
+    pairs = [
+        (carry._distance(old, block, new, candidate), old_id, candidate.id)
+        for old_id, (block, origin) in was.items()
+        if len(said_new[key := _said(block, origin)]) == said_old[key]
+        for candidate in said_new[key]
+        if _same_look(block, candidate)
+    ]
+    matched: dict[str, str] = {}
+    for _, old_id, new_id in sorted(pairs):
+        if old_id not in matched and new_id not in matched.values():
+            matched[old_id] = new_id
+    return matched
+
+
 def _carry_words(
     old: DocumentResult,
     old_crops: Mapping[str, carry.Crop],
@@ -308,36 +336,8 @@ def _carry_words(
             edited[element.id] = origin or Origin(element.kind.value, element.text or "", ())
     if not edited:
         return out
-    # How often each content (kind and words) was said in the earlier file, counting an edited
-    # item by what it said before: two that said the same are told apart by place only
-    # when the new file has the same number of them.
-    seen_old: defaultdict[str, int] = defaultdict(int)
-    for element in old.elements:
-        if element.kind in page_edits.TEXT_KINDS:
-            seen_old[_said(element, edited.get(element.id))] += 1
-    seen_new: defaultdict[str, list[Element]] = defaultdict(list)
-    for element in new.elements:
-        if element.kind in page_edits.TEXT_KINDS:
-            seen_new[_said(element)].append(element)
-
-    pairs: list[tuple[float, str, str]] = []
     old_by = {e.id: e for e in old.elements}
-    for old_id, origin in edited.items():
-        key = _said(old_by[old_id], origin)
-        candidates = seen_new.get(key, [])
-        if len(candidates) != seen_old[key]:
-            continue  # said the same more or fewer times: which one is which is a guess
-        for candidate in candidates:
-            if _same_look(old_by[old_id], candidate):
-                distance = carry._distance(old, old_by[old_id], new, candidate)
-                pairs.append((distance, old_id, candidate.id))
-    taken_new: set[str] = set()
-    matched: dict[str, str] = {}
-    for _, old_id, new_id in sorted(pairs):
-        if old_id in matched or new_id in taken_new:
-            continue
-        matched[old_id] = new_id
-        taken_new.add(new_id)
+    matched = _pair(old, new, {i: (old_by[i], origin) for i, origin in edited.items()})
 
     old_fixes = {f.element_id: f for f in old.fixes}
     for old_id, origin in edited.items():
@@ -481,49 +481,58 @@ def _held(row: EditRow, side: str, element_id: str) -> dict[str, Any] | None:
     return held.get(element_id) if isinstance(held.get(element_id), dict) else None
 
 
-def _carry_split(old: DocumentResult, new: DocumentResult, rows: list[EditRow]) -> EditsCarried:
+def _carry_split(
+    old: DocumentResult,
+    old_crops: Mapping[str, carry.Crop],
+    new: DocumentResult,
+    new_crops: dict[str, bytes],
+    rows: list[EditRow],
+) -> EditsCarried:
     """A paragraph or list item split into parts (`page_edits.split_block`) is split again at
-    the same lines in the paragraph of the new file that says what it said before the split
-    (kind, words, size and weight), when exactly one does. A split that was undone left no
-    parts and is not carried; one whose parts were changed since is listed as not made again,
-    as is one with no paragraph to match."""
+    the same lines in the paragraph of the new file it is (`_pair`); words changed before the
+    split are changed first. A split that was undone left no parts and is not carried; one
+    whose parts were changed since is listed as not made again, as is one with no paragraph to
+    match."""
     out = EditsCarried()
     by_id = {e.id: e for e in old.elements}
     for row in _split_rows(rows):
         after = (row.after or {}).get(STRUCTURE_KEY) or {}
         parts = [i for i, d in (after.get("elements") or {}).items() if isinstance(d, dict)]
-        held = _held(row, "before", row.element_id)
-        lines = (row.after or {}).get("lines")
         if not parts or any(i not in by_id for i in parts):
             continue  # undone: nothing was left of it
         page = by_id[row.element_id].page if row.element_id in by_id else None
-        if held is None or not isinstance(lines, list):
-            out.drop(BLOCK_SPLIT, page)
-            continue
-        if any(by_id[i].text != after["elements"][i].get("text") for i in parts):
-            out.drop(BLOCK_SPLIT, page)  # a part was changed since: not what was split
-            continue
+        lines = (row.after or {}).get("lines")
         try:
-            before = Element.model_validate(held)
+            before = Element.model_validate(_held(row, "before", row.element_id))
         except ValueError:
             out.drop(BLOCK_SPLIT, page)
             continue
-        key = uid.fingerprint(before)
-        found = [
-            e
-            for e in new.elements
-            if e.kind is before.kind and uid.fingerprint(e) == key and _same_look(before, e)
-        ]
-        if len(found) != 1:
-            out.drop(BLOCK_SPLIT, page)
-            continue
-        try:
-            change = page_edits.split_block(new, found[0].id, "\n".join(map(str, lines)))
-        except (ReviewInvalid, LookupError):
-            out.drop(BLOCK_SPLIT, page)
-            continue
-        out.items.append((BLOCK_SPLIT, found[0].id))
-        out.changes[(BLOCK_SPLIT, found[0].id)] = change
+        origin = origin_of(before, rows)
+        lost = [BLOCK_SPLIT] if origin is None else [TEXT, BLOCK_SPLIT]
+        new_id = _pair(old, new, {before.id: (before, origin)}).get(before.id)
+        if any(by_id[i].text != after["elements"][i].get("text") for i in parts):
+            new_id = None  # a part was changed since: not what was split
+        if new_id is not None and origin is not None:
+            words = _apply_words(old, old_crops, before, origin, None, new, new_crops, new_id)
+            if words is None:
+                new_id = None
+            else:
+                lost.remove(TEXT)
+                out.items.append((TEXT, new_id))
+                out.changes.update({(kind, new_id): change for kind, change in words[1].items()})
+        if new_id is not None and isinstance(lines, list):
+            try:
+                change = page_edits.split_block(new, new_id, "\n".join(map(str, lines)))
+            except (ReviewInvalid, LookupError):
+                pass
+            else:
+                lost.remove(BLOCK_SPLIT)
+                out.items.append((BLOCK_SPLIT, new_id))
+                out.changes[(BLOCK_SPLIT, new_id)] = change
+        for kind in lost:
+            out.drop(kind, page)
+        if TEXT in lost:
+            out.reworded.add(before.id)
     return out
 
 
@@ -723,7 +732,7 @@ def carry_structure(
     (`with_omitted_back`); `rows` are the earlier version's structural `ReviewEdit`s in the
     order they were made."""
     out = _carry_words(old, old_crops, new, new_crops, rows)
-    out.extend(_carry_split(old, new, rows))
+    out.extend(_carry_split(old, old_crops, new, new_crops, rows))
     added = _carry_added(old, old_crops, new, unchanged, job_pages)
     out.extend(added)
     out.extend(_carry_not_equation(old_crops, new, new_crops, rows))

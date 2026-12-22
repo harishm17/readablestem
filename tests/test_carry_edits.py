@@ -153,6 +153,25 @@ def test_a_paragraph_split_into_parts_is_split_again_at_the_same_lines_on_the_sa
     ]
     done, _, _ = carry_all(old, old_crops, changed, changed_crops, rows_of(made))
     assert done.items == [] and done.dropped == 1
+    # Reworded first and then split: both are made again, or both are listed.
+    old, old_crops = fresh()
+    worded = page_edits.edit_text(old, PLAIN, "Discuss vectors and forces with the class.")
+    made = page_edits.split_block(old, PLAIN, "Discuss vectors\nand forces with the class.")
+    new, new_crops = fresh()
+    done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(worded, made))
+    assert [k for k, _ in done.items] == [carry_edits.TEXT, carry_edits.BLOCK_SPLIT]
+    assert "and forces with the class." in [e.text for e in new.elements] and not done.dropped
+    done, _, _ = carry_all(old, old_crops, changed, changed_crops, rows_of(worded, made))
+    assert done.items == [] and done.dropped == 2
+    # Two paragraphs that say the same are told apart by place, as for a rewording.
+    old, old_crops = fresh()
+    new, new_crops = fresh()
+    for result in (old, new):
+        twin = element(result, PLAIN).model_copy(update={"id": "p2-e90", "page": 1, "order": 900})
+        result.elements.append(twin)
+    made = page_edits.split_block(old, "p2-e90", cut)
+    done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(made))
+    assert done.items == [(carry_edits.BLOCK_SPLIT, "p2-e90")]
 
 
 # --------------------------------------------------------------------------- headings

@@ -49,9 +49,10 @@ taken, and a slot no cell covers becomes an empty `<td>`.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from readablestem.core.types import EquationFix, TableCell, TableGrid
+from readablestem.core.types import EquationFix, Link, TableCell, TableGrid
 from readablestem.pipeline.equation_step import read_latex
 from readablestem.pipeline.safe_html import Display, escape_text, sanitize_mathml
 from readablestem.pipeline.speech import reading_for
@@ -242,8 +243,15 @@ def caption_has_maths(grid: TableGrid) -> bool:
     if not grid.caption_latex or not (grid.caption and grid.caption.strip()):
         return False
     writer = _Writer(_Layout.of(grid), "", "inline", ids=False)
-    mixed = writer.words_and_maths_of(grid.caption_latex)
-    return mixed is not None and "<math" in mixed
+    return _caption_with_maths(grid, writer) is not None
+
+
+def _caption_with_maths(grid: TableGrid, writer: _Writer) -> str | None:
+    """The caption's words and a `<math>` for each formula; None when it holds none, or one of
+    its formulas or links has no place there."""
+    links = grid.caption_links
+    mixed = writer.words_and_maths_of(grid.caption_latex, grid.caption or "", links)
+    return mixed if mixed is not None and "<math" in mixed else None
 
 
 def _caption_html(grid: TableGrid, writer: _Writer) -> str:
@@ -251,10 +259,8 @@ def _caption_html(grid: TableGrid, writer: _Writer) -> str:
     `<math>` for each formula; otherwise its words on one line, with the links of a Word or
     LaTeX source's caption (offsets into `caption`, so only while the words are as the reader
     made them). A caption whose formulas do not all convert is written as its words, said."""
-    if grid.caption_latex:
-        mixed = writer.words_and_maths_of(grid.caption_latex)
-        if mixed is not None and "<math" in mixed:
-            return mixed
+    if (mixed := _caption_with_maths(grid, writer)) is not None:
+        return mixed
     from readablestem.pipeline.inline_text import render_words  # it imports us
 
     words = " ".join((grid.caption or "").split())
@@ -366,18 +372,32 @@ class _Writer:
         of whose formulas does not convert, is written whole."""
         return self.words_and_maths_of(cell.latex)
 
-    def words_and_maths_of(self, latex: str | None) -> str | None:
+    def words_and_maths_of(
+        self, latex: str | None, said: str = "", links: Sequence[Link] = ()
+    ) -> str | None:
         """`words_and_maths` for one line of LaTeX with its words in `\\text{}` (a cell's, or a
-        caption's: `TableGrid.caption_latex`)."""
+        caption's: `TableGrid.caption_latex`). `links` are offsets into `said`, the same line with
+        its formulas in words: each is written on its words, and None when one covers a formula."""
         from readablestem.pipeline import inline_text  # it imports us
 
         pieces = cell_pieces(latex)
         if pieces is None:
             return None
         parts: list[str] = []
+        at = placed = 0
         for piece in pieces:
             if piece.kind == "text":
-                parts.append(inline_text.render_words(piece.value))  # a blank is said "blank"
+                start = said.find(piece.value, at) if links else 0
+                if start < 0:
+                    return None
+                at = start + len(piece.value)
+                here = [
+                    k.model_copy(update={"start": k.start - start, "end": k.end - start})
+                    for k in links
+                    if start <= k.start and k.end <= at
+                ]
+                placed += len(here)
+                parts.append(inline_text.render_words(piece.value, here))  # a blank is "blank"
                 continue
             latex = read_latex(piece.value)
             if has_errors(check_latex(latex)):
@@ -389,7 +409,7 @@ class _Writer:
             if mathml is None:
                 return None
             parts.append(mathml)
-        return "".join(parts)
+        return "".join(parts) if placed == len(links) else None
 
     def header_id(self, placed: _Placed) -> str:
         return f"{self.id_prefix}-r{placed.row}c{placed.col}"

@@ -53,7 +53,7 @@ what is drawn on the page, not on its tables:
 
   A stop is said, not silent: the conversion writes the "not finished" fact `table_search`
   with reason `time_limit` for each page cut short (`job_not_finished`, operations.md), each
-  such page carries the notice `tables_not_searched` ("Worth a look"), and the job is
+  such page carries the notice `tables_not_searched` ("Not handled in this file"), and the job is
   not "Ready" with nothing to add until the owner has seen it. A document within the budget
   reads exactly as it would without one. A search that cannot be made at all (the layout
   add-on is not installed, a page of more than `MAX_DETECTOR_ITEMS` drawn items, a search that
