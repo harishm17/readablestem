@@ -1520,7 +1520,8 @@ _CITATION_TAIL = re.compile(r"\[\d(?:[\d,\u2013\-\s]*\d)?\]$")
 def _tail_outside_maths(chars: list[_Char], info: _CharInfo, start: int, end: int) -> int | None:
     """Where the run should end, when it ends in what the author writes outside the dollar
     signs: the upright unit of a number ("915 s", "9.8 m"), or a numbered citation ("[8]")
-    after a space. None when it ends in neither."""
+    after a space. None when it ends in neither. A unit has the weight of its number: the bold
+    letter of "−3 k" is a vector."""
     text = "".join(c.c for c in chars[start:end])
     cite = _CITATION_TAIL.search(text)
     if cite is not None and cite.start() > 0 and text[cite.start() - 1].isspace():
@@ -1529,14 +1530,21 @@ def _tail_outside_maths(chars: list[_Char], info: _CharInfo, start: int, end: in
         c.c.isalpha() and info.classes[k] == "L" and not (c.italic or c.math or info.script[k])
         for k, c in enumerate(chars)
     ]
-    return glyph_math.trailing_unit(chars, start, end, upright=upright, script=info.script)
+    cut = glyph_math.trailing_unit(chars, start, end, upright=upright, script=info.script)
+    if cut is not None and not chars[cut - 1].bold and any(c.bold for c in chars[cut:end]):
+        return None
+    return cut
 
 
 def _article(chars: list[_Char], info: _CharInfo, start: int, end: int, blank: int) -> bool:
-    """Is the run edge next to `blank` a plain "a", "A" or "I" word separated by a space?"""
+    """Is the run edge next to `blank` a plain "a", "A" or "I" word separated by a space? A word
+    does not stand beside a relation or an operator: the vector of "A = 2i" is an operand."""
     if end - start < 3 or not start <= blank < end or not chars[blank].blank:
         return False
     edge = start if blank == start + 1 else end - 1
+    beside = chars[blank:end] if edge == start else reversed(chars[start:blank])
+    if next((c.c for c in beside if not c.blank), "") in RELATIONS | _INFIX_ONLY:
+        return False
     ch = chars[edge]
     return ch.c in "aAI" and info.classes[edge] == "L" and not ch.italic and info.words[edge] == 1
 

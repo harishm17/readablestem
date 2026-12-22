@@ -104,6 +104,8 @@
   decoration"), with an optional note. A chart, a diagram or a captioned figure called decorative
   still asks.
 - Alternative text has one limit, 300 characters. The note at 150 is gone.
+- In a PDF, a formula keeps the bold vector at its edge: **k** in "2 i − 3 k" was cut off as the
+  unit of the number, and **A** in "A = 2 i" was left in the sentence as the article "A".
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
