@@ -735,8 +735,7 @@ or reject them in Word, then upload the file again"; `speaker_notes` (slides who
 `hidden_slides` and `comments` make *optional* notices (`office_speaker_notes`,
 `office_hidden_slides`, `office_comments`, "Worth a look"), because the PDF export leaves each
 of them out; `typed_equations` (OMML equations, Word and PowerPoint) is the job page's "How this
-file was read" sentence (they are read as pictures of the PDF page, like any equation in a PDF);
-`units` (slides, or the pages Word states) is built for a later charge and nothing reads it yet.
+file was read" sentence (they are read as pictures of the PDF page, like any equation in a PDF).
 Counted and left out because no sentence needs them (rule 12): hidden runs, fields, text boxes,
 headers and footers, footnotes, tables, pictures. The notices are added to the result when the
 worker stores it (`web/office_census.py`), so "Try again" does not list them twice.

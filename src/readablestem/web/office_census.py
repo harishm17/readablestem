@@ -9,8 +9,7 @@ stored on the job as `Job.office_json`). Here the counts become two things:
   *optional* ("Worth a look"). Each says how many; none quotes the file.
 - `read_lines`: the sentences of the job page's "How this file was read" section.
 
-Counts the census holds but nothing here reads (`units`, `units_exact`) are for a later charge
-by size; the counts it does not hold (hidden text, fields, text boxes, headers, footers, tables)
+The counts the census does not hold (hidden text, fields, text boxes, headers, footers, tables)
 were left out because no sentence needs them.
 """
 
