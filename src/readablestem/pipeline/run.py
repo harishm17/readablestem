@@ -1278,7 +1278,7 @@ def _stats(
 
 
 def _prompt_versions(fixes: list[Fix]) -> dict[str, str]:
-    """Declared step prompt versions, overridden by the versions actually sent."""
+    """The prompt each step sends first, overridden by the versions actually sent."""
     versions = {
         "equation": equation_step.PROMPT_VERSION,
         "figure": figure_step.LONG_PROMPT_VERSION,

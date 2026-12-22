@@ -11,7 +11,7 @@ of their boxes. The code is deterministic: the same PDF always gives the same el
 | Function | What it returns |
 |---|---|
 | `analyze(pdf_bytes, *, pages=None, max_pages=None) -> Layout` | elements of the requested 0-based pages (all by default), `page_count`, `pages`, `page_sizes`, `title`, `lang` |
-| `crop(pdf_bytes, element, *, dpi=200, pad=2.0, max_side_px=2048, tag_dpi=False) -> bytes` | PNG of the element box grown by `pad` points, clipped to the page, long side capped; `tag_dpi` writes the resolution into the PNG header (equation crops for the student file, `pipeline/equation_scale.py`) |
+| `crop(pdf_bytes, element, *, dpi=200, tag_dpi=False) -> bytes` | PNG of the element box grown by `CROP_PAD` (2) points, clipped to the page, long side at most `CROP_MAX_SIDE_PX` (2048); `tag_dpi` writes the resolution into the PNG header (equation crops for the student file, `pipeline/equation_scale.py`) |
 | `release(pdf_bytes=None)` | drops one cached document (or all); call it in a `finally` when a job finishes |
 | `heading_levels(elements) -> dict[id, level]` | raw outline level per heading (before repair) |
 | `page_glyphs(page) -> list[Glyph]` | every visible character of an open page with its box (display space), span color and size, and its face's weight, slant and pitch, for the text pass |
@@ -81,10 +81,9 @@ Element conventions:
 
 The layout step is a package of one module per stage, in the order a document is read. A module
 imports only from the ones above it in this list, so there is no import cycle and a stage can be
-read with the stages before it. `pipeline/layout/__init__.py` holds the package docstring (how a
-page is read) and re-exports every name that code or a test outside the package uses
-(`analyze`, `crop`, `release`, `Layout`, `LayoutError`, `REASON_*` and the private helpers the
-tests import), so `from readablestem.pipeline import layout` and `layout.analyze` work as before.
+read with the stages before it. `pipeline/layout/__init__.py`
+re-exports every name that code or a test outside the package uses (`analyze`, `crop`, `release`,
+`Layout`, `LayoutError`, `REASON_*` and a few private helpers), so `from readablestem.pipeline import layout` and `layout.analyze` work as before.
 
 | Module | What it holds |
 |---|---|
@@ -3969,7 +3968,7 @@ spend: set it several times the expected cost).
 | `too_complex` | a page needs more time or memory to read than a conversion has (a probe child that hangs, or is killed from outside for want of memory, included) |
 | `image_too_large` | decoding the pictures took longer than a job may spend (`core.images.DECODE_BUDGET_S`) |
 
-`crop` raises `ValueError` for bad arguments (`dpi <= 0`, `pad < 0`, `max_side_px < 16`) and
+`crop` raises `ValueError` for `dpi <= 0` and
 for an element whose page or box is not in the PDF.
 
 ## Untrusted PDFs: the probe process and MuPDF's messages
@@ -4122,7 +4121,7 @@ even if nobody calls `release`: an idle worker does not keep the last jobs' PDFs
 retention purge. `pipeline.run.convert_pdf` also calls `layout.release(pdf_bytes)` in a
 `finally` when the job ends.
 
-Crops render at `dpi` on a white background; when the long side would exceed `max_side_px`,
+Crops render at `dpi` on a white background; when the long side would exceed `CROP_MAX_SIDE_PX`,
 the zoom drops so it fits (one pixel of headroom absorbs MuPDF's rounding).
 
 ## Known failure modes
