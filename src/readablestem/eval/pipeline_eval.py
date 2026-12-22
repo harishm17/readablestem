@@ -2417,10 +2417,10 @@ METRICS: dict[str, Callable[[Sequence[dict]], dict]] = {
 STEP_PROMPTS = {
     "equations": {"equation": equation_step.PROMPT_VERSION},
     "headings": {},
-    "figures": {"figure": figure_step.LONG_PROMPT_VERSION},
+    "figures": {"figure": figure_step.PROMPT_VERSION},
     "document": {
         "equation": equation_step.PROMPT_VERSION,
-        "figure": figure_step.LONG_PROMPT_VERSION,
+        "figure": figure_step.PROMPT_VERSION,
     },
 }
 

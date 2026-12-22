@@ -366,6 +366,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("figure.values_checked", "values_printed_unchecked"): "The model says this chart's values "
     "are printed on it, and nothing in the PDF's own text could confirm that: compare the data "
     "table with the picture.",
+    ("figure.values_checked", "values_not_in_text"): "The model says the values in this table "
+    "are printed on the picture, but the PDF's own text there has other numbers, so the table "
+    "is left out for now: compare it with the picture, and add it if it is right.",
     ("figure.fallback_reading", "fallback_answer"): "The main model could not answer, so "
     "another model described this figure. Its answer passed every check, so it was accepted, "
     "but it is worth a look.",
@@ -377,8 +380,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "used), so students who cannot see it get none of it. Nothing was copied: write what it says "
     "in the long description box below, then choose \u201cSave and accept\u201d. "
     "\u201cSave, decide later\u201d keeps the figure waiting.",
-    ("figure.long_description", "long_description_unsure"): "Part of the figure was hard "
-    "to read, so the longer description may be wrong in places; worth a look.",
+    ("figure.long_description", "long_description_unsure"): "The model could not "
+    "read part of this picture clearly, so what is written about it may be wrong in places: "
+    "compare it with the picture.",
     ("figure.source_alt", "source_alt_unchecked"): "No description from the model was usable, "
     "so this is the alt text the PDF's own tags give the picture: compare it with the image"
     ".",

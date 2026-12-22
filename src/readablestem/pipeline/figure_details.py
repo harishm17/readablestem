@@ -1,11 +1,9 @@
 """Long descriptions and chart data tables of complex figures (owned by the figures work).
 
-Outside an exam (`ConversionOptions.exam_mode`), the figure step asks
-for more than short alt text (prompt `figure_long.md`): a long description for charts,
-diagrams and complex illustrations, the values of a chart as a data table, and whether
-the figure tells things apart by colour alone. This module holds the deterministic parts
-that do not depend on the model call, so the step, the assembler and the review screen
-share them:
+The figure step asks for more than short alt text (prompt `figure.md`): a long description, the
+table of a picture or of a chart, and whether the figure tells things apart by colour alone.
+This module holds the deterministic parts that do not depend on the model call, so the step,
+the assembler and the review screen share them:
 
 - `clean_long_description` / `long_description_ok`: what is stored is what was checked
   (format characters removed, spaces collapsed, one paragraph per line), and a model's long
@@ -22,19 +20,12 @@ share them:
   usable table of a chart's values (ragged rows, too big, no number in it). A picture of a
   table is not made here: it has the table step's own cell format and grid
   (`figure_step`, `table_step.grid_from_output`), so merged cells and maths are kept;
-- `values_in_text`: True only when every number in the table appears in the PDF's own
-  text inside the figure region (`Element.text` of a figure: the labels layout found in
-  and beside it). Minus signs, thousands separators and trailing zeros are normalised
-  the same way on both sides;
-- `value_basis`: the one place that says whether a table's values are "printed" (see the
-  next point). The model says it transcribed them from print (`values_printed`); where the
-  region's own text holds numbers of its own (several, as axis ticks do: `layer_covers`) that
-  claim is held against it (`values_in_text`: every number of the table must be in it, for a
-  picture of a table as often as the table has it; `layer_covers` says which text is a layer for
-  a picture and for any other figure), and
-  where it holds none or one (a raster picture has no text layer; a stray panel number is no
-  layer) the model's claim stands, as the words of a scanned page do, and a chart's table then
-  carries the note `values_printed_unchecked`;
+- `missing_from_text`: the numbers of a table that the PDF's own text in the figure's region
+  (`Element.text` of a figure) lacks, minus signs, thousands separators and trailing zeros
+  normalised the same way on both sides. The one comparison behind every table of a figure;
+- `value_basis`: the one place that says whether a table's values are "printed": the model says
+  so, and the region's text lacks none of them or has no numbers to hold them against (a raster
+  picture: its claim stands, as the words of a scanned page do);
 - `data_table_shown` / `values_offered`: one rule for every value in a figure
   (`FigureFix.data_basis`, `Fact.basis`): a value transcribed from print in the picture is
   content and is written; an estimated one (read off gridlines, positions or bar heights) is
@@ -52,7 +43,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections import Counter
 from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
@@ -229,67 +219,23 @@ def table_numbers(grid: TableGrid) -> list[Decimal]:
     return [n for cell in grid.cells for n in numbers_in(cell.text)]
 
 
-def values_in_text(grid: TableGrid, region_text: str | None, *, counted: bool = False) -> bool:
-    """True when the table has numbers and every one of them appears in `region_text`
-    (the PDF's text inside the figure region). `counted` (a picture of a table or of writing,
-    whose text layer is its own print): each as often as the table has it, so a repeated value
-    misread as another value the text holds is caught (a 0/1 column, review 212 M2). Two values
-    exchanged pass: the text has no positions to tell."""
-    wanted = table_numbers(grid)
-    printed = numbers_in(region_text)
-    if not wanted:
-        return False
-    if counted:
-        return not Counter(wanted) - Counter(printed)
-    have = set(printed)
-    return all(n in have for n in wanted)
+def missing_from_text(grid: TableGrid, region_text: str | None) -> list[Decimal] | None:
+    """The numbers of the table that `region_text`, the PDF's text inside the figure region,
+    lacks. None when that text holds no number, so there is nothing to hold the table against."""
+    printed = set(numbers_in(region_text))
+    if not printed:
+        return None
+    return [n for n in table_numbers(grid) if n not in printed]
 
 
-# How many numbers the PDF's text in a figure's region must hold for it to be a layer that the
-# table is held against (`layer_covers`): "several", as the tick labels of an axis are.
-LAYER_MIN_NUMBERS = 2
-
-
-def layer_covers(grid: TableGrid, region_text: str | None, *, picture: bool) -> bool:
-    """The PDF's text inside the figure region is a layer of numbers that the table is held
-    against. A table with no numbers has nothing to check. Two cases:
-    - a picture of a table or of writing (`picture`): its cells are print, so the text is its
-      layer when it holds at least `LAYER_MIN_NUMBERS` distinct numbers of the table, or when its
-      numbers, counted as written (a repeated value each time), are at least as many as the
-      table's distinct numbers and `LAYER_MIN_NUMBERS`: a table whose numbers disagree with the
-      text is held against it whether or not it matches any, a repeated value or an extra row
-      included (reviews 210 H1, 211 M1, 212 M1). A stray "Page 12" beside a table of three
-      numbers is no layer, nor is a text of one number;
-    - a chart or any other figure: its values may be read off the drawing, which no text holds,
-      so a region with at least `LAYER_MIN_NUMBERS` distinct numbers of its own (its axis ticks)
-      is a layer, whether or not they are the table's (review 207 H2)."""
-    in_table, in_text = table_numbers(grid), numbers_in(region_text)
-    wanted, printed = set(in_table), set(in_text)
-    if not wanted:
-        return False
-    if picture:
-        return len(wanted & printed) >= LAYER_MIN_NUMBERS or len(in_text) >= max(
-            LAYER_MIN_NUMBERS, len(wanted)
-        )
-    return len(printed) >= LAYER_MIN_NUMBERS
-
-
-def value_basis(
-    grid: TableGrid, region_text: str | None, *, claims_printed: bool, picture: bool = False
-) -> ValueBasis:
-    """ "printed" or "estimated" for a table the model gave for a figure. `claims_printed`:
-    the model says it copied every value from print in the picture (data labels, labelled
-    points, the cells of a picture of a table, `picture`). Where the PDF's text in the figure's
-    region is a layer (`layer_covers`, which says which text is one for a picture and for any
-    other figure) the claim must also hold against it: every number of the table must be in the
-    layer (for a picture, as often as the table has it: `values_in_text`), or a value is read off
-    the drawing or misread. Where there is no layer (a raster picture has no
-    text layer to be held against) the claim stands, as the words of a scanned page do."""
-    if not claims_printed:
-        return "estimated"
-    if layer_covers(grid, region_text, picture=picture):
-        return "printed" if values_in_text(grid, region_text, counted=picture) else "estimated"
-    return "printed"
+def value_basis(grid: TableGrid, region_text: str | None, *, claims_printed: bool) -> ValueBasis:
+    """ "printed" or "estimated" for a table the model gave for a figure. `claims_printed`: the
+    model says it copied every value from print in the picture. A number the region's text lacks
+    was read off the drawing or misread, or that text is not the table's: it is never written on
+    the model's word."""
+    if claims_printed and not missing_from_text(grid, region_text):
+        return "printed"
+    return "estimated"
 
 
 # --------------------------------------------------------------------------- tables
