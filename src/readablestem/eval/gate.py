@@ -378,10 +378,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MAX_OUTPUT_TOKENS",
         "NUMERIC_SHARE",
     ),
-    "readablestem.pipeline.heading_step": (
-        "MIN_LETTERS",
-        "MIN_SENTENCE_WORDS",
-    ),
     "readablestem.pipeline.run": ("CONTEXT_CHARS",),
     "readablestem.pipeline.notation_memory": (
         "BOLD_LETTER_CONFIDENCE",
@@ -575,6 +571,9 @@ def code_flags(report: dict) -> dict[str, Any]:
 # setting must not make every committed report stale. Add the setting here when it is deleted, and
 # take it out once no report CI gates names it.
 RETIRED_FLAGS: dict[str, Any] = {
+    # wave 20: heading notes became one, which reads no count of letters or words
+    "pipeline.heading_step.MIN_LETTERS": 4,
+    "pipeline.heading_step.MIN_SENTENCE_WORDS": 3,
     # wave 19: the file-facts switches (off in production) and what only they used
     "EQUATION_FILE_FACTS": False,
     "TABLE_FILE_FACTS": False,

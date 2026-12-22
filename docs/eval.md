@@ -501,7 +501,7 @@ How much the pipeline asks of a person, and whether it asks about the right thin
 | `required_decisions` (`required` for equations) | fixes with `Fix.review == "required"`, a group of repeated headings counted once (`core.triage.units`) |
 | `required_per_pdf_page`, `required_per_section` | the same divided by the PDF pages converted, or by the gold sections (the equations task prints no pages: per item and per section only) |
 | `optional`, `optional_per_pdf_page` | fixes accepted with an optional note |
-| `required_by_reason`, `optional_by_reason` | `core.triage.tier_reasons`: failed check codes, `Fix.reason`, `heading.repeated_label`, `below_accept` |
+| `required_by_reason`, `optional_by_reason` | `core.triage.tier_reasons`: for a required fix the failed checks that ask, for an optional one its notes; `Fix.reason`, `heading.repeated_label`, `below_accept` |
 | `flag_precision` | required *decisions* with at least one wrong member / required decisions (a group of 11 correct headings is one imprecise decision) |
 | `flag_recall` | wrong items inside required decisions / all wrong items: the share of real errors a person is asked about |
 | `..._excluding_scorer_gaps` | the same without the 5 sample equations whose known-correct LaTeX (`tests/fixtures/sample_latex_predictions.jsonl`) still fails `exact_lenient` (`scorer_gap_ids`): any transcription of them scores wrong |
@@ -2394,7 +2394,7 @@ A decision is on the page of its first member. The report prints:
   of pages that ask nothing;
 - decisions by what is decided (equation, figure, heading, table, paragraph);
 - decisions by why they were asked, each with its rate per 100 pages. The reason codes are
-  `triage.tier_reasons`: a failed check's code, the fix's own reason, a repeated heading,
+  `triage.tier_reasons`: a failed check that asks, the fix's own reason, a repeated heading,
   or `below_accept` when only the confidence held it back. A decision with two reasons is
   counted under both;
 - the documents that ask the most a page.

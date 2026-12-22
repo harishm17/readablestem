@@ -627,8 +627,7 @@ table is an item yet) and `regions.table_refusal` judges each proposal against i
   the cart`, `2 What is the mass`: a verb from a fixed list of imperatives, or a question
   word) is never a candidate, since problem sets are content. Where the sequence does not
   look like a document's sections (it does not start at 1 or 2, or the title is longer than
-  six words) the heading carries `REASON_NUMBERED_UNCONFIRMED` (check
-  `heading.numbered_unconfirmed`, an optional note).
+  six words) the heading also carries `REASON_NUMBERED_UNCONFIRMED`.
 - Section numbers are evidence: `2.3`, `2.3.1`, `Chapter 2`, `IV.` are
   `"numbered section"`; `1.` and `A)` are `"list-style number"` because lists start that way.
   In a larger font any section number counts (`3 Forces` is a chapter title); at body size
@@ -673,42 +672,29 @@ table is an item yet) and `regions.table_refusal` judges each proposal against i
 largest = level 1. Bold body-size and standalone numbered headings sit one level below the
 smallest size; among them a deeper section number goes one level deeper. Levels cap at 6.
 
-**Outline repair and confidence** (`heading_fixes`): a heading never goes more than one
+**Outline repair and evidence** (`heading_fixes`): a heading never goes more than one
 level below the nearest earlier heading with a smaller raw level, and the first heading is
 h1 or h2. Siblings stay siblings (`h1 h3 h3 h2 h3` becomes `h1 h2 h2 h2 h3`).
 
-| Evidence | Confidence | Strong |
-|---|---|---|
-| larger font | 0.90 | yes |
-| larger font + section number | 0.95 | yes |
-| bold body-size or standalone numbered line | 0.60 | no |
-| ... + section number | 0.88 | yes |
+A heading has **strong evidence** when it is set larger than the body text, has a section number,
+is a heading in the PDF's tags or bookmarks, or is the word "Abstract" alone on its line. A bold
+body-size line or a standalone numbered line without any of these has weak evidence.
 
-Penalties: all caps -0.15, fewer than 4 letters -0.20, list-style number without a larger
-font -0.15, outline repaired -0.03. A heading is *certain* with strong evidence and none of
-the first three penalties (so its confidence is >= 0.85, the default
-`AUTO_ACCEPT_CONFIDENCE`). Checks (all warnings): `heading.outline` /
-`heading.level_repaired`, `heading.evidence` / `heading.weak_evidence`, `heading.all_caps`,
-`heading.length` / `heading.very_short`, `heading.list_like`. An empty heading text gives
-ABSTAINED with reason `heading.empty_text` (review "required").
-
-**Review tiers**. Every heading is
-written as a heading; the tier only says whether there is a note. No heading asks
-a person to decide because of what the heading step knows about it (a heading has evidence and no
-reading to check, and weak evidence is not a checked reason: `core.triage.REASONS`, ADR 0012):
+**Review tiers**. Every heading is written as a heading, and none asks a person to decide because
+of what the heading step knows about it (a heading has evidence and no reading to check, and weak
+evidence is not a checked reason: `core.triage.REASONS`, ADR 0012). There is one note,
+`heading.evidence` / `heading.weak_evidence`, and no confidence:
 
 | Heading | Status | `Fix.review` |
 |---|---|---|
-| certain | ACCEPTED | `none` (`optional` when the outline repair moved it) |
-| uncertain (weak evidence, all capitals, very short, list-like, a sentence, a numbered line only its neighbours made one) | ACCEPTED | `optional`: its failed checks are the notes |
+| strong evidence | ACCEPTED | `none` |
+| weak evidence | ACCEPTED | `optional`, with the note |
 | a heading with no text | ABSTAINED | `required` (`heading.empty_text`) |
 
-*A sentence* (`heading_step.sentence_like`) is a heading with weak evidence (bold at body size: no
-larger font, no section number, no tag) whose text ends in a full stop, a question mark or a colon
-(closing quotes and brackets aside) and has at least three words ("Remember the order of
-operations:"). Its note is `heading.sentence_like`. Shorter lines ("Answer:", "Definition.") are
-labels. Results stored before 2026-12-05 may hold required heading decisions, for one heading or
-for a group of the same label (`group_key`, `group_size`); they keep their tiers and their words.
+Results stored before pipeline 0.5.37 may carry the notes this one replaced (all capitals, very
+short, list-like, a sentence, an unconfirmed number, a level the outline repair moved), and those
+stored before 2026-12-05 may hold required heading decisions, for one heading or for a group of the
+same label (`group_key`, `group_size`). They keep their tiers and their words.
 
 **Run-in labels** (`_mark_run_in_labels`, `heading_step.run_in_labels`). OpenStax's outline does not
 count the bold labels inside a worked example or lab box ("Solution", "Procedure") as headings. A

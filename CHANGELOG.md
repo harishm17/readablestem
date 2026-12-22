@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Why a decision was asked lists only what asked: a note beside it (a long description) is no longer
+  counted as a reason, in the figures, the usage events and the review order.
+- A table's caption is counted once when the finished page is held against the result, so a table
+  whose caption is on the page is no longer asked about as text missing from it.
+- A heading has one note, that only weak signs say it is a heading; the six others and the
+  confidence number, which decided nothing, are gone.
+
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
 - A decision carried onto a corrected file never copies or affirms words the new file changed (a

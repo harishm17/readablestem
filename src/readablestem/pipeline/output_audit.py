@@ -1017,16 +1017,25 @@ def wanted_words(element: Element) -> Counter[str]:
     parts = [element.caption_marked or element.caption or ""]
     if element.kind == Kind.TABLE:
         if element.table is not None:
-            parts += [cell.text for cell in element.table.cells]
-            parts.append(element.table.caption or "")
-            # A caption with maths is written with MathML (`TableGrid.caption_latex`): the page
-            # shows its words only, so only they are wanted, not the spoken formula.
+            # The grid's caption is the element's own line, written once: each word is wanted as
+            # often as either says it. A caption with maths is written with MathML
+            # (`TableGrid.caption_latex`): the page shows its words only, so only they are
+            # wanted, not the spoken formula.
             said = table_cells.words_only(element.table.caption_latex)
-            if said is not None:
-                parts = [said, *parts[1:-1]]
+            grid = element.table.caption or "" if said is None else said
+            own = parts[0] if said is None else ""
+            cells = " ".join(cell.text for cell in element.table.cells)
+            return Counter(fold(_unmarked(cells))) + (
+                Counter(fold(_unmarked(own))) | Counter(fold(_unmarked(grid)))
+            )
     elif element.kind != Kind.FIGURE:
         parts.append(element.text or "")
-    return Counter(fold(INLINE_MARKER_RE.sub(" ", " ".join(parts))))
+    return Counter(fold(_unmarked(" ".join(parts))))
+
+
+def _unmarked(text: str) -> str:
+    """The words without the markers of inline math."""
+    return INLINE_MARKER_RE.sub(" ", text)
 
 
 def _shown_words(page: Inventory) -> dict[str, Counter[str]]:

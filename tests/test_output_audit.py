@@ -9,7 +9,7 @@ import pytest
 
 from readablestem.cli.main import main
 from readablestem.config import Settings
-from readablestem.core.types import Kind, Status
+from readablestem.core.types import Element, Kind, Status, TableCell, TableGrid
 from readablestem.eval import outputs
 from readablestem.eval.measure import Converted
 from readablestem.models.fake import FakeVisionClient
@@ -254,6 +254,31 @@ def test_an_element_whose_words_the_page_lacks_is_a_required_decision(monkeypatc
     )
     notices = result.result.notices
     assert any(n.code == "text_not_on_page" and n.element_id == element.id for n in notices)
+
+
+def test_a_table_caption_the_page_shows_once_is_not_missing():
+    # Layout's element and its grid hold the same caption; the page writes it once.
+    caption = "Table 1. Stopping distances of the loaded cart on the wet and the dry track"
+    table = Element(
+        id="p1-e1",
+        kind=Kind.TABLE,
+        page=0,
+        bbox=(0, 0, 100, 20),
+        order=0,
+        caption=caption,
+        table=TableGrid(
+            rows=1, cols=1, cells=[TableCell(row=0, col=0, text="4.2")], caption=caption
+        ),
+    )
+    words = {table.id: output_audit.wanted_words(table)}
+
+    def lost(shown: str) -> list[str]:
+        rows = f"<caption>{shown}</caption><tr><td>4.2</td></tr>"
+        page = output_audit.read_html(f'<main><table id="p1-e1">{rows}</table></main>')
+        return output_audit.text_off_page(page, words)
+
+    assert lost(caption) == []
+    assert lost("Table 1.") == ["p1-e1"]
 
 
 def test_the_check_that_fails_is_skipped_counted_and_the_job_finishes(monkeypatch):

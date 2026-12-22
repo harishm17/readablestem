@@ -178,7 +178,6 @@ REASONS: tuple[Reason, ...] = (
         "species_mismatch",
         "accent_mismatch",
         "mark_mismatch",
-        "box_ends",
         "script_lost",
         "script_added",
         "script_moved",
@@ -213,7 +212,6 @@ REASONS: tuple[Reason, ...] = (
         "style_cosmetic",
         "glyph_style_mismatch",
         "no_text_layer",
-        "single_reading",
         "single_reading_no_box",
         "single_reading_reader",
         "reader_reading",
@@ -223,7 +221,6 @@ REASONS: tuple[Reason, ...] = (
         "number_dropped",
         "slash_kept",
         "unit_dropped",
-        "flag_policy",  # withdrawn: only stored results carry it
         # passed checks that say a reading was held against nothing
         "bold_letter",
         "no_characters",
@@ -312,13 +309,6 @@ REASONS: tuple[Reason, ...] = (
         NOTE,
         _H,
         "heading.weak_evidence",
-        "heading.all_caps",
-        "heading.very_short",
-        "heading.list_like",
-        "heading.sentence_like",
-        "heading.numbered_unconfirmed",
-        "heading.level_repaired",
-        "heading.repeated_label",
     ),
     # --- the words of a page read from its picture, and of layout's own doubts
     *_rows(NOTHING_MADE, _P, "illegible"),
@@ -331,7 +321,6 @@ REASONS: tuple[Reason, ...] = (
         "image_page",
         "read_low",
         "read_medium",
-        "maths_checked",
         # the page check found words of the page's text left out of the reading (S3): a note on
         # the page's first paragraph, optional tier (`page_reader_build.add_omitted_words_notes`)
         "words_omitted",
@@ -374,6 +363,22 @@ REASONS: tuple[Reason, ...] = (
         "source_formula_unread",  # a formula in a heading, table or figure the reader kept as TeX
     ),
     *_rows(SOURCE, _T, "source_table_picture"),  # a picture beside a table cell the reader dropped
+    # --- stored results only: no step raises these now. A row here keeps an older result's fixes
+    # read as they were asked (`tier_reasons`); its words are in `web.messages`.
+    *_rows(FILE, _E, "box_ends"),
+    *_rows(NOTE, _E, "single_reading", "flag_policy"),
+    *_rows(NOTE, _P, "maths_checked"),
+    *_rows(
+        NOTE,
+        _H,
+        "heading.all_caps",
+        "heading.very_short",
+        "heading.list_like",
+        "heading.sentence_like",
+        "heading.numbered_unconfirmed",
+        "heading.level_repaired",
+        "heading.repeated_label",
+    ),
 )
 _BY_KIND: dict[tuple[Kind, str], Reason] = {
     (kind, row.code): row for row in REASONS for kind in row.kinds
@@ -687,17 +692,23 @@ def open_decisions(fixes: Iterable[Fix]) -> int:
 def tier_reasons(fix: Fix) -> list[str]:
     """Why a fix has its tier, as content-free codes (sorted, no repeats).
 
-    Required: its `Fix.reason` (failed, abstained), the group marker for a repeated
-    heading, its failed checks, or `below_accept` when only the confidence held it back.
-    Optional: its failed checks (the notes). None: nothing. Only a heading group is a
-    repeated label: the pages kept as images with one reason ("pg-" groups) say so by
-    their own reason.
+    Required: what asked. Its `Fix.reason` (failed, abstained), the group marker for a
+    repeated heading, the failed checks that ask (`REASONS`; a code nobody classified asks),
+    or `below_accept` when none does and only the confidence held it back. A note beside them
+    (a description that is too long) asked nobody and is no reason. Optional: its failed
+    checks (the notes). None: nothing. Only a heading group is a repeated label: the pages
+    kept as images with one reason ("pg-" groups) say so by their own reason.
     """
     tier = tier_for(fix)
     if tier == "none":
         return []
-    codes = {c.code or c.name for c in fix.checks if not c.passed}
+    failed = [c for c in fix.checks if not c.passed]
+    codes = {c.code or c.name for c in failed}
     if tier == "required":
+        for check in failed:
+            row = reason_of(fix.kind, check.code or check.name)
+            if check.severity != "error" and row is not None and not row.asks:
+                codes.discard(check.code or check.name)
         if fix.reason:
             codes.add(fix.reason)
         if fix.group_key and fix.kind is Kind.HEADING:

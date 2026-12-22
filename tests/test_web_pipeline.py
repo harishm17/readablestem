@@ -102,14 +102,11 @@ def test_review_then_aggregate_then_delete(site):
     assert aggregate_finished(site.ctx.factory) == 1
     with session_scope(site.ctx.factory) as session:
         rows = {(r.step, r.category): r.count for r in session.scalars(select(ErrorAggregate))}
-    # Counted as the pipeline left it (accepted with an optional note: the outline repair
-    # moved two headings), not as the reviewer changed it. "Worked example" is bold at body
-    # size, but this fixture is a tagged PDF (Chromium) and its tags call it a heading
-    # (T2-18), so it carries no weak-evidence note.
+    # Counted as the pipeline left it (accepted), not as the reviewer changed it. "Worked
+    # example" is bold at body size, but this fixture is a tagged PDF (Chromium) and its tags
+    # call it a heading (T2-18), so it carries no weak-evidence note.
     assert rows[("heading", "status:accepted")] == 4
-    assert rows[("heading", "tier:optional")] == 2
-    assert rows[("heading", "tier:optional:heading.level_repaired")] == 2
-    assert ("heading", "tier:optional:heading.weak_evidence") not in rows
+    assert ("heading", "tier:optional") not in rows
     assert ("heading", "status:rejected") not in rows
     # three equations wait for a decision because the PDF's own text disagrees with the reading
     # (the model's confidence is no longer a reason, core.triage.REASONS)
