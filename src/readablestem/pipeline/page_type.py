@@ -73,7 +73,7 @@ if TYPE_CHECKING:  # ink_strokes imports this module; the helpers are imported w
     from readablestem.pipeline import ink_strokes
 
 # Stored with every page's classification: raise it when a page can be classified differently.
-CLASSIFIER_VERSION = "page-type-v5.5"
+CLASSIFIER_VERSION = "page-type-v5.6"
 
 BBox = tuple[float, float, float, float]
 
