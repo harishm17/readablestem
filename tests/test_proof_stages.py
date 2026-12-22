@@ -1,5 +1,4 @@
-"""The seams other work packages fill: stage plugins, the parsers hook, the shared form of
-other systems' outputs."""
+"""The seams other work packages fill: stage plugins and the parsers hook."""
 
 from __future__ import annotations
 
@@ -10,8 +9,7 @@ import pytest
 
 from readablestem.proof import stages
 from readablestem.proof.bundle import BundleWriter
-from readablestem.proof.errors import BundleError, ProofError
-from readablestem.proof.intermediate import parse_system_section
+from readablestem.proof.errors import ProofError
 
 # Contract with proof/parsers: `make proof PDF_DIR=... OUT_DIR=...` writes
 # OUT_DIR/<arm>/<book>__<page>.json for each PDF in PDF_DIR. This one writes "{}".
@@ -77,29 +75,3 @@ def test_a_failing_parsers_run_stops_the_proof(tmp_path):
     writer = BundleWriter(tmp_path / "bundle")
     with pytest.raises(ProofError, match="proof/parsers failed"):
         parser_stage().record(record_context(root, tmp_path / "w", {}, []), writer)
-
-
-# ------------------------------------------------------------ the shared output form
-
-
-def section_json(**extra) -> dict:
-    return {
-        "arm": "docling-default",
-        "section": "physics/p-1",
-        "status": "ok",
-        "seconds": 1.5,
-        "headings": [{"order": 0, "level": 2, "text": "A heading"}],
-        **extra,
-    }
-
-
-@pytest.mark.parametrize(
-    ("change", "message"),
-    [
-        ({"status": "great"}, "status must be one of"),
-        ({"headings": [{"level": "2", "text": "x"}]}, "integer level"),
-    ],
-)
-def test_a_malformed_system_section_is_refused_with_its_place(change, message):
-    with pytest.raises(BundleError, match=message):
-        parse_system_section(section_json(**change), where="systems/a/b.json")

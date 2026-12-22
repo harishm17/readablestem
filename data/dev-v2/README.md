@@ -13,16 +13,15 @@ and how to run it: `docs/eval.md`, section "Extended development set".
 | `dev/manifest.json` | every dev file with its SHA-256, records and class counts | MIT |
 | `check.sealed.tar.gz`, `SEAL.json` | the sealed check part (see below) | as above |
 | `selection.json` | the rules and the choice: pinned book versions, targets, split salt, the dev sections with their overlap with the held-out text | MIT |
-| `ATTRIBUTION.md`, `summary.md` | generated: books, authors, licences; items per class | |
+| `ATTRIBUTION.md` | generated: books, authors, licences | |
 
 ## Rules it was built under
 
 - No section of the 15 registered held-out sections is used, and no section of a book that
   has one. Chosen sections are checked against the registered text: the share of a
   section's word 8-grams (visible text, MathML removed; the measure of
-  `proof/selection/features.py`) found in the held-out text must be below 0.05.
-  `readablestem gold devset verify --overlap` recomputes the numbers (it needs the held-out
-  archive cache, `~/.cache/readablestem/heldout/openstax`).
+  `proof/selection/features.py`) found in the held-out text must be below 0.05
+  (`selection.json` records each share).
 - Only CC BY 4.0 OpenStax books (retired first editions are allowed, see
   `proof/DECISION-retired-editions-2026-10-13.md`) and MIT material written for this
   project. Every record carries its licence; `ATTRIBUTION.md` lists the books.
@@ -51,8 +50,7 @@ well. The rule is to run the check part, read the totals, and not open it.
 ## Commands
 
 ```
-uv run readablestem gold devset summary                 # items per class, dev and check
-uv run readablestem gold devset verify [--overlap]      # files vs manifest, archive vs seal
+uv run readablestem gold devset verify                  # files vs manifest, archive vs seal
 uv run readablestem eval pipeline --task document --set dev-v2 --fake
 uv run readablestem eval pipeline --task headings --set dev-v2 --part check --max-usd 5
 uv run readablestem eval equations --set dev-v2 --self-check

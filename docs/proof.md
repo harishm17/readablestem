@@ -218,7 +218,7 @@ has a different body.
 | `reports/<task>.run<N>.json` | that run's report without per-item rows: the numbers a replay must reproduce |
 | `media/pdfs/` | the exact PDF every system was given |
 | `media/*.jsonl` | per equation and figure: picture identity, size, text layer, context |
-| `systems/<arm>/` | other systems' outputs in the form `readablestem.proof.intermediate` defines |
+| `systems/<arm>/` | other systems' outputs, one JSON per system and section |
 | `gold/` | optional copy of the answer key (CC BY, with `ATTRIBUTION.md`) |
 
 It holds content derived from CC BY OpenStax sections and nothing else: no keys, host names
@@ -355,7 +355,7 @@ example the `ghcr.io/astral-sh/uv:python3.12-bookworm` image); then run `make pr
 - `src/readablestem/cli/proof.py`: the command.
 - `src/readablestem/proof/`: `registry` (sets and pins), `bundle`, `replay`, `runner`,
   `engine` (the flow), `stages`, `a11y_tables`, `report`, `document` (PROOF.md), `stats`,
-  `goldinfo`, `sources`, `intermediate`; the other systems: `chatbot`, `judging`, `systems`,
+  `goldinfo`, `sources`; the other systems: `chatbot`, `judging`, `systems`,
   `systems_stage`, `systems_tables`, `invented`, `comparison`, `parsers`.
 - `proof/sets/`, `proof/bundles/`: the sets and their recorded runs.
 - `tests/test_proof_*.py`: offline tests of all of the above.

@@ -15,7 +15,7 @@ Modules:
 - `stats`: Wilson and cluster-bootstrap intervals; `goldinfo`: section facts, rule G1;
 - `a11y_tables`, `report`, `document`: the tables and PROOF.md;
 - `stages`: the parts other work packages fill in (invented content, comparisons);
-- `intermediate`: the form other systems' outputs take; `sources`: OpenStax fetch and print;
+- `sources`: OpenStax fetch and print;
 - `engine`: the command's flow; `errors`: exit codes.
 
 The harness measures what a machine can measure about ReadableSTEM's output. It does not

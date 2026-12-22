@@ -9,8 +9,8 @@ SHA-256, and `Bundle.verify` checks them):
     media/pdfs/<book>__<page>.pdf  the exact PDF every system was given
     media/equations.jsonl          per gold equation: image identity, size, text layer, context
     media/figures.jsonl            per figure image URL: identity and size
-    systems/<system>/...           outputs of the other systems, in the intermediate form
-                                   of proof.intermediate (chatbot recipe, parsers)
+    systems/<system>/...           outputs of the other systems (chatbot recipe, parsers), one JSON
+                                   per system and section
     gold/                          optional copy of the answer key (CC BY, with ATTRIBUTION.md)
 
 The bundle holds content derived from CC BY OpenStax sections (PDFs, LaTeX, alt texts) and

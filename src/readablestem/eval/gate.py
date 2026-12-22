@@ -586,68 +586,9 @@ def code_flags(report: dict) -> dict[str, Any]:
 
 # Settings the code no longer has, each with the one value the code now always uses. A report
 # that recorded such a setting at that value, or unset, still describes this code: removing a
-# setting must not make every committed report stale. Add the setting here when it is deleted.
-RETIRED_FLAGS: dict[str, Any] = {
-    # The page witness (deleted 2026-12-13): off in production, its settings and the constants
-    # of its two modules as the committed reports recorded them.
-    "FEATURE_PAGE_WITNESS": False,
-    "PAGE_WITNESS_MODEL": "claude-opus-5-5",
-    "PAGE_WITNESS_MAX_OUTPUT_TOKENS": 12288,
-    "pipeline.page_witness.DEFAULT_EFFORT": "medium",
-    "pipeline.page_witness.IMAGE_DPI": 200,
-    "pipeline.page_witness.IMAGE_MAX_SIDE_PX": 2576,
-    "pipeline.page_witness.MAX_WINDOWS": 3,
-    "pipeline.page_witness.MIN_MATH_GLYPHS": 3,
-    "pipeline.page_witness.SPLIT_MIN_ROWS": 6,
-    "pipeline.witness_reconcile.MATH_SHARE": 0.4,
-    "pipeline.witness_reconcile.MIN_GLYPH": 1.0,
-    "pipeline.witness_reconcile.OVERLAP_SHARE": 0.5,
-    "pipeline.witness_reconcile.TIE_BELOW": 0.05,
-    # The page math pass (deleted 2026-12-13): off in production. Its agreement lift is now
-    # plain code, always on, as the setting's default was.
-    "FEATURE_PAGE_MATH": False,
-    "PAGE_MATH_MODEL": None,
-    "ANTHROPIC_EFFORT_PAGE_MATH": None,
-    "PAGE_MATH_MAX_OUTPUT_TOKENS": 4096,
-    "PAGE_MATH_AGREEMENT_LIFT": True,
-    "pipeline.page_math.CONTEXT_CHARS": 7600,
-    "pipeline.page_math.DEFAULT_EFFORT": "medium",
-    "pipeline.page_math.MIN_PAGE_CHARS": 4,
-    "pipeline.page_math_reconcile.ATTACHED_LETTERS": 4,
-    "pipeline.page_math_reconcile.CONSISTENT_FROM": 0.8,
-    "pipeline.page_math_reconcile.RULE_MARGIN": 2.0,
-    # wave 18: the scan layer check (its constants were guarded values, the last ones recorded)
-    "SCAN_LAYER_CHECK": False,
-    "pipeline.image_page.LAYER_MIN_WORDS": 20,
-    "pipeline.image_page.LAYER_MAX_MISSING": 0.15,
-    "pipeline.image_page.LAYER_SAME_WORD": 0.8,
-    "pipeline.image_page.LAYER_FUZZY_MAX": 600,
-    # the image-page second reading (the setting, and the constants of its requests)
-    "IMAGE_PAGES_SECOND_READING": False,
-    "IMAGE_PAGES_VECTOR_CROPS": False,
-    "pipeline.image_page_check.CROPS_PER_REQUEST": 8,
-    "pipeline.image_page_check.MAX_CROPS_PER_PAGE": 40,
-    "pipeline.image_page_check.MAX_OUTPUT_TOKENS": 3000,
-    # wave 18: the page audit and its settings (it ran in no job)
-    "PAGE_AUDIT_MODEL": "claude-sonnet-5-5",
-    "PAGE_AUDIT_MAX_OUTPUT_TOKENS": 1500,
-    "PAGE_CHECK_SIGNALS": False,
-    # wave 18: two settings that became constants (always on)
-    "FONT_CODE_TABLES": True,
-    "CONTENT_RUNS": True,
-    # wave 18: the six layout switches (production ran them on; layout reads one way)
-    "LAYOUT_DISPLAY_GROUPING": True,
-    "LAYOUT_INLINE_JOINS": True,
-    "LAYOUT_JOIN_PANELS": True,
-    "LAYOUT_FIGURE_ART": True,
-    "LAYOUT_MATCHING_UNDER": True,
-    "REGION_TREE": "on",
-    # wave 18: the page order and three equation settings (always on, as production ran them)
-    "FEATURE_LAYOUT_MODEL_ORDER": True,
-    "EQUATION_LINE_CONTEXT": True,
-    "EQUATION_GLYPH_CHECKS": True,
-    "EQUATION_GLYPH_RECONCILE": True,
-}
+# setting must not make every committed report stale. Add the setting here when it is deleted, and
+# take it out once no report CI gates names it.
+RETIRED_FLAGS: dict[str, Any] = {}
 
 
 def _retired_and_same(name: str, recorded: dict[str, Any], current: dict[str, Any]) -> bool:

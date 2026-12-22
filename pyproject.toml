@@ -137,7 +137,6 @@ allowed-confusables = ["\u2212", "\u2032", "\u0394"]
 # Imports the `env` fixture of test_web_worker.py to use it.
 "tests/test_web_worker_poll.py" = ["F811"]
 # Fences, arrows, minus and dash signs are what the extended development set classifies by.
-"src/readablestem/gold/devset_classify.py" = ["RUF001"]
 # Imports the `site` fixture of test_web_pipeline.py to use it.
 "tests/test_web_review_lazy_html.py" = ["F811"]
 # Hand-written OOXML parts are single long strings.
