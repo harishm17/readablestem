@@ -200,8 +200,7 @@
   `eval/say_once_report.py`, `eval say-once` and `docs/eval-say-once.md`. The measure ran in
   shadow and changed nothing. The conservation check stays and still records a skip as one
   `failed` step fact (`job_shadow` now logs `failed` only); its word folding moved into
-  `output_audit`. Stored step facts with `same`/`differs` shadow rows, and kept eval runs with
-  `say_once` counts, still load.
+  `output_audit`. Stored step facts with `same`/`differs` shadow rows still load.
 - The eval guard asks for the replay record (`burden-corpus.json`) when the page reader's
   prompts, modules or model change: the `latest-*` reports are made at the code defaults, where
   the reader is off, so a re-made document report passed a reader change it never sent. A
