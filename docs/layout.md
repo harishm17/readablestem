@@ -3307,179 +3307,57 @@ equations are). A box drawn round one line of code is its frame, not a figure
 (`_backdrop`). The notice `code_block` (review "none") is still given, now saying the
 code keeps its line breaks and indentation but not its highlighting.
 
-**Code fonts (O-440).** A font is monospaced when MuPDF flags it or its name matches
-`glyphs._MONO_FONT`: "mono" (not "Monotype"), Courier, Consolas, Menlo, Inconsolata, CMTT and
-SFTT, and, added after counting every font name on the 332 files of the corpus hash set and the
-25 private corpus uploads (the glyphs of a candidate must all advance alike), NimbusMonL (the
-Courier clone of the Times-Nimbus LaTeX stack: 10 files with the regular face, 5 oblique, 1
-bold; 2 corpus uploads), CMITT (3 files), t1xtt and txtt (txfonts typewriter: 1 file each),
-TeXGyreCursor (1 file) and Lucida Console (1 file). Their text in those files is code: a
-listing, an inline identifier or a URL (a URL stays inline, see below). No other font on those
-files has all glyphs of one advance and a name the list misses. A new name enters the list only
-when a real document sets code in it.
+**Code fonts.** A font is monospaced when MuPDF flags it or its name matches
+`glyphs._MONO_FONT`: "mono" (not "Monotype"), Courier, Consolas, Menlo, Inconsolata, CMTT,
+SFTT, NimbusMonL, CMITT, t1xtt, txtt, TeXGyreCursor and Lucida Console. A new name enters the list
+only when a real document sets code in it.
 
-With the names in, the code rules had to stop reading four things as code, which the known
-fonts had always let through (each seen on a file of the hash set):
+Four things in a code face are not code:
 
 - A block of monospaced lines that are only email or web addresses (`_is_contact`: an author's
   contact line on a title page).
 - A list of names (`_is_name_list`): no code punctuation but the underscores of the names, and
-  a comma after about every second word (the task names in the cells of a table, "PandaPush,
-  PandaSlide, and PandaPickAndPlace.").
+  a comma after about every second word.
 - The last line of a wrapped paragraph that is one line of the code face (a URL, names) under a
   full line of the same column at the line pitch (`_code_groups`, a group of one row). The
   `code_block` notice leaves out addresses and name lists too (`_is_addresses_or_names`), so a
   page does not report code that is not.
-- A numbered line without a code line in its block: "173 [quant-ph/9809078]." in a reference
-  list is not a listing.
+- A numbered line without a code line in its block, such as an entry of a reference list.
 
 A numbered listing (a number in front of every line, the blank lines numbered too) is one
 block: a row of a number and code of the code face goes on a block (`_numbered_code`), and the
-number alone of a blank line (`_blank_line_number`) stays in it when code goes on. Measured on
-`ax_csro_240306420`: its five Python listings (pp11, 12, 14-15, 15-16, 18) are one block each,
-two blocks where a listing crosses a page (66 + 37 lines, 32 + 64): 7 blocks of 32 to 69 lines
-in all, where each line or wrapped argument was a paragraph of its own (826 elements on the
-file before, 553 now). Two line numbers in them read wrong (p16 "2930", p18 "34 def"): the
-number of a blank line and the next one are 9 pt apart and 6 pt high, and the row builder makes
-one row of them.
+number alone of a blank line (`_blank_line_number`) stays in it when code goes on. The number of a
+blank line and the next one can be read as one when they are set very close.
 
 A word of the code face counts as a prose word when a row is classified (`_classify_row`),
 but only in a row beside a row that is mostly code face (`_mark_code_runs`: within three lines,
 over the same columns, with more than half of its characters in the code face and three
-letters of it at least): "for each Alg do" in an algorithm set in NimbusMonL (2504.06207 p4)
-made its rows "math" and its step numbers fragments attached to them, and the algorithm rule
-then lost the page. A display with one `\mathtt` name and no code rows near it ("Pr[out = 1]
-≥ 2/3") is classified as before: counted as a word, the name made the row text and left the
-denominator "3" a paragraph of its own (review 25, finding 2). The figure and display rules do
-not count them: the labels of a diagram set in Courier New would be prose. 2504.06207 p4 and
-2405.15050 p4 read as builder 04 left them.
+letters of it at least), so the steps of an algorithm set in a code face are not math. A display
+with one `\mathtt` name and no code rows near it is classified without it. The figure and display
+rules do not count such words: the labels of a diagram set in Courier New would be prose.
 
-**A code-face run inside a formula (review 25, finding 3).** A formula can carry an operand
-in a typewriter face (`\mathtt`: a set of strings, "{101}", a name): the code-face rule
-(`_char_class`: "C", never math) cut the formula at it, so "x ∈ {101} ∗ y" was two
-formulas with the set left in the sentence, in CMTT already and in six more fonts since the
-list grew. `shared._code_beside_maths` reads a run of code-face characters as it would be in any
-face (digit, bracket, operator, letter) when it is inside a formula, and the formula finder
-then keeps it: it touches a math letter of another face, stands between two math characters
+**A code-face run inside a formula.** A formula can carry an operand
+in a typewriter face (`\mathtt`: a set of strings, "{101}", a name), and the code-face rule
+(`_char_class`: "C", never math) would cut the formula at it.
+`shared._code_beside_maths` reads a run of code-face characters as it would be in any
+face (digit, bracket, operator, letter) when it is inside a formula: it touches a math letter of
+another face, stands between two math characters
 or operators of another face, or comes right after one (or right before one) that has an
 operand on its other side ("x = {1, 2}" with the set in the code face). A run beside nothing of
-the kind stays code, so "x = 5" in a code face inside prose is still an identifier and the
-"x + x" in front of an arrow is not drawn into the arrow's formula. A run that holds a word of two
+the kind stays code, so "x = 5" in a code face inside prose is still an identifier. A run that
+holds a word of two
 letters or more (`\mathtt{out}`, `\mathtt{op1}`) stays code as a whole unless it is set against
-a math letter: read as a word it would make the row prose and take a display out of the
-equations, and read in part the "1" of `op1` would join the formula next to it (2504.20938 p7).
-When such a name is set against a math letter (`\mathtt{out}` with a subscript), its letters
-are read as math letters and not as letters of a word: as a word the name made its display
-prose again and left the denominator a paragraph of its own (review 26; made pages only). "Set
-against" is a gap under a tenth of the font size (`TIGHT_GAP`), which a subscript is; a thin
-space is a sixth, and a word space a quarter to a third and down to a sixth in a tight line. A
-name as a superscript of a slanted letter, or set straight after one, stands 0.11 to 0.20 of
-its size away by the letter's italic correction, which is among the shrunk word spaces, so it
-is not joined to the letter (of 52 letters 38 keep a superscript name and 42 a name set
-straight after; review 29, made pages; 0.5.18 joined none). At any wider gap the name stays code as a whole, as at 0.5.18: its display is whole all
-the same (a code word is a prose word only near a code row), and in a sentence the word stays
-in the sentence. With any gap under one font size allowed, a code-face word a word space from
-a math letter ("for each `measure` in M", "ends with `return` x") became an inline formula of
-letters (review 27; 2504.06207 p13 and made pages); with a quarter allowed, so did a word at
-a shrunk or quarter-em word space, a display with a name a thick space from a letter ("n cost"
-at `\;`) was cut, and a code face smaller than the text, reread as letters, passed for a
-script of the letter and joined its formula (review 28; made pages only, the last two since
-`8fe3b940`). A row that is mostly code face is not reread at all when it has code words in
-it, or when it is near a code row (`_Row.code_run`: within three lines of a row that is mostly
-code face) and has no Latin math letter of another face: the SQL page of ax_cslg_240306367 p4
-stays code, and so does the line "a[i] ← a[j] ⊕ t" of a listing whose arrows are of a math
-font, which has no word in it and was cut out of its code block as a display (review 26; made
-pages only). The letter test keeps a displayed set with a math-face name and code-face members
-("L2 = {00, 01, 10, 11}") a display when a line with code words stands near it; without it the
-set went into that line's code block (review 27; made pages only).
+a math letter (`\mathtt{out}` with a subscript); then its letters
+are read as math letters and not as letters of a word, which would make its display prose. "Set
+against" is a gap under a tenth of the font size (`TIGHT_GAP`), which a subscript is and a thin
+space or a word space is not. At any wider gap the name stays code as a whole. A row that is mostly
+code face is not reread at all when it has code words in
+it, or when it is near a code row (`_Row.code_run`) and has no Latin math letter of another face,
+so a line of a listing with arrows of a math font stays code.
 
-Known limits of the two code-face rules (review 26, each seen on made pages only): a display
-that stands right under a line of code and has a `\mathtt` name is still classified with the
-name as a word, so its denominator is a paragraph of its own (the "within three lines" of
-`_mark_code_runs` cannot tell a display after code from a step of an algorithm); and in prose
-that mixes code-face text with math signs some inline formulas come out cut on one side
-("y[j + 1" with its "]" left in the sentence, "i = 0; i < n; i" out of a `for` header). No
-text is lost: what is left out of a formula stays in the sentence. Three more from review 27,
-on made pages only: near code rows, lines of assignments with math signs ("s ← x ⊕ y ⊕ c") are
-a paragraph with one-sign formulas, as at 0.5.18, and not one display; a code-face name with a
-math-face subscript ("cost_i") is an inline formula in a sentence and plain text in a row that
-is mostly code face; and a displayed set whose members are strings of letters in the code
-face ("L1 = {ab, ba, abab}") has code words in it and is a line of code. Two more from
-review 28, on made pages only: near a code row a set named by a Greek capital ("Σ = {0, 1}")
-in a font the list takes for code is a paragraph with inline formulas, since the letter test
-asks for a Latin letter (a λ in a listing line must not make it a formula); and a listing
-whose variables are in math italic is reread, so three of its lines become a display.
-
-Counted on real documents, 2026-11-24 (O-454, O-456, O-457, O-458; nothing built, no reader
-change): of 120 public files, the 73 development papers of the real-world set, the 60 files of
-`layout-dev-1` and the 25 private corpus uploads, 88 carry a code-face font (7, 54, 21 and 6); on
-their 567 pages with a code-face character, 188 pages in 40 files have a math-face letter on
-the same line or within three lines (11 pages, 119, 23 and 35; the private ones are one
-upload). Each shape was searched from the page's characters (fonts, gaps, classes, as
-`_code_beside_maths` reads them) and the probe finds them on the reviewers' made pages (27
-files: 394 rows with a code-face word, 90 name-after-letter gaps, 61 names with a script, 20
-cut runs, 11 assignment lines, 14 rows with a lone denominator beside them). On the real files:
-
-- A display with a `\mathtt` name and a denominator under a line of code (O-454): 0. 94 rows of
-  a code-face word of two letters or more near a code row on the papers, 39 on `layout-dev-1`, 17
-  in the corpus and 21 on public files; none has a short row (a lone denominator) stacked on
-  it. They are addresses and DOIs in reference lists, R and algorithm lines, file and function
-  names in a sentence.
-- Code-face text beside math signs (O-456). Inline formula cut on one side ("y[j + 1"): 1, on
-  `ax_cslg_240306367` p8 (the attribute set "{A, C, E, F}", an inline formula as at 0.5.18, no
-  text lost); the corpus has 8 candidates in 2 uploads, all a code-face digit or expression
-  beside a hyphen or a math letter a word space away, none with a formula to cut. A line of
-  assignments near code rows read as one-sign formulas: 1 line on 2504.06207 p13 (step 12 of
-  Algorithm 5, "meta ds[measure] ← metadata[ ];"), 2 lines in one upload. On that page the
-  cause is not the code face: the step lines are set in math italic (CMMI) and only "DS",
-  "Alg" and "Hp" are code face, so steps 7 and 11 are display equations and steps 5, 6, 8, 9,
-  10 and 12 paragraphs with inline fragments, and the algorithm block does not form (an
-  algorithm-rule fault, not built here). A code-face name with a math subscript ("cost_i"):
-  none; the 33 names beside a script letter on the papers are typewriter abbreviations used as
-  scripts ("BC", "KRR", "SM") in three statistics and biology papers, joined to their letters,
-  in displays that are whole and in inline formulas. A code-face word flush against a math
-  letter in prose ("ith", "n-bit"): none. The 84 words within 0.3 of the size of a math letter
-  are subscripts (script size, lowered: 71 on the papers, 6 in the corpus, joined) and 7 not
-  scripts: 2 typewriter names in two displays of 2408.05847 and 5 calls with math arguments
-  in 2505.08251 ("Rescale(BC ∪ BG, λb, boost)"), joined as one inline formula each.
-- A code-face name as superscript of, or set after, a slanted letter at a gap of 0.1 to 0.25 of
-  the size (O-457): 7 cases in 2 papers (2408.05847 pp22, 44, 45 and 2503.00504 pp5, 7, 10),
-  all inside display equations that are whole; none in a sentence.
-- A displayed set with string members or a Greek-capital name near a code row (O-458): 0 (the one
-  set found, an alphabet in a sentence of 2405.09610 p27, is an inline formula, as it should
-  be). A listing with variables in math italic: 12 rows in 3 files (2405.15050 p9,
-  2506.01997 p10, the SQL page ax_cslg_240306367 p4); none becomes a display, each stays code
-  or a paragraph.
-
-Four lines closed by the count: the shapes stay as limits of the two rules. One thing the
-count turned up outside them: on 2503.00504 the name "KRR" over a "λ" subscript is read as
-"KRλR" (the λ stands under the name, so the characters sorted by x put it inside).
-
-Measured on the 25 private corpus uploads (pages by count only): the 0.5.19 rules
-(base) tore the formulas of 10 pages of one upload (fonts NimbusMonL and CourierNew; the shape
-is digits, brackets and operators of a code face next to a math letter on one line, "x9 =
-{...}") and changed 16 pages of 2 files against the 0.5.18 read, 11 of them for the worse. With
-this rule 7 pages of 3 files differ from the 0.5.18 read (counted again on the release head;
-first written as 6 of 2, review 26 counted 7 of 3): six are the intended changes of 0.5.19
-(the listings and tails), and on one a two-letter paragraph in a code face at the foot of a
-page is a line of code. Of the 247 formulas on the pages of that upload, 246 are as in the
-0.5.18 read (base: 216; review 26 counted 247 and 215), so 30 of the 31 broken ones are whole.
-Base against this change
-differs on 11 pages of that one upload, none of them worse. Of the 30 public files that carry a
-code-face font, one page differs from base (ax_cslg_240306367 p8: the attribute set "{A, C, E,
-F}" is an inline formula again, as in 0.5.18).
-
-Measured on the 332 files of the corpus hash set (996 results, 3 modes of each file): 33
-differ, 11 files. 6 results are builder 04's algorithm changes (2504.06207, 2405.15050); 27 are
-this change, in 9 files, each read: the Python listings of ax_csro_240306420; the SQL snippets
-of ax_cslg_240306367 (paragraphs, equations and fragments before; code now, the prose after
-them a paragraph of its own); the numbered listings of 2505.13042 pp2-3; and URL, email and
-wrapped-line tails that were one-line code blocks and are part of their reference or list item
-now (ax_cscl_240306350, ax_cscv_240306361, ax_statme_240307158, ax_econem_240306657,
-2502.08443, 2405.20573). In the 73 uploads, 2 differ from a run of 55917ea2 made for the
-purpose: `r18_arxiv_opt` (a URL in a footnote is set as code: cosmetic) and
-`w_slides_60001_lec1` (a wrapped line of a list item is no more a code block); no recorded
-request moves (the equation, figure and table parts are equal).
+Known limits: in prose that mixes code-face text with math signs some inline formulas come out cut
+on one side ("y[j + 1" with its "]" left in the sentence), and near a code row a display or a set
+that holds a code-face word can be read as a paragraph or as a line of code. No text is lost.
 
 **Footnotes.** A footnote (the notice `footnote`) is still found as before; since T2-16
 its mark in the text above it also links to it (the output writes the mark as `doc-noteref`, the note as `doc-footnote`, with a `doc-backlink`, docs/output.md "Navigation"): the mark is found again in the element's
@@ -3497,7 +3375,7 @@ footnote by its place and size alone (a listing's line numbers in small type wer
 "footnotes" in one file, and a numbered list at the foot of a page was one too), and a file that
 names none behaves as before.
 
-Three more cases of such a file (the wave 2a footnote work). Some classes put a one-line note's
+Three more cases of such a file. Some classes put a one-line note's
 destination at the foot of its line, a little under it: when no line has the point above its top
 or within it, the line it lies just under is the note (`_row_at`). The symbol notes of a title or
 author block (`*`, a dagger) have a destination at the corner of the page, on no line: such a
@@ -3526,68 +3404,33 @@ marks, and in a file that names none only a raised digit or sign that opens a li
 type low on the page, or a raised run at the end of a heading that is the same as the opening
 of such a line on the page.
 
-Wave 2b, from a count of the public papers (131 destinations, 155 notes found, 124 linked; now 139 found, 135 linked; the
-count is the footnote destinations, the `footnote` notices and the internal links to them).
 In a file that names none, a block is a note only when it opens with a mark printed raised in
 the text above it that is the whole mark ("12" is not the "1" raised above it) and goes on in
-words. The mark is read from the note's first line as printed (`_lead_token`): raised glyphs
+words, so axis labels, a lone page number and a running footer are no notes. The mark is read from
+the note's first line as printed (`_lead_token`): raised glyphs
 at its start end the mark where they end ("1" before "2019 was the first year"; at the start
 of a line a glyph a little smaller than the line and lifted off its baseline counts as
 raised, `NOTE_MARK_LIFT`), and a start on the line ends at the first blank ("1 10 mL of
 water"). A raised run in the text holds each of its marks (`_mark_groups`: "1,2" is two
-marks, "1)" is the mark "1"). So: a row of axis labels in small type low on a figure (11 "notes" on one page), a lone page
-number, an integral's lower limit and a running footer ("12 Authors") were notes when one raised
-digit of the same kind stood anywhere above (`_footnote`, `_lead_token`; 14 false notes on 4
-papers, none now; one note of that shape is lost with them, the "Mathematics Subject
-Classification" line of ax_mathap_240306449, a note only because a "2" was raised somewhere above,
-as the same line of ax_mathco_240306468, which was never one). The nuclide rule leaves a mark alone (`_nuclide_runs` reads no glyph with
+marks, "1)" is the mark "1", and a number and a sign printed raised together are two). The nuclide
+rule leaves a mark alone (`_nuclide_runs` reads no glyph with
 `NOTE_MARK_FLAG`), so a note that opens "In fact" or "As" is not indium or arsenic with the mark
-for its mass number (2 notes, 2 papers). In a file that names none, the raised mark in the text
+for its mass number. In such a file the raised mark in the text
 before a math letter, right after a word of text type or a comma, stop or colon, is flagged the
-same way as a named one and is no part of the equation with the letter (`_flag_text_marks`: an
-exponent, after a math letter or a bracket, is not touched). And a note the file names but no link
-points at (a class that writes the destinations and no link rectangles: 6 notes on 2 papers) is
-linked by its mark, the raised one in the text above on the same page that the note opens with
-(`_layout_notices`); it still has to be found once. Not changed, and why: the 2 author notes of
-ax_astrophga_240306369 and the note of a table (`a`) have no mark printed in the text, nothing to
-link; `[1]` of 2503.22999 is a bibliography item the file names `footnote`. The false footnote on
-2407.04005 p10 (p10-e50), "a mark inside a heading" and the 17 not found could not be measured
-on the public papers: none of them has a false note, a heading mark that is not linked, or a
-named note not found (131 destinations, 131 found).
+same way as a named one and is no part of the equation with the letter (`_flag_text_marks`). A
+raised digit right after a letter set in a math font ("p1", "m0") is a subscript or an exponent,
+not a mark (`_after_math_letter`).
 
-**Note signs and exponents (wave 4: O-034, O-054, O-429).** The asterisk operator (U+2217, the
-star TeX sets for an author note) is a note sign (`_FOOTNOTE_MARKS`), and a number and a sign
-printed raised together ("1∗", "∗1") are two marks (`_mark_groups`). Real files: the star of
-an author note was a stray equation in ax_condmatmtrlsci_240306379 and 389 and in
-ax_csro_240306533 and sat against its word in ax_mathco_240306383 and 2505.03022 ("∗Email"); two author
-notes were not found and are now, with their links (ax_mathap_240306449 "∗ Corresponding
-author.", ax_mathap_240306464 "∗ Institut de recherche XLIM ..."). A note that opens with
-that sign must go on in two words (`_footnote`): a norm's subscript ("∥M∥Fro" under a
-display, a raised "∗" on the page) made 2 false notes on 2411.07613 p3, none now. A raised
-digit right after a letter set in a math font ("p1", "m0", "n2") is a subscript or an exponent,
-no mark (`_after_math_letter`; `_layout_notices` and `_flag_text_marks`): the 29 of them on
-w_notes_6042_ch2 had taken the place of the raised "1" of a real note, and the link of that note
-(p4-e21) went to the page header (p4-e0); it goes to the note (p4-e44). Count on the public gold
-(158 PDFs): 131 destinations, notes 139 to 141, linked 135 to 137, false 0
-before and after, no note lost. Measured and not built, because no real file shows them (the review
-probes do): a raised range over notes ("1-3", review 13 `n_range.pdf`, whose separator is a middle
-dot, which no file prints) marks no note (0.5.14 marked the two ends); and a unit's exponent
-("25 cm" and a raised 2) over a low line that opens with a digit (axis numbers, a row number:
-`x_exp_axis_words.pdf`, `x_exp_then_small_row_number.pdf`, `note_unit_exponent.pdf`) is a note.
-Rules for both were built and taken out again: with them on, none of the 996 files and 73
-uploads of the corpus hash changed because of them. Also not built: the "Mathematics Subject
-Classification" and "Key words" lines of the front matter (about 14 low front-matter label lines
-on the public set, "Mathematics Subject Classification" on 2 files: they are no notes and a mark
-standing above is what made one a note, so the line of ax_mathap_240306449 stays lost); the
-one-line email note at the foot of the left column of ax_condmatmtrlsci_240306379 and 389 that
-is read in one run with the right column's first lines (the file names no footnotes; the
-footnote zone rule of the region tree that would set it apart is off in the reading order; it
-needs a rule that cuts a run at a low, smaller line opening with a sign, which touches every
-two-column page: 2 of the 158 files show it); the note "∗ Email: ..." of
-ax_mathco_240306383, whose mark stands in the author heading (1 file: still no note). The bottom
-notes of the private documents s06 and s17 and the 7 notes of O-054 (two in r18_arxiv_opt) were
-not looked at one by one: no upload of the private corpus changed in the corpus hash (one upload
-of 73 changed, the public notes chapter w_notes_6042_ch2).
+A note the file names but no link points at is linked by its mark, the raised one in the text above
+on the same page that the note opens with (`_layout_notices`); it still has to be found once.
+
+The asterisk operator (U+2217, the star TeX sets for an author note) is a note sign
+(`_FOOTNOTE_MARKS`). A note that opens with it must go on in two words (`_footnote`), so a norm's
+subscript is no note.
+
+Known limits: a raised range over notes ("1-3") marks no note; a unit's exponent over a low line
+that opens with a digit can be taken for a note's mark; an email note at the foot of the left
+column can be read in one run with the right column's first lines when the file names no footnotes.
 
 **Contents pages.** A page with at least two lines that end in dot leaders (five dots, or
 an ellipsis counting for three) is a contents page (`_contents_rows`). Each such line is a
@@ -3636,19 +3479,15 @@ the same number, so "3.1 The model" does not link to "2.1 The model" when only t
 here (a part of a book), and of two headings with one title the entry's number picks one. With a
 number on one side only, or none, the title decides; so it does when one is a section number and
 the other an outline's roman numeral ("4.1 Scope" and "I. Scope"), which are not compared. When the PDF's own links already say where
-it goes, the text pass keeps those. Before, the
-chapter lines became headings with their numbers as stray paragraphs, and the section
-lines paragraphs full of dots (`tests/fixtures/layout/latex/tables.pdf`).
+it goes, the text pass keeps those.
 
 A section number that starts an entry ("6.1") and a page number that ends it after math
-("Forces on Σ 9") are the entry's own text, not part of its equation: before, the number next to
-the symbol was read into the formula (`_clear_of_entry_numbers`).
+("Forces on Σ 9") are the entry's own text, not part of its equation (`_clear_of_entry_numbers`).
 
 In a list with leaders, a line that has none and runs up to its page number ("D Ablation study of
 a very long title 21" among "C Setup . . . . 14") is an entry too (`_contents_rows`, `_leader_split(bare=True)`):
 it ends at the edge of the numbers (within 1.5 em), starts where an entry with leaders does (within
-0.6 em) and ends in a page number after at least `MIN_TITLE_LETTERS` letters. Before, such a line
-was left a paragraph with its number in it.
+0.6 em) and ends in a page number after at least `MIN_TITLE_LETTERS` letters.
 
 A contents list with no leaders is found by its shape (WS2.7, `_shape_entries`): three or
 more lines one after the other in one column, each ending in a page number (or followed on
@@ -3817,68 +3656,34 @@ one after the other, a long step over "count = 0" or over a loop line that reach
 margin; with flat steps under them these are paragraphs. Pseudo-code numbered "1." under a
 caption whose only nesting is between lines 9 and 10 is a list. An "=" step that is the first
 of its block after an equation is not picked up when the line that opens the block wraps
-into a second line that starts where it does. Counted on the public pages (wave 2b: the 22 pages
-of `layout-dev-1`, the arXiv gold and the repository's own with an "Algorithm" or "Procedure" line)
-and not built, each on one page: a step whose second line is a paragraph of its own between the
-steps (Algorithm 1 of ax_statme_240307124, p12). The other two (a step after a monospaced comment
-row, 2405.15050 p4; an Input list of two-row math regions, 2504.06207 p4) are built, below.
+into a second line that starts where it does. A step whose second line is a paragraph of its own
+between the steps is not joined.
 
-**Algorithms, wave 4 (O-394).** Five shapes counted on public pages are read (the 27 pages that
-hold an algorithm were read before and after; the pages the change touches are 2405.15050 p4,
-2504.06207 p4 and p5, ax_csro_240306420 p9 and ax_eesssp_240306460 p6):
-a *line number alone in its row* ("7:" with the step's words, formula or comment in rows of their
-own on its baseline: the text layer lists them apart; `_lone_number`) is the next number when it
-is the one expected (`_Steps.number`), and the rows right of it on its line are pieces of its step
-(`_Steps.after_lone_number`), as small rows and rows of math are; a lone number is not the
-equation's end (`_after_equation`) nor a proof of nesting or of a step word (`_is_algorithm`), and
-the paragraph writer gives it an empty step that its pieces fill (`_paragraph_pieces`). A
-*comment that opens with "▷"* ("▷ set of HPs to apply") belongs to the step on whose line it
-stands, whichever row the page lists it in (`_COMMENT_MARK`; any step taken, not only the last
-four). A *monospaced row between two numbered steps* is a step's comment when the next number is
-just below it (`_scan`: a code row is free only then). A *row of math under a numbered "Input:"*
-list is the rest of that step, as text rows are (`_step_kind`: right of the numbers with the next
-number just below it). A *number a little smaller than the steps* (a gutter in 8 pt over 10 pt
-text) resumes after an equation (`_resumes`). "Algorithm A-1" is a caption, so its Input and
-Output lines join the numbered steps (before this they were headings). Measured on a counted
-page and not built: a numbered tail at the top of the next page (2504.06207 p5 step 9; the page
-has no caption and starts at a number), a heading under an algorithm that its last line
-absorbs, a `for ...:` line over an equation, an opener that wraps flush, a one-line block,
-2504.06207 p4 steps 9 to 13 and 2405.15050 p4 steps 10 to 12 (both built in wave 5, below), the
-boxed "TABLE III" algorithm of ax_eesssp_240306423 p6 (two columns interleaved), and the garbled
-math of step 8 in ax_csro_240306420 p9 (a math-region fault, not the algorithm's). Found beside
-them and outside the algorithm functions: `glyphs._MONO_FONT` did not name "NimbusMonL"
-(`Mon` + `L`), "CMITT", "TeXGyreCursor" or "t1xtt", so a listing set in those fonts (the numbered
-listing of 2505.13042 p3; 42 pages of 8 files carry NimbusMonL) was not taken for code and was
-read as prose; the names are now in the list (O-440, "Code fonts" under Code blocks).
+**Algorithm lines the text layer lists apart.** Six rules read them:
 
-**Algorithms, wave 5 (O-442).** The shapes wave 4 measured and left are counted again on the
-public pages that hold an algorithm (75 pages of 47 documents; the dev copies of one paper count
-each time) and on the private corpus (25 documents, counts only: no numbered algorithm block in
-any). Two have real pages and are read, each on those pages and on no other page looked at:
+- a *line number alone in its row* ("7:" with the step's words, formula or comment in rows of
+  their own on its baseline: `_lone_number`) is the next number when it is the one expected
+  (`_Steps.number`), and the rows right of it on its line are pieces of its step
+  (`_Steps.after_lone_number`). A lone number is not the equation's end (`_after_equation`) nor a
+  proof of nesting or of a step word (`_is_algorithm`);
+- a *comment that opens with "▷"* belongs to the step on whose line it stands, whichever row the
+  page lists it in (`_COMMENT_MARK`). A *monospaced row between two numbered steps* is a step's
+  comment when the next number is just below it;
+- a *row of math under a numbered "Input:"* list is the rest of that step, as text rows are
+  (`_step_kind`: right of the numbers, with the next number just below it);
+- a *number a little smaller than the steps* (a gutter in 8 pt over 10 pt text) resumes after an
+  equation (`_resumes`);
+- a *step's words listed before its line number*, across the gutter of a two-column page, are let in
+  when the row after them is the expected number alone, in the steps' column, left of them on the
+  same baseline (`_spills`);
+- a *stack of formula steps listed before their numbers* is put in order for the scan only:
+  `_numbers_first` puts a lone number ahead of the formula rows of its region on its baseline.
+  `_place` still gives each row its own slot, so the page's order is unchanged.
 
-- *A step's words listed before its line number, across the gutter of a two-column page*
-  (2504.06207 p4, steps 9 to 13). The long steps of a full-width algorithm are wider than a column,
-  so the reader calls them spanning rows ("S") and the scan, which took only the anchor's column,
-  stopped at the first. `_spills` lets such a row in when the row after it is the expected number
-  alone, in the anchor's column, left of it on the same baseline: only a step's words are listed
-  that way, and a wide line of the page's own text has no number beside it.
-- *A stack of formula steps listed before their numbers* (2405.15050 p4, steps 10 to 12). The math
-  region is listed first and the small numbers after it, so the scan met formulas with no number and
-  numbers with no step. `_numbers_first` puts a lone number ahead of the formula rows of one region
-  on its baseline, right of it, for the scan only; `_place` still gives each row its own slot, so
-  the page's order is unchanged.
+Not read: a numbered tail of an algorithm at the top of the next page, a boxed algorithm whose two
+columns are interleaved, and a heading that an algorithm's last line takes in.
 
-Before, those steps stood outside their algorithm; the block now holds them. Counted and not
-built, because no second page shows them: a numbered tail at the top of the next page (the
-line-number pattern finds 13 public pages and 1 private one; of the public ones 2504.06207 p5
-step 9 is the tail, the rest are lists and proofs; the private one was not read further), a
-heading taken into the last line, a `for ...:` line over an equation, an opener that wraps flush,
-a one-line block (ax_statme_240307124 p12 step 3, after an equation), the boxed "TABLE III" and
-the garbled math of ax_csro_240306420 p9 step 8 (one public page each, the pages wave 4 named).
-The mono-font names are O-440 (brief 02).
-
-Known wrong reads, all prose
-taken for steps (independent reviews 8, findings 5 and 7, 9, finding 5, and 10): text set in
+Known wrong reads, all prose taken for steps: text set in
 under a last step that reaches the right edge is taken into the block (lines hung under a
 step are the step's); the bold heading of the next section ("4 Results ...") right under an
 algorithm is taken as its last line (and with four lines or fewer the levels of the steps shift
@@ -3901,15 +3706,10 @@ markup. In the Word file a code block that holds an equation is written as lines
 number as no-break spaces (`export_docx._lines_of`). A monospaced listing is code, read before
 this, and its line numbers are not taken apart.
 
-**Algorithms, wave 6 (2504.06207 p13, Algorithm 5).** A full-width algorithm (long steps that run
-past the gutter, comments at the right of the short ones) is cut by the region tree into leaves of
-different columns: the first steps and their comments are in "L" and "R", the long steps in "S".
-The scan asked every step for the column of the first one, so it ended at step 8 and the page
-stayed a heading paragraph with display equations (steps 7 and 11) and paragraphs with inline
-formulas. A step in "S" that carries the next line number at the place of the numbers is now a
-step of the algorithm (`_in_column`, in `_step_kind` and `_resumes`); its words are pieces on its
-line as before. The steps being set in math italic was not the cause: their math is inline
-equations in the block as in any other.
+A full-width algorithm (long steps that run past the gutter, comments at the right of the short
+ones) is cut by the region tree into leaves of different columns. A long step that carries the next
+line number at the place of the numbers is a step of the algorithm all the same (`_in_column`), and
+its words are pieces on its line.
 
 **Monospaced quotations (WS2.6 c).** A block of monospaced lines that has none of the
 punctuation code has (brackets, `;`, `=`, `_`, `#`, `\`, `|`, `&`, an identifier followed by
@@ -3917,12 +3717,6 @@ punctuation code has (brackets, `;`, `=`, `_`, `#`, `\`, `|`, `&`, an identifier
 further right, has at least `QUOTATION_MIN_WORDS` (8) words and a sentence ending in a full
 stop, comma, question mark or exclamation mark is prose, not code (`_is_quotation`). A shell
 command, a name or a short snippet stays code.
-
-**Code joined across prose (WS2.6 a), not built.** Monospaced lines already make one code
-block with their printed indentation (`preformatted`). Joining two listings that only a
-caption or a comment sets apart was measured on the corpus before it was built: of the 37
-places where prose sits between two listings, every one introduces the next listing ("The
-output is:"), so joining them would have made one block of two. The two stay two blocks.
 
 ### Tagged PDFs (T2-18, `pipeline/tagged.py`)
 
@@ -3953,8 +3747,8 @@ its own elements for the headings, the `Figure` elements for the figures), used 
   text is the proposal, NEEDS_REVIEW and required, with the warning `figure.source_alt` /
   `source_alt_unchecked`. It is never written into the output unchecked.
 
-**Tables the file states** (`layout/stated_tables.py`, `layout/stated_claim.py`, on by default,
-`layout/tables.STATED_TABLES`). Where the page's tree has `Table` elements, `_claim_tables` asks
+**Tables the file states** (`layout/stated_tables.py`, `layout/stated_claim.py`).
+Where the page's tree has `Table` elements, `_claim_tables` asks
 them first (no stated table on the page, or a file without `MarkInfo/Marked`, and the page goes the
 detector's way as before). A stated table is checked against the page: every cell has a row (a
 child of a row that is no cell, such as the `Span` some producers use for a row's shading and
@@ -3976,17 +3770,11 @@ the same table). A table that fails goes to the detector alone on its own region
 table are dropped, the rest search what is left of the page. A stated `ColSpan` or `RowSpan` is
 refused, a layout table is left to today's path, and one page work budget (shared with the tree reader) bounds all of it.
 
-Lists and table header cells are not read from the tags (WS14.11, measured 2026-11-18): the
-only tagged files in the measured sets are generated test files (21 of 332 PDFs; no real
-upload is tagged), and on them layout already calls every list item a list item where the
-tag's text equals one element (37 of 37), and no tagged table sits over a grid that has no
-header cells (0 of 7). Read them when a real tagged file shows a missed list item or header
-cell: the generated files write `Lbl` then `NonStruct` (not `LBody`), a list item can wrap a
-heading, and a tag's header cells belong on the table step's answer, never in its request.
+Lists and table header cells are not read from the tags. A tag's header cells would belong on the
+table step's answer, never in its request.
 
 Fixture: `tests/fixtures/tagged/` (HTML exported by LibreOffice as a tagged PDF, two
-edits to look like Word's export; `make_tagged_pdf.py`). The eval documents are printed
-untagged on purpose (`eval/render.py`), so the dev-v2 numbers do not move with this.
+edits to look like Word's export; `make_tagged_pdf.py`).
 
 ### The PDF's outline (bookmarks, `pipeline/outline.py`, 2026-11-02)
 
@@ -4018,10 +3806,6 @@ rules would guess:
   about depth. Headings the outline does not name keep their font-based levels;
 - reading is bounded (5,000 bookmarks, titles of at most 200 characters) and an outline
   that cannot be read gives none.
-
-The headings and document evals print the gold pages from HTML with Chromium, which writes
-no outline by default, so their numbers do not move with this; on the authored dev-v2 PDFs
-that have one (Word and LaTeX exports) it is measured below ("Structure fixes, 2026-11-02").
 
 ### Glyph ownership (`pipeline/layout/ownership.py`, wave 15)
 
@@ -4175,25 +3959,12 @@ nothing. The turn is in the document the readers open, not in the PDF file: layo
 the page's `PageTypeResult.turn` (not in the stored page type) and says it with the notice
 `page_turned` (information, one per page, listed under "Handled in this file": "N pages saved
 sideways in the PDF and turned upright to be read"), so the pictures of the page, which show
-the turned page, are accounted for. A job read before the notice existed has no such line, and
-nothing else differs: its elements are stored in the turned frame, and every later reader of the
-file turns the page again by itself, so the stored page type need not keep the turn.
-
-Which typed pages with hidden text are worth a look was measured on the corpus (212 PDFs: the
-uploads, the real-world sets and the layout gold; counts only): ten files had a typed page with 3 or
-more hidden characters, 38 pages in all. 32 pages had under 400 (a stamp repeated on every page,
-a few labels, words printed on the page as well, text under a picture), and the largest of them
-had 317. The other 6 pages, all in one file, had 484 to 2,767 each, mostly words that are not on
-the page, beside drawings made of hundreds of paths and, on four of them, almost no visible text:
-a text layer for words drawn as shapes. That is the case that holds the job; below 400 the line
-stays optional. The tool that would keep such a page's hidden words was not built (docs/layout.md
-"Not built", and the old changelog: [history.md](history.md)).
+the turned page, are accounted for.
 
 **Page types.** `page_type.classify` reads the rawdict and the drawings layout already
 extracts (`_read_page`; image boxes come from MuPDF's image blocks, which decode no
 image) and returns a kind, the characters it may trust, where its content would have to
-come from, and content-free reason codes. It is detect v4 from the research, ported with
-the design review's changes (`CLASSIFIER_VERSION` "page-type-v5.5"):
+come from, and content-free reason codes:
 
 | Kind | What it is | What the app does |
 |---|---|---|
@@ -4232,11 +4003,8 @@ The decisions in the rules, with the measured values next to each threshold in t
   image covers half of it and 20 or more characters are hidden (a scan with a visible
   "Downloaded from" stamp; notes under a typed template header).
 - **A text layer makes a page typed only when it covers the page's content**
-  (page-type-v5.5, 2026-11-03; `TEXT_NOT_COVERING`). Three of five real photographed notebook
-  pages carried a watermark text layer (a diagonal channel name, a header, a page number), so
-  they were called typed, skipped the image page pass and came out "Not converted" with only the
-  watermark as text (a decision was asked, as for any kept page, but the page was never read).
-  Now a visible text layer does not make a page typed when all of these hold: pictures cover 75 %
+  (`TEXT_NOT_COVERING`): a photographed notebook page with a watermark, a header or a page number
+  as its only text is a scan. A visible text layer does not make a page typed when all of these hold: pictures cover 75 %
   of the page or more; 60 % of the page is picture with no visible text over it (boxes of text
   lines, or of characters on a slanted line); the text covers under 12 % of the page; the text
   has under 20 characters of *body* (furniture is translucent text, slanted text, or text whose
@@ -4248,13 +4016,7 @@ The decisions in the rules, with the measured values next to each threshold in t
   made only for a page the rule might apply to. A picture that is the template's background
   repeated on the pages or one plain color is not content: layout asks (`_page_picture`) and
   decides such a page again without the rule (`page_type.without_picture`).
-  Calibration: on the 846-page labeled corpus (the author's machine, not in the repository;
-  `scripts/page_type_corpus_compare.py`) the rules change no page's kind or action; a first version
-  without the body-text gate changed 10 pages, all against their labels (designed covers and
-  background-image pages with real text over a picture; typed slides and boxes with ink
-  annotations, which a rule for vector writing under thin text had turned into `handwritten`; that
-  rule was dropped). The rule for vector writing is back with the same gate (below). The three real pages: picture 0.88 to 0.91, no text over it 0.78 to 0.81, text
-  0.08, ink outside the text 0.13 to 0.17. **Vector writing** (a page of writing, 40 clean strokes in 3
+  **Vector writing** (a page of writing, 40 clean strokes in 3
   rows, as iPad notes) under furniture-only text goes the same way: `handwritten`, read by the pass
   (`reads_image`), its text still read when the pass is off. For writing a header or footer line
   counts as furniture only when it is a page number (15 characters or fewer); a typed header line
@@ -4288,11 +4050,10 @@ The decisions in the rules, with the measured values next to each threshold in t
 - **Work budget** (C1.6, plan WS14.9): the ink analysis (pure Python) is bounded per page by
   counts of work, which are the same on every machine (`page_type.InkBudget`). A page with
   more than 200,000 path items (`INK_MAX_ITEMS`), or whose paths the analysis cuts into more
-  than 500,000 pieces (`INK_MAX_SEGMENTS`), is not analyzed. On the corpus (2026-11-11, 329
-  pages) the most a page has is 117,162 items and 207,522 pieces, and the slowest page takes
-  1.6 s, so no corpus page reaches a limit. Because the budget is per page, what a page holds
+  than 500,000 pieces (`INK_MAX_SEGMENTS`), is not analyzed. No corpus page reaches a limit.
+  Because the budget is per page, what a page holds
   never depends on how long the pages before it took. A clock stays only as a guard against
-  a hang: 60 s a page (`INK_GUARD_S`), about 40 times the slowest corpus page. Such a page says
+  a hang: 60 s a page (`INK_GUARD_S`). Such a page says
   `ink_not_analysed`, and its stored page type says why (`ink_cause`: `work` or `time`); the
   conversion writes a "not finished" fact for it (`page_type`, `work_budget` or `time_limit`),
   and a page read for its text gets the notice `drawings_not_analysed` ("Worth a look"), so
@@ -4309,30 +4070,21 @@ The decisions in the rules, with the measured values next to each threshold in t
   then still applies.
 - **Page cap** (`page_type.PAGE_MAX_PATHS` = 50,000 drawings, `PAGE_MAX_ITEMS` = 500,000
   path items): the budget above is checked only after the work that costs most, and one
-  dense page costs seconds and tens of megabytes of Python objects whatever the budget (a
-  page of 86,000 strokes: 5 to 9 s in layout; 30 of them 4 minutes and 1.5 GB, before the
-  cap). A page over either number is not read for drawings at all: `ink_stats` returns at
+  dense page costs seconds and tens of megabytes of Python objects whatever the budget. A page over either number is not read for drawings at all: `ink_stats` returns at
   once with `analysed` False and `over_cap` True, the page says `ink_not_analysed` and
   `drawings_over_cap`, `layout._read_page` builds no paths for it, and `kept_reason` keeps
   it as its page image with a decision (`unread_page`), whatever the typed text on it: a
   page with visible text keeps that text (as `text_kept` above), and a page with none
-  has nothing but the image. Over the cap a page was before either read in full (a typed
-  page with a huge vector figure: the figure went to the figure model; now the page image
-  keeps it) or analyzed as ink (handwritten pages: the kept reason was
-  `handwritten_page`, now `unread_page`; an upload of such a file is accepted, not refused,
-  as for every page whose ink was not analyzed). The largest real page found has under
-  30,000 paths; the dense synthetic pages in the research corpus have 30,000 to 86,000.
-  The stored page record carries the reason code, so `kept_reason` gives the same answer
-  from it.
+  has nothing but the image. An upload of handwritten pages over the cap is accepted, not refused,
+  as for every page whose ink was not analyzed. The largest real page found has under
+  30,000 paths. The stored page record carries the reason code, so `kept_reason` gives the same
+  answer from it.
 - **A page kept as its image beside its text** (`text_kept`) is not given to the table
   detector (docs/tables.md): its drawings are not read, so no rule can judge a grid, and
-  the detector is the slowest step on the pen-stroke pages these are (a lecture PDF with
-  pen annotation: 12 pages, 4 minutes, nearly all of it there).
+  the detector is the slowest step on the pen-stroke pages these are.
 - **Clustering** (`layout._cluster`, the groups of drawings that make a figure) sweeps
   the drawings from left to right and looks only at earlier boxes still in reach and in
-  the horizontal bands the box touches, instead of every earlier box in its column. The
-  groups are the same ones (`_cluster_scan` is the plain version it is tested against);
-  on a page of 40,000 strokes it took 38 s and now takes under a second.
+  the horizontal bands the box touches, instead of every earlier box in its column.
 
 **A page that raises** does not stop the document. If any step that works on one page at a
 time raises on a page (a bug), that page is kept as its image with the reason `page_read_failed`
@@ -4460,34 +4212,12 @@ invalid, no usable block, a spend cap) stays in `kept_pages` and is kept as its 
 has a record in `DocumentResult.image_pages` (outcome, model, calls, tokens, dollars, blocks by
 kind, markers, decisions and notes), its cost is in `DocumentStats` and its notice
 `image_page_converted` (optional) on the job page. A scan's own text layer (an OCR program's, invisible or painted under the picture) is
-never sent to the model and never becomes text, and nothing checks the page read against it:
-a check of that kind (the layer's words the read has no word like, a notice at 15 % or more)
-was built, never turned on, and removed (see "Real scanner layers" below for why). When the box is checked the upload probe lets a
+never sent to the model and never becomes text, and nothing checks the page read against it.
+When the box is checked the upload probe lets a
 PDF of scans through and counts its scanned and handwritten pages (`pdf_probe MAX_PAGES
 image_pages`, `page_type.count_image_pages`), and `worker.result_outcome` does not fail the result for
 being only scans; the job's spend allowance is wider ([web.md](web.md), "Scanned and handwritten
 pages on request").
-
-**Real scanner layers (measured 2026-11-29, $0, nothing built).** Whether a scan's reading
-lacks real text could not be measured, because no page that has a layer also has a recorded
-reading. The recorded readings (`scans-dev`, the 8 real pages) are image-only scans with 0 layer
-words; `layout-dev-1` (60 files, 924 pages), the development papers (25 files, 842 pages) hold no
-scan page; the corpus (25 files, 342 pages) has 1 `scan_ocr` page and 3 `scan_no_text` pages in 3
-files, none read from its picture; olmOCR-Bench has 72 `scan_ocr` pages in 72 files, but the
-benchmark run refuses every image-page request, so none has a reading. With no document showing a
-reading that lost a line, the bar for building (3 documents) was not met and the layer check
-(`SCAN_LAYER_CHECK`, removed in wave 18) stayed off. What the 72 benchmark pages do show about the layers: 69 have 20 words or more (the
-check's floor); the layer holds 99 % of the words of the benchmark's own "present" checks on
-long-tiny-text pages (23 pages, 1,650 words), 94 % on multi-column order checks (25 pages, 2,917
-words), 87 % on table cells (7 pages) and 83 % on the headers-and-footers pages (17 pages, 207
-words). As a stand-in for a reading, Tesseract 5.5 (not a model, and weaker than one) read the
-69 pages from their pictures: at the 15 % bar 9 of 69 pages (13 %) would be flagged, 4 of them
-headers-and-footers, 3 tables, 2 multi-column. On at least 2 of those 9 the layer itself misses
-a third or more of the benchmark's checked words, so a correct reading would be flagged too; on
-the rest the picture reading may be the weaker one. Either way 13 % is far above the bar of 1
-flagged right page in 20, so the 15 % threshold set on generated layers does not carry over to
-scanners' layers. A decision needs a recorded reading of layer-bearing pages (the model's, about
-$0.10 a page at the main model), which is a paid run.
 
 **What is not detected** (the text reaches the HTML, or the content is lost as before):
 
@@ -4531,8 +4261,7 @@ $0.10 a page at the main model), which is a paid run.
   is `vector_no_text` (or `born_digital` under a line of typed text); the safety net keeps
   it as an image when its writing fills the page or became no element, but writing that
   covers less of the page and clusters into one drawing is a figure, described by the
-  figure model like any drawing. Layout is slow on such pages (tens of seconds at 85,000
-  paths, most of it table detection and figure clustering, as before);
+  figure model like any drawing. Layout is slow on such pages;
 - a page-filling drawing with fewer than three curves and two bars and no axes with
   evidence of a plot or ruler (a full-page plot of one line whose axes cross rather than
   meet at a corner, with no ticks), or with running text inside it and no such axes, is
@@ -4544,8 +4273,7 @@ $0.10 a page at the main model), which is a paid run.
 - an L of axes with no evidence of a plot (no ticks, no tick label or axis title just
   outside it, no curve or bars starting on it: a sketched plot with a curve that starts
   part way up the y-axis) is taken for a frame's two sides, as a title slide's accent
-  is: the curve is a figure, but the axes are neither in its crop nor kept (as before
-  2026-10-12);
+  is: the curve is a figure, but the axes are neither in its crop nor kept;
 - axes that cross (a T or a +) instead of meeting at a corner are not axes to
   `_mark_axes`: a page-long one near the page's edge with no ticks is still set aside as
   a side of a frame. The plot that touches it is a figure all the same, but its crop
@@ -4569,87 +4297,21 @@ $0.10 a page at the main model), which is a paid run.
   in its crop. Axes drawn as one path that stops a few points short of the corner are no
   L: the curve is a figure, the axes are neither in it nor kept. Unfilled bars with no
   baseline joining them are one figure each (a decision each), their category labels
-  paragraphs. None of these loses the chart's content (the drawings sweep, 2026-10-13);
-- with `FEATURE_TABLES` on, drawn marks inside a claimed table's cells (check-mark and cross
+  paragraphs. None of these loses the chart's content;
+- drawn marks inside a claimed table's cells (check-mark and cross
   icons, a hand check mark over a cell) exist only in the table's crop: a model that leaves
-  those cells empty passes the check against the PDF's words, and the marks are lost.
-  Not tested offline (the fake client's table is always a decision); with the flag off,
-  the default, the table is kept as an image with a decision;
+  those cells empty passes the check against the PDF's words, and the marks are lost;
 - typed text turned into outlines (no text layer) is read as figures where it clusters
   into blocks; lines that do not are lost, so the safety net keeps the page image too
   (one decision for the document's kept pages).
 
-**Accuracy, honestly.** Measured on sets that are not in this repository (they
-hold derivatives of a real lecturer's notes and local research PDFs). "Right action"
-means the app does with the page what its true kind calls for (read the text, keep the
-page as an image, cut out the ink); the scorer does not run layout, so the safety net,
-which keeps some `vector_no_text` pages of dense ink as images, is not counted.
-
-- **Fresh set 4, the only out-of-sample number**: 31 pages built after page-type-v5 was
-  frozen (commit `dc891a2`), with new generators (a cursive writer with one stroke per
-  word, grid and dot paper, scans of other pages at other resolutions, a highlight
-  annotation, a slide background, partial covers, blank paper). v5 got **27 of 31 page
-  kinds and 28 of 31 actions** right. Wrong: a picture of a slide letterboxed on a
-  portrait page (44 % of it; read as a figure, not lost), an /Ink annotation of 4 strokes
-  on a typed page (as designed: fewer than 12), a picture pasted over half of one line
-  (the check looked for covers of whole lines), and a page of ruled paper with nothing on
-  it (called drawings). The last two were then fixed (page-type-v5.1: a cover over part
-  of a line is looked for; paper rules alone are blank), so v5.1 has no out-of-sample
-  number of its own.
-- **The research corpus, 996 labeled pages** (not out of sample: every page was seen
-  while detect v1-v4 were tuned): 586 real born-digital pages, the 4 pages of one real
-  set of handwritten notes and 23 derivatives of them, and synthetic handwriting, scans,
-  OCR layers, mixed pages and hard negatives. page-type-v5.1 gets 984 page kinds right
-  (98.8 %) and 989 actions (99.3 %); detect v4 had 984 and 990. page-type-v5.2 (the
-  routing review's changes, 2026-10-10) gets the same 984 and 989, with the same errors;
-  on fresh set 4 (seen while v5.1 was fixed, so no longer out of sample) 29 of 31 kinds
-  and actions, and on the design review's 41 adversarial pages 29 and 35, as v5.1.
-  Its new cases (fake redactions drawn with annotation tools, a CropBox, square waves,
-  diagrams under a title, a hidden layer over machine drawings) are tested on synthetic
-  fixtures only, so v5.2 has no out-of-sample number either. page-type-v5.3 (the final
-  verifier's changes, 2026-10-12: a hidden layer over a few strokes under a title, and
-  over marks with no evidence of machine drawing, is handwriting; handwritten pages
-  refuse the upload whatever their title) gets the same numbers on all three sets, with
-  the same errors; on the 45 synthetic handwriting pages of the corpus, each also with a
-  short typed title added, the upload is refused for 45 of 45 without the title and 44
-  of 45 with it (the 45th, eight strokes in one row, is kept as an image by the safety
-  net), and none is lost. One real page labeled
-  born-digital now has 8 characters under a grey box and a seal painted over them
-  (checked by eye: they cannot be seen), so it is called `mixed_hidden_text` and counted
-  as an error against its label. page-type-v5.4 (the silent-loss sweep's changes,
-  2026-10-12: near-white paint on something darker is seen, a page with no picture is
-  never a scan) gives every page of the three sets the same kind and action as v5.3:
-  984 and 989 on the corpus, 29 and 29 on fresh set 4, 29 and 35 on the adversarial
-  pages; two born-digital corpus pages count more strokes (white paths on a colored
-  panel), with no kind changed.
-
-  | true \ predicted | born | mixed ink | mixed hidden | scan | scan OCR | hand | hand OCR | vector | blank |
-  |---|---|---|---|---|---|---|---|---|---|
-  | born_digital (631) | 628 | 2 | 1 | | | | | | |
-  | mixed_ink (68) | 2 | 66 | | | | | | | |
-  | mixed_hidden_text (28) | 2 | | 26 | | | | | | |
-  | scan_no_text (51) | | | | 51 | | | | | |
-  | scan_ocr (46) | | | | | 46 | | | | |
-  | handwritten (60) | | | | | | 58 | | 2 | |
-  | handwritten_ocr (64) | | | | | 2 | | 62 | | |
-  | vector_no_text (44) | | | | | | 1 | | 43 | |
-  | blank (4) | | | | | | | | | 4 |
-
-  By split: the tuning pages 107 of 108, held-out 734 of 738, the three fresh sets of
-  the research 79 of 79, 48 of 48 and 16 of 23 (detect v4 scored 16 of 23 on its last
-  fresh set too, out of sample then, with 19 of 23 routes).
-- **The design review's 41 adversarial pages** (seen while the C1 changes were made;
-  built to break the classifier, so not a field error rate): v5.1 gets 29 kinds and 35
-  actions right. Still wrong: white on white (2), microtext, visible OCR, the stamp
-  without a hidden layer, a signature, two plot grids called handwriting, a dense page
-  called drawings (kept by the safety net at run time), and the 3 photo slides, whose
-  kind is `vector_no_text` but whose outcome (title read, photo a figure) is right.
-- **Only 4 real handwritten pages exist**, one writer and one app (iPad). No real OCR
-  engine output, real scan or real GoodNotes, Notability, OneNote or Xournal++ export was
-  measured: those were simulated from their documented properties. The labels were
-  given by the people who built the pages.
-- Time: median 6 ms a page, 95th percentile 0.14 s, at most about 1 s on the densest
-  synthetic ink (this machine); the real iPad notes (4 pages) are refused at upload in 0.5 s.
+**Accuracy, honestly.** On 996 labeled pages the page kind is right on 984 and the app's action (read
+the text, keep the page as an image, cut out the ink) on 989. Every one of those pages was seen
+while the rules were tuned. On the only set that was not, 31 pages from new generators, an earlier
+version of the rules (page-type-v5) got 27 kinds and 28 actions right. The sets are not in this
+repository. Only 4 of the pages are real handwriting, from one writer and one app (iPad); the rest,
+the OCR layers and the scans were made from the documented properties of the programs. The labels
+were given by the people who built the pages.
 
 ### Vector ink and strokes (`pipeline/ink_strokes.py`)
 
@@ -4682,9 +4344,7 @@ finds the run of touching short shapes of one color in paint order, and `is_samp
 (three or more) makes it one stroke, which replaces the shapes' own candidates. The page-level
 tests are unchanged (40 strokes in 3 rows, no exact repeats, one pen width), so scatter-plot
 markers (equal discs that repeat, rarely touch in paint order), stippled shading (rows of
-identical dots, no writing rows) and dot-grid paper stay what they were. Measured on the
-846-page corpus: no page changes its kind; the added cost is about 55 microseconds per small
-filled shape (a 3,000-marker scatter page: 0.37 s to 0.54 s).
+identical dots, no writing rows) and dot-grid paper stay what they were.
 
 **What is dropped as page furniture**, counted by reason in `PageInk.dropped`, never by color
 (pastel ink on a pastel template stays): `rule` (an exactly axis-aligned line at least half the
@@ -4729,12 +4389,11 @@ vision call, ADR 0007); the strokes are used beside it, never instead of it. A p
 when `page_type` calls it `handwritten` (or `handwritten_ocr`) and `extract_ink` analyzed it
 within the page's ink budget with at least 3 strokes (`image_page_vector.analyse`, through
 `layout.page_ink`). A scan, a photo, a typed page and a page over the caps go through the pass
-exactly as before. Measured on the vector dev set, a clean re-render of the ink does not make the
-reader read better than a scan (docs/eval-handwriting.md), so the strokes serve checks, not re-reading. (Drawing the pictures of expressions from the
-strokes, "sharp pictures", was measured worse and removed in wave 18.) Three uses, none calling a
+exactly as before. A clean re-render of the ink does not make the reader read better than a scan
+(docs/eval-handwriting.md), so the strokes serve checks, not re-reading. Three uses, none calling a
 model:
 
-- **Case check** (`IMAGE_PAGES_VECTOR_CHECKS`, default on). In a display equation's reading, a
+- **Case check.** In a display equation's reading, a
   plain letter among c, o, s, u, v, w, x, z is compared with the line's own letters: the x-height
   from a, e, m, n, r and the capital height from digits, capitals nothing else is written like and
   ascenders, each read off the glyph of that symbol. k is not measured (its small form is as tall
@@ -4761,7 +4420,7 @@ model:
   element and required decision that the raster check makes (`image_page.omitted_region`), and
   `recover_omissions` reads it from a picture of that part cut from the page picture. It replaces the raster
   comparison on such a page, and sees pale ink, which the raster threshold does not. It is off with
-  `IMAGE_PAGES_VECTOR_CHECKS` or `IMAGE_PAGES_OMISSION_CHECK`.
+  `IMAGE_PAGES_OMISSION_CHECK`.
 
 The checks only add a failed warning to the equation's fix (`image_page.case_check` and
 `image_page.script_check`, sentences in `web/messages.py`); the fix stays a required decision with
@@ -4899,34 +4558,19 @@ Cyrillic and Arabic text goes to the detector, restricted to the languages writt
 script, and one table maps the labels with no voice ("ary", "arz") to the tag a voice
 exists for ("ar"). The document needs at least 100 letters of such text (a letter of Chinese,
 Japanese, Korean or Thai counts three, as it carries about that much) and a
-probability of 0.90, the same for every language (an earlier rule asked 250 letters and
-0.99 of any language other than English). Latin and the constructed languages
+probability of 0.90, the same for every language. Latin and the constructed languages
 (Esperanto, Volapük) are never taken from detection alone: py3langid reads a
 one-page list of English terms (reagents, element names, species) as Latin at 0.99,
 and a wrong document language puts the whole file in the wrong voice, while the
 default only asks for a check. A paragraph or list
 item gets `Element.lang` when it has at least 40 characters of prose, at least 60 % of
 its tokens are words, and the detector gives another language than the document's with
-a probability of at least 0.98. Headings are never marked. Tried on about 230 pages of
-English course material and reports (OpenStax pages, LaTeX notes and slides, the layout
-fixtures, accessibility reports, a Federal Register notice, an arXiv paper, a 59-page
-chapter): no passage was marked; the French quotation of the LaTeX fixture is. In an
-86-page English report with Swedish sources, two reference entries with Swedish titles
-were marked Swedish (one of them starts "Retrieved from" in English): a reference in
-another language is read in that language's voice, which is usually what a reader wants.
+a probability of at least 0.98. Headings are never marked. A reference entry with a title in
+another language can be marked: it is read in that language's voice, which is usually what a
+reader wants.
 
-The detector is py3langid 0.4 (BSD-3-Clause), chosen 2026-10-09 over two others:
-
-| Detector | License | Installed size | Short academic sentences (24) |
-|---|---|---|---|
-| py3langid 0.4 (langid.py fork, naive Bayes on byte n-grams, 97 languages) | BSD-3-Clause | 4.5 MB model, plus NumPy | 24 right |
-| lingua-py 2.2 (`lingua-language-detector`) | Apache-2.0 | about 290 MB of models | 23 right |
-| fastText lid.176 | model CC BY-SA 3.0 | 126 MB (0.9 MB compressed) | not tried: a share-alike license on the model |
-
-The test sentences were English with math ("Let f be continuous on [a, b]", "Office
-hours: Tuesday and Thursday, 2 to 4 pm"), French, German, Spanish, Italian, Portuguese,
-Dutch and a Latin tag. py3langid loads in about 0.3 s (once per process) and takes well
-under a millisecond per paragraph. It unpacks its model through a temporary file; when
+The detector is py3langid 0.4 (BSD-3-Clause); `pipeline/language.py` says why it was chosen over
+two others. It loads in about 0.3 s (once per process). It unpacks
 that cannot be written (a full temporary directory) the model is unpacked in memory
 instead. If the detector still cannot run, the document gets the default language with
 `lang_assumed` and no passage is marked, and the rest of the pass (links,
@@ -4952,8 +4596,7 @@ A light grey counts; so does any real color. Headings are not counted. The count
 with the number of colored passages as its count and no text of the document. It tells the
 instructor that the converted file does not keep color, so a meaning that only color carried
 (answers in red) has to be said in words. No color is named: the pass has no table of color
-names. (`FEATURE_COLOUR`, which kept these passages as `Element.colour_runs` and wrote them in
-a darkened color, was deleted on 2026-12-14; it was never on in production.)
+names.
 
 ### Bold, italic and fixed-pitch words (F-510)
 
@@ -4976,7 +4619,7 @@ inventing emphasis:
   guessed from geometry.
 
 Headings, program code (`preformatted`) and glossary entries get none; `Element.bold` stays the
-whole-line evidence heading detection uses. Corpus counts (996 files) are in the changelog.
+whole-line evidence heading detection uses.
 The Word and LaTeX readers write the same runs from what the source says, with the same 70% rule
 (docs/output.md "From a Word or LaTeX source").
 
@@ -4997,14 +4640,10 @@ drawings and annotations, no second pass):
   bottom on a page are shading (a table's header row, a heat map) and none is a highlight
   (`text_pass.highlight_marks`).
 
-Two limits, measured on 2026-11-22 and not built because no real document shows them (the 332
-public files and the 25 corpus PDFs hold 928 and 116 pages with filled rectangles; none has a
-highlight dropped as shading, the 6 pages that lose rectangles to the row rule are table shading
-and a heat map): a real highlight drawn as three or more touching rectangles on one line (one per
-style run) is dropped with the shading, and paint order is not read. The second does not make a
-false highlight: a filled rectangle painted over text (after it) is opaque, so
-`page_type`'s cover rule ("Hidden text and page types" below) leaves that text out of the page,
-and a rectangle behind the text or a translucent one over it leaves the words and is a highlight.
+Two limits. A real highlight drawn as three or more touching rectangles on one line (one per
+style run) is dropped with the shading, and paint order is not read. The second makes no false
+highlight: a filled rectangle painted over text is opaque, so `page_type`'s cover rule ("Hidden
+text and page types" above) leaves that text out of the page.
 
 The glyphs map onto the text the way struck glyphs do (`labelled_runs`, `across_markers=False`:
 a run stops at an inline equation), trimmed of spaces and kept only with a letter or a digit in
@@ -5041,18 +4680,14 @@ text. Only marks that cross glyphs are rendered. And an inline equation the page
 through (a majority of its glyphs struck) is a run that is its marker alone (`deleted_runs`).
 A struck table cell and a struck display equation carry no runs (a cell has no offsets into
 glyphs, an equation is read by a model), so the strike cannot be kept; the table or equation
-gets the optional notice `struck_not_kept` (`text_pass.struck_not_kept`), which says the words read as plain text. An equation counts when most of its glyphs are
+gets the optional notice `struck_not_kept` (`text_pass.struck_not_kept`), which says the words read
+as plain text. An equation counts when most of its glyphs are
 struck (a fraction bar or a line over a symbol also crosses glyphs); a table when a mark as
 short as a cell (an annotation, or a drawn rule under 60% of the table's width) crosses two
-letters or digits of the table's own size. On the tracked PDFs (332 files, 2,598 pages) the
-first rule found 54 tables and equations, all but the 4 tables bars and borders, and the 4 were
-borders and marks over small glyphs; with the size and width tests none is left, so the
-rule is measured on generated pages only. `layout.page_paint` still lists marks that the
-page clips away or covers (`layout.py`, `page_paint`: it reads `get_cdrawings()` without the
-clip entries), which is why the text pass renders the ones that matter.
-
-The runs are found, counted (`TextPassResult.deleted_runs`, trace `deleted_runs`) and written. Until
-2026-11-18 a switch (`CONTENT_RUNS`) kept them as a count only; it is gone.
+letters or digits of the table's own size. This rule has been measured on generated pages only.
+`layout.page_paint` still lists marks that the page clips away or covers (it reads
+`get_cdrawings()` without the clip entries), which is why the text pass renders the ones that
+matter.
 
 ### Annotation comments and attached files (F-541, F-362)
 
@@ -5116,8 +4751,7 @@ fraction, division or radical bar, an underbrace): that rule is part of the math
 made and cannot split a paragraph.
 
 Three things stand beside a rule on its baseline and are not text of its row, so the rule is
-no blank after them (measured over 277 development files: 82 of 203 drawn blanks were one of
-these, in 17 papers, and none of the 117 blanks of the 12 forms and worksheets changed):
+no blank after them:
 
 - a row that holds only the pieces of a big math sign (`_sign_pieces`: a radical sign, the
   corners and middle of a brace, any glyph of a math symbol or extension font): the rule after
@@ -5128,8 +4762,8 @@ these, in 17 papers, and none of the 117 blanks of the 12 forms and worksheets c
   (`_parted`): a tick label, a plot's axis, then a legend's sample line.
 
 `_parted` looks only at the nearest word on each side within two font sizes, and the rule
-stays a blank when a word on either side has no wall between. Still read as blanks (4 in
-those files): a fraction bar or an overline whose numerator and denominator sit in other rows.
+stays a blank when a word on either side has no wall between. Still read as blanks:
+a fraction bar or an overline whose numerator and denominator sit in other rows.
 
 A blank is written into the row as five underscores at the rule's place (a space on each side
 where the text has none), so a drawn blank and a typed run of three or more underscores read
@@ -5162,10 +4796,10 @@ also returns the same count for the analyzed pages as `TextPassResult.annotation
 
 ## The model's page order (`pipeline/page_order.py`)
 
-A model groups and orders each page's text; layout's rules then run on its answer. It is the
-shape of the page math pass that was deleted on 2026-12-13 ([ADR 0006](decisions/0006-page-math-pass.md)): a
-collecting first pass, one call a page, a verified plan, an applying second pass. On in production since
-pipeline 0.5.23; it has no switch (wave 18), and every conversion asks.
+A model groups and orders each page's text; layout's rules then run on its answer: a
+collecting first pass, one call a page, a verified plan, an applying second pass. Every
+conversion asks. It mostly mends grouping (paragraphs cut or run together, running heads read
+aloud); the count of pages read right in order moves little.
 
 **The first pass.** `layout.analyze(page_order=hook)` calls `hook.on_rows(number, items)` for
 each page once the rules have its lines, equations, figures and tables, in the rules' reading
@@ -5173,27 +4807,21 @@ order. `items` are the lines of text (`r<k>`), each display equation (`e<k>`), e
 (`f<k>`) and each table (`t<k>`). The collecting hook answers None, so the first pass is the
 rules' own.
 
-**The call.** One request a page, step `page_order`, `PAGE_ORDER_MODEL` (the cheap model when
-unset) at `ANTHROPIC_EFFORT_PAGE_ORDER` (medium), `PAGE_ORDER_MAX_OUTPUT_TOKENS` (16,000, the
-measured value, thinking included). It carries the page picture and the items as a numbered
+**The call.** One request a page, step `page_order`, to the cheap model at medium effort, with
+room for 16,000 output tokens (thinking included). It carries the page picture and the items as a numbered
 list (`<number> | <left>,<top> | line | <size>pt | <text>`, the edges as a percentage of the
 page), fenced as untrusted context: the item text never enters the instructions
-(`models/prompts/page_order.md`). The list is cut at 30,000 characters (the longest of the 267
-development pages is about 10,600) and items beyond it are not offered (`unoffered_items`; the
-rules keep them, each behind the block that comes before it in the rules' order). The fence keeps as many characters as a
-request asks for; before this step it scanned and kept 8,000 whatever the request asked. Pages are asked `model_concurrency` at once,
+(`models/prompts/page_order.md`). The list is cut at 30,000 characters and items beyond it are not offered (`unoffered_items`; the
+rules keep them, each behind the block that comes before it in the rules' order). Pages are asked `model_concurrency` at once,
 a refusal or a service error is asked once more of the other model (`models.router`), and the
 calls count against the job's budget and its call count like any other step.
 
-**What a fallback costs.** The other model is the main one, Opus, at 40 times Haiku's price
+**What a fallback costs.** The other model is the main one, at many times the cheap model's price
 a token. The step has no measured reservation row (`models.pricing.RESERVATIONS`), so a call
-holds its worst case with 16,000 output tokens: about $0.01 on Haiku and $0.52 to $0.61 on
-Opus. On the held-out run no call fell back (1,013 calls for 1,013 pages, $0.00088 a page).
-A page Haiku refuses costs about 40 times that on Opus. In a Haiku outage a 100-page job would
-hold up to eight Opus calls at once (about $4.9 of the $6.00 job cap) and, at roughly $0.035 a
-page, stop on the cap after about 30 pages. The pass fails open, so those pages keep the
-rules' order; the holds are released, and the job's later steps have the rest of the cap
-(a dense 100-page document spends about $1.50). The daily cap still bounds the day. Each page
+holds its worst case with 16,000 output tokens. In an outage of the cheap model a long document
+can therefore reach the job's cap. The pass fails open: those pages keep the rules' order, the
+holds are released, and the job's later steps have the rest of the cap. The daily cap still
+bounds the day. Each page
 the cap stopped before it was answered gets the notice `page_order_stopped` ("Worth a look", no
 decision, a link to the page's review) and is listed in `page_order.stopped_pages`; the job's
 outcome still reads only the element pass's stop. A page whose answer failed its check, whose
@@ -5205,7 +4833,7 @@ reading order) and the numbers of the lines that are furniture. `verify` accepts
 only when every number is an item of the list it was shown, none is named twice, and at least
 one is named, and its furniture does not hold more than 8% of the page's line text and more
 than 200 characters (furniture is left out, so this is how an answer could take text from the
-student; on the development pages furniture held at most 5.7%). Otherwise the page has no
+student). Otherwise the page has no
 answer and the rules read it; each reason is counted (`unknown_number`, `repeated_number`,
 `no_numbers`, `too_much_furniture`), and so are calls that gave nothing
 (`failed`). A reply that does not parse against the strict schema is an `invalid_output` call.
@@ -5218,10 +4846,9 @@ other items is counted (`bad_join`) and read alone.
 `_answer_order`): layout builds its runs and its order from it and runs every later step of
 the rules on them, so kinds, markers and checks are still layout's. An answer whose page
 changed in between (the item fingerprint differs) is not applied (`stale_pages`). The second
-run is a whole layout run: on the 100-page bench document (`scripts/bench_runtime.py`, offline
-client, production profile, one core, 2026-11-27) the conversion took 54.7 s and 568 MB peak
-with the step on and 30.8 s and 523 MB with it off, the layout runs 20.2 s and 18.8 s. The
-second run is made only when a page was answered. Each page is asked as soon as its picture is
+run is a whole layout run, so the step costs time: the 100-page bench document
+(`scripts/bench_runtime.py`) takes 55 s with it and 31 s without. The second run is made only
+when a page was answered. Each page is asked as soon as its picture is
 drawn (on the calling thread), so the pictures of the next pages are drawn while the calls are
 out.
 
@@ -5229,9 +4856,7 @@ out.
 pages the reader takes (`Layout.reader_routes`, before the reader runs): the reader builds them
 from their text layer and their picture, not from layout's order. What the run still reads of
 layout on such a page (its route, and so whether a typed page is held against its own text
-layer; layout's notices for it) is then layout's without the model's order: on the committed
-corpus one page's route reason changed (R1 "mixed_handwriting" became R2, the reader took it
-either way). Those pages are asked after the reader, and only those
+layer; layout's notices for it) is then layout's without the model's order. Those pages
 the reader did not build (its answer could not be used, or a cap stopped it); if one of them is
 answered, layout runs once more with every answer so far. Such a page keeps the model's order as
 before; a document whose reader pages are all built makes no page order call and no layout run
@@ -5242,7 +4867,7 @@ slide's title and its bullets, as one block. `_item_pieces` cuts a block's piece
 that starts a list item as printed (`_starts_item`: the marker stands in the row's first
 characters) under a row that stopped short of the block's right edge, or one set further
 left, or in another weight or size. Each part is its own run, so the later steps (options,
-lists, kinds) see what they see with the switch off; a part that opens a column still joins
+lists, kinds) see what they see on a page the rules read; a part that opens a column still joins
 the column before it. A row that only looks like an item (a wrapped line that opens with
 "(b)", a formula that opens with a bullet glyph) is not cut, because it continues the line
 above at the same edge and weight.
@@ -5252,8 +4877,7 @@ other block of the page, in the order the notes were named, when layout agrees: 
 it is set smaller than the body (`FOOTNOTE_SIZE`) and starts low on the page
 (`FOOTNOTE_ZONE`). The model reads a note at the foot of its column, which in two columns is
 the middle of the page; a source's notes come last. A block named a footnote that is not
-small and low keeps the place the model gave it. Neither the rules nor the model's order did
-this before; on `layout-dev-1` four pages had a note read mid-page.
+small and low keeps the place the model gave it.
 
 **The kinds.** A block the model gave whole (not cut by `_item_pieces`) carries its kind to
 `_classify_run` (`_Run.said`), which takes the five kinds that name text: a `heading` is a
@@ -5264,63 +4888,18 @@ is not one; a `caption` goes to the caption step (`_attach_captions`), which tak
 figure it stands against and otherwise leaves it a paragraph. The model's other kinds
 (`equation`, `figure`, `table`, `figure_text`, `other`) leave the block to the rules, and so
 does a page with no verified answer: nothing the rules decide there changed. The levels of the
-headings are still the rules' (font size, numbering, outline). A footnote keeps its size and
-position gate: on `layout-dev-1`, 17 of 17 footnote blocks that were gold footnotes pass it
-(the document's most common size standing for its body size), and it stops 3 of the 6 blocks
-named footnotes that were body text. Measured on the 267
-development pages (answers replayed, `eval order --set layout-dev-1 --model-order`, version 7
-of the scorer, 0.5.26 before): in the page a student is given 217 pages right against 213, 166
-with no fault against 159, heading levels right 255 of 338 against 251, blocks lost 49 against
-55, a block cut on 35 pages against 42, blocks run together on 31 pages in both.
-
-**What it was measured to do.** On the 267 development pages of layout-dev-1,
-claude-haiku-5-5 at medium effort, replayed through the product (`eval order --model-order`,
-commit `95cde25d`) against the rules (0.5.22, `data/eval/order-layout-dev-1.json`), in the
-page a student is given and, in brackets, in the elements before the page is written:
-
-| | model's page order | rules |
-|---|---|---|
-| pages read right | 184 (188) | 183 (182) |
-| pages with no fault | 140 (148) | 94 (95) |
-| pages with furniture read aloud | 17 (12) | 30 (25) |
-| pages with a paragraph cut | 41 (26) | 81 (69) |
-| pages with paragraphs merged | 33 (41) | 63 (73) |
-
-So on what the student hears the step mostly fixes grouping (paragraphs cut or run together,
-running heads read aloud), and the count of pages read right in order barely moves. 258 pages
-had the model's answer; 7 pages whose item list differs from the one the recording was made
-from, and 2 whose answer named an item twice, kept the rules. About $0.0011 a page ($0.2754
-recorded for the 260 pages the recording answers). A conversion asks every page, not only the
-gold ones: about 933 on this set, so a live run of the whole set costs about $1.
-
-**On held-out pages** (`layout-heldout-1`, one run for 0.5.23, 2026-11-27), against the rules of 0.5.22 on the same 247 gold pages of 49
-documents, in the student page: 192 pages right against 191, 140 with no fault against 113,
-furniture read aloud on 13 pages against 20, a paragraph cut on 36 against 52, paragraphs
-run together on 30 against 68; 21 documents with every gold page right against 20. The run
-asked about 1,013 pages for $0.8895 (about $0.0009 a page); 26 answers failed the check and
-those pages kept the rules. So the held-out pages agree with development: the step mends
-grouping, and the order of pages read right barely moves. The switch went on with
-`PIPELINE_VERSION` raised to 0.5.23, the corpus recorded again under it, the privacy page
-stating it with its date (`web/recipients.py`, `reading_order`) and the vendor sheet's line.
+headings are still the rules' (font size, numbering, outline): a level belongs to the document's
+outline, and the call sees one page. A footnote keeps its size and position gate, which stops
+body text the model named a footnote.
 
 **Measuring it again with no spend.** `readablestem eval order --set NAME --model-order`
-converts a layout gold set with the switch on and answers the page order's requests from a
+converts a layout gold set with this step and answers the page order's requests from a
 recording (`<cache>/layout-gold/NAME-order-answers.jsonl`, or `--order-answers FILE`),
 replayed offline; every other model step is refused and counted, as with no model. A request
 the recording does not hold is counted as a miss and the rules read that page. `--live
 --max-usd N` asks the model for the answers the recording lacks and adds them to it, one
 document at a time, up to `N` dollars for the whole run (the cap bounds reservations, not
 spend: set it several times the expected cost).
-
-**Heading levels from the page order: tried and removed.** A second prompt that also asked
-each heading's outline level (`PAGE_ORDER_LEVELS`) was built and measured live on
-`layout-dev-1` (60 documents, 267 gold pages, all 933 pages asked, 2026-12-03) against the
-first prompt asked fresh the same day: heading levels right 225 against 258 of 338 (86 against
-120 of 176 in the textbooks), pages right 222 against 227, faultless 165 against 170. Two
-fresh samples of one prompt differ by about 1 to 3 pages a count, so the loss is real. The
-cause is the design: a level belongs to the document's outline and the call sees one page.
-The switch, its prompt and `eval order --levels` were removed; levels stay the rules'
-(`heading_levels`). A document-level pass over the list of headings is the form to try next.
 
 ## Errors
 
@@ -5400,43 +4979,25 @@ most `PROBE_SEARCH_MAX` (40) probes and runs at most `PROBE_SEARCH_S` (300 s), e
 own time limit cut to what is left of them (a probe the clock ends is not taken for a failing
 page); past either, and when every page fails or the halves find nothing, the file fails with the first probe's error, as
 before. Two probes for each halving, so 2 * ceil(log2 n) find one bad page of n (14 for 100
-pages), 40 find two bad pages in 100 and every bad page of a file of up to 20 pages. A
-file of 100 pages with every page bad costs 41 child processes, not 199, and then fails. Cost on
-100 plain pages with one page whose child dies: 15 probes in 2.7 s (the probe of all of them
-alone is 0.7 s); with three such pages, 33 probes in 5 s. A page that hangs costs its whole time limit (60 s plus 2 s for each page after the first in
-the probe) each time it is in a probe that is run, which is why the search has a clock of its
-own: in a file of 5 pages, one such page is found in about four timeouts of 60 s or less; in a
-file of 100 pages the first timeout is 258 s and the halves (158, 108, 84 s ...) do not fit in
-the clock, so the file fails with the first probe's error after the search has used its 300 s
-(258 s for the first probe and 300 s for the search: 558 s at most; a probe that could start at
-299 s used to run its 158 s on top, 716 s). A page that makes MuPDF abort is quick: the child dies at once.
+pages), 40 find two bad pages in 100 and every bad page of a file of up to 20 pages. A page that
+hangs costs its whole time limit (60 s plus 2 s for each page after the first in the probe) each
+time it is in a probe that is run, which is why the search has a clock of its own. A page that
+makes MuPDF abort is quick: the child dies at once.
 
 The probe also guards table detection: `find_tables` renders the page for its layout
 model, where the known MuPDF aborts are, and it only ever runs on pages the probe passed.
-The 2026-10-08 evaluation ran 837 malformed files through the probe and then the table
-detector: the 41 that made MuPDF abort were all stopped by the probe, and none that
-passed it crashed the detector.
-`make fuzz-tables` repeats that check on mutants of the fixtures; run it before any
+`make fuzz-tables` checks that on mutants of the fixtures; run it before any
 PyMuPDF, pymupdf-layout or onnxruntime upgrade ([tables.md](tables.md), "Upgrade check").
 
-**A page the table detector cannot read** is a second, smaller case (`access.hunt_failures`,
-2026-11-25). Among the first things `page.find_tables` of the add-on does (after it has
+**A page the table detector cannot read** is a second, smaller case (`access.hunt_failures`).
+Among the first things `page.find_tables` of the add-on does (after it has
 drawn the page) is a reading of the page's text with MuPDF's table hunt on
 (`page.get_textpage` with the flags the add-on asks for, `access.HUNT_FLAGS`), which the
-probe does not make. On page 22 of arXiv 2501.02633 that reading ends the process with a
-segmentation fault in MuPDF 1.28.2; the probe passes the page, and the plain text read and
-the drawing are fine. The fault needs four of the flags together (`TEXT_COLLECT_VECTORS`,
-`TEXT_COLLECT_STRUCTURE`, `TEXT_TABLE_HUNT`, `TEXT_LAZY_VECTORS`; those four alone die, any
-three do not) and the document's structure tree: the PDF is tagged, the page is read once
-the catalog's StructTreeRoot or the page's own StructParents is taken away. Since 2026-12-07
-no page is run with a tree for MuPDF to find (`core/structure_move.py`: the tree is moved to a
-private catalog key at upload, and at the start of a conversion for a file stored before), so the
-page is read on moved bytes and the fault does not happen: measured on the page's original file
-(the one crash known) and on every page of the tagged census (60 files, the first 15 pages), the
-hunt child ends normally on moved bytes, and the page that died where it was is read. The guard
-that was built for the fault, a second child that reads a one-page copy of the page that died,
-is removed with its cause; the first child stays (see below), because the detector's own reading
-is MuPDF's and has faulted before.
+probe does not make. On a tagged PDF that reading can end the process with a segmentation fault
+in MuPDF 1.28.2 on a page the probe passes. The known cause is gone, because no page is run with
+a structure tree for MuPDF to find (`core/structure_move.py` moves the tree to a private catalog
+key at upload, and at the start of a conversion for a file stored before). The child below stays,
+because the reading is MuPDF's and has faulted before.
 
 So after the probe, `analyze` has a second child make that reading on every selected page
 the probe passed, one page after another, and write each page's number once the page is
@@ -5457,13 +5018,9 @@ follows (`_hunt_pages`):
   `PROBE_PER_PAGE_S` (2 s) for each page after the first; the pages not tried by then are
   `"none"` for this call. No one page may take more than `HUNT_PAGE_S` (6 s, twice the detector's
   own `DETECTOR_FREE_S`, since a busy worker is slower) once the document is open: the child is stopped, that page is
-  `"none"` for this call, and a new child goes on from the next page. Before this limit, a
-  page of 1,200 separate plot markers used the whole 36 s of a four-page file and none of its
-  three ruled tables was searched; now the marker page is left after 6 s and the tables are
-  searched (`starve.py` of the wave-19 performance review). What is drawn does not tell a slow
-  page beforehand (separate markers cost more than linearly, 500 of them 8.7 s; a page of
-  30,000 items of lines 0.5 s), so the time is counted and `tables.MAX_DETECTOR_ITEMS` stays
-  as it is. Evals and replays (`table_search_limited` False) have neither limit, so what they
+  `"none"` for this call, and a new child goes on from the next page, so one slow page does not
+  use the time of the others.
+  Evals and replays (`table_search_limited` False) have neither limit, so what they
   find does not depend on the machine.
 - It ends in any other way (an exit code of its own, a fault before
   it has written that the document is open): that says nothing of a page. An error is
@@ -5474,14 +5031,14 @@ follows (`_hunt_pages`):
 so a second `analyze` starts no child for those pages. An answer the clock gave is not
 remembered, and neither are the pages a failed child left: the next `analyze` of the
 document tries them again, so a page that hangs the child costs the whole limit in each
-analysis (a conversion makes two when the page-math pass is on). `"page"`
+analysis (a conversion makes two when the page order step answered). `"page"`
 is not stored in `_Document.detector_sources`. A page that is `"none"` is said the way a
 page the detector's time budget refused is said: `tables._detected` counts the search that
 was not made (`DetectorBudget.refused`), so the page is in `Layout.tables_not_searched`, the
 conversion writes the "not finished" fact `table_search` for it and the page carries the
 notice `tables_not_searched`; tables are still proposed from the page's own lines and
-rules. The detector's own ways out are counted apart (`DetectorBudget.missed`, listed in
-`Layout.tables_not_made`): a page over `MAX_DETECTOR_ITEMS`, the add-on not installed, a search
+rules. The detector's own ways out are counted apart (`DetectorBudget.missed`):
+a page over `MAX_DETECTOR_ITEMS`, the add-on not installed, a search
 that raises or gives nothing, a table whose grid cannot be read, a continued-table search that
 raises. Such a page carries the same
 notice and no "not finished" fact, since no limit stopped it.
@@ -5490,45 +5047,15 @@ A page the table step never takes to the detector (one kept as its image, one
 probe's memory cap and environment. There is no limit on their number but the time. The log
 names the page and what is read, nothing of the page.
 
-How often (2026-11-25, every page read where it is): on the 367 other public papers of the
-collection (11,079 pages read; one page left out for its 2.1 million items), the 60 development
-files (954 pages) and the 25 files of the corpus (1,202 pages) no page dies.
-
-What it costs, on the same files with the child's own steps (the items counted, then the
-reading): 391 s for the 11,080 pages of the papers, 42 s for the 954 pages of the
-development files and 11 s for the 1,202 of the corpus, 35 ms a page over all of them, and
-about 0.14 s to start the child, once for a document. 109 pages are not read for their
-items (98, 5 and 6). The slowest page takes 9.7 s (arXiv 2504.09024, page 15), and that is
-the counting of its 3.1 million drawn items, after which the page is left out; that paper
-is the one that uses most of its time, 12% of it, and no other document uses a tenth. The
-child also reads pages the detector will not (a page kept as its image, a page the table
-step's own test passes over): that costs time out of the same limit and nothing else. The
-detector makes the same reading again in this process, so a page that is slow here was as
-slow before, once.
-
-What it does not cover: a page turned on its side is read by the detector through a turned
+What the child does not cover: a page turned on its side is read by the detector through a turned
 one-page copy (`tables._find_turned`), which has no structure tree and is not tried by the
-child (no turned copy died in the count above); a page with Rotate is rewritten by
-`find_tables` before it is read (a matrix before its content, the MediaBox swapped, Rotate
-0), and the child reads it as it is stored (the known page dies both ways); a copy shows
-the layers the document switches off, so the detector may propose a table there that the
-page does not show (arbitration reads the page, so the layout was the same on the page made
-to try it); on a page with Rotate and a CropBox the detector's boxes are not in the shown
-page's frame, on the page or on its copy, and `find_tables` takes the CropBox off the open
-page (an older fault of the add-on on such pages, not this guard's; open in the plan); and
-any other MuPDF call the analysis makes in this process is guarded by the probe or not at
-all. The fault is MuPDF's and is not reported upstream yet (one public PDF, one page and
-four flags reproduce it). In production the conversion runs in a child of the worker
-(`web/isolated_convert.py`), so before this the paper ended as `conversion_crashed`: the
-job failed, not the worker.
+child; on a page with Rotate and a CropBox the detector's boxes are not in the shown page's
+frame (a fault of the add-on); and any other MuPDF call the analysis makes in this process is
+guarded by the probe or not at all.
 
 What the probe does not cover: the analysis itself (Python code in this process) has no
-time limit. Fragment resolution, run building, column detection and script attachment are
-indexed so a crafted page of thousands of rows stays near-linear (a 16-column page of
-1,760 tiny numeric rows took 66 s before this and takes about 0.3 s now; 28,000 rows take
-about 5 s), but a job of 30 such pages still holds the module lock for minutes. **For
-WP4/WP5:** full isolation (running `convert_pdf` for a job in a child process with a job
-time limit) belongs to the worker, which owns the job lifecycle.
+time limit of its own. The worker gives it one: a conversion runs in a child process with a
+time limit (`web/isolated_convert.py`).
 
 ## Cropping, the cache and threads
 
@@ -5544,11 +5071,6 @@ retention purge. `pipeline.run.convert_pdf` also calls `layout.release(pdf_bytes
 
 Crops render at `dpi` on a white background; when the long side would exceed `max_side_px`,
 the zoom drops so it fits (one pixel of headroom absorbs MuPDF's rounding).
-
-Speed (this machine, 2026-10-08): a 19-page DocBook spec analyzes in 0.3 s plus the probe;
-a page with a 4,000-marker scatter plot takes about 1 s, almost all of it in MuPDF's path
-extraction (`get_cdrawings`, which returns plain tuples; `get_drawings` and per-point
-PyMuPDF objects were three times slower). A crop takes about 0.1 s.
 
 ## Known failure modes
 
@@ -5640,99 +5162,14 @@ PyMuPDF objects were three times slower). A crop takes about 0.1 s.
 
 ## Tests and fixtures
 
-- `tests/test_layout_analyze.py` builds small PDFs with PyMuPDF for each rule (headings,
-  hyphenation, fraction bars, inline math, figures, columns, headers, errors).
-- `tests/test_layout_fixtures.py` checks three realistic PDFs printed by Chromium from HTML
-  in `tests/fixtures/layout/` (lecture notes with MathML and a running header, a two-column
-  handout, a worked example with a raster figure). The `browser`-marked test re-prints them
-  and checks the structure is unchanged. Regenerate with
-  `uv run python tests/fixtures/layout/make_fixtures.py` (needs `uv run playwright install
-  chromium`), and commit new PDFs only when the fixture tests pass on them.
-- `tests/test_layout_crop.py` covers crop sizes, rotation, the cache and its expiry,
-  threads, and the probe (a child that crashes or hangs, the damaged fixture);
-  `tests/test_layout_headings.py` covers levels, outline repair and confidence.
-- `tests/test_layout_structure_fixes.py` pins the 2026-11-02 structure fixes with PDFs drawn
-  in the test: bookmarks (levels, text, consistency, a tag winning), plain numbered lines
-  in sequence, run-in labels, math-italic in a heading, paragraphs over a page break (a
-  footnote and a running header between, a hyphen at the break, each reason not to join),
-  the document's spelling of compounds and inline math that wraps.
-- `tests/test_layout_slides.py` (the slide rules on made-up pages, the four Beamer decks and
-  `slides_steps.pdf`: steps dropped or kept, titles, headline and footline, columns, no line
-  of the last step lost, non-slide files read exactly as before, ligatures, UTF-16 page
-  labels, and the pipeline making no call for a dropped page).
-- `tests/test_ink_strokes.py` draws ink in each export style (stroked paths, filled shapes per
-  pen sample, filled outlines) on ruled, squared and dotted paper and in pastel ink, and
-  checks the recovered strokes against the drawn paths, in pen order; it also reads the two
-  ink fixtures (`ios_notes.pdf`, `ink_no_layer.pdf`) and the seeded writer that made them.
-- `tests/test_layout_lists.py` (bullets, ordered markers, siblings, nesting, false lists) and
-  `tests/test_layout_equations.py` (display-equation regions and equation numbers) pin the
-  layout v2 fixes from the eval pages and the smoke test.
-- `tests/test_page_types.py`, `tests/test_page_types_pipeline.py` and
-  `tests/test_page_types_browser.py` (`browser` marker) cover hidden text and page types
-  on synthetic PDFs from `tests/fixtures/handwriting/make_fixtures.py` (seeded ink in the
-  shapes note apps export, made-up text in the layers iPad notes apps and OCR programs
-  write, the design review's failing cases rebuilt; each under 100 KB, no real
-  handwriting or scan): each fixture's kind and what happens to it, which spans are
-  hidden, covered text on a turned page, the refusal codes, the time budget, that every
-  committed born-digital fixture has no hidden text and no kept page, an iOS-style page
-  never giving a text element and always a decision, one decision per reason, the
-  upload refused before any quota, the group decision on both review screens, axe and
-  320 px reflow. The routing review's cases (2026-10-09) are rebuilt there too: fake
-  redactions drawn with annotation tools, clip text with nothing painted, text under a
-  shading or a thick stroke, a scan with a CropBox, a timing diagram, machine-drawn
-  curves under a title, a hidden layer over machine drawings, rejected writing under a
-  short and a long title (and with the ink budget run out), a drawn page border, a
-  full-page plot and a slide's chart, blank template pages, and a title slide on a photo.
-- `tests/test_layout_silent_loss.py` rebuilds the silent-loss sweep's cases (2026-10-12)
-  small: boxes joined by plain lines, a step plot of separate lines, math drawn as
-  outlines, an icon, a benzene ring, a number line, hand check marks, crosses and one-stroke
-  marks, strokes over an equation, notes in the header and footer bands, white drawings
-  and writing on a dark slide, pictures with text on them, full-page pictures under a
-  line of text, small-pixel pictures drawn large, chart labels in the bands, a hidden
-  layer over a diagram with no picture; each must end in an element or a kept page.
-  Its controls pin what must still add nothing: boxes and panels round text, rules that
-  do not meet end to end, a repeated footer logo, a plain or gradient page background,
-  a spacer, a running footer and page numbers, white paint on the white page. The
-  second final verify's cases (2026-10-12) are committed fixtures built by
-  `make_fixtures.py` (`build_edge_cases`): `full_page_plots.pdf` (one-curve plots
-  filling the page, framed or not, axes as two lines or one L-shaped path: the axes,
-  tick labels and axis title are the figure's), `open_axes.pdf` (axes drawn as one path
-  of two separate lines), `timelines.pdf` (a timeline across the top of a page as one
-  path and as separate lines, and a running header over a rule, which adds nothing) and
-  `marks_over_text.pdf` (a check mark, a cross and a slash over typed lines, cut out; an
-  underline, a box round a word and a cancel stroke, still part of the text); with a
-  frame of four lines and a header rule with end marks as controls.
-- `tests/test_layout_drawings.py` rebuilds the drawings sweep's cases (2026-10-13)
-  small: slide and letter plots with a title, a note or a legend inside their axes, a
-  title slide's L-shaped accent and wave (no figure swallows its title), a scatter plot
-  with a legend, outlined bars on a baseline, a circuit with labels inside its loop,
-  flowcharts of filled boxes with open arrows and of boxes drawn line by line, a timing
-  diagram, a box plot, Fischer projections, bond lines, a one-line circuit of boxes and
-  wires, electron dots, an answer circled in red, check marks over an equation and drawn as a
-  filled ribbon, comb fields on an exam cover, and icons round a glyph. Its controls:
-  a worked example's frames with a grid of cell borders, a box of four lines whose
-  corners do not quite meet, blanks to fill in, a fraction bar, dot leaders, a circle
-  round a step number in the text's color, a red underline, a yellow highlight, and a
-  labeled scale.
-- `tests/test_tables_detect.py` and `tests/test_tables_fixtures.py` cover table
-  detection and how layout claims tables, on generated pages, the LaTeX
-  `latex/tables.tex` (Tectonic) and a Word-style page exported by LibreOffice
-  (`tests/fixtures/tables/`); see [tables.md](tables.md).
-- `tests/test_layout_latex.py` checks four documents written for the tests and compiled
-  by Tectonic, in `tests/fixtures/layout/latex/`: article notes (numbered equations,
-  `align`, limits, inline integrals, nested itemize/enumerate, a TikZ figure), a problem
-  set ((a)/A./(i) lists, a three-row derivation, `2.1`-style numbers), beamer slides
-  (triangle bullets, sans-serif math, a captioned figure) and a two-column handout
-  (matrices, bold vectors, `\neq`, a numbered projection). The `.tex` files are the
-  source; rebuild with `uv run python tests/fixtures/layout/latex/make_pdfs.py --tectonic
-  PATH` (deterministic, byte-identical with the same Tectonic version; PDFs must stay
-  under 300 KB).
-- The text pass: `tests/test_text_pass.py` (alignment with inline markers, link
-  rectangles, unsafe schemes, destinations, cross-reference edge cases, color rules,
-  the language and its change, on glyphs built in the test), `tests/test_text_language.py`
-  (detection on short and math-heavy text, tags), `tests/test_text_contrast.py`,
-  `tests/test_text_inline.py` (the HTML), and `tests/test_text_latex.py` on
-  `links_language_colour.tex` in the LaTeX fixtures folder (hyperref links, `\ref`
-  cross-references, a French quotation, colored text) and on PDFs built in the test
-  (rotated pages, a named destination, `/Lang`); its `browser` tests run axe-core on the
-  converted file and check that a long link wraps at 320 px.
+The tests are `tests/test_layout_*.py`, `tests/test_page_types*.py`, `tests/test_text_*.py` and
+`tests/test_ink_strokes.py`. The committed PDFs they read are made by scripts. Commit a new PDF
+only when the fixture tests pass on it.
+
+```bash
+uv run python tests/fixtures/layout/make_fixtures.py      # needs `uv run playwright install chromium`
+uv run python tests/fixtures/layout/latex/make_pdfs.py --tectonic PATH
+```
+
+The LaTeX PDFs are byte-identical when built again with the same Tectonic version, and must stay
+under 300 KB.
