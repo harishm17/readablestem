@@ -349,7 +349,8 @@ def test_a_document_is_deleted_by_keyboard_and_the_notice_takes_focus(site, brow
     activate(page)
     page.wait_for_url(re.compile(r"/app"))
     state = wait_focus(page)
-    assert state["role"] == "status" and "deleted" in state["text"].lower(), state
+    said = page.evaluate("document.activeElement.textContent").lower()
+    assert state["role"] == "status" and "deleted" in said, (state, said)
     context.close()
 
 
