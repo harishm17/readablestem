@@ -87,7 +87,6 @@ def _page(
             model=model,
             exam=exam,
             out=out,
-            check_omission=settings.image_pages_omission_check,
         )
     except BudgetExceeded as exc:
         out.calls += calls_made(exc)
@@ -112,7 +111,6 @@ def _read(
     model: str,
     exam: bool,
     out: ReaderOutcome,
-    check_omission: bool = True,
 ) -> ReaderOutcome:
     whole = page_reader.read_page(client, pdf_bytes, number, model=model, exam=exam)
     out.calls += whole.calls
@@ -146,7 +144,6 @@ def _read(
             png=out.png,
             model=model,
             route="page_reader_halves" if out.halves else "page_reader",
-            check_omission=check_omission,
         )
     except BaseException:  # the close-up calls made so far are kept, whatever stops the page
         out.calls += _close_up_calls(pieces)

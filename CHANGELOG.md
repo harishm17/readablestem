@@ -11,6 +11,13 @@
 - Several places of a page with the same doubt and the same proposed answer are one decision. Its
   card shows every place, one accept takes them together, and each can still be opened and
   answered alone.
+- On handwriting stored as pen strokes, the letter-case and raised-mark checks are gone (they found
+  about half or fewer of the errors put in); writing the reading left out is still looked for. On a
+  page the page reader read from its picture, the note about ink outside its blocks is gone: it found
+  none of 3 real losses and was wrong 28 times.
+- A page of drawings under a hidden text layer is one of two things: pen strokes are handwriting,
+  anything else is drawings. It is no longer refused as handwriting because its marks are simple
+  curves.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

@@ -225,7 +225,6 @@ def pages_used(env) -> int:
     [
         ("ios_notes.pdf", "is handwritten, so this tool cannot convert it. Its hidden text"),
         ("note_titled_layer.pdf", "is handwritten, so this tool cannot convert it."),
-        ("ios_single_curves.pdf", "is handwritten, so this tool cannot convert it. Its hidden"),
         ("ink_titled_pages.pdf", "cannot convert it. It has no text this tool can use"),
         ("ink_no_layer.pdf", "cannot convert it. It has no text this tool can use"),
         ("scan_ocr.pdf", "running OCR again will not help"),

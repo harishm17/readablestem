@@ -186,9 +186,6 @@ REASONS: tuple[Reason, ...] = (
         "species_mismatch",
         "accent_mismatch",
         "mark_mismatch",
-        "script_lost",
-        "script_added",
-        "script_moved",
         # a letter the course's notation memory has settled (what the instructor stated) written
         # in another style than the course says; a style difference on any other letter is a note
         "course_notation_mismatch",
@@ -373,7 +370,7 @@ REASONS: tuple[Reason, ...] = (
     *_rows(SOURCE, _T, "source_table_picture"),  # a picture beside a table cell the reader dropped
     # --- stored results only: no step raises these now. A row here keeps an older result's fixes
     # read as they were asked (`tier_reasons`); its words are in `web.messages`.
-    *_rows(FILE, _E, "box_ends"),
+    *_rows(FILE, _E, "box_ends", "script_lost", "script_added", "script_moved"),
     *_rows(NOTE, _E, "single_reading", "flag_policy"),
     *_rows(NOTE, _P, "maths_checked"),
     *_rows(

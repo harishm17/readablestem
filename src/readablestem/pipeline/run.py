@@ -2200,8 +2200,6 @@ def _convert(
             omitted_notes.setdefault(page, Counter()).update(lost)
         if image_summary is not None:
             page_reader_build.add_to_records(image_summary.per_page, omitted_notes)
-    if settings.image_pages_vector_checks and vector_pages and image_built:
-        image_page_vector.add_checks(elements, run.fixes, vector_pages)
     stops: list[NotFinished] = []
     watch.stage("assemble")
     elements, run.fixes = table_math.settle(elements, run.fixes)

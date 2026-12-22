@@ -2152,9 +2152,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   when every path is a hand mark over typed text (below), or when half its paths or more
   carry pen evidence in the stroke itself:
   - a page-type pen stroke (`page_type._candidate`: enough points, bends more than half a
-    circle, not jagged, not a blob, not a circle's arc: a turn
-    rate within 25% of its mean all along, all one way (`ARC_SPREAD`), as a printed seal's
-    open ring has);
+    circle, not jagged, not a blob);
   - an open stroke the same tests take for a pen stroke at any length
     (`page_type.pen_line`: a signature or a wavy line longer than the 90 pt stroke limit,
     which the page's own ink count keeps);
@@ -3069,18 +3067,12 @@ The decisions in the rules, with the measured values next to each threshold in t
 - **A scan is a picture of a page** (C1.5): images cover 85 % of the page, or half of it
   with no visible text at all. A slide title over a photo is a typed page with a figure.
   Hidden text with no picture of a page over vector ink (clean, or rows of writing the
-  checks rejected, or ink not analyzed) is handwriting (`invisible_without_image`). Over
-  machine-drawn vector content (text turned into outlines, stamped shapes: what an OCR
-  program writes over a vector page with no text layer) the page is `vector_no_text`: the
-  hidden layer is dropped and the drawings are read as figures. Machine-drawn means
-  evidence of it (`_machine_drawn`): more than 35 % of the complex shapes repeat exactly,
-  or fewer than half of them pass the pen-stroke tests. Marks with no such evidence under
-  a hidden layer and no visible text are pen strokes too simple for the stroke test (a
-  letter written as one curve): handwriting again, as in page-type-v5.1, which called
-  them a scan. With no picture at all (image coverage 0) a page is never a scan
-  (page-type-v5.4): under a typed title, drawings with 3 or more pen strokes are
-  `handwritten_ocr`, any other drawings `vector_no_text` (a slide's state diagram or a
-  flowchart whose labels an OCR program read was refused at upload as `scanned_ocr`).
+  checks rejected, or ink not analyzed) is handwriting (`invisible_without_image`). Over any
+  other drawings (text turned into outlines, a slide's state diagram whose labels an OCR program
+  read) the page is `vector_no_text`: the hidden layer is dropped, the page reader reads the
+  page's picture (`outlined_text`), and without it the drawings are figures. It is not called a
+  scan, which would refuse the upload. Letters each written as one curve, too simple for the
+  stroke test, are drawings here too.
 - **Near-white paint** (every color component 0.97 or more) is seen only on something
   darker painted under it (page-type-v5.4, `page_type.paint_visibility`, used by layout
   too): the topmost fill of 100 pt² or more at 50 % opacity or more painted before it
@@ -3429,29 +3421,8 @@ when `page_type` calls it `handwritten` (or `handwritten_ocr`) and `extract_ink`
 within the page's ink budget with at least 3 strokes (`image_page_vector.analyse`, through
 `layout.page_ink`). A scan, a photo, a typed page and a page over the caps go through the pass
 exactly as before. A clean re-render of the ink does not make the reader read better than a scan
-(docs/eval-handwriting.md), so the strokes serve checks, not re-reading. Three uses, none calling a
-model:
+(docs/eval-handwriting.md), so the strokes serve one check, not re-reading. It calls no model:
 
-- **Case check.** In a display equation's reading, a
-  plain letter among c, o, s, u, v, w, x, z is compared with the line's own letters: the x-height
-  from a, e, m, n, r and the capital height from digits, capitals nothing else is written like and
-  ascenders, each read off the glyph of that symbol. k is not measured (its small form is as tall
-  as K), nor are p and y (the tail hides the height). The ink must be nearer the other case than
-  `CASE_UP_AT` and `CASE_LOW_AT` allow (0.62 and 0.38 of the way from x-height to capital height).
-  A line with only one of the two heights takes the other as 1.55 times it; a line with neither
-  uses the hand's heights on the page when two other equations on it showed both. The symbols and
-  the glyphs must pair one to one, or nothing is said.
-- **Script check.** The reading's symbols (`reading`: LaTeX as symbols with the level each is
-  written at; fractions, roots, sums, matrices and accents over several symbols are not read) are
-  lined up with the glyphs (strokes whose x-ranges overlap and that are close in height) in writing
-  order. The baseline is fitted through the glyphs the reading puts on it (repeated medians, so a
-  stray script does not move it; a slope up to 0.25 is allowed); a glyph is raised or lowered when
-  it is no taller than 0.9 of the line's letters and its bottom is 0.45 above or 0.3 below the
-  baseline. A raised or lowered glyph that the reading has on the baseline or leaves out is "script
-  lost"; a script of the reading over a glyph as tall as the letters is "script added"; one raised
-  in the reading and lowered in the ink, or the reverse, is "script moved". A line whose baseline
-  scatters by more than 0.2 of a letter height, and a base with a subscript and a superscript
-  written one over the other, are not judged.
 - **Leftover ink.** Every glyph on the page must be near a block's box: within 1.2 glyph heights
   of it (the reader's boxes sit off handwriting by up to a line). Leftover glyphs within 3 glyph
   heights sideways and 1.5 vertically are one stretch; a stretch of 3 or more glyphs, outside the
@@ -3461,12 +3432,10 @@ model:
   comparison on such a page, and sees pale ink, which the raster threshold does not. It is off with
   `IMAGE_PAGES_OMISSION_CHECK`.
 
-The checks only add a failed warning to the equation's fix (`image_page.case_check` and
-`image_page.script_check`, sentences in `web/messages.py`); the fix stays a required decision with
-its status unchanged. What each finds, and how the thresholds were set, is in
-docs/eval-handwriting.md, "Checks from strokes". Inline formulas in a paragraph have no box of
-their own and are not checked. The thresholds are in `image_page_vector.py`; they were set on
-MathWriting ink drawn as paths and no real GoodNotes ink has been tried.
+Until pipeline 0.5.37 the strokes also checked the case of each letter and the raised and lowered
+marks of a display equation. Those checks found about half or fewer of the errors put in, and no
+real tablet ink had been tried, so they are gone; a stored result keeps their notes
+(`image_page.case_check`, `image_page.script_check`).
 
 ## The text pass (`pipeline/text_pass.py`, pipeline 0.4.0)
 
