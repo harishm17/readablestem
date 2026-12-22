@@ -52,7 +52,7 @@ the browser checks.
 | `alembic` | 1.20.0 | MIT | image | database migrations (migrations/) |
 | `annotated-doc` | 0.0.5 | MIT | image | needed by fastapi |
 | `annotated-types` | 0.8.0 | MIT | image | needed by pydantic |
-| `anthropic` | 1.15.0 | MIT | image | the client for the Claude models (models/anthropic_client.py) |
+| `anthropic` | 2.25.0 | Apache-2.0 | image | the client for the Claude models (models/anthropic_client.py) |
 | `anyio` | 4.15.1 | MIT | image | needed by anthropic, httpx, httpx2 and 3 more |
 | `authlib` | 1.9.1 | BSD-3-Clause | image | sign-in with an identity provider (web/auth.py) |
 | `certifi` | 2026.10.23 | MPL-2.0 | image | needed by httpcore, httpx |
@@ -121,7 +121,7 @@ the browser checks.
 | `sqlalchemy` | 2.1.5 | MIT | image | the database layer |
 | `starlette` | 1.7.0 | BSD-3-Clause | image | needed by fastapi |
 | `structlog` | 26.1.0 | MIT OR Apache-2.0 | image | structured logs with content-free fields |
-| `truststore` | 0.10.4 | MIT | image | needed by httpcore2, httpx2 |
+| `truststore` | 0.10.5 | MIT | image | needed by anthropic, httpcore2, httpx2 |
 | `ty` | 0.0.89 | MIT License | development | the type checker |
 | `typing-extensions` | 4.16.0 | PSF-2.0 | image | needed by alembic, anthropic, anyio and 13 more |
 | `typing-inspection` | 0.4.4 | MIT | image | needed by fastapi, pydantic, pydantic-settings |

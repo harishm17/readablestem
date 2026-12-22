@@ -623,7 +623,7 @@ class AnthropicVisionClient:
             "messages": [{"role": "user", "content": content}],
             "output_config": {
                 "effort": request.effort or self._settings.anthropic_effort_for(request.model),
-                "format": {"type": "json_schema", "schema": anthropic.transform_schema(schema)},
+                "format": {"type": "json_schema", "schema": _request_schema(schema)},
             },
         }
 
@@ -732,6 +732,25 @@ def build_sdk(
         max_retries=0,
         http_client=http_client,
     )
+
+
+def _request_schema(schema: type[BaseModel]) -> dict[str, Any]:
+    """The JSON schema of `schema` as every measured request has sent it. SDK 2 leaves out the
+    `type` beside an `enum`, which says the same in other bytes; it is put back, so that an SDK
+    release does not change what the model reads."""
+
+    def typed(node: Any) -> Any:
+        if isinstance(node, list):
+            return [typed(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        out = {key: typed(value) for key, value in node.items()}
+        choices = out.get("enum")
+        if isinstance(choices, list) and all(isinstance(choice, str) for choice in choices):
+            out = {"type": "string", **out}
+        return out
+
+    return cast("dict[str, Any]", typed(anthropic.transform_schema(schema)))
 
 
 def _sleep(seconds: float) -> None:

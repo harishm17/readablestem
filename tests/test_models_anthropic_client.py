@@ -13,7 +13,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, Literal
 
 import httpx2
 import pytest
@@ -161,12 +161,23 @@ def no_backoff(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 # --- the request ----------------------------------------------------------------------
 
 
-def test_key_is_sent_as_the_api_key_header_and_never_logged(caplog: pytest.LogCaptureFixture):
+def test_key_is_sent_as_a_bearer_token_and_never_logged(caplog: pytest.LogCaptureFixture):
     wire = Wire(message_body())
     with caplog.at_level(logging.DEBUG):
         run(wire)
-    assert wire.requests[0].headers["x-api-key"] == "sk-ant-test"
+    assert wire.requests[0].headers["authorization"] == "Bearer sk-ant-test"
     assert "sk-ant-test" not in caplog.text
+
+
+def test_a_choice_field_is_sent_with_its_type():
+    # What the model reads must not change with an SDK release (SDK 2 leaves this `type` out).
+    class Choice(BaseModel):
+        side: Literal["left", "right"]
+
+    wire = Wire(message_body(text='{"side": "left"}'))
+    run(wire, schema=Choice)
+    side = wire.body()["output_config"]["format"]["schema"]["properties"]["side"]
+    assert (side["type"], side["enum"]) == ("string", ["left", "right"])
 
 
 # --- the workspace header -------------------------------------------------------------
