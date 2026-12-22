@@ -631,7 +631,10 @@ cannot signal a process outside its domain. LibreOffice's child may also make a 
 says and will not start without it; the parent removes it afterwards, and the profile names
 LibreOffice's build so that it does not restart itself and trip over its own pipe
 (`web/office_convert.py`, `_build_id`). What the child starts itself (the layout probes,
-LibreOffice, the LaTeX sandbox of a source job) inherits all of it. A child that runs too long
+LibreOffice, the LaTeX sandbox of a source job) inherits all of it. The filter refuses the
+namespaces bubblewrap is made of, so inside this confinement the LaTeX sandbox is always the
+Landlock one; where Landlock's ABI is below 6, or `READABLESTEM_SANDBOX_BACKEND=bwrap`, the
+conversion child of a source job starts unconfined and bubblewrap holds LaTeX. A child that runs too long
 or is cancelled is stopped through its launcher (`sandbox.stop`: SIGTERM, which the launcher
 answers by killing and reaping everything the program started; then SIGKILL to the group as the
 backstop), so nothing it started is left behind. Railway has no user

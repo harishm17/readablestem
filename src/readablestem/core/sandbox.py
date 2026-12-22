@@ -658,8 +658,11 @@ def confined(
     (the conversion child's socket to its parent), as do stdin, stdout and stderr; the exit
     status is the program's. `source`: the conversion child of a LaTeX or Word source job, which
     runs its own sandbox (`run`) inside this one: it also takes the machine's source lock
-    (`exclusive`) and makes its cgroup under this process's. `sockets`: folders it may make a
-    Unix socket in, and nothing else there (LibreOffice's pipe, `uploads._office_child`).
+    (`exclusive`) and makes its cgroup under this process's. Only the Landlock backend can start
+    inside (the filter refuses the namespaces bubblewrap is made of), so where that backend is
+    not to be had (the kernel's ABI, or `env` names bubblewrap) this child is not confined, and
+    bubblewrap holds the LaTeX program as before. `sockets`: folders it may make a Unix socket
+    in, and nothing else there (LibreOffice's pipe, `uploads._office_child`).
 
     Where the kernel has no Landlock or the machine no filter (`confinement_available`), the
     command is started as it is, as before; the deployed probe fails on that
@@ -670,7 +673,8 @@ def confined(
     from readablestem.core import seccomp as filters
 
     program = filters.program(parser=True)
-    if program is None or landlock_abi() < 1:
+    needed = LANDLOCK_MIN_ABI if source else 1
+    if program is None or landlock_abi() < needed or (source and env.get(BACKEND_ENV) == "bwrap"):
         yield command, env
         return
     scratch = Path(tempfile.mkdtemp(prefix="rs-child-"))
