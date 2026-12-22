@@ -1,5 +1,5 @@
 """Equations in table cells, for the document task: how many of the gold table cells' formulas
-the converted page has in a table cell of its own (docs/tables.md, "Equations in cells").
+the converted page has in a table cell of its own (docs/eval.md, "Tables").
 
 An OpenStax table cell holds its formulas as MathML; the document task's equation scorer sees
 only the equations the pipeline made as elements of their own, and a table claimed by the table

@@ -463,8 +463,7 @@ def header_text(text: str | None) -> str:
     table-bench's predictions (which carry no such mark) score as before. A formula header
     the model reads as maths writes its text with the marks of the LaTeX it came from
     (`d_i`, `v_w (m/s)`, `10^-18`), where the PDF's own text has the letters and digits
-    (`di`, `vw (m/s)`, `10-18`): the marks `_ ^ { }` are not compared (2026-10-21: the cause of
-    most of the tables the model lost column-header exactness on, docs/tables.md)."""
+    (`di`, `vw (m/s)`, `10-18`): the marks `_ ^ { }` are not compared."""
     return _SCRIPT_MARKS.sub("", _RAISED.sub(r"\1", norm(text)))
 
 

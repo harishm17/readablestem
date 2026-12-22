@@ -1929,7 +1929,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   least `FORMULA_GLYPHS` glyphs with curves) and a sentence of the page (`SENTENCE_WORDS`
   words). Their curves alone must not make it a drawing and every row in it a label.
   `_formulas_in_a_box` finds it only when every mark drawn in the box is a formula or one of
-  two kinds of the box's own; anything else makes the box one figure. The marks of math are the
+  three kinds of the box's own; anything else makes the box one figure. The marks of math are the
   outlined glyphs, short straight
   strokes (a fraction bar, an overline) and tall brackets, clustered `FORMULA_GAP` apart (a word
   space). A cluster is a formula when it has two glyphs with curves, or one that stands in a line
@@ -2228,8 +2228,8 @@ math by the document's evidence; the equation step's own tiers then decide it.
   the text stays within its line and is not cut out, and neither is an arrow whose head reads as a
   radical sign.
 - Overlapping figures merge (a photo with arrows drawn on it). Text inside a figure, and
-  short labels (at most 25 characters) within 0.6 x font size of its edge or across it (a
-  tick label half inside the box), belong to it and grow its box. A math row is a label
+  short labels (at most 25 characters) beside it (the next rule says how near) or across its
+  edge (a tick label half inside the box), belong to it and grow its box. A math row is a label
   only when it is at most three glyphs (an axis variable `x` in CMMI). Running text does
   not: two prose lines (3+ English words each) that read as consecutive lines of one
   paragraph, and the short last line that continues them ("the three."), or a title-sized
@@ -3900,11 +3900,9 @@ other items is counted (`bad_join`) and read alone.
 `_answer_order`): layout builds its runs and its order from it and runs every later step of
 the rules on them, so kinds, markers and checks are still layout's. An answer whose page
 changed in between (the item fingerprint differs) is not applied (`stale_pages`). The second
-run is a whole layout run, so the step costs time: the 100-page bench document
-(`scripts/bench_runtime.py`) takes 55 s with it and 31 s without. The second run is made only
-when a page was answered. Each page is asked as soon as its picture is
-drawn (on the calling thread), so the pictures of the next pages are drawn while the calls are
-out.
+run is a whole layout run, so the step costs time. It is made only when a page was answered.
+Each page is asked as soon as its picture is drawn (on the calling thread), so the pictures of
+the next pages are drawn while the calls are out.
 
 **The page reader's pages.** With `FEATURE_PAGE_READER` on, the step does not ask about the
 pages the reader takes (`Layout.reader_routes`, before the reader runs): the reader builds them
