@@ -33,7 +33,7 @@ from pathlib import Path
 import httpx
 
 OAI_URL = "https://oaipmh.arxiv.org/oai"
-USER_AGENT = "readablestem-eval/0.1 (research; contact: harishm6250@gmail.com)"
+USER_AGENT = "readablestem-eval/0.1 (research)"
 NS = {
     "oai": "http://www.openarchives.org/OAI/2.0/",
     "ax": "http://arxiv.org/OAI/arXiv/",
