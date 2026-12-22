@@ -1190,7 +1190,7 @@ class _Renderer:
     owed_to: int | None = None  # the last page of a paragraph that goes on over page breaks
     footnote_ids: Collection[str] = ()
     noterefs: dict[str, str] = field(default_factory=dict)
-    # "pdf", or "latex" / "beamer" for a source (`DocumentResult.origin`): a source's
+    # "pdf", or "latex" / "docx" for a source (`DocumentResult.origin`): a source's
     # original is its own text, shown as written, never a missing picture.
     origin: str = "pdf"
     # Pages kept as a picture for unread content whose text is written too: page -> the
@@ -2484,7 +2484,7 @@ def render_html(
     both read "Page 5", and "Page 5" when none has. `pdf_pages` maps a page of this document to
     its page in the PDF it was cut from (a part of a longer file). `footnote_ids`: the element
     ids of footnotes (`Notice` code "footnote"), whose marks and notes are linked both ways.
-    `origin`: "pdf" or, for a document made from a LaTeX source, "latex" or "beamer"
+    `origin`: "pdf" or, for a document made from a source, "latex" or "docx"
     (`DocumentResult.origin`): the student note's first sentence says so. `pages`: how many
     pages the document has, when known, so the note can say "7 of 8" pages were left out.
     `unread`: the words and pictures a LaTeX source's reader did not read

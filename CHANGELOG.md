@@ -30,6 +30,8 @@
   gains none. A display formula the reader left out is now counted in the page's summary as an
   equation that is not MathML ("16 of 17 equations are MathML", was "16 of 16"), and stretches
   left out in one run of uncited lines are one decision.
+- Reading Beamer source (`FEATURE_BEAMER_SOURCE`, never on in production) is removed: a LaTeX slide
+  deck's source is always refused with "Upload the compiled PDF". A deck's PDF converts as before.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

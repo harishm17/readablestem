@@ -132,7 +132,6 @@ const appVariables = [
 const webOnlyVariables = [
   "EQUATION_FILE_FACTS",
   "FEATURE_BATCH_ZIP",
-  "FEATURE_BEAMER_SOURCE",
   "FEATURE_CLASS_LINK",
   "FEATURE_COURSE_GRANTS",
   "FEATURE_IMAGE_PAGES",

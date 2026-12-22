@@ -1555,7 +1555,6 @@ def _place_source(
             file.data,
             main=main_file,
             max_pages=s.max_pages_per_job,
-            beamer_ok=s.feature_beamer_source,
         )
     except source_intake.SourceRefused as exc:
         return Placed(file.filename, code=exc.code, status=SOURCE_STATUS.get(exc.code, 422))

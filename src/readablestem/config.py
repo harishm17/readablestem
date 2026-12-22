@@ -386,7 +386,7 @@ class Settings(BaseSettings):
     # measurement was made on it (`pipeline.page_reader.MEASURED`). The image-page path keeps
     # `image_pages_model`.
     page_reader_model: str = "claude-sonnet-5-5"
-    # LaTeX and Beamer source uploads (`readablestem.source`): a `.tex` file or a zip of a
+    # LaTeX source uploads (`readablestem.source`): a `.tex` file or a zip of a
     # project, converted by LaTeXML in a sandbox. Off until `readablestem ops sandbox-probe`
     # passes on the deployed image and the image was built with INSTALL_LATEXML (docs/security.md,
     # "Running uploaded TeX").
@@ -394,10 +394,6 @@ class Settings(BaseSettings):
     # A .zip of documents is a batch: each PDF and each LaTeX project in it becomes a document
     # (`web/batch_intake.py`, docs/web.md "Zip of documents and the batch page").
     feature_batch_zip: bool = False
-    # Beamer decks within LaTeX source: frames become sections, overlay steps follow the slide-deck
-    # rules (docs/web.md, "LaTeX source"). Only with FEATURE_LATEX_SOURCE; off until real decks
-    # have been looked at (the spike used decks written for it).
-    feature_beamer_source: bool = False
     # Word (.docx) uploads read from the file itself, not from a LibreOffice PDF of it
     # (`source.docx_reader`): headings, lists, tables with their header rows and spans, footnotes,
     # links, the picture alt text the author wrote and the equations typed in Word (read exactly,

@@ -143,13 +143,12 @@ def review_sentence(s: CheckedSummary) -> str:
 SOURCE_NOUNS = {
     "pdf": "PDF",
     "latex": "LaTeX source",
-    "beamer": "LaTeX slide deck",
     "docx": "Word file",
 }
 
 
 def source_noun(origin: str) -> str:
-    """The noun for a job's source: "PDF", "LaTeX source", "LaTeX slide deck", "Word file"."""
+    """The noun for a job's source: "PDF", "LaTeX source", "Word file"."""
     return SOURCE_NOUNS.get(origin, "PDF")
 
 

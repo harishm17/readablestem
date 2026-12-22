@@ -220,7 +220,7 @@ jobs:
           uv run pytest -n auto -rs
           tests/test_sandbox.py tests/test_ops_sandbox_probe.py tests/test_archive_intake.py
           tests/test_source_intake.py tests/test_source_reader.py tests/test_source_convert.py
-          tests/test_source_escapes.py tests/test_source_child.py tests/test_source_beamer.py
+          tests/test_source_escapes.py tests/test_source_child.py
           tests/test_web_source.py
       - name: Pytest (workflow-marked tests only)
         # Exit code 5 (no tests collected) fails the job.

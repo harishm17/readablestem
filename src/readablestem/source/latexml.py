@@ -116,8 +116,6 @@ def _env(extra: dict[str, str]) -> dict[str, str]:
 
 COMPAT = Path(__file__).with_name("compat.tex")
 _COMPAT_MOUNT = "/opt/compat.tex"
-BEAMER_COMPAT = Path(__file__).with_name("beamer_compat.tex")
-_BEAMER_MOUNT = "/opt/beamer_compat.tex"
 
 
 def convert(
@@ -126,7 +124,6 @@ def convert(
     out: Path,
     *,
     limits: sandbox.Limits | None = None,
-    beamer: bool = False,
     html5: bool = False,
 ) -> sandbox.Outcome:
     """Convert `src/main` (a path relative to `src`, no `..`): the XML at `out/XML_PATH`, then
@@ -149,15 +146,11 @@ def convert(
 
     prefix, extra, tools = _program("latexml")
     compat_file = sandbox.where(COMPAT, _COMPAT_MOUNT)
-    preload = [f"--preload={compat_file}"]  # what every source lacks (the file's header)
     ro += ((COMPAT, _COMPAT_MOUNT),)
-    beamer_file = sandbox.where(BEAMER_COMPAT, _BEAMER_MOUNT)
-    if beamer:  # definitions for the Beamer parts LaTeXML's binding lacks (the file's header)
-        preload.append(f"--preload={beamer_file}")
-        ro += ((BEAMER_COMPAT, _BEAMER_MOUNT),)
     first = sandbox.run(
         [
-            *prefix, "--nocomments", f"--path={work}", *preload,
+            *prefix, "--nocomments", f"--path={work}",
+            f"--preload={compat_file}",  # what every source lacks (the file's header)
             f"--destination={xml_out}/{XML_NAME}", f"--log={xml_out}/latexml.log",
             f"{work}/{main}",
         ],

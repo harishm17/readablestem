@@ -78,3 +78,9 @@ probe reports which of its steps fails (`landlock_step`, `landlock_errno`, `can_
 `/admin/health`). A switch takes effect only while the probe on the deployed image passes, and the sentence in
 decision 2 that the sandbox is bubblewrap should be read as "bubblewrap or Landlock". The alternative
 named in decision 3 (a separate service with no secrets) is still not built.
+
+## Update 2026-12-22
+
+Decision 7 no longer holds: reading Beamer source and its switch were removed. No real deck was
+ever converted with it, and a deck's PDF already converts. Beamer source is always refused with
+"upload the compiled PDF".

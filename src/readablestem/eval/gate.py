@@ -346,7 +346,6 @@ UNGUARDED_SETTINGS: dict[str, str] = {
     "FEATURE_CLASS_LINK": "sharing with a class: access, no request, no bar",
     "FEATURE_COURSE_GRANTS": "who may bring course notation: access, no request, no bar",
     "FEATURE_LATEX_SOURCE": "which file kinds the upload takes in (an eval converts PDFs)",
-    "FEATURE_BEAMER_SOURCE": "which file kinds the upload takes in (an eval converts PDFs)",
     "FEATURE_WORD_SOURCE": "which file kinds the upload takes in (an eval converts PDFs)",
     "OFFICE_INPUT_ENABLED": "which file kinds the upload takes in (an eval converts PDFs)",
 }

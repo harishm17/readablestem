@@ -80,7 +80,6 @@ value and where that value came from. This page does not repeat those values.
 | `MAX_UPLOAD_MB` (50), `MAX_PAGES_PER_JOB` (100), `MAX_CONCURRENT_UPLOADS` (3) | Upload limits (the last: uploads taken in at once per instance, one per user) |
 | `MAX_LARGE_UPLOAD_MB` (100), `MAX_SOURCE_PAGES` (500) | A file over the limits above, up to these, is kept so its pages can be chosen and converted in parts ("Large files in parts"); `MAX_LARGE_UPLOAD_MB` is also the most one upload request may carry, files together (the old 30 was sized for Cloud Run's 32 MiB request limit, which a Cloud Run deployment still has; Railway documents none). Equal to the limits above, they turn the feature off: such files are refused |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
-| `FEATURE_BEAMER_SOURCE` | Takes Beamer decks within LaTeX source ("LaTeX source" below). Off by default (production's value: the production profile); off, a Beamer deck is taken as a PDF and its source gets "cannot convert from source yet"; needs `FEATURE_LATEX_SOURCE` |
 | `FEATURE_BATCH_ZIP` | Takes a `.zip` of documents as a batch ("Zip of documents and the batch page" below). Off by default (production's value: the production profile) |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
 | `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $0.30 and 80; with `MODEL_PROVIDER=anthropic`, as in production, the dollar default is $1.00), so one dense page cannot use a long document's allowance |
@@ -957,8 +956,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   the lint has never scanned, reaches the same files. The sandbox is the limit here.
 - **Pages** (for the quota, counted at upload as an estimate): one per 3,000 characters of TeX or
   per figure (`\includegraphics`, a `tikzpicture`), whichever is larger, at least 1; more than
-  `MAX_PAGES_PER_JOB` is refused. Beamer decks are refused ("Upload the compiled PDF") until their
-  switch (`FEATURE_BEAMER_SOURCE`) is on.
+  `MAX_PAGES_PER_JOB` is refused. Beamer decks are refused ("Upload the compiled PDF").
 - **Classes and packages** (`source/support.py`, `SUPPORT`). Each class and package is on one of
   three lists. `bound`: LaTeXML 0.8.8 ships a binding for it (43 classes, 356 packages; a test
   where LaTeXML is installed compares the lists with `LaTeXML/Package/`, so an upgrade fails it
@@ -1012,7 +1010,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   table, subfigures); a `\captionof` caption goes to the picture just before it. `\intertext`
   is a paragraph between the equations, the paragraphs of a `quote` or `quotation` environment
   are a block quotation (`role="quote"`; `verse` stays plain paragraphs), `\date` is a line of its own, and a block that holds its
-  words with no paragraph inside (a Beamer `\framesubtitle`) is a paragraph. A formula LaTeX could
+  words with no paragraph inside is a paragraph. A formula LaTeX could
   not read that a table, a heading or a caption shows as LaTeX code makes that item a required
   decision (`source.read` / `source_formula_unread`). After the walk the reader counts what no
   rule read and no entry of its skip list (`ltx_reader.SKIP`, each entry with its reason)
@@ -1041,23 +1039,6 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   the `colour_used` notice. Runs for emphasis, line breaks, notes, roles, the language of a
   span and the quotation and `babel` definitions need Element v2 (WS16.2) and WS18.2 and are not
   read yet.
-- **Beamer** (`FEATURE_BEAMER_SOURCE`, off by default, needs `FEATURE_LATEX_SOURCE`): a deck is
-  read through LaTeXML's `beamer.cls` binding, which writes one `ltx_slide` per overlay step. A
-  frame is a heading (its title) and its content: sections are the top level, frames sit one level
-  below the section they are in (the title page's title is the document title). Of a frame's
-  steps only the last is written, plus any earlier step that shows something the last one does
-  not (`\only`, `\alt`, a formula or picture that changes), headed "(step 2 of 3)": the rule of
-  the PDF path's slide decks (docs/layout.md, "Slide decks"). Text a step covers (`\pause`,
-  `\uncover`, `\visible`) is not written for that step, and a list item a pause reveals is an
-  item of its own. LaTeXML 0.8.8's binding has no `block`, `alertblock`, `exampleblock`,
-  `columns`, `column` or `\institute`: `source/beamer_compat.tex` gives them as plain text and is
-  read first for a deck (`--preload`, mounted read-only in the sandbox). A deck counts one page
-  per frame (or per figure), not by characters; `DocumentResult.origin` is `beamer` and the student
-  note says "a slide deck". The spike behind it (E2) used five decks written for the purpose
-  (`tests/fixtures/source/beamer/`: 20 frames, 3 to 5 overlay steps in two of them): with the
-  compat file none of the 20 frames hit an unknown command (without it 3 did, 15 percent: a
-  block, a column and a block with `\institute`); **no real decks were tried**, which is why the
-  switch stays off.
 - **One at a time.** A source conversion takes a machine-wide lock (`sandbox.exclusive`, an `flock`)
   before LaTeXML starts and others wait for it, so the sandbox's limits (4 tasks, 512 MB of address
   space each) bound the whole server and not each conversion; the worker already runs one job at a

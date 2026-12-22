@@ -7,8 +7,8 @@ itself, once, in the background, when it starts and LaTeXML is in the image
 - one log line, `sandbox_probe result=PASS|FAIL <check>=<value> ...`: the probe's own check
   names and answers, nothing from a document, a setting or the environment;
 - the "sandbox" object of `/healthz/ops` (`SandboxStatus.public`);
-- the switch for everything that would run LaTeXML: `FEATURE_LATEX_SOURCE`,
-  `FEATURE_BEAMER_SOURCE` and a `FEATURE_BATCH_ZIP` zip that holds a LaTeX project take effect only
+- the switch for everything that would run LaTeXML: `FEATURE_LATEX_SOURCE`
+  and a `FEATURE_BATCH_ZIP` zip that holds a LaTeX project take effect only
   while `SandboxStatus.allows_source()` is true, that is, only when the last probe PASSED with
   `--require-latexml` semantics. Until it has finished, after a FAIL, or after a timeout, such an
   upload gets the existing 503 `source_unavailable` answer. A flag switched on by mistake can

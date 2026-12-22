@@ -1756,12 +1756,10 @@ class DocumentResult(BaseModel):
     # The image page pass (ADR 0007); None when the flag was off, and left out of the JSON.
     image_pages: ImagePagesSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # Where the document came from: "pdf" (every result before this field), "latex" (a LaTeX
-    # source converted by `readablestem.source`, which has no pages to show), "beamer" or "docx"
+    # source converted by `readablestem.source`, which has no pages to show) or "docx"
     # (a Word file read from the file itself, `source.docx_reader`). Left
     # out of the JSON for a PDF, so a stored result reads the same.
-    origin: Literal["pdf", "latex", "beamer", "docx"] = Field(
-        default="pdf", exclude_if=lambda v: v == "pdf"
-    )
+    origin: Literal["pdf", "latex", "docx"] = Field(default="pdf", exclude_if=lambda v: v == "pdf")
     # The symbols of the job's course the conversion was handed (`web.worker`, which hands them
     # over), for the job page's "Read with 6 symbols from ..." line. None: no record (a
     # result from before it, a document with no course, a source file), left out of the JSON;
