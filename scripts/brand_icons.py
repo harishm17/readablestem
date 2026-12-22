@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "src" / "readablestem" / "web" / "static"
 FONTS = STATIC / "vendor" / "fonts"
 SANS = FONTS / "source-sans-3-5.3.1-latin-{weight}.woff2"
-MATH = FONTS / "latinmodern-math.otf"
+MATH = ROOT / "scripts" / "assets" / "latinmodern-math.otf"
 
 ICO_SIZES = (16, 32, 48)
 TOUCH = {"apple-touch-icon.png": 180, "icon-192.png": 192, "icon-512.png": 512}
