@@ -9,12 +9,9 @@ matches web/db.py.
 from __future__ import annotations
 
 import pytest
-from alembic.autogenerate import compare_metadata
-from alembic.runtime.migration import MigrationContext
 from sqlalchemy import create_engine, inspect, text
 
-from readablestem.web import db
-from test_web_migrations import INSERT_JOB, INSERT_USER, migrate, upgrade
+from test_web_migrations import INSERT_JOB, INSERT_USER, migrate, schema_changes, upgrade
 
 STALE = "c4a7e9b05d18"
 REVISED = "e2b6d1f84a30"
@@ -95,8 +92,7 @@ def test_each_migration_downgrades_and_upgrades_again(tmp_path, revision, before
     engine = create_engine(url)
     try:
         assert columns(engine) >= added
-        with engine.connect() as conn:
-            assert compare_metadata(MigrationContext.configure(conn), db.Base.metadata) == []
+        assert schema_changes(engine) == []
     finally:
         engine.dispose()
 

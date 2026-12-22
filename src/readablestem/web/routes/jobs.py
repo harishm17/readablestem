@@ -58,7 +58,6 @@ from readablestem.web import (
     documents,
     events,
     export_store,
-    links,
     notation,
     office_convert,
     output,
@@ -2029,18 +2028,12 @@ def job_page_context(
     # with something to keep offers it (F-316).
     keeps = job.state is not None and job.state.keeps
     keep_until = retention.keep_offer(job.retention_mode, job.retain_until) if keeps else None
-    settings = get_ctx(request).settings
     context["keep_until"] = keep_until
     context["keep_hint"] = retention.keep_hint(keep_until) if keep_until else ""
     context["keep_label"] = retention.keep_label()
     context["retention_soon"] = retention.soon(job.retain_until)
-    link_until = None
-    if settings.feature_class_link and job.is_owner:  # the class link that decides the time
-        with session_scope(get_ctx(request).factory) as session:
-            row = session.get(Job, job_id)
-            link_until = links.keeping(session, row, settings) if row is not None else None
     context["retention_line"] = retention.kept_line(
-        settings, job.retention_mode, job.retain_until, link_until
+        get_ctx(request).settings, job.retention_mode, job.retain_until
     )
     return context
 
@@ -2910,18 +2903,11 @@ def view(request: Request, job_id: str, user: UserDep) -> Response:
     events.record(
         ctx.factory, ctx.settings, user.id, events.HTML_VIEWED, job_ref=job_id, once_per_visit=True
     )
-    return student_page(html)
-
-
-def student_page(html: str, headers: dict[str, str] | None = None) -> Response:
-    """The student version as the browser gets it: the bare HTML under the sandboxing policy
-    (`VIEW_CSP`: no script, no form, no access to the app). The one function that serves it, for
-    the owner's preview here and for a class link (`routes.class_link`), which adds its own
-    headers."""
+    # The bare HTML under the sandboxing policy: no script, no form, no access to the app.
     return Response(
         html,
         media_type="text/html; charset=utf-8",
-        headers={"Content-Security-Policy": VIEW_CSP, **(headers or {})},
+        headers={"Content-Security-Policy": VIEW_CSP},
     )
 
 

@@ -59,7 +59,6 @@ value and where that value came from. This page does not repeat those values.
 | `EMAIL_LOGIN_ENABLED`, `EMAIL_SENDER`, `EMAIL_LINK_MINUTES` | Sign in by an emailed one-time link (T3-10). **Off, and no email provider is wired in.** `EMAIL_SENDER` names a registered sender (`web/email_senders.py`); the settings check refuses `EMAIL_LOGIN_ENABLED=true` without one in any environment, and in production refuses a sender that is for development only, which today means always. See "Sign-in, sessions and CSRF" |
 | `FEATURE_WORD_SOURCE` | Off by default. Reads a `.docx` from the file itself with pandoc in the sandbox, in place of a LibreOffice PDF; the PDF route stays the fallback for what the reader does not take. See "Word files read from the file" |
 | `FEATURE_COURSE_GRANTS` | Off by default; needs `FEATURE_NOTATION_MEMORY`. Course grants (WS27.1, `web/shares.py`, `routes/courses.py`): the owner of a course gives a person, by the address they sign in with, the right to `view` or `review` every document in it, now and later. Off, the People section is not there, `/courses/{id}/people...` answer 404, and a `course_grants` row that exists gives no right. See "Course grants" below and docs/deploy-railway.md, "Before `FEATURE_COURSE_GRANTS` is turned on" |
-| `FEATURE_CLASS_LINK` | Off by default. The class link (WS27.2, `web/links.py`, `routes/class_link.py`): the owner of a ready document makes one link that opens the published student version at `/s/{token}` without a sign-in, until a last day at most 180 days away. Off, there is no section on the share page and `/s/...` answers 404. See "The class link" below and docs/deploy-railway.md, "Before `FEATURE_CLASS_LINK` is turned on" |
 | `OFFICE_INPUT_ENABLED`, `SOFFICE_PATH`, `OFFICE_TIMEOUT_S` | Word and PowerPoint uploads (T3-30). On by default but taken only where LibreOffice is installed (`SOFFICE_PATH`, else `soffice` on `PATH`); `OFFICE_TIMEOUT_S` (90) is how long LibreOffice may take for one file. See "Uploads and limits" |
 | `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS`, `FEATURE_NOTATION_MEMORY` | Content features, all off by default in code; which are on in production is in the production profile |
 | `EQUATION_FILE_FACTS` | Equation reading flag (docs/steps.md), off by default in code; production's value is in the production profile. Turning it on needs a `PIPELINE_VERSION` bump. The line context, the glyph checks, the corrections from the glyphs and the model's page order have no switch: they always run. Layout reads every page one way (docs/layout.md): it has no switches |
@@ -98,7 +97,7 @@ value and where that value came from. This page does not repeat those values.
 
 The routes themselves are the decorators in `web/routes/*.py` and `web/app.py`; that is the
 list. This table says who may call the main ones and what they do. It leaves out routes
-described in the section of their feature (sharing, courses, the class link, sign-in) and the
+described in the section of their feature (sharing, courses, sign-in) and the
 admin, SEO and file routes, so a route missing here is not a route that does not exist.
 `tests/_routes.py` names the routes the tests answer. In the Who column, `owner`, `review` and `view` are what a document's routes need
 (`routes.jobs.job_access`; "Sharing a document" below): the owner always has it, and a person
@@ -190,7 +189,7 @@ the owner shared the document with by email has it if their right is that one or
 | POST `/jobs/{id}/pages/{n}/omit`, `/restore` | review | Leave page `n` out of review and of the student file (T3-16), and put it back. From a kept-image card the form also sends `after=review` (and `view`): the reviewer then goes on to the next decision instead of the page tools |
 | POST `/jobs/{id}/tables/accept-clean` | review | Accept every table that waits with nothing wrong found in it (T3-11), one write |
 | POST `/jobs/{id}/tables/{element_id}/read-cell` | review | Read a table's math cell with the equation step and check it like a typed edit (T3-11); rate limited (`reread`), one read at a time, spend capped |
-| GET, POST `/jobs/{id}/delete` | owner | A "Delete “<title>”?" confirmation page (the file, its upload time, the decisions made on it; the button is named `Delete “<title>”`, cut at 48 characters, and "No, keep it" is a button of the same size); only a POST with `confirm=yes` from that page deletes the job and everything made from it (WCAG 3.3.4, works without JavaScript). The list's Delete links open it with `?from=app`, so "No, keep it" goes back to the list. The account, course and upload-discard confirmations follow the same pattern (`page-confirm` body class, compact footer), and so do the questions for removing a person (a course's People section, the share page, the Admin page), a symbol and a class link: one heading that is the question, a short paragraph of what is lost, and two choices of the same size, the destructive button named for the thing and "No, keep it". `_delete_notes.html` ("Not reached by deleting": backups, what was already sent to the AI providers) is added to the pages that delete stored documents, files, a course or the account, since only those leave copies behind; removing access deletes nothing, so those pages do not carry it. The older delete pages and the newer ones are the one shape (WS24.6, O-108) |
+| GET, POST `/jobs/{id}/delete` | owner | A "Delete “<title>”?" confirmation page (the file, its upload time, the decisions made on it; the button is named `Delete “<title>”`, cut at 48 characters, and "No, keep it" is a button of the same size); only a POST with `confirm=yes` from that page deletes the job and everything made from it (WCAG 3.3.4, works without JavaScript). The list's Delete links open it with `?from=app`, so "No, keep it" goes back to the list. The account, course and upload-discard confirmations follow the same pattern (`page-confirm` body class, compact footer), and so do the questions for removing a person (a course's People section, the share page, the Admin page) and a symbol: one heading that is the question, a short paragraph of what is lost, and two choices of the same size, the destructive button named for the thing and "No, keep it". `_delete_notes.html` ("Not reached by deleting": backups, what was already sent to the AI providers) is added to the pages that delete stored documents, files, a course or the account, since only those leave copies behind; removing access deletes nothing, so those pages do not carry it. The older delete pages and the newer ones are the one shape (WS24.6, O-108) |
 | GET, POST `/jobs/{id}/feedback` | view | The two optional questions after a download, on a page of their own; POST stores them as usage events, once per document (404 when the questions are off) |
 | GET, POST `/courses` | signed in | Courses (with `FEATURE_NOTATION_MEMORY` only, else 404): the user's courses; add one ("Courses and notation" below) |
 | GET `/courses/{id}/download` | owner | One zip of the ready documents converted for the course ("Several files, courses and download all"); `?format=` as for `/app/download` |
@@ -1357,7 +1356,7 @@ wants a colleague or an accessibility coordinator to read it or to review it wit
   Review as whole-row choices, each with what it allows; the Share button has when access ends
   beside it), the people with access with "Change ... to" and "Remove ..." (an outlined danger
   button that opens the question first, as every other Remove does) per person, the document's address to copy: a selectable read-only box that wraps, so the
-  whole address shows at any width (the class link's address is the same), plus a "Copy link"
+  whole address shows at any width, plus a "Copy link"
   button that `static/copy-link.js` shows (with a polite confirmation; without script the box is
   copied by hand). Beside the address the page says when the document is deleted (every share
   ends then) and links to the job page's keep controls. The sign-in wording names only the
@@ -1470,68 +1469,6 @@ that exists gives **no** right. Before turning it on read docs/deploy-railway.md
   covered from the moment a document joins until it leaves, expired before any grant is read, who
   may give a grant, the limit, what the owner and a grantee see, "Shared with you", erasure),
   `tests/test_web_courses.py`, `tests/test_web_migrations.py`, `tests/test_web_auth.py` (CSRF).
-
-### The class link (`web/links.py`, `routes/class_link.py`, `FEATURE_CLASS_LINK`, WS27.2)
-
-One link an owner makes for a whole class. Behind `FEATURE_CLASS_LINK` (off): with it off there is
-no section on the share page, `/s/...` answers the same 404 as any wrong address, and the public
-pages are unchanged. Before turning it on read docs/deploy-railway.md, "Before `FEATURE_CLASS_LINK`
-is turned on".
-
-- **What it gives.** `GET /s/{token}` serves the published copy of the student version: the HTML
-  stored as a `Blob` of kind `published` (its `element_id` is the version id of
-  `web.output.version_id`), through the same serving function as `/jobs/{id}/view`
-  (`routes.jobs.student_page`: the same `VIEW_CSP` sandbox). It is not a role and never passes
-  through `job_access`: a token opens this one address and nothing under `/jobs/...`, signed in or
-  not. No app header or footer, no `Set-Cookie` (the route never touches the session),
-  `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, `Cache-Control: private,
-  no-store`. A wrong, paused, removed, not-yet-open or closed token gets one identical plain 404
-  page; guesses are limited by address (`class_link_miss`, 20 per 10 minutes, then a 429; every
-  fetch also counts against `class_link`). `open_count` goes up by one per successful GET (a HEAD, which `seo.CrawlerRequestsMiddleware`
-  serves as a GET without the body, is not counted) and
-  `first_opened_at` is set once; nothing identifies a reader.
-- **Who may do what.** Only the owner (not a person the document is shared with, at any rank)
-  makes, pauses, resumes or removes the link, or updates the published copy (`routes/sharing.py`;
-  each asks `job_access` for the owner right and checks CSRF). "Remove the link" opens a
-  question first (`GET /jobs/{id}/share/link/remove`, owner only): it names the document and says
-  the link stops at once, its published copy is deleted and its address cannot be got back; the
-  POST is unchanged. The token is made like a sign-in
-  link's (`web.email_login`): 32 random bytes, and only the SHA-256 is stored (`token_hash`). The
-  address is shown once, in the answer to making the link; later the page shows that a link
-  exists, its label, dates, open count and published version. "Make a new link" removes the old.
-  The answer is the page itself, not a redirect: a redirect could carry the address only in the
-  URL or in the session cookie, which is signed but not encrypted. Making a link follows the
-  one submit rule (`link.make` in `web.forms.FORMS`), so a reload of that answer, which sends the
-  same form with the same request token, is answered with a redirect to the share page (no
-  address) and makes no second link; a link made on purpose is a new form and a new token.
-- **Ready only.** A link is made, and the copy updated, only while `output.export_state(job)` is
-  ready; the copy is the HTML at that moment and an edit afterwards changes nothing a class sees
-  until "Update the published copy".
-- **How long.** `closes_at` is required and at most 180 days after the link is made; `opens_at`
-  is optional (`links.is_live` answers "is this link open"). While a link is kept (not removed, not
-  closed; a paused or not-yet-open one still keeps it) `retain_until` is the latest `closes_at`
-  plus the window the document goes back to (`retention.after_link`: 24 hours for a `day`
-  document, 7 days for `week`, and for `dev` its 30 days from upload or a day after the last day,
-  whichever ends later), and there is no new retention mode. The document therefore runs out on
-  its own clock after the link closes: nothing releases it, it never reads as expired while the
-  link works or in the window after, and the purge needs no rule for links. Removing the link
-  (`retention.clock_after_link`) gives the earlier retention with the clock starting at the
-  removal. A document already kept longer for another reason (7 or 30 days) keeps that time: a
-  link only ever extends it, and removing the link does not shorten it. A new link replaces the
-  old one and the document follows the new last day; "Keep for 7 days" while a link is open makes
-  the week count from the last day too (`links.extend`). The hourly purge deletes the published
-  copy of every document no link keeps (`links.purge_copies`); a closed link's copy is never
-  served after `closes_at` (`links.find`, `is_live`), whether or not that purge has run. A link's
-  row is deleted with its document and 30 days after the link closes or is removed.
-- **Table** `job_links` (migration `b7d2f4a8c613`): `id`, `job_id` (cascade), `token_hash` (unique),
-  `kind` (`class` only), `label`, `opens_at`, `closes_at`, `paused_at`, `revoked_at`,
-  `first_opened_at`, `open_count`, `created_at`. `ops.retention.delete_jobs` deletes the rows and
-  the published `Blob` with the document.
-- **Not built.** `/s/{token}/listen`, Word or EPUB through a link, a link for a named person, and
-  any change to the privacy, terms or limits pages.
-- Tests: `tests/test_job_shares.py` (the link as a kind of visitor, the headers and no cookie,
-  owner-only, the one 404, the 180 days, ready only, publish and update, switch off),
-  `tests/test_ops_retention.py`, `tests/test_web_migrations.py`, `tests/test_audit_authz.py`.
 
 ### The sample document (`web/sample.py`)
 
@@ -1871,8 +1808,8 @@ review MF16). The `utc_text` filter is the plain text, for titles and attributes
 
 A day with no time of day is written by one function, `web.dates.format_day` (the `day` template
 filter): "October 9, 2026", or "Oct 9, 2026" with `'short'`, from a date, a time (put in UTC
-first) or an ISO date. It is used for the day a version was made, a policy's date, the last day
-of a class link, the offices summary's "Facts as they were on ...", the admin page's day columns, and a quota's reset time (`format_time`, "00:00 UTC"). The pipeline's
+first) or an ISO date. It is used for the day a version was made, a policy's date,
+the offices summary's "Facts as they were on ...", the admin page's day columns, and a quota's reset time (`format_time`, "00:00 UTC"). The pipeline's
 About-this-document date uses the same words (`checked_words.long_date`). Left as they were on
 purpose: the operator console and `ops` reports (ISO days, for sorting and pasting), machine
 `datetime` attributes and `<input type="date">` limits.

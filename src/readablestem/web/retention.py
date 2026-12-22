@@ -83,24 +83,6 @@ def restart_clock(job: Job, settings: Settings, now: datetime | None = None) -> 
     return True
 
 
-def after_link(job: Job, settings: Settings, closing: datetime) -> datetime:
-    """When a document that a class link keeps (`web.links`) is deleted, if the link closes
-    at `closing`: the retention it goes back to, with the clock starting at the closing. `day`
-    and `week` get a full window from then; `dev` its 30 days from upload, or a day from the
-    closing when those have gone."""
-    if job.retention_mode == "dev":
-        uploaded = as_utc(job.created_at) or closing
-        return max(uploaded + window(settings, "dev"), closing + window(settings, "day"))
-    return closing + window(settings, job.retention_mode)
-
-
-def clock_after_link(job: Job, settings: Settings, now: datetime) -> None:
-    """The class link that was keeping the document was removed (`web.links`): it goes back
-    to the retention it had, with the clock starting now, so nobody is surprised by a deletion
-    in the same minute."""
-    job.retain_until = after_link(job, settings, now)
-
-
 def can_keep_longer(job: Job) -> bool:
     """The job page offers "Keep for 7 days" unless the developer's 30 days apply."""
     return job.retention_mode != "dev"
@@ -150,36 +132,11 @@ def window_words(settings: Settings, mode: str) -> str:
     return span_words(window(settings, mode))
 
 
-def after_link_words(settings: Settings, mode: str) -> str:
-    """What the document gets after its class link's last day, as the end of a sentence that
-    has just named that day: "for 24 hours after that"; for `dev`, a day, or the rest of its
-    30 days from upload if that is longer."""
-    day = span_words(window(settings, "day"))
-    if mode == "dev":
-        return (
-            f"for {day} after that, or to the end of its {window_words(settings, mode)} from "
-            "upload if that is later"
-        )
-    return f"for {window_words(settings, mode)} after that"
-
-
-def kept_line(
-    settings: Settings,
-    mode: str,
-    retain_until: datetime | None,
-    link_until: datetime | None = None,
-) -> str:
-    """The job page's one line: the day and time the document is kept until, and why.
-    `link_until`: the last day of the class link that decides that time
-    (`web.links.keeping`)."""
+def kept_line(settings: Settings, mode: str, retain_until: datetime | None) -> str:
+    """The job page's one line: the day and time the document is kept until, and why."""
     when = format_when(retain_until)
     if not when:
         return ""
-    if link_until is not None:
-        return (
-            f"Kept until {when}: its class link works until {format_when(link_until)}, "
-            f"and the document is kept {after_link_words(settings, mode)}."
-        )
     if mode == "dev":
         return (
             f"Kept until {when}, {window_words(settings, mode)} after upload. "

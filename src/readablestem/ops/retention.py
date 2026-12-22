@@ -26,11 +26,6 @@ daily spend remain. A new table with a user id must be added there.
 Usage events (`web.events`) outlive the jobs they mention, by design, but not for ever:
 the same purge deletes every event older than `EVENT_RETENTION_DAYS` (400 days).
 
-Class links (`web.links`) keep a document until their last day plus the window it goes back to,
-which is in its `retain_until`, so this purge needs no rule for them. It deletes the published
-copy of every document no link keeps (`links.purge_copies`), and link rows go with their
-document and 30 days after they close or are removed (`links.purge_rows`).
-
 Problem reports (`web.reports`) go with their sender's account (`erase_user`), `CLOSED_DAYS`
 (30) after they are closed, and `MAX_DAYS` (180) after they were made, whatever their state
 (`purge_closed_reports`, `purge_old_reports`, run by the same purge).
@@ -59,7 +54,7 @@ from readablestem.ops.aggregate import (
     upsert_counts,
     utc_day,
 )
-from readablestem.web import export_store, forms, links, reports
+from readablestem.web import export_store, forms, reports
 from readablestem.web.database import insert_ignore
 from readablestem.web.db import (
     AuthIdentity,
@@ -72,7 +67,6 @@ from readablestem.web.db import (
     Event,
     Job,
     JobCall,
-    JobLink,
     JobNotFinished,
     JobShare,
     JobStage,
@@ -122,8 +116,6 @@ def purge_expired(
     """
     now = _as_utc(now or datetime.now(UTC))
     stats = PurgeStats(jobs_deleted=0, blobs_deleted=0, unaggregated_deleted=0)
-    with session_scope(factory) as session:
-        links.purge_copies(session, now)
     while True:
         with session_scope(factory) as session:
             batch = _purge_batch(session, now)
@@ -139,7 +131,6 @@ def purge_expired(
         stats.tombstones_deleted = purge_tombstones(session, now)
         stats.tokens_deleted = forms.purge(session, now)
         stats.reports_deleted = purge_closed_reports(session, now) + purge_old_reports(session, now)
-        links.purge_rows(session, now)
     get_logger(__name__).info(
         "purge_done",
         source=source,
@@ -307,7 +298,6 @@ def delete_jobs(
     blobs = combined + _deleted(session.execute(delete(Blob).where(Blob.job_id.in_(ids))))
     session.execute(delete(ReviewEdit).where(ReviewEdit.job_id.in_(ids)))
     session.execute(delete(JobShare).where(JobShare.job_id.in_(ids)))
-    session.execute(delete(JobLink).where(JobLink.job_id.in_(ids)))
     session.execute(delete(StepRecord).where(StepRecord.job_id.in_(ids)))
     session.execute(delete(JobCall).where(JobCall.job_id.in_(ids)))
     session.execute(delete(JobStage).where(JobStage.job_id.in_(ids)))

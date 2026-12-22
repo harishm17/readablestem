@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
+
+- The class link (a public address for a published student page, switched off since it was built)
+  is deleted with its setting `FEATURE_CLASS_LINK`. Its table `job_links` stays until the next
+  release's migration drops it; `alembic check` leaves it out (`web.database.TABLES_WITHOUT_A_MODEL`).
+
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 
 - A passage the page reader left out that the text-layer check cannot put back (20 letters or
