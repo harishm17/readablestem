@@ -1565,25 +1565,16 @@ never reaches the instructions, and that the equation's text layer is never sent
 | `tests/test_steps_equation_escalation.py` | half a fraction: a confident answer that passes every check still waits for a decision |
 | `tests/test_steps_equation.py` | every status path, the main model first and alone, the fallback reading that asks, the cross-check, strict schema, budget propagation, prompt version and context hygiene |
 | `tests/test_style_check.py` | the letter-style check: meaning-level and cosmetic cases, layout's bold and regular letters |
-| `tests/test_sign_check.py` | the sign and relation check: flips and drops that must flag, hyphens, ranges, product style, accents and long arrows that must not; tiers, escalation and the single confidence factor; the LaTeX fixtures' CMSY signs and the Chromium fixtures; a course page printed by Chromium (`browser`); a result stored by pipeline 0.2.0 still loads |
+| `tests/test_sign_check.py` | the sign and relation check: flips and drops that must flag, hyphens, ranges, product style, accents and long arrows that must not; tiers, escalation and the single confidence factor; the LaTeX fixtures' CMSY signs and the Chromium fixtures; a course page printed by Chromium (`browser`) |
 | `tests/test_notation_steps.py` | course notation: keys as words and LaTeX, the fenced block (first, capped, no notes), its own prompt only with entries, spoken readings, the course evidence in the style check (only where the PDF shows no bold), escalation, the bold letter fix without a model call |
 | `tests/test_layout_bold_letters.py` | bold letters in prose: evidence, labels, bold words, sentence capitals, the flag off, the course; no misses and no false positives on the LaTeX fixtures |
 | `tests/test_eval_notation_flags.py` | the false-flag count and `eval pipeline --notation` |
 | `tests/test_steps_figure.py` | the same for figures, plus decorative handling, tiny figures (main model at low detail) and a fallback description asking |
 | `tests/test_steps_figure_long.py` | long descriptions on and off: the request off is what it was, the long prompt and fenced labels on, cleaning and dropping long descriptions, the unsure note, values from the text or the image (and the note when nothing held them), a picture of a table as a grid, read out or a decision, the cut-off long answer and its retry, tables that are dropped, color only, number normalisation and the data grid |
 | `tests/test_steps_figure_exam.py` | exam mode off: the default prompt and its version; on: the exam prompt and version on every call (a tiny figure's cheap and main calls too), exam wins over long descriptions, the prompt's rules, none of the default examples, the shared output fields and the unchanged recorded identity |
-| `tests/test_steps_live.py` | `live_model`: a gold equation rendered from MathML in Chromium and a generated bar chart, through the real API |
 | `tests/steps_support.py` | helpers: settings that ignore `.env`, an equation and a figure element |
 
-Offline: `uv run pytest`. Live (costs about $0.01): `uv run --env-file .env pytest -m
-live_model tests/test_steps_live.py -s`.
-
-Live run on 2026-10-07: the three-row OpenStax equation (`2-2-speed-and-velocity/eq-005`)
-came back as `\begin{array}{rcl}` LaTeX, ACCEPTED at 0.99 confidence on `gpt-6.1-sol`
-($0.0037); the bar chart got "Bar chart with trips on the horizontal axis and speed in
-km/h vertically: Trip A averages 40, Trip B 90, and Trip C 150 km/h." (ACCEPTED, 0.99,
-$0.0033). That run used the prompts as they were before the `\%`, `\text{}` and
-decorative rules were added; the prompt versions have changed since.
+Offline: `uv run pytest`.
 
 ## Known limits
 
