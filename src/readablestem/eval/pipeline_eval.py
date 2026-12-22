@@ -2385,7 +2385,7 @@ def _document_section(
     item["latency_ms"] = result.stats.latency_ms or item["latency_ms"]
     item["prompt_versions"] = dict(result.prompt_versions) or item["prompt_versions"]
     # One item is one OpenStax section printed to a PDF of many pages: cost per PDF
-    # page is the figure to compare with production (`ops report`), not per item.
+    # page is the figure to compare with production, not per item.
     item["pdf_pages"] = result.stats.pages
     # The dev-v2 classes with gold but no equation/heading scorer (scripts, code,
     # glossary, hyphenated words): scored on the output HTML; absent without such gold.

@@ -440,14 +440,6 @@ SELECT sum(count) FILTER (WHERE category = 'cost_microusd') / 1e6
 FROM error_aggregates WHERE step = 'job' AND day >= current_date - 30;
 ```
 
-`readablestem ops report --days 7` prints the weekly error-analysis tables from these rows
-(with `DATABASE_URL` pointing at a database you can reach, like the other `ops` commands),
-including the review
-load (required decisions and optional notes per page, by step) and, per step (equation,
-figure, table, heading: every reviewable kind), the tier mix and the most frequent
-reasons for each tier. The opted-in export's labels carry the table proposal and the
-reviewed table too.
-
 ## Logs
 
 Every line on stdout is one JSON object. Railway's log viewer and CLI treat each key as an
