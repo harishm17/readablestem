@@ -101,7 +101,7 @@ def _decode(raw: bytes) -> str:
         return raw.decode("latin-1")
 
 
-def read_texts(kind: str, data: bytes, limits: arc.ArchiveLimits) -> dict[str, str]:
+def read_texts(kind: str, data: bytes) -> dict[str, str]:
     """The `.tex` files of the upload by path (a single `.tex` is `main.tex`), plus the other
     text files the lint should see (`.sty`, `.cls`, `.bib`...). Applies the zip limits."""
     if kind == "tex":
@@ -109,7 +109,7 @@ def read_texts(kind: str, data: bytes, limits: arc.ArchiveLimits) -> dict[str, s
             raise SourceRefused("source_zip_limits")
         return {"main.tex": _decode(data)}
     try:
-        archive, chosen = arc.plan(data, limits)
+        archive, chosen = arc.plan(data, arc.DEFAULT_LIMITS)
     except arc.ArchiveRefused as exc:
         raise SourceRefused(_ZIP_CODES.get(exc.code, "source_bad_zip")) from None
     texts: dict[str, str] = {}
@@ -200,7 +200,6 @@ def inspect(
     data: bytes,
     *,
     main: str | None = None,
-    limits: arc.ArchiveLimits = arc.DEFAULT_LIMITS,
     max_pages: int | None = None,
 ) -> SourceInfo:
     """Check an upload that `kind_of` called a source. Raises `SourceRefused`: a Beamer
@@ -210,7 +209,7 @@ def inspect(
         raise SourceRefused("source_bad_zip")
     if kind == "tex" and (not data or b"\x00" in data[:4096]):
         raise SourceRefused("source_no_main")
-    texts = read_texts(kind, data, limits)
+    texts = read_texts(kind, data)
     if lint.project_problem(texts) is not None:
         raise SourceRefused("source_unsafe")
     chosen = find_main(texts, main)

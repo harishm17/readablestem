@@ -760,29 +760,16 @@ def _letter_verdict(pdf: _LetterStyles, got: _MathLetters, letter: str) -> Style
     return "cosmetic" if differs else "match"
 
 
-def text_layer_style(
-    text_layer: str | None,
-    mathml: str,
-    *,
-    regular_letters: str | None = None,
-    course_bold: frozenset[str] = frozenset(),
-) -> StyleVerdict | None:
-    """Compare the letter styles of the PDF text layer and the transcription.
+def text_layer_style(text_layer: str | None, mathml: str) -> StyleVerdict | None:
+    """Compare the letter styles of the PDF text layer and the transcription of a table's cell.
 
-    None when the text layer says nothing about style: no styled letter and no letter
-    known to be plain (most PDFs without bold maths; a font that does not mark bold).
-    Otherwise "match", "meaning" (a weight difference on a variable, or a double-struck,
-    script or fraktur letter lost, which changes what a student reads: see
-    `_letter_verdict`) or "cosmetic" (any other difference). Only the letters both sides
-    contain are compared: the text layer may miss or reorder glyphs.
-
-    `course_bold`: letters the course notation writes bold
-    (`notation_memory.course_bold_letters`). When the text layer shows no bold at all,
-    such a letter it does not show to be plain, read as a plain variable and bold
-    nowhere, is "meaning" too: the course says the letter is bold and nothing in the PDF
-    says this one is not (`_course_bold_unseen`). Without course letters nothing changes.
-    """
-    letters = _style_by_letter(text_layer, mathml, regular_letters, course_bold)
+    None when the text layer says nothing about style: no styled letter (most PDFs without
+    bold maths; a font that does not mark bold). Otherwise "match", "meaning" (a weight
+    difference on a variable, or a double-struck, script or fraktur letter lost, which changes
+    what a student reads: see `_letter_verdict`) or "cosmetic" (any other difference). Only the
+    letters both sides contain are compared: the text layer may miss or reorder glyphs. An
+    equation has more to go by (`text_layer_style_check`)."""
+    letters = _style_by_letter(text_layer, mathml, None, frozenset())
     if letters is None:
         return None
     verdicts = set(letters.values())
@@ -829,7 +816,13 @@ def text_layer_style_check(
     says nothing about style. Passed on a match. A cosmetic difference is `style_cosmetic` and a
     meaning-level one `style_mismatch`, both notes (`core.triage.REASONS`: a heuristic about a
     font); a meaning-level difference on a letter the course's notation memory has settled is
-    `COURSE_NOTATION_CODE`, which asks."""
+    `COURSE_NOTATION_CODE`, which asks.
+
+    `regular_letters`: letters the layout knows to be plain. `course_bold`: letters the course
+    notation writes bold (`notation_memory.course_bold_letters`). When the text layer shows no
+    bold at all, such a letter it does not show to be plain, read as a plain variable and bold
+    nowhere, is a meaning-level difference too: the course says the letter is bold and nothing
+    in the PDF says this one is not (`_course_bold_unseen`)."""
     letters = _style_by_letter(text_layer, mathml, regular_letters, course_bold)
     if letters is None:
         return None

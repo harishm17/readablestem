@@ -1010,15 +1010,20 @@ class _PageView:
                 out[i] = hit
         return out
 
-    def picks_in(self, box: BBox, pad: float = CLAIM_PAD) -> dict[int, list[int]]:
+    def picks_in(self, box: BBox) -> dict[int, list[int]]:
         """What a table whose cells are the glyphs in `box` takes: per line, the characters
-        whose centre lies in the box (grown by `pad`), as `_text_grid` reads them, each word
+        whose centre lies in the box (grown by `CLAIM_PAD`), as `_text_grid` reads them, each word
         whole to the side that holds most of it (`_whole_words`). Unlike `picks`, no test is
         made of the line: a table the file states has its box from the characters of its cells,
         so what it holds is what lies in it."""
         out: dict[int, list[int]] = {}
-        x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
-        for i in self._centred(box, pad):
+        x0, y0, x1, y1 = (
+            box[0] - CLAIM_PAD,
+            box[1] - CLAIM_PAD,
+            box[2] + CLAIM_PAD,
+            box[3] + CLAIM_PAD,
+        )
+        for i in self._centred(box, CLAIM_PAD):
             line = self.lines[i]
             inside = [
                 x0 <= (ch.x0 + ch.x1) / 2 <= x1 and y0 <= (ch.y0 + ch.y1) / 2 <= y1
@@ -1029,16 +1034,21 @@ class _PageView:
                 out[i] = hit
         return out
 
-    def picks(self, box: BBox, pad: float = CLAIM_PAD) -> dict[int, list[int]]:
+    def picks(self, box: BBox) -> dict[int, list[int]]:
         """What a table with this box takes of the page's lines: the characters of each line
-        that lies in the box (its centre inside, grown by `pad`) and whose centre does too, by
+        that lies in the box (its centre inside, grown by `CLAIM_PAD`) and whose centre does too, by
         index. A line running across the box gives only the part in it, cut at a word gap: a
         word goes whole to the side that holds most of its width (`_whole_words`), so no word
         is said by a cell and by the page both. A line that does not lie in the box gives
         nothing (its characters in the box are its own), and neither does one that runs past
         both of its sides: a row of a table cannot go beyond the table on both ends, so that
         line (a title over a figure, with the table's box in its middle) is the page's."""
-        x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
+        x0, y0, x1, y1 = (
+            box[0] - CLAIM_PAD,
+            box[1] - CLAIM_PAD,
+            box[2] + CLAIM_PAD,
+            box[3] + CLAIM_PAD,
+        )
         out: dict[int, list[int]] = {}
         for i, line in enumerate(self.lines):
             lx0, ly0, lx1, ly1 = line.bbox

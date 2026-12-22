@@ -622,10 +622,10 @@ not be replayed on them.
 
 The text layer also says how letters are styled: layout writes a bold letter as a
 Unicode math bold one (`𝐝`), and Chromium and Word print math letters as styled code
-points (italic `𝑣`, bold `𝐯`). `text_layer_style(text_layer, mathml, regular_letters=...)`
-compares the styles of the letters both sides contain, occurrence by occurrence, and
-returns `None` (the text layer says nothing about style), `"match"`, `"meaning"` or
-`"cosmetic"`:
+points (italic `𝑣`, bold `𝐯`).
+`text_layer_style_check(text_layer, mathml, regular_letters=...)` compares the styles of the
+letters both sides contain, occurrence by occurrence. It returns `None` when the text layer
+says nothing about style, a passed check on a match, and otherwise the kind of difference:
 
 - **Meaning-level** (check `equation.text_layer_style`, code `style_mismatch`, a note since
   2026-12-05: a heuristic about a font asks nobody; confidence scaled by 0.6,
@@ -1093,7 +1093,7 @@ happens and every request is as before (same prompt, same version, same context)
   can use a letter both ways. Its version is recorded on
   every call that used it.
 - **Evidence for the style check.** The letter-style check stays the authority. One case
-  is added (`text_layer_style(..., course_bold=...)`): when the text layer shows no bold
+  is added (`text_layer_style_check(..., course_bold=...)`): when the text layer shows no bold
   at all (a font that does not mark it), a letter the course writes bold, not known
   plain there, read as a plain variable and bold nowhere in the transcription, is the
   meaning-level difference, `course_notation_mismatch` (a required decision: the course

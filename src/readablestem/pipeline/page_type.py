@@ -2450,12 +2450,6 @@ def _text_misses_picture(text: TextStats, coverage: float) -> bool:
     )
 
 
-def _probe_budget(budget_s: float) -> InkBudget:
-    """The upload probe's budget: the document's allowance of path items, and one deadline
-    for the whole document as the guard."""
-    return InkBudget(budget_s, per_page=False, items=PROBE_MAX_ITEMS)
-
-
 def _probe_ink(page: pymupdf.Page, budget: InkBudget) -> InkStats:
     if not budget.left():  # the guard: not even the drawings are read
         return InkStats(analysed=False, cause=INK_TIME, paths=1, marks=1)  # unknown
@@ -2464,17 +2458,16 @@ def _probe_ink(page: pymupdf.Page, budget: InkBudget) -> InkStats:
     return ink_stats(page, without_annotation_art(page, page.get_cdrawings()), budget)
 
 
-def probe_pages(
-    doc: pymupdf.Document, *, budget_s: float = PROBE_GUARD_S, count: bool = False
-) -> tuple[str | None, ImagePageCount]:
+def probe_pages(doc: pymupdf.Document, *, count: bool = False) -> tuple[str | None, ImagePageCount]:
     """`(refusal_code, image page count)` of a whole open document (the upload probe). Reads
     the text of each page first, so only a page that is not clearly typed pays for the drawings
-    and the ink analysis (within `PROBE_MAX_ITEMS` path items, and `budget_s` as the guard). A
-    page whose ink was not analysed is never refused: the conversion keeps it as an image with
-    a decision. Without `count` the text is read only as far as the first clearly typed page
-    (the document is then not refused and its count is not made); with it every page is read,
-    and the refusal and the count come from one analysis of the same pages (`count_image_pages`,
-    `ImagePageCount.unanalysed` for a page whose ink was not analysed)."""
+    and the ink analysis (within `PROBE_MAX_ITEMS` path items, with `PROBE_GUARD_S` for the
+    whole document as the guard). A page whose ink was not analysed is never refused: the
+    conversion keeps it as an image with a decision. Without `count` the text is read only as
+    far as the first clearly typed page (the document is then not refused and its count is not
+    made); with it every page is read, and the refusal and the count come from one analysis of
+    the same pages (`count_image_pages`, `ImagePageCount.unanalysed` for a page whose ink was
+    not analysed)."""
     candidates: list[tuple[int, pymupdf.Page, TextStats, float]] = []
     typed = False
     for number in range(doc.page_count):
@@ -2490,7 +2483,7 @@ def probe_pages(
             candidates.append((number, page, stats, coverage))
     if not candidates:
         return None, ImagePageCount()
-    budget = _probe_budget(budget_s)
+    budget = InkBudget(PROBE_GUARD_S, per_page=False, items=PROBE_MAX_ITEMS)
     hint = producer_hint(doc)
     records = [
         decide(stats, _probe_ink(page, budget), coverage, hint).to_record(number)

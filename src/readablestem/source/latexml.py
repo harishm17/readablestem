@@ -1,10 +1,10 @@
 """Run LaTeXML (`latexml`, then `latexmlpost`) on a project folder, inside the sandbox.
 
 `convert(src, main, out)` mounts `src` read-only at `/work` and `out` writable at `/out`, runs
-`latexml` (TeX to XML) and `latexmlpost` (XML to HTML5 with Presentation MathML), and leaves
-`out/doc.html` and the logs `out/latexml.log` and `out/post.log`. It returns an `Outcome`
-(core/sandbox.py); a refused, timed-out or failed run is reported as such and never raises for
-what the document contains. Graphics are not converted here (`--nographicimages`,
+`latexml` (TeX to XML) and `latexmlpost` (XML to XHTML with Presentation MathML), and leaves
+the page at `out/DOC_PATH` and the logs `out/latexml.log` and `out/post.log`. It returns an
+`Outcome` (core/sandbox.py); a refused, timed-out or failed run is reported as such and never
+raises for what the document contains. Graphics are not converted here (`--nographicimages`,
 `--nopictureimages`, `--nomathimages`): the pipeline's own figure step handles images.
 
 Development: LaTeXML is the distribution's `latexml` package (Dockerfile, `INSTALL_LATEXML`).
@@ -57,7 +57,6 @@ XML_NAME = "doc.xml"
 # Where `convert` leaves them, relative to its `out` folder.
 XML_PATH = f"xml/{XML_NAME}"
 DOC_PATH = f"html/{DOC_NAME}"
-HTML5_NAME = "doc.html"
 
 
 def ran_out_of_memory(out: Path) -> bool:
@@ -121,20 +120,14 @@ def convert(
     src: Path,
     main: str,
     out: Path,
-    *,
-    limits: sandbox.Limits | None = None,
-    html5: bool = False,
 ) -> sandbox.Outcome:
     """Convert `src/main` (a path relative to `src`, no `..`): the XML at `out/XML_PATH`, then
-    the XHTML at `out/DOC_PATH`. With `html5` the second step writes HTML5 instead
-    (`out/html/HTML5_NAME`, with `figure`, `figcaption`, `section` and `article` elements), which
-    is what the gold builders read; the site's conversions never ask for it.
+    the XHTML at `out/DOC_PATH`.
 
     Each step writes into a folder of its own and the second reads the first's read-only, so
     what a hostile document writes in the first step cannot stand in for the second's answer.
     Raises `sandbox.SandboxUnavailable` when the sandbox cannot start. The two steps share the
     wall-clock budget."""
-    limits = limits or LIMITS  # read now, so a test can lower the module's limits
     xml_dir, html_dir = out / "xml", out / "html"
     xml_dir.mkdir(parents=True, exist_ok=True)
     html_dir.mkdir(parents=True, exist_ok=True)
@@ -153,7 +146,7 @@ def convert(
             f"--destination={xml_out}/{XML_NAME}", f"--log={xml_out}/latexml.log",
             f"{work}/{main}",
         ],
-        ro=ro, tools=tools, rw=((xml_dir, "/out"),), env=_env(extra), cwd=work, limits=limits,
+        ro=ro, tools=tools, rw=((xml_dir, "/out"),), env=_env(extra), cwd=work, limits=LIMITS,
         log=out / "latexml.out", hide=HIDDEN_FILES,
     )  # fmt: skip
     # latexml exits 0 for "no obvious problems" and for warnings; 10 or more means fatal.
@@ -161,16 +154,16 @@ def convert(
         return first if not first.ok else sandbox.Outcome(1)
 
     prefix, extra, tools = _program("latexmlpost")
-    remaining = max(5, limits.wall_s - int(time.monotonic() - started))
-    second_limits = dataclasses.replace(limits, wall_s=remaining)
+    remaining = max(5, LIMITS.wall_s - int(time.monotonic() - started))
+    second_limits = dataclasses.replace(LIMITS, wall_s=remaining)
     html_out = sandbox.where(html_dir, "/out")
     xml_in = sandbox.where(xml_dir, "/xml")
     return sandbox.run(
         [
-            *prefix, f"--format={'html5' if html5 else 'xhtml'}", "--omitdoctype", "--pmml",
+            *prefix, "--format=xhtml", "--omitdoctype", "--pmml",
             "--nomathimages", "--nographicimages", "--nopictureimages", "--nodefaultresources",
             f"--sourcedirectory={work}",
-            f"--destination={html_out}/{HTML5_NAME if html5 else DOC_NAME}",
+            f"--destination={html_out}/{DOC_NAME}",
             f"--log={html_out}/post.log", f"{xml_in}/{XML_NAME}",
         ],
         ro=(*ro, (xml_dir, "/xml")), tools=tools, rw=((html_dir, "/out"),), env=_env(extra),

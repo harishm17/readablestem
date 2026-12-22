@@ -531,15 +531,13 @@ class Ink:
         # Ink is clearly darker than the paper: a scan's grain and a photo's shading are not.
         self.mask = gray < max(40.0, paper - 70.0)
 
-    def region(
-        self, units: tuple[int, int, int, int], pad: int = BOX_PAD
-    ) -> tuple[int, int, int, int]:
-        """The box (thousandths) as pixels, grown by `pad` thousandths, trimmed to its ink."""
+    def region(self, units: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+        """The box (thousandths) as pixels, grown by `BOX_PAD`, trimmed to its ink."""
         x0, y0, x1, y1 = units
-        px0 = max(0, round((x0 - pad) / 1000 * self.width))
-        px1 = min(self.width, round((x1 + pad) / 1000 * self.width))
-        py0 = max(0, round((y0 - pad) / 1000 * self.height))
-        py1 = min(self.height, round((y1 + pad) / 1000 * self.height))
+        px0 = max(0, round((x0 - BOX_PAD) / 1000 * self.width))
+        px1 = min(self.width, round((x1 + BOX_PAD) / 1000 * self.width))
+        py0 = max(0, round((y0 - BOX_PAD) / 1000 * self.height))
+        py1 = min(self.height, round((y1 + BOX_PAD) / 1000 * self.height))
         if px1 - px0 < 2 or py1 - py0 < 2:
             return px0, py0, px1, py1
         sub = self.mask[py0:py1, px0:px1]

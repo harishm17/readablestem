@@ -11,7 +11,6 @@ from __future__ import annotations
 import io
 import re
 import zipfile
-from datetime import UTC, datetime
 from html import unescape
 
 import pytest
@@ -22,15 +21,14 @@ from readablestem.pipeline import export_epub as ee
 from readablestem.pipeline.export_canvas import CanvasExportError, _parse
 from test_export_canvas import DATA_URI, source_html, source_ids
 
-MODIFIED = datetime(2026, 11, 2, 12, 0, tzinfo=UTC)
 XHTML = "{http://www.w3.org/1999/xhtml}"
 OPF = "{http://www.idpf.org/2007/opf}"
 MATHML = "{http://www.w3.org/1998/Math/MathML}"
 EPUB_NS = "{http://www.idpf.org/2007/ops}"
 
 
-def make(html: str, **kwargs) -> tuple[ee.EpubExport, dict[str, bytes]]:
-    export = ee.export_epub(html, modified=MODIFIED, **kwargs)
+def make(html: str) -> tuple[ee.EpubExport, dict[str, bytes]]:
+    export = ee.export_epub(html)
     data = ee.build_epub(export)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         return export, {n: archive.read(n) for n in archive.namelist()}
@@ -184,7 +182,8 @@ def test_metadata_makes_no_conformance_claim(made):
     assert "dcterms:conformsTo" not in meta
     for name in (ee.PACKAGE, ee.NAV, ee.CONTENT):
         assert b"conformsTo" not in parts[name] and b"EPUB Accessibility" not in parts[name]
-    assert meta["dcterms:modified"] == ["2026-11-02T12:00:00Z"]
+    (modified,) = meta["dcterms:modified"]  # UTC to the second, the one form EPUB allows
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", modified)
 
 
 # ---------------------------------------------------------------------- one synthetic page

@@ -550,17 +550,10 @@ def _chapters(body: _Node) -> list[list[_Node | str]]:
     return out
 
 
-def export_epub(
-    html: str,
-    *,
-    title: str | None = None,
-    modified: datetime | None = None,
-    identifier: str | None = None,
-) -> EpubExport:
-    """The EPUB parts of a finished document. `title` overrides the page's `<title>`;
-    `modified` is the `dcterms:modified` time (default now, UTC); `identifier` is the
-    publication's id (default a UUID made from the document, so the same document keeps the
-    same one)."""
+def export_epub(html: str, *, title: str | None = None) -> EpubExport:
+    """The EPUB parts of a finished document. `title` overrides the page's `<title>`. The
+    publication's id is a UUID made from the document, so the same document keeps the same
+    one."""
     root = _parse(with_medium(html, "EPUB"))
     for link in [n for n in root.walk() if "skip-link" in n.classes()]:
         _remove(link)  # a book has its own way in; the link only a web page needs
@@ -653,8 +646,8 @@ def export_epub(
     nav = _nav_document(title, lang, toc, pages, file_of)
 
     digest = hashlib.sha256("".join(documents).encode("utf-8")).hexdigest()
-    identifier = identifier or f"urn:uuid:{uuid.UUID(digest[:32])}"
-    stamp = (modified or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    identifier = f"urn:uuid:{uuid.UUID(digest[:32])}"
+    stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     # A moving picture may flash, and a gif or webp file can be one; this tool's own pages hold
     # no sound or motion otherwise.
     hazard = "unknown" if any(name.endswith((".gif", ".webp")) for name in images) else "none"

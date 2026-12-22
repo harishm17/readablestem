@@ -54,6 +54,12 @@
   before. The constants only a test read went with them
   (`triage.CLASSES`, `ABOUT_WORDING`, `LONG_PROMPT_VERSION`, `EXAM_PROMPT_VERSION`,
   `DARK_BACKGROUND`, `chem_check.STATES`).
+- Arguments no caller passed are gone: `of_result(version=, with_checks=)`,
+  `text_layer_style(regular_letters=, course_bold=)`, `export_docx(pandoc=, timeout_s=)` (the
+  program is the `pandoc` on PATH), `export_epub(identifier=, modified=)`,
+  `probe_pages(budget_s=)`, `image_page_vector.analyse(budget=)`, the `pad` of `picks`, `picks_in`
+  and the ink's `region`, `intake.inspect(limits=)`, `latexml.convert(html5=, limits=)` and
+  `pandoc.read(limits=)`.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

@@ -138,7 +138,7 @@ def _project(blob: bytes, tmp: Path) -> tuple[Path, str, set[str]]:
     project = tmp / "project"
     project.mkdir()
     try:
-        texts = intake.read_texts(kind, data, arc.DEFAULT_LIMITS)
+        texts = intake.read_texts(kind, data)
         from readablestem.source import lint
 
         if lint.project_problem(texts) is not None:

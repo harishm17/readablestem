@@ -382,19 +382,16 @@ def of_result(
     result: DocumentResult,
     *,
     reviewed_on: date | None = None,
-    with_checks: bool = True,
-    version: str = "",
 ) -> CheckedSummary:
-    """The summary of a stored result: what every web surface reads. `with_checks` False
-    for the page being written, whose checks are not run yet."""
+    """The summary of a stored result: what every web surface reads."""
     return summarize(
         elements=result.elements,
         fixes=result.fixes,
         left_out_pages=result.omitted_pages,
         pages=result.stats.pages or None,
-        html_checks=result.html_checks if with_checks else None,
+        html_checks=result.html_checks,
         reviewed_on=reviewed_on,
-        version=version or result.pipeline_version,
+        version=result.pipeline_version,
         origin=result.origin,
         unread=unread_of(result),
         cut_off_pages=cut_off_of(result),
