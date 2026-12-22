@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Columns are found in any script that parts words with spaces (Greek, Cyrillic, Hebrew, Arabic),
+  and on pages of four or more: such pages were read line by line across the gutters.
+
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
 - A decision carried onto a corrected file never copies or affirms words the new file changed (a

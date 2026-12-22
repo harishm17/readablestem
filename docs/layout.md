@@ -518,11 +518,17 @@ only.
 - *Vertical.* In a segment, a white channel of at least 7 pt (`CHANNEL_PT`) with at least three
   lines each side (two on a slide) that have a line of the other side at their height (the pieces
   a formula cuts a line into are one line), and a line of three words or more, cuts it in two.
-  Only the channels that count are counted: the numbers in a margin are a channel with no
-  words, and a segment with more than two channels that count is not cut. Each side is cut again,
-  so a page has at most three columns. A column at most 0.35 of its neighbor's width
+  Only the channels that count cut: the numbers in a margin are a channel with no
+  words. Each side is cut again, so a page has as many columns as it has such channels. A word is
+  two letters or more of any script. A column at most 0.35 of its neighbor's width (the widest
+  column of text on the other side: three columns together are no neighbor)
   and at most 0.6 filled is a notes column: it is read after the body block it stands beside (at
-  block level) or after the whole body (at row level).
+  block level) or after the whole body (at row level). Limits: Chinese and Japanese part no words
+  with spaces, so their columns are not cut (it would take a count of characters); and the columns
+  of a page in Arabic or Hebrew are each read whole, but from the left (the order of the columns
+  would have to follow the direction of the text). Four or more columns whose lines all stand on
+  one grid can still be taken for a table (`tables._text_block_dropped` knows running text by a
+  cell of six words or a quarter of the page's width, which so narrow a column does not have).
 - *Boxes (rule 2).* A rectangle drawn at least 40 x 18 pt and less than 0.8 of the page, holding
   at least two lines and crossed by none, is cut as a region of its own, ordered inside itself
   and read as one item. Touching filled pieces are joined. With text beside it, it is read at
@@ -533,7 +539,8 @@ only.
 1. Flat bands: one-column bands continue a one-column segment.
 2. Box regions (above).
 3. Section breaks in a column pair: `order._section_break` with `_ColumnExtent`, captions in the
-   extents, items taller than 2.5 body lines skipped, one line of large type allowed to be as
+   extents, items taller than 2.5 body lines skipped, items with another beside them in
+   their own side (columns inside it) skipped, one line of large type allowed to be as
    wide as its column; a short item directly above a spanning item opens it.
 5. Footnote zones: lines at most 0.92 of the body size at the foot of a column, at most 40 % of
    it, are read at the end of the page.
