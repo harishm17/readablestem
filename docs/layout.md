@@ -175,115 +175,65 @@ The order and the regions of a page are found by rules, with no learned layout r
    per page): the file says other words for part of the page than the ones printed, and the
    printed words were used. A page that keeps ActualText gets none, and neither does a page
    kept as an image.
-2. **Running headers, footers and other decoration.** A line whose center is in the top or
-   bottom 7 % of the page is dropped when its text, lower-cased with digits replaced by
-   `#`, appears in the same band on at least half of the reference pages (and at least
-   two), unless it stands out and changes: a line at least 1.15 x body size, or bold and
-   within 0.5 pt of the body size or larger, whose exact text differs between pages
-   (`Problem 3 (15 points)` at the top of each page) is
-   content and stays. A fixed text (`PHYS 101 Lecture Notes`) goes whatever its size.
-   A running head or foot is a line that stands apart from the body and repeats; the band
-   (`MARGIN_PLACE_BAND`, the top and bottom 14 %) only bounds
-   the search. A head whose words change with the section (a textbook's chapter title on the
-   right pages and the section title on the left ones, with the page number beside it) sits
-   lower than the 7 % of an exact repeat, and so does an arXiv head set at 10 to 14 %. The
-   line stands apart when it is smaller than the body by 0.5 pt, italic, or in another font
-   family (`_MarginFilter.apart`), and the text below does not go on from it (`page._attached`:
-   a row less than 0.6 of its height from a kept row next to it towards the middle of the
-   page stays, since it goes on from the text). It repeats when a row at the same height
-   (within 2 pt) and size (within 0.5 pt) stands on at least half of the pages of its side of
-   the book (odd or even: heads differ left and right), and two. No file is decided to have
-   no sides: each row is tried at the place of its own side first and, where that fails (an
-   excerpt of chosen pages, one side only, whose odd and even pages are not a book's, is
-   what fails the most), at a place for every page (`_repeated_places`, one test, `_repeats`,
-   for both; the place's side is `parity`, `None` for the place of every page), which needs
-   half of all the pages, and two, and holds only a row that is the one row of words on its line
-   (`_alone_on_line`: a page number beside it is allowed, two captions on a line are not).
-   A row is a head's or a foot's by more than its place: a whole number on it counts up with
-   the pages (`_counts_up`: the number goes up by the pages between one page of the place and
-   the next on half of those steps, so an excerpt joined from parts of a book, which jumps at
-   each join, still counts), or the same words with letters in them stand at the place: on two
-   pages of a side (`PLACE_SUPPORT`), or, at the place of every page, on as many pages as the
-   place has (half of all of them, and two), so that a note that differs from page to page is
-   no head. (The place alone would also take the last line of a footnote or a slide's source line.)
-   A row that opens with a character at most 0.85 of its size (a note's mark) is never a head. What is
-   taken at a place of every page, or beyond 10 % of the page's height
-   (`MARGIN_PLACE_CORE`), is never a line with a blank to fill in, written or drawn
-   (`Name ____`, a run of dots, or a thin line, at most 1 pt thick and shorter than half the
-   page's width, so that a rule across the page that sets a head off is none, within a line's
-   height of the row and over it: `_is_fill_in`, `_blanks`; an instruction to the student
-   whatever page it repeats on), nor the label of a column (`_heads_column`: a row inward of
-   it within `MARGIN_LABEL_GAP` (3) lines that starts where it starts and is no wider, the
-   "Name" over an answer sheet's column of cells). A repeated heading (`Solution`, `Example`) is
-   bold and as big as the body or bigger, so it is not apart from it and stays; a first line
-   of the body in the band stays too. A bare page number that shares a line with a line that
-   stays (a table cell) is not dropped, and a number set at heading size is a chapter number,
-   not a page number.
+2. **Running headers, footers and other decoration.** A line is furniture only when other
+   pages of the file show it at the same place: a number that counts up with the pages, or the
+   same words. One page alone proves nothing, since the last line of a page may be its last
+   answer ("150", "mild"), so a one-page file has its page number read out.
+   The search (`_MarginFilter`) covers the top and bottom 14 % of the page
+   (`MARGIN_PLACE_BAND`) of the reference pages: the analyzed pages plus their neighbors, up
+   to 24, so analyzing one page of a long PDF still recognizes its header. A place
+   (`_Place`) is one height (within 2 pt) and one size (within 0.5 pt).
 
-   A page number is not set apart from the text by its type (A4 papers set it in the body's
-   size), so it is known by its series. A bare number alone on the outermost line within
-   `MARGIN_SHAPE_BAND` (12 %) of an edge, on at least half of the pages and two, never set at
-   heading size, that counts up with the pages (`_edge_number`, `_number_places`) goes without
-   standing clear of the text and without being set apart, when its value is the page's there
-   (`_offsets`: its page index plus an offset that stands on two pages of the series; the
-   same test for the mates below). Such a number may stand less than a line from the text, so a
-   clear space (`SHAPE_CLEAR`) is not asked of it. The number at the start or end of
-   the line of a head taken by place counts up too, in the zones where the numbers beside
-   heads count up (`mate_numbers`, `_mate_zones`): it goes with its head, and only a row that
-   place or the text repeat took makes a mate, so the number of a cell next to a row of words
-   stays. A number that does not count up is a score, not the page's.
+   - **Numbers.** The page's number on a line is the one number on it, at its start or end:
+     a row that is no more than that (`7`, `- 12 -`, `Page 3 of 9`, `iv`), or a row of words
+     that opens or ends with it (`316 9 • Work`, `Notes, page 3 of 9`). The numbers at a place
+     count up (`_counts_up`) when they go up by the pages between on half of the steps from one
+     page to the next (an excerpt joined from parts of a book jumps at each join), or by no less
+     on every one of two steps or more (chosen pages of a longer file). A page's number goes
+     when its value is on that series (`_offsets`; the overlay steps left out of a slide deck are
+     not counted, `_position`), it is not set as large as a heading, and
+     its line does not hold words that stay (it is then a question's number or a table cell).
+   - **Words.** A line goes whole or not at all. A line set apart from the body text (smaller
+     by 0.5 pt, italic, or in another font family, and not as large or bold as a heading:
+     `_MarginFilter.apart`) goes when its place is a head's, which is a place where rows stand
+     on half of the pages, or of the odd or the even ones (the heads of a book differ left and
+     right), and two at least; and when either the page's number is on the line (the words may
+     then change with the section) or the same words stand there on another page. A line set as
+     the body is may be an instruction ("Show all work."): it goes only when the same words
+     stand on that many pages inside the outer 7 % (`MARGIN_BAND`), and it is read once, on
+     the first page that has it.
+   - **What stays.** A line with a blank to fill in, written or drawn (`_is_fill_in`: `Name
+     ____`, a run of dots, a thin line shorter than half the page over it), and a line the
+     text goes on from (`page._attached`: less than 0.6 of its height from a kept row towards
+     the middle of the page, as the last line of a footnote).
 
-   A head or foot that no other page repeats (a one-page file, a
-   page cut from a journal) is found by its shape (`_MarginFilter.by_shape`): at an edge of the page, up to 4 lines that stand together in the outer 12 %
-   (each less than a line from the one before) and then a line's height clear of the rest of
-   the page, none set as a heading (1.15 x body or bold), one of them with a page number at
-   its start or end (digits, or `Page 3 of 9`; a bare year is not one). A page number alone on
-   its line is taken on a file of any length (a number 90 % of the way down an A4 page is
-   outside the 7 % band; one that counts up with the pages is taken without a clear space, above); the lines with words, only when the reference holds one page, since
-   on a longer file their words repeat and the repeat rule has them, and only with a number
-   that says it is a page's (`Page 3`, `Page 3 of 9`, `3 of 9`) or with every word of the
-   stack set at least 0.5 pt smaller than the body text, as a running head is: the name line
-   and the points of a one-page quiz end in a bare number as a running head does (`Points:
-   ... 25`, `Total marks ... 50`), but they are set as the body is, and they stay. A journal's
-   head with a bare page number beside its name, in type smaller than the body, goes; a
-   footnote above a bare number stays when one of its rows is eight words or more that open
-   in lower case (the rest of a sentence from the page before). A head with no page
-   number beside it (a draft stamp, a title) stays; a table's last row or a note has a line
-   under it a line away, so it never stands clear. What goes is counted as `furniture` left
-   out, as on a longer file.
-   Known costs: a file of 2 to 4 pages that repeats a small or italic line (an instruction like
-   "Show all work for full credit") at the same height within 14 % of an edge on half of its pages
-   loses it, since two repeats are all the evidence so short a file has; and a blank drawn thicker
-   than 1 pt or as long as half the page (a box to write in) is not known as a blank. The
-   reference pages are the analyzed pages plus their neighbors, up to 24 pages, so
-   analyzing one page of a long PDF still recognizes its header. Bare page numbers (`7`,
-   `Page 3 of 9`, `iv`, `- 12 -`) in the band are always dropped from the text (the page markers of
-   the output still carry them: `pipeline/page_labels.py` reads the PDF's page labels and the
-   numbers printed in the margins separately, docs/output.md "Navigation"). Figures in the band
-   (raster images, and drawings clustered within the band) whose box, rounded to a point,
-   repeats on half of the reference pages are logos and are dropped too. Watermarks go:
-   diagonal text at least 2 x body size, and rotated text repeated at the same place on
-   half of the reference pages. One line goes without repeating (`_is_side_stamp`): the stamp arXiv prints up the left margin of a paper, a turned row whose words
-   are the stamp's, whole (`arXiv:2403.06391v1 [quant-ph] 10 Mar 2024`; an identifier of
-   the old form may have no subject in brackets). It stands on one page (the first, or the
-   first of a supplement bound in after the paper: the rule takes it on any page). It is known by its words and not by its place: a turned line at the edge of
-   a page may be the title of a chart's axis, and no place tells the two apart. The same
-   words set upright (the last line of a reference, a footer) are text. Limits: no other
-   stamp is known (a turned "Downloaded from ..." line that stands on one page is still
-   read), and a stamp that runs off the page so that its date is cut is still read. A figure takes back the dropped rows that label it
-   (`_figure_labels`: a slide's x tick labels in the footer band, an axis title repeated under each
-   chart of a deck, a repeated rotated y-axis title). A dropped row is a label when it is at most 40 characters,
-   not diagonal, and the one label rule below takes it (`_label_owners`: within one font
-   size of the figure's nearest stroke, or of a label the figure holds already; a rotated
-   row 2.5 times as far, up to 40 characters). Bare numbers count only
-   two or more on one baseline (tick labels), or alone when level with a figure (the
-   axis title `v` at the top of a full-page plot's y-axis, which the page-number rule
-   reads as a roman numeral) and the same band of the other pages holds no changing
-   number there (a page number beside a figure that reaches into the band stays a page
-   number); other text only when it is beside a figure on every analyzed page it was
-   dropped from (`_label_keys`), so a running footer that also runs under pages of text
-   stays dropped. The rows taken back are the figure's labels, in its text and its crop. A short footer repeated under a
-   chart on every page of a document is read as text (noise, not a loss).
+   Known costs: a file of 2 to 4 pages that repeats a small or italic instruction at the same
+   place loses it, and two answers that happen to count up at the same place on two pages are
+   taken for page numbers. The page markers of the output still carry the page numbers:
+   `pipeline/page_labels.py` reads the PDF's page labels and the numbers printed in the margins
+   separately (docs/output.md "Navigation").
+
+   Figures in the outer 7 % (raster images, and drawings clustered within the band) whose
+   box, rounded to a point, repeats on half of the reference pages are logos and are dropped
+   too. Turned text repeated at the same place on half of the reference pages is a watermark
+   and goes. One line goes without repeating (`_is_side_stamp`): the stamp arXiv prints up the
+   left margin of a paper, a turned row whose words are the stamp's, whole
+   (`arXiv:2403.06391v1 [quant-ph] 10 Mar 2024`; an identifier of the old form may have no
+   subject in brackets). It is known by its words and not by its place: a turned line at the
+   edge of a page may be the title of a chart's axis. The same words set upright (the last
+   line of a reference, a footer) are text. No other stamp is known (a turned "Downloaded from
+   ..." line that stands on one page is read), and a stamp that runs off the page so that its
+   date is cut is read.
+
+   A figure takes back the dropped rows of words that label it (`_figure_labels`: an axis title
+   repeated under each chart of a deck, a repeated rotated y-axis title). A dropped row is a
+   label when it is at most 40 characters, not diagonal, the one label rule below takes it
+   (`_label_owners`: within one font size of the figure's nearest stroke, or of a label the
+   figure holds already; a rotated row 2.5 times as far, up to 40 characters), and it is beside
+   a figure on every analyzed page it was dropped from (`_label_keys`), so a running footer that
+   also runs under pages of text stays dropped. The rows taken back are the figure's labels, in
+   its text and its crop. A short footer repeated under a chart on every page of a document is
+   read as text (noise, not a loss).
 3. **Columns.** The page's columns, boxes and segments are found by the region tree, before its
    lines are made ("The region tree" below).
 4. **Rows.** PyMuPDF splits one visual line into several "lines" (justified text, font
@@ -4213,8 +4163,6 @@ the zoom drops so it fits (one pixel of headroom absorbs MuPDF's rounding).
   page.
 - **A single prose line on a picture** (one subtitle on a slide backdrop) is absorbed as
   the figure's label, not read in the flow.
-- **Margin text in the body font that changes per page** (`Problem 3`, not bold, in the
-  top band) is still dropped as a running header; only larger or bold text is kept.
 - Numbers are tuned on Chromium, PyMuPDF-generated and DocBook/groff PDFs. Real course PDFs
   (LaTeX, Word, PowerPoint exports) need a check before the thresholds are trusted; record
   what breaks here.

@@ -435,6 +435,29 @@ def test_a_head_in_the_tenth_to_fourteenth_percent_and_a_foot_number_in_the_seri
     ]
 
 
+@pytest.mark.parametrize(
+    ("lines", "read"),
+    [
+        (["150"], ["150"]),
+        (["mild"], ["mild"]),
+        (["civil"], ["civil"]),
+        (["150", "9", "42"], ["150", "9", "42"]),  # answers: they do not count up
+        (["Show all work."] * 3, ["Show all work."]),  # set as the body: read once
+    ],
+)
+@pytest.mark.parametrize("y", [40, 770])
+def test_a_line_at_the_edge_of_a_page_is_dropped_only_when_other_pages_show_it(lines, read, y):
+    # One page alone proves nothing: the last line of a page may be an answer.
+    doc = pymupdf.open()
+    for index, line in enumerate(lines):
+        page = doc.new_page(width=612, height=792)
+        write(page, 72, 300, [f"The body of the {SETUPS[index]} page stands here."])
+        page.insert_text((72, y), line, fontsize=BODY)
+    out = texts(analyze(doc.tobytes()).elements)
+    assert [t for t in out if "body" not in t] == read
+    assert len(out) == len(lines) + len(read)
+
+
 def test_a_superscript_digit_alone_at_the_foot_is_not_a_page_number():
     # "²".isdigit() is True and int("²") raises: layout used to give the page up.
     def fill(page):

@@ -21,7 +21,7 @@ from readablestem.pipeline.layout.blocks import (
     REASON_LARGER_FONT,
     REASON_NUMBERED_LINE,
 )
-from readablestem.pipeline.layout.furniture import _is_page_number
+from readablestem.pipeline.layout.furniture import _page_value
 from readablestem.pipeline.layout.page import FOOTNOTE_SIZE
 from readablestem.pipeline.layout.regions import in_text_box
 from readablestem.pipeline.layout.shared import _Block, _Context, _Inline, _PageBlocks, _Row
@@ -329,7 +329,7 @@ def _page_number(block: _Block, page: _PageBlocks) -> bool:
         block.kind == Kind.PARAGRAPH
         and len(block.rows) == 1
         and block.bbox[1] > LOW_PAGE_NUMBER * page.size[1]
-        and _is_page_number(_text_of(block.pieces) or "")
+        and _page_value(_text_of(block.pieces) or "") is not None
     )
 
 
