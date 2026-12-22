@@ -567,7 +567,11 @@ def _unnumber(xml: bytes, printed: set[str]) -> bytes:
                 for tag, value in (("numFmt", "none"), ("lvlText", ""), ("suff", "nothing")):
                     child = level.find(f"{{{W}}}{tag}")
                     if child is None:
-                        child = ET.SubElement(level, f"{{{W}}}{tag}")
+                        child = ET.Element(f"{{{W}}}{tag}")
+                        text = level.find(
+                            f"{{{W}}}lvlText"
+                        )  # (the schema's order: suff, then text)
+                        level.insert(len(level) if text is None else list(level).index(text), child)
                     child.set(f"{{{W}}}val", value)
             root.insert(after, plain)
             after += 1

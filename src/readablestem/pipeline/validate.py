@@ -327,7 +327,7 @@ def _text_argument(latex: str, end: int) -> str:
 # What prints nothing: a text command with nothing in its argument, spacing, the style and
 # numbering switches, grouping braces, alignment marks, line breaks and white space.
 _EMPTY_TEXT = re.compile(rf"\\(?:{'|'.join(sorted(TEXT_MODE_COMMANDS))})\s*\{{\s*\}}")
-_ANY_TEXT = re.compile(rf"\\(?:{'|'.join(sorted(TEXT_MODE_COMMANDS))})\s*\{{[^{{}}]*\}}")
+_ANY_TEXT = re.compile(rf"\\(?:{'|'.join(sorted(TEXT_MODE_COMMANDS))})\s*\{{([^{{}}]*)\}}")
 _PRINTS_NOTHING = re.compile(
     r"\\hspace\s*\{[^{}]*\}"
     r"|\\(?:quad|qquad|enspace|thinspace|negthinspace|medspace|negmedspace|thickspace"
@@ -346,20 +346,19 @@ def prints_nothing(latex: str) -> bool:
 # letters or more (`I cannot read this image`). One word (`ABC`, `n!`) is a name or a product.
 _PROSE = re.compile(r"[A-Za-z][A-Za-z\s.,;:?]*")
 _LONG_WORD = re.compile(r"[A-Za-z]{3,}")
-_WORD = re.compile(r"\{[^{}]*[A-Za-z]{2}")  # a word in a text argument
 
 
 def words_only(latex: str) -> bool:
-    r"""Everything the LaTeX prints is words with no maths token: inside text arguments
-    (`\text{I cannot read this}`; a word, not a lone letter), or a sentence in maths letters
-    (`I cannot read this`). An author may write that in a formula; a model's reading of an
-    equation that is only words is no reading of it."""
+    r"""Everything the LaTeX prints is a sentence with no maths token: inside text arguments
+    (`\text{I cannot read this}`) or in maths letters (`I cannot read this`). An author may write
+    that in a formula; a model's reading of an equation that is only a sentence is no reading of
+    it. A name, a formula or a relation in words is one (`\text{NaCl}`, `\text{force = mass}`)."""
     if prints_nothing(latex):
         return False
     rest = _ANY_TEXT.sub("", latex)
     if not _PRINTS_NOTHING.sub("", rest):
-        # (a letter in a text command, `\textbf{x}`, is a variable written bold)
-        return any(_WORD.search(m.group(0)) for m in _ANY_TEXT.finditer(latex))
+        said = " ".join(m.group(1) for m in _ANY_TEXT.finditer(latex)).strip()
+        return bool(_PROSE.fullmatch(said)) and len(said.split()) >= 3
     rest = rest.strip()
     return bool(_PROSE.fullmatch(rest)) and len(_LONG_WORD.findall(rest)) >= 2
 
@@ -452,6 +451,9 @@ def check_latex(latex: str) -> list[Check]:
                     env_code = "unbalanced_env"
     if env_stack:
         env_code = "unbalanced_env"
+    # A font switch the rewrite cannot write as a command (`\bf \frac{a}{b}`) is one the
+    # converter drops without a word: a vector would come out a scalar.
+    unknown = unknown or bool(re.search(_FONT_SWITCH, rewrite_author_fonts(latex)))
     unknown_code = "unknown_command" if unknown else "unsupported_ce" if unknown_ce else None
     checks += [
         _check("latex.balanced_braces", None if braces_ok and depth == 0 else "unbalanced_braces"),
@@ -819,9 +821,12 @@ _TEXT_FONT_SWITCH = re.compile(
 )
 _TEXT_FONT = {"bf": "textbf", "it": "textit", "rm": "text", "sf": "textsf", "tt": "texttt"}
 _UNDERLINED_SPACE = re.compile(r"(?<!\\)((?:\\\\)*)\\underline\s*\{\s*(?:~|\\ )\s*\}")
-# A plain TeX switch in maths runs to the end of its group: `{\bf x}`, `{\rm d}x`, `\rm dx`.
+# A plain TeX switch in maths runs to the end of its group or cell, or to the next switch:
+# `{\bf x}`, `{\rm d}x`, `\rm dx`, `\bf u & \bf v \\`.
+_FONT_SWITCH = r"\\(?:bf|it|rm|sf|tt|cal)(?![A-Za-z])"
 _MATH_FONT_SWITCH = re.compile(
-    r"(?<!\\)((?:\\\\)*)\\(bf|it|rm|sf|tt|cal)(?![A-Za-z])\s*([^{}]*?)\s*(?=\}|$)"
+    r"(?<!\\)((?:\\\\)*)\\(bf|it|rm|sf|tt|cal)(?![A-Za-z])\s*([^{}]*?)\s*"
+    rf"(?=\}}|(?<!\\)&|\\\\|\\end(?![A-Za-z])|{_FONT_SWITCH}|$)"
 )
 _MATH_FONT = {
     "bf": "mathbf", "it": "mathit", "rm": "mathrm", "sf": "mathsf", "tt": "mathtt",

@@ -116,6 +116,7 @@ from readablestem.core.tex_functions import FUNCTION_NAMES
 from readablestem.eval.equations import normalize
 from readablestem.pipeline import speech_chem
 from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols
+from readablestem.pipeline.speech_units import is_unit_symbol
 
 RING = "∘"
 DEGREE = "°"
@@ -615,13 +616,22 @@ def _quantity_word(node: ET.Element) -> bool:
     )
 
 
-def _in_quantity(before: list[ET.Element]) -> bool:
-    """Does a quantity stand right before: a number, a space, then only spaces, units and
-    species (`4.7\\,\\mathrm{g}\\,`)?"""
-    index = len(before) - 1
-    while index >= 0 and (_is_gap(before[index]) or _quantity_word(before[index])):
+def _first_text(node: ET.Element) -> str:
+    return next((text for part in node.iter() if (text := (part.text or "").strip())), "")
+
+
+def _ends_quantity(row: list[ET.Element]) -> bool:
+    """Does `row` end in a quantity: a number, a space, then only spaces, units and species, one
+    of them a unit (`4.7\\,\\mathrm{g}\\,\\mathrm{Cu}`)? `9\\ \\mathrm{Var}` ends in a name."""
+    index = len(row) - 1
+    while index >= 0 and (_is_gap(row[index]) or _quantity_word(row[index])):
         index -= 1
-    return 0 <= index < len(before) - 1 and _is_number(before[index]) and _is_gap(before[index + 1])
+    return (
+        0 <= index < len(row) - 1
+        and _is_number(row[index])
+        and _is_gap(row[index + 1])
+        and any(is_unit_symbol(_first_text(node), after_number=True) for node in row[index + 1 :])
+    )
 
 
 def _mark_quantity_products(parent: ET.Element) -> None:
@@ -635,7 +645,7 @@ def _mark_quantity_products(parent: ET.Element) -> None:
             index + 1 < len(kids)
             and _opens_group(kids[index + 1])
             and _quantity_word(kid)
-            and _in_quantity(kids[:index])
+            and _ends_quantity(kids[: index + 1])
         ):
             times = ET.Element(_as_operator(kid))
             times.text = INVISIBLE_TIMES
@@ -676,6 +686,13 @@ def _scale_letter(node: ET.Element | None) -> str | None:
     return letter if known else None
 
 
+def _measures_an_angle(before: list[ET.Element]) -> bool:
+    """Is a number of degrees after `before` an angle: a function's argument (`\\cos 30^\\circ F`)
+    or one an angle sign names (`\\angle A = 90^\\circ C`)? The letter after it is a variable."""
+    named = [_first_text(n) for n in before if not _is_gap(n) and not _is_application(n)]
+    return bool(named) and (named[-1] in FUNCTION_NAMES or "\u2220" in named)
+
+
 def _fold_degrees(parent: ET.Element) -> None:
     """Normal form rule 6, in one row."""
     if _local(parent) not in _ROW_PARENTS:
@@ -691,7 +708,7 @@ def _fold_degrees(parent: ET.Element) -> None:
             index += 1
             continue
         letter = _scale_letter(kids[index + 1] if index + 1 < len(kids) else None)
-        if letter:
+        if letter and not _measures_an_angle(out):
             if _is_number(base) or _is_space(base):
                 out.append(base)
             unit = ET.Element(_as_identifier(kid), {"mathvariant": "normal"})

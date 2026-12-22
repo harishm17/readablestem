@@ -140,6 +140,29 @@ def test_commands_seen_on_real_pdfs_pass_the_checks_and_convert_cleanly(command)
     assert not has_errors(validate.check_mathml(mathml, latex))
 
 
+@pytest.mark.parametrize(
+    ("latex", "kept"),
+    [
+        # A switch ends with its cell, its row or the next switch, not only with its group.
+        (r"\begin{aligned} \bf F &= m \bf a \end{aligned}", "\U0001d405\U0001d41a"),
+        (
+            r"\begin{pmatrix} \bf u & \bf v \\ \bf w & 2 \end{pmatrix}",
+            "\U0001d42e\U0001d42f\U0001d430",
+        ),
+        (r"\bf x \rm y", "\U0001d431"),
+        # What cannot be written as a font command is refused, never dropped without a word.
+        (r"\bf \frac{a}{b}", None),
+    ],
+)
+def test_a_plain_font_switch_is_kept_or_refused(latex, kept):
+    if kept is None:
+        assert has_errors(validate.check_latex(latex))
+        return
+    assert not has_errors(validate.check_latex(latex))
+    mathml = validate.safe_latex_to_mathml(latex, "inline")
+    assert all(letter in mathml for letter in kept)
+
+
 def test_escaped_percent_keeps_everything_after_it():
     assert "<mo>+</mo><mi>y</mi>" in safe_latex_to_mathml(r"x = 50\% + y")
     assert "<mi>y</mi>" not in safe_latex_to_mathml("x = 50% + y")  # what check_latex stops

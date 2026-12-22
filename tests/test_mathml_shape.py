@@ -168,6 +168,13 @@ def _times_before_groups(mathml: str) -> list[str]:
             r" + f(x) + 2\,\mathrm{min}(a, b)",
             lambda m: _times_before_groups(m) == ["K"] and "⁡" not in m,
         ),
+        # a name after a number is no unit, and a letter after an angle is no temperature scale
+        (
+            "a name after a number, a letter after an angle",
+            r"9\ \mathrm{Var}(X) + 2\,\mathrm{Cov}(x, y) + \cos 30^\circ F,\ "
+            r"\angle A = 90^\circ C",
+            lambda m: _times_before_groups(m) == [] and "°C" not in m and "°F" not in m,
+        ),
         (
             "script on a matrix",
             r"\begin{pmatrix} a \\ b \end{pmatrix}^{-1}",

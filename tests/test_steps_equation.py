@@ -266,6 +266,11 @@ def test_a_reading_that_cannot_be_said_right_is_never_accepted(latex):
     assert fix.status is not Status.ACCEPTED and fix.review == "required"
 
 
+@pytest.mark.parametrize("latex", [r"\text{NaCl}", r"\text{Net force = mass}"])
+def test_a_formula_written_in_text_is_a_reading(latex):
+    assert "empty" not in codes(run(by_model(main=out(latex, 0.99)), equation_element(text=None)))
+
+
 # ------------------------------------------------------------- text-layer cross-check
 
 
