@@ -375,12 +375,15 @@ jobs:
       # Audits every locked package (all groups and extras), exactly as the lock pins them.
       # A known vulnerability fails the job. A vulnerability with no fixed release may be
       # listed in IGNORE below, one `--ignore-vuln <ID>` per line, each with a comment that
-      # says why, what would be exploitable and when to remove it. There are none now.
+      # says why, what would be exploitable and when to remove it.
       - name: Export the lock and audit it
         run: |
           set -euo pipefail
           IGNORE=(
-            # --ignore-vuln PYSEC-0000-0000  # example: no fix released; <reason>; remove when fixed
+            # Pillow 13.0.0, no fixed release (2026-12-22): ImageMath divide or modulo of INT32_MIN
+            # by -1 stops the process. Neither this code nor a locked dependency calls ImageMath, so
+            # an uploaded image cannot reach it. Remove when Pillow after 13.0.0 is locked.
+            --ignore-vuln CVE-2026-137940
           )
           uv export --frozen --all-groups --no-emit-project --no-hashes \
             --output-file "$RUNNER_TEMP/audit-requirements.txt"
