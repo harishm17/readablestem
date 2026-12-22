@@ -115,9 +115,9 @@ SOURCE_ROWS = (
             }
         ),
     ),
-    # a figure called decorative that nothing proves is: asked until 0.5.36, a note since
+    # a figure called decorative that nothing proves is: raised until 0.5.36, by nothing since
     # (`pipeline.decoration`); stored results name it
-    Source("decoration", RULE, 2, frozenset({"decoration_unproven"})),
+    Source("decoration", RULE, 2, frozenset()),
 )
 SOURCES: dict[str, Source] = {row.name: row for row in SOURCE_ROWS}
 
