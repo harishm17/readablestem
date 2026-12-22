@@ -93,7 +93,6 @@ def make_settings(tmp_path: Path, **overrides: Any) -> Settings:
         "admin_emails": ADMIN,
         "run_worker": False,
         "contact_email": "help@example.org",
-        "cron_token": "c" * 40,
         "per_user_daily_page_quota": 20,
         "daily_spend_cap_usd": 5.0,
         "max_pages_per_job": 5,

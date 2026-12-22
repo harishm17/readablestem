@@ -15,7 +15,7 @@ cookie; the model provider's API key and the daily spend it can create; the data
 
 | Actor | What they can do | Main controls |
 |---|---|---|
-| Anyone on the internet | Reach public pages, the sign-in routes and the cron route; send anything | Sign-in (the allowlist, or with `SIGNUP_MODE=open` a verified Google or allowed Microsoft identity), CSRF, rate limits, body-size caps, security headers |
+| Anyone on the internet | Reach public pages and the sign-in routes; send anything | Sign-in (the allowlist, or with `SIGNUP_MODE=open` a verified Google or allowed Microsoft identity), CSRF, rate limits, body-size caps, security headers |
 | Someone who makes many accounts (open sign-up) | Use the free quota again and again, run up model spend, fill the database | A verified identity, 5 new accounts an hour per address, `MAX_NEW_ACCOUNTS_PER_DAY` for the service, lower daily pages and model reads for a new account, a separate spend pool inside the daily cap, block on `/admin` |
 | A signed-in instructor (curious or malicious) | Call every route with other people's ids, send hostile files, send floods | Owner check on every job and course route, 404 for strangers, per-person quotas and queue caps |
 | A crafted PDF | Crash or stall the parser, balloon memory, smuggle text that becomes HTML or a prompt | Isolated probe process with time and memory limits, the conversion itself in a killable child with memory, CPU and time limits, page and size limits, escaping and allowlists on everything that reaches HTML |
@@ -82,8 +82,7 @@ provider's own handling of what is sent to it (see "Where document data goes").
 ### CSRF
 
 Every state-changing route is a POST that checks a per-session token in the form body
-(`deps.require_csrf`); the upload checks it after streaming the file, the cron route uses a
-shared secret instead. `test_audit_csrf.py` posts to every one of them without a token, with
+(`deps.require_csrf`); the upload checks it after streaming the file. `test_audit_csrf.py` posts to every one of them without a token, with
 an empty one, with another session's, with the token in the query string or a header, and as
 JSON, and checks nothing changed. GET routes change nothing the owner would notice (same
 test). Because the route list in `test_audit_authz.py` must match the app's, a new route
@@ -99,7 +98,6 @@ cannot skip these checks unnoticed.
 | Signed-in user, owner or a person the owner shared the document with (below) | `/account`, `/account/delete` (GET, POST), `POST /account/keep-default` and `POST /account/name` (CSRF-checked; set the caller's own "keep 7 days by default" and name only), `GET /account/export` ("Download everything": the caller's own ready documents in each file type, their review records, courses and settings, built from the same rows as `/app/download`), `/app`, `/app/documents`, `/app/download`, `/app/batch/{id}` and `/app/batch/{id}/download` (the answer to an upload of several files, kept an hour; the uploader only), `POST /jobs`, `POST /sample`, everything under `/jobs/{id}/...`, everything under `/uploads/{id}` (a large file kept for choosing its pages, including the owner-only `GET /uploads/{id}/preview`), everything under `/courses/...` (including `/courses/{id}/download`, and the CSRF-checked `POST /courses/{id}/starter` and `POST /courses/{id}/documents`, which touch only the caller's own course and documents) |
 | Admin | `/admin`, `/admin/health` (late scheduled tasks, storage, sandbox probe), `POST /admin/allowlist`, `POST /admin/allowlist/remove` and `POST /admin/users/block` (each answers with a question first and acts only with `confirm=yes`; the address is in the form, never in a URL), `POST /admin/users/unblock`, `POST /admin/linked-emails`, `POST /admin/linked-emails/remove`, `GET /admin/reports`, `POST /admin/reports/{report_id}/close` (the problem reports, readable by the operator only) |
 | Analytics proxy (only with `ANALYTICS_ENABLED`) | `GET`/`POST /m/{path}`: no sign-in, no cookie, reaches PostHog's two hosts only (fixed in code, `..` refused), rate limited per address (`analytics`, 300 per 10 minutes), the visitor's address is not forwarded (PostHog sees the relay's own), bodies capped by the global 1 MiB limit; `tests/test_analytics.py` checks it. Absent from the route table above while the setting is off |
-| Cron token | `POST /internal/cron/aggregate-and-purge` (header `X-Cron-Token`, constant-time compare; production refuses a `CRON_TOKEN` shorter than 32 characters; wrong tokens count against the cron limit below) |
 
 `GET /s/{token}` (the class link, `FEATURE_CLASS_LINK`, off; `routes/class_link.py`) is the one route that returns a user's document content without a sign-in, and it returns only the published student copy of the one document its token was made for. It never calls `job_access` or touches the session (no cookie), answers every wrong, paused, removed, not-yet-open or closed token with one identical 404, is limited by address (`class_link`, `class_link_miss`), sends `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store` and the `/view` sandbox CSP, and stores only the token's SHA-256. The token is in the URL, so a browser history, a proxy or any log that records URLs holds it; the app's own request log records the route template, not the address. `POST /jobs/{id}/share/link` and `/share/link/pause`, `/resume`, `/remove`, `/update` are owner-only (not a person shared with, at any rank) and CSRF-checked; with the switch off all of them and `/s/...` answer 404 (docs/web.md, "The class link").
 
@@ -314,7 +312,6 @@ script injected into an app page is refused by the policy.
 | Sign-in callbacks, per address | 20 per 5 minutes | `web/abuse.py` |
 | Uploads, per address / per person | 30 / 15 per 10 minutes; 60 per person for an invited or office account (`access.uploads_per_window`) | `web/abuse.py`, `web/access.py` |
 | Zip downloads, per person (`/app/download`, `/courses/{id}/download`, `/app/batch/{id}/download`, `/account/export`: one allowance for the four) | 15 per 10 minutes | `web/abuse.py` (`zip_user`), counted in `routes/bundle.py` |
-| Cron route, per address (every call counts, so wrong tokens are limited too) | 10 per 5 minutes | `web/abuse.py` |
 | Analytics relay `/m/` (only with `ANALYTICS_ENABLED`), per address | 300 per 10 minutes | `web/abuse.py` (`analytics`) |
 
 A zip build loads every ready document of the person and builds each one's files, which takes a
@@ -583,8 +580,7 @@ as the same file again) and the deleted-account tombstones (`web/tombstones.py`,
 deleted before the rotation who signs up again the same day is no longer matched to the
 earlier use). Both are only statistics and quota carry-over for that day.
 
-`CRON_TOKEN` and the provider keys rotate by changing the variable on the service (and on the
-scheduler that calls the route, if any); the token needs at least 32 characters in production.
+The provider keys rotate by changing the variable on the service.
 
 A Word or PowerPoint file (T3-30) is handled the same way, with more care because
 LibreOffice is far larger than MuPDF and, unlike it, reads files and not pipes. In a child
@@ -872,9 +868,9 @@ a wrong alt text or equation, which the instructor reviews.
   alone.
 - Retention: 24 hours by default (`RETENTION_HOURS`), 7 days when the person checks "Keep for 7 days" (or sets it as the default on the Account page), 30 days with the opt-in checkbox. A document past its time
   answers 404 immediately, and the hourly purge (cron, with the worker as a backstop) deletes
-  the job, its blobs and review edits. `test_audit_privacy.py` moves a clock through the
-  upload route, the job page and the cron endpoint to check 23 h 59 min, 24 h 1 min, 29 days
-  and 30 days 1 min. "Delete now" removes the same rows at once.
+  the job, its blobs and review edits. `test_web_jobs.py` checks the deadline each choice gives
+  and that a document past it is not served, `test_ops_retention.py` what the purge deletes.
+  "Delete now" removes the same rows at once.
 - The same clock covers what is made from a document: a large file kept while its pages are
   chosen (`pending_uploads`, `RETENTION_HOURS` after it was made), the answer page of a
   multi-file upload (`upload_results`, an hour after it was made) and the sample document. Usage

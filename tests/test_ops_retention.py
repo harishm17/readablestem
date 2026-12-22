@@ -20,7 +20,12 @@ from fixtures.ops.seed import (
 from readablestem.core.types import CallFact, NotFinished, StageFact, StepFacts
 from readablestem.ops import aggregate, retention
 from readablestem.ops.aggregate import aggregate_finished
-from readablestem.ops.retention import PurgeStats, delete_jobs, purge_expired
+from readablestem.ops.retention import (
+    PurgeStats,
+    aggregate_and_purge,
+    delete_jobs,
+    purge_expired,
+)
 from readablestem.web import db, step_facts
 
 EXPIRED = NOW - timedelta(minutes=1)
@@ -203,6 +208,20 @@ def test_purge_deletes_even_when_counting_fails_and_says_so(factory, monkeypatch
         assert s.query(db.ErrorAggregate).count() == 0  # rolled back with its savepoint
     out = capsys.readouterr().out
     assert "aggregate_on_delete_failed" in out and SENTINEL not in out
+
+
+def test_the_cron_task_purges_even_when_aggregation_fails(factory, monkeypatch, capsys):
+    with db.session_scope(factory) as s:
+        add_job(s, add_user(s), retain_until=EXPIRED)
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError(f"aggregation bug near {SENTINEL}")
+
+    monkeypatch.setattr(retention, "aggregate_finished", broken)
+    aggregated, stats = aggregate_and_purge(factory, NOW)
+    assert aggregated is None and stats.jobs_deleted == 1
+    out = capsys.readouterr().out
+    assert "aggregate_failed" in out and SENTINEL not in out
 
 
 def test_review_count_failure_never_blocks_deletion(factory, monkeypatch, capsys):

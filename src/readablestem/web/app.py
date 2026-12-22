@@ -91,7 +91,6 @@ from readablestem.web.routes import (
     bundle,
     class_link,
     courses,
-    cron,
     dev,
     discovery,
     edits,
@@ -391,15 +390,13 @@ def check_web_secrets(settings: Settings) -> None:
     `Settings.check_production` tests `value in (None, "")`, and a `SecretStr("")` (an
     empty SESSION_SECRET=, say) is not equal to "", so an empty secret passes it. Here an
     empty session secret would silently become a random one per process (users signed
-    out on every restart, sign-in failing across instances) and an empty cron token would
-    refuse the scheduler for ever, so the 24-hour purge would never run.
+    out on every restart, sign-in failing across instances).
     """
     if settings.env != "prod":
         return
     secrets_needed = {
         "SESSION_SECRET": settings.session_secret,
         "GOOGLE_CLIENT_SECRET": settings.google_client_secret,
-        "CRON_TOKEN": settings.cron_token,
         # The key of the selected provider (the other one is not needed).
         settings.provider_key_name: settings.provider_key(),
     }
@@ -601,7 +598,6 @@ def create_app(
         feedback,
         reports,
         admin,
-        cron,
         courses,
         record,
         listen,

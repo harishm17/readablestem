@@ -23,7 +23,6 @@ PROD = {
     "session_secret": "x" * 40,
     "google_client_id": "id",
     "google_client_secret": "secret",
-    "cron_token": "t" * 40,
     "contact_email": "a@example.org",
     "base_url": "https://example.org",
     "database_url": "postgresql+psycopg://u:p@h/db",

@@ -31,7 +31,6 @@ from readablestem.web.db import (
 PUBLIC = "public"
 USER = "user"
 ADMIN_ONLY = "admin"
-CRON = "cron"
 
 ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/"): PUBLIC,
@@ -86,7 +85,6 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/dev-login"): PUBLIC,  # 404 unless ENV is dev or test and DEV_LOGIN_ENABLED
     ("POST", "/dev-login"): PUBLIC,
     ("POST", "/logout"): PUBLIC,
-    ("POST", "/internal/cron/aggregate-and-purge"): CRON,
     ("GET", "/admin"): ADMIN_ONLY,
     ("GET", "/admin/reports"): ADMIN_ONLY,  # SW25: problem reports; ids, codes and typed text
     ("POST", "/admin/reports/{report_id}/close"): ADMIN_ONLY,
@@ -360,16 +358,6 @@ def test_non_admins_cannot_use_admin_routes_even_with_a_valid_token(site):
         assert site.bob.post(path, data=data).status_code == 403, path
     with session_scope(site.ctx.factory) as session:
         assert session.scalar(select(User).where(User.email == "mallory@example.org")) is None
-
-
-def test_cron_needs_its_token(site):
-    path = "/internal/cron/aggregate-and-purge"
-    assert site.anon.post(path).status_code == 403
-    assert site.anon.post(path, headers={"X-Cron-Token": "wrong"}).status_code == 403
-    assert site.alice.post(path).status_code == 403  # a session is not a token
-    assert site.admin.post(path).status_code == 403
-    assert site.anon.get(path).status_code == 405
-    assert site.anon.post(path, headers={"X-Cron-Token": "c" * 40}).status_code == 200
 
 
 def other_user_requests(env):

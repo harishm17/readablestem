@@ -103,13 +103,12 @@ def test_the_child_gets_no_secret_and_not_the_database():
         openai_api_key="sk-secret",
         anthropic_api_key="sk-ant-secret",
         session_secret="s" * 40,
-        cron_token="c" * 40,
         database_url="postgresql://user:password@host/db",
     )
     values = settings_for_child(settings)
     assert "database_url" not in values and "admin_emails" not in values
     text = repr(values)
-    for secret in ("sk-secret", "sk-ant-secret", "s" * 40, "c" * 40, "password"):
+    for secret in ("sk-secret", "sk-ant-secret", "s" * 40, "password"):
         assert secret not in text
     assert values["max_pages_per_job"] == settings.max_pages_per_job  # the rest is carried
 

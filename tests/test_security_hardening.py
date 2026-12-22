@@ -1,5 +1,5 @@
-"""Production settings that guard the cron route, the privacy notice and the session cookie,
-and the proxy-hops warning (docs/security.md)."""
+"""Production settings that guard the privacy notice and the session cookie, and the
+proxy-hops warning (docs/security.md)."""
 
 from __future__ import annotations
 
@@ -28,15 +28,6 @@ NEW = "n" * 40
 
 def prod(tmp_path, **kw):
     return make_settings(tmp_path, **{**PROD, **kw})
-
-
-# ------------------------------------------------------------------ cron token
-
-
-def test_production_refuses_a_short_cron_token(tmp_path):
-    with pytest.raises(ConfigError, match="CRON_TOKEN must be at least 32"):
-        prod(tmp_path, cron_token="c" * 31).check_production()
-    prod(tmp_path, cron_token="c" * 32).check_production()
 
 
 # ------------------------------------------------------------------ analytics and the notice

@@ -116,8 +116,7 @@ Rules that keep the plan honest:
    same Railway project as the database, so losing the project loses both. An R2 copy would add a
    second place deleted documents live, so it would need a short lifetime (an R2 lifecycle rule
    of 3 days) and a sentence on the privacy page.
-3. **Cron: the Railway cron service (option A).** The HTTP route (`POST
-   /internal/cron/aggregate-and-purge`) and `ops cron` do the same work and send no model
+3. **Cron: the Railway cron service.** It runs `readablestem ops cron`, which sends no model
    request.
 4. **LibreOffice in the image (Word and PowerPoint uploads).** Off by default. To turn it on:
    variable `INSTALL_LIBREOFFICE=true` on the web service and a memory allowance of 2 GB (below).
@@ -127,7 +126,7 @@ Rules that keep the plan honest:
 ## Variables
 
 Already set by hand on the web service: `ENV=prod`, `PORT=8080`, `BASE_URL=https://readablestem.com`,
-`DATABASE_URL`, `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `SESSION_SECRET`, `CRON_TOKEN`,
+`DATABASE_URL`, `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `SESSION_SECRET`,
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CONTACT_EMAIL`, `ADMIN_EMAILS`,
 `DAILY_SPEND_CAP_USD=10`, `PER_USER_DAILY_PAGE_QUOTA=300`, `TRUSTED_PROXY_HOPS=1`, the `FEATURE_*` and `EQUATION_*`
 variables (their production values: "Feature flags in production" below). The `DECISIONS_*` variables
@@ -189,8 +188,9 @@ line: 3 means Railway appends the address it saw, so the limiter keys on the rea
 through, and `TRUSTED_PROXY_HOPS` must change before anything else. **Not yet read in production**:
 write the date and the count here when it is.
 
-`CRON_TOKEN` must be at least 32 characters (production refuses to start otherwise). To rotate
-`SESSION_SECRET` without signing people out, use `SESSION_SECRET_PREVIOUS`
+`CRON_TOKEN` is still set on the services and named in `railway.ts`, only so that a roll-back to the
+release before this one can start; nothing reads it now. Take the line out of `railway.ts` with the
+next release. To rotate `SESSION_SECRET` without signing people out, use `SESSION_SECRET_PREVIOUS`
 ([security.md](security.md), "Rotating the session secret").
 
 ## Feature flags in production
@@ -450,10 +450,8 @@ fails). The web app's worker thread also runs the purge hourly as a backstop, so
 never breaks the 24-hour deletion promise; it only stops the counts and logs
 `purge_backstop_deleted`.
 
-### Option A (recommended): a Railway cron service running the CLI
-
-The CLI command exists: `readablestem ops cron` (exit 1 if aggregation failed, after the purge ran).
-It needs only the database, so no token travels over the network.
+The service runs `readablestem ops cron` (exit 1 if aggregation failed, after the purge ran), which
+needs only the database.
 
 1. The `cron` service is declared in `.railway/railway.ts` (same repository and Dockerfile as the
    web service); `railway config apply` creates it from the file.
@@ -481,20 +479,6 @@ It needs only the database, so no token travels over the network.
 
 The cron service runs the same image as the web service and is billed only for the seconds it runs.
 Its build is not charged.
-
-### Option B: the HTTP route
-
-`POST https://readablestem.com/internal/cron/aggregate-and-purge` with the header `X-Cron-Token: <CRON_TOKEN>`.
-It does the same work, logs `cron_done` and returns 200 or 500. It is limited to 10 calls per 5 minutes per address.
-Railway has no HTTP scheduler, so a scheduler of your own has to call it. Do not put the token in a
-workflow file; use a repository secret:
-
-```sh
-curl -fsS -X POST -H "X-Cron-Token: $CRON_TOKEN" https://readablestem.com/internal/cron/aggregate-and-purge
-```
-
-A scheduled GitHub Actions workflow can be late by tens of minutes and is switched off after 60 days
-without repository activity, which is why option A is the recommendation.
 
 ## Backups
 
@@ -738,7 +722,7 @@ Then fix on a branch and ship forward.
   for the migration).
 - CLI (read-only): `railway logs --service web` (add `--build` for the build log; `railway logs --help`
   for the flags in your version), `railway status`.
-- Logs are JSON, one event per line, with no document content. Useful messages: `cron_done` (HTTP cron),
+- Logs are JSON, one event per line, with no document content. Useful messages:
   `purge_done`, `purge_backstop_deleted` (the cron is late), `rate_limited`, `launch_blockers` (count at start),
   `sigterm_received`, `schema_ahead`.
 - Railway keeps logs for a limited time (**confirm** for Hobby), so they are not a record of anything.

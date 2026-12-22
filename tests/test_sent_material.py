@@ -133,7 +133,7 @@ def test_production_refuses_a_sending_setting_the_pages_do_not_state(
     tmp_path, monkeypatch, case, match
 ):
     # The shipped settings start: every row they turn on is stated and dated.
-    profile = prod(tmp_path, cron_token="c" * 40, daily_spend_cap_usd=5, contact_email="a@b.c")
+    profile = prod(tmp_path, daily_spend_cap_usd=5, contact_email="a@b.c")
     profile.production_profile().check_production()
     settings = prod(tmp_path, feature_tables=True)
     if case == "no sentence":

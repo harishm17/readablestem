@@ -1,6 +1,6 @@
 """Abuse limits that need no database: a per-address rate limit and the client address.
 
-What this is for: a script guessing at the sign-in or cron endpoints, or hammering the upload
+What this is for: a script guessing at the sign-in endpoints, or hammering the upload
 route (each upload that is not a PDF still costs a probe process), or making accounts
 (`signup`, counted only when a sign-in would create one). It is a seatbelt for a free beta,
 not a defence against a distributed flood (that is the host's and its edge's job):
@@ -71,7 +71,6 @@ RULES: dict[str, Rule] = {
     "upload_user": Rule(15, 600),
     "retry": Rule(20, 600),  # "Try again" on a stopped document, per address
     "retry_user": Rule(10, 600),  # ... per signed-in person
-    "cron": Rule(10, 300),  # the scheduler's endpoint, per address; failed tokens count too
     # The /m/ analytics relay (only with ANALYTICS_ENABLED), per address: PostHog's script
     # batches its events, so a person browsing makes a few requests a minute; a shared
     # university address still has room. It stops the relay being used as an open proxy.

@@ -48,7 +48,6 @@ PROVIDER_LIMIT_DEFAULTS: dict[str, dict[str, float]] = {
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
-MIN_CRON_TOKEN_CHARS = 32  # the scheduler's shared secret in production
 # The Postgres volume in production (`postgresVolume` in .railway/railway.ts); raise both together.
 POSTGRES_VOLUME_MB = 5000
 
@@ -292,9 +291,6 @@ class Settings(BaseSettings):
     email_sender: str | None = None
     # How long an emailed link works, in minutes. It works once.
     email_link_minutes: int = Field(default=15, ge=5, le=60)
-    # Shared secret that a scheduler sends to /internal/cron/* (header X-Cron-Token). Production
-    # does not call that route: its cron service runs `readablestem ops cron` instead.
-    cron_token: SecretStr | None = None
     # Earlier SESSION_SECRET values, comma-separated, accepted for checking a session cookie
     # only (new cookies are signed with SESSION_SECRET). For rotating the secret without
     # signing everyone out: docs/security.md "Rotating the session secret".
@@ -701,7 +697,6 @@ class Settings(BaseSettings):
                 ("SESSION_SECRET", self.session_secret),
                 ("GOOGLE_CLIENT_ID", self.google_client_id),
                 ("GOOGLE_CLIENT_SECRET", self.google_client_secret),
-                ("CRON_TOKEN", self.cron_token),
                 (self.provider_key_name, self.provider_key()),
                 ("CONTACT_EMAIL", self.contact_email),
             ]
@@ -709,11 +704,6 @@ class Settings(BaseSettings):
         ]
         if missing:
             raise ConfigError("production start refused; missing: " + ", ".join(missing))
-        cron = self.cron_token.get_secret_value() if self.cron_token else ""
-        if len(cron) < MIN_CRON_TOKEN_CHARS:
-            raise ConfigError(
-                f"CRON_TOKEN must be at least {MIN_CRON_TOKEN_CHARS} characters in production"
-            )
         if self.analytics_enabled:
             from readablestem.ops.launch import analytics_notice_problem
 
