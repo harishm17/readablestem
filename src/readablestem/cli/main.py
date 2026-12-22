@@ -1,5 +1,4 @@
-"""Command line: `readablestem gold ...`, `readablestem eval ...`, `readablestem parse ...`,
-`readablestem proof ...`.
+"""Command line: `readablestem gold ...`, `readablestem eval ...`, `readablestem proof ...`.
 
 Default paths (data/gold, .cache/openstax) are resolved against the project root: the
 nearest parent of the working directory whose pyproject.toml names this project. Outside
@@ -283,41 +282,6 @@ def _cmd_eval_equations(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_parse(args: argparse.Namespace) -> int:
-    import pymupdf
-
-    from readablestem.pipeline.parse import parse_pdf
-
-    if not args.pdf.is_file():
-        return _error(f"PDF not found: {args.pdf}")
-    try:
-        with pymupdf.open(args.pdf) as doc:
-            page_count = doc.page_count
-    except Exception as exc:  # pymupdf raises several types for unreadable files
-        return _error(f"cannot open {args.pdf} as a PDF: {exc}")
-    pages = None
-    if args.pages:
-        try:
-            numbers = [int(p) for p in args.pages.split(",") if p.strip()]
-        except ValueError:
-            return _error(f"--pages must be comma-separated page numbers, got {args.pages!r}")
-        bad = [n for n in numbers if not 1 <= n <= page_count]
-        if bad or not numbers:
-            shown = ", ".join(map(str, bad)) or repr(args.pages)
-            return _error(f"page(s) {shown} out of range; {args.pdf} has pages 1-{page_count}")
-        pages = [n - 1 for n in numbers]
-    elements = parse_pdf(args.pdf, pages=pages)
-    if args.json:
-        print(json.dumps([e.to_dict() for e in elements], ensure_ascii=False, indent=2))
-        return 0
-    for e in elements:
-        text = (e.text or "").replace("\n", " / ")
-        extra = f" score={e.score} ({', '.join(e.reasons)})" if e.score is not None else ""
-        size = f" {e.width_px}x{e.height_px}px" if e.kind == "image" else ""
-        print(f"p{e.page + 1} {e.kind:<18} {e.bbox}{size}{extra} {text[:80]}")
-    return 0
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="readablestem", description=__doc__)
     parser.add_argument(
@@ -406,12 +370,6 @@ def build_parser() -> argparse.ArgumentParser:
     heldout_cli.add_set_arguments(eq)
     eq.set_defaults(func=_cmd_eval_equations)
     eval_cli.register(evaluate, top=sub)
-
-    parse = sub.add_parser("parse", help="PDF -> elements (stub, no model calls)")
-    parse.add_argument("pdf", type=Path)
-    parse.add_argument("--pages", help="1-based page numbers, comma separated")
-    parse.add_argument("--json", action="store_true")
-    parse.set_defaults(func=_cmd_parse)
 
     convert.register(sub)
     serve.register(sub)

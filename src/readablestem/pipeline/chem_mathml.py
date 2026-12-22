@@ -225,14 +225,6 @@ def _is_species_node(node: ET.Element, marked: _Marked) -> bool:
     return _species(node, marked) is not None
 
 
-def _ends_species(node: ET.Element, marked: _Marked) -> bool:
-    if _is_species_node(node, marked) or _is_particle(node):
-        return True
-    if _is_script(node):
-        return _is_particle(node[0]) or _empty(node[0])
-    return _local(node) == "mo" and _text(node) in _CLOSERS
-
-
 _NOT_FORMULAS = frozenset({"NaN"})  # words that spell two symbols
 
 

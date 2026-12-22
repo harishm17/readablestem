@@ -642,12 +642,6 @@ def document_title(
     return DocumentTitle(own or DEFAULT_TITLE, TITLE_PDF if own else TITLE_STOCK)
 
 
-def suggested_title(raw: str | None, headings: Sequence[str] = ()) -> str:
-    """The title students hear when the instructor has not chosen one and the file has no
-    name to fall back on (`document_title`)."""
-    return document_title(None, raw, headings).text
-
-
 def _is_png(data: bytes | None) -> bool:
     return data is not None and data.startswith(_PNG_SIGNATURE)
 
@@ -1051,7 +1045,7 @@ def outline_before(elements: list[Element], fixes: list[Fix], element_id: str) -
 
 
 def title_key(text: str) -> str:
-    """A title as the one-H1 rule compares it (SW6c): the way `suggested_title` cleans a
+    """A title as the one-H1 rule compares it (SW6c): the way `document_title` cleans a
     title, then case folded, with punctuation and blanks collapsed, so "1 Kinematics",
     "KINEMATICS" and "Kinematics." are one title. "" for no words."""
     if not text.strip():

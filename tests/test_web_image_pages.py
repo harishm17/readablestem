@@ -26,7 +26,7 @@ from readablestem.core.types import DocumentResult, Kind, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import run
 from readablestem.pipeline.assemble import CHECKER, IMAGE_PAGE_NOTE, say
-from readablestem.web.pdf_probe import ProbeRejected, probe
+from readablestem.web.pdf_probe import ProbeRejected, inspect
 
 PAGE = {
     "blocks": [
@@ -94,9 +94,9 @@ def post(env, element_id: str, **fields):
 def test_a_scan_is_refused_at_upload_unless_the_flag_is_on():
     pdf = scan_pdf()
     with pytest.raises(ProbeRejected) as refused:
-        probe(pdf, max_pages=10)
+        inspect(pdf, max_pages=10)
     assert refused.value.code == "scanned"
-    assert probe(pdf, max_pages=10, allow_image_pages=True) == 1
+    assert inspect(pdf, max_pages=10, allow_image_pages=True)[0] == 1
 
 
 # ------------------------------------------------------------------------ the review

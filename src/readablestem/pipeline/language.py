@@ -250,14 +250,6 @@ def prose(text: str) -> tuple[str, int, int]:
     return " ".join(words), len(words), len(tokens)
 
 
-def detect(words: str) -> tuple[str, float] | None:
-    """(ISO 639-1 code, probability) for a text of words, or None for no words."""
-    if not words.strip():
-        return None
-    code, probability = _classifier().classify(words)
-    return str(code), float(probability)
-
-
 def _detect_in(words: str, script: str) -> tuple[str, float] | None:
     """(the most probable language of `words` among those written in `script`, its share
     of their probability). Labels that name one voice ("ary", "arz", "ar") are added up

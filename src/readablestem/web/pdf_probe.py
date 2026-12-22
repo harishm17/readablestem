@@ -134,12 +134,6 @@ def looks_like_pdf(data: bytes) -> bool:
 IMAGE_PAGE_REFUSALS = frozenset({"scanned", "scanned_ocr", "handwritten", "handwritten_no_text"})
 
 
-def probe(data: bytes, *, max_pages: int, allow_image_pages: bool = False) -> int:
-    """Return the page count or raise ProbeRejected (in-process; see module docstring).
-    `allow_image_pages`: a document of scanned or handwritten pages is accepted."""
-    return inspect(data, max_pages=max_pages, allow_image_pages=allow_image_pages)[0]
-
-
 def inspect(
     data: bytes, *, max_pages: int, allow_image_pages: bool = False, count: bool = False
 ) -> tuple[int, ImagePageCount]:

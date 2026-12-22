@@ -1522,15 +1522,6 @@ def _owes_main_reading(
     return not page_counts
 
 
-_SINGLE_BRACED = re.compile(r"([_^])\{(\\[A-Za-z]+|[A-Za-z0-9])\}")
-
-
-def _canonical(latex: str) -> str:
-    """LaTeX without whitespace and without braces around a single symbol after `_` or `^`
-    (`d_{0}` and `d_0` are one reading)."""
-    return _SINGLE_BRACED.sub(r"\1\2", "".join(latex.split()))
-
-
 def _page_stream(element: Element) -> list[str] | None:
     """The symbol stream of the page pass's reading of this span; None without one (the
     flag is off, layout found the span alone, or the LaTeX does not convert)."""

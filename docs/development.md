@@ -65,7 +65,6 @@ readablestem gold manifest [--out DIR]
 readablestem gold fetch --set heldout --allow-retired [--date 2026-10-13] [--heldout-dir DIR]   # the pre-registered held-out set (docs/eval.md)
 readablestem gold verify --set heldout [--gold DIR] [--heldout-dir DIR]
 readablestem eval equations --gold PATH (--pred PRED.jsonl | --self-check) [--display all|block|inline] [--report OUT.json]
-readablestem parse FILE.pdf [--pages 1,2] [--json]
 readablestem proof [--set ID] [--check | --verify-sources | --live --max-usd N] [--out PATH]
 ```
 
@@ -180,7 +179,7 @@ snapshot before the change (from a worktree of the old commit) and one after.
 | `src/readablestem/eval/equations.py` | MathML normalisation, exact match (strict/lenient), TEDS, LaTeX -> MathML |
 | `src/readablestem/eval/ted.py` | Zhang-Shasha tree edit distance |
 | `src/readablestem/eval/gold_scoring.py` | Scores a predictions JSONL against the gold set |
-| `src/readablestem/pipeline/parse.py` | the quick line-level view behind `readablestem parse` (a debugging aid) and `equation_score`, which the layout step reuses |
+| `src/readablestem/pipeline/parse.py` | `equation_score` and the maths character sets, which the layout step reads |
 | `src/readablestem/pipeline/` | the conversion pipeline (layout, steps, assemble, run); see docs/layout.md, docs/steps.md, docs/tables.md, docs/output.md |
 | `src/readablestem/web/`, `src/readablestem/ops/` | the hosted app and its cron, retention and reports; see docs/web.md, docs/operations.md |
 | `src/readablestem/cli/main.py` | `readablestem` command |

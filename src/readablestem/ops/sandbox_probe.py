@@ -64,8 +64,6 @@ SECRET_NAME = "READABLESTEM_PROBE_SECRET"
 SECRET_VALUE = "probe-secret-value-1234"
 
 _PR_SET_DUMPABLE = 4
-_SYS_LANDLOCK_CREATE_RULESET = 444  # x86-64 and arm64 share the number
-_LANDLOCK_CREATE_RULESET_VERSION = 1
 _CLONE_NEWUSER = 0x10000000
 _CLONE_NEWNET = 0x40000000
 
@@ -414,18 +412,6 @@ def _check_latexml(report: Report, tmp: Path, *, require: bool) -> None:
 
 
 # ------------------------------------------------------------------------------- information
-
-
-def landlock_abi() -> str:
-    """The Landlock ABI version the kernel reports, or the reason it does not."""
-    try:
-        libc = ctypes.CDLL(None, use_errno=True)
-        rc = libc.syscall(_SYS_LANDLOCK_CREATE_RULESET, None, 0, _LANDLOCK_CREATE_RULESET_VERSION)
-    except (OSError, AttributeError):
-        return "unknown"
-    if rc >= 0:
-        return str(rc)
-    return f"unavailable-errno-{ctypes.get_errno()}"
 
 
 def seccomp_mode() -> str:
