@@ -735,7 +735,6 @@ def _analyze_document(
         kept_pages=dict(sorted(kept.items())),
         reader_routes=reader_routes,
         tables_not_searched=not_searched,
-        tables_not_made=not_made,
         page_steps=document.trace.facts(),
         deck_pages=dict(deck.numbers) if deck is not None else {},
         # (a page the margin filter read as a reference is no page read; a deck's earlier step
