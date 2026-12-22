@@ -16,7 +16,6 @@ and the size the proposal must be drawn at to match it.
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from functools import cache
@@ -103,10 +102,6 @@ class EquationCompare:
     def meaning(self) -> bool:
         """A difference that changes what a student reads."""
         return any(row.meaning for row in self.rows)
-
-
-def _fold(ch: str) -> str:
-    return unicodedata.normalize("NFKC", ch).casefold()
 
 
 def _pdf_style(styles: _LetterStyles) -> str:

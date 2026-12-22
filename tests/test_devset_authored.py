@@ -42,7 +42,7 @@ def test_equation_gold_is_the_latex_it_was_set_from(doc: str) -> None:
 
 def test_equation_gold_scores_one_against_itself() -> None:
     equations = [r for doc in DOCS for r in gold(doc) if r["kind"] == "equation"]
-    summary = score_equations(equations, None)["summary"]
+    summary = score_equations(equations, {r["id"]: r for r in equations})["summary"]
     assert summary["n"] == len(equations) > 200
     assert summary["exact_lenient"] == 1.0
 

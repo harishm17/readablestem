@@ -1,4 +1,4 @@
-"""Small synthetic PDFs for the layout speed tests and `scripts/bench_layout.py`.
+"""Small synthetic PDFs for the layout speed tests.
 
 Each builder makes a document from a fixed random seed, so a run is repeatable. They
 imitate what made real files slow (a scanned-looking or handwritten page that is really
@@ -45,18 +45,6 @@ def _append(doc: pymupdf.Document, page: pymupdf.Page, stream: bytes) -> None:
 def _typed(page: pymupdf.Page, lines: int = 30) -> None:
     for i in range(lines):
         page.insert_text((60, 70 + i * 14), WORDS * 2, fontsize=10)
-
-
-def ink_page(strokes: int, *, typed: bool, seed: int = 1) -> bytes:
-    """One page of `strokes` separate pen strokes, with or without a typed paragraph."""
-    doc = pymupdf.open()
-    page = doc.new_page(width=595, height=842)
-    if typed:
-        _typed(page)
-    _append(doc, page, _strokes(strokes, seed))
-    data = doc.tobytes()
-    doc.close()
-    return data
 
 
 def ink_document(pages: int, strokes: int, *, typed_first: bool = False) -> bytes:

@@ -456,7 +456,6 @@ DISPLAY_ENVS = (
     "alignat",
     "displaymath",
 )
-INLINE_ENVS = ("math",)
 SKIP_ENVS = frozenset({"verbatim", "lstlisting", "minted", "filecontents", "comment"})
 # Typeset content that sits somewhere else than where it is typed (floats), or inside a picture:
 # its mathematics is extracted, and placed by its own words.
@@ -474,9 +473,6 @@ FLOAT_ENVS = frozenset(
         "pgfpicture",
         "tikzcd",
     }
-)
-NUMBERED_ENVS = frozenset(
-    {"equation", "align", "gather", "multline", "eqnarray", "flalign", "alignat"}
 )
 
 

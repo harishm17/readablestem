@@ -52,14 +52,10 @@ def run(root: Path, *extra: str, part: str = "dev") -> int:
     return main([*argv, "--devset-dir", str(root), "--fake", "--date", "2026-10-14", *extra])
 
 
-def test_verify_summary_and_a_damaged_set(tmp_path, capsys) -> None:
+def test_verify_and_a_damaged_set(tmp_path, capsys) -> None:
     root = tiny_set(tmp_path)
     assert main(["gold", "devset", "verify", "--root", str(root)]) == 0
     assert "check part is the sealed archive" in capsys.readouterr().out
-    assert main(["gold", "devset", "summary", "--root", str(root), "--json"]) == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert {r["id"] for r in rows} >= {"inline_fraction", "hyphen_break"}
-    assert next(r for r in rows if r["id"] == "heading_sentence")["dev"] == 1
     (root / "dev" / "manifest.json").unlink()
     assert main(["gold", "devset", "verify", "--root", str(root)]) == 1
     assert "manifest.json is missing" in capsys.readouterr().err

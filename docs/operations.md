@@ -391,6 +391,11 @@ SELECT sum(count) FILTER (WHERE category = 'cost_microusd') / 1e6
 FROM error_aggregates WHERE step = 'job' AND day >= current_date - 30;
 ```
 
+`readablestem ops export-opted-in --out DIR` is how to look at the documents people opted in ("Also
+let ReadableSTEM look at the results"): one folder per finished document with its result, crops and
+review labels, never the PDF, the file name or the owner's address. The copies keep the job's
+deadline, so run it again with `--prune DIR` to delete those past it.
+
 ## Logs
 
 Every line on stdout is one JSON object. Railway's log viewer and CLI treat each key as an

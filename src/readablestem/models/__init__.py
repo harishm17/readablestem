@@ -126,7 +126,7 @@ def make_vision_client(
 
 
 def make_live_client(settings: Settings, budget: JobBudget) -> VisionClient:
-    """The real client of `settings.model_provider` for an eval, proof or CLI run.
+    """The real client of `settings.model_provider` for an eval or CLI run.
 
     Unlike `make_vision_client` this checks the provider's API key now, so a run fails
     before any work rather than on its first call (`config.ConfigError`).

@@ -28,8 +28,7 @@ On this page: [Results and how they are measured](#results-and-how-they-are-meas
 | What are all the results, and which were measured on documents the system had never seen? | [results.md](results.md) |
 | What is the newest registered result, and what may be claimed from it? | [eval-equation-fresh5.md](eval-equation-fresh5.md) (fresh5, 26 documents, 2026-11-04: no difference from the Opus chatbot this set can detect) |
 | How is quality measured, on what data, with what error bars? | [eval.md](eval.md): "The idea", "Metrics", then "What the numbers do not show"; the numbers are in [results.md](results.md) |
-| How is the recorded proof run replayed with one command (`make proof`)? | [proof.md](proof.md); [../PROOF.md](../PROOF.md) |
-| How is the invented-content rate (output the PDF does not support) computed? | [eval-invented.md](eval-invented.md) |
+| How is the recorded proof run replayed with one command (`make proof` at its tag)? | [proof.md](proof.md); [../PROOF.md](../PROOF.md) |
 | Where are older reports and release notes? | [history.md](history.md) |
 | Why does the app ask a person about some conversions and not others? | [steps.md](steps.md); [eval.md](eval.md), "Review load" |
 
@@ -44,7 +43,6 @@ One report per measurement, each with what was run, on what, and what it cost.
 | How well does it read real human handwriting (an answer key of ink with known LaTeX), and may the app advertise it? | [eval-handwriting.md](eval-handwriting.md) |
 | How are volunteers' hand copies of OpenStax examples collected, with answer keys from the source, and published only with consent? | [data/handwriting-copy/README.md](../data/handwriting-copy/README.md) |
 | What does the page reader do (it reads whole pages in one call), when does it run, what does it send, and what was it measured to do? | [page-reader.md](page-reader.md) |
-| Which 50 figures will long descriptions and chart data tables be judged on, how were they drawn, and what is pre-registered (draft, unsigned: no model has run on it)? | [eval-figures-long.md](eval-figures-long.md) |
 
 ## How it is built
 

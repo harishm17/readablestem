@@ -162,7 +162,6 @@ class Converted:
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> Converted:
         fields: dict[str, Any] = dict(raw)
-        fields.pop("say_once", None)  # the say-once counts, deleted 2026-12-14; a kept run has them
         fields["facts"] = StepFacts.model_validate(raw.get("facts") or {})
         return cls(**fields)
 

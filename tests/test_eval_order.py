@@ -301,9 +301,7 @@ def _replayed(entry_id: str, *, out_of_order: bool = False) -> Converted:
 def test_a_page_that_was_right_and_is_not_fails_the_bar(tmp_path, capsys) -> None:
     def kept(name: str, *run: Converted) -> str:
         path = tmp_path / f"{name}.json"
-        # kept as a run before 2026-12-14 was, with the say-once counts it no longer has
-        rows = [done.as_dict() | {"say_once": [{"page": 1, "words": 40}]} for done in run]
-        path.write_text(json.dumps({"runs": [rows]}))
+        path.write_text(json.dumps({"runs": [[done.as_dict() for done in run]]}))
         return str(path)
 
     def eval_order(*args: str) -> int:

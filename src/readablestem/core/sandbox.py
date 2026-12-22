@@ -497,10 +497,6 @@ def _tree_usage(roots: tuple[Path, ...], cap: int) -> tuple[int, int]:
     return total, entries
 
 
-def _tree_bytes(*roots: Path) -> int:
-    return _tree_usage(roots, 1 << 62)[0]
-
-
 _CGROUP_TAG = "readablestem-sandbox"
 # Writes the shell's own pid into the cgroup, then becomes the program (a failed write only means
 # the limits are the per-process ones; the sandbox still runs).

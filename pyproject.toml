@@ -134,7 +134,6 @@ allowed-confusables = ["\u2212", "\u2032", "\u0394"]
 # Imports the `env` fixture of test_web_worker.py to use it.
 "tests/test_web_worker_poll.py" = ["F811"]
 # Fences, arrows, minus and dash signs are what the extended development set classifies by.
-"src/readablestem/gold/devset_classify.py" = ["RUF001"]
 # Imports the `site` fixture of test_web_pipeline.py to use it.
 "tests/test_web_review_lazy_html.py" = ["F811"]
 # Hand-written OOXML parts are single long strings.
@@ -150,6 +149,6 @@ markers = [
     "live_model: calls the real OpenAI or Anthropic API and costs money (run with: uv run pytest -m live_model)",
     "browser: needs Playwright Chromium (run with: uv run pytest -m browser)",
     "postgres: needs a Postgres server (DATABASE_URL or embedded pgserver)",
-    "slow: minutes-long checks, run by hand or by a weekly workflow, never in the main CI (make fuzz-tables; the slow-machine replay in tests/test_determinism.py; tests/test_proof_interim.py in proof.yml)",
+    "slow: minutes-long checks, run by hand or by a weekly workflow, never in the main CI (make fuzz-tables; the slow-machine replay in tests/test_determinism.py)",
     "workflow: converts corpus files through the app from recorded answers (run with: uv run pytest -m workflow -n auto --dist loadfile)",
 ]

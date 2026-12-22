@@ -176,17 +176,15 @@ What was fixed before the run, and can be checked now:
 | Compared | ReadableSTEM against the chatbot recipe instructors copy (Purdue's one-sentence prompt, [quoted from its page](https://www.purdue.edu/innovativelearning/tools-resources/accessibility/digital-instructional-materials-accessibility-checklist/digital-math/) as of 2026-10-09, on claude-opus-5-5 and claude-haiku-5-5) and against Docling, MinerU and PyMuPDF4LLM, on equations, headings, figures and invented content |
 | Not measured | whether a wrong equation changes the meaning, and whether the figure judge agrees with a person: those labels are mine to make and do not exist yet |
 
-To make the recording again, `PROVIDER=anthropic ENV_FILE=/path/to/.env proof/record-heldout.sh`
-(the caps are in the script; this run's were $26 for ReadableSTEM and $13, $2.50 and $3.50
-for the chatbot arms and their judge, within a $45 ceiling), or `PROVIDER=openai` for the
-registration's OpenAI models. The recording code, the caps and the reproduction path are
-described in [docs/proof.md](proof.md). `make proof` replays the committed recording and
-writes [PROOF.md](../PROOF.md) (about ten minutes, no key) with the pipeline as it was when the
-run was recorded, so reproduce it from the tag: `git checkout proof-heldout-2026-10 && make
-proof` (later commits change the product, and a recording cannot be replayed through code that
-asks the models something else; `make proof-check` still checks its hashes anywhere). The report of the development sample is
-[`proof/PROOF-development-sample.md`](../proof/PROOF-development-sample.md) (`make proof
-SET=smoke-physics-2 PROOF_EXTRA="--out proof/PROOF-development-sample.md"`).
+`make proof`, at the tag `proof-heldout-2026-10`, replays the committed recording and writes
+[PROOF.md](../PROOF.md) (about ten minutes, no key); [docs/proof.md](proof.md) has the steps.
+Later commits change the product, and a recording cannot be replayed through code that asks the
+models something else; `make proof-check` checks its hashes on every commit. The recording is made
+at the tag too: `PROVIDER=anthropic ENV_FILE=/path/to/.env proof/record-heldout.sh` (this run's caps
+were $26 for ReadableSTEM and $13, $2.50 and $3.50 for the chatbot arms and their judge, within a
+$45 ceiling), or `PROVIDER=openai` for the registration's OpenAI models. The report of the
+development sample is
+[`proof/PROOF-development-sample.md`](../proof/PROOF-development-sample.md).
 
 ## Re-measurement on the same sections, 2026-10-21 (not a blind result)
 

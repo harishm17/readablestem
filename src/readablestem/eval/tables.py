@@ -114,7 +114,6 @@ TABLE_GOLD_PAGES: dict[str, tuple[str, ...]] = {
         "4-2-mean-or-expected-value-and-standard-deviation",
     ),
 }
-TABLE_GOLD_DATE = "2026-10-08"  # retrieval date of the committed table gold
 TABLE_GOLD_DIR = Path("data/gold/tables")  # relative to the project root
 AUTHORED_DIR = Path("data/authored/tables")
 REFERENCE_PAGES = "reference_pages.json"  # in TABLE_GOLD_DIR
@@ -1628,9 +1627,7 @@ def tables_metrics(items: Sequence[dict]) -> dict:
 
 def tables_cost(items: Sequence[dict], budget: JobBudget | None) -> dict:
     """Dollars and seconds per table, per document and per PDF page."""
-    # Items stored before 2026-12-14 may carry `verifier_cost_usd`, the spend of a second
-    # automated check that is gone; it was part of what the pipeline spent.
-    cost = sum(i.get("cost_usd", 0.0) + i.get("verifier_cost_usd", 0.0) for i in items)
+    cost = sum(i.get("cost_usd", 0.0) for i in items)
     tables = sum(len(i.get("predicted", [])) for i in items)
     pdf_pages = sum(i.get("pdf_pages", 0) for i in items)
     latencies = [ms for i in items for ms in i.get("table_latency_ms", [])]

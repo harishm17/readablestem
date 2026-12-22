@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any
 
 from readablestem.gold import devset as ds
-from readablestem.gold import devset_classify as dc
 from readablestem.gold import openstax as ox
 
 NS = "http://www.w3.org/1998/Math/MathML"
@@ -136,7 +135,7 @@ def manifest_json(manifest: Mapping) -> bytes:
 
 def total_class_counts(manifest: Mapping) -> dict[str, int]:
     counts = manifest["class_counts"]
-    return {c: counts["openstax"].get(c, 0) + counts["authored"].get(c, 0) for c in dc.CLASS_IDS}
+    return {c: counts["openstax"].get(c, 0) + counts["authored"].get(c, 0) for c in ds.CLASS_IDS}
 
 
 def make_tar_gz(files: Mapping[str, bytes]) -> bytes:
@@ -249,8 +248,8 @@ def part_manifest(files: Mapping[str, bytes], *, part: str, date: str) -> dict:
         "authored_documents": [docs[k] for k in sorted(docs)],
         "totals": dict(sorted(totals.items())),
         "class_counts": {
-            "openstax": {c: by_source["openstax"][c] for c in dc.CLASS_IDS},
-            "authored": {c: by_source["authored"][c] for c in dc.CLASS_IDS},
+            "openstax": {c: by_source["openstax"][c] for c in ds.CLASS_IDS},
+            "authored": {c: by_source["authored"][c] for c in ds.CLASS_IDS},
         },
     }
 

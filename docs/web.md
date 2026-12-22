@@ -3863,7 +3863,7 @@ otherwise it is made again from the newer result, up to three times, so a slow r
 makes a review click wait. A run of clicks therefore costs one render, not one
 each, and the figure images in it are kept per crop (`pipeline.figure_images`, 15 minutes,
 64 MB); measured on a 12-page document with 52 crops, a click went from 210 ms of CPU to
-58 ms (`scripts/bench_runtime.py review`). The student note's date is the day of the last
+58 ms. The student note's date is the day of the last
 decision, not of the render. A page made by an older renderer is out of date in the same
 way: the page carries the render version in its head (`<meta name="readablestem-render">`,
 `pipeline.assemble.RENDER_VERSION`, raised with any change to the sheet, the markup, the

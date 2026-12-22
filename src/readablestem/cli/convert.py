@@ -29,13 +29,13 @@ printed; it is only in the HTML and the optional JSON report.
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import sys
 from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from readablestem import models
 from readablestem.config import ConfigError, Settings, get_settings
 from readablestem.core import triage
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
@@ -170,20 +170,9 @@ def _check_model_setup(settings: Settings) -> None:
 
 
 def _make_client(settings: Settings, budget: JobBudget, *, fake: bool) -> VisionClient:
-    """The model client from `models.make_vision_client` (WP1).
-
-    Looked up at run time so this command works before the factory exists: --fake then
-    falls back to a default `FakeVisionClient` bound to the same budget.
-    """
-    factory = getattr(importlib.import_module("readablestem.models"), "make_vision_client", None)
-    if factory is None:
-        if not fake:
-            raise _CliError("no model client in this build (models.make_vision_client)")
-        from readablestem.models.fake import FakeVisionClient
-
-        return FakeVisionClient(budget=budget)
+    """`models.make_vision_client`, with a setup problem as this command's message."""
     try:
-        return factory(settings, budget, fake=fake)
+        return models.make_vision_client(settings, budget, fake=fake)
     except (ConfigError, UnknownModelError) as exc:
         raise _CliError(_setup_message(exc)) from None
 

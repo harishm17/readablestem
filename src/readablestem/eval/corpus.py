@@ -69,10 +69,6 @@ CITED_LIMIT = 5_000_000
 
 KINDS = ("public", "committed", "builder")
 RANGES = "page-ranges"
-TEXT = "text"
-MIN_RUN = 4
-# Block fields that carry no words of the page, so they are stored as they are.
-TEXT_FREE = frozenset({"role", "coarse", "float", "entry", "unit"})
 USER_AGENT = "Mozilla/5.0 (corpus-fetch)"
 BUSY_WAITS = (5, 20, 60)  # seconds to wait after each "too many requests"
 
@@ -451,60 +447,9 @@ def write_answers(rows: list[dict], path: Path = ANSWERS) -> None:
 # --- Gold -----------------------------------------------------------------------------
 
 
-def clean(text: str) -> str:
-    """Gold text as stored: single spaces, none at the ends."""
-    return " ".join(text.split())
-
-
 def page_stream(page: pymupdf.Page) -> str:
     """The page's words in file order, NFKC-normalized, with nothing between them."""
     return "".join(unicodedata.normalize("NFKC", w[4]) for w in page.get_text("words", sort=False))
-
-
-def _longest(flat: str, start: int, stream: str) -> int:
-    """Length of the longest piece of `flat` from `start` that occurs in `stream`."""
-    low, high = 0, len(flat) - start
-    while low < high:
-        middle = (low + high + 1) // 2
-        if flat[start : start + middle] in stream:
-            low = middle
-        else:
-            high = middle - 1
-    return low
-
-
-def encode_block(text: str, stream: str, near: int = 0) -> tuple[dict, int]:
-    """One block's text as ranges of `stream` (literal characters where the page has none).
-
-    `near` is where the block before ended, so a phrase that occurs twice on the page
-    resolves to the occurrence that follows. Returns the stored block and the new `near`.
-    """
-    tokens = text.split(" ")
-    flat = "".join(tokens)
-    runs: list[list[int] | str] = []
-    at = 0
-    while at < len(flat):
-        length = _longest(flat, at, stream)
-        if length >= min(MIN_RUN, len(flat) - at):
-            piece = flat[at : at + length]
-            found = stream.find(piece, near)
-            if found < 0:
-                found = stream.find(piece)
-            runs.append([found, found + length])
-            near = found + length
-            at += length
-        else:
-            if runs and isinstance(runs[-1], str):
-                runs[-1] += flat[at]
-            else:
-                runs.append(flat[at])
-            at += 1
-    block = {
-        "runs": runs,
-        "tokens": [len(token) for token in tokens],
-        "sha256": sha256(text.encode("utf-8")),
-    }
-    return block, near
 
 
 def decode_block(block: dict, stream: str) -> str:
@@ -518,31 +463,6 @@ def decode_block(block: dict, stream: str) -> str:
     if at != len(flat) or sha256(text.encode("utf-8")) != block["sha256"]:
         raise CorpusError("a gold block does not rebuild to the text that was labeled")
     return text
-
-
-def encode_gold(gold: dict, pdf: bytes) -> dict:
-    """Text gold for `pdf` rewritten as page ranges, carrying no text of its own."""
-    pages = []
-    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
-        for page in gold["pages"]:
-            if unknown := set(page) - {"page", "blocks"}:
-                raise CorpusError(f"page field {sorted(unknown)} may hold text; encode it first")
-            stream = page_stream(doc[page["page"] - 1])
-            near, blocks = 0, []
-            for block in page["blocks"]:
-                if unknown := set(block) - {"text", "start"} - TEXT_FREE:
-                    raise CorpusError(f"block field {sorted(unknown)} may hold text")
-                stored, near = encode_block(clean(block["text"]), stream, near)
-                extra = {k: v for k, v in block.items() if k in TEXT_FREE}
-                blocks.append({**extra, **stored})
-            pages.append(
-                {
-                    "page": page["page"],
-                    "stream_sha256": sha256(stream.encode("utf-8")),
-                    "blocks": blocks,
-                }
-            )
-    return {"id": gold["id"], "encoding": RANGES, "pages": pages}
 
 
 def decode_gold(gold: dict, pdf: bytes) -> dict:
@@ -582,22 +502,6 @@ def load_gold(entry: Entry, pdf: bytes | None = None) -> dict:
     return out
 
 
-def dump_gold(gold: dict) -> str:
-    """A gold file's text: one block a line, so a changed label is a one-line diff."""
-    lines = ["{", f' "id": {json.dumps(gold["id"])},']
-    lines.append(f' "encoding": {json.dumps(gold.get("encoding", TEXT))},')
-    lines.append(' "pages": [')
-    for p, page in enumerate(gold["pages"]):
-        head = {k: v for k, v in page.items() if k != "blocks"}
-        lines.append("  {" + json.dumps(head, ensure_ascii=False)[1:-1] + ', "blocks": [')
-        for b, block in enumerate(page["blocks"]):
-            comma = "," if b + 1 < len(page["blocks"]) else ""
-            lines.append("   " + json.dumps(block, ensure_ascii=False) + comma)
-        lines.append("  ]}" + ("," if p + 1 < len(gold["pages"]) else ""))
-    lines.extend([" ]", "}", ""])
-    return "\n".join(lines)
-
-
 # --- Command line ---------------------------------------------------------------------
 
 
@@ -619,31 +523,19 @@ def check(*, fetch_public: bool, get: Fetcher = download) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(description="Check the test corpus or encode gold for it.")
+    parser = argparse.ArgumentParser(description="Check the test corpus.")
     commands = parser.add_subparsers(dest="command", required=True)
     checking = commands.add_parser("check", help="read every file and gold label")
     checking.add_argument("--fetch", action="store_true", help="also fetch the public files")
-    encoding = commands.add_parser("encode", help="rewrite text gold as page ranges")
-    encoding.add_argument("id", help="the public entry the gold is for")
-    encoding.add_argument("gold", type=Path, help="gold with text, kept outside the repository")
     args = parser.parse_args(argv)
 
-    if args.command == "check":
-        found = check(fetch_public=args.fetch)
-        for line in found:
-            print(line)
-        entries = load_manifest()
-        skipped = 0 if args.fetch else sum(e.kind == "public" for e in entries.values())
-        print(f"{len(entries) - skipped} entries read, {skipped} public entries not fetched")
-        return 1 if found else 0
-
-    entry = load_manifest()[args.id]
-    gold = json.loads(args.gold.read_text(encoding="utf-8"))
-    encoded = encode_gold({**gold, "id": entry.id}, document(entry))
-    target = CORPUS / (entry.gold or f"gold/{entry.id}.json")
-    target.write_text(dump_gold(encoded), encoding="utf-8")
-    print(f"wrote {target.relative_to(REPO)}")
-    return 0
+    found = check(fetch_public=args.fetch)
+    for line in found:
+        print(line)
+    entries = load_manifest()
+    skipped = 0 if args.fetch else sum(e.kind == "public" for e in entries.values())
+    print(f"{len(entries) - skipped} entries read, {skipped} public entries not fetched")
+    return 1 if found else 0
 
 
 if __name__ == "__main__":

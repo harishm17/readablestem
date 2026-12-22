@@ -1,4 +1,4 @@
-"""Who judges: the figure judge and the invented-content judge on OpenAI or Claude (offline).
+"""Who judges: the figure judge on OpenAI or Claude (offline).
 
 The Claude client is the real `AnthropicVisionClient` on a scripted transport where the
 request on the wire matters; elsewhere a stub records how the judge was built.

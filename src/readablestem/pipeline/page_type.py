@@ -711,11 +711,6 @@ def _clip(r: Sequence[float], w: float, h: float) -> BBox:
     return (max(r[0], 0.0), max(r[1], 0.0), min(r[2], w), min(r[3], h))
 
 
-def _inside(box: Sequence[float], outer: Sequence[float]) -> bool:
-    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-    return outer[0] <= cx <= outer[2] and outer[1] <= cy <= outer[3]
-
-
 def _core_inside(box: Sequence[float], outer: Sequence[float]) -> bool:
     """The middle COVER_CORE of `box` lies inside `outer`."""
     mx = (1 - COVER_CORE) / 2 * (box[2] - box[0])

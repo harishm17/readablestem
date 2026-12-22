@@ -18,7 +18,7 @@ The set is built from two kinds of material, both licensed for publication:
 Two rules keep it away from the held-out set. No section of a book that has a held-out
 section is used, and every chosen section is checked against the registered 15 sections:
 the share of its word 8-grams (visible text, MathML removed, the same measure as
-proof/selection/features.py) found in the held-out text must stay below `NEAR_DUP`.
+proof/selection/features.py) found in the held-out text is below 0.05.
 
 The set has two parts. `dev` is for building. `check` is small, is stored only as a
 sealed archive whose SHA-256 is recorded in `SEAL.json`, and is run only for a quick
@@ -37,29 +37,44 @@ import re
 import tarfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
 
-from readablestem.gold import devset_classify as dc
 from readablestem.gold import heldout as heldout_registry
-from readablestem.gold import openstax as ox
 
 DEVSET = "dev-v2"
 DATA_DIR = Path("data") / "dev-v2"
-SELECTION_FILE = "selection.json"
 SEAL_FILE = "SEAL.json"
 CHECK_ARCHIVE = "check.sealed.tar.gz"
-PARTS = ("dev", "check")
-NEAR_DUP = 0.05  # same threshold as proof/selection/features.py
-MIN_WORDS = 300
-# A section printing to more pages than this is not used. It was the pipeline's page limit
-# (config.Settings.max_pages_per_job) when the set was chosen; the limit is 100 now, and the
-# number stays so that the committed set and its manifests are the same set.
-MAX_SECTION_PAGES = 30
 CHECK_SHARE = 0.15  # share of the candidate pool whose hash puts it in the check part
-LICENSE_AUTHORED = {
-    "license_name": "MIT License",
-    "license_url": "https://opensource.org/licenses/MIT",
-}
+
+# The failure classes an item can belong to (its `classes` field). The classifier that assigned
+# them went with the `gold devset build` command (in git at 079619a8).
+CLASS_IDS = (
+    "inline_fraction",
+    "system_braced",
+    "multirow_equations",
+    "determinant",
+    "matrix",
+    "piecewise_words",
+    "numbered_exercise_eq",
+    "display_large",
+    "equation_image",
+    "chem_formula",
+    "chem_charge",
+    "chem_equation",
+    "nuclide",
+    "prose_unit_power",
+    "prose_chem_script",
+    "prose_nuclide",
+    "prose_script_other",
+    "code_block",
+    "glossary_entry",
+    "table_data",
+    "table_layout",
+    "heading_sentence",
+    "heading_repeated_label",
+    "heading_multiline",
+    "hyphen_break",
+)
 
 
 class DevsetError(RuntimeError):
@@ -111,20 +126,6 @@ def containment(words: Sequence[str], reference: set[tuple[str, ...]]) -> float:
     return len(grams & reference) / len(grams) if grams else 0.0
 
 
-def heldout_grams(fetcher: ox.Fetcher) -> set[tuple[str, ...]]:
-    """Word 8-grams of the 15 registered held-out sections. `fetcher` must cache outside
-    the repository (the held-out folder, `cli.heldout`); it reads, hashes and discards."""
-    reg = heldout_registry.REGISTERED
-    grams: set[tuple[str, ...]] = set()
-    for book_slug, slugs in reg.pages.items():
-        book = ox.resolve_book(book_slug, fetcher, pin=reg.pins[book_slug])
-        pages = {p.slug: p for p in ox.iter_pages(book.tree)}
-        for slug in slugs:
-            xhtml = fetcher.get_json(book.content_url(pages[slug].uuid))["content"]
-            grams |= ngrams(words_outside_math(xhtml))
-    return grams
-
-
 def heldout_books() -> frozenset[str]:
     return frozenset(s.book for s in heldout_registry.REGISTERED.sections)
 
@@ -156,49 +157,6 @@ def read_tar_gz(data: bytes) -> dict[str, bytes]:
 
 def parse_jsonl(data: bytes) -> list[dict]:
     return [json.loads(line) for line in data.decode("utf-8").splitlines() if line.strip()]
-
-
-# ------------------------------------------------------------------------- summary
-
-_GROUP_ORDER = {"maths": 0, "image": 1, "notation": 2, "prose": 3, "structure": 4}
-
-
-def summary_rows(
-    dev: Mapping, check_counts: Mapping[str, int] | None = None
-) -> list[dict[str, Any]]:
-    """One row per class: target, OpenStax and authored items in dev, dev total, check."""
-    rows = []
-    for cls in sorted(dc.CLASSES, key=lambda c: (_GROUP_ORDER[c.group], c.id)):
-        openstax = dev["class_counts"]["openstax"].get(cls.id, 0)
-        authored = dev["class_counts"]["authored"].get(cls.id, 0)
-        rows.append(
-            {
-                "id": cls.id,
-                "label": cls.label,
-                "unit": cls.unit,
-                "backlog": cls.backlog,
-                "target": cls.target,
-                "openstax": openstax,
-                "authored": authored,
-                "dev": openstax + authored,
-                "check": None if check_counts is None else check_counts.get(cls.id, 0),
-            }
-        )
-    return rows
-
-
-def summary_markdown(rows: Sequence[Mapping[str, Any]]) -> str:
-    lines = [
-        "| Class | Item | Backlog | Target | OpenStax | Authored | Dev | Check |",
-        "|---|---|---|---|---|---|---|---|",
-    ]
-    for r in rows:
-        check = "" if r["check"] is None else str(r["check"])
-        lines.append(
-            f"| {r['label']} (`{r['id']}`) | {r['unit']} | {r['backlog']} | {r['target']} "
-            f"| {r['openstax']} | {r['authored']} | {r['dev']} | {check} |"
-        )
-    return "\n".join(lines) + "\n"
 
 
 # ---------------------------------------------------------------------- seal/verify
@@ -261,7 +219,7 @@ def dev_problems(root: Path) -> list[str]:
             ):
                 problems.append(f"{record['id']} comes from a held-out section or book")
                 break
-            unknown = [c for c in record.get("classes", []) if c not in dc.CLASS_IDS]
+            unknown = [c for c in record.get("classes", []) if c not in CLASS_IDS]
             if unknown:
                 problems.append(f"{record['id']} has unknown classes {unknown}")
     return problems

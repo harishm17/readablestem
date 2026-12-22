@@ -1,5 +1,4 @@
-"""Command line: `readablestem gold ...`, `readablestem eval ...`, `readablestem parse ...`,
-`readablestem proof ...`.
+"""Command line: `readablestem gold ...`, `readablestem eval ...`, `readablestem proof --check`.
 
 Default paths (data/gold, .cache/openstax) are resolved against the project root: the
 nearest parent of the working directory whose pyproject.toml names this project. Outside
@@ -222,17 +221,6 @@ def _cmd_gold_licenses(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_gold_manifest(args: argparse.Namespace) -> int:
-    from readablestem.gold.openstax import write_manifest
-
-    gold_dir = args.out or _default(GOLD_DIR)
-    if not gold_dir.is_dir():
-        return _error(f"{gold_dir} is not a directory")
-    manifest = write_manifest(gold_dir)
-    print(json.dumps(manifest["totals"]))
-    return 0
-
-
 def _cmd_eval_equations(args: argparse.Namespace) -> int:
     from readablestem.eval.gold_scoring import (
         iter_gold_records,
@@ -265,56 +253,18 @@ def _cmd_eval_equations(args: argparse.Namespace) -> int:
         return _error(str(exc))
     if not gold:
         return _error(f"no equation records under {gold_path}")
-    if args.self_check:
-        preds = None
-    else:
-        try:
-            preds = load_predictions(args.pred)
-        except FileNotFoundError:
-            return _error(f"predictions file not found: {args.pred}")
-        except ValueError as exc:  # malformed JSON or missing fields, reported as file:line
-            return _error(str(exc))
+    try:
+        preds = load_predictions(args.pred)
+    except FileNotFoundError:
+        return _error(f"predictions file not found: {args.pred}")
+    except ValueError as exc:  # malformed JSON or missing fields, reported as file:line
+        return _error(str(exc))
     result = score_equations(gold, preds, display=args.display)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
         print(f"wrote {args.report}")
     print(json.dumps(result["summary"], indent=2))
-    return 0
-
-
-def _cmd_parse(args: argparse.Namespace) -> int:
-    import pymupdf
-
-    from readablestem.pipeline.parse import parse_pdf
-
-    if not args.pdf.is_file():
-        return _error(f"PDF not found: {args.pdf}")
-    try:
-        with pymupdf.open(args.pdf) as doc:
-            page_count = doc.page_count
-    except Exception as exc:  # pymupdf raises several types for unreadable files
-        return _error(f"cannot open {args.pdf} as a PDF: {exc}")
-    pages = None
-    if args.pages:
-        try:
-            numbers = [int(p) for p in args.pages.split(",") if p.strip()]
-        except ValueError:
-            return _error(f"--pages must be comma-separated page numbers, got {args.pages!r}")
-        bad = [n for n in numbers if not 1 <= n <= page_count]
-        if bad or not numbers:
-            shown = ", ".join(map(str, bad)) or repr(args.pages)
-            return _error(f"page(s) {shown} out of range; {args.pdf} has pages 1-{page_count}")
-        pages = [n - 1 for n in numbers]
-    elements = parse_pdf(args.pdf, pages=pages)
-    if args.json:
-        print(json.dumps([e.to_dict() for e in elements], ensure_ascii=False, indent=2))
-        return 0
-    for e in elements:
-        text = (e.text or "").replace("\n", " / ")
-        extra = f" score={e.score} ({', '.join(e.reasons)})" if e.score is not None else ""
-        size = f" {e.width_px}x{e.height_px}px" if e.kind == "image" else ""
-        print(f"p{e.page + 1} {e.kind:<18} {e.bbox}{size}{extra} {text[:80]}")
     return 0
 
 
@@ -384,34 +334,17 @@ def build_parser() -> argparse.ArgumentParser:
     devset_cli_reg.register(gold)
     layout_gold_cli.register(gold)
 
-    manifest = gold.add_parser("manifest", help="rebuild manifest.json and ATTRIBUTION.md")
-    manifest.add_argument("--out", type=Path, help="gold dir (default: <project>/data/gold)")
-    manifest.set_defaults(func=_cmd_gold_manifest)
-
     evaluate = sub.add_parser("eval", help="score predictions").add_subparsers(
         dest="eval_command", required=True
     )
     eq = evaluate.add_parser("equations", help="score equations against the gold set")
     eq.add_argument("--gold", type=Path, help="gold JSONL file or dir (default: data/gold)")
-    group = eq.add_mutually_exclusive_group(required=True)
-    group.add_argument("--pred", type=Path, help="JSONL with id + latex or mathml")
-    group.add_argument(
-        "--self-check",
-        action="store_true",
-        help="plumbing check only: scores gold against itself (always 1.0); "
-        "does not test normalisation",
-    )
+    eq.add_argument("--pred", type=Path, required=True, help="JSONL with id + latex or mathml")
     eq.add_argument("--display", choices=["all", "block", "inline"], default="all")
     eq.add_argument("--report", type=Path, help="write per-item scores as JSON")
     heldout_cli.add_set_arguments(eq)
     eq.set_defaults(func=_cmd_eval_equations)
     eval_cli.register(evaluate, top=sub)
-
-    parse = sub.add_parser("parse", help="PDF -> elements (stub, no model calls)")
-    parse.add_argument("pdf", type=Path)
-    parse.add_argument("--pages", help="1-based page numbers, comma separated")
-    parse.add_argument("--json", action="store_true")
-    parse.set_defaults(func=_cmd_parse)
 
     convert.register(sub)
     serve.register(sub)

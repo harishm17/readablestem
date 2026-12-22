@@ -1,12 +1,17 @@
-"""Proof sets and their pins: what is accepted, what stops a run, what is only reported."""
+"""Proof sets and their pins: what is accepted, what stops the check, what is only reported."""
 
 from __future__ import annotations
 
+import hashlib
+import json
+from pathlib import Path
+
 import pytest
 
-from proof_support import make_project
+from readablestem.cli import main as cli_main
 from readablestem.proof import registry
-from readablestem.proof.errors import PinMismatch, ProofError
+from readablestem.proof.errors import ProofError
+from test_eval_support import EQ_V, equation, heading, write_gold
 
 SHA = "a" * 64
 
@@ -21,7 +26,6 @@ def raw_set(**overrides) -> dict:
             "dir": "data/gold",
             "manifest_sha256": SHA,
             "fetch": {
-                "date": "2026-10-06",
                 "sections": [
                     {"book": "physics", "page": "p-1"},
                     {"book": "physics", "page": "p-2"},
@@ -34,12 +38,30 @@ def raw_set(**overrides) -> dict:
     return data
 
 
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch) -> Path:
+    """A project root with one proof set, its gold set under `data/` and no recorded run."""
+    gold = write_gold(
+        tmp_path / "data", [equation("p-1", 0, EQ_V, "block"), heading("p-2", 0, 2, "Notes")]
+    )
+    data = raw_set()
+    data["gold"]["manifest_sha256"] = hashlib.sha256(
+        (gold / "manifest.json").read_bytes()
+    ).hexdigest()
+    sets = tmp_path / "proof" / "sets"
+    sets.mkdir(parents=True)
+    (sets / "x.json").write_text(json.dumps(data), encoding="utf-8")
+    (sets / "index.json").write_text(json.dumps({"default": "x"}), encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "readablestem"\n')
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
         ({"schema_version": 2}, "schema_version"),
         ({"held_out": True}, "must pin its preregistration"),
-        ({"tasks": ["document", "tables"]}, "tasks must come from"),
     ],
 )
 def test_a_malformed_set_is_refused_with_a_reason(change, message):
@@ -47,31 +69,29 @@ def test_a_malformed_set_is_refused_with_a_reason(change, message):
         registry.parse_set(raw_set(**change))
 
 
-def statuses(checks) -> dict[str, str]:
-    return {c.name: c.status for c in checks}
+def test_a_changed_manifest_a_changed_file_and_an_extra_file_each_stop_the_check(project, capsys):
+    def check() -> tuple[int, str, str]:
+        code = cli_main.main(["proof", "--check"])
+        said = capsys.readouterr()
+        return code, said.out, said.err
 
+    code, out, _ = check()
+    assert code == 0 and "absent   recorded run" in out and "ok       gold files" in out
 
-def test_a_changed_manifest_a_changed_file_and_an_extra_file_are_each_found(tmp_path):
-    root = make_project(tmp_path)
-    pset = registry.resolve_set(root, None)
-    gold = root / "data" / "gold"
-    page = gold / "openstax" / "physics" / "p-1.jsonl"
+    book = project / "data" / "gold" / "openstax" / "physics"
+    page = book / "p-1.jsonl"
     original = page.read_text()
-
     page.write_text(original + "\n")
-    checks = registry.check_gold(gold, pset)
-    assert statuses(checks)["gold files"] == "mismatch"
-    with pytest.raises(PinMismatch, match="changed or missing"):
-        registry.require_ok(checks)
+    code, _, err = check()
+    assert code == 3 and "changed or missing" in err
     page.write_text(original)
 
-    (gold / "openstax" / "physics" / "extra.jsonl").write_text("{}\n")
-    assert "not in the manifest" in next(
-        c.detail for c in registry.check_gold(gold, pset) if c.name == "gold files"
-    )
-    (gold / "openstax" / "physics" / "extra.jsonl").unlink()
+    (book / "extra.jsonl").write_text("{}\n")
+    code, _, err = check()
+    assert code == 3 and "not in the manifest" in err
+    (book / "extra.jsonl").unlink()
 
-    manifest = gold / "manifest.json"
+    manifest = project / "data" / "gold" / "manifest.json"
     manifest.write_text(manifest.read_text() + " ")
-    only = registry.check_gold(gold, pset)
-    assert statuses(only) == {"gold manifest": "mismatch"}  # nothing else is trusted
+    code, _, err = check()
+    assert code == 3 and "gold manifest" in err and "gold files" not in err  # nothing else is read

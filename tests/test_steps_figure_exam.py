@@ -3,7 +3,7 @@
 The default prompt's examples give the answer ("3 km east then 4 km north gives a 5 km
 displacement"), which is right in a textbook and wrong in an exam. `ConversionOptions
 .exam_mode` (a per-job choice the upload form can set) sends `figure_exam.md` instead.
-The default prompt is untouched, so its version, the recorded proof runs and every job
+The default prompt is untouched, so its version, the recorded runs and every job
 without the flag are as before.
 """
 

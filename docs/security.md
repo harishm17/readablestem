@@ -659,9 +659,9 @@ that decodes an image reads its width and height first (the PNG or image header 
 the PDF object's `Width` and `Height` with MuPDF) and does not decode one over
 `core.images.MAX_IMAGE_PIXELS` (40 million): the layout step treats it as "not plain" and
 keeps the picture, the figure and image-page steps leave the image as it is, and the docx
-export and the proof replay skip it. The sites are `pipeline/layout/figures.py`,
+export skips it. The sites are `pipeline/layout/figures.py`,
 `pipeline/image_page.py`, `pipeline/image_page_check.py`, `pipeline/figure_images.py`,
-`pipeline/export_docx.py`, `source/figures.py`, `models/images.py`, `proof/replay.py` and `eval/invented/figures.py`; new
+`pipeline/export_docx.py`, `source/figures.py` and `models/images.py`; new
 code opens images through `core.images.open_within_budget`. In the layout step a page's
 picture list is read once per document (a picture shown on every page is decoded or hashed
 once, not once per page), and the time spent decoding is summed against `DECODE_BUDGET_S`

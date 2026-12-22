@@ -293,7 +293,7 @@ def expand_ce(latex: str) -> str:
     chemical species) written out as plain LaTeX (`pipeline.chem`). A `\ce` outside the
     converted subset is left as it is, so the LaTeX check refuses it (`unsupported_ce`) and
     the equation goes to the main model or to a person: nothing is guessed. Not part of
-    `clean_latex`, which the proof also applies to the chatbot arms' LaTeX as recorded. The
+    `clean_latex`, which also reads the gold sets' own LaTeX. The
     bare `\middle|` the model writes for the phase boundary of a cell is made a bar here too
     (`chem.tidy_cell_notation`), for the same reason."""
     return chem_expand_ce(latex)
@@ -1520,15 +1520,6 @@ def _owes_main_reading(
         and element.page_model != fallback
     )
     return not page_counts
-
-
-_SINGLE_BRACED = re.compile(r"([_^])\{(\\[A-Za-z]+|[A-Za-z0-9])\}")
-
-
-def _canonical(latex: str) -> str:
-    """LaTeX without whitespace and without braces around a single symbol after `_` or `^`
-    (`d_{0}` and `d_0` are one reading)."""
-    return _SINGLE_BRACED.sub(r"\1\2", "".join(latex.split()))
 
 
 def _page_stream(element: Element) -> list[str] | None:

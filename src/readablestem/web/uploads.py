@@ -306,7 +306,7 @@ def inspect_pdf_isolated(
     timeout_s: float = INSPECT_TIMEOUT_S,
     allow_image_pages: bool = False,
 ) -> int:
-    """The page count, or UploadRejected, from `web.pdf_probe.probe` in a child process; a crash
+    """The page count, or UploadRejected, from `web.pdf_probe.inspect` in a child process; a crash
     or hang is "unreadable".
 
     Cheap checks (empty, magic bytes) run here first so obvious junk never starts a child.

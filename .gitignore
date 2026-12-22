@@ -34,9 +34,6 @@ private-inputs/
 # Worktrees made by coding agents
 .claude/worktrees/
 
-# Output of `make proof-sources` (a check, not the committed report)
-proof/PROOF-sources.md
-
 # Static demo site build (make site)
 site/_build/
 site/_build_again/
@@ -49,9 +46,6 @@ src/readablestem/web/showcase/
 readablestem-private/
 handwriting-own/
 handwriting-private/
-
-# Local re-score of the interim held-out report (make proof-interim); the committed one is registered
-proof/interim/rebuilt-here.md
 
 # Written by `readablestem ops image-facts --write` (the image build); never committed.
 src/readablestem/source/tex_distribution_names.txt

@@ -45,6 +45,19 @@
 - The IndexNow key and the address that served it are deleted.
 - `readablestem ops report` is deleted; the table it read (`error_aggregates`) stays.
 - The Word and PowerPoint counts no longer hold `units` and `units_exact`, which nothing read.
+- The finished real-world research scripts (selecting, registering, running, comparing and
+  reporting the arXiv sets, and the gap tables) and the figures v2 draft are deleted.
+- The layout and runtime benchmarks and the design screenshot script are deleted.
+- The interim held-out report is reproduced at the tag, with the tag's own command; its CI job and
+  its make targets here are gone.
+- Twelve functions nothing called and the `parse` command are deleted. `ops export-opted-in`, the
+  one way to look at uploads people opted in, stays and is now in docs/operations.md.
+- The small eval commands nothing ran (`eval prune`, `gold devset summary`,
+  `eval equations --self-check`) and the retired settings no gated report names are deleted.
+- The proof engine, its chatbot, parser and statistics modules and `eval invented` are deleted:
+  only the pipeline at the tag `proof-heldout-2026-10` can replay the recorded run. `make proof`,
+  `make proof-sources` and `make proof-live` say so and name the tag; `make proof-check` still
+  checks the pins and hashes on every commit, and CI still replays at the tag weekly.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

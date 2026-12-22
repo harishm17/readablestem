@@ -158,7 +158,7 @@ class Settings(BaseSettings):
     # 8 shortens a dense document by about 40% against 4 (docs/deploy.md, "Concurrency").
     # The web worker lowers it for a job whose caps could not hold that many reservations
     # (`ops.limits.affordable_concurrency`), and a 429 pauses every request of the process
-    # for the provider's retry-after (`models.base.RateGate`). Proof and eval runs keep
+    # for the provider's retry-after (`models.base.RateGate`). Eval runs keep
     # their own registered setting (4); this one is for the app and the convert command.
     model_concurrency: int = Field(default=8, ge=1, le=16)
     # Confidence at or above which a validated fix is accepted without review.
@@ -786,7 +786,7 @@ def with_provider(
     main_model: str | None = None,
     cheap_model: str | None = None,
 ) -> Settings:
-    """`base` with another provider and/or other role models, for one eval or proof run.
+    """`base` with another provider and/or other role models, for one eval run.
 
     `main_model` and `cheap_model` name models of the provider the result uses. Everything
     else (keys, limits, flags) is copied. With no change asked for, `base` itself is returned.

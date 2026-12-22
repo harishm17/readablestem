@@ -414,13 +414,13 @@ def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
     # page: 20 pages of 20,000 entries is 400,000 (a real course file has at most 165 on a page
     # and 22,844 in all), as does a page that lists 5,001. A small shared array is accepted.
     with pytest.raises(pdf_probe.ProbeRejected) as refused:
-        pdf_probe.probe(share.tobytes(), max_pages=50)
+        pdf_probe.inspect(share.tobytes(), max_pages=50)
     assert refused.value.code == "too_many_links"
     one = pymupdf.open()
     one.new_page().insert_text((72, 72), "x")
     one.xref_set_key(one[0].xref, "Annots", f"[{' '.join(f'{near} 0 R' for _ in range(5_001))}]")
     with pytest.raises(pdf_probe.ProbeRejected) as refused:
-        pdf_probe.probe(one.tobytes(), max_pages=50)
+        pdf_probe.inspect(one.tobytes(), max_pages=50)
     assert refused.value.code == "too_many_links"
     small = pymupdf.open()
     for number in range(21):
@@ -429,7 +429,7 @@ def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
     small.update_object(list_of, f"[{' '.join(f'{near} 0 R' for _ in range(100))}]")
     for number in range(21):
         small.xref_set_key(small[number].xref, "Annots", f"{list_of} 0 R")
-    assert pdf_probe.probe(small.tobytes(), max_pages=50) == 21
+    assert pdf_probe.inspect(small.tobytes(), max_pages=50)[0] == 21
 
 
 def test_a_part_whose_pages_the_tree_does_not_cover_does_not_say_it_is_tagged():

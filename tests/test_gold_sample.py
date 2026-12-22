@@ -1,8 +1,7 @@
 """Scorer check on the committed gold sample with known-correct LaTeX predictions.
 
-`make eval-plumbing` (gold scored against itself) only proves the plumbing works: it
-would print 1.0 even if normalisation were broken. This test scores a committed set of
-correct LaTeX transcriptions (tests/fixtures/sample_latex_predictions.jsonl) against the
+Scores a committed set of correct LaTeX transcriptions
+(tests/fixtures/sample_latex_predictions.jsonl) against the
 OpenStax MathML and requires a lenient exact match for every equation. A failure means
 the scorer would mark a correct answer wrong: a normalisation gap.
 

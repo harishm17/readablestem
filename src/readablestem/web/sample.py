@@ -79,12 +79,6 @@ def load() -> Sample:
         return _CACHE[0]
 
 
-def forget() -> None:
-    """Drop the cached sample (tests)."""
-    with _LOCK:
-        _CACHE.clear()
-
-
 def _build() -> Sample:
     from readablestem.pipeline.run import recrop
     from readablestem.web.review import rerender_html

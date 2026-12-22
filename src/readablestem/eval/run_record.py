@@ -21,7 +21,6 @@ listed, by design).
 
 A recording holds the text layers of the evaluated PDFs and the model's answers, so the folders
 are private to the user: `runs/` and each run folder are mode 0700 and every file in them 0600.
-`prune` deletes the runs older than an age and keeps any run a committed report names.
 """
 
 from __future__ import annotations
@@ -227,66 +226,3 @@ def holds_nothing(directory: Path) -> bool:
 
 def discard(directory: Path) -> None:
     shutil.rmtree(directory)
-
-
-def referenced_runs(repo: Path) -> set[str]:
-    """Every `recording.run` a committed report (any tracked JSON file) names: those runs are
-    the evidence behind a published number."""
-    try:
-        listed = subprocess.run(
-            ["git", "-C", str(repo), "ls-files", "*.json"],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=60,
-        ).stdout.split("\n")
-    except (OSError, subprocess.SubprocessError):
-        listed = [str(p.relative_to(repo)) for p in repo.rglob("*.json") if ".git" not in p.parts]
-    found: set[str] = set()
-    for name in filter(None, listed):
-        try:
-            data = json.loads((repo / name).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        run = data.get("recording", {}).get("run") if isinstance(data, dict) else None
-        if isinstance(run, str):
-            found.add(run)
-    return found
-
-
-def _started(directory: Path) -> dt.datetime | None:
-    stamp = directory.name.split("-", 1)[0]
-    try:
-        return dt.datetime.strptime(stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=dt.UTC)
-    except ValueError:
-        return None
-
-
-def prune(
-    root: Path,
-    set_name: str,
-    *,
-    older_than_days: float,
-    keep: set[str],
-    now: dt.datetime | None = None,
-    dry_run: bool = False,
-) -> tuple[list[Path], list[Path]]:
-    """Delete the runs of `<root>/runs/` older than the age; return (deleted, kept because a
-    committed report names them). A folder whose name is not a timestamp is never touched."""
-    cutoff = (now or dt.datetime.now(dt.UTC)) - dt.timedelta(days=older_than_days)
-    deleted: list[Path] = []
-    kept: list[Path] = []
-    runs = root / RUNS
-    if not runs.is_dir():
-        return deleted, kept
-    for directory in sorted(p for p in runs.iterdir() if p.is_dir()):
-        started = _started(directory)
-        if started is None or started >= cutoff:
-            continue
-        if f"{set_name}/{RUNS}/{directory.name}" in keep:
-            kept.append(directory)
-            continue
-        if not dry_run:
-            discard(directory)
-        deleted.append(directory)
-    return deleted, kept

@@ -106,8 +106,8 @@ saved, shown and exported as `\text{H}_2\text{O}`. A `\ce` outside the subset st
 fails the LaTeX check with the code `unsupported_ce` (check `latex.allowed_commands`; any other
 unknown command is still `unknown_command`). The edit box says "The chemistry in \ce{...} is
 outside what this tool can read: write the formula with ordinary LaTeX, or check it for a typo."
-and nothing is saved. The proof's arms (`proof/systems.py`) and the gold side of the eval
-(`gold/arxiv_gold.py`) do not expand it, on purpose (recorded numbers must not move).
+and nothing is saved. The gold side of the eval
+(`gold/arxiv_gold.py`) does not expand it, on purpose (recorded numbers must not move).
 
 | Supported | Examples |
 |---|---|
