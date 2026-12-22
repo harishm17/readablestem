@@ -3,13 +3,15 @@
 `auth_identities.email`: for a Google identity, the verified address it signed in with
 (the user's own address or one an admin linked to them). Once an address has a Google
 identity, a Google sign-in with that address and another `sub` is refused
-(`web.identities.other_subject`), so a re-created or reassigned Google account on the same
+(`web.identities.claim_google`), so a re-created or reassigned Google account on the same
 address no longer signs in to the account.
 
 Existing Google rows of a user with no linked addresses can only have come from the user's
 own address, so they take it. Rows of a user with linked addresses are left empty: which
-address they came from is not known; the next sign-in that matches one fills it in. Microsoft
-rows stay empty (Microsoft signs in by identity). The downgrade drops the column.
+address they came from is not known. The next sign-in with the same `sub` fills the row in.
+While a user has such a row, a Google sign-in with any other `sub` is refused on every
+address of theirs; an admin who removes one of the user's linked addresses clears these rows.
+Microsoft rows stay empty (Microsoft signs in by identity). The downgrade drops the column.
 
 Revision ID: d2b6e8a41c57
 Revises: c8a4e1f7b293

@@ -357,6 +357,49 @@ def test_an_address_signs_in_only_with_the_google_account_it_first_used(google):
     assert google.browser.get(callback).status_code == 303
 
 
+def test_a_google_account_recorded_without_its_address_holds_all_the_addresses(google):
+    """A row from before the address was kept may be any of the person's addresses, so no other
+    account signs in on one until that account does, or the admin takes the link away."""
+    from readablestem.web.db import AuthIdentity
+    from readablestem.web.identities import GOOGLE_ISSUER
+
+    personal = "alice.personal@gmail.com"
+    google.allow(ALICE)
+
+    def recorded() -> dict[str, str | None]:
+        with session_scope(google.ctx.factory) as session:
+            return {i.subject: i.email for i in session.scalars(select(AuthIdentity))}
+
+    def sign_in(email: str, sub: str) -> int:
+        google.browser.cookies.clear()
+        google.userinfo = {"email": email, "email_verified": True, "sub": sub}
+        return google.browser.get("/auth/callback?code=c&state=abc").status_code
+
+    with session_scope(google.ctx.factory) as session:
+        linked_emails.link(session, ALICE, personal)
+        user = session.scalar(select(User).where(User.email == ALICE))
+        assert user is not None
+        old = AuthIdentity(user_id=user.id, provider="google", issuer=GOOGLE_ISSUER, subject="old")
+        ms = AuthIdentity(user_id=user.id, provider="microsoft", issuer="i", subject="ms")
+        session.add_all([old, ms])
+    assert sign_in(ALICE, "new") == 403 and sign_in(personal, "new") == 403
+    assert recorded() == {"old": None, "ms": None}
+    # The account itself signs in and its row takes the address: the other address is free.
+    assert sign_in(personal, "old") == 303
+    assert sign_in(personal, "new") == 403 and sign_in(ALICE, "own") == 303
+    assert recorded() == {"old": personal, "own": ALICE, "ms": None}
+    # An admin who takes the link away clears a row with no address, and no Microsoft one.
+    with session_scope(google.ctx.factory) as session:
+        old = session.scalar(select(AuthIdentity).where(AuthIdentity.subject == "own"))
+        assert old is not None
+        old.email = None
+    assert sign_in(ALICE, "new") == 403
+    with session_scope(google.ctx.factory) as session:
+        assert linked_emails.unlink(session, personal)
+    assert recorded() == {"ms": None}
+    assert sign_in(ALICE, "new") == 303
+
+
 def test_google_sign_in_requires_a_verified_email(google):
     google.allow(ALICE)
     google.userinfo = {"email": ALICE, "email_verified": False}

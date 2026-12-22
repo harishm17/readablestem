@@ -789,8 +789,10 @@ class AuthIdentity(Base):
     `provider` is "google" or "microsoft"; `issuer` and `subject` are the ID token's
     `iss` and `sub`; `tenant` the Microsoft directory id (`tid`). `email`, Google only: the
     verified address the identity signed in with; once an address has one, another Google
-    `sub` for it is refused (`web.identities.other_subject`). The allowlist is still
-    `users.is_allowed`, by email.
+    `sub` for it is refused. NULL on a Google row: recorded before the address was kept, for a
+    user with several addresses; until its account signs in again, a Google `sub` that is not
+    one of the user's is refused on all of them (`web.identities.claim_google`). The allowlist
+    is still `users.is_allowed`, by email.
     """
 
     __tablename__ = "auth_identities"

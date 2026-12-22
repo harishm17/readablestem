@@ -5,6 +5,9 @@
 - A file is made and handed out from one version of the document: a change made while the file is
   being built (a title, a contact line, a decision) can no longer be missing from it, or let a
   document with a decision open out as a ready file, in any download, view, Listen page or zip.
+- Google sign-in for a person with linked addresses whose Google account was recorded before its
+  address was kept: another Google account on any of their addresses is refused until the
+  recorded one signs in again or an admin removes a linked address.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

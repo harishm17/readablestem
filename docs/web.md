@@ -253,7 +253,12 @@ page is added to `SECTIONS` when it belongs to a section the frame names.
   whose `sub` differs (a deleted and re-created Google account, or a Workspace administrator
   who re-made the address) is refused with a short page and the log line
   `login_refused reason=subject_mismatch`. Each linked address ("Other Google accounts" below)
-  keeps its own account; unlinking an address forgets its account.
+  keeps its own account; unlinking an address forgets its account. A person who had linked
+  addresses before the address was kept can have an account recorded with none
+  (`auth_identities.email` NULL): until that account signs in again, which records its address,
+  any Google account not already theirs is refused the same way on all of their addresses.
+  Unlinking one of the addresses forgets such accounts too. The check and the record are one
+  transaction with the sign-in (`identities.claim_google`).
 - **Microsoft (Entra ID)**, when `MS_CLIENT_ID`, `MS_CLIENT_SECRET` and
   `MS_ALLOWED_TENANTS` are all set (`web/microsoft.py`). The sign-in page and the landing
   page then offer "Sign in with your university account (Microsoft)" first and "Sign in

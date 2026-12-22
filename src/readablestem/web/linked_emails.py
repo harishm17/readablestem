@@ -22,7 +22,7 @@ Rules, each tested in `tests/test_web_linked_emails.py`:
 
 from __future__ import annotations
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from readablestem.web import forms
@@ -88,13 +88,19 @@ def link(session: Session, owner_email: str, linked_email: str) -> None:
 def unlink(session: Session, linked_email: str) -> bool:
     """Remove a link and end the instructor's sessions. False when there was none. The
     Google account the address signed in with is forgotten too, so linking it again takes
-    whichever account signs in first, as a new link does."""
+    whichever account signs in first, as a new link does. So are the instructor's Google
+    accounts recorded with no address, any of which may be this one's: each address then takes
+    the account it next signs in with. A Microsoft identity never has an address and stays."""
+    from readablestem.web.identities import GOOGLE  # that module imports this one
+
     row = session.scalar(select(LinkedEmail).where(LinkedEmail.email == linked_email))
     if row is None:
         return False
     session.execute(
         delete(AuthIdentity).where(
-            AuthIdentity.user_id == row.user_id, AuthIdentity.email == linked_email
+            AuthIdentity.user_id == row.user_id,
+            AuthIdentity.provider == GOOGLE,
+            or_(AuthIdentity.email == linked_email, AuthIdentity.email.is_(None)),
         )
     )
     owner = session.get(User, row.user_id)
