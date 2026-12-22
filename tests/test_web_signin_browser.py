@@ -77,43 +77,27 @@ def test_the_emailed_link_round_trip(site, browser, javascript):
     context.close()
 
 
-def open_signed_in(browser, site, path: str, width: int, who: str | None):
-    context = browser.new_context(
-        viewport={"width": width, "height": 800 if width > 400 else 700}, bypass_csp=True
-    )
+def open_signed_in(browser, site, path: str, who: str):
+    context = browser.new_context(viewport={"width": 1280, "height": 800}, bypass_csp=True)
     page = context.new_page()
-    if who:
-        page.goto(f"{site.base}/dev-login")  # dev login is on for this app too
-        page.get_by_label("Email address").fill(who)
-        page.get_by_role("button", name="Sign in").click()
+    page.goto(f"{site.base}/dev-login")  # dev login is on for this app too
+    page.get_by_label("Email address").fill(who)
+    page.get_by_role("button", name="Sign in").click()
     page.goto(site.base + path)
     return context, page
 
 
 @pytest.mark.parametrize("page_name", ["sent", "confirm", "admin"])
 def test_the_new_pages_pass_axe(site, browser, axe_source, page_name):
-    width = 1280
     OutboxSender.reset()
     if page_name == "admin":
-        context, page = open_signed_in(browser, site, "/admin", width, ADMIN)
+        context, page = open_signed_in(browser, site, "/admin", ADMIN)
     else:
-        context = browser.new_context(
-            viewport={"width": width, "height": 800 if width > 400 else 700}, bypass_csp=True
-        )
+        context = browser.new_context(viewport={"width": 1280, "height": 800}, bypass_csp=True)
         page = context.new_page()
-        if page_name == "login":
-            page.goto(f"{site.base}/login")
-        elif page_name == "sent":
-            request_link(page, site)
-        elif page_name == "bad-address":
-            page.goto(f"{site.base}/login")
-            page.get_by_label("Or get a sign-in link by email").fill("not-an-address")
-            page.get_by_role("button", name="Email me a sign-in link").click()
-        elif page_name == "confirm":
-            request_link(page, site)
+        request_link(page, site)
+        if page_name == "confirm":
             page.goto(emailed_link(site))
-        else:
-            page.goto(f"{site.base}/login/email/confirm?token={'a' * 43}")
     violations = strict_violations(page, axe_source)
     scroll = page.evaluate(
         "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
@@ -124,7 +108,7 @@ def test_the_new_pages_pass_axe(site, browser, axe_source, page_name):
 
 
 def test_the_admin_page_lists_the_linked_account(site, browser):
-    context, page = open_signed_in(browser, site, "/admin", 1280, ADMIN)
+    context, page = open_signed_in(browser, site, "/admin", ADMIN)
     assert page.get_by_text(PERSONAL).first.is_visible()
     assert page.get_by_role("button", name=f"Unlink {PERSONAL} from {ALICE}").is_visible()
     context.close()

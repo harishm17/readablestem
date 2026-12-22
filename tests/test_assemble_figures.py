@@ -327,12 +327,10 @@ def opened(html: str) -> str:
 
 @pytest.mark.browser
 def test_axe_finds_no_problems_with_a_described_figure():
-    state = "open"
     pytest.importorskip("playwright.sync_api")
     from readablestem.pipeline import html_checks
 
-    html = described_page()
-    checks = html_checks.axe_checks(opened(html) if state == "open" else html)
+    checks = html_checks.axe_checks(opened(described_page()))
     if checks == [html_checks.AXE_SKIPPED]:
         pytest.skip("Chromium for Playwright is not installed")
     assert checks == [html_checks.Check(name="axe", passed=True)]
