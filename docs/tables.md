@@ -1091,7 +1091,7 @@ outage with the flag on writes the local grid with no header cells (the fake cli
 ### On real papers (2026-10-21): the real-world dev set, flag on
 
 The real-world arXiv dev split (25 papers, 114 PDF pages, 2,350 gold equations, of which 223 are
-typed in a table; docs/eval-realworld.md on branch `feat/realworld-eval`) converted with
+typed in a table; its report is in git, docs/history.md) converted with
 `FEATURE_TABLES=true` and the equation answers of its tables-off run replayed (one new recording,
 $0.81 at list price, of which about $0.23 re-asked equations whose context a layout change had
 altered; the cap was $4). The comparison is the same code and the same answers with the flag off,

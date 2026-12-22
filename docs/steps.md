@@ -618,7 +618,7 @@ What it cannot see: a reading that is wrong where the text layer is as wrong (`H
 cut to `H2O(g)` when layout's text itself stops at `H2O(g)`), a word the text layer does not
 hold (`average mass` with "mass" missing), and how a right transcription is spoken (an arrow
 read "right arrow" in an array cell is a speech defect, docs/chemistry.md). The 2026-10-21
-chemistry held-out answers are in no cache (docs/eval-chemistry-heldout.md), so the check could
+chemistry held-out answers are in no cache, so the check could
 not be replayed on them.
 
 ## Letter-style check (equations)
@@ -768,8 +768,6 @@ not the PDF's is still flagged.
   (`GlyphContext.scr`) is written `\mathscr`, CMSY's stay `\mathcal`; and a table's math cell
   gets `restyle_bold_italic` against the PDF cell it stands on (`table_step.restyle_cells`), as the
   crop path always had: `\bm g` in a cell was `\mathbf{g}`.
-
-Measured in docs/eval-dev-baseline-2026-11-03.md, "Reading push".
 
 ### Edges and faces the reading gets from the text layer (2026-10-21)
 
@@ -1543,8 +1541,7 @@ braces around one symbol, `x^b_a` as `x_a^b`); `spoken` (`speech.mathml_to_speec
 symbol; `detail` is formula text and is never logged. It makes no model call. The registered scorer
 script `scripts/rw_notation_neutral.py` does not import it (its hash is part of the registrations); a
 test checks that its folding, conversion and speech helpers agree with theirs. The spoken-equal scorer
-`scripts/rw_spoken.py` imports `speakable_latex` and `repair_converter_gaps` from it (docs/eval-realworld.md,
-"The spoken-equal scorer"); `compare` does not use them.
+`scripts/rw_spoken.py` imports `speakable_latex` and `repair_converter_gaps` from it; `compare` does not use them.
 
 ## Privacy
 

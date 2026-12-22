@@ -164,246 +164,52 @@ are not worse.
 - **The model guesses.** It wrote `[illegible]` 0 times on 24 pages where 43% of the equations are
   wrong; its protection is the confidence label, not an admission that a symbol cannot be read.
 
-### What the wrong ones look like (by eye, after the numbers)
-
-Looked at: the 12 held-out equations with the lowest symbols similarity among those that are wrong,
-and 18 more drawn at random (seed 7) from the remaining wrong ones: my reading of the pictures,
-one reader, not checked by anyone else, from the composed page before degradation (the model saw
-the degraded scan, at lower resolution). They do not enter the decision.
-
-Of the 18 drawn at random: **4** are the model's reading faithful to the ink and wrong only by
-notation the label did not use (`\bar{A}` for `\overline{A}`, `\ldots` for `...`, `\ell` for `l`,
-`\varepsilon` for `\epsilon`); **11** are ink that is ambiguous in the way handwriting is (`x` or
-`X`, `p` or `\rho`, `\Gamma` or `T`, `\phi` or `\Phi`, `s` or `\delta`, `\tau` or `T`); **3** are
-the model's mistakes where the ink is fairly clear (a square root read as `T` and the formula
-turned into `\text{TH/d}`; a blackboard bold `\mathbb{Z}` the ink does not show; the structure of
-a stack of sub- and superscripts rearranged). Of the 12 worst: 2 where the label is not what the
-ink shows, 3 ambiguous, 2 notation, 5 mistakes, among them the one clean misread in a display:
-
-| Where (hw-heldout-) | Label (the writer's task) | The pipeline's reading | By eye |
-|---|---|---|---|
-| 02, eq 2 (display) | `f^{-1}(y)=\pm\sqrt{y}` | `f(y)=\pm\sqrt{y}` | the superscript is clearly in the ink and was dropped; asked |
-| 01, eq 9 | `(S\cap Y)^{\sigma}=S^{\sigma}\cap Y` | `(\sin y)^{5}=\sin^{5}y` | cramped ink, misread; asked |
-| 02, eq 4 | `i\partial_{t}u+\Delta u=-Au` | `i\partial_i n + \delta n = \cdot A n` | t and i, u and n look alike; asked |
-| 12, eq 16 | `Lu=u\|_{\Omega\\ \omega}` | `L_u=4\|\Omega\omega` | the ink shows what the model read: the label is not reached |
-| 12, eq 1 | `R/Q\cap Q/P=\{0\}` | the same with `\mathbb{R}`, `\mathbb{Q}`, `\mathbb{P}` | plain letters in the ink; blackboard bold invented |
-| 09, eq 7 | `Im2\overline{A}B` | `\mathrm{Im}\,2\bar{A}B` | right; notation only |
-| 07, eq 12 | `D_{I^{+2}}` | `D_{\underline{7}+2}` | ink ambiguous |
-
 ## The omission check (added afterwards, the same day)
 
-The page `hw-heldout-08` above is a page the pass called converted whose reader stopped after one
-line. The fix is not in the prompt (it did not change, so no answer was re-recorded) but in a check
-that needs no model: `pipeline/image_page_omission.py`, ADR 0007, point 8. The page picture's ink is
-compared with the regions the blocks' boxes cover, the boxes grown by 3% of the page width and 6% of
-its height because the reader's boxes sit off handwriting by up to a line; ink that no box is near,
-in a stretch of at least 2% of the page's ink and five grid rows (about 2% of the page height), is a
-figure element with a required decision (`image_page.omitted_region`: "There is writing here that
-nothing in the converted page accounts for ...") that shows the region as a picture marked "Not
-converted" until the reviewer describes it or keeps it. Rules, frames, a scanner's bar, the rim of
-the page, grain and the strips where running headers and footers sit are ignored.
+`hw-heldout-08` above is a page the pass called converted whose reader stopped after one line. The fix
+needs no model and no change of the prompt: `pipeline/image_page_omission.py`
+([ADR 0007](decisions/0007-image-pages.md), point 8) compares the page picture's ink with the regions the
+blocks' boxes cover, and makes a stretch of writing no block is near a required decision
+(`image_page.omitted_region`). The thresholds were set on development material only, but held-out pages were
+looked at while the check was built, so its held-out numbers are not a clean "once".
 
-**How the thresholds were set.** On development material only: the 10 handwriting development
-pages, the 36 synthetic scans of printed pages and the 8 real pages of docs/eval-image-pages.md (no
-answer key; these were also looked at by eye to see what a false flag looks like). The vertical margin
-(6%) is the smallest, in steps of 20 thousandths, at which the development scans of printed pages and
-the handwriting development pages flag nothing and the real pages stop flagging for the box margin.
-Disclosure: while building the check I looked at pictures of held-out handwriting pages with the
-reader's boxes drawn on them, to see how far boxes sit off the ink (that is what showed that boxes on
-handwriting need a wide margin), and printed the number of flagged held-out pages at several settings
-(not their pictures, for the printed-page scans). No threshold was chosen to change a held-out count;
-but the held-out numbers below are not a clean "once". The thresholds are frozen as they were after
-the development work.
+Measured by replay at $0 (`scripts/image_page_omission_replay.py replay`): the known page is flagged; no
+flag on the 10 handwriting development pages or the 36 printed development scans; 2 of 24 held-out
+handwriting pages flagged, one falsely (+0.083 decisions a page); 3 of 7 real photographs flagged falsely (a
+shadow along a paper's edge, boxes far off their ink). The primary score and the silent wrong equations do
+not change. In a simulation that dropped blocks from the reader's own answers, it found 0.78 of the
+handwriting blocks that held more than 12% of the page's ink and few of those under 6%.
 
-**Measured by replay, at $0** (`scripts/image_page_omission_replay.py replay`: every set run twice
-through the real pipeline on its recorded answers, with the check off and on; no request is sent).
-
-| | pages | pages flagged | extra required decisions a page | primary, off to on | silent wrong equations (symbols / strict), off to on |
-|---|---|---|---|---|---|
-| handwriting, development | 10 | 0 | 0 (5.80 to 5.80) | 0.587 to 0.587 | 0 / 0 to 0 / 0 |
-| **handwriting, held-out** | 24 | **2** | **+0.083 (5.71 to 5.79)** | 0.566 to 0.566 | 0 / 0 to 0 / 0 |
-| printed pages as scans, development | 36 | 0 | 0 (3.50 to 3.50) | same in both arms (the equation step's recorded answers are for an older prompt) | same in both arms |
-| papers as scans, held-out (every page with a recorded answer) | 59 | 5 | +0.085 (1.92 to 2.00) | 0.578 to 0.578 | 46 / 78 to 46 / 78 |
-| 8 real pages (7 converted; no answer key) | 7 | 4 | +0.57 (7.71 to 8.29) | n.a. | n.a. |
-
-- **The known page is flagged.** `hw-heldout-08`, page 2: the region covers the lower three of the
-  four dropped display equations (the first of the four sits within the margin of error of the one
-  line that was returned). It is one more required decision on that page (8 instead of 7).
-- **False flags on clean pages.** Handwriting held-out: one page of 23 (`hw-heldout-02`: a box off its
-  line by more than the margin, so the end of a sentence's last expression lies outside it): 0.043
-  extra decisions a page on the clean pages. Handwriting development and printed-page scans
-  development: none. The real photographs and notebook pages are the hard case: 3 of 7 flagged
-  falsely (the shadow along a paper's edge; two pages whose boxes are off their ink by more than a
-  tenth of the page), 1 truly (van 't Hoff's left margin column of numbers, which the reader left
-  out). These are the pages the reader's boxes are worst on.
-- **Detection by simulation.** Dropping blocks from the reader's own answers (the last one to three,
-  and one or two from the middle; made up, the pages and the boxes are real) and asking whether the
-  page flags, by the ink in the dropped blocks (share of the page's ink). Handwriting held-out:
-  1 of 3 below 3%, 2 of 3 from 3% to 6%, 24 of 35 from 6% to 12%, 176 of 225 above 12% (0.78). Printed
-  pages development: 1 of 214, 13 of 222, 63 of 272, 126 of 194 (0.65 above 12%). Papers held-out:
-  10 of 267, 15 of 187, 53 of 177, 353 of 407 (0.87 above 12%). The check finds a dropped column or
-  stretch of lines and is nearly blind to a dropped line or short paragraph next to a block, which is
-  the price of boxes that sit off the ink. Real omissions are not made by deleting a block (a reader
-  that stops early may also read what it did read differently), so these are a ceiling on what the
-  check sees, not a rate of what it finds.
-- **It also found real omissions in the typed scans** (docs/eval-image-pages.md, "The omission
-  check").
-- **It does not catch the display equations read as inline math** (35 of the 56 in held-out): the ink
-  is inside a paragraph's or a list item's box, so it is accounted for. Reported as asked; changing how
-  those pages are laid out is a different change and is not attempted here.
-- **Primary and silent wrong equations do not change**: an omission item is a figure item with no
-  equation in it, and replay gives the same 0.566 and 0 / 0 (held-out), 0.587 and 0 / 0 (development).
-
-**What it cannot catch.** A wrong reading (it looks at where ink is, not what it says); a dropped
-line or short paragraph next to a block (inside the margin of error of the boxes, 6% of the page
-height) or whose ink lies under a loose block's box; writing in the outer 1.5% of the page, a line or
-two in the top and bottom 6% (running headers and footers), or inside a frame drawn round text; a
-page on which a block has no usable box (not judged) or whose picture could not be read. It is not a
-transcription check: it says "something here was not read", not what.
+**What it cannot catch.** A wrong reading (it looks at where ink is, not what it says); a dropped line or
+short paragraph next to a block (inside the margin of error of the boxes, 6% of the page height) or whose
+ink lies under a loose block's box; writing in the outer 1.5% of the page, a line or two in the top and
+bottom 6% (running headers and footers), or inside a frame drawn round text; a page on which a block has no
+usable box (not judged) or whose picture could not be read.
 
 ## Root causes and fixes (2026-10-22)
 
-The first measurement said what was wrong, not why. This part is the why, from the recorded answers
-of the development and held-out parts (at no cost: `scripts/handwriting_analysis.py`), the fixes
-that follow from it (tuned on the development part only), and one run of them against the
-unchanged pipeline on a **fresh held-out set** registered before it was run
+Why the wrong equations were wrong, from the recorded answers of the development and held-out parts, and one
+run of the fixes against the unchanged pipeline on a **fresh held-out set** registered before it was run
 ([PREREGISTRATION-ACCURACY.md](../data/handwriting/PREREGISTRATION-ACCURACY.md), hashed in
-`REGISTRATION-ACCURACY.sha256`). Spend for the whole track: "Spend, second track" below.
+`REGISTRATION-ACCURACY.sha256`). The tables behind these lines are in git ([history.md](history.md)).
 
-**The short version.** Of 199 wrong equations over the three parts, 65% are ink or labels that a
-reader could not settle from the page, 23% are a notation the label did not use (the reading is
-faithful), 8% are real misreads of clear ink, 4% were left out. A model reading each expression
-alone, from the clean ink, gets 61 to 64%, about what the page reading gets: the rate has a ceiling
-near 60 to 65% for this ink and this model, and none of the fixes tried moved it beyond noise (fresh
-set, paired with the control on the units both finished: +0.031, interval -0.024 to +0.083).
-The pass did have two real defects, and both are fixed: display equations were set as inline math
-(control 16 of 49 on the fresh set, fixed 56 of 57) and a reader that stopped early left writing out
-(it is now read from a picture of just that part). Required decisions a page did not move (5.79
-and 5.79): the review load is the confidence labels' doing, and the labels say almost nothing. And the
-first measurement's zero silent wrong equations **did not replicate**: 2 of 192 on the fresh set (2
-of 161 for the unchanged control), both in blocks the model called `high`, so the registered
-criterion "silent wrong equations are 0" is not met by the fixed pipeline or by the old one.
-
-### What the wrong equations are
-
-The ink of each wrong equation drawn alone beside its label and the pipeline's reading, from the
-composed page before degradation; by eye, one reader, not checked by anyone else. The class of every
-wrong equation is in `data/handwriting/error-classes.json` (ids and classes, no label, no ink).
-
-| Class | Development (31 of 75 wrong) | First held-out, control (89 of 205) | Fresh, new (79 of 192) | What it is |
-|---|---|---|---|---|
-| ambiguous ink, or a label the ink does not show | 21 | **60 (67%)** | **48 (61%)** | `x` or `X`, `p` or `\rho`, `v` or `\nu`, `T` or `\Gamma`, `d` or `\partial`, a tilde or a bar; a label that is not what the ink shows (a `)` drawn as `]`, an exponent drawn as a prime, a factor drawn without its parentheses). First held-out: 12 the same letter in the other case, 33 a Greek and a Latin letter or `d` and `\partial`, 15 other. |
-| a notation the label did not use | 4 | **14 (16%)** | **27 (34%)** | the reading is faithful and the label spells it otherwise: `\bar{A}` for `\overline{A}`, `\binom` for a one-column matrix, `\|` or `\mid` for `\|`, `\ell` for `l`, `\varepsilon` for `\epsilon`, `\varphi` for `\phi`, `\ldots` for `...`, `\text{Tr}` for `Tr`, a prime for `^{\prime}`; and a style the ink does not show: `\mathbb{R}` where a plain `R` is drawn (3 on the first held-out set, 3 on the fresh one with `\mathfrak{gl}`) |
-| a misread of clear ink | 3 | **10 (11%)** | **2 (3%)** | a dropped superscript (`f^{-1}` read as `f`), a dropped hat or subscript, a root read as `T` or as an integral sign, a script on a script flattened |
-| right symbols, wrong only because a display was set inline | 1 | 1 | 0 | `\prod_p` as an inline subscript is another tree than the label's |
-| left out of the reading | 2 | **4 (4%)** | **2 (3%)** | the first held-out four are the four display equations of one page; the fresh two are equations the output has no aligned partner for |
-
-**The scorer.** A notation-only normaliser on both sides (`\bar`=`\overline`, `\ell`=`l`,
-`\varepsilon`=`\epsilon`, the dots, `\mathbb{R}`=`R`, `\left`, `\|`, `\text`, primes) makes right 13 of
-the 85 wrong held-out equations that were found (3 of 29 in development, 16 of 77 on the fresh set)
-and none of the ambiguous or misread ones: **the label's spelling costs 6 to 8 points of the primary**
-(4 in development). The registered primary is not changed; this is a diagnostic
-(`handwriting_analysis.py classes`).
-
-**The ceiling.** Is "ambiguous" really the ink, and not the page, the scan or the resolution? The
-same model read each of the 75 development expressions alone, as a cut-out picture, in batches of six
-(`claude-opus-5-5`, effort low, a prompt written for the purpose): from the clean composed ink at 300
-dpi (no scan, no page), **0.613** (46 of 75); from the degraded scan, cut out and enlarged to 300 dpi,
-**0.640** (48), and kept at 200 dpi, **0.640** (48); the page reading gets 0.587 to 0.600. Reading
-alone loses nothing to the page and gains nothing from a sharper picture: the errors are in the ink
-and in the model's reading of it, not in the pixels.
-
-### Layout
-
-First held-out: of 56 gold display expressions, 17 came out as display equation blocks, 35 as inline
-math in a list item or paragraph and 4 were not found; **all 35 are a list item or paragraph that
-holds one formula and no words** ("3." and a formula beside it): the prompt called a list item a marker
-and runs and a display equation "on lines of its own", and a numbered display line is both. Nothing
-was merged or split (201 output equations for 205 gold equations, the 4 missing are one page).
-The fix is structural: `image_page.lone_formula` makes a paragraph or list item that holds one
-valid formula and no words a display equation with the marker as its number (its box without the
-marker), and the prompt says the same. Display equations are required decisions with a read of the
-crop and a comparison with the page reading, and the inline ones were already required through their
-paragraph's `medium`, so the fix changes how the equation is read and set, not the count of decisions.
-Control against fixed: **16 of 49 against 56 of 57 gold display equations set as display** on the fresh
-set (control on the units it finished); 0 of 134 inline set as display.
-
-### Omission
-
-The held-out page that lost four display equations was a reader that stopped after one line (216
-output tokens). The omission check flags that; **recovery** reads it. The stretch of ink no block
-accounts for is cut out of the page picture with a margin and read with the same prompt, its blocks are
-mapped back into the page's coordinates and joined in reading order, so the check no longer flags
-what was read and a stretch that gives nothing stays flagged. Simulated on four development pages
-by cutting a recorded reading to its first two blocks (3 to 6 blocks lost): all four pages recovered
-every lost block (5, 4, 6 and 3 blocks), none was flagged afterwards, at about $0.02 a page
-(`IMAGE_PAGES_RECOVER_OMISSIONS`, on; it costs nothing on a page the check does not flag). It was
-not otherwise exercised on a real omission: neither the fresh set nor the development part had a
-page the reader cut short.
-
-### Confidence
-
-85% of the blocks of the first held-out set (83% to 89% of the others) are `medium` or `low`. The prompt
-defined `medium` as a symbol that "is ambiguous" or that "you needed context to settle", which is true
-of nearly every handwritten block, and the model applies it so. Is the confidence informative? Share of
-formulas right by the page reader's confidence for the formula's block:
-
-| Page reader's confidence | development | first held-out | fresh (control, 10 units) | fresh (new) |
-|---|---|---|---|---|
-| `high`, text blocks | 1 of 1 | 7 of 7 | 2 of 4 | 2 of 4 |
-| `high`, display equations | 1 of 2 | 2 of 4 | 5 of 5 | 9 of 10 |
-| `medium` | 41 of 66 (62%) | 99 of 160 (62%) | 77 of 129 (60%) | 90 of 157 (57%) |
-| `low` | 1 of 4 | 8 of 30 (27%) | 6 of 15 (40%) | 12 of 19 (63%) |
-| AUC of the three levels for being right | 0.54 | 0.61 | 0.56 | 0.52 |
-
-`medium` holds four in five blocks and is a coin flip (blocks wholly right: 57%, 54%, 47%, 46%), and the two
-ends that looked informative on the first held-out set (`high` right 7 of 7, `low` right 27%) did not
-hold on the fresh one (`high` text blocks 2 of 4, `low` 63% right in the new arm). On a display
-equation the confidence is no better (AUC 0.47 to 0.78 on a few blocks). So the first measurement's
-zero silent wrong equations was not "the model knows when it is unsure": it was 85% of blocks
-asked and 7 `high` text blocks that happened to be right. On the fresh set the two silent wrong
-equations are exactly `high` text blocks: `X_i-\overline{X}` read as `X_i-\bar{X}` (notation only; the
-reading is faithful and both scorers call it wrong) and `F(x,w)` read as `F(x,\omega)` (a lookalike).
-Re-wording the confidence definition to "a symbol could be read another way and you chose the
-likelier" moved the share of `medium` or `low` from 0.88 to 0.86 on the development part: no effect,
-and it was dropped.
-
-### Fixes tried, on the development part
-
-Each arm is one run on the 10 development pages (75 equations) at `claude-opus-5-5`; recorded once,
-replayed at no cost. Same-configuration arms differ by one or two equations, so differences of that
-size are noise: the unchanged pipeline's recording is 0.587, and the final prompt run twice in
-different arms gives 0.587 and 0.600.
-
-| Arm | Primary | Symbols | Required decisions / page | Page read $ / page | What changed |
-|---|---|---|---|---|---|
-| control (recorded) | 0.587 | 0.653 | 5.80 | 0.043 | |
-| display lines as equations (code only) | 0.600 | 0.653 | 5.90 | 0.043 | the structural rule; 31 of 32 gold display equations set as display |
-| + prompt: display lines, plain letters, every mark, confidence wording | 0.600 | 0.653 | 5.80 | 0.043 | 32 of 32 display |
-| + effort `medium` | 0.587 | 0.653 | 5.90 | 0.043 | no thinking tokens either way |
-| + 234 dpi (the 2,576 px cap) | 0.587 | 0.627 | 5.90 | 0.037 | the scans are 150 to 200 dpi: nothing to gain |
-| + second reading of `medium` blocks with a formula | 0.600 | 0.653 | 5.80 | 0.052 | +$0.009 a page; verdicts: below |
-| + agreed second readings accepted | 0.600 | 0.653 | 5.60 | 0.052 | 2 of 58 decisions |
-| final prompt (confidence wording dropped), second reading recorded | 0.587 | 0.640 | 5.90 | 0.053 | the version registered |
-
-The second reading cuts out each `medium` block that holds a formula (its line, with its typed or
-written words) and reads it alone (`pipeline/image_page_check.py`). On the development part the 26
-blocks with formulas split into: the readings agree and the second is sure (2 blocks, both right), the
-readings agree and the second is not sure (13, 7 right), the readings differ (9, 1 right), not asked
-(2). On the fresh set: agree and sure 1 of 1 right, agree and unsure 21 of 44, differ 6 of 27, not
-asked 6 of 14. A difference is informative (about 20% of such blocks are right against about 50%) and
-agreement is not: two readings by one model of one ink make the same mistake. (With cut-outs of
-each formula alone, which the page reader's boxes cannot give, the ceiling experiment above had 3 of 30
-formulas wrong where the line read alone agreed with the page and was sure: two `\binom` against a
-matrix, one a hat read as a tilde.) The display equations'
-existing crop-against-page comparison says the same (fresh: the two readings agree on 37, 7 of them wrong;
-they differ on 17, 12 wrong). So agreed readings cannot be accepted without silent errors, and acceptance
-(the setting `IMAGE_PAGES_ACCEPT_AGREED`, removed 2026-12-05) was off: on the fresh set it lifts one block of 139 out of the decisions
-(5.79 to 5.75 a page) and removes no silent wrong equation.
-
-A second reading does not improve accuracy either: on the development part the line readings were
-right on as many formulas as the page readings (21 and 21 of 37 compared, 23 by either), so choosing
-between them does not help.
+- **What the wrong equations are.** Of 199 over the three parts, by eye: 65% are ink or labels a reader
+  could not settle from the page (`x` or `X`, `p` or `\rho`), 23% a notation the label did not use, 8% real
+  misreads of clear ink, 4% left out. The label's spelling alone costs 6 to 8 points of the primary.
+- **The ceiling.** The same model reading each development expression alone, from the clean ink, gets 0.613
+  to 0.640; the page reading gets 0.587 to 0.600. The errors are in the ink and the reading of it, not in
+  the page, the scan or the resolution.
+- **Layout, fixed.** A numbered display line came back as a list item with one formula in it. A paragraph or
+  list item that holds one valid formula and no words is now a display equation with the marker as its
+  number (`image_page.lone_formula`), and the prompt says the same.
+- **Omission, fixed.** The stretch of ink the omission check finds is cut out and read again
+  (`IMAGE_PAGES_RECOVER_OMISSIONS`), so what a reader left out is read and not only flagged.
+- **The confidence labels say almost nothing.** 85% of handwritten blocks are `medium` or `low`; `medium` is
+  right 57% to 62% of the time, and the AUC of the three levels for being right is 0.52 to 0.61.
+- **Tried, no gain.** Effort `medium`, 234 dpi, a reworded confidence, and a second reading of each `medium`
+  line that holds a formula: two readings by one model of one ink make the same mistake (agreement was
+  right 48% of the time on the fresh set), so agreement cannot lift a decision. The second reading was
+  removed in wave 18.
 
 ### The fresh held-out set (registered, run once)
 
@@ -458,82 +264,6 @@ or `low` 0.85 and 0.85, decisions 5.71 and 5.79, display set as display 30% and 
 wrong equations does not (0 and 2). The fixed pipeline's 2 silent equations are 1.0 per 100 gold
 equations.
 
-### Math always required (2026-10-22, decided by the owner; ADR 0007, point 12; withdrawn 2026-12-05)
-
-*The rule below was withdrawn on 2026-12-05 (0 of 28 of its requests had a fault behind them, ADR 0007
-point 12). What follows is the record of the measurement; the setting and the check it names are gone.*
-
-The confidence labels cannot be trusted to leave a block with math unasked (above), and the option's
-promise is "you check every item", so on a page read from an image **every block that holds math is a
-required decision whatever the reader's confidence**: a display equation (already always required), and a
-paragraph, list item or heading with any formula in it (`IMAGE_PAGES_MATHS_ALWAYS_REQUIRED`, on). Prose-only
-blocks keep their tiers; typed born-digital pages are never read by this pass and the typed equation step
-is untouched. A second reading's agreement cannot lift such a block out (acceptance, off anyway, is a no-op
-while this is on). The review card says why: "This was read from an image and holds math, and every such
-block is checked, however sure the reader was ...". Measured by replay of the recorded answers, at $0
-(`handwriting_accuracy.py run --offline --env IMAGE_PAGES_MATHS_ALWAYS_REQUIRED=...`; the typed and paper
-sets: docs/eval-image-pages.md, "Update: math always required"):
-
-| Set (pages) | Silent wrong equations, symbols / strict, off to on | Required decisions / page, off to on | Optional notes / page, off to on |
-|---|---|---|---|
-| handwriting, development (10) | 0 / 0 to 0 / 0 | 5.90 to 5.90 | 0.50 to 0.50 |
-| handwriting, first held-out (24; replay with today's code) | 0 / 0 to 0 / 0 | 5.92 to 6.08 | 0.71 to 0.54 |
-| **handwriting, fresh (24)** | **2 / 2 to 0 / 0** | 5.79 to 5.96 | 0.67 to 0.50 |
-
-Silent wrong equations are 0 by construction, and the replay verifies it on every set (the count of wrong
-equations whose item is not a required decision is 0 in every "on" arm). On handwriting the price is small,
-0.17 decisions a page on both held-out parts (the `high` blocks: 4 text blocks of 142 on the fresh set),
-because the reader already calls 85% of handwritten blocks `medium` or `low`; the development part has no
-`high` block with math. The primary and every reading are unchanged (a decision is not a reading). The
-first held-out row is a replay with today's code on the first run's recorded answers (its display lines
-promoted and their crops not recorded, recovery not asked), so its "off" figure is 5.92, not the 5.71 of
-the first measurement. The cost lands on pages where the reader is confident, the typed scans: 3.58 to
-6.44 a page on the 36 development pages and 2.00 to 5.69 on the scanned papers (docs/eval-image-pages.md).
-
-### What this changes and what it does not
-
-- **Fixed:** display equations on their own line are display equations (a third to nearly all); a reader
-  that stops early is no longer a flag but a read. Neither changes the share of equations right.
-- **Not fixed, and not fixable by this pass:** about two in three wrong equations are ink (or a label)
-  that one reading cannot settle, a reading ceiling near 60 to 65% for this ink with this model; and a
-  sixth to a third of the "wrong" are the answer key's spelling.
-- **Decisions:** 5.8 a page is not a design choice but what the model's labels allow. Safe acceptance
-  needs a signal that separates the half of the blocks that are wholly right from the rest, and none was
-  found: the page reader's confidence (AUC 0.52 to 0.61), the line read alone (agreement: 48% right on the
-  fresh set) and the display equations' crop comparison (agreement: 19% wrong) all leak, and any
-  acceptance turns what they leak into silent wrong equations. A reviewer is asked about nearly every
-  block because nearly every block can be wrong.
-- **For the owner:** advertising "handwriting" on this evidence is the earlier caveat made sharper:
-  about 59% of messy touchscreen expressions read right, about 40% need correcting, 5.8 decisions a page
-  are required, and the claim that none can go unnoticed does not hold (1% of equations were wrong and
-  not asked about). The policy that makes every block holding math a required decision (the section above,
-  decided by the owner after this measurement) makes the count of silent wrong equations 0 by
-  construction at the cost of the `high` blocks: 0.17 decisions a page on handwriting, and a large one
-  on typed scans, where the reader calls 99% of blocks `high`.
-- **For the equation step's owner (not changed here):** the display equations' crops are read with the
-  equation prompt, which inherits the same ambiguity, and the crop-against-page comparison it uses to
-  lift confidence ("agree": 19% wrong on the fresh set) is not evidence of being right on handwriting.
-
-## Decision, against the registered rule
-
-**Rule:** handwriting may be advertised if, on held-out, the primary is at least 0.50 and silent
-wrong equations are 0. **Held-out: primary 0.566 (interval 0.515 to 0.618, whose lower end is above
-0.50) and silent wrong equations 0 on the symbols score and 0 on the strict score. The rule is
-met.** Dev agrees (0.587, 0). The run was not stopped by a cap and 12 of 12 units finished.
-
-What "may be advertised" can honestly mean on this evidence, for the owner to word: the pass reads
-about 57% of messy touchscreen handwritten expressions exactly, on this kind of page, and it
-leaves nobody without an item to decide on the equations it did find, at a price of about six
-required decisions per page and $0.066 a page. It does not mean "reads handwriting", and the
-evidence does not support wording that says the output is accurate or needs no check. The three
-findings above (the silent omission of a whole block of display equations, display equations
-folded into paragraphs, a zero that depends on the model's own low confidence) are the reasons not
-to read the rule's pass as more than it says. Nothing here changes the rule, which was fixed first.
-The "what a different design would change" the registration allows, not measured and not part of
-the decision: required inline math would add nothing here (177 of 184 matched inline equations were
-already in asked items); a check that a page's reading ends where the page's ink ends would have
-caught the dropped half page (built afterwards: the section above).
-
 ## What this does not show
 
 - It is one source and one population of writers (MathWriting contributors, mostly on touchscreens),
@@ -543,8 +273,8 @@ caught the dropped half page (built afterwards: the section above).
   notes are written to think.
 - The label is what the writer was shown, not a reading of the ink. A faithful reader scores below
   100% on ink that does not show its label, and the notation conventions of LaTeX (`\bar` or
-  `\overline`) are a source of "wrong" the scorer cannot tell from a misread. The by-eye split is my
-  judgment on 30 of the 85 wrong equations and no more.
+  `\overline`) are a source of "wrong" the scorer cannot tell from a misread. The by-eye split is one
+  reader's judgment.
 - One run per part, 12 held-out units, 205 equations: the interval is 10 points wide, and no stratum
   is tested. The rule's threshold sits 6.6 points below the point estimate and 1.5 points below the
   interval's lower end; a rerun with the same model would move it by an unknown amount (the earlier
@@ -563,162 +293,6 @@ caught the dropped half page (built afterwards: the section above).
 - The equation step's prompt hash on `origin/main` (`equation-68ebbbf9`) differs from the one
   recorded in eval-image-pages.md (`equation-df0e12f1`) because the chemistry change merged in
   between; the image page prompt is unchanged (`image_page-632b4d29`).
-
-## Spend
-
-Recorded live spend, at list price, summed over every call in the answers files: **$2.09** of $8.00.
-
-| | $ |
-|---|---|
-| dev: page reader `claude-opus-5-5` (10 pages) | 0.43 |
-| dev: equation step (12 crops) | 0.08 |
-| held-out: page reader `claude-opus-5-5` (24 pages) | 1.50 |
-| held-out: equation step | 0.08 |
-
-No run was repeated; the tables were re-scored from the recordings
-(`scripts/handwriting_eval.py run --part heldout --offline`, `report`). The answers files and the
-rebuilt pages stay outside the repository (`.local/handwriting`, `~/.cache/readablestem/handwriting`),
-because they carry the dataset's labels and ink.
-
-## Spend, second track
-
-The root-cause work cost **$10.31** of its $12.00 cap, at list price, as recorded (live cost of every
-call, including a few the answers file did not keep):
-
-| | $ |
-|---|---|
-| development arms: layout rule, prompt, effort, dpi, second reading, final (6 runs of 10 pages; the page reads are most of it) | 2.06 |
-| the ceiling experiment (cut-out pictures of 75 expressions, three ways) | 0.43 |
-| the omission recovery simulation (four development pages) | 0.36 |
-| fresh held-out, control (stopped by its cap after 10 of 12 units) | 1.80 |
-| fresh held-out, new (12 units, second reading recorded) | 1.60 |
-| typed scans: the control's equation step re-run, and the new reader on the 36 pages | 0.38 + 3.68 |
-
-Nothing was repeated to confirm another run. Replays (`--offline`) cost nothing and produced every
-other row of every table (`handwriting_accuracy.py run --offline`, `report`; `handwriting_analysis.py`).
-
-## Note, 2026-11-03: silent wrong equations on a practice set, and text layers
-
-The registered results above are unchanged. Two things were learned afterwards from a small
-practice set (74 expressions on 10 pages, 5 units; composed with `handwriting_set.py` from
-MathWriting test ink, which is licensed CC BY-NC-SA and is not in this repository; one live run
-per arm, the scanned PDF and the vector-ink PDF, with the pipeline of that date).
-
-- **Silent wrong equations.** A first reading of the run counted 14 of 25 wrong readings (scanned
-  arm) and 16 of 30 (vector arm) as "not flagged for review", against the registered 0 and 2. That
-  count read each equation's own `review` field, which is "none" for an inline formula: an inline
-  formula has no decision of its own and rides with its paragraph, list item or heading
-  (`eval/image_pages._asked_about`, ADR 0007 point 12). Counted the way this report counts, by the
-  decision that governs the equation, every wrong reading was asked about: 25 of 25 and 30 of 30
-  (and every right one: 49 of 49 and 44 of 44, since the rule asks about all math). A replay of the
-  recorded answers on the current code, at $0 (`eval pipeline --task document --answers-offline`, 38 answers
-  replayed, 0 missing), gave the same counts. So the "zero silent" property held on this set; it was
-  not a regression. The set is small and the writers are MathWriting's, so it is a check of the rule
-  and not a new rate. What the rule does not do: it asks about every item, so a person still has
-  to find the wrong ones (about a third of the readings here were wrong). (`image_page.enforce_maths_required`
-  enforced the rule after every step until it was withdrawn on 2026-12-05.)
-- **Text layers.** Of five real photographed notebook pages (from a public dataset whose labels are not
-  used; checked by eye, no answer key, not published), three carried a watermark text layer, were
-  called typed, never reached the image page pass and came out "Not converted"; with the text layer
-  removed the pass read them. The classifier now treats a text layer that does not cover a page-sized
-  picture or a page of writing as not making it typed (docs/layout.md, page-type-v5.5). The thresholds
-  rest on those three pages and the repository's fixtures, not on a measured rate.
-
-## Doubtful symbols: tried, not shipped (2026-11-03)
-
-A change to the page reader's prompts was tried and **not shipped**; the prompts are as they were
-(`image_page-7a9e3a80`). What was tried, what one run measured, and what was kept.
-
-**What was tried.** `image_page.md` and `image_page_crops.md` changed four ways: (1) each block lists
-`alternatives`, the symbols of its formulas it read one way and may have been drawn another way
-(case, Greek or Latin, digit or letter, an operator, a script lost or added), with one to three other
-LaTeX spellings each; (2) rule 7 no longer made a Greek-looking letter Greek "when the context is
-physical or mathematical" (which was always), and a letter was Greek when it had the Greek shape;
-(3) `medium` meant one or two doubts the reader can name, `low` three or more, `high` none, and a
-`high` block that listed a doubt counted as `medium`; (4) chemistry was written `\ce{...}` with the
-subset `pipeline/chem.py` accepts, and the course notation reached the reader as fenced context.
-Handwritten math stayed a required decision.
-
-**One live run on the practice set** (74 expressions on 10 pages composed from MathWriting test ink,
-CC BY-NC-SA and not in this repository; `claude-opus-5-5`; $0.64, the page pass $0.52; one run per
-prompt, so sampling noise is not measured; the control is the earlier run of the same pages with
-`image_page-7a9e3a80`):
-
-| | current prompt (control) | tried prompt |
-|---|---|---|
-| exact_lenient, primary (n = 74) | 49 (0.66) | 44 (0.59) |
-| spoken-equal (the speech code says the reading and the label alike) | 53 | 47 |
-| required decisions, 10 pages | 28 | 28 |
-
-- **Reading did not improve and may have fallen.** Spoken-equal: 2 expressions gained, 8 lost (exact
-  paired p about 0.11); exact_lenient on a copy of the scorer: 2 gained, 7 lost (p about 0.18). Four of
-  the eight losses are a letter's case (`x` read `X`, `W` for `w`, `C` for `c`), two are spellings of
-  the same notation. Greek letters read as Latin remained (`w` for `\omega`). One run each cannot
-  separate this from sampling noise.
-- **The reader's own doubts are not selective.** 50 of 74 expressions carried at least one (61 doubts,
-  67 options: 6.1 doubts and 6.7 choices per page), and 28 of those 50 were already right; 22 of the
-  30 wrong page readings carried some.
-- **Coverage was below the 0.60 set before the run.** The right reading was among a wrong
-  reading's one-click choices for 8 of 30 (0.27, 95% interval 0.14 to 0.44); for the 18 that differ from the
-  label in one short stretch (some only in notation: `\ldots` for `...`, `\cdots`, `\perp` spacing) it
-  was 7 (0.39, interval 0.20 to 0.61); 6 had alternatives without the right option and 5 had none. Counting
-  a click, the right reading was the page reading or one choice away for 52 of 74 (0.70), against 44 of
-  74 for the page reading alone.
-- **Does not show:** anything about notes written on an iPad; a rate for any one change (the four changes
-  were tested together, in one run); whether choices would be clicked in review.
-
-**Why it was not shipped, and what was kept.** The reader's reports of its own doubt did not separate
-the readings that were wrong from the ones that were right, so they would put choices on most items
-and little at the places that need them. The alternatives are to come from disagreement between
-independent readings instead. What stays in the code is the part that does not depend on the prompt:
-`Element.alternatives` (`core/types.py`, optional), and `pipeline/reading_alternatives.py`, which turns
-another reading of the same expression (`from_reading`) or named doubts (`resolve_doubts`) into
-spans of the stored LaTeX, keeping only options that convert. `Element.alternatives` is now filled from the
-disagreement of a second reader (`pipeline/image_page_reconcile.py`, below) and read by the review
-card. The eval guard now asks for `data/eval/latest-image-pages.json` when an image page prompt or
-`IMAGE_PAGES_MODEL` or `ANTHROPIC_EFFORT_IMAGE_PAGES` changes (docs/eval.md); that report is created
-by the first such change, and the table above is the shape of its probe. The rule 7 rewrite, the
-`medium` definition and the chemistry section can be tried again alone, each with its own run.
-
-## Second reader and choices (2026-11-03; code only, not measured; removed 2026-12-14)
-
-Removed on 2026-12-14 without ever being turned on: the readers (`models/math_readers`), the step
-and `docs/math-readers.md` are in git history (commit 079619a8 and before). The choices on the
-review card stay, filled from the doubts the page reader names. What follows is the record as
-it was written.
-
-`IMAGE_PAGES_SECOND_READER` (off by default) makes the pipeline read each handwritten display
-equation's crop with a second reader and compare it with the page's reading
-(docs/math-readers.md, "Using a reader in the pipeline"). A difference in a few symbols becomes
-one-click choices on the review card (docs/web.md); agreement is recorded and the item is still a
-required decision. This replaces the self-reported doubts above: the options come from two
-independent readings, not from one reader's report of its own doubt.
-
-What is measured and what is not. The earlier numbers about the local reader as a flag (18 of 21
-wrong readings caught, 15 right ones flagged, 74 expressions, one body of ink, a model that has
-probably seen it) are the only evidence, and they are in docs/math-readers.md. **No run of the
-integrated step has been made**: nothing here says how often a wrong reading's choices contain the
-right one when the options come from a second reader, how many decisions per page the choices
-save, or whether a reviewer clicks them. The gates stay the gates: the choices are kept when the
-right reading is among the page reading and the choices for at least 60% of the ambiguous errors
-and decisions per page do not go up. The two reader prompts, now under `models/prompts/`
-(`math_reader.md`, `math_reader_claude.md`), are mapped to `data/eval/latest-image-pages.json` by
-the eval guard.
-
-## Symbol inventory (2026-11-03; code only, not measured)
-
-Most wrong handwritten equations are one symbol off, and a writer's notation is consistent, so the
-same misreading tends to repeat in a document. The Symbols screen (docs/web.md, "Symbols in
-handwritten equations") lists every symbol read in the handwritten equations of one document,
-grouped with the symbols that look alike, with counts and the place of each; the instructor changes
-one symbol to another of its family everywhere in one step and checks the places where it was right.
-It edits the proposal of each equation still waiting and never accepts, so every handwritten
-equation stays a required decision; one Undo takes the change back.
-
-Not measured: no run says how often a document's misreadings repeat in a way this fixes, how many
-clicks it saves, or whether instructors use it. The plan's measure (clicks per page, "right after one
-click") needs the integrated run. The families are a fixed list of look-alikes taken from the
-error kinds above (case, Greek against Latin, digit against letter), not fitted to a set.
 
 ## Reproduce
 
@@ -754,7 +328,7 @@ uv run python scripts/handwriting_analysis.py classes --part heldout --arm contr
 uv run python scripts/handwriting_errors.py [--arm NAME] [--part PART] [--json FILE]   # every recorded arm, $0
 uv run --env-file .env python scripts/handwriting_accuracy.py run --part dev --arm NAME --max-usd 1 \
     [--prompt FILE] [--env KEY=VALUE ...] [--offline]
-uv run python scripts/typed_scans_check.py compare --arms base new   # docs/eval-image-pages.md, "Update"
+uv run python scripts/typed_scans_check.py compare --arms base new   # the pass on typed scans
 ```
 
 The fresh set's live runs refuse to start unless the registered files hash as registered
@@ -806,7 +380,7 @@ real exports to settle.
 ## Checks from strokes (`pipeline/image_page_vector.py`, H8)
 
 A clean re-render of vector ink did not beat the scan for the reader (0.60 against 0.66 exact on 74
-expressions, one run, not significant: "Note, 2026-11-03"), so the strokes are not used to re-read.
+expressions, one run, not significant: "Note, 2026-11-03", in git, [history.md](history.md)), so the strokes are not used to re-read.
 They are used for four things, none of which asks a model (docs/layout.md, "Strokes in the image
 page pass"): the picture of each expression drawn from the ink, and three checks that add a reason
 or a note and never take away the required decision. `scripts/handwriting_vector_checks.py` measures
@@ -874,7 +448,7 @@ How to read it:
 
 **What was not measured.** No page was converted: the readings are the gold with put-in errors, so
 the share of real model errors that these checks name is not known (the kinds of error are those of
-"Note, 2026-11-03": about 9 of 21 wrong readings were a case or script ambiguity). Real iPad ink
+"Note, 2026-11-03", in git: about 9 of 21 wrong readings were a case or script ambiguity). Real iPad ink
 (filled shapes drawn by GoodNotes, a slow writer, a notebook) has not been tried; the thresholds are
 for the sizes and slopes of these pages. The case check cannot tell a capital from a small
 letter written large, and none of the checks can tell Greek from Latin. The sharp pictures (the

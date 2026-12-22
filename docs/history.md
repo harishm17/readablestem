@@ -20,3 +20,8 @@ the pipeline they were measured on, not of the current one ([results.md](results
 | `eval-secondary-metrics.md` | The secondary equation scorers, and what they say about the first held-out run |
 | `eval-chemistry-round2.md` | A second round of chemistry prompts did not move the score; not shipped |
 | `remeasurement-2026-10-21.md` | 0.504 to 0.596 on the same 15 sections, not blind. The result stays in [results.md](results.md#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result) |
+| `eval-realworld.md` | The first arXiv set: how its gold is made, and the held-out result, now in [results.md](results.md#earlier-held-out-and-development-results). Also the page math pass on it, how the units of fresh5 were selected, and the spoken-equal scorer |
+| `eval-dev-baseline-2026-11-03.md` | The 25 development papers at pipeline 0.5.3 (0.735), then at 0.5.7, 0.5.8 and 0.5.9, with where the misses were |
+| `eval-chemistry-heldout.md` | The registration and result of the chemistry held-out run (0.560 right as chemistry), now in [results.md](results.md#earlier-held-out-and-development-results) |
+| `eval-handwriting.md`, parts cut | The wrong readings one by one, the causes behind them, the fixes tried, the spend, "Doubtful symbols: tried, not shipped" and the second reader. The page itself [stays](eval-handwriting.md) |
+| `eval-image-pages.md`, parts cut | The review flags by model, the eight real pages with their pictures (`docs/images/`), the spend, the 2026-10-21 decision and "Update: math always required" (withdrawn 2026-12-05). The page itself [stays](eval-image-pages.md) |

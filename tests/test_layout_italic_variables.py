@@ -2,7 +2,7 @@
 
 mathptmx, mathpazo, Charter and newtx set the Latin letters of a formula in the text family's
 italic, not in a maths font, so a lone `S` or `K(t)` in a sentence has no maths-font glyph to
-show it is one. The real-world set (docs/eval-realworld.md) counted 126 single symbols and 86
+show it is one. The real-world set counted 126 single symbols and 86
 two- or three-symbol expressions in running text that were not found, most of them these. The
 evidence is the italic itself: a short italic group inside upright prose, whose neighbours are
 upright. Emphasised words, italic sentences and labels stay text.

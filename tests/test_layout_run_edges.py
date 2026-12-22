@@ -1,4 +1,4 @@
-"""Where an inline formula starts and ends (docs/eval-realworld.md, "the edges of inline spans").
+"""Where an inline formula starts and ends.
 
 The author's math mode stops at the dollar sign: the parentheses of "(x = 0.9)", the unit of
 "t = 915 s" and the citation of "x = 5 [8]" are the sentence's, not the formula's. On the 25

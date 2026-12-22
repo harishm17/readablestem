@@ -37,18 +37,9 @@ On this page: [Results and how they are measured](#results-and-how-they-are-meas
 
 One report per measurement, each with what was run, on what, and what it cost.
 
-**Equations on real papers**
-
 | Question | Read |
 |---|---|
-| How does it do on real LaTeX PDFs from arXiv (not Chromium prints), against the chatbot recipe? | [eval-realworld.md](eval-realworld.md) |
-| Where does ReadableSTEM stand today on the 25 real-world development papers, against the recorded Opus and Haiku chatbot answers (pipeline 0.5.3, production flags)? | [eval-dev-baseline-2026-11-03.md](eval-dev-baseline-2026-11-03.md) |
-
-**Chemistry, scans, handwriting and figures**
-
-| Question | Read |
-|---|---|
-| How well are chemistry formulas read on five held-out sections? | [eval-chemistry-heldout.md](eval-chemistry-heldout.md) |
+| How did it do earlier on real LaTeX PDFs from arXiv and on chemistry (the numbers `/limits` cites)? | [results.md](results.md#earlier-held-out-and-development-results) |
 | Can scanned and handwritten pages be converted, how well, and at what cost? | [eval-image-pages.md](eval-image-pages.md); [decisions/0007-image-pages.md](decisions/0007-image-pages.md) |
 | How well does it read real human handwriting (an answer key of ink with known LaTeX), and may the app advertise it? | [eval-handwriting.md](eval-handwriting.md) |
 | How are volunteers' hand copies of OpenStax examples collected, with answer keys from the source, and published only with consent? | [data/handwriting-copy/README.md](../data/handwriting-copy/README.md) |

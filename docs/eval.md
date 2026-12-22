@@ -35,7 +35,7 @@ system.
 | fresh5, 2026-11-04: 26 documents, 1,715 gold equations. Registered verdict on the primary score: no difference this set can detect from the Opus chatbot (0.840 against 0.836); silent-error and flag-recall criteria not met; stratum D (chemistry) not a success. Pipeline 0.5.9 | [eval-equation-fresh5.md](eval-equation-fresh5.md) |
 | fresh4, 2026-10-26: 15 papers, 1,600 equations | `eval-equation-round3.md` in git ([history.md](history.md)) |
 | fresh3, 2026-10-23: a third set of papers | `eval-equation-round2.md` in git ([history.md](history.md)) |
-| Real-world held-out part, 2026-10-21: 15 arXiv papers, 1,826 equations | [eval-realworld.md](eval-realworld.md) |
+| Real-world held-out part, 2026-10-21: 15 arXiv papers, 1,826 equations | [results.md](results.md#earlier-held-out-and-development-results) |
 | First registered result, 2026-10-14: 15 OpenStax sections. Pipeline 0.4.0 | [PROOF.md](../PROOF.md) (the replayed report, frozen at the tag) |
 
 ## Versions of the committed reports
@@ -979,7 +979,7 @@ contains one of the strings (`--sections latex-matrices 5-2-solve`): a slice of 
 that has to stay small, applied before `--every` and `--limit`; the report's `dataset` records
 it.
 The real-world set (arXiv papers compiled by their authors, gold from the authors' own LaTeX, a registered
-held-out split; `scripts/realworld_*.py`): [eval-realworld.md](eval-realworld.md).
+held-out split; `scripts/realworld_*.py`): its report is `eval-realworld.md` in git ([history.md](history.md)).
 
 `--scanned` (document task, development sets) turns every printed page into the image-only PDF
 of a degraded scan before it is converted, adds a prose word error rate and, with

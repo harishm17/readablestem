@@ -15,7 +15,7 @@ Both find their spans in the LaTeX as stored, count LaTeX tokens (so `x` is neve
 place leaves LaTeX that converts: a choice that breaks the equation is no choice. At most
 `MAX_DOUBTS_PER_READING` doubts of `MAX_OPTIONS_PER_DOUBT` options stay. Pure string work and
 the LaTeX converter; no model call. Self-reported doubts were measured on handwriting
-(docs/eval-handwriting.md, "Doubtful symbols: tried, not shipped") and were not selective enough
+("Doubtful symbols: tried, not shipped", in git: docs/history.md) and were not selective enough
 to ship, which is why the source of the options is left to the caller.
 """
 

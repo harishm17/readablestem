@@ -170,7 +170,7 @@ its image exactly as before.
     by construction and verified on every set (the typed scans had 15 and the scanned papers 46 by the
     symbols score); required decisions a page 5.79 to 5.96 on the fresh handwriting set, 3.58 to 6.44 on
     the typed development scans and 2.00 to 5.69 on the scanned papers
-    ([eval-image-pages.md](../eval-image-pages.md), "Update: math always required"). It settles the open
+    ("Update: math always required", in git: [history.md](../history.md)). It settles the open
     question of the "Consequences" about inline formulas riding with their paragraph.
 
     *Withdrawn 2026-12-05.* A block is no longer a required decision because it holds math. Joined to the
@@ -223,7 +223,7 @@ asked about, cost per page and seconds per page, and how often the fallback fire
 
 ## Result on the development material (2026-10-21)
 
-Full numbers, caveats and screenshots in [docs/eval-image-pages.md](../eval-image-pages.md). On 36
+Full numbers and caveats in [docs/eval-image-pages.md](../eval-image-pages.md). On 36
 pages of development documents made into synthetic scans (253 answer-key equations), page reader
 `claude-opus-5-5`: equations right end to end 0.593 on the primary score and 0.834 on the symbols
 score, the same as the same pages as typed PDFs (0.593 and 0.830); heading F1 0.961 (typed 0.967),

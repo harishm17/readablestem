@@ -31,7 +31,7 @@ What it does, in order (each step is a function, and has a test in `tests/test_a
    instead, and blocks them for the page choice (a page is used only when every equation on it
    is known).
 
-Limits (also in docs/eval-realworld.md): an align block split by numbers is a convention, not a
+Limits: an align block split by numbers is a convention, not a
 fact about the PDF; macros with delimited parameters, `\newenvironment` with arguments, packages
 that define maths commands (`physics`, `braket`) are not expanded unless the author defined them
 in the source; an equation inside a picture or a float that its own words cannot place is

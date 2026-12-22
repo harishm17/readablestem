@@ -5,7 +5,7 @@ as gold pages (every equation on them known, placed and convertible). `choose_pa
 of them with a seeded hash. `gold_records` writes the records in the layout of the other gold
 sets (`kind`, `mathml`, `display`, `book_slug`, `page_slug`, licence fields) so that the document
 task's scorers read them unchanged. See `arxiv_tex.py` for how the equations are found and
-placed, and docs/eval-realworld.md for the limits.
+placed, and for the limits.
 
 The MathML of a gold equation is made by the pipeline's own LaTeX path (`equation_step.clean_latex`
 and `validate.safe_latex_to_mathml`), so that gold and a prediction in LaTeX are converted by the

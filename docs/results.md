@@ -10,10 +10,11 @@ the definitions; each result's own report is linked from its section.
 | [First registered held-out run](#first-registered-held-out-result-2026-10-14): 15 OpenStax sections, 242 pages | 2026-10-14 | 0.4.0 | No: registered | [PROOF.md](../PROOF.md) |
 | [Re-measurement on the same 15 sections](#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result) | 2026-10-21 | 0.5.0 and later | Yes: not a blind result | [history.md](history.md) |
 | [Scanned and handwritten pages](#scanned-and-handwritten-pages-converted-on-request-2026-10-21) | 2026-10-21 and later | 0.5.0 and later | Partly: said in the section | [eval-image-pages.md](eval-image-pages.md), [eval-handwriting.md](eval-handwriting.md) |
+| [Earlier results](#earlier-held-out-and-development-results): arXiv papers (held out, and development) and chemistry (held out) | 2026-10-21, 2026-11-03 | 0.5.3 for the development set, older for the others | Said in the section | [history.md](history.md) |
 | [Development sample](#development-sample-pipeline-040-2026-10-12): 3 OpenStax sections | 2026-10-12 | 0.4.0 | Yes: the rules were tuned on it | [eval.md](eval.md) |
 
-Other reports (real papers from arXiv, chemistry, tables, the parsing benchmark) are listed in
-the [documentation index](README.md).
+Other reports are listed in the [documentation index](README.md), and finished ones in
+[history.md](history.md).
 
 There are two kinds of number here, and they must not be mixed. The first kind is measured
 on documents the system had never been run on, with the protocol written down before the
@@ -244,12 +245,28 @@ a different job; [docs/eval-image-pages.md](eval-image-pages.md), [ADR 0007](dec
   papers because the $9 spending cap for the run was reached; 42 pages, 1,147 equations, registered
   before the run): 0.66 exactly right (0.69 on the symbols score) against 0.62 (0.66) for the typed
   PDFs of the same papers, a difference inside the noise, with 5 wrong equations in every 100 not
-  asked about when it was measured (10 for the typed PDFs); since 2026-10-22 every converted block
-  with math is a decision, and a replay of the same recorded answers left none unasked
-  (docs/eval-image-pages.md, "Update: math always required"); $0.136 a page.
+  asked about when it was measured (10 for the typed PDFs); from 2026-10-22 every converted block
+  with math was a decision, and a replay of the same recorded answers left none unasked
+  (that rule was withdrawn on 2026-12-05, [ADR 0007](decisions/0007-image-pages.md), point 12); $0.136 a page.
 - It is slower (about 20 to 30 seconds a page), it costs four to six times a typed page, and a
   model can misread handwriting and small symbols; the measurements are on synthetic scans, nine
   papers and 24 held-out handwritten pages, with no measurement of how long checking takes.
+
+## Earlier held-out and development results
+
+The site's [Known limits](https://readablestem.com/limits) page cites these. They are equations only, end to
+end, on older pipelines; the full reports are in git ([history.md](history.md)).
+
+- **Research papers typeset with LaTeX, held out** (2026-10-21, registered before the run): on 15 held-out
+  papers (71 pages, 1,826 gold equations; arXiv papers, the authors' own LaTeX as the answer key), 0.583
+  exactly right (95% interval 0.447 to 0.688); the chatbot recipe on Opus 0.641 and on Haiku 0.641, no
+  difference this set can detect. It asks a person about 5.6 things per page.
+- **Research papers, development, not held out** (25 papers, 114 pages, 2,350 equations, 2026-11-03,
+  pipeline 0.5.3): 0.735 exactly right (0.677 to 0.783) against Haiku 0.675; on the 6 papers that had an
+  Opus answer then, 0.764 against Opus 0.784. These papers were used to build and tune the tool.
+- **Chemistry, held out** (377 gold equations, 5 sections of OpenStax Chemistry, 2026-10-21): **211 (0.560)**
+  right as chemistry, 51 (0.135) on the strict primary score, which counts notation the answer key happens
+  to use. Of the 255 equations it found, 83% were right as chemistry; 121 were not found.
 
 ## Development sample (pipeline 0.4.0, 2026-10-12)
 
