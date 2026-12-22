@@ -1,6 +1,6 @@
 # Common tasks. Everything runs through uv; no global installs needed.
-.PHONY: site sync test test-fast test-network lint fmt check ci-local gold gold-licenses eval-plumbing eval-latex-check \
-	table-model fuzz-tables proof proof-check proof-list proof-sources proof-live proof-add-chatbot proof-add-parsers proof-interim reproduce reproduce-rerun
+.PHONY: site test test-fast test-network lint fmt check ci-local gold gold-licenses eval-plumbing eval-latex-check \
+	table-model fuzz-tables proof proof-check proof-list proof-sources proof-live proof-add-chatbot proof-interim reproduce reproduce-rerun
 
 # Sample gold set: 3 numbered sections of chapter 2 of OpenStax Physics (CC BY 4.0).
 # Harish picks the real gold-set pages; override with e.g. make gold GOLD_CHAPTER=5.
@@ -8,9 +8,6 @@ GOLD_BOOK ?= physics
 GOLD_PAGES ?= 3
 GOLD_CHAPTER ?= 2
 SAMPLE_PREDICTIONS = tests/fixtures/sample_latex_predictions.jsonl
-
-sync:
-	uv sync
 
 # One command for a reader: gold files against their manifests, committed reports against
 # the gold they were scored on, the scorer's ceiling, then the committed numbers. No API
@@ -93,15 +90,12 @@ eval-latex-check:
 # ~/.cache/readablestem/heldout, never into the repository. heldout-gold rebuilds the
 # registered gold byte for byte from OpenStax's pinned archive (retired first editions,
 # hence --allow-retired: ADR 0001 question 2) and checks it; no model is called.
-.PHONY: heldout-gold heldout-verify heldout-pdfs
+.PHONY: heldout-gold heldout-verify
 heldout-gold:
 	uv run readablestem gold fetch --set heldout --allow-retired --date 2026-10-13
 
 heldout-verify:
 	uv run readablestem gold verify --set heldout
-
-heldout-pdfs:  ## print the 15 sections and check the page counts (242)
-	uv run --group browser readablestem eval render --set heldout --all
 
 # One-command reproduction of the public proof (docs/proof.md). `make proof` replays the
 # recorded run committed under proof/bundles/: no key, no network, no cost, same bytes
@@ -179,9 +173,6 @@ heldout-gold-at-tag:  ## fetch the held-out answer key with the tag's own code (
 	pkg=$$(ls "$$dir/src") && \
 	uv run env XDG_CACHE_HOME="$(AT_TAG_CACHE)" PYTHONPATH="$$dir/src" python -m "$$pkg.cli.main" \
 		gold fetch --set heldout --allow-retired --date 2026-10-13
-
-proof-add-parsers:  ## record the open parsers (hours, resumable; run `make -C proof/parsers setup` once)
-	uv run readablestem proof --add-systems parsers $(PROOF_ARGS)
 
 # The static reviewer demo (docs/site.md): plain HTML written from committed results and
 # the app's proof numbers (web/proof_facts.json) into site/_build (OUT=<dir> for another folder). No key, no network, no model

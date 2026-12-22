@@ -99,9 +99,11 @@ flowchart LR
   L --> H[Headings: outline repair]
   L --> E[Equations: crop, LaTeX, checks against the text layer, MathML, speech text]
   L --> F[Figures: classify, short alt text, checks]
+  L --> P[Page reader, where switched on: pages with math, scans and handwriting read from the page picture, checked against the text layer]
   E & F --> R[Router: cheap model for simple inline equations, main model otherwise, escalation on doubt]
   R --> M[Anthropic Claude API: the cheap and main models set in config.py]
-  H & E & F --> A[Assemble one HTML file and a report]
+  P --> M
+  H & E & F & P --> A[Assemble one HTML file and a report]
   A --> C[Static and axe-core checks]
   A --> V[Review screen: accept, edit or reject]
 ```
