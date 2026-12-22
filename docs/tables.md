@@ -1163,8 +1163,8 @@ papers was labeled, so how many real tables 17 is cannot be said.
 
 ### The decision
 
-`FEATURE_TABLES=true` in the production deployment (`deploy/deploy.env.example`, which `deploy.sh`
-reads; `Settings.feature_tables` stays `False` by default, so a checkout, the tests and every
+`FEATURE_TABLES=true` in the production deployment (the production profile,
+`src/readablestem/ops/production.profile.toml`; `Settings.feature_tables` stays `False` by default, so a checkout, the tests and every
 other deployment behave as before), with, for `MODEL_PROVIDER=anthropic`:
 
 ```

@@ -118,11 +118,6 @@ def test_gold_for_a_file_made_here_reads_without_the_network() -> None:
     assert corpus.check(fetch_public=False) == []
 
 
-@pytest.mark.network
-def test_every_public_file_still_serves_its_pinned_bytes_and_its_gold_decodes() -> None:
-    assert corpus.check(fetch_public=True) == []
-
-
 def _in_a_new_process(*args: str) -> dict:
     out = subprocess.run(
         [sys.executable, str(BUILDERS / "record.py"), "hashes", *args],

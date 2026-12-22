@@ -1,15 +1,10 @@
 # ReadableSTEM web app (FastAPI + worker thread). Production builds this file on Railway
-# (docs/deploy-railway.md); the Cloud Run path (deploy/deploy.sh) builds it too.
+# (docs/deploy-railway.md).
 #   docker build -t readablestem .
 #   docker run --rm -p 8080:8080 -e DATABASE_URL=sqlite:////tmp/a11y.db readablestem
 #
 # Base images are pinned by tag and digest; Dependabot (docker ecosystem) proposes updates.
 # Digests read from the registries on 2026-10-07.
-#
-# No BuildKit-only syntax (RUN --mount, COPY --chmod/--link, heredocs, a `# syntax=` line).
-# `gcloud builds submit --tag` (deploy/deploy.sh) runs a plain `docker build` in Cloud
-# Build's docker 20.10 builder image, which has no buildx and can fall back to the legacy
-# builder; the legacy builder rejects those flags. tests/test_ops_repo.py checks for the syntax.
 
 FROM ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c00740466603f8723158e90297d07957c2294640262b AS uv
 
@@ -17,8 +12,7 @@ FROM ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c00740466603f8723158
 FROM python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 AS build
 
 COPY --from=uv /uv /bin/uv
-# UV_NO_CACHE: the download cache would only bloat this stage (Cloud Build runs with
-# --no-cache anyway, so a cache mount would gain nothing there).
+# UV_NO_CACHE: the download cache would only bloat this stage.
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_NO_CACHE=1 \

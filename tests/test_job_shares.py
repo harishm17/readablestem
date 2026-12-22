@@ -23,6 +23,7 @@ from fixtures.web.support import (
     ALICE,
     BOB,
     WebEnv,
+    cookie_payload,
     csrf_from,
     job_id_from,
     login,
@@ -503,7 +504,7 @@ def test_no_address_goes_into_the_session_cookie_or_the_logs(site, caplog):
     caplog.set_level("DEBUG")
     response = give(site, "", "view", raw="secretperson@example.org")
     assert response.status_code == 303
-    assert "secretperson" not in response.headers.get("set-cookie", "")
+    assert "secretperson" not in cookie_payload(site.who[OWNER])
     assert "secretperson" not in caplog.text
 
 
@@ -914,5 +915,5 @@ def test_a_grant_is_given_by_the_course_owner_alone(site, caplog):
     secret = "secretgrantee@example.org"
     given = grant_to(site, secret, "view")
     assert given.status_code == 303
-    assert secret not in given.headers.get("set-cookie", "") + given.headers["location"]
+    assert "secretgrantee" not in cookie_payload(owner) + given.headers["location"]
     assert "secretgrantee" not in caplog.text

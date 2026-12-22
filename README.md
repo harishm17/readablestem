@@ -146,9 +146,10 @@ uv run readablestem serve   # http://127.0.0.1:8000, sign in at /dev-login
 
 Settings are listed in [`.env.example`](.env.example) and explained in
 [docs/web.md](docs/web.md). Deployment on Railway is in
-[docs/deploy-railway.md](docs/deploy-railway.md); the Google Cloud Run alternative is in
-[docs/deploy.md](docs/deploy.md). `uv run readablestem ops launch-check` lists the checks a
-deploy has to pass.
+[docs/deploy-railway.md](docs/deploy-railway.md); the spend limits, sizing and sign-in
+clients behind it are in [docs/deploy.md](docs/deploy.md). To host your own copy elsewhere,
+build the `Dockerfile` and give it a Postgres database and those settings.
+`uv run readablestem ops launch-check` lists the checks a deploy has to pass.
 
 ## Check and reproduce
 
@@ -183,7 +184,7 @@ eval regression gate that compares each tracked metric with the committed baseli
 | [`site/`](site/) | A static reviewer demo built by `make site` ([docs/site.md](docs/site.md)) |
 | [`scripts/`](scripts/) | Measurement and maintenance scripts |
 | [`migrations/`](migrations/), `alembic.ini` | The database schema |
-| `Dockerfile`, [`.railway/`](.railway/), [`deploy/`](deploy/) | The container, the Railway project as code, and the Cloud Run alternative |
+| `Dockerfile`, [`.railway/`](.railway/) | The container, and the Railway project as code |
 | [`PRODUCT.md`](PRODUCT.md), [`DESIGN.md`](DESIGN.md) | The product brief and the design system of the web app |
 | [`CHANGELOG.md`](CHANGELOG.md) | Every change, by pipeline version (before 0.5.30: [`docs/history.md`](docs/history.md)) |
 

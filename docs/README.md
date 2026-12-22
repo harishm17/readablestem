@@ -103,7 +103,7 @@ Each decision record ends with its consequences.
 | Question | Read |
 |---|---|
 | How is it deployed today (Railway), and how is a deploy rolled back? | [deploy-railway.md](deploy-railway.md) |
-| What is the Google Cloud Run alternative, and what are the settings behind both? | [deploy.md](deploy.md) |
+| How were the spend limits, the sizing and the content settings chosen, and how are the sign-in clients set up? | [deploy.md](deploy.md) |
 | What runs on a schedule, and what do I do when something breaks? | [operations.md](operations.md) |
 | How do I report a vulnerability? | [../SECURITY.md](../SECURITY.md) |
 

@@ -100,7 +100,7 @@ def documents(site, browser) -> dict[str, str]:
 
 def strict_violations(page, axe_source: str) -> list[dict]:
     """Every rule at serious and above, then WCAG 2.2 AA and best practice at moderate and
-    above (as test_web_browser.py does for the other pages)."""
+    above."""
     found = axe_violations(page, axe_source)
     results = page.evaluate(
         "async (tags) => await axe.run(document, "

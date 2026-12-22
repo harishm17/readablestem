@@ -34,7 +34,7 @@ file.
 |---|---|---|
 | **Keyboard-only walk** (`tests/test_web_keyboard_browser.py`, Chromium through Playwright). A script presses Tab and Shift+Tab through every page in the scope list, at 1280, 390 and 320 CSS px, with every disclosure open where noted, and runs the main flows with the keyboard alone: sign in, upload, job page and downloads, review decisions and Undo, an edit and a refused edit, the list view, the page tools, the Symbols screen, deleting a document and an account. | Reachable controls, no trap, skip link, focus visible and not covered, accessible names present, order of the page's parts, focus after each action, no change of page on focus. | Whether the order reads well, whether a name is a good one, anything a screen reader says. Chromium only. |
 | **axe-core 4.14.0** with the WCAG 2.2 A/AA and best-practice rule tags, in the browser suites listed in section 5, on every state of the screens named there. | The part of each criterion a rule can check. | Most of what a criterion asks of meaning (axe finds a fraction of problems). |
-| **Reflow and text spacing** at 320 CSS px and with the WCAG 1.4.12 override, 400% zoom viewport sizes, landscape and portrait. | 1.4.4, 1.4.10, 1.4.12, 1.3.4. | Browsers other than Chromium. |
+| **Reflow** at 320 CSS px (the size of 400% zoom), landscape and portrait. | 1.4.4, 1.4.10, 1.3.4. | Browsers other than Chromium. |
 | **Stylesheet checks** (`tests/test_web_focus_style.py`, `tests/test_web_review_split.py`): color pairs and the focus ring. | 1.4.3, 1.4.11, 2.4.7 colors. | Colors the stylesheet does not declare (images). |
 | **Code inspection** of the templates (`src/readablestem/web/templates/`), `app.css` and `app.js`. | Structure that is true by construction. | Behavior. |
 | **Screen reader session** (VoiceOver in Safari, [../device-checks.md](../device-checks.md), D3 and D4). | | **Not done yet.** Rows that depend on it say so. |
@@ -99,11 +99,11 @@ of the sheet that feeds it (R1 to R17).
 | 1.3.4 Orientation | Supports | No orientation lock; the review screen is tested portrait and landscape (844 x 390 and 390 x 844, `tests/test_web_review_split_browser.py`). |
 | 1.3.5 Identify Input Purpose | Supports | The only fields that collect the person's own details, the sign-in email fields, carry `autocomplete="email"` (`_signin.html`, `dev_login.html`). Other fields (titles, notes, course names) are not about the person and are `autocomplete="off"`. |
 | 1.4.3 Contrast (Minimum) | Supports | axe `color-contrast` (a serious rule) passes on every state in the browser suites; the review screen's color pairs are computed from `app.css` (`test_the_review_colours_have_enough_contrast`). Text over images is not checked. |
-| 1.4.4 Resize Text | Supports | Checked as viewports equal to 200% and 400% zoom (640, 320 and 320 x 256 CSS px) with no loss of content (`test_pages_reflow_at_320_css_pixels`, `tests/test_web_browser.py`; `tests/test_web_review_browser.py`). |
+| 1.4.4 Resize Text | Supports | Checked as a viewport equal to 400% zoom (320 CSS px), past the 200% the criterion asks for, with no sideways scrolling (`test_pages_reflow_at_320_css_pixels`, `tests/test_web_ux_browser.py`; `tests/test_web_review_browser.py`). |
 | 1.4.5 Images of Text | Partially Supports | The interface's text is text. The review screen shows images of the PDF's pages and of its equations and figures, beside the tool's reading, so a person can compare them with the original; they cannot be restyled. |
-| 1.4.10 Reflow | Supports | No sideways scrolling at 320 CSS px on public pages, My documents, the job page, the review screen and the Symbols screen, also with a long file name and the text-spacing override; the page image and wide tables scroll inside their own named, focusable regions (`test_pages_reflow_at_320_css_pixels`, `test_no_state_scrolls_sideways_at_320_css_px`, `test_every_state_reflows_at_320_css_px`). The keyboard walk repeats the page set at 320 px. |
+| 1.4.10 Reflow | Supports | No sideways scrolling at 320 CSS px on public pages, My documents, the job page, the review screen and the Symbols screen, also with a long file name; the page image and wide tables scroll inside their own named, focusable regions (`test_pages_reflow_at_320_css_pixels`, `test_no_state_scrolls_sideways_at_320_css_px`, `test_every_state_reflows_at_320_css_px`). The keyboard walk repeats the page set at 320 px. |
 | 1.4.11 Non-text Contrast | Supports | Marks on the page image 3:1 (`test_the_review_colours_have_enough_contrast`); the focus ring and halo 3:1 against the page and panels (`tests/test_web_focus_style.py`); forced-colors runs keep borders (`tests/test_web_scale_browser.py`); other component borders are covered by axe only. |
-| 1.4.12 Text Spacing | Supports | The text-spacing override is applied in the reflow tests above (`test_pages_reflow_at_320_css_pixels`, `test_no_state_scrolls_sideways_at_320_css_px`), with no sideways scrolling; overlap and clipping are not checked by a script. |
+| 1.4.12 Text Spacing | Not yet evaluated | Not reviewed: no test applies the text-spacing override. |
 | 1.4.13 Content on Hover or Focus | Not yet evaluated | Not reviewed: marks on the page image show their name tag on hover and focus; whether it is dismissible and hoverable as the criterion asks has not been checked. |
 | 2.4.5 Multiple Ways | Supports | Site navigation and the footer's links (`base.html`), the guides index, and `sitemap.xml` (`web/routes/discovery.py`); app pages are steps in a process. |
 | 2.4.6 Headings and Labels | Not yet evaluated | VoiceOver (R2, R12). Tested: axe's heading and label rules pass (no empty headings, one `h1`). Whether they describe their topic needs a person. |
@@ -125,8 +125,8 @@ of the sheet that feeds it (R1 to R17).
 |---|---|
 | Keyboard walk, every page and flow | `tests/test_web_keyboard_browser.py`, helpers `tests/fixtures/web/keyboard.py` |
 | Focus ring colors | `tests/test_web_focus_style.py` |
-| axe-core WCAG 2.2 A/AA | `tests/test_web_browser.py`, `test_web_ux_browser.py`, `test_web_review_split_browser.py`, `test_web_review_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_inventory_browser.py`, `test_web_signin_browser.py`, `test_web_review_chips_browser.py` |
-| Reflow and text spacing | `tests/test_web_browser.py`, `test_web_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_review_browser.py`, `test_web_review_split_browser.py` |
+| axe-core WCAG 2.2 A/AA | `tests/test_web_ux_browser.py`, `test_web_open_signup_browser.py`, `test_web_review_split_browser.py`, `test_web_review_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_inventory_browser.py`, `test_web_signin_browser.py`, `test_web_review_chips_browser.py` |
+| Reflow | `tests/test_web_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_review_browser.py`, `test_web_review_split_browser.py` |
 | Target size | `tests/test_web_inventory_browser.py`, `test_web_review_split_browser.py` |
 | Forced colors, reduced motion | `tests/test_web_scale_browser.py` |
 | Contrast of the review colors | `tests/test_web_review_split.py` |
@@ -157,5 +157,5 @@ focus lands where the action happened.
 
 Level A, 32 rows: Supports 15, Partially Supports 1, Not Applicable 6, Not yet evaluated 10 (of
 which need VoiceOver 8).
-Level AA, 24 rows: Supports 16, Partially Supports 1, Not Applicable 2, Not yet evaluated 5 (of
+Level AA, 24 rows: Supports 15, Partially Supports 1, Not Applicable 2, Not yet evaluated 6 (of
 which need VoiceOver 3).

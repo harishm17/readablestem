@@ -813,8 +813,8 @@ def test_a_printed_list_marker_set_in_bold_is_written_in_bold():
 # ------------------------------------------------------------------------- axe
 
 
+@pytest.mark.browser
 def test_code_definitions_and_contents_pass_axe_in_chromium():
-
     from readablestem.pipeline.html_checks import axe_checks
 
     def fill(page):

@@ -1781,7 +1781,7 @@ method and date for every gold file.
 uv run python -m readablestem.eval.corpus check            # committed and built files, no network
 uv run python -m readablestem.eval.corpus check --fetch    # also fetch the 27 public files by hash
 uv run python tests/workflows/builders/record.py list      # the 39 built files and what each shows
-uv run pytest tests/workflows/test_corpus_manifest.py      # add -m "slow or network" for the rest
+uv run pytest tests/workflows/test_corpus_manifest.py
 ```
 
 ### Recording and replay

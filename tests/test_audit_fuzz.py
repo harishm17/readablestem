@@ -23,7 +23,6 @@ FIELDS = [
 # tests); it reads no parameter, and its own tests cover it (test_web_health.py).
 SKIP = {
     ("POST", "/jobs"),
-    ("POST", "/internal/cron/aggregate-and-purge"),
     ("GET", "/readyz"),
     ("GET", "/healthz/ops"),  # 503 until the backup and cron have reported
 }

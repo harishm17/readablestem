@@ -2,15 +2,13 @@
 
 How the deployed app looks after itself, what it records, and what to do when something
 goes wrong. It describes production, which runs on Railway. First deploy, rollback and
-variables: [deploy-railway.md](deploy-railway.md). The Google Cloud Run alternative
-([deploy.md](deploy.md)) has its own scheduler, alerts and backups, which this page does not
-cover.
+variables: [deploy-railway.md](deploy-railway.md).
 
 ## What runs on a schedule
 
 | What | When | Where |
 |---|---|---|
-| Aggregate, then purge | Hourly at minute 7, the Railway `cron` service | `readablestem ops cron`: needs only the database, prints `aggregated_jobs=... jobs_deleted=...`, exits 1 if aggregation failed (after the purge ran). The HTTP route `POST /internal/cron/aggregate-and-purge` (header `X-Cron-Token`, logs `cron_done`) does the same work, but nothing in production calls it |
+| Aggregate, then purge | Hourly at minute 7, the Railway `cron` service | `readablestem ops cron`: needs only the database, prints `aggregated_jobs=... jobs_deleted=...`, exits 1 if aggregation failed (after the purge ran) |
 | Purge backstop | Hourly, the worker thread (first run 10 minutes after start) | `purge_expired` again, logged `purge_done source=worker`; `purge_backstop_deleted` (WARNING) if it found overdue jobs, i.e. the cron is late |
 | Database backup | Daily at 08:17 UTC, the Railway `backup` service | `pg_dump` to a `.part` file, checked (gzip, completion line, restore into a scratch database, every table and the schema version present), then moved into the `/backups` volume; dumps older than 5 days are deleted (the last 6 are kept); logs `backup_ok file=... tables=... alembic=...`, or `backup_failed reason=...` and exit 1. Records the `backup` heartbeat. See "Backups and restore" |
 | Failed cron or backup run, a stuck queue | `/healthz/ops`, checked from outside by GitHub Actions `uptime.yml` every 3 hours | The backup and the cron each write a row of `ops_heartbeat` when they finish well; `/healthz/ops` answers 503 when the backup is older than 26 hours or the cron older than 150 minutes, a document that could start has waited 30 minutes, or more than 3 stopped on our side in the last hour (which check failed is on the admin page, `/admin`), and the failed workflow run is emailed by GitHub. See "Health, readiness and shutdown". Railway's own deployments list still shows the failed run, and its project notifications can mail it (deploy-railway.md, "Logs and monitoring") |
@@ -405,7 +403,7 @@ reviewed table too.
 
 Every line on stdout is one JSON object. Railway's log viewer and CLI treat each key as an
 attribute you can filter on (`@key:value`); `severity`, `message` and `time` (UTC) are always
-there, and Cloud Logging reads the same three on the Cloud Run path.
+there.
 
 ```json
 {"method": "POST", "route": "/jobs/{job_id}/review", "status": 303, "latency_ms": 41,
@@ -489,7 +487,7 @@ is the event name alone and the fields become top-level keys, so
 | Endpoint | Answers | Used by |
 |---|---|---|
 | `GET /healthz` | `{"status":"ok"}` when the process answers and a `SELECT 1` works, else 503 | Railway's deploy health check (`.railway/railway.ts`); the Dockerfile's HEALTHCHECK for local Docker |
-| `GET /readyz` | 200 `{"status":"ready","checks":{...}}`, or 503 `not_ready` when any check is not ok | GitHub `uptime.yml` every 5 minutes; you, with `curl` (Cloud Monitoring's uptime check is the Cloud Run path) |
+| `GET /readyz` | 200 `{"status":"ready","checks":{...}}`, or 503 `not_ready` when any check is not ok | GitHub `uptime.yml` every 5 minutes; you, with `curl` |
 | `GET /healthz/ops` | 200 `{"status":"ok"}`, or 503 `{"status":"stale"}`: the status word and nothing else, so it says no task, setting or number to someone who is not signed in | GitHub `uptime.yml` every 3 hours, which reads the status code; you, with `curl` |
 | `GET /admin/health` | Admin only. The same status code with the detail: `{"status", "stale": ["backup"], "storage": {"stored_mb", "limit_mb", "full"}, "sandbox": {...}}`; `stale` names only the tasks that are late (`database` if the table could not be read, `storage` while full). The admin page shows the same under "Scheduled tasks, storage and sandbox" | you, signed in as an admin |
 
@@ -539,7 +537,7 @@ reason=...` (the table in "Backups and restore").
 **Shutdown.** On a deploy Railway sends SIGTERM to the old deployment once the new one is
 live, then SIGKILL after `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` (docs.railway.com, "Deployment
 Teardown"). Production sets it to 10 seconds (`deploy.drainingSeconds` on `web` in `.railway/railway.ts`;
-Railway's default is 0), the same window Cloud Run gave. The app does what it can in the time it is given: it stops the worker at once (no new
+Railway's default is 0). The app does what it can in the time it is given: it stops the worker at once (no new
 job is claimed, the running conversion is cancelled so no more model calls are sent, and its
 lease ends now so another run requeues it immediately instead of after two minutes). Then uvicorn
 drains open connections for at most 5 seconds (`GRACEFUL_SHUTDOWN_S`) and the app's shutdown

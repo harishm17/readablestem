@@ -247,7 +247,7 @@ def is_indexable(path: str) -> bool:
 
 # --------------------------------------------------------------------------- robots, sitemap
 
-# Private areas: signed-in pages, sign-in callbacks and the cron hook. They need a session
+# Private areas: signed-in pages and sign-in callbacks. They need a session
 # anyway; this only keeps crawlers from spending requests on redirects to /login.
 DISALLOW = (
     "/app",
@@ -257,7 +257,6 @@ DISALLOW = (
     "/courses",
     "/uploads/",
     "/auth/",
-    "/internal/",
     "/m/",
     "/dev-login",
     "/login/email",

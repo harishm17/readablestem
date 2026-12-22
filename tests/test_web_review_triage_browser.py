@@ -3,8 +3,7 @@ card, optional checks folded away, group decisions.
 
 - axe-core in every state of a group decision (waiting, members unfolded, optional checks
   unfolded, a refused level, after "Make all 3 bold text", after "Apply to all 3"):
-  zero serious or critical violations, at 1280 and 320 CSS px;
-- no sideways scrolling at 320 CSS px in any of those states;
+  zero serious or critical violations, at 1280 CSS px;
 - every button of the group card says which headings it acts on;
 - group decisions work without JavaScript and land where the reviewer expects.
 
@@ -23,7 +22,7 @@ from fixtures.web.support import WebEnv, make_pdf
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import axe_violations, describe
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_review_browser import NARROW, WIDE, open_page, sideways_overflow, unfold_everything
+from test_web_review_browser import WIDE, open_page, unfold_everything
 from test_web_review_triage import GROUP, triage_output
 
 pytestmark = pytest.mark.browser
@@ -72,22 +71,17 @@ def walk_group_states(page, site, job: str, check) -> None:
 def test_group_decision_states_have_no_serious_or_critical_axe_violations(
     site, browser, job, axe_source
 ):
-    viewport = WIDE
-    context, page = open_page(browser, site, viewport=viewport)
+    context, page = open_page(browser, site, viewport=WIDE)
     found: dict[str, list[dict]] = {}
-    widths: dict[str, int] = {}
 
     def check(state: str) -> None:
         found[state] = axe_violations(page, axe_source)
-        widths[state] = sideways_overflow(page)
 
     walk_group_states(page, site, job, check)
     context.close()
     assert len(found) == 5
     failures = {state: describe(v) for state, v in found.items() if v}
     assert not failures, "\n".join(f"[{s}]\n{d}" for s, d in failures.items())
-    if viewport is NARROW:
-        assert widths == dict.fromkeys(widths, 0), widths
 
 
 def test_group_decisions_work_without_javascript(site, browser, job):

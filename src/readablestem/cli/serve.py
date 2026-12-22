@@ -98,8 +98,8 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         reload=args.reload,
         proxy_headers=True,
         server_header=False,
-        # The host stops the process soon after SIGTERM (Cloud Run: 10 s; Railway: 10 s, set
-        # as drainingSeconds on web in .railway/railway.ts). uvicorn waits this long for open
+        # The host stops the process soon after SIGTERM (Railway: 10 s, set as
+        # drainingSeconds on web in .railway/railway.ts). uvicorn waits this long for open
         # connections (an htmx poll or a slow upload), then runs the app's shutdown, which
         # stops the worker and ends the running job's lease (web.app.WORKER_STOP_S).
         timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_S,

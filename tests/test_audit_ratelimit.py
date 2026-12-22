@@ -1,4 +1,4 @@
-"""Launch audit: per-address rate limits on sign-in, upload and the cron endpoint.
+"""Launch audit: per-address rate limits on sign-in and upload.
 
 Before this, nothing limited how fast a script could try sign-ins or post uploads (every
 upload that is not a PDF still costs a probe process).
@@ -67,7 +67,7 @@ def test_the_window_slides_and_refused_attempts_do_not_extend_it():
 
 
 def test_the_address_is_the_one_the_trusted_proxy_wrote_not_one_the_client_wrote():
-    # Cloud Run appends the address it saw to whatever the client sent.
+    # A front end appends the address it saw to whatever the client sent.
     spoofed = request_with({"x-forwarded-for": "6.6.6.6, 203.0.113.7"})
     assert client_ip(spoofed, trusted_hops=1) == "203.0.113.7"
     behind_balancer = request_with({"x-forwarded-for": "6.6.6.6, 203.0.113.7, 130.211.0.1"})
@@ -197,13 +197,3 @@ def test_the_zip_routes_share_one_per_person_allowance(web):
     login(bob, BOB)
     assert bob.get("/app/download").status_code == 409
     bob.close()
-
-
-def test_the_cron_endpoint_limits_wrong_tokens(web):
-    path = "/internal/cron/aggregate-and-purge"
-    rule = web.ctx.limiter.rules["cron"]
-    codes = [
-        web.browser.post(path, headers={"X-Cron-Token": "guess"}).status_code
-        for _ in range(rule.limit + 2)
-    ]
-    assert codes[: rule.limit] == [403] * rule.limit and codes[-1] == 429

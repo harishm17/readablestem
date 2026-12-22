@@ -103,7 +103,7 @@ def test_production_cookie_is_secure_and_hsts_is_on(tmp_path):
 @pytest.mark.parametrize(
     ("overrides", "named"),
     [
-        ({"cron_token": "   "}, "CRON_TOKEN"),
+        ({"google_client_secret": "   "}, "GOOGLE_CLIENT_SECRET"),
         ({"session_secret": "short"}, "SESSION_SECRET must be at least 32"),
     ],
 )
@@ -220,7 +220,6 @@ def test_every_state_changing_route_rejects_a_missing_csrf_token(web):
         "/courses/{course_id}/starter",  # add the ticked starter symbols
         "/courses/{course_id}/suggestions",
         "/dev-login",
-        "/internal/cron/aggregate-and-purge",  # token-authenticated, no session
         "/jobs",
         "/jobs/{job_id}/accept/{slug}",  # many accepts at once, after a preview
         "/jobs/{job_id}/cancel",  # stop a waiting or converting document

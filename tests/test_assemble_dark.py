@@ -8,7 +8,6 @@ problem, and MathML, borders and the page take the scheme's colours.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pymupdf
 import pytest
@@ -26,8 +25,6 @@ from readablestem.pipeline import (
     student_sheet,
 )
 from readablestem.pipeline.assemble import render_html
-
-GOLDEN = Path(__file__).parent / "fixtures" / "assemble" / "golden"
 
 
 def rgb(digits: str) -> tuple[int, int, int]:
@@ -183,12 +180,6 @@ def busy_document() -> str:
     )
 
 
-def documents() -> dict[str, str]:
-    found = {path.stem: path.read_text(encoding="utf-8") for path in sorted(GOLDEN.glob("*.html"))}
-    found["busy"] = busy_document()
-    return found
-
-
 def run_axe(html: str, scheme: str):
     checks = html_checks.axe_checks(html, color_scheme=scheme)  # type: ignore[arg-type]
     if len(checks) == 1 and checks[0].code == "skipped":
@@ -199,6 +190,5 @@ def run_axe(html: str, scheme: str):
 @pytest.mark.browser
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_axe_finds_no_problem_in_either_scheme(scheme):
-    name = "busy"
-    checks = run_axe(documents()[name], scheme)
+    checks = run_axe(busy_document(), scheme)
     assert [(c.name, c.severity) for c in checks if not c.passed] == []

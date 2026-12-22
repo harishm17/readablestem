@@ -12,6 +12,25 @@
   in lines with two formulas or more: 286 of 291 on the right formula (was 113), 36 decisions on
   others (was 177). Digits exchanged between formulas, which no count shows, now ask too (195 of
   196 planted). The unchanged pages still ask nothing.
+- The Google Cloud Run path is gone: `deploy/`, its tests and fake `gcloud`,
+  `python -m readablestem.ops.limits`, and its steps in `docs/deploy.md`, which keeps the settings,
+  spend limits, sizing, sign-in clients and roll-back rules. Railway is the only deployment; the
+  offices page's "how to deploy it" goes to `docs/deploy-railway.md`, and the `Dockerfile` still
+  builds a copy of your own.
+- The HTTP cron route `POST /internal/cron/aggregate-and-purge` and the `CRON_TOKEN` setting are
+  gone: production's cron service runs `readablestem ops cron`. The name stays in
+  `.railway/railway.ts` until the next release, because the release before this one does not start
+  without it.
+- Tests: fixtures no test reads are gone (seven handwriting PDFs, three golden pages, the Beamer gold
+  files and deck), with the code that built them.
+- Tests: accessibility scans and a reflow check that another browser file already makes are gone, and
+  the accessibility report draft names the files that remain.
+- The accessibility report draft no longer says text spacing (1.4.12) is supported: no test applies
+  the override, so it is "Not yet evaluated".
+- Tests: a paid live test with its own client, a strict xfail, a result stored by pipeline 0.2.0, a
+  copy pin and a test that skipped without the network are gone.
+- Tests: the axe scan of code, definitions and contents has the `browser` marker, so it runs; the
+  checks that no address is in the session cookie decode the cookie first.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

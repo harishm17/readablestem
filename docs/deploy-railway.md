@@ -1,8 +1,7 @@
-# Deploying ReadableSTEM on Railway (current)
+# Deploying ReadableSTEM on Railway
 
-This is the current deploy guide. The Google Cloud Run guide ([deploy.md](deploy.md)) still
-works and still explains the settings, spend limits and sizing in detail; this page covers
-what is different on Railway. Day-to-day running is in [operations.md](operations.md).
+This is the deploy guide. [deploy.md](deploy.md) explains the settings, spend limits, sizing and
+sign-in clients in detail. Day-to-day running is in [operations.md](operations.md).
 
 Railway documentation was read on 2026-10-14 (docs.railway.com: config as code, healthchecks,
 pre-deploy command, cron jobs, Dockerfiles, backups, networking limits, pricing) and again on
@@ -92,8 +91,7 @@ Rules that keep the plan honest:
 ## Standing decisions
 
 1. **Backups and the privacy page. Decided: daily only, kept 6 days; the privacy page says a
-   deleted document can remain in a backup for up to about a week.** The earlier sentence ("one
-   daily backup", "up to about one more day") was the Cloud SQL setting. A deleted document stays
+   deleted document can remain in a backup for up to about a week.** A deleted document stays
    in any dump taken before it was deleted. The `backup` service keeps the last 6 daily dumps and
    there are no weekly or monthly ones: more would stretch the promise, and the privacy page
    (`privacy.html`) would have to change first. Railway's own volume backups (daily kept 6 days,
@@ -102,8 +100,7 @@ Rules that keep the plan honest:
    same Railway project as the database, so losing the project loses both. An R2 copy would add a
    second place deleted documents live, so it would need a short lifetime (an R2 lifecycle rule
    of 3 days) and a sentence on the privacy page.
-3. **Cron: the Railway cron service (option A).** The HTTP route (`POST
-   /internal/cron/aggregate-and-purge`) and `ops cron` do the same work and send no model
+3. **Cron: the Railway cron service.** It runs `readablestem ops cron`, which sends no model
    request.
 4. **LibreOffice in the image (Word and PowerPoint uploads).** Off by default. To turn it on:
    variable `INSTALL_LIBREOFFICE=true` on the web service.
@@ -113,7 +110,7 @@ Rules that keep the plan honest:
 ## Variables
 
 Already set by hand on the web service: `ENV=prod`, `PORT=8080`, `BASE_URL=https://readablestem.com`,
-`DATABASE_URL`, `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `SESSION_SECRET`, `CRON_TOKEN`,
+`DATABASE_URL`, `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `SESSION_SECRET`,
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CONTACT_EMAIL`, `ADMIN_EMAILS`,
 `DAILY_SPEND_CAP_USD=10`, `PER_USER_DAILY_PAGE_QUOTA=300`, `TRUSTED_PROXY_HOPS=1`, the `FEATURE_*` and `EQUATION_*`
 variables (their production values: "Feature flags in production" below). The `DECISIONS_*` variables
@@ -139,7 +136,6 @@ production if a required one is missing, and logs the reason):
 | `SOURCE_URL` | The footer's link to the source (AGPL). The default is the public repository, `https://github.com/harishm17/readablestem`, which has to exist before the first sign-in. | Leave unset, or set it to the deployed commit's URL. |
 | `MAX_USD_PER_JOB`, `MAX_USD_PER_PAGE` | Per-conversion dollar caps. | Leave unset: the defaults for Claude are $6.00 and $1.00 (a 100-page document is $1.50 spent plus about $1.1 held at once; with tables on the job cap must be at least $5.71), and the start-up check refuses numbers that cannot work. A value set earlier (a job cap of $3.00 or $4.70) is too low for 100-page documents: unset it. |
 | `FEEDBACK_URL` | The footer's Feedback link. | Leave unset: it becomes an email to `CONTACT_EMAIL`. A form service is a new data processor to name on the privacy page. |
-| `ALERT_EMAIL` | Read only by `deploy/deploy.sh` (Google Cloud alert policies). The app ignores it, so setting it on Railway does nothing. | Skip. Use Railway's project notifications and the GitHub uptime checks (below). |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | Defaults 24 hours after the last activity, and 30 days for a document whose owner also lets the developer look at the results; "Keep for 7 days" is a per-upload choice with a fixed length (`web/retention.py`). Neither is named in `railway.ts`, so production uses the defaults. | Leave unset. If you set them, the cron service needs the same values (reference the web service's). |
 | `INSTALL_LIBREOFFICE` | Build argument, see decision 4. | Unset. |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project (docs/web.md, "LaTeX source"; ADR 0008). Declared on `web` in `railway.ts`. | Production's value is in the production profile (it was turned on 2026-11-04 13:53 UTC, once the start-up sandbox probe passed on Railway, see "LaTeXML" below). Turn it on only after the image has LaTeXML (`INSTALL_LATEXML`) and `railway ssh -s web -- readablestem ops sandbox-probe --require-latexml` prints PASS. |
@@ -175,8 +171,9 @@ line: 3 means Railway appends the address it saw, so the limiter keys on the rea
 through, and `TRUSTED_PROXY_HOPS` must change before anything else. **Not yet read in production**:
 write the date and the count here when it is.
 
-`CRON_TOKEN` must be at least 32 characters (production refuses to start otherwise). To rotate
-`SESSION_SECRET` without signing people out, use `SESSION_SECRET_PREVIOUS`
+`CRON_TOKEN` is still set on the services and named in `railway.ts`, only so that a roll-back to the
+release before this one can start; nothing reads it now. Take the line out of `railway.ts` with the
+next release. To rotate `SESSION_SECRET` without signing people out, use `SESSION_SECRET_PREVIOUS`
 ([security.md](security.md), "Rotating the session secret").
 
 ## Feature flags in production
@@ -298,8 +295,8 @@ Microsoft sign-in ("Sign in with your university account") is built (`web/micros
 until three variables exist on the **web** service. `.railway/railway.ts` already names them
 (`MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_ALLOWED_TENANTS`, all `preserve()`), so `railway config apply`
 keeps whatever you set. Naming a variable that has no value yet changes nothing in the plan. Cron does
-not need them. The portal labels below are explained in deploy.md, "3b. Optional: create the Microsoft
-sign-in app (Entra ID)"; how the app checks the tokens is in web.md, "Sign-in, sessions and CSRF".
+not need them. The portal labels below are explained in deploy.md, "Microsoft sign-in app
+(Entra ID)"; how the app checks the tokens is in web.md, "Sign-in, sessions and CSRF".
 
 **1. Register the app** at entra.microsoft.com, in your own directory (a free one works), not a
 university's.
@@ -412,10 +409,8 @@ fails). The web app's worker thread also runs the purge hourly as a backstop, so
 never breaks the 24-hour deletion promise; it only stops the counts and logs
 `purge_backstop_deleted`.
 
-### Option A (recommended): a Railway cron service running the CLI
-
-The CLI command exists: `readablestem ops cron` (exit 1 if aggregation failed, after the purge ran).
-It needs only the database, so no token travels over the network.
+The service runs `readablestem ops cron` (exit 1 if aggregation failed, after the purge ran), which
+needs only the database.
 
 1. The `cron` service is declared in `.railway/railway.ts` (same repository and Dockerfile as the
    web service); `railway config apply` creates it from the file.
@@ -438,25 +433,11 @@ It needs only the database, so no token travels over the network.
    `aggregated_jobs=0 jobs_deleted=0 blobs_deleted=0 unaggregated_deleted=0`. To run it once by hand,
    open the cron service's latest deployment and redeploy it (**confirm** the dashboard offers it); the
    private database hostname does not resolve from your own machine, so `railway run` cannot do it.
-6. The Cloud Run alerts that watched `cron_done` do not exist here. The cron service's failed runs show
+6. The cron service's failed runs show
    in its deployments list; `purge_backstop_deleted` in the web logs means the cron is late.
 
 The cron service runs the same image as the web service and is billed only for the seconds it runs.
 Its build is not charged.
-
-### Option B: the HTTP route
-
-`POST https://readablestem.com/internal/cron/aggregate-and-purge` with the header `X-Cron-Token: <CRON_TOKEN>`.
-It does the same work, logs `cron_done` and returns 200 or 500. It is limited to 10 calls per 5 minutes per address.
-Railway has no HTTP scheduler, so a scheduler of your own has to call it. Do not put the token in a
-workflow file; use a repository secret:
-
-```sh
-curl -fsS -X POST -H "X-Cron-Token: $CRON_TOKEN" https://readablestem.com/internal/cron/aggregate-and-purge
-```
-
-A scheduled GitHub Actions workflow can be late by tens of minutes and is switched off after 60 days
-without repository activity, which is why option A is the recommendation.
 
 ## Backups
 
@@ -502,8 +483,7 @@ so that a dense 100-page document and the web process fit.
 
 **CPU.** One vCPU is enough (deploy.md: about 20 CPU-seconds for a 30-page document, about 25 for 100 pages and 35 for 100 pages with 51 MB of pictures, measured 2026-11-03 on one CPU with fake models: 31 s and 44 s of wall time). Replicas: 1.
 
-**Request size.** `MAX_LARGE_UPLOAD_MB=100` (and `MAX_UPLOAD_MB=50`) apply on Railway; the old 30 and 20 were
-sized for Cloud Run's 32 MiB request cap, which a Cloud Run deployment still has (set both to 30 or less there). The app enforces its own limits: it refuses a request whose declared length or
+**Request size.** `MAX_LARGE_UPLOAD_MB=100` (and `MAX_UPLOAD_MB=50`) apply. The app enforces its own limits: it refuses a request whose declared length or
 streamed size is over `MAX_LARGE_UPLOAD_MB` (middleware in `web/security.py`, `web/uploads.py`) and
 the form tells the person. Railway's documentation (networking specs and limits) states no maximum
 request body size; it states that a request body must finish uploading within 5 minutes, a request
@@ -517,8 +497,7 @@ connections: 100 MB in 5 minutes needs about 2.7 Mbit/s (30 MB needed 0.8). A sl
 Railway makes a service's variables available to Dockerfile builds, which a Dockerfile must pick up
 with `ARG`. So setting the service variable `INSTALL_LIBREOFFICE=true` and redeploying installs
 LibreOffice Writer and Impress. Check the build log for the `apt-get install` step, and that the
-upload form then offers Word and PowerPoint. Unset it to go back. (On Cloud Run this needed a code
-change because `gcloud builds submit --tag` cannot pass build arguments.)
+upload form then offers Word and PowerPoint. Unset it to go back.
 
 **LaTeXML.** The Dockerfile declares `ARG INSTALL_LATEXML=false` in its final stage. Setting the
 service variable `INSTALL_LATEXML=true` (declared in `railway.ts`, so an apply keeps it) and
@@ -647,11 +626,11 @@ Then fix on a branch and ship forward.
   for the migration).
 - CLI (read-only): `railway logs --service web` (add `--build` for the build log; `railway logs --help`
   for the flags in your version), `railway status`.
-- Logs are JSON, one event per line, with no document content. Useful messages: `cron_done` (HTTP cron),
+- Logs are JSON, one event per line, with no document content. Useful messages:
   `purge_done`, `purge_backstop_deleted` (the cron is late), `rate_limited`, `launch_blockers` (count at start),
   `sigterm_received`, `schema_ahead`.
 - Railway keeps logs for a limited time (**confirm** for Hobby), so they are not a record of anything.
-- Alerts: the Cloud Monitoring policies in `deploy.sh` have no Railway equivalent. Use Railway's project
+- Alerts: use Railway's project
   notifications (Settings > Notifications, for failed deploys and crashes; **confirm**), the GitHub
   uptime workflow (`/readyz` every 5 minutes; `/healthz/ops`, which goes 503 when the daily backup or the
   hourly cron did not finish, every 3 hours), and the model provider's own spend alert (the hard stops are the provider's workspace limit
@@ -699,8 +678,3 @@ pages a week cost a few dollars). With open sign-up, accounts that signed themse
 `OPEN_TIER_DAILY_SPEND_CAP_USD` ($4) of that cap a day, and the day's cap still binds them too. Set the provider's own monthly workspace limit as the hard stop. Railway has
 a usage limit setting under billing (**confirm** on Hobby): set it a little above the estimate so a runaway
 service cannot bill without bound.
-
-## The Cloud Run files
-
-`deploy/deploy.sh`, `deploy/backups.sh` and `deploy/deploy.env.example` are the Google Cloud path and are not used
-on Railway. They are kept, with deploy.md, as the documented alternative.
