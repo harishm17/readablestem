@@ -312,7 +312,6 @@ MARK_REPEATED = (
     "the equation itself is changed in its own decision."
 )
 NOT_TEXT = "That is not a paragraph, a list item or a heading."
-CODE_NOTE = "program code"
 
 
 def _fid(prefix: str, element_id: str) -> str:

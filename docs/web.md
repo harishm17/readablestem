@@ -59,7 +59,6 @@ value and where that value came from. This page does not repeat those values.
 | `EMAIL_LOGIN_ENABLED`, `EMAIL_SENDER`, `EMAIL_LINK_MINUTES` | Sign in by an emailed one-time link (T3-10). **Off, and no email provider is wired in.** `EMAIL_SENDER` names a registered sender (`web/email_senders.py`); the settings check refuses `EMAIL_LOGIN_ENABLED=true` without one in any environment, and in production refuses a sender that is for development only, which today means always. See "Sign-in, sessions and CSRF" |
 | `FEATURE_WORD_SOURCE` | Off by default. Reads a `.docx` from the file itself with pandoc in the sandbox, in place of a LibreOffice PDF; the PDF route stays the fallback for what the reader does not take. See "Word files read from the file" |
 | `FEATURE_COURSE_GRANTS` | Off by default; needs `FEATURE_NOTATION_MEMORY`. Course grants (WS27.1, `web/shares.py`, `routes/courses.py`): the owner of a course gives a person, by the address they sign in with, the right to `view` or `review` every document in it, now and later. Off, the People section is not there, `/courses/{id}/people...` answer 404, and a `course_grants` row that exists gives no right. See "Course grants" below and docs/deploy-railway.md, "Before `FEATURE_COURSE_GRANTS` is turned on" |
-| `FEATURE_CLASS_LINK` | Off by default. The class link (WS27.2, `web/links.py`, `routes/class_link.py`): the owner of a ready document makes one link that opens the published student version at `/s/{token}` without a sign-in, until a last day at most 180 days away. Off, there is no section on the share page and `/s/...` answers 404. See "The class link" below and docs/deploy-railway.md, "Before `FEATURE_CLASS_LINK` is turned on" |
 | `OFFICE_INPUT_ENABLED`, `SOFFICE_PATH`, `OFFICE_TIMEOUT_S` | Word and PowerPoint uploads (T3-30). On by default but taken only where LibreOffice is installed (`SOFFICE_PATH`, else `soffice` on `PATH`); `OFFICE_TIMEOUT_S` (90) is how long LibreOffice may take for one file. See "Uploads and limits" |
 | `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS`, `FEATURE_NOTATION_MEMORY` | Content features, all off by default in code; which are on in production is in the production profile |
 | `EQUATION_FILE_FACTS` | Equation reading flag (docs/steps.md), off by default in code; production's value is in the production profile. Turning it on needs a `PIPELINE_VERSION` bump. The line context, the glyph checks, the corrections from the glyphs and the model's page order have no switch: they always run. Layout reads every page one way (docs/layout.md): it has no switches |
@@ -81,7 +80,6 @@ value and where that value came from. This page does not repeat those values.
 | `MAX_LARGE_UPLOAD_MB` (100), `MAX_SOURCE_PAGES` (500) | A file over the limits above, up to these, is kept so its pages can be chosen and converted in parts ("Large files in parts"); `MAX_LARGE_UPLOAD_MB` is also the most one upload request may carry, files together (Railway documents no request-size limit). Equal to the limits above, they turn the feature off: such files are refused |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
 | `FEATURE_BEAMER_SOURCE` | Takes Beamer decks within LaTeX source ("LaTeX source" below). Off by default (production's value: the production profile); off, a Beamer deck is taken as a PDF and its source gets "cannot convert from source yet"; needs `FEATURE_LATEX_SOURCE` |
-| `FEATURE_BATCH_ZIP` | Takes a `.zip` of documents as a batch ("Zip of documents and the batch page" below). Off by default (production's value: the production profile) |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
 | `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $0.30 and 80; with `MODEL_PROVIDER=anthropic`, as in production, the dollar default is $1.00), so one dense page cannot use a long document's allowance |
 | `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: a letter in the other case, a power lost, added or moved, and ink no block accounts for are flagged by comparing the reading with the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
@@ -97,7 +95,7 @@ value and where that value came from. This page does not repeat those values.
 
 The routes themselves are the decorators in `web/routes/*.py` and `web/app.py`; that is the
 list. This table says who may call the main ones and what they do. It leaves out routes
-described in the section of their feature (sharing, courses, the class link, sign-in) and the
+described in the section of their feature (sharing, courses, sign-in) and the
 admin, SEO and file routes, so a route missing here is not a route that does not exist.
 `tests/_routes.py` names the routes the tests answer. In the Who column, `owner`, `review` and `view` are what a document's routes need
 (`routes.jobs.job_access`; "Sharing a document" below): the owner always has it, and a person
@@ -138,8 +136,8 @@ the owner shared the document with by email has it if their right is that one or
 | POST `/logout` | signed in | Clears the session |
 | GET `/app?revises=` | signed in | My documents as a to-do list (below; the revised-version link is on the document's own page), then the upload form; with `revises=<job id>` of the person's own finished document, the form for a revised version of it ("Revised versions" below) |
 | GET `/app/documents?v=&course=` | signed in | The documents list alone, polled by htmx while a document is waiting or converting (204 while unchanged); with `course=` only that course's documents (the course page polls it) |
-| POST `/jobs` | signed in | Upload of one file or up to 30 (10 for an account made by open sign-up), or a zip of documents: checks, quota, queue, one job each; 303 to `/jobs/{id}` for one file, to `/uploads/{id}` when it is kept for choosing its pages, 303 to `/app/batch/{id}` (the batch page) for several or for a zip of documents ("Uploads and limits") |
-| GET `/app/batch/{id}` | owner | The batch page: each document of one upload with its status now, a live summary line, the large files waiting for their pages and the files not uploaded; polled by htmx while anything is unfinished (204 while unchanged); 404 for anyone else's, a stale and a malformed id ("Zip of documents and the batch page") |
+| POST `/jobs` | signed in | Upload of one file or up to 30 (10 for an account made by open sign-up): checks, quota, queue, one job each; 303 to `/jobs/{id}` for one file, to `/uploads/{id}` when it is kept for choosing its pages, 303 to `/app/batch/{id}` (the batch page) for several ("Uploads and limits") |
+| GET `/app/batch/{id}` | owner | The batch page: each document of one upload with its status now, a live summary line, the large files waiting for their pages and the files not uploaded; polled by htmx while anything is unfinished (204 while unchanged); 404 for anyone else's, a stale and a malformed id ("The batch page") |
 | GET `/app/batch/{id}/download` | owner | One zip of that batch's documents that are ready to post (finished, no decision open); 409 when none is; 404 as above |
 | GET `/app/upload/{id}` | owner | The old address of the answer to an upload of several files: 303 to `/app/batch/{id}` for the owner, 404 for anyone else |
 | GET `/app/download` | signed in | One zip of the person's ready documents ("Several files, courses and download all"); `?format=docx` or `?format=epub` makes the zip of Word or EPUB files (400 for any other value, 503 for Word without pandoc) |
@@ -189,7 +187,7 @@ the owner shared the document with by email has it if their right is that one or
 | POST `/jobs/{id}/pages/{n}/omit`, `/restore` | review | Leave page `n` out of review and of the student file (T3-16), and put it back. From a kept-image card the form also sends `after=review` (and `view`): the reviewer then goes on to the next decision instead of the page tools |
 | POST `/jobs/{id}/tables/accept-clean` | review | Accept every table that waits with nothing wrong found in it (T3-11), one write |
 | POST `/jobs/{id}/tables/{element_id}/read-cell` | review | Read a table's math cell with the equation step and check it like a typed edit (T3-11); rate limited (`reread`), one read at a time, spend capped |
-| GET, POST `/jobs/{id}/delete` | owner | A "Delete “<title>”?" confirmation page (the file, its upload time, the decisions made on it; the button is named `Delete “<title>”`, cut at 48 characters, and "No, keep it" is a button of the same size); only a POST with `confirm=yes` from that page deletes the job and everything made from it (WCAG 3.3.4, works without JavaScript). The list's Delete links open it with `?from=app`, so "No, keep it" goes back to the list. The account, course and upload-discard confirmations follow the same pattern (`page-confirm` body class, compact footer), and so do the questions for removing a person (a course's People section, the share page, the Admin page), a symbol and a class link: one heading that is the question, a short paragraph of what is lost, and two choices of the same size, the destructive button named for the thing and "No, keep it". `_delete_notes.html` ("Not reached by deleting": backups, what was already sent to the AI providers) is added to the pages that delete stored documents, files, a course or the account, since only those leave copies behind; removing access deletes nothing, so those pages do not carry it. The older delete pages and the newer ones are the one shape (WS24.6, O-108) |
+| GET, POST `/jobs/{id}/delete` | owner | A "Delete “<title>”?" confirmation page (the file, its upload time, the decisions made on it; the button is named `Delete “<title>”`, cut at 48 characters, and "No, keep it" is a button of the same size); only a POST with `confirm=yes` from that page deletes the job and everything made from it (WCAG 3.3.4, works without JavaScript). The list's Delete links open it with `?from=app`, so "No, keep it" goes back to the list. The account, course and upload-discard confirmations follow the same pattern (`page-confirm` body class, compact footer), and so do the questions for removing a person (a course's People section, the share page, the Admin page) and a symbol: one heading that is the question, a short paragraph of what is lost, and two choices of the same size, the destructive button named for the thing and "No, keep it". `_delete_notes.html` ("Not reached by deleting": backups, what was already sent to the AI providers) is added to the pages that delete stored documents, files, a course or the account, since only those leave copies behind; removing access deletes nothing, so those pages do not carry it. The older delete pages and the newer ones are the one shape (WS24.6, O-108) |
 | GET, POST `/jobs/{id}/feedback` | view | The two optional questions after a download, on a page of their own; POST stores them as usage events, once per document (404 when the questions are off) |
 | GET, POST `/courses` | signed in | Courses (with `FEATURE_NOTATION_MEMORY` only, else 404): the user's courses; add one ("Courses and notation" below) |
 | GET `/courses/{id}/download` | owner | One zip of the ready documents converted for the course ("Several files, courses and download all"); `?format=` as for `/app/download` |
@@ -734,8 +732,7 @@ or reject them in Word, then upload the file again"; `speaker_notes` (slides who
 `hidden_slides` and `comments` make *optional* notices (`office_speaker_notes`,
 `office_hidden_slides`, `office_comments`, "Worth a look"), because the PDF export leaves each
 of them out; `typed_equations` (OMML equations, Word and PowerPoint) is the job page's "How this
-file was read" sentence (they are read as pictures of the PDF page, like any equation in a PDF);
-`units` (slides, or the pages Word states) is built for a later charge and nothing reads it yet.
+file was read" sentence (they are read as pictures of the PDF page, like any equation in a PDF).
 Counted and left out because no sentence needs them (rule 12): hidden runs, fields, text boxes,
 headers and footers, footnotes, tables, pictures. The notices are added to the result when the
 worker stores it (`web/office_census.py`), so "Try again" does not list them twice.
@@ -1154,8 +1151,8 @@ becomes **a job of its own**, with the course, exam and keeping choices of the f
   against the person (`upload_user`), so ten files cost ten of the uploads a person may make
   in ten minutes: 15 for an account made by open sign-up, 60 for an invited or office account
   (`access.uploads_per_window`; the refusal says the rule and when it clears, and the upload
-  form says it once with the file types); a zip counts once: below. The same file twice in
-  one upload is converted and counted once (`routes.jobs._loaded`);
+  form says it once with the file types). The same file twice in one upload is converted and
+  counted once (`routes.jobs._without_repeats`);
 - the token, once, and the upload gate (one request in progress per person).
 
 One file is answered as before (303 to its job page, or the upload form again with the
@@ -1184,46 +1181,15 @@ pages like a large PDF, as the PDF (never the Word file): its parts are named as
 ("Long notes (pages 1-5).pdf"). A PDF over `MAX_LARGE_UPLOAD_MB` is `too_large`. A Word file can
 be a revised version if it fits one conversion; a large one cannot.
 
-### Zip of documents and the batch page (`FEATURE_BATCH_ZIP`, `web/batch_intake.py`, `web/routes/batch.py`)
+### The batch page (`web/routes/batch.py`)
 
-With `FEATURE_BATCH_ZIP` on, a `.zip` upload is read (`web/archive_intake.py`: the upload limit zipped,
-500 entries, no links, no absolute or `..` paths, no nested zip, EPS or SVG, an
-extension allowlist) and **each document in it becomes a job of its own**, through exactly what an uploaded
-file goes through (`_place_files`: the probe, the page quota, the caps):
+One upload takes 30 files for invited people and pilots and 10 for an account made by open sign-up
+(`access.files_per_upload`); more are refused whole. The same number is the cap on documents waiting or
+converting at once (`intake.store_job`). A file with the same bytes as one before it in the upload is
+refused by name and costs nothing.
 
-- a zip with a main `.tex` file at its root is **one LaTeX project** (the LaTeX source path takes it, docs/web.md "LaTeX source");
-- otherwise every PDF is a document, and every folder with a main `.tex` file is a LaTeX project, re-zipped
-  from its own files and checked again as any project is; a PDF inside a project is its figure. Anything else
-  (a stray `.tex`, a picture outside a project, `.txt`) is left out, not refused; a zip with no document is
-  refused ("has no PDF and no LaTeX project in it");
-- **limits by tier**: one upload takes 30 documents for invited people and pilots and 10 for an account made
-  by open sign-up (`access.files_per_upload`); the same number is the cap on documents waiting or converting
-  at once (`intake.store_job`). Documents past the limit are refused one by one, by name, and cost nothing; a
-  zip counts once, not once per document, against the upload rate limit (its documents are held to the limits
-  by the quota and the cap, and the zip to its bytes);
-- **memory, per request** (`batch_intake.RequestBudget`, `routes.jobs._expand_batches` and `_loaded`): one
-  budget of `min(2 x MAX_UPLOAD_MB, MAX_LARGE_UPLOAD_MB)` (`UNPACKED_FACTOR` times the one-file limit,
-  capped at `Settings.upload_limit_bytes`, so 100 MB with the defaults of 50 and 100) is shared by every
-  zip of the request; every byte read out of any zip is charged and reading stops where it runs out (the zip
-  is then `zip_limits`). Only the `.tex` files are read to find the projects (at most 24 MB, freed at once);
-  each PDF and project is then read when its turn comes and let go after it, so a request holds the body
-  (at most `MAX_LARGE_UPLOAD_MB`, zips included), that text, and one document (a PDF over the upload limit is
-  refused by name from its header size, without being read and without counting against the budget,
-  while the zip's other documents are still converted; a project is at most the budget) plus the usual
-  copies an upload makes. Documents past the person's limit are only named, never read, and a zip met
-  after the limit is reached is refused unopened. With the defaults that is at the peak of a request
-  about 425 MB (the body 100 MB held three times over, 300 MB, the text 24 MB, one document up to
-  100 MB) against 300 MB for a plain large upload, so 3 at once (the upload gate) are about 1.3 GB against
-  900 MB, inside the 4 GB a memory limit on the web service should be: **a batch is now the largest consumer**, by that one
-  document and the text. The cap keeps it from growing with the large-upload limit beyond that; check this
-  sum against
-  the gate and the memory size whenever it changes;
-- every refusal of a zip (`zip_bad`, `zip_limits`, `zip_unsafe`, `zip_unsupported`, `zip_empty`,
-  `batch_limit`) is a category with a sentence (`routes.jobs.batch_messages`), a row on the batch page, and
-  costs nothing.
-
-**The batch page** (`GET /app/batch/{id}`, `batch.html`, `_batch_rows.html`): the answer to an upload of
-several files or a zip of documents (a zip of documents is answered by it even when it held one). One row per
+**The page** (`GET /app/batch/{id}`, `batch.html`, `_batch_rows.html`) is the answer to an upload of
+several files. One row per
 document in the order sent, with its state as it is now (`documents.DocumentRow`, from "Job states" below: "Waiting",
 "Converting: 2 of 5 pages done", "Needs your decisions: 3 decisions to make" with a Review link, "Ready to post" with a
 Download link, a stop with "Try again" while a try is left, "Deleted on Nov 11, 2026"), then
@@ -1354,7 +1320,7 @@ wants a colleague or an accessibility coordinator to read it or to review it wit
   Review as whole-row choices, each with what it allows; the Share button has when access ends
   beside it), the people with access with "Change ... to" and "Remove ..." (an outlined danger
   button that opens the question first, as every other Remove does) per person, the document's address to copy: a selectable read-only box that wraps, so the
-  whole address shows at any width (the class link's address is the same), plus a "Copy link"
+  whole address shows at any width, plus a "Copy link"
   button that `static/copy-link.js` shows (with a polite confirmation; without script the box is
   copied by hand). Beside the address the page says when the document is deleted (every share
   ends then) and links to the job page's keep controls. The sign-in wording names only the
@@ -1467,68 +1433,6 @@ that exists gives **no** right. Before turning it on read docs/deploy-railway.md
   covered from the moment a document joins until it leaves, expired before any grant is read, who
   may give a grant, the limit, what the owner and a grantee see, "Shared with you", erasure),
   `tests/test_web_courses.py`, `tests/test_web_migrations.py`, `tests/test_web_auth.py` (CSRF).
-
-### The class link (`web/links.py`, `routes/class_link.py`, `FEATURE_CLASS_LINK`, WS27.2)
-
-One link an owner makes for a whole class. Behind `FEATURE_CLASS_LINK` (off): with it off there is
-no section on the share page, `/s/...` answers the same 404 as any wrong address, and the public
-pages are unchanged. Before turning it on read docs/deploy-railway.md, "Before `FEATURE_CLASS_LINK`
-is turned on".
-
-- **What it gives.** `GET /s/{token}` serves the published copy of the student version: the HTML
-  stored as a `Blob` of kind `published` (its `element_id` is the version id of
-  `web.output.version_id`), through the same serving function as `/jobs/{id}/view`
-  (`routes.jobs.student_page`: the same `VIEW_CSP` sandbox). It is not a role and never passes
-  through `job_access`: a token opens this one address and nothing under `/jobs/...`, signed in or
-  not. No app header or footer, no `Set-Cookie` (the route never touches the session),
-  `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, `Cache-Control: private,
-  no-store`. A wrong, paused, removed, not-yet-open or closed token gets one identical plain 404
-  page; guesses are limited by address (`class_link_miss`, 20 per 10 minutes, then a 429; every
-  fetch also counts against `class_link`). `open_count` goes up by one per successful GET (a HEAD, which `seo.CrawlerRequestsMiddleware`
-  serves as a GET without the body, is not counted) and
-  `first_opened_at` is set once; nothing identifies a reader.
-- **Who may do what.** Only the owner (not a person the document is shared with, at any rank)
-  makes, pauses, resumes or removes the link, or updates the published copy (`routes/sharing.py`;
-  each asks `job_access` for the owner right and checks CSRF). "Remove the link" opens a
-  question first (`GET /jobs/{id}/share/link/remove`, owner only): it names the document and says
-  the link stops at once, its published copy is deleted and its address cannot be got back; the
-  POST is unchanged. The token is made like a sign-in
-  link's (`web.email_login`): 32 random bytes, and only the SHA-256 is stored (`token_hash`). The
-  address is shown once, in the answer to making the link; later the page shows that a link
-  exists, its label, dates, open count and published version. "Make a new link" removes the old.
-  The answer is the page itself, not a redirect: a redirect could carry the address only in the
-  URL or in the session cookie, which is signed but not encrypted. Making a link follows the
-  one submit rule (`link.make` in `web.forms.FORMS`), so a reload of that answer, which sends the
-  same form with the same request token, is answered with a redirect to the share page (no
-  address) and makes no second link; a link made on purpose is a new form and a new token.
-- **Ready only.** A link is made, and the copy updated, only while `output.export_state(job)` is
-  ready; the copy is the HTML at that moment and an edit afterwards changes nothing a class sees
-  until "Update the published copy".
-- **How long.** `closes_at` is required and at most 180 days after the link is made; `opens_at`
-  is optional (`links.is_live` answers "is this link open"). While a link is kept (not removed, not
-  closed; a paused or not-yet-open one still keeps it) `retain_until` is the latest `closes_at`
-  plus the window the document goes back to (`retention.after_link`: 24 hours for a `day`
-  document, 7 days for `week`, and for `dev` its 30 days from upload or a day after the last day,
-  whichever ends later), and there is no new retention mode. The document therefore runs out on
-  its own clock after the link closes: nothing releases it, it never reads as expired while the
-  link works or in the window after, and the purge needs no rule for links. Removing the link
-  (`retention.clock_after_link`) gives the earlier retention with the clock starting at the
-  removal. A document already kept longer for another reason (7 or 30 days) keeps that time: a
-  link only ever extends it, and removing the link does not shorten it. A new link replaces the
-  old one and the document follows the new last day; "Keep for 7 days" while a link is open makes
-  the week count from the last day too (`links.extend`). The hourly purge deletes the published
-  copy of every document no link keeps (`links.purge_copies`); a closed link's copy is never
-  served after `closes_at` (`links.find`, `is_live`), whether or not that purge has run. A link's
-  row is deleted with its document and 30 days after the link closes or is removed.
-- **Table** `job_links` (migration `b7d2f4a8c613`): `id`, `job_id` (cascade), `token_hash` (unique),
-  `kind` (`class` only), `label`, `opens_at`, `closes_at`, `paused_at`, `revoked_at`,
-  `first_opened_at`, `open_count`, `created_at`. `ops.retention.delete_jobs` deletes the rows and
-  the published `Blob` with the document.
-- **Not built.** `/s/{token}/listen`, Word or EPUB through a link, a link for a named person, and
-  any change to the privacy, terms or limits pages.
-- Tests: `tests/test_job_shares.py` (the link as a kind of visitor, the headers and no cookie,
-  owner-only, the one 404, the 180 days, ready only, publish and update, switch off),
-  `tests/test_ops_retention.py`, `tests/test_web_migrations.py`, `tests/test_audit_authz.py`.
 
 ### The sample document (`web/sample.py`)
 
@@ -1868,8 +1772,8 @@ review MF16). The `utc_text` filter is the plain text, for titles and attributes
 
 A day with no time of day is written by one function, `web.dates.format_day` (the `day` template
 filter): "October 9, 2026", or "Oct 9, 2026" with `'short'`, from a date, a time (put in UTC
-first) or an ISO date. It is used for the day a version was made, a policy's date, the last day
-of a class link, the offices summary's "Facts as they were on ...", the admin page's day columns, and a quota's reset time (`format_time`, "00:00 UTC"). The pipeline's
+first) or an ISO date. It is used for the day a version was made, a policy's date,
+the offices summary's "Facts as they were on ...", the admin page's day columns, and a quota's reset time (`format_time`, "00:00 UTC"). The pipeline's
 About-this-document date uses the same words (`checked_words.long_date`). Left as they were on
 purpose: the operator console and `ops` reports (ISO days, for sorting and pasting), machine
 `datetime` attributes and `<input type="date">` limits.
@@ -2795,7 +2699,7 @@ From top to bottom:
 6. **Results**: what was found, and decisions as the one unit everywhere (MF6, T1-3,
    T1-11): "Decisions to make" and "Decisions made" ("Decisions still open" for a person who can only view it), counted as on the review
    screen and in My documents (a group of repeated headings is one decision). A heading
-   made bold text is a decision, never "shown as an image" (`job_page.shown_as_image`),
+   made bold text is a decision, never "shown as an image" (`pipeline/checked.py`),
    so it does not keep a job from "Ready to post". Items are not counted, and
    there is no model cost, internal code or confidence here (cost is on `/admin`). One
    line says how many parts were accepted by the tool with an optional note nobody has
@@ -3647,7 +3551,7 @@ text kept. Describing an item that waits for a decision keeps it as an image (it
 decision); an empty box takes the description away; accepting or editing the item converts it
 and drops the description. The page is still marked "Not converted" (it is an image, not
 text), and a described image is no longer counted as one "that screen readers cannot read"
-(`job_page.shown_as_image`). The description is `Fix.described`, in the snapshot Undo puts
+(`pipeline/checked.py`). The description is `Fix.described`, in the snapshot Undo puts
 back. For a group of kept pages each page has its own box.
 
 **Notices that name their place** (T3-7; `web/notice_places.py`). A notice stays a code, a page
@@ -4439,55 +4343,6 @@ test fails when a table with a user id is added without it.
   tabs both save. Plain reads begin no transaction and never wait on a writer.
 - A local SQLite database made by start-up cannot then be upgraded with Alembic (its
   tables already exist). Delete `.local/readablestem.db` if you need to test migrations.
-- `7c1d9a4e2b60` adds `jobs.retention_mode` (server default `day`; old opt-in rows become
-  `dev`), `jobs.title_override` and `jobs.contact_line`; the downgrade drops them.
-- `3b8e5f1a9d27` (after `7c1d9a4e2b60`) adds `jobs.exam_mode` (server default false); the
-  downgrade drops it.
-- The jobs work (docs/web.md sections above) adds, in this order: `e2b6d1f84a30` (`jobs.revises_job_id`,
-  `jobs.carried_json`), `f7a3c9d20b15` (`step_records`, `jobs.retries`, `jobs.attempts_at_retry`),
-  `a8c4e0b61d97` (`pending_uploads`, `jobs.part_group`, `jobs.part_label`) and `b1d5f7a29c46`
-  (`jobs.is_sample`; its downgrade deletes the sample documents first). `tests/test_web_jobs_migrations.py`
-  runs each one up and down on SQLite and `tests/test_web_postgres.py` on Postgres.
-- After them, in this order and as the one chain (one head): `5e2b8d70a3c1` (`linked_emails`,
-  `login_links`: the sign-in fallback; made on the same parent as the jobs work and put after
-  it when the two were merged) and `d3f8a1c5b920` (`upload_results`: the answer to an upload of
-  several files, kept an hour). `tests/test_web_migrations.py` checks the chain, the one head
-  and both downgrades.
-- `8b1d5f3a9e04` (step facts, after `c2f4a8d61e57`): the tables `job_calls`, `job_stages`
-  and `job_not_finished` (operations.md, "Step facts and the step report"). Additive; the
-  downgrade drops them.
-  `tests/test_web_jobs_migrations.py` runs it up and down on SQLite.
-- `a6c2e9f4b713` (open sign-up): `users.access_tier` (server default
-  `invited`, which is also the backfill: every existing account was added by an admin),
-  `spend_days.open_spent_usd` and `open_held_usd`, `quota_days.rereads` (all server default 0)
-  and the tables `signup_days`, `spend_holds` and `deleted_accounts`. Additive, so a release from before it keeps working on the
-  migrated schema; the downgrade drops them. `tests/test_web_open_signup_migration.py` runs it
-  up and down on SQLite with real rows, and `tests/test_web_postgres.py` on Postgres.
-- `e1a7c3b95d24` (ops monitoring): the tables `ops_heartbeat` (`backup` and `cron`, a time
-  and a count note) and `erasure_ledger`, `quota_days.spent_usd` (server default 0),
-  `spend_holds.user_id` and `signup_days.cap_warned` (server default false). Additive; the downgrade
-  drops them. `a6c2e9f4b713` above is no longer the head.
-- `b7f3d9a2e418` (spend holds, after `a6e2c8d4f013`): `spend_holds.attempt`, nullable. Additive; the
-  downgrade drops it.
-- `c4e7a2b9d150` (image pages, after `a6c2e9f4b713`): `jobs.image_pages` and `pending_uploads.image_pages`
-  (ADR 0007). Additive; the downgrade drops them.
-- `ecb0b22515e0`: `login_links.email`, the address an emailed sign-in link was sent to
-  (nullable; links made before it prove nothing). Additive; the downgrade drops the column.
-- `5d8e1f2a7c39` (the head as of 2026-11-04): `users.keep_week_default`, the Account page's "Keep new
-  documents for 7 days by default" (server default false). Additive; the downgrade drops the column.
-- `d3a8f1c5e692` (course grants, after `c5d9e1a3b7f4`): the table `course_grants` (`course_id` FK cascade, the sign-in address in lower case, `role` `view` or `review`; unique per course and address). Additive; the downgrade drops the table.
-- `a6e2c8d4f013` (given back, after `d3a8f1c5e692`): `jobs.given_back` (integer, server default 0): how many times a stopped worker gave the running attempt back since the last "Try again". Additive; the downgrade drops the column.
-- `b7112167eb0d` (job shares): the table `job_shares` (`job_id`, the sign-in address in
-  lower case, `role` `view` or `review`; unique per document and address). Additive: nothing else
-  changes, and the downgrade drops the table (the shares are lost, the documents are not).
-  `a6c2e9f4b713` and `e1a7c3b95d24` above are no longer the head.
-- `8b3d5f0e2a71` (the one submit rule, after `7b1d3e9a4c28`, which is after the released
-  `8b1d5f3a9e04`): the table `request_tokens`
-  (`user_id`, nullable for account deletion's own row; `token`; `route`, the form key;
-  `outcome`, the status, redirect target and notices; `created_at`), unique on
-  `(user_id, token)`. Content-free: a random token, the form and the answer. Additive; the
-  downgrade drops the table. `tests/test_web_jobs_migrations.py` runs it up and down on
-  SQLite and `tests/test_web_postgres.py` on Postgres.
 - New migration: change `web/db.py`, then
   `DATABASE_URL=sqlite:////tmp/empty.db uv run alembic upgrade head` followed by
   `DATABASE_URL=sqlite:////tmp/empty.db uv run alembic revision --autogenerate -m "..."`,

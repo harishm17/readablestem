@@ -70,7 +70,7 @@ holds the model API keys and the database address in its environment, in the sam
 
 Status: accepted, and in use since 2026-11-04 13:53 UTC: `FEATURE_LATEX_SOURCE` is on in production,
 because decision 3's condition is now met (the start-up sandbox probe passes on Railway). `FEATURE_BEAMER_SOURCE`
-and `FEATURE_BATCH_ZIP` stay off until real decks and course sources have been tried. Bubblewrap cannot start
+stays off until real decks have been tried. Bubblewrap cannot start
 on Railway. Since this record a second sandbox backend
 was added, Landlock with a seccomp filter (`core/landlock_exec.py`, `core/sandbox.py`;
 docs/security.md, "Landlock backend"), which the sandbox uses where bubblewrap cannot start; the

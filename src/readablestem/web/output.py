@@ -57,8 +57,7 @@ TOKEN_S = 600
 TOKEN_PARAM = "draft"
 DRAFT_SUFFIX = "-draft"
 
-# The single downloads the draft page can send a person on to, by file type.
-FORMATS = ("html", "canvas", "cartridge", "docx", "epub")
+# The single downloads the draft page can send a person on to, by file type (`events.FORMATS`).
 _PATHS = {
     "html": "/download",
     "canvas": "/download/canvas",

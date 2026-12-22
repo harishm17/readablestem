@@ -19,6 +19,7 @@ from fixtures.web.support import make_settings
 from readablestem.config import ConfigError
 from readablestem.web import database, db
 from readablestem.web.database import (
+    TABLES_WITHOUT_A_MODEL,
     alembic_config,
     alembic_ini_path,
     migration_heads,
@@ -31,6 +32,17 @@ def upgrade(url: str) -> None:
     config = alembic_config(url)
     config.attributes["configure_logger"] = False  # keep pytest's logging setup intact
     command.upgrade(config, "head")
+
+
+def schema_changes(engine) -> list:
+    """What `alembic check` would report: the models against the migrated database."""
+    opts = {
+        "include_name": lambda name, type_, _: (
+            type_ != "table" or name not in TABLES_WITHOUT_A_MODEL
+        )
+    }
+    with engine.connect() as conn:
+        return compare_metadata(MigrationContext.configure(conn, opts=opts), db.Base.metadata)
 
 
 def test_alembic_ini_is_found_and_there_is_one_head():
@@ -50,11 +62,9 @@ def test_initial_migration_matches_the_models_on_sqlite(tmp_path):
     upgrade(url)
     engine = create_engine(url)
     try:
-        with engine.connect() as conn:
-            assert compare_metadata(MigrationContext.configure(conn), db.Base.metadata) == []
-        assert set(inspect(engine).get_table_names()) == set(db.Base.metadata.tables) | {
-            "alembic_version"
-        }
+        assert schema_changes(engine) == []
+        expected = set(db.Base.metadata.tables) | {"alembic_version"} | TABLES_WITHOUT_A_MODEL
+        assert set(inspect(engine).get_table_names()) == expected
     finally:
         engine.dispose()
 
@@ -187,8 +197,7 @@ def test_the_job_page_migration_keeps_jobs_and_maps_the_old_opt_in(tmp_path):
             ("j2", "dev", None, None),
             ("j3", "day", None, None),
         ]
-        with engine.connect() as conn:
-            assert compare_metadata(MigrationContext.configure(conn), db.Base.metadata) == []
+        assert schema_changes(engine) == []
     finally:
         engine.dispose()
 
@@ -226,7 +235,6 @@ def test_the_stale_html_migration_defaults_to_a_current_file_and_marks_a_missing
         assert [tuple(row) for row in found] == [
             ("j1", False), ("j2", True), ("j3", False), ("j4", False)
         ]  # fmt: skip
-        with engine.connect() as conn:
-            assert compare_metadata(MigrationContext.configure(conn), db.Base.metadata) == []
+        assert schema_changes(engine) == []
     finally:
         engine.dispose()

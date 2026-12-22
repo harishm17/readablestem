@@ -149,14 +149,6 @@ FORMS: dict[str, FormRow] = {
         # The remove form is drawn twice: the button asks, the question's button removes.
         FormRow("people.add", "saving"),
         FormRow("people.remove", "removing"),
-        # The class link (`web.links`). The answer to making one holds its address, shown once,
-        # so a repeat (a reload of that answer) is not given that answer: it is the redirect
-        # to the share page, which says a link exists and never holds the address.
-        FormRow("link.make", "saving"),
-        FormRow("link.pause", "saving"),
-        FormRow("link.resume", "saving"),
-        FormRow("link.remove", "removing"),
-        FormRow("link.update", "saving"),
         FormRow("admin.allow", "adding"),
         FormRow("admin.remove", "removing"),
         FormRow("admin.block", "saving"),

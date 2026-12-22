@@ -386,9 +386,6 @@ class Settings(BaseSettings):
     # passes on the deployed image and the image was built with INSTALL_LATEXML (docs/security.md,
     # "Running uploaded TeX").
     feature_latex_source: bool = False
-    # A .zip of documents is a batch: each PDF and each LaTeX project in it becomes a document
-    # (`web/batch_intake.py`, docs/web.md "Zip of documents and the batch page").
-    feature_batch_zip: bool = False
     # Beamer decks within LaTeX source: frames become sections, overlay steps follow the slide-deck
     # rules (docs/web.md, "LaTeX source"). Only with FEATURE_LATEX_SOURCE; off until real decks
     # have been looked at (the spike used decks written for it).
@@ -402,13 +399,6 @@ class Settings(BaseSettings):
     # (it is refused or fails to start). On, the reader's result is the document; no PDF is made
     # and no second reading is compared with it (WS18.19 to WS18.21 are not built).
     feature_word_source: bool = False
-    # A class link (`web.links`, WS27.2): the owner of a finished document makes one link that
-    # lets whoever holds it read the published student version, with no sign-in, until an end
-    # date at most 180 days away. OFF: no section on the share page, `/s/...` answers 404 and
-    # no link can exist. Not to be turned on until the privacy, terms and limits pages say what
-    # a link holder can see and the service has terms for publishing and a takedown contact
-    # (docs/deploy-railway.md, "Before FEATURE_CLASS_LINK is turned on").
-    feature_class_link: bool = False
     # Course grants (`web.shares`, WS27.1): the owner of a course gives a person (by the address
     # they sign in with) the right to view or review every document in it, now and later, from
     # the course page's "People" section. Needs `FEATURE_NOTATION_MEMORY` (the course pages).

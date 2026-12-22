@@ -35,7 +35,7 @@ Rows are (day, step, category, count). `step` is the fix kind ("equation", "figu
                                                         (pipeline.page_type)
 
 So production cost per page is sum(cost_microusd) / sum(pages) / 1e6 over any days, and
-the review load per page is sum(decisions:required) / sum(pages) (`ops report`).
+the review load per page is sum(decisions:required) / sum(pages).
 
 Fixes are counted as the pipeline left them, even when a reviewer acted before the cron
 ran. Tiers too: a review never changes `Fix.review`; a result stored before tiers existed

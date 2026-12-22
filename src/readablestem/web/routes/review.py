@@ -180,6 +180,7 @@ from readablestem.web.shares import REVIEW
 from readablestem.web.states import READ_AGAIN
 from readablestem.web.table_card import TableCard, table_card
 from readablestem.web.views import (
+    DECISION_NOUNS,
     CropSizes,
     JobView,
     crop_sizes,
@@ -394,14 +395,6 @@ HEADING_GROUP_FLASH = "heading-group:"
 # equations at once. `SYMBOLS_VIEW` is the `view` its Undo form sends, to come back to it.
 SYMBOLS_FLASH = "symbols"
 SYMBOLS_VIEW = "symbols"
-NOUNS = {
-    Kind.EQUATION: ("equation", "equations"),
-    Kind.FIGURE: ("figure", "figures"),
-    Kind.TABLE: ("table", "tables"),
-    Kind.HEADING: ("heading", "headings"),
-    Kind.PARAGRAPH: ("piece of text", "pieces of text"),
-    Kind.LIST_ITEM: ("list item", "list items"),
-}
 # The list view's own section for pages and handwriting kept as images
 # (`web.review.kept_images_apart`): figures in the data, not in words.
 KEPT_IMAGE_NOUNS = {
@@ -413,7 +406,7 @@ KEPT_IMAGE_NOUNS = {
 
 def counted(n: int, kind: Kind) -> str:
     """'1 figure', '6 equations'."""
-    one, many = NOUNS[kind]
+    one, many = DECISION_NOUNS[kind]
     return f"{n} {one if n == 1 else many}"
 
 
@@ -469,7 +462,7 @@ def stale_notice(
         result.fix_for(target) if not (is_group_key(target) or is_page_group_key(target)) else None
     )
     now = ""
-    if fix is not None and fix.kind in NOUNS:
+    if fix is not None and fix.kind in DECISION_NOUNS:
         label = item_labels(result).get(
             fix.element_id, f"{KIND_LABELS[fix.kind]} {numbers.get(fix.element_id, 0)}"
         )
@@ -1370,7 +1363,7 @@ def _group(
     elements: dict[str, Element],
     places: dict[str, HeadingPlace],
 ) -> GroupView:
-    one, many = NOUNS[group.kind]
+    one, many = DECISION_NOUNS[group.kind]
     if group.name:  # pages and handwriting kept as images
         words = {word_kind(f) for f in (*group.pending, *group.done, *group.optional)}
         one, many = KEPT_IMAGE_NOUNS[words.pop() if len(words) == 1 else "both"]
@@ -1417,7 +1410,7 @@ def _load_versioned(request: Request, job_id: str, user: CurrentUser) -> Loaded:
         require_done(job)
         role = shares.role_of(session, job, user) or REVIEW
         # No summary: the review screens count from the result they just read, and only the
-        # job page shows the counts `job_view(with_summary=True)` makes (a second pass over it).
+        # job page shows the counts `job_view(with_page=True)` makes (a second pass over it).
         view = job_view(session, job, role=role)
         result = DocumentResult.model_validate(job.result_json or {})
         refresh_readings(result)  # "Read aloud roughly as" says what the rules in force say
@@ -2240,11 +2233,10 @@ def review_action(
 ) -> Response:
     """One decision on one fix; when it is a heading group's key ("hg-p1-e7"), one
     decision for every heading of that group still waiting (with `scope=all`, for every
-    heading of the group: a decided group decided again). A kind in place of the id
-    ("equations"), the unconditional bulk accept removed on 2026-10-09, is not found;
-    the previewed bulk actions are `POST /jobs/{id}/accept/{kind}` (`routes/bulk.py`).
+    heading of the group: a decided group decided again). The previewed bulk
+    actions are `POST /jobs/{id}/accept/{kind}` (`routes/bulk.py`).
 
-    Element ids look like "p3-e12", so neither a kind nor a group key can be one.
+    Element ids look like "p3-e12", so a group key cannot be one.
     Sharing the route keeps a single CSRF-checked, ownership-checked way to change a
     review. `view` says which view the form was on (module docstring). The fields are
     passed on only when the form sent them: Accept refuses a changed one

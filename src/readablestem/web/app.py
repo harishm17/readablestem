@@ -89,7 +89,6 @@ from readablestem.web.routes import (
     batch,
     bulk,
     bundle,
-    class_link,
     courses,
     dev,
     discovery,
@@ -601,7 +600,6 @@ def create_app(
         courses,
         record,
         listen,
-        class_link,
         email_login,
         discovery,
     ):

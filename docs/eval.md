@@ -215,8 +215,8 @@ Conventions for every task:
   layout could not read adds none) and `cost.per_pdf_page_usd`. The first real run cost
   $0.161 for 3 sections of 16, 14 and 13 PDF pages: $0.054 per section but **$0.0037
   per PDF page**. Quote the per-PDF-page figure for anything about running cost; it is
-  the one `ops report` gives in production (cost per converted page from the
-  aggregates). The gate's `document_cost` still compares `per_item_usd`, which is fine
+  the one the query in operations.md gives for production (cost per converted page from
+  the aggregates). The gate's `document_cost` still compares `per_item_usd`, which is fine
   for runs over the same sections.
 
 ### equations

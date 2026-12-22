@@ -31,6 +31,20 @@
   copy pin and a test that skipped without the network are gone.
 - Tests: the axe scan of code, definitions and contents has the `browser` marker, so it runs; the
   checks that no address is in the session cookie decode the cookie first.
+- The class link (a public address for a published student page, switched off since it was built)
+  is deleted with its setting `FEATURE_CLASS_LINK`. Its table `job_links` stays until the next
+  release's migration drops it; `alembic check` leaves it out (`web.database.TABLES_WITHOUT_A_MODEL`).
+- A zip of several documents (switched off since it was built) is deleted with its setting
+  `FEATURE_BATCH_ZIP`. The batch page stays for uploads of several files.
+- `docs/web.md` no longer repeats what each migration did; the migrations say it.
+- Styles no page uses are deleted from `app.css` and `tokens.css`.
+- Unread fields, parameters and constants of the web code are deleted, and the reasons a page or
+  picture is kept as an image are listed once (`pipeline/page_type.py`).
+- `latinmodern-math.otf` (733 KB) moves to `scripts/assets/`: only two scripts read it, and the
+  site served it for nothing.
+- The IndexNow key and the address that served it are deleted.
+- `readablestem ops report` is deleted; the table it read (`error_aggregates`) stays.
+- The Word and PowerPoint counts no longer hold `units` and `units_exact`, which nothing read.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

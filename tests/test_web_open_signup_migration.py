@@ -8,12 +8,10 @@ their numbers, and a release from before it can still insert rows after it ran.
 from __future__ import annotations
 
 from alembic import command
-from alembic.autogenerate import compare_metadata
-from alembic.runtime.migration import MigrationContext
 from sqlalchemy import create_engine, text
 
-from readablestem.web import db
 from readablestem.web.database import alembic_config
+from test_web_migrations import schema_changes
 
 BEFORE = "d3f8a1c5b920"
 
@@ -72,6 +70,6 @@ def test_existing_accounts_become_invited_and_existing_numbers_are_kept(tmp_path
             quota = conn.execute(text("SELECT pages, rereads FROM quota_days")).one()
             assert tuple(quota) == (7, 0)
             assert conn.execute(text("SELECT count(*) FROM signup_days")).scalar_one() == 0
-            assert compare_metadata(MigrationContext.configure(conn), db.Base.metadata) == []
+        assert schema_changes(engine) == []
     finally:
         engine.dispose()

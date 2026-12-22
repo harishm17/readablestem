@@ -53,12 +53,10 @@ from readablestem.source.support import SUPPORT
 from readablestem.web import (
     access,
     analytics,
-    batch_intake,
     bundle,
     documents,
     events,
     export_store,
-    links,
     notation,
     office_convert,
     output,
@@ -346,7 +344,6 @@ def upload_error_message(
         f"still being converted. Wait for one to finish, then upload {name} again. Nothing was "
         "uploaded.",
         **source_messages(name, s.max_pages_per_job),
-        **batch_messages(name, access.files_per_upload(tier), zip_words(s)),
         "too_many_stored": f"You are keeping {MAX_LIVE_JOBS_PER_USER} documents, the most "
         f"allowed. Delete one you no longer need, then upload {name} again. Nothing was "
         "uploaded.",
@@ -405,34 +402,6 @@ def source_messages(name: str, max_pages: int) -> dict[str, str]:
         f"that. {NOTHING_TAKEN}",
         "source_too_many_pages": f"{name} is longer than one conversion takes (about "
         f"{max_pages} pages). Split the project into parts, or {pdf}",
-    }
-
-
-def zip_words(settings: Settings) -> str:
-    """The limits of a zip of documents: what one request may unpack is the budget its intake
-    makes (`batch_intake.RequestBudget.for_upload_limit`)."""
-    budget = batch_intake.RequestBudget.for_upload_limit(
-        settings.upload_limit_bytes, max_upload_bytes(settings.max_upload_mb)
-    )
-    return zip_limits(budget.total)
-
-
-def batch_messages(name: str, limit: int, zip_limits: str) -> dict[str, str]:
-    """What went wrong with a zip of documents (`web.batch_intake`) or one of its documents."""
-    return {
-        "zip_bad": f"{name} could not be opened as a zip file. It may be damaged or protected "
-        "with a password. Zip the files again without a password, or upload them one by one.",
-        "zip_limits": f"{name} is too big or has too many files. A zip may be up to "
-        f"{zip_limits}. Split it into smaller zips, or upload the files one by one.",
-        "zip_unsafe": f"{name} has a file with a path or a link this tool will not open. Zip the "
-        "files again as plain files, or upload them one by one.",
-        "zip_unsupported": f"{name} has a kind of file this tool does not read (such as another "
-        "zip or an .eps picture). Take it out and zip the files again, or upload them one by one.",
-        "zip_empty": f"{name} has no PDF and no LaTeX project in it. Check that you chose the "
-        "right zip.",
-        "batch_limit": f"{name} was not uploaded: one upload takes {limit} documents at a time "
-        "for your account. Upload it again after the others are done. Nothing was converted "
-        "for it.",
     }
 
 
@@ -788,7 +757,6 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         # The per-person upload rule, said once with the file types (`access`, `abuse`).
         "uploads_per_window": access.uploads_per_window(user.access_tier),
         "upload_window_minutes": access.upload_window_minutes(),
-        "batch_zip": ctx.settings.feature_batch_zip,
         "upload_limit_mb": ctx.settings.upload_limit_mb,
         "ready_documents": len(ready),
         # What "Download all" holds: the newest `bundle.limit` ready documents (routes/bundle.py
@@ -1192,7 +1160,7 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
                 page_count=item.pages,
                 source="image" if image_pages else "pdf",
             )
-    if len(placed) == 1 and not placed.batch:  # a zip of documents is answered by the batch page
+    if len(placed) == 1:
         return await _answer_one(request, user, placed[0], chosen, revises or "", form.fields)
     return await run_in_threadpool(_results_redirect, ctx, user, placed)
 
@@ -1235,15 +1203,14 @@ def _place_files(
     image_pages: bool = False,
     main_file: str | None = None,
     language: str | None = None,
-) -> PlacedList:
+) -> list[Placed]:
     """Check each file and queue it, or keep it for choosing its pages, or say why not.
     A refusal of one file does not stop the others: each is its own document."""
     s = ctx.settings
     deadline = time.monotonic() + INSPECT_BUDGET_S
     office_left = OFFICE_BUDGET_S
-    placed = PlacedList()
-    files = _expand_batches(ctx, user, files, placed)
-    for file in _loaded(files, placed, s.upload_limit_bytes):
+    placed: list[Placed] = []
+    for file in _without_repeats(files, placed):
         # A LaTeX source (a .tex file or a zip of a project) is converted by LaTeXML in a
         # sandbox (`readablestem.source`); it has its own checks and never becomes a PDF.
         if s.feature_latex_source and source_intake.kind_of(file.filename, file.data):
@@ -1436,98 +1403,21 @@ def _place_files(
     return placed
 
 
-class PlacedList(list[Placed]):
-    """What became of each file of an upload; `batch`: a zip of documents was opened, so the
-    answer is the batch page even when it held one document."""
-
-    batch: bool = False
-
-
-def _expand_batches(
-    ctx: AppContext, user: CurrentUser, files: list[UploadedFile], placed: PlacedList
-) -> list[Any]:
-    """With `FEATURE_BATCH_ZIP`, a `.zip` that is a batch (PDFs and LaTeX projects in folders,
-    `web.batch_intake`) is replaced by its documents, each placed like an uploaded file; a zip
-    that is one LaTeX project, and every other file, stays as it is. A zip that is refused is
-    one refusal in `placed`.
-
-    What one request may cost in memory is bounded here, not per zip: one `RequestBudget`
-    (twice `MAX_UPLOAD_MB`, at most `MAX_LARGE_UPLOAD_MB`) is shared by every zip of the request,
-    the documents are read one at a time when their turn comes (`_loaded`), a PDF over the upload
-    limit is refused without being read, and nothing is read for a document past the person's limit
-    (`access.files_per_upload`): those are refused by name, and a zip met after the limit is
-    reached is refused whole, unopened."""
-    if not ctx.settings.feature_batch_zip:
-        return files
-    limit = access.files_per_upload(user.access_tier)
-    cap = ctx.settings.upload_limit_bytes
-    budget = batch_intake.RequestBudget.for_upload_limit(
-        cap, max_upload_bytes(ctx.settings.max_upload_mb)
-    )
-    out: list[Any] = []
-    for file in files:
-        if not _is_zip_name(file):
-            out.append(file)
-            continue
-        if len(out) >= limit:
-            placed.batch = True
-            placed.append(Placed(file.filename, code="batch_limit", status=400))
-            continue
-        members = batch_intake.split(file.filename, file.data, budget=budget, member_cap=cap)
-        if members is None:
-            out.append(file)
-        elif isinstance(members, str):
-            placed.batch = True
-            placed.append(
-                Placed(file.filename, code=members, status=SOURCE_STATUS.get(members, 422))
-            )
-        else:
-            placed.batch = True
-            out.extend(members)
-    for extra in out[limit:]:
-        placed.append(Placed(extra.filename, code="batch_limit", status=400))
-    return out[:limit]
-
-
-def _loaded(files: list[Any], placed: PlacedList, cap: int) -> Iterator[Any]:
-    """The files in order, each read just before its turn and let go after it. A document of a zip
-    that is over `cap` is refused without being read, and one that does not read (a bad
-    member, the request's budget spent) is a refusal in `placed`. A file whose bytes are those of
-    one before it in the same upload (chosen twice, or in a zip twice) is converted once: the
-    repeat is a refusal, so its pages are not counted again."""
+def _without_repeats(files: list[UploadedFile], placed: list[Placed]) -> Iterator[UploadedFile]:
+    """The files in order. A file whose bytes are those of one before it in the same upload is
+    converted once: the repeat is a refusal, so its pages are not counted again."""
     seen: set[bytes] = set()
     for file in files:
-        size = getattr(file, "size", None)
-        if size is not None and size > cap:
-            placed.append(Placed(file.filename, code="too_large", status=413))
-            continue
-        try:
-            file.data  # noqa: B018  (reads a lazy member; a plain upload is already bytes)
-        except batch_intake.READ_ERRORS:
-            placed.append(Placed(file.filename, code="zip_limits", status=413))
-            continue
         digest = hashlib.sha256(file.data).digest()
         if digest in seen:
             placed.append(Placed(file.filename, code="duplicate_file", status=400))
-            release = getattr(file, "release", None)
-            if release is not None:
-                release()
             continue
         seen.add(digest)
-        try:
-            yield file
-        finally:
-            release = getattr(file, "release", None)
-            if release is not None:
-                release()
-
-
-def _is_zip_name(file: UploadedFile) -> bool:
-    return file.filename.lower().endswith(".zip")
+        yield file
 
 
 # The upload route's status for each refusal of a LaTeX source (`source.intake`).
-SOURCE_STATUS = {"source_zip_limits": 413, "source_unavailable": 503, "zip_limits": 413}
+SOURCE_STATUS = {"source_zip_limits": 413, "source_unavailable": 503}
 
 
 def _place_source(
@@ -2029,18 +1919,12 @@ def job_page_context(
     # with something to keep offers it (F-316).
     keeps = job.state is not None and job.state.keeps
     keep_until = retention.keep_offer(job.retention_mode, job.retain_until) if keeps else None
-    settings = get_ctx(request).settings
     context["keep_until"] = keep_until
     context["keep_hint"] = retention.keep_hint(keep_until) if keep_until else ""
     context["keep_label"] = retention.keep_label()
     context["retention_soon"] = retention.soon(job.retain_until)
-    link_until = None
-    if settings.feature_class_link and job.is_owner:  # the class link that decides the time
-        with session_scope(get_ctx(request).factory) as session:
-            row = session.get(Job, job_id)
-            link_until = links.keeping(session, row, settings) if row is not None else None
     context["retention_line"] = retention.kept_line(
-        settings, job.retention_mode, job.retain_until, link_until
+        get_ctx(request).settings, job.retention_mode, job.retain_until
     )
     return context
 
@@ -2111,7 +1995,7 @@ def job_progress(request: Request, job_id: str, user: UserDep, v: str = "") -> R
 def _draft_target(format: str, course: str) -> tuple[str, str]:
     """The file type and Canvas course number a draft confirm leads on to; anything else is
     the HTML file, without a course."""
-    file_type = format if format in output.FORMATS else "html"
+    file_type = format if format in events.FORMATS else "html"
     number = course.strip() if file_type == "canvas" else ""
     return file_type, number if number and export_canvas.valid_course_number(number) else ""
 
@@ -2910,18 +2794,11 @@ def view(request: Request, job_id: str, user: UserDep) -> Response:
     events.record(
         ctx.factory, ctx.settings, user.id, events.HTML_VIEWED, job_ref=job_id, once_per_visit=True
     )
-    return student_page(html)
-
-
-def student_page(html: str, headers: dict[str, str] | None = None) -> Response:
-    """The student version as the browser gets it: the bare HTML under the sandboxing policy
-    (`VIEW_CSP`: no script, no form, no access to the app). The one function that serves it, for
-    the owner's preview here and for a class link (`routes.class_link`), which adds its own
-    headers."""
+    # The bare HTML under the sandboxing policy: no script, no form, no access to the app.
     return Response(
         html,
         media_type="text/html; charset=utf-8",
-        headers={"Content-Security-Policy": VIEW_CSP, **(headers or {})},
+        headers={"Content-Security-Policy": VIEW_CSP},
     )
 
 

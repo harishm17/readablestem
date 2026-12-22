@@ -1661,7 +1661,7 @@ def _next_document(
         return listing.next_to_review(besides=job_id)
 
 
-def headline(open_count: int, total: int, optional: int) -> str:
+def headline(open_count: int, total: int) -> str:
     """The one short line at the top. Counts decisions, never fixes."""
     if total == 0:
         return "Nothing needs your decision."
@@ -1796,7 +1796,7 @@ def split_page(
         "total": len(builder.queue),
         "open_count": open_count,
         "decided": len(builder.queue) - open_count,
-        "headline": headline(open_count, len(builder.queue), len(optional)),
+        "headline": headline(open_count, len(builder.queue)),
         "stopping_line": queue.stopping_words(builder.result.fixes),
         "optional": optional,
         "notes_checked": load.checked_notes,

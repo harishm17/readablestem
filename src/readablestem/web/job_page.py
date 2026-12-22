@@ -265,7 +265,7 @@ def slow_after(expected_s: float | None) -> float:
 
 @dataclass
 class Breakdown:
-    """Every item (fix) in exactly one of three places, plus what is shown as an image.
+    """Every item (fix) in exactly one of three places.
 
     `waiting + accepted + decided == items`. `decisions` counts the waiting items the way
     the review screen does (a group of repeated headings is one decision)."""
@@ -277,37 +277,13 @@ class Breakdown:
     notes: int = 0  # ... of them with a note nobody has acted on
     decided: int = 0  # accepted, changed or kept as an image by the instructor
     decided_units: int = 0  # ... as decisions
-    as_image: int = 0  # shown as an image of the original (not converted)
-    as_image_kinds: dict[str, int] = field(default_factory=dict)
-    # Waiting decisions that hold more than one item: repeated headings, and pages (or
-    # handwriting) kept as images for one reason.
-    heading_groups: int = 0
-    page_groups: int = 0
-    # Pages read for their text whose drawings were not analysed (`drawings_not_analysed`):
-    # the page cannot say everything was converted.
-    unanalysed_pages: int = 0
 
 
-def shown_as_image(fix: Fix) -> bool:
-    """The original is kept as an image in the HTML file (T1-3). Not a heading: "Make bold
-    text" rejects a heading too (`Status.REJECTED`), but what the student file gets is the
-    heading's text as bold text, which a screen reader reads."""
-    # An image the instructor described in words (T3-16) is read out: not a silent image.
-    return (
-        fix.kind is not Kind.HEADING
-        and fix.status in KEPT_ORIGINAL_STATUSES
-        and not (fix.described or "").strip()
-    )
-
-
-def breakdown(fixes: list[Fix], notices: Iterable[Notice] = ()) -> Breakdown:
-    """Where each of `fixes` is; with the result's `notices`, the pages whose drawings were
-    not analysed as well."""
+def breakdown(fixes: list[Fix]) -> Breakdown:
+    """Where each of `fixes` is."""
     waiting = [f for f in fixes if f.pending]
     decided = [f for f in fixes if not f.pending and f.decided_by_reviewer]
     accepted = [f for f in fixes if not f.pending and not f.decided_by_reviewer]
-    images = [f for f in fixes if shown_as_image(f)]
-    grouped = [unit[0] for unit in triage.units(waiting) if len(unit) > 1]
     return Breakdown(
         items=len(fixes),
         waiting=len(waiting),
@@ -316,11 +292,6 @@ def breakdown(fixes: list[Fix], notices: Iterable[Notice] = ()) -> Breakdown:
         notes=sum(f.optional_note for f in fixes),
         decided=len(decided),
         decided_units=len(triage.units(decided)),
-        as_image=len(images),
-        as_image_kinds=dict(Counter(word_kind(f) for f in images)),
-        heading_groups=sum(f.kind is Kind.HEADING for f in grouped),
-        page_groups=sum(word_kind(f) in ("page", "handwriting") for f in grouped),
-        unanalysed_pages=len({n.page for n in notices if n.code == "drawings_not_analysed"}),
     )
 
 
@@ -964,8 +935,6 @@ def _one_line_per_kept_page(
 
 # --------------------------------------------------------------------------- language
 
-# Notices that ask the instructor to confirm the language; confirming answers them.
-LANGUAGE_NOTICES = frozenset({"lang_detected", "lang_assumed", "lang_mixed"})
 SOURCE_WORDS = {
     "pdf": "from your PDF",
     "detected": "detected; your PDF did not say",
@@ -1143,7 +1112,7 @@ def page_data(
 ) -> PageData:
     from readablestem.web import queue
 
-    counts = breakdown(result.fixes, result.notices)
+    counts = breakdown(result.fixes)
     plan = suggested_plan(result, filename)
     summary = checked.of_result(result, reviewed_on=last_decision)
     notices = notice_lists(result)

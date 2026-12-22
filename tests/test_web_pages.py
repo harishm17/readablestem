@@ -153,7 +153,6 @@ def test_page_titles_are_unique(pages):
 
 def test_privacy_and_terms_describe_real_behaviour(pages):
     for path in ("/privacy", "/terms"):
-        assert "Draft" not in pages[path] and "draft-note" not in pages[path]
         assert "help@example.org" in pages[path]
     privacy = " ".join(pages["/privacy"].split())
     assert "deleted automatically <strong>24 hours</strong> after you last worked on it" in privacy

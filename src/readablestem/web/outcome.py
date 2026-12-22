@@ -89,17 +89,6 @@ def _pages_text(pages: list[int]) -> str:
 
 KEPT = "The HTML keeps their original images, marked “Not converted”."
 
-# Figures kept as images before any model work: never sent to the service.
-KEPT_IMAGE_REASONS = frozenset(
-    {
-        "scanned_page",
-        "handwritten_page",
-        "unread_page",
-        "page_read_failed",
-        "page_not_rendered",
-        "handwriting_on_page",
-    }
-)
 # A finished job converted while the model provider was down: most of its equations, figures
 # and tables failed because the service returned errors or did not answer in time. Read
 # from the stored result (the job itself carries no code); every such item is an open
@@ -117,7 +106,7 @@ def _outage(result_json: dict[str, Any] | None) -> tuple[int, int, str] | None:
     model = [
         f
         for f in fixes
-        if f.get("kind") in _MODEL_KINDS and f.get("reason") not in KEPT_IMAGE_REASONS
+        if f.get("kind") in _MODEL_KINDS and f.get("reason") not in page_type.KEPT_IMAGE_REASONS
     ]
     failed = [f for f in model if f.get("status") == "failed" and f.get("reason") in OUTAGE_REASONS]
     if failed and 2 * len(failed) > len(model):

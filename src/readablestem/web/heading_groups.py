@@ -35,8 +35,6 @@ MAX_CROPS = 3
 class Advice:
     suggest: Suggestion
     fact: str  # the deciding fact, one sentence
-    under_same: int  # copies directly under a heading with the same words
-    total: int
 
 
 @dataclass(frozen=True)
@@ -90,7 +88,7 @@ def advice(result: DocumentResult, members: list[Fix]) -> Advice:
     """The suggestion and its deciding fact for the headings of one group."""
     total = len(members)
     if not total:
-        return Advice("keep", "", 0, 0)
+        return Advice("keep", "")
     label = _label(members[0])
     under = _under_same(result, members)
     if under and under * 2 > total:
@@ -104,14 +102,14 @@ def advice(result: DocumentResult, members: list[Fix]) -> Advice:
             fact = (
                 f"{under} of the {total} copies sit directly under a heading with the same words."
             )
-        return Advice("bold", fact, under, total)
+        return Advice("bold", fact)
     if _words(label) in RUN_IN_LABELS:
         fact = (
             f"“{label.strip()}” starts part of a worked example: usually bold text, not a heading."
         )
-        return Advice("bold", fact, under, total)
+        return Advice("bold", fact)
     fact = "No copy sits directly under a heading with the same words, so the proposal stands."
-    return Advice("keep", fact, under, total)
+    return Advice("keep", fact)
 
 
 def crops(members: list[Fix], elements: dict[str, Element]) -> list[Crop]:

@@ -25,15 +25,15 @@
 {% else %}
 <p id="bulk-summary">{{ counted|capitalize }} {{ "is" if count == 1 else "are" }} waiting with every check passed. Compare {{ "it" if count == 1 else "each" }} with the original, untick any you want to decide on its own, then accept. Anything that failed a check or was flagged stays for you. Undo reverses this in one step.{% if pages > 1 %} The list is {{ pages }} pages long, {{ shown }} on this one. The button accepts the ticked ones listed here and nothing on the other pages.{% endif %}</p>
 
-{% macro confirm_buttons(where) %}
-<div class="button-row bulk-buttons" data-where="{{ where }}">
+{% macro confirm_buttons() %}
+<div class="button-row bulk-buttons">
   <button type="submit" form="bulk-form" class="button" aria-describedby="bulk-summary">Accept the ticked {{ "alt texts" if spec.slug == "figures" else "equations" }}</button>
   <a class="button-secondary" href="{{ back_href }}">Cancel</a>
 </div>
 {% endmacro %}
 
 <h2 id="bulk-list-title">To accept ({% if pages > 1 %}{{ first_shown }} to {{ first_shown + shown - 1 }} of {{ count }}{% else %}{{ count }}{% endif %})</h2>
-{{ confirm_buttons("top") }}
+{{ confirm_buttons() }}
 <ol class="bulk-preview" aria-labelledby="bulk-list-title">
   {% for item in items %}
   <li id="bulk-{{ item.element_id }}">
@@ -77,6 +77,6 @@
     {% if next_href %}<a href="{{ next_href }}">Next page</a>{% endif %}</p>
 </nav>
 {% endif %}
-{{ confirm_buttons("bottom") }}
+{{ confirm_buttons() }}
 {% endif %}
 {% endblock %}

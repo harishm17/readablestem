@@ -252,7 +252,6 @@ _PUT_IN = (_W + "ins", _W + "moveTo", _W + "cellIns")
 _TAKEN_OUT = (_W + "del", _W + "moveFrom", _W + "cellDel")
 # The parts of a Word file whose text the PDF shows: the body, its notes, headers and footers.
 _WORD_PARTS = re.compile(r"word/(?:document|header\d*|footer\d*|footnotes|endnotes)\.xml")
-_PAGES = re.compile(rb"<(?:\w+:)?Pages>\s*(\d{1,6})\s*<")
 _NOTES_TYPE = "/relationships/notesSlide"
 _SLIDE_TYPE = "/relationships/slide"
 
@@ -266,11 +265,7 @@ class Census:
     accepted or rejected (LibreOffice prints the deleted words, and moved text in both of its
     places; a move is one of each); `comments`; `speaker_notes`:
     slides whose notes hold text; `hidden_slides`; `typed_equations`: equations typed in the
-    editor of Word or PowerPoint, which the PDF holds as glyphs. `units` is what a charge could
-    count before the PDF exists: for a deck its own slide list, hidden slides counted
-    (`units_exact` when every entry of the list is a slide part; an entry with no part is not
-    counted); for a Word file the page count its properties state, which is an estimate, or
-    None when they state none."""
+    editor of Word or PowerPoint, which the PDF holds as glyphs."""
 
     kind: str
     tracked_insertions: int = 0
@@ -279,8 +274,6 @@ class Census:
     speaker_notes: int = 0
     hidden_slides: int = 0
     typed_equations: int = 0
-    units: int | None = None
-    units_exact: bool = False
     # a Word file the reader took itself (`FEATURE_WORD_SOURCE`): no PDF was made of it
     read_from_file: bool = False
 
@@ -301,12 +294,8 @@ class Census:
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 raise ValueError("not a census")
             counts[name] = value
-        units = data.get("units")
-        if units is not None and (not isinstance(units, int) or isinstance(units, bool)):
-            raise ValueError("not a census")
         return Census(
-            kind=str(data["kind"]), units=units, units_exact=data.get("units_exact") is True,
-            read_from_file=data.get("read_from_file") is True, **counts,
+            kind=str(data["kind"]), read_from_file=data.get("read_from_file") is True, **counts,
         )  # fmt: skip
 
 
@@ -319,7 +308,6 @@ class _Tally:
         self.count: Counter[str] = Counter()
         self.show = ""  # the `show` attribute of a slide
         self.slide_ids: list[str] = []
-        self.slide_overflow = 0
         self.notes_text = False  # the body placeholder of a notes slide holds text
         self._skip = 0
         self._root = True
@@ -337,8 +325,6 @@ class _Tally:
         elif tag == _P + "sldId":
             if len(self.slide_ids) < MAX_ENTRIES:
                 self.slide_ids.append(attrib.get(_R + "id", ""))
-            else:
-                self.slide_overflow += 1
         elif tag == _P + "sp":
             self._body = False
         elif tag == _P + "ph":
@@ -419,7 +405,6 @@ def _census(archive: zipfile.ZipFile, kind: str) -> Census:
             tracked_deletions=sum(body[tag] for tag in _TAKEN_OUT),
             comments=comments.count[_W + "comment"] if comments else 0,
             typed_equations=body[_MATH],
-            units=_stated_pages(archive, names),
         )
     listed = _scan(archive, "ppt/presentation.xml")
     slide_parts = {
@@ -448,19 +433,7 @@ def _census(archive: zipfile.ZipFile, kind: str) -> Census:
         speaker_notes=noted,
         hidden_slides=hidden,
         typed_equations=equations,
-        units=len(found) if listed else None,
-        units_exact=bool(listed) and len(found) == len(slides) and not listed.slide_overflow,
     )
-
-
-def _stated_pages(archive: zipfile.ZipFile, names: set[str]) -> int | None:
-    """The page count the properties of a Word file state, an estimate (absent or wrong in 3 of
-    6 files probed), or None."""
-    if "docProps/app.xml" not in names:
-        return None
-    with archive.open("docProps/app.xml") as part:
-        found = _PAGES.search(part.read(_CHUNK))
-    return (int(found.group(1)) or None) if found else None
 
 
 # --------------------------------------------------------------------------- LibreOffice

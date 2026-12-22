@@ -203,8 +203,8 @@ main :is(.fix-list, .done-list, .bulk-preview) > li { max-width: none; }
 .actions { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); align-items: center; }
 /* Cancel and keep actions beside a button ("No, keep it" under a delete confirmation, the
    table cell and notation forms' Cancel): links with a target of at least 44px. The selectors
-   cover the pages without touching their templates; `.cancel-link` is for a new one. */
-.cancel-link, .inline-form + p > a:only-child, .inline-controls > a:not([class]), .actions > li > a:not([class]) { display: inline-flex; align-items: center; min-height: 2.75rem; }
+   cover the pages without touching their templates. */
+.inline-form + p > a:only-child, .inline-controls > a:not([class]), .actions > li > a:not([class]) { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .canvas-download { margin: var(--space-5) 0 0; max-width: 40rem; }
 .canvas-download .hint { margin-bottom: var(--space-3); }
 /* The link that opens a delete confirmation: red text on the page color. The label says what
@@ -360,7 +360,6 @@ input[type="file"]::file-selector-button:hover { background: var(--accent-tint);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.3 14.2-4.2-4.2 1.7-1.7 2.5 2.5 5.1-5.1 1.7 1.7z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .notice-success > * { grid-column: 2; }
-.draft-note { border: 2px dashed var(--warn); border-radius: var(--radius-control); padding: var(--space-2) var(--space-4); color: var(--warn); background: var(--warn-tint); }
 @media (forced-colors: active) {
   .notice { border: 1px solid CanvasText; }
   .notice-success::before { background-color: CanvasText; }
@@ -407,8 +406,6 @@ tbody th { font-weight: 700; }
 .status-line .status-badge { flex: none; }
 .status-text { flex: 1 1 12rem; min-width: 0; } /* under the tag only when there is no room beside it */
 .status-next { flex: none; }
-.progress-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.progress-row label { font-weight: 700; }
 progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
 
 .summary-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--space-2) var(--space-4); margin: var(--space-2) 0 var(--space-4); }
@@ -1253,7 +1250,6 @@ main.job-page #job-body > section:has(.table-scroll) { max-width: none; }
 .guide-list h2 { margin: 0 0 var(--space-1); }
 .crumb { margin: var(--space-2) 0 0; }
 .crumb a { display: inline-block; min-height: 24px; }
-.doc-table .row-link { display: block; margin-top: var(--space-1); min-height: 24px; }
 
 @media (forced-colors: active) {
   .bulk-offers, .decision-filter { border: 2px solid CanvasText; }
@@ -1476,7 +1472,6 @@ details.option-group[open] .group-change { display: none; }
 .mode-landing .hero { padding: var(--space-6) 0 var(--space-5); }
 .mode-landing .hero h1 { font-size: var(--step-5); line-height: var(--lh-display); letter-spacing: -0.01em; max-width: 28ch; margin: var(--space-4) 0 var(--space-5); }
 .mode-landing .hero .lede { max-width: var(--prose-max); margin: 0 0 var(--space-3); }
-.mode-landing .hero .hero-rest { max-width: var(--prose-max); margin: 0 0 var(--space-5); color: var(--ink-muted); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-4); margin: 0 0 var(--space-7); }
 /* The one line under the buttons keeps the real before/after near the top. */
 .mode-landing .hero .hero-actions { margin-bottom: var(--space-3); }
@@ -1515,19 +1510,9 @@ details.option-group[open] .group-change { display: none; }
   .diff-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-7); }
 }
 
-.three-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); counter-reset: step; }
-.three-steps li { counter-increment: step; border-top: 2px solid var(--ink); padding-top: var(--space-3); }
-.three-steps h3 { margin: 0 0 var(--space-2); }
-.three-steps h3::before { content: counter(step) ". "; color: var(--ink-muted); }
-.three-steps p { margin: 0; font-size: var(--step-0); }
-.steps-section { margin-top: var(--space-7); }
-.steps-section h2 { margin-top: 0; }
-.mode-read main > .steps-section { max-width: none; }
-
 .proof-strip { margin: 0 0 var(--space-5); max-width: none; }
 .proof-set { margin: 0 0 var(--space-3); color: var(--ink-muted); font-size: var(--step-0); }
 .mode-read .proof-strip .stat-row { list-style: none; }
-.stat-count { margin: 0; }
 
 @media (max-width: 39.99rem) {
   /* A headline of 36px runs to five or six lines on a phone; 30px keeps it to four. */
@@ -1536,11 +1521,10 @@ details.option-group[open] .group-change { display: none; }
   .hero-hint { margin-bottom: var(--space-5); }
 }
 @media (max-width: 51.99rem) {
-  .three-steps { grid-template-columns: minmax(0, 1fr); }
   .mode-landing .hero { padding-top: var(--space-4); }
 }
 @media (forced-colors: active) {
-  .sheet, .three-steps li { border-color: CanvasText; }
+  .sheet { border-color: CanvasText; }
   .sheet { forced-color-adjust: none; }
 }
 
@@ -1610,7 +1594,6 @@ details.option-group[open] .group-change { display: none; }
 /* Account: the one setting people change (how long documents are kept) is its own block,
    before the limits. The deletion notes are a short list with the long wording folded away. */
 .account-keep { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); padding: var(--space-3) var(--space-5) var(--space-4); margin: var(--space-5) 0; }
-.account-delete-details { margin: 0 0 var(--space-4); max-width: var(--prose-max); }
 @media (forced-colors: active) { .account-keep { border-color: CanvasText; } }
 
 /* Courses: documents and symbols per course, a jump list on a course page, the starter set
@@ -1653,11 +1636,9 @@ details.option-group[open] .group-change { display: none; }
 .parts-row { display: flex; align-items: baseline; gap: var(--space-1) var(--space-4); padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
 .parts-row:last-child { border-bottom: 1px solid var(--border-subtle); }
 .parts-name { font-weight: 700; flex: 1 1 5rem; min-width: 0; }
-.parts-count { color: var(--ink-muted); }
 .parts-problem { color: var(--err); flex: 1 1 8rem; min-width: 0; }
 .parts-row .link-button { margin-left: auto; flex: none; min-height: 2rem; }
 .parts-row .link-button[hidden] { display: none; }
-.parts-empty { margin: 0 0 var(--space-4); }
 .parts-advanced { margin: var(--space-3) 0 var(--space-4); max-width: 40rem; }
 @media (forced-colors: active) { .parts-problem { color: CanvasText; } .parts-row { border-color: CanvasText; } }
 

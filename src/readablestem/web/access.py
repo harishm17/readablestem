@@ -38,9 +38,8 @@ TIERS = (INVITED, OPEN)
 POOL_OPEN = "open"
 
 
-# Files in one upload, and documents waiting or converting at once, by tier: a batch (several
-# files, or a zip of documents) fits for people who were invited, and is smaller for accounts
-# made by open sign-up (docs/web.md, "Zip of documents and the batch page").
+# Files in one upload, and documents waiting or converting at once, by tier: smaller for
+# accounts made by open sign-up (docs/web.md, "The batch page").
 OPEN_FILES_PER_UPLOAD = 10
 INVITED_FILES_PER_UPLOAD = 30
 

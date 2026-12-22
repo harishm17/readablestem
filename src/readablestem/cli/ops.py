@@ -99,11 +99,6 @@ def register(
     )
     drill.add_argument("--pg-bin", type=Path, help="directory with pg_dump and pg_restore")
     drill.set_defaults(func=_cmd_restore_drill)
-    report = sub.add_parser(
-        "report", help="weekly error-analysis tables from the aggregates (no content)"
-    )
-    report.add_argument("--days", type=int, default=7, help="UTC days back, today included")
-    report.set_defaults(func=_cmd_report)
     stored = sub.add_parser(
         "storage-report",
         help="bytes stored per table and per finished document, beside the database's own "
@@ -363,21 +358,6 @@ def _cmd_restore_drill(args: argparse.Namespace) -> int:
         print(f"problem: {problem}")
     print(f"restore_drill={'ok' if result.ok else 'failed'}")
     return 0 if result.ok else 1
-
-
-def _cmd_report(args: argparse.Namespace) -> int:
-    from datetime import UTC, datetime
-
-    from readablestem.ops.report import weekly_report
-    from readablestem.web.db import session_scope
-
-    try:
-        with session_scope(_factory()) as session:
-            text = weekly_report(session, days=args.days, today=datetime.now(UTC).date())
-    except SQLAlchemyError as exc:
-        return _db_error(exc)
-    print(text, end="")
-    return 0
 
 
 def _cmd_storage_report(args: argparse.Namespace) -> int:

@@ -571,18 +571,6 @@ _MODEL_KINDS = (Kind.EQUATION, Kind.FIGURE, Kind.TABLE)
 # Errors that mean the run itself is misconfigured, not that one element is hard: they
 # stop the run and propagate (see the module docstring).
 FATAL_ERRORS: tuple[type[Exception], ...] = (ConfigError, UnknownModelError)
-# Fix reasons of what is kept as an image before any model work: a whole page, and a
-# region of handwriting on a typed page (module docstring).
-PAGE_REASONS = frozenset(
-    {
-        page_type.SCANNED_PAGE,
-        page_type.HANDWRITTEN_PAGE,
-        page_type.UNREAD_PAGE,
-        page_type.PAGE_READ_FAILED,
-        page_type.PAGE_NOT_RENDERED,
-    }
-)
-KEPT_REASONS = PAGE_REASONS | {page_type.HANDWRITING_ON_PAGE}
 # `Fix.group_key` of the kept images with one reason: "pg-" + the first one's element id
 # (content-free, like a heading group's "hg-...").
 PAGE_GROUP_PREFIX = "pg-"

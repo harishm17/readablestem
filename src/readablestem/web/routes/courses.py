@@ -190,7 +190,7 @@ def _course_page(
             "word_export": export_docx.available(),  # "Download all as Word" needs pandoc
             "suggestions": notation.course_suggestions(session, get_ctx(request).settings, course),
             "starter": notation.STARTER if not course.notation else (),
-            "attachable": _attachable(session, user, course),
+            "attachable": _attachable(session, user),
             "attach_cap": notation.MAX_ATTACH,
             "people": _people(ctx.settings, session, course),
             "people_typed": "",
@@ -215,7 +215,7 @@ def _people(settings, session: Session, course: Course) -> dict[str, Any] | None
     }
 
 
-def _attachable(session: Session, user: CurrentUser, course: Course) -> list[documents.DocumentRow]:
+def _attachable(session: Session, user: CurrentUser) -> list[documents.DocumentRow]:
     """The person's finished documents that belong to no course yet: what "Add documents you
     already converted" offers (`notation.attach_documents`)."""
     now = utcnow()

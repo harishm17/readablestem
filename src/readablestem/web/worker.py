@@ -177,17 +177,6 @@ _EPSILON = 1e-9
 BUDGET_STOPS = frozenset({"budget_daily", "budget_job_usd", "budget_job_calls"})
 SCANNED_PAGES = "scanned_pages"  # before page types: some pages were only scanned images
 PAGES_NOT_CONVERTED = "pages_not_converted"
-# Fix reasons of what the pipeline kept as an image before any model work.
-KEPT_IMAGE_REASONS = frozenset(
-    {
-        "scanned_page",
-        "handwritten_page",
-        "unread_page",
-        "page_read_failed",
-        "page_not_rendered",
-        "handwriting_on_page",
-    }
-)
 # Live progress is written to the job row at most this often (seconds), apart from a
 # stage seen for the first time or just finished (`Worker._stage_progress`). The job page
 # polls every 3 s.
@@ -286,7 +275,7 @@ def result_outcome(result: DocumentResult) -> tuple[JobStatus, str | None]:
     images. A page the probe could not be sure of (a full-page picture with a short
     title, ink not analysed in time) is kept as an image with a decision, never failed.
     """
-    from readablestem.pipeline.page_type import refusal_code
+    from readablestem.pipeline.page_type import KEPT_IMAGE_REASONS, refusal_code
 
     analysed = {page.page for page in result.stats.per_page}
     image_only = set(result.image_only_pages)

@@ -134,13 +134,8 @@ FEATURE_LONG_DESCRIPTIONS = { value = true, source = "docs/web.md:59 at 693cca24
 FEATURE_NOTATION_MEMORY = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "A course's second chapter reads its notation hints.", eval = "none" }
 FEATURE_IMAGE_PAGES = { value = true, source = "docs/web.md:83 and docs/deploy-railway.md:201 at 693cca24, stated 2026-11-04", reason = "Only offers the option; a job converts scanned and handwritten pages when its owner ticks it, at a measured $0.106 to $0.136 a page.", eval = "docs/eval-image-pages.md" }
 FEATURE_LATEX_SOURCE = { value = true, source = "docs/web.md:78 and docs/deploy-railway.md:166 at 693cca24, on since 2026-11-04 13:53 UTC", reason = "Accepted as 'build it, sandboxed' and turned on once the sandbox probe passed on the deployed image.", eval = "docs/decisions/0008-latex-source.md" }
-# Before this is turned on: a zip with one unsupported file is refused whole, a .txt is
-# dropped without a word, a Mac zip brings extra entries, and the batch page offers
-# "Download all" for one file (audit findings F-029, F-100).
-FEATURE_BATCH_ZIP = { value = false, source = "docs/web.md:80 and docs/deploy-railway.md:167 at 693cca24, stated 2026-11-04", reason = "Kept off until real course sources (zips of projects) have been tried.", eval = "none" }
 FEATURE_BEAMER_SOURCE = { value = false, source = "docs/web.md:79 and docs/deploy-railway.md:168 at 693cca24, stated 2026-11-04", reason = "Kept off until a few real decks have been converted and read.", eval = "none" }
 FEATURE_WORD_SOURCE = { value = false, source = "not stated; code default", reason = "Kept off until real Word files have been read both ways.", eval = "none" }
-FEATURE_CLASS_LINK = { value = false, source = "not stated; code default, off until the list in docs/deploy-railway.md is done", reason = "Kept off until the privacy, terms and limits pages say what a link holder can see and a takedown contact exists.", eval = "none" }
 FEATURE_COURSE_GRANTS = { value = false, source = "not stated; code default, off until the list in docs/deploy-railway.md is done", reason = "Kept off until the public pages say who can see a document.", eval = "none" }
 IMAGE_PAGES_MODEL = { value = "unset", source = "not stated; code default", reason = "not stated", eval = "none" }
 FEATURE_PAGE_READER = { value = true, source = "set on the web service 2026-12-12 00:22 UTC (railway variables), the privacy row page_reader's start", reason = "On a blind-graded run over 11 real course PDFs the reader had a high-severity error on 2 of 45 typed maths pages against 10 of 45 before.", eval = "none" }

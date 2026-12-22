@@ -131,7 +131,6 @@ def _schema_state(engine: Engine, tables: set[str]) -> str:
 @dataclass
 class DrillResult:
     check: DatabaseCheck
-    source_counts: dict[str, tuple[int, int]]  # table -> (before the dump, after the restore)
     dump_bytes: int
     seconds: float
     changed_tables: list[str] = field(default_factory=list)
@@ -218,7 +217,6 @@ def restore_drill(database_url: str, *, pg_bin: Path | None = None) -> DrillResu
         )
         return DrillResult(
             check=check,
-            source_counts=counts,
             dump_bytes=dump_bytes,
             seconds=time.monotonic() - started,
             changed_tables=changed,

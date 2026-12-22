@@ -21,7 +21,7 @@ The web route owns the transaction; this module owns the rules:
   level the repair would change (after a heading before it was rejected or changed),
 - reject: the original stays in the document, flagged.
 
-There is no bulk accept (removed 2026-10-09): every decision the pipeline asks for is
+Every decision the pipeline asks for is
 meaning-level ("Review tiers"), so each is opened and decided on its own; repeated
 headings are already one decision (`apply_group`).
 
@@ -93,6 +93,7 @@ from readablestem.core.types import (
     grid_problems,
 )
 from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
+from readablestem.pipeline.page_type import KEPT_IMAGE_REASONS, KEPT_PAGE_REASONS
 from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.web import reading_chips
 from readablestem.web.edit_check import MEANING_CODES
@@ -716,7 +717,7 @@ def apply_review(
         kept_open=keep_open and status in PENDING,
     )
     if through and action == "edit":
-        made.also = _written_through(result, fix, element, form, anyway=anyway)
+        made.also = _written_through(result, fix, element, form)
     return made
 
 
@@ -725,8 +726,6 @@ def _written_through(
     fix: Fix,
     element: Element | None,
     form: Mapping[str, str],
-    *,
-    anyway: bool,
 ) -> list[ReviewChange]:
     """A table cell and the equation behind it (`TableCell.equation_id`) are one reading: the
     edit of one is written to the other, with the same checks, as its own recorded change, so the
@@ -1527,19 +1526,6 @@ def apply_group(
 # decision: keep them as images, marked "Not converted". A kept image has no proposal,
 # so the decision is the same as "Keep as image" (reject) on each of them.
 PAGE_GROUP_PREFIX = "pg-"  # pipeline.run.PAGE_GROUP_PREFIX
-KEPT_IMAGE_REASONS = frozenset(
-    {
-        "handwritten_page",
-        "scanned_page",
-        "unread_page",
-        "page_read_failed",
-        "page_not_rendered",
-        "handwriting_on_page",
-    }
-)
-KEPT_PAGE_REASONS = frozenset(
-    {"handwritten_page", "scanned_page", "unread_page", "page_read_failed", "page_not_rendered"}
-)
 KEPT_IMAGE_ONLY = (
     "This stays an image of the original, marked “Not converted”: there is nothing else "
     "to choose for it."

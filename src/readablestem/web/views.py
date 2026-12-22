@@ -352,7 +352,6 @@ class JobView:
     created_at: datetime | None
     finished_at: datetime | None
     retain_until: datetime | None
-    opt_in: bool
     error_code: str | None
     model_calls: int
     queue_ahead: int = 0
@@ -362,8 +361,7 @@ class JobView:
     # `jobs.result_version` as loaded with the result: review forms send it back, so a
     # form made before another tab changed the review is refused (web.review).
     result_version: int = 0
-    # While queued: how many of the jobs ahead are this user's, and the estimated wait.
-    ahead_yours: int = 0
+    # While queued: the estimated wait.
     wait_s: float | None = None
     # While waiting or converting: since when (the upload for a waiting job that was never
     # tried again, the start of the attempt for a running one), and after how many seconds
@@ -617,7 +615,7 @@ def summarise(result_json: dict[str, Any] | None) -> ResultSummary | None:
         list_items=sum(e.kind is Kind.LIST_ITEM for e in result.elements),
         checks_run=len(result.html_checks),
         failed_checks=[_check_line(explain_check(c), severity_label(c)) for c in failed],
-        counts=job_page.breakdown(result.fixes, result.notices),
+        counts=job_page.breakdown(result.fixes),
         checked=checked.of_result(result),
     )
 
@@ -745,17 +743,16 @@ def job_view(
     session: Session,
     job: Job,
     *,
-    with_summary: bool = False,
     with_page: bool = False,
     role: str = "owner",
     context: states.Context | None = None,
 ) -> JobView:
-    """The job's view model. `with_summary`: the counts from its result (the job page and
-    the review list); `with_page`: also the job page's own data (`job_page.PageData`),
-    the queue estimate and the live progress. `role` is what the person looking is to the
-    document (`web.shares`); someone it was shared with sees none of the owner's other parts
-    and is told who shared it. `context` is what the state reads beyond the job (today's
-    budget, the deployment's options); with `with_page` the state is worked out."""
+    """The job's view model. `with_page`: also the counts from its result, the job page's
+    own data (`job_page.PageData`), the queue estimate and the live progress. `role` is what
+    the person looking is to the document (`web.shares`); someone it was shared with sees none
+    of the owner's other parts and is told who shared it. `context` is what the state reads
+    beyond the job (today's budget, the deployment's options); with `with_page` the state is
+    worked out."""
     owner = role == "owner"
     ahead = queue_ahead(session, job) if job.status == JobStatus.QUEUED else 0
     yours, wait_s = (
@@ -783,7 +780,7 @@ def job_view(
     # Only a finished job has a summary (the job page shows it for no other); a poll of one
     # that is waiting or converting does not load its result.
     done = job.status == JobStatus.DONE
-    summary = summarise(job.result_json) if (with_summary or with_page) and done else None
+    summary = summarise(job.result_json) if with_page and done else None
     view = JobView(
         id=job.id,
         filename=job.filename,
@@ -793,7 +790,6 @@ def job_view(
         created_at=as_utc(job.created_at),
         finished_at=as_utc(job.finished_at),
         retain_until=as_utc(job.retain_until),
-        opt_in=job.opt_in_retention,
         error_code=job.error_code,
         error_detail=job.error_detail if job.status == JobStatus.FAILED else None,
         model_calls=job.model_calls,
@@ -801,7 +797,6 @@ def job_view(
         retries=job.retries or 0,
         summary=summary,
         result_version=job.result_version or 0,
-        ahead_yours=yours,
         wait_s=wait_s,
         waiting_since=since,
         slow_after_s=slow_s,

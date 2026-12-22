@@ -636,9 +636,9 @@ class _Transcript:
         if role == "note" and tag != "p":
             self.add(LISTEN_LABELS["note"], "", "note")
             return self.walk(node, depth)
-        self.container(node, depth)
+        self.container(node)
 
-    def container(self, node: Node, depth: int) -> None:
+    def container(self, node: Node) -> None:
         landmark = _ROLE_LANDMARKS.get(node.get("role")) or _LANDMARKS.get(node.tag)
         if (
             node.tag == "section"

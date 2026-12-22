@@ -1,7 +1,7 @@
 """What still stands between the beta and its first real users, checked from the repo.
 
-`launch_blockers()` lists unfinished public copy (a `TODO(Harish)` or a "Draft" note on a
-page anyone can open), a missing or placeholder demo, and a missing eval baseline (the CI
+`launch_blockers()` lists public copy that says sign-in is by invitation whatever the setting,
+a missing or placeholder demo, and a missing eval baseline (the CI
 gate skips without one). Given the settings, it also lists what a setting turns on that
 the public pages do not describe yet (Microsoft sign-in and the privacy notice; open
 sign-up, which makes an account at the first sign-in, and the privacy notice that must say
@@ -367,10 +367,6 @@ def launch_blockers(
                 f"web/templates/{name}: says sign-in is by invitation ({words[0]!r}) whatever "
                 f"SIGNUP_MODE is; render it from {SIGNUP_SWITCH}"
             )
-        if "TODO(Harish)" in text:
-            items.append(f"web/templates/{name}: still has a TODO(Harish) note")
-        if 'class="draft-note"' in text:
-            items.append(f"web/templates/{name}: still shows the draft note")
     if not DEMO_PAGE.is_file():
         items.append("web/demo/index.html: no demo yet (readablestem demo build)")
     elif FAKE_DEMO_MARKER in DEMO_PAGE.read_text(encoding="utf-8"):

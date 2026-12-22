@@ -145,7 +145,6 @@
      image use the fixed --pmark-* below, because that image stays white in every theme. */
   --mark-required: var(--warn);
   --mark-optional: #3f4c66;
-  --mark-accepted: var(--ok);
   --mark-current: var(--accent);
   --on-mark: #ffffff;
   --desk: #eef1f5;
