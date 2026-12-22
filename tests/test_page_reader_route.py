@@ -394,8 +394,8 @@ def settings(**kw: Any) -> Settings:
 @pytest.mark.parametrize(
     "refused",
     [
-        {"page_reader_model": "claude-opus-5-5"},
-        {"page_reader_model": "claude-sonnet-5-4"},
+        {"anthropic_step_models": {"page_reader": "claude-opus-5-5"}},
+        {"anthropic_step_models": {"page_reader": "claude-sonnet-5-5:low"}},
         {"model_provider": "openai"},
     ],
 )
@@ -407,7 +407,7 @@ def test_the_reader_does_not_start_on_a_model_or_provider_it_was_not_measured_on
     reader_off = settings(**refused)  # off: nothing is checked
     assert not reader_off.feature_page_reader
     measured = settings(feature_page_reader=True, anthropic_main_model="claude-opus-5-5")
-    assert measured.page_reader_model == "claude-sonnet-5-5" != measured.main_model
+    assert measured.model_for("page_reader") == "claude-sonnet-5-5" != measured.main_model
 
 
 def convert(answer: str) -> Any:
@@ -1506,7 +1506,12 @@ def test_a_page_its_model_refuses_is_asked_once_of_another_and_recorded_under_it
         **fake,
     )
     outcome = page_reader_pass.read_pages(
-        client, settings(page_reader_model=NEW), scan_pdf(), [0], {}, box_default=(0, 0, 612, 792)
+        client,
+        settings(anthropic_step_models={"page_reader": NEW}),
+        scan_pdf(),
+        [0],
+        {},
+        box_default=(0, 0, 612, 792),
     )[0]
     reader = [r for r in client.requests if r.step == "page_reader"]
     assert [r.model for r in reader] == [c.model for c in outcome.calls] == asked

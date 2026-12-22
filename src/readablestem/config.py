@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal, cast, get_args
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -27,6 +27,9 @@ CHEAP_MODEL = "gpt-6-luna"
 # the main model reads first, and each is the other's fallback, as with the OpenAI pair.
 ANTHROPIC_MAIN_MODEL = "claude-opus-5-5"
 ANTHROPIC_CHEAP_MODEL = "claude-haiku-5-5"
+# The page reader and its figure close-up, not the main model: every measurement was made on
+# it (`pipeline.page_reader.MEASURED`).
+PAGE_READER_MODEL = "claude-sonnet-5-5"
 Provider = Literal["openai", "anthropic"]
 # Who may sign in (`Settings.signup_mode`, docs/web.md "Sign-up modes"): "allowlist" admits
 # only people an admin added; "open" admits anyone whose Google (or allowed Microsoft)
@@ -44,6 +47,8 @@ PROVIDER_LIMIT_DEFAULTS: dict[str, dict[str, float]] = {
     "anthropic": {"max_usd_per_job": 6.0, "max_usd_per_page": 1.0},
 }
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
+# The steps whose model can be set on its own (`Settings.anthropic_step_models`).
+ModelStep = Literal["equation", "figure", "table", "page_order", "page_reader"]
 
 
 # The Postgres volume in production (`postgresVolume` in .railway/railway.ts); raise both together.
@@ -85,10 +90,14 @@ class Settings(BaseSettings):
     anthropic_main_model: str = ANTHROPIC_MAIN_MODEL
     anthropic_cheap_model: str = ANTHROPIC_CHEAP_MODEL
     # How hard the Claude models think (`output_config.effort`). claude-opus-5-5 cannot
-    # turn thinking off, so effort is the control; the main model is asked to be more
-    # careful than the cheap one.
+    # turn thinking off, so effort is the control; the cheap model is asked to be less
+    # careful than the main one and any other.
     anthropic_effort_main: Effort = "medium"
     anthropic_effort_cheap: Effort = "low"
+    # A model of its own for one step, with its effort after a colon when the step's own is not
+    # wanted: ANTHROPIC_STEP_MODELS={"figure": "claude-opus-5-6:high"}. A step it does not name
+    # keeps its role's model (`model_for`). The main model is such a model's fallback.
+    anthropic_step_models: dict[ModelStep, str] = Field(default_factory=dict)
     # Effort of the image page pass (ADR 0007). Unset: `pipeline.image_page.DEFAULT_EFFORT`.
     anthropic_effort_image_pages: Effort | None = None
     # The fixed untrusted-text notice rides in the cached system block instead of in every
@@ -102,7 +111,7 @@ class Settings(BaseSettings):
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
-    # Server-side refusal fallback on claude-opus-5-5 and claude-sonnet-5-5 (`fallbacks:
+    # Server-side refusal fallback on the Opus and Sonnet models (`fallbacks:
     # "default"`, beta header server-side-fallback-2026-07-01): a request a safety
     # classifier declines is re-run by Anthropic on the model it recommends. Turn off to
     # have a refusal come back as a refusal.
@@ -307,9 +316,10 @@ class Settings(BaseSettings):
     # that gives the page as HTML in a closed vocabulary plus a page report, and land as one
     # `image_page.Built` per page. A page whose answer cannot be used goes the image-page way.
     # Off: nothing changes. It only matters where the image-pages pass runs
-    # (`feature_image_pages` and the job's own choice). With it on, `page_reader_model` reads
-    # the page and the figure close-up, and `_page_reader_measured` refuses a start whose model
-    # and prompt version were never measured together, or a provider other than Anthropic.
+    # (`feature_image_pages` and the job's own choice). With it on, `model_for("page_reader")`
+    # reads the page and the figure close-up, and `_page_reader_measured` refuses a start
+    # whose model and prompt version were never measured together, or a provider
+    # other than Anthropic.
     feature_page_reader: bool = False
     # Which pages the page reader takes besides typed pages with maths (route R2). Off (the
     # default): every scanned, handwritten, picture or mixed page is read by the image-page pass
@@ -323,10 +333,6 @@ class Settings(BaseSettings):
     # row (`web.recipients`, `page_reader_no_math`) and a production start with it on is
     # refused until that row is dated. It matters only when `feature_page_reader` is on.
     page_reader_no_math_pages: bool = False
-    # The model the page reader and its figure close-up use, not `main_model`: every
-    # measurement was made on it (`pipeline.page_reader.MEASURED`). The image-page path keeps
-    # `image_pages_model`.
-    page_reader_model: str = "claude-sonnet-5-5"
     # LaTeX source uploads (`readablestem.source`): a `.tex` file or a zip of a
     # project, converted by LaTeXML in a sandbox. Off until `readablestem ops sandbox-probe`
     # passes on the deployed image and the image was built with INSTALL_LATEXML (docs/security.md,
@@ -414,7 +420,15 @@ class Settings(BaseSettings):
         roles = (
             ("ANTHROPIC_MAIN_MODEL", self.anthropic_main_model),
             ("ANTHROPIC_CHEAP_MODEL", self.anthropic_cheap_model),
+            *(
+                (f"ANTHROPIC_STEP_MODELS {step}", self._step_model(step)[0])
+                for step in self.anthropic_step_models
+            ),
         )
+        for step in self.anthropic_step_models:
+            effort = self._step_model(step)[1]
+            if effort and effort not in get_args(Effort):
+                raise ValueError(f"ANTHROPIC_STEP_MODELS {step}: no effort {effort!r}")
         unpriced = [f"{name}={model!r}" for name, model in roles if model not in ANTHROPIC_MODELS]
         if unpriced:
             raise ValueError(
@@ -450,16 +464,18 @@ class Settings(BaseSettings):
                 f"(it is {self.model_provider!r});"
                 " the page reader was measured only on Claude"
             )
+        model = self.model_for("page_reader")
+        effort = self.anthropic_effort_for("page_reader", model, page_reader.EFFORT)
         for name, version, measured in (
             ("page reader", page_reader.PROMPT_VERSION, page_reader.MEASURED),
             ("figure close-up", page_reader_figures.PROMPT_VERSION, page_reader_figures.MEASURED),
         ):
-            if (self.page_reader_model, version) not in measured:
+            if (model, version) not in measured or effort != page_reader.EFFORT:
                 pairs = ", ".join(f"{m} with {v}" for m, v in sorted(measured))
                 raise ValueError(
                     f"FEATURE_PAGE_READER: the {name} was never measured on "
-                    f"PAGE_READER_MODEL={self.page_reader_model!r} with prompt {version}; "
-                    f"the measured pairs are {pairs}"
+                    f"{model!r} at effort {effort!r} with prompt {version}; "
+                    f"the measured pairs, at {page_reader.EFFORT!r}, are {pairs}"
                 )
         return self
 
@@ -548,14 +564,36 @@ class Settings(BaseSettings):
 
     @property
     def fallback_for(self) -> dict[str, str]:
-        """Fallback model per primary model: each of the two models covers the other."""
-        return {self.main_model: self.cheap_model, self.cheap_model: self.main_model}
+        """Fallback model per primary model: each of the two models covers the other, and the
+        main model covers one set for a step."""
+        return {
+            **{self._step_model(s)[0]: self.main_model for s in self.anthropic_step_models},
+            self.main_model: self.cheap_model,
+            self.cheap_model: self.main_model,
+        }
 
-    def anthropic_effort_for(self, model: str) -> Effort:
-        """The effort to ask `model` for: the main model's, else the cheap model's."""
-        return (
-            self.anthropic_effort_main if model == self.main_model else self.anthropic_effort_cheap
-        )
+    def _step_model(self, step: ModelStep) -> tuple[str, str]:
+        """The model and the effort set for `step`; "" for what is not set."""
+        if self.model_provider != "anthropic":
+            return "", ""
+        model, _, effort = self.anthropic_step_models.get(step, "").partition(":")
+        return model, effort
+
+    def model_for(self, step: ModelStep) -> str:
+        """The model `step` asks first: the one set for it, else its role's."""
+        role = {"page_order": self.cheap_model, "page_reader": PAGE_READER_MODEL}
+        return self._step_model(step)[0] or role.get(step, self.main_model)
+
+    def anthropic_effort_for(self, step: str, model: str, own: str | None) -> str:
+        """The effort to ask `model` for in `step`: the one set with the step's model, else
+        the request's `own`, else the cheap model's or, for any other, the main model's."""
+        name = "page_reader" if step == "page_reader_figure" else step
+        if name in get_args(ModelStep):
+            wanted, effort = self._step_model(cast(ModelStep, name))
+            if effort and wanted == model:
+                return effort
+        cheap = model == self.cheap_model != self.main_model
+        return own or (self.anthropic_effort_cheap if cheap else self.anthropic_effort_main)
 
     def require_anthropic_key(self) -> str:
         key = self.anthropic_api_key

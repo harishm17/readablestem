@@ -952,7 +952,8 @@ def describe(
         output, calls = _call(client, request, answer, settings, asks_again_if_cut_off=asks_again)
         return _evaluate(output, calls, element)
 
-    candidate = attempt(settings.main_model)
+    model = settings.model_for("figure")
+    candidate = attempt(model)
     asked_with_room = False
     fell_to_short = False
     if _cut_off(candidate, limit):
@@ -964,7 +965,7 @@ def describe(
         # hold it the ask is skipped and the figure goes on to the short prompt below.
         asked_with_room = True
         try:
-            roomy = attempt(settings.main_model, prompt, schema, LONG_RETRY_MAX_OUTPUT_TOKENS)
+            roomy = attempt(model, prompt, schema, LONG_RETRY_MAX_OUTPUT_TOKENS)
         except BudgetExceeded as refused:
             candidate.calls = [*candidate.calls, *router.calls_made(refused)]
         else:
@@ -981,7 +982,7 @@ def describe(
             if exam
             else load_prompt(FACTS_PROMPT_NAMES[PROMPT_NAME] if labels else PROMPT_NAME)
         )
-        again = attempt(settings.main_model, short, FigureOutput, MAX_OUTPUT_TOKENS)
+        again = attempt(model, short, FigureOutput, MAX_OUTPUT_TOKENS)
         again.calls = [*candidate.calls, *again.calls]
         candidate = again
         fell_to_short = True
@@ -995,7 +996,7 @@ def describe(
     if (
         candidate.output is not None
         and candidate.calls
-        and candidate.calls[-1].served_model != settings.main_model
+        and candidate.calls[-1].served_model != model
     ):
         # The main model was asked and the router's fallback answered. Nothing on the list can
         # hold a description against the file, so it is delivered only on the main model's

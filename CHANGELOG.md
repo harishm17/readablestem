@@ -4,6 +4,13 @@
 
 - The Anthropic SDK is 2.25 (was 1.15). It sends API version 2026-10-21 and the key as a bearer
   token; what each request asks is byte for byte what it was.
+- Ready for Opus 5.6 and Sonnet 5.6, on neither: both have prices and the refusal fallback, and an
+  answer the provider stopped because it never matched its schema is asked once more.
+- A page or a figure close-up that the page reader's model refuses is asked once of Sonnet 5.5 when
+  the reader is on another model; the page is recorded under the model that answered.
+- `ANTHROPIC_STEP_MODELS` gives one step (equation, figure, table, page order, page reader) a model
+  and an effort of its own. It replaces `PAGE_READER_MODEL`. A model that is neither the main nor
+  the cheap one is asked at the main effort, not the cheap one.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

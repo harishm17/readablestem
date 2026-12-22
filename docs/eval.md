@@ -929,7 +929,7 @@ floor or tolerance uses them.
 ### Eval guard (`eval-guard.yml`)
 
 A pull request that changes a setting in `src/readablestem/config.py` that decides what a
-model answers (the model ids such as `ANTHROPIC_MAIN_MODEL` or `page_reader_model`, the
+model answers (the model ids such as `ANTHROPIC_MAIN_MODEL` or `ANTHROPIC_STEP_MODELS`, the
 `*_effort*` settings, `*max_output_tokens`, thinking and reasoning settings; an explicit list
 in `scripts/eval_guard.py`, compared by parsed value, so reformatting is not a change;
 timeouts, retries, concurrency and call limits are not on it) or a prompt (a `.md` file under
@@ -944,7 +944,7 @@ document; `judge_*`: figures; `table.md`: tables local and document; `image_page
 pages pass (the document task reads typed PDFs and never calls that pass; the committed one is the
 36-page typed-scans run of `scripts/typed_scans_check.py`, first made at 0.5.28, docs/eval-image-pages.md;
 `page_order.md` and the page order settings: document; `page_reader*.md` and
-`PAGE_READER_MODEL`: the replay record `burden-corpus.json`, the one record made under the
+`PAGE_READER_MODEL` (a constant of `config.py`): the replay record `burden-corpus.json`, the one record made under the
 production profile, because the `latest-*` reports run at the code defaults, where the page
 reader is off); a change to the Claude model pair
 needs all four Claude reports (equations, headings, figures, document); the OpenAI pair

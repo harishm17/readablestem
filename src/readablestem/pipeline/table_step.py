@@ -1283,9 +1283,10 @@ def rebuild(
         output, calls = _call(client, request, TableOutput, settings)
         return _evaluate(output, calls, element)
 
-    candidate = attempt(settings.main_model)
+    model = settings.model_for("table")
+    candidate = attempt(model)
     calls = list(candidate.calls)
-    if candidate.output is not None and calls[-1].served_model != settings.main_model:
+    if candidate.output is not None and calls[-1].served_model != model:
         # The cheap model's reading is the only one (the main model failed), and nothing on the
         # list can hold structure against the file: it asks.
         candidate.checks.append(

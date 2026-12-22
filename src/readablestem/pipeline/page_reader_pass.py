@@ -78,7 +78,7 @@ def _page(
     *,
     exam: bool,
 ) -> ReaderOutcome:
-    model = settings.page_reader_model
+    model = settings.model_for("page_reader")
     out = ReaderOutcome(number, model=model)
     try:
         return _read(

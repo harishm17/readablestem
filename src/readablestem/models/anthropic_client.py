@@ -18,9 +18,10 @@ What is specific to Claude:
   fenced document text come after the breakpoint. `base.fence_untrusted` and
   `defang_context` apply exactly as for OpenAI.
 - Structured output: `output_config.format` carries the step's Pydantic schema (through
-  `anthropic.transform_schema`, the transformation `messages.parse` applies), and the reply
-  is checked against the original schema here. That is `messages.parse` split in two on
-  purpose: `parse` raises on a cut-off or schema-invalid reply and drops the response, but
+  `anthropic.transform_schema` (`_request_schema`), the transformation `messages.parse`
+  applies), and the reply is checked against the original schema here. That
+  is `messages.parse` split in two on purpose: `parse` raises on a cut-off or schema-invalid
+  reply and drops the response, but
   such a call is still billed and its usage must be recorded.
 - Model rules, from the claude-api reference: no `temperature`, `top_p` or `top_k` (the
   newest models reject non-default values), no assistant prefill, no `tool_choice` (forced
@@ -618,7 +619,9 @@ class AnthropicVisionClient:
                 "messages": [{"role": "user", "content": content}],
                 "thinking": {"type": "adaptive"},
                 "output_config": {
-                    "effort": request.effort or self._settings.anthropic_effort_for(request.model)
+                    "effort": self._settings.anthropic_effort_for(
+                        request.step, request.model, request.effort
+                    )
                 },
             }
         return {
@@ -633,7 +636,9 @@ class AnthropicVisionClient:
             ],
             "messages": [{"role": "user", "content": content}],
             "output_config": {
-                "effort": request.effort or self._settings.anthropic_effort_for(request.model),
+                "effort": self._settings.anthropic_effort_for(
+                    request.step, request.model, request.effort
+                ),
                 "format": {"type": "json_schema", "schema": _request_schema(schema)},
             },
         }
