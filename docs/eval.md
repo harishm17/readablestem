@@ -498,7 +498,7 @@ How much the pipeline asks of a person, and whether it asks about the right thin
 
 | Metric | Definition |
 |---|---|
-| `required_decisions` (`required` for equations) | fixes with `Fix.review == "required"`, a group of repeated headings counted once (`core.triage.units`) |
+| `required_decisions` (`required` for equations) | fixes with `Fix.review == "required"`, a group counted once: places of a page with the same doubt and answer, pages kept for one reason, repeated headings of a stored result (`core.triage.units`) |
 | `required_per_pdf_page`, `required_per_section` | the same divided by the PDF pages converted, or by the gold sections (the equations task prints no pages: per item and per section only) |
 | `optional`, `optional_per_pdf_page` | fixes accepted with an optional note |
 | `required_by_reason`, `optional_by_reason` | `core.triage.tier_reasons`: for a required fix the failed checks that ask, for an optional one its notes; `Fix.reason`, `heading.repeated_label`, `below_accept` |
@@ -2376,8 +2376,8 @@ The page trace is always on and has no switch; it costs about 26 microseconds a 
 How many decisions a page asks of the person who reviews it, before anyone has reviewed.
 
 **One definition.** A decision is what the review screen counts: a fix the pipeline marked
-`required`, with a group of repeated headings (or of pages kept as pictures for one reason)
-as one decision. `core/triage.py` holds it (`units`, `required_decisions`, and `decisions`,
+`required`, with a group (places of a page with the same doubt and the same answer, pages kept
+as pictures for one reason, repeated headings of a stored result) as one decision. `core/triage.py` holds it (`units`, `required_decisions`, and `decisions`,
 which returns the same decisions as rows: page, kind, reason codes, members). The review
 screen, the documents list, the review record, the weekly report, the command line's
 summary and this report all count through it. Building the report found two counters that

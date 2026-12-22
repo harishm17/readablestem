@@ -2978,6 +2978,14 @@ image itself without script).
 - *Single heading*: its band of the page, text and level, a level select, Accept and
   **Make bold text** (or **Make plain text**, when the line is not bold in the PDF).
 - *Table* (below, "The table card").
+- *Places of a page with the same doubt and the same answer* (three right-to-left paragraphs whose
+  word order may be wrong, nine figures with one description): one card that shows each place, its
+  picture from the PDF (for text, the page itself) and what the output would say. **Accept all 3**
+  accepts the ones still waiting that can be accepted as they are; nothing the card does not show
+  is accepted, and a card drawn before another write is refused like any other. Each place's name
+  opens it alone ("Back to all 3 places"), where it can be edited or kept as an image; the others
+  keep waiting on the card. The pipeline joins them (`core.triage.join_places`, a shared "sg-"
+  group key), so every count of decisions counts the card once.
 - *Pages kept as images* (handwritten, scanned, nothing readable, or handwriting on a
   typed page; docs/layout.md "Hidden text and page types"): one card for every page of
   one reason (`routes/review.py page_group_view`; their fixes share a "pg-" group key).
@@ -2998,7 +3006,7 @@ image itself without script).
   pictures" note; the job page's note, its "Not handled" lines and each item's reason say the same
   (`messages.NOT_READ_REASON`, `NOT_READ_NOTICE`). The card shows the
   first page's image and the pages it is on, and has one button, **Keep as image** (each one's Keep as image,
-  `web.review.apply_page_group`),
+  `web.review.apply_to_waiting`),
   with the hint "To make them accessible, type them up (for example in LaTeX or Word) and
   upload the typed version." (for pages of drawings or writing nothing could be read
   from, "describe it in your source file (for example as a figure with a description)").
@@ -3758,7 +3766,7 @@ works on the whole document, not on the view (below).
 1. **Needs your decision (N)**: grouped by kind (equations, figures, tables, headings, text),
    and inside each kind the higher risk band first, then page and reading order (the bands are
    below). Each holds the fixes still waiting (needs review, failed and not converted alike).
-   N counts decisions: a group of repeated headings is one.
+   N counts decisions: a group (repeated headings, places with one doubt) is one.
 2. **Optional items (M)**: fixes accepted automatically with a note (`Fix.review ==
    "optional"`: a bold subscript, a double-struck R the PDF cannot show, a heading with
    weak evidence, a long alt text), folded into a `<details>`. Each item's summary line is

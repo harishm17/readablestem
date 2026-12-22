@@ -2293,6 +2293,7 @@ def _convert(
         triage.stamp(run.fixes.values())
         ordered = _ordered_fixes(elements, run.fixes)
         html = render()
+    triage.join_places(ordered, elements)  # after the last decision was raised
     _send(stage_progress, "checks")
     watch.stage("checks")
     checks = html_checks.static_checks(html)

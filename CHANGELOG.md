@@ -8,6 +8,9 @@
   whose caption is on the page is no longer asked about as text missing from it.
 - A heading has one note, that only weak signs say it is a heading; the six others and the
   confidence number, which decided nothing, are gone.
+- Several places of a page with the same doubt and the same proposed answer are one decision. Its
+  card shows every place, one accept takes them together, and each can still be opened and
+  answered alone.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

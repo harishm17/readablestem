@@ -3,8 +3,9 @@
 The pipeline gives every fix a review tier (`Fix.review`, "meaning-level only" policy of
 2026-10-08): `required` items block "done" and are counted; `optional` items are
 accepted automatically and listed as notes; `none` items need nothing. Fixes that share a
-`group_key` (a stored result's repeated headings) make one decision together, so counting is in
-*decisions* (units), not fixes.
+`group_key` (places of one page with one doubt and one answer, `join_places`; pages kept as
+images for one reason; a stored result's repeated headings) make one decision together, so
+counting is in *decisions* (units), not fixes.
 
 `review_load` also says what people have done since, per decision (`ReviewLoad.actions`):
 the one count of open, decided and never-opened items that the job page, the student
@@ -48,6 +49,7 @@ from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
     Check,
     DocumentResult,
+    Element,
     Fix,
     Kind,
     Review,
@@ -61,6 +63,12 @@ _log = logging.getLogger(__name__)
 BELOW_ACCEPT = "below_accept"
 # Reason for a member of a group of repeated headings (`Fix.group_key`).
 REPEATED_LABEL = "heading.repeated_label"
+# `Fix.group_key` of the places of one page that `join_places` made one decision: "sg-" + the
+# first one's element id.
+SAME_GROUP_PREFIX = "sg-"
+# Doubts about the order of a page's own text: what a person looks at is the page, not the words
+# of one block, so one look answers every block that has them.
+PAGE_TEXT_DOUBTS = frozenset({"text.rtl_order"})
 
 
 # --------------------------------------------------------------------------- sources
@@ -606,6 +614,44 @@ def stamp(fixes: Iterable[Fix]) -> None:
             fix.band = risk_rank(fix)
 
 
+def _answer(fix: Fix, element: Element) -> tuple[object, ...] | None:
+    """What a person says yes to when they accept this fix: two fixes with equal answers and the
+    same doubt are one question. None when there is nothing to say yes to, and for a table or a
+    heading, whose answer depends on its own place."""
+    if fix.kind is Kind.EQUATION and fix.equation is not None:
+        # The text the PDF has for it is half of the doubt (`equation.text_layer`).
+        return (fix.kind, fix.equation.latex, fix.equation.display, element.text)
+    if fix.kind is Kind.FIGURE and fix.figure is not None:
+        if fix.figure.decorative:
+            return (fix.kind, None)
+        if fix.figure.alt.strip():
+            return (fix.kind, fix.figure.alt, fix.figure.long_description)
+    if fix.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM) and fix.reason in PAGE_TEXT_DOUBTS:
+        return (Kind.PARAGRAPH,)
+    return None
+
+
+def join_places(fixes: Iterable[Fix], elements: Iterable[Element]) -> None:
+    """One cause, one card: the waiting decisions of one page with the same doubt and the same
+    answer share a `Fix.group_key`. A page, because the card shows every place and one look has
+    to take them in. Each place keeps its own fix, so it can still be answered alone."""
+    by_id = {element.id: element for element in elements}
+    places: dict[tuple[object, ...], list[Fix]] = {}
+    for fix in fixes:
+        element = by_id.get(fix.element_id)
+        if element is None or fix.group_key or not fix.pending or tier_for(fix) != "required":
+            continue
+        answer = _answer(fix, element)
+        if answer is not None:
+            question = (element.page, tuple(tier_reasons(fix)), *answer)
+            places.setdefault(question, []).append(fix)
+    for members in places.values():
+        if len(members) > 1:
+            for fix in members:
+                fix.group_key = SAME_GROUP_PREFIX + members[0].element_id
+                fix.group_size = len(members)
+
+
 @dataclass(frozen=True)
 class StoppingLine:
     """Where the review can stop: the decisions of the bands above the line (1 to 3) still
@@ -633,8 +679,8 @@ def stopping_line(fixes: Iterable[Fix]) -> StoppingLine:
 
 
 def units(fixes: Iterable[Fix]) -> list[list[Fix]]:
-    """Fixes as decisions: the members of one heading group together (in the order they
-    come), every other fix on its own. Units keep the order of their first member."""
+    """Fixes as decisions: the members of one group (`Fix.group_key`) together (in the order
+    they come), every other fix on its own. Units keep the order of their first member."""
     out: list[list[Fix]] = []
     groups: dict[str, list[Fix]] = {}
     for fix in fixes:
@@ -660,7 +706,7 @@ class Decision:
     page: int | None  # 0-based, the page of its first member; None when no element holds it
     kind: str
     reasons: tuple[str, ...]  # `tier_reasons` of its members, sorted, no repeats
-    members: int = 1  # the fixes decided together (more than 1: a heading group)
+    members: int = 1  # the fixes decided together (more than 1: a group)
     band: int = 5  # `risk_rank` of its first member
     sources: tuple[str, ...] = (PIPELINE,)  # who raised it, the opener first (`Fix.sources`)
     element: str | None = None  # the element id of its first member (the same upload, later)

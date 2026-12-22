@@ -1,7 +1,8 @@
 """The review screen's queue: the decisions the pipeline asked for, numbered, in order.
 
-A reviewer makes decisions, not fixes: a fix that needs a decision is one, and a group of
-repeated headings that share a `Fix.group_key` is one for all of its headings, and so are the
+A reviewer makes decisions, not fixes: a fix that needs a decision is one, and so are the
+fixes that share a `Fix.group_key`: the places of one page with the same doubt and the same
+answer ("sg-" keys, `core.triage.join_places`), a stored result's repeated headings, and the
 pages (or the pieces of handwriting) kept as images for one reason ("pg-" keys,
 `web.review.is_kept_image`). The queue holds every decision the pipeline asked for
 (`core.triage.tier_for`), in risk order (`core.triage.risk_rank`): band 1 first (what a
@@ -24,15 +25,24 @@ from dataclasses import dataclass
 
 from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Element, Fix, Kind
-from readablestem.web.review import GROUP_KINDS, PAGE_GROUP_PREFIX, group_fixes, is_kept_image
+from readablestem.web.review import (
+    GROUP_KINDS,
+    group_fixes,
+    is_group_key,
+    is_kept_image,
+    is_page_group_key,
+    is_same_group_key,
+)
 
 
 @dataclass(frozen=True)
 class Decision:
-    """One decision: a single fix, every heading of a group, or every page kept as an
-    image for one reason (reading order)."""
+    """One decision: a single fix, every place of a page with one doubt and one answer, every
+    heading of a group, or every page kept as an image for one reason (reading order)."""
 
-    key: str  # the element id, or the group key: "hg-p1-e7" (headings), "pg-p2-e0" (pages)
+    # The element id, or the group key: "sg-p1-e4" (places of a page), "hg-p1-e7" (headings),
+    # "pg-p2-e0" (pages).
+    key: str
     number: int  # 1-based position in the queue
     kind: Kind
     fixes: tuple[Fix, ...]
@@ -40,12 +50,17 @@ class Decision:
     @property
     def is_group(self) -> bool:
         """A group of repeated headings."""
-        return self.key.startswith("hg-")
+        return is_group_key(self.key)
 
     @property
     def is_page_group(self) -> bool:
         """Pages (or handwriting) kept as images for one reason."""
-        return self.key.startswith(PAGE_GROUP_PREFIX)
+        return is_page_group_key(self.key)
+
+    @property
+    def is_same_group(self) -> bool:
+        """Places of one page with the same doubt and the same answer."""
+        return is_same_group_key(self.key)
 
     @property
     def open(self) -> bool:
@@ -87,8 +102,11 @@ def decisions(result: DocumentResult) -> list[Decision]:
     )
     for number, unit in enumerate(asked, start=1):
         first = unit[0]
-        grouped = first.kind is Kind.HEADING or is_kept_image(first)
-        key = first.group_key if first.group_key and grouped else None
+        key = first.group_key
+        if key and not (
+            is_same_group_key(key) or first.kind is Kind.HEADING or is_kept_image(first)
+        ):
+            key = None
         out.append(Decision(key or first.element_id, number, first.kind, tuple(unit)))
     return out
 
