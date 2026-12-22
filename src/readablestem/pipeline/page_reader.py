@@ -44,7 +44,7 @@ from readablestem.core.types import ModelCall
 from readablestem.models.base import TextClient, VisionRequest
 from readablestem.models.pricing import IMAGE_MAX_EDGE_PX, IMAGE_TOKEN_CAP, UnknownModelError
 from readablestem.models.prompts import load_prompt
-from readablestem.models.router import FallbackBudgetExceeded
+from readablestem.models.router import FallbackBudgetExceeded, ask_text
 from readablestem.pipeline.layout import access
 
 log = logging.getLogger(__name__)
@@ -406,6 +406,11 @@ class PageRead:
     request: ReaderPage | None = None
 
     @property
+    def model(self) -> str:
+        """The model that answered: not the one asked when that one refused the page."""
+        return self.calls[-1].served_model if self.calls else ""
+
+    @property
     def cut_off(self) -> bool:
         return bool(self.calls) and self.calls[-1].outcome == "cut_off"
 
@@ -424,39 +429,46 @@ def read_page(
     notation: Sequence[NotationEntry] = (),
     half: str | None = None,
 ) -> PageRead:
-    """Send the reader's request for one page. If the provider refuses the picture as larger
+    """Send the reader's request for one page (`router.ask_text`: a refused one goes once to
+    another model). If the provider refuses the picture as larger
     than it keeps (outcome "oversized_image"; it bills nothing), the page is rendered again
     at the size it named and sent once more; the resend's `ModelCall.picture_retries` is 1.
     The size sent already meets the documented limit (`fit_picture`), so when the refusal
     names none, the page goes again at nine tenths of the size sent. A second refusal is
     returned as it is.
-    `BudgetExceeded` from the first reservation propagates (nothing was sent); one from the
-    resend's is raised as a `FallbackBudgetExceeded` carrying the first call (`calls_made`).
+    `BudgetExceeded` from the first reservation propagates (nothing was sent); a later one
+    is raised as a `FallbackBudgetExceeded` carrying the calls made (`calls_made`).
     `half`: read only that half of the page (`build_request`)."""
     built = build_request(pdf_bytes, page, model=model, exam=exam, notation=notation, half=half)
-    text, call = client.run_text(built.request)
-    calls = [call]
-    if call.outcome == "oversized_image":
-        named = call.picture_limit
-        fit = (named[0], named[1]) if named and len(named) == 2 else built.picture_size
-        if fit[0] >= built.picture_size[0] and fit[1] >= built.picture_size[1]:
-            fit = (built.picture_size[0] * 9 // 10, built.picture_size[1] * 9 // 10)
-        try:
+    calls: list[ModelCall] = []
+    try:
+        text = ask_text(client, built.request, calls)
+        if calls[-1].outcome == "oversized_image":
+            asked = calls[-1].model
+            named = calls[-1].picture_limit
+            fit = (named[0], named[1]) if named and len(named) == 2 else built.picture_size
+            if fit[0] >= built.picture_size[0] and fit[1] >= built.picture_size[1]:
+                fit = (built.picture_size[0] * 9 // 10, built.picture_size[1] * 9 // 10)
             smaller = build_request(
-                pdf_bytes, page, model=model, exam=exam, notation=notation, fit=fit, half=half
+                pdf_bytes, page, model=asked, exam=exam, notation=notation, fit=fit, half=half
             )
-            text, again = client.run_text(smaller.request)
-        except BudgetExceeded as exc:
-            # the refused first call was made and counted: it goes with the refusal, as
-            # `router.FallbackBudgetExceeded` carries it
-            raise FallbackBudgetExceeded(exc, calls) from exc
-        except (ConfigError, UnknownModelError):
+            resent: list[ModelCall] = []
+            try:
+                text = ask_text(client, smaller.request, resent)
+            finally:
+                calls += [c.model_copy(update={"picture_retries": 1}) for c in resent]
+            built = smaller
+    except BudgetExceeded as exc:
+        if not calls:
             raise
-        except Exception as exc:  # the first call was made and is kept: the page is not read
-            log.warning("page reader resend failed: %s", type(exc).__name__)
-            return PageRead(None, calls, built)
-        calls.append(again.model_copy(update={"picture_retries": 1}))
-        built = smaller
+        raise FallbackBudgetExceeded(exc, calls) from exc  # what was paid for goes with it
+    except (ConfigError, UnknownModelError):
+        raise
+    except Exception as exc:
+        if not calls:
+            raise
+        log.warning("page reader resend failed: %s", type(exc).__name__)
+        return PageRead(None, calls, built)  # the calls made are kept: the page is not read
     return PageRead(text, calls, built)
 
 

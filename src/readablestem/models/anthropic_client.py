@@ -30,7 +30,7 @@ What is specific to Claude:
   (`Settings.anthropic_effort_main` / `_cheap`) is the control. Thinking counts toward
   `max_tokens`, so the client sends the step's output limit plus
   `pricing.THINKING_ALLOWANCE_TOKENS`, and the reservation prices that same limit.
-- Refusal fallback: for claude-opus-5-5 and claude-sonnet-5-5 the request goes to the beta
+- Refusal fallback: for the models of `FALLBACK_MODELS` the request goes to the beta
   Messages endpoint with `fallbacks="default"` and the beta header
   `server-side-fallback-2026-07-01`, so a request a safety classifier declines is re-run by
   Anthropic on the model it recommends, inside the same call
@@ -53,7 +53,7 @@ What is specific to Claude:
   measured on recorded answers counts thinking, so no allowance is added, and the reservation
   prices that same limit); the answer is read from a stream, as the prototype that recorded the
   page reader's answers did, so a long answer is not one request that must finish inside a read
-  timeout. No server-side refusal fallback (a refusal is an outcome for the step to handle).
+  timeout. No server-side refusal fallback (`router.ask_text` asks another model once).
   A stop at `max_tokens` is the outcome "cut_off" with the text so far kept. With
   `strict_picture_size`, a picture the provider would shrink is refused (`transformations:
   {oversized_image: error}` on the image block) and that 400 is the outcome "oversized_image"
@@ -120,7 +120,9 @@ log = logging.getLogger(__name__)
 
 # The models that accept the server-side refusal fallback. claude-haiku-5-5 has none (a
 # `fallbacks` list is a 400 there).
-FALLBACK_MODELS: Final[frozenset[str]] = frozenset({"claude-opus-5-5", "claude-sonnet-5-5"})
+FALLBACK_MODELS: Final[frozenset[str]] = frozenset(
+    {"claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6"}
+)
 FALLBACK_BETA: Final = "server-side-fallback-2026-07-01"
 IMAGE_MEDIA_TYPE: Final = "image/png"
 

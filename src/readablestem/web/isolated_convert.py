@@ -308,6 +308,8 @@ def resolve_schema(name: str) -> type[BaseModel]:
 def allowed_models(settings: Settings) -> frozenset[str]:
     """The model names this deployment is configured with: every `*_model` setting, and the
     models they fall back to. A request for any other is not sent."""
+    from readablestem.models.router import REFUSED_TEXT_MODEL
+
     names = {
         value
         for name in type(settings).model_fields
@@ -315,6 +317,8 @@ def allowed_models(settings: Settings) -> frozenset[str]:
     }
     for first, second in settings.fallback_for.items():
         names.update((first, second))
+    if settings.feature_page_reader:
+        names.add(REFUSED_TEXT_MODEL)
     return frozenset(names)
 
 

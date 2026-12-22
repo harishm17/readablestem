@@ -75,10 +75,11 @@ PRICES: dict[str, Price] = {
 #
 # From the model table of the Claude API reference and its prompt-caching and model notes,
 # as read on 2026-12-22. Cache reads are 0.1x the input rate on Haiku 5.5,
-# 0.05x on Opus 5.5 and 5.6 ($0.20) and on Sonnet 5.5 and 5.6 ($0.10), and 0.025x on Fable 5.2 ($0.20). A
-# cache write costs 1.25x the input rate for the 5-minute lifetime (the only one the client
-# asks for; 2x for 1 hour). Haiku 5.5 has two rate cards, chosen by prompt length: $0.10 /
-# $0.50 up to 100K tokens, $0.50 / $2.50 beyond, with the same multipliers.
+# 0.05x on Opus 5.5 and 5.6 ($0.20) and on Sonnet 5.5 and 5.6 ($0.10), and 0.025x on
+# Fable 5.2 ($0.20). A cache write costs 1.25x the input rate for the 5-minute lifetime (the
+# only one the client asks for; 2x for 1 hour). Haiku 5.5 has two rate cards, chosen by
+# prompt length: $0.10 / $0.50 up to 100K tokens, $0.50 / $2.50 beyond, with the same
+# multipliers.
 #
 # claude-fable-5-2 has a row so that a ladder with it can be costed from a recording. No
 # step is set to it, and the client's requests have not been tried against it: by the API
@@ -95,8 +96,8 @@ PRICES: dict[str, Price] = {
 #   tokens;
 # - input is priced at the cache-write rate where that is dearer than the input rate;
 # - claude-opus-5-5 and claude-opus-5-6 can be served by a refusal fallback
-#   (claude-opus-5 or claude-opus-4-8, both $5 / $25, cache reads $0.50, writes $6.25): the reservation uses
-#   the dearer of the two models' rates.
+#   (claude-opus-5 or claude-opus-4-8, both $5 / $25, cache reads $0.50, writes $6.25): the
+#   reservation uses the dearer of the two models' rates.
 ANTHROPIC_IMAGE_TOKENS = 6500
 ANTHROPIC_BASE_INPUT_TOKENS = 3500
 # Thinking is part of `max_tokens`, so the request asks for the step's limit plus this much

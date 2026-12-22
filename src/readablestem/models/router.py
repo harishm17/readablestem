@@ -22,11 +22,12 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+from typing import Final
 
 from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import ModelCall
-from readablestem.models.base import T, VisionClient, VisionRequest
+from readablestem.models.base import T, TextClient, VisionClient, VisionRequest
 from readablestem.models.pricing import output_token_limit
 
 log = logging.getLogger(__name__)
@@ -36,6 +37,9 @@ RETRYABLE = {"api_error", "timeout", "invalid_output", "refused"}
 # answer that is not valid ran into its output limit, and the step has its own way to ask
 # again for that.
 PAGE_RETRYABLE = frozenset({"api_error", "timeout", "refused"})
+# Who is asked a free-text request that its model refused: the model the page reader and its
+# close-up were measured on.
+REFUSED_TEXT_MODEL: Final = "claude-sonnet-5-5"
 
 
 class FallbackBudgetExceeded(BudgetExceeded):
@@ -77,8 +81,7 @@ def call_with_fallback(
     other model, at its own effort, may think less and finish.
 
     A free-text request (`VisionRequest.free_text`) is refused with a `ValueError`: it has no
-    schema, and the page reader (the only caller that sends one) answers a failed read by
-    giving the page to the image-page path, not by asking a second model.
+    schema, and goes through `ask_text`.
     """
     if request.free_text:
         raise ValueError("a free-text request is sent with run_text, not call_with_fallback")
@@ -103,6 +106,20 @@ def call_with_fallback(
         raise FallbackBudgetExceeded(exc, calls) from exc
     calls.append(_numbered(second, 2))
     return parsed, calls
+
+
+def ask_text(client: TextClient, request: VisionRequest, calls: list[ModelCall]) -> str | None:
+    """Send a free-text request, and when its model refuses it, the same request once to
+    `REFUSED_TEXT_MODEL` (a model that refused a request usually refuses it again). Every
+    other outcome is the caller's. Each call goes onto `calls` as it returns, so whatever is
+    raised after it (`BudgetExceeded`, an error) the caller still holds what was paid for."""
+    text, call = client.run_text(request)
+    calls.append(call)
+    if call.outcome == "refused" and request.model != REFUSED_TEXT_MODEL:
+        other = dataclasses.replace(request, model=REFUSED_TEXT_MODEL)
+        text, call = client.run_text(other, is_fallback=True)
+        calls.append(_numbered(call, 2))
+    return text
 
 
 def cut_off(call: ModelCall, request: VisionRequest) -> bool:
