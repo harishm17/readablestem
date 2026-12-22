@@ -32,6 +32,9 @@
 - The version history in the comments of `pipeline/run.py` (380 lines) is gone; the changelog and
   its archive have it. What it alone said about rolling back past 0.5.12, 0.5.17 to 0.5.28 and
   0.5.29 is now in docs/deploy.md, "Roll back".
+- A result's `prompt_versions` names the long figure prompt, the one sent first, when no figure
+  was read by a model; it named the short fallback prompt. The equation and table entries are
+  unchanged.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

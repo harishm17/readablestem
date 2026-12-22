@@ -1297,16 +1297,12 @@ def _stats(
 
 
 def _prompt_versions(fixes: list[Fix]) -> dict[str, str]:
-    """Declared step prompt versions, overridden by the versions actually sent."""
-    versions: dict[str, str] = {}
-    for step, module in (
-        ("equation", equation_step),
-        ("figure", figure_step),
-        ("table", table_step),
-    ):
-        declared = getattr(module, "PROMPT_VERSION", None)
-        if isinstance(declared, str) and declared:
-            versions[step] = declared
+    """The prompt each step sends first, overridden by the versions actually sent."""
+    versions = {
+        "equation": equation_step.PROMPT_VERSION,
+        "figure": figure_step.LONG_PROMPT_VERSION,
+        "table": table_step.PROMPT_VERSION,
+    }
     used: defaultdict[str, set[str]] = defaultdict(set)
     for fix in fixes:
         for call in fix.calls:
