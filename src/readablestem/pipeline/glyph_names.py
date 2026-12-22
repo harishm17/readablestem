@@ -13,9 +13,7 @@ in the data file, the MathTime fonts, has its own names in `font_codes`, asked f
 `font_codes.remap` is the third
 (a table by font name, for fonts whose names are absent or wrong); `mark_gaps` is the last:
 a glyph still undecoded is passed on as `output_chars.GAP`, a glyph the file does not name,
-not as U+FFFD and not dropped. A character recovered here has `"how": "name"` in its raw
-dictionary, one the font table gave has `"how": "font"`, a gap `"how": "gap"`; a character
-the file's own table gave has no key.
+not as U+FFFD and not dropped.
 
 How a character becomes a glyph: the raw character is not a code, and a private-use
 character keeps its Unicode, so nothing is read back from it. `page.get_texttrace()` lists
@@ -182,7 +180,7 @@ def recover(page: pymupdf.Page, blocks: list[dict[str, Any]]) -> None:
             name = found.pop() if len(found) == 1 else None  # two names: not told apart
             text = _stroked(span, char) if name == _STROKE else name and character(name)
         if text:
-            char["c"], char["how"] = text, "name"
+            char["c"] = text
 
 
 def stroke_glyphs(page: pymupdf.Page, blocks: list[dict[str, Any]]) -> set[int]:
@@ -200,4 +198,4 @@ def stroke_glyphs(page: pymupdf.Page, blocks: list[dict[str, Any]]) -> set[int]:
 def mark_gaps(blocks: list[dict[str, Any]]) -> None:
     """The last step: a glyph still undecoded becomes `output_chars.GAP`."""
     for _span, char in _missing(blocks):
-        char["c"], char["how"] = GAP, "gap"
+        char["c"] = GAP

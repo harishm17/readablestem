@@ -48,7 +48,6 @@ from readablestem.pipeline.layout.glyphs import (
     _BRACKETS,
     _TEXT_MAP,
     _Char,
-    _char_class,
     _font_traits,
     face_traits,
     glyph_style,
@@ -80,12 +79,6 @@ from readablestem.pipeline.parse import is_math_alphanumeric
 _BIG_OPERATORS = frozenset("\u222b\u222c\u222d\u222e\u2211\u220f\u2210\u221a")
 LINE_GLYPH_REACH = 24  # glyphs either side of the span `line_glyphs` keeps, nearest first
 LINE_GLYPH_ROW = 0.5  # x the span's height: how far off the span's row a neighbour may sit
-# `GlyphContext.how`: the raw character's "how" (`glyph_names`, `font_codes`) as one letter.
-_HOW_CODES = {None: "-", "name": "n", "font": "f", "gap": "g"}
-# Neighbours that are maths (`_char_class`: maths, digit, operator, bracket), not words.
-_MATHS_CLASSES = "MDOB"
-LIFT_RAISED = 0.2  # a script glyph this far (x the text size) above the box's baseline is raised
-LIFT_LOWERED = 0.08  # ... and this far below it, lowered
 NO_SEQ = 1 << 30  # the place in the content stream of a drawing or glyph that has none: last
 _STYLE_OF_CODE = {code: style for style, code in GLYPH_STYLE_CODES.items()}
 
@@ -137,45 +130,17 @@ def _decoded_span(
     return span, "".join(drawn), [*items, *(_mark_item(m) for m in marks)]
 
 
-def _lifts(chars: Sequence[_Char]) -> str:
-    """`GlyphContext.lift` of the glyphs of a box, one letter each: "^" for a glyph smaller than
-    the box's text (`SCRIPT_RATIO`) that sits above its baseline, "v" for one below, "-" for
-    any other. The box's text is its largest glyphs (those from 0.85 of the largest size) and
-    its baseline the median of theirs. A glyph as large as the text is never marked: a
-    fraction's numerator is on its own line, which the picture shows and this does not say."""
-    inked = [c for c in chars if not c.blank]
-    if not inked:
-        return "-" * len(chars)
-    size = max(c.size for c in inked)
-    baselines = sorted(c.baseline for c in inked if c.size >= SCRIPT_RATIO * size)
-    base = baselines[len(baselines) // 2]
-    marks = []
-    for c in chars:
-        rise = base - c.baseline
-        if c.blank or c.size >= SCRIPT_RATIO * size:
-            marks.append("-")
-        else:
-            marks.append(
-                "^" if rise > LIFT_RAISED * size else "v" if rise < -LIFT_LOWERED * size else "-"
-            )
-    return "".join(marks)
-
-
 def line_glyphs(
     pdf_bytes: bytes,
     element: Element,
     across: tuple[float, float] | None = None,
     *,
     reach: bool = True,
-    facts: bool = False,
 ) -> GlyphContext | None:
     """The glyphs of an equation's span and, for an inline equation, of the line it sits in
     (the region of `crop_line`, `_line_clip`): those on the span's own row, left and right of
     it, nearest first (`LINE_GLYPH_REACH` each; `reach` False: none). A display equation has its
-    own glyphs only. `facts` (`EQUATION_FILE_FACTS`): also how each glyph of the span was
-    recovered, whether it sits raised or lowered, and the maths glyphs beside it
-    (`GlyphContext.how`, `lift`, `math_before`, `math_after`); without it they stay empty.
-    None when the page is turned, or no glyph lies under the span (a picture).
+    own glyphs only. None when the page is turned, or no glyph lies under the span (a picture).
 
     An element whose outline decode is complete (`Element.outline`, a picture equation drawn as
     filled outlines) has the characters its marks are in its span as well: the typed glyphs of
@@ -198,10 +163,6 @@ def line_glyphs(
         height = max(y1 - y0, 4.0)
         row = (y0 - LINE_GLYPH_ROW * height, y1 + LINE_GLYPH_ROW * height)
         span: list[tuple[str, str | None]] = []
-        span_chars: list[_Char] = []
-        how: list[str] = []
-        math_left: list[tuple[float, tuple[str, str | None]]] = []
-        math_right: list[tuple[float, tuple[str, str | None]]] = []
         items: list[glyph_reconcile.Item] = []
         fonts_exact = page_type.producer_hint(cast("pymupdf.Document", page.parent)) == "tex"
         scripts: set[str] = set()
@@ -232,11 +193,6 @@ def line_glyphs(
                                 ox, oy = ch["origin"]
                                 place = seqnos.get((round(ox, 1), round(oy, 1)), NO_SEQ)
                                 typed.append((place, entry))
-                            if facts and entry[0] and not decoded:  # one for each span pair
-                                span_chars.append(glyph)
-                                how.append(
-                                    _HOW_CODES.get(ch.get("how"), "?" if "how" in ch else "-")
-                                )
                             items.append(glyph_reconcile.Item(text, gx0, gx1, cy, size))
                             if not text.isascii() and not glyph_reconcile.tex_font(font):
                                 fonts_exact = False
@@ -245,8 +201,6 @@ def line_glyphs(
                         elif inline and row[0] <= cy <= row[1]:
                             nearest = (abs(cx - (x0 if cx < x0 else x1)), entry)
                             (left if cx < x0 else right).append(nearest)
-                            if facts and _char_class(glyph) in _MATHS_CLASSES:
-                                (math_left if cx < x0 else math_right).append(nearest)
         drawn = ""
         if decoded and element.outline is not None:
             span, drawn, items = _decoded_span(typed, element.outline.marks, items)
@@ -255,8 +209,6 @@ def line_glyphs(
             return None
         left.sort(key=lambda pair: pair[0])
         right.sort(key=lambda pair: pair[0])
-        math_left.sort(key=lambda pair: pair[0])
-        math_right.sort(key=lambda pair: pair[0])
         return GlyphContext(
             span=GlyphContext.encode(span),
             before=GlyphContext.encode(g for _, g in left[:LINE_GLYPH_REACH]),
@@ -265,10 +217,6 @@ def line_glyphs(
             drawn=drawn,
             labels=" ".join(glyph_reconcile.edge_labels(items)),
             scr="".join(sorted(c for c in scripts if len(c) == 1 and c.isupper())),
-            how="".join(how),
-            lift=_lifts(span_chars) if facts else "",
-            math_before=GlyphContext.encode(g for _, g in math_left[:LINE_GLYPH_REACH]),
-            math_after=GlyphContext.encode(g for _, g in math_right[:LINE_GLYPH_REACH]),
         )
 
 

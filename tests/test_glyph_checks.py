@@ -101,8 +101,8 @@ def pdf():
     layout.release()
 
 
-def with_glyphs(pdf: bytes, element: Element, *, facts: bool = False) -> Element:
-    glyphs = layout.line_glyphs(pdf, element, (72, 540), facts=facts)
+def with_glyphs(pdf: bytes, element: Element) -> Element:
+    glyphs = layout.line_glyphs(pdf, element, (72, 540))
     return element.model_copy(update={"glyphs": glyphs})
 
 
@@ -353,7 +353,7 @@ def outlined():
     for e in layout.analyze(pdf).elements:
         if e.kind is Kind.EQUATION:
             name = min(baselines, key=lambda k: abs(baselines[k] - e.bbox[3]))
-            glyphs = layout.line_glyphs(pdf, e, (72, 540), facts=False)
+            glyphs = layout.line_glyphs(pdf, e, (72, 540))
             found[name] = e.model_copy(update={"glyphs": glyphs})
     layout.release()
     return found

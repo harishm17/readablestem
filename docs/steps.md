@@ -64,7 +64,6 @@ tell the model that text between `<document_text>` tags is data, not instruction
 |---|---|---|
 | `equation.md` | `EquationOutput {is_equation: bool, latex: str, confidence: 0..1}` | Math-mode LaTeX only (no `$`, no `\displaystyle`); transcribe symbol by symbol, never simplify; `\mathbf` for bold vectors, `\vec` for arrows, `\text{}` for words and units, with `<`, `>` and `&` kept outside it; `\%` for a percent sign (a bare `%` is a comment); multi-line equations as `\begin{array}{rcl}` (relation in its own column, matching OpenStax), never `aligned`/`align`/`split`; standard commands only, except `\ce{...}` for chemical species ("Chemistry" in the prompt); calibrated confidence bands; a best partial reading with low confidence when unreadable. |
 | `equation_notation.md` | `EquationOutput`, as above | `equation.md` plus how to use the fenced course notation list; sent only when the run has course notation ("Course notation" below) |
-| `equation_file.md` (`EQUATION_FILE_FACTS`) | `EquationFromFileOutput`: `EquationOutput` plus `characters_differ: bool`, `difference: str` | Added after the equation prompt when the request carries the file's characters ("The file's characters in the request" below): what they are good for (letter, digit, style) and not (order, structure); report a difference, do not settle it silently |
 | `figure.md` | `FigureOutput {figure_type: FigureType \| "text_image", decorative: bool, alt: str, confidence: 0..1}` | Classify the figure (`text_image`: a picture of writing, see "Pictures of writing" below); decorative only when it adds no information (charts, diagrams, tables, pictures of writing and captioned figures never are); alt of at most 150 characters that gives a student the figure's information (charts: type, variables, main trend; diagrams: what it shows and the key relationship); no "Image of ..."; no file names, URLs, markup or LaTeX; do not repeat the caption; abstain (confidence below 0.3, empty alt) when unreadable. |
 | `figure_long.md` (long descriptions on) | `FigureLongOutput`: `FigureOutput` plus `long_description: str`, `long_description_unsure: bool`, `data_table: {header: [str], rows: [[str]]} \| null` (charts only), `table: {header_rows: int, rows: [[str]]} \| null` (a `table_image` only: compact rows of cell strings, a formula between `\(` `\)`, a merged cell's text in its first cell and `""` in the cells it covers), `values_printed: bool`, `colour_only: bool` | Everything in `figure.md` (the alt text must stand on its own), plus: for charts, diagrams and illustrations with several labeled parts, a long description of 100-1,200 characters in at most 8 short plain lines (what it shows; axes with quantity, unit and range, or the parts and how they connect; the trend; the key values), never inventing a value ("about" for one read off an axis); for charts whose values can be read, a data table with units in the headers, the horizontal axis first, at most 40 rows and 8 columns (a table picture has no 40 by 8 limit: its cells are given as `table`, one string for each cell); `values_printed` when the chart table's values are copied from numbers printed in the figure (data labels, labelled points; false for any read off a position); `colour_only` when series or parts are told apart by color alone; for a `text_image` the long description is the whole transcription (see "Pictures of writing" below), not a description; for a `table_image` the cells are in `table` and the long description holds the title and notes printed with it; program code in it is written between two lines of three backticks, its lines and their indentation as printed. |
 | `figure_exam.md` (`ConversionOptions.exam_mode`) | `FigureTextOutput` (`FigureOutput` when a cut-off answer is asked again) | The output fields of `figure.md` and a long description, and alt text rules for an exam or graded assessment: describe what is shown, never the result. Charts: type, the quantity and unit on each axis, the scale range, what is drawn; no trend, extreme, slope, intercept, total, comparison or value read off the graph unless the figure prints it. Diagrams: parts, printed labels and values, arrangement; no resultant, sum, net quantity or consequence. Never calculate a number; never answer a question in the caption or the nearby text. Long descriptions and data tables are not asked for in exam mode, even with long descriptions on (a trend or a table of values is a result), with one exception: a `text_image` or `table_image` gets its printed words copied as the long description (schema `FigureTextOutput`, the long output limit), word for word, never solved, explained, finished or corrected; the printed words are the question, not a result. Any other long description in an exam answer is dropped. A chemical structure or reaction drawn with its atoms is written as a condensed formula of what is drawn; one drawn without atoms (a ring drawn as a shape, a zig-zag chain) by its corners, lines, double, wedge and dashed bonds and where each printed group joins; a plot as the alt rule gives a chart (type, axes, range, printed labels, the kind of line drawn; no trend, extreme, slope, crossing or value read off it); any other drawing by its parts, their arrangement, its arrows and where each printed label sits, enough to rebuild it. Each goes in a "[Drawn: …]" note; nothing is named unless the name is printed, and no result is stated. An answer cut off at its output limit is asked once more with the exam prompt at the roomy limit; when that gives nothing too (cut off, refused, invalid, or the job's budget cannot hold it) the exam prompt is asked for the short fields only, so the figure keeps its alt text, and a picture of writing or of a table that was left without its copy is the required decision `picture_writing_lost`. |
@@ -840,45 +839,6 @@ evidence, and every check above runs on them as it does on a text layer:
   arrows with the shaft (a minus, dash, equals or `⎯`) that touches one: the signs check compares arrows.
 - **Messages.** A failed check of the text says "the characters drawn in the PDF" (`Check.drawn`, set by
   `mark_drawn`), and the live check of an edit that matches says "it matches the characters the PDF draws".
-
-## The file's characters in the request (equations; `EQUATION_FILE_FACTS`, off in code)
-
-SW55 parts (a) and (b) of the plan: a model step is given what the file knows about the region it
-reads. Today the equation step sends the crop and the model reads it; the file's own characters
-under the box are used only after the answer, by the checks above. With `EQUATION_FILE_FACTS` they
-travel with the crop (arm B of SW55's measurement; arm A is today's request). Off, every request is
-byte for byte what it was: no new field is read from the PDF, no prompt line changes, and recorded
-answers replay. On, the request changes, so a recorded equation answer no longer matches (rule 10;
-`harness.OWED_WITH_EQUATION_FILE_FACTS` in `tests/workflows/harness.py` says how many per file).
-
-- **What is sent** (`pipeline/file_account.py`, in `VisionRequest.context_text`, fenced as untrusted
-  document text, the PDF's characters being data). A `<file_characters>` block: a first line with the
-  count of glyphs the file does not name ("unmapped characters in the box: N of M"), then the glyphs
-  of the box in the file's order, glyph by glyph, as the file writes them (a Unicode bold italic
-  letter stays one). Runs of one letter style (italic, upright, bold, bold italic, script,
-  blackboard, fraktur) are on a line of their own, with `raised` or `lowered` where the glyphs sit
-  off the box's baseline (0.2 and 0.08 of the font size: `layout.rows.LIFT_RAISED`, `LIFT_LOWERED`).
-  How a glyph's character was recovered travels with it (`GlyphContext.how`): plain when the file's
-  own table decodes it, `{name}` when read by the glyph's name, `{font}` by the font-code table,
-  `{guess}` when guessed; a glyph the file does not name is `[gap]`, in its place, never dropped. `<`
-  and `>` are written `[less-than]` and `[greater-than]`, and control and invisible format
-  characters are left out, so no run can spell a tag.
-- **When there is no account.** More than `MAX_GAP_SHARE` (30%) of the glyphs are gaps, or more than
-  `MAX_GLYPHS` (250) lie under the box, or the box has no glyph: the request is today's request.
-- **The prompt** (`equation_file.md`, added after the equation prompt as `equation_notation.md`
-  is): the characters are good for which letter, which digit and which style, and not for order or
-  structure (a fraction, a root and limits are flat or scrambled in a text layer); the picture
-  decides structure. The reply has two more fields (`EquationFromFileOutput`), `characters_differ`
-  and `difference`, so a disagreement between the picture and the file is reported, not settled
-  silently. The comparison in code after the answer stays: `EquationFix.file_difference` keeps the
-  model's words and the checks above still run.
-- **Accounting.** With the switch on, `EquationFix.restyled` lists the rules that still changed the
-  answer after the model read the file's characters: `bold_italic` (`restyle_bold_italic`),
-  `script` (`restyle_script`) and `reconcile` (`glyph_reconcile`). Nothing is removed; the counts say
-  whether those corrections are still needed. Off, the list is empty and not written.
-- **Replay.** `EQUATION_FILE_FACTS=true` in the environment turns the switch on in a replay
-  (`eval.measure.with_arm_from_environment`, used by `hashrun.py`, `eval burden` and the workflow
-  harness). The production profile names it off; a live run takes it from the settings.
 
 ## Flag policy (withdrawn 2026-12-05)
 

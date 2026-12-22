@@ -204,7 +204,6 @@ PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     "equation": ("latest-equations.json", "latest-document.json"),
     "equation_line": ("latest-equations.json", "latest-document.json"),
     "equation_notation": ("latest-equations.json", "latest-document.json"),
-    "equation_file": ("latest-equations.json", "latest-document.json"),
     "figure": ("latest-figures.json", "latest-document.json"),
     "figure_exam": ("latest-figures.json", "latest-document.json"),
     "figure_long": ("latest-figures.json", "latest-document.json"),

@@ -1149,7 +1149,6 @@ equation with no glyph under its box (a picture), have none. Display equations k
 The context also says whether the PDF is TeX-made with every non-ASCII
 glyph of the span in a TeX font (`tex`), the equation numbers printed at an edge of the box (`labels`) and
 the capitals drawn in an RSFS or EUSM face (`scr`): `docs/steps.md`, "Corrections from the glyphs".
-With `EQUATION_FILE_FACTS` it also says how each glyph's character was recovered (`how`: name, font table or guess), whether it sits raised or lowered off the baseline (`lift`) and the math glyphs on each side of the box on its row (`math_before`, `math_after`); with the switch off these stay empty and are not written: `docs/steps.md`, "The file's characters in the request".
 
 ### Lists
 
@@ -1778,9 +1777,7 @@ page (size, PDF page label, text rows, big pictures) and the file's `/Creator`.
   TeX's extension fonts; a sized variant such as `summationdisplay` is its base character, a
   built-up piece the Unicode piece character: `⎧ ⎨ ⎩ ⎪ ⎮ ⎯ ⏐`); (3) `font_codes.remap`, by font
   name; (4) `glyph_names.mark_gaps`: a glyph still undecoded becomes `output_chars.GAP` (U+2BD1), not
-  U+FFFD and not dropped. A raw character says how it was read in `"how"`: `"name"`, `"font"` or
-  `"gap"` (no key: the file's own table). Nothing reads the key yet; it is there to tell a
-  recovered character from a decoded one. A raw character becomes a glyph by font and origin
+  U+FFFD and not dropped. A raw character becomes a glyph by font and origin
   (`page.get_texttrace()` lists the glyph ids MuPDF drew), and by the character the text layer gave
   it, because TeX draws an overlay (the slash of `\l`) at the origin of the letter it crosses; a
   glyph two names would fit is left alone. A glyph's name is read once per font and page, and only

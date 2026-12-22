@@ -104,13 +104,6 @@ class Settings(BaseSettings):
     # request's user message (T3-23). Claude only. On by default: the same answers on the
     # development sets, 6-10% less per call once the cache is warm (docs/eval.md "Model cost").
     anthropic_notice_in_system: bool = True
-    # The equation request carries the characters the file stores under the box, glyph by glyph,
-    # as the file's own account (`pipeline/file_account.py`, prompt `equation_file`) (SW55 a).
-    # Off: every request is what it was.
-    # Turning it on changes the equation request, so the recorded answers of the equations with
-    # glyphs stop matching; it comes with a re-recording and a PIPELINE_VERSION bump.
-    # Production's value is in the profile.
-    equation_file_facts: bool = False
     # A model groups and orders each page's text (`pipeline/page_order.py`, docs/layout.md "The
     # model's page order"): one call a page with the page picture and the items layout found,
     # whose answer is checked and then laid over layout's rules (`layout.analyze(page_order=...)`).

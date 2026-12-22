@@ -468,8 +468,6 @@ _WAIT = "how long a call may take, not what is asked or accepted"
 UNGUARDED_CONSTANTS: dict[str, dict[str, str]] = {
     "readablestem.pipeline.equation_step": {
         "SPEECH_VERSION": _VERSION_NUMBER,
-        "FENCE_LIMIT": "imported from `models.base`: how much document text any fence keeps, "
-        "shared by every step, not an accept rule",
     },
     "readablestem.pipeline.table_step": {
         "MAX_TABLE_CELLS": _SAFETY_LIMIT,

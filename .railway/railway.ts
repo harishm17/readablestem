@@ -130,7 +130,6 @@ const appVariables = [
 // set in the dashboard is not deleted by the next apply. The production value of each
 // behaviour setting named here is in src/readablestem/ops/production.profile.toml, not here.
 const webOnlyVariables = [
-  "EQUATION_FILE_FACTS",
   "FEATURE_BATCH_ZIP",
   "FEATURE_BEAMER_SOURCE",
   "FEATURE_CLASS_LINK",

@@ -128,11 +128,10 @@ from readablestem.core.types import (
     Status,
 )
 from readablestem.models import router
-from readablestem.models.base import FENCE_LIMIT, T, VisionClient, VisionRequest
+from readablestem.models.base import T, VisionClient, VisionRequest
 from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import (
     equation_images,
-    file_account,
     glyph_reconcile,
     layout,
     math_canonical,
@@ -174,9 +173,6 @@ NOTATION_PROMPT_VERSION = load_prompt(NOTATION_PROMPT_NAME).version
 # Appended to either prompt when an inline equation comes with its line, span boxed
 # (`layout.crop_line`); the version names both parts.
 LINE_PROMPT_NAME = "equation_line"
-# Appended to either prompt, before the line part, when the request carries the file's account of
-# the box (`Settings.equation_file_facts`, `pipeline.file_account`); the version names it too.
-FILE_PROMPT_NAME = "equation_file"
 
 # The page reader's second reading (`Element.page_latex`). Agreement of the crop's reading with
 # it lifts a usable answer whose checks all pass to this confidence. The main model reads every
@@ -228,21 +224,6 @@ class EquationOutput(BaseModel):
     )
     confidence: float = Field(
         ge=0, le=1, description="Probability that the LaTeX matches the image symbol for symbol."
-    )
-
-
-class EquationFromFileOutput(EquationOutput):
-    """`EquationOutput` plus the report of a request that carried the file's characters
-    (prompt `equation_file.md`): where the picture and the characters differ, the reply says so
-    instead of settling it silently. Not asked for when the request has no characters."""
-
-    characters_differ: bool = Field(
-        description="True when the picture shows a letter, digit, symbol or style that the "
-        "file's characters do not, or the characters have one the picture does not."
-    )
-    difference: str = Field(
-        description="At most 200 characters: what differs, naming the symbols. Empty when "
-        "characters_differ is false."
     )
 
 
@@ -1074,10 +1055,6 @@ class _Candidate:
     corrections: list[str] = field(default_factory=list)
     model_latex: str | None = None
     label: str | None = None
-    # The restyles that changed the reading (`EquationFix.restyled`) and what the reader said
-    # differs between the picture and the file's characters (`EquationFix.file_difference`).
-    restyled: list[str] = field(default_factory=list)
-    file_difference: str | None = None
 
     @property
     def valid(self) -> bool:
@@ -1279,17 +1256,9 @@ def _evaluate(
         return candidate
     span = element.glyphs.span_glyphs if element.glyphs is not None else ()
     base = evidence(element)  # the characters the PDF gives; an equation number leaves it below
-    read = read_latex(output.latex)
-    candidate.latex = restyle_bold_italic(read, base.text, span)
-    if candidate.latex != read:
-        candidate.restyled.append("bold_italic")
+    candidate.latex = restyle_bold_italic(read_latex(output.latex), base.text, span)
     if element.glyphs is not None:
-        before = candidate.latex
         candidate.latex = glyph_reconcile.restyle_script(candidate.latex, element.glyphs.scr)
-        if candidate.latex != before:
-            candidate.restyled.append("script")
-    if isinstance(output, EquationFromFileOutput) and output.characters_differ:
-        candidate.file_difference = output.difference.strip() or "differs"
     if display == "inline":
         candidate.latex = strip_trailing_punctuation(candidate.latex, trailing_marks(base))
         candidate.latex = drop_neighbour_brackets(candidate.latex, base.text)
@@ -1671,8 +1640,6 @@ def _fix(
                 speech_version=SPEECH_VERSION,
                 display=display,
                 model_latex=candidate.model_latex if candidate.corrections else None,
-                file_difference=candidate.file_difference,
-                restyled=candidate.restyled if settings.equation_file_facts else [],
             )
         return Fix(
             element_id=element.id,
@@ -1752,24 +1719,12 @@ def transcribe(
         prompt = load_prompt(PROMPT_NAME)
     images = [png]
     instructions, version = prompt.text, prompt.version
-    # The file's own account of the box, when the setting is on and it has one worth sending
-    # (`file_account`): without it the request, its prompt and its reply schema are today's.
-    account = file_account.account(element.glyphs) if settings.equation_file_facts else None
-    schema: type[EquationOutput] = EquationOutput
-    if account is not None:
-        file = load_prompt(FILE_PROMPT_NAME)
-        instructions = instructions.rstrip("\n") + "\n" + file.text
-        version = f"{version}+{file.version}"
-        schema = EquationFromFileOutput
     if line_png is not None:
         line = load_prompt(LINE_PROMPT_NAME)
         images.append(line_png)
         instructions = instructions.rstrip("\n") + "\n" + line.text
         version = f"{version}+{line.version}"
     display: Display = element.display or "block"
-
-    def with_account(text: str | None) -> str | None:
-        return text if account is None else f"{account}\n\n{text}" if text else account
 
     def attempt(model: str) -> _Candidate:
         request = VisionRequest(
@@ -1778,14 +1733,12 @@ def transcribe(
             prompt_version=version,
             instructions=instructions,
             images=images,
-            context_text=with_account(context_text),
+            context_text=context_text,
             max_output_tokens=output_limit(model),
             image_detail="high",
             effort=settings.anthropic_effort_equation,
-            # the account is data too: the fence's own limit is for the text around the box
-            context_limit=None if account is None else FENCE_LIMIT + len(account) + 2,
         )
-        output, calls = _call(client, request, schema, settings)
+        output, calls = _call(client, request, EquationOutput, settings)
         return _evaluate(
             output,
             calls,
