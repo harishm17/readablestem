@@ -84,7 +84,7 @@ def walk(page, site, job: str, check) -> None:
     # A form from before that change (the version it carries is now old).
     page.goto(f"{url}?item=p1-e1")
     page.evaluate("document.querySelectorAll('input[name=version]').forEach(i => i.value = '0')")
-    page.get_by_role("button", name="Accept table 1").click()
+    page.get_by_role("button", name="Keep as image (table 1)").click()
     page.locator(".error-summary").wait_for()
     check("a stale form refused")
     page.goto(f"{url}?item=p1-e3")

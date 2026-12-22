@@ -202,11 +202,6 @@ class UploadGate:
         with self._lock:
             self._users.discard(user_id)
 
-    @property
-    def in_progress(self) -> int:
-        with self._lock:
-            return len(self._users)
-
 
 class _InMemoryParser(MultiPartParser):
     # Keep the file in memory (the default spools to a temp file after 1 MB) so document

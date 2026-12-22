@@ -235,10 +235,10 @@ def test_uploads_in_progress_are_bounded_in_total_and_per_user(web):
             gate.leave(other)
     assert count(web, Job) == 0
 
+    # The place is free again after a success and after a rejection: no 429 follows either.
     assert upload(web.browser, make_pdf(1)).status_code == 303
-    assert gate.in_progress == 0  # released after a success ...
     assert upload(web.browser, b"not a pdf").status_code == 415
-    assert gate.in_progress == 0  # ... and after a rejection
+    assert upload(web.browser, make_pdf(2)).status_code == 303
 
 
 def test_daily_page_quota_returns_429_and_changes_nothing(web):
