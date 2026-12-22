@@ -83,6 +83,14 @@ def test_accepted_fix_has_latex_mathml_speech_checks_and_calls():
         (r"x = 1 \tag{3.2} \label{eq:a} \nonumber", "x = 1"),
         # a Markdown code fence around the answer
         ("```latex\nx = 1\n```", "x = 1"),
+        # looks only: gone, with what they are applied to kept
+        (r"\textcolor{red}{x}\phantom{y} + \smash{z}", r"{x}\; + {z}"),
+        # another spelling of what the converter sets right
+        (r"\prescript{14}{6}{\mathrm{C}}", r"{}^{14}_{6}{\mathrm{C}}"),
+        (r"\cancelto{0}{x}", r"\overset{0}{\cancel{x}}"),
+        (r"\SI{9.8}{m/s^2}", r"9.8\,\mathrm{m/s^{2}}"),
+        # one the converter gets wrong, and a unit in macros: left for the check to refuse
+        (r"\sideset{_1}{}\sum \SI{3}{\kilo\gram}", r"\sideset{_1}{}\sum \SI{3}{\kilo\gram}"),
     ],
 )
 def test_clean_latex(raw, clean):

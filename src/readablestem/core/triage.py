@@ -185,7 +185,6 @@ REASONS: tuple[Reason, ...] = (
         "case_mismatch",
         "species_mismatch",
         "accent_mismatch",
-        "mark_mismatch",
         # a letter the course's notation memory has settled (what the instructor stated) written
         # in another style than the course says; a style difference on any other letter is a note
         "course_notation_mismatch",

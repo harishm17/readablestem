@@ -17,13 +17,9 @@ import pymupdf
 
 from readablestem.core.mathchars import base_char
 from readablestem.core.types import (
-    DRAWN_TYPED,
-    GLYPH_STYLE_CODES,
     BBox,
     Element,
     GlyphContext,
-    OutlineMark,
-    drawn_code,
 )
 from readablestem.pipeline import (
     chem,
@@ -34,7 +30,6 @@ from readablestem.pipeline import (
     glyph_strokes,
     page_type,
 )
-from readablestem.pipeline.layout import outline_table
 from readablestem.pipeline.layout.access import (
     TEXT_FLAGS,
     _cached_page,
@@ -75,55 +70,6 @@ from readablestem.pipeline.parse import is_math_alphanumeric
 _BIG_OPERATORS = frozenset("\u222b\u222c\u222d\u222e\u2211\u220f\u2210\u221a")
 LINE_GLYPH_REACH = 24  # glyphs either side of the span `line_glyphs` keeps, nearest first
 LINE_GLYPH_ROW = 0.5  # x the span's height: how far off the span's row a neighbour may sit
-NO_SEQ = 1 << 30  # the place in the content stream of a drawing or glyph that has none: last
-_STYLE_OF_CODE = {code: style for style, code in GLYPH_STYLE_CODES.items()}
-
-
-def _text_seqnos(page: pymupdf.Page) -> dict[tuple[float, float], int]:
-    """The place in the page's content stream of each typed glyph, by its origin rounded to a
-    tenth of a point (`get_texttrace`): the number a drawing of `get_cdrawings` shares
-    (`OutlineMark.seq`), so typed and decoded characters can be put in one order."""
-    out: dict[tuple[float, float], int] = {}
-    for run in glyph_boxes.trace(page):
-        for ch in run["chars"]:
-            ox, oy = ch[2]
-            out[(round(ox, 1), round(oy, 1))] = run["seqno"]
-    return out
-
-
-def _mark_item(mark: OutlineMark) -> glyph_reconcile.Item:
-    """A decoded mark as the place of a glyph (`edge_labels`): the size it is drawn at is its
-    height over its class's height, in the em of the fonts' 1000 units."""
-    x0, y0, x1, y1 = mark.box
-    height = outline_table.classes()[mark.cls].h
-    size = (y1 - y0) / height * 1000 if height > 0 else y1 - y0
-    return glyph_reconcile.Item(mark.char, x0, x1, (y0 + y1) / 2, size)
-
-
-def _decoded_span(
-    typed: Sequence[tuple[int, tuple[str, str | None]]],
-    marks: Sequence[OutlineMark],
-    items: list[glyph_reconcile.Item],
-) -> tuple[list[tuple[str, str | None]], str, list[glyph_reconcile.Item]]:
-    """The span of a complete decode: the typed glyphs of the box (each with its place in the
-    content stream) and the decoded marks, in that order, a typed glyph first where both have
-    the same place; `GlyphContext.drawn` for each pair; and the places of both for
-    `edge_labels`."""
-    merged: list[tuple[int, int, int, OutlineMark | None, tuple[str, str | None] | None]] = [
-        (place, 0, n, None, glyph) for n, (place, glyph) in enumerate(typed)
-    ]
-    merged += [(NO_SEQ if m.seq < 0 else m.seq, 1, n, m, None) for n, m in enumerate(marks)]
-    merged.sort(key=lambda m: m[:3])
-    span: list[tuple[str, str | None]] = []
-    drawn: list[str] = []
-    for _, _, _, mark, glyph in merged:
-        if mark is not None:
-            span.append((mark.char[:1], _STYLE_OF_CODE.get(mark.style)))
-            drawn.append(drawn_code(mark.cls))
-        elif glyph is not None:
-            span.append(glyph)
-            drawn.append(DRAWN_TYPED)
-    return span, "".join(drawn), [*items, *(_mark_item(m) for m in marks)]
 
 
 def line_glyphs(
@@ -136,17 +82,7 @@ def line_glyphs(
     """The glyphs of an equation's span and, for an inline equation, of the line it sits in
     (the region of `crop_line`, `_line_clip`): those on the span's own row, left and right of
     it, nearest first (`LINE_GLYPH_REACH` each; `reach` False: none). A display equation has its
-    own glyphs only. None when the page is turned, or no glyph lies under the span (a picture).
-
-    An element whose outline decode is complete (`Element.outline`, a picture equation drawn as
-    filled outlines) has the characters its marks are in its span as well: the typed glyphs of
-    the box and the decoded marks, both in the order of the page's content stream (a typed
-    glyph's place is its `get_texttrace` number, a mark's its drawing's); a thin rule is no
-    character and a typed space is left out. `GlyphContext.drawn` says which pair is which and
-    the class of each mark. `tex` is False and `scr` holds no mark, because a rewrite of a
-    reading toward the PDF's characters needs the PDF to name them exactly, and a decoded mark
-    is named by its class. The neighbours, and every other element's span, are read as ever."""
-    decoded = element.outline is not None and element.outline.complete
+    own glyphs only. None when the page is turned, or no glyph lies under the span (a picture)."""
     with _cached_page(pdf_bytes, element.page) as page:
         if page is None:
             raise ValueError(f"element page {element.page} is not in the PDF")
@@ -162,10 +98,9 @@ def line_glyphs(
         items: list[glyph_reconcile.Item] = []
         fonts_exact = page_type.producer_hint(cast("pymupdf.Document", page.parent)) == "tex"
         scripts: set[str] = set()
-        seqnos = _text_seqnos(page) if decoded else {}
-        typed: list[tuple[int, tuple[str, str | None]]] = []  # a decoded span: place, glyph
-        left: list[tuple[float, tuple[str, str | None]]] = []
-        right: list[tuple[float, tuple[str, str | None]]] = []
+        left: list[tuple[float, tuple[str, str | None], str]] = []
+        right: list[tuple[float, tuple[str, str | None], str]] = []
+        span_fonts: list[str] = []
         for block in _text_blocks(page, clip=clip):
             if block.get("type") != 0:
                 continue
@@ -183,34 +118,30 @@ def line_glyphs(
                         glyph = _Char(text, gx0, gy0, gx1, gy1, ch["origin"][1], size, font, flags)
                         entry = (" " if glyph.blank else glyph.styled, glyph_style(glyph))
                         if x0 - 0.5 <= cx <= x1 + 0.5 and y0 - 0.5 <= cy <= y1 + 0.5:
-                            if not decoded:
-                                span.append(entry)
-                            elif entry[0].strip():
-                                ox, oy = ch["origin"]
-                                place = seqnos.get((round(ox, 1), round(oy, 1)), NO_SEQ)
-                                typed.append((place, entry))
+                            span.append(entry)
+                            span_fonts.append(font)
                             items.append(glyph_reconcile.Item(text, gx0, gx1, cy, size))
                             if not text.isascii() and not glyph_reconcile.tex_font(font):
                                 fonts_exact = False
                             if text.isalpha() and glyph_reconcile.script_font(font):
                                 scripts.add(base_char(text))
                         elif inline and row[0] <= cy <= row[1]:
-                            nearest = (abs(cx - (x0 if cx < x0 else x1)), entry)
+                            nearest = (abs(cx - (x0 if cx < x0 else x1)), entry, font)
                             (left if cx < x0 else right).append(nearest)
-        drawn = ""
-        if decoded and element.outline is not None:
-            span, drawn, items = _decoded_span(typed, element.outline.marks, items)
-            fonts_exact = False
         if not any(c.strip() for c, _ in span):
             return None
         left.sort(key=lambda pair: pair[0])
         right.sort(key=lambda pair: pair[0])
         return GlyphContext(
             span=GlyphContext.encode(span),
-            before=GlyphContext.encode(g for _, g in left[:LINE_GLYPH_REACH]),
-            after=GlyphContext.encode(g for _, g in right[:LINE_GLYPH_REACH]),
+            before=GlyphContext.encode(g for _, g, _ in left[:LINE_GLYPH_REACH]),
+            after=GlyphContext.encode(g for _, g, _ in right[:LINE_GLYPH_REACH]),
+            fonts=(
+                tuple(span_fonts),
+                tuple(font for _, _, font in left[:LINE_GLYPH_REACH]),
+                tuple(font for _, _, font in right[:LINE_GLYPH_REACH]),
+            ),
             tex=fonts_exact,
-            drawn=drawn,
             labels=" ".join(glyph_reconcile.edge_labels(items)),
             scr="".join(sorted(c for c in scripts if len(c) == 1 and c.isupper())),
         )

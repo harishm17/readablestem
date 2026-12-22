@@ -21,11 +21,13 @@ def say(latex: str) -> str:
     [
         # formulas: counts are numbers, element symbols are spelled
         (r"\ce{H2O}", "H 2 O"),
+        (r"\ce{S8}", "S 8"),  # stated as chemistry, so one letter with a count is a formula too
         (r"\mathrm{NaHCO_3}", "N a H C O 3"),  # letters that are symbols all the way through
         # ions: the charge is a sign, with its number first
         (r"\ce{Na+}", "N a plus"),
         (r"\ce{CH3CO2-}", "C H 3 C O 2 minus"),
         (r"\ce{CO2(g)}", "C O 2 gas"),
+        (r"\mathrm{NO}(aq)", "N O aqueous"),  # the state typed as maths
         (r"\ce{Na+ + Cl- -> NaCl}", "N a plus, plus C l minus reacts to form N a C l"),
         # two-letter symbols with a count are formulas: the state, the arrow and the brackets read
         (

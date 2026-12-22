@@ -3149,9 +3149,8 @@ as for the proposal. What fails is said in plain words, in three kinds:
   required decision: `symbol_mismatch`, `text_layer_mismatch`, `style_mismatch`, `course_notation_mismatch`, `glyph_style_mismatch` (for a
   proposal these are notes, except the course's own notation, since 2026-12-05; a typed edit is held to
   all three: a person is present and has **Use my edit anyway**, and an edit has no second reading to
-  settle it), `sign_mismatch`, `number_mismatch`, `case_mismatch`, `species_mismatch`, `accent_mismatch`, `mark_mismatch`
-  (a bracket, comma, dot, prime or other mark the formula draws that the edit lacks, or the reverse; only for a
-  formula drawn as outlines whose decode is complete)): not used. The card says what differs, in the compare table's words
+  settle it), `sign_mismatch`, `number_mismatch`, `case_mismatch`, `species_mismatch`, `accent_mismatch`):
+  not used. The card says what differs, in the compare table's words
   ("The ω is bold in the PDF (a vector) but plain in your edit."), and offers **Use my
   edit anyway** (the PDF's text is sometimes wrong). Choosing it saves the edit with the
   failed checks kept on the fix, and its `ReviewEdit` records `"anyway": true`;
@@ -3746,7 +3745,8 @@ whose write was then refused as stale is spent.
 
 `pipeline/page_reader_layer_check.py` (docs/page-reader.md, "The text-layer check") compares the
 reader's words with the PDF's own text at $0 and leaves a note of kind `layer` where it put a
-word back (other stretches it cannot settle are only counted). Those notes are the reviewer's:
+word back or where a number, sign or unit differs (other stretches it cannot settle are only
+counted). Those notes are the reviewer's:
 the split view shows them on
 the page's card under "Checked against the page's own text" (`web.reading_chips.layer_notes`,
 `PageView.layers`), and they are never written in the student's file

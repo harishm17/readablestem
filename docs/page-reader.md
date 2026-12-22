@@ -122,7 +122,8 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   cite no layer lines. It aligns the page's words with the words of the blocks the reader wrote (word
   level first, then letters inside the gaps; digits count), leaving out page furniture (the
   lines layout's own ledger let go of as running heads, footers and page numbers, and a line of
-  page digits at the edge), the margin band, the pictures' own text and maths runs. A stretch
+  page digits at the edge), the margin band, the pictures' own text, maths runs and lines with a
+  character the layer cannot name or its font names wrongly (docs/steps.md, "Glyph checks"). A stretch
   with no partner is not a flag when it has `MOVED_MIN` or more letters and stands as a run of
   the same words in one stretch of the output that has no layer partner either (it moved within
   the page), when every line it touches is a line of `MOVED_MIN` or more letters
@@ -138,7 +139,10 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   never as LaTeX. Every other stretch is counted (`layer_unrestored`) and not noted: in a blind
   check of the notes on census pages (2026-12-11) 1 of 12 was a real loss, the rest words the
   reader wrote in another block, running heads outside the margin band and pieces of
-  equations. The check reports and repairs only: a page it cannot judge
+  equations. A wrong digit, sign or unit inside a sentence is noted (`layer_numbers_noted`): the
+  words of a text are compared with the lines it cites, signs and all, and one word that differs
+  between two words that agree, and is a number or stands beside one, gets a "layer" note with both
+  readings. The reading is not changed. The check reports and repairs only: a page it cannot judge
   is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
   record also counts the letters compared (`layer_letters`), the flags (`layer_flags`) and the
   time in ms (`layer_ms`).

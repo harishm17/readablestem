@@ -144,9 +144,6 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("equation.text_layer_accents", "accent_mismatch"): "An accent differs from the PDF (a hat "
     "or tilde dropped or added, or a tilde for a hat, a check for a breve), so look at "
     "the marks over the letters in the image.",
-    ("equation.drawn_marks", "mark_mismatch"): "A bracket, comma, dot, prime or other mark differs "
-    "from the characters drawn in the PDF (one dropped, added or changed), so look at the "
-    "brackets, punctuation and dots in the image.",
     ("equation.text_layer_species", "species_mismatch"): "A formula, charge, state or arrow "
     "differs from the PDF (a count, element or minus sign changed, a reaction cut short, or "
     "a neighboring word taken in), so compare each formula with the image.",
@@ -599,9 +596,13 @@ NOTICE_MESSAGES: dict[str, str] = {
     "that do not depend on seeing the color.",
     "scripts_flattened": "Raised or lowered text here (an exponent, a charge, a subscript) "
     "could not be kept and is written on the line, so look at whether it reads right.",
-    "layer_words_noted": "Pages where the reading had left out words that the PDF's own text "
-    "has: {count}. The words were put back, and the review page notes each place. Students do "
-    "not see these notes; compare each place with the PDF.",
+    "layer_words_noted": "Pages where the reading differed from the PDF's own text in words left "
+    "out or in a number, sign or unit: {count}. Missing words were put back; a number, sign or "
+    "unit was kept as read. The review page notes each place. Students do not see these notes; "
+    "compare each place with the PDF.",
+    "signs_misnamed": "Formulas set in a font that gives some of its signs the wrong name (an "
+    "equals sign stored as “¼”, for example): {count}. Those signs were read from the picture and "
+    "could not be compared with the PDF's own text.",
     "struck_text": "Text struck through on the page is kept, shown struck through and read "
     "out as deleted: if students no longer need it, take it out with the page tools.",
     "struck_not_kept": "Something in this table or equation is struck through on the page. The "
@@ -812,13 +813,6 @@ class Explained:
     counted: bool = False  # the sentence already holds the notice's count (a notice's "{count}")
 
 
-def _drawn_wording(text: str) -> str:
-    """`text` for a formula the PDF draws as outlines: its characters are drawn, not stored."""
-    return text.replace("the text stored in the PDF", "the characters drawn in the PDF").replace(
-        "the PDF stores at", "the PDF draws at"
-    )
-
-
 # The same decision when the model gave a reading: its own copy of the picture (for a table, its
 # rows as it gave them), which nobody has corrected. It is in no file a student gets until the
 # reviewer decides with "Save and accept".
@@ -847,8 +841,6 @@ def explain_check(check: Check, *, fix: Fix | None = None) -> Explained:
     ):
         text = PICTURE_TEXT_PROPOSED
     if text is not None:
-        if check.drawn:
-            text = _drawn_wording(text)
         return Explained(text, code, known=True)
     if check.name.startswith(AXE_RULE_PREFIX) and check.code:
         return Explained(AXE_RULE_MESSAGE.format(rule=check.code), code, known=True)

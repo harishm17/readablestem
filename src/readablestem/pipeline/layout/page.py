@@ -17,7 +17,7 @@ import pymupdf
 
 from readablestem.core.types import BBox, Kind, union
 from readablestem.pipeline import baseline_rules, named_links, page_type, tables
-from readablestem.pipeline.layout import entries, outlines, regions
+from readablestem.pipeline.layout import entries, regions
 from readablestem.pipeline.layout.blocks import (
     _TEXT_BLOCKS,
     EQUATION_IMAGE_REASON,
@@ -549,7 +549,6 @@ def _page_blocks(
                     text=None,
                     reasons=[EQUATION_IMAGE_REASON, *figure.reasons],
                     label=figure.number,
-                    pictures=(figure,),
                     taken=figure.number_chars,
                 )
             )
@@ -663,7 +662,6 @@ def _page_blocks(
             margins,
         )
     )
-    outlines.resolve(paths, outlines.pictures_of(final))
     _mark_ink(final, paths, size)
     lap("blocks")
     document.ledger(number).drop(
@@ -1373,7 +1371,6 @@ def _leftover_drawings(
                     box,
                     text=None,
                     reasons=reasons,
-                    pictures=(_Figure(box, paths=len(members), members=members),),
                 )
             )
     return figures, marks

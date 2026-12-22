@@ -59,6 +59,30 @@
   page number read out.
 - On a slide, a line or a wide picture above the title is left out only when it repeats from slide
   to slide; it was dropped from every slide without a notice.
+- A font that stores a sign under the wrong name (a journal's printed "=" stored as "¼") no longer
+  makes every formula set in it a question. The document's own readings say which characters a font
+  names wrongly; those say nothing for or against a reading, in the equation checks and in the page
+  reader's comparison alike, and the file gets one note (`signs_misnamed`). A wrong digit or letter
+  in such a formula still asks.
+- A wrong digit, sign or unit in an ordinary sentence of a typed page is noted for the reviewer, at
+  its place, with the reading and the PDF's own text; before, it passed without a word. It is a
+  note, not a question, and only where the words on both sides agree.
+- LaTeX that only changes how a formula looks (`\textcolor`, `\scriptstyle`, `\phantom`, `\smash`)
+  no longer fails the whole formula, and `\cancelto`, `\prescript`, `\ket`, `\bra`, `\dddot`, `\SI`
+  and `\qty` with a plain unit, `\genfrac` for a fraction or a binomial, `smallmatrix`, `rcases` and
+  an underlined space (a line to fill in) are converted and spoken. `\sideset`, `\SI` with unit
+  macros and `\genfrac` with other brackets are still refused.
+- The decoder that named the characters of a formula drawn as outlines is gone, with its table of
+  7,758 glyph shapes: it worked for one publisher's fonts and named nothing in 187 unseen files.
+  Such a formula is read from its picture, as every other drawn formula already was.
+- Whether something is chemistry is decided once, where the page's MathML is written, and the spoken
+  reading follows that answer; the speech had a second set of rules. `\mathrm{CO}_{2}`,
+  `{}^{4}_{2}\mathrm{He}` and `2\mathrm{NO}` are now chemistry in the page as they are in `\ce`, and a
+  formula with one symbol (`\ce{S8}`) is said "S 8". A graph `\mathrm{K}_5`, a Reynolds number
+  `\mathrm{Re}_2` and `5\mathrm{N}` are no longer marked as chemistry. Speech version 7: a stored
+  reading is made again when it is shown.
+- A bold digit (`\mathbf{0}`, the zero vector; `{\bf 1}`, the vector of ones) keeps its bold in the
+  page and in the reading, "bold 0", as a bold letter does.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

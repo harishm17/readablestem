@@ -31,7 +31,7 @@ from readablestem.pipeline import (
     slides,
     tables,
 )
-from readablestem.pipeline.layout import outlines, ownership, regions
+from readablestem.pipeline.layout import ownership, regions
 from readablestem.pipeline.layout.access import (
     _LOCK,
     _check_content,
@@ -413,8 +413,6 @@ def _read_page(
     rows = _page_rows(page, raw, kind.text.covered, ledger)
     colours = _text_colours(rows)
     paths = _page_paths(page, drawings, seen, colours)
-    if not page.rotation:  # a sideways page's drawings are read in its own frame: no decode
-        outlines.read_marks(paths, drawings, colours)
     return rows + _field_rows(fields, rows), paths, kind
 
 

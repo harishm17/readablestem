@@ -68,7 +68,7 @@ class NamesLostError(ValueError):
     left in the output. The message never contains the input."""
 
 
-def _braced(latex: str, start: int) -> int | None:
+def braced(latex: str, start: int) -> int | None:
     """Index of the `}` closing the group whose `{` is at `start - 1`, or None."""
     depth = 1
     i = start
@@ -121,7 +121,7 @@ def text_spans(latex: str) -> list[tuple[int, int]]:
             spans.append((match.start(), match.end()))
             cursor = match.end()
         elif match.group("text") is not None:
-            end = _braced(latex, match.end())
+            end = braced(latex, match.end())
             if end is None:
                 break
             spans.append((match.end(), end))
@@ -150,7 +150,7 @@ def font_group_spans(latex: str) -> list[tuple[int, int]]:
             gap = len(rest) - len(rest.lstrip())
             if rest[gap : gap + 1] == "{":
                 start = match.end() + gap + 1
-        if start is not None and (end := _braced(latex, start)) is not None:
+        if start is not None and (end := braced(latex, start)) is not None:
             spans.append((start, end))
     return spans
 
@@ -173,7 +173,7 @@ def flatten_nested_text(latex: str) -> str:
             continue  # a comment or a `\verb`, or inside what is flattened already
         inner = latex[start:end]
         while (nested := _NESTED_TEXT.search(inner)) is not None:
-            close = _braced(inner, nested.end())
+            close = braced(inner, nested.end())
             if close is None:
                 break
             inner = inner[: nested.start()] + inner[nested.end() : close] + inner[close + 1 :]
@@ -225,7 +225,7 @@ def mark_names(latex: str) -> tuple[str, list[str]]:
             if match.group("name") is None:
                 cursor = match.end()  # an escape, a text command's `{` or another command
                 continue
-            end = _braced(text, match.end())
+            end = braced(text, match.end())
             if end is None:
                 break
             cursor = end + 1

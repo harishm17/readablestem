@@ -82,6 +82,9 @@ INVISIBLE_TIMES = "⁢"
 # speech was given, so a reading can say which of the page's tokens it took as a unit
 # (`pipeline.speech.unit_tokens`). Nothing else writes it.
 SOURCE = "data-source-token"
+# Kept, under `for_speech`, on a node of a row the shaping found to be chemistry
+# (`pipeline.chem_mathml`, the one place that decides it): the speech reads the answer.
+CHEMISTRY = "data-chemistry"
 ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\ufeff"), None)
 MO_ASCII_MAP = {"-": "\u2212", "'": "\u2032"}  # minus sign, prime
 TRAILING_PUNCT = {".", ",", ";"}
@@ -332,6 +335,8 @@ def _normalize_node(
     attrs = _normalize_attrs(elem)
     if for_speech and elem.get(SOURCE):
         attrs[SOURCE] = elem.get(SOURCE, "")  # where the token stood (`SOURCE`)
+    if for_speech and elem.get(CHEMISTRY):
+        attrs[CHEMISTRY] = "true"
     if for_speech and tag == "mtd" and elem.get(TYPED_EMPTY_CELL):
         attrs[TYPED_EMPTY_CELL] = "true"  # an entry the writer left empty, not spacing
     if for_speech and tag == "mtable" and elem.get(ALIGNED_ROWS):

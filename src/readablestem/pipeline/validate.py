@@ -195,7 +195,7 @@ ONE_ARG_COMMANDS = _words(
     """
     vec hat bar dot ddot tilde overline underline overrightarrow overleftarrow
     overleftrightarrow widehat widetilde check breve acute grave mathring overbrace
-    underbrace sqrt boxed cancel xrightarrow xleftarrow
+    underbrace sqrt boxed cancel xrightarrow xleftarrow dddot
     mathbf mathrm mathit mathcal mathbb mathsf mathtt mathfrak mathscr mathnormal
     boldsymbol bm text textrm textbf textit textsf texttt textnormal textup mbox
     operatorname operatorname* substack mathds
@@ -924,7 +924,7 @@ def rewrite_alignment_environments(latex: str) -> str:
     return "".join(parts)
 
 
-_CASES_BEGIN = re.compile(r"\\begin\{(d?cases|rcases)\*?\}")
+_CASES_BEGIN = re.compile(r"\\begin\{cases\}")
 
 
 def mark_cases_environments(latex: str) -> str:
@@ -1240,8 +1240,18 @@ def _has_empty_argument(elem: ET.Element, name: str) -> bool:
         return any(_blank(kid) for kid in kids[1:])
     if name in _OVER_UNDER_ELEMENTS:
         empty = [_blank(kid) for kid in kids[1:]]
+        if _is_line_to_fill(kids[0], kids[1:]):
+            return False
         return _blank(kids[0]) or all(empty) or (any(empty) and not _is_arrow(kids[0]))
     return False
+
+
+def _is_line_to_fill(base: ET.Element, marks: list[ET.Element]) -> bool:
+    """An underlined space (`\\underline{\\hspace{2cm}}`): the line a student writes on, which
+    the speech calls a blank."""
+    space = any(_local_name(e.tag) == "mspace" or "\u00a0" in (e.text or "") for e in base.iter())
+    under = [(mark.text, mark.get("accent")) for mark in marks]
+    return space and _blank(base) and under == [("_", "true")]
 
 
 def _is_arrow(elem: ET.Element) -> bool:
