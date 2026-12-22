@@ -28,6 +28,7 @@ the pipeline they were measured on, not of the current one ([results.md](results
 | `page-reader.md`, "What was measured" | The page reader on three small private sets and on 11 real course PDFs. The conclusions [stay](page-reader.md) |
 | `security.md`, "Pre-launch audit: findings" and "Scanners" | The audit of 2026-10-14: nine findings, all fixed or settled, and the triage of the scanners' reports |
 | `operations.md`, "What a document stores" | Stored bytes of fourteen documents, and what the page's pictures and the step records cost to load |
+| `deploy-railway.md`, parts cut | The first deploy of 2026-10-14 and its checklist, the memory measurements of 2026-11-03 and 2026-11-19, how the sandbox launcher's two faults on Railway were found, and the shape of an off-site backup to R2. The guide [stays](deploy-railway.md) |
 | `development.md`, "Scorer check on the sample" | The equation scorer on 30 known-correct readings, before and after a fix |
 | `steps.md`, parts cut | Replays behind the chemistry check, the letter-style check and course notation, and four sections on removed features: flag policy ([ADR 0011](decisions/0011-flag-policy-withdrawn.md)), page math pass ([ADR 0006](decisions/0006-page-math-pass.md)), page witness, second automated check ([ADR 0005](decisions/0005-decisions-api.md)) |
 | `eval-handwriting.md`, parts cut | The wrong readings one by one, the causes behind them, the fixes tried, the spend, "Doubtful symbols: tried, not shipped" and the second reader. The page itself [stays](eval-handwriting.md) |

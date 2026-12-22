@@ -533,8 +533,7 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    user (`uploads.UploadGate`). Each upload costs about three times its size in memory
    while it is read, copied and probed, so this keeps uploads to at most about 900 MB (three
    of the largest allowed, 100 MB each; near 100 MB for ordinary files) however many
-   requests arrive at once (the limit was set for Cloud Run's `--concurrency=20`; it was near
-   200 MB with 20 MB uploads, and the service now needs 2 GB: docs/deploy-railway.md, "Memory, CPU and request size"). Over the limit: a 503
+   requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). Over the limit: a 503
    (busy) or 429 (your own upload is still in progress) page with `Retry-After`, before
    the body is read;
 3. size: a declared `Content-Length` over the limit is refused before reading, and the
@@ -1217,7 +1216,7 @@ file goes through (`_place_files`: the probe, the page quota, the caps):
   after the limit is reached is refused unopened. With the defaults that is at the peak of a request
   about 425 MB (the body 100 MB held three times over, 300 MB, the text 24 MB, one document up to
   100 MB) against 300 MB for a plain large upload, so 3 at once (the upload gate) are about 1.3 GB against
-  900 MB, inside the 2 GB the web service is sized at: **a batch is now the largest consumer**, by that one
+  900 MB, inside the 4 GB a memory limit on the web service should be: **a batch is now the largest consumer**, by that one
   document and the text. The cap keeps it from growing with the large-upload limit beyond that; check this
   sum against
   the gate and the memory size whenever it changes;
