@@ -36,13 +36,9 @@ def block_pdf(label: str = "") -> bytes:
     return doc.tobytes()
 
 
-@pytest.mark.parametrize(
-    "kwargs",
-    [{"dpi": 0}, {"pad": -1.0}, {"max_side_px": 8}],
-)
-def test_crop_rejects_bad_arguments(kwargs):
+def test_crop_rejects_a_resolution_of_zero():
     with pytest.raises(ValueError):
-        crop(block_pdf(), element((100, 100, 200, 150)), **kwargs)
+        crop(block_pdf(), element((100, 100, 200, 150)), dpi=0)
 
 
 def test_crop_reports_unreadable_and_encrypted_pdfs_like_analyze():
@@ -185,12 +181,12 @@ def test_a_table_search_that_cannot_be_made_is_said_like_one_the_time_refused(
 ):
     # Every table search not made is said (`tables_not_searched`), not only the ones the
     # document's time refused: a table there may be read as plain text. No time limit stopped
-    # these, so the page is listed apart and no "not finished" fact follows.
+    # these, so the page is not listed and no "not finished" fact follows.
     target, name = (tables, fault[0]) if len(fault) == 1 else fault
     monkeypatch.setattr(target, name, value())
     slides = TABLE_SLIDES.read_bytes()
     result = analyze(slides, pages=[0], table_search_limited=False)
-    assert result.tables_not_made == [0] and result.tables_not_searched == []
+    assert result.tables_not_searched == []
     assert any(n.code == "tables_not_searched" and n.page == 0 for n in result.notices)
 
 
@@ -207,6 +203,5 @@ def test_a_page_that_is_only_a_drawing_does_not_say_its_table_search_was_not_mad
         shape.finish(color=(0, 0, 0.6), width=1)
     shape.commit()
     result = analyze(doc.tobytes(), table_search_limited=False)
-    assert result.tables_not_made == [0]
     assert [e.kind for e in result.elements] == [Kind.FIGURE]
     assert not [n for n in result.notices if n.code == "tables_not_searched"]

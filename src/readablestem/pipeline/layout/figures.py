@@ -383,8 +383,8 @@ def _edges(pix: pymupdf.Pixmap) -> int:
 
 
 def _cluster_scan(boxes: list[BBox], gap: float) -> list[list[int]]:
-    """`_cluster` by comparing each box with every later one in reach on the x axis (the
-    reference the banded sweep must match; used for boxes with a non-finite edge)."""
+    """`_cluster` by comparing each box with every later one in reach on the x axis: for boxes
+    with a non-finite edge."""
     parent = list(range(len(boxes)))
 
     def find(i: int) -> int:
@@ -1202,8 +1202,7 @@ def _take_border_marks(figures: Sequence[_Figure], border: Sequence[_Path]) -> N
     """The marks smaller than a figure among a page-filling cluster's `border` that lie
     within FIGURE_PART_REACH of a figure made of the rest are part of it, spreading along
     a row of them: a plot's axes drawn as dashes, set aside as a frame's pieces along two
-    edges (2026-10-13: the curve was a figure and its dashed axes were lost). A frame of
-    dashes round the page stays apart from the plot inside it."""
+    edges. A frame of dashes round the page stays apart from the plot inside it."""
     marks = [
         p for p in border if max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]) < MIN_DRAWING_PT
     ]
@@ -1230,9 +1229,8 @@ ORIGIN_REACH = 4.0  # pt: a plotted line that starts this close to its axes' cor
 def _answer_fields(paths: Sequence[_Path], rows: Sequence[_Row]) -> None:
     """Rulers whose ticks stand on one side of the line a letter cell apart (`_Path.comb`)
     with no short row by their ticks (a tick label) are an answer field's cells (a comb
-    to write a candidate number or a name in): no ruler, so rules alone, not a drawing
-    (2026-10-13: an exam cover's two comb fields became figures and decisions). A label
-    beside the field's start ("Candidate number") is the field's own, not a tick's."""
+    to write a candidate number or a name in): no ruler, so rules alone, not a drawing. A
+    label beside the field's start ("Candidate number") is the field's own, not a tick's."""
     combs = [p for p in paths if p.comb]
     if not combs:
         return
@@ -1262,8 +1260,7 @@ def _mark_plots(paths: Sequence[_Path], rows: Iterable[_Row]) -> None:
     (LABEL_REACH x its size), on the side away from the other line. `rows` are the
     page's rows, the ones the header and footer rules dropped too (a full-page plot's tick
     labels are in the footer band). A title slide's L-shaped accent and the wave across it
-    have none of these (2026-10-13: the slide became one figure whose labels were its
-    title and subtitle)."""
+    have none of these."""
     owners: dict[tuple[_Straight, _Straight], list[_Path]] = {}
     for p in paths:
         for pair in p.axes:
@@ -1464,9 +1461,9 @@ def _bond_ends(rule: _Path, index: _RowIndex) -> list[BBox]:
     token of at most BOND_TOKEN characters beyond each end of the rule, within BOND_GAP x
     its size, the rule at least as long as the tokens are tall, through the middle half of
     their height (a horizontal rule) or through their width (a vertical one). A bond of
-    a structural formula or a Fischer projection (2026-10-13: dropped as rules alone). A
-    blank to fill in lies on the baseline, a minus sign is shorter than its text, an
-    underline and a strikeout run under or through one row."""
+    a structural formula or a Fischer projection. A blank to fill in lies on the baseline, a
+    minus sign is shorter than its text, an underline and a strikeout run under or through
+    one row."""
     if rule.kind not in ("hrule", "vrule"):
         return []
     x0, y0, x1, y1 = rule.bbox
@@ -1540,13 +1537,12 @@ def _diagram_signs(
     joined into an open chain or boxes joined by a line (`_drawn_diagram`), or a line
     leaving a box or running along several (`_connected`), or bonds between atom groups
     (`_bond_ends`: a Fischer projection): a box round paragraphs drawn in pieces, or a
-    grid of cell borders in a worked example, has them too. None without either. The
-    drawings sweep of 2026-10-13: scatter plots with a legend, outlined bars on a
-    baseline, histograms and step plots drawn as one path, timing diagrams, a box plot,
-    circuits and flowcharts with labels inside were dropped as boxes round text. Pen
-    strokes (`ink`: the page type's) and what lies in the handwriting cut out of a typed
-    page (`hand`) are no sign: a hand mark in a box round text is cut out as
-    handwriting, the box stays structure."""
+    grid of cell borders in a worked example, has them too. None without either. So scatter
+    plots with a legend, outlined bars on a baseline, histograms and step plots drawn as one
+    path, timing diagrams, box plots, circuits and flowcharts with labels inside are not
+    taken for boxes round text. Pen strokes (`ink`: the page type's) and what lies in the
+    handwriting cut out of a typed page (`hand`) are no sign: a hand mark in a box round text
+    is cut out as handwriting, the box stays structure."""
     drawn = [
         p
         for p in members
@@ -1692,9 +1688,7 @@ def _border_member(path: _Path, box: BBox, page_rect: pymupdf.Rect) -> bool:
     the page along one of its edges (within FRAME_EDGE_BAND), or a mark smaller than a
     figure along an edge of the cluster: the pieces of a frame whose shape was not
     recognised, corner ornaments. A plot's axes and a ruler (`_mark_axes`) are not; nor
-    is a curve across the middle of the page (a wave across a title slide, a plotted
-    line: 2026-10-13, a full-page plot's curve was set aside and its axes alone made
-    nothing)."""
+    is a curve across the middle of the page (a wave across a title slide, a plotted line)."""
     x0, y0, x1, y1 = path.bbox
     w, h = page_rect.width, page_rect.height
     if path.ruler or path.plot:
@@ -1806,8 +1800,8 @@ def _backdrop(
     """Is the "figure" no figure: a plain picture under running text, or a box round code?
 
     A picture with text on it (a slide's photo under its title, a caption box over a photo)
-    stays a figure: it was dropped as a background, with nothing to say so (the silent-loss
-    sweep, 2026-10-12). Only a plain one (`_plain_image`: a coloured panel or a wash drawn
+    stays a figure: dropped as a background it would be lost with nothing to say so. Only a
+    plain one (`_plain_image`: a coloured panel or a wash drawn
     as a picture) under running text is a background: it is dropped, and its text keeps its
     place in the outline. A box drawn round program code, with no label by it, is the
     code's frame. A picture covering the page is the page's own (`_raster_figures`)."""
@@ -2135,11 +2129,9 @@ def _claim_labels(
     blocks: Sequence[_Block] | None = None,
 ) -> None:
     """Give each figure its labels (`_label_owners`) and grow its box, and so the picture
-    cut for the figure step, to hold them. Before, a chart's tick labels and category
-    names stayed in the body as stray paragraphs and its crop had none of them, so a model
-    estimated its values (F-399, accuracy round 2, 2026-11-11), and a circuit's part names,
-    an axis title or a part's name on a diagram became equations and one-letter paragraphs
-    (F-549, F-248)."""
+    cut for the figure step, to hold them. Without its tick labels and category names in the
+    crop a model estimates a chart's values, and a circuit's part names, an axis title or a
+    part's name on a diagram would be equations and one-letter paragraphs in the body."""
     owner = _label_owners(figures, rows, ctx, document=document)
     allowed = _whole_blocks_only(owner, blocks)
     for row in rows:

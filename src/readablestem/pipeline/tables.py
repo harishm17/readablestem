@@ -206,11 +206,10 @@ MAX_DETECTOR_ITEMS = 30_000
 # lists the pages (`DetectorBudget.refused`, `Layout.tables_not_searched`), the conversion
 # writes the "not finished" fact `table_search` with `time_limit` for each, and each page
 # carries the notice `tables_not_searched`. A search that cannot be made at all (no detector, a
-# page of more than MAX_DETECTOR_ITEMS drawn items, a search that raises) is listed and carries
-# the same notice (`DetectorBudget.missed`, `Layout.tables_not_made`), but no fact: no limit
-# stopped it, and a replay that is stopped by a limit is no measure. A document that stays
-# within the budget reads exactly as without it; evals and replays run without it
-# (`TABLE_SEARCH_UNLIMITED`). Sized from
+# page of more than MAX_DETECTOR_ITEMS drawn items, a search that raises) carries the same
+# notice (`DetectorBudget.missed`), but no fact: no limit stopped it, and a replay that is
+# stopped by a limit is no measure. A document that stays within the budget reads exactly as
+# without it; evals and replays run without it (`TABLE_SEARCH_UNLIMITED`). Sized from
 # the recorded searches of two sets of papers so that none is stopped at four times their cost
 # (the first stop comes at 4.85 times).
 # Not counted: the work onnxruntime does on its own threads when it may use more than one
@@ -244,8 +243,8 @@ class DetectorBudget:
 
     def missed(self) -> None:
         """A search that was not made, or did not finish, for a reason other than the time:
-        the page is listed (`Layout.tables_not_made`) and carries `tables_not_searched`, but no
-        "not finished" fact says a limit stopped it."""
+        the page carries the notice `tables_not_searched`, but no "not finished" fact says a
+        limit stopped it."""
         self.not_made += 1
 
 

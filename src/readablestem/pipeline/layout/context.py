@@ -1,7 +1,7 @@
 """The document context and the types every stage shares: `_Document` (what is known about the
 document being read, and its budgets), the result types (`Layout`, `LayoutError`)
 and the page guard that keeps one failing page from stopping a document. Part of
-the layout package: pipeline/layout/__init__.py describes how a page is read.
+the layout package: docs/layout.md describes how a page is read.
 """
 
 from __future__ import annotations
@@ -167,12 +167,9 @@ class Layout:
     # detector may not read the page: `tables.DetectorBudget`, `detector_sources`): only
     # the page's own rules and aligned text propose a table there, so a table may be read as
     # text. The conversion writes a "not finished" fact for each, and `notices` has one
-    # `tables_not_searched` for each.
+    # `tables_not_searched` for each, as for a page whose search could not be made whatever the
+    # time (`tables.DetectorBudget.missed`), which is not listed here.
     tables_not_searched: list[int] = field(default_factory=list)
-    # Pages whose search could not be made, whatever the time (no detector, a page of too many
-    # drawn items, a search that raised: `tables.DetectorBudget.missed`): the same notice, no
-    # "not finished" fact.
-    tables_not_made: list[int] = field(default_factory=list)
     # The page trace: the seconds of each layout step on each page, in `PageStageFact`s (steps:
     # read, tables, rows, figures, equations, order, blocks, elements). The steps of the
     # whole document (margins, list markers, the notices) are in no page's time.

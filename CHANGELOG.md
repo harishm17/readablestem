@@ -99,6 +99,9 @@
 - The version history in the comments of `pipeline/run.py` (380 lines) is gone; the changelog and
   its archive have it. What it alone said about rolling back past 0.5.12, 0.5.17 to 0.5.28 and
   0.5.29 is now in docs/deploy.md, "Roll back".
+- Layout code nothing used is gone: a list of pages only a test read, arguments with one value,
+  a probe mode nothing started, and comments about how rules came to be. Conversion output is
+  unchanged.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

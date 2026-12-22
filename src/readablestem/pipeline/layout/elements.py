@@ -252,7 +252,7 @@ def _to_elements(
     for page in pages:
         first = len(elements)
         with guard(page.number), document.trace.step(page.number, "elements"):
-            _page_elements(page, ctx, levels, block_ids, elements, document=document)
+            _page_elements(page, levels, block_ids, elements, document=document)
         if not guard.ok(page.number):
             del elements[first:]
             for block in page.blocks:
@@ -265,7 +265,6 @@ def _to_elements(
 
 def _page_elements(
     page: _PageBlocks,
-    ctx: _Context,
     levels: dict[int, int],
     block_ids: dict[int, str],
     elements: list[Element],

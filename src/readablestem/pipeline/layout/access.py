@@ -117,7 +117,8 @@ _HUNT_FAULTS = frozenset(
         HUNT_EXIT_MEMORY,
     }
 )
-CROP_PAD = 2.0  # crop's default padding around an element box (pt)
+CROP_PAD = 2.0  # crop's padding around an element box (pt)
+CROP_MAX_SIDE_PX = 2048  # the long side of a crop, and of the line crop, at most
 TEXT_FLAGS = page_type.TEXT_FLAGS  # whitespace kept, clipped to the CropBox, glyph boxes
 _LANG = re.compile(r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$")
 _LOCK = threading.RLock()  # PyMuPDF is not thread-safe: one PyMuPDF call at a time
@@ -134,44 +135,44 @@ def crop(
     element: Element,
     *,
     dpi: int = 200,
-    pad: float = CROP_PAD,
-    max_side_px: int = 2048,
     tag_dpi: bool = False,
 ) -> bytes:
-    """PNG of the element's region (padded), long side capped at `max_side_px`.
+    """PNG of the element's region (padded), long side capped at `CROP_MAX_SIDE_PX`.
 
-    The region is `element.bbox` grown by `pad` points on every side and clipped to the
+    The region is `element.bbox` grown by `CROP_PAD` points on every side and clipped to the
     page, rendered at `dpi` on a white background, then scaled down if its long side would
-    exceed `max_side_px`. Opened documents are cached (see `release`), so cropping every
+    exceed `CROP_MAX_SIDE_PX`. Opened documents are cached (see `release`), so cropping every
     element of one PDF parses it once. A page is only rendered here after it rendered in a
     child process (`analyze` already did that for the pages it analysed). Safe to call from
     several threads, but calls are serialised by the module lock, so there is nothing to
     gain from a thread pool here. `tag_dpi`: write the resolution it was cut at into the PNG
     header (pHYs), so whoever shows it can size it (`pipeline.equation_scale.png_dpi`); the
-    default leaves the header as MuPDF writes it, so other crops are byte for byte as before.
+    default leaves the header as MuPDF writes it.
     """
-    if dpi <= 0 or pad < 0 or max_side_px < 16:
-        raise ValueError("crop needs dpi > 0, pad >= 0 and max_side_px >= 16")
+    if dpi <= 0:
+        raise ValueError("crop needs dpi > 0")
     with _cached_page(pdf_bytes, element.page) as page:
         if page is None:
             raise ValueError(f"element page {element.page} is not in the PDF")
         x0, y0, x1, y1 = element.bbox
-        clip = pymupdf.Rect(x0 - pad, y0 - pad, x1 + pad, y1 + pad) & page.rect
+        clip = pymupdf.Rect(x0 - CROP_PAD, y0 - CROP_PAD, x1 + CROP_PAD, y1 + CROP_PAD)
+        clip &= page.rect
         if clip.is_empty or clip.width < 0.5 or clip.height < 0.5:
             raise ValueError("element region is empty or outside the page")
         # MuPDF rounds the clip outwards to whole pixels, so leave one pixel of headroom.
-        zoom = min(dpi / 72.0, (max_side_px - 1) / max(clip.width, clip.height))
+        zoom = min(dpi / 72.0, (CROP_MAX_SIDE_PX - 1) / max(clip.width, clip.height))
         # A table set sideways on an upright page is cut turned, so it reads upright.
         turn = element.table.turned if element.table is not None else 0
         pixmap = page.get_pixmap(matrix=_zoom(zoom, turn), clip=clip, alpha=False)
-        if max(pixmap.width, pixmap.height) > max_side_px:  # defensive; rounding only
-            zoom *= (max_side_px - 1) / max(pixmap.width, pixmap.height)
+        if max(pixmap.width, pixmap.height) > CROP_MAX_SIDE_PX:  # defensive; rounding only
+            zoom *= (CROP_MAX_SIDE_PX - 1) / max(pixmap.width, pixmap.height)
             pixmap = page.get_pixmap(matrix=_zoom(zoom, turn), clip=clip, alpha=False)
         if tag_dpi:
             pixmap.set_dpi(round(zoom * 72), round(zoom * 72))
         return pixmap.tobytes("png")
 
 
+LINE_DPI = 150  # the resolution of the line crop
 LINE_BAND = 0.8  # x the span's height: how far above and below the span the line crop reaches
 LINE_SIDE = 150.0  # pt either side of the span when it has no paragraph to take the width from
 LINE_MARK = (0xD0, 0x10, 0x10)  # the box drawn round the span, in sRGB
@@ -212,9 +213,6 @@ def crop_line(
     pdf_bytes: bytes,
     element: Element,
     across: tuple[float, float] | None = None,
-    *,
-    dpi: int = 150,
-    max_side_px: int = 2048,
 ) -> bytes:
     """PNG of the line an inline equation sits in, with the span boxed: the region from
     `across` (the paragraph's x-range; LINE_SIDE either side of the span without one) and
@@ -228,7 +226,7 @@ def crop_line(
             raise ValueError(f"element page {element.page} is not in the PDF")
         x0, y0, x1, y1 = element.bbox
         clip = _line_clip(page, element, across)
-        zoom = min(dpi / 72.0, (max_side_px - 1) / max(clip.width, clip.height))
+        zoom = min(LINE_DPI / 72.0, (CROP_MAX_SIDE_PX - 1) / max(clip.width, clip.height))
         pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
         ox, oy = pixmap.x, pixmap.y  # the clip's origin in pixels at this zoom
         bx0 = round((x0 - 1) * zoom) - ox

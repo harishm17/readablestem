@@ -107,8 +107,6 @@ from readablestem.pipeline.step_facts import PageTrace
 
 HEADING_LEVEL_TOLERANCE = 0.05  # heading sizes within 5 % of each other share a level
 
-#                         least MIN_IMAGE_PT) from its box's edge: double lines, rounded
-#                         corners, corner ticks and curls
 # Page-type reasons for ink on a page: a page-filling drawing there is never a figure for
 # the model (it may be a page of notes). When the ink was not confirmed (rejected or not
 # analysed) the safety net keeps the page image instead; on a typed page with
@@ -735,7 +733,6 @@ def _analyze_document(
         kept_pages=dict(sorted(kept.items())),
         reader_routes=reader_routes,
         tables_not_searched=not_searched,
-        tables_not_made=not_made,
         page_steps=document.trace.facts(),
         deck_pages=dict(deck.numbers) if deck is not None else {},
         # (a page the margin filter read as a reference is no page read; a deck's earlier step

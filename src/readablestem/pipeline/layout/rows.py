@@ -1,6 +1,6 @@
 """Rows: PyMuPDF lines merged into rows on one baseline, form fields, ligatures and right-to-left
 text, stacked fractions, binomials, scripts, big operators and the arrow labels of reactions;
-the public glyph and strike readers (`line_glyphs`, `page_glyphs`, `page_strikes`).
+the public glyph and strike readers (`line_glyphs`, `page_glyphs`, `page_paint`).
 """
 
 from __future__ import annotations
@@ -1342,7 +1342,7 @@ def page_glyphs(page: pymupdf.Page) -> list[Glyph]:
     return glyphs
 
 
-# A mark that may strike text through (`page_strikes`): a horizontal line or a filled bar at
+# A mark that may strike text through (`page_paint`): a horizontal line or a filled bar at
 # most this thick. The text pass decides, glyph by glyph, whether it crosses text where a
 # strikeout does (`text_pass.struck_glyphs`).
 STRIKE_MAX_PT = 3.0

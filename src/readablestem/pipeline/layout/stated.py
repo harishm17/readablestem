@@ -73,9 +73,9 @@ the page is matched to exactly one owner, by evidence that cannot be satisfied t
   content it was shown in, the one the processor saw (`shown`), and where it was shown in more
   than one the page cannot say whose it is (`CHARS`), so an artifact's clip text on an element's
   line, in its font, is never the element's;
-- every sequence that paints and has an owner resolves through the `ParentTree` to an element
-  whose `/P` links reach the root and that its parent's `/K` lists (else `MCID`). There is no
-  second account to compare with: MuPDF is not asked which element a call is in.
+- a sequence is resolved through the `ParentTree`, to an element whose `/P` links reach the root
+  and that its parent's `/K` lists; one whose element does not is no element's (`_resolve`).
+  There is no second account to compare with: MuPDF is not asked which element a call is in.
 
 A page that fails is read for what it can give (figures from its sequences alone; the headings
 it names are left out and counted), with the cause logged (the constants below say what each
@@ -145,7 +145,6 @@ CHARS = "chars"
 # call's glyphs are (one the font does not map to text reads as U+FFFD; one the text layer left
 # out, as a root sign did on a census page, maps well): the call is no character's, so no one's.
 NO_CHAR = "no_char"
-MCID = "mcid"  # the ParentTree gives a sequence an element whose `/P` chain does not reach the root
 LIMIT = "limit"  # more work than a page may take (a hostile file), or too many paths
 
 MAX_ELEMENTS = 250_000  # structure elements walked on one page: a hostile file is not read
@@ -155,25 +154,17 @@ MAX_OPS = 6_000_000  # operators the processor looks at on one page
 MAX_SEQUENCES = 400_000  # marked-content sequences on one page
 MAX_FORMS = 200_000  # form XObjects run on one page
 # Work is counted in units of about a microsecond: every step the reader takes is charged what
-# it costs, so a budget is a time. Measured on the box (2026-12-05) at the slowest each kind of
-# step took, over shapes that make it the whole cost, and rounded up:
+# it costs, so a budget is a time. Measured at the slowest each kind of step took, over shapes
+# that make it the whole cost, and rounded up:
 STEP_COST = 5  # a step of a walk over the tree (a listing, a link, an index entry): 2.4 to 5.3
 ELEMENT_COST = 13  # a node of an element the page names (its links, its tables): 10 to 13
 CALL_COST = 5  # a painting call MuPDF makes (and its operator, `OP_COST`): 4.7 to 5.5 in all
 OP_COST = 1  # an operator the processor looks at: 1.03
 DRAWING_COST = 8  # a drawing the page reports: 3.6 plain, 7.3 inside marked content
-# A page is cut off at 3 seconds of this work, a document at 10. A document that spends all of it
-# (a 35 MB file of 230,000 figures on 30 pages) took 7.3 s in `figures` and 10.3 s in
-# `tagged.read`, with the last seven pages saying `LIMIT`. A unit is a microsecond to within a
-# small factor, not exactly: measured on the box (2026-12-05, shared with other work) a unit took
-# 0.9 to 1.0 us where one kind of step is all of a page (5,000 and 20,000 figures under one
-# element), 1.9 to 2.4 us over 100 to 400 pages of one figure each (the fixed cost of a page, which
-# no step counts, is most of what they take; 5.7 on a busier box), and a hostile file that makes
-# the charge run ahead of the work (chains 60 deep) 0.15. A real page costs more than it is
-# charged, in work that is no tree work (`page_type.turn_page`, the text layer, MuPDF running
-# the content): the five textbooks (569 to 1,671 pages) cost 0.55 to 2.7 million units whole,
-# 5 to 13 ms a page, at most 11,000 units on their worst page, and 55,000 to 216,000 for 100
-# pages (the job's limit).
+# A page is cut off at about 3 seconds of this work, a document at 10. A unit is a microsecond to
+# within a small factor, not exactly: 0.15 to 2.4 us over the files measured. Five textbooks (569
+# to 1,671 pages) cost 0.55 to 2.7 million units whole, at most 11,000 on their worst page, and
+# 55,000 to 216,000 for 100 pages (the job's limit).
 MAX_ALT_CHARS = 10_000  # characters of an alternate text kept: the rest is cut (`Figure.alt_cut`)
 ALT_BYTES_PER_UNIT = 100  # bytes of a string decoded for one unit (6 ns a byte measured)
 MAX_TREE_WORK = 3_000_000  # units of looking at the file's tree and what it names, on one page
@@ -654,10 +645,9 @@ _PAINT_OPS = {"f": (_FILL,), "F": (_FILL,), "fstar": (_FILL,), "S": (_STROKE,), 
               "B": (_FILL, _STROKE), "Bstar": (_FILL, _STROKE), "b": (_FILL, _STROKE),
               "bstar": (_FILL, _STROKE)}  # fmt: skip
 # A run that records the sequences and the pictures only (`_run_marks(emit=False)`) looks at these
-# operators; the probe at the ones that open marked content; a full run at every operator that
-# makes a call MuPDF's device is told of, or changes how the next is made.
+# operators; a full run at every operator that makes a call MuPDF's device is told of, or changes
+# how the next is made.
 _SEQ_OPS = ("cm", "q", "Q", "Do_image", "Do_form", "BDC", "BMC", "EMC")
-_PROBE_OPS = ("BDC", "BMC", "Do_form")
 _FULL_OPS = tuple(dict.fromkeys((
     *_SEQ_OPS, "sc_pattern", "SC_pattern", *_FLUSH_OPS, *_PAINT_OPS, "Tj", "TJ", "squote", "dquote",
     "Tr", "sh", "BI",
@@ -687,14 +677,10 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
     sequences and the pictures only. With the structure tree moved out of the catalog MuPDF
     runs none of the tree's work on a page, so nothing here counts it."""
 
-    def __init__(
-        self, doc: Any, tree: _Tree, page_key: int, *, emit: bool, probe: bool = False
-    ) -> None:
+    def __init__(self, doc: Any, tree: _Tree, page_key: int, *, emit: bool) -> None:
         super().__init__()
-        for name in _PROBE_OPS if probe else _FULL_OPS if emit else _SEQ_OPS:
+        for name in _FULL_OPS if emit else _SEQ_OPS:
             getattr(self, "use_virtual_op_" + name)()
-        self.probe = probe  # only whether there is a marked-content operator (`_has_marks`)
-        self.found = False
         self.doc = doc
         self.tree = tree
         self.emit = emit
@@ -971,10 +957,6 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
     # -- marked content
     def _begin(self, tag: str, props: Any) -> None:
         self._flush()
-        if self.probe:
-            self.found = True
-            self._stop()
-            return
         if self.over or len(self.seqs) >= MAX_SEQUENCES or len(self.open) >= MAX_DEPTH:
             self._stop()
             return
@@ -1210,10 +1192,6 @@ def tags(page: pymupdf.Page) -> Tags:
     text: two census books set a numbered heading as a list item, `L > LI > [Lbl, Lbody > H1]`,
     the number in the `Lbl` beside the `Lbody` the `H1` is in, so the stated text is the heading
     without its number. Never raises."""
-    return _read_tags(page, headings=True)
-
-
-def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
     try:
         tree = _tree_of(page)
         if tree.root is None:
@@ -1222,9 +1200,9 @@ def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
         page_type.turn_page(page)
         # The one content run of the page, for the figures and the headings both. Its painting
         # calls are recorded (the run that also runs the pattern cells) only for a page with a
-        # tiling pattern, or one whose sequences may name a heading for a caller that wants them,
-        # and MuPDF's device runs (`_paint`) only if they do.
-        full = _reads_pattern_cells(page, tree) or (headings and _may_name_heading(page, tree))
+        # tiling pattern, or one whose sequences may name a heading, and MuPDF's device runs
+        # (`_paint`) only if they do.
+        full = _reads_pattern_cells(page, tree) or _may_name_heading(page, tree)
         marks = _marks_or_none(page, tree) if full else None
         recorded = marks is not None
         if marks is None:  # the sequences alone: no painting is read, no heading is
@@ -1234,12 +1212,10 @@ def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
         found = _figures_of(nodes, marks, tree, page)
     except _Failed as failure:  # more work than a page may take
         log.warning("stated: a page's figures were not read: %s", failure.why)
-        return _unread_tags(page, headings)
+        return _unread_tags(page)
     except Exception as exc:
         log.warning("stated: a page's figures could not be read: %s", type(exc).__name__)
-        return _unread_tags(page, headings)
-    if not headings:
-        return Tags(found)
+        return _unread_tags(page)
     shown, left_out, empty = _headings_of(page, tree, nodes, marks if recorded else None, owners)
     return Tags(found, shown, left_out, empty)
 
@@ -1257,17 +1233,15 @@ def _marks_or_none(page: pymupdf.Page, tree: _Tree) -> _Marks | None:
     return None
 
 
-def _unread_tags(page: pymupdf.Page, headings: bool) -> Tags:
+def _unread_tags(page: pymupdf.Page) -> Tags:
     """What a page whose reading failed gives: no figures and no headings, the page marked
-    unread, and (for a caller that wants the headings) the count of those its own sequences
-    name (`_named_headings`), so the headings the failure took are left out and counted, not
-    lost. Never raises."""
+    unread, and the count of the headings its own sequences name (`_named_headings`), so the
+    headings the failure took are left out and counted, not lost. Never raises."""
     left_out = 0
     with contextlib.suppress(Exception):
         tree = _tree_of(page)
         tree.unread.add(page.number or 0)
-        if headings:
-            left_out = _named_headings(page, tree)
+        left_out = _named_headings(page, tree)
     return Tags(left_out=left_out)
 
 
@@ -1685,18 +1659,10 @@ _UNMARKED, _ARTIFACT, _MASKED = -1, -2, -4
 _DOUBT = -5  # `_attribute`: a character that several owners may have painted and no rule settles
 
 
-def _shown_owners(run: _Run, owners: list[int], *, strict: bool = True) -> set[int]:
+def _shown_owners(run: _Run, owners: list[int]) -> set[int]:
     """The owners of the marked content that text which paints nothing (a clip) was shown in,
-    from the processor. Raises `_Failed(MCID)` for one in a sequence whose element the file's
-    tree does not hold (`_check_reported`), unless `strict` is off (the headings, which read only
-    the elements they name)."""
-    found: set[int] = set()
-    for seq in run.marks.unpainted:
-        owner = owners[seq] if seq >= 0 else _UNMARKED
-        if owner == -3 and strict:
-            raise _Failed(MCID)
-        found.add(owner)
-    return found
+    from the processor."""
+    return {owners[seq] if seq >= 0 else _UNMARKED for seq in run.marks.unpainted}
 
 
 def _owner_of_call(run: _Run, owners: list[int], call: int) -> int:
@@ -1889,7 +1855,7 @@ def _read_headings(
     _, owned, doubt = _attribute(
         facts,
         lambda call: _owner_of_call(run, run.owners, call),
-        _shown_owners(run, run.owners, strict=False),
+        _shown_owners(run, run.owners),
     )
     spoiled = {
         head_of[c]

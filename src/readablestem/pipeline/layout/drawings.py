@@ -23,6 +23,8 @@ MIN_DRAWING_PT = 24.0  # a vector figure is at least this big on both sides
 FORMULA_GAP = 12.0  # outlined glyphs closer than this (about a word space) are one formula
 DOT_PT = 4.0  # a filled mark this small on its longer side is a dot
 FRAME_LINE_BAND = 0.05  # every point of a frame lies this share of its smaller side (at
+#                         least MIN_IMAGE_PT) from its box's edge: double lines, rounded
+#                         corners, corner ticks and curls
 RULE_THICKNESS = 1.6  # a fraction bar or table rule is at most this thick
 MIN_BARS = 2  # a filled drawing of this many rectangles keeps them (`_Path.rects`) ...
 MAX_BAR_ITEMS = 1000  # ... unless it has more items than this
@@ -347,9 +349,8 @@ def _subpath_ends(items: Sequence[Any], display: _Display) -> tuple[tuple[float,
 def _drawing_bounds(rect: Sequence[float], items: Sequence[Any]) -> tuple[float, ...]:
     """The box of every point of a drawing (unrotated frame). MuPDF's `rect` leaves out the
     start of a subpath that begins away from where the last one ended: the axes of a plot
-    drawn as one path, "80 75 m 640 75 l 80 335 m 80 75 l S", read as the x-axis alone and
-    the y-axis was lost (the second final verify, 2026-10-12). Curves count their control
-    points, as `rect` does."""
+    drawn as one path, "80 75 m 640 75 l 80 335 m 80 75 l S", would read as the x-axis
+    alone. Curves count their control points, as `rect` does."""
     x0, y0, x1, y1 = rect[0], rect[1], rect[2], rect[3]
     for item in items:
         op = item[0]
@@ -415,10 +416,9 @@ def _mark_axes(paths: list[_Path], lines: list[list[_Straight]]) -> None:
     more than two lines. A ruler: a line at least AXIS_MIN_PT long that RULER_TICKS or more
     short perpendicular lines (TICK_MAX_PT, at most a quarter of it) cross or end on, at
     different places along it, where a tick that ends on it has its other end free (a
-    table's row has its column rules end on the rules above and below: not ticks). A
-    y-axis near the page's edge and as tall as the page read as a side of a frame, and a
-    timeline across the top of a page as a header rule (the second final verify,
-    2026-10-12): an axis or a ruler is never page furniture (`_page_furniture`)."""
+    table's row has its column rules end on the rules above and below: not ticks). An axis
+    or a ruler is never page furniture (`_page_furniture`): a y-axis near the page's edge
+    and as tall as the page is no side of a frame, a timeline across its top no header rule."""
     unique: dict[tuple[bool, int, int, int], tuple[_Straight, list[int]]] = {}
     for owner, own in enumerate(lines):
         for line in own:
@@ -455,8 +455,8 @@ def _mark_axes(paths: list[_Path], lines: list[list[_Straight]]) -> None:
 
     def closed_by(point: tuple[float, float], horizontal: bool) -> bool:
         """A long line of that orientation has an end within AXIS_CLOSE_PT of `point`: the
-        L is part of a box whose corners do not quite meet (a report's box of four lines,
-        2026-10-13), not axes."""
+        L is part of a box whose corners do not quite meet (a report's box of four lines), not
+        axes."""
         x, y = point
         return any(
             flat[j][0].horizontal == horizontal
@@ -589,8 +589,7 @@ def _border_like(items: Sequence[Any], display: _Display, box: BBox) -> bool:
     path. Each line or curve stays near one edge (all its points within the band of that
     edge; a rounded corner is near both of its edges), and each rectangle or quad lies
     along all four. A plot's grid, axes or curves drawn in the same path cross the inside;
-    a plot's two axes drawn as one L-shaped path run along two edges only (2026-10-12: a
-    full-page plot's axes were set aside as a frame)."""
+    a plot's two axes drawn as one L-shaped path run along two edges only."""
     x0, y0, x1, y1 = box
     band = max(MIN_IMAGE_PT, FRAME_LINE_BAND * min(x1 - x0, y1 - y0))
     if min(x1 - x0, y1 - y0) <= 4 * band:

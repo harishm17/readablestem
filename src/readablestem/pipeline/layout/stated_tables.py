@@ -381,7 +381,7 @@ def _read(page: pymupdf.Page, tree: stated._Tree) -> list[STable] | None:
     dpaths, owned, doubt = stated._attribute(
         facts,
         lambda call: stated._owner_of_call(run, run.owners, call),
-        stated._shown_owners(run, run.owners, strict=False),
+        stated._shown_owners(run, run.owners),
     )
     # the cell, and the Figure, a node is in (a parent is made before its children)
     cell_at: list[tuple[int, int] | None] = [None] * count

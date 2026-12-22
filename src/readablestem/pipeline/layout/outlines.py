@@ -8,7 +8,6 @@ equation made from those drawings. It reads what the page draws and nothing else
 output (kind, order, reasons) does not depend on it; the one place it reaches the element's box
 and the paragraph's text is `edge_marks`: the comma, full stop or bracket MathJax draws in an
 inline formula's ink at its edge is the sentence's, so it goes to the paragraph's text.
-Plan: wave 14, sections 3.1 and 3.2.
 
 Two passes, both once per page:
 

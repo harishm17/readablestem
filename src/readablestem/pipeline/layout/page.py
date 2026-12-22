@@ -127,7 +127,7 @@ UNREAD_PAD = 2.0  # pt: a stroke within this of an element's box belongs to the 
 
 # Pen strokes of a typed page (clean or not) that no figure holds, cut out as handwriting
 # (fewer than page_type.INK_MIXED_STROKES make no mixed_ink page): from one stroke up, as
-# a tick or a one-stroke signature is content too (the silent-loss sweep, 2026-10-12).
+# a tick or a one-stroke signature is content too.
 LOOSE_INK_STROKES = 1
 
 # A drawing too small to be a figure, outside every element of a typed page, is kept
@@ -499,7 +499,7 @@ def _page_blocks(
     lap("figures")
     text_rows = [r for r in rows if not r.absorbed]
     placed = [f.bbox for f in figures] + [t.bbox for t in page_tables]
-    _equation_regions(text_rows, used_rules, document=document)
+    _equation_regions(text_rows, used_rules)
     lap("equations")
     order = tree.order([r.bbox for r in text_rows], ctx.body, placed)
     ordered = _contiguous_regions([text_rows[i] for i in order])
@@ -833,8 +833,7 @@ def _runs_by_answer(
     document: _Document,
     height: float,
 ) -> tuple[list[_Run], list[int | None], dict[int, int], dict[int, int]]:
-    """The page's runs as a model's answer groups and orders them (an experiment: `analyze`
-    gives `page_order`, off by default).
+    """The page's runs as a model's answer groups and orders them (`analyze(page_order=...)`).
 
     The hook is shown the page as items in the rules' order (`page_order.on_rows(number,
     items)`): each line of text (`r<k>`), each display equation (`e<k>`, the rules' own run),
@@ -977,7 +976,7 @@ def _runs_by_answer(
     named = set(answered)
     if not moved and answered == [item["id"] for item in items if item["id"] in named]:
         # The answer reads the items in the order they were shown: the order of the blocks
-        # stays the rules' own (`_reading_order` on the finished blocks, with the captions),
+        # stays the rules' own (`RegionTree.order` on the finished blocks, with the captions),
         # which the items' order only approximates.
         places, figure_places = [None] * len(made), {}
     return [run for run, _ in made], places, figure_places, continues
@@ -1294,30 +1293,27 @@ def _leftover_drawings(
     document: _Document,
 ) -> tuple[list[_Block], list[BBox]]:
     """A typed page's drawings too small to be figures (`_vector_figures`' `small_out`)
-    that no block holds: before, dropped with nothing to say so (the silent-loss sweep,
-    2026-10-12: an icon, a benzene ring, a number line, maths drawn as glyph outlines,
-    ticks). Not counted: drawn list bullets, a repeated mark in the header or footer band,
-    horizontal and vertical lines and boxes alone (an empty answer box, a black box over a
-    line) unless they are a ruler (a timeline: `_mark_axes`), anything whose middle lies
-    in a block (an underline, a box round a word; not a drawing that stood beside a figure and
-    was kept out of it for the sentence between them, `apart`: it was in a picture, and is
-    one), and the ornaments of a page frame: marks at the edges of a frame round the page
-    (`frames`, corner curls), or a group that runs round the page itself (a frame of
-    separate dots), dots alone (DOT_PT), and a shape painted over hidden text (`covers`,
-    the covered characters' origins: a box or a black highlight hiding a line). The rest
-    is grouped (LEFTOVER_REACH) and each group kept when at least LEFTOVER_MIN_PT on its
-    longer side or of page_type.VECTOR_MIN_PATHS marks in different places: pen marks
-    (half their paths or more are the page type's pen strokes, or every path is a hand
-    mark over typed text, `_pen_mark_over_text`) are returned as handwriting boxes (never
-    sent to the figure model); any other drawing, open strokes with no pen evidence
-    included (a skeletal structure's bonds, a tick drawn as three points), becomes a
-    FIGURE block for the model (WS6.10, 2026-11-11). Since 2026-10-13 (the drawings
-    sweep) some straight drawings count too: bonds between atom groups (`_bond_ends`: a
-    structural formula's h/v bonds, which the row of its letters holds), boxes joined by
-    lines across their sides (`_connected`: a one-line circuit of resistor boxes and
-    wires), and dots round a letter that reach out of its line (`_dots_out_of_line`: a
-    Lewis structure's electrons); the drawing's box takes in the atom groups its bonds
-    join."""
+    that no block holds, which would otherwise be lost with nothing to say so (an icon, a
+    benzene ring, a number line, maths drawn as glyph outlines, ticks). Not counted: drawn list
+    bullets, a repeated mark in the header or footer band, horizontal and vertical lines and
+    boxes alone (an empty answer box, a black box over a line) unless they are a ruler (a
+    timeline: `_mark_axes`), anything whose middle lies in a block (an underline, a box round a
+    word; not a drawing that stood beside a figure and was kept out of it for the sentence
+    between them, `apart`: it was in a picture, and is one), and the ornaments of a page frame:
+    marks at the edges of a frame round the page (`frames`, corner curls), or a group that runs
+    round the page itself (a frame of separate dots), dots alone (DOT_PT), and a shape painted
+    over hidden text (`covers`, the covered characters' origins: a box or a black highlight
+    hiding a line). The rest is grouped (LEFTOVER_REACH) and each group kept when at least
+    LEFTOVER_MIN_PT on its longer side or of page_type.VECTOR_MIN_PATHS marks in different
+    places: pen marks (half their paths or more are the page type's pen strokes, or every path
+    is a hand mark over typed text, `_pen_mark_over_text`) are returned as handwriting boxes
+    (never sent to the figure model); any other drawing, open strokes with no pen evidence
+    included (a skeletal structure's bonds, a tick drawn as three points), becomes a FIGURE
+    block for the model. Some straight drawings count too: bonds between atom groups
+    (`_bond_ends`: a structural formula's h/v bonds, which the row of its letters holds), boxes
+    joined by lines across their sides (`_connected`: a one-line circuit of resistor boxes and
+    wires), and dots round a letter that reach out of its line (`_dots_out_of_line`: a Lewis
+    structure's electrons); the drawing's box takes in the atom groups its bonds join."""
     pad = UNREAD_PAD
     page_colours = _text_colours(index.rows)
     grown = [(b.bbox[0] - pad, b.bbox[1] - pad, b.bbox[2] + pad, b.bbox[3] + pad) for b in blocks]
@@ -1388,8 +1384,7 @@ def _leftover_drawings(
         # signature) or a short straight stroke that touches nothing else in the group
         # (`_hand_strokes`: a tick, a cross); or it is a hand mark over typed text. Being an
         # open stroke is no evidence: the single straight lines of a skeletal structure,
-        # meeting at their ends or running parallel, are open strokes, and were cut out as
-        # "handwriting, not converted" on typeset exams (F-400, accuracy round 2).
+        # meeting at their ends or running parallel, are open strokes too.
         pen = _hand_strokes(members) | {id(p) for p in members if p.source in ink_sources or p.pen}
         if curved and (2 * len(pen) >= len(members) or all(id(p) in hand for p in members)):
             marks.append(box)
@@ -1502,7 +1497,7 @@ def _alongside(s: tuple[float, float, float, float], t: tuple[float, float, floa
 def _glyph_in(block: _Block, box: BBox) -> bool:
     """`block` is one or two glyphs smaller than the drawing round them (`box`): the "!"
     of a warning triangle, the "i" of an information circle. It does not hold the
-    drawing (2026-10-13: the icons were dropped as held by their glyph)."""
+    drawing."""
     glyphs = sum(1 for r in block.rows for c in r.chars if not c.blank)
     x0, y0, x1, y1 = block.bbox
     return 0 < glyphs <= 2 and x1 - x0 < box[2] - box[0] and y1 - y0 < box[3] - box[1]
@@ -1511,8 +1506,7 @@ def _glyph_in(block: _Block, box: BBox) -> bool:
 def _dots_out_of_line(members: Sequence[_Path], box: BBox, index: _RowIndex) -> bool:
     """Dots in page_type.VECTOR_MIN_PATHS places or more over a line of text that reach
     out of it, above or below, by PEN_MARK_OUT of their height: the electrons of a Lewis
-    structure round its letters (2026-10-13: dropped as dots alone, and held by the row of
-    letters). Dot leaders and a missed bullet lie in their line."""
+    structure round its letters. Dot leaders and a missed bullet lie in their line."""
     if len({_box_key(p.bbox) for p in members}) < page_type.VECTOR_MIN_PATHS:
         return False
     height = box[3] - box[1]
@@ -1533,14 +1527,10 @@ def _pen_mark_over_text(members: Sequence[_Path], box: BBox, holders: Sequence[_
     (PEN_MARK_COLOUR), no radical sign; over a paragraph, list item, heading or display
     equation, reaching out of the line under its middle (the nearest one, or the nearest
     line it is beside) by PEN_MARK_OUT of its height or more, and over an equation at least
-    as tall as its text. A hand tick, a cross or a slash over a line was taken as part of
-    the line, like an underline, and lost (the second final verify, 2026-10-12); so were a
-    red ellipse round an answer, a filled tick, and a tick over an equation, whose
-    transcription leaves it out (the drawings sweep, 2026-10-13). A box round a word and
-    an underline are closed or straight, a circle round a step number is in the text's
-    colour, and a cancel stroke across a term stays within its line. On the research
-    corpus's born-digital pages (586 real ones, the OpenStax renders, the fixtures) no
-    drawing in a text element is an open diagonal or curved stroke at all."""
+    as tall as its text: a hand tick, a cross or a slash over a line, a red ellipse round an
+    answer, a filled tick, a tick over an equation (whose transcription leaves it out). A box
+    round a word and an underline are closed or straight, a circle round a step number is in
+    the text's colour, and a cancel stroke across a term stays within its line."""
     if len(members) > PEN_MARK_STROKES or any(p.kind == "radical" or not p.curved for p in members):
         return False
     strokes = all(p.open_stroke and not p.filled for p in members)
@@ -1821,9 +1811,8 @@ def _glyph_outlines(
     outlines inside a line of typed text: within the line's height (GLYPH_LINE_SLACK of it
     over at most), with typed glyphs of the line on both sides, and painted by a fill with
     no stroke that lies within the line too. Outline maths (an italic variable, the digits
-    of an inline quantity) passed the stroke tests and was cut out as "handwriting, not
-    converted" (F-364, r16: 14 such regions 13 to 35 pt wide). A pen stroke is stroked, or
-    reaches out of the line, or stands where no typed text is (an answer on a blank)."""
+    of an inline quantity) passes the stroke tests and is no handwriting. A pen stroke is
+    stroked, or reaches out of the line, or stands where no typed text is (an answer on a blank)."""
     index = _RowIndex([r for r in rows if not r.vertical])
     fills = [p for p in paths if p.fill_only]
     slack = GLYPH_FILL_SLACK

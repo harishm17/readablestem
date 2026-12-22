@@ -3513,8 +3513,7 @@ def _clear_of_punctuation(box: BBox, row: _Row, end: int) -> BBox:
 
     The comma stays in the paragraph text after the equation's marker; if the crop shows
     it too, the model transcribes it and the output reads "d0, ,". The edge moves left by
-    at most CROP_PAD, so a crop with the default padding still holds every glyph of the
-    equation.
+    at most CROP_PAD, so a crop's padding still holds every glyph of the equation.
     """
     after = next((c for c in row.chars[end:] if not c.blank), None)
     if after is None or after.c not in ",.;:?":
