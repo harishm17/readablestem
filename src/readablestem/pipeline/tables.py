@@ -447,19 +447,6 @@ _LOAD_LOCK = threading.Lock()
 _STATE: dict[str, Any] = {"detector": None, "structurer": None, "warned": set()}
 
 
-@dataclass(frozen=True)
-class SessionInfo:
-    """Thread settings of one onnxruntime session the detector created (no content)."""
-
-    model: str  # file name of the ONNX model
-    intra_op_threads: int
-    inter_op_threads: int
-    spinning: str
-
-
-LAYOUT_SESSIONS: list[SessionInfo] = []  # filled when pymupdf.layout loads its models
-
-
 def cpu_allowance() -> int:
     """CPUs this process may use: its CPU affinity, capped by a cgroup CPU quota
     (a container CPU limit such as Docker's `--cpus` or Cloud Run's `--cpu`), rounded up, at
@@ -511,16 +498,6 @@ def _pinned_options(options: Any) -> Any:
     return options
 
 
-def _session_info(session: Any, model: object) -> SessionInfo:
-    options = session.get_session_options()
-    return SessionInfo(
-        model=Path(str(model)).name,
-        intra_op_threads=options.intra_op_num_threads,
-        inter_op_threads=options.inter_op_num_threads,
-        spinning=options.get_session_config_entry("session.intra_op.allow_spinning"),
-    )
-
-
 def _pin_layout_sessions() -> None:
     """Make every onnxruntime session made from pymupdf's own model files use the pinned
     thread settings. pymupdf.layout builds its sessions with `ort.SessionOptions()` and no
@@ -544,8 +521,6 @@ def _pin_layout_sessions() -> None:
             if ours:
                 sess_options = _pinned_options(sess_options)
             super().__init__(path_or_bytes, sess_options, *args, **kw)
-            if ours:
-                LAYOUT_SESSIONS.append(_session_info(self, path_or_bytes))
 
     setattr(ort, "InferenceSession", PinnedSession)  # noqa: B010  (ty: a subclass)
 

@@ -1379,7 +1379,7 @@ class PageType(BaseModel):
     - `reasons`: content-free codes ("invisible_text", "ink_writing", ...);
     - counts: visible, invisible (render mode 3 or alpha 5 % or less) and covered
       (painted, then hidden under an image or a filled shape) characters, the share of
-      the page under raster images, and the ink measures.
+      the page under raster images, and the count of pen strokes.
     """
 
     page: int = Field(ge=0)  # 0-based
@@ -1396,10 +1396,6 @@ class PageType(BaseModel):
     unseen_chars: int = Field(default=0, ge=0, exclude_if=lambda v: not v)
     image_coverage: float = Field(default=0.0, ge=0.0, le=1.0)
     ink_strokes: int = Field(default=0, ge=0)
-    ink_rows: int = Field(default=0, ge=0)
-    ink_repeat_share: float = Field(default=0.0, ge=0.0, le=1.0)
-    ink_pen_share: float = Field(default=0.0, ge=0.0, le=1.0)
-    ink_size_twins: float = Field(default=0.0, ge=0.0, le=1.0)
     annot_strokes: int = Field(default=0, ge=0)
     # Why the ink was not analysed, beside the reason "ink_not_analysed": "work" (a count of
     # work ran out, the same on every machine) or "time" (the clock guard fired). None when
@@ -1545,7 +1541,7 @@ class PageRoute(BaseModel):
     - `route`: "r1" (visible content with no trustworthy reading), "r2" (typed maths the
       equation step would read) or "r3" (a typed page with no maths that the text layer cannot
       carry whole: a figure, a table, or a gap in the text layer);
-    - `reason`: the first reason that holds, one code of `reader_route.READER_REASONS`;
+    - `reason`: the first reason that holds, one code of `reader_route.ROUTES`;
     - `also`: the other reasons that hold. A mixed page that holds maths has the maths reason
       here, and an R1 page with no maths that has a figure, a table or a gap its R3 reasons: it is
       the reader's even when the job's image-pages option is off;

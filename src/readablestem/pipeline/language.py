@@ -46,7 +46,6 @@ from typing import Any
 
 from readablestem.core.types import INLINE_MARKER_RE
 
-DETECTOR = "py3langid"
 DEFAULT_LANG = "en"
 # The whole document: at least this many letters, and this probability, for any language.
 MIN_DOCUMENT_LETTERS = 100

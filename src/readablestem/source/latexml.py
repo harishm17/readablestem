@@ -58,7 +58,6 @@ XML_NAME = "doc.xml"
 XML_PATH = f"xml/{XML_NAME}"
 DOC_PATH = f"html/{DOC_NAME}"
 HTML5_NAME = "doc.html"
-HTML5_PATH = f"html/{HTML5_NAME}"
 
 
 def ran_out_of_memory(out: Path) -> bool:
@@ -128,7 +127,7 @@ def convert(
 ) -> sandbox.Outcome:
     """Convert `src/main` (a path relative to `src`, no `..`): the XML at `out/XML_PATH`, then
     the XHTML at `out/DOC_PATH`. With `html5` the second step writes HTML5 instead
-    (`out/HTML5_PATH`, with `figure`, `figcaption`, `section` and `article` elements), which
+    (`out/html/HTML5_NAME`, with `figure`, `figcaption`, `section` and `article` elements), which
     is what the gold builders read; the site's conversions never ask for it.
 
     Each step writes into a folder of its own and the second reads the first's read-only, so

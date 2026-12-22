@@ -383,7 +383,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "CONTEXT_CHARS",
     ),
     "readablestem.pipeline.heading_step": (
-        "ACCEPT_AT",
         "MIN_LETTERS",
         "MIN_SENTENCE_WORDS",
     ),

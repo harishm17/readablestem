@@ -42,6 +42,13 @@
   as before) and `Fix.escalation`. A result stored with either still loads.
 - `MODEL_ANSWERS_REKEY`, `eval pipeline --answers-rekey` and `corpus_refresh.py --from` are gone: a
   file of recorded answers from before 2026-11-11 is no longer read through its older keys.
+- Constants, counters and stored fields nothing read are gone. A page's stored type no longer
+  holds `ink_rows`, `ink_repeat_share`, `ink_pen_share` and `ink_size_twins` (the classifier's
+  rules still use the values; older results load, and the four keys are ignored). The regression
+  gate no longer guards `heading_step.ACCEPT_AT`, a threshold no step used. The Word reader
+  returns its reading only, without the counters beside it. Among the rest: `HANDLED_CODES`,
+  `BANDS`, `KEPT_REASONS`, `REFUSAL_CODES`, `FAILURE_CODES`, `STOP_CODES`, `PROMPT_SHA10`,
+  `LAYOUT_SESSIONS`; the dates and the source of the price table are now in its comments.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

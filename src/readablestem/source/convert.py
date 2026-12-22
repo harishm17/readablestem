@@ -61,19 +61,6 @@ from readablestem.web.isolated_convert import ConversionFailed
 
 log = logging.getLogger(__name__)
 
-# Result of the conversion, for the job's record: the origin and the LaTeXML run's budget.
-FAILURE_CODES = {
-    "source_unavailable",  # no sandbox or no LaTeXML on this machine
-    "source_busy",  # the machine had no room for the conversion's tasks right now
-    "source_failed",  # LaTeXML (or pandoc, for a Word file) did not produce a document
-    "source_unreadable",  # it did, and it is not usable
-    "source_refused",  # the source is not allowed (the child checks again)
-    "timeout",  # it waited too long for another conversion's turn: worth trying again
-    "source_timeout",  # the program ran out of time on this source: trying again will not help
-    *source_report.STOP_CODES,  # it would lose content outside a formula
-}
-
-
 # The lock every source conversion takes, and how long one may wait for its turn (a conversion
 # holds it at most `latexml.LIMITS.wall_s`; the job's own time limit is what ends a longer wait).
 GATE_NAME = sandbox.SOURCE_LOCK  # also taken by a confined conversion child (`sandbox.confined`)
@@ -239,7 +226,7 @@ def _read_word(blob: bytes) -> ltx_reader.Reading:
         }
         raise SourceFailed(code.get(result.failure, "source_failed"))
     try:
-        reading, _ = docx_reader.read(prepared, result.tree)
+        reading = docx_reader.read(prepared, result.tree)
     except docx_reader.ReadError:
         raise SourceFailed("source_unreadable") from None
     return reading

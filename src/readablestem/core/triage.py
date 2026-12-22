@@ -71,8 +71,7 @@ REPEATED_LABEL = "heading.repeated_label"
 DOUBT = "doubt"
 RULE = "rule"
 PIPELINE = "pipeline"
-# The risk bands of `risk_rank`, and the last one the review stops above.
-BANDS = (1, 2, 3, 4, 5)
+# The risk bands of `risk_rank` are 1 to 5; this is the last one the review stops above.
 STOP_AFTER_BAND = 3
 
 

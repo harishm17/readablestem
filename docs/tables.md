@@ -382,8 +382,7 @@ blank tables as figures) without rebuilding anything; meaning would be lost othe
   replaced by one that sets `intra_op_num_threads` to the CPUs this process may use
   (`cpu_allowance`: the CPU affinity, capped by a cgroup v2 or v1 quota, so a container's CPU limit,
   Docker's `--cpus` for one, counts), `inter_op_num_threads` to 1 and turns spinning
-  off. Only sessions made from PyMuPDF's own model files are changed. `LAYOUT_SESSIONS`
-  records what each session got; a test checks it.
+  off. Only sessions made from PyMuPDF's own model files are changed.
 - **Messages.** `find_tables` reports problems with `pymupdf.message` and the add-on uses
   `print`; both can quote the PDF, and stdout goes to the service logs. While it runs,
   PyMuPDF's message stream and this thread's stdout go to a sink that only counts

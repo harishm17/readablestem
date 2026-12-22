@@ -384,7 +384,7 @@ def read_word(data: bytes):
     prepared = docx_package.prepare(data)
     result = pandoc_step.read("docx", prepared.working)
     assert result.tree is not None, result.failure
-    return docx_reader.read(prepared, result.tree)[0]
+    return docx_reader.read(prepared, result.tree)
 
 
 @needs_pandoc

@@ -582,7 +582,6 @@ PAGE_REASONS = frozenset(
         page_type.PAGE_NOT_RENDERED,
     }
 )
-KEPT_REASONS = PAGE_REASONS | {page_type.HANDWRITING_ON_PAGE}
 # `Fix.group_key` of the kept images with one reason: "pg-" + the first one's element id
 # (content-free, like a heading group's "hg-...").
 PAGE_GROUP_PREFIX = "pg-"

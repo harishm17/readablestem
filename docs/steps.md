@@ -1090,7 +1090,7 @@ happens and every request is as before (same prompt, same version, same context)
   are not sent. The prompt is `equation_notation.md`: `equation.md` plus a section saying
   the list is data, settles only what the image leaves unclear (is this letter bold?),
   and never makes a letter bold or adds a symbol because the list mentions it; a course
-  can use a letter both ways. Its version (`NOTATION_PROMPT_VERSION`) is recorded on
+  can use a letter both ways. Its version is recorded on
   every call that used it.
 - **Evidence for the style check.** The letter-style check stays the authority. One case
   is added (`text_layer_style(..., course_bold=...)`): when the text layer shows no bold

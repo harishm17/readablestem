@@ -197,18 +197,9 @@ def summary(report: SourceReport) -> dict[str, int]:
 
 # A source problem outside a formula stops the job; a problem inside a formula whose item holds
 # a decision about it, or a missing picture, is a required decision on that item; a warning
-# never blocks. The codes, in the order they are looked for (the first that applies names the
-# cause):
-STOP_CODES = (
-    "source_missing_file",  # a file named by \input, \bibliography, ... is not in the upload
-    "source_loop",  # LaTeXML says a command calls itself (`LOOPS`)
-    "source_syntax_error",  # a brace or an environment is not closed, or a special character
-    # (^ _ & #) is in the text: what follows is wrong or gone
-    "source_unsupported_class",  # a class with no binding, followed by errors
-    "source_unsupported_package",  # commands from a package this tool cannot read
-    "source_undefined",  # commands or environments that are not defined, outside a formula
-    "source_failed",  # any other error LaTeXML reported outside a formula
-)
+# never blocks. `stop` looks for the causes in order; the first that applies names the cause.
+# A brace or an environment that is not closed, or a special character: what follows is wrong or
+# gone.
 SYNTAX = frozenset({"expected", "unexpected"})
 # What LaTeXML itself prints when a command calls itself: `Error:recursion:\a Token \a expands
 # into itself!` (the run goes on and ends in seconds), and the two fatal stops of a nest that

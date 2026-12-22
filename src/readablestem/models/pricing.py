@@ -3,12 +3,12 @@
 Prices are USD per 1M tokens. The OpenAI rows are copied from
 https://developers.openai.com/api/docs/pricing on 2026-10-07 (standard tier, short
 context). Reasoning tokens are billed as output tokens and are already included in
-`output_tokens`. Update `PRICES_CHECKED` when you re-check.
+`output_tokens`. Update that date when you re-check.
 
 The Anthropic rows (`claude-*`) are from the Claude API model and pricing table
-(`ANTHROPIC_PRICES_SOURCE`; first-party API, standard tier, no batch discount), read again
-on `ANTHROPIC_PRICES_CHECKED`; see the block above them for the cache rules. Thinking tokens
-are billed as output tokens and are included in `output_tokens`. Change the rows only from a
+(https://platform.claude.com/docs/en/about-claude/pricing; first-party API, standard tier, no
+batch discount), read again on 2026-11-11; see the block above them for the cache rules. Thinking
+tokens are billed as output tokens and are included in `output_tokens`. Change the rows only from a
 new reading of that table, and update the date with them.
 """
 
@@ -18,10 +18,6 @@ import math
 import struct
 from collections.abc import Sequence
 from dataclasses import dataclass
-
-PRICES_CHECKED = "2026-10-07"
-ANTHROPIC_PRICES_CHECKED = "2026-11-11"
-ANTHROPIC_PRICES_SOURCE = "https://platform.claude.com/docs/en/about-claude/pricing"
 
 # Upper bound used when reserving spend before a call. OpenAI bills a high-detail image by
 # 512 px tiles; a crop the pipeline sends is at most 2048 px on its long side, which stays
@@ -78,7 +74,7 @@ PRICES: dict[str, Price] = {
 # --- Anthropic Claude API ---------------------------------------------------------------
 #
 # From the model table of the Claude API reference and its prompt-caching and model notes,
-# as read on `ANTHROPIC_PRICES_CHECKED`. Cache reads are 0.1x the input rate on Haiku 5.5,
+# as read on 2026-11-11. Cache reads are 0.1x the input rate on Haiku 5.5,
 # 0.05x on Opus 5.5 ($0.20) and on Sonnet 5.5 ($0.10), and 0.025x on Fable 5.2 ($0.20). A
 # cache write costs 1.25x the input rate for the 5-minute lifetime (the only one the client
 # asks for; 2x for 1 hour). Haiku 5.5 has two rate cards, chosen by prompt length: $0.10 /
@@ -336,7 +332,7 @@ def estimate_max_cost_usd(
 # in the table has no measured call (the page steps, the judge, the checks) and holds its
 # worst case. A call that costs more than its reservation is settled at what it cost and
 # logged (`model_call_over_reservation`): widen its row from a new replay.
-RESERVATIONS_MEASURED = "2026-11-18"
+# Measured 2026-11-18.
 RESERVATIONS: dict[tuple[str, str], float] = {
     ("equation", "claude-haiku-5-5"): 0.0015,  # dearest of 685: $0.0007
     ("equation", "claude-opus-5-5"): 0.046,  # 440: $0.023

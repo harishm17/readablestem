@@ -170,7 +170,6 @@ PROMPT_VERSION = load_prompt(PROMPT_NAME).version
 # The same instructions plus how to read the course notation block; sent only when the
 # conversion has course notation, so runs without it keep PROMPT_VERSION.
 NOTATION_PROMPT_NAME = "equation_notation"
-NOTATION_PROMPT_VERSION = load_prompt(NOTATION_PROMPT_NAME).version
 # Appended to either prompt when an inline equation comes with its line, span boxed
 # (`layout.crop_line`); the version names both parts.
 LINE_PROMPT_NAME = "equation_line"
@@ -1520,15 +1519,6 @@ def _owes_main_reading(
         and element.page_model != fallback
     )
     return not page_counts
-
-
-_SINGLE_BRACED = re.compile(r"([_^])\{(\\[A-Za-z]+|[A-Za-z0-9])\}")
-
-
-def _canonical(latex: str) -> str:
-    """LaTeX without whitespace and without braces around a single symbol after `_` or `^`
-    (`d_{0}` and `d_0` are one reading)."""
-    return _SINGLE_BRACED.sub(r"\1\2", "".join(latex.split()))
 
 
 def _page_stream(element: Element) -> list[str] | None:

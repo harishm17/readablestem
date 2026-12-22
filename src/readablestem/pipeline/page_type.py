@@ -144,7 +144,7 @@ SHARE_GRID = 128  # finer, for the shares below: a line of type is under one 64-
 # that no visible text lies over, with little text on the page as a whole, is content the
 # text layer does not hold: a watermark, a stamp, a header, a page number or a stray
 # recognition layer sits over it (`TEXT_NOT_COVERING`). Shares are of the page area on a
-# SHARE_GRID (boxes of text lines, images, pen strokes). Measured: three photographed
+# SHARE_GRID (boxes of text lines, images). Measured: three photographed
 # notebook pages under a watermark text layer (145 characters) have a 0.88-0.91 picture, 0.78-0.81
 # of the page picture with no text over it and 0.08 of it covered by text; typed pages of
 # arXiv papers (153 pages) have pictures of at most 0.47 of the page (figure-heavy ones).
@@ -524,7 +524,6 @@ class TextStats:
     # page with a long white sentence is still a typed page (`untrusted` leaves it out).
     unseen_chars: int = 0
     ocr_font_chars: int = 0  # GlyphLessFont (Tesseract), Apple ".SF..." (iOS)
-    clipped_chars: int = 0  # text used as a clip: kept, recorded only
     # Origins (`origin_key`) of the characters layout must leave out although their span
     # looks visible: covered ones, and clip text nothing was painted through (counted as
     # invisible).
@@ -567,7 +566,6 @@ class InkStats:
     size_twins: float = 0.0  # share of strokes with a same-size twin
     stroke_boxes: list[BBox] = field(default_factory=list)  # display space
     ink_drawings: set[int] = field(default_factory=set)  # indices into the drawings list
-    ink_share: float = 0.0  # share of the page the pen strokes' boxes cover
 
     @property
     def repeat_share(self) -> float:
@@ -612,10 +610,6 @@ class PageTypeResult:
             unseen_chars=self.text.unseen_chars,
             image_coverage=round(self.image_coverage, 3),
             ink_strokes=self.ink.strokes,
-            ink_rows=self.ink.rows,
-            ink_repeat_share=round(self.ink.repeat_share, 3),
-            ink_pen_share=round(self.ink.pen_share, 3),
-            ink_size_twins=round(self.ink.size_twins, 3),
             annot_strokes=self.ink.annot_strokes,
             ink_cause=None if self.ink.analysed else self.ink.cause or INK_WORK,
             producer=self.producer,
@@ -812,11 +806,8 @@ def text_stats(
                 n = sum(1 for ch in span.get("chars", ()) if _ink(ch.get("c", "")))
                 if n == 0:
                     continue
-                flags = int(span.get("char_flags", CHAR_FILLED))
                 if OCR_FONT.search(span.get("font") or ""):
                     stats.ocr_font_chars += n
-                if flags & CHAR_CLIPPED:
-                    stats.clipped_chars += n
                 if span_hidden(span):
                     if _unpainted(span):
                         stats.invisible_chars += n
@@ -1779,7 +1770,7 @@ def ink_stats(
             items=stats.items,
             annot_strokes=stats.annot_strokes,
         )
-    return _summarise(page, stats, cands)
+    return _summarise(stats, cands)
 
 
 def _ink_candidates(
@@ -1977,7 +1968,7 @@ def _with_sample_strokes(
     return [c for c in cands if id(c) not in gone] + runs
 
 
-def _summarise(page: pymupdf.Page, stats: InkStats, cands: list[_Candidate]) -> InkStats:
+def _summarise(stats: InkStats, cands: list[_Candidate]) -> InkStats:
     # Repeats are counted among complex shapes only: two short simple strokes of a small
     # hand can share perimeter, area and turning by chance; glyph outlines and plot
     # markers are complex and repeat exactly.
@@ -2007,11 +1998,6 @@ def _summarise(page: pymupdf.Page, stats: InkStats, cands: list[_Candidate]) -> 
     ]
     stats.rows = _rows(shapes)
     stats.stroke_boxes = boxes
-    frame = page.cropbox
-    grid = _Grid(frame.width, frame.height, SHARE_GRID)
-    for box in boxes:
-        grid.add(box)
-    stats.ink_share = grid.fraction
     # A drawing is ink when most of the shapes taken from it are pen strokes (an iOS path
     # object holds about 120 strokes; a ruled template's lines are never candidates).
     votes: Counter[int] = Counter()
@@ -2022,7 +2008,6 @@ def _summarise(page: pymupdf.Page, stats: InkStats, cands: list[_Candidate]) -> 
             seen[s] += 1
             votes[s] += stroke
     stats.ink_drawings = {s for s, n in seen.items() if votes[s] * 2 >= n}
-    del page
     return stats
 
 
@@ -2400,9 +2385,6 @@ def stroke_regions(strokes: Sequence[BBox]) -> list[BBox]:
 
 
 # ---------------------------------------------------------------------------- the upload
-
-
-REFUSAL_CODES = ("handwritten", "handwritten_no_text", "scanned", "scanned_ocr", "no_content")
 
 
 def _certain(page: PageType) -> str | None:

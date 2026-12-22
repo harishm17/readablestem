@@ -87,10 +87,6 @@ ROUTES: Mapping[ReaderReason, ReaderRoute] = {
     TYPED_TABLE: R3,
     TEXT_LAYER_GAPS: R3,
 }
-READER_REASONS: tuple[ReaderReason, ...] = tuple(ROUTES)
-# The reasons of a typed page with something on it the text layer does not explain: they follow
-# the job's image-pages option, as the image pages do (plan 2.1).
-MIXED_REASONS = frozenset({MIXED_HANDWRITING, MIXED_UNEXPLAINED})
 
 
 @dataclass(frozen=True)

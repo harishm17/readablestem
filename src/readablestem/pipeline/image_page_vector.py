@@ -59,7 +59,6 @@ MAX_GLYPHS = 160
 
 # Thresholds, set on the vector dev set (docs/eval-handwriting.md, "Checks from strokes").
 # Heights are in units of the line's own letters, so ink of any size gets the same test.
-PARAMS_VERSION = 1
 GLUE_X = 0.4  # strokes whose x-ranges overlap this much of the narrower one are one glyph ...
 GLUE_Y = 0.7  # ... if no further apart vertically than this many median stroke sizes
 CAP_OVER_X = 1.55  # capital height over x-height when the line gives only one of them
@@ -68,9 +67,7 @@ CASE_LOW_AT = 0.38  # a reading of capital whose ink is this far from x-height t
 MARK_SIZE = 0.3  # a glyph this small beside the line's letters is a dot or a comma
 SCRIPT_SIZE = 0.85  # a script is no taller than this share of the ordinary letters ...
 RAISED_AT = 0.45  # ... and its bottom is this far (in letter heights) above the baseline ...
-ON_BASE = 0.2  # a glyph whose bottom is this near the baseline is on it
 LOWERED_AT = 0.3  # ... or this far below it
-BAR_RAISED_AT = 0.7  # a flat glyph (a minus) is a script only this far up
 MAX_SLOPE = 0.25  # steepest baseline of a line of writing
 MAX_SPREAD = 0.2  # scatter of the glyphs about the baseline (letter heights) past which it fails
 GAP_COST = 1.5
@@ -102,7 +99,6 @@ CASE_MISMATCH = "case_mismatch"
 SCRIPT_LOST = "script_lost"
 SCRIPT_ADDED = "script_added"
 SCRIPT_MOVED = "script_moved"
-OMITTED_STROKES_NOTE = "omitted_region"  # the existing omission decision
 
 
 # --------------------------------------------------------------------------- the page

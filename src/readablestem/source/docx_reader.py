@@ -6,7 +6,7 @@ What each part of the file becomes (WS18.15; "exact" means the file says it, no 
 
 - Heading 1 to 6 are headings at that level; a paragraph in the Title style is the document's
   title and a level 1 heading; Subtitle, Author and Date are paragraphs. A generated table of
-  contents (the `toc N` styles and the TOC heading) is left out, counted, and is made again from
+  contents (the `toc N` styles and the TOC heading) is left out and is made again from
   the headings.
 - A list is one `list_item` per item with its level, and its marker and start for a numbered
   one. A paragraph typed with "1." by hand is a paragraph (a list is a proposal there, not here).
@@ -31,9 +31,9 @@ What each part of the file becomes (WS18.15; "exact" means the file says it, no 
   `check_latex` as any LaTeX the product accepts and written to MathML by the pipeline's one
   `safe_latex_to_mathml`; no model is asked. `ltx_reader.equation_fix` makes the fix, so a source
   equation is judged by one set of checks. An equation that does not convert is shown as written
-  and is a required decision (the LaTeX path's rule); it is counted in `Report` by the failing
-  check. An equation typed flat ("a2 + b2 = c2": a letter then a digit in a formula with no
-  script) gets a warning check, `source.flat_equation`: the author's own content, flagged by form.
+  and is a required decision (the LaTeX path's rule). An equation typed flat ("a2 + b2 = c2": a
+  letter then a digit in a formula with no script) gets a warning check, `source.flat_equation`:
+  the author's own content, flagged by form.
 - A picture is a figure. The picture is the package's own member (`Prepared.picture`) through the
   same checks a LaTeX project's figures get (`source.figures`). Its alt text is the author's when
   `tagged.usable_alt` says it says something (Word's own "Description automatically generated" is
@@ -58,7 +58,6 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from readablestem.core import inline, triage
@@ -118,7 +117,6 @@ RTL_NOTICE = "word_rtl_text"  # optional: right-to-left paragraphs, in reading o
 FLAT_CHECK = "source.flat_equation"
 HEADER_CHECK = "source.header_unmarked"
 _FLAT = re.compile(r"[A-Za-z]\d")
-_COMMAND = re.compile(r"\\([A-Za-z]+)")
 _QUOTES = {"SingleQuote": ("\u2018", "\u2019"), "DoubleQuote": ("“", "”")}
 _TOC = re.compile(
     r"^(?:toc\s*\d*|toc heading|table of (?:contents|figures)|contents heading)$", re.I
@@ -126,34 +124,12 @@ _TOC = re.compile(
 _CAPTION = "caption"
 
 
-@dataclass
-class Report:
-    """What the reader did with the file, counts only (the facts the package pass found are on
-    `docx_package.Facts`). `math_*`: the file's equations and what became of each."""
-
-    math_held: int = 0  # `m:oMath` in the file
-    math_read: int = 0  # equations pandoc gave (the ones below are of these)
-    math_converted: int = 0
-    math_in_headings: int = 0  # written as TeX in the heading, a decision (nothing to speak)
-    math_failed: int = 0  # equations and table cells that failed the checks (`_table` reads it)
-    math_failures: Counter[str] = field(default_factory=Counter)  # failing check -> equations
-    failed_commands: Counter[str] = field(default_factory=Counter)  # command not allowed -> n
-    math_flat: int = 0
-    toc_paragraphs: int = 0
-    pictures: int = 0
-    pictures_authored_alt: int = 0
-    pictures_unread: int = 0
-    tables_flattened: int = 0  # tables too large for a grid, written as one list item per row
-    captions: int = 0
-    extra_words: int = 0  # words the tree has that the file's own pass does not
-    kinds: Counter[str] = field(default_factory=Counter)
-
-
 class _Reader:
     def __init__(self, prepared: docx_package.Prepared) -> None:
         self.prepared = prepared
         self.out = Reading()
-        self.report = Report()
+        self.math_failed = 0  # equations and table cells that failed the checks
+        self.tables_flattened = 0  # too large for a grid, written as one list item per row
         self.counter = 0
         self.chars = 0
         self.loose: list[dict[str, Any]] = []  # pictures met in the block being read
@@ -241,7 +217,6 @@ class _Reader:
         style = dict(attr[2]).get("custom-style", "")
         name = style.lower()
         if _TOC.match(name):
-            self.report.toc_paragraphs += 1
             return
         if name == "title" and self._title(_plain(_first_inlines(blocks))):
             return
@@ -295,7 +270,6 @@ class _Reader:
             self.ids.setdefault(name, element.id)
         self._heading_fix(element, level, text)
         if formulas:  # a formula in a heading is written as its TeX: a decision
-            self.report.math_in_headings += formulas
             self.out.unread_formulas.add(element.id)
             self.out.fixes[element.id] = needs_decision(self.out.fixes[element.id], FORMULA_UNREAD)
         self.chars += len(text)
@@ -491,25 +465,20 @@ class _Reader:
     # ------------------------------------------------------------------ equations
 
     def _equation(self, element: Element, latex: str, display: Display) -> None:
-        report = self.report
-        report.math_read += 1
         cleaned, mathml, failed = self._convert(latex, display)
         fix, failed = equation_fix(element, cleaned, mathml, failed, display)
         if failed:
-            report.math_failed += 1
-        else:
-            report.math_converted += 1
-            if _is_flat(cleaned):
-                report.math_flat += 1
-                fix = fix.model_copy(
-                    update={
-                        "checks": [
-                            *fix.checks,
-                            Check(name=FLAT_CHECK, passed=False, severity="warning", code="flat"),
-                        ],
-                        "review": "optional",
-                    }
-                )
+            self.math_failed += 1
+        elif _is_flat(cleaned):
+            fix = fix.model_copy(
+                update={
+                    "checks": [
+                        *fix.checks,
+                        Check(name=FLAT_CHECK, passed=False, severity="warning", code="flat"),
+                    ],
+                    "review": "optional",
+                }
+            )
         self.out.fixes[element.id] = fix
 
     def _convert(self, latex: str, display: Display) -> tuple[str, str, bool]:
@@ -517,7 +486,6 @@ class _Reader:
         through the checks every LaTeX reading passes (`validate.check_latex`)."""
         from readablestem.pipeline.equation_step import read_latex
         from readablestem.pipeline.validate import (
-            ALLOWED_COMMANDS,
             LatexConversionError,
             check_latex,
             has_errors,
@@ -525,24 +493,14 @@ class _Reader:
             tex_white_space,
         )
 
-        report = self.report
         if len(latex) > MAX_MATH_CHARS:
-            report.math_failures["too_long"] += 1
             return latex[:MAX_MATH_CHARS], "", True
         cleaned = read_latex(tex_white_space(latex))
-        checks = check_latex(cleaned)
-        if has_errors(checks):
-            for check in checks:
-                if not check.passed and check.severity == "error":
-                    report.math_failures[check.code or check.name] += 1
-            report.failed_commands.update(
-                c for c in _COMMAND.findall(cleaned) if c not in ALLOWED_COMMANDS
-            )
+        if has_errors(check_latex(cleaned)):
             return cleaned, "", True
         try:
             return cleaned, safe_latex_to_mathml(cleaned, display), False
         except LatexConversionError:
-            report.math_failures["converter"] += 1
             return cleaned, "", True
 
     # ------------------------------------------------------------------ lists
@@ -603,9 +561,9 @@ class _Reader:
         caption_inlines = _first_inlines(caption[1])
         caption_text = _plain(caption_inlines) or None
         element = self._new(Kind.TABLE, text=None)
-        failed_before = self.report.math_failed
+        failed_before = self.math_failed
         grid = self._grid(rows, caption_text)
-        cell_formula_unread = self.report.math_failed > failed_before
+        cell_formula_unread = self.math_failed > failed_before
         if grid is None:
             self._drop(element)
             self._flatten(rows)
@@ -753,9 +711,8 @@ class _Reader:
         latex = " ".join(p for p in pieces if p).strip()
         cleaned, mathml, failed = self._convert(latex, "inline")
         if failed or not mathml:
-            self.report.math_failed += 1
+            self.math_failed += 1
             return text, None, None, [], [], []
-        self.report.math_converted += 1
         return text, cleaned, mathml, [], [], []
 
     def _flatten(self, rows: list[Any]) -> None:
@@ -763,7 +720,7 @@ class _Reader:
         formula in a cell is an equation of the item, read and checked as any other formula, so
         a student is never read TeX source; the table itself is a required notice
         (`FLATTENED_NOTICE`), as it is no longer a table."""
-        self.report.tables_flattened += 1
+        self.tables_flattened += 1
         bar: list[Any] = [{"t": "Space"}, {"t": "Str", "c": "|"}, {"t": "Space"}]
         for row in rows:
             cells: list[list[Any]] = []
@@ -816,13 +773,11 @@ class _Reader:
 
         author = usable_alt(words) if words else None
         element = self._new(Kind.FIGURE)
-        self.report.pictures += 1
         png = None
         if not src.startswith(("http:", "https:", "data:", "//")):
             raw = self.prepared.picture(src)
             png = figures.png_of(raw) if raw is not None else None
         if png is None:
-            self.report.pictures_unread += 1
             self.out.fixes[element.id] = Fix(
                 element_id=element.id,
                 kind=Kind.FIGURE,
@@ -834,7 +789,6 @@ class _Reader:
         else:
             self.out.images[element.id] = png
             if author is not None:
-                self.report.pictures_authored_alt += 1
                 self.out.fixes[element.id] = Fix(
                     element_id=element.id,
                     kind=Kind.FIGURE,
@@ -885,7 +839,6 @@ class _Reader:
                 if target is None or not self._captioned(target, element):
                     continue
                 elements.remove(element)
-                self.report.captions += 1
                 break
 
     def _captioned(self, target: Element, paragraph: Element) -> bool:
@@ -1173,9 +1126,9 @@ def _language(facts: docx_package.Facts) -> str:
     return primary if re.fullmatch(r"[a-z]{2,3}", primary) else "en"
 
 
-def read(prepared: docx_package.Prepared, tree: dict[str, Any]) -> tuple[Reading, Report]:
-    """The reading of pandoc's `tree` of `prepared`'s working copy, and what was done with the
-    file. `ReadError` for a tree that is too large or too deep."""
+def read(prepared: docx_package.Prepared, tree: dict[str, Any]) -> Reading:
+    """The reading of pandoc's `tree` of `prepared`'s working copy. `ReadError` for a tree
+    that is too large or too deep."""
     reader = _Reader(prepared)
     facts = prepared.facts
     reader.table_place = {id(table): n for n, table in enumerate(_tables_of(tree))}
@@ -1186,15 +1139,10 @@ def read(prepared: docx_package.Prepared, tree: dict[str, Any]) -> tuple[Reading
         reader.out.elements, reader.ids, reader.refs, reader.cell_refs, reader.out.fixes,
         caption_refs=reader.caption_refs,
     )  # fmt: skip
-    out, report = reader.out, reader.report
+    out = reader.out
     out.lang = _language(facts)
-    report.math_held = facts.equations
-    for element in out.elements:
-        report.kinds[element.kind.value] += 1
     # the coverage rule: every word of the file is in the tree or counted here
-    seen = _tree_words(tree)
-    out.unread_words = sum((facts.words - seen).values())
-    report.extra_words = sum((seen - facts.words).values())
+    out.unread_words = sum((facts.words - _tree_words(tree)).values())
     census = prepared.census
     changes = census.tracked_insertions + census.tracked_deletions
     if changes:
@@ -1207,8 +1155,8 @@ def read(prepared: docx_package.Prepared, tree: dict[str, Any]) -> tuple[Reading
         out.notices.append(make(BOXES_NOTICE, count=facts.text_boxes))
     if facts.headers_footers:
         out.notices.append(make(HEADERS_NOTICE, count=facts.headers_footers))
-    if report.tables_flattened:
-        out.notices.append(make(FLATTENED_NOTICE, count=report.tables_flattened))
+    if reader.tables_flattened:
+        out.notices.append(make(FLATTENED_NOTICE, count=reader.tables_flattened))
     if facts.rtl_paragraphs:
         out.notices.append(make(RTL_NOTICE, count=facts.rtl_paragraphs))
     objects = facts.smartart + facts.charts + facts.embedded
@@ -1216,7 +1164,7 @@ def read(prepared: docx_package.Prepared, tree: dict[str, Any]) -> tuple[Reading
         out.notices.append(make(OBJECTS_NOTICE, count=objects))
     if out.unread_words:
         out.notices.append(make(SOURCE_UNREAD_NOTICE, count=out.unread_words))
-    return out, report
+    return out
 
 
-__all__ = ["ReadError", "Report", "read"]
+__all__ = ["ReadError", "read"]

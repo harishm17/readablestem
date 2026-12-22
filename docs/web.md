@@ -2718,7 +2718,7 @@ From top to bottom:
    lists it as not checked), and `page_checks.make` is the only way a `Notice` is made: it takes
    the tier from the table and refuses a code that is not in it, so a measured fact cannot be
    left without a line, a tier or a sentence. A test keeps the table equal to the message table, and
-   `notices.section` and `HANDLED_CODES` read it. The sentences stay in `messages.py`.
+   `notices.section` reads it. The sentences stay in `messages.py`.
    The rows marked `not_checked` (hidden text, attached files, Word parts left out, drawings not
    analyzed, LaTeX errors with no place, a source not compared with a compiled copy) are also
    listed by the review record and its CSV under what was not checked
@@ -2728,7 +2728,7 @@ From top to bottom:
    plus the stored ones of other codes). "Not handled" holds only what the result records as
    found and not converted; footnotes and code blocks, which are converted, are counted under
    "Handled in this file" with one line each ("2 footnotes: kept where they fall in the text",
-   `notices.HANDLED_CODES`, `messages.HANDLED_MESSAGES`), and what the file does not contain is
+   `page_checks.TABLE`'s section "handled", `messages.HANDLED_MESSAGES`), and what the file does not contain is
    not listed (F-043). One sentence each from `messages.NOTICE_MESSAGES`, with the page ("Page 3:",
    "The whole document:"), "(2 times)" for a count (a message with "{count}" in it, the
    hidden-text notices, says "(1,083 characters)" in the sentence instead), and, when the
