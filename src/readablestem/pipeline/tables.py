@@ -212,8 +212,7 @@ MAX_DETECTOR_ITEMS = 30_000
 # within the budget reads exactly as without it; evals and replays run without it
 # (`TABLE_SEARCH_UNLIMITED`). Sized from
 # the recorded searches of two sets of papers so that none is stopped at four times their cost
-# (`eval.table_search`: the first stop comes at 4.85 times; 60 s of wall time, the limit
-# before, stopped 2 of 70 and 1 of 91 at twice).
+# (the first stop comes at 4.85 times).
 # Not counted: the work onnxruntime does on its own threads when it may use more than one
 # CPU; on those papers wall time over thread CPU time was 1.02 on a quiet machine.
 DETECTOR_FREE_S = 3.0

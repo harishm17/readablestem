@@ -1259,8 +1259,8 @@ def _starts_at(host: _Row, piece: _Row, rows: Sequence[_Row]) -> bool:
     2411.02531 page 1, 2212.05955 page 13). Most rows of a display are left as they were: their
     signs stand where the display's own lines put them, behind a fraction or an equals sign,
     and its "for |x| < 1" is no running text. A display, or a line of one, that begins with
-    the sign and holds an upright word is taken for such a line too (docs/layout.md has the
-    count)."""
+    the sign and holds an upright word is taken for such a line too (docs/layout.md, "A sign
+    that leads a line")."""
     first = next((c for c in host.chars if not c.blank), None)
     if first is None or not any(
         c.c in LIMIT_SIGNS and c.x0 <= first.x0 <= c.x1 + 0.5 * host.size for c in piece.ink

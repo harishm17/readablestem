@@ -43,7 +43,7 @@ Drafted from what the repository shows; the author confirms or edits.
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** when written (merged behind `FEATURE_TABLES`, off until the real-document check in `docs/eval.md`, "Tables", had passed). Later: the owner decided on 2026-10-21 to turn `FEATURE_TABLES` on in production (docs/tables.md, "The decision"), although the measured full-extent recall (0.56) stayed under the 0.85 floor; the code default is still off |
+| Status | **Proposed** when written (merged behind `FEATURE_TABLES`, off until the real-document check in `docs/eval.md`, "Tables", had passed). Later: the owner decided on 2026-10-21 to turn `FEATURE_TABLES` on in production (docs/tables.md, "When it runs"), although the full-extent recall measured then (0.56) was under the 0.85 floor; a second held-out set met it the next day (0.948, docs/tables.md, "Recall on real documents"); the code default is still off |
 | Date | 2026-10-09 |
 | Decider | Harish |
 
@@ -54,7 +54,7 @@ read as display equations and blank ruled tables as figures. PyMuPDF's own
 `find_tables()` (lines strategy) found 0 of 108 booktabs and unruled tables in the
 2026-10-08 benchmark. The evaluation (the author's private research notes, which are not
 in this repository, so these numbers cannot be reproduced from here; their method is in
-`docs/tables.md`) compared six detectors and four structure
+the older `docs/tables.md`, see [history.md](../history.md)) compared six detectors and four structure
 recognizers that fit Cloud Run (1 vCPU, 1 GiB; the service has since moved to Railway, see
 ADR 0004).
 
@@ -78,7 +78,7 @@ ADR 0004).
 - Run it all on `onnxruntime` (MIT), pinned to 1.31.x, with its thread pools sized to the
   process's CPU allowance (5-9 times slower otherwise on a 1-CPU container).
 
-### Results (docs/tables.md has the method and every number)
+### Results (the older docs/tables.md has the method and every number: [history.md](../history.md))
 
 - Four public lab manuals (393 pages, 87 real tables; local evaluation only): precision
   0.68 -> **1.00** and full-extent recall 0.72 -> **0.85** after arbitration, against the

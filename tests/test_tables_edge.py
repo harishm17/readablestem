@@ -1,4 +1,4 @@
-"""Text the table's box leaves out (docs/tables.md, "Text at the edge of a table").
+"""Text the table's box leaves out (docs/tables.md, "Checks", `table.edge_text`).
 
 Detection puts the PDF's own words in the cells and the table step checks the model's answer
 against them, so a word the box left out (the second line of a wrapped cell, under a box that
