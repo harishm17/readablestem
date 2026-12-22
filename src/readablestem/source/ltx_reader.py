@@ -63,6 +63,7 @@ import defusedxml.ElementTree as SafeET
 from readablestem.core import inline, triage
 from readablestem.core.page_checks import make
 from readablestem.core.types import (
+    INLINE_MARKER_RE,
     Check,
     Element,
     EquationFix,
@@ -121,6 +122,7 @@ SKIP: dict[str, str] = {
     "ltx_note_mark": "a footnote's mark: the note is written where the mark is",
     "ltx_note_type": 'the word LaTeXML writes before a note\'s text ("thanks:")',
 }
+_INLINE_TAGS = frozenset(("span", "a", "em", "strong", "b", "i", "math", "br", "sup", "sub"))
 _SKIP_TAGS = frozenset(k for k in SKIP if not k.startswith("ltx_"))
 _SKIP_CLASSES = frozenset(k for k in SKIP if k.startswith("ltx_"))
 # Struck text (ulem's `\\sout` and `\\xout`): kept and marked as deleted (`core.types.Run`).
@@ -147,11 +149,10 @@ def _squash(text: str) -> str:
 # reader collects them as spans (kind, start, end, None) of the text it writes and
 # `style_runs` makes the runs the PDF path writes (`text_pass.style_runs`).
 STYLE_KINDS = ("strong", "emphasis", "code", "highlight")
+Span = tuple[str, int, int, object]  # kind, start, end, what the kind needs (a link's address)
 
 
-def squashed(
-    raw: str, spans: list[tuple[str, int, int, object]]
-) -> tuple[str, list[tuple[str, int, int, object]]]:
+def squashed(raw: str, spans: list[Span]) -> tuple[str, list[Span]]:
     """`raw` with runs of white space made one space and trimmed, and `spans` (offsets into
     `raw`) moved to the same words in that text; a span with no words left is dropped."""
     text = _SPACE.sub(" ", raw)
@@ -174,7 +175,7 @@ def squashed(
     return text, kept
 
 
-def style_runs(text: str, spans: list[tuple[str, int, int, object]]) -> list[Run]:
+def style_runs(text: str, spans: list[Span]) -> list[Run]:
     """The runs (`strong`, `emphasis`, `code`, `highlight`) of the style spans in `spans`,
     offsets into `text`: what the PDF path writes for the same words. Spans of one kind are
     joined where they touch or overlap; a style that covers `STYLE_SHARE` of the block's
@@ -182,7 +183,6 @@ def style_runs(text: str, spans: list[tuple[str, int, int, object]]) -> list[Run
     makes no run, except a highlight and an `\\emph` that stands upright in italic text; a run
     never holds an inline-equation marker; a piece is kept only when it has a letter or a
     digit, and one italic letter is no run (the PDF path's rule: a variable typed in the text)."""
-    from readablestem.core.types import INLINE_MARKER_RE
     from readablestem.pipeline.text_pass import STYLE_SHARE
 
     markers = [(m.start(), m.end()) for m in INLINE_MARKER_RE.finditer(text)]
@@ -223,6 +223,48 @@ def style_runs(text: str, spans: list[tuple[str, int, int, object]]) -> list[Run
                     continue  # one italic letter is a variable typed in the text, not emphasis
                 found.append(Run(start=start, end=end, kind=kind))
     return sorted(found, key=lambda r: (r.start, r.end))
+
+
+def add_words(
+    element: Element,
+    words: str,
+    spans: Sequence[Span],
+    refs: list[tuple[Element, int, int, str]],
+    *,
+    links_only: bool = False,
+) -> int:
+    """`words` at the end of `element`'s text (after a space), with the runs and links of their
+    `spans` (offsets into `words`); with `links_only`, the links alone (a heading's words are bold
+    already). A link to a place in the document goes to `refs`, for `link_internal`. How many
+    passages in a colour of their own there are."""
+    before = f"{element.text} " if element.text and words else element.text or ""
+    text = element.text = before + words
+    at, coloured = len(before), 0
+    if not links_only:
+        for run in style_runs(words, list(spans)):
+            moved = {"start": run.start + at, "end": run.end + at}
+            inline.add(element, run.model_copy(update=moved))
+    markers = [(m.start(), m.end()) for m in INLINE_MARKER_RE.finditer(text)]
+    for kind, first, last, extra in spans:
+        start, end = first + at, min(last + at, len(text))
+        if start >= end or (links_only and kind not in ("uri", "ref")):
+            continue
+        if any(a < start < b or a < end < b for a, b in markers):
+            continue  # a span may not start or end inside an inline marker
+        try:
+            if kind == "uri":
+                inline.add(element, Link(kind="uri", start=start, end=end, href=str(extra)))
+            elif kind == "ref":
+                refs.append((element, start, end, str(extra)))
+            elif kind in ("sup", "sub"):
+                inline.add(element, ScriptRun(start=start, end=end, kind=kind))
+            elif kind in ("deleted", "break"):
+                inline.add(element, Run(start=start, end=end, kind=kind))
+            elif kind == "colour":
+                coloured += _coloured_passage(element, start, end, extra)
+        except ValueError:
+            continue
+    return coloured
 
 
 def _upright(item: Node) -> str | None:
@@ -330,6 +372,14 @@ def headers_to_choose(fix: Fix, grid: TableGrid) -> Fix:
     )
 
 
+@dataclass(frozen=True)
+class _Lead:
+    """Words that open the block after them: a theorem's title, or a description's `term`."""
+
+    node: Node
+    term: bool = False
+
+
 @dataclass
 class Reading:
     title: str | None = None
@@ -375,7 +425,9 @@ class _Reader:
         self.read: set[int] = set()
         self.done: set[int] = set()
         self.loose: list[Node] = []
-        self.in_verse = False  # inside `\\begin{verse}`: its line ends are kept (a "break" run)
+        # inside `\\begin{verse}` or an author block: line ends are kept (a "break" run)
+        self.keep_lines = False
+        self.lead: _Lead | None = None  # the next element is it, or opens with it (`_paragraph`)
         self.pictured: set[str] = set()  # figure elements made from a picture
         self.coloured = 0  # passages printed in a colour of their own (counted, not kept)
         # LaTeXML's id of a node -> the element it became (or the first one made inside it), and
@@ -410,6 +462,7 @@ class _Reader:
     def _new(self, kind: Kind, **fields) -> Element:
         if self.counter >= MAX_ELEMENTS:
             raise ReadError("too many elements")
+        self._end_lead()  # no paragraph took it: it stands before what comes next
         self.counter += 1
         page = self.chars // CHARS_PER_PAGE
         element = Element(
@@ -462,6 +515,7 @@ class _Reader:
         # a picture in it that no rule made a figure of follows it as a figure of its own
         self.loose.extend(self._pictures_in(node))
         self._flush_pictures()
+        self._deferred_items(False, 1)
 
     def _pictures_in(self, node: Node) -> list[Node]:
         """The pictures under `node` (outermost ones: an `svg` inside an `ltx_picture` is one
@@ -507,12 +561,8 @@ class _Reader:
             self._picture_element(node, None)
             return True
         if "ltx_dates" in classes:  # \date: a line of its own
-            text = _squash(self._take(node))
-            if text.startswith("(") and text.endswith(")"):
-                text = text[1:-1].strip()  # LaTeXML's brackets, not the source's
-            if text:
-                self._new(Kind.PARAGRAPH, text=text)
-                self.chars += len(text)
+            _drop_brackets(node)
+            self._paragraph(node)
             return True
         if tag == "math":  # display maths outside any equation table
             self._display_math([node], None)
@@ -527,7 +577,7 @@ class _Reader:
             self._list(node, 1)
             return True
         if tag == "dl" or "ltx_description" in classes:
-            self._description(node)
+            self._description(node, depth)
             return True
         if tag == "table" and classes & {"ltx_equation", "ltx_equationgroup"}:
             self._equation_table(node)
@@ -552,11 +602,11 @@ class _Reader:
             # (verse, which LaTeXML marks `ltx_role_verse`, stays as it was read)
             first = len(self.out.elements)
             verse = "ltx_role_verse" in classes
-            kept, self.in_verse = self.in_verse, verse or self.in_verse
+            kept, self.keep_lines = self.keep_lines, verse or self.keep_lines
             try:
                 self._walk_children(node, depth)
             finally:
-                self.in_verse = kept
+                self.keep_lines = kept
             if not verse:
                 for element in self.out.elements[first:]:
                     if (
@@ -571,7 +621,7 @@ class _Reader:
             # formulas are equations like any paragraph's
             self._paragraph(node)
             return True
-        if tag == "div" and (node.text or "").strip() and not _blocks_below(node):
+        if tag in ("div", "dd") and (node.text or "").strip() and not _blocks_below(node):
             # a block holding its text with no `p`: a paragraph,
             # not children only, which would leave that text unread
             self._paragraph(node)
@@ -584,23 +634,17 @@ class _Reader:
             self.walk(child, depth + 1)
 
     def _authors(self, node: Node) -> None:
-        """The author block: one paragraph for each author, the lines under the name (where
-        they work, an address, an email) after it, and what `\\thanks` says about that author
-        on the same line as " (note: ...)", never in the name (SW18.3). A block with no
-        author in it is read as one paragraph."""
+        """The author block: one paragraph for each author, with the ends of its lines kept (where
+        they work, an address, an email) and what `\\thanks` says as a note (SW18.3). A block
+        with no author in it is read as one paragraph."""
         creators = [c for c in node.iter() if "ltx_creator" in _classes(c)]
         self._take(node)
-        for creator in creators or [node]:
-            notes = [
-                _squash(_text_without_tag(n))
-                for n in creator.iter()
-                if "ltx_author_notes" in _classes(n)
-            ]
-            lines = _lines(creator, drop=frozenset({"ltx_author_notes"}))
-            text = ", ".join(lines) + "".join(f" (note: {n})" for n in notes if n)
-            if text:
-                self._new(Kind.PARAGRAPH, text=text)
-                self.chars += len(text)
+        kept, self.keep_lines = self.keep_lines, True
+        try:
+            for creator in creators or [node]:
+                self._paragraph(creator)
+        finally:
+            self.keep_lines = kept
 
     def _section_heading(self, node: Node, level: int, classes: set[str]) -> None:
         if "ltx_runin" in classes:  # a theorem's "Theorem 1." title: handled with its body
@@ -615,12 +659,11 @@ class _Reader:
         if not text:
             self._flush_pictures()  # a heading of only a picture: the picture alone
             return
-        element = self._new(Kind.HEADING, text=text, bold=True)
-        self._apply_spans(element, spans, links_only=True)
+        element = self._new(Kind.HEADING, bold=True)
+        self._add_words(element, text, spans, links_only=True)
         if number := _printed_tag(node):
             self.out.printed[element.id] = number
         self._heading_fix(element, level, text)
-        self.chars += len(text)
         if titled and self.out.title is None:
             self.out.title = text
         for note in notes:
@@ -628,42 +671,43 @@ class _Reader:
             self.chars += len(note)
 
     def _theorem(self, node: Node, depth: int) -> None:
-        title = ""
         for child in _children(node):
             if _local(child.tag).startswith("h") and "ltx_runin" in _classes(child):
-                title = _squash(self._plain(child))
-        self._lead = title  # the next paragraph starts with it ("Theorem 1.")
-        for child in _children(node):
-            if _local(child.tag).startswith("h") and "ltx_runin" in _classes(child):
-                continue
-            self.walk(child, depth + 1)
-        if self._lead:  # no paragraph took it (a theorem that is only a display formula)
-            self._new(Kind.PARAGRAPH, text=self._lead)
-            self.chars += len(self._lead)
-        self._lead = ""
+                self.lead = _Lead(child)
+            else:
+                self.walk(child, depth + 1)
+        self._end_lead()
 
-    _lead = ""
+    def _end_lead(self) -> None:
+        """A title or a term that no paragraph took is a paragraph of its own."""
+        if self.lead is not None:
+            self._paragraph(None)
 
     # ------------------------------------------------------------------ text
 
-    def _paragraph(self, node: Node) -> None:
-        lead, self._lead = self._lead, ""
+    def _paragraph(self, node: Node | None) -> None:
+        """A paragraph of the words of `node`, opened by the title or the term that waits for it
+        (`self.lead`; with no `node`, only that)."""
+        lead, self.lead = self.lead, None
         element = self._new(Kind.PARAGRAPH, text="")
-        text, spans = self._inline_text(node, owner=element)
-        if not text:  # nothing to write (only a picture, or what this step hides)
+        if lead is not None:
+            words, spans = self._inline_text(lead.node, owner=element)
+            self._add_words(element, words.rstrip(":") if lead.term else words, spans)
+        if node is not None:
+            opened = len(element.text or "")
+            self._add_words(element, *self._inline_text(node, owner=element))
+            if lead is not None and lead.term and 0 < opened < len(element.text or ""):
+                element.term_end = opened
+        if not element.text:  # nothing to write (only a picture, or what this step hides)
             self.out.elements.remove(element)
             self.counter -= 1
-            self._lead = lead  # for the next paragraph
-            self._flush_pictures()
-            return
-        if lead:
-            text = f"{lead} {text}".strip()
-            shift = len(lead) + 1
-            spans = [(kind, a + shift, b + shift, extra) for kind, a, b, extra in spans]
-        element.text = text
-        self._apply_spans(element, spans)
-        self.chars += len(text)
         self._flush_pictures()
+
+    def _add_words(
+        self, element: Element, words: str, spans: Sequence[Span], *, links_only: bool = False
+    ) -> None:
+        self.coloured += add_words(element, words, spans, self.refs, links_only=links_only)
+        self.chars += len(words)
 
     def _inline_text(
         self,
@@ -673,7 +717,7 @@ class _Reader:
         skip_tags: bool = False,
         notes: list[str] | None = None,
         marks: bool = True,
-    ) -> tuple[str, list[tuple[str, int, int, object]]]:
+    ) -> tuple[str, list[Span]]:
         """The text of `node` with an inline marker where each formula is (formulas become
         equation elements whose parent is `owner`; without an owner their TeX is written in
         the text, and an error node in one is tied to the next element made), and the spans
@@ -683,7 +727,7 @@ class _Reader:
         picture in a sentence leaves `PICTURE_MARK` where it stood, except with `marks` off (a
         heading's text is the heading: the picture follows it as a figure of its own)."""
         parts: list[str] = []
-        spans: list[tuple[str, int, int, object]] = []
+        spans: list[Span] = []
         length = [0]
         self.read.add(id(node))
 
@@ -713,7 +757,7 @@ class _Reader:
         def line_end() -> None:
             """The end of a line LaTeX broke (`\\\\`): a space, which in a verse is also a kept line
             end (`Run` "break", as the PDF reader's), never beside another space."""
-            if not self.in_verse:
+            if not self.keep_lines:
                 emit(" ")
                 return
             while parts and not parts[-1].strip(" "):
@@ -769,9 +813,9 @@ class _Reader:
                 self.errors += 1
                 self._mark(item, owner)
                 emit(_squash(self._take(item)))
-            elif classes & {"ltx_note"}:
+            elif classes & {"ltx_note", "ltx_author_notes"}:
                 self._take(item)
-                contents = [c for c in item.iter() if "ltx_note_content" in _classes(c)]
+                contents = [c for c in item.iter() if "ltx_note_content" in _classes(c)] or [item]
                 note = _squash("".join(_text_without_tag(c) for c in contents))
                 if note and notes is not None:
                     notes.append(note)
@@ -835,44 +879,7 @@ class _Reader:
                 shifted.append((kind, a, b, extra))
         return text, shifted
 
-    def _apply_spans(
-        self,
-        element: Element,
-        spans: list[tuple[str, int, int, object]],
-        *,
-        links_only: bool = False,
-    ) -> None:
-        """The runs and links of `spans` on `element`'s text; with `links_only`, the links
-        alone (a heading's words are bold already)."""
-        text = element.text or ""
-        if not element.preformatted and not links_only:
-            for run in style_runs(text, spans):
-                inline.add(element, run)
-        for kind, start, end, extra in spans:
-            if start >= end or end > len(text) or (links_only and kind not in ("uri", "ref")):
-                continue
-            # a span may not start or end inside an inline marker
-            if any(
-                m.start() < start < m.end() or m.start() < end < m.end() for m in _markers(text)
-            ):
-                continue
-            try:
-                if kind == "uri":
-                    inline.add(element, Link(kind="uri", start=start, end=end, href=str(extra)))
-                elif kind == "ref":
-                    self.refs.append((element, start, end, str(extra)))
-                elif kind in ("sup", "sub"):
-                    inline.add(element, ScriptRun(start=start, end=end, kind=kind))
-                elif kind == "deleted":
-                    inline.add(element, Run(start=start, end=end, kind="deleted"))
-                elif kind == "break":
-                    inline.add(element, Run(start=start, end=end, kind="break"))
-                elif kind == "colour" and _coloured_passage(element, start, end, extra):
-                    self.coloured += 1
-            except ValueError:
-                continue
-
-    def _note_links(self, contents: list[Node], note: str) -> list[tuple[str, int, int, object]]:
+    def _note_links(self, contents: list[Node], note: str) -> list[Span]:
         """The links in a note's words as spans of `note` (the text written after "(note: "),
         read the way the words around the note are. None when the note holds no link, or when
         its words read differently here: the note's text is never changed by its links."""
@@ -898,94 +905,53 @@ class _Reader:
     def _list(self, node: Node, level: int) -> None:
         ordered = _local(node.tag) == "ol" or "ltx_enumerate" in _classes(node)
         for item in _children(node):
-            if _local(item.tag) != "li":
-                continue
-            marker = ""
-            body: list[Node] = []
-            for child in _children(item):
-                if "ltx_tag" in _classes(child):
-                    marker = _squash(self._plain(child))
-                else:
-                    body.append(child)
-            element = self._new(
-                Kind.LIST_ITEM, text="", list_marker=marker or None, list_ordered=ordered,
-                list_level=level,
-            )  # fmt: skip
-            texts: list[str] = []
-            spans: list[tuple[str, int, int, object]] = []
-            rest: list[Node] = []
-            taken = False
-            for child in body:
-                for sub in _paragraph_nodes(child):
-                    if not taken:
-                        text, spans = self._inline_text(sub, owner=element)
-                        texts.append(text)
-                        taken = True
-                    else:
-                        rest.append(sub)
-                for sub in _non_paragraph_nodes(child):
-                    rest.append(sub)
-            if not taken:
-                # An item with no paragraph (a bibliography entry, a contents entry): its own
-                # text, without the list nested in it, which is read as items of its own.
-                holder = Node("span")
-                holder.extend(c for c in body if not _is_list(c))
-                text, spans = self._inline_text(holder, owner=element, skip_tags=True)
-                texts.append(text)
-                rest = [r for r in rest if _is_list(r)]
-            element.text = texts[0] if texts else ""
-            self._apply_spans(element, spans)
-            self._tie(item, element)
-            self.chars += len(element.text or "")
-            self._flush_pictures()  # a picture in the item follows it
-            self._deferred_items(ordered, level)
-            for sub in rest:
-                if _is_list(sub):
-                    self._list(sub, level + 1)
-                else:
-                    self.walk(sub, 1)
+            if _local(item.tag) == "li":
+                self._item(item, ordered, level)
+
+    def _item(self, node: Node, ordered: bool, level: int) -> None:
+        """A list item: its marker, the words that open it, then its other blocks in order."""
+        self.read.add(id(node))
+        marker = ""
+        body: list[Node] = []
+        for child in _children(node):
+            if "ltx_tag" in _classes(child):
+                marker = _squash(self._plain(child))
+            else:
+                body.append(child)
+        element = self._new(
+            Kind.LIST_ITEM, text="", list_marker=marker or None, list_ordered=ordered,
+            list_level=level,
+        )  # fmt: skip
+        blocks = _item_blocks(body)
+        if blocks and _is_words(blocks[0]):
+            opening = blocks.pop(0)
+            tags = _local(opening.tag) != "p"  # an entry of a contents list: not its number
+            self._add_words(element, *self._inline_text(opening, owner=element, skip_tags=tags))
+        self._tie(node, element)
+        self._flush_pictures()  # a picture in the item follows it
+        self._deferred_items(ordered, level)
+        for block in blocks:
+            if _is_list(block):
+                self._list(block, level + 1)
+            else:
+                self.walk(block, 1)
 
     def _deferred_items(self, ordered: bool, level: int) -> None:
         """The items of a list set inside a line (a `\\parbox`, a boxed minipage) arrive as `span`
         items inside the paragraph: each is an item of its own, in order."""
         while self.deferred:
-            span = self.deferred.pop(0)
-            self.read.add(id(span))
-            marker = ""
-            body: list[Node] = []
-            for child in _children(span):
-                if "ltx_tag" in _classes(child):
-                    marker = _squash(self._plain(child))
-                else:
-                    body.append(child)
-            element = self._new(
-                Kind.LIST_ITEM, text="", list_marker=marker or None, list_ordered=ordered,
-                list_level=level,
-            )  # fmt: skip
-            holder = Node("span")
-            holder.extend(body)
-            text, spans = self._inline_text(holder, owner=element, skip_tags=True)
-            element.text = text
-            self._apply_spans(element, spans)
-            self.chars += len(text)
-            self._flush_pictures()
-            self._deferred_items(ordered, level)  # items found inside this one
+            self._item(self.deferred.pop(0), ordered, level)
 
-    def _description(self, node: Node) -> None:
-        term = ""
+    def _description(self, node: Node, depth: int) -> None:
+        """Each term and what is said of it: a glossary entry (`Element.term_end`) when words
+        follow the term, then the other blocks in order."""
         for child in _children(node):
-            tag = _local(child.tag)
-            if tag == "dt" or ("ltx_item" in _classes(child) and not term):
-                term = _squash(self._plain(child)).rstrip(":")
-            elif tag == "dd" or (term and "ltx_item" in _classes(child)):
-                body = _squash(self._plain(child))
-                text = f"{term} {body}".strip() if term else body
-                element = self._new(Kind.PARAGRAPH, text=text)
-                self._tie(child, element)
-                if term:
-                    element.term_end = len(term)
-                self.chars += len(text)
-                term = ""
+            if _local(child.tag) == "dt":
+                self._end_lead()
+                self.lead = _Lead(child, term=True)
+            else:
+                self.walk(child, depth + 1)
+        self._end_lead()
 
     def _listing(self, node: Node) -> None:
         # A line of a `listings` listing ends in its own newline; joining them again would
@@ -1075,7 +1041,7 @@ class _Reader:
         self,
         node: Node,
         caption: str | None,
-        spans: list[tuple[str, int, int, object]] | None = None,
+        spans: list[Span] | None = None,
     ) -> Element | None:
         """A grid (one table element), or one list item per row when it is too large; the
         pictures in its cells follow it as figures (`self.loose`). The table element."""
@@ -1121,7 +1087,7 @@ class _Reader:
                 continue
             item = self._new(Kind.LIST_ITEM, text="", list_ordered=False, list_level=1)
             pieces: list[str] = []
-            spans: list[tuple[str, int, int, object]] = []
+            spans: list[Span] = []
             shown = 0
             for cell in cells:
                 # the pictures of the table follow it already (`_table`): not again here
@@ -1134,9 +1100,7 @@ class _Reader:
                 spans += [(kind, a + shift, b + shift, extra) for kind, a, b, extra in found]
                 pieces.append(text)
                 shown = shift + len(text)
-            item.text = " | ".join(pieces)
-            self._apply_spans(item, spans)
-            self.chars += len(item.text)
+            self._add_words(item, " | ".join(pieces), spans)
             for inner in row.iter():
                 if "ltx_ERROR" in _classes(inner):
                     self._mark(inner, item)
@@ -1208,9 +1172,7 @@ class _Reader:
                 self.walk(child, depth + 1)
         if not holders and caption:
             # subfigures, or words, with no picture of the float's own: its caption follows
-            words = self._new(Kind.PARAGRAPH, text=caption)
-            self._apply_spans(words, spans, links_only=True)
-            self.chars += len(caption)
+            self._add_words(self._new(Kind.PARAGRAPH), caption, spans, links_only=True)
 
     def _outermost(self, node: Node, match) -> list[Node]:
         """The nodes under `node` (not `node` itself) that `match`, not inside one another."""
@@ -1232,7 +1194,7 @@ class _Reader:
         self,
         picture: Node | None,
         caption: str | None,
-        spans: list[tuple[str, int, int, object]] | None = None,
+        spans: list[Span] | None = None,
     ) -> Element:
         """A figure element for `picture` (None: a float with no picture at all). A picture
         that cannot be read is a required decision (`UNKNOWN_FIGURE_REASON`) naming its file."""
@@ -1304,12 +1266,6 @@ def _is_figure(node: Node) -> bool:
     return _local(node.tag) == "figure" or bool(_classes(node) & {"ltx_figure", "ltx_table"})
 
 
-def _markers(text: str):
-    from readablestem.core.types import INLINE_MARKER_RE
-
-    return INLINE_MARKER_RE.finditer(text)
-
-
 def _children_blocks(node: Node) -> bool:
     return any(
         _local(c.tag) in ("p", "div", "ul", "ol", "table", "figure", "section") for c in node.iter()
@@ -1328,20 +1284,44 @@ def _is_list(node: Node) -> bool:
     )
 
 
-def _paragraph_nodes(node: Node) -> list[Node]:
-    if _local(node.tag) == "p":
-        return [node]
-    if "ltx_para" in _classes(node) or _local(node.tag) == "div":
-        return [c for c in _children(node) if _local(c.tag) == "p"]
-    return []
+def _item_blocks(body: list[Node]) -> list[Node]:
+    """The blocks of a list item in order: those of its paragraphs (`ltx_para`), and each run of
+    inline nodes (a bibliography entry, a contents entry) as one `span`."""
+    blocks: list[Node] = []
+    line: Node | None = None
+    for node in body:
+        if _local(node.tag) in _INLINE_TAGS:
+            if line is None:
+                line = Node("span")
+                blocks.append(line)
+            line.append(node)
+            continue
+        line = None
+        inside = "ltx_para" in _classes(node) or _local(node.tag) == "div"
+        blocks += _children(node) if inside else [node]
+    return blocks
 
 
-def _non_paragraph_nodes(node: Node) -> list[Node]:
-    if _local(node.tag) == "p":
-        return []
-    if "ltx_para" in _classes(node) or _local(node.tag) == "div":
-        return [c for c in _children(node) if _local(c.tag) != "p"]
-    return [node]
+def _is_words(block: Node) -> bool:
+    """Whether a block can be the words that open a list item: a line of text, or one formula
+    with no number of its own."""
+    if _local(block.tag) in ("p", "span"):
+        return True
+    return (
+        "ltx_equation" in _classes(block)
+        and sum(_local(n.tag) == "math" for n in block.iter()) == 1
+        and not any("ltx_tag" in _classes(n) for n in block.iter())
+    )
+
+
+def _drop_brackets(node: Node) -> None:
+    """Take LaTeXML's own brackets off the date it writes as "(May 2026)"."""
+    node.text = (node.text or "").lstrip().removeprefix("(")
+    inside = _children(node)
+    if inside:
+        inside[-1].tail = (inside[-1].tail or "").rstrip().removesuffix(")")
+    else:
+        node.text = node.text.rstrip().removesuffix(")")
 
 
 _STYLE_COLOUR = re.compile(r"(?:^|;)\s*color\s*:\s*#([0-9a-fA-F]{6})\s*(?:;|$)")
@@ -1371,31 +1351,7 @@ def _coloured_passage(element: Element, start: int, end: int, extra: object) -> 
     while end > start and text[end - 1].isspace():
         end -= 1
     piece = text[start:end]
-    return any(c.isalnum() for c in piece) or any(True for _ in _markers(piece))
-
-
-def _lines(node: Node, drop: frozenset[str] = frozenset()) -> list[str]:
-    """The lines of `node`: its text split where LaTeX broke the line (`\\\\`), each line
-    squashed, empty ones left out; a node with a class in `drop` or in `SKIP` is left out."""
-    lines = [""]
-
-    def visit(item: Node) -> None:
-        if item.text:
-            lines[-1] += item.text
-        for child in _children(item):
-            if _local(child.tag) == "br":
-                lines.append("")
-            elif _classes(child) & (drop | _SKIP_CLASSES):
-                pass
-            elif _local(child.tag) == "math":
-                lines[-1] += child.get("alttext") or ""
-            else:
-                visit(child)
-            if child.tail:
-                lines[-1] += child.tail
-
-    visit(node)
-    return [line for line in (_squash(x) for x in lines) if line]
+    return any(c.isalnum() for c in piece) or bool(INLINE_MARKER_RE.search(piece))
 
 
 def _printed_tag(node: Node) -> str:
@@ -1683,7 +1639,7 @@ def caption_links(
     owner: str,
     links: list[Link],
     refs: list[tuple[str, int, int, str]],
-    spans: Sequence[tuple[str, int, int, object]],
+    spans: Sequence[Span],
 ) -> None:
     """The links of a caption's words (`spans`, offsets into the caption) on `links` (a figure's
     or a table's `caption_links`): a web address now, a reference to a place in the document
@@ -1698,7 +1654,7 @@ def caption_links(
                 continue
 
 
-def _caption_spans(node: Node, caption: str) -> list[tuple[str, int, int, object]]:
+def _caption_spans(node: Node, caption: str) -> list[Span]:
     """The links in a caption's words as spans of `caption` (the text `_text_without_tag` gives,
     squashed). Empty when the caption holds no link, or when its words read differently here:
     the caption's text is never changed by its links."""
@@ -1739,14 +1695,12 @@ def _lenient(grid: TableGrid) -> TableGrid | None:
     return plain if not grid_problems(plain) else None
 
 
-def _cell_text(
-    cell: Node, skip: frozenset[str] = frozenset()
-) -> tuple[str, list[tuple[str, int, int, object]]]:
+def _cell_text(cell: Node, skip: frozenset[str] = frozenset()) -> tuple[str, list[Span]]:
     """The text of a cell as written and the spans of its styled words and links (offsets into
     it). With `skip`, what has one of those classes is left out and a picture leaves no mark
     (a caption's words, `_caption_spans`)."""
     parts: list[str] = []
-    spans: list[tuple[str, int, int, object]] = []
+    spans: list[Span] = []
     length = 0
     beside_words = not skip and _has_words(cell)  # a picture in a cell of words leaves a mark
     in_link = False  # inside a link that holds only a picture (`_picture_link_label`)
@@ -2053,4 +2007,4 @@ def read(xhtml: bytes, project: Path, graphics: dict[str, str] | None = None) ->
     return out
 
 
-__all__ = ["ReadError", "Reading", "caption_links", "link_internal", "read"]
+__all__ = ["ReadError", "Reading", "add_words", "caption_links", "link_internal", "read"]

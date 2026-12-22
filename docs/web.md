@@ -1006,7 +1006,10 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   table, subfigures); a `\captionof` caption goes to the picture just before it. `\intertext`
   is a paragraph between the equations, the paragraphs of a `quote` or `quotation` environment
   are a block quotation (`role="quote"`; `verse` stays plain paragraphs), `\date` is a line of its own, and a block that holds its
-  words with no paragraph inside is a paragraph. A formula LaTeX could
+  words with no paragraph inside is a paragraph. A theorem's or a proof's title and the term of a
+  `description` are read as any words are, and open the paragraph after them (a term and its words
+  are a glossary entry, docs/output.md); before a formula, a list or a table they are a line of
+  their own. A list item's blocks are read in the order of the source. A formula LaTeX could
   not read that a table, a heading or a caption shows as LaTeX code makes that item a required
   decision (`source.read` / `source_formula_unread`). After the walk the reader counts what no
   rule read and no entry of its skip list (`ltx_reader.SKIP`, each entry with its reason)
@@ -1024,8 +1027,8 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   converted". A job stored before this has no such line and reads as before.
 - **Front matter and table heads** (SW18.3, WS18.10). The title is a heading with no `\thanks`
   in it; the `\thanks` of the title is a line of its own after it ("(note: ...)"). Each author
-  is one line: the name, then the lines under it (where they work, an address, an email) after
-  commas, and the author's own `\thanks` as " (note: ...)" on that line, never in the name. A
+  is one paragraph: the name, then the lines under it (where they work, an address, an email),
+  each on its own line, and the author's own `\thanks` as " (note: ...)" after them. A
   cell of words and formulas is the whole cell as math (`TableCell.latex`, the words in
   `\text{}`; `mathml`: LaTeXML's MathML for each formula and `<mtext>` for the words, through the
   sanitiser); a cell that does not pass is its text. The reader fills the fields of today's
@@ -1111,8 +1114,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   as an article is never named as the cause; a package with no binding whose command is the
   log's first error is the cause even when a syntax error follows, as an mhchem charge does) or
   `source_undefined`. A command in a formula is left to the decision of the item that shows it
-  only when that item holds one (`SourceMark.decided`); one in a description or the authors
-  stops the job. The job page names the files and commands from `Job.error_detail` (at most
+  only when that item holds one (`SourceMark.decided`); any other stops the job. The job page names the files and commands from `Job.error_detail` (at most
   20, nullable JSON, migration `3c9a4e7d1b62`): document content, so never logged, cleared on
   "Try again" and deleted with the job. A command LaTeX did not know inside a formula, and a
   picture that is missing or of a kind not read, is a required decision on the review list with a

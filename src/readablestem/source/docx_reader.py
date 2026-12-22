@@ -60,10 +60,9 @@ import re
 from collections import Counter
 from typing import Any, Literal
 
-from readablestem.core import inline, triage
+from readablestem.core import triage
 from readablestem.core.page_checks import make
 from readablestem.core.types import (
-    INLINE_MARKER_RE,
     MAX_TABLE_CELLS,
     MAX_TABLE_COLS,
     MAX_TABLE_ROWS,
@@ -75,7 +74,6 @@ from readablestem.core.types import (
     Kind,
     Link,
     Run,
-    ScriptRun,
     Status,
     TableCell,
     TableFix,
@@ -98,6 +96,8 @@ from readablestem.source.ltx_reader import (
     UNKNOWN_FIGURE_REASON,
     ReadError,
     Reading,
+    Span,
+    add_words,
     caption_links,
     equation_fix,
     headers_to_choose,
@@ -264,15 +264,13 @@ class _Reader:
         if not text:
             self._drop(element)
             return
-        element.text = text
-        self._apply_spans(element, spans, links_only=True)
+        self._add_words(element, text, spans, links_only=True)
         if name:  # pandoc names a heading's bookmark by the heading's id
             self.ids.setdefault(name, element.id)
         self._heading_fix(element, level, text)
         if formulas:  # a formula in a heading is written as its TeX: a decision
             self.out.unread_formulas.add(element.id)
             self.out.fixes[element.id] = needs_decision(self.out.fixes[element.id], FORMULA_UNREAD)
-        self.chars += len(text)
 
     # ------------------------------------------------------------------ paragraphs
 
@@ -297,17 +295,13 @@ class _Reader:
     def _text_block(self, inlines: list[Any], kind: Kind) -> Element | None:
         element = self._new(kind, text="")
         text, spans, _ = self._inline_text(inlines, owner=element)
-        pictures, self.loose = self.loose, []
         made: Element | None = None
         if text:
-            element.text = text
-            self._apply_spans(element, spans)
-            self.chars += len(text)
+            self._add_words(element, text, spans)
             made = element
         else:
             self._drop(element)
-        for picture in pictures:
-            self._picture(picture)
+        self._flush_pictures()
         return made
 
     def _display_math(self, latex: str) -> None:
@@ -316,26 +310,42 @@ class _Reader:
         self.chars += len(latex)
 
     def _definitions(self, items: list[Any], depth: int) -> None:
+        """Each term and what is said of it: a glossary entry (`Element.term_end`) when words
+        follow the term, then the other blocks in order."""
         for term, definitions in items:
-            words = _plain(term)
             for blocks in definitions:
-                text = _plain(_first_inlines(blocks))
-                element = self._new(Kind.PARAGRAPH, text=f"{words} {text}".strip())
-                if words:
-                    element.term_end = len(words)
-                self.chars += len(element.text or "")
-                self.blocks(blocks[1:], depth + 1)
+                inlines, rest = _lead_of(blocks)
+                shown = next((i for i, x in enumerate(inlines) if _is_display(x)), len(inlines))
+                element = self._new(Kind.PARAGRAPH, text="")
+                self._add_words(element, *self._inline_text(term, owner=element)[:2])
+                opened = len(element.text or "")
+                words, spans, _ = self._inline_text(inlines[:shown], owner=element)
+                self._add_words(element, words, spans)
+                if opened and words:
+                    element.term_end = opened
+                if not element.text:
+                    self._drop(element)
+                self._flush_pictures()
+                if inlines[shown:]:
+                    self._paragraph(inlines[shown:])
+                self.blocks(rest, depth + 1)
+
+    def _flush_pictures(self) -> None:
+        """A figure for each picture met in the block just read, straight after it."""
+        pictures, self.loose = self.loose, []
+        for picture in pictures:
+            self._picture(picture)
 
     # ------------------------------------------------------------------ inline text
 
     def _inline_text(
         self, inlines: list[Any], *, owner: Element | None, depth: int = 0
-    ) -> tuple[str, list[tuple[str, int, int, object]], int]:
+    ) -> tuple[str, list[Span], int]:
         """The text of `inlines` with an inline marker where each formula is (an equation
         element whose parent is `owner`; without an owner the formula is written as its TeX and
         counted in the third value), and the spans: links, raised and lowered text, struck text."""
         parts: list[str] = []
-        spans: list[tuple[str, int, int, object]] = []
+        spans: list[Span] = []
         formulas = 0
         length = 0
         beside_words = bool(_plain(inlines))  # a picture here stood in a sentence
@@ -431,36 +441,11 @@ class _Reader:
                 shifted.append((kind, a2, b2, extra))
         return text, shifted, formulas
 
-    def _apply_spans(
-        self,
-        element: Element,
-        spans: list[tuple[str, int, int, object]],
-        *,
-        links_only: bool = False,
+    def _add_words(
+        self, element: Element, words: str, spans: list[Span], *, links_only: bool = False
     ) -> None:
-        """The runs and links of `spans` on `element`'s text; with `links_only`, the links
-        alone (a heading's words are bold already)."""
-        text = element.text or ""
-        markers = [(m.start(), m.end()) for m in INLINE_MARKER_RE.finditer(text)]
-        if not links_only:
-            for run in style_runs(text, spans):
-                inline.add(element, run)
-        for kind, start, end, extra in spans:
-            if start >= end or end > len(text) or (links_only and kind not in ("uri", "ref")):
-                continue
-            if any(a < start < b or a < end < b for a, b in markers):
-                continue  # a span may not start or end inside an inline marker
-            try:
-                if kind == "uri":
-                    inline.add(element, Link(kind="uri", start=start, end=end, href=str(extra)))
-                elif kind == "ref":
-                    self.refs.append((element, start, end, str(extra)))
-                elif kind in ("sup", "sub"):
-                    inline.add(element, ScriptRun(start=start, end=end, kind=kind))
-                elif kind == "deleted":
-                    inline.add(element, Run(start=start, end=end, kind="deleted"))
-            except ValueError:
-                continue
+        add_words(element, words, spans, self.refs, links_only=links_only)
+        self.chars += len(words)
 
     # ------------------------------------------------------------------ equations
 
@@ -521,17 +506,11 @@ class _Reader:
             element = self._new(
                 Kind.LIST_ITEM, text="", list_marker=marker, list_ordered=ordered, list_level=level
             )
-            lead, inlines, rest = _lead_of(blocks)
-            text, spans = "", []
-            if lead is not None:
-                text, spans, _ = self._inline_text(inlines, owner=element)
-            element.text = text
-            self._apply_spans(element, spans)
-            self.chars += len(text)
-            pictures, self.loose = self.loose, []
-            for picture in pictures:
-                self._picture(picture)
-            for block in [*rest, *(b for b in blocks if b is not lead)]:
+            inlines, rest = _lead_of(blocks)
+            text, spans, _ = self._inline_text(inlines, owner=element)
+            self._add_words(element, text, spans)
+            self._flush_pictures()
+            for block in rest:
                 if block.get("t") in ("BulletList", "OrderedList"):
                     self._list(block["t"], block["c"], level + 1, depth + 1)
                 else:
@@ -681,7 +660,7 @@ class _Reader:
         converts, and has no runs or links."""
         words: list[str] = []
         pieces: list[str] = []
-        styled: list[tuple[str, int, int, object]] = []
+        styled: list[Span] = []
         has_math = False
         shown = 0
         for inlines in _paragraph_inlines(blocks):
@@ -740,9 +719,7 @@ class _Reader:
                 Kind.LIST_ITEM, text="", list_marker=None, list_ordered=False, list_level=1
             )
             text, spans, _ = self._inline_text(joined, owner=element)
-            element.text = text
-            self._apply_spans(element, spans)
-            self.chars += len(text)
+            self._add_words(element, text, spans)
             if not text.strip() and self.out.elements[-1] is element:
                 self._drop(element)
 
@@ -871,19 +848,14 @@ class _Reader:
 META_KEYS = ("title", "subtitle", "author", "date", "abstract")
 
 
-def _lead_of(blocks: list[Any]) -> tuple[Any, list[Any], list[Any]]:
-    """The paragraph a list item starts with: its block, its inlines and the blocks that come
-    with it. With `+styles` the paragraph is wrapped in a Div carrying its style name ("List
-    Paragraph"), and that Div is the block."""
-    for block in blocks:
-        kind = block.get("t")
-        if kind in ("Para", "Plain"):
-            return block, block["c"], []
-        if kind == "Div":
-            inner = block["c"][1]
-            if inner and inner[0].get("t") in ("Para", "Plain"):
-                return block, inner[0]["c"], inner[1:]
-    return None, [], []
+def _lead_of(blocks: list[Any]) -> tuple[list[Any], list[Any]]:
+    """The words that open a list item or a definition, and the blocks after them. With `+styles`
+    a paragraph is wrapped in a Div carrying its style name ("List Paragraph")."""
+    if blocks and blocks[0].get("t") == "Div":
+        blocks = [*blocks[0]["c"][1], *blocks[1:]]
+    if blocks and blocks[0].get("t") in ("Para", "Plain"):
+        return blocks[0]["c"], blocks[1:]
+    return [], blocks
 
 
 def _tables_of(tree: dict[str, Any]) -> list[Any]:

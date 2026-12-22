@@ -1562,13 +1562,28 @@ class _Renderer:
             text = entry.text or ""
             end = entry.term_end or 0
             attrs = self.id_attr(entry.id) + inline_text.passage_attrs(entry)
-            term, definition = text[:end].strip(), text[end:].strip()
             page = self.page_mark(entry)
+            term = self.part(entry, 0, end, without="strong")  # the whole term is bold
             out.append(
-                f"<dt{attrs}>{page}<strong>{self.rich(term)}</strong></dt>"
-                f"<dd>{self.rich(definition)}</dd>"
+                f"<dt{attrs}>{page}<strong>{term}</strong></dt>"
+                f"<dd>{self.part(entry, end, len(text))}</dd>"
             )
         return f"<dl>{''.join(out)}</dl>"
+
+    def part(self, element: Element, start: int, end: int, *, without: str = "") -> str:
+        """The words `start` to `end` of an element's text, trimmed, with the links and runs in
+        them (but the runs of the kind `without`)."""
+        words = (element.text or "")[start:end]
+        first = start + len(words) - len(words.lstrip())
+
+        def move(a: int, b: int) -> tuple[int, int] | None:
+            return (a - first, b - first) if first <= a and b <= end else None
+
+        moved, _ = inline.moved(element, move)
+        moved["runs"] = [r for r in moved["runs"] if r.kind != without]
+        words = words.strip()
+        holder = element.model_copy(update={**moved, "text": words, "term_end": None, "notes": []})
+        return self.rich(words, holder)
 
     def lists(self, items: list[Element], inside: dict[str, list[Element]] | None = None) -> str:
         """Consecutive list items as nested lists.

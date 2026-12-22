@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- LaTeX: a description list, a theorem's or proof's title, an author's lines and `\date` keep their
+  formulas (a fraction was read "a+1b"), links and nested lists, tables and displays; an entry with
+  no term is no longer lost, a theorem's title stands before a formula or list that opens it, and
+  a list item's formulas and paragraphs keep the order of the source. Word: a definition keeps its
+  formulas, links and pictures.
+
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
 - A decision carried onto a corrected file never copies or affirms words the new file changed (a

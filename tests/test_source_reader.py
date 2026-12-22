@@ -452,6 +452,34 @@ def test_a_word_file_gives_its_structure_its_equations_and_leaves_hidden_text_ou
     assert unread.table is not None and "\\phantom" in unread.table.cells[-1].text
 
 
+OMML_HALF = (
+    "<m:oMath><m:f><m:num><m:r><m:t>a+1</m:t></m:r></m:num>"
+    "<m:den><m:r><m:t>b</m:t></m:r></m:den></m:f></m:oMath>"
+)
+
+
+@needs_pandoc
+def test_a_formula_keeps_its_structure_wherever_a_word_file_puts_it():
+    def styled(style: str, words: str, inside: str = OMML_HALF) -> str:
+        return (
+            f'<w:p><w:pPr><w:pStyle w:val="{style}"/></w:pPr>'
+            f'<w:r><w:t xml:space="preserve">{words} </w:t></w:r>{inside}</w:p>'
+        )
+
+    styles = "".join(
+        f'<w:style w:type="paragraph" w:styleId="{i}"><w:name w:val="{n}"/></w:style>'
+        for i, n in (("DefTerm", "Definition Term"), ("Def", "Definition"))
+    )
+    body = styled("DefTerm", "Speed") + styled("Def", "is") + styled("Def", "and", "")
+    reading = read_word(word(body, styles=styles))
+    latex = {i: f.equation.latex for i, f in reading.fixes.items() if f.equation is not None}
+    assert set(latex.values()) == {r"\frac{a + 1}{b}"}
+    entry = next(e for e in reading.elements if e.term_end)
+    markers = [f"\u27e6{e.id}\u27e7" for e in reading.elements if e.parent_id == entry.id]
+    assert entry.text == f"Speed {markers[0]} is {markers[1]}"
+    assert entry.text[: entry.term_end] == f"Speed {markers[0]}"
+
+
 @pytest.mark.parametrize(
     "member",
     ["word/../../evil.xml", "/etc/evil.xml"],
