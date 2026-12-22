@@ -212,7 +212,6 @@ class Facts:
     for the coverage check (`words`, a count by word, which lives only as long as the run)."""
 
     hidden_runs: int = 0
-    hidden_words: int = 0
     code_runs: int = 0  # runs set in a fixed-pitch font, read as code
     coloured: int = 0  # passages printed in a colour of their own (run colour, not a link)
     text_boxes: int = 0
@@ -221,10 +220,6 @@ class Facts:
     charts: int = 0
     embedded: int = 0  # embedded objects and packages
     rtl_paragraphs: int = 0
-    simple_fields: int = 0  # `w:fldSimple`, written as their runs (pandoc drops their results)
-    equations: int = 0  # `m:oMath` in the body, notes included (a Fallback copy once)
-    tables: int = 0
-    marked_tables: int = 0  # tables with at least one row marked "repeat as header row"
     # for each table of the body, in document order, how many leading rows are so marked: the
     # reading of a pandoc that does not hand the style id back (3.1) goes by this list
     header_marks: list[int] = field(default_factory=list)
@@ -239,12 +234,6 @@ class Facts:
         one per picture, whichever is larger, and at least one (a source's rule,
         `source.intake`)."""
         return max(1, -(-self.chars // CHARS_PER_PAGE), self.pictures)
-
-    def counts(self) -> dict[str, int]:
-        """Everything but the words and the languages, for logs and measurements."""
-        return {
-            k: v for k, v in vars(self).items() if isinstance(v, int) and not isinstance(v, bool)
-        }
 
 
 @dataclass
@@ -340,7 +329,6 @@ def prepare(data: bytes, census: Census | None = None) -> Prepared:
                     names,
                     keep_present=out.keys(),
                 )
-    facts.equations = _equations_of(out)
     return Prepared(working=_zip(out), facts=facts, census=census, _original=data)
 
 
@@ -625,14 +613,12 @@ def _hide(root: ET.Element, hidden_styles: set[str], facts: Facts) -> None:
                 child.tag == _P and _paragraph_hidden(child, hidden_styles)
             ):
                 facts.hidden_runs += 1
-                facts.hidden_words += len(_text_of(child).split())
                 parent.remove(child)
             elif child.tag == _FLDSIMPLE and not child.get(_INSTR, "").lstrip().upper().startswith(
                 "HYPERLINK"
             ):
                 # pandoc drops the result of a simple field (a page number, a reference, a merge
                 # field) and keeps that of a complex one: the same field is written the second way
-                facts.simple_fields += 1
                 at = list(parent).index(child)
                 parent.remove(child)
                 for offset, inner in enumerate(list(child)):
@@ -729,7 +715,6 @@ def _mark_tables(root: ET.Element, facts: Facts) -> None:
     """Give each table the style id `HEADER_STYLE` + the number of leading rows marked as
     header rows (`w:tblHeader`), so pandoc hands that back with the table (module docstring)."""
     for table in root.iter(_TBL):
-        facts.tables += 1
         marked = 0
         for row in table.findall(_TR):
             props = row.find(_TRPR)
@@ -737,7 +722,6 @@ def _mark_tables(root: ET.Element, facts: Facts) -> None:
                 marked += 1
             else:
                 break
-        facts.marked_tables += bool(marked)
         facts.header_marks.append(marked)
         props = table.find(_TBLPR)
         if props is None:
@@ -748,14 +732,3 @@ def _mark_tables(root: ET.Element, facts: Facts) -> None:
             style = ET.Element(_TBLSTYLE)
             props.insert(0, style)
         style.set(_VAL, f"{HEADER_STYLE}{marked}")
-
-
-def _equations_of(parts: dict[str, bytes]) -> int:
-    """`m:oMath` in the body and the notes of the working copy: counted from the text, so no
-    second tree is built for it (a `Fallback` copy was never an equation of its own here:
-    Office writes none for maths)."""
-    return sum(
-        len(re.findall(rb"<(?:\w+:)?oMath[\s>/]", content))
-        for name, content in parts.items()
-        if name in ("word/document.xml", "word/footnotes.xml", "word/endnotes.xml")
-    )

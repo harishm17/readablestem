@@ -78,7 +78,6 @@ from readablestem.pipeline.layout import (
     tagged_level,
 )
 
-ACCEPT_AT = 0.85  # matches the default Settings.auto_accept_confidence
 MIN_LETTERS = 4  # fewer letters than this ("Ex.", "A") is too little to trust
 MIN_SENTENCE_WORDS = 3  # a shorter line ("Answer:", "Definition.") is a label, not a sentence
 SENTENCE_ENDS = ".?:"

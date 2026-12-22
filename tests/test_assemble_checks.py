@@ -9,7 +9,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from readablestem.core.types import Check, Element, Fix
+from readablestem.core.types import Element, Fix
 from readablestem.pipeline import (
     export_canvas,
     export_docx,
@@ -99,8 +99,6 @@ def test_a_character_that_is_not_text_never_reaches_any_output():
 
     (check,) = [c for c in static_checks(html) if c.name == "html.characters"]
     assert (check.passed, check.code) == (False, "unreadable_character")
-    assert check.added_on is not None
-    assert Check.model_validate({"name": "html.characters", "passed": True}).added_on is None
 
     epub = export_epub.export_epub(html, title="Forces")
     assert output_chars.count_in_zip(export_epub.build_epub(epub)) == 0

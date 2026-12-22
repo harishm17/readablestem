@@ -23,9 +23,9 @@ from readablestem.core.types import (
 )
 from readablestem.pipeline.assemble import (
     ABOUT_TITLE,
-    ABOUT_WORDING,
     CONTACT,
     EQUATION_NOT_CONVERTED_ALT,
+    about_opening,
     render_html,
     sanitize_mathml,
 )
@@ -370,7 +370,7 @@ def test_the_student_note_ends_main_and_speaks_to_students(sample_html):
     # Its title labels the region; it is not a heading in the outline (T3-13).
     assert f'<p id="about-conversion-title" class="about-title">{ABOUT_TITLE}</p>' in note
     assert 'aria-labelledby="about-conversion-title"' in note and "<h" not in note
-    assert ABOUT_WORDING in note and CONTACT in note
+    assert about_opening() in note and CONTACT in note
     assert "2 of its 5 equations are written so that screen readers can read them aloud" in note
     # Decisions are still open: the 2 a person made are counted, the 4 still open are not.
     assert "Your instructor reviewed 2 of 6 items the tool flagged." in note

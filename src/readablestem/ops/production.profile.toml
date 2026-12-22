@@ -41,7 +41,6 @@ operations = [
   "FAKE_MODELS",
   "MODEL_ANSWERS_FILE",
   "MODEL_ANSWERS_OFFLINE",
-  "MODEL_ANSWERS_REKEY",
   "MODEL_ANSWERS_LIVE_USD",
   "DAILY_SPEND_CAP_USD",
   "PER_USER_DAILY_PAGE_QUOTA",
@@ -134,7 +133,6 @@ FEATURE_LONG_DESCRIPTIONS = { value = true, source = "docs/web.md:59 at 693cca24
 FEATURE_NOTATION_MEMORY = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "A course's second chapter reads its notation hints.", eval = "none" }
 FEATURE_IMAGE_PAGES = { value = true, source = "docs/web.md:83 and docs/deploy-railway.md:201 at 693cca24, stated 2026-11-04", reason = "Only offers the option; a job converts scanned and handwritten pages when its owner ticks it, at a measured $0.106 to $0.136 a page.", eval = "docs/eval-image-pages.md" }
 FEATURE_LATEX_SOURCE = { value = true, source = "docs/web.md:78 and docs/deploy-railway.md:166 at 693cca24, on since 2026-11-04 13:53 UTC", reason = "Accepted as 'build it, sandboxed' and turned on once the sandbox probe passed on the deployed image.", eval = "docs/decisions/0008-latex-source.md" }
-FEATURE_BEAMER_SOURCE = { value = false, source = "docs/web.md:79 and docs/deploy-railway.md:168 at 693cca24, stated 2026-11-04", reason = "Kept off until a few real decks have been converted and read.", eval = "none" }
 FEATURE_WORD_SOURCE = { value = false, source = "not stated; code default", reason = "Kept off until real Word files have been read both ways.", eval = "none" }
 FEATURE_COURSE_GRANTS = { value = false, source = "not stated; code default, off until the list in docs/deploy-railway.md is done", reason = "Kept off until the public pages say who can see a document.", eval = "none" }
 IMAGE_PAGES_MODEL = { value = "unset", source = "not stated; code default", reason = "not stated", eval = "none" }
@@ -146,7 +144,6 @@ IMAGE_PAGES_DPI = { value = 200, source = "not stated; code default" }
 IMAGE_PAGES_OMISSION_CHECK = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
 IMAGE_PAGES_RECOVER_OMISSIONS = { value = true, source = "not stated; code default", reason = "Reads a stretch the first reading left out from a picture of just that part, so it is converted and not only flagged.", eval = "none" }
 IMAGE_PAGES_VECTOR_CHECKS = { value = true, source = "not stated; code default", reason = "Each check adds a reason or an omission note; the letter and power checks ask a person to decide only where the closed list of reasons says so.", eval = "docs/eval-handwriting.md" }
-MATHML_ALTTEXT = { value = false, source = "not stated; code default", reason = "Off until a person has checked it with NVDA and MathCAT (and ideally JAWS and VoiceOver): some screen readers read it in place of the maths structure.", eval = "none" }
 PAGE_IMAGE_CACHE_MB = { value = 32, source = "not stated; code default" }
 
 # What the production image carries, written by the image build (`readablestem ops image-facts

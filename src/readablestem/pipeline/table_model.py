@@ -34,7 +34,6 @@ MODEL_FILE = "slanet-plus.onnx"
 # RapidTable 3.0.2's default_models.yaml ("slanet_plus"): the same URL and checksum.
 MODEL_URL = "https://www.modelscope.cn/models/RapidAI/RapidTable/resolve/v2.0.0/slanet-plus.onnx"
 MODEL_SHA256 = "d57a942af6a2f57d6a4a0372573c696a2379bf5857c45e2ac69993f3b334514b"
-MODEL_BYTES = 7_758_305
 MODEL_DIR_ENV = "TABLE_MODEL_DIR"
 _MAX_BYTES = 16 * 1024 * 1024  # refuse anything far larger than the real file
 _TIMEOUT_S = 120.0

@@ -108,8 +108,6 @@ UNREAD_START_WORDS = 12
 PICTURE_MARK = " (picture below) "
 _SPACE = re.compile("[ \\t\\r\\n\\u00a0]+")
 _LEVEL = re.compile(r"^h([1-6])$")
-# What a step of a frame does not show (`\\pause`, `\\only`, `\\visible`).
-HIDDEN = frozenset({"ltx_covered", "ltx_invisible"})
 # What the reader leaves out on purpose, by tag or class, and why. Every other text and
 # picture in LaTeXML's body is read by a rule or counted as not read (`_count_unread`).
 SKIP: dict[str, str] = {
@@ -118,24 +116,15 @@ SKIP: dict[str, str] = {
     "style": "styling in the page, never shown",
     "nav": "LaTeXML's navigation and contents list, made again from the headings",
     "ltx_page_footer": "LaTeXML's footer: the program's name and the time of the run",
-    "ltx_covered": "a Beamer step that does not show it (\\pause, \\only)",
-    "ltx_invisible": "a Beamer step that does not show it (\\visible)",
     "ltx_tag": "a number LaTeX made: an item's marker and an equation's number are read from "
     "it, a heading's and a caption's are left out",
     "ltx_note_mark": "a footnote's mark: the note is written where the mark is",
     "ltx_note_type": 'the word LaTeXML writes before a note\'s text ("thanks:")',
-    "earlier step": "a step of a Beamer frame whose every block is also on its last step "
-    "(`_Reader._frame`)",
 }
-_SKIP_TAGS = frozenset(k for k in SKIP if " " not in k and not k.startswith("ltx_"))
+_SKIP_TAGS = frozenset(k for k in SKIP if not k.startswith("ltx_"))
 _SKIP_CLASSES = frozenset(k for k in SKIP if k.startswith("ltx_"))
 # Struck text (ulem's `\\sout` and `\\xout`): kept and marked as deleted (`core.types.Run`).
 STRUCK = frozenset({"ltx_ulem_sout", "ltx_ulem_xout"})
-_SECTION_TITLES = {
-    "ltx_title_section",
-    "ltx_title_subsection",
-    "ltx_title_subsubsection",
-}
 
 
 class ReadError(ValueError):
@@ -369,13 +358,9 @@ class Reading:
 
 
 class _Reader:
-    def __init__(
-        self, project: Path, graphics: dict[str, str] | None = None, beamer: bool = False
-    ) -> None:
+    def __init__(self, project: Path, graphics: dict[str, str] | None = None) -> None:
         self.project = project
-        self.beamer = beamer
-        self.section_level = 0  # the depth of the section a frame sits in (beamer)
-        self.deferred: list[Node] = []  # `span` list items found inside a paragraph (beamer)
+        self.deferred: list[Node] = []  # `span` list items found inside a paragraph
         self.graphics = graphics or {}
         self.out = Reading()
         self.chars = 0
@@ -385,11 +370,10 @@ class _Reader:
         self.pending: list[Node] = []  # error nodes met before their element was made
         # What the rules read, for the count of what they did not (`_count_unread`): nodes whose
         # text and children's tails were written, nodes taken whole (a picture, a table read
-        # inside a float), steps of a frame left out (`SKIP["earlier step"]`), and the pictures
-        # met in running text that wait for their block's element (`_flush_pictures`).
+        # inside a float), and the pictures met in running text that wait for their block's
+        # element (`_flush_pictures`).
         self.read: set[int] = set()
         self.done: set[int] = set()
-        self.skipped: set[int] = set()
         self.loose: list[Node] = []
         self.in_verse = False  # inside `\\begin{verse}`: its line ends are kept (a "break" run)
         self.pictured: set[str] = set()  # figure elements made from a picture
@@ -485,7 +469,7 @@ class _Reader:
         found: list[Node] = []
 
         def visit(item: Node, depth: int) -> None:
-            if depth > MAX_DEPTH or _skipped(item) or id(item) in self.skipped:
+            if depth > MAX_DEPTH or _skipped(item):
                 return
             if _is_picture(item):
                 if id(item) not in self.done:
@@ -510,10 +494,10 @@ class _Reader:
             raise ReadError("too deep")
         tag = _local(node.tag)
         classes = _classes(node)
-        if _skipped(node) or id(node) in self.done or id(node) in self.skipped:
+        if _skipped(node) or id(node) in self.done:
             return False  # left out on purpose (`SKIP`), or already read by its float
         if tag == "p" and any(_local(n.tag) == "foreignObject" for n in node.iter()):
-            # beamer draws a title page inside an svg: the blocks in it are the content
+            # a picture whose svg holds blocks (a formula in a `picture`): they are the content
             self.read.add(id(node))
             self.done.update(id(n) for n in node.iter() if _local(n.tag) == "svg")
             for box in (n for n in node.iter() if _local(n.tag) == "foreignObject"):
@@ -588,63 +572,16 @@ class _Reader:
             self._paragraph(node)
             return True
         if tag == "div" and (node.text or "").strip() and not _blocks_below(node):
-            # a block holding its text with no `p` (beamer's \framesubtitle): a paragraph,
+            # a block holding its text with no `p`: a paragraph,
             # not children only, which would leave that text unread
             self._paragraph(node)
             return True
         self._walk_children(node, depth)
         return False
 
-    # ------------------------------------------------------------------ slides (beamer)
-
     def _walk_children(self, node: Node, depth: int) -> None:
-        """The children in order; the steps of one frame (`ltx_slide` divs that share a frame
-        id) are handled together."""
-        children = _children(node)
-        index = 0
-        while index < len(children):
-            child = children[index]
-            if "ltx_slide" in _classes(child):
-                key = _frame_key(child)
-                group = [child]
-                while (
-                    index + 1 < len(children)
-                    and "ltx_slide" in _classes(children[index + 1])
-                    and _frame_key(children[index + 1]) == key
-                ):
-                    index += 1
-                    group.append(children[index])
-                self._frame(group, depth)
-            else:
-                self.walk(child, depth + 1)
-            index += 1
-
-    def _frame(self, steps: list[Node], depth: int) -> None:
-        """One frame: its last step, and any earlier step that shows something the last one
-        does not (an `\\only` step), headed "(step 1 of 2)". An earlier step whose every block
-        is also on the last one is left out: it is the same slide still being built."""
-        signatures = [_visible_blocks(step) for step in steps]
-        last = len(steps) - 1
-        for number, step in enumerate(steps):
-            if number != last and _contained(signatures[number], signatures[last]):
-                self.skipped.add(id(step))  # SKIP["earlier step"]
-                continue
-            note = f" (step {number + 1} of {len(steps)})" if number != last else ""
-            self._slide(step, note, depth)
-
-    def _slide(self, step: Node, note: str, depth: int) -> None:
-        for child in _children(step):
-            classes = _classes(child)
-            if "ltx_frame_title" in classes:
-                text, spans = self._inline_text(child, skip_tags=True, marks=False)
-                if text:
-                    level = self.section_level + 1 if self.section_level >= 1 else 2
-                    heading = self._new(Kind.HEADING, text=text + note, bold=True)
-                    self._apply_spans(heading, spans, links_only=True)
-                    self._heading_fix(heading, min(level, 6), text + note)
-                    self.chars += len(heading.text or "")
-            else:
-                self.walk(child, depth + 1)
+        for child in _children(node):
+            self.walk(child, depth + 1)
 
     def _authors(self, node: Node) -> None:
         """The author block: one paragraph for each author, the lines under the name (where
@@ -670,9 +607,6 @@ class _Reader:
             return
         if "ltx_title_abstract" in classes:
             level = 2
-        if self.beamer and classes & _SECTION_TITLES:
-            level = max(level - 1, 1)  # a deck's sections are its top level; frames sit below
-            self.section_level = level
         titled = bool(classes & {"ltx_title_document", "ltx_title_titlepage"})
         notes: list[str] = []  # `\thanks` on the title: a line of its own, not in the title
         text, spans = self._inline_text(
@@ -803,10 +737,10 @@ class _Reader:
                 return
             if skip_tags and "ltx_tag" in classes:
                 return
-            if classes & HIDDEN or tag in ("script", "style"):  # SKIP
+            if tag in ("script", "style"):  # SKIP
                 return
             if tag == "span" and "ltx_item" in classes:
-                self.deferred.append(item)  # a list item the frame reveals later: its own item
+                self.deferred.append(item)  # a list inside a line (a `\\parbox`): its own item
                 return
             if _is_picture(item):
                 self.loose.append(item)  # a figure of its own after this block
@@ -1012,8 +946,8 @@ class _Reader:
                     self.walk(sub, 1)
 
     def _deferred_items(self, ordered: bool, level: int) -> None:
-        """List items a frame reveals later arrive as `span` items inside the paragraph of the
-        one before (`\\pause` in an itemize): each is an item of its own, in order."""
+        """The items of a list set inside a line (a `\\parbox`, a boxed minipage) arrive as `span`
+        items inside the paragraph: each is an item of its own, in order."""
         while self.deferred:
             span = self.deferred.pop(0)
             self.read.add(id(span))
@@ -1349,85 +1283,6 @@ class _Reader:
                 return None
             return figures.svg_to_png(_serialise_svg(svg))
         return None
-
-
-def _frame_key(slide: Node) -> str:
-    """The frame a step belongs to: its id without the trailing `.slideN`."""
-    ident = slide.get("id") or ""
-    return ident.rsplit(".slide", 1)[0] if ".slide" in ident else ident
-
-
-def _visible_maths(node: Node) -> list[str]:
-    """The `alttext` of each formula under `node` that is not covered on this step."""
-    found: list[str] = []
-    for child in _children(node):
-        if _classes(child) & HIDDEN:
-            continue
-        if _local(child.tag) == "math":
-            found.append(child.get("alttext") or "")
-        else:
-            found.extend(_visible_maths(child))
-    return found
-
-
-def _contained(step: set[str], last: set[str]) -> bool:
-    """Whether everything on a step is also on the last one: a formula or picture equal to one
-    there, a paragraph or heading that is the text of one there or a part of it (a paragraph
-    that a pause is still writing)."""
-    texts = [s[2:] for s in last if s[:2] in ("p:", "h:")]
-    for block in step:
-        if block in last:
-            continue
-        if block[:2] in ("p:", "h:") and any(_within(block[2:], text) for text in texts):
-            continue
-        return False
-    return True
-
-
-def _within(part: str, whole: str) -> bool:
-    """Whether the words of `part` appear in `whole` in the same order (not necessarily next to
-    each other: a paragraph a pause is still writing has the later sentences missing in the
-    middle of what the last step shows)."""
-    words = iter(whole.split())
-    return all(word in words for word in part.split())
-
-
-def _visible_blocks(node: Node) -> set[str]:
-    """What a step of a frame shows, as one string per block (paragraph, formula, picture,
-    heading): what is covered on that step is not in it."""
-    found: set[str] = set()
-
-    def visit(item: Node, depth: int) -> None:
-        if depth > MAX_DEPTH or _classes(item) & HIDDEN:
-            return
-        tag = _local(item.tag)
-        if tag == "math":
-            found.add("m:" + (item.get("alttext") or ""))
-            return
-        if tag == "span" and "ltx_item" in _classes(item):
-            for child in _children(item):
-                visit(child, depth + 1)
-            return
-        if tag == "img":
-            found.add("i:" + (item.get("id") or item.get("src") or ""))
-            return
-        if tag == "p" or "ltx_p" in _classes(item):
-            text = _squash(_text_without_tag(item))
-            if text:
-                found.add("p:" + text)
-            for alt in _visible_maths(item):
-                found.add("m:" + alt)
-            return
-        if _LEVEL.match(tag):
-            text = _squash(_text_without_tag(item))
-            if text:
-                found.add("h:" + text)
-            return
-        for child in _children(item):
-            visit(child, depth + 1)
-
-    visit(node, 0)
-    return found
 
 
 def _float_words(node: Node, captions: list[Node]) -> bool:
@@ -2052,7 +1907,7 @@ def _count_unread(reader: _Reader, body: Node) -> None:
         first.extend(found[: UNREAD_START_WORDS - len(first)])
 
     def visit(item: Node, depth: int) -> None:
-        if depth > MAX_DEPTH or _skipped(item) or id(item) in reader.skipped:
+        if depth > MAX_DEPTH or _skipped(item):
             return
         if id(item) in reader.done:
             return  # taken whole: a picture made a figure of, a table read in its float
@@ -2130,9 +1985,7 @@ def link_internal(
             cell.links.append(Link(kind="internal", start=start, end=end, target_id=target))
 
 
-def read(
-    xhtml: bytes, project: Path, graphics: dict[str, str] | None = None, *, beamer: bool = False
-) -> Reading:
+def read(xhtml: bytes, project: Path, graphics: dict[str, str] | None = None) -> Reading:
     """The document in LaTeXML's `xhtml` (no DOCTYPE; `ReadError` when it is not usable).
     `graphics`: `graphics_of` the XML of the same run."""
     if len(xhtml) > MAX_XHTML_BYTES:
@@ -2141,7 +1994,7 @@ def read(
         root = SafeET.fromstring(xhtml, forbid_dtd=True, forbid_entities=True)
     except Exception:
         raise ReadError("not well formed") from None
-    reader = _Reader(project, graphics, beamer)
+    reader = _Reader(project, graphics)
     reader.out.lang = (
         root.get("lang") or root.get("{http://www.w3.org/XML/1998/namespace}lang") or "en"
     )[:35]

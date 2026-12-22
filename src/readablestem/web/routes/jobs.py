@@ -610,7 +610,6 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
                 result,
                 _crops(session, job.id),
                 checked_on=last_decision(session, job),
-                math_alttext=ctx.settings.mathml_alttext,
             )
     except Exception as exc:
         if job.html_stale or job.html is None:
@@ -739,7 +738,6 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
                 result,
                 _crops(session, job.id),
                 checked_on=last_decision(session, job),
-                math_alttext=ctx.settings.mathml_alttext,
                 audience=CHECKER,
             )
     except Exception as exc:
@@ -1517,7 +1515,6 @@ def _place_source(
             file.data,
             main=main_file,
             max_pages=s.max_pages_per_job,
-            beamer_ok=s.feature_beamer_source,
         )
     except source_intake.SourceRefused as exc:
         return Placed(file.filename, code=exc.code, status=SOURCE_STATUS.get(exc.code, 422))
@@ -2175,7 +2172,6 @@ def set_language(
             result,
             crops,
             checked_on=last_decision(session, job),
-            math_alttext=get_ctx(request).settings.mathml_alttext,
         )
         job.result_json = result.model_dump(mode="json", exclude={"html"})
         job.html_stale = False  # made from the stored result, review writes included
@@ -2745,7 +2741,6 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
                 session,
                 kept,
                 file_type,
-                math_alttext=ctx.settings.mathml_alttext,
                 make=lambda html, title: exports.make_file(file_type, html, title),
             )
         except combine_rules.combine.CombineError as exc:

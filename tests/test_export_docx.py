@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import io
+import os
 import re
 import shutil
 import socket
@@ -308,20 +309,22 @@ def test_a_document_of_many_scanned_pages_is_made_within_the_childs_memory(monke
 # --------------------------------------------------------------------- the child process
 
 
-def fake_pandoc(tmp_path: Path, body: str) -> str:
+def fake_pandoc(tmp_path: Path, monkeypatch, body: str) -> None:
+    """A `pandoc` that runs `body`, first on PATH."""
     script = tmp_path / "pandoc"
     script.write_text("#!/bin/sh\n" + body)
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
-    return str(script)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
 
 
 COPY_TO_OUT = 'out=""\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done\n'
 SIMPLE = '<html lang="en"><body><h1>T</h1><p>Hi</p></body></html>'
 
 
-def test_a_failing_child_is_a_failure_without_text(tmp_path):
+def test_a_failing_child_is_a_failure_without_text(tmp_path, monkeypatch):
+    fake_pandoc(tmp_path, monkeypatch, "echo SECRET-TEXT >&2; exit 3\n")
     with pytest.raises(ed.DocxExportError) as error:
-        ed.export_docx(SIMPLE, pandoc=fake_pandoc(tmp_path, "echo SECRET-TEXT >&2; exit 3\n"))
+        ed.export_docx(SIMPLE)
     assert error.value.code == "failed" and "SECRET" not in str(error.value)
 
 
@@ -330,24 +333,21 @@ def test_the_child_has_no_secrets_in_its_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgres://x")
     seen = tmp_path / "env.txt"
     real = shutil.which("pandoc")
-    program = fake_pandoc(tmp_path, f'env > "{seen}"\nexec "{real}" "$@"\n')
-    ed.export_docx(SIMPLE, pandoc=program)
+    fake_pandoc(tmp_path, monkeypatch, f'env > "{seen}"\nexec "{real}" "$@"\n')
+    ed.export_docx(SIMPLE)
     env = seen.read_text()
     assert "hunter2" not in env and "DATABASE_URL" not in env and "SESSION_SECRET" not in env
 
 
-def test_a_file_that_lacks_an_equation_is_refused(tmp_path):
+def test_a_file_that_lacks_an_equation_is_refused(tmp_path, monkeypatch):
     """If pandoc cannot convert a `<math>`, the export fails rather than drop it."""
     plain = ed.export_docx(SIMPLE).data
     stub = tmp_path / "plain.docx"
     stub.write_bytes(plain)
-    program = fake_pandoc(
-        tmp_path,
-        COPY_TO_OUT + f'cp "{stub}" "$out"\n',
-    )
+    fake_pandoc(tmp_path, monkeypatch, COPY_TO_OUT + f'cp "{stub}" "$out"\n')
     html = '<html lang="en"><body><h1>T</h1><p><math><mi>x</mi></math></p></body></html>'
     with pytest.raises(ed.DocxExportError) as error:
-        ed.export_docx(html, pandoc=program)
+        ed.export_docx(html)
     assert error.value.code == "equations"
 
 
@@ -385,7 +385,7 @@ def test_one_equation_pandoc_cannot_write_does_not_fail_the_file():
     bad = '<mi mathvariant="bold">&quot;</mi>'
     html = (
         '<html lang="en"><head><title>T</title></head><body><main><h1>T</h1>'
-        f'<p>a <math id="m1" alttext="quote">{bad}</math> b <math id="m2"><mi>x</mi></math>'
+        f'<p>a <math id="m1">{bad}</math> b <math id="m2"><mi>x</mi></math>'
         ' c <math id="m3"></math></p>'
         f'<div class="equation" id="m4"><math display="block">{bad}</math></div>'
         '<div class="equation" id="m5"><math display="block"><mi>y</mi></math></div>'
@@ -399,10 +399,10 @@ def test_one_equation_pandoc_cannot_write_does_not_fail_the_file():
     assert xml.count("<m:oMath>") == 2
     assert xml.count("it is complete on the web page") == 3
     assert xml.count('<w:rStyle w:val="NotConverted" />') == 3
-    assert "quote. This equation could not be written" in xml
+    assert '". This equation could not be written' in unescape(xml)
     assert "$" not in xml and "mathbf" not in xml
     # A reading too long to write would leave nothing of the equation in the file: no file.
-    long_reading = html.replace('alttext="quote"', f'alttext="{"a plus b " * 60}"')
+    long_reading = html.replace(bad, f"{bad}<mtext>{'a plus b ' * 60}</mtext>", 1)
     with pytest.raises(ed.DocxExportError) as error:
         ed.export_docx(long_reading)
     assert error.value.code == "equations"

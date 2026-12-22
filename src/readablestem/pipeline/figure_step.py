@@ -196,11 +196,9 @@ PROMPT_NAME = "figure"
 PROMPT_VERSION = load_prompt(PROMPT_NAME).version
 # The prompt sent instead when long descriptions are on (`ConversionOptions`).
 LONG_PROMPT_NAME = "figure_long"
-LONG_PROMPT_VERSION = load_prompt(LONG_PROMPT_NAME).version
 # The prompt sent instead for an exam (`ConversionOptions.exam_mode`): the same output
 # fields, and alt text rules that describe what is shown and never the result.
 EXAM_PROMPT_NAME = "figure_exam"
-EXAM_PROMPT_VERSION = load_prompt(EXAM_PROMPT_NAME).version
 # The three prompts sent instead with `FIGURE_LABELS_ALWAYS`: the same, and the context
 # part says what "Labels in the figure:" is for and is not.
 FACTS_PROMPT_NAMES = {

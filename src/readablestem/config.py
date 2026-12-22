@@ -172,13 +172,10 @@ class Settings(BaseSettings):
     # (`eval/answers.py`), asking the real model only for a request the file lacks and
     # appending its answer, so a walkthrough or a browser test pays for each answer once.
     # With MODEL_ANSWERS_OFFLINE=true a miss is refused instead of asked, so a replay spends
-    # nothing. Ignored with FAKE_MODELS. Refused in production. MODEL_ANSWERS_REKEY=true reads
-    # a file recorded under the older key: a request found only under its old key is answered
-    # from that row, and the row is written again under the new one. MODEL_ANSWERS_LIVE_USD
+    # nothing. Ignored with FAKE_MODELS. Refused in production. MODEL_ANSWERS_LIVE_USD
     # bounds what one process pays for answers the file lacks: past it a miss is refused.
     model_answers_file: Path | None = None
     model_answers_offline: bool = False
-    model_answers_rekey: bool = False
     model_answers_live_usd: float | None = Field(default=None, ge=0)
 
     # --- cost and abuse limits (no defaults for the money ones on purpose)
@@ -381,15 +378,11 @@ class Settings(BaseSettings):
     # measurement was made on it (`pipeline.page_reader.MEASURED`). The image-page path keeps
     # `image_pages_model`.
     page_reader_model: str = "claude-sonnet-5-5"
-    # LaTeX and Beamer source uploads (`readablestem.source`): a `.tex` file or a zip of a
+    # LaTeX source uploads (`readablestem.source`): a `.tex` file or a zip of a
     # project, converted by LaTeXML in a sandbox. Off until `readablestem ops sandbox-probe`
     # passes on the deployed image and the image was built with INSTALL_LATEXML (docs/security.md,
     # "Running uploaded TeX").
     feature_latex_source: bool = False
-    # Beamer decks within LaTeX source: frames become sections, overlay steps follow the slide-deck
-    # rules (docs/web.md, "LaTeX source"). Only with FEATURE_LATEX_SOURCE; off until real decks
-    # have been looked at (the spike used decks written for it).
-    feature_beamer_source: bool = False
     # Word (.docx) uploads read from the file itself, not from a LibreOffice PDF of it
     # (`source.docx_reader`): headings, lists, tables with their header rows and spans, footnotes,
     # links, the picture alt text the author wrote and the equations typed in Word (read exactly,
@@ -436,12 +429,6 @@ class Settings(BaseSettings):
     # open-tier pool bound it all the same (`web.worker.job_caps`).
     image_pages_usd_per_page: float = Field(default=0.25, gt=0)
     image_pages_max_usd_per_job: float = Field(default=7.5, gt=0)
-    # Write each converted equation's stored speech text (`pipeline.speech`, the reading
-    # shown on the review screen) as the `alttext` attribute of its <math>. OFF until a
-    # person has checked it with NVDA + MathCAT (and ideally JAWS and VoiceOver): some
-    # screen readers read `alttext` in place of the maths structure, which would take
-    # away navigation inside the equation. Steps: docs/mathml-alttext.md.
-    mathml_alttext: bool = False
 
     # The web process keeps the review screen's page and region pictures it just made, so a page
     # asked for again does not start MuPDF again (`web.page_images.RenderCache`). The bound is

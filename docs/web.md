@@ -79,14 +79,13 @@ value and where that value came from. This page does not repeat those values.
 | `MAX_UPLOAD_MB` (50), `MAX_PAGES_PER_JOB` (100), `MAX_CONCURRENT_UPLOADS` (3) | Upload limits (the last: uploads taken in at once per instance, one per user) |
 | `MAX_LARGE_UPLOAD_MB` (100), `MAX_SOURCE_PAGES` (500) | A file over the limits above, up to these, is kept so its pages can be chosen and converted in parts ("Large files in parts"); `MAX_LARGE_UPLOAD_MB` is also the most one upload request may carry, files together (Railway documents no request-size limit). Equal to the limits above, they turn the feature off: such files are refused |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
-| `FEATURE_BEAMER_SOURCE` | Takes Beamer decks within LaTeX source ("LaTeX source" below). Off by default (production's value: the production profile); off, a Beamer deck is taken as a PDF and its source gets "cannot convert from source yet"; needs `FEATURE_LATEX_SOURCE` |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
 | `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $0.30 and 80; with `MODEL_PROVIDER=anthropic`, as in production, the dollar default is $1.00), so one dense page cannot use a long document's allowance |
 | `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: a letter in the other case, a power lost, added or moved, and ink no block accounts for are flagged by comparing the reading with the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
 | `MODEL_PROVIDER`, `OPENAI_API_KEY`, `MAIN_MODEL`, `CHEAP_MODEL` | Which provider answers (`openai` is the default in code; production's provider is in the production profile) and its key and models |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP`, `ANTHROPIC_REFUSAL_FALLBACK` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, how hard the models think, and the server-side refusal fallback. `MAIN_MODEL`/`CHEAP_MODEL` are then not used. docs/deploy.md, "Using Claude" |
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without an OpenAI key. Refused in production |
-| `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_REKEY`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). `MODEL_ANSWERS_REKEY=true` reads a file recorded before 2026-11-11 through its older keys and writes each row found that way again under the new one (docs/eval.md, "Recorded answers"). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
+| `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | When a job is deleted: 24 h after the last activity, 7 days if the user keeps it, 30 days from upload if they also let ReadableSTEM look at the results (`web/retention.py`) |
 | `RUN_WORKER`, `WORKER_POLL_S` | Run the worker thread in this process; queue poll interval (an upload or a new part wakes the worker at once, so this is only the wait between looks at an idle queue) |
 | `SOURCE_URL`, `CONTACT_EMAIL` | Footer "Source code" link (the AGPL source offer; the license sentence is on /terms, ADR 0003 addendum); contact on the 403, privacy and terms pages |
@@ -956,8 +955,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   the lint has never scanned, reaches the same files. The sandbox is the limit here.
 - **Pages** (for the quota, counted at upload as an estimate): one per 3,000 characters of TeX or
   per figure (`\includegraphics`, a `tikzpicture`), whichever is larger, at least 1; more than
-  `MAX_PAGES_PER_JOB` is refused. Beamer decks are refused ("Upload the compiled PDF") until their
-  switch (`FEATURE_BEAMER_SOURCE`) is on.
+  `MAX_PAGES_PER_JOB` is refused. Beamer decks are refused ("Upload the compiled PDF").
 - **Classes and packages** (`source/support.py`, `SUPPORT`). Each class and package is on one of
   three lists. `bound`: LaTeXML 0.8.8 ships a binding for it (43 classes, 356 packages; a test
   where LaTeXML is installed compares the lists with `LaTeXML/Package/`, so an upgrade fails it
@@ -1011,7 +1009,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   table, subfigures); a `\captionof` caption goes to the picture just before it. `\intertext`
   is a paragraph between the equations, the paragraphs of a `quote` or `quotation` environment
   are a block quotation (`role="quote"`; `verse` stays plain paragraphs), `\date` is a line of its own, and a block that holds its
-  words with no paragraph inside (a Beamer `\framesubtitle`) is a paragraph. A formula LaTeX could
+  words with no paragraph inside is a paragraph. A formula LaTeX could
   not read that a table, a heading or a caption shows as LaTeX code makes that item a required
   decision (`source.read` / `source_formula_unread`). After the walk the reader counts what no
   rule read and no entry of its skip list (`ltx_reader.SKIP`, each entry with its reason)
@@ -1040,23 +1038,6 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   the `colour_used` notice. Runs for emphasis, line breaks, notes, roles, the language of a
   span and the quotation and `babel` definitions need Element v2 (WS16.2) and WS18.2 and are not
   read yet.
-- **Beamer** (`FEATURE_BEAMER_SOURCE`, off by default, needs `FEATURE_LATEX_SOURCE`): a deck is
-  read through LaTeXML's `beamer.cls` binding, which writes one `ltx_slide` per overlay step. A
-  frame is a heading (its title) and its content: sections are the top level, frames sit one level
-  below the section they are in (the title page's title is the document title). Of a frame's
-  steps only the last is written, plus any earlier step that shows something the last one does
-  not (`\only`, `\alt`, a formula or picture that changes), headed "(step 2 of 3)": the rule of
-  the PDF path's slide decks (docs/layout.md, "Slide decks"). Text a step covers (`\pause`,
-  `\uncover`, `\visible`) is not written for that step, and a list item a pause reveals is an
-  item of its own. LaTeXML 0.8.8's binding has no `block`, `alertblock`, `exampleblock`,
-  `columns`, `column` or `\institute`: `source/beamer_compat.tex` gives them as plain text and is
-  read first for a deck (`--preload`, mounted read-only in the sandbox). A deck counts one page
-  per frame (or per figure), not by characters; `DocumentResult.origin` is `beamer` and the student
-  note says "a slide deck". The spike behind it (E2) used five decks written for the purpose
-  (`tests/fixtures/source/beamer/`: 20 frames, 3 to 5 overlay steps in two of them): with the
-  compat file none of the 20 frames hit an unknown command (without it 3 did, 15 percent: a
-  block, a column and a block with `\institute`); **no real decks were tried**, which is why the
-  switch stays off.
 - **One at a time.** A source conversion takes a machine-wide lock (`sandbox.exclusive`, an `flock`)
   before LaTeXML starts and others wait for it, so the sandbox's limits (4 tasks, 512 MB of address
   space each) bound the whole server and not each conversion; the worker already runs one job at a
@@ -2090,8 +2071,8 @@ the site is built, with the same component and the same script).
   section), tables (caption, size, column headers, then up to 8 rows read with their headers
   and "…N more rows"), pictures kept as images ("Image, not converted"), page breaks and
   language changes. An equation is spoken by the same speech rules as "Read aloud roughly
-  as" on the review screen: the stored reading of that equation when the job has one, else the
-  file's `alttext`, else `pipeline.speech` on the MathML. A reading that looks like LaTeX is
+  as" on the review screen: the stored reading of that equation when the job has one, else
+  `pipeline.speech` on the MathML. A reading that looks like LaTeX is
   never used (`listen.speakable`, the rule the review screen's `speakable` filter applies).
   **Role words** are plain words from the app's string table, `web/messages.py`, the one the
   review screen takes its item names from (`KIND_LABELS`: Equation, Figure, Table, Heading,
@@ -2659,7 +2640,7 @@ From top to bottom:
    lists it as not checked), and `page_checks.make` is the only way a `Notice` is made: it takes
    the tier from the table and refuses a code that is not in it, so a measured fact cannot be
    left without a line, a tier or a sentence. A test keeps the table equal to the message table, and
-   `notices.section` and `HANDLED_CODES` read it. The sentences stay in `messages.py`.
+   `notices.section` reads it. The sentences stay in `messages.py`.
    The rows marked `not_checked` (hidden text, attached files, Word parts left out, drawings not
    analyzed, LaTeX errors with no place, a source not compared with a compiled copy) are also
    listed by the review record and its CSV under what was not checked
@@ -2669,7 +2650,7 @@ From top to bottom:
    plus the stored ones of other codes). "Not handled" holds only what the result records as
    found and not converted; footnotes and code blocks, which are converted, are counted under
    "Handled in this file" with one line each ("2 footnotes: kept where they fall in the text",
-   `notices.HANDLED_CODES`, `messages.HANDLED_MESSAGES`), and what the file does not contain is
+   `page_checks.TABLE`'s section "handled", `messages.HANDLED_MESSAGES`), and what the file does not contain is
    not listed (F-043). One sentence each from `messages.NOTICE_MESSAGES`, with the page ("Page 3:",
    "The whole document:"), "(2 times)" for a count (a message with "{count}" in it, the
    hidden-text notices, says "(1,083 characters)" in the sentence instead), and, when the

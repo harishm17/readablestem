@@ -383,7 +383,6 @@ def test_bold_italic_and_code_the_source_states_are_runs_and_colour_is_counted()
     assert [(n.code, n.count) for n in result.notices if n.code == "colour_used"] == [
         ("colour_used", 1)
     ]
-    assert not any(e.colour_runs for e in result.elements)
 
 
 def test_a_second_conversion_waits_for_the_first_and_gives_up_as_a_timeout(monkeypatch, tmp_path):

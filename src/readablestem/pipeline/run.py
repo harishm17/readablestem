@@ -26,8 +26,7 @@ Design notes:
 - Calls a step made before it raised were still billed, so each step gets a recording
   wrapper around the client and those calls are kept on the FAILED fix: cost and call
   counts stay true.
-- Static checks of the HTML are stored on `DocumentResult.html_checks` and, as before,
-  returned on `PipelineOutput.checks` (a subclass of `ConversionOutput`).
+- Static checks of the HTML are stored on `DocumentResult.html_checks`.
 - Pages kept as images: layout says which pages are handwritten or scanned, or have
   something painted on them from which nothing was read (`Layout.kept_pages`,
   `pipeline.page_type`; hidden text is never read at all). Each becomes a figure element
@@ -104,7 +103,7 @@ from functools import cache, partial
 from pathlib import Path
 from typing import Any, Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from readablestem.config import ConfigError, Settings
 from readablestem.core import triage
@@ -112,7 +111,6 @@ from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import (
     BBox,
     CallFact,
-    Check,
     ConversionOptions,
     ConversionOutput,
     DocumentResult,
@@ -581,16 +579,6 @@ _STAGE_OF: dict[Kind, Stage] = {
     Kind.FIGURE: "figures",
     Kind.TABLE: "tables",
 }
-
-
-class PipelineOutput(ConversionOutput):
-    """`ConversionOutput` plus the static checks of `result.html`.
-
-    The same checks are on `result.html_checks` (stored with the result); this field is
-    kept for callers written before that existed.
-    """
-
-    checks: list[Check] = Field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- helpers
@@ -1695,15 +1683,11 @@ def _stats(
 
 def _prompt_versions(fixes: list[Fix]) -> dict[str, str]:
     """Declared step prompt versions, overridden by the versions actually sent."""
-    versions: dict[str, str] = {}
-    for step, module in (
-        ("equation", equation_step),
-        ("figure", figure_step),
-        ("table", table_step),
-    ):
-        declared = getattr(module, "PROMPT_VERSION", None)
-        if isinstance(declared, str) and declared:
-            versions[step] = declared
+    versions = {
+        "equation": equation_step.PROMPT_VERSION,
+        "figure": figure_step.PROMPT_VERSION,
+        "table": table_step.PROMPT_VERSION,
+    }
     used: defaultdict[str, set[str]] = defaultdict(set)
     for fix in fixes:
         for call in fix.calls:
@@ -1720,8 +1704,8 @@ def _page_boxes(
     pdf_bytes: bytes, pages: Iterable[int], sizes: dict[int, tuple[float, float]]
 ) -> dict[int, BBox]:
     """Each page's box in layout's frame, from the sizes layout measured; a page it did
-    not measure (a layout stand-in in tests) is read from the PDF. PyMuPDF is not
-    thread-safe: hold layout's lock (when it has one) like every other PyMuPDF call."""
+    not measure is read from the PDF. PyMuPDF is not thread-safe: hold layout's lock like
+    every other PyMuPDF call."""
     pages = list(pages)
     boxes: dict[int, BBox] = {p: (0.0, 0.0, *sizes[p]) for p in pages if p in sizes}
     missing = [p for p in pages if p not in boxes]
@@ -1729,8 +1713,7 @@ def _page_boxes(
         return boxes
     import pymupdf
 
-    lock = getattr(layout, "_LOCK", None)
-    with lock if lock is not None else contextlib.nullcontext():
+    with layout._LOCK:
         try:
             doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
             try:
@@ -1871,9 +1854,8 @@ def _page_labels(
 ) -> dict[int, str]:
     """`page_labels.read`, which never raises; none if it did anyway (page markers are a
     convenience: a bug there must not cost the user a finished conversion)."""
-    lock = getattr(layout, "_LOCK", None)
     try:
-        with lock if lock is not None else contextlib.nullcontext():
+        with layout._LOCK:
             return page_labels.read(pdf_bytes, pages, unloaded, reader)
     except Exception as exc:
         log.warning("page labels failed: %s", type(exc).__name__)
@@ -1888,8 +1870,7 @@ class _CachedDocument:
 
     WP2's `layout` keeps a few opened documents (and their bytes) so crops do not reopen
     the file, and asks the pipeline to call `release(pdf_bytes)` when a document is done
-    so user content does not stay in a long-lived worker's memory. Looked up at call
-    time: a `layout` without `release` (the stub, a test fake) is fine.
+    so user content does not stay in a long-lived worker's memory.
     """
 
     def __init__(self, pdf_bytes: bytes) -> None:
@@ -1900,11 +1881,8 @@ class _CachedDocument:
         if self._released:
             return
         self._released = True
-        release = getattr(layout, "release", None)
-        if not callable(release):
-            return
         try:
-            release(self._pdf_bytes)
+            layout.release(self._pdf_bytes)
         except Exception as exc:  # a cache problem must not fail the conversion
             log.warning("layout.release failed: %s", type(exc).__name__)
 
@@ -1952,7 +1930,7 @@ def convert_pdf(
     call_observer: Callable[[ModelCall], None] | None = None,
     tag_observer: Callable[[TagFacts], None] | None = None,
 ) -> ConversionOutput:
-    """Convert one PDF (0-based `pages`, all by default) into a `PipelineOutput`.
+    """Convert one PDF (0-based `pages`, all by default) into a `ConversionOutput`.
 
     Raises `layout.LayoutError` when the PDF cannot be read (or has more than
     `settings.max_pages_per_job` pages), and `config.ConfigError` or
@@ -2083,8 +2061,8 @@ def _page_order_pass(
     `withheld`. The later pass (`before` given) asks about `only`, the withheld pages the
     reader did not build, and lays every answer so far in one more layout run. A pass runs
     layout again only when it has an answer of its own."""
-    kept = set(getattr(doc, "kept_pages", None) or {})
-    sizes = dict(zip(doc.pages, getattr(doc, "page_sizes", None) or [], strict=False))
+    kept = set(doc.kept_pages)
+    sizes = dict(zip(doc.pages, doc.page_sizes, strict=False))
     if before is None:
         taken = _reader_taken(doc, settings)
         withheld = frozenset(n for n in collector.items if n in taken and n not in kept)
@@ -2149,7 +2127,7 @@ def _reader_taken(doc: Any, settings: Settings) -> set[int]:
     if not settings.feature_page_reader:
         return set()
     takes = _reader_takes(settings, run_options.current().image_pages)
-    return {r.page for r in getattr(doc, "reader_routes", None) or [] if takes.takes(r)}
+    return {r.page for r in doc.reader_routes or [] if takes.takes(r)}
 
 
 def _image_pages_pass(
@@ -2373,9 +2351,9 @@ def _convert(
             max_pages=settings.max_pages_per_job,
             **extra,
         )
-        ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
-        tables_late.update(getattr(doc, "tables_not_searched", None) or ())
-        page_steps.extend(getattr(doc, "page_steps", None) or [])
+        ink_late.update(page_type.ink_stops(doc.page_types))
+        tables_late.update(doc.tables_not_searched)
+        page_steps.extend(doc.page_steps)
         watch.stage("page_order")
         doc, order_summary, order_asked = _page_order_pass(
             pdf_bytes,
@@ -2387,14 +2365,14 @@ def _convert(
             concurrency=concurrency,
             measured=measured,
         )
-        ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
-        tables_late.update(getattr(doc, "tables_not_searched", None) or ())
+        ink_late.update(page_type.ink_stops(doc.page_types))
+        tables_late.update(doc.tables_not_searched)
         watch.stage("layout")
         elements = sorted(doc.elements, key=lambda e: e.order)
         if not options.tables:  # a table kept as its picture has no cell to write maths in
             elements = table_math.without_cell_equations(elements)
-        kept: dict[int, str] = dict(getattr(doc, "kept_pages", None) or {})
-        sizes = dict(zip(doc.pages, getattr(doc, "page_sizes", None) or [], strict=False))
+        kept: dict[int, str] = dict(doc.kept_pages)
+        sizes = dict(zip(doc.pages, doc.page_sizes, strict=False))
         image_built: dict[int, image_page.Built] = {}
         image_summary: ImagePagesSummary | None = None
         replaced: list[Element] = []  # layout's elements of the pages the pass read
@@ -2403,11 +2381,11 @@ def _convert(
         # The pages the page reader takes, and why (`reader_route`): decided from what
         # layout found, whatever the setting says; the setting and the job's image-pages
         # option decide whether it is asked.
-        page_types = getattr(doc, "page_types", None) or {}
+        page_types = doc.page_types
         # (with the setting on, layout decided before it joined paragraphs over page breaks;
         # with it off nothing is joined differently and the decision is read from the result)
         # A fault in the decision leaves every page to layout; it never fails the conversion.
-        routes = getattr(doc, "reader_routes", None)
+        routes = doc.reader_routes
         if routes is None:
             try:
                 routes = reader_route.reader_routes(
@@ -2487,16 +2465,16 @@ def _convert(
                     elements = sorted(doc.elements, key=lambda e: e.order)
                     if not options.tables:
                         elements = table_math.without_cell_equations(elements)
-                    ink_late.update(page_type.ink_stops(getattr(doc, "page_types", None) or {}))
-                    tables_late.update(getattr(doc, "tables_not_searched", None) or ())
+                    ink_late.update(page_type.ink_stops(doc.page_types))
+                    tables_late.update(doc.tables_not_searched)
             watch.stage("layout")
             for number in image_built:
                 kept.pop(number, None)  # read: no longer an image kept whole
             # What layout read from a page the pass read (the watermark, header or page
             # number over a photographed page) is the pass's to read again: the page
             # would hold that text twice.
-            deck_pages = getattr(doc, "deck_pages", None) or {}
-            ledgers = getattr(doc, "glyphs", None) or {}
+            deck_pages = doc.deck_pages
+            ledgers = doc.glyphs
             if settings.feature_page_reader:
                 # The reader's words against the page's own text layer: words it left out
                 # are put back or noted (`page_reader_layer_check`), before anything reads
@@ -2681,7 +2659,7 @@ def _convert(
     )
     # A PDF repaired when it was opened whose last pages are empty looks cut off: the
     # student note says so, and so does the job page until the owner answers.
-    repaired = pdf_facts.repair_notices(pdf_bytes, getattr(doc, "page_types", None) or {})
+    repaired = pdf_facts.repair_notices(pdf_bytes, doc.page_types)
     cut_off = notice_rules.cut_off_pages(repaired)
     repaired += pdf_facts.structure_notices(pdf_bytes)
     _send(stage_progress, "assemble")
@@ -2695,7 +2673,6 @@ def _convert(
             crops=run.crops,
             source_note=source_note,
             notice=notice,
-            math_alttext=settings.mathml_alttext,
             page_labels=labels,
             footnote_ids=footnotes,
             cut_off_pages=cut_off,
@@ -2825,19 +2802,13 @@ def _convert(
         notices=notices,
         source_facts=source_facts,
         lang_source=text.lang_source,
-        page_types=[
-            kind.to_record(page)
-            for page, kind in sorted((getattr(doc, "page_types", None) or {}).items())
-        ],
+        page_types=[kind.to_record(page) for page, kind in sorted(doc.page_types.items())],
         page_routes=routes,
-        page_glyphs=[
-            ledger.record(page)
-            for page, ledger in sorted((getattr(doc, "glyphs", None) or {}).items())
-        ],
+        page_glyphs=[ledger.record(page) for page, ledger in sorted(doc.glyphs.items())],
         page_order=order_summary,
         image_pages=image_summary,
     )
     result.prompt_versions["page_order"] = page_order.PROMPT_VERSION
     if image_summary is not None:
         result.prompt_versions["image_page"] = image_page.PROMPT_VERSION
-    return PipelineOutput(result=result, crops=run.crops, checks=checks, facts=facts)
+    return ConversionOutput(result=result, crops=run.crops, facts=facts)

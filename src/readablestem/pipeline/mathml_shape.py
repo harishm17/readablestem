@@ -1,5 +1,5 @@
 """Small shape fixes for all maths, so a screen reader that follows the markup says the right
-thing (docs/mathml-alttext.md, "Shape for screen readers"). Chemistry has its own module
+thing (docs/output.md, "Shape for screen readers"). Chemistry has its own module
 (`chem_mathml`). Both run at the one place MathML is made from LaTeX
 (`validate.safe_latex_to_mathml`).
 

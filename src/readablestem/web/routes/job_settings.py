@@ -83,7 +83,6 @@ def _remake_html(session: Session, job: Job, settings: Settings, cause: str) -> 
         result,
         _crops(session, job.id),
         checked_on=last_decision(session, job),
-        math_alttext=settings.mathml_alttext,
     )
     # The static checks of the new file replace the stored ones (they ran in the render).
     job.result_json = result.model_dump(mode="json", exclude={"html"})

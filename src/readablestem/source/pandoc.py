@@ -98,7 +98,7 @@ def version() -> str:
     return first.removeprefix("pandoc").strip()
 
 
-def read(kind: str, data: bytes, *, limits: sandbox.Limits | None = None) -> Result:
+def read(kind: str, data: bytes) -> Result:
     """pandoc's tree of `data`, an upload the gate passed as `kind`. Never raises for what the
     document contains. The caller holds `convert.GATE_NAME`."""
     program = installed()
@@ -108,7 +108,6 @@ def read(kind: str, data: bytes, *, limits: sandbox.Limits | None = None) -> Res
     if spec is None:
         raise ValueError(f"no pandoc format for {kind!r}")
     fmt, name, options = spec
-    limits = limits or LIMITS
     with tempfile.TemporaryDirectory(prefix="rs-pandoc-") as scratch:
         work, out = Path(scratch, "work"), Path(scratch, "out")
         work.mkdir()
@@ -125,7 +124,7 @@ def read(kind: str, data: bytes, *, limits: sandbox.Limits | None = None) -> Res
                 ],
                 ro=((work, "/work"),), rw=((out, "/out"),),
                 env={"HOME": "/tmp", "LANG": "C.UTF-8", "TZ": "UTC"},
-                cwd=out_inside, limits=limits, log=out / "pandoc.out",
+                cwd=out_inside, limits=LIMITS, log=out / "pandoc.out",
             )  # fmt: skip
         except sandbox.SandboxUnavailable:
             return Result(None, NO_SANDBOX)

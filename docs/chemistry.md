@@ -138,8 +138,7 @@ and a long arrow is an operator and not an identifier.
 
 ## Reading it aloud
 
-`pipeline/speech_chem.py`; the same strings are on the review screen and in `alttext` when
-`MATHML_ALTTEXT` is on. One predicate, `speech_chem.is_species`, decides whether a token is a
+`pipeline/speech_chem.py`; the same strings are on the review screen and in Listen. One predicate, `speech_chem.is_species`, decides whether a token is a
 species by itself, and every chemistry reading asks only it: the state symbols, the reaction
 arrow, "the concentration of" and the chemistry-row test (`is_chem_row`). **Yes:** a formula with
 a count of two or more (`H_2O`, `CO_2`), a two-letter element symbol with a count of two or more
@@ -312,7 +311,7 @@ Chemistry beside other math (`rate = k[NO2]^m`, `K_w = [H3O+][OH-]`, `ΔG°`) is
 row is ignored. The two `intent` values are the only ones any allowlist accepts, and only on
 `math` (`core/mathml_intent.py`; `validate.check_mathml`, `safe_html.sanitize_mathml` and
 `web.mathml.sanitize_mathml` refuse anything else in what they are given; the page writer adds
-`:unit` to unit tokens itself, docs/mathml-alttext.md; `tests/test_chem_mathml.py`). `intent` does not
+`:unit` to unit tokens itself, docs/output.md; `tests/test_chem_mathml.py`). `intent` does not
 change how a formula is spelled aloud ("cap h, sub 2 cap o" either way); it makes MathCAT take the
 expression as chemistry, with the state words and arrow phrases that follow.
 
@@ -322,7 +321,7 @@ Speech Rule Engine reads as "quotation dash". Matrices (`pmatrix`, `bmatrix`, `v
 `aligned`, `\lim` and `\sum` were already read as matrices, determinants, cases, lines and limits
 by both engines (checked, `tests/test_screenreader_shape.py`), so they are unchanged.
 
-The review screen and `alttext` read the new shape the same words as before
+The review screen and Listen read the new shape the same words as before
 (`tests/test_mathml_shape.py`). Review carry compares an equation's LaTeX and display, not its
 MathML or reading (`web/carry.py`), so an accepted equation of an earlier upload is still carried
 when the MathML is made another way; the fingerprint is the picture's hash and does not change.
@@ -383,7 +382,7 @@ in git ([history.md](history.md)).
   equations), so it is not in the prompts.
 - **Real screen readers were not run.** MathCAT and Speech Rule Engine were, built from source
   ("MathML shape"); what NVDA, JAWS and VoiceOver say with their own settings and what VoiceOver
-  does with `intent` and `mmultiscripts` is the manual test of docs/mathml-alttext.md and was not
+  does with `intent` and `mmultiscripts` is check D5 of docs/device-checks.md and was not
   done.
 - **MathCAT reads some nuclear particles as math** (a neutron, proton or positron with prefix
   numbers, an excited `*`), and Speech Rule Engine says "normal" before a one-letter symbol

@@ -234,8 +234,6 @@ ALLOWED_CONTROL_SYMBOLS = _words(r", ; : ! > \ { } | % & # _ $") | {" "}
 ALLOWED_ENVIRONMENTS = _words(
     "array matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix cases aligned align align* gathered split"
 )
-# Environments latex2mathml renders badly; rewritten to `array` before conversion.
-ALIGNMENT_ENVIRONMENTS = frozenset({"aligned", "align", "align*", "split", "gathered"})
 
 # Commands whose argument latex2mathml copies verbatim into an <mtext> (its tokenizer
 # takes `\text{...}` up to the first `}` as raw text, and its serialiser then unescapes

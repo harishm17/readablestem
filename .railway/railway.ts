@@ -131,7 +131,6 @@ const appVariables = [
 // behaviour setting named here is in src/readablestem/ops/production.profile.toml, not here.
 const webOnlyVariables = [
   "EQUATION_FILE_FACTS",
-  "FEATURE_BEAMER_SOURCE",
   "FEATURE_COURSE_GRANTS",
   "FEATURE_IMAGE_PAGES",
   "FEATURE_LATEX_SOURCE",
@@ -181,7 +180,6 @@ const profileVariables = [
   "IMAGE_PAGES_OMISSION_CHECK",
   "IMAGE_PAGES_RECOVER_OMISSIONS",
   "MAIN_MODEL",
-  "MATHML_ALTTEXT",
   "OFFICE_INPUT_ENABLED",
   "PAGE_IMAGE_CACHE_MB",
   "PAGE_ORDER_MAX_OUTPUT_TOKENS",

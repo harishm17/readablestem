@@ -46,9 +46,7 @@ nothing or "question mark".
 
 The empty-alt rule allows `alt=""` only inside an element with `assemble.DECORATIVE_CLASS`,
 which the renderer writes only for decoration with evidence (`pipeline.decoration`,
-WS6.4): any other picture with empty alt text is content screen readers skip. Rules added
-after the first set carry the day they were added
-(`RULE_ADDED`), stored with a failed check (`Check.added_on`).
+WS6.4): any other picture with empty alt text is content screen readers skip.
 
 Documents with a `<table>` get five more rules (`_table_rules`, docs/tables.md), so a
 document without one gets exactly the rules above:
@@ -79,7 +77,6 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date
 from functools import cache
 from html.parser import HTMLParser
 from importlib import resources
@@ -122,14 +119,6 @@ def has_hole(text: str) -> bool:
     words inside it stand as U+FFFC, so the words on either side of one are not a gap."""
     return bool(_HOLE.search(" ".join(text.split())))
 
-
-# The day each rule added after the first set came in. A failed check stores it, so a
-# document that was ready and fails a new rule can say since when the rule exists.
-RULE_ADDED: dict[str, date] = {
-    "html.sentence_holes": date(2026, 11, 11),
-    "html.characters": date(2026, 11, 11),
-    "html.img_alt_content": date(2026, 11, 11),
-}
 
 AXE_VERSION = "4.14.0"
 AXE_SHA256 = "20c09fe157a8a34a30e241aaa1fcdade657734f08ab379ecfbeb7d45cc46e878"
@@ -305,9 +294,7 @@ class _Collector(HTMLParser):
 def _check(name: str, passed: bool, code: str, severity: Severity = "error") -> Check:
     if passed:
         return Check(name=name, passed=True, severity=severity)
-    return Check(
-        name=name, passed=False, severity=severity, code=code, added_on=RULE_ADDED.get(name)
-    )
+    return Check(name=name, passed=False, severity=severity, code=code)
 
 
 def _skips_a_level(levels: list[int]) -> bool:

@@ -201,18 +201,9 @@ def summary(report: SourceReport) -> dict[str, int]:
 
 # A source problem outside a formula stops the job; a problem inside a formula whose item holds
 # a decision about it, or a missing picture, is a required decision on that item; a warning
-# never blocks. The codes, in the order they are looked for (the first that applies names the
-# cause):
-STOP_CODES = (
-    "source_missing_file",  # a file named by \input, \bibliography, ... is not in the upload
-    "source_loop",  # LaTeXML says a command calls itself (`LOOPS`)
-    "source_syntax_error",  # a brace or an environment is not closed, or a special character
-    # (^ _ & #) is in the text: what follows is wrong or gone
-    "source_unsupported_class",  # a class with no binding, followed by errors
-    "source_unsupported_package",  # commands from a package this tool cannot read
-    "source_undefined",  # commands or environments that are not defined, outside a formula
-    "source_failed",  # any other error LaTeXML reported outside a formula
-)
+# never blocks. `stop` looks for the causes in order; the first that applies names the cause.
+# A brace or an environment that is not closed, or a special character: what follows is wrong or
+# gone.
 SYNTAX = frozenset({"expected", "unexpected"})
 # What LaTeXML itself prints when a command calls itself: `Error:recursion:\a Token \a expands
 # into itself!` (the run goes on and ends in seconds), and the two fatal stops of a nest that
@@ -247,29 +238,6 @@ def _detail(
     return {"items": kept, "more": max(0, total - len(kept)), **names}
 
 
-# The elements LaTeXML's Beamer binding names in a `malformed` error on an ordinary deck,
-# with nothing lost (the decks in tests/fixtures/source/beamer convert whole with them):
-# `\titlepage` inside a frame ("<ltx:titlepage> isn't allowed in <ltx:g>", or in
-# <ltx:slide>), a list with `\pause` in it (`ltx:item` in an `ltx:inline-block`, then the
-# `ltx:itemize` and `ltx:inline-block` it cannot close) and a frame's slides nested in one
-# another (`ltx:slidesequence` in `ltx:slidesequence`).
-_BEAMER_MALFORMED = frozenset(
-    {"ltx:titlepage", "ltx:item", "ltx:itemize", "ltx:inline-block", "ltx:slidesequence"}
-)
-
-
-def _beamer_binding(problem: SourceProblem) -> bool:
-    """A complaint LaTeXML's Beamer binding makes about its own output on an ordinary deck:
-    a `malformed` error about one of `_BEAMER_MALFORMED`, or its internal frame macro
-    (`\\end{beamer@frame}`, a name no deck writes). A `malformed` error about any other
-    element still stops a deck. `SourceProblem` keeps the element, not the one it was put
-    in, so a list element that is malformed for another reason on a deck is let through as
-    well."""
-    if problem.category == "malformed":
-        return problem.name in _BEAMER_MALFORMED
-    return "beamer@" in problem.name
-
-
 def _origin(names: Iterable[str]) -> str | None:
     """Where the missing packages come from, for the stop sentence: "own" when one of them is
     not a TeX distribution package (the instructor's own), "distribution" when all are, None
@@ -282,20 +250,17 @@ def _origin(names: Iterable[str]) -> str | None:
     return None
 
 
-def stop(report: SourceReport, *, beamer: bool = False) -> tuple[str, dict[str, object]] | None:
+def stop(report: SourceReport) -> tuple[str, dict[str, object]] | None:
     """The stop code for a report and its details (names from the source, for the job page
     only), or None when the source converts. Errors of the `latexml` step stop a job;
     `latexmlpost` checks the result's shape and its complaints follow from those errors, except
-    a file it cannot find (a bibliography). On a Beamer deck the binding's own complaints do
-    not stop it (`_beamer_binding`).
+    a file it cannot find (a bibliography).
 
     A command in a formula is left to its decision only when every place the reader tied it
     to holds one (`SourceMark.decided`). When a package with no binding is loaded and
     LaTeXML's first error is a command it does not define, that package is the cause, even
     when a syntax error follows (an mhchem charge in the text, `\\ce{SO4^2-}`)."""
-    errors = [
-        p for p in report.problems if p.step == "latexml" and not (beamer and _beamer_binding(p))
-    ]
+    errors = [p for p in report.problems if p.step == "latexml"]
     undecided = {m.name for m in report.marks if not m.decided}
     decided = {m.name for m in report.marks if m.in_formula and m.decided} - undecided
     if found := [p for p in report.problems if p.category == "missing_file"]:

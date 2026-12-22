@@ -23,9 +23,6 @@ the requests it touches. The same key names an answer in a recorded answers file
 
 `difference` says in content-free words why a request has no recorded answer, from the
 lists stored beside the recorded ones ("q" on each row).
-
-`legacy_key` is what answers files used before `KEY_VERSION` 2; `eval.answers.CachedClient`
-reads it only when asked to re-key a file.
 """
 
 from __future__ import annotations
@@ -78,16 +75,12 @@ def effective_effort(settings: Settings, request: VisionRequest) -> str | None:
 
 
 def _notice_in_system(settings: Settings) -> bool:
-    return settings.model_provider == "anthropic" and bool(
-        getattr(settings, "anthropic_notice_in_system", False)
-    )
+    return settings.model_provider == "anthropic" and settings.anthropic_notice_in_system
 
 
 def _refusal_fallback(settings: Settings, model: str) -> bool:
     """Whether a refusal by `model` may be answered by another model (Claude only)."""
-    if settings.model_provider != "anthropic" or not getattr(
-        settings, "anthropic_refusal_fallback", False
-    ):
+    if settings.model_provider != "anthropic" or not settings.anthropic_refusal_fallback:
         return False
     from readablestem.models.anthropic_client import FALLBACK_MODELS
 
@@ -158,26 +151,6 @@ def question_key(
 ) -> str:
     """The key of the answer to `request`: equal keys mean the same question."""
     return key_of(asked(settings, request, schema))
-
-
-def legacy_key(settings: Settings, request: VisionRequest) -> str:
-    """The key answers files used before `KEY_VERSION` 2 (no schema, fence or fallback)."""
-    parts = [
-        request.step,
-        request.model,
-        request.prompt_version,
-        _sha(request.instructions),
-        [image_identity(png) for png in request.images],
-        request.context_text,
-        request.max_output_tokens,
-        request.image_detail,
-    ]
-    extra = [
-        effective_effort(settings, request),
-        bool(getattr(settings, "anthropic_notice_in_system", False)),
-    ]
-    base = _sha(json.dumps(parts, ensure_ascii=False, separators=(",", ":")))
-    return _sha(base + json.dumps(extra, separators=(",", ":")))
 
 
 # --------------------------------------------------------------------------- misses

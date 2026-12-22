@@ -263,7 +263,7 @@ def test_a_coloured_phrase_is_counted_not_kept_and_the_body_text_is_not_counted(
     text = "Read the terms in red as vectors, the rest as scalars."
     glyphs = coloured(text, "terms in red as vectors")
     result = annotate([el("p1-e0", text=text)], PdfText(glyphs={0: glyphs}))
-    assert result.colour_runs == 1 and result.elements[0].colour_runs == []
+    assert result.colour_runs == 1
     assert [(n.code, n.count) for n in result.notices if n.code == "colour_used"] == [
         ("colour_used", 1)
     ]

@@ -149,13 +149,8 @@ class DocxExport:
 # --------------------------------------------------------------------------- pandoc
 
 
-def pandoc_command(configured: str | None = None) -> str | None:
-    """The pandoc program: the configured path, else `pandoc` on PATH."""
-    return shutil.which(configured or "pandoc")
-
-
-def available(configured: str | None = None) -> bool:
-    return pandoc_command(configured) is not None
+def available() -> bool:
+    return shutil.which("pandoc") is not None
 
 
 def _limits() -> None:  # pragma: no cover - runs in the forked child, before exec
@@ -175,9 +170,7 @@ def _limits() -> None:  # pragma: no cover - runs in the forked child, before ex
         pass
 
 
-def _run_pandoc(
-    html: str, lang: str, pandoc: str, timeout_s: float, pictures: dict[str, bytes]
-) -> tuple[bytes, str]:
+def _run_pandoc(html: str, lang: str, pandoc: str, pictures: dict[str, bytes]) -> tuple[bytes, str]:
     """The Word file pandoc makes, and what the filter said on stderr (`_failed_keys` reads it:
     pandoc's own warnings quote the document, so nothing else of it is kept). `pictures` are
     written into the child's private folder under the names the page's `<img>`s carry."""
@@ -219,7 +212,7 @@ def _run_pandoc(
             raise DocxExportError("unavailable") from None
         try:
             try:
-                _, said = process.communicate(html.encode("utf-8"), timeout=timeout_s)
+                _, said = process.communicate(html.encode("utf-8"), timeout=TIMEOUT_S)
             except subprocess.TimeoutExpired:
                 raise DocxExportError("timeout") from None
         finally:
@@ -389,7 +382,7 @@ _READING_MAX = 400
 def _mark_equations(root: _Node, token: str) -> tuple[list[str], set[int]]:
     """Wrap every `<math>` in `<span data-eq="TOKEN-N" data-reading="...">`, so the filter
     can try each equation and write words where Word cannot hold it (`data/export_docx.lua`).
-    The reading is the stored speech (`alttext`) or else the equation's own characters.
+    The reading is the equation's own characters.
     Returns the element id of each equation (the nearest id on or above it, "" when none),
     by N, and the N of each equation whose reading is too long to write: the file would hold
     nothing of such an equation if Word cannot hold it."""
@@ -400,7 +393,7 @@ def _mark_equations(root: _Node, token: str) -> tuple[list[str], set[int]]:
         while holder is not None and not holder.attrs.get("id"):
             holder = holder.parent
         ids.append(holder.attrs["id"] if holder is not None else "")
-        reading = _normal(node.attrs.get("alttext", "")) or _normal(_text(node))
+        reading = _normal(_text(node))
         attrs = {"data-eq": f"{token}-{len(ids) - 1}"}
         if 0 < len(reading) <= _READING_MAX:
             attrs["data-reading"] = reading
@@ -754,16 +747,10 @@ def _rebuild(
 # --------------------------------------------------------------------------- export
 
 
-def export_docx(
-    html: str,
-    *,
-    title: str | None = None,
-    pandoc: str | None = None,
-    timeout_s: float = TIMEOUT_S,
-) -> DocxExport:
-    """The Word file of a finished document. `title` overrides the page's `<title>`;
-    `pandoc` is the program's path (default: `pandoc` on PATH)."""
-    program = pandoc_command(pandoc)
+def export_docx(html: str, *, title: str | None = None) -> DocxExport:
+    """The Word file of a finished document, made by the `pandoc` on PATH. `title` overrides
+    the page's `<title>`."""
+    program = shutil.which("pandoc")
     if program is None:
         raise DocxExportError("unavailable")
     root = _parse(assemble.with_medium(html, "Word"))
@@ -794,7 +781,7 @@ def export_docx(
         f"<title>{escape(title, quote=False)}</title></head>"
         f"<body>{''.join(_write(c) for c in body.children)}</body></html>"
     )
-    data, said = _run_pandoc(document, lang, program, timeout_s, pictures)
+    data, said = _run_pandoc(document, lang, program, pictures)
     data, (equations, pictures, tables, headers, unlinked) = _rebuild(data, title, printed_prefix)
     not_word = sorted(_failed(said, token) & set(range(n_math)))
     if equations + len(not_word) != n_math or unsaid & set(not_word):

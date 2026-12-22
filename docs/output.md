@@ -320,8 +320,7 @@ no network, no model.
 - **Metadata is written from what is in the document.** A feature is claimed only when every
   item it applies to has it: `tableOfContents` and `structuralNavigation` only when the
   document has headings (a document with none gets a one-entry contents list, because the
-  format needs one, and neither feature); `MathML` when there is a `<math>`; `describedMath`
-  only when every `<math>` has an `alttext`; `alternativeText` only when every picture has
+  format needs one, and neither feature); `MathML` when there is a `<math>`; `alternativeText` only when every picture has
   non-empty alt text or is decoration (inside `class="decorative"`, written only with evidence,
   see "Decoration"); `longDescription` only when every `<figure>` has a figure description
   (a `<details class="figure-description">` inside it or right after it); `pageNavigation`
@@ -620,10 +619,9 @@ cannot say which headers apply (a row header after data cells, a column header b
 header rows, or nested column headers whose spans cross). Cell text and captions are
 escaped. Math in a cell is written the way math in the text is
 (`assemble.converted_mathml`): MathML rebuilt by `sanitize_mathml` (the cell's text when it
-cannot be shown), with the reading as its `alttext` when `MATHML_ALTTEXT` is on. A cell stores
-no reading, so it is made the way `speech.reading_for` makes one for a stored equation with no
-current reading, the same words the text, the review screen and Listen say. A header with
-math in it also gets that reading as its `aria-label`, because browsers name a `<th>` from
+cannot be shown). A header with math in it also gets the formula's reading as its `aria-label`
+(a cell stores none, so it is made the way `speech.reading_for` makes one for a stored equation
+with no current reading, the same words the review screen and Listen say), because browsers name a `<th>` from
 its text, never from MathML, and screen readers announce a cell's headers by name. The
 MathML stays in the header, not hidden from anything, so a braille display gets the math.
 Where no reading can be made the header has no name (the static rule
@@ -1254,8 +1252,7 @@ Formulas, ions, state symbols, reactions and concentrations are inline or displa
   every `(...)` and `[...]` that carries a script, in chemistry and in math.
 - A reaction arrow is an `mo` (`\longrightarrow` came out as an `mi`).
 - The review screen's reading says "H 2 O", "S O 4 2 minus", "aqueous", "reacts to form", "is in
-  equilibrium with", "the concentration of H 3 O plus" (`pipeline/speech_chem.py`); the reading is
-  written into the file only with `MATHML_ALTTEXT` on, as for any equation.
+  equilibrium with", "the concentration of H 3 O plus" (`pipeline/speech_chem.py`).
 
 A formula's own MathML is checked like any other (`mathml.*` checks) and against the PDF's text
 layer. A reading the model wrote as mhchem (`\ce{...}`) that the converter does not read is
@@ -1505,7 +1502,7 @@ MathML in the output is re-serialised by `safe_html.sanitize_mathml` (also impor
    joins a spelled function name or an upright word into one `mi`, writes a prime as
    `<mo>′</mo>`, drops `mathvariant` from operators and records, on every table, whether it is
    the aligned rows of one equation (`data-aligned-rows`, kept by the sanitiser; guessed once
-   for MathML that has no record); docs/mathml-alttext.md.
+   for MathML that has no record); see "Shape for screen readers" below.
 4. `semantics` and `maction` are replaced by their first child, which is what a browser
    shows anyway; annotations and alternatives are dropped.
 5. Any other element (`script`, an HTML or SVG element, `mfenced`, a nested `<math>`)
@@ -1519,6 +1516,211 @@ MathML in the output is re-serialised by `safe_html.sanitize_mathml` (also impor
 `tests/test_assemble_render.py` checks that latex2mathml output for fractions, roots,
 arrays, sums, integrals, `\boxed` and prescripts passes through unchanged, and that the
 hostile cases above are stripped or rejected.
+
+## The spoken reading, and the shape screen readers get
+
+Each converted equation has a plain-English reading, made by `pipeline/speech.py` and stored on
+the fix (`EquationFix.speech`). The review screen and Listen say it. The student's file holds
+the MathML only, with no `alttext` and no `aria-label` on the `<math>`: some screen readers would
+take the sentence as the equation's whole name, and the reader could no longer step through it or
+read it in braille.
+
+### The principle: a word only when the expression itself says it
+
+The speech says an interpreting word (a function, a unit, an element, "the concentration of",
+"cases", a name as a word) only when the expression itself makes that reading unambiguous.
+Otherwise it reads the symbols as written ("cap F", "R e", "A B"). A spelled reading is safe, a
+confident wrong word is the worst result, so a rule that would interpret on weaker evidence is
+narrowed or deleted. What counts as the expression's own evidence: a group right after a
+function name; a number and a space (or a decimal) before a unit word of two letters or more; a
+species by itself (a counted formula, two or more element symbols that spell elements, a
+charge, anything after `(aq)`: `speech_chem.is_species`, the one test the states, the arrow, "the
+concentration of" and the chemistry row all ask; docs/chemistry.md) for chemistry; the author's
+`cases` environment for cases; a joined
+upright token that is a function name, a unit or a lowercase word. A lone `(s)` after a letter, a bare
+`(x)` after an element name, one upright capital after a variable and a joined token of capitals
+(`AB`, `HA`, `CPI`) are not evidence.
+
+### Shape for screen readers
+
+What a student's reader says comes from the MathML, so its shape is the main thing (the details
+and the measurements are in docs/chemistry.md, "MathML shape"):
+
+- Chemistry is one `mi` per element symbol with its count or charge on it, a state as
+  `(` `aq` `)`, a nuclide as `mmultiscripts`, an arrow as `mo`, and `intent=":chemical-formula"` or
+  `":chemical-equation"` on `<math>` when the whole equation is chemistry. MathCAT (NVDA, JAWS) then
+  says "aqueous" and "reacts to form"; the only `intent` values accepted anywhere are those two.
+- `^\circ` is the degree sign U+00B0 (read "degrees"), not the ring operator that Speech Rule
+  Engine reads "composed with"; `\overline` and `\underline` are read "bar".
+- Matrices, determinants, `cases`, aligned lines, limits and sums are `mtable`, `munder` and `msub`
+  elements that MathCAT and Speech Rule Engine already read as rows, columns and limits.
+
+One normal form, `pipeline/mathml_shape.normal_form`, is applied by the LaTeX writer, by the page
+writer (`safe_html.sanitize_mathml`, so MathML stored earlier is also written clean) and to the
+LaTeXML source MathML at ingest:
+
+- A function name is one identifier, `<mi>`: `sin`, `cos`, `max`, `det`, `gcd` and `lim` are one
+  `mi`, never `s` `⁢` `i` `⁢` `n`, which a reader spells; the limits of `\max_x` and `\lim_{x\to 0}`
+  stay a script on that `mi`. `Pr` is one name like the others: `\Pr`, `\operatorname{Pr}` and
+  `\mathrm{Pr}` are `<mi>Pr</mi>` and are read "probability". An italic run `Pr` stays two letters
+  (the Prandtl number is not the probability).
+- A name that is not a standard function is marked by the reading, not guessed by the
+  converter: the reading prompts (`models/prompts/`, each prompt that asks for LaTeX) tell the
+  model to write an upright, bold or sans-serif name as `\operatorname{...}` and a word, label or
+  unit as `\text{...}`, and italic letters stay separate symbols unless the page plainly writes a word.
+- `\operatorname{...}`, `\operatorname*{...}` and a name inside or around a weight command
+  (`\mathbf{\operatorname{rref}}`) are one `mi`, the same as a TeX function name; spacing commands
+  and inner fonts in the argument are dropped, hyphens and digits stay (`SHA-256`,
+  `NFA-to-GNFA`), and the weight is not kept (`pipeline/operator_names`, written around
+  latex2mathml, whose own tokenizer takes letters only and wrote an empty `mo` for the rest).
+- The pass reads a command only where latex2mathml does: `\operatorname` after an even run of
+  backslashes (`\\operatorname{rank}` is a line break and letters, as in TeX); nothing inside the
+  arguments the library takes as text (`\text`, `\textrm`, `\mbox`, `\hbox`, `\tag`, ...), inside
+  `\verb` or in a comment; and a name is put back only into the `<mo>` the library wrote for
+  `\operatorname`. If a marked name does not come back exactly once, or the placeholder
+  (`qzxjkvwq` and the number of the name in letters, a run of consonants no reading writes by
+  chance) is left anywhere in the output, the writer raises `LatexConversionError` instead of
+  showing it.
+- An argument that is not a name (`\operatorname{log_2}`) is set as upright maths. An empty
+  `mo`, `mi` or `mn` is a failed check (`mathml.structure`, `empty_token`), except what is
+  empty on purpose: a null delimiter (`\left.` and `\right.`, an `mo` with `fence` or `stretchy`),
+  the empty base of a script (`{}^{14}C`, `x'`), and a token that is only no-break spaces.
+- A name of two letters or more that the converter finds as `<mo>` (LaTeXML or a stored page) is
+  written as `<mi>` too, so the speech, the comparison with a gold MathML and the scorers see
+  one form (`core.mathchars.is_name_text`). A single letter stays an operator (`<mo>T</mo>` in
+  `A^T`, `<mo>d</mo>` in a differential), and so do the words that join two things
+  (`WORD_OPERATORS`: `mod`, `and`, `or`, `xor`, `not`, `if`, `iff`, `in`, `choose`,
+  `otherwise`), which are one list for the normal form, the scorers and the speech.
+- An upright word is one token: `\mathrm{Hz}`, `\text{min}`, `\operatorname{rank}` and a stored
+  `<mi>` per letter are one multi-letter upright `<mi>`, on the page and in the speech (the
+  speech runs the same normal form on any MathML it reads: a stored reading, a table's, Listen's,
+  a book's), so the alt text and the page say the same about a name.
+- A name applied to an argument carries the function application, the invisible operator
+  U+2061 (`<mo>&#x2061;</mo>`), right after it, decided once on the MathML as given
+  (`mathml_shape.applies_to_argument`). A name written as an operator (`\min`, `\det`,
+  `\operatorname{...}`, `<mo>min</mo>`) is applied when an operand or a group follows
+  (`2\min x`); a name written as letters (`\mathrm{min}`, `<mi>min</mi>`, an upright name of
+  TeX's list, `core.tex_functions`) only when a group follows it closely: a bracket, `\left(`,
+  `|x|`, `\|x\|`, an `mfenced`, a script on a group. A space before the group, or a number and a
+  space before the name, says what the letters say: `5\,\mathrm{min}\,(\text{approx})` is "5
+  minutes (approx)", `2\mathrm{min}(a,b)` is "2 minimum open parenthesis ...". A name that is
+  also an element (`Pr`, `Re`) keeps its function marker and its word unless the row has
+  chemistry evidence other than the name itself and its own brackets
+  (`\mathrm{Pr}(\mathrm{NO}_3)_3`: the element, no function application on the page;
+  `\mathrm{Pr}(s)` and `\Pr(A)+\Pr(B)`: the function), and a name the markup writes as letters
+  with no group after it is spelled (`\mathrm{Re}` alone is "R e"). The speech never reads a marked name as a unit. The scorers drop the
+  marker with the other invisible operators (`eval.equations.normalize`, which keeps it only
+  with `for_speech=True`). Speech Rule Engine reads it as a function application: ClearSpeak says
+  "of" between the name and its group (`rank A` is "rank of A"), MathSpeak says nothing for it.
+- A unit written upright after a quantity is a unit, whole: the token is the unit when it is one
+  (`\mathrm{mol}`, `\mathrm{Hz}`; "Fe" is never an F and an e), and it never ends inside
+  letters typed together (`2\,\mathrm{CO}` is "2, C O", not two coulombs and an O, while
+  `2\,\mathrm{C}` and `500\,\mathrm{MW}` are units). A quantity is a number
+  (`2\,\mathrm{h}`), a number times a constant (`2\pi\,\mathrm{rad}`) or a variable after a
+  space when the token is a unit word of two letters or more (`n\,\mathrm{mol}`; one letter
+  after a variable is a letter: `n\,\mathrm{F}\,E` is "n cap F cap E"), and a spaced run after a
+  decimal reads whole (`9.8\,\mathrm{N/kg}`); a measurement over a unit is one measurement
+  (`\frac{2\,\mathrm{m}}{\mathrm{s}}` is "2 meters per second"); a thin space between units is
+  a product (`kg\,m/s^2`). A token that is an element symbol too (`C`, `H`, `K`, `S`, `Pa`,
+  `Cd`) is the unit when a space separates it from the number (`2\,\mathrm{C}` is two
+  coulombs) and the element when it is tight against a whole number (`2\mathrm{C}` is two
+  carbon); a pure element (`Fe`, `Na`, `Mg`) is never a unit. A script on a name that takes
+  limits is said (`\max^2 f`: "the maximum squared of f").
+- A degree sign before a scale is one unit: `25\,^\circ\mathrm{C}` and `98.6^\circ F` are the
+  number and `<mi mathvariant="normal">°C</mi>`, which MathCAT says "25 degrees celsius" (it
+  said "cap c pre super degrees": the converter writes the degree as a script on an empty base
+  or a space). A degree on an empty base with no scale after it goes onto the number before it
+  (`30\,^\circ` is "30 degrees"); an isotope's empty base (`{}^{12}\mathrm{C}`) is not touched.
+- Nothing in a quantity is a function: after a number, a space and unit or species words, an
+  upright token before a bracket gets an invisible times U+2062 (`<mo>&#x2062;</mo>`), so
+  `4.7\,\mathrm{g}\,\mathrm{K}\left(\frac{1\,\mathrm{mol}}{39.10\,\mathrm{g}}\right)` is "cap k
+  times" and not "cap k of" (`mathml_shape.mark_quantity_products`). A function name keeps its
+  application (`f(x)`, `\max(a,b)`, `5\,\mathrm{min}(a,b)` are unchanged), and letters an
+  invisible times parts are not joined into one name (`m⁢s` is metres times seconds, not
+  milliseconds). Letters are joined only in a row: a script's base and its subscript are two
+  places, so `\mathrm{K_a}` and `\mathit{v_x}` keep their subscript ("cap K sub a"; before,
+  `<msub><mi>Ka</mi></msub>`, a script with no subscript, read "K a").
+- What the speech reads as a unit is marked for the reader: the page writer
+  (`safe_html.sanitize_mathml`) runs our own reading once and writes `intent=":unit"` on each
+  token whose unit name it said (`speech.unit_tokens`), so MathCAT says "metres seconds to the
+  negative 2 power" and "kilo-grams" where it said "m s" and "kg"; a token our reading says as
+  a letter is not marked (the `K` of "0.12 moles K", potassium, which MathCAT would call
+  kelvins, and the letter of `5\,\mathrm{J/kg\ K}`). The mark is the writer's
+  own: `:unit` in stored or model MathML is refused like any intent other than the chemistry
+  two, and the EPUB drops every `intent` in maths (epubcheck refuses the attribute).
+- A row is chemistry only with evidence: two or more species, a reaction arrow between species,
+  `(aq)` or two state symbols after species (one `(s)`, `(l)` or `(g)` is not
+  evidence), a charge, `\ce`, or the chemistry intent. One upright capital
+  with a script (`\mathrm{C}_1 e^x + \mathrm{C}_2`, `\mathrm{B}_0`, `\mathrm{H}_0`) is a
+  constant and one upright `e` with a power (`3\mathrm{e}^{i\pi}`) is Euler's number, each read as
+  the capital with its subscript or the letter. "The concentration of" is decided once for an
+  expression: when any bracket holds a species, or a delta stands before a bracket of a formula
+  (`\Delta[\mathrm{NO}]/\Delta t`), or two or more brackets each hold only an upright formula (a run
+  of capitals, a letter with a count: `k[\mathrm{NO}]^2[\mathrm{O}_2]`), every bracketed upright
+  letter or formula in it is a concentration (`[A][B]/[C]`), otherwise none is; a bracket round a
+  charged letter, a count or a formula counts (`K_a=[\mathrm{H}^+][\mathrm{A}^-]/[\mathrm{HA}]`: all
+  three are concentrations). A two-letter element symbol with a count of two or more is a formula
+  (`\mathrm{Cl}_2`) unless it names a dimensionless group (`\mathrm{Re}_2` keeps "sub"). Capitals in
+  an `mtext` that spell element symbols (`NO`, `CO`) are said as letters.
+- TeX's function names are one list, `core.tex_functions` (the 32 names the LaTeX kernel defines,
+  the ten of them that take limits, and the one name added, `mod`). The speech tables, the
+  name pass, the canonical form, the layout's maths words, the slide text rule, the allowed
+  command list and the scorers' name patterns read it or derive from it, and each says what it
+  adds or leaves out.
+- A cell the writer left empty in the LaTeX carries `data-typed-empty="true"` on its `mtd`,
+  only in a table where an entry is what an empty cell is: the matrix family, an `array` of two
+  or more columns, a one-column `array` inside fences (a vector), `cases`
+  (`mathml_shape.mark_typed_empty_cells`, written only by the LaTeX converter; kept by
+  `serialize_mathml`, the sanitisers and, for the speech, `normalize`). A `data-*` attribute is a
+  global attribute of MathML Core, so no renderer or screen reader reads it. The speech says
+  "blank" for a marked cell and counts it (`row 1: a, blank`; "the 3 by 1 column matrix; row 1:
+  1; row 2: blank; row 3: 3"). An empty line of `gathered`, of a one-column `array` that is not
+  fenced and of `aligned` is spacing, as is the space after a row break (`\\[2pt]`, never read).
+  An unmarked empty cell (book MathML puts an empty column after every entry) is said only
+  inside a column that has an entry; a column or a row of them is layout spacing. A typed cell
+  is never guessed away (a trailing `&` is read as the blank it typed), and bars round a table
+  that is not square make a matrix (`\begin{vmatrix}1&2&3\\4&5&6\end{vmatrix}` is "the 2 by 3
+  matrix"). A `\multicolumn{n}{spec}{x}` is one cell with `columnspan` n. Braces around a table
+  are a matrix fence (`Bmatrix`). A lone `{` is cases when the writer wrote `cases`: the
+  converter records the environment (`data-cases="true"`, from `mathml_shape.record_tables`),
+  and a `cases` whose rows are aligned equations (`x+y&=1`) is a system. A brace drawn round any
+  other table (`\left\{\begin{array}...\right.`) is a system when aligned; cases when every row
+  is a value (no relation-class operator, no condition word: `|x|`, `\sum` and a text are values)
+  and a typed condition (a relation or a word such as "if" or "otherwise" after it);
+  a matrix when every cell holds a plain value; otherwise read as written ("brace, row 1: ..."),
+  never "matrix" and never "cases". A condition gets "if" only when it states one, and a cell that starts with a relation
+  (`\in A`) goes on with the value; a `cases`
+  cell of plain values is read as written. An augmented matrix says its bar where the
+  column changes ("row 1: 1, 0, vertical line, 5"); a bar in a ruled or value table
+  (`\begin{array}{c|c}`, `\hline`) is not said.
+- Every `mtable` the converter writes carries `data-aligned-rows`, "true" for the rows of one
+  equation and "false" otherwise, from the environment it rewrote (`aligned`, `align`, `split`,
+  `gathered`, an `array` set up as `a & = & b`): the speech reads it and never decides it. MathML
+  with no record (a book's, stored before it) is guessed once, in the normal form
+  (`mathml_shape._guess_aligned`): the whole equation with its columns aligned, or a cell that
+  begins with a relation. The rows of an equation have no marked empty cells: an empty one is
+  alignment.
+- `\Big.`, `\bigl.`, `\Bigr.` and `\middle.` are the null delimiter `\left.` is: an empty
+  fence, drawn and read as nothing (the converter wrote a period).
+- A table has as many rows as the LaTeX wrote. latex2mathml drops the last row when its final
+  cell is empty (`\begin{pmatrix}1&2\\3&\end{pmatrix}`); the writer puts `{}` in such a cell
+  first, and `check_mathml(mathml, latex)` fails a table with fewer rows than the LaTeX
+  (`lost_row`).
+  `\mathrm{Cov}` and `\mathbf{LUx}` stay one `mi` per letter, because TeX does not say whether
+  they are a name.
+- Digits are never styled: no `𝟏𝟎` and no `mathvariant="bold"` on `mn` (the double-struck digit
+  symbol stays).
+- A converter attribute that no engine or MathML Core uses is dropped (`mathvariant` on `mo`).
+- A prime is an operator in the superscript, `<msup><mi>f</mi><mo>′</mo></msup>`, not an `mi`.
+- Every table carries `data-aligned-rows` ("true" for the rows of one equation, "false" for a
+  matrix, a ruled table, an array of entries), so the page and the alt text agree on what a table is.
+
+The stored speech of a document made before this is not rewritten; the page's MathML is.
+
+Both engines are run offline by `scripts/screenreader_speech.py` (`docs/eval.md`, "Speech under
+screen-reader engines"). That is not a listening test: VoiceOver is not covered, and the
+engines' settings are the defaults. The test with a person is D5 of
+[device-checks.md](device-checks.md).
 
 ## Headings
 
@@ -1778,10 +1980,6 @@ what it uses. `tests/test_assemble_dark.py` runs axe in both schemes in Chromium
 | `html.characters` | `unreadable_character` (a character that is not text, or the gap that stands for one; see "Characters that are not text") |
 | `html.sentence_holes` | `sentence_hole` (a page kept for unread content only: a lone stop or a dangling "the -x" in its text) |
 
-A failed check of a rule added after launch carries `added_on`, the day the rule was
-added (`html_checks.RULE_ADDED`), so a document that was ready can be told why it is not
-now. Checks stored without the field load with `added_on=None`.
-
 `html_checks.axe_checks(html)` runs the vendored axe-core 4.14.0
 (`src/readablestem/pipeline/vendor/README.md`) in headless Chromium with the `wcag2a`,
 `wcag2aa`, `wcag21aa` and `wcag22aa` rules (`AXE_TAGS`; `wcag22aa` is axe's WCAG 2.2 AA set,
@@ -1796,8 +1994,7 @@ content. Without Playwright or its Chromium it returns one
 `Check(name="axe", passed=True, severity="warning", code="skipped")`. A run takes about
 a second.
 
-`convert_pdf` stores the static checks on `DocumentResult.html_checks` (and, for older
-callers, on `run.PipelineOutput.checks`). The CLI prints them and writes them to
+`convert_pdf` stores the static checks on `DocumentResult.html_checks`. The CLI prints them and writes them to
 `--report`; the web app lists the failed ones on the job page and re-runs them whenever
 it makes the file again after review decisions (once for a run of decisions: web.md,
 "Review screen"). `static_checks(result.html)` is deterministic

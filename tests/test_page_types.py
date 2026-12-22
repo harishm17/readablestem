@@ -32,9 +32,9 @@ def classify(path: Path, **kwargs) -> list[page_type.PageTypeResult]:
         ]
 
 
-def refusal(path: Path, **kwargs) -> str | None:
+def refusal(path: Path) -> str | None:
     with pymupdf.open(path) as doc:
-        return page_type.probe_pages(doc, **kwargs)[0]
+        return page_type.probe_pages(doc)[0]
 
 
 @pytest.mark.parametrize(
@@ -165,14 +165,15 @@ def test_refusal_codes(pages, code):
     assert page_type.refusal_code(pages) == code
 
 
-def test_ink_the_clock_guard_stops_is_not_analysed_and_the_page_kept_as_an_image():
+def test_ink_the_clock_guard_stops_is_not_analysed_and_the_page_kept_as_an_image(monkeypatch):
     (page,) = classify(HANDWRITING / "ink_no_layer.pdf", budget=page_type.InkBudget(0))
     assert not page.ink.analysed and "ink_not_analysed" in page.reasons
     assert page.to_record(0).ink_cause == "time"
     assert page.kind == "vector_no_text" and page_type.kept_reason(page) == "unread_page"
     # Not sure what it is, so the upload is not refused: the conversion keeps the page.
-    assert refusal(HANDWRITING / "ink_no_layer.pdf", budget_s=0) is None
     assert refusal(HANDWRITING / "ink_no_layer.pdf") == "handwritten_no_text"
+    monkeypatch.setattr(page_type, "PROBE_GUARD_S", 0)
+    assert refusal(HANDWRITING / "ink_no_layer.pdf") is None
 
 
 def test_a_page_with_too_many_path_items_is_not_analysed(monkeypatch):

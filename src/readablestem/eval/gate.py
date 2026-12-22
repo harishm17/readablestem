@@ -341,10 +341,8 @@ UNGUARDED_SETTINGS: dict[str, str] = {
     "ANTHROPIC_MAIN_MODEL": "a report's `models` records it and the gate compares it",
     "ANTHROPIC_CHEAP_MODEL": "a report's `models` records it and the gate compares it",
     "PAGE_IMAGE_CACHE_MB": "the size of a cache of page pictures for the review screen",
-    "MATHML_ALTTEXT": "the spoken reading as an attribute of the output math: presentation",
     "FEATURE_COURSE_GRANTS": "who may bring course notation: access, no request, no bar",
     "FEATURE_LATEX_SOURCE": "which file kinds the upload takes in (an eval converts PDFs)",
-    "FEATURE_BEAMER_SOURCE": "which file kinds the upload takes in (an eval converts PDFs)",
     "FEATURE_WORD_SOURCE": "which file kinds the upload takes in (an eval converts PDFs)",
     "OFFICE_INPUT_ENABLED": "which file kinds the upload takes in (an eval converts PDFs)",
 }
@@ -383,7 +381,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "CONTEXT_CHARS",
     ),
     "readablestem.pipeline.heading_step": (
-        "ACCEPT_AT",
         "MIN_LETTERS",
         "MIN_SENTENCE_WORDS",
     ),

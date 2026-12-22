@@ -12,9 +12,8 @@ gets, in reading order, with no model call:
   page are marked `Item.before` (by kind, never by words): Play starts after them;
 - equations spoken by the speech rules the review screen uses (`pipeline.speech`): the
   stored reading of the equation when the job has one (the same string "Read aloud roughly
-  as" shows, `speeches`), else the `alttext` the file carries, else a fresh reading of the
-  MathML. Never LaTeX: a reading that looks like LaTeX is dropped (`speakable`, the rule
-  the review screen applies too);
+  as" shows, `speeches`), else a fresh reading of the MathML. Never LaTeX: a
+  reading that looks like LaTeX is dropped (`speakable`, the rule the review screen applies too);
 - figures (alt text, caption, long description), tables (caption, size, column headers, then
   rows read with their headers, capped with "...N more rows"), pictures kept as images read as
   "not converted", page breaks and language changes.
@@ -441,15 +440,12 @@ class _Transcript:
     # ---------------------------------------------------------------- equations
 
     def math_speech(self, node: Node, element_id: str = "") -> str:
-        """The reading of a <math> element: the job's stored reading, the alttext, or a
-        fresh one from the MathML; "" when none is words."""
+        """The reading of a <math> element: the job's stored reading, or a fresh one
+        from the MathML; "" when none is words."""
         for key in (element_id, node.get("id")):
             said = speakable(self.speeches.get(key, "")) if key else ""
             if said:
                 return said
-        said = speakable(node.get("alttext"))
-        if said:
-            return said
         from readablestem.pipeline import speech
 
         try:
@@ -1099,7 +1095,7 @@ def build_transcript(
 
     `speeches`: element id -> the stored spoken reading of an equation (the string the review
     screen shows as "Read aloud roughly as"), so the transcript says what the review screen
-    says; an equation without one is read from its `alttext` or its MathML.
+    says; an equation without one is read from its MathML.
 
     `picture_url`: figure element id -> the address its picture can be loaded from, or "" for
     none; the side panel uses it for a picture too large to copy into the page."""

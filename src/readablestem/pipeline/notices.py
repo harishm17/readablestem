@@ -144,7 +144,8 @@ DERIVED_CODES = frozenset(
 # Where a notice is listed on the job page: `core.page_checks.Section`, from the table.
 # Notices that record something found and converted, with no decision and nothing to check
 # (a footnote kept where it falls, a block of program code kept as code) are counted under
-# "Handled in this file", never listed as left out (F-043): `HANDLED_CODES`.
+# "Handled in this file", never listed as left out (F-043): the
+# table's rows of section "handled".
 # The language is a check on the document (SW20a): the owner confirms or changes it before the
 # file is "Ready to post" (`web.states`), whatever `review` an older stored notice has:
 # `LANGUAGE_CODES`, the table's rows that are always listed as not handled.
@@ -184,7 +185,7 @@ def continue_cut_off(result: DocumentResult) -> DocumentResult:
 
 
 def section(notice: Notice) -> Section:
-    """ "Handled in this file" for what was found and converted (`HANDLED_CODES`), "Not
+    """ "Handled in this file" for what was found and converted, "Not
     handled in this file" for the other required and none, "Worth a look" for optional."""
     row = TABLE.get(notice.code)
     if row is not None and row.section is not None:

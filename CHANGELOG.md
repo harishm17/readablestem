@@ -114,6 +114,42 @@
   gains none. A display formula the reader left out is now counted in the page's summary as an
   equation that is not MathML ("16 of 17 equations are MathML", was "16 of 16"), and stretches
   left out in one run of uncited lines are one decision.
+- Reading Beamer source (`FEATURE_BEAMER_SOURCE`, never on in production) is removed: a LaTeX slide
+  deck's source is always refused with "Upload the compiled PDF". A deck's PDF converts as before.
+- The setting `MATHML_ALTTEXT` (off by default, never on in production) and what it wrote are
+  gone: an equation's `<math>` carries no `alttext`, as before. The rules of the spoken reading
+  and of the MathML's shape moved from `docs/mathml-alttext.md` to `docs/output.md`.
+- A stored figure no longer repeats its data basis under the two older names
+  (`data_values_from_text`, `data_table_added`); they are still read. docs/deploy.md says how far
+  back a release can be rolled back.
+- Two stored fields nothing wrote are gone: `Element.colour_runs` (colored passages are counted,
+  as before) and `Fix.escalation`. A result stored with either still loads.
+- `MODEL_ANSWERS_REKEY`, `eval pipeline --answers-rekey` and `corpus_refresh.py --from` are gone: a
+  file of recorded answers from before 2026-11-11 is no longer read through its older keys.
+- Constants, counters and stored fields nothing read are gone. A page's stored type no longer
+  holds `ink_rows`, `ink_repeat_share`, `ink_pen_share` and `ink_size_twins` (the classifier's
+  rules still use the values; older results load, and the four keys are ignored). The regression
+  gate no longer guards `heading_step.ACCEPT_AT`, a threshold no step used. The Word reader
+  returns its reading only, without the counters beside it. Among the rest: `HANDLED_CODES`,
+  `BANDS`, `KEPT_REASONS`, `REFUSAL_CODES`, `FAILURE_CODES`, `STOP_CODES`, `PROMPT_SHA10`,
+  `LAYOUT_SESSIONS`; the dates and the source of the price table are now in its comments.
+- Stored fields only a test read are gone: `Check.added_on` (with `html_checks.RULE_ADDED`) and
+  `ImagePagesSummary.left_typed`. New results no longer hold the keys and older ones load as
+  before. The constants only a test read went with them
+  (`triage.CLASSES`, `ABOUT_WORDING`, `LONG_PROMPT_VERSION`, `EXAM_PROMPT_VERSION`,
+  `DARK_BACKGROUND`, `chem_check.STATES`).
+- Arguments no caller passed are gone: `of_result(version=, with_checks=)`,
+  `text_layer_style(regular_letters=, course_bold=)`, `export_docx(pandoc=, timeout_s=)` (the
+  program is the `pandoc` on PATH), `export_epub(identifier=, modified=)`,
+  `probe_pages(budget_s=)`, `image_page_vector.analyse(budget=)`, the `pad` of `picks`, `picks_in`
+  and the ink's `region`, `intake.inspect(limits=)`, `latexml.convert(html5=, limits=)` and
+  `pandoc.read(limits=)`.
+- `run.PipelineOutput` is gone: `convert_pdf` and `convert_source` return a `ConversionOutput`,
+  and the static checks are on `result.html_checks`, where they already were. The conversion
+  child no longer sends them twice. Reads that allowed for a layout, a prompt or a setting
+  without the field (`getattr` with a default) are plain attributes.
+- `classes.txt` (100 KB), the class audit of the outline glyph table, no longer ships in the
+  package: `scripts/build_outline_table.py --audit FILE` writes it.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

@@ -1,6 +1,6 @@
 """The sandbox probe at start-up, its place on /healthz/ops, and the switch it is for LaTeX source
-(`web/sandbox_status.py`): FEATURE_LATEX_SOURCE and FEATURE_BEAMER_SOURCE
-take effect only while the last probe PASSED."""
+(`web/sandbox_status.py`): FEATURE_LATEX_SOURCE takes effect only while the last probe
+PASSED."""
 
 from __future__ import annotations
 
@@ -102,7 +102,6 @@ def source_env(tmp_path, monkeypatch):
     env = WebEnv(
         tmp_path,
         feature_latex_source=True,
-        feature_beamer_source=True,
         per_user_daily_page_quota=500,
     )
     with env.running() as client:

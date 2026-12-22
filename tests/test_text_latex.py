@@ -98,7 +98,6 @@ def test_the_french_quotation_is_marked_and_the_document_is_english():
 
 def test_coloured_text_is_counted_not_kept():
     result = passed()
-    assert element(result, "In these notes").colour_runs == []
     # the red words and the light grey hint; the dark grey sentence reads as black
     assert [(n.code, n.count) for n in result.notices if n.code == "colour_used"] == [
         ("colour_used", 2)

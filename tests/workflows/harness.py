@@ -12,9 +12,8 @@ not on the machine, a test that converts one of those files is skipped.
 `scripts/corpus_refresh.py` runs these same tests to rebuild the recording, and tells the
 site how through the environment:
 
-- `CORPUS_ANSWERS_MODE`: `offline` (the default), `rekey` (read a file recorded under the
-  older keys and write each answer found under the new one) or `live` (ask the model for
-  what is missing, up to `CORPUS_ANSWERS_MAX_USD` in all).
+- `CORPUS_ANSWERS_MODE`: `offline` (the default) or `live` (ask the model for what is missing,
+  up to `CORPUS_ANSWERS_MAX_USD` in all).
 - `CORPUS_ANSWERS_WORK`: the plain JSON-lines file to read and append to.
 - `CORPUS_ANSWERS_LOG`: a folder; each conversion adds a line saying what it read and what
   it lacked.
@@ -186,7 +185,6 @@ def log_conversion(
         "ticked": list(ticked),
         "commit": commit,
         "hits": sum(c.hits for c in clients),
-        "moved": sum(c.rekeyed for c in clients),
         "missed": dict(missed),
         # Of the misses, those a live client answered and wrote down.
         "answered": sum(c.answered_live for c in clients),
@@ -264,7 +262,6 @@ class ReplaySite:
             **ROOM,
             model_answers_file=answers_file(folder),
             model_answers_offline=MODE != "live",
-            model_answers_rekey=MODE == "rekey",
             model_answers_live_usd=cap if MODE == "live" else None,
             # Replay sends nothing, so any key will do; a live refresh brings the real one.
             anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY") or "sk-ant-replay-sends-nothing",

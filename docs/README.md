@@ -56,7 +56,7 @@ One report per measurement, each with what was run, on what, and what it cost.
 | How are formulas, ions and reactions found, written (`\ce`) and read aloud? | [chemistry.md](chemistry.md) |
 | What is in the HTML file that comes out? | [output.md](output.md) |
 | What is in the EPUB export? | [output.md](output.md), "The EPUB export" |
-| Why do equations not have an `alttext` yet, and how is it tested? | [mathml-alttext.md](mathml-alttext.md) |
+| What does a screen reader get for an equation, and when does our reading say a word? | [output.md](output.md) (The spoken reading, and the shape screen readers get) |
 
 **The web app and the repository**
 

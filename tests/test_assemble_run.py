@@ -20,6 +20,7 @@ from fixtures.web.support import make_pdf
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
+    ConversionOutput,
     Element,
     EquationFix,
     FigureFix,
@@ -42,7 +43,7 @@ from readablestem.pipeline import (
     table_step,
 )
 from readablestem.pipeline.layout import Layout, LayoutError
-from readablestem.pipeline.run import CONTEXT_CHARS, PipelineOutput, convert_pdf
+from readablestem.pipeline.run import CONTEXT_CHARS, convert_pdf
 
 PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
 
@@ -245,7 +246,6 @@ def fixes_by_id(output) -> dict[str, Fix]:
 def test_converts_a_document_end_to_end(fake):
     output = convert_pdf(PDF, settings=settings(), client=fake_client(), pages=[0, 1, 2])
     result = output.result
-    assert isinstance(output, PipelineOutput)
     assert fake.analyze_kwargs == {
         "pages": [0, 1, 2],
         "max_pages": settings().max_pages_per_job,
@@ -263,7 +263,7 @@ def test_converts_a_document_end_to_end(fake):
     assert '<div class="equation" id="p2-e2"><math display="block">' in html
     assert 'alt="A cart on a ramp."' in html
     assert html.index('id="p1-e0"') < html.index('id="p2-e0"') < html.index('id="p3-e0"')
-    assert output.checks and all(c.passed for c in output.checks)
+    assert result.html_checks and all(c.passed for c in result.html_checks)
 
     stats = result.stats
     assert stats.pages == 3
@@ -331,7 +331,7 @@ def test_budget_exhaustion_stops_the_rest_and_still_assembles(fake):
     assert set(output.crops) == set(MODEL_IDS)  # originals kept for the flagged items
     html = output.result.html
     assert html.count('data-reason="budget_job_calls"') == 3
-    assert all(c.passed for c in output.checks)
+    assert all(c.passed for c in output.result.html_checks)
     # each step the limit stopped says so, with how far it had got
     assert [(n.step, n.reason, n.done, n.of) for n in output.facts.not_finished] == [
         ("equation", "cap_reached", 2, 4),
@@ -427,7 +427,7 @@ def test_the_document_is_released_when_the_run_fails(monkeypatch, failure):
 
 def twin_figures(
     monkeypatch, answers: list[dict | None], *, first_is_late: bool = False
-) -> tuple[FakeVisionClient, PipelineOutput]:
+) -> tuple[FakeVisionClient, ConversionOutput]:
     """Two figures that are the same picture with the same text around them, on a client that
     answers a different thing each time it is asked. `first_is_late`: the first figure's step
     is slower to ask, so the second asks first."""

@@ -1,5 +1,6 @@
 """The MathML shape read by the two screen-reader engines (docs/chemistry.md, "MathML shape";
-docs/mathml-alttext.md). Needs the engines of `scripts/speech_oracles/build.sh`; skipped without.
+docs/output.md, "Shape for screen readers"). Needs the engines of
+`scripts/speech_oracles/build.sh`; skipped without.
 
 What these pin: MathCAT recognises the shape as chemistry and says the state words, labelled
 arrows no longer make it fail, and the degree sign and the overline are read by Speech Rule

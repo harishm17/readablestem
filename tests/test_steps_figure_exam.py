@@ -15,7 +15,6 @@ from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import options
 from readablestem.pipeline.figure_step import (
     EXAM_PROMPT_NAME,
-    EXAM_PROMPT_VERSION,
     PROMPT_VERSION,
     describe,
 )
@@ -50,13 +49,12 @@ def test_exam_mode_sends_the_exam_prompt_and_records_its_version():
     fake = client()
     fix = run(fake, exam=True)
     (request,) = fake.requests
-    assert request.prompt_version == EXAM_PROMPT_VERSION
-    assert EXAM_PROMPT_VERSION.startswith(f"{EXAM_PROMPT_NAME}-")
-    assert EXAM_PROMPT_VERSION != PROMPT_VERSION
+    version = load_prompt(EXAM_PROMPT_NAME).version
+    assert request.prompt_version == version != PROMPT_VERSION
     assert request.instructions == load_prompt("figure_exam").text
     assert fix.status is Status.ACCEPTED and fix.figure is not None
     assert fix.figure.alt == EXAM_ALT and fix.figure.long_description is None
-    assert [c.prompt_version for c in fix.calls] == [EXAM_PROMPT_VERSION]
+    assert [c.prompt_version for c in fix.calls] == [version]
 
 
 def test_exam_mode_copies_the_words_of_a_picture_of_writing_and_nothing_else_long():

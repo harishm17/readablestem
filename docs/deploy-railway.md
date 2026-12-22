@@ -141,7 +141,6 @@ production if a required one is missing, and logs the reason):
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project (docs/web.md, "LaTeX source"; ADR 0008). Declared on `web` in `railway.ts`. | Production's value is in the production profile (it was turned on 2026-11-04 13:53 UTC, once the start-up sandbox probe passed on Railway, see "LaTeXML" below). Turn it on only after the image has LaTeXML (`INSTALL_LATEXML`) and `railway ssh -s web -- readablestem ops sandbox-probe --require-latexml` prints PASS. |
 | `FEATURE_WORD_SOURCE` | Reads a `.docx` from the file itself (pandoc in the sandbox, `source/docx_reader.py`) instead of from a LibreOffice PDF; needs pandoc, a passing sandbox probe, and takes only files the reader's gate accepts, the rest go the PDF route (docs/web.md, "Word files read from the file"). Declared on `web` in `railway.ts`. | Production's value is in the production profile; off until real Word files have been read both ways. |
 | `FEATURE_COURSE_GRANTS` | Course grants: an owner gives a person every document of a course (docs/web.md, "Course grants"). Needs `FEATURE_NOTATION_MEMORY`. Declared on `web` in `railway.ts`. | Off, and stays off until the list in "Before `FEATURE_COURSE_GRANTS` is turned on" below is done. |
-| `FEATURE_BEAMER_SOURCE` | Takes Beamer decks within LaTeX source (needs `FEATURE_LATEX_SOURCE`; docs/web.md). Declared on `web` in `railway.ts`. | Production's value is in the production profile; keep it off until a few real decks have been converted and read. |
 | `INSTALL_LATEXML` | Build argument: adds LaTeXML, TeX Live's base and ImageMagick (about 270 MB; see "LaTeXML" below). Needed for LaTeX source uploads, which also need the sandbox to pass `readablestem ops sandbox-probe` on this image. Declared on `web` in `.railway/railway.ts` so that `railway config apply` keeps it. | Leave as it is: the probe passes on Railway with it. |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | How long Railway waits between SIGTERM and SIGKILL for the old deployment (its documented default is 0). The worker stops claiming at once on SIGTERM and gives its running job back; uvicorn waits up to 5 s for open connections, then the worker stop up to 3 s. | `10`, set as `deploy.drainingSeconds` on `web` in `.railway/railway.ts` |
 
@@ -477,8 +476,7 @@ passed, so a flag set by mistake does nothing under a FAIL.
 
 **The sandbox on Railway.** The start-up sandbox probe passes with the Landlock backend, and
 `FEATURE_LATEX_SOURCE` was turned on in production on 2026-11-04 (its value now: the production profile,
-"Feature flags in production" above). `FEATURE_BEAMER_SOURCE` exists in the code
-(its value: the profile).
+"Feature flags in production" above).
 
 - **Bubblewrap cannot start on Railway.** The platform gives no unprivileged user namespaces (the
   probe reports `bwrap=ok` but `sandbox_start=fail`), and the container already runs under seccomp
@@ -503,9 +501,7 @@ passed, so a flag set by mistake does nothing under a FAIL.
   real count makes every fork fail.
 - **When LaTeX source is switched on.** `FEATURE_LATEX_SOURCE` takes effect only while the web
   process's start-up probe reports PASS (`/admin/health`, `sandbox.result`); it was switched on after
-  a deploy showed PASS there (2026-11-04), and a later FAIL switches it off in effect. `FEATURE_BEAMER_SOURCE` stays off even
-  then, until real Beamer decks have been tried through
-  the Landlock sandbox on the deployed service.
+  a deploy showed PASS there (2026-11-04), and a later FAIL switches it off in effect.
 
 CI builds the image with the argument once and checks the
 versions and the policy (job `docker build (no push)`); the sandbox itself cannot be probed inside CI's

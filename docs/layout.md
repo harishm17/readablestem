@@ -1681,7 +1681,7 @@ dot's height against the bracket's baseline). Which glyphs those are is one fact
 `OutlineClass.axis`, built by `scripts/build_outline_table.py`: a class is on the axis when every
 member is a glyph of a Size face (the size variants of a delimiter, the stretched pieces, the wide
 accents and braces) or a character of Unicode math class L (n-ary sums and products, integrals, big
-unions and intersections, and the radical signs). `classes.txt` lists them. `outlines._anchors`
+unions and intersections, and the radical signs). `outlines._anchors`
 and `formula_lines._exact_em` both read the flag: a marked glyph gives a scale and no baseline.
 
 The text layer an element's reading is compared with is the formula; the sentence mark that follows is

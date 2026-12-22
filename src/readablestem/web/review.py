@@ -2116,7 +2116,6 @@ def rerender_html(
     checked_on: date | None = None,
     title_override: str | None = None,
     contact: str | None = None,
-    math_alttext: bool | None = None,
     filename: str = "",
     audience: str = "student",
     stamp: Stamp | None = None,
@@ -2131,8 +2130,6 @@ def rerender_html(
     `checked_on` is the day of the last decision for the student note ("Your instructor
     reviewed ... on ..."); None writes no date, because a day nobody recorded is not one
     to claim (decisions carried from an earlier conversion have none).
-    `math_alttext` is the app's `Settings.mathml_alttext`, the setting the first render used
-    (T2-24): the file made again must read like the first one (None: the process settings).
     """
     from readablestem.pipeline import assemble, checked, decoration, html_checks
     from readablestem.pipeline.speech import refresh_readings
@@ -2173,7 +2170,6 @@ def rerender_html(
         notice=notice,
         checked_on=checked_on,
         pages=result.stats.pages or None,
-        math_alttext=math_alttext,
         page_labels=result.page_labels,
         pdf_pages=dict(enumerate(result.source_pages)),
         footnote_ids=[
@@ -2192,12 +2188,11 @@ def rerender_job_html(
     crops: dict[str, bytes],
     *,
     checked_on: date | None = None,
-    math_alttext: bool | None = None,
     audience: str = "student",
 ) -> str:
     """`rerender_html` with the job's own choices for the student file: the title the
-    instructor set and the contact line (T1-7, T1-17), the app's MathML setting, and the
-    job's version id and date (`output.stamp_of`, WS20.1): the file says which version of the
+    instructor set and the contact line (T1-7, T1-17), and the job's
+    version id and date (`output.stamp_of`, WS20.1): the file says which version of the
     document it is, whoever asks for it and whenever."""
     from readablestem.web import output
 
@@ -2207,7 +2202,6 @@ def rerender_job_html(
         checked_on=checked_on,
         title_override=job.title_override,
         contact=job.contact_line,
-        math_alttext=math_alttext,
         filename=job.filename,
         audience=audience,
         stamp=output.stamp_of(job),

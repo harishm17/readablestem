@@ -27,7 +27,7 @@ What is kept and what changes:
 
 Accessibility metadata is written from what is in the document, not from a fixed list:
 `schema:accessMode`, `accessibilityFeature` (structural navigation, tableOfContents, MathML,
-alternativeText, longDescription, describedMath, pageNavigation). `accessibilitySummary`,
+alternativeText, longDescription, pageNavigation). `accessibilitySummary`,
 `accessModeSufficient` and `accessibilityHazard` are the page's statement of what was converted
 and reviewed (`pipeline.checked`, read from the page's head): the summary says how many
 equations are MathML, how much a person reviewed and what is a picture or left out;
@@ -140,12 +140,9 @@ def _clean(text: str) -> str:
 
 
 def _text(node: _Node | str) -> str:
-    """The words of a node, for a contents entry: a `<math>` counts as its `alttext` when it
-    has one, else its token text."""
+    """The words of a node, for a contents entry: a `<math>` counts as its token text."""
     if isinstance(node, str):
         return node
-    if node.tag == "math" and node.attrs.get("alttext"):
-        return node.attrs["alttext"]
     if node.attrs.get("aria-hidden") == "true":
         return ""
     return "".join(_text(c) for c in node.children)
@@ -426,11 +423,8 @@ def _features(
     features = []
     if n_headings:  # the one-entry fallback is not a contents list
         features += ["tableOfContents", "structuralNavigation"]
-    maths = [n for n in root.walk() if n.tag == "math"]
     if has_math:
         features.append("MathML")
-        if maths and all(n.attrs.get("alttext", "").strip() for n in maths):
-            features.append("describedMath")
     # Decoration with evidence has empty alt text on purpose (WS6.4): only content needs it.
     if images and all(n.attrs.get("alt", "").strip() or _decoration(n) for n in images):
         features.append("alternativeText")
@@ -556,17 +550,10 @@ def _chapters(body: _Node) -> list[list[_Node | str]]:
     return out
 
 
-def export_epub(
-    html: str,
-    *,
-    title: str | None = None,
-    modified: datetime | None = None,
-    identifier: str | None = None,
-) -> EpubExport:
-    """The EPUB parts of a finished document. `title` overrides the page's `<title>`;
-    `modified` is the `dcterms:modified` time (default now, UTC); `identifier` is the
-    publication's id (default a UUID made from the document, so the same document keeps the
-    same one)."""
+def export_epub(html: str, *, title: str | None = None) -> EpubExport:
+    """The EPUB parts of a finished document. `title` overrides the page's `<title>`. The
+    publication's id is a UUID made from the document, so the same document keeps the same
+    one."""
     root = _parse(with_medium(html, "EPUB"))
     for link in [n for n in root.walk() if "skip-link" in n.classes()]:
         _remove(link)  # a book has its own way in; the link only a web page needs
@@ -659,8 +646,8 @@ def export_epub(
     nav = _nav_document(title, lang, toc, pages, file_of)
 
     digest = hashlib.sha256("".join(documents).encode("utf-8")).hexdigest()
-    identifier = identifier or f"urn:uuid:{uuid.UUID(digest[:32])}"
-    stamp = (modified or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    identifier = f"urn:uuid:{uuid.UUID(digest[:32])}"
+    stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     # A moving picture may flash, and a gif or webp file can be one; this tool's own pages hold
     # no sound or motion otherwise.
     hazard = "unknown" if any(name.endswith((".gif", ".webp")) for name in images) else "none"

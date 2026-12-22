@@ -19,17 +19,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator, Sequence
-from datetime import date
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
     Field,
-    SerializerFunctionWrapHandler,
     field_validator,
-    model_serializer,
     model_validator,
 )
 
@@ -176,11 +173,6 @@ class Check(BaseModel):
     passed: bool
     severity: Literal["error", "warning"] = "error"
     code: str | None = None  # category when it fails, e.g. "unknown_command"
-    # The day the failed rule was added to the checks, for a rule that has one: a release's
-    # new rule can reopen a document that was ready, and the job page can say since when
-    # the rule exists. None for a check stored before rules carried a date, and for rules
-    # without one. A date, never content.
-    added_on: date | None = None
     # The check compared the reading with characters the PDF draws as outlines (decoded by
     # the layout), not with text the PDF stores: only the sentence that explains it differs.
     drawn: bool = Field(default=False, exclude_if=lambda v: not v)
@@ -635,18 +627,6 @@ class FigureFix(BaseModel):
             data["data_basis"] = "printed" if old is True else "reviewed" if added else "estimated"
         return data
 
-    # TEMPORARY (2026-12-09; remove with the release after this one, about 2026-12-23): a
-    # stored figure with a data table also carries the two fields it had before `data_basis`,
-    # so a job saved now can still be read by the release before this one if this one is
-    # rolled back. Nothing reads them back here (`_contract` takes `data_basis` first).
-    @model_serializer(mode="wrap")
-    def _with_old_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        data = handler(self)
-        if self.data_table is not None:
-            data["data_values_from_text"] = self.data_basis == "printed"
-            data["data_table_added"] = self.data_basis == "reviewed"
-        return data
-
 
 # --------------------------------------------------------------------------- inline spans
 
@@ -720,18 +700,8 @@ class Link(_Span):
         return self
 
 
-Channel = Annotated[int, Field(ge=0, le=255)]
 # BCP 47-ish: "en", "en-US", "zh-Hant-TW" (the assembler's own check, `_clean_lang`).
 LANG_TAG = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")
-
-
-class ColourRun(_Span):
-    """Coloured text in an element's `text`: the colour as printed in the PDF (sRGB). The
-    text pass makes them only to count coloured passages; none is stored now. Kept so a result
-    stored with FEATURE_COLOUR on (deleted 2026-12-14) still loads; the assembler does not
-    write a stored one."""
-
-    rgb: tuple[Channel, Channel, Channel]
 
 
 class ScriptRun(_Span):
@@ -1182,10 +1152,8 @@ class Element(BaseModel):
     # PowerPoint export), cleaned. A proposal only: the figure step shows it to the model
     # as context, and offers it to a reviewer when the model has no usable description.
     source_alt: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    # Links in `text` (offsets into `text` as stored, markers included). `colour_runs` is
-    # always empty now; a stored one still loads (`ColourRun`).
+    # Links in `text` (offsets into `text` as stored, markers included).
     links: list[Link] = Field(default_factory=list)
-    colour_runs: list[ColourRun] = Field(default_factory=list)
     # Raised and lowered runs of the text (`ScriptRun`), written as <sup> and <sub>.
     script_runs: list[ScriptRun] = Field(default_factory=list)
     # Marked runs of the text (`Run`: struck text). Left out of the JSON when empty, so an
@@ -1251,13 +1219,6 @@ class Fix(BaseModel):
     group_size: int | None = None
     # Results stored before 2026-12-14 may hold `verifications`, the answers of a second
     # automated check that is gone; the key is ignored when they load.
-    # Results made before the main model read every equation first only: what asking the main
-    # model again did after a cheap first reading. "same" or "changed" (its LaTeX against the
-    # cheap answer's, whitespace aside), "failed" (it gave no usable answer; the cheap one
-    # stood) or "skipped" (the cheap answer's only reason to be asked again was a confidence
-    # just below the accept bar). Never set now. Left out of the JSON when None, so a record
-    # without it is unchanged.
-    escalation: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # The reviewer's description in words of an item kept as an image (an equation, a
     # table, a page): written as the image's alt text instead of the PDF's own text or
     # the fixed words (T3-16). Cleaned and checked like any alt text (`web.review`); None
@@ -1412,7 +1373,7 @@ class PageType(BaseModel):
     - `reasons`: content-free codes ("invisible_text", "ink_writing", ...);
     - counts: visible, invisible (render mode 3 or alpha 5 % or less) and covered
       (painted, then hidden under an image or a filled shape) characters, the share of
-      the page under raster images, and the ink measures.
+      the page under raster images, and the count of pen strokes.
     """
 
     page: int = Field(ge=0)  # 0-based
@@ -1429,10 +1390,6 @@ class PageType(BaseModel):
     unseen_chars: int = Field(default=0, ge=0, exclude_if=lambda v: not v)
     image_coverage: float = Field(default=0.0, ge=0.0, le=1.0)
     ink_strokes: int = Field(default=0, ge=0)
-    ink_rows: int = Field(default=0, ge=0)
-    ink_repeat_share: float = Field(default=0.0, ge=0.0, le=1.0)
-    ink_pen_share: float = Field(default=0.0, ge=0.0, le=1.0)
-    ink_size_twins: float = Field(default=0.0, ge=0.0, le=1.0)
     annot_strokes: int = Field(default=0, ge=0)
     # Why the ink was not analysed, beside the reason "ink_not_analysed": "work" (a count of
     # work ran out, the same on every machine) or "time" (the clock guard fired). None when
@@ -1578,7 +1535,7 @@ class PageRoute(BaseModel):
     - `route`: "r1" (visible content with no trustworthy reading), "r2" (typed maths the
       equation step would read) or "r3" (a typed page with no maths that the text layer cannot
       carry whole: a figure, a table, or a gap in the text layer);
-    - `reason`: the first reason that holds, one code of `reader_route.READER_REASONS`;
+    - `reason`: the first reason that holds, one code of `reader_route.ROUTES`;
     - `also`: the other reasons that hold. A mixed page that holds maths has the maths reason
       here, and an R1 page with no maths that has a figure, a table or a gap its R3 reasons: it is
       the reader's even when the job's image-pages option is off;
@@ -1604,9 +1561,6 @@ class ImagePagesSummary(BaseModel):
     blocks: int = 0
     stopped_by: str | None = None  # a spend cap that ended the pass early
     per_page: list[ImagePageRecord] = Field(default_factory=list)
-    # Pages the page reader was asked about and could not read that stay as layout read them
-    # (maths pages, mixed pages): counted here, not in `fell_back`, which is pages kept as images.
-    left_typed: int = Field(default=0, exclude_if=lambda v: not v)
     # Results stored before 2026-12-14 may hold `second_reader`, the counts of a second reading
     # of handwritten equations that is gone; the key is ignored when they load.
 
@@ -1756,12 +1710,10 @@ class DocumentResult(BaseModel):
     # The image page pass (ADR 0007); None when the flag was off, and left out of the JSON.
     image_pages: ImagePagesSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # Where the document came from: "pdf" (every result before this field), "latex" (a LaTeX
-    # source converted by `readablestem.source`, which has no pages to show), "beamer" or "docx"
+    # source converted by `readablestem.source`, which has no pages to show) or "docx"
     # (a Word file read from the file itself, `source.docx_reader`). Left
     # out of the JSON for a PDF, so a stored result reads the same.
-    origin: Literal["pdf", "latex", "beamer", "docx"] = Field(
-        default="pdf", exclude_if=lambda v: v == "pdf"
-    )
+    origin: Literal["pdf", "latex", "docx"] = Field(default="pdf", exclude_if=lambda v: v == "pdf")
     # The symbols of the job's course the conversion was handed (`web.worker`, which hands them
     # over), for the job page's "Read with 6 symbols from ..." line. None: no record (a
     # result from before it, a document with no course, a source file), left out of the JSON;

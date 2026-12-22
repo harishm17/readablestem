@@ -571,7 +571,7 @@ def is_chem_row(kids: list[ET.Element]) -> bool:
     it repeats, and the state symbols, arrows, brackets and numbers beside it are not evidence
     (`\\mathrm{V}(s)=\\mathrm{I}(s)`, `\\mathrm{V}\\rightarrow\\mathrm{W}`, `[\\mathrm{F}]`,
     `\\mathrm{Re}(s)` and `\\mathrm{G}(s)` are functions of s as often as a solid). A species must
-    be unambiguous to be said as one (docs/mathml-alttext.md)."""
+    be unambiguous to be said as one (docs/output.md, "The principle")."""
     return any(is_species(kids, i) for i in range(len(kids)))
 
 

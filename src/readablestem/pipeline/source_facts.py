@@ -338,8 +338,7 @@ def measure(
         equations_flattened=sum(1 for e in equations if flattened_parts(e, first_fix.get(e.id))),
         tables=sum(1 for e in elements if e.kind is Kind.TABLE),
     )
-    lock = getattr(layout, "_LOCK", None)
-    with lock if lock is not None else contextlib.nullcontext():
+    with layout._LOCK:
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:
@@ -355,8 +354,7 @@ def _repair_state(pdf_bytes: bytes) -> tuple[bool, int] | None:
     """Whether MuPDF had to repair the file when it opened it, and its page count; None when
     it cannot be opened (layout opened it, so this is not expected). Holds layout's lock and
     quiets MuPDF's messages, like `measure`."""
-    lock = getattr(layout, "_LOCK", None)
-    with lock if lock is not None else contextlib.nullcontext():
+    with layout._LOCK:
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:
@@ -380,8 +378,7 @@ def structure_notices(pdf_bytes: bytes) -> list[Notice]:
     instead (`core.structure_move`): such a file carries `structure_bound.IGNORED_KEY`, and every
     part cut from it keeps it. Holds layout's lock like `measure`. Never raises: a file it cannot
     judge says nothing."""
-    lock = getattr(layout, "_LOCK", None)
-    with lock if lock is not None else contextlib.nullcontext():
+    with layout._LOCK:
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:

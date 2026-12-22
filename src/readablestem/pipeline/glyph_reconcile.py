@@ -96,7 +96,6 @@ _GREEK = {
     "\u03c7": ("x", r"\chi"),
     "\u03c9": ("w", r"\omega"),
 }
-_COMMAND_GREEK = {command: greek for greek, (_latin, command) in _GREEK.items()}
 # Relations that look alike in print, and the commands that write each. A reading may name any
 # of the group for a glyph that is another of it.
 _RELATION_GROUPS = (

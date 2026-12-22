@@ -203,9 +203,8 @@ ROWS: tuple[CheckLine, ...] = (
 
 TABLE: dict[str, CheckLine] = {row.code: row for row in ROWS}
 
-# Derived from the table, so a code's place is stated once: the codes listed under "Handled in
-# this file", and the ones that are always listed as not handled (the language checks).
-HANDLED_CODES = frozenset(r.code for r in ROWS if r.section == "handled")
+# Derived from the table, so a code's place is stated once: the ones that are always listed as
+# not handled (the language checks), and the ones the record lists as not checked.
 NOT_HANDLED_CODES = frozenset(r.code for r in ROWS if r.section == "not_handled")
 NOT_CHECKED_CODES = frozenset(r.code for r in ROWS if r.not_checked)
 

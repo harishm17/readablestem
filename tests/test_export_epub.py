@@ -11,7 +11,6 @@ from __future__ import annotations
 import io
 import re
 import zipfile
-from datetime import UTC, datetime
 from html import unescape
 
 import pytest
@@ -22,15 +21,14 @@ from readablestem.pipeline import export_epub as ee
 from readablestem.pipeline.export_canvas import CanvasExportError, _parse
 from test_export_canvas import DATA_URI, source_html, source_ids
 
-MODIFIED = datetime(2026, 11, 2, 12, 0, tzinfo=UTC)
 XHTML = "{http://www.w3.org/1999/xhtml}"
 OPF = "{http://www.idpf.org/2007/opf}"
 MATHML = "{http://www.w3.org/1998/Math/MathML}"
 EPUB_NS = "{http://www.idpf.org/2007/ops}"
 
 
-def make(html: str, **kwargs) -> tuple[ee.EpubExport, dict[str, bytes]]:
-    export = ee.export_epub(html, modified=MODIFIED, **kwargs)
+def make(html: str) -> tuple[ee.EpubExport, dict[str, bytes]]:
+    export = ee.export_epub(html)
     data = ee.build_epub(export)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         return export, {n: archive.read(n) for n in archive.namelist()}
@@ -55,11 +53,11 @@ PAGE = (
     '<h3 id="p1-e1">Deep first</h3><h2>Then shallower</h2>'
     '<hr role="doc-pagebreak" aria-label="Page 2" id="pb2"><span>Page 2</span>'
     '<hr role="doc-pagebreak" aria-label="Page iii">'
-    '<p><math id="eq1" display="block" alttext="v equals d over t"><mi>v</mi><mo>=</mo>'
+    '<p><math id="eq1" display="block"><mi>v</mi><mo>=</mo>'
     '<mfrac><mi>d</mi><mi>t</mi></mfrac><mspace width="1em"></mspace></math></p>'
     # a matrix with a cell the writer left empty: `data-typed-empty` is a global attribute, and
     # EPUBCheck (CI) says whether it is valid in a package
-    '<p><math display="block" alttext="the 2 by 2 matrix; row 1: 1, 2; row 2: 3, blank">'
+    '<p><math display="block">'
     '<mrow><mo>(</mo><mtable data-aligned-rows="false"><mtr><mtd><mn>1</mn></mtd>'
     '<mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>3</mn></mtd><mtd data-typed-empty="true">'
     "<mrow></mrow></mtd></mtr></mtable><mo>)</mo></mrow></math></p>"
@@ -184,7 +182,8 @@ def test_metadata_makes_no_conformance_claim(made):
     assert "dcterms:conformsTo" not in meta
     for name in (ee.PACKAGE, ee.NAV, ee.CONTENT):
         assert b"conformsTo" not in parts[name] and b"EPUB Accessibility" not in parts[name]
-    assert meta["dcterms:modified"] == ["2026-11-02T12:00:00Z"]
+    (modified,) = meta["dcterms:modified"]  # UTC to the second, the one form EPUB allows
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", modified)
 
 
 # ---------------------------------------------------------------------- one synthetic page
@@ -194,7 +193,6 @@ def test_math_stays_native_with_namespace_and_property():
     export, parts = make(PAGE)
     content = xml(parts, ee.CONTENT)
     math, matrix = content.iter(f"{MATHML}math")
-    assert math.get("alttext") == "v equals d over t"
     assert [c.tag for c in math] == [f"{MATHML}{t}" for t in ("mi", "mo", "mfrac", "mspace")]
     cells = [c.get("data-typed-empty") for c in matrix.iter(f"{MATHML}mtd")]
     assert cells == [None, None, None, "true"]  # the writer's empty cell survives the export
@@ -380,9 +378,6 @@ def test_nothing_loads_runs_or_submits():
 
 
 def test_features_need_every_item_to_have_them():
-    two_maths = PAGE.replace("<mspace", "<mi>x</mi></math><math><mi>y</mi><mspace")
-    features = metadata(make(two_maths)[1])["schema:accessibilityFeature"]
-    assert "MathML" in features and "describedMath" not in features
     one_blank_alt = PAGE.replace("</main>", f'<img src="{DATA_URI}" alt=""></main>')
     assert "alternativeText" not in metadata(make(one_blank_alt)[1])["schema:accessibilityFeature"]
     bare = PAGE.replace("</main>", "<figure><p>x</p></figure></main>")

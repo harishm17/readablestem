@@ -15,8 +15,9 @@ import pytest
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, fetch, job_id_from, login, upload
 from readablestem.core.types import Check, ConversionOutput, FigureFix, ModelCall, Status
+from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import figure_details
-from readablestem.pipeline.figure_step import LONG_PROMPT_VERSION
+from readablestem.pipeline.figure_step import LONG_PROMPT_NAME
 from test_web_review_split import panel, post, screen, stored, text_of
 
 ALT = "A car on a road between a house and a school."
@@ -107,7 +108,8 @@ def missing_output() -> ConversionOutput:
     fix = output.result.fix_for("p1-e6")
     assert fix is not None
     fix.figure = FigureFix(figure_type="chart", alt=ALT)
-    call = ModelCall(step="figure", model="gpt-6.1-sol", prompt_version=LONG_PROMPT_VERSION)
+    version = load_prompt(LONG_PROMPT_NAME).version
+    call = ModelCall(step="figure", model="gpt-6.1-sol", prompt_version=version)
     fix.calls = [call]
     return output
 

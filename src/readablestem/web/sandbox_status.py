@@ -8,7 +8,7 @@ itself, once, in the background, when it starts and LaTeXML is in the image
   names and answers, nothing from a document, a setting or the environment;
 - the "sandbox" object of `/healthz/ops` (`SandboxStatus.public`);
 - the switch for everything that would run LaTeXML: `FEATURE_LATEX_SOURCE`
-  and `FEATURE_BEAMER_SOURCE` take effect only while
+  takes effect only while
   `SandboxStatus.allows_source()` is true, that is, only when the last probe PASSED with
   `--require-latexml` semantics. Until it has finished, after a FAIL, or after a timeout, such an
   upload gets the existing 503 `source_unavailable` answer. A flag switched on by mistake can
