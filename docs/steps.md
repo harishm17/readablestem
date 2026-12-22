@@ -1242,7 +1242,7 @@ An empty `\operatorname{}` is kept as written, so the library leaves an empty `m
 drops that row without a word. `check_mathml(mathml, latex)` counts the rows the LaTeX wrote
 (`mathml_row_counts`, from the same scan) against the `mtr` of each `mtable`, in document order,
 and fails `lost_row` when the MathML has fewer. Every caller that has the LaTeX passes it
-(`equation_step`, `table_step`, `notation_memory`, `proof/systems`, `web/compare`,
+(`equation_step`, `table_step`, `notation_memory`, `web/compare`,
 `web/edit_check`).
 
 **Identity.** The identity of a stored fix does cover the `eval/` modules that conversion and

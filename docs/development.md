@@ -30,7 +30,7 @@ printed pages read differently.
 | `make reproduce` | Offline reproduction: gold files against their manifests, committed eval reports against the gold they were scored on, the scorer's ceiling, then the committed numbers. No key, no network, no browser |
 | `make reproduce-rerun` | The same, plus a re-run of the headings and tables tasks (no model) compared with the committed reports; needs network on the first run, Chromium and the fonts above |
 | `make eval-latex-check` | Scorer check: known-correct LaTeX for every sample equation (`tests/fixtures/sample_latex_predictions.jsonl`) must match leniently; also runs in CI via `pytest` |
-| `make proof` | Replay the recorded run in `proof/bundles/` and write `PROOF.md` (no key, no network, no cost). `proof-check`, `proof-sources`, `proof-live`: see docs/proof.md |
+| `make proof-check` | Check the pins and the hashes of the recorded run in `proof/bundles/`; runs nothing. `make proof`, the replay, runs at the tag: see docs/proof.md |
 
 The course-style stratum of the fifth real-world split fetches and compiles other people's LaTeX
 (`scripts/fresh5_select.py course-draw`). Downloaded TeX is untrusted: archives are unpacked and documents
@@ -63,7 +63,7 @@ readablestem gold licenses [--cc-by-only] [--csv PATH]
 readablestem gold fetch --set heldout --allow-retired [--date 2026-10-13] [--heldout-dir DIR]   # the pre-registered held-out set (docs/eval.md)
 readablestem gold verify --set heldout [--gold DIR] [--heldout-dir DIR]
 readablestem eval equations --gold PATH --pred PRED.jsonl [--display all|block|inline] [--report OUT.json]
-readablestem proof [--set ID] [--check | --verify-sources | --live --max-usd N] [--out PATH]
+readablestem proof --check [--set ID] [--bundle DIR]
 ```
 
 The other subcommands (`convert`, `export`, `demo`, `serve`, `users`, `db`, `ops`) are covered where they belong: `readablestem --help` lists them, docs/operations.md and docs/deploy-railway.md the hosted ones.
@@ -181,7 +181,7 @@ snapshot before the change (from a worktree of the old commit) and one after.
 | `src/readablestem/pipeline/` | the conversion pipeline (layout, steps, assemble, run); see docs/layout.md, docs/steps.md, docs/tables.md, docs/output.md |
 | `src/readablestem/web/`, `src/readablestem/ops/` | the hosted app and its cron, retention and reports; see docs/web.md, docs/operations.md |
 | `src/readablestem/cli/main.py` | `readablestem` command |
-| `src/readablestem/proof/`, `proof/` | the one-command reproduction: code, proof sets, recorded runs; see docs/proof.md |
+| `src/readablestem/proof/`, `proof/` | the public proof: the check of its pins, the proof sets, the recorded runs; see docs/proof.md |
 | `data/gold/` | Committed sample gold set, `manifest.json`, `ATTRIBUTION.md` |
 | `docs/decisions/` | Architecture decision records |
 | `private-inputs/` | **Git-ignored.** Your own course PDFs and any outputs from them |

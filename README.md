@@ -83,7 +83,7 @@ figure is stated for it. Report: [docs/eval-equation-fresh5.md](docs/eval-equati
 
 | Result | When | What it showed |
 |---|---|---|
-| [First registered held-out run](docs/results.md#first-registered-held-out-result-2026-10-14), 15 OpenStax sections, replayed byte for byte by `make proof` ([PROOF.md](PROOF.md)) | 2026-10-14, pipeline 0.4.0 | Equations exactly right end to end 0.504; heading F1 0.961 with every matched heading's level right; 0.971 of figure descriptions passed a model judge; 1.76 required decisions per page. The comparison with the chatbot recipe and three open parsers is in the report |
+| [First registered held-out run](docs/results.md#first-registered-held-out-result-2026-10-14), 15 OpenStax sections, replayed byte for byte by `make proof` at its tag ([PROOF.md](PROOF.md)) | 2026-10-14, pipeline 0.4.0 | Equations exactly right end to end 0.504; heading F1 0.961 with every matched heading's level right; 0.971 of figure descriptions passed a model judge; 1.76 required decisions per page. The comparison with the chatbot recipe and three open parsers is in the report |
 | [The same sections, measured again](docs/results.md#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result) | 2026-10-21, pipeline 0.5.0 and later | Equations 0.596. Not a blind result: the sections had been examined since the registered run |
 | [Scanned and handwritten pages](docs/results.md#scanned-and-handwritten-pages-converted-on-request-2026-10-21) | 2026-10-21 and later | 0.66 of equations exactly right on 9 real papers as scans; 0.566 on 24 held-out pages of real handwriting, with no wrong equation left without a decision |
 | [Development sample](docs/results.md#development-sample-pipeline-040-2026-10-12) | 2026-10-12 | The numbers the CI regression gate compares against. The rules were tuned on these pages, so they flatter the system |
@@ -156,7 +156,7 @@ deploy has to pass.
 | `make ci-local` | what CI's static and pytest jobs run (static on 3.12 and 3.14) | nothing |
 | `make reproduce` | checks every answer-key file against its manifest, checks that each committed report was scored against that data, shows the scorer's ceiling, and prints the committed numbers (read from file, not re-run) | a few seconds; no key, no network |
 | `make reproduce-rerun` | also re-runs the two tasks that call no model (headings and tables) and compares them with the committed reports | network on the first run, Chromium, two font packages ([docs/development.md](docs/development.md)) |
-| `make proof` | replays the recorded held-out run, the chatbot and parser arms included, and writes `PROOF.md` byte for byte | about ten minutes; no key, no network; at the tag `proof-heldout-2026-10` ([docs/proof.md](docs/proof.md)) |
+| `make proof`, at the tag `proof-heldout-2026-10` | replays the recorded held-out run, the chatbot and parser arms included, and writes `PROOF.md` byte for byte | about ten minutes; no key, no network after a 7.5 MB model download ([docs/proof.md](docs/proof.md)) |
 
 The model numbers cost money to make and differ a little on every run, so `make reproduce` does
 not repeat them; it prints the commands with their spend caps. CI also runs the Postgres tests,

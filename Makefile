@@ -1,6 +1,6 @@
 # Common tasks. Everything runs through uv; no global installs needed.
 .PHONY: site sync test test-fast test-network lint fmt check ci-local gold gold-licenses eval-latex-check \
-	table-model fuzz-tables proof proof-check proof-list proof-sources proof-live proof-add-chatbot proof-add-parsers reproduce reproduce-rerun
+	table-model fuzz-tables proof proof-check proof-sources proof-live reproduce reproduce-rerun
 
 # Sample gold set: 3 numbered sections of chapter 2 of OpenStax Physics (CC BY 4.0).
 # Harish picks the real gold-set pages; override with e.g. make gold GOLD_CHAPTER=5.
@@ -98,68 +98,22 @@ heldout-verify:
 heldout-pdfs:  ## print the 15 sections and check the page counts (242)
 	uv run --group browser readablestem eval render --set heldout --all
 
-# One-command reproduction of the public proof (docs/proof.md). `make proof` replays the
-# recorded run committed under proof/bundles/: no key, no network, no cost, same bytes
-# every time, and it writes PROOF.md. The other targets need the browser group
-# (`uv sync --group browser`, `uv run playwright install --with-deps chromium`).
-#   SET=<id>       another proof set (make proof-list)
-#   BUNDLE=<dir>   another recorded run
-#   MAX_USD=<n>    hard spend cap for proof-live (required there)
-#   ENV_FILE=<f>   env file holding OPENAI_API_KEY (ANTHROPIC_API_KEY with --provider
-#                  anthropic, via PROOF_EXTRA) for proof-live (never printed)
-#   RECORD=<dir>   where proof-live writes the new recording (default: outside the repo)
-PROOF_ARGS = $(if $(SET),--set $(SET)) $(if $(BUNDLE),--bundle $(BUNDLE)) $(PROOF_EXTRA)
-
-# The recorded runs were made with the pipeline as it was at PROOF_TAG, and a replay feeds
-# the recorded answers to the pipeline in this checkout: a later commit that changes a
-# model request (or anything else a recording pins) cannot replay them. So the one-command
-# reproduction is pinned to the tag: `git checkout $(PROOF_TAG) && make proof`. On any other
-# commit a failed replay says so instead of leaving a bare traceback. `make proof-check`
-# (pins and hashes, no replay) works on every commit. CI replays at the tag weekly
-# (.github/workflows/proof.yml, job replay); tests/test_proof_pin.py keeps the names equal.
+# The public proof (docs/proof.md). The recorded run was made with the pipeline as it was at
+# PROOF_TAG, and only that pipeline replays it: the commands PROOF.md names run at the tag, and
+# here they say so. CI replays it at the tag weekly (.github/workflows/proof.yml, job replay);
+# tests/test_proof_pin.py keeps the names equal. `make proof-check` works on every commit.
+#   SET=<id>       another proof set of proof/sets/
+#   BUNDLE=<dir>   another copy of the recorded run
 PROOF_TAG = proof-heldout-2026-10
 
-proof:  ## replay the recorded run and write PROOF.md (no key, no network, no cost); reproduce at the tag
-	uv run readablestem proof $(PROOF_ARGS) || { status=$$?; \
-		if [ "$$(git rev-parse -q --verify HEAD 2>/dev/null)" != "$$(git rev-parse -q --verify '$(PROOF_TAG)^{commit}' 2>/dev/null)" ]; then \
-			echo >&2; \
-			echo "make proof failed, and this is not the commit the recorded run belongs to." >&2; \
-			echo "The recording was made with the pipeline at the tag $(PROOF_TAG); this checkout's" >&2; \
-			echo "pipeline can differ from it (a changed model request has no recorded answer), and" >&2; \
-			echo "then a replay cannot reproduce it. That does not mean the proof is broken. To" >&2; \
-			echo "reproduce it:  git checkout $(PROOF_TAG) && make proof" >&2; \
-			echo "Here, 'make proof-check' still checks the pins and the recorded run's hashes." >&2; \
-		fi; \
-		exit $$status; }
+proof proof-sources proof-live:  ## the replay of the recorded run and its source checks: run at the tag
+	@echo "make $@ runs at the commit the recorded run belongs to:" >&2; \
+		echo "  git checkout $(PROOF_TAG) && make table-model && make $@$(if $(SET), SET=$(SET))$(if $(MAX_USD), MAX_USD=$(MAX_USD))" >&2; \
+		echo "Here, 'make proof-check' checks the pins and the recorded run's hashes (docs/proof.md)." >&2; \
+		exit 2
 
 proof-check:  ## check the pins and the recorded run's hashes; run nothing
-	uv run readablestem proof --check $(PROOF_ARGS)
-
-proof-list:
-	uv run readablestem proof --list
-
-# Needs network and Chromium: `uv sync --group browser` and
-# `uv run playwright install --with-deps chromium` (docs/development.md for the fonts).
-# Writes proof/PROOF-sources.md (OUT=<file> to change), never PROOF.md: this check replaces
-# the report with one that holds the fetch and print results, which would leave the tree dirty.
-proof-sources:  ## also fetch the answer key from OpenStax and print the PDFs again (network, Chromium)
-	uv run --group browser readablestem proof --verify-sources --out $(or $(OUT),proof/PROOF-sources.md) $(PROOF_ARGS)
-
-# A live run of the default set records about $0.30 and stops without a result below that:
-# use MAX_USD=0.50 or more. Needs Chromium like proof-sources.
-proof-live:  ## re-call the models (costs money, needs Chromium): make proof-live MAX_USD=2 ENV_FILE=.env
-	@test -n "$(MAX_USD)" || { echo "usage: make proof-live MAX_USD=<dollars> [ENV_FILE=.env] [SET=<id>]"; exit 2; }
-	uv run $(if $(ENV_FILE),--env-file $(ENV_FILE)) --group browser readablestem proof --live \
-		--max-usd $(MAX_USD) $(if $(RECORD),--record $(RECORD)) $(PROOF_ARGS)
-
-
-proof-add-chatbot:  ## record the chatbot arms into a recorded run: make proof-add-chatbot MAX_USD=10 ENV_FILE=.env
-	@test -n "$(MAX_USD)" || { echo "usage: make proof-add-chatbot MAX_USD=<dollars> [ENV_FILE=.env] [SET=<id>]"; exit 2; }
-	uv run $(if $(ENV_FILE),--env-file $(ENV_FILE)) --group browser readablestem proof --add-systems chatbot \
-		--max-usd $(MAX_USD) $(PROOF_ARGS)
-
-proof-add-parsers:  ## record the open parsers (hours, resumable; run `make -C proof/parsers setup` once)
-	uv run readablestem proof --add-systems parsers $(PROOF_ARGS)
+	uv run readablestem proof --check $(if $(SET),--set $(SET)) $(if $(BUNDLE),--bundle $(BUNDLE))
 
 # The static reviewer demo (docs/site.md): plain HTML written from committed results and
 # the app's proof numbers (web/proof_facts.json) into site/_build (OUT=<dir> for another folder). No key, no network, no model

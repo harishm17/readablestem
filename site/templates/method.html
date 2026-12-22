@@ -11,7 +11,7 @@
   <li>Each section is printed to a PDF from OpenStax's web page, using this project's own print
     stylesheet. These are not the publisher's PDFs.</li>
   <li>ReadableSTEM converts the PDF. Its output is scored against the answer key.</li>
-  <li>The run is recorded. <code>make proof</code> replays the recording with no key, no network
+  <li>The run is recorded. At its tag, <code>make proof</code> replays the recording with no key, no network
     and no cost, and writes <a href="{{ repo_url }}/blob/main/PROOF.md">PROOF.md</a>. A continuous
     integration job checks that the committed file is what the command writes.</li>
 </ol>

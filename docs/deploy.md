@@ -199,8 +199,7 @@ processor for the app, so the privacy page changes with the setting and
    header). Set it only for such a key; the settings cannot tell the two kinds of key apart
    (the key text does not say), so a deployment with an organization-level key and no id
    starts, and then fails each model call with that 400 (`call:<model>:outcome:api_error`
-   in the aggregates, HTTP status 400 in the log lines). The proof's one-request API check
-   (`readablestem proof --live --provider anthropic`) names the missing id.
+   in the aggregates, HTTP status 400 in the log lines).
 2. Cap spend in the Console: **Settings > Limits** for the workspace (a monthly spend limit)
    and usage alerts, the same two layers as step 2 above. The app's own caps still apply.
 3. In `deploy/.env.deploy` set `MODEL_PROVIDER=anthropic`, leave `ANTHROPIC_API_KEY` empty

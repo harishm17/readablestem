@@ -28,10 +28,9 @@ On this page: [Results and how they are measured](#results-and-how-they-are-meas
 | What are all the results, and which were measured on documents the system had never seen? | [results.md](results.md) |
 | What is the newest registered result, and what may be claimed from it? | [eval-equation-fresh5.md](eval-equation-fresh5.md) (fresh5, 26 documents, 2026-11-04: no difference from the Opus chatbot this set can detect) |
 | How is quality measured, on what data, with what error bars? | [eval.md](eval.md): "The idea", "Metrics", "Results", then "What the numbers do not show" |
-| How is the recorded proof run replayed with one command (`make proof`)? | [proof.md](proof.md); [../PROOF.md](../PROOF.md) |
+| How is the recorded proof run replayed with one command (`make proof` at its tag)? | [proof.md](proof.md); [../PROOF.md](../PROOF.md) |
 | What does the current system score on the held-out sections (a re-measurement, not blind)? | [remeasurement-2026-10-21.md](remeasurement-2026-10-21.md) |
 | Which equation scores are secondary, and what do they say about the held-out run? | [eval-secondary-metrics.md](eval-secondary-metrics.md) |
-| How is the invented-content rate (output the PDF does not support) computed? | [eval-invented.md](eval-invented.md) |
 | Why does the app ask a person about some conversions and not others? | [steps.md](steps.md); [eval.md](eval.md), "Review load" |
 
 ## Evaluation reports
