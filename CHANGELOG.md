@@ -14,6 +14,10 @@
   detector is stopped. One test says a box is a picture (four drawn shapes with no text on them, or
   pictures over 5 % of it) where there were three, and one rule says what a "Table N" line proves.
   Two unruled tables in one box now stay one table.
+- The rows above the first rule drawn across a table are its header, also when they hold numbers
+  ("Region | 2019 | 2020"): a value in the first row kept it from being marked.
+- A table with no caption is called "Untitled table 1 of 2" to a screen reader, not "Table 2 of 4",
+  which stood beside another table's printed "Table 3".
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

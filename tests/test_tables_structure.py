@@ -122,6 +122,20 @@ def test_a_booktabs_table_with_text_in_one_column_is_kept(no_detector, body_x, f
     ]
 
 
+def test_the_row_over_a_tables_only_inner_rule_is_its_header_even_when_it_holds_numbers():
+    # Years, as any value, kept the first row from being read as a header; the rule says it is.
+    def fill(page):
+        rows = [["Region", "2019", "2020"], ["North", "14", "15"], ["South", "21", "19"]]
+        for r, cells in enumerate([*rows, ["East", "8", "11"], ["West", "12", "13"]]):
+            for c, text in enumerate(cells):
+                write(page, 90 + 130 * c, 142 + 18 * r + (4 if r else 0), text)
+        for y, width in ((128, 1.2), (149, 0.6), (225, 1.2)):
+            rule(page, y, width)
+
+    [table] = [e for e in analyze(pdf(fill)).elements if e.kind == Kind.TABLE]
+    assert table.table.header_rows == 1
+
+
 def test_a_framed_note_with_a_title_and_text_is_not_a_sparse_table(no_detector):
     def note(page):
         rule(page, 100, 1.2)

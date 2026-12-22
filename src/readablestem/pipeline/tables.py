@@ -2642,14 +2642,15 @@ def _rounded(box: BBox) -> BBox:
     return (round(box[0], 2), round(box[1], 2), round(box[2], 2), round(box[3], 2))
 
 
-def _with_headers(grid: TableGrid, header_rows: int) -> TableGrid:
+def _with_headers(grid: TableGrid, header_rows: int, *, ruled: bool = False) -> TableGrid:
     """Mark the top `header_rows` rows as column headers, fewer if a cell would span from
     them into the body; none for a one-row grid. Empty cells there stay data cells. Rows
-    that look like a label and its value ("Mass | 2 kg") are not headers, whatever states them."""
+    that look like a label and its value ("Mass | 2 kg") are not headers, whatever states them,
+    but for a rule drawn under them (`ruled`, `_rows_over_rule`): years are headers too."""
     count = max(0, min(header_rows, grid.rows - 1))
     while count and any(c.row < count < c.row + c.row_span for c in grid.cells):
         count -= 1
-    if any(c.row < count and _QUANTITY.match(c.text) for c in grid.cells):
+    if not ruled and any(c.row < count and _QUANTITY.match(c.text) for c in grid.cells):
         count = 0  # "Mass | 2 kg": a label and its value, not a header row
     cells = [
         c.model_copy(update={"header": "col" if c.row < count and not c.is_empty else None})
@@ -3222,6 +3223,7 @@ def _build(
         # cell grid (the table's own).
         candidates.append((REASON_TEXT_CELLS, *cells))
     best: tuple[int, int, TableGrid, str] | None = None
+    ruled_off = 0
     for attempt in range(2):
         for rank, (reason, slots, header_rows) in enumerate(candidates):
             score = misfit(slots, text)
@@ -3230,6 +3232,7 @@ def _build(
             grid = fill(slots, text.words, header_rows=header_rows, clean=clean)
             if grid is not None:
                 best = (score, rank, grid, reason)
+                ruled_off = _rows_over_rule(view, box, slots, text.words)
         if best is not None or cells is None or attempt:
             break
         # Nothing else gave a grid (no model, and a box grown past the detector's): the
@@ -3238,17 +3241,19 @@ def _build(
     if best is None:
         judgement.verdict = "no_structure"
         return None
+    grid = best[2]
+    if ruled_off > grid.header_rows:
+        grid = _with_headers(grid, ruled_off, ruled=True)
     return PageTable(
         bbox=_rounded(box),
-        grid=best[2],
+        grid=grid,
         caption=None,
         lines=set(picks),
         picks=picks,
         paths=set(),
         reasons=[*judgement.reasons, best[3]],
-        column_edges=_column_edges(best[2]),
-        layout_grid=is_layout_grid(best[2])
-        and (proposal.source != SOURCE_TEXT or _bold_terms(text)),
+        column_edges=_column_edges(grid),
+        layout_grid=is_layout_grid(grid) and (proposal.source != SOURCE_TEXT or _bold_terms(text)),
     )
 
 
@@ -3423,35 +3428,42 @@ def _text_slots(view: _PageView, box: BBox, text: _Grid) -> tuple[list[Slot], in
         for c in range(text.columns):
             if c not in taken:
                 slots.append(Slot(r, c, 1, 1, (xs[c], edges[r], xs[c + 1], edges[r + 1])))
-    return slots, _text_header_rows(view, box, text, rows, tops, bottoms, by_line)
-
-
-def _text_header_rows(
-    view: _PageView,
-    box: BBox,
-    text: _Grid,
-    rows: list[list[int]],
-    tops: dict[int, float],
-    bottoms: dict[int, float],
-    by_line: dict[int, list[_Seg]],
-) -> int:
-    """Header rows of a text-set table: the rows above the first rule that runs between two
-    rows (booktabs' midrule), at most three; without one, the first row when it holds no
-    value and a row below does."""
-    rules = [
-        pos
-        for pos, covered in _merged_rules(view.hsegs, box[0], box[2], (box[1], box[3]))
-        if covered >= ROW_RULE_SPAN * (box[2] - box[0])
-    ]
-    for k in range(1, min(4, len(rows))):
-        gap = (bottoms[rows[k - 1][-1]], tops[rows[k][0]])
-        if any(gap[0] - 1.0 <= y <= gap[1] + 1.0 for y in rules):
-            return k
 
     def values(row: list[int]) -> bool:
         return any(_QUANTITY.match(s.text) for line in row for s in by_line[line])
 
-    return int(not values(rows[0]) and any(values(row) for row in rows[1:]))
+    # the first row is a header when it holds no value and a row below does
+    return slots, int(not values(rows[0]) and any(values(row) for row in rows[1:]))
+
+
+def _rows_over_rule(view: _PageView, box: BBox, slots: list[Slot], words: Sequence[_Word]) -> int:
+    """The header rows the drawn rules state: the rows above the first rule that runs between
+    two rows, at most three and fewer than are below it (booktabs' midrule). 0 where no rule
+    does, or one runs between every two rows and tells none from the others."""
+    placed = _place(slots, words)
+    if placed is None:
+        return 0
+    kept, _, _, owners = placed
+    tops: dict[int, float] = {}
+    bottoms: dict[int, float] = {}
+    for word, owner in zip(words, owners, strict=True):
+        slot = kept[owner]
+        if slot.row_span == 1:
+            tops[slot.row] = min(tops.get(slot.row, word.y0), word.y0)
+            bottoms[slot.row] = max(bottoms.get(slot.row, word.y1), word.y1)
+    drawn = _merged_rules(view.hsegs, box[0], box[2], (box[1], box[3]))
+    widest = max((covered for _, covered in drawn), default=0.0)
+    # (the rule under a heading of some columns, booktabs' cmidrule, is shorter)
+    rules = [pos for pos, covered in drawn if covered >= widest - EXTENT_TOL]
+    rows = sorted(tops)
+    ruled = [
+        k
+        for k in range(1, len(rows))
+        if any(bottoms[rows[k - 1]] - 1.0 <= y <= tops[rows[k]] + 1.0 for y in rules)
+    ]
+    if not ruled or len(ruled) == len(rows) - 1:
+        return 0
+    return rows[ruled[0]] if ruled[0] <= min(3, (len(rows) - 1) // 2) else 0
 
 
 def _header_rows_at(slots: list[Slot], proposal: Proposal) -> int:

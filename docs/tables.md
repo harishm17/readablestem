@@ -158,8 +158,7 @@ what is drawn on the page, not on its tables:
    splits between cells, or puts side by side in one cell); on a tie, the drawn grid,
    then SLANet-plus, then PyMuPDF. A fourth, the
    **text cell grid** (`_text_slots`: columns between the gutters, a row for each line with text
-   in the first column, the wrapped end of a cell stays in its row, header rows above the first
-   rule between rows), is the structure of a box found from the text, where on a tie it beats a
+   in the first column, the wrapped end of a cell stays in its row), is the structure of a box found from the text, where on a tie it beats a
    model's reading (SLANet-plus joins neighboring rows of a list), and of last resort for any
    box that no other structure fits.
    Without the model file (a fallback for environments without SLANet-plus: the production image
@@ -179,9 +178,11 @@ what is drawn on the page, not on its tables:
    flattened exponent never reads as other digits. Other math in a cell is flattened
    to its characters (`K = ¹2mv²` for `K = ½mv²`); the table step's model gives LaTeX
    for math cells.
-5. **Headers.** The top rows are column headers when SLANet-plus or PyMuPDF marks them,
+5. **Headers.** The rows above the first rule that runs the table's width between two rows
+   are column headers, years and other numbers among them (`_rows_over_rule`), unless a rule
+   runs between every two rows. Else the top rows are when SLANet-plus or PyMuPDF marks them,
    except when a header cell starts with a number ("Mass | 2 kg" is a label and its
-   value) or a header cell would span into the body. Empty cells are never headers.
+   value). A header cell never spans into the body. Empty cells are never headers.
 6. **Data or layout** (the local data-vs-layout check). Without a "Table N" caption, a
    **grid of terms** (`is_term_grid`: at least three columns and at most six rows, no
    digit, every term at most four words with a word of three letters or more, no term
@@ -620,9 +621,9 @@ keyboard user can only scroll a box that takes focus, and a tab stop on every sm
 table would make a long document tedious. A table with no caption is named on the table
 and on its box (`assemble_tables.table_names`), never with an invented caption: a part
 that goes on from a captioned table on the page before is "<caption>, continued", any
-other is "Table 2 of 4", counted over the tables written as tables ("Table" when there is
-one), as sidebars are counted, so a screen reader's list of tables and regions tells them
-apart. The width estimate (`estimate_min_width_em`:
+other is "Untitled table 1 of 2", counted over the tables with no name of their own ("Untitled
+table" when there is one), so a screen reader's list of tables and regions tells them apart
+and no name is taken for a table's printed number. The width estimate (`estimate_min_width_em`:
 per column the longest word at 0.6 em a character, or a math cell's estimated width,
 plus 1.4 em of padding and borders a cell; tab stop from 13 em of the 16 em available)
 errs wide, so that no table overflows without being a tab stop. A proposal without a
