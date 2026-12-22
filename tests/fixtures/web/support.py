@@ -340,6 +340,14 @@ def login(client: TestClient, email: str):
     return client.post("/dev-login", data={"csrf_token": token, "email": email})
 
 
+def cookie_payload(client: TestClient) -> str:
+    """The text inside the signed session cookie (it is readable by its owner)."""
+    value = next(iter(client.cookies.jar)).value
+    assert value
+    body = value.split(".")[0]
+    return base64.b64decode(body + "=" * (-len(body) % 4)).decode("utf-8", "replace")
+
+
 def token(client: TestClient, path: str = "/app") -> str:
     return csrf_from(client.get(path).text)
 

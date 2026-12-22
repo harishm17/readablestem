@@ -10,7 +10,6 @@ the upload route, the page that opens a document and the scheduler's endpoint.
 
 from __future__ import annotations
 
-import base64
 import json
 import logging
 from datetime import UTC, datetime, timedelta
@@ -23,6 +22,7 @@ from fixtures.web.support import (
     BOB,
     SECRETS,
     WebEnv,
+    cookie_payload,
     job_id_from,
     login,
     make_pdf,
@@ -74,13 +74,6 @@ def dump(env, *, skip: set[str] = frozenset()) -> dict[str, str]:
 def count(env, model) -> int:
     with session_scope(env.ctx.factory) as session:
         return int(session.scalar(select(func.count()).select_from(model)) or 0)
-
-
-def cookie_payload(client) -> str:
-    """The text inside the signed session cookie (it is readable by its owner)."""
-    value = next(iter(client.cookies.jar)).value
-    body = value.split(".")[0]
-    return base64.b64decode(body + "=" * (-len(body) % 4)).decode("utf-8", "replace")
 
 
 @pytest.fixture
