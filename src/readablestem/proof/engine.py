@@ -167,37 +167,6 @@ def run_proof(opts: ProofOptions, say: Callable[[str], None] = print) -> ProofRe
     return _replay(pset, opts, Bundle.open(bundle_dir), say, mode="replay")
 
 
-def check_proof(opts: ProofOptions) -> list[PinCheck]:
-    """Pins and bundle integrity only: no run. Raises on a mismatch."""
-    pset = registry.resolve_set(opts.root, opts.set_id)
-    bundle_dir = opts.bundle_dir or opts.root / pset.bundle
-    checks: list[PinCheck] = []
-    prereg = registry.check_prereg(pset, opts.root)
-    if prereg is not None:
-        checks.append(prereg)
-    try:
-        bundle = Bundle.open(bundle_dir)
-    except BundleError as exc:
-        checks.append(PinCheck("recorded run", "absent", str(exc)))
-        bundle = None
-    if bundle is not None:
-        problems = bundle.verify()
-        checks.append(
-            PinCheck("recorded run", "mismatch", "; ".join(problems[:3]))
-            if problems
-            else PinCheck("recorded run", "ok", f"{len(bundle.files)} files match the manifest")
-        )
-        if bundle.set_id != pset.id:
-            checks.append(PinCheck("recorded run", "mismatch", f"made for {bundle.set_id!r}"))
-    gold = (opts.root / pset.gold_dir) if pset.gold_dir else (bundle.gold_dir if bundle else None)
-    if gold is not None and (gold / "manifest.json").is_file():
-        checks.extend(registry.check_gold(gold, pset))
-    else:
-        checks.append(PinCheck("gold manifest", "absent", "no committed copy of the answer key"))
-    registry.require_ok(checks)
-    return checks
-
-
 def _replay(
     pset: ProofSet, opts: ProofOptions, bundle: Bundle, say: Callable[[str], None], *, mode: str
 ) -> ProofResult:

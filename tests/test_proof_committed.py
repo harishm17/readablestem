@@ -12,8 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from readablestem.proof import engine, registry
+from readablestem.proof import registry
 from readablestem.proof.bundle import Bundle
+from readablestem.proof.check import check_proof
 from readablestem.proof.report import wording_problems
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,7 +37,7 @@ def test_the_committed_recorded_run_matches_its_pins_and_its_hashes():
     pset = registry.resolve_set(ROOT, None)
     if not (ROOT / pset.bundle / "bundle.json").is_file():
         pytest.skip(f"no recorded run committed for {pset.id}")
-    checks = engine.check_proof(engine.ProofOptions(root=ROOT))
+    checks = check_proof(ROOT)
     by_name = {c.name: c.status for c in checks}
     assert by_name["recorded run"] == "ok"
     assert by_name["gold manifest"] == "ok" and by_name["gold files"] == "ok"

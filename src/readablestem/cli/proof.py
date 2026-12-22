@@ -53,6 +53,7 @@ def _say(message: str) -> None:
 def _cmd_proof(args: argparse.Namespace) -> int:
     from readablestem.cli.main import project_root
     from readablestem.proof import engine, registry
+    from readablestem.proof.check import check_proof
 
     root = project_root()
     try:
@@ -95,7 +96,7 @@ def _cmd_proof(args: argparse.Namespace) -> int:
             engine.add_systems(opts, args.add_systems, _say, arms=args.arms or None)
             return 0
         if args.check:
-            for check in engine.check_proof(opts):
+            for check in check_proof(root, args.set, args.bundle):
                 print(f"{check.status:<8} {check.name}: {check.detail}")
             return 0
         result = engine.run_proof(opts, _say)
