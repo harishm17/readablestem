@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
+
+- A file is made and handed out from one version of the document: a change made while the file is
+  being built (a title, a contact line, a decision) can no longer be missing from it, or let a
+  document with a decision open out as a ready file, in any download, view, Listen page or zip.
+
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 
 - A passage the page reader left out that the text-layer check cannot put back (20 letters or

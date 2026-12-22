@@ -284,10 +284,19 @@ def _link_ctx(request: Request):
     return ctx
 
 
+def _ready_to_publish(job: Job) -> None:
+    if output.export_state(job).key != output.READY:
+        raise links.LinkError("class-link-heading", NOT_READY_FOR_LINK)
+
+
 def _publish(ctx, session, job: Job, user) -> str:
-    """Make the published copy from the ready, up-to-date student file; its version id.
-    `StorageRefused` or `StorageFull` when the copy does not fit the person's allowance."""
+    """Make the published copy from the ready, up-to-date student file; its version id. The
+    caller holds the row. `links.LinkError` when the document is not ready once its file is up
+    to date; `StorageRefused` or `StorageFull` when the copy does not fit the person's
+    allowance."""
+    _ready_to_publish(job)
     job = current_html(ctx, session, job)
+    _ready_to_publish(job)
     html = job.html or ""
     old = links.published(session, job.id)
     storage.check_room(
@@ -328,7 +337,7 @@ def make_link(
         owned_id, title = job.id, _title(job)
         problem: dict[str, str] | None = None
         token = ""
-        if output.export_state(job).key != output.READY:
+        if output.export_state(job).key != output.READY:  # before the link's fields are read
             problem = {"field_id": "class-link-heading", "message": NOT_READY_FOR_LINK}
         else:
             try:
@@ -448,18 +457,16 @@ def _link_change(request: Request, job_id: str, user, action: str) -> Response:
                     "paused." if action == "pause" else "not paused."
                 )
         elif row is not None and links.is_live(row, serving=False):
-            if output.export_state(job).key != output.READY:
-                words = NOT_READY_FOR_LINK
+            try:
+                version = _publish(ctx, session, job, user)
+                words = f"The published copy is now version {version}."
+                kind = "success"
+            except links.LinkError as exc:
+                words, kind = exc.message, "warning"
+            except (storage.StorageRefused, storage.StorageFull):
+                session.rollback()
+                words = NO_ROOM_FOR_LINK
                 kind = "warning"
-            else:
-                try:
-                    version = _publish(ctx, session, job, user)
-                    words = f"The published copy is now version {version}."
-                    kind = "success"
-                except (storage.StorageRefused, storage.StorageFull):
-                    session.rollback()
-                    words = NO_ROOM_FOR_LINK
-                    kind = "warning"
     log_event(logger, "link_changed", job_id=owned_id, action=action)
     flash(request, words, undo=False, kind=kind)
     return RedirectResponse(f"/jobs/{owned_id}/share", status_code=303)

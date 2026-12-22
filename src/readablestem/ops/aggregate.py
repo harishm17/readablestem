@@ -52,7 +52,7 @@ Review actions ("review:edit") are counted by `ops.retention` when the job is de
 because reviewers can act until then. The document checks are those stored with the
 result when it is aggregated: the HTML is made again, and the checks re-run, when somebody
 asks for the file after a review decision (web/review.py `rerender_html`, web/routes/jobs.py
-`current_html`), and there is no snapshot of the pipeline's own, so a job reviewed before
+`current_file`), and there is no snapshot of the pipeline's own, so a job reviewed before
 the hourly aggregation counts the checks of the last file made: its reviewed file once the
 instructor has downloaded, viewed or opened it, the file from before the decisions if not
 (`jobs.html_stale` says which). A file made by an older renderer is made again the same

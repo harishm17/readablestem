@@ -28,7 +28,7 @@ from datetime import datetime
 
 from pydantic import ValidationError
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from readablestem.core.types import DocumentResult, Fix
 from readablestem.pipeline import (
@@ -54,12 +54,15 @@ class KeptPart:
     pages: tuple[int, ...]  # 0-based pages of the source this part holds
 
 
-def kept_parts(session: Session, job: Job, now: datetime | None = None) -> list[KeptPart]:
+def kept_parts(
+    session: Session, job: Job, now: datetime | None = None, *, to_join: bool = False
+) -> list[KeptPart]:
     """The finished parts of `job`'s source that its owner still keeps, in page order.
     `job` must be a part; one that is not has none. A part with a decision still open is a
     draft and is held back by the same rule as a download (`web.output.export_state`). When two
     parts name a page in common (the same pages converted twice) the newest is kept and the
-    older one left out, so the file never holds a page twice."""
+    older one left out, so the file never holds a page twice. `to_join`: read each part's result
+    with its row, so what is joined is what was asked whether it is ready."""
     # Imported here: `output` imports the app's dependencies, which import the worker, and the
     # worker imports this module. At the top it made `import readablestem.web.worker` fail on
     # its own (the proof report's limits table, tests/test_ops_limits.py run alone).
@@ -67,16 +70,17 @@ def kept_parts(session: Session, job: Job, now: datetime | None = None) -> list[
 
     if not job.part_group:
         return []
+    asked = select(Job)
+    if to_join:
+        asked = asked.options(undefer(Job.result_json)).execution_options(populate_existing=True)
     rows = session.scalars(
-        select(Job)
-        .where(
+        asked.where(
             Job.part_group == job.part_group,
             Job.user_id == job.user_id,  # never another person's, even in the same group
             Job.status == JobStatus.DONE,
             Job.retain_until > (now or utcnow()),
             Job.result_json.is_not(None),
-        )
-        .order_by(Job.created_at.desc(), Job.id)
+        ).order_by(Job.created_at.desc(), Job.id)
     ).all()
     kept: list[KeptPart] = []
     taken: set[int] = set()

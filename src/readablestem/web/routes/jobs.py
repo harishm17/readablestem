@@ -18,12 +18,12 @@ import logging
 import re
 import time
 import unicodedata
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from functools import partial
 from pathlib import PurePosixPath
-from typing import Annotated, Any
+from typing import Annotated, Any, NamedTuple
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Query, Request
@@ -481,6 +481,7 @@ def job_access(
     need: str = shares.VIEW,
     *,
     lock: bool = False,
+    again: bool = False,
 ) -> Job:
     """The one check of who may use a document (G1). Returns the job, or raises a page.
 
@@ -497,12 +498,14 @@ def job_access(
 
     A job past its `retain_until` counts as deleted even before the hourly purge removes it,
     so the retention promise does not depend on the scheduler running on time; that holds for
-    every right, and the shares go with the job."""
+    every right, and the shares go with the job.
+
+    `again`: read the row as it is now, also when the session has read this job before."""
     if need not in shares.RANK:
         raise ValueError(f"unknown access {need!r}")
     if not JOB_ID.match(job_id):
         raise PageError(404, *NOT_FOUND)
-    job = session.get(Job, job_id, with_for_update=lock or None)
+    job = session.get(Job, job_id, with_for_update=lock or None, populate_existing=again)
     if job is None:
         raise _missing(session, job_id, user, job)
     if expired(job):  # before any share or course grant is read
@@ -596,26 +599,134 @@ def _out_of_date(job: Job) -> bool:
     return job.has_html and (job.html_version or 0) < assemble.RENDER_VERSION
 
 
-# A render that finds the result changed under it (a review write came meanwhile) is made again
-# from the new result, at most this many times in all; the last one is then served unstored.
+# A render that finds the document changed under it (a review write, a new title, a new
+# conversion came meanwhile) is made again from what is stored now, at most this many times in
+# all; the last one holds the row, so nothing can change under it.
 RENDER_TRIES = 3
 
 
+def _moves(job: Job) -> tuple[str, int, int, int]:
+    """What changes whenever anything a file is made from does: the job's status, the claims
+    (a conversion replaces the result and the crops), the review writes, and the output's own
+    count, which the title, the contact line and the language raise too."""
+    return job.status, job.attempts or 0, job.result_version or 0, job.output_version or 1
+
+
+def _unchanged(session: Session, job: Job) -> bool:
+    """Is the row still as `job` was read?"""
+    now = session.execute(
+        select(Job.status, Job.attempts, Job.result_version, Job.output_version).where(
+            Job.id == job.id
+        )
+    ).first()
+    return now is not None and tuple(now) == _moves(job)
+
+
+def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
+    """Make `job`'s HTML file again from its stored result and store it. False when the row
+    changed meanwhile: nothing is stored then, and the caller reads the job again.
+
+    The store is one conditional UPDATE, only while the row still says everything the render
+    was made from (`_moves`). What the list and the draft gate read of a result
+    (`documents.list_facts`, `states.finished_facts`) is stored with it, as the render can open
+    a decision (`decoration.settle`): the gate then answers for this file, not the one before."""
+    from readablestem.web.review import rerender_job_html
+
+    status, attempts, result_version, output_version = _moves(job)  # before the render
+    try:
+        result = DocumentResult.model_validate(job.result_json or {})
+        with notation.in_force(ctx.factory, ctx.settings, job.id):
+            html = rerender_job_html(
+                job,
+                result,
+                _crops(session, job.id),
+                checked_on=last_decision(session, job),
+                math_alttext=ctx.settings.mathml_alttext,
+            )
+    except Exception as exc:
+        if job.html_stale or job.html is None:
+            raise  # a review write changed the result: no stored page says what it says
+        # Only the renderer is newer. The stored page is still this result's page, so it
+        # is served as it was before pages were made again; the failure is ours to read.
+        log_exception(logger, "older_page_not_remade", exc, job_id=job.id)
+        return True
+    stored = result.model_dump(mode="json", exclude={"html"})
+    still_open, title = documents.list_facts(stored, job.filename)
+    made = {
+        "html": html,
+        "html_version": assemble.render_version(html),
+        "result_json": stored,
+        "html_stale": False,
+        "open_decisions": still_open,
+        "result_title": title,
+        "state_facts": None if still_open else states.finished_facts(stored),
+    }
+    if not rowcount(
+        session.execute(
+            update(Job)
+            .where(
+                Job.id == job.id,
+                Job.status == status,
+                Job.attempts == attempts,
+                Job.result_version == result_version,
+                Job.output_version == output_version,
+            )
+            .values(**made)
+            .execution_options(synchronize_session=False)
+        )
+    ):
+        return False
+    for name, value in made.items():  # the row object says it without being written again
+        set_committed_value(job, name, value)
+    return True
+
+
 def current_html(ctx: AppContext, session: Session, job: Job) -> Job:
-    """`job` with its HTML file up to date.
+    """`job`, whose row the caller holds (`job_access(..., lock=True)`), with its HTML file up
+    to date. A caller that does not hold the row goes through `current_file`. The render can
+    open a decision, so ask `output.export_state` after this too."""
+    if job.status == JobStatus.DONE and _out_of_date(job) and not _remade(ctx, session, job):
+        raise RuntimeError("the job's row changed under a lock")
+    return job
+
+
+class CurrentFile[T](NamedTuple):
+    """What `current_file` read of a job: the row, its state, and `read`'s answer."""
+
+    job: Job
+    state: output.ExportState
+    taken: T
+
+
+def current_file[T](
+    ctx: AppContext,
+    session: Session,
+    job_id: str,
+    user: CurrentUser,
+    allow: Callable[[Job, str], output.ExportState],
+    read: Callable[[Job, output.ExportState], T],
+) -> CurrentFile[T]:
+    """The one way a route takes a finished document: brought up to date, allowed, and read,
+    all from one version of it.
+
+    `allow(job, role)` is the route's gate (`output.check`, `output.shown`, ...): it returns the
+    state or raises the refusal. It is asked before anything is made, so a refusal costs no
+    render, and again of the file that was made, so what leaves is what the gate allowed: the
+    draft banner, the file's name, the open count, the confirm token and the person's right are
+    all of the version served. `read(job, state)` takes what the route needs of it; it may
+    render (`served_html`) but not write.
 
     A review write changes the stored result and only marks the file out of date
-    (`Job.html_stale`): a run of clicks costs one render, made here when somebody asks for
-    the file or for the checks of it (download, view, Canvas, the job page). The student
-    note's date is the day of the last decision, not of the render.
+    (`Job.html_stale`): a run of clicks costs one render, made here when somebody asks for the
+    file or for the checks of it. The student note's date is the day of the last decision, not
+    of the render.
 
-    The render holds no lock on the row (a dense 100-page document takes seconds, a scanned
-    one twenty, and every write to the job and every other render of it would wait that long,
-    each holding a pooled connection). It is stored by one conditional UPDATE, only while the
-    row still holds the result it was made from (the same `result_version` and `attempts`).
-    A review write or a new conversion that came meanwhile wins: the page is made again from
-    what is stored now, and after `RENDER_TRIES` renders the last one is served without
-    being stored (the next request makes it again).
+    A render holds no lock on the row (a dense 100-page document takes seconds, a scanned one
+    twenty, and every write to the job and every other render of it would wait that long, each
+    holding a pooled connection). A write that comes meanwhile wins: the job is read, asked for
+    and made again, and the last of `RENDER_TRIES` holds the row, so it always ends with the
+    document as it is. No file of an earlier version is ever served. The session's work so
+    far is committed after a render, so call this before any write of the route's own.
 
     A page made by an older renderer is out of date too (`assemble.RENDER_VERSION`, written
     in the page's head): it is made again once from the stored result, so a fix to the
@@ -623,60 +734,30 @@ def current_html(ctx: AppContext, session: Session, job: Job) -> Job:
     stored elements and decisions are not touched; the stored checks become those of the
     new page. If that fails, the stored page is served as it is and the failure is logged
     (`older_page_not_remade`): a release must not turn a document that opened into an error."""
-    from readablestem.web.review import rerender_job_html
+
+    def allowed(job: Job) -> output.ExportState:
+        return allow(job, role_of(session, job, user))
 
     for tries_left in range(RENDER_TRIES, 0, -1):
-        if job.status != JobStatus.DONE or not _out_of_date(job):
-            return job
-        version, attempts = job.result_version or 0, job.attempts or 0
-        try:
-            result = DocumentResult.model_validate(job.result_json or {})
-            with notation.in_force(ctx.factory, ctx.settings, job.id):
-                html = rerender_job_html(
-                    job,
-                    result,
-                    _crops(session, job.id),
-                    checked_on=last_decision(session, job),
-                    math_alttext=ctx.settings.mathml_alttext,
-                )
-        except Exception as exc:
-            if job.html_stale or job.html is None:
-                raise  # a review write changed the result: no stored page says what it says
-            # Only the renderer is newer. The stored page is still this result's page, so it
-            # is served as it was before pages were made again; the failure is ours to read.
-            log_exception(logger, "older_page_not_remade", exc, job_id=job.id)
-            return job
-        made = {
-            "html": html,
-            "html_version": assemble.render_version(html),
-            "result_json": result.model_dump(mode="json", exclude={"html"}),
-            "html_stale": False,
-        }
-        stored = rowcount(
-            session.execute(
-                update(Job)
-                .where(
-                    Job.id == job.id,
-                    Job.status == JobStatus.DONE,
-                    Job.result_version == version,
-                    Job.attempts == attempts,
-                )
-                .values(**made)
-                .execution_options(synchronize_session=False)
-            )
-        )
-        if stored or tries_left == 1:
-            # What was stored (or, after the last try, what is served): the row object says
-            # it without being written again.
-            for name, value in made.items():
-                set_committed_value(job, name, value)
-            return job
-        session.refresh(job)
-    return job
+        last = tries_left == 1
+        job = job_access(session, job_id, user, VIEW, lock=last, again=True)
+        state = allowed(job)
+        if job.status == JobStatus.DONE and _out_of_date(job):
+            remade = _remade(ctx, session, job)
+            if not last:  # the last try keeps the row until the request ends
+                session.commit()
+            if not remade:
+                continue
+            state = allowed(job)
+        taken = read(job, state)
+        if last or _unchanged(session, job):
+            return CurrentFile(job, state, taken)
+    raise RuntimeError("the job's row changed under a lock")
 
 
 def served_html(ctx: AppContext, session: Session, job: Job, state: output.ExportState) -> str:
-    """The HTML as it leaves, for a `job` whose file is up to date (`current_html`).
+    """The HTML as it leaves, for a `job` whose file is up to date (what a route's `read` gives
+    `current_file`).
 
     A finished file is the stored student file as it is. A draft is made again from the stored
     result in the checker's words (`assemble.CHECKER`: "Check it against the original." and
@@ -1962,10 +2043,10 @@ def _course_error_page(
 
 def load_job_status(request: Request, job_id: str, user: CurrentUser) -> JobView:
     """The job's view model with the job page's data and its state (`web.states`), from one
-    read."""
+    version of the job (`current_file`), whatever state it is in."""
     ctx = get_ctx(request)
-    with session_scope(ctx.factory) as session:
-        job = current_html(ctx, session, job_access(session, job_id, user, VIEW))
+
+    def viewed(job: Job, _state: output.ExportState) -> JobView:
         # Today's budget matters to a waiting job and to the parts listed beside one.
         waits = job.status == JobStatus.QUEUED or bool(job.part_group)
         closed = waits and conversions_closed(ctx, user) is not None
@@ -1976,6 +2057,11 @@ def load_job_status(request: Request, job_id: str, user: CurrentUser) -> JobView
             role=shares.role_of(session, job, user) or VIEW,
             context=states.Context(budget_closed=closed, settings=ctx.settings),
         )
+
+    with session_scope(ctx.factory) as session:
+        return current_file(
+            ctx, session, job_id, user, lambda job, _role: output.export_state(job), viewed
+        ).taken
 
 
 def status_context(request: Request, job: JobView) -> dict[str, Any]:
@@ -2575,16 +2661,21 @@ def head_reply(media_type: str, disposition_name: str) -> Response:
 @router.get("/jobs/{job_id}/download")
 def download(request: Request, job_id: str, user: UserDep) -> Response:
     ctx = get_ctx(request)
+
+    def allow(job: Job, role: str) -> output.ExportState:
+        return output.check(request, job, role, "html")
+
     with session_scope(ctx.factory) as session:
-        job = job_access(session, job_id, user, VIEW)
-        state = output.check(request, job, role_of(session, job, user), "html")
         if is_head(request):  # the headers need the name only, not a re-render
+            job = job_access(session, job_id, user, VIEW)
+            state = allow(job, role_of(session, job, user))
             title = documents.document_title(job).text
             name = output.file_name(download_filename(job.filename, title, job.id), state)
             return head_reply("text/html; charset=utf-8", name)
-        job = current_html(ctx, session, job)
+        job, state, html = current_file(
+            ctx, session, job_id, user, allow, lambda job, st: served_html(ctx, session, job, st)
+        )
         title = documents.document_title(job).text
-        html = served_html(ctx, session, job, state)
         name = output.file_name(download_filename(job.filename, title, job.id), state)
         still_open = state.open_decisions
         if is_owner(job, user):  # only the owner's use keeps a document longer (G1)
@@ -2757,7 +2848,7 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER)
         require_done(job)
-        kept = combine_rules.kept_parts(session, job)
+        kept = combine_rules.kept_parts(session, job, to_join=True)
         if len(kept) < 2:  # nothing to join yet: the page says what each part still needs
             return _combine_page(request, session, job)
         if is_head(request):  # the name and type only: nothing joined, no clock restarted
@@ -2850,22 +2941,23 @@ def _canvas_source(
     download: done, up to date, through the draft gate `output.check` (a draft carries its
     banner). The deletion clock restarts, except for a HEAD, which only asks (`head_reply`)."""
     ctx = get_ctx(request)
+
+    def allow(job: Job, role: str) -> output.ExportState:
+        return output.check(request, job, role, file_type, course=number or "")
+
     with session_scope(ctx.factory) as session:
-        job = job_access(session, job_id, user, VIEW)
-        role = role_of(session, job, user)
-        state = output.check(request, job, role, file_type, course=number or "")
         if is_head(request):  # the headers need the name only, not a re-render
+            job = job_access(session, job_id, user, VIEW)
+            state = allow(job, role_of(session, job, user))
             title = documents.document_title(job).text
             base = download_filename(job.filename, title, job.id).removesuffix(".html")
             return "", title, job.id, base, state, 0
-        job = current_html(ctx, session, job)
+        job, state, html = current_file(
+            ctx, session, job_id, user, allow, lambda job, st: served_html(ctx, session, job, st)
+        )
         title = documents.document_title(job).text
         base = download_filename(job.filename, title, job.id).removesuffix(".html")
-        html, job_ref, version = (
-            served_html(ctx, session, job, state),
-            job.id,
-            job.result_version or 0,
-        )
+        job_ref, version = job.id, job.result_version or 0
         if is_owner(job, user):  # only the owner's use keeps a document longer (G1)
             retention.restart_clock(job, ctx.settings)  # a download is activity, as for the HTML
     return html, title, job_ref, base, state, version
@@ -2901,12 +2993,16 @@ def _canvas_export(
 def view(request: Request, job_id: str, user: UserDep) -> Response:
     ctx = get_ctx(request)
     with session_scope(ctx.factory) as session:
-        job = job_access(session, job_id, user, VIEW)
-        require_done(job)
         # The preview can be saved as it is, so a draft says so here as in its download; a
         # reader is never shown one (`output.shown`).
-        state = output.shown(job, role_of(session, job, user))
-        html = served_html(ctx, session, current_html(ctx, session, job), state)
+        html = current_file(
+            ctx,
+            session,
+            job_id,
+            user,
+            output.shown,
+            lambda job, state: served_html(ctx, session, job, state),
+        ).taken
     events.record(
         ctx.factory, ctx.settings, user.id, events.HTML_VIEWED, job_ref=job_id, once_per_visit=True
     )

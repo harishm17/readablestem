@@ -210,7 +210,7 @@ class Job(Base):
     html_version: Mapped[int | None] = mapped_column(Integer)
     # A review write changes `result_json` at once and the HTML file only when somebody
     # asks for it (download, view, the job page), so a run of review clicks costs one
-    # render, not one each (`web.routes.jobs.current_html`). True: `html` and the checks in
+    # render, not one each (`web.routes.jobs.current_file`). True: `html` and the checks in
     # `result_json` are from before the last review write.
     html_stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # A revised upload (T3-2): the id of the earlier version whose decisions were to be

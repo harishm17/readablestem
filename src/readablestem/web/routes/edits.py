@@ -7,7 +7,7 @@ for a stranger, a 403 for someone who may only view), carries the review version
 drawn at (a form from an out-of-date tab is refused, not applied), and writes the way a
 review decision does (`routes/review.py`): lock the job row, apply the edit to the stored
 result, store a `ReviewEdit`, mark the HTML file out of date (it is made again when somebody
-asks for it, `jobs.current_html`), count the write. Nothing renders on the click. All of them work
+asks for it, `jobs.current_file`), count the write. Nothing renders on the click. All of them work
 without JavaScript: a redirect to the Split View with a notice, or the page again (422) with
 the error beside the field and what was typed kept.
 

@@ -1284,7 +1284,7 @@ class Worker:
             if earlier is not None:
                 self._carry_decisions(session, job, result, output.crops, earlier, attempt.compared)
             # A part of a longer file: its pages are numbered as in that file, and the file
-            # is made again from the result (lazily, `current_html`) to say so.
+            # is made again from the result (lazily, `current_file`) to say so.
             combine_rules.number_part_pages(job, result)
             # A Word or PowerPoint upload: what its PDF route left out or kept open (T3-30).
             result.notices = office_census.with_notices(
