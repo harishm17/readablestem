@@ -244,6 +244,29 @@ def test_merged_cells_that_disagree_need_review():
     assert run(by_model(main=agreed), element(pdf)).status is Status.ACCEPTED
 
 
+def test_only_a_word_in_the_wrong_place_is_asked_about():
+    # The PDF's grid has two rows nothing is written in and a merged empty corner; the model
+    # leaves the rows out and writes the corner as two cells. Every word shares its row and its
+    # column with the same words in both, so nobody is asked.
+    pdf = local(
+        [
+            ["", None, "Speed", "Distance"],
+            ["", "", "", ""],
+            ["", "", "", ""],
+            ["Run", "1", "9.8", "4.9"],
+            ["Run", "2", "19.6", "19.6"],
+        ],
+        spans={(0, 0): (1, 2)},
+    )
+    rows = [["", "", "Speed", "Distance"], ["Run", "1", "9.8", "4.9"], ["Run", "2", "19.6", "19.6"]]
+    fix = run(by_model(main=answer(with_header_row(rows))), element(pdf))
+    assert (fix.status, fix.review) == (Status.ACCEPTED, "none"), codes(fix)
+    # The same reading with two values of a row in each other's column.
+    rows[1] = ["Run", "1", "4.9", "9.8"]
+    fix = run(by_model(main=answer(with_header_row(rows))), element(pdf))
+    assert (fix.status, codes(fix)) == (Status.NEEDS_REVIEW, {"cell_mismatch"})
+
+
 # --------------------------------------------------------------------------- maths cells
 
 
@@ -454,6 +477,15 @@ def test_not_a_data_table_is_written_as_text_with_a_note():
     assert [c.code for c in fix.failed_checks] == ["written_as_text"]
     assert fix.table is not None and not fix.table.grid.is_data
     assert fix.table.grid.source == "local"  # the PDF's own words, not the model's
+
+    # Numbers written as loose items lose their columns, so a grid of them is asked about; the
+    # numbers of a matching question's items are labels, not values.
+    not_data = by_model(main=layout_grid)
+    assert "numbers_not_a_table" in codes(run(not_data, element(local(FREE_FALL))))
+    matching = [["1. ____ speed", "a. a push"], ["2. ____ force", "b. distance per time"]]
+    matching += [["3. ____ energy", "c. the capacity to do work"]]
+    fix = run(not_data, element(local(matching)))
+    assert (fix.status, codes(fix)) == (Status.ACCEPTED, {"written_as_text"})
 
     # The cheap model's reading is the only one, and the checks that pass cannot hold structure
     # against the file: a person decides (`fallback_not_reread`), "not a data table" included.

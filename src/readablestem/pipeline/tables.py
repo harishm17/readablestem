@@ -2406,12 +2406,12 @@ def _without_captions(view: _PageView, box: BBox) -> BBox:
 
 _SENTENCE_END = re.compile(r"[.!?][)\]\"'\u201d]?\s*$")
 _SENTENCE_START = re.compile(r"^[\"'\u201c(\[]?[A-Z]")
-_ITEM_NUMBER = re.compile(r"^\(?(\d{1,3})[.)]\s")
+ITEM_NUMBER = re.compile(r"^\(?(\d{1,3})[.)]\s")
 
 
 def _item_number(text: str, chars: Sequence[GlyphLike]) -> tuple[int, float] | None:
     """The number a line opens with as a list item ("8. Explain") and its left edge."""
-    found = _ITEM_NUMBER.match(text)
+    found = ITEM_NUMBER.match(text)
     ink = [c.x0 for c in chars if not c.blank]
     return (int(found.group(1)), min(ink)) if found and ink else None
 

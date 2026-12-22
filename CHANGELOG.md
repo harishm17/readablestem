@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- A rebuilt table is asked about only when a word stands in another row, column or merged cell than
+  in the PDF: an empty row or column, or a merge of empty cells, that one of the two readings has
+  and the other lacks asks nothing (`table_step._facing`). The equations in a table's cells, the
+  table card and "Read this cell again" find a cell's place in the PDF the same way.
+- A matching question the model calls no table is written as text without a question: the numbers its
+  items open with ("3. ____") are labels, not values that would lose their column.
+
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
 - A decision carried onto a corrected file never copies or affirms words the new file changed (a

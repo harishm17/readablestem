@@ -569,7 +569,7 @@ All codes are content-free (`Check.name`, `Check.code`); each has a sentence in
 | `table.grid` | `grid_invalid` | cells overlap or reach outside the table (`grid_problems`) | required |
 | `table.headers` | `header_problem` | a header below the body, a data cell among the headers, a header spanning into the body, headers covering the table | required |
 | `table.headers` | `no_headers` | a data table with no header cell at all | required |
-| `table.grid_agreement` | `grid_size_differs`, `spans_differ` | the model and the local grid disagree on rows x columns or merged cells (only with a local grid) | required |
+| `table.grid_agreement` | `grid_size_differs`, `spans_differ` | words that share a row, a column or a merged cell in the PDF's grid do not in the model's (only with a local grid that holds words). A row or column with nothing written in it, or a merge of empty cells, that only one of the two grids has is no difference (`table_step._facing`) | required |
 | `table.cell_text` | `text_mismatch` | a word, number or meaningful symbol dropped, added twice, invented or changed | required |
 | `table.cell_text` | `row_mismatch` | every word is there, one is in another row than in the PDF | required |
 | `table.cell_text` | `cell_mismatch` | every row's words are there, one is in another column of its row (an empty cell left out, two values swapped) | required |
@@ -597,7 +597,7 @@ one, pdfTeX's U+2206 into Δ; case is kept (mW is not MW); brackets, quotes, com
 full stops are not compared. The
 non-math cells of the answer, as a multiset, must equal the PDF's words:
 
-- with a local grid of the same size, **cell by cell**: each answer cell against the
+- with a local grid of the same rows and columns (empty ones aside), **cell by cell**: each answer cell against the
   local cell in its place (row by row when the merged cells differ, which is
   `spans_differ` anyway), leaving out the local cells where the answer has math (the
   math checks compare those). A failure whose row totals still match is
@@ -614,7 +614,7 @@ This catches dropped, duplicated and invented numbers that a substring test cann
 wrong "1" when a "1" appears elsewhere in the table).
 
 **Math cells** are compared with the PDF glyphs of the local cell in the same place
-(only when the grids are the same size): `equation_step.text_layer_symbols_differ`,
+(only when the grids stand on each other, `_facing`): `equation_step.text_layer_symbols_differ`,
 `signs.compare_signs` when the letters mostly agree, and `text_layer_style`, the same
 rules and thresholds as an equation. Unlike an equation, a math cell where the PDF has
 no letters or digits at all is a `symbol_mismatch`: the rest of the table has a text
@@ -627,7 +627,7 @@ First matching rule wins:
 | # | Condition | Status | `reason` | Tier |
 |---|---|---|---|---|
 | 1 | rebuilding off | FAILED | `table_not_rebuilt` | required (image kept) |
-| 2a | the answer kept says it is not a data table, but the grid read from the PDF is a grid of numbers (`numeric_grid`: half its cells below the first row hold a digit) | NEEDS_REVIEW, the local grid with the header rows layout found | (check `table.kind` `numbers_not_a_table`) | required |
+| 2a | the answer kept says it is not a data table, but the grid read from the PDF is a grid of numbers (`numeric_grid`: half its cells below the first row hold a digit; the number a cell opens with as a list item, "3. ____", is a label and is not counted) | NEEDS_REVIEW, the local grid with the header rows layout found | (check `table.kind` `numbers_not_a_table`) | required |
 | 2 | the answer kept says it is not a data table | ACCEPTED, the grid read from the PDF (`is_data` False) written as its text in reading order | (check `table.kind` `written_as_text`) | optional |
 | 2b | ... and there is no grid read from the PDF to write (none, no text, flattened math) | ABSTAINED | `not_data_table` | required (image kept) |
 | 3 | no usable answer, a local grid exists | NEEDS_REVIEW, the local grid with the header rows layout found | (check `local_grid`) | required |
