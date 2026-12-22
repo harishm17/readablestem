@@ -80,9 +80,6 @@ PRICES: dict[str, Price] = {
 # asks for; 2x for 1 hour). Haiku 5.5 has two rate cards, chosen by prompt length: $0.10 /
 # $0.50 up to 100K tokens, $0.50 / $2.50 beyond, with the same multipliers.
 #
-# Sonnet 5.5's cache reads were $0.20 here until 2026-11-11, twice the published rate, so
-# the cached part of a Sonnet request was overstated; nothing was understated.
-#
 # claude-fable-5-2 has a row so that a ladder with it can be costed from a recording. No
 # step is set to it, and the client's requests have not been tried against it: by the API
 # reference it always thinks, refuses a forced tool choice, and takes no server-side
@@ -315,36 +312,25 @@ def estimate_max_cost_usd(
 # --- Reservation sizes, from measured calls ---------------------------------------------
 #
 # The worst case above is what a call could cost if it filled its output limit with
-# thinking, with the largest image. A call of the pipeline costs a fraction of it: on the
-# replay below the dearest call of each step was 0.18 to 0.6 of its worst case, and an Opus
-# equation read held about $0.099 and cost $0.0025 at the median. Holds that are many times
-# the cost starve a job that is far under its cap: eight reads in flight hold $0.79, more than
-# the $0.33 that was left of a $0.60 run cap with $0.27 spent.
-# A reservation is therefore the worst case of the request, or the measured size of its
-# step on its model when that is less.
+# thinking, with the largest image. A call of the pipeline costs a fraction of it, and holds
+# many times the cost starve a job that is far under its cap. A reservation is therefore the
+# worst case of the request, or the measured size of its step on its model when that is less.
 #
 # The size is twice the dearest call of the step on the model in the replay of the corpus's
-# recorded answers (`readablestem eval cost`; every request a conversion sent, 1,376 calls of
-# 39 uploads, under the production profile, dollars as recorded), rounded up. Its number of
-# calls is in the comment on its row. One equation call of the recordings is left out of
-# the dearest: its $0.1039 is a send charged at its reservation after no usage came back
-# plus the retry's $0.0038 (`ModelCall.billed_unseen_usd`), not a cost. A step that is not
-# in the table has no measured call (the page steps, the judge, the checks) and holds its
-# worst case. A call that costs more than its reservation is settled at what it cost and
-# logged (`model_call_over_reservation`): widen its row from a new replay.
+# recorded answers (`readablestem eval cost`, under the production profile), rounded up; the
+# number of calls is in the comment on its row. A step that is not in the table has no
+# measured call (the page steps, the judge, the checks) and holds its worst case. A call that
+# costs more than its reservation is settled at what it cost and logged
+# (`model_call_over_reservation`): widen its row from a new replay.
 # Measured 2026-11-18.
 RESERVATIONS: dict[tuple[str, str], float] = {
     ("equation", "claude-haiku-5-5"): 0.0015,  # dearest of 685: $0.0007
     ("equation", "claude-opus-5-5"): 0.046,  # 440: $0.023
-    # A figure call with the long prompt can write ~4,900 tokens of transcription (the output
-    # limit `figure_step.LONG_MAX_OUTPUT_TOKENS`, 6,144, is the cap of the calls this row holds):
-    # ~$0.11 on opus with the page's image, so the row holds that, not twice the dearest short
-    # call. Raised 2026-12-11 by arithmetic from the prices and the limit; the recorded calls
-    # (41 and 156, dearest $0.0007 and $0.0325) all fit under it. A call over it is settled at
-    # what it cost. The roomy second ask of a cut-off long answer
-    # (`figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS`) is not one of these calls: it asks for more
-    # output than the row was sized for, so it holds the row plus the extra output it asks for
-    # at the model's output price (`reservation_usd`).
+    # Sized from the prices and the output limit (`figure_step.LONG_MAX_OUTPUT_TOKENS`, 6,144),
+    # not from the recorded calls: a long answer can write ~4,900 tokens of transcription, ~$0.11
+    # on opus with the page's image. The roomy second ask of a cut-off long answer
+    # (`figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS`) holds the row plus the extra output it asks
+    # for at the model's output price (`reservation_usd`).
     ("figure", "claude-haiku-5-5"): 0.003,
     ("figure", "claude-opus-5-5"): 0.13,
     ("image_page", "claude-opus-5-5"): 0.142,  # 14: $0.0707

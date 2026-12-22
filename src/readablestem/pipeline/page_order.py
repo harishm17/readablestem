@@ -56,7 +56,10 @@ PROMPT_VERSION = load_prompt(PROMPT_NAME).version
 CONTEXT_CHARS = 30_000
 # Measured on the 267 development pages of layout-dev-1: the cheap model at this
 # effort answered 187 pages right where the rules' 182 were, for about $0.0012 a page.
-DEFAULT_EFFORT = "medium"
+EFFORT = "medium"
+# Output limit of one page's call, thinking included: what the development measurement ran with
+# (a page of a hundred lines answers with about as many numbers).
+MAX_OUTPUT_TOKENS = 16_000
 # Pages in flight at once.
 DEFAULT_CONCURRENCY = 4
 # Characters of an equation's text shown (the rest says nothing about where it goes).
@@ -222,14 +225,14 @@ def build_request(settings: Settings, text: str, png: bytes) -> VisionRequest:
     prompt = load_prompt(PROMPT_NAME)
     return VisionRequest(
         step="page_order",
-        model=settings.page_order_model or settings.cheap_model,
+        model=settings.cheap_model,
         prompt_version=prompt.version,
         instructions=prompt.text,
         images=[png],
         context_text=text,
-        max_output_tokens=settings.page_order_max_output_tokens,
+        max_output_tokens=MAX_OUTPUT_TOKENS,
         context_limit=CONTEXT_CHARS + 600,
-        effort=settings.anthropic_effort_page_order or DEFAULT_EFFORT,
+        effort=EFFORT,
     )
 
 

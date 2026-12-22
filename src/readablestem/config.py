@@ -19,13 +19,11 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 if TYPE_CHECKING:
     from readablestem.ops.profile import Profile
 
-# The OpenAI pair Harish chose on 2026-10-07 (ADR 0002), used when MODEL_PROVIDER=openai,
-# which is the default in code. What production runs is in the production profile
-# (ops/production.profile.toml).
+# The OpenAI pair Harish chose on 2026-10-07 (ADR 0002), used when MODEL_PROVIDER=openai.
 # Each model is the other's fallback.
 MAIN_MODEL = "gpt-6.1-sol"
 CHEAP_MODEL = "gpt-6-luna"
-# The Claude models used when MODEL_PROVIDER=anthropic:
+# The Claude models used when MODEL_PROVIDER=anthropic (the default, as in production):
 # the main model reads first, and each is the other's fallback, as with the OpenAI pair.
 ANTHROPIC_MAIN_MODEL = "claude-opus-5-5"
 ANTHROPIC_CHEAP_MODEL = "claude-haiku-5-5"
@@ -35,10 +33,10 @@ Provider = Literal["openai", "anthropic"]
 # identity is verified, with smaller daily limits for those who were not invited.
 SignupMode = Literal["allowlist", "open"]
 # The job spend caps differ by provider, because a call's worst-case reservation does: about
-# $0.03 on gpt-6.1-sol, about $0.14 on claude-opus-5-5 ($0.22 with long descriptions; a
+# $0.03 on gpt-6.1-sol, about $0.22 on claude-opus-5-5 (a figure's long description, a
 # 2,048-token thinking allowance and the crop's size). Up to `model_concurrency` (8) calls are
-# held at once; a one-page job holds as many as its cap allows, seven on Claude and four with
-# long descriptions (`ops.limits.affordable_concurrency`). Used for a cap
+# held at once; a one-page job holds as many as its cap allows, four on Claude
+# (`ops.limits.affordable_concurrency`). Used for a cap
 # the environment does not set (`Settings._provider_limits`); the measurements and the
 # reasoning are in docs/deploy.md, "Spend limits".
 PROVIDER_LIMIT_DEFAULTS: dict[str, dict[str, float]] = {
@@ -70,12 +68,12 @@ class Settings(BaseSettings):
     env: Literal["dev", "test", "prod"] = "dev"
 
     # --- models
-    # Which provider answers the model requests. "openai" (the default) uses
-    # OPENAI_API_KEY with MAIN_MODEL / CHEAP_MODEL; "anthropic" uses ANTHROPIC_API_KEY with
-    # ANTHROPIC_MAIN_MODEL / ANTHROPIC_CHEAP_MODEL. Either way the rest of the code reads
+    # Which provider answers the model requests. "anthropic" (the default)
+    # uses ANTHROPIC_API_KEY with ANTHROPIC_MAIN_MODEL / ANTHROPIC_CHEAP_MODEL; "openai" uses
+    # OPENAI_API_KEY with MAIN_MODEL / CHEAP_MODEL. Either way the rest of the code reads
     # `main_model` and `cheap_model`: with "anthropic" they are set from the Anthropic pair
     # (`_resolve_models`), and MAIN_MODEL / CHEAP_MODEL are ignored.
-    model_provider: Provider = "openai"
+    model_provider: Provider = "anthropic"
     openai_api_key: SecretStr | None = None
     main_model: str = MAIN_MODEL
     cheap_model: str = CHEAP_MODEL
@@ -91,48 +89,12 @@ class Settings(BaseSettings):
     # careful than the cheap one.
     anthropic_effort_main: Effort = "medium"
     anthropic_effort_cheap: Effort = "low"
-    # Effort of the equation and the figure step, whichever model answers (T3-22). Unset:
-    # the model's own effort above. The measurement is in docs/eval.md "Model cost".
-    anthropic_effort_equation: Effort | None = None
-    anthropic_effort_figure: Effort | None = None
-    # Effort of the page order step (`pipeline/page_order.py`). Unset: medium.
-    anthropic_effort_page_order: Effort | None = None
     # Effort of the image page pass (ADR 0007). Unset: `pipeline.image_page.DEFAULT_EFFORT`.
     anthropic_effort_image_pages: Effort | None = None
     # The fixed untrusted-text notice rides in the cached system block instead of in every
     # request's user message (T3-23). Claude only. On by default: the same answers on the
     # development sets, 6-10% less per call once the cache is warm (docs/eval.md "Model cost").
     anthropic_notice_in_system: bool = True
-    # The equation request carries the characters the file stores under the box, glyph by glyph,
-    # as the file's own account (`pipeline/file_account.py`, prompt `equation_file`) (SW55 a).
-    # Off: every request is what it was.
-    # Turning it on changes the equation request, so the recorded answers of the equations with
-    # glyphs stop matching; it comes with a re-recording and a PIPELINE_VERSION bump.
-    # Production's value is in the profile.
-    equation_file_facts: bool = False
-    # A model groups and orders each page's text (`pipeline/page_order.py`, docs/layout.md "The
-    # model's page order"): one call a page with the page picture and the items layout found,
-    # whose answer is checked and then laid over layout's rules (`layout.analyze(page_order=...)`).
-    # Always on; it is listed with what is sent (`web.recipients`). `page_order_model` None: the
-    # cheap model.
-    page_order_model: str | None = None
-    # Output limit of one page's call, thinking included: 16,000 is what the development
-    # measurement ran with (a page of a hundred lines answers with about as many numbers).
-    page_order_max_output_tokens: int = Field(default=16000, ge=1024, le=32000)
-    # What the file knows goes with a request (SW55 parts c, d and f, WS6.12 part 3; docs/steps.md,
-    # docs/tables.md). Each is its own switch because the paid run measures each arm alone. Off:
-    # every request and every output is byte for byte what it was before. On, a switch that
-    # changes a request also changes its prompt (`models/prompts/*_facts.md`, beside today's),
-    # so the recorded answers of the requests it changes stop matching, and `PIPELINE_VERSION`
-    # must be bumped in the change that turns it on.
-    # (c) The table reader is given the words the PDF prints inside the table's box with their
-    # places, its cell text is compared with them both ways, the prompt no longer calls a table of
-    # sentences a non-table, and a table whose answer would pass the output limit is not asked of
-    # the main model.
-    table_file_facts: bool = False
-    # WS6.12 part 3: the labels printed inside a figure go with every figure request, not only
-    # with long descriptions, and all three figure prompts say what they are for.
-    figure_labels_always: bool = False
     # The table search without its time limit (pipeline.tables.DetectorBudget), for evals and
     # replays only (eval.measure.replay_settings): a score must not depend on how busy the
     # machine was. A job keeps the limit; a page it stops is listed in the job's facts.
@@ -140,9 +102,6 @@ class Settings(BaseSettings):
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
-    # Accept bar per model (T2-19), model id -> confidence. A model not listed uses
-    # `auto_accept_confidence`. The bar is applied to the model that wrote the answer.
-    accept_confidence_by_model: dict[str, float] = Field(default_factory=dict)
     # Server-side refusal fallback on claude-opus-5-5 and claude-sonnet-5-5 (`fallbacks:
     # "default"`, beta header server-side-fallback-2026-07-01): a request a safety
     # classifier declines is re-run by Anthropic on the model it recommends. Turn off to
@@ -332,17 +291,7 @@ class Settings(BaseSettings):
     analytics_enabled: bool = False
 
     # --- content features. Each is off by default in code until its eval
-    # says it helps (which ones production turns on: ops/production.profile.toml);
-    # ConversionOptions.from_settings reads them for every conversion.
-    # Rebuild data tables as <table> (off: a detected table is kept as an image of the
-    # table with a required decision, "table not rebuilt").
-    feature_tables: bool = False
-    # Long descriptions and data tables for complex figures, and the colour-only flag.
-    feature_long_descriptions: bool = False
-    # Keep coloured text (colours adjusted to 4.5:1 contrast) and note colour references.
-    # Per-course notation memory: hints for the equation step, spoken readings, bold
-    # letters in running text as maths, "remember for this course" on the review screen.
-    feature_notation_memory: bool = False
+    # says it helps (which ones production turns on: ops/production.profile.toml).
     # Scanned and handwritten pages (`page_type`) can be read from an image of the page by one
     # vision call each and put into the document as elements that are all review items (ADR 0007,
     # pipeline/image_page.py). In the web app this flag only OFFERS the option: the upload form
@@ -394,7 +343,7 @@ class Settings(BaseSettings):
     feature_word_source: bool = False
     # Course grants (`web.shares`, WS27.1): the owner of a course gives a person (by the address
     # they sign in with) the right to view or review every document in it, now and later, from
-    # the course page's "People" section. Needs `FEATURE_NOTATION_MEMORY` (the course pages).
+    # the course page's "People" section.
     # OFF: no People section, its routes answer 404 for everyone, and a grant row gives no right
     # even if one exists. Not to be turned on until the public pages say who can see a document
     # (docs/deploy-railway.md, "Before FEATURE_COURSE_GRANTS is turned on").
@@ -429,13 +378,6 @@ class Settings(BaseSettings):
     # open-tier pool bound it all the same (`web.worker.job_caps`).
     image_pages_usd_per_page: float = Field(default=0.25, gt=0)
     image_pages_max_usd_per_job: float = Field(default=7.5, gt=0)
-
-    # The web process keeps the review screen's page and region pictures it just made, so a page
-    # asked for again does not start MuPDF again (`web.page_images.RenderCache`). The bound is
-    # the bytes of the pictures: a 144 dpi page is 100 to 400 KB, so 32 MB holds a 100-page
-    # review, and the web process on the small production plan has little memory to give. 0
-    # keeps nothing.
-    page_image_cache_mb: int = Field(default=32, ge=0, le=512)
 
     log_level: str = "INFO"
 
@@ -614,12 +556,6 @@ class Settings(BaseSettings):
         return (
             self.anthropic_effort_main if model == self.main_model else self.anthropic_effort_cheap
         )
-
-    def accept_confidence_for(self, model: str | None) -> float:
-        """The confidence from which an answer of `model` is accepted without review."""
-        if model is not None and model in self.accept_confidence_by_model:
-            return self.accept_confidence_by_model[model]
-        return self.auto_accept_confidence
 
     def require_anthropic_key(self) -> str:
         key = self.anthropic_api_key

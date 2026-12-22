@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "components/forms.html" import form with context %}
 {% from "components/fields.html" import field %}
-{# Courses (routes/courses.py): only with FEATURE_NOTATION_MEMORY on. The list comes first
+{# Courses (routes/courses.py). The list comes first
    (documents and symbols per course, and the next step for each); adding a course is below it,
    or first when there are none. #}
 {% set field_errors = field_errors|default({}) %}

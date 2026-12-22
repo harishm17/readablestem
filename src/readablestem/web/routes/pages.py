@@ -64,10 +64,7 @@ def _features(request: Request) -> dict[str, object]:
     ctx = get_ctx(request)
     settings = ctx.settings
     return {
-        "tables_on": settings.feature_tables,
         "image_pages_on": settings.feature_image_pages,
-        "long_on": settings.feature_long_descriptions,
-        "notation_on": settings.feature_notation_memory,
         # Which Office kinds become a PDF, named only when converted (ux-instructor row 21).
         **office_convert.office_context(office_convert.input_kinds(settings), ctx.word_source_on),
         "word_export": export_docx.available(),  # Word downloads need pandoc on the server

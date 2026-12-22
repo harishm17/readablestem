@@ -53,7 +53,7 @@ RULES = ("max_drop", "max_rel_increase", "max_increase")
 # file that does not exist yet (the table step's, until it sends prompts) is skipped.
 PROMPT_FILES = {
     "equation": "equation",
-    "figure": "figure",
+    "figure": "figure_long",
     "judge": "judge_figure",
     "table": "table",
 }
@@ -340,7 +340,6 @@ UNGUARDED_SETTINGS: dict[str, str] = {
     "CHEAP_MODEL": "a report's `models` records it and the gate compares it",
     "ANTHROPIC_MAIN_MODEL": "a report's `models` records it and the gate compares it",
     "ANTHROPIC_CHEAP_MODEL": "a report's `models` records it and the gate compares it",
-    "PAGE_IMAGE_CACHE_MB": "the size of a cache of page pictures for the review screen",
     "FEATURE_COURSE_GRANTS": "who may bring course notation: access, no request, no bar",
     "FEATURE_LATEX_SOURCE": "which file kinds the upload takes in (an eval converts PDFs)",
     "FEATURE_WORD_SOURCE": "which file kinds the upload takes in (an eval converts PDFs)",
@@ -378,7 +377,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MIN_OUTPUT_TOKENS",
         "MAX_OUTPUT_TOKENS",
         "NUMERIC_SHARE",
-        "CONTEXT_CHARS",
     ),
     "readablestem.pipeline.heading_step": (
         "MIN_LETTERS",
@@ -392,10 +390,11 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     ),
     "readablestem.pipeline.page_order": (
         "CONTEXT_CHARS",
-        "DEFAULT_EFFORT",
+        "EFFORT",
         "EQUATION_CHARS",
         "FURNITURE_CHARS",
         "FURNITURE_SHARE",
+        "MAX_OUTPUT_TOKENS",
     ),
     "readablestem.pipeline.image_page": (
         "MAX_SIDE_PX",
@@ -458,13 +457,10 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
 _DEFAULT_OF_A_SETTING = "the default of a guarded setting, and the setting is what a report holds"
 _SAFETY_LIMIT = "a size limit that refuses an input; the gate leaves safety limits out"
 _VERSION_NUMBER = "a version number of the spoken reading, not a bar or a request's content"
-_AS_ITS_SETTING = "borrowed from a module that guards it"
 _WAIT = "how long a call may take, not what is asked or accepted"
 UNGUARDED_CONSTANTS: dict[str, dict[str, str]] = {
     "readablestem.pipeline.equation_step": {
         "SPEECH_VERSION": _VERSION_NUMBER,
-        "FENCE_LIMIT": "imported from `models.base`: how much document text any fence keeps, "
-        "shared by every step, not an accept rule",
     },
     "readablestem.pipeline.table_step": {
         "MAX_TABLE_CELLS": _SAFETY_LIMIT,
@@ -583,7 +579,25 @@ def code_flags(report: dict) -> dict[str, Any]:
 # that recorded such a setting at that value, or unset, still describes this code: removing a
 # setting must not make every committed report stale. Add the setting here when it is deleted, and
 # take it out once no report CI gates names it.
-RETIRED_FLAGS: dict[str, Any] = {}
+RETIRED_FLAGS: dict[str, Any] = {
+    # wave 19: the file-facts switches (off in production) and what only they used
+    "EQUATION_FILE_FACTS": False,
+    "TABLE_FILE_FACTS": False,
+    "FIGURE_LABELS_ALWAYS": False,
+    "pipeline.table_step.CONTEXT_CHARS": 8000,
+    # wave 19: settings with one value that became constants or went
+    "ANTHROPIC_EFFORT_EQUATION": None,
+    "ANTHROPIC_EFFORT_FIGURE": None,
+    "ANTHROPIC_EFFORT_PAGE_ORDER": None,
+    "PAGE_ORDER_MODEL": None,
+    "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
+    "pipeline.page_order.DEFAULT_EFFORT": "medium",
+    "ACCEPT_CONFIDENCE_BY_MODEL": {},
+    # ... and the content features production had on, which are how a conversion works now
+    "FEATURE_TABLES": True,
+    "FEATURE_LONG_DESCRIPTIONS": True,
+    "FEATURE_NOTATION_MEMORY": True,
+}
 
 
 def _retired_and_same(name: str, recorded: dict[str, Any], current: dict[str, Any]) -> bool:
@@ -632,9 +646,10 @@ def check_current(
     for key, version in sorted((report.get("prompt_versions") or {}).items()):
         if key in versions and version != versions[key]:
             stale.append(f"{key} prompt {version} (code: {versions[key]})")
-    for key, model in sorted((report.get("models") or {}).items()):
-        if key in models and model != models[key]:
-            stale.append(f"{key} model {model} (code: {models[key]})")
+    if report.get("client") not in NO_MODEL_CLIENTS:  # (no model called: none to be stale)
+        for key, model in sorted((report.get("models") or {}).items()):
+            if key in models and model != models[key]:
+                stale.append(f"{key} model {model} (code: {models[key]})")
     if flags is not None:
         recorded = report.get("flags")
         if isinstance(recorded, dict):
@@ -905,10 +920,6 @@ def run_gate(
             else:
                 main, cheap = MAIN_MODEL, CHEAP_MODEL
             models = {"main": main, "cheap": cheap, "judge": main}
-            if (
-                current.get("client") == "fake"
-            ):  # a run that called no model has no model to be stale
-                models = {}
             check_current(current, code_versions(), models, PIPELINE_VERSION, code_flags(current))
         result = gate(
             current, baseline, load_tolerances(tolerance_path), load_floors(tolerance_path)

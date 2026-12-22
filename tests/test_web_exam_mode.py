@@ -43,8 +43,6 @@ def test_a_ticked_box_is_stored_and_the_conversion_runs_in_exam_mode(web):
     assert isinstance(options, ConversionOptions)
     assert options.exam_mode is True
     assert options.notation == []  # no course: the exam choice alone
-    # The deployment's flags still apply (from_settings), as for a course's options.
-    assert options.tables == web.settings.feature_tables
 
 
 def test_the_choice_is_said_wherever_the_document_is_handled_and_never_to_the_student(web):

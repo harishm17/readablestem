@@ -1269,9 +1269,8 @@ def _figure_inputs(media: EvalMedia, units: list[dict]) -> list[bytes]:
 def _eval_figures(
     cfg: EvalConfig, units: list[dict], pngs: list[bytes]
 ) -> tuple[list[dict], str | None]:
-    # The options the app would use (FEATURE_LONG_DESCRIPTIONS): with long descriptions
-    # on, the step sends its long prompt and the long-description judge grades the
-    # extra output too.
+    # The options the app would use. The long-description judge grades the long description
+    # and the data table.
     options = ConversionOptions.from_settings(cfg.settings)
     items = []
     for index, (record, png) in enumerate(zip(units, pngs, strict=True)):
@@ -1299,7 +1298,7 @@ def _eval_figures(
                 )
             long_judgement = None
             proposal = fix.figure
-            if options.long_descriptions and proposal and figure_details.has_details(proposal):
+            if proposal and figure_details.has_details(proposal):
                 long_judgement = judge_mod.judge_long(
                     proposal.long_description,
                     proposal.data_table,
@@ -1311,18 +1310,17 @@ def _eval_figures(
                 )
         except BudgetExceeded as exc:
             return items, f"budget_{exc.scope}"
-        item = figure_item(record, fix, judgement)
-        if options.long_descriptions:
-            item |= long_description_fields(fix, long_judgement)
-        items.append(item)
+        items.append(
+            figure_item(record, fix, judgement) | long_description_fields(fix, long_judgement)
+        )
     return items, None
 
 
-# Long descriptions (FEATURE_LONG_DESCRIPTIONS; docs/eval.md "Long descriptions").
+# Long descriptions (docs/eval.md "Long descriptions").
 
 
 def long_description_fields(fix: Fix, judgement: judge_mod.LongJudgement | None) -> dict:
-    """Per-item fields of a figure described with long descriptions on."""
+    """Per-item fields of a figure's long description and data table."""
     figure = fix.figure
     verdict = judgement.verdict if judgement is not None else None
     failed = {c.code for c in fix.failed_checks}
@@ -2419,10 +2417,10 @@ METRICS: dict[str, Callable[[Sequence[dict]], dict]] = {
 STEP_PROMPTS = {
     "equations": {"equation": equation_step.PROMPT_VERSION},
     "headings": {},
-    "figures": {"figure": figure_step.PROMPT_VERSION},
+    "figures": {"figure": figure_step.LONG_PROMPT_VERSION},
     "document": {
         "equation": equation_step.PROMPT_VERSION,
-        "figure": figure_step.PROMPT_VERSION,
+        "figure": figure_step.LONG_PROMPT_VERSION,
     },
 }
 
@@ -2734,7 +2732,7 @@ def format_markdown(report: dict) -> str:
         lines += ["", "### Review load", ""]
         lines += _table(["metric", "value"], _review_rows(report["task"], metrics["review_load"]))
     if "long_descriptions" in metrics:
-        lines += ["", "### Long descriptions (FEATURE_LONG_DESCRIPTIONS on)", ""]
+        lines += ["", "### Long descriptions", ""]
         long = metrics["long_descriptions"]
         lines += _table(["metric", "value"], ((k, long[k]) for k in LONG_HEADLINE))
     if metrics.get("prose_classes"):

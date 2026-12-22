@@ -114,16 +114,15 @@ def convert(s: Settings | None = None, **kw):
     )
 
 
-def test_a_table_goes_to_the_table_step_and_is_kept_as_an_image(recorder):
+def test_a_table_the_model_refuses_is_kept_as_an_image(recorder):
     output = convert()
     result = output.result
     fix = result.fix_for("p1-e1")
     assert fix is not None and fix.kind is Kind.TABLE
-    assert (fix.status, fix.reason, fix.review) == (Status.FAILED, "table_not_rebuilt", "required")
-    assert fix.calls == []  # decided before any model work
+    assert (fix.status, fix.reason, fix.review) == (Status.FAILED, "model_refused", "required")
     assert "p1-e1" in output.crops
     assert f'alt="{TABLE_NOT_CONVERTED_ALT}"' in result.html
-    assert 'data-reason="table_not_rebuilt"' in result.html
+    assert 'data-reason="model_refused"' in result.html
     assert "<figcaption>Table 1 Speeds.</figcaption>" in result.html
     assert result.stats.by_kind["table"] == 1
     # The table and the abstained equation; the accepted figure needs nothing.

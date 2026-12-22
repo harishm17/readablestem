@@ -758,10 +758,8 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         listing = documents.documents(session, user.id, now=now, budget_closed=spend_closed)
         left = pages_left(session, user.id, quota=quota, day=utc_today())
         ready = documents.ready_newest_first(listing.rows)
-        # The upload form's course choice (notation memory); None hides it.
-        courses = (
-            notation.list_courses(session, user.id) if notation.enabled(ctx.settings) else None
-        )
+        # The upload form's course choice (notation memory).
+        courses = notation.list_courses(session, user.id)
         # The recorded sample document the person already has, if any (T3-9).
         sample_job = sample.live_sample(session, user.id, now)
         # "Keep my documents for 7 days by default" (Account): the 7-day box starts ticked.
@@ -1164,7 +1162,7 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     if not csrf_valid(request, form.fields.get(CSRF_FIELD)):
         raise CsrfFailed()
     # Course choice (notation memory): one of the user's own courses, or none.
-    course_id = (form.fields.get("course") or None) if notation.enabled(ctx.settings) else None
+    course_id = form.fields.get("course") or None
     chosen = course_id or ""
     # A revised version of one of the person's documents (T3-2): its decisions are carried
     # over when this one has been converted. Checked now, before the file is opened.
@@ -1832,10 +1830,10 @@ def _job_course(
 ) -> dict[str, Any] | None:
     """The course the job is read for, for the job page: its id and name, and `applied`, the
     symbols the conversion was handed ("bold d is a vector"; None where no record was kept).
-    Only its owner and a person who reviews it get it (`views.audience_of`), and only with the
-    feature on; the owner alone gets the link to the course (`id`)."""
+    Only its owner and a person who reviews it get it (`views.audience_of`);
+    the owner alone gets the link to the course (`id`)."""
     ctx = get_ctx(request)
-    if not notation.enabled(ctx.settings) or job.audience == "reader":
+    if job.audience == "reader":
         return None
     with session_scope(ctx.factory) as session:
         stored = job_access(session, job_id, user, VIEW)
@@ -1851,17 +1849,15 @@ def _job_course(
 
 def _job_suggestions(request: Request, job_id: str, user: CurrentUser) -> dict[str, Any]:
     """The notation this finished document uses that its course does not have (T3-12),
-    for the job page's suggestion form; empty without a course, with the feature off or
-    when there is nothing to add."""
+    for the job page's suggestion form; empty without a course or when there is
+    nothing to add."""
     ctx = get_ctx(request)
-    if not notation.enabled(ctx.settings):
-        return {}
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, VIEW)
         course = notation.job_course(session, job) if is_owner(job, user) else None
         if course is None:
             return {}
-        rows = notation.course_suggestions(session, ctx.settings, course, job)
+        rows = notation.course_suggestions(session, course, job)
         if not rows:
             return {}
         return {

@@ -19,7 +19,7 @@ from readablestem.models.router import (
     calls_made,
 )
 
-SETTINGS = Settings(_env_file=None)  # type: ignore[call-arg]
+SETTINGS = Settings(_env_file=None, model_provider="openai")  # type: ignore[call-arg]
 # The page steps are Claude steps: it has a model to fall back to only on the Claude pair.
 CLAUDE = Settings(_env_file=None, model_provider="anthropic")  # type: ignore[call-arg]
 ANSWER = {"latex": "x", "confidence": 0.9}

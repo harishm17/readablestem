@@ -1,4 +1,4 @@
-"""Courses and their notation in the web app (FEATURE_NOTATION_MEMORY): the pages, owner
+"""Courses and their notation in the web app: the pages, owner
 only access, the upload form's course choice, the worker's options, the review screen's
 course lines and "remember for this course", and erasure with the user."""
 
@@ -24,7 +24,7 @@ BOLD_OMEGA = "\U0001d6da"
 
 @pytest.fixture
 def web(tmp_path):
-    env = WebEnv(tmp_path, feature_notation_memory=True, feature_course_grants=True)
+    env = WebEnv(tmp_path, feature_course_grants=True)
     with env.running() as client:
         env.allow(ALICE)
         env.allow(BOB)
@@ -261,7 +261,7 @@ def test_a_job_lists_the_symbols_it_was_read_with_for_its_owner_and_a_reviewer_n
 
 def test_the_privacy_sentence_names_the_provider_the_recipients_source_names(tmp_path):
     for provider in ("anthropic", "openai"):
-        env = WebEnv(tmp_path / provider, feature_notation_memory=True, model_provider=provider)
+        env = WebEnv(tmp_path / provider, model_provider=provider)
         with env.running() as client:
             env.allow(ALICE)
             login(client, ALICE)

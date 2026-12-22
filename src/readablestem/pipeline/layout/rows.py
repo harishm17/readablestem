@@ -15,7 +15,6 @@ from typing import Any, cast
 
 import pymupdf
 
-from readablestem.core.images import png_size
 from readablestem.core.mathchars import base_char
 from readablestem.core.types import (
     DRAWN_TYPED,
@@ -34,21 +33,17 @@ from readablestem.pipeline import (
     glyph_reconcile,
     glyph_strokes,
     page_type,
-    tables,
 )
 from readablestem.pipeline.layout import outline_table
 from readablestem.pipeline.layout.access import (
-    CROP_PAD,
     TEXT_FLAGS,
     _cached_page,
     _line_clip,
-    _zoom,
 )
 from readablestem.pipeline.layout.glyphs import (
     _BRACKETS,
     _TEXT_MAP,
     _Char,
-    _char_class,
     _font_traits,
     face_traits,
     glyph_style,
@@ -80,12 +75,6 @@ from readablestem.pipeline.parse import is_math_alphanumeric
 _BIG_OPERATORS = frozenset("\u222b\u222c\u222d\u222e\u2211\u220f\u2210\u221a")
 LINE_GLYPH_REACH = 24  # glyphs either side of the span `line_glyphs` keeps, nearest first
 LINE_GLYPH_ROW = 0.5  # x the span's height: how far off the span's row a neighbour may sit
-# `GlyphContext.how`: the raw character's "how" (`glyph_names`, `font_codes`) as one letter.
-_HOW_CODES = {None: "-", "name": "n", "font": "f", "gap": "g"}
-# Neighbours that are maths (`_char_class`: maths, digit, operator, bracket), not words.
-_MATHS_CLASSES = "MDOB"
-LIFT_RAISED = 0.2  # a script glyph this far (x the text size) above the box's baseline is raised
-LIFT_LOWERED = 0.08  # ... and this far below it, lowered
 NO_SEQ = 1 << 30  # the place in the content stream of a drawing or glyph that has none: last
 _STYLE_OF_CODE = {code: style for style, code in GLYPH_STYLE_CODES.items()}
 
@@ -137,45 +126,17 @@ def _decoded_span(
     return span, "".join(drawn), [*items, *(_mark_item(m) for m in marks)]
 
 
-def _lifts(chars: Sequence[_Char]) -> str:
-    """`GlyphContext.lift` of the glyphs of a box, one letter each: "^" for a glyph smaller than
-    the box's text (`SCRIPT_RATIO`) that sits above its baseline, "v" for one below, "-" for
-    any other. The box's text is its largest glyphs (those from 0.85 of the largest size) and
-    its baseline the median of theirs. A glyph as large as the text is never marked: a
-    fraction's numerator is on its own line, which the picture shows and this does not say."""
-    inked = [c for c in chars if not c.blank]
-    if not inked:
-        return "-" * len(chars)
-    size = max(c.size for c in inked)
-    baselines = sorted(c.baseline for c in inked if c.size >= SCRIPT_RATIO * size)
-    base = baselines[len(baselines) // 2]
-    marks = []
-    for c in chars:
-        rise = base - c.baseline
-        if c.blank or c.size >= SCRIPT_RATIO * size:
-            marks.append("-")
-        else:
-            marks.append(
-                "^" if rise > LIFT_RAISED * size else "v" if rise < -LIFT_LOWERED * size else "-"
-            )
-    return "".join(marks)
-
-
 def line_glyphs(
     pdf_bytes: bytes,
     element: Element,
     across: tuple[float, float] | None = None,
     *,
     reach: bool = True,
-    facts: bool = False,
 ) -> GlyphContext | None:
     """The glyphs of an equation's span and, for an inline equation, of the line it sits in
     (the region of `crop_line`, `_line_clip`): those on the span's own row, left and right of
     it, nearest first (`LINE_GLYPH_REACH` each; `reach` False: none). A display equation has its
-    own glyphs only. `facts` (`EQUATION_FILE_FACTS`): also how each glyph of the span was
-    recovered, whether it sits raised or lowered, and the maths glyphs beside it
-    (`GlyphContext.how`, `lift`, `math_before`, `math_after`); without it they stay empty.
-    None when the page is turned, or no glyph lies under the span (a picture).
+    own glyphs only. None when the page is turned, or no glyph lies under the span (a picture).
 
     An element whose outline decode is complete (`Element.outline`, a picture equation drawn as
     filled outlines) has the characters its marks are in its span as well: the typed glyphs of
@@ -198,10 +159,6 @@ def line_glyphs(
         height = max(y1 - y0, 4.0)
         row = (y0 - LINE_GLYPH_ROW * height, y1 + LINE_GLYPH_ROW * height)
         span: list[tuple[str, str | None]] = []
-        span_chars: list[_Char] = []
-        how: list[str] = []
-        math_left: list[tuple[float, tuple[str, str | None]]] = []
-        math_right: list[tuple[float, tuple[str, str | None]]] = []
         items: list[glyph_reconcile.Item] = []
         fonts_exact = page_type.producer_hint(cast("pymupdf.Document", page.parent)) == "tex"
         scripts: set[str] = set()
@@ -232,11 +189,6 @@ def line_glyphs(
                                 ox, oy = ch["origin"]
                                 place = seqnos.get((round(ox, 1), round(oy, 1)), NO_SEQ)
                                 typed.append((place, entry))
-                            if facts and entry[0] and not decoded:  # one for each span pair
-                                span_chars.append(glyph)
-                                how.append(
-                                    _HOW_CODES.get(ch.get("how"), "?" if "how" in ch else "-")
-                                )
                             items.append(glyph_reconcile.Item(text, gx0, gx1, cy, size))
                             if not text.isascii() and not glyph_reconcile.tex_font(font):
                                 fonts_exact = False
@@ -245,8 +197,6 @@ def line_glyphs(
                         elif inline and row[0] <= cy <= row[1]:
                             nearest = (abs(cx - (x0 if cx < x0 else x1)), entry)
                             (left if cx < x0 else right).append(nearest)
-                            if facts and _char_class(glyph) in _MATHS_CLASSES:
-                                (math_left if cx < x0 else math_right).append(nearest)
         drawn = ""
         if decoded and element.outline is not None:
             span, drawn, items = _decoded_span(typed, element.outline.marks, items)
@@ -255,8 +205,6 @@ def line_glyphs(
             return None
         left.sort(key=lambda pair: pair[0])
         right.sort(key=lambda pair: pair[0])
-        math_left.sort(key=lambda pair: pair[0])
-        math_right.sort(key=lambda pair: pair[0])
         return GlyphContext(
             span=GlyphContext.encode(span),
             before=GlyphContext.encode(g for _, g in left[:LINE_GLYPH_REACH]),
@@ -265,82 +213,7 @@ def line_glyphs(
             drawn=drawn,
             labels=" ".join(glyph_reconcile.edge_labels(items)),
             scr="".join(sorted(c for c in scripts if len(c) == 1 and c.isupper())),
-            how="".join(how),
-            lift=_lifts(span_chars) if facts else "",
-            math_before=GlyphContext.encode(g for _, g in math_left[:LINE_GLYPH_REACH]),
-            math_after=GlyphContext.encode(g for _, g in math_right[:LINE_GLYPH_REACH]),
         )
-
-
-@dataclass(frozen=True, slots=True)
-class _Placed:
-    """One glyph of a table's box in the frame of its crop (`table_words`): what
-    `tables.printed_words` reads, in pixels, with the table turned upright."""
-
-    c: str
-    x0: float
-    y0: float
-    x1: float
-    y1: float
-    size: float
-    blank: bool
-    baseline: float  # the ink bottom stands for it in turned text
-
-
-def table_words(pdf_bytes: bytes, element: Element, png: bytes) -> list[tables.PrintedWord]:
-    """The words the PDF prints inside a table's box, with their boxes in pixels of `png`,
-    the crop `crop` made of that element (so a table set sideways is upright here, as the
-    model sees it), and each raised digit marked as raised (`tables.printed_words`).
-
-    What the file states about the region, for the table step to hand the reader and to
-    check its answer against. Not the grid: nothing here knows which cell a word is in."""
-    with _cached_page(pdf_bytes, element.page) as page:
-        if page is None:
-            raise ValueError(f"element page {element.page} is not in the PDF")
-        x0, y0, x1, y1 = element.bbox
-        clip = pymupdf.Rect(x0 - CROP_PAD, y0 - CROP_PAD, x1 + CROP_PAD, y1 + CROP_PAD)
-        clip &= page.rect
-        if clip.is_empty or clip.width < 0.5 or clip.height < 0.5:
-            raise ValueError("element region is empty or outside the page")
-        turn = element.table.turned if element.table is not None else 0
-        rows = _page_rows(page)
-    move = _zoom(1.0, turn)
-    frame = clip * move
-    scale = png_size(png)[0] / frame.width
-
-    def place(box: Sequence[float]) -> BBox:
-        (ax, ay), (bx, by) = (
-            pymupdf.Point(box[0], box[1]) * move,
-            pymupdf.Point(box[2], box[3]) * move,
-        )
-        return (
-            (min(ax, bx) - frame.x0) * scale,
-            (min(ay, by) - frame.y0) * scale,
-            (max(ax, bx) - frame.x0) * scale,
-            (max(ay, by) - frame.y0) * scale,
-        )
-
-    pieces: list[list[_Placed]] = []
-    for row in rows:
-        placed = []
-        for c in row.chars:
-            if not (x0 - 0.5 <= (c.x0 + c.x1) / 2 <= x1 + 0.5):
-                continue
-            if not (y0 - 0.5 <= (c.y0 + c.y1) / 2 <= y1 + 0.5):
-                continue
-            box = place((c.x0, c.y0, c.x1, c.y1))
-            baseline = box[3] if turn else (c.baseline - frame.y0) * scale
-            placed.append(_Placed(c.c, *box, c.size * scale, c.blank, baseline))
-        ink = [c for c in placed if not c.blank]
-        # Only text that reads along the crop: a line of rotated labels does not.
-        if ink and abs(ink[-1].x0 - ink[0].x0) >= abs(ink[-1].y0 - ink[0].y0):
-            pieces.append(placed)
-    words = tables.printed_words(cast("list[list[Any]]", pieces))
-    return [
-        tables.PrintedWord(w.text, round(w.x0), round(w.y0), round(w.x1), round(w.y1))
-        for w in words
-        if w.text.strip()
-    ]
 
 
 def number_glyphs(blocks: list[dict]) -> int:

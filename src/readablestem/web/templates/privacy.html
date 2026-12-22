@@ -89,13 +89,11 @@
     kept for about 6 days, so a deleted document can remain in a backup for up to about a
     week after you delete it. Backups are only used to recover the service after a
     failure.</li>
-  {% if notation_on %}
   <li>Your courses and their notation (course names, symbols, what they mean, your notes,
     and the letters you chose to remember for a course during a review) are kept until
     you delete them or your account; they are not deleted with your documents. A document
     converted in a course keeps the list of symbols it was read with, and their meanings,
     until the document is deleted, also when you delete the course first.</li>
-  {% endif %}
 </ul>
 <p><a href="/privacy/retention" download>Download a one-page summary</a> of what is kept, for how
   long, who receives it and how it is deleted, for a disability or privacy office.</p>
@@ -244,10 +242,10 @@
   <li>Only you can open your documents, and the people you name. You can give a named
     person the right to view or to review one document{% if course_grants_on %}, or every document
     in one of your courses, including the ones you add later{% endif %}; they must sign in with the
-    exact email address you entered, and you can remove it at any time.{% if notation_on %} A person
+    exact email address you entered, and you can remove it at any time. A person
     you share a document with to review{% if course_grants_on %}, or give a course to review,{% endif %}
     also sees the name of its course and the symbols it was read with.{% if course_grants_on %} A person
-    you give a course to, to view or to review, sees the course's name.{% endif %}{% endif %} Everyone else on the beta, and the
+    you give a course to, to view or to review, sees the course's name.{% endif %} Everyone else on the beta, and the
     people who run it, are told "not found" for an address that is yours.</li>
   <li>The converted document is shown in a sandbox that stops it running scripts.</li>
   <li>An uploaded file is first opened in a separate short-lived process with its own time

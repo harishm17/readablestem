@@ -558,8 +558,6 @@ def render(
         "provider_window_minutes": int(provider_health.WINDOW_S // 60),
         "retention_rules": retention.rules_line(ctx.settings),
         "opt_in_days": ctx.settings.opt_in_retention_days,
-        # Course notation (FEATURE_NOTATION_MEMORY): its pages are in the main navigation.
-        "courses_enabled": ctx.settings.feature_notation_memory,
         # Sign-up mode and the limits of the open tier, for the pages whose words differ
         # (docs/web.md "Sign-up modes").
         "signup_open": ctx.settings.signup_open,

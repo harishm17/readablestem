@@ -64,7 +64,7 @@
       of a LaTeX project){% endif %} over HTTPS to the ReadableSTEM app, which Railway hosts in
       the United States.</li>
     <li>The app opens the PDF in a separate short-lived process and cuts out images of the
-      equations and figures{% if tables_on %} and tables{% endif %}, with a little of the nearby text.{% if latex_source %}
+      equations, figures and tables, with a little of the nearby text.{% if latex_source %}
       A LaTeX file or project is read on the server instead, with LaTeXML in a sandbox: its
       equations come from the source, and its figures are described as a PDF's are.{% endif %}</li>
     {# What is sent: the list in web/recipients.py (`sent_material`), as on the privacy page. #}

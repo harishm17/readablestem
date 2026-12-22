@@ -1761,7 +1761,7 @@ that never became an element. It does not look at the words of a figure's pictur
 
 ### Bold letters in prose
 
-Part of the course notation (`ConversionOptions.notation_memory`). A single bold letter in
+A single bold letter in
 running text ("the projection of **b** onto **a**") is a vector the text would otherwise
 give as a plain letter, heard as the article "a". Layout makes it an
 inline equation, and the equation step fixes it without a model call
@@ -3861,8 +3861,9 @@ order. `items` are the lines of text (`r<k>`), each display equation (`e<k>`), e
 (`f<k>`) and each table (`t<k>`). The collecting hook answers None, so the first pass is the
 rules' own.
 
-**The call.** One request a page, step `page_order`, to the cheap model at medium effort, with
-room for 16,000 output tokens (thinking included). It carries the page picture and the items as a numbered
+**The call.** One request a page, step `page_order`, the cheap
+model at medium effort (`page_order.EFFORT`), at most 16,000 output tokens
+(`page_order.MAX_OUTPUT_TOKENS`, the measured value, thinking included). It carries the page picture and the items as a numbered
 list (`<number> | <left>,<top> | line | <size>pt | <text>`, the edges as a percentage of the
 page), fenced as untrusted context: the item text never enters the instructions
 (`models/prompts/page_order.md`). The list is cut at 30,000 characters and items beyond it are not offered (`unoffered_items`; the

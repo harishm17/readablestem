@@ -294,8 +294,7 @@ what is drawn on the page, not on its tables:
 
 What layout does with the result: the table's lines, rules and caption lines leave the
 page, and a TABLE element is placed in reading order like a figure (a grid of terms:
-its list items). Layout does not read `FEATURE_TABLES`: with the flag off the table step keeps a
-data table as an image with a required decision (`table_not_rebuilt`).
+its list items), so a numeric table is not read as equations nor a blank one as a figure.
 
 ### Where it runs, and what it costs
 
@@ -385,8 +384,7 @@ boxes kept in order, bounded span parsing).
   side by side, and a table of two lines or fewer.
 - **Math in cells** is flattened to characters in the local grid (only superscripts are
   kept, as superscript characters). The table step writes them as math, and a TeX paper's cells
-  have a second reader ("Math cells from glyphs"). With `FEATURE_TABLES` off the table is a
-  picture and the formulas in its cells are lost.
+  have a second reader ("Math cells from glyphs").
 - **Without the model file**, a booktabs table whose cell has a wide gap in it (a spanning
   header, "p = mv") gets no extra column when the text's own cells have fewer
   (three columns or more, no running text). Tables of two columns, with running text in a
@@ -460,16 +458,14 @@ exception's class name), never text. MuPDF's own messages are counted and droppe
 ### When it runs
 
 `pipeline.run` sends every TABLE element to `table_step.rebuild` with its crop, like an
-equation or a figure. Rebuilding is behind `FEATURE_TABLES` (`ConversionOptions.tables`): off by
-default in code, on in production since the owner's decision of 2026-10-21
-(`src/readablestem/ops/production.profile.toml`). Off, the table is kept as an image of the
-table with a required decision (FAILED, reason `table_not_rebuilt`) before any model work.
+equation or a figure. (Until 2026-12-22 a setting, `FEATURE_TABLES`, could turn this off; it was on
+in production since the owner's decision of 2026-10-21.)
 
-With the flag on, the worst-case reservation of a table call is $0.53, so `ops launch-check`
-(`ops/limits.py`) asks for a `MAX_USD_PER_PAGE` of at least $0.53 and warns about a
-`MAX_USD_PER_JOB` that cannot hold eight calls at once beside the pages' own cost
-([deploy.md](deploy.md)). A table costs about one cent: $0.0123 on the table gold ($2.26 in all), and
-$0.008 a call on the corpus (`data/eval/cost-corpus.json`, 44 calls).
+The worst-case reservation of a table call is $0.53, so `ops launch-check` (`ops/limits.py`) asks
+for a `MAX_USD_PER_PAGE` of at least $0.53 and warns about a `MAX_USD_PER_JOB` that cannot hold
+eight calls at once beside the pages' own cost ([deploy.md](deploy.md)). A table costs about one
+cent: $0.0123 on the table gold ($2.26 in all), and $0.008 a call on the corpus
+(`data/eval/cost-corpus.json`, 44 calls).
 
 ### What the model is asked
 
@@ -712,7 +708,7 @@ shape the step writes.
 
 | File | What it covers |
 |---|---|
-| `tests/test_steps_table.py` | every route and tier with recorded JSON answers (`FakeVisionClient`), the bijection (misread, dropped, duplicated, invented, moved, signs, symbols, case, spacing), grid agreement, math cells (MathML, symbols, signs, style, invalid LaTeX), the header policy, placement, the local-grid fallback, budget, the request (no table words, fenced context), model HTML and script in cells escaped, the recorded real answers and a misread in each, a conversion with the flag on, axe on every shape (`browser`) |
+| `tests/test_steps_table.py` | every route and tier with recorded JSON answers (`FakeVisionClient`), the bijection (misread, dropped, duplicated, invented, moved, signs, symbols, case, spacing), grid agreement, math cells (MathML, symbols, signs, style, invalid LaTeX), the header policy, placement, the local-grid fallback, budget, the request (no table words, fenced context), model HTML and script in cells escaped, the recorded real answers and a misread in each, a whole conversion, axe on every shape (`browser`) |
 | `tests/test_assemble_tables.py` | the scroll box and tab stop, the width estimate, the caption kept, the HTML table rules, axe and 320 px reflow in Chromium (`browser`) |
 | `tests/test_table_html.py` | the serialiser (contracts work) |
 

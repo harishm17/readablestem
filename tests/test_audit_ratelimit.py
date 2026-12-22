@@ -149,7 +149,7 @@ def test_production_does_not_start_with_the_limits_off(tmp_path):
         session_secret="s" * 40,
         google_client_id="client-id",
         google_client_secret="client-secret",
-        openai_api_key="sk-test",
+        anthropic_api_key="sk-test",
         rate_limits_enabled=False,
     )
     with pytest.raises(ConfigError, match="RATE_LIMITS_ENABLED"):

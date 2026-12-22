@@ -1,14 +1,13 @@
-"""Figure step: classify the figure and write short alt text (and, with long descriptions
-on, a long description, a chart's data table and the colour-only flag).
+"""Figure step: classify the figure and write short alt text, a long description, a chart's
+data table and the colour-only flag (in an exam, the short alt text).
 
 Abstains rather than guessing: a figure the model cannot read confidently becomes
 ABSTAINED and keeps a visible "needs a description" flag in the output.
 
-Long descriptions (`ConversionOptions.long_descriptions`, FEATURE_LONG_DESCRIPTIONS; off
-by default). Off, the step sends the prompt `figure.md` with the schema `FigureOutput`,
-exactly as before. On, it sends `figure_long.md` with `FigureLongOutput` in the same one
-call per attempt, plus the labels printed in the figure (`Element.text`) as fenced
-context, and the proposal may also carry (`pipeline.figure_details`):
+Long descriptions. The step sends `figure_long.md` with `FigureLongOutput` in one call per
+attempt, plus the labels printed in the figure (`Element.text`) as fenced context (`figure.md`
+with `FigureOutput` only when the long answer does not come back, below), and the proposal may
+also carry (`pipeline.figure_details`):
 - `long_description`: for charts, diagrams and complex illustrations, plain text after
   the figure. A description that is not usable (markup, a URL, a placeholder or too short)
   is dropped, never shown; a chart or diagram without one gets the notice
@@ -59,7 +58,7 @@ Pictures of writing. All six figure prompts also offer the type `text_image` (a 
 scan or photo of text, handwriting, equations or code that a student must read word for
 word). It is a literal of this step's output model only: the fix gets the role `text-image`
 and the type "other" (`FigureType` and `TYPE_OF_ROLE` do not change, so a stored job reads on
-the release before). With long descriptions on, the long description of a `text_image` is the
+the release before). The long description of a `text_image` is the
 transcription (capped at `TRANSCRIPTION_MAX_CHARS`, over it the transcription is dropped); a
 `table_image` gives its table as `table` (one cell is one cell, not a sentence of column
 headings and a value) and its long description holds only the title and notes printed with
@@ -109,14 +108,14 @@ printed values given as a table that can be neither kept nor read out)
 is content nobody has: the warning check `figure.transcription` fails with
 `picture_writing_lost` and the figure is a required decision (`_writing_lost`), never accepted
 on its alt text. A figure of role `text-image` or `table-image` that is not `transcribed` for
-any other reason (long descriptions off, or one the page reader described) has the notice
+any other reason (one the page reader described) has the notice
 `picture_writing_not_transcribed` (`picture_writing_untranscribed`; optional).
 
 Exam mode (`ConversionOptions.exam_mode`; a per-job choice, off by default). The step sends
 `figure_exam.md` with the schema `FigureTextOutput`: the alt text describes what the figure
 shows and never the result (no trend, extreme, total, net quantity or value read off a
 graph that is not printed in it). Long descriptions and data tables are not asked for in
-an exam even when they are on, because a description of a trend or a table of values is a
+an exam, because a description of a trend or a table of values is a
 result; the one exception is a `text_image` or `table_image`, whose long description is
 the words it prints, copied (the printed words are the question, not a result), at the
 long output limit. Everything else, the status rules included, is as above.
@@ -191,16 +190,18 @@ from readablestem.pipeline import cell_intake, figure_details, table_step
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
 
-PROMPT_NAME = "figure"
-# "<name>-<sha8 of the prompt text>": changes whenever the prompt file changes.
-PROMPT_VERSION = load_prompt(PROMPT_NAME).version
-# The prompt sent instead when long descriptions are on (`ConversionOptions`).
+# The prompt sent first, outside an exam: long descriptions and data tables too.
 LONG_PROMPT_NAME = "figure_long"
+# "<name>-<sha8 of the prompt text>": changes whenever the prompt file changes.
+LONG_PROMPT_VERSION = load_prompt(LONG_PROMPT_NAME).version
 # The prompt sent instead for an exam (`ConversionOptions.exam_mode`): the same output
 # fields, and alt text rules that describe what is shown and never the result.
 EXAM_PROMPT_NAME = "figure_exam"
-# The three prompts sent instead with `FIGURE_LABELS_ALWAYS`: the same, and the context
-# part says what "Labels in the figure:" is for and is not.
+# The prompt sent when the long answer does not come back: alt text alone.
+PROMPT_NAME = "figure"
+# The three prompts sent instead for a box with typed words that the main model called no
+# equation (`describe(labels=True)`): the same, and the context part says what "Labels in the
+# figure:" is for and is not.
 FACTS_PROMPT_NAMES = {
     PROMPT_NAME: "figure_facts",
     LONG_PROMPT_NAME: "figure_long_facts",
@@ -387,8 +388,9 @@ def figure_context(
     element: Element, context_text: str | None, *, labels: bool = False
 ) -> str | None:
     """Caption plus nearby text, for `VisionRequest.context_text` (fenced by the client).
-    With `labels` (long descriptions on, or `FIGURE_LABELS_ALWAYS`), also the text printed in
-    the figure itself, so the model can read tick labels, category names and values exactly.
+    With `labels` (every figure outside an exam, or `describe(labels=True)`), also the text
+    printed in the figure itself, so the model can read tick labels, category names and values
+    exactly.
     A chart's own values are not read from the file's drawing paths."""
     caption = (element.caption or "").strip()
     nearby = (context_text or "").strip()
@@ -801,10 +803,8 @@ def _rows_as_text(table: TablePictureOutput, *, raw: bool = False) -> str:
 
 
 def _accept_bar(candidate: _Candidate, settings: Settings) -> float:
-    """The accept bar for this answer: the bar of the model that wrote it
-    (`Settings.accept_confidence_by_model`), raised for a decorative answer."""
-    model = candidate.calls[-1].served_model if candidate.calls else None
-    bar = settings.accept_confidence_for(model)
+    """The accept bar for this answer, raised for a decorative one."""
+    bar = settings.auto_accept_confidence
     if candidate.output is not None and candidate.output.decorative:
         return max(bar, DECORATIVE_ACCEPT_CONFIDENCE)
     return bar
@@ -915,25 +915,22 @@ def describe(
     context_text: str | None = None,
     labels: bool = False,
 ) -> Fix:
-    """Alt text for one figure crop (and, with long descriptions on, the long
+    """Alt text for one figure crop (and, outside an exam, the long
     description, data table and colour flag). Never raises for model or validation
     problems (they become FAILED/ABSTAINED fixes); raises BudgetExceeded when spend is
     refused. `labels`: the characters the PDF has under the box go with the request as the
-    labels printed in the figure, whatever the settings say (a box the main model called no
+    labels printed in the figure, in every mode (a box the main model called no
     equation that is not prose, `pipeline.not_equation`)."""
     options = run_options.current()
     exam = options.exam_mode
-    long = options.long_descriptions and not exam  # values and trends are results
-    name = EXAM_PROMPT_NAME if exam else LONG_PROMPT_NAME if long else PROMPT_NAME
-    always = settings.figure_labels_always or labels
-    prompt = load_prompt(FACTS_PROMPT_NAMES[name] if always else name)
-    schema: type[FigureOutput] = (
-        FigureLongOutput if long else FigureTextOutput if exam else FigureOutput
-    )
-    # An exam asks for the transcription of a picture of writing and nothing else long.
-    limit = LONG_MAX_OUTPUT_TOKENS if long or exam else MAX_OUTPUT_TOKENS
+    name = EXAM_PROMPT_NAME if exam else LONG_PROMPT_NAME
+    prompt = load_prompt(FACTS_PROMPT_NAMES[name] if labels else name)
+    # An exam asks for the transcription of a picture of writing and nothing else long: values
+    # and trends are results.
+    schema: type[FigureOutput] = FigureTextOutput if exam else FigureLongOutput
+    limit = LONG_MAX_OUTPUT_TOKENS
     tiny = is_tiny(element)
-    context = figure_context(element, context_text, labels=long or always)
+    context = figure_context(element, context_text, labels=labels or not exam)
     # The model reads a reduced copy when `figure_model_max_edge_px` is set; `png` itself is
     # what everything a person sees keeps using.
     sent = shrink_png(png, settings.figure_model_max_edge_px)
@@ -951,7 +948,6 @@ def describe(
             context_text=context,
             max_output_tokens=tokens,
             image_detail="low" if tiny else "high",
-            effort=settings.anthropic_effort_figure,
         )
         output, calls = _call(client, request, answer, settings, asks_again_if_cut_off=asks_again)
         return _evaluate(output, calls, element)
@@ -959,7 +955,7 @@ def describe(
     candidate = attempt(settings.main_model)
     asked_with_room = False
     fell_to_short = False
-    if (long or exam) and _cut_off(candidate, limit):
+    if _cut_off(candidate, limit):
         # The long answer ran into its output limit (a table or transcription longer than the
         # limit allows): the call is billed and kept in the record, and the same question is
         # asked once more with room for a longer answer (a picture of a large table is
@@ -983,17 +979,15 @@ def describe(
         short = (
             _alt_only(prompt)
             if exam
-            else load_prompt(FACTS_PROMPT_NAMES[PROMPT_NAME] if always else PROMPT_NAME)
+            else load_prompt(FACTS_PROMPT_NAMES[PROMPT_NAME] if labels else PROMPT_NAME)
         )
         again = attempt(settings.main_model, short, FigureOutput, MAX_OUTPUT_TOKENS)
         again.calls = [*candidate.calls, *again.calls]
         candidate = again
         fell_to_short = True
     calls = list(candidate.calls)
-    if (
-        (long or exam)
-        and _writing_lost(candidate, fell_to_short)
-        and not any(check.name == TRANSCRIPTION_CHECK for check in candidate.checks)
+    if _writing_lost(candidate, fell_to_short) and not any(
+        check.name == TRANSCRIPTION_CHECK for check in candidate.checks
     ):
         # The picture holds writing or a table that was asked for and did not come back (cut
         # off, too long, unusable): nobody has the content, so a person is asked.
@@ -1069,7 +1063,7 @@ def _writing_lost(candidate: _Candidate, asked_and_lost: bool) -> bool:
 
 
 def described_with_long_prompt(fix: Fix) -> bool:
-    """The fix's proposal came from the long-description prompt (the option was on)."""
+    """The fix's proposal came from the long-description prompt (not an exam's)."""
     names = (LONG_PROMPT_NAME, FACTS_PROMPT_NAMES[LONG_PROMPT_NAME])
     return any(call.prompt_version.startswith(tuple(f"{n}-" for n in names)) for call in fix.calls)
 
@@ -1101,9 +1095,9 @@ def picture_writing_untranscribed(fix: Fix) -> bool:
 
 
 def long_description_missing(fix: Fix) -> bool:
-    """For the job page's notices (`pipeline.notices`): a chart or diagram described with
-    long descriptions on, but without one (notice `long_description_missing`, optional).
-    False for anything else, including figures described with the option off."""
+    """For the job page's notices (`pipeline.notices`): a chart or diagram asked for a long
+    description, but without one (notice `long_description_missing`, optional). False for
+    anything else, including the figures of an exam, which are asked for none."""
     figure = fix.figure
     return (
         figure is not None

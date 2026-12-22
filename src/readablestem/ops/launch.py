@@ -175,8 +175,8 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
     7-day choice of `web.retention`, `OPT_IN_RETENTION_DAYS`), the backups
     (`web.offices.BACKUP_DAYS`), the usage notes (`web.events`: kept `EVENT_RETENTION_DAYS`,
     the review outcomes and the counts their totals need), the problem reports
-    (`web.reports`: `CLOSED_DAYS` and `MAX_DAYS`), the courses kept with
-    FEATURE_NOTATION_MEMORY and the names kept for a LaTeX source. What is sent is
+    (`web.reports`: `CLOSED_DAYS` and `MAX_DAYS`), the courses and
+    the names kept for a LaTeX source. What is sent is
     `sent_material_problems`; who receives it is `unnamed_recipients`. Empty when every
     statement is there."""
     from readablestem.web import events, offices, reports, retention
@@ -207,11 +207,7 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
         ),
         (True, f"for {reports.CLOSED_DAYS} days after that", "web.reports.CLOSED_DAYS"),
         (True, f"deleted {reports.MAX_DAYS} days after you send it", "web.reports.MAX_DAYS"),
-        (
-            settings.feature_notation_memory,
-            "Your courses and their notation",
-            "FEATURE_NOTATION_MEMORY",
-        ),
+        (True, "Your courses and their notation", "web.notation"),
         (
             settings.feature_latex_source,
             "the names of the files, packages and commands LaTeX reported a problem with",
@@ -346,8 +342,8 @@ def launch_blockers(
                 f"web/templates/privacy.html: {what} to {name} but the privacy notice does "
                 f"not name {name}"
             )
-        # What is sent (FEATURE_TABLES, FEATURE_NOTATION_MEMORY and every other sending
-        # setting) and what is stored and deleted: each statement checked against its source.
+        # What is sent (`web.recipients.MATERIALS`) and what is stored and deleted: each
+        # statement checked against its source.
         items.extend(sent_material_problems(settings))
         items.extend(privacy_claim_problems(settings))
     if settings is not None and settings.signup_open and notice is not None:

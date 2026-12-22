@@ -40,15 +40,12 @@
     outline is read as a column of text. A deck exported from PowerPoint is read page by page,
     with every step kept.</li>
   <li><strong>Tables.</strong>
-    {% if tables_on %}A table the tool cannot read as a table of data stays a picture of the
+    A table the tool cannot read as a table of data stays a picture of the
     original, marked “Not converted”, and you are asked about it. A table without ruled lines
-    can be missed and shown as plain text, sometimes as an equation.{% else %}Tables are not
-    rebuilt yet: each stays a picture of the original, marked “Not converted”, and you are
-    asked about it.{% endif %}</li>
-  <li><strong>Figures.</strong> Alt text is short and says what the figure shows.{% if long_on %}
+    can be missed and shown as plain text, sometimes as an equation.</li>
+  <li><strong>Figures.</strong> Alt text is short and says what the figure shows.
     A chart or a diagram can also get a longer description, and a chart a table of its
-    values; their quality has not yet been measured on a held-out set, so read them.{% else %}
-    A complex diagram still needs a longer description, which you write.{% endif %} For an
+    values; their quality has not yet been measured on a held-out set, so read them. For an
     exam or quiz, check the exam box so descriptions leave out the answers.</li>
   {% if image_pages_on %}
   <li><strong>Handwritten notes and scanned pages are converted only when you ask.</strong>

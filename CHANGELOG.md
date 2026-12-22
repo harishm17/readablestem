@@ -69,6 +69,33 @@
   and offers it again.
 - The queue alarm and the waiting time on a document's page count from when the document was last
   queued (`jobs.queued_at`), not from its earlier run or its upload.
+- Removed the setting `EQUATION_FILE_FACTS` (off in production, never on) with everything only it
+  used: the module `pipeline/file_account.py`, the prompt `equation_file` and two stored equation
+  fields. Conversion output is unchanged.
+- Removed the setting `TABLE_FILE_FACTS` (off in production, never on) with everything only it
+  used: the list of printed words sent with a table, the prompt `table_facts`, and the rule that
+  sent a very large table to the cheap model alone. The vendor document no longer mentions it.
+  Conversion output is unchanged.
+- Removed the setting `FIGURE_LABELS_ALWAYS` (off in production, never on). The prompts it could
+  turn on for every figure stay in use where they already were: a box with typed words the main
+  model called no equation. The eval guard now asks for a figure measurement when one of them
+  changes. Conversion output is unchanged.
+- Settings with one value are now constants or gone: `ANTHROPIC_EFFORT_EQUATION`,
+  `ANTHROPIC_EFFORT_FIGURE` and `ANTHROPIC_EFFORT_PAGE_ORDER`, `PAGE_ORDER_MODEL` and
+  `PAGE_ORDER_MAX_OUTPUT_TOKENS`, `ACCEPT_CONFIDENCE_BY_MODEL` and `PAGE_IMAGE_CACHE_MB`. The
+  requests, the accept bar and the size of the page picture cache are what they were. A report
+  made before still counts as made with this code's settings (`eval/gate.py`, `RETIRED_FLAGS`),
+  except that the page order's output limit is now a recorded constant.
+- Removed the settings `FEATURE_TABLES`, `FEATURE_LONG_DESCRIPTIONS` and
+  `FEATURE_NOTATION_MEMORY`: all three are on in production and are now always on, everywhere.
+  Gone with them: the paths that ran with one of them off, the environment rows and the checks
+  that compared them with the site's pages. A development or CLI run now rebuilds tables, writes
+  long descriptions and uses course notation as production does. Production output is unchanged.
+- `MODEL_PROVIDER` defaults to `anthropic`, the production value (it was `openai`): a run without
+  the setting needs `ANTHROPIC_API_KEY` and has the Anthropic allowance a page.
+- Comments and guides that told the history of deleted steps (the flag policy, the page math
+  pass, the page witness, the second automated check, the page classifier's versions) are gone;
+  the measurements stay in the eval notes and the decision records.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

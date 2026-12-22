@@ -234,9 +234,7 @@ def test_the_one_page_summary_prints_on_one_letter_and_one_a4_page(tmp_path, bro
     env = WebEnv(
         tmp_path,
         model_provider="anthropic",
-        feature_tables=True,
         feature_image_pages=True,
-        feature_notation_memory=True,
         analytics_enabled=True,
         contact_email="help@readablestem.com",
     )

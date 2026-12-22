@@ -1,4 +1,4 @@
-"""The figures eval with long descriptions on (FEATURE_LONG_DESCRIPTIONS): the real figure
+"""The figures eval's long descriptions: the real figure
 step with FakeVisionClient, the long-description judge (its own rubric, with the image,
 every text fenced and capped), and what the report says about it."""
 
@@ -81,9 +81,9 @@ def config(gold, client, **overrides) -> pe.EvalConfig:
     )
 
 
-def test_with_the_option_on_the_long_output_is_judged_and_reported(tmp_path):
+def test_the_long_output_is_judged_and_reported(tmp_path):
     gold, client = gold_and_client(tmp_path)
-    run = pe.run_pipeline_eval(config(gold, client, feature_long_descriptions=True))
+    run = pe.run_pipeline_eval(config(gold, client))
     report, items = run.report, run.items
 
     figure_requests = [r for r in client.requests if r.step == "figure"]
@@ -124,5 +124,5 @@ def test_with_the_option_on_the_long_output_is_judged_and_reported(tmp_path):
     assert row["data_table"] == "Time (s) | Position (m)\n0 | 400\n6.40 | 2000"
     assert items[1]["long_judge_outcome"] == "not_judged"
     text = pe.format_markdown(report)
-    assert "### Long descriptions (FEATURE_LONG_DESCRIPTIONS on)" in text
+    assert "### Long descriptions" in text
     assert "| table_values_ok_rate | 0.500 |" in text

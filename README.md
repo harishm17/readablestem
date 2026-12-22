@@ -36,9 +36,9 @@ The pipeline is version 0.5.35 (`PIPELINE_VERSION`). Questions go to hello@reada
 - **Headings** become real `<h1>` to `<h6>` in a repaired outline. Uncertain ones are grouped so
   a repeated label is one decision, not eleven. A tagged PDF's own headings count.
 - **Lists** become real `<ul>` and `<ol>` with their nesting and numbering, with no model call.
-- **Figures** get short alt text, or an explicit "needs a description" flag; long descriptions
-  are on in the beta.
-- **Tables** are detected and rebuilt with header cells (on in the beta, behind `FEATURE_TABLES`).
+- **Figures** get short alt text, or an explicit "needs a description" flag; charts and
+  diagrams also get a long description.
+- **Tables** are detected and rebuilt with header cells.
 - **Chemistry** formulas, ions and reactions are written as mhchem (`\ce{...}`), converted to
   MathML and read aloud as chemistry. It is the weakest area ([docs/chemistry.md](docs/chemistry.md)).
 - **Slides.** A Beamer deck is read frame by frame; each frame title is a heading.
@@ -128,9 +128,9 @@ uv run readablestem convert tests/fixtures/layout/latex/problem_set.pdf --out ou
 
 `--fake` answers every model request offline with placeholder output, so the whole flow runs for
 free and shows the plumbing, not the quality. For real conversions, copy `.env.example` to
-`.env`, set `MODEL_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` (Claude is the provider the beta
-and the held-out evaluation use; the code's default is `MODEL_PROVIDER=openai` with
-`OPENAI_API_KEY`, which works as an alternative), and give every run a spend cap:
+`.env`, set `ANTHROPIC_API_KEY` (Claude is the default provider, and the one the beta and the
+held-out evaluation use; `MODEL_PROVIDER=openai` with `OPENAI_API_KEY` works as an
+alternative), and give every run a spend cap:
 
 ```
 uv run readablestem convert my.pdf --out my.html --max-usd 1.00 --report my.json

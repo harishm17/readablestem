@@ -1,5 +1,4 @@
-"""Courses and course notation in a real browser (Playwright Chromium), with
-FEATURE_NOTATION_MEMORY on:
+"""Courses and course notation in a real browser (Playwright Chromium):
 
 - axe-core with the WCAG 2.2 AA and best-practice rules, failing on moderate and above,
   on every courses page (empty, with entries, an entry's edit page, the delete
@@ -38,7 +37,6 @@ def site(tmp_path_factory) -> Iterator[WebEnv]:
     env = WebEnv(
         tmp_path_factory.mktemp("courses-browser"),
         per_user_daily_page_quota=1000,
-        feature_notation_memory=True,
         feature_course_grants=True,
     )
     with live_site(env, output=review_output()):

@@ -6,7 +6,7 @@ browser asks, from the job's own upload, and never stored on disk: the route ans
 `Cache-Control: private, no-store` (like the crops). The web process keeps the pictures
 it just made in a small memory cache (`RenderCache`), so a page asked for again, or the
 review screen opened a second time, does not start MuPDF again (F-284). The cache holds at
-most `Settings.page_image_cache_mb` of picture bytes, lives in this process only, and a
+most `CACHE_BYTES` of pictures, lives in this process only, and a
 job's pictures leave it when the job is deleted or expires (`forget_job`, called by
 `ops.retention.delete_jobs`). It sits behind the routes' access check: a hit is only ever
 answered to a request that has already been allowed to see the job.
@@ -115,26 +115,19 @@ class RenderGate:
 class RenderCache:
     """Pictures already made, by (job, upload, what was drawn): a least-recently-used cache
     bounded by the bytes of the pictures it holds (and by `MAX_ENTRIES`, so that many tiny
-    ones cannot fill it). A picture bigger than a quarter of the bound is not kept. A bound
-    of 0 keeps nothing. A picture of a job that was deleted is not kept either: a render that
+    ones cannot fill it). A picture bigger than a quarter of the bound is not kept. A
+    picture of a job that was deleted is not kept either: a render that
     was still running when its job went finishes after `forget_job`. Per process, thread safe."""
 
     MAX_ENTRIES = 512
     MAX_GONE = 4096  # deleted jobs remembered, so a late render of one keeps nothing
 
-    def __init__(self, limit_bytes: int = 0) -> None:
+    def __init__(self, limit_bytes: int) -> None:
         self._limit = limit_bytes
         self._items: OrderedDict[tuple[str, str, tuple[str, ...]], bytes] = OrderedDict()
         self._gone: OrderedDict[str, None] = OrderedDict()
         self._bytes = 0
         self._lock = threading.Lock()
-
-    def configure(self, limit_bytes: int) -> None:
-        """Set the bound (megabytes in `Settings.page_image_cache_mb`) and empty the cache."""
-        with self._lock:
-            self._limit = max(0, limit_bytes)
-            self._items.clear()
-            self._bytes = 0
 
     def get(self, job_id: str, upload_id: str, what: tuple[str, ...]) -> bytes | None:
         with self._lock:
@@ -176,7 +169,10 @@ class RenderCache:
             return len(self._items), self._bytes
 
 
-CACHE = RenderCache()
+# A 144 dpi page is 100 to 400 KB, so 32 MB holds a 100-page review, and the web process on the
+# small production plan has little memory to give.
+CACHE_BYTES = 32 * 1024 * 1024
+CACHE = RenderCache(CACHE_BYTES)
 
 
 def forget_job(job_ids: Iterable[str]) -> None:

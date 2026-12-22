@@ -182,16 +182,11 @@ def call(cost: float = 0.0007) -> ModelCall:
 
 
 def model_rebuild(answers: dict[str, Fix]):
-    """`table_step.rebuild` stand-in: the given fix per element id; records the options."""
-    seen = []
+    """`table_step.rebuild` stand-in: the given fix per element id."""
 
     def rebuild(element, png, *, client, settings, context_text=None):
-        from readablestem.pipeline import options
-
-        seen.append((element.id, options.current().tables, context_text))
         return answers[element.id].model_copy()
 
-    rebuild.seen = seen  # type: ignore[attr-defined]
     return rebuild
 
 
@@ -234,7 +229,6 @@ def test_model_mode_scores_the_proposal_and_counts_cost_and_unflagged_wrong_cell
             styles=("grid",),
         )
     ).report
-    assert all(on for _, on, _ in rebuild.seen)  # tables on for the step
     m = report["metrics"]
     assert report["mode"] == "model" and report["complete"]
     assert m["teds"] < 1.0 and m["teds_found"] < 1.0

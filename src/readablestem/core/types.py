@@ -284,16 +284,6 @@ class EquationFix(BaseModel):
     # the PDF's own glyphs (`pipeline.glyph_reconcile`; the fix's `equation.pdf_correction` note
     # says which rule). `latex` is the corrected reading. None: nothing was corrected.
     model_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    # `EQUATION_FILE_FACTS`: what the reader said differs between the picture and the file's
-    # characters it was given (`pipeline.file_account`), a short statement kept as it came. None:
-    # it said nothing differs, or the request carried no characters.
-    file_difference: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    # `EQUATION_FILE_FACTS`: the corrections after the answer that changed the reading and leave
-    # no note: "bold_italic" (`restyle_bold_italic`) and "script" (`restyle_script`).
-    # With the `equation.pdf_correction` notes and `model_latex`, which name the others
-    # (`_reconcile`), a job's stored fixes say how often each correction still acted when the
-    # request carried the file's characters. Empty when the setting is off.
-    restyled: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 # --------------------------------------------------------------------------- tables
@@ -923,17 +913,6 @@ class GlyphContext(BaseModel):
     tex: bool = Field(default=False, exclude_if=lambda v: not v)
     labels: str = Field(default="", exclude_if=lambda v: not v)
     scr: str = Field(default="", exclude_if=lambda v: not v)
-    # For `EQUATION_FILE_FACTS` (`pipeline.file_account`), one character for each pair of `span`
-    # and in its order. `how`: how the character was recovered, "-" the file's own table, "n" read
-    # by the glyph's name, "f" by the font-code table, "g" a gap (the file does not name the
-    # glyph), "?" any other way (a guess). `lift`: "^" raised, "v" lowered, "-" on the line, for a
-    # glyph smaller than the box's text. `math_before` and `math_after`: the neighbours on the row
-    # that are maths (a digit, an operator, a bracket, a maths letter), nearest first, as `before`
-    # and `after`. All empty unless the setting is on.
-    how: str = Field(default="", exclude_if=lambda v: not v)
-    lift: str = Field(default="", exclude_if=lambda v: not v)
-    math_before: str = Field(default="", exclude_if=lambda v: not v)
-    math_after: str = Field(default="", exclude_if=lambda v: not v)
     # Picture equations drawn as outlines whose decode is complete (`Element.outline`): one
     # character for each pair of `span`, "-" for a character the PDF types and for a mark the
     # outline decode named the code of its class (`drawn_code`). Empty on every other span, so
@@ -1217,8 +1196,6 @@ class Fix(BaseModel):
     # size, and the review screen asks once for the whole group. None when on its own.
     group_key: str | None = None
     group_size: int | None = None
-    # Results stored before 2026-12-14 may hold `verifications`, the answers of a second
-    # automated check that is gone; the key is ignored when they load.
     # The reviewer's description in words of an item kept as an image (an equation, a
     # table, a page): written as the image's alt text instead of the PDF's own text or
     # the fixed words (T3-16). Cleaned and checked like any alt text (`web.review`); None
@@ -1561,8 +1538,6 @@ class ImagePagesSummary(BaseModel):
     blocks: int = 0
     stopped_by: str | None = None  # a spend cap that ended the pass early
     per_page: list[ImagePageRecord] = Field(default_factory=list)
-    # Results stored before 2026-12-14 may hold `second_reader`, the counts of a second reading
-    # of handwritten equations that is gone; the key is ignored when they load.
 
 
 class SourceProblem(BaseModel):
@@ -1702,7 +1677,6 @@ class DocumentResult(BaseModel):
     # (index = this result's page), so the page markers can say "PDF page 31" for a page
     # without a printed label. Empty for a document that is not a part.
     source_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # The page math pass (ADR 0006); None when the flag was off, and left out of the JSON.
     # The page order step (`pipeline.page_order`); None when the switch was off.
     page_order: PageOrderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The pages the page reader takes and why (`PageRoute`); left out of the JSON when none.
@@ -1745,14 +1719,11 @@ class CallFact(BaseModel):
     """One request a conversion sent to a model, with the page it was about. Content-free:
     codes, counts, seconds and dollars (`pipeline.step_facts`)."""
 
-    # A `ModelCall.step` (rows stored before 2026-12-14 may also say "second_reader" or
-    # "second_check", requests of an optional second reading or check that are gone).
-    step: str
+    step: str  # a `ModelCall.step`
     page: int | None = None  # 0-based; None for a request about the whole document
     model: str = ""
-    # Whether it is in the job's call count. Every request is now; rows stored before
-    # 2026-12-14 may hold an optional second reading or check that was not, whose dollars only
-    # counted toward the job's limits.
+    # Whether it is in the job's call count: every request is, but for some in rows stored
+    # before 2026-12-14.
     counted: bool = True
     input_tokens: int = 0  # the whole prompt, cached and cache-written tokens included
     cached_input_tokens: int = 0
@@ -1901,26 +1872,21 @@ class AppliedSymbol(BaseModel):
 
 
 class ConversionOptions(BaseModel):
-    """Per-conversion choices beyond `Settings`: the feature flags in force and the
-    course's notation. `pipeline.run.convert_pdf` takes one (from the job: the flags and
-    the job's course); with none it uses `from_settings`. Steps read the one in force
-    with `pipeline.options.current()`.
+    """Per-conversion choices beyond `Settings`: the course's notation and what was chosen
+    at upload. `pipeline.run.convert_pdf` takes one (from the job); with none it uses
+    `from_settings`. Steps read the one in force with `pipeline.options.current()`.
 
     Options decide what the steps produce, never how a stored result is rendered: the
     review screen re-renders the HTML from the stored result alone.
     """
 
     notation: list[NotationEntry] = Field(default_factory=list)
-    tables: bool = False
-    long_descriptions: bool = False
-    notation_memory: bool = False
     # Scanned and handwritten pages are read from an image of the page (ADR 0007).
     image_pages: bool = False
     # The document is an exam or graded assessment: figure alt text describes what is
     # shown and never the result (prompt `figure_exam.md`), and the long description and
-    # data table, which give values and trends, are not asked for even when
-    # `long_descriptions` is on. A per-job choice (the upload form), not a deployment
-    # flag, so `from_settings` leaves it off.
+    # data table, which give values and trends, are not asked for. A per-job choice (the
+    # upload form), not a deployment flag, so `from_settings` leaves it off.
     exam_mode: bool = False
     # The language the person chose at upload ("Language of the document"): the document's
     # language, stated (`text_pass`). Left out of the dump, so it is no part of a step's key:
@@ -1929,13 +1895,8 @@ class ConversionOptions(BaseModel):
 
     @classmethod
     def from_settings(cls, settings: Settings) -> ConversionOptions:
-        """The flags from settings (FEATURE_*), no notation."""
-        return cls(
-            tables=settings.feature_tables,
-            long_descriptions=settings.feature_long_descriptions,
-            notation_memory=settings.feature_notation_memory,
-            image_pages=settings.feature_image_pages,
-        )
+        """What the settings say for every conversion: no notation, not an exam."""
+        return cls(image_pages=settings.feature_image_pages)
 
 
 # Stages of a conversion as the job page shows them, in order.

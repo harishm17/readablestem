@@ -109,18 +109,9 @@ ANTHROPIC_MAIN_MODEL = { value = "claude-opus-5-5", source = "data/realworld/PRE
 ANTHROPIC_CHEAP_MODEL = { value = "claude-haiku-5-5", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "not stated", eval = "none" }
 ANTHROPIC_EFFORT_MAIN = { value = "medium", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04" }
 ANTHROPIC_EFFORT_CHEAP = { value = "low", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04" }
-ANTHROPIC_EFFORT_EQUATION = { value = "unset", source = "not stated; code default" }
-ANTHROPIC_EFFORT_FIGURE = { value = "unset", source = "not stated; code default" }
-ANTHROPIC_EFFORT_PAGE_ORDER = { value = "unset", source = "not stated; code default (medium)" }
 ANTHROPIC_EFFORT_IMAGE_PAGES = { value = "unset", source = "not stated; code default" }
 ANTHROPIC_NOTICE_IN_SYSTEM = { value = true, source = "not stated; code default", reason = "The same answers on the development sets and 6-10% less per call once the cache is warm.", eval = "docs/eval.md" }
-EQUATION_FILE_FACTS = { value = false, source = "not stated; code default (new in port/equation-file-facts, off until the paid arm-B measurement, docs/steps.md \"The file's characters in the request\")", reason = "Off because it changes the equation request, so the recorded equation answers of the files with glyphs stop matching; turning it on comes with the measurement, a re-recording and a pipeline version bump.", eval = "none" }
-PAGE_ORDER_MODEL = { value = "unset", source = "not stated; code default (the cheap model)", reason = "not stated", eval = "none" }
-PAGE_ORDER_MAX_OUTPUT_TOKENS = { value = 16000, source = "not stated; code default" }
-TABLE_FILE_FACTS = { value = false, source = "not stated; code default (new in port/table-figure-scan-facts, off until a measurement and a re-recording, docs/tables.md)", reason = "Off because it changes every table request (the words printed in the box go with the crop and the prompt is another), so the recorded table answers stop matching; turning it on comes with a re-recording and a pipeline version bump.", eval = "none" }
-FIGURE_LABELS_ALWAYS = { value = false, source = "not stated; code default (new in port/table-figure-scan-facts, docs/steps.md \"Figures\")", reason = "Off because it changes every figure request (the labels printed in the figure go with it and the prompts say what they are for), so the recorded figure answers stop matching; turning it on comes with a re-recording and a pipeline version bump.", eval = "none" }
 FIGURE_MODEL_MAX_EDGE_PX = { value = "unset", source = "not stated; code default" }
-ACCEPT_CONFIDENCE_BY_MODEL = { value = {}, source = "not stated; code default" }
 ANTHROPIC_REFUSAL_FALLBACK = { value = true, source = "not stated; code default", reason = "A request a safety classifier declines is re-run by Anthropic on the model it recommends, not returned as a refusal.", eval = "none" }
 AUTO_ACCEPT_CONFIDENCE = { value = 0.85, source = "not stated; code default" }
 ABSTAIN_CONFIDENCE = { value = 0.4, source = "not stated; code default" }
@@ -128,9 +119,6 @@ ABSTAIN_CONFIDENCE = { value = 0.4, source = "not stated; code default" }
 # that has it goes to production: equations typed as plain text are lost and the pages say
 # "Your PDF" for a Word source (audit findings F-030, F-060).
 OFFICE_INPUT_ENABLED = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
-FEATURE_TABLES = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "The owner's decision of 2026-10-21 after the development-set measurement: real tables for about $0.007 each, where off keeps a table as an image with a required decision.", eval = "docs/tables.md" }
-FEATURE_LONG_DESCRIPTIONS = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "Long descriptions and data tables for charts are what a blind student needs from a figure, at about twice the cost of a figure.", eval = "docs/eval.md" }
-FEATURE_NOTATION_MEMORY = { value = true, source = "docs/web.md:59 at 693cca24, stated 2026-11-04; docs/deploy-railway.md:201 at 693cca24, 2026-11-04", reason = "A course's second chapter reads its notation hints.", eval = "none" }
 FEATURE_IMAGE_PAGES = { value = true, source = "docs/web.md:83 and docs/deploy-railway.md:201 at 693cca24, stated 2026-11-04", reason = "Only offers the option; a job converts scanned and handwritten pages when its owner ticks it, at a measured $0.106 to $0.136 a page.", eval = "docs/eval-image-pages.md" }
 FEATURE_LATEX_SOURCE = { value = true, source = "docs/web.md:78 and docs/deploy-railway.md:166 at 693cca24, on since 2026-11-04 13:53 UTC", reason = "Accepted as 'build it, sandboxed' and turned on once the sandbox probe passed on the deployed image.", eval = "docs/decisions/0008-latex-source.md" }
 FEATURE_WORD_SOURCE = { value = false, source = "not stated; code default", reason = "Kept off until real Word files have been read both ways.", eval = "none" }
@@ -144,7 +132,6 @@ IMAGE_PAGES_DPI = { value = 200, source = "not stated; code default" }
 IMAGE_PAGES_OMISSION_CHECK = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
 IMAGE_PAGES_RECOVER_OMISSIONS = { value = true, source = "not stated; code default", reason = "Reads a stretch the first reading left out from a picture of just that part, so it is converted and not only flagged.", eval = "none" }
 IMAGE_PAGES_VECTOR_CHECKS = { value = true, source = "not stated; code default", reason = "Each check adds a reason or an omission note; the letter and power checks ask a person to decide only where the closed list of reasons says so.", eval = "docs/eval-handwriting.md" }
-PAGE_IMAGE_CACHE_MB = { value = 32, source = "not stated; code default" }
 
 # What the production image carries, written by the image build (`readablestem ops image-facts
 # --write`, Dockerfile), never typed. In the repository every fact is "unknown", and every

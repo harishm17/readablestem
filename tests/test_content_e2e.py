@@ -54,9 +54,6 @@ FIXTURES = [
     "linear_algebra_twocol.pdf",
 ]
 OPTIONS = ConversionOptions(
-    tables=True,
-    long_descriptions=True,
-    notation_memory=True,
     notation=[
         NotationEntry(
             symbol="bold r", canonical=canonical_symbol("bold r") or "", meaning="vector"

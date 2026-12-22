@@ -1,9 +1,9 @@
 """A course's notation in a conversion: hints, spoken readings, bold letters in prose.
 
 The instructor keeps a short list per course ("bold d is a vector", "double-struck R is a
-set": `core.types.NotationEntry`, keyed by `core.notation.canonical_symbol`). With
-`FEATURE_NOTATION_MEMORY` on, the job's course list travels in the run's
-`ConversionOptions` and the steps read it here (`entries_in_force`):
+set": `core.types.NotationEntry`, keyed by `core.notation.canonical_symbol`). The job's
+course list travels in the run's `ConversionOptions` and the steps read it here
+(`entries_in_force`):
 
 - **Hints.** The equation step sends the list to the model as a fenced "course
   notation" block of the untrusted context (`notation_context`), with a prompt version
@@ -122,10 +122,9 @@ _LATEX_GREEK_CAPITALS = frozenset(
 
 
 def entries_in_force() -> list[NotationEntry]:
-    """The course notation of the conversion in progress: none unless the feature is on
-    (`ConversionOptions.notation_memory`) and the job has a course with entries."""
-    current = options.current()
-    return list(current.notation) if current.notation_memory else []
+    """The course notation of the conversion in progress: none unless the job has a course
+    with entries."""
+    return list(options.current().notation)
 
 
 # --------------------------------------------------------------------------- keys

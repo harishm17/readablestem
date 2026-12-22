@@ -104,7 +104,7 @@ def _add_spend_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--provider",
         choices=["openai", "anthropic"],
-        help="model provider for this run (default: MODEL_PROVIDER, openai unless set); "
+        help="model provider for this run (default: MODEL_PROVIDER, anthropic unless set); "
         "the report records it as `client` and the model ids as `models`",
     )
     parser.add_argument(
@@ -436,7 +436,7 @@ def _run_devset(args: argparse.Namespace) -> int:
 
 
 def _run_with_notation(args: argparse.Namespace, gold_dir: Path, out: Path) -> int:
-    """The equations task with a course notation in force (FEATURE_NOTATION_MEMORY), as a
+    """The equations task with a course notation in force, as a
     conversion for that course would run it: `--notation "bold d" "v=other"` (a symbol,
     then `=meaning`, vector by default). The report records the entries."""
     from readablestem.core.notation import canonical_symbol
@@ -454,9 +454,7 @@ def _run_with_notation(args: argparse.Namespace, gold_dir: Path, out: Path) -> i
             return _error(f'not a notation entry: {spec!r} (e.g. "bold d" or "v=other")')
         entry = {"symbol": symbol, "canonical": key, "meaning": meaning}
         entries.append(NotationEntry.model_validate(entry))
-    options = ConversionOptions.from_settings(_settings()).model_copy(
-        update={"notation": entries, "notation_memory": True}
-    )
+    options = ConversionOptions.from_settings(_settings()).model_copy(update={"notation": entries})
     extra = {"notation": [{"canonical": e.canonical, "meaning": e.meaning} for e in entries]}
     with run_options.using(options):
         return _run_pipeline(

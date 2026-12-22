@@ -409,18 +409,19 @@ def test_job_cap_on_the_job_row_does_not_overshoot_with_20_threads(factory, tmp_
     assert claim is not None
     attempt = worker._start_attempt(claim, 0.0, 0, 1)
     max_usd, _ = worker_caps(worker)
+    hold_usd = 0.02  # so the dollar cap is reached before the cap on calls
     granted = []
     lock = threading.Lock()
 
     def reserve_many() -> None:
         for _ in range(10):
             with contextlib.suppress(BudgetExceeded):
-                reservation = attempt.budget.reserve(0.01)
+                reservation = attempt.budget.reserve(hold_usd)
                 with lock:
                     granted.append(reservation)
 
     run_threads(20, reserve_many)
-    assert len(granted) == round(max_usd / 0.01)
+    assert len(granted) == round(max_usd / hold_usd)
     with db.session_scope(factory) as session:
         job = session.get(db.Job, job_id)
         assert job is not None

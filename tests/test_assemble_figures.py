@@ -21,6 +21,7 @@ from readablestem.core.types import (
 from readablestem.pipeline import figure_details, figure_images
 from readablestem.pipeline.assemble import FIGURE_NOT_DESCRIBED_ALT, render_html
 from readablestem.pipeline.html_checks import static_checks
+from steps_support import NO_FIGURE_DETAILS
 
 LONG = (
     "Line graph of the position of a car against time.\n"
@@ -243,7 +244,13 @@ def decorated_pdf() -> bytes:
     return doc.tobytes()
 
 
-DECORATIVE_ANSWER = {"figure_type": "other", "decorative": True, "alt": "", "confidence": 0.99}
+DECORATIVE_ANSWER = {
+    "figure_type": "other",
+    "decorative": True,
+    "alt": "",
+    "confidence": 0.99,
+    **NO_FIGURE_DETAILS,
+}
 
 
 @pytest.mark.parametrize(

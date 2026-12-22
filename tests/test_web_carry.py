@@ -167,7 +167,7 @@ def test_a_decision_never_brings_or_affirms_words_the_new_file_does_not_have(
 
 @pytest.fixture
 def web(tmp_path):
-    env = WebEnv(tmp_path, feature_notation_memory=True)
+    env = WebEnv(tmp_path)
     with env.running() as client:
         env.allow(ALICE)
         env.allow(BOB)

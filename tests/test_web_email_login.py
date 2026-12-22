@@ -80,7 +80,7 @@ def prod(tmp_path, **overrides):
         "session_secret": "s" * 40,
         "google_client_id": "client-id",
         "google_client_secret": "client-secret",
-        "openai_api_key": "sk-test",
+        "anthropic_api_key": "sk-test",
     }
     return make_settings(tmp_path, **(values | overrides))
 

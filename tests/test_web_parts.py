@@ -32,7 +32,6 @@ def web(tmp_path):
         max_large_upload_mb=5,
         max_source_pages=40,
         per_user_daily_page_quota=40,
-        feature_notation_memory=True,
     )
     with env.running() as client:
         env.allow(ALICE)

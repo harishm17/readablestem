@@ -408,10 +408,10 @@ the 2000-character fence limit; 2 of the 13 sample references exceed 800 charact
 Output schema: `conveys_key_information` (bool), `factual_error` (bool), `score` (1-5),
 `confidence` (0-1).
 
-#### Long descriptions (FEATURE_LONG_DESCRIPTIONS on)
+#### Long descriptions
 
-With `FEATURE_LONG_DESCRIPTIONS=true` in the environment, the figures task runs the step
-with the options the app would use (`ConversionOptions.from_settings`), so it sends the
+The figures task runs the step with the options the app would use
+(`ConversionOptions.from_settings`), so it sends the
 long prompt (`figure_long.md`). The gold figures are images, so the step gets no PDF
 text from inside the figure: every data table counts as read from the image. A second
 judge (`judge.judge_long`, prompt `models/prompts/judge_long_description.md`, a rubric of
@@ -755,8 +755,8 @@ uv run readablestem gold fetch --book physics --pages 3 --chapter 2 --date 2026-
 printed from and the equation contexts are read from. After that, rendering is offline
 except for figure images (downloaded once).
 
-Real runs need `OPENAI_API_KEY` in `.env` (or `ANTHROPIC_API_KEY` with `--provider
-anthropic`) and a spend cap. Each model call reserves its
+Real runs need `ANTHROPIC_API_KEY` in `.env` (or `OPENAI_API_KEY` with `--provider
+openai`) and a spend cap. Each model call reserves its
 worst case before it is sent (about $0.020 on gpt-6.1-sol, $0.001 on gpt-6-luna, from
 `estimate_max_cost_usd`), so the cap must stay above actual spend by at least one
 reservation. When a reservation is refused the run stops, keeps what finished, and marks
@@ -792,12 +792,6 @@ uv run readablestem eval pipeline --task equations --max-usd 0.50 --items data/e
 uv run readablestem eval pipeline --task headings  --max-usd 0.01
 uv run readablestem eval pipeline --task figures   --max-usd 0.50 --items data/eval/judged.jsonl
 uv run readablestem eval pipeline --task document  --max-usd 2.00 --items data/eval/items-document.jsonl
-```
-
-The figures task with long descriptions on (about $0.13 for the 13 gold figures):
-
-```
-FEATURE_LONG_DESCRIPTIONS=true uv run readablestem eval pipeline --task figures --max-usd 1.00 --out .local/eval/figures-long.json --items .local/eval/figures-long.jsonl
 ```
 
 `--limit N` takes the first N equations or figures, or the first N pages. `--fake` swaps
@@ -956,8 +950,8 @@ pages pass (the document task reads typed PDFs and never calls that pass; the co
 production profile, because the `latest-*` reports run at the code defaults, where the page
 reader is off); a change to the Claude model pair
 needs all four Claude reports (equations, headings, figures, document); the OpenAI pair
-needs the tables report, which records it. A prompt or a model setting the tables do not
-list fails with the name of the table to add it to (`PROMPT_REPORTS`, `MODEL_REPORTS`): no
+needs none, because no committed report was made with it. A prompt or a model setting the tables
+do not list fails with the name of the table to add it to (`PROMPT_REPORTS`, `MODEL_REPORTS`): no
 report is assumed to send it.
 
 **A report counts when it was made with the change that needs it, judged by content.** Let R be
@@ -1115,8 +1109,8 @@ gold's table cells found in the output's cells; `eval/table_maths.py`).
 
 | Mode | What runs | Scored grid | Review load | Spend |
 |---|---|---|---|---|
-| `local` | `layout.analyze` (detection and the grid from the PDF's own words and lines) | `Element.table` | `table_step.rebuild` with tables off: each table kept as an image, a required decision | none (no `--max-usd`) |
-| `model` | the same, then `table_step.rebuild` on each table's crop with tables on (pool of `--concurrency` threads) | `Fix.table.grid`; a table kept as an image scores 0 | the step's own tiers | `--max-usd` caps it (`--fake` for plumbing) |
+| `local` | `layout.analyze` (detection and the grid from the PDF's own words and lines) | `Element.table` | none of the table step: each table counts as kept as an image, a required decision | none (no `--max-usd`) |
+| `model` | the same, then `table_step.rebuild` on each table's crop (pool of `--concurrency` threads) | `Fix.table.grid`; a table kept as an image scores 0 | the step's own tiers | `--max-usd` caps it (`--fake` for plumbing) |
 
 Detection is matched on the detector's own grid in both modes, so a table the step kept as
 an image still counts as found. A step that raises becomes a FAILED fix
@@ -1610,7 +1604,7 @@ What each result says:
 - **T3-22, lower effort: no saving, leave it off.** The models think very little on these
   crops (an equation answer is about 80 output tokens at medium as at low), so effort does not
   move the bill: 0.0% on the original set, 1% on dev-v2, 0.2% per page. Answers are the same.
-  The setting stays (`ANTHROPIC_EFFORT_EQUATION`, `_FIGURE`), unset.
+  No setting lowers it for one step.
 - **T3-23, notice in the system block: kept, on by default.** The fixed notice (61 tokens) is
   cached with the instructions instead of being billed as input in every request. Live, in order
   and with the cache warm: an Opus equation call $0.00239 to $0.00216 (-9.6%), a 13-figure run
@@ -1641,13 +1635,13 @@ What each result says:
   lower (many at 0.80-0.82 where Opus says 0.88-0.95; high or low, they do not separate right
   from wrong in either model), so at the 0.85 bar it asks for 39 decisions instead of 21 on
   dev-v2, 28 instead of 10 on the document task, and 5 of 16 figures need review. With
-  `ACCEPT_CONFIDENCE_BY_MODEL='{"claude-sonnet-5-5": 0.80}'` the load is the baseline's or less
+  a bar of 0.80 for Sonnet 5.5 the load is the baseline's or less
   (12 of 302, 12 of 43 pages) and the wrong equations nobody is asked about are 129 against 128.
   Figures are the cost: judge pass 0.83 against 1.00 on dev-v2 and mean score 4.17 against 4.50
   (4.54 against 4.77 on the original set), on 14 and 13 figures, so one or two figures. The page
   crops in the document task passed the judge 13 of 13. So: 0.80 is evidence from three small
-  development sets and calibrates nothing; no default changed. The setting
-  (`accept_confidence_by_model`) is in and empty, and the main model is the existing
+  development sets and calibrates nothing; no default changed. There is one
+  accept bar (`AUTO_ACCEPT_CONFIDENCE`), and the main model is the existing
   `ANTHROPIC_MAIN_MODEL`. Not run on any held-out set.
 - **T3-21, batches.** The same requests as a live call (`batch_params`), less the refusal
   fallback. Batch against live on the same 10 equations: 8 of 10 the same LaTeX and the same

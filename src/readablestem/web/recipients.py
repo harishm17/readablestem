@@ -143,7 +143,7 @@ MATERIALS: tuple[Material, ...] = (
     ),
     Material(
         key="tables",
-        switches=("feature_tables",),
+        switches=(),
         what="Pictures of the tables cut from your file, to rebuild them as tables.",
         stored="The rebuilt table is kept with the document.",
         short="table images",
@@ -153,7 +153,7 @@ MATERIALS: tuple[Material, ...] = (
     ),
     Material(
         key="notation",
-        switches=("feature_notation_memory",),
+        switches=(),
         what="For a document you upload for one of your courses, that course's notation (its "
         "symbols and what they mean), sent with the equations.",
         stored="Nothing more is kept from the answer than the equations' readings.",
@@ -388,10 +388,8 @@ def privacy_context(settings: Settings) -> dict[str, Any]:
         "report_closed_days": reports.CLOSED_DAYS,
         "report_max_days": reports.MAX_DAYS,
         # What the content features send and keep, only when they are on.
-        "tables_on": settings.feature_tables,
-        "notation_on": settings.feature_notation_memory,
         # A person can be given every document of a course (WS27.1): the page says so.
-        "course_grants_on": settings.feature_course_grants and settings.feature_notation_memory,
+        "course_grants_on": settings.feature_course_grants,
         "image_pages_on": settings.feature_image_pages,
         "microsoft_on": settings.ms_sign_in_enabled,
         # Word and PowerPoint uploads are taken (T3-30): the page says how they are handled,
@@ -485,7 +483,6 @@ def _page_text(name: str, settings: Settings, *, templates_dir: Path | None = No
         "signup_open": settings.signup_open,
         "analytics_on": settings.analytics_enabled,
         "analytics_events": [],
-        "courses_enabled": settings.feature_notation_memory,
         "source_url": settings.source_url,
         "feedback_url": settings.feedback_url,
     }

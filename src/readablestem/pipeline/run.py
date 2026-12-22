@@ -161,7 +161,6 @@ from readablestem.pipeline import (
     step_facts,
     table_math,
     table_step,
-    tables,
     tagged,
     text_pass,
 )
@@ -964,9 +963,9 @@ def _behaviour(settings: Settings) -> str:
 # mode, for an equation or a table) leaves its stored answers findable. A step that starts
 # to read another option names it here, or it would be given an answer made without it.
 _STEP_OPTIONS: dict[Kind, tuple[str, ...]] = {
-    Kind.EQUATION: ("notation", "notation_memory"),  # `notation_memory.entries_in_force`
-    Kind.TABLE: ("tables",),  # `table_step.rebuild`
-    Kind.FIGURE: ("exam_mode", "long_descriptions"),  # `figure_step.describe`
+    Kind.EQUATION: ("notation",),  # `notation_memory.entries_in_force`
+    Kind.TABLE: (),
+    Kind.FIGURE: ("exam_mode",),  # `figure_step.describe`
 }
 
 
@@ -983,11 +982,9 @@ def step_key(
     context_text: str | None,
     options: ConversionOptions,
     settings: Settings,
-    words: Sequence[tables.PrintedWord] = (),
 ) -> str:
     """What a step's stored fix depends on, as a digest: the element (its text layer is
-    checked against the answer), the picture, the nearby text sent with it, a table's words
-    (`layout.table_words`, only when there are any), the conversion
+    checked against the answer), the picture, the nearby text sent with it, the conversion
     options (notation, exam mode, feature flags), every behaviour setting (models, efforts,
     switches) and the conversion code with its prompts (`code_identity`). Equal keys mean
     the same question, asked and handled the same way. Of the options, the key holds those
@@ -1001,8 +998,6 @@ def step_key(
         _options_read(element.kind, options),
         _behaviour(settings),
     ]
-    if words:
-        parts.append(repr(words))
     return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
 
 
@@ -1104,9 +1099,6 @@ class _Task:
     context_text: str | None
     # An inline equation's line with its span boxed (`layout.crop_line`).
     line_png: bytes | None = None
-    # A table's words with their places in its crop (`layout.table_words`, `TABLE_FILE_FACTS`);
-    # empty when the setting is off or the PDF prints none in the box.
-    words: tuple[tables.PrintedWord, ...] = ()
     # The equation is a table's cell (`table_math.tied_ids`): it is never made a picture.
     tied: bool = False
 
@@ -1160,8 +1152,6 @@ def _run_step(
     started = time.perf_counter()
     try:
         extra: dict[str, Any] = {"line_png": task.line_png} if task.line_png is not None else {}
-        if task.words:
-            extra["words"] = task.words
         fix = step(
             element,
             task.png,
@@ -1450,18 +1440,6 @@ class _Run:
             log.warning("line crop failed: %s", type(exc).__name__)
             return None
 
-    def table_words(self, element: Element, png: bytes) -> tuple[tables.PrintedWord, ...]:
-        """The words the PDF prints in a table's box with their places in its crop, when
-        `TABLE_FILE_FACTS` is on; none otherwise, or for what is not a table, a page with no
-        text there, or a failed read (the step then works as it did)."""
-        if not self.settings.table_file_facts or element.kind is not Kind.TABLE:
-            return ()
-        try:
-            return tuple(layout.table_words(self.pdf_bytes, element, png))
-        except Exception as exc:
-            log.warning("table words failed: %s", type(exc).__name__)
-            return ()
-
     def read_glyphs(self, element: Element) -> None:
         """Keep the glyphs under an equation and beside it with the element
         (`Element.glyphs`): the evidence of every check of a reading against the PDF.
@@ -1477,13 +1455,7 @@ class _Run:
         parent = self.parents.get(element.parent_id or "")
         across = layout.line_across(parent, element)
         try:
-            glyphs = layout.line_glyphs(
-                self.pdf_bytes,
-                element,
-                across,
-                reach=reach,
-                facts=self.settings.equation_file_facts,
-            )
+            glyphs = layout.line_glyphs(self.pdf_bytes, element, across, reach=reach)
         except Exception as exc:
             log.warning("glyph read failed: %s", type(exc).__name__)
             return
@@ -1512,7 +1484,6 @@ class _Run:
             return
         self.raise_if_fatal()  # a step may have failed while this element was being cut
         line_png = self.line_crop(element)
-        words = self.table_words(element, png)
         self.read_glyphs(element)
         if self.cache is not None:
             key = step_key(
@@ -1521,7 +1492,6 @@ class _Run:
                 self.contexts.get(element.id),
                 self.options,
                 self.settings,
-                words,
             )
             kept = self.cache.lookup(element, key)
             if kept is None and element.kind is Kind.EQUATION:
@@ -1544,7 +1514,6 @@ class _Run:
                 png,
                 self.contexts.get(element.id),
                 line_png,
-                words,
                 tied=element.id in self.tied,
             ),
             client=self.client,
@@ -1685,7 +1654,7 @@ def _prompt_versions(fixes: list[Fix]) -> dict[str, str]:
     """Declared step prompt versions, overridden by the versions actually sent."""
     versions = {
         "equation": equation_step.PROMPT_VERSION,
-        "figure": figure_step.PROMPT_VERSION,
+        "figure": figure_step.LONG_PROMPT_VERSION,
         "table": table_step.PROMPT_VERSION,
     }
     used: defaultdict[str, set[str]] = defaultdict(set)
@@ -2369,8 +2338,6 @@ def _convert(
         tables_late.update(doc.tables_not_searched)
         watch.stage("layout")
         elements = sorted(doc.elements, key=lambda e: e.order)
-        if not options.tables:  # a table kept as its picture has no cell to write maths in
-            elements = table_math.without_cell_equations(elements)
         kept: dict[int, str] = dict(doc.kept_pages)
         sizes = dict(zip(doc.pages, doc.page_sizes, strict=False))
         image_built: dict[int, image_page.Built] = {}
@@ -2463,8 +2430,6 @@ def _convert(
                 if ordered is not doc:  # laid again: the pages not built are read from it
                     doc = ordered
                     elements = sorted(doc.elements, key=lambda e: e.order)
-                    if not options.tables:
-                        elements = table_math.without_cell_equations(elements)
                     ink_late.update(page_type.ink_stops(doc.page_types))
                     tables_late.update(doc.tables_not_searched)
             watch.stage("layout")
@@ -2780,7 +2745,7 @@ def _convert(
         *page_order.notices(order_summary.stopped_pages, order_summary.unchecked_pages),
     ]
     derived = [
-        *notice_rules.from_fixes(elements, ordered, long_descriptions=options.long_descriptions),
+        *notice_rules.from_fixes(elements, ordered),
         *notice_rules.from_reasons(elements, ordered),
     ]
     notices = notice_rules.ordered(notice_rules.merge(derived, notices), elements)

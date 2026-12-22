@@ -150,7 +150,6 @@ ANSWER_SETTINGS = frozenset(
         "cheap_model",
         "anthropic_main_model",
         "anthropic_cheap_model",
-        "page_order_model",
         "image_pages_model",
         "page_reader_model",
         "figure_model_max_edge_px",
@@ -197,27 +196,26 @@ WHOLE_PIPELINE_REPORTS = ("latest-document.json", REPLAY_RECORD)
 # never sends it.
 UNMAPPED = "unmapped: "
 # Prompt file (without .md) -> the committed reports that send it. A prompt that is not listed
-# fails (`DEFAULT_PROMPT_REPORTS`). Listed nowhere on purpose: `figure_facts`,
-# `figure_long_facts`, `figure_exam_facts` and `table_facts` (off in every report and in
-# production: whoever turns one on measures it and maps it here).
+# fails (`DEFAULT_PROMPT_REPORTS`).
 PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     "equation": ("latest-equations.json", "latest-document.json"),
     "equation_line": ("latest-equations.json", "latest-document.json"),
     "equation_notation": ("latest-equations.json", "latest-document.json"),
-    "equation_file": ("latest-equations.json", "latest-document.json"),
     "figure": ("latest-figures.json", "latest-document.json"),
     "figure_exam": ("latest-figures.json", "latest-document.json"),
+    "figure_exam_facts": ("latest-figures.json", "latest-document.json"),
+    "figure_facts": ("latest-figures.json", "latest-document.json"),
     "figure_long": ("latest-figures.json", "latest-document.json"),
+    "figure_long_facts": ("latest-figures.json", "latest-document.json"),
     "judge_figure": ("latest-figures.json",),
     "judge_long_description": ("latest-figures.json",),
     "table": ("latest-tables-local.json", "latest-document.json"),
     # The scanned and handwritten pages pass is not in the document task's sections (typed
     # PDFs), so its report is the practice-set run of the pass itself (docs/eval-handwriting.md).
     "image_page": ("latest-image-pages.json",),
-    "image_page_notation": ("latest-image-pages.json",),
     "page_reader": PAGE_READER_REPORTS,
     "page_reader_figure": PAGE_READER_REPORTS,
-    # Page order is always on (`config.page_order_model`), so the document task sends it.
+    # Page order is always on, so the document task sends it.
     "page_order": ("latest-document.json",),
 }
 DEFAULT_PROMPT_REPORTS = (f"{UNMAPPED}PROMPT_REPORTS",)
@@ -246,22 +244,17 @@ MODULE_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("table", PROMPT_REPORTS["table"]),
     ("image_page", PROMPT_REPORTS["image_page"]),
 )
-# Model constant (name, lower case) -> the reports that record those models. The OpenAI
-# pair is recorded by the tables report (a local run, no model); the Claude pair by the
-# model tasks. A model setting that is not listed fails (`DEFAULT_MODEL_REPORTS`).
+# Model constant (name, lower case) -> the reports made with those models. The Claude pair made
+# the reports of the model tasks; no committed report was made with the OpenAI pair. A model
+# setting that is not listed fails (`DEFAULT_MODEL_REPORTS`).
 MODEL_REPORTS: dict[str, tuple[str, ...]] = {
-    "main_model": ("latest-tables-local.json",),
-    "cheap_model": ("latest-tables-local.json",),
+    "main_model": (),
+    "cheap_model": (),
     "anthropic_main_model": ANTHROPIC_REPORTS,
     "anthropic_cheap_model": ANTHROPIC_REPORTS,
     "anthropic_effort_main": ANTHROPIC_REPORTS,
     "anthropic_effort_cheap": ANTHROPIC_REPORTS,
-    "anthropic_effort_equation": PROMPT_REPORTS["equation"],
-    "anthropic_effort_figure": PROMPT_REPORTS["figure"],
     "figure_model_max_edge_px": PROMPT_REPORTS["figure"],
-    "page_order_model": PROMPT_REPORTS["page_order"],
-    "anthropic_effort_page_order": PROMPT_REPORTS["page_order"],
-    "page_order_max_output_tokens": PROMPT_REPORTS["page_order"],
     "image_pages_model": ("latest-image-pages.json",),
     "anthropic_effort_image_pages": ("latest-image-pages.json",),
     "page_reader_model": PAGE_READER_REPORTS,

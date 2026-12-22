@@ -212,7 +212,6 @@ def all_routes(routes):
 def site(tmp_path):
     env = WebEnv(
         tmp_path,
-        feature_notation_memory=True,
         feature_course_grants=True,
         email_login_enabled=True,
         email_sender="outbox",

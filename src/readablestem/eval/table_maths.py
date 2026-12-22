@@ -4,8 +4,8 @@ the converted page has in a table cell of its own (docs/eval.md, "Tables").
 An OpenStax table cell holds its formulas as MathML; the document task's equation scorer sees
 only the equations the pipeline made as elements of their own, and a table claimed by the table
 step is one TABLE element, so its cells' formulas are not equations to it: "undetected" in the
-held-out analysis (bucket A2, table cells 2.7% of the gold). With `FEATURE_TABLES` off the table
-is an image and the formulas are lost; with it on the table step reads them as maths cells.
+held-out analysis (bucket A2, table cells 2.7% of the gold). The table step reads them as
+maths cells; a table kept as its image has lost them.
 This counts, per section, the `<math>` elements of the gold's tables and of the output's table
 cells, and pairs them one to one by the symbols scorer (`eval.equations_symbols`), best first.
 

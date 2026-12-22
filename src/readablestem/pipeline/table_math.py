@@ -112,14 +112,6 @@ def with_cell_readings(elements: Iterable[Element], fixes: Mapping[str, Fix]) ->
     return out
 
 
-def without_cell_equations(elements: list[Element]) -> list[Element]:
-    """`elements` without the equations of table cells, and the cells without their id. With the
-    tables feature off a table is kept as its picture, so nothing would write these equations and
-    the equation step would read them for nothing."""
-    ids = cell_equation_ids(elements)
-    return without_cell_equations_of(elements, ids) if ids else elements
-
-
 def _placed(element: Element, fix: Fix | None) -> TableGrid | None:
     """The table step's grid when this table is written as a table and its cells stand where the
     PDF's do (the cell equations have a place), else None."""

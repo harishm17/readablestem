@@ -72,17 +72,7 @@ from readablestem.pipeline import contrast, glyph_boxes
 if TYPE_CHECKING:  # ink_strokes imports this module; the helpers are imported where used
     from readablestem.pipeline import ink_strokes
 
-# detect v4 plus the design review's C1 changes (v5); v5.1 after fresh set 4: a cover over
-# part of a line is looked for, and a page of paper rules alone is blank; v5.2 after the
-# routing review: annotation, shading, thick-stroke and empty-clip covers, the CropBox as
-# the page, paper rules that are long and separate, a few curves under a typed title and
-# a hidden layer over machine drawings not handwriting; v5.3 after the final verifier: a
-# hidden layer over a few strokes under a title, or over marks with no evidence of machine
-# drawing, is handwriting; v5.4 after the silent-loss sweep: near-white paint on something
-# darker is seen (a dark slide's white ink), and a hidden layer over a page with no picture
-# is never a scan; v5.5 after the handwriting experiment: a text layer that does not cover
-# a page-sized picture or a page of writing (a watermark, a stamp, a page number) does not
-# make the page typed (`TEXT_NOT_COVERING`).
+# Stored with every page's classification: raise it when a page can be classified differently.
 CLASSIFIER_VERSION = "page-type-v5.5"
 
 BBox = tuple[float, float, float, float]
@@ -250,22 +240,12 @@ INK_GUARD_S = 60.0
 INK_WORK = "work"
 INK_TIME = "time"
 # The upload probe (`probe_pages`, `count_image_pages`) runs inside the upload request, in a
-# child that is killed after 30 s (`web.uploads.INSPECT_TIMEOUT_S`). What bounds its ink analysis
-# is work, as everywhere here (`InkBudget`): the whole document has an allowance of path items
-# (50,000, a page of dense handwriting has 35,000), and the guard is a clock only against a hang,
-# one deadline for the document. The allowance is small because the exact analysis is the
-# conversion's first step, which runs it for every page with its own allowance (INK_MAX_ITEMS a
-# page, INK_GUARD_S) and fails a document of nothing but handwriting or scans
-# (`web.worker.result_outcome`, which gives the pages back): with 1,000,000 items, notes of 20
-# to 100 dense pages made the request take 4 to 8 s, and take 1.3 to 4.3 s with 50,000 (measured
-# 2026-11-18, generated pages: 0.5 s per 100,000 items analysed, and 0.07 s for the drawings of a
-# page of 35,000 items even when it is not analysed, which is why a page past the allowance is not
-# read at all, `_probe_ink`). Such a page is never refused, and with less than a line of text it
-# still counts as an unread page (`ImagePageCount`), so notes with no text keep the same count
-# for "more than half are scans or handwriting"; the split between handwritten and unread, the
-# pages with a typed title over ink, and the refusal of a document that is only handwriting wait
-# for the job. Every fixture of tests/fixtures/handwriting is inside the allowance (the most
-# items on its analysed pages is 9,795), and a clearly typed page is never analysed.
+# child that is killed after 30 s (`web.uploads.INSPECT_TIMEOUT_S`), so its ink analysis has a
+# smaller allowance than the conversion's (INK_MAX_ITEMS a page): PROBE_MAX_ITEMS path items for
+# the whole document (a page of dense handwriting has 35,000), and PROBE_GUARD_S as a clock only
+# against a hang. A page past the allowance is not read at all (`_probe_ink`) and never refused;
+# with less than a line of text it still counts as an unread page (`ImagePageCount`), and the
+# split between handwritten and unread waits for the job.
 PROBE_MAX_ITEMS = 50_000
 PROBE_GUARD_S = 20.0
 # The page cap (docs/layout.md "Time budget"). Every analysis step after the drawings are

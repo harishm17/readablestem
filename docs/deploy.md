@@ -109,7 +109,7 @@ Decisions second check off), measured with `readablestem convert` on 1 vCPU
 |---|---|
 | Three development sections, 43 PDF pages, 3 runs (document task) | $0.0030-0.0047 per page; 71-89 calls, about 2 a page |
 | 30 dense pages (physics 2.1 + 2.2), figures and equations, no long descriptions | $0.131, 62 calls: $0.0044 a page |
-| The same with long descriptions on (the beta setting) | $0.209, 61 calls: $0.0070 a page |
+| The same with long descriptions (what every conversion does now) | $0.209, 61 calls: $0.0070 a page |
 | 5 table pages, tables off / on | $0.036 / $0.083: $0.0067 more per rebuilt table |
 | Dense held-out pages (the held-out run) | about $0.014 a page |
 
@@ -156,13 +156,13 @@ stays the hard stop.
 job cap below one call's reservation, or a daily cap below `MODEL_CONCURRENCY` calls held at once. `readablestem ops
 launch-check` lists the softer problems too: a job cap a normal document comes near or a runaway would run far past (over
 25x), a daily cap under one job's cap or one user's quota, a quota (an invited one or a new account's) under one full-size
-document. Turning on `FEATURE_TABLES` makes the reservation $0.53 a call. The check (`ops/limits.py`) then
+document. The table step's reservation is $0.53 a call. The check (`ops/limits.py`) then
 refuses a `MAX_USD_PER_PAGE` under $0.53 and warns about a `MAX_USD_PER_JOB` under $5.71, a
 100-page document's $1.50 spent plus eight calls held at once ($4.21); checked 2026-11-03
-with tables on: $5.70 gives one warning, $5.71 and the default $6.00 none. Before the page limit was raised the figure was $4.66 (a 30-page document), checked 2026-10-21. An earlier version of this
-page said $2.60: that was wrong. With tables on, `MAX_USD_PER_PAGE=2.20` (a one-page job
+in the launch check: $5.70 gives one warning, $5.71 and the default $6.00 none. Before the page limit was raised the figure was $4.66 (a 30-page document), checked 2026-10-21. An earlier version of this
+page said $2.60: that was wrong. `MAX_USD_PER_PAGE=2.20` (a one-page job
 then holds four calls at once; $0.53 would make its table and equation steps run one after
-another; the Claude default $1.00 holds one) and `MAX_USD_PER_JOB` the default $6.00 (the old 4.70 is below $5.71, so it must be changed or unset); the daily cap of $10 stays and the quota is 300 pages.
+another; the Claude default $1.00 holds one) goes with `MAX_USD_PER_JOB` at the default $6.00 (the old 4.70 is below $5.71, so it must be changed or unset); the daily cap of $10 stays and the quota is 300 pages.
 
 To measure again: `uv run --env-file .env readablestem convert FILE.pdf --out out.html
 --max-usd 1.5`. Without `--concurrency` the command runs as many steps at once as the cap
@@ -194,14 +194,12 @@ model phase 32.0 s and 17.3 s. Three things keep 8 safe:
 
 ## Content features
 
-The switches are variables of the service. Which feature switches are on in production is in the
+Tables, long descriptions and course notation are part of every conversion; no setting turns
+them off. The other switches are variables of the service; which are on in production is in the
 production profile, `src/readablestem/ops/production.profile.toml`. Choices for the beta, and why:
 
 | Setting | Beta | Why |
 |---|---|---|
-| `FEATURE_LONG_DESCRIPTIONS` | on | Long descriptions and data tables for charts are what a blind student needs from a figure. Cost: figures about twice as dear ($0.13 to $0.21 for 30 pages) and one more review decision per such figure |
-| `FEATURE_NOTATION_MEMORY` | on | A course's second chapter reads its notation hints. It stores course names and notation; the privacy page says so (`launch-check` verifies) |
-| `FEATURE_TABLES` | **on** | The owner's decision of 2026-10-21 (docs/tables.md, "When it runs"). Off, a table stays an image with a required decision and its formulas are lost. On: real `<table>` for about $0.01 each, but the worst-case reservation rises to $0.53 a call, so the page cap must be at least $0.53 and the job cap at least $5.71 (the Claude defaults, $1.00 and $6.00, pass; `MAX_USD_PER_PAGE=2.20` lets a one-page job hold four calls at once). Known: tables of unruled lists and of long wrapped text are missed (real-document recall 0.56), which stay as they were with the flag off |
 | `FEEDBACK_URL` | empty | The footer then links to an email to `CONTACT_EMAIL`. A form service is a new data processor; name it on the privacy page first |
 
 ## Layout and the first job
@@ -242,8 +240,7 @@ are not affected):
 
 What follows from it:
 
-- **CPU**: about 20 CPU-seconds for a 30-page document, whichever way `FEATURE_TABLES` is
-  set (the table model runs either way; the flag only adds model calls). With a real model
+- **CPU**: about 20 CPU-seconds for a 30-page document. With a real model
   the conversion waits on the API about half the time (CPU 43% busy), so **1 vCPU** is
   right: a second would help only a second concurrent job, which one instance never runs.
 - **Memory**: one such conversion peaks near 0.5 GB including the web app. What a 100-page

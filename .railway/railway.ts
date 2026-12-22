@@ -104,9 +104,6 @@ const appVariables = [
   "DAILY_SPEND_CAP_USD",
   "DATABASE_URL",
   "ENV",
-  "FEATURE_LONG_DESCRIPTIONS",
-  "FEATURE_NOTATION_MEMORY",
-  "FEATURE_TABLES",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "MAX_NEW_ACCOUNTS_PER_DAY",
@@ -130,7 +127,6 @@ const appVariables = [
 // set in the dashboard is not deleted by the next apply. The production value of each
 // behaviour setting named here is in src/readablestem/ops/production.profile.toml, not here.
 const webOnlyVariables = [
-  "EQUATION_FILE_FACTS",
   "FEATURE_COURSE_GRANTS",
   "FEATURE_IMAGE_PAGES",
   "FEATURE_LATEX_SOURCE",
@@ -160,20 +156,15 @@ const webOnlyVariables = [
 // profile setting is named in none of the lists here.
 const profileVariables = [
   "ABSTAIN_CONFIDENCE",
-  "ACCEPT_CONFIDENCE_BY_MODEL",
   "ANTHROPIC_CHEAP_MODEL",
   "ANTHROPIC_EFFORT_CHEAP",
-  "ANTHROPIC_EFFORT_EQUATION",
-  "ANTHROPIC_EFFORT_FIGURE",
   "ANTHROPIC_EFFORT_IMAGE_PAGES",
   "ANTHROPIC_EFFORT_MAIN",
-  "ANTHROPIC_EFFORT_PAGE_ORDER",
   "ANTHROPIC_MAIN_MODEL",
   "ANTHROPIC_NOTICE_IN_SYSTEM",
   "ANTHROPIC_REFUSAL_FALLBACK",
   "AUTO_ACCEPT_CONFIDENCE",
   "CHEAP_MODEL",
-  "FIGURE_LABELS_ALWAYS",
   "FIGURE_MODEL_MAX_EDGE_PX",
   "IMAGE_PAGES_DPI",
   "IMAGE_PAGES_MODEL",
@@ -181,10 +172,6 @@ const profileVariables = [
   "IMAGE_PAGES_RECOVER_OMISSIONS",
   "MAIN_MODEL",
   "OFFICE_INPUT_ENABLED",
-  "PAGE_IMAGE_CACHE_MB",
-  "PAGE_ORDER_MAX_OUTPUT_TOKENS",
-  "PAGE_ORDER_MODEL",
-  "TABLE_FILE_FACTS",
 ];
 
 export default defineRailway(() => {

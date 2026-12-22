@@ -12,10 +12,9 @@ title above are not.
 from __future__ import annotations
 
 import pymupdf
-import pytest
 
-from readablestem.core.types import ConversionOptions, Kind, Status
-from readablestem.pipeline import options, tables
+from readablestem.core.types import Kind, Status
+from readablestem.pipeline import tables
 from readablestem.pipeline.layout import analyze
 from test_steps_table import (
     FREE_FALL,
@@ -60,13 +59,7 @@ def test_a_line_of_the_tables_size_right_under_it_in_a_column_is_flagged():
 # ------------------------------------------------------------------------- the step
 
 
-@pytest.fixture
-def _tables_on():
-    with options.using(ConversionOptions(tables=True)):
-        yield
-
-
-def test_the_step_asks_a_person_when_text_was_left_at_the_edge(_tables_on):
+def test_the_step_asks_a_person_when_text_was_left_at_the_edge():
     target = element(local(FREE_FALL)).model_copy(update={"reasons": [tables.REASON_EDGE_TEXT]})
     client = by_model(cheap=free_fall(), main=free_fall())
     fix = run(client, target)

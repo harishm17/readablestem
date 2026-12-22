@@ -58,7 +58,7 @@ def test_the_app_policy_allows_no_inline_script_or_style():
 
 @pytest.fixture
 def web(tmp_path):
-    env = WebEnv(tmp_path, feature_notation_memory=True)
+    env = WebEnv(tmp_path)
     with env.running() as client:
         env.allow(ALICE)
         login(client, ALICE)
@@ -123,7 +123,7 @@ def production_app(tmp_path):
         session_secret="s" * 40,
         google_client_id="client-id",
         google_client_secret="client-secret",
-        openai_api_key="sk-test",
+        anthropic_api_key="sk-test",
     )
     return create_app(settings)  # no lifespan: nothing connects to the database
 
