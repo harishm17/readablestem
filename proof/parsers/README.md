@@ -229,7 +229,7 @@ What the plumbing showed, beyond the plan's earlier three-page look:
 The product was scored on olmOCR-Bench with the benchmark's own checker
 (`runners/olmocr_check.py`) and an adapter in `src/readablestem/eval/olmocr_bench.py`, run by
 `readablestem eval parsing-bench`. The measurement is finished and the three were removed on
-2026-12-14 (in git at 079619a8); the results are in git too (`docs/history.md`).
+2026-12-14 (in git at bfe933e8); the results are in git too (`docs/history.md`).
 
 ## Not done, and limits
 

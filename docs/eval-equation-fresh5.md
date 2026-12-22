@@ -144,7 +144,7 @@ allows a raise with the owner's approval.
 
 ## Reproduce
 
-The scripts named here were removed; they are in git at `079619a8`.
+The scripts named here were removed; they are in git at `bfe933e8`.
 
 ```
 R="uv run python scripts/realworld_run.py"

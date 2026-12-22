@@ -1,4 +1,5 @@
-# One-command reproduction of the public proof on a clean machine (docs/proof.md).
+# One-command reproduction of the public proof on a clean machine (docs/proof.md). Build it from the tag
+# `proof-heldout-2026-10`: later commits have only `readablestem proof --check`.
 #   docker build -f proof/Dockerfile -t readablestem-proof .
 #   docker run --rm -v "$PWD/out:/out" readablestem-proof readablestem proof --out /out/PROOF.md
 #

@@ -1,6 +1,6 @@
 """Tiny extended development sets for the tests: one synthetic OpenStax page and two
 authored documents, written the way the removed `gold devset build` wrote a real set (its
-writers are below; the command is in git at 079619a8)."""
+writers are below; the command is in git at bfe933e8)."""
 
 from __future__ import annotations
 

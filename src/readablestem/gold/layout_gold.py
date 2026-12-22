@@ -10,7 +10,7 @@ scorer skips). `eval/order.py` scores a reader's output against these pages, and
 element that reads one of the page's `margin_lines` and holds no word of a gold block.
 
 The builders that made the gold from a paper's LaTeXML or an OpenStax section, and the
-commands that drew, registered and sampled a set, were removed (in git at 079619a8).
+commands that drew, registered and sampled a set, were removed (in git at bfe933e8).
 """
 
 from __future__ import annotations

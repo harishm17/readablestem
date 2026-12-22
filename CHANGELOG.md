@@ -556,7 +556,7 @@
   `realworld_*` ones), with their tests (`test_handwriting_own`, `test_handwriting_copy_set`,
   `test_fresh5_run`, `test_gold_figures_v2`, the outline-label cases of `test_openstax`), what only
   they called (`eval/outline_labels.py`, most of `gold/figures_v2.py`, `run_record.sealed_reason`,
-  `uploads.inspect_pdf`) and six data files only they read. Git keeps them at 079619a8. The six
+  `uploads.inspect_pdf`) and six data files only they read. Git keeps them at bfe933e8. The six
   registration-hashed scripts are frozen: ruff skips them. Scripts committed with a registration
   that could not be checked stay for now (`scripts/README.md`). `image_page_omission_replay.py`
   stays: the page reader's ink check waits on its `replay --reader` measurement.
@@ -571,7 +571,7 @@
   summary/verify`, `gold layout verify`, `eval bar`, `outputs`, `order` and `ledger` stay. Their
   tests go (`test_eval_calibration`, `test_eval_figures_spotcheck`, `test_bench_adapter`,
   `test_eval_notation_flags`); the writers the dev-v2 test fixture needs moved into
-  `tests/devset_support.py`. Git keeps them at 079619a8.
+  `tests/devset_support.py`. Git keeps them at bfe933e8.
 - CI runs less on each pull request. The 3.14 `static` leg and CodeQL run on `main`, weekly and by
   hand (`ci.yml` gains a Monday schedule); `proof.yml` no longer runs on a pull request, and
   `tests/test_proof_interim.py` is marked `slow` so the main suite skips it while proof.yml's

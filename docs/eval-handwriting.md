@@ -1,5 +1,9 @@
 # Handwriting, measured once: an answer key of real human ink (2026-10-21)
 
+Of the scripts named here only `handwriting_accuracy.py` and `handwriting_eval.py` are still in
+`scripts/`. The others were removed after the measurement and are in git at `bfe933e8`
+(`git show bfe933e8:scripts/<name>`).
+
 [eval-image-pages.md](eval-image-pages.md) measured the scanned and handwritten pages pass
 ([ADR 0007](decisions/0007-image-pages.md)) on synthetic scans of printed pages and on real papers
 made into scans, and says plainly: "Handwriting is measured only by eye on four pages. There is no

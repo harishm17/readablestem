@@ -47,7 +47,7 @@ CHECK_ARCHIVE = "check.sealed.tar.gz"
 CHECK_SHARE = 0.15  # share of the candidate pool whose hash puts it in the check part
 
 # The failure classes an item can belong to (its `classes` field). The classifier that assigned
-# them went with the `gold devset build` command (in git at 079619a8).
+# them went with the `gold devset build` command (in git at bfe933e8).
 CLASS_IDS = (
     "inline_fraction",
     "system_braced",

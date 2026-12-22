@@ -3,7 +3,7 @@
 A set is a folder outside the repository (`files/<id>.pdf`, `gold/<id>.json`); the repository
 keeps a registry of its hashes under `data/gold/layout/`. `verify` checks a folder against
 its registry. The commands that drew, registered and sampled a set were removed (in git at
-079619a8).
+bfe933e8).
 """
 
 from __future__ import annotations

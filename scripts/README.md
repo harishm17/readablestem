@@ -3,7 +3,7 @@
 Maintenance scripts, and the few measurement scripts a registration or a committed record still
 needs. The app does not import any of them. Each script starts with a docstring that says what
 it does and how to run it. The finished measurement scripts were removed in December 2026; they are
-in git at `079619a8` (`git show 079619a8:scripts/<name>.py`).
+in git at `bfe933e8` (`git show bfe933e8:scripts/<name>.py`).
 
 | Files | What they are for | Explained in |
 |---|---|---|

@@ -834,9 +834,9 @@ Nothing it prints is document content.
 | `postgres` | `alembic upgrade head` and `alembic check` (models match migrations), then `pytest -m postgres`, against a Postgres 18 service container (the major the backup image uses). Zero collected tests fails the job |
 | `browser` | `pytest -m browser -n 3 --dist loadfile --shard i/2` (two jobs) with Playwright Chromium (axe-core checks); the browsers and axe-core are cached; zero collected tests fails the job |
 | `dependency-audit` | `pip-audit` over the exported lock (all groups and extras); any known vulnerability fails the job. An unfixable one needs a commented ignore entry in the workflow |
-| `CodeQL` (own workflow) | CodeQL for Python and GitHub Actions on push to main, on pull requests and weekly |
+| `CodeQL` (own workflow) | CodeQL for Python and GitHub Actions on push to main and weekly |
 | `docker` | Builds the image production deploys (no push; `INSTALL_LATEXML=true`, as on Railway) and checks the entry point, the non-root user, LaTeXML and ImageMagick's locked-down policy |
-| `eval-gate` | `readablestem eval gate --require-current` for every committed `data/eval/baseline-<task>.json` against its `latest-<task>.json` (skips while none is committed). Fails on a regression, a changed judge, or a latest report the current prompts did not produce |
+| `eval-gate` | `readablestem eval gate --require-current` for the two tasks that need no model, `headings` and `tables-local`: `data/eval/baseline-<task>.json` against its `latest-<task>.json`. The tasks that call a model are measured by hand (docs/eval.md). Fails on a regression, a changed judge, or a latest report the current prompts did not produce |
 | `secret-scan` | gitleaks over the full history |
 
 Every action is pinned to a commit SHA with its tag in a comment; Dependabot proposes

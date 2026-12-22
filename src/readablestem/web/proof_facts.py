@@ -1,7 +1,7 @@
 """The proof numbers the landing page and /limits show, read from the registered report once.
 
 The newest registered held-out result is the fifth fresh split (fresh5, 2026-11-04), written up in
-`docs/eval-equation-fresh5.md` (made by `scripts/fresh5_report.py`, in git at 079619a8). PROOF.md
+`docs/eval-equation-fresh5.md` (made by `scripts/fresh5_report.py`, in git at bfe933e8). PROOF.md
 is the replayed report of the first registered result and is checked byte for byte against its tag
 (`proof/verify-rename.py`), so it is not where a newer result goes. The image the service runs from
 has no docs folder, so `parse()` turns the report into `proof_facts.json` beside this file (`uv run

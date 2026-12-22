@@ -193,22 +193,6 @@ _DEFINERS = re.compile(
     r"\\(?P<kind>newcommand|renewcommand|providecommand|DeclareRobustCommand|DeclareMathOperator"
     r"|newenvironment|renewenvironment|def|gdef|edef|xdef|let|DeclareMathAlphabet)(?P<star>\*?)(?![A-Za-z@])"
 )
-_BUILTINS_NOT_TO_EXPAND = frozenset(
-    # structure that matters more than a user's redefinition of it
-    {
-        "begin",
-        "end",
-        "left",
-        "right",
-        "frac",
-        "sqrt",
-        "text",
-        "mathrm",
-        "mathbf",
-        "mathbb",
-        "mathcal",
-    }
-)
 
 
 @dataclass

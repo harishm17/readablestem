@@ -56,5 +56,5 @@ uv run readablestem eval pipeline --task headings --set dev-v2 --part check --ma
 ```
 
 The set was built by `gold devset select` and `gold devset build`, which were removed on
-2026-12-14 (in git at 079619a8). `authored/build_authored.py` still writes the authored
+2026-12-14 (in git at bfe933e8). `authored/build_authored.py` still writes the authored
 documents.

@@ -214,8 +214,7 @@ ones:
   have not yet been measured on a held-out set.
 - **Formats and sizes.** readablestem.com takes PDF and LaTeX; Word and PowerPoint files are
   taken only on a server with LibreOffice. Beamer source is not taken (upload the
-  PDF), and zips of several documents are built but still off there ([docs/deploy-railway.md](docs/deploy-railway.md), "Feature flags in
-  production"). One upload is 100 pages and 50 MB by default; a bigger file, up to 500 pages and
+  PDF), nor is a zip of several documents (upload the files together). One upload is 100 pages and 50 MB by default; a bigger file, up to 500 pages and
   100 MB, is kept so you can choose which pages to convert, in parts. A new account has 150
   pages a day (the settings are in [`.env.example`](.env.example)).
 

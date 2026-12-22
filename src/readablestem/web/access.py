@@ -32,7 +32,6 @@ from readablestem.web.db import User
 
 INVITED = "invited"
 OPEN = "open"
-TIERS = (INVITED, OPEN)
 
 # The spend pool of a tier: None is the global cap alone, "open" is the pool inside it.
 POOL_OPEN = "open"

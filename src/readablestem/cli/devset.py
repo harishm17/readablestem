@@ -1,7 +1,7 @@
 """CLI side of the extended development set: `gold devset ...` and `--set dev-v2` on `eval`.
 
 The set itself (classes, parts, seal) is `readablestem.gold.devset`. `verify` checks it; the
-`select` and `build` commands that made it are in git at 079619a8. `eval pipeline --set dev-v2`
+`select` and `build` commands that made it are in git at bfe933e8. `eval pipeline --set dev-v2`
 runs a task on it; `--part check` runs the sealed part, which keeps its extracted
 files, caches and reports outside the repository and reports totals only.
 """

@@ -99,5 +99,3 @@ def count_document(result: DocumentResult) -> dict[str, Any]:
 
 
 # ----- the report
-
-_TOTALS = ("images", "empty_alt", "decorative", "handwritten_pages")

@@ -17,8 +17,10 @@ from test_eval_cli import (  # noqa: F401  (fixtures)
 )
 
 
-def test_describe_never_holds_a_home_path(tmp_path):
+def test_a_run_folder_is_private_and_its_description_holds_no_home_path(tmp_path):
     rec = run_record.start(tmp_path, "dev-v2", repo=tmp_path)
+    assert rec.directory.stat().st_mode & 0o777 == 0o700
+    assert {p.stat().st_mode & 0o777 for p in rec.directory.iterdir()} == {0o600}
     said = rec.describe(answers=True, items=False)
     assert said["files"] == ["answers.jsonl", "report.json", "run.json"]
     assert str(tmp_path) not in json.dumps(said)
