@@ -442,7 +442,8 @@ def _spacer_rows(
     rows = lattice.last - lattice.first + 1
     inked = [0] * rows
     for c in cells:
-        inked[c.r - lattice.first] += c.nchars
+        for r in range(c.r, c.r + c.rows):
+            inked[r - lattice.first] += c.nchars
     tw = max(xs[-1] - xs[0], 1e-6)
     charge(len(paths))
     near = [
@@ -496,7 +497,8 @@ def _header_rows(st: stt.STable, cells: list[stt.Cell], first: int) -> int:
     count = 0
     by_row: dict[int, list[stt.Cell]] = {}
     for c in cells:
-        by_row.setdefault(c.r, []).append(c)
+        for r in range(c.r, c.r + c.rows):
+            by_row.setdefault(r, []).append(c)
     r = first
     while r in by_row and (st.heads[r] or all(c.th for c in by_row[r])):
         count += 1
@@ -526,17 +528,13 @@ def _build(
     rows = lattice.last - first + 1
     cells = decision.cells
     dropped = _spacer_rows(cells, lattice, paths, figures, spend)
-    new_row = {}
-    for k in range(rows):
-        if k not in dropped:
-            new_row[k] = len(new_row)
+    kept = [k for k in range(rows) if k not in dropped]
     slots = []
     for c in cells:
-        k = c.r - first
-        if k in dropped:
-            continue
-        c0, c1 = (0, st.cols) if c.merged else (c.c, c.c + 1)
-        slots.append(tables.Slot(new_row[k], c0, 1, c1 - c0, (xs[c0], ys[k], xs[c1], ys[k + 1])))
+        own = [k for k in range(c.r - first, c.r - first + c.rows) if k not in dropped]
+        if own:
+            box = (xs[c.c], ys[own[0]], xs[c.c + c.cols], ys[own[-1] + 1])
+            slots.append(tables.Slot(kept.index(own[0]), c.c, len(own), c.cols, box))
     picks = view.picks_in(text_box)  # what the table takes: its cells say these, no others
     text = tables._text_grid(view, text_box, xs[1:-1], picks=picks)
     stated = _header_rows(st, cells, first)
@@ -917,12 +915,13 @@ def _top(decision: stt.Decision) -> float:
 def _bare(decision: stt.Decision, cols: int) -> tuple[bool, bool, bool, bool]:
     """Per side (left, top, right, bottom): does the table state a column (row) beyond the
     characters of its cells there? Where it does, the rule beside the characters is the edge of an
-    empty column and not the table's border (`_extend`). A merged row's cell is in no column."""
+    empty column and not the table's border (`_extend`). A cell over several columns (rows) tells
+    of none of them."""
     lattice = decision.lattice
     assert lattice is not None
     held = [c for c in decision.cells if c.box is not None]
-    columns = [c.c for c in held if not c.merged]
-    rows = [c.r for c in held]
+    columns = [c.c for c in held if c.cols == 1]
+    rows = [c.r for c in held if c.rows == 1]
     return (
         bool(columns) and min(columns) > 0,
         bool(rows) and min(rows) > lattice.first,

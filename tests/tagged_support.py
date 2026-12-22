@@ -76,9 +76,11 @@ def table_file(
     """A one-page tagged file of `Table` elements with ruled cells, for the stated-table path.
     Each table is `(left, top, widths, row_height, rows)` in page units from the top-left, where
     `rows` is a list of cell-text lists; a text of several lines (separated by `|`) is several
-    marked paragraphs in one cell. The cells are stroked rectangles (artifacts). With
-    `tree="none"` the file has no structure tree, only the marked content. `listed` lists the
-    first table's first row that many more times (a hostile tree); `figure_in_cell` is
+    marked paragraphs in one cell, and a cell given as `(text, rows, columns)` covers that many,
+    which the tree states as its `RowSpan` and `ColSpan`. The cells are stroked rectangles
+    (artifacts). With `tree="none"` the file has no structure tree, only the marked content.
+    `listed` lists the first table's first row that many more times (a hostile tree);
+    `figure_in_cell` is
     `(table, row, column)` of a cell that also holds a drawing the tree states as a Figure; with
     `ragged` the tree of that table gives its last row one cell fewer than the page paints (the
     last two cells' text in one element). `shaded_row` is `(table, row)` of a row whose shading,
@@ -97,13 +99,14 @@ def table_file(
     cells_of: list[list[list[list[int]]]] = []  # table -> row -> cell -> the MCIDs it holds
     figure_mcid = None
     scatter = random.Random(7)
+    span_of: dict[int, str] = {}  # the first MCID of a cell that covers more -> its attributes
     shading: dict[tuple[int, int], int] = {}  # (table, row) -> the MCID of its shading
     for t, (left, top, widths, height, rows, *ruled) in enumerate(tables):
         cells_of.append([])
+        taken = set()  # the places cells of the rows above reach down into
         for r, row in enumerate(rows):
             cells_of[t].append([])
             y = top + r * height
-            x = left
             if shaded_row == (t, r):
                 shading[t, r] = len(elements)
                 elements.append(("Span", None))
@@ -111,12 +114,17 @@ def table_file(
                     f"/Span <</MCID {shading[t, r]}>> BDC 0.9 g {left:.1f} {842 - y - height:.1f} "
                     f"{sum(widths)} {height} re f 0 g EMC\n"
                 )
-            for c, text in enumerate(row):
-                w = widths[c]
+            for c, cell in enumerate(row):
+                text, down, across = (cell, 1, 1) if isinstance(cell, str) else cell
+                col = next(k for k in range(len(widths)) if (r, k) not in taken)
+                taken.update((r + i, col + k) for i in range(down) for k in range(across))
+                x, w = left + sum(widths[:col]), sum(widths[col : col + across])
+                if (down, across) != (1, 1):
+                    span_of[len(elements)] = f"/RowSpan {down} /ColSpan {across}"
                 if not ruled or ruled[0]:
                     stream.append(
-                        f"/Artifact BMC 0.6 w {x:.1f} {842 - y - height:.1f} {w} {height} re S "
-                        "EMC\n"
+                        f"/Artifact BMC 0.6 w {x:.1f} {842 - y - down * height:.1f} {w} "
+                        f"{down * height} re S EMC\n"
                     )
                 lines = text.split("|") if text else [""]
                 kids = []
@@ -145,7 +153,6 @@ def table_file(
                             f"{842 - y - scatter.uniform(2, height):.1f} 0.5 0.5 re f EMC\n"
                         )
                 cells_of[t][r].append(kids + ([figure_mcid] if figure_in_cell == (t, r, c) else []))
-                x += w
     if crowd:
         left, top, widths, height, rows, *_ = tables[0]
         stream.append("/Artifact BMC 0 g\n")
@@ -180,7 +187,8 @@ def table_file(
                     first = len(row_refs) == 0 and len(rows) > 2
                     kind = "TH" if first else "TD"
                     refs = " ".join(f"{number[m]} 0 R" for m in kids)
-                    doc.update_object(cell, f"<< /S /{kind} /P {tr} 0 R /K [{refs}] >>")
+                    spans = f"/A << /O /Table {span_of[kids[0]]} >>" if kids[0] in span_of else ""
+                    doc.update_object(cell, f"<< /S /{kind} /P {tr} 0 R {spans} /K [{refs}] >>")
                     cell_refs.append(f"{cell} 0 R")
                 if (t, r) in shading:
                     owner[shading[t, r]] = tr
