@@ -2636,7 +2636,7 @@ From top to bottom:
    A stopped job's explanation is in the status box, once; under it "What you can do" has
    "Try again" where it can help (`web/retry.py`) and always "Upload it again", "Back to My
    documents", "Service status" and an email link. A scanned or handwritten PDF's message
-   is feature-aware (`outcome.failed_message`): with "Convert scanned or handwritten pages"
+   is feature-aware (`outcome.scans_message`): with "Convert scanned or handwritten pages"
    offered it says such pages are read only when asked for and gives that route, and does not
    say the tool cannot convert them; without the option it says it cannot.
    **Every line is made in one place.** `core/page_checks.py` is the table of the lines a job can

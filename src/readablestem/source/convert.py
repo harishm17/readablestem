@@ -16,7 +16,7 @@ PDF uses.
 5. The ordinary assembler writes the HTML; the result says `origin="latex"`.
 
 A source that cannot be converted raises `SourceFailed` with a content-free code; the job then
-fails with a plain message and nothing partial is kept (`web.views.JOB_ERROR_MESSAGES`). A
+fails with a plain message and nothing partial is kept (`web.outcome.FAILURES`). A
 source that would lose content outside a formula is one of them (`source.report.stop`): a
 missing file, a brace left open, commands that are not defined. Its `detail` names the files
 and commands for the job page only; it is stored with the job and never logged.

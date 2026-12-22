@@ -150,56 +150,7 @@ CANCELED = "canceled"
 MAX_RETRIES_PER_JOB = 3
 
 # Stopped by something that is not about the file, and worth trying again.
-# `model_not_configured` is here for the day the person who runs the site has set the key.
-RETRYABLE_FAILURES = frozenset(
-    {
-        "timeout",
-        "lease_expired",
-        "conversion_unavailable",
-        "conversion_interrupted",
-        "store_failed",
-        "internal_error",
-        "model_not_configured",
-        "model_unanswered",
-        "budget_daily",
-    }
-)
-# Stopped by the file itself: trying the same file again cannot help.
-FILE_FAILURES = frozenset(
-    {
-        "encrypted",
-        "unreadable",
-        "no_pages",
-        "too_many_pages",
-        "conversion_crashed",
-        "no_content",
-        "page_too_large",
-        "image_too_large",
-        "too_complex",
-        "scanned",
-        "scanned_ocr",
-        "handwritten",
-        "handwritten_no_text",
-        "source_failed",
-        "source_unreadable",
-        "source_refused",
-        "source_timeout",
-        "source_missing_file",
-        "source_loop",
-        "source_syntax_error",
-        "source_undefined",
-        "source_unsupported_class",
-        "source_unsupported_package",
-    }
-)
-# Stopped by a cap on one document's work: smaller parts each get their own.
-LIMIT_FAILURES = frozenset({"budget_job_usd", "budget_job_calls", "conversion_oom"})
-# Stopped by something that is not about the file, where "Try again" cannot run: the upload
-# is gone, the LaTeX service was busy or missing (nothing partial is kept), or the person's
-# access was removed. Said like a stop with no tries left.
-NO_RETRY_FAILURES = frozenset(
-    {"upload_missing", "source_busy", "source_unavailable", "access_removed"}
-)
+RETRYABLE_FAILURES = frozenset(c for c, f in words.FAILURES.items() if f.kind == "service")
 # Finished jobs that "Convert the missing parts" can complete: stopped early by the day's
 # budget (and, read from the result, converted while the model provider was down).
 RETRYABLE_STOPS = frozenset({"budget_daily"})
@@ -586,33 +537,33 @@ def _upload(label: str = "Upload it again") -> Step:
 
 
 def _stopped(job: Facts, left: int, viewer: str, ctx: Context) -> State:
-    from readablestem.web.views import RETRY_HINTS, job_error_message, source_stop_message
+    from readablestem.web.views import job_error_message, source_stop_message
 
     code = job.error_code or ""
     owner = viewer == "owner"
     if code == CANCELED:
         return _canceled(job, owner)
-    if code in RETRYABLE_FAILURES:
+    failure = words.FAILURES.get(code)
+    kind = failure.kind if failure is not None else None
+    if kind == "service":
         cause = job_error_message(code, with_hint=False)
         if left:
-            message = f"{cause} {RETRY_HINTS[code]}" if code in RETRY_HINTS else cause
+            message = job_error_message(code)
             steps = (_retry_step(job, left), _upload()) if owner else ()
             return _make("stopped_service", message, steps, tries=left)
         steps = (_upload("Upload it again as a new document"),) if owner else ()
         return _make("stopped_no_tries", _no_tries(cause, job.retries), steps)
-    if code in NO_RETRY_FAILURES:
+    if kind == "gone":
         steps = (_upload("Upload it again as a new document"),) if owner else ()
         return _make("stopped_no_tries", job_error_message(code), steps)
-    if code in LIMIT_FAILURES:
+    if kind == "limit":
         return _make("stopped_limit", job_error_message(code), (_upload(),) if owner else ())
-    if code in FILE_FAILURES:
+    if kind == "file":
         read = read_pages_step(job, ctx.settings) if owner else None
-        message = words.failed_message(
-            code,
-            image_pages_offered=ctx.image_pages_offered,
-            cost=words.image_pages_cost(ctx.settings) if ctx.settings else "",
-            read_pages=read is not None,
-        )
+        message = None
+        if ctx.image_pages_offered:
+            cost = words.image_pages_cost(ctx.settings) if ctx.settings else ""
+            message = words.scans_message(code, cost=cost, read_pages=read is not None)
         message = message or source_stop_message(code, job.error_detail)
         steps = (read, _upload()) if read else (_upload(),) if owner else ()
         return _make("stopped_file", message, steps)

@@ -217,7 +217,7 @@ def _set_state(job: Job, key: str) -> None:
         job.error_code = {
             "stopped_service": "timeout",
             "stopped_no_tries": "timeout",
-            "stopped_file": "encrypted",
+            "stopped_file": "content_too_large",
             "stopped_limit": "budget_job_usd",
             "stopped_unknown": "a_code_this_version_does_not_know",
         }[key]

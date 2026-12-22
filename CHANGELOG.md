@@ -15,6 +15,9 @@
 - Word: hidden, struck and fixed-pitch words are found through the styles a style is based on
   (hidden words styled that way were shown to students), a run that switches its style's hiding or
   strike off is read, and a font is fixed-pitch when the file's own font table says so.
+- A conversion stopped by a file with far too many drawing instructions or links says that this
+  file cannot be converted as it is, not that the cause is unknown with a "Try again": each stop
+  code states its kind once, beside its sentence (`outcome.FAILURES`).
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
