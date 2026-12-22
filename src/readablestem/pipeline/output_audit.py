@@ -1012,10 +1012,11 @@ def fold(text: str) -> list[str]:
 def wanted_words(element: Element) -> Counter[str]:
     """The folded words the page must show at `element`'s place: its text (a table's cells
     and caption), its caption. The words of a figure's picture, an equation and the words
-    inside an inline math marker are not asked for: another check counts them."""
+    inside an inline math marker are not asked for: another check counts them. A caption with
+    formulas is drawn from its marked text (`Element.caption_marked`), so that is what is held."""
     if element.kind == Kind.EQUATION:
         return Counter()
-    parts = [element.caption or ""]
+    parts = [element.caption_marked or element.caption or ""]
     if element.kind == Kind.TABLE:
         if element.table is not None:
             parts += [cell.text for cell in element.table.cells]

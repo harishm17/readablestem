@@ -15,8 +15,8 @@
    "Settings and sharing", and right under the status box only when it is deleted within six
    hours (`retention.soon`); a waiting job has it under Cancel, any other state in the Delete
    group at the end. #}
-{% set retention_here = state.keeps and job.is_owner and retention_soon|default(false) %}
-{% if retention_here %}{% include "_job_retention.html" %}{% endif %}
+{% set retention_here = state.keeps and retention_soon|default(false) %}
+{% if job.is_owner and retention_here %}{% include "_job_retention.html" %}{% endif %}
 {# The exam choice: in "Settings and sharing" on a finished document of the owner's, here on
    any other. #}
 {% if not (job.status == "done" and job.summary and job.page and owns) %}{% include "_job_exam.html" %}{% endif %}
