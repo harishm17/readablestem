@@ -599,9 +599,10 @@ NOTICE_MESSAGES: dict[str, str] = {
     "that do not depend on seeing the color.",
     "scripts_flattened": "Raised or lowered text here (an exponent, a charge, a subscript) "
     "could not be kept and is written on the line, so look at whether it reads right.",
-    "layer_words_noted": "Pages where the reading had left out words that the PDF's own text "
-    "has: {count}. The words were put back, and the review page notes each place. Students do "
-    "not see these notes; compare each place with the PDF.",
+    "layer_words_noted": "Pages where the reading differed from the PDF's own text in words left "
+    "out or in a number, sign or unit: {count}. Missing words were put back; a number, sign or "
+    "unit was kept as read. The review page notes each place. Students do not see these notes; "
+    "compare each place with the PDF.",
     "signs_misnamed": "Formulas set in a font that gives some of its signs the wrong name (an "
     "equals sign stored as “¼”, for example): {count}. Those signs were read from the picture and "
     "could not be compared with the PDF's own text.",

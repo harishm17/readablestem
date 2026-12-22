@@ -147,7 +147,10 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   never as LaTeX. Every other stretch is counted (`layer_unrestored`) and not noted: in a blind
   check of the notes on census pages (2026-12-11) 1 of 12 was a real loss, the rest words the
   reader wrote in another block, running heads outside the margin band and pieces of
-  equations. The check reports and repairs only: a page it cannot judge
+  equations. A wrong digit, sign or unit inside a sentence is noted (`layer_numbers_noted`): the
+  words of a text are compared with the lines it cites, signs and all, and one word that differs
+  between two words that agree, and is a number or stands beside one, gets a "layer" note with both
+  readings. The reading is not changed. The check reports and repairs only: a page it cannot judge
   is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
   record also counts the letters compared (`layer_letters`), the flags (`layer_flags`) and the
   time in ms (`layer_ms`).

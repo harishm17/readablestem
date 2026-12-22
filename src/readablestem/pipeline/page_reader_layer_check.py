@@ -51,9 +51,17 @@ counted (`layer_unrestored`: they have no `data-src` lines to restore into):
   wrote in another block (a margin note, a table read row by row), running heads outside the
   margin band and pieces of equations.
 
+- 2c, a changed number. The words above are letters and digits, so a sign or a "%" is in none of
+  them, and a wrong digit is one more count. Each text is therefore also compared with the lines
+  it cites, word by word with its signs (`_changed_numbers`): one word that differs between two
+  words that agree, and is a number or the sign or unit beside one, gets a "layer" note at its
+  place, with both readings. The reading stands: the note is for the reviewer's eye. On the 40
+  pages the reader built of twelve test documents (706 numbers) it makes no note; of 277 wrong
+  digits, signs and units planted there it notes 185 (2026-12-22).
+
 The counts go on the page's reader counts like the other page checks (`record_counts`): letters
-compared, flags, restored, unrestored, the skip code, milliseconds. Never a word of the
-document: a restore's note carries the words put back to the reviewer's screen only.
+compared, flags, restored, unrestored, numbers noted, the skip code, milliseconds. Never a word of
+the document: a note carries its words to the reviewer's screen only.
 """
 
 from __future__ import annotations
@@ -76,6 +84,7 @@ from readablestem.pipeline.layout.furniture import MARGIN_BAND, box_zone, is_pag
 from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.output_chars import NOT_TEXT
 from readablestem.pipeline.page_type import PageTypeResult
+from readablestem.pipeline.signs import MINUS, sign_class
 from readablestem.pipeline.text_layer_compare import Stored, mathml_text, without
 
 log = logging.getLogger(__name__)
@@ -479,6 +488,60 @@ def _noted(element: Element, text: str, at: int | None = None) -> Element:
     return element.model_copy(update={"notes": [*element.notes, note]})
 
 
+# ------------------------------------------------------------- a number, a sign or a unit
+
+_UNREAD = "⟨"  # stands for a formula, or for a word with a glyph that has no name
+_SET_AS_MATHS = re.compile(r"\S*(?:⟨[^⟩]*⟩|[\^_]\{[^}]*\})\S*")
+# punctuation around a word, which the reading may set otherwise
+_EDGE = "()[]{},.;:?!\"'\u201c\u201d\u2018\u2019\u2026"
+
+
+def _spaced_words(text: str) -> list[tuple[str, int]]:
+    """The words of `text` between its spaces, signs and all (every dash is one sign), without
+    the punctuation around them, each with the offset it ends at."""
+    words = []
+    for found in re.finditer(r"\S+", text):
+        plain = unicodedata.normalize("NFKC", found.group()).strip(_EDGE)
+        word = "".join("-" if sign_class(c) == MINUS else c for c in plain)
+        unread = _UNREAD in word or NOT_TEXT.search(word)
+        words.append((_UNREAD if unread else word, found.end()))
+    return words
+
+
+def _changed_numbers(element: Element, lines: Mapping[int, str]) -> list[tuple[int, str, str]]:
+    """Where a text's number, or the sign or unit beside a number, is not the one in the lines it
+    cites: (offset, the words of the page's own text there, the reading's). Only a word between
+    words that agree, against one word or none: anything longer is another line order or a
+    formula, and says nothing."""
+    cited = [lines[n] for n in sorted(_cites(element.source_hint)) if n in lines]
+    if element.kind in (Kind.EQUATION, Kind.TABLE, Kind.FIGURE) or not cited or not element.text:
+        return []
+    layer = _spaced_words(_SET_AS_MATHS.sub(_UNREAD, " ".join(cited)))
+    # (the same length, so the offsets are the text's own)
+    read = _spaced_words(
+        INLINE_MARKER_RE.sub(lambda m: _UNREAD.center(len(m.group())), element.text)
+    )
+    a, b = [w for w, _ in layer], [w for w, _ in read]
+    found = []
+    for tag, i, i2, j, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        old, new = "".join(a[i:i2]), "".join(b[j:j2])
+        if tag == "equal" or max(i2 - i, j2 - j) > 1 or _UNREAD in old + new:
+            continue
+        if i == 0 or j == 0 or i2 == len(a) or j2 == len(b):
+            continue
+        before, after = a[i - 1], a[i2]
+        if _UNREAD in (before, after):  # a formula took the number in, or gave it up
+            continue
+        if (
+            any(c.isdigit() for c in old + new)
+            or before[-1:].isdigit()
+            or (after[:1].isdigit() and not any(c.isalpha() for c in old + new))
+        ):
+            printed, said = (" ".join(filter(None, (before, w, after))) for w in (old, new))
+            found.append((read[j2 - 1][1], printed, said))
+    return found
+
+
 # ----------------------------------------------------------------------------------- the pass
 
 
@@ -531,8 +594,6 @@ def _compare(
     counts["layer_letters"] += sum(len(w.folded) for w in layer.words)
     flags = _flags(layer.words, out, elsewhere)
     counts["layer_flags"] += len(flags)
-    if not flags:
-        return
     elements = list(built.elements)
     restores: dict[int, list[tuple[int, str]]] = {}
     unrestored: list[Flag] = []
@@ -555,6 +616,14 @@ def _compare(
     # block, running heads and pieces of equations. Only a restore, which puts the page's own
     # words back between two words that align, is noted.
     counts["layer_unrestored"] += len(unrestored)
+    for index, element in enumerate(elements):
+        for at, printed, read in _changed_numbers(element, layer.lines):
+            elements[index] = _noted(
+                elements[index],
+                f"The page's own text has “{printed}” where the reading has “{read}”.",
+                at=at,
+            )
+            counts["layer_numbers_noted"] += 1
     built.elements[:] = elements
 
 

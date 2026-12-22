@@ -7,6 +7,9 @@
   names wrongly; those say nothing for or against a reading, in the equation checks and in the page
   reader's comparison alike, and the file gets one note (`signs_misnamed`). A wrong digit or letter
   in such a formula still asks.
+- A wrong digit, sign or unit in an ordinary sentence of a typed page is noted for the reviewer, at
+  its place, with the reading and the PDF's own text; before, it passed without a word. It is a
+  note, not a question, and only where the words on both sides agree.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
