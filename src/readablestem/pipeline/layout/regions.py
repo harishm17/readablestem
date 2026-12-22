@@ -12,9 +12,10 @@ How the tree is cut (docs/layout.md "The region tree"):
   that does not (a line that spans the region, a blank band) starts the next.
 - Vertical cuts. Inside a segment, a white channel at least `CHANNEL_PT` wide with items on
   both sides, each side with at least three lines (two on a slide) and a line of three words
-  or more, cuts the segment in two, and each side is cut again, so a page has up to three
-  columns. A column at most `NOTE_RATIO` of its neighbor's width and at most `NOTE_FILL`
-  filled is a notes column: its blocks are read after the body block they stand beside.
+  or more, in any script that parts words with spaces, cuts the segment in two, and each side
+  is cut again, so a page has as many columns as it has such channels. A column at most
+  `NOTE_RATIO` of its neighbor's width and at most `NOTE_FILL` filled is a notes column: its
+  blocks are read after the body block they stand beside.
 - Pictures occupy space, so the text on both sides of a photo is not one row.
 
 """
@@ -45,7 +46,6 @@ from readablestem.pipeline.layout.rows import _BIG_OPERATORS, _merge_baselines
 from readablestem.pipeline.layout.shared import LIMIT_SIGNS, _Display, _Path, _Row
 
 CHANNEL_PT = 7.0  # narrowest white channel that cuts a segment into columns
-MAX_COLUMNS = 3
 NOTE_RATIO = 0.35  # a notes column is at most this share of its neighbor's width...
 NOTE_FILL = 0.6  # ...and filled at most this much of the height
 WIDE_GAP = 2.5  # rule 6: line pitches of white that close a segment of side-by-side bands
@@ -61,7 +61,7 @@ TOUCH_CELL_PT = 16.0  # the side of the cells `_touching` files boxes in
 FOOT_SIZE = 0.92  # rule 5: footnote type, as a share of the body size
 FOOT_SHARE = 0.4  # ... at most this share of a column's lines
 
-_WORD = re.compile(r"[A-Za-zÀ-ɏ]{2,}")
+_WORD = re.compile(r"[^\W\d_]{2,}")  # a word: letters of any script
 # a numbered question: "3. text", "Question 3) text", "Q3. text"
 _QNUM = re.compile(r"^\s*(?:Question\s+|Problem\s+|Q)?\d{1,2}[.)]\s+\S")
 # an option label: (A) A) (a) a) and "A." only in capitals
@@ -392,13 +392,13 @@ class _Build:
             for c in inner
             if self._beside(c[1], c[2]) >= need and _prose(items, c[1]) and _prose(items, c[2])
         ]
-        if not good or len(good) > MAX_COLUMNS - 1:
+        if not good:
             return _Node("leaf", box, column=column)
         (a, b), left, right = max(good, key=lambda g: g[0][1] - g[0][0])
         lnode = self.build(left, _side(column, "L"), depth + 1)
         rnode = self.build(right, _side(column, "R"), depth + 1)
         node = _Node("cols", box, [lnode, rnode], channel=(a, b))
-        widths = (lnode.box[2] - lnode.box[0], rnode.box[2] - rnode.box[0])
+        widths = (_column_width(lnode), _column_width(rnode))
         height = box[3] - box[1]
         for k, side in enumerate((left, right)):
             filled = sum(items[i][0][3] - items[i][0][1] for i in side)
@@ -531,6 +531,17 @@ class _Build:
             return None
         cut = (max(items[i][0][3] for i in above) + top) / 2
         return _Node("stack", box, [grid, self.build(below, column, 1)], [cut], column=column)
+
+
+def _column_width(node: _Node) -> float:
+    """The width of the widest column of text in `node`: a notes column is narrow beside the
+    column of the text next to it, not beside three columns together."""
+    inner = [c for c in node.children if _has_columns(c)] if node.kind == "stack" else []
+    if node.kind == "cols":
+        inner = node.children
+    if not inner:
+        return node.box[2] - node.box[0]
+    return max(_column_width(c) for c in inner)
 
 
 def _side(column: str, side: str) -> str:
@@ -829,8 +840,11 @@ class _Walk:
             ),
         )
         for side, own in ((0, left), (1, right)):
+            held = [boxes[i] for i in own]
             for i in list(own):
-                if _heading_break(boxes[i], extent[side], extent[1 - side], body):
+                if _heading_break(
+                    boxes[i], extent[side], extent[1 - side], body
+                ) and not _beside_any(boxes[i], held):
                     own.remove(i)
                     span.append(i)
 
@@ -850,6 +864,15 @@ class _Walk:
                     continue
                 own.remove(i)
                 span.append(i)
+
+
+def _beside_any(box: BBox, others: Sequence[BBox]) -> bool:
+    """Does one of `others` stand left or right of `box`, at its height? A side of a gutter may
+    be columns itself, and a line of one of them, with the next column beside it, is no heading
+    across them."""
+    return any(
+        o[1] < box[3] and box[1] < o[3] and (o[2] <= box[0] or box[2] <= o[0]) for o in others
+    )
 
 
 def _heading_break(box: BBox, own: _ColumnExtent, other: _ColumnExtent, body: float) -> bool:

@@ -50,6 +50,15 @@
 - A page of drawings under a hidden text layer is one of two things: pen strokes are handwriting,
   anything else is drawings. It is no longer refused as handwriting because its marks are simple
   curves.
+- Columns are found in any script that parts words with spaces (Greek, Cyrillic, Hebrew, Arabic),
+  and on pages of four or more: such pages were read line by line across the gutters.
+- A line at the head or foot of a page is left out only when other pages of the file show it: a
+  number that counts up with the pages, or the same words at the same place. A last answer such
+  as "150" or "mild" was dropped as a page number without a notice. An instruction set like the
+  text that stands on every page ("Show all work.") is read once. A one-page file now has its
+  page number read out.
+- On a slide, a line or a wide picture above the title is left out only when it repeats from slide
+  to slide; it was dropped from every slide without a notice.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
