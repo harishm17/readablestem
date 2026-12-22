@@ -1,7 +1,6 @@
-"""Long descriptions, chart data tables and the colour-only flag in the figure step, with
-FakeVisionClient: the long prompt, the figure's labels as fenced context, and the review tiers
-(unsure description: a note; values read from the image: a required decision; colour only: no
-change)."""
+"""Long descriptions, tables and the colour-only flag in the figure step, with
+FakeVisionClient: the figure's labels as fenced context, what is kept, and what asks a
+person."""
 
 from __future__ import annotations
 
@@ -68,11 +67,13 @@ def picture_of_table(rows: list[list[str]], header_rows: int = 1) -> dict:
 
 
 def long(*, table=True, picture=None, **kw) -> dict:
+    """A first answer; its table is `picture`, or the chart's own values unless `table=False`."""
+    if picture is None and table:
+        picture = picture_of_table([HEADER, *ROWS])
     answer = {
         **short(),
         "long_description": LONG,
         "long_description_unsure": False,
-        "data_table": {"header": HEADER, "rows": ROWS} if table else None,
         "table": picture,
         "values_printed": True,
         "colour_only": False,
@@ -94,11 +95,11 @@ def codes(fix: Fix) -> set[str | None]:
 # ---------------------------------------------------------------- what is asked
 
 
-def test_a_figure_is_asked_with_the_long_prompt_with_the_labels_fenced():
+def test_a_figure_is_asked_once_with_the_labels_fenced():
     _, client = run(long())
     (request,) = client.requests
-    assert request.prompt_version == load_prompt("figure_long").version
-    assert request.instructions == load_prompt("figure_long").text
+    assert request.prompt_version == load_prompt("figure").version
+    assert request.instructions == load_prompt("figure").text
     assert request.max_output_tokens == LONG_MAX_OUTPUT_TOKENS
     assert request.model == MAIN_MODEL
     assert request.context_text is not None
@@ -108,7 +109,7 @@ def test_a_figure_is_asked_with_the_long_prompt_with_the_labels_fenced():
 
 def test_a_long_description_is_stored_cleaned_and_needs_nothing():
     messy = f"  Line graph of the position of a car{ZWSP} against time.  \n\n" + LONG
-    fix, _ = run(long(long_description=messy, data_table=None))
+    fix, _ = run(long(long_description=messy, table=False))
     assert fix.status is Status.ACCEPTED and fix.review == "none"
     assert fix.figure is not None and fix.figure.long_description is not None
     lines = fix.figure.long_description.split("\n")
@@ -128,7 +129,7 @@ def test_a_long_description_is_stored_cleaned_and_needs_nothing():
     ],
 )
 def test_an_unusable_long_description_is_dropped_without_a_decision(text):
-    fix, _ = run(long(long_description=text, data_table=None))
+    fix, _ = run(long(long_description=text, table=False))
     assert fix.figure is not None and fix.figure.long_description is None
     assert fix.status is Status.ACCEPTED and fix.review == "none"
     assert long_description_missing(fix)  # the job page's notice, not a decision
@@ -145,7 +146,7 @@ def test_a_picture_of_writing_is_transcribed():
     """A `text_image` gets its transcription as the long description (a web address, a tag and a
     LaTeX command are its content, not markup), and no notice."""
     fields = {"figure_type": "text_image", "alt": "Handwritten working for problem 3."}
-    fix, _ = run(long(**fields, long_description=TRANSCRIPT, data_table=None, values_printed=False))
+    fix, _ = run(long(**fields, long_description=TRANSCRIPT, table=False, values_printed=False))
     assert fix.figure is not None and fix.status is Status.ACCEPTED
     assert (fix.figure.role, fix.figure.figure_type) == ("text-image", "other")
     assert fix.figure.long_description == TRANSCRIPT
@@ -153,49 +154,32 @@ def test_a_picture_of_writing_is_transcribed():
     assert from_fixes([element()], [fix]) == []
 
 
-@pytest.mark.parametrize(
-    "case", ["maths-fails", "table-not-shown", "all-disagree", "value-misread", "stray-numbers"]
-)
+@pytest.mark.parametrize("case", ["maths-fails", "a-number-not-in-the-text", "a-stray-number"])
 def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(case):
     """A formula in the model's transcription that cannot be written as maths would reach the
-    student as raw LaTeX, and a picture's table that was given and is not shown (the region's
-    text holds some of the table's own numbers but not all, or as many numbers as the table and
-    none of them the table's, or a value fewer times than the table) is content nobody has: a
-    person is
-    asked (`picture_writing_lost`), never accepted silently, whatever else was kept, and its
-    proposal is the one shape of every lost table: no data table, the rows as the model gave
-    them in the long description. Numbers of the region that are not the table's ("Page 12
-    Section 3") are no layer: the table is written. (The description of any other figure holds
-    no LaTeX at all: it is dropped as markup.)"""
+    student as raw LaTeX, and a picture's table with a number the region's own text lacks is
+    misread, or that text is not the table's: a person is asked (`picture_writing_lost`), never
+    accepted or dropped silently, whatever else was kept, and the proposal is the rows as the
+    model gave them in the long description. (The description of any other figure holds no LaTeX
+    at all: it is dropped as markup.)"""
     if case == "maths-fails":
         bad = f"{LONG} The rate is \\(\\frac{{1}}{{3\\) per second."
-        answer = long(figure_type="text_image", long_description=bad, data_table=None)
+        answer = long(figure_type="text_image", long_description=bad, table=False)
         region = LABELS
     else:
-        # (90 misread as another value: the table has two numbers, one of them twice)
-        washers = "40" if case in {"value-misread", "all-disagree"} else "90"
         counts = picture_of_table(
-            [["Item", "Count"], ["bolts", "40"], ["nuts", "75"], ["washers", washers]]
+            [["Item", "Count"], ["bolts", "40"], ["nuts", "75"], ["washers", "90"]]
         )
         answer = long(
             figure_type="text_image", long_description=TRANSCRIPT, table=False, picture=counts
         )
-        region = {
-            "stray-numbers": "Page 12 Section 3",
-            "all-disagree": "bolts 41 nuts 76",  # as many numbers as the table's distinct ones
-            "value-misread": "bolts 40 nuts 75 washers 90",
-        }.get(case, "Items 40 and 75, page 12")
+        region = "Page 12" if case == "a-stray-number" else "bolts 40 nuts 75 washers 96"
     fix, _ = run(answer, element(text=region))
-    if case == "stray-numbers":
-        assert fix.status is Status.ACCEPTED and "picture_writing_lost" not in codes(fix)
-        assert fix.figure is not None and fix.figure.data_basis == "printed"
-        assert "washers" in student_page(fix)
-        return
     assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
     assert "picture_writing_lost" in codes(fix)
     if case != "maths-fails":
         assert fix.figure is not None and fix.figure.data_table is None
-        assert f"washers; Count: {washers}" in (fix.figure.long_description or "")
+        assert "washers; Count: 90" in (fix.figure.long_description or "")
 
 
 @pytest.mark.parametrize("kind", ["transcription", "grid", "row-text", "lost"])
@@ -228,6 +212,14 @@ def test_a_doubted_copy_of_a_picture_goes_to_a_reviewer_not_dropped(kind):
         assert "A \\ B" in (fix.figure.long_description or "")
 
 
+def test_a_figure_asks_for_a_named_doubt_and_not_for_a_middling_confidence():
+    fix, _ = run(long(confidence=0.5))
+    assert fix.status is Status.ACCEPTED and fix.review == "none"
+    fix, _ = run(long(confidence=0.95, long_description="", long_description_unsure=True))
+    assert fix.review == "required" and codes(fix) == {"long_description_unsure"}
+    assert fix.figure is not None and fix.figure.alt == ALT  # proposed as it is
+
+
 def test_program_code_in_a_transcription_keeps_its_layout_in_a_code_block():
     # A block (its fence may name the language), and a one-line block written inline: the
     # words after it stay words, with their maths.
@@ -236,7 +228,7 @@ def test_program_code_in_a_transcription_keeps_its_layout_in_a_code_block():
         figure_type="text_image",
         alt="A screenshot of a loop.",
         long_description=f"The call:\n```print(1)```\nThe loop:\n{code}\nAfter it, \\(x^2\\).",
-        data_table=None,
+        table=False,
     )
     fix, _ = run(answer)
     assert fix.figure is not None and fix.figure.transcribed
@@ -320,11 +312,6 @@ TITLE = "Table 2: Results of the trial"
 NOTES = "Table 3. Densities of common metals; values at 20 °C.\nSource: CRC Handbook; 2019 edition."
 # a formula that does not convert is unreadable: the cell is never written as its LaTeX
 NOT_MATHS = "\\(\\notacommand{x}\\)"
-# four short lines of notes, three of them with the same number of parts: never the table
-BLOCK = (
-    "Table 3. Densities of common metals.\nSource: CRC Handbook; 2019 edition.\n"
-    "Values at 20 °C; pressure 1 atm.\nUncertainty ±0.01; see text."
-)
 # a header over two units, and a row group over two rows: merged cells written as `""`
 DENSITIES = [
     ["Metal", "Density", ""],
@@ -371,67 +358,64 @@ def tags(page: str, name: str) -> dict[str, str]:
 
 
 @pytest.mark.parametrize(
-    ("figure_type", "field", "rows", "header_rows", "title", "shows", "decision", "printed"),
+    ("figure_type", "rows", "header_rows", "title", "shows", "decision", "printed"),
     [
-        ("table_image", "table", HEADED, 2, TITLE, "<math", False, False),  # two headers, a formula
-        ("table_image", "table", GLOSSARY, 1, TITLE, "term 60: x", False, False),  # row by row
-        ("table_image", "table", NAME_VALUE, 2, TITLE, "mass; 2 kg", False, False),  # headers cover
-        ("table_image", "table", [["1", "2"], ["3", "4"]], 0, TITLE, "3; 4", False, False),
-        ("table_image", "table", note_cell("$x^2$"), 1, TITLE, "<math", False, False),
-        ("table_image", "table", note_cell("$$x^2$$"), 1, TITLE, "<math", False, False),
-        ("table_image", "table", note_cell("$$ x^2 $$"), 1, TITLE, "<math", False, False),
-        ("table_image", "table", note_cell(r"$x^2$ and \(y\)"), 1, TITLE, " and ", False, False),
-        ("table_image", "table", GAP, 1, TITLE, "term 1: x1", False, False),  # a gap is left out
-        ("table_image", "table", note_cell(r"~5 \(\mu\)m"), 1, TITLE, "</math>5 ", False, False),
-        ("table_image", "table", SMALL, 1, TITLE, "red", False, False),
-        ("table_image", "table", LARGE, 1, TITLE, "69.10", False, False),  # 71 rows
-        ("table_image", "data_table", LARGE, 1, TITLE, "69.10", False, False),  # the chart field
-        ("table_image", "table", note_cell(r"\(50\%\)"), 1, TITLE, "50%", False, False),
-        ("table_image", "table", note_cell(r"5\,000"), 1, TITLE, "5000", False, False),
-        ("table_image", "table", note_cell("$5-$10"), 1, TITLE, "$5-$10", False, False),  # prices
-        ("table_image", "table", note_cell(NOT_MATHS), 1, TITLE, "", True, False),  # no conversion
-        ("table_image", "table", column(*UNMARKED), 1, TITLE, UNMARKED, False, False),  # as given
-        ("table_image", "table", column(r"\(H_2O\)", r"\(CO_2\)"), 1, TITLE, "<msub", False, False),
-        ("table_image", "table", note_cell(r"\alpha"), 1, TITLE, "<math", False, False),
-        ("table_image", "table", note_cell(r"C:\temp"), 1, TITLE, r"C:\temp", False, False),
-        ("table_image", "table", note_cell(r"\text{N/A}"), 1, TITLE, "N/A", False, False),
-        ("table_image", "table", note_cell(r"A \ B"), 1, TITLE, "", True, False),  # no command
-        ("table_image", "table", note_cell("[unclear] kg"), 1, TITLE, "", True, False),
-        ("text_image", "table", None, None, "Solve it: [unclear] x = 4 for the speed.",
+        ("table_image", HEADED, 2, TITLE, "<math", False, False),  # two headers, a formula
+        ("table_image", GLOSSARY, 1, TITLE, "term 60: x", False, False),  # row by row
+        ("table_image", NAME_VALUE, 2, TITLE, "mass; 2 kg", False, False),  # headers cover
+        ("table_image", [["1", "2"], ["3", "4"]], 0, TITLE, "3; 4", False, False),
+        ("table_image", note_cell("$x^2$"), 1, TITLE, "<math", False, False),
+        ("table_image", note_cell("$$x^2$$"), 1, TITLE, "<math", False, False),
+        ("table_image", note_cell("$$ x^2 $$"), 1, TITLE, "<math", False, False),
+        ("table_image", note_cell(r"$x^2$ and \(y\)"), 1, TITLE, " and ", False, False),
+        ("table_image", GAP, 1, TITLE, "term 1: x1", False, False),  # a gap is left out
+        ("table_image", note_cell(r"~5 \(\mu\)m"), 1, TITLE, "</math>5 ", False, False),
+        ("table_image", SMALL, 1, TITLE, "red", False, False),
+        ("table_image", LARGE, 1, TITLE, "69.10", False, False),  # 71 rows
+        ("table_image", note_cell(r"\(50\%\)"), 1, TITLE, "50%", False, False),
+        ("table_image", note_cell(r"5\,000"), 1, TITLE, "5000", False, False),
+        ("table_image", note_cell("$5-$10"), 1, TITLE, "$5-$10", False, False),  # prices
+        ("table_image", note_cell(NOT_MATHS), 1, TITLE, "", True, False),  # no conversion
+        ("table_image", column(*UNMARKED), 1, TITLE, UNMARKED, False, False),  # as given
+        ("table_image", column(r"\(H_2O\)", r"\(CO_2\)"), 1, TITLE, "<msub", False, False),
+        ("table_image", note_cell(r"\alpha"), 1, TITLE, "<math", False, False),
+        ("table_image", note_cell(r"C:\temp"), 1, TITLE, r"C:\temp", False, False),
+        ("table_image", note_cell(r"\text{N/A}"), 1, TITLE, "N/A", False, False),
+        ("table_image", note_cell(r"A \ B"), 1, TITLE, "", True, False),  # no command
+        ("table_image", note_cell("[unclear] kg"), 1, TITLE, "", True, False),
+        ("text_image", None, None, "Solve it: [unclear] x = 4 for the speed.",
          "", True, False),  # a marker in a transcription
-        ("chart", "table", None, None, f"{LONG} The label is [unclear].", "", True, False),
-        ("chart", "data_table", [HEADER, ["0.50", "[unclear]"]], 1, LONG, "", True, True),
-        ("chart", "table", VALUES, 0, LONG, "0.50; 525", False, True),  # not one header row
-        ("table_image", "table", note_cell(r"\(\frac{1}{2}"), 1, TITLE, "", True, False),  # open
-        ("table_image", "table", LARGE_UNCLOSED, 1, TITLE, "", True, False),  # unclosed, as text
-        ("table_image", "table", STRAY_CLOSER, 1, TITLE, "", True, False),
-        ("table_image", "data_table", None, None, TITLE, "", True, False),  # a title is no table
-        ("table_image", "table", None, None, NOTES, "", True, False),  # nor are title and notes
-        ("table_image", "table", None, None, BLOCK, "", True, False),  # nor four lines of notes
-        ("table_image", "table", [["word " * 20] * 61] * 30, 1, "", "", True, False),  # too big
-        ("text_image", "data_table", VALUES, 1, TITLE, "525", False, False),  # a table in text
-        ("diagram", "data_table", VALUES, 1, LONG, "525", False, True),  # a diagram's values
-        ("chart", "data_table", MATHS_VALUES, 1, LONG, "<math", False, True),  # maths in values
-        ("chart", "table", VALUES, 1, LONG, "", False, False),  # `table` of a chart: its values
+        ("chart", None, None, f"{LONG} The label is [unclear].", "", True, False),
+        ("chart", [HEADER, ["0.50", "[unclear]"]], 1, LONG, "", True, True),
+        ("chart", VALUES, 0, LONG, "0.50; 525", False, True),  # not one header row
+        ("table_image", note_cell(r"\(\frac{1}{2}"), 1, TITLE, "", True, False),  # open
+        ("table_image", LARGE_UNCLOSED, 1, TITLE, "", True, False),  # unclosed, as text
+        ("table_image", STRAY_CLOSER, 1, TITLE, "", True, False),
+        ("table_image", None, None, NOTES, "", True, False),  # notes are no table
+        ("table_image", [["word " * 20] * 61] * 30, 1, "", "", True, False),  # too big
+        ("text_image", VALUES, 1, TITLE, "525", False, False),  # a table in text
+        ("diagram", VALUES, 1, LONG, "525", False, True),  # a diagram's values
+        ("chart", MATHS_VALUES, 1, LONG, "<math", False, True),  # maths in values
+        ("chart", VALUES, 1, LONG, "", False, False),  # read off the drawing
     ],
     ids=[
         "grid", "too-wide", "headers-cover", "no-headers", "dollar-maths", "display-dollar-maths",
         "display-dollar-spaced",
         "dollar-and-formula",
-        "empty-value", "awkward-cell", "small", "large", "large-in-data-table", "marked-escape",
+        "empty-value", "awkward-cell", "small", "large", "marked-escape",
         "digit-group", "price-range", "maths-fails", "unmarked-as-given", "marked-subscripts",
         "command", "path", "unmarked-text", "backslash",
         "unclear-in-a-cell", "unclear-in-a-transcription", "unclear-in-a-chart-description",
         "unclear-in-a-chart-cell",
         "chart-table-without-one-header-row", "unclosed-formula", "unclosed-as-text",
-        "stray-closer", "title-only", "title-and-notes", "four-lines-of-notes", "big",
-        "text-image-data-table", "diagram-data-table", "chart-values-maths", "chart-table-field",
+        "stray-closer", "title-and-notes", "big",
+        "text-image-table", "diagram-values", "chart-values-maths", "chart-values-estimated",
     ],
 )  # fmt: skip
 def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decision(
-    figure_type, field, rows, header_rows, title, shows, decision, printed
+    figure_type, rows, header_rows, title, shows, decision, printed
 ):
-    """The table of a picture, in either field the model may use, is the table step's own grid
+    """The table of a picture is the table step's own grid
     in the student file; every cell goes through one rule: its maths is maths (marked, `$..$`
     with maths in it, or a backslash command), its words are words (notation the model did not
     mark is written as given, never guessed into maths), and what is neither (a formula that
@@ -441,10 +425,8 @@ def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decisio
     chart or a diagram are values, printed only as the model says."""
     answer = long(figure_type=figure_type, table=False, long_description=title)
     answer["values_printed"] = printed
-    if rows and field == "table":
+    if rows:
         answer["table"] = picture_of_table(rows, header_rows)
-    elif rows:  # the chart field's first row is always its heading
-        answer["data_table"] = {"header": rows[0], "rows": rows[1:]}
     fix, _ = run(answer, element(text=None))  # a raster picture
     assert fix.figure is not None
     assert (fix.status is Status.NEEDS_REVIEW) is decision
@@ -455,7 +437,7 @@ def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decisio
     if decision:
         # (a decision's proposal is the table's rows as the model gave them, for a person to
         # correct: a draft that is held back, never the student's file)
-        if rows and field == "table" and fix.figure.data_table is None and len(str(rows)) < 5000:
+        if rows and fix.figure.data_table is None and len(str(rows)) < 5000:
             assert rows[1][0] in (fix.figure.long_description or "")
     else:
         assert "‮" not in page and "x\\)" not in page  # nothing invisible, no stray closer
@@ -527,7 +509,7 @@ def test_a_transcription_over_the_cap_is_dropped_and_a_person_is_asked():
         figure_type="text_image",
         alt="Typed page of notes.",
         long_description="word " * (figure_details.TRANSCRIPTION_MAX_CHARS // 4),
-        data_table=None,
+        table=False,
     )
     fix, _ = run(answer)
     assert fix.figure is not None and fix.figure.long_description is None
@@ -539,15 +521,13 @@ def test_a_transcription_over_the_cap_is_dropped_and_a_person_is_asked():
 def test_unclosed_formula_marks_cost_time_in_line_with_the_text():
     # Each unclosed `\(` once made the formula search scan to the end of the text.
     started = time.perf_counter()
-    fix, _ = run(long(long_description="The curve rises " + "\\(" * 100_000, data_table=None))
+    fix, _ = run(long(long_description="The curve rises " + "\\(" * 100_000, table=False))
     assert fix.figure is not None and time.perf_counter() - started < 5
 
 
 def test_values_read_off_the_image_are_an_optional_extra_not_a_decision():
     # Additive extras never add a required decision: the table is kept on the fix,
     # offered on the review screen, and not written until a reviewer adds it.
-    from readablestem.pipeline import figure_details
-
     # a raster chart (no PDF text in the region) whose values the model read off positions
     fix, _ = run(long(values_printed=False), element(text=None))
     assert fix.figure is not None and fix.figure.data_basis == "estimated"
@@ -562,54 +542,57 @@ def test_values_read_off_the_image_are_an_optional_extra_not_a_decision():
 
 # a bar chart with its axis ticks in the PDF's text and the values read off the bars: none of the
 # table's numbers is in the text, yet the text has numbers of its own
-BARS = {
-    "header": ["Quarter", "Sales (k$)"],
-    "rows": [["Q1", "12"], ["Q2", "27"], ["Q3", "33"], ["Q4", "38"]],
-}
+BARS = picture_of_table(
+    [["Quarter", "Sales (k$)"], ["Q1", "12"], ["Q2", "27"], ["Q3", "33"], ["Q4", "38"]]
+)
 
 
 @pytest.mark.parametrize(
-    ("region_text", "table", "reaches_student", "checked_by_a_person"),
+    ("region_text", "table", "reaches_student", "code"),
     [
         (
             None,
             None,
             True,
-            True,
+            "values_printed_unchecked",
         ),  # a raster picture: the model's word stands alone, so a note says so
         (
             LABELS,
             None,
             True,
-            False,
+            None,
         ),  # a PDF with text there that prints every number: held against it
-        ("Position, d (m) 2400 2000 1600 0", None, False, False),  # numbers the PDF does not print
-        ("Table 0", None, True, True),  # a lone number is no layer: the model's word stands
-        ("Sales (k$) 0 10 20 30 40 Q1 Q2 Q3 Q4", BARS, False, False),  # ticks: values off the bars
+        ("Page 12", None, False, "values_not_in_text"),  # the text may not be the table's
+        (
+            "Sales (k$) 0 10 20 30 40 Q1 Q2 Q3 Q4",
+            BARS,
+            False,
+            "values_not_in_text",
+        ),  # ticks: values off the bars
     ],
     ids=[
         "raster",
         "text-has-the-numbers",
-        "text-lacks-the-numbers",
         "a-lone-stray-number",
         "ticks",
     ],
 )
 def test_values_printed_in_a_picture_are_content_and_are_written(
-    region_text, table, reaches_student, checked_by_a_person
+    region_text, table, reaches_student, code
 ):
     """A table of numbers the model copied from print in the picture is written into the student
-    file; where the region's own text holds numbers (several, as axis ticks do) every number of
-    the table must be in it, so values read off the bars are never written as print on the
-    model's word; where the region holds none, or a lone one, nothing can hold the claim and an
-    optional note asks for a check."""
-    answer = long(values_printed=True, **({"data_table": table} if table else {}))
+    file; where the region's own text holds numbers every number of the table must be in it, so
+    values read off the bars are never written as print on the model's word: a person is asked,
+    with the table offered; where the region holds none, nothing can hold the claim and an
+    optional note says so."""
+    answer = long(values_printed=True, picture=table)
     fix, _ = run(answer, element(text=region_text))
     assert fix.figure is not None
     assert (fix.figure.data_basis == "printed") is reaches_student
     assert ("27" in student_page(fix) if table else "525" in student_page(fix)) is reaches_student
-    assert fix.status is Status.ACCEPTED  # either way an extra, never a decision
-    assert ("values_printed_unchecked" in codes(fix)) is checked_by_a_person
+    assert (fix.review == "required") is (code == "values_not_in_text")
+    assert codes(fix) - {"values_from_image"} == ({code} if code else set())
+    assert figure_details.data_table_offered(fix.figure) is not reaches_student
 
 
 def test_a_picture_of_a_table_of_words_is_not_held_against_the_numbers_of_the_region():
@@ -622,16 +605,16 @@ def test_a_picture_of_a_table_of_words_is_not_held_against_the_numbers_of_the_re
     assert "red" in student_page(fix) and fix.status is Status.ACCEPTED
 
 
-BIG_VALUES = {"header": HEADER, "rows": [[str(r), str(r * 10)] for r in range(80)]}
+BIG_VALUES = picture_of_table([HEADER, *[[str(r), str(r * 10)] for r in range(80)]])
 # the same values with one cell that is a backslash and no command: it cannot be written
-BIG_UNMARKED = {"header": HEADER, "rows": [*BIG_VALUES["rows"][:-1], ["79", r"A \ B"]]}
+BIG_UNMARKED = picture_of_table([*BIG_VALUES["rows"][:-1], ["79", r"A \ B"]])
 MARKUP = "See https://example.com/figure for the data behind this picture, <b>bold</b>."
 
 
 @pytest.mark.parametrize(
     ("figure_type", "table", "printed", "shows", "decision", "description"),
     [
-        ("diagram", {"header": HEADER, "rows": ROWS}, False, "", False, LONG),  # off the drawing
+        ("diagram", picture_of_table(VALUES), False, "", False, LONG),  # off the drawing
         ("chart", BIG_VALUES, False, "", False, LONG),  # too big, and read off the drawing
         ("chart", BIG_VALUES, True, "Position (m): 790", False, LONG),  # too big, printed: read out
         ("chart", BIG_UNMARKED, True, "", True, LONG),  # printed, too big and not readable
@@ -650,7 +633,7 @@ def test_values_that_do_not_fit_a_data_table_are_dropped_if_estimated_else_read_
     row by row into the long description, and only when that fails too is a person asked."""
     answer = long(
         figure_type=figure_type,
-        data_table=table,
+        picture=table,
         values_printed=printed,
         long_description=description,
     )

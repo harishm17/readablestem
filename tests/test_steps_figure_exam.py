@@ -2,9 +2,7 @@
 
 The default prompt's examples give the answer ("3 km east then 4 km north gives a 5 km
 displacement"), which is right in a textbook and wrong in an exam. `ConversionOptions
-.exam_mode` (a per-job choice the upload form can set) sends `figure_exam.md` instead.
-The default prompt is untouched, so its version, the recorded runs and every job
-without the flag are as before.
+.exam_mode` (a per-job choice the upload form can set) adds `figure_exam_part.md` after it.
 """
 
 from __future__ import annotations
@@ -13,10 +11,7 @@ from readablestem.core.types import ConversionOptions, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import options
-from readablestem.pipeline.figure_step import (
-    EXAM_PROMPT_NAME,
-    describe,
-)
+from readablestem.pipeline.figure_step import describe
 from steps_support import figure_element, make_settings
 
 PNG = b"\x89PNG figure crop"
@@ -44,12 +39,13 @@ def run(fake: FakeVisionClient, *, exam: bool):
         return describe(figure_element(), PNG, client=fake, settings=SETTINGS)
 
 
-def test_exam_mode_sends_the_exam_prompt_and_records_its_version():
+def test_exam_mode_adds_the_exam_rules_and_records_both_versions():
     fake = client()
     fix = run(fake, exam=True)
     (request,) = fake.requests
-    assert request.prompt_version == load_prompt(EXAM_PROMPT_NAME).version
-    assert request.instructions == load_prompt("figure_exam").text
+    base, part = load_prompt("figure"), load_prompt("figure_exam_part")
+    assert request.prompt_version == f"{base.version}+{part.version}"
+    assert base.text in request.instructions and request.instructions.endswith(part.text)
     assert fix.status is Status.ACCEPTED and fix.figure is not None
     assert fix.figure.alt == EXAM_ALT and fix.figure.long_description is None
     assert [c.prompt_version for c in fix.calls] == [request.prompt_version]
