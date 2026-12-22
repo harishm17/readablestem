@@ -110,28 +110,35 @@ def _words_beside(box: BBox, row: _Row, has_prose: Prose) -> bool:
 
 
 def _beside(box: BBox, row: _Row, has_prose: Prose) -> bool:
-    """Does `row` say that the ink in `box` is part of its own text: words beside it on its
-    line, or a list marker or exercise number at its left?"""
-    return _item_marker(box, row) or _words_beside(box, row, has_prose)
+    """Does `row` say that the ink in `box` is a line of its own: words beside it on its line, a
+    list marker or exercise number at its left, or an equation number at its right?"""
+    return _item_marker(box, row) or _words_beside(box, row, has_prose) or _numbered(box, row)
 
 
 def _lines_by_rows(
     bands: Sequence[Sequence[_Path]], rows: Sequence[_Row], has_prose: Prose
 ) -> list[list[_Path]]:
     """`bands` grouped by the row of text each stands beside (`_beside`, the row it overlaps
-    most); a band beside no row goes with the one before it."""
-    lines: list[list[_Path]] = []
-    owner: _Row | None = None
-    for band in bands:
-        box = _box_of(band)
+    most); a band beside no row (a sum's limit, an accent) goes with the nearest band that is."""
+    boxes = [_box_of(band) for band in bands]
+    owners: dict[int, _Row] = {}
+    for i, box in enumerate(boxes):
         beside = [r for r in rows if _beside(box, r, has_prose)]
-        row = max(beside, key=lambda r: min(r.y1, box[3]) - max(r.y0, box[1]), default=None)
-        if not lines or (row is not None and owner is not None and row is not owner):
-            lines.append(list(band))
-            owner = row
-        else:
-            lines[-1].extend(band)
-            owner = owner or row
+        if beside:
+            owners[i] = max(beside, key=lambda r: min(r.y1, box[3]) - max(r.y0, box[1]))
+    lines: list[list[_Path]] = []
+    last: _Row | None = None
+    for band, box in zip(bands, boxes, strict=True):
+        near = min(
+            owners,
+            key=lambda k: max(boxes[k][1] - box[3], box[1] - boxes[k][3]),
+            default=None,
+        )
+        row = None if near is None else owners[near]
+        if not lines or row is not last:
+            lines.append([])
+        lines[-1].extend(band)
+        last = row
     return lines
 
 

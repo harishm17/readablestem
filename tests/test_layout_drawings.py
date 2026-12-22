@@ -689,7 +689,7 @@ def test_formulas_drawn_as_outlines_in_a_sentence_are_equations_there_and_marks_
         ({130: "(1)", 144: "(2)"}, 500, 2),  # each line has an equation number of its own
         ({130: "(1)"}, 500, 1),  # one number for the two lines: one display
         ({130: "(a)", 144: "(b)"}, 170, 2),  # lettered parts, each on its own line
-        ({130: "so that", 144: "and then"}, 150, 2),  # words beside each line
+        ({130: "so that", 144: "so then"}, 158, 2),  # words beside each line
     ],
 )
 def test_two_lines_of_drawn_formulas_are_cut_by_the_text_beside_them(beside, x, count):
