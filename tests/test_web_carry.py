@@ -31,6 +31,7 @@ from readablestem.core.types import (
     EquationFix,
     FigureFix,
     Fix,
+    HeadingFix,
     Kind,
     Status,
 )
@@ -104,6 +105,61 @@ def test_an_accept_is_not_carried_when_the_tool_now_proposes_something_else():
     report, changes = carry.carry_decisions(old, {"p1-e0": png(1)}, new, {"p1-e0": png(1)})
     assert changes == [] and report.suggestion_changed == ["p1-e0"]
     assert new_f.pending
+
+
+OLD_WORDS, NEW_WORDS = "Dose in mg \u27e6p1-e7\u27e7", "Dose in Mg \u27e6p1-e9\u27e7"
+
+
+@pytest.mark.parametrize(
+    ("kind", "status", "words", "written"),
+    [
+        # The person set the level: it goes onto the new words and their own equation.
+        (Kind.HEADING, Status.EDITED, OLD_WORDS, (1, NEW_WORDS)),
+        # The person wrote other words, for a heading that now says something else.
+        (Kind.HEADING, Status.EDITED, "Daily dose \u27e6p1-e7\u27e7", None),
+        (Kind.PARAGRAPH, Status.ACCEPTED, None, None),
+        (Kind.LIST_ITEM, Status.REJECTED, None, None),
+        (Kind.FIGURE, Status.EDITED, None, None),  # a description written for the caption
+    ],
+)
+def test_a_decision_never_brings_or_affirms_words_the_new_file_does_not_have(
+    kind, status, words, written
+):
+    """A unit that changed its case ("mg", "Mg") is found as the same item, and asked again
+    unless the decision did not touch the words."""
+
+    def version(text: str, equation_id: str) -> tuple[DocumentResult, Fix]:
+        figure_ = kind is Kind.FIGURE
+        element = Element(
+            id="p1-e0", kind=kind, page=0, bbox=(0, 0, 100, 20), order=0,
+            text=None if figure_ else text, caption_marked=text if figure_ else None,
+            caption="Dose in mg" if figure_ else None,
+        )  # fmt: skip
+        fix = Fix(
+            element_id="p1-e0",
+            kind=kind,
+            status=Status.NEEDS_REVIEW,
+            reason="text.option_labels" if kind in (Kind.PARAGRAPH, Kind.LIST_ITEM) else None,
+            heading=HeadingFix(level=2, text=text) if kind is Kind.HEADING else None,
+            figure=FigureFix(figure_type="chart", alt="Doses") if figure_ else None,
+        )
+        return result_of((element, fix), equation(equation_id, y=40)), fix
+
+    old, decided = version(OLD_WORDS, "p1-e7")
+    new, fix = version(NEW_WORDS, "p1-e9")
+    decide(decided, status)
+    if words is not None:
+        decided.heading = HeadingFix(level=1, text=words)
+    crops = {"p1-e0": png(1)}
+    report, _ = carry.carry_decisions(
+        old, crops | {"p1-e7": png(2)}, new, crops | {"p1-e9": png(2)}
+    )
+    if written is None:
+        assert report.suggestion_changed == ["p1-e0"] and report.carried == []
+        assert fix.pending
+    else:
+        assert report.carried == ["p1-e0"]
+        assert fix.heading is not None and (fix.heading.level, fix.heading.text) == written
 
 
 # --------------------------------------------------------------------------- the whole path

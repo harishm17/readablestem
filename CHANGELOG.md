@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
+
+- A decision carried onto a corrected file never copies or affirms words the new file changed (a
+  unit's case, an equation's new id, a new caption): a decision about the words is asked again,
+  and only what does not depend on them (a level, a table's edited cells) is carried.
+- `n != 6` in a file an author wrote is read as a factorial, as TeX sets it; in a reading or a
+  typed correction a spaced `!=` stays "not equal", unless the expression has another factorial.
+- A digit or sign that differs between a typed page and its reading is asked about on the formula
+  it is in, not on the first that holds it. One fault at a time planted in the 28 recorded pages,
+  in lines with two formulas or more: 286 of 291 on the right formula (was 113), 36 decisions on
+  others (was 177). Digits exchanged between formulas, which no count shows, now ask too (195 of
+  196 planted). The unchanged pages still ask nothing.
+
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 
 - A passage the page reader left out that the text-layer check cannot put back (20 letters or

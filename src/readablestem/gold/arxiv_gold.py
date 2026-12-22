@@ -24,7 +24,7 @@ from pathlib import Path
 from readablestem.gold import arxiv_tex as tex
 from readablestem.gold.arxiv_corpus import stable_key
 from readablestem.pipeline.equation_step import clean_latex
-from readablestem.pipeline.validate import safe_latex_to_mathml
+from readablestem.pipeline.validate import author_factorials, safe_latex_to_mathml
 
 MIN_PAGES, MAX_PAGES_PICK = 4, 6
 _TOKEN = re.compile(r"<(?:mi|mn|mo|mtext|ms)[ >]")
@@ -92,7 +92,8 @@ def to_mathml(latex: str, display: bool) -> str:
     if _UNRESOLVED.search(latex):
         raise GoldError("unresolved reference in the equation")
     try:
-        mathml = safe_latex_to_mathml(clean_latex(prepare(latex)), "block" if display else "inline")
+        written = author_factorials(clean_latex(prepare(latex)))
+        mathml = safe_latex_to_mathml(written, "block" if display else "inline")
     except Exception as exc:  # LatexConversionError and whatever the converter raises
         raise GoldError(str(exc)) from None
     if _LEFTOVER.search(mathml) or "<merror" in mathml:

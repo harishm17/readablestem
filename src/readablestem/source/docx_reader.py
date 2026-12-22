@@ -519,6 +519,7 @@ class _Reader:
         from readablestem.pipeline.validate import (
             ALLOWED_COMMANDS,
             LatexConversionError,
+            author_factorials,
             check_latex,
             has_errors,
             safe_latex_to_mathml,
@@ -529,7 +530,7 @@ class _Reader:
         if len(latex) > MAX_MATH_CHARS:
             report.math_failures["too_long"] += 1
             return latex[:MAX_MATH_CHARS], "", True
-        cleaned = read_latex(tex_white_space(latex))
+        cleaned = read_latex(author_factorials(tex_white_space(latex)))
         checks = check_latex(cleaned)
         if has_errors(checks):
             for check in checks:

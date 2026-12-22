@@ -218,6 +218,31 @@ def test_a_digit_the_reader_changed_asks_and_a_dropped_display_counts_as_an_equa
     assert summary.pictures_by_kind.get("equation") == 1
 
 
+@pytest.mark.parametrize(
+    ("line", "read", "asked"),
+    [
+        # the changed digit is in the second formula; the first holds the same digit, rightly
+        ("Take x = 1 and y = 2 here.", (r"x = 1", r"y = 1"), [r"y = 1"]),
+        # a digit left out is in no formula of the reading; the first holds it, rightly
+        ("Take x = 1 and y = 12 here.", (r"x = 1", r"y = 2"), [r"y = 2"]),
+        # two digits exchanged leave every count alike
+        ("Take x = 1 and y = 2 here.", (r"x = 2", r"y = 1"), [r"x = 2", r"y = 1"]),
+    ],
+)
+def test_a_digit_that_differs_asks_on_the_formula_it_is_in(line, read, asked) -> None:
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 100), line, fontsize=11)
+    x, y = read
+    built = _built(rf"<page_html><p>Take \({x}\) and \({y}\) here.</p></page_html>")
+    built.elements[:] = [
+        e.model_copy(update={"source_hint": "L1" if e.kind is Kind.PARAGRAPH else None})
+        for e in built.elements
+    ]
+    layer_check_page(doc.tobytes(), 0, built, "", None)
+    formulas = [f for f in built.fixes.values() if f.equation is not None]
+    assert [f.equation.latex for f in formulas if f.review == "required"] == asked
+
+
 def test_a_word_dropped_between_two_inline_equations_comes_back_in_its_own_place() -> None:
     """Words between two inline equations are offset from the start of the paragraph's text, so
     the dropped word goes between its own neighbours and not at another space."""
