@@ -342,7 +342,6 @@ UNGUARDED_SETTINGS: dict[str, str] = {
     "ANTHROPIC_CHEAP_MODEL": "a report's `models` records it and the gate compares it",
     "PAGE_IMAGE_CACHE_MB": "the size of a cache of page pictures for the review screen",
     "MATHML_ALTTEXT": "the spoken reading as an attribute of the output math: presentation",
-    "FEATURE_BATCH_ZIP": "whether the upload page takes a zip: packaging, no request, no bar",
     "FEATURE_COURSE_GRANTS": "who may bring course notation: access, no request, no bar",
     "FEATURE_LATEX_SOURCE": "which file kinds the upload takes in (an eval converts PDFs)",
     "FEATURE_BEAMER_SOURCE": "which file kinds the upload takes in (an eval converts PDFs)",

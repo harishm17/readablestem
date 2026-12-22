@@ -157,7 +157,6 @@ production if a required one is missing, and logs the reason):
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | Defaults 24 hours after the last activity, and 30 days for a document whose owner also lets the developer look at the results; "Keep for 7 days" is a per-upload choice with a fixed length (`web/retention.py`). Neither is named in `railway.ts`, so production uses the defaults. | Leave unset. If you set them, the cron service needs the same values (reference the web service's). |
 | `INSTALL_LIBREOFFICE` | Build argument, see decision 4. | Unset. |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project (docs/web.md, "LaTeX source"; ADR 0008). Declared on `web` in `railway.ts`. | Production's value is in the production profile (it was turned on 2026-11-04 13:53 UTC, once the start-up sandbox probe passed on Railway, see "LaTeXML" below). Turn it on only after the image has LaTeXML (`INSTALL_LATEXML`) and `railway ssh -s web -- readablestem ops sandbox-probe --require-latexml` prints PASS. |
-| `FEATURE_BATCH_ZIP` | Takes a `.zip` of PDFs and LaTeX project folders as a batch of documents (docs/web.md, "Zip of documents and the batch page"). Declared on `web` in `railway.ts`. | Production's value is in the production profile; keep it off until real course sources (zips of projects) have been tried. Zips of LaTeX projects also need `FEATURE_LATEX_SOURCE` (on). |
 | `FEATURE_WORD_SOURCE` | Reads a `.docx` from the file itself (pandoc in the sandbox, `source/docx_reader.py`) instead of from a LibreOffice PDF; needs pandoc, a passing sandbox probe, and takes only files the reader's gate accepts, the rest go the PDF route (docs/web.md, "Word files read from the file"). Not declared on `web` in `railway.ts` yet. | Production's value is in the production profile; off until real Word files have been read both ways. |
 | `FEATURE_COURSE_GRANTS` | Course grants: an owner gives a person every document of a course (docs/web.md, "Course grants"). Needs `FEATURE_NOTATION_MEMORY`. Declared on `web` in `railway.ts`. | Off, and stays off until the list in "Before `FEATURE_COURSE_GRANTS` is turned on" below is done. |
 | `FEATURE_BEAMER_SOURCE` | Takes Beamer decks within LaTeX source (needs `FEATURE_LATEX_SOURCE`; docs/web.md). Declared on `web` in `railway.ts`. | Production's value is in the production profile; keep it off until a few real decks have been converted and read. |
@@ -574,8 +573,8 @@ passed, so a flag set by mistake does nothing under a FAIL.
 
 **Status on 2026-11-04.** `FEATURE_LATEX_SOURCE` was turned on in production at 13:53 UTC (its value
 now: the production profile, "Feature flags in production" above): the start-up sandbox probe passes on Railway with the Landlock backend (`init_process=tini` as pid 1; the
-isolation, memory, task, task-growth and real-LaTeXML checks all ok). `FEATURE_BEAMER_SOURCE` and
-`FEATURE_BATCH_ZIP` exist in the code (their values: the profile). How the probe got there:
+isolation, memory, task, task-growth and real-LaTeXML checks all ok). `FEATURE_BEAMER_SOURCE`
+exists in the code (its value: the profile). How the probe got there:
 
 - **Bubblewrap cannot start on Railway.** The platform gives no unprivileged user namespaces (the
   probe reported `bwrap=ok` but `sandbox_start=fail`), and the container already runs under seccomp
@@ -616,8 +615,8 @@ isolation, memory, task, task-growth and real-LaTeXML checks all ok). `FEATURE_B
   document, paths removed), and `group_cap_forked=`, `group_cap_exit=`, `group_cap_timed_out=`.
 - **When LaTeX source is switched on.** `FEATURE_LATEX_SOURCE` takes effect only while the web
   process's start-up probe reports PASS (`/admin/health`, `sandbox.result`); it was switched on after
-  a deploy showed PASS there (2026-11-04), and a later FAIL switches it off in effect. `FEATURE_BEAMER_SOURCE` and `FEATURE_BATCH_ZIP` stay off even
-  then, until real Beamer decks and real course sources (zips of projects) have been tried through
+  a deploy showed PASS there (2026-11-04), and a later FAIL switches it off in effect. `FEATURE_BEAMER_SOURCE` stays off even
+  then, until real Beamer decks have been tried through
   the Landlock sandbox on the deployed service.
 
 CI builds the image with the argument once and checks the

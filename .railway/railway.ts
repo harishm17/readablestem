@@ -131,7 +131,6 @@ const appVariables = [
 // behaviour setting named here is in src/readablestem/ops/production.profile.toml, not here.
 const webOnlyVariables = [
   "EQUATION_FILE_FACTS",
-  "FEATURE_BATCH_ZIP",
   "FEATURE_BEAMER_SOURCE",
   "FEATURE_COURSE_GRANTS",
   "FEATURE_IMAGE_PAGES",

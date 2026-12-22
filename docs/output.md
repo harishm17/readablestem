@@ -1544,7 +1544,7 @@ the level the output writes when a change to an earlier heading moved it.
 
 A document has one title, said the same in every place and file: the student page's
 `<title>` and `<h1>`, the Word and EPUB title, the Canvas and Cartridge names, manifest and
-README, the download file name and the names in a zip of documents, the job page, My
+README, the download file name and the names in a "Download all" zip, the job page, My
 documents and the batch table, feedback, the record, Listen, the share page and the delete
 page. One function makes it, `assemble.document_title(override, raw, headings, filename)`,
 which returns the text and where it came from (`DocumentTitle.source`), in this order:

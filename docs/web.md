@@ -80,7 +80,6 @@ value and where that value came from. This page does not repeat those values.
 | `MAX_LARGE_UPLOAD_MB` (100), `MAX_SOURCE_PAGES` (500) | A file over the limits above, up to these, is kept so its pages can be chosen and converted in parts ("Large files in parts"); `MAX_LARGE_UPLOAD_MB` is also the most one upload request may carry, files together (the old 30 was sized for Cloud Run's 32 MiB request limit, which a Cloud Run deployment still has; Railway documents none). Equal to the limits above, they turn the feature off: such files are refused |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
 | `FEATURE_BEAMER_SOURCE` | Takes Beamer decks within LaTeX source ("LaTeX source" below). Off by default (production's value: the production profile); off, a Beamer deck is taken as a PDF and its source gets "cannot convert from source yet"; needs `FEATURE_LATEX_SOURCE` |
-| `FEATURE_BATCH_ZIP` | Takes a `.zip` of documents as a batch ("Zip of documents and the batch page" below). Off by default (production's value: the production profile) |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
 | `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $0.30 and 80; with `MODEL_PROVIDER=anthropic`, as in production, the dollar default is $1.00), so one dense page cannot use a long document's allowance |
 | `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: a letter in the other case, a power lost, added or moved, and ink no block accounts for are flagged by comparing the reading with the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
@@ -138,8 +137,8 @@ the owner shared the document with by email has it if their right is that one or
 | POST `/logout` | signed in | Clears the session |
 | GET `/app?revises=` | signed in | My documents as a to-do list (below; the revised-version link is on the document's own page), then the upload form; with `revises=<job id>` of the person's own finished document, the form for a revised version of it ("Revised versions" below) |
 | GET `/app/documents?v=&course=` | signed in | The documents list alone, polled by htmx while a document is waiting or converting (204 while unchanged); with `course=` only that course's documents (the course page polls it) |
-| POST `/jobs` | signed in | Upload of one file or up to 30 (10 for an account made by open sign-up), or a zip of documents: checks, quota, queue, one job each; 303 to `/jobs/{id}` for one file, to `/uploads/{id}` when it is kept for choosing its pages, 303 to `/app/batch/{id}` (the batch page) for several or for a zip of documents ("Uploads and limits") |
-| GET `/app/batch/{id}` | owner | The batch page: each document of one upload with its status now, a live summary line, the large files waiting for their pages and the files not uploaded; polled by htmx while anything is unfinished (204 while unchanged); 404 for anyone else's, a stale and a malformed id ("Zip of documents and the batch page") |
+| POST `/jobs` | signed in | Upload of one file or up to 30 (10 for an account made by open sign-up): checks, quota, queue, one job each; 303 to `/jobs/{id}` for one file, to `/uploads/{id}` when it is kept for choosing its pages, 303 to `/app/batch/{id}` (the batch page) for several ("Uploads and limits") |
+| GET `/app/batch/{id}` | owner | The batch page: each document of one upload with its status now, a live summary line, the large files waiting for their pages and the files not uploaded; polled by htmx while anything is unfinished (204 while unchanged); 404 for anyone else's, a stale and a malformed id ("The batch page") |
 | GET `/app/batch/{id}/download` | owner | One zip of that batch's documents that are ready to post (finished, no decision open); 409 when none is; 404 as above |
 | GET `/app/upload/{id}` | owner | The old address of the answer to an upload of several files: 303 to `/app/batch/{id}` for the owner, 404 for anyone else |
 | GET `/app/download` | signed in | One zip of the person's ready documents ("Several files, courses and download all"); `?format=docx` or `?format=epub` makes the zip of Word or EPUB files (400 for any other value, 503 for Word without pandoc) |
@@ -1186,46 +1185,15 @@ pages like a large PDF, as the PDF (never the Word file): its parts are named as
 ("Long notes (pages 1-5).pdf"). A PDF over `MAX_LARGE_UPLOAD_MB` is `too_large`. A Word file can
 be a revised version if it fits one conversion; a large one cannot.
 
-### Zip of documents and the batch page (`FEATURE_BATCH_ZIP`, `web/batch_intake.py`, `web/routes/batch.py`)
+### The batch page (`web/routes/batch.py`)
 
-With `FEATURE_BATCH_ZIP` on, a `.zip` upload is read (`web/archive_intake.py`: the upload limit zipped,
-500 entries, no links, no absolute or `..` paths, no nested zip, EPS or SVG, an
-extension allowlist) and **each document in it becomes a job of its own**, through exactly what an uploaded
-file goes through (`_place_files`: the probe, the page quota, the caps):
+One upload takes 30 files for invited people and pilots and 10 for an account made by open sign-up
+(`access.files_per_upload`); more are refused whole. The same number is the cap on documents waiting or
+converting at once (`intake.store_job`). A file with the same bytes as one before it in the upload is
+refused by name and costs nothing.
 
-- a zip with a main `.tex` file at its root is **one LaTeX project** (the LaTeX source path takes it, docs/web.md "LaTeX source");
-- otherwise every PDF is a document, and every folder with a main `.tex` file is a LaTeX project, re-zipped
-  from its own files and checked again as any project is; a PDF inside a project is its figure. Anything else
-  (a stray `.tex`, a picture outside a project, `.txt`) is left out, not refused; a zip with no document is
-  refused ("has no PDF and no LaTeX project in it");
-- **limits by tier**: one upload takes 30 documents for invited people and pilots and 10 for an account made
-  by open sign-up (`access.files_per_upload`); the same number is the cap on documents waiting or converting
-  at once (`intake.store_job`). Documents past the limit are refused one by one, by name, and cost nothing; a
-  zip counts once, not once per document, against the upload rate limit (its documents are held to the limits
-  by the quota and the cap, and the zip to its bytes);
-- **memory, per request** (`batch_intake.RequestBudget`, `routes.jobs._expand_batches` and `_loaded`): one
-  budget of `min(2 x MAX_UPLOAD_MB, MAX_LARGE_UPLOAD_MB)` (`UNPACKED_FACTOR` times the one-file limit,
-  capped at `Settings.upload_limit_bytes`, so 100 MB with the defaults of 50 and 100) is shared by every
-  zip of the request; every byte read out of any zip is charged and reading stops where it runs out (the zip
-  is then `zip_limits`). Only the `.tex` files are read to find the projects (at most 24 MB, freed at once);
-  each PDF and project is then read when its turn comes and let go after it, so a request holds the body
-  (at most `MAX_LARGE_UPLOAD_MB`, zips included), that text, and one document (a PDF over the upload limit is
-  refused by name from its header size, without being read and without counting against the budget,
-  while the zip's other documents are still converted; a project is at most the budget) plus the usual
-  copies an upload makes. Documents past the person's limit are only named, never read, and a zip met
-  after the limit is reached is refused unopened. With the defaults that is at the peak of a request
-  about 425 MB (the body 100 MB held three times over, 300 MB, the text 24 MB, one document up to
-  100 MB) against 300 MB for a plain large upload, so 3 at once (the upload gate) are about 1.3 GB against
-  900 MB, inside the 2 GB the web service is sized at: **a batch is now the largest consumer**, by that one
-  document and the text. The cap keeps it from growing with the large-upload limit beyond that; check this
-  sum against
-  the gate and the memory size whenever it changes;
-- every refusal of a zip (`zip_bad`, `zip_limits`, `zip_unsafe`, `zip_unsupported`, `zip_empty`,
-  `batch_limit`) is a category with a sentence (`routes.jobs.batch_messages`), a row on the batch page, and
-  costs nothing.
-
-**The batch page** (`GET /app/batch/{id}`, `batch.html`, `_batch_rows.html`): the answer to an upload of
-several files or a zip of documents (a zip of documents is answered by it even when it held one). One row per
+**The page** (`GET /app/batch/{id}`, `batch.html`, `_batch_rows.html`) is the answer to an upload of
+several files. One row per
 document in the order sent, with its state as it is now (`documents.DocumentRow`, from "Job states" below: "Waiting",
 "Converting: 2 of 5 pages done", "Needs your decisions: 3 decisions to make" with a Review link, "Ready to post" with a
 Download link, a stop with "Try again" while a try is left, "Deleted on Nov 11, 2026"), then
