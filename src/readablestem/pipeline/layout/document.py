@@ -107,8 +107,6 @@ from readablestem.pipeline.step_facts import PageTrace
 
 HEADING_LEVEL_TOLERANCE = 0.05  # heading sizes within 5 % of each other share a level
 
-#                         least MIN_IMAGE_PT) from its box's edge: double lines, rounded
-#                         corners, corner ticks and curls
 # Page-type reasons for ink on a page: a page-filling drawing there is never a figure for
 # the model (it may be a page of notes). When the ink was not confirmed (rejected or not
 # analysed) the safety net keeps the page image instead; on a typed page with

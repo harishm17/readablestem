@@ -154,25 +154,17 @@ MAX_OPS = 6_000_000  # operators the processor looks at on one page
 MAX_SEQUENCES = 400_000  # marked-content sequences on one page
 MAX_FORMS = 200_000  # form XObjects run on one page
 # Work is counted in units of about a microsecond: every step the reader takes is charged what
-# it costs, so a budget is a time. Measured on the box (2026-12-05) at the slowest each kind of
-# step took, over shapes that make it the whole cost, and rounded up:
+# it costs, so a budget is a time. Measured at the slowest each kind of step took, over shapes
+# that make it the whole cost, and rounded up:
 STEP_COST = 5  # a step of a walk over the tree (a listing, a link, an index entry): 2.4 to 5.3
 ELEMENT_COST = 13  # a node of an element the page names (its links, its tables): 10 to 13
 CALL_COST = 5  # a painting call MuPDF makes (and its operator, `OP_COST`): 4.7 to 5.5 in all
 OP_COST = 1  # an operator the processor looks at: 1.03
 DRAWING_COST = 8  # a drawing the page reports: 3.6 plain, 7.3 inside marked content
-# A page is cut off at 3 seconds of this work, a document at 10. A document that spends all of it
-# (a 35 MB file of 230,000 figures on 30 pages) took 7.3 s in `figures` and 10.3 s in
-# `tagged.read`, with the last seven pages saying `LIMIT`. A unit is a microsecond to within a
-# small factor, not exactly: measured on the box (2026-12-05, shared with other work) a unit took
-# 0.9 to 1.0 us where one kind of step is all of a page (5,000 and 20,000 figures under one
-# element), 1.9 to 2.4 us over 100 to 400 pages of one figure each (the fixed cost of a page, which
-# no step counts, is most of what they take; 5.7 on a busier box), and a hostile file that makes
-# the charge run ahead of the work (chains 60 deep) 0.15. A real page costs more than it is
-# charged, in work that is no tree work (`page_type.turn_page`, the text layer, MuPDF running
-# the content): the five textbooks (569 to 1,671 pages) cost 0.55 to 2.7 million units whole,
-# 5 to 13 ms a page, at most 11,000 units on their worst page, and 55,000 to 216,000 for 100
-# pages (the job's limit).
+# A page is cut off at about 3 seconds of this work, a document at 10. A unit is a microsecond to
+# within a small factor, not exactly: 0.15 to 2.4 us over the files measured. Five textbooks (569
+# to 1,671 pages) cost 0.55 to 2.7 million units whole, at most 11,000 on their worst page, and
+# 55,000 to 216,000 for 100 pages (the job's limit).
 MAX_ALT_CHARS = 10_000  # characters of an alternate text kept: the rest is cut (`Figure.alt_cut`)
 ALT_BYTES_PER_UNIT = 100  # bytes of a string decoded for one unit (6 ns a byte measured)
 MAX_TREE_WORK = 3_000_000  # units of looking at the file's tree and what it names, on one page

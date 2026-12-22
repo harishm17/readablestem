@@ -19,6 +19,9 @@
   requests, the accept bar and the size of the page picture cache are what they were. A report
   made before still counts as made with this code's settings (`eval/gate.py`, `RETIRED_FLAGS`),
   except that the page order's output limit is now a recorded constant.
+- Layout code nothing used is gone: a list of pages only a test read, arguments with one value,
+  a probe mode nothing started, and comments about how rules came to be. Conversion output is
+  unchanged.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

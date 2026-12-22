@@ -1,7 +1,7 @@
 """The document context and the types every stage shares: `_Document` (what is known about the
 document being read, and its budgets), the result types (`Layout`, `LayoutError`)
 and the page guard that keeps one failing page from stopping a document. Part of
-the layout package: pipeline/layout/__init__.py describes how a page is read.
+the layout package: docs/layout.md describes how a page is read.
 """
 
 from __future__ import annotations
