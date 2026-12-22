@@ -8,9 +8,6 @@ development numbers: none of them is a held-out result, and they should not be r
 for documents in general. Every published result is in [results.md](results.md); the results and
 release accounts this page once held are in git ([history.md](history.md)).
 
-The invented-content rate (how much of an output the PDF does not support, for ReadableSTEM
-and for other systems) has its own page: [eval-invented.md](eval-invented.md).
-
 **Registered held-out results, newest first.** Each was registered before any system ran, and
 each page says which pipeline version it measured; an older one is history, not the current
 system.
@@ -778,15 +775,13 @@ unless `--out-dir` is given, so it cannot replace the OpenAI baselines the CI ga
 `models` and `client` changed.
 
 Who judges the figures is a choice of its own: `--judge-provider` and `--judge-model` on
-`eval pipeline --task figures` and `eval invented judge`. The default is the run's provider: its main model on OpenAI, and
+`eval pipeline --task figures`. The default is the run's provider: its main model on OpenAI, and
 `claude-opus-5-5` on Anthropic whatever the run's main model is, so a run with Sonnet as
 main model is still graded by the same judge as one with Opus. The judge has its own client
 on the run's budget (one `--max-usd` covers both), the same prompt on both providers, and on
 Claude no server-side refusal fallback. The report records it: `models.judge` and
-`judge_client` (provider and model); the invented-content judge result has `judge_provider`
-and `judge_model`. Figure pass rates graded by an OpenAI judge and
+`judge_client` (provider and model). Figure pass rates graded by an OpenAI judge and
 by a Claude judge are two instruments and do not compare (the gate refuses, `judge_changed`).
-The chatbot arms of the registered comparison stay on OpenAI.
 
 ```
 uv run readablestem eval pipeline --task equations --provider anthropic --limit 10 --max-usd 1.00 --out .local/eval/equations-claude.json
@@ -891,10 +886,7 @@ escalations and the judge calls the first answers led to), until a pass asks for
 that last pass is the run. The requests are the ones a live call sends (`batch_params`),
 less the server-side refusal fallback, which the Batches API does not take; an answer is
 recorded at list price, so runs made either way compare, and the cap is charged what the batch
-billed. A batch's prompt-cache hits are best effort: cache numbers come from live runs. The
-chatbot arms and the figure judge of a proof take `--batch` too
-(`proof --add-systems chatbot --provider anthropic --batch`, `proof/chatbot_batch.py`): the
-same message per section, `billed_usd` beside `cost_usd` (list price) in each record.
+billed. A batch's prompt-cache hits are best effort: cache numbers come from live runs.
 
 Public demo:
 
@@ -2890,5 +2882,4 @@ limits is still owed.
 | `data/authored/tables/` | authored table documents (MIT): sources, PDFs, gold, `make_authored.py` |
 | `tests/fixtures/tables/table_bench_excerpt.json` | table-bench predictions and its scores on five documents |
 | `data/eval/tolerances.json` | gate tolerances |
-| `src/readablestem/eval/invented/` | the invented-content rate for any system's output, with its audit and a planted-inventions check (docs/eval-invented.md); `eval invented ...` |
 | `tests/test_eval_*.py` | offline tests; `-m browser` runs the Chromium ones |

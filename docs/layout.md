@@ -45,8 +45,8 @@ Element conventions:
   that stands under the right end of its equation, not beside it, is its label when nothing
   stands between them (`_number_under`, `_line_over_number`), and a line of math with a few
   words in it ("... for every n > 0") is a display when such a number stands beside it
-  (`_promote_numbered_lines`). A number left of the math, at the column's margin
-  ("(10.18)" in front of the equation), is not read as a label yet.
+  (`_promote_numbered_lines`). A bracketed number, or one with "Eq.", may also stand left of its
+  equation; a bare "2.4" counts only to the right of it (`_number_beside`).
 - **List items** are `Kind.LIST_ITEM` with `list_marker` (as printed: "•", "a.", "(iii)",
   a drawn bullet reported as "•", "◦" or "▪"), `list_ordered` and `list_level` (1 = top);
   `text` does not include the marker.
