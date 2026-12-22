@@ -12,9 +12,10 @@ How the tree is cut (docs/layout.md "The region tree"):
   that does not (a line that spans the region, a blank band) starts the next.
 - Vertical cuts. Inside a segment, a white channel at least `CHANNEL_PT` wide with items on
   both sides, each side with at least three lines (two on a slide) and a line of three words
-  or more, in any script that parts words with spaces, cuts the segment in two, and each side is
-  cut again, so a page has as many columns as it has such channels. A column at most `NOTE_RATIO` of its neighbor's width and at most `NOTE_FILL`
-  filled is a notes column: its blocks are read after the body block they stand beside.
+  or more, in any script that parts words with spaces, cuts the segment in two, and each side
+  is cut again, so a page has as many columns as it has such channels. A column at most
+  `NOTE_RATIO` of its neighbor's width and at most `NOTE_FILL` filled is a notes column: its
+  blocks are read after the body block they stand beside.
 - Pictures occupy space, so the text on both sides of a photo is not one row.
 
 """
