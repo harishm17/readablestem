@@ -1,17 +1,12 @@
 # Changelog
 
-## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): dropped or changed words on a typed page ask, confined parsers, and what nothing used is deleted
+## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
 - A decision carried onto a corrected file never copies or affirms words the new file changed (a
   unit's case, an equation's new id, a new caption): a decision about the words is asked again,
   and only what does not depend on them (a level, a table's edited cells) is carried.
 - `n != 6` in a file an author wrote is read as a factorial, as TeX sets it; in a reading or a
   typed correction a spaced `!=` stays "not equal", unless the expression has another factorial.
-- A digit or sign that differs between a typed page and its reading is asked about on the formula
-  it is in, not on the first that holds it. One fault at a time planted in the 28 recorded pages,
-  in lines with two formulas or more: 286 of 291 on the right formula (was 113), 36 decisions on
-  others (was 177). Digits exchanged between formulas, which no count shows, now ask too (195 of
-  196 planted). The unchanged pages still ask nothing.
 - A file is made and handed out from one version of the document: a change made while the file is
   being built (a title, a contact line, a decision) can no longer be missing from it, or let a
   document with a decision open out as a ready file, in any download, view, Listen page or zip.
@@ -19,40 +14,15 @@
   address was kept: another Google account on any of their addresses is refused until the
   recorded one signs in again or an admin removes a linked address.
 - A finished document that is converted again, or has its scanned pages read, keeps its file and
-  decisions when the new conversion fails or is canceled; the page says the new one did not finish
-  and offers it again.
+  decisions when the new conversion fails, is canceled, or is cut short by a spending limit or the
+  model service and leaves more unconverted than the file already there; the page says the new
+  one did not finish and offers it again.
+- `readablestem ops forget-google ADDRESS`: the way back in for a person whose recorded Google
+  account is not the one they sign in with.
+- When a conversion finishes while the keyboard is on "Cancel" or "Delete", focus moves to the
+  status instead of the top of the page.
 - The queue alarm and the waiting time on a document's page count from when the document was last
   queued (`jobs.queued_at`), not from its earlier run or its upload.
-
-## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
-
-- A passage the page reader left out that the text-layer check cannot put back (20 letters or
-  more, or most of a line) is now a required decision at its place, "writing the reading left
-  out", with the page's own words in a reviewer note; before, it was only counted. On the planted
-  faults 22 of 22 counted dropped paragraphs are told (was 0); the unchanged replay gains none.
-  Right-to-left lines are compared in reading order, combining accents stay in their word, a
-  margin mark the reader moved beside its question and a figure's labels given in its description
-  are no longer flags.
-- A table row the page reader left out is now a required decision too. A ruled table (or a boxed
-  worked example) is a box layout keeps as a figure, and the text-layer check left every line in
-  such a box out, so a dropped row raised nothing; lines a block of the reading cites are now
-  compared, and whole dropped lines no equation cites ask whatever their length. Planted dropped
-  rows: 4 of 5 uploads told (was 0); the unchanged replay gains one decision, a box heading the
-  reading did leave out.
-- Words the page reader added or changed that the page's own text does not have now ask a
-  person (`layer_words_differ`, with the words in a reviewer note); before, the check looked
-  only for words left out. What the reader writes of its own right (maths, notes, markers,
-  labels, a caption's formulas said in words) and words the layer holds where it is not
-  compared are not asked about. Planted faults: 27 of 38 invented sentences and 24 of 39
-  substituted words told (was 0 and 0); the unchanged replay gains none.
-- A digit, sign or relation of a formula that differs from the page's own text now asks a person
-  on that formula (the equation check's `symbol_mismatch` or `sign_mismatch`), on typed pages
-  whose text layer holds the formula; the page reader's equations had no such check. Planted
-  faults: 15 of 24 changed digits and 2 of 3 flipped signs told (was 0 and 0; the rest are on
-  pages that draw their formulas as pictures, or in a figure's caption); the unchanged replay
-  gains none. A display formula the reader left out is now counted in the page's summary as an
-  equation that is not MathML ("16 of 17 equations are MathML", was "16 of 16"), and stretches
-  left out in one run of uncited lines are one decision.
 - Review: the symbol choices on an equation card are headed "Symbols the tool was unsure of": they
   are the page reader's own doubts (`Element.alternatives`), and no second reader is left to differ.
 - Word export: a link to a list whose first item opens with a paragraph or a page marker lands in the
@@ -106,9 +76,6 @@
   read the missing tags as dropped text and began to doubt the rest of the file. A document that
   prints such tags now reads them. The `teacher_tag` glyph reason is gone: no stored record
   checks a reason against the list, so older records that carry it still load.
-
-## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
-
 - The bold labels inside a worked-example box ("Solution", "Discussion", "Procedure") are bold
   text again, not headings. Since the region tree went on, each drawn box is a column of its own,
   and the rule that compared a label with its column's text edge found no edge or an inset of

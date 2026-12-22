@@ -67,6 +67,7 @@ RETRY_HINTS = {
     "timeout": "You can use “Try again”: what was already converted is kept. If it stops "
     "again, try splitting the document into smaller parts.",
     "conversion_unavailable": "Use “Try again” in a little while.",
+    "model_unanswered": "Use “Try again” in a little while.",
     "conversion_interrupted": "Use “Try again”: what was already converted is kept.",
     "store_failed": "Use “Try again”: what was already converted is kept.",
     "internal_error": "You can use “Try again”: what was already converted is kept.",
@@ -87,6 +88,7 @@ JOB_ERROR_MESSAGES = {
     "stopped.",
     "conversion_crashed": "The converter stopped while reading this PDF. Try saving the PDF "
     "again from the program that made it, or splitting it into smaller parts.",
+    "model_unanswered": "The model service did not answer for part of it.",
     "conversion_unavailable": "The converter could not start. This is on our side, not a "
     "problem with your file.",
     "conversion_interrupted": "The converter was stopped by the server twice. This is on our "

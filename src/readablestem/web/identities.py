@@ -37,7 +37,7 @@ from sqlalchemy import ColumnElement, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from readablestem.web import access, linked_emails, tombstones
+from readablestem.web import access, forms, linked_emails, tombstones
 from readablestem.web.database import utc_today
 from readablestem.web.db import AuthIdentity, QuotaDay, User, session_scope, utcnow
 from readablestem.web.quota import try_take_signup
@@ -181,6 +181,25 @@ def claim_google(session: Session, user: User, identity: Identity, email: str) -
     elif known and row.email is None:
         row.email = email
     return True  # a row that is another user's is left where it is
+
+
+def forget_google(session: Session, email: str) -> int | None:
+    """Forget the Google accounts recorded for the account at `email` and end its sessions, so
+    each of its addresses takes the Google account it next signs in with: the way back in for a
+    person refused by an account recorded with the wrong address. How many were forgotten, or
+    None when nobody has that address. For the operator (`ops forget-google`), who has made sure
+    who is asking."""
+    user = session.scalar(select(User).where(User.email == email))
+    if user is None:
+        return None
+    rows = session.scalars(
+        select(AuthIdentity).where(AuthIdentity.user_id == user.id, AuthIdentity.provider == GOOGLE)
+    ).all()
+    for row in rows:
+        session.delete(row)
+    user.session_version += 1
+    forms.forget_user(session, user.id)
+    return len(rows)
 
 
 def microsoft_sign_in(

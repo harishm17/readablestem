@@ -13,7 +13,7 @@ from fixtures.web.support import (
     login,
     make_settings,
 )
-from readablestem.web import linked_emails
+from readablestem.web import identities, linked_emails
 from readablestem.web.app import RotatingSessionMiddleware, create_app
 from readablestem.web.db import User, session_scope
 from readablestem.web.security import SecurityHeadersMiddleware
@@ -348,6 +348,12 @@ def test_an_address_signs_in_only_with_the_google_account_it_first_used(google):
     assert google.browser.get(callback).status_code == 303
     google.browser.cookies.clear()
     google.userinfo = {"email": ALICE, "email_verified": True, "sub": "g-first"}
+    assert google.browser.get(callback).status_code == 303
+    # The operator forgets the recorded accounts: the sessions end, the next one is taken.
+    with session_scope(google.ctx.factory) as session:
+        assert identities.forget_google(session, ALICE) == 2
+    assert google.browser.get("/app").status_code == 303
+    google.userinfo = {"email": ALICE, "email_verified": True, "sub": "g-recreated"}
     assert google.browser.get(callback).status_code == 303
 
 

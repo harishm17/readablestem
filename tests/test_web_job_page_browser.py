@@ -197,18 +197,22 @@ def test_every_state_reflows_at_320_css_px(site, browser, jobs, state, path):
     assert width[0] <= width[1], f"{state} {path}: {width[0]} px wide in a {width[1]} px view"
 
 
+@pytest.mark.parametrize("on", ["Skip to main content", "Refresh the status"])
 def test_a_job_that_finishes_while_its_page_is_open_becomes_the_finished_page(
-    site, browser, axe_source
+    site, browser, axe_source, on
 ):
     """No navigation: the heading, the finished body and the title replace the waiting ones, the
-    waiting-only link is gone, the focus stays where it was, and the swapped page passes axe."""
+    waiting-only link is gone, the focus stays where it was, or goes to the status when the
+    control it was on is replaced, and the swapped page passes axe."""
     job_id = upload(site, browser)
     set_progress(site, job_id, equations=(1, 21))
     context, page = open_page(browser, site)
     page.goto(f"{site.base}/jobs/{job_id}")
     assert page.get_by_role("link", name="Refresh the status").count() == 1
-    page.get_by_role("link", name="Skip to main content").focus()  # outside what is swapped
-    focused = page.evaluate("document.activeElement.outerHTML")
+    page.get_by_role("link", name=on).focus()
+    kept = on == "Skip to main content"  # outside what is swapped
+    focused = "document.activeElement." + ("outerHTML" if kept else "id")
+    expected = page.evaluate(focused) if kept else "job-status-region"
     navigations: list[str] = []
     page.on("framenavigated", lambda frame: navigations.append(frame.url))
     site.converter.output = card_output()
@@ -216,7 +220,7 @@ def test_a_job_that_finishes_while_its_page_is_open_becomes_the_finished_page(
     page.get_by_role("link", name="Review 3 decisions").wait_for(timeout=15000)
     assert page.get_by_role("link", name="Refresh the status").count() == 0
     assert page.locator("h1").inner_text() == "SECRET-HEADING Kinematics"
-    assert page.evaluate("document.activeElement.outerHTML") == focused
+    assert page.evaluate(focused) == expected
     assert navigations == []
     assert not strict_axe(page, axe_source)
     context.close()

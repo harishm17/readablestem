@@ -1215,11 +1215,12 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   }
 
   var finished = false;
-  // The finished answer replaces the part of the page the button is in (#job-body), so where
-  // the keyboard was is noted before the swap takes the button away.
-  var wasInBox = false;
+  // The finished answer replaces #job-body, so whether the keyboard was in it (on this box's
+  // button, "Cancel", "Delete") is noted before the swap takes the control away.
+  var wasInBody = false;
   document.addEventListener("htmx:beforeSwap", function () {
-    wasInBox = !!box && box.contains(document.activeElement);
+    var body = document.getElementById("job-body");
+    wasInBody = !!body && body.contains(document.activeElement);
   });
   document.addEventListener("htmx:afterSettle", function () {
     var now = document.getElementById("job-status");
@@ -1227,14 +1228,12 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     finished = true;
     var title = now.getAttribute("data-title");
     if (title) document.title = title + " | ReadableSTEM";
-    if (box) {
-      // Keep the keyboard's place: focus on the button moves to the status box.
-      if (wasInBox || box.contains(document.activeElement)) {
-        region.setAttribute("tabindex", "-1");
-        region.focus();
-      }
-      box.hidden = true;
+    // Keep the keyboard's place: focus on a control that went moves to the status box.
+    if (wasInBody || (box && box.contains(document.activeElement))) {
+      region.setAttribute("tabindex", "-1");
+      region.focus();
     }
+    if (box) box.hidden = true;
     if (!supported || window.Notification.permission !== "granted") return;
     if (!document.hidden && document.hasFocus()) return; // the page is in front: it shows
     try {

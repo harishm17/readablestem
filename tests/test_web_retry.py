@@ -434,7 +434,7 @@ def finished_by_an_older_version(site: Site) -> str:
     return job_id
 
 
-@pytest.mark.parametrize("end", ["failed", "canceled", "lost", "access removed"])
+@pytest.mark.parametrize("end", ["failed", "cut short", "canceled", "lost", "access removed"])
 def test_a_new_run_that_does_not_finish_leaves_the_finished_file_and_its_offer(site, end):
     """Review 250, finding 7: the file, the decisions and the offer of a document that was
     converted again are there after the new run ended without a result, however it ended."""
@@ -450,6 +450,10 @@ def test_a_new_run_that_does_not_finish_leaves_the_finished_file_and_its_offer(s
         site.state["asked"], site.state["fatal_after"] = [], 1
         assert site.run_worker() == job_id
         site.state["fatal_after"] = None
+    elif end == "cut short":  # the model answers nothing: a result of pictures, not an error
+        site.state["down"] = True
+        assert site.run_worker() == job_id
+        site.state["down"] = False
     elif end == "canceled":
         token = csrf_from(site.browser.get(page).text)
         site.browser.post(f"{page}/cancel", data={"csrf_token": token})

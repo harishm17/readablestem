@@ -160,6 +160,7 @@ RETRYABLE_FAILURES = frozenset(
         "store_failed",
         "internal_error",
         "model_not_configured",
+        "model_unanswered",
         "budget_daily",
     }
 )

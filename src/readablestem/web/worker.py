@@ -110,7 +110,15 @@ from readablestem.core.types import (
 from readablestem.observability.logging import job_log_context
 from readablestem.ops import limits
 from readablestem.pipeline import step_facts as pipeline_step_facts
-from readablestem.web import access, carry_edits, carry_snapshot, events, office_census, step_facts
+from readablestem.web import (
+    access,
+    carry_edits,
+    carry_snapshot,
+    events,
+    office_census,
+    outcome,
+    step_facts,
+)
 from readablestem.web import combine as combine_rules
 from readablestem.web import retry as retry_rules
 from readablestem.web.carry_snapshot import Earlier
@@ -1118,7 +1126,21 @@ class Worker:
         if status == JobStatus.FAILED:
             log_event(logger, "job_failed", job_id=claim.job_id, error_code=code)
             return self._finish_failed(attempt, code or "internal_error")
+        if (unfinished := self._cut_short(claim.job_id, run.output.result)) is not None:
+            log_event(logger, "job_failed", job_id=claim.job_id, error_code=unfinished)
+            return self._finish_failed(attempt, unfinished)
         return self._store(attempt, run.output, time.monotonic() - started)
+
+    def _cut_short(self, job_id: str, result: DocumentResult) -> str | None:
+        """Why this run of a document that already has a finished file leaves that file in place
+        (`outcome.cut_short`), or None. The steps it finished are kept for the next try."""
+        with session_scope(self.factory) as session:
+            row = session.execute(
+                select(Job.before_run, Job.result_json).where(Job.id == job_id)
+            ).one_or_none()
+        if row is None or row.before_run is None:
+            return None
+        return outcome.cut_short(result, row.result_json)
 
     def _finish_failed(
         self, attempt: _Attempt, code: str, detail: dict[str, Any] | None = None

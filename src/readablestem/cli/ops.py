@@ -137,6 +137,13 @@ def register(
     )
     lookup.add_argument("email", help="the account's address")
     lookup.set_defaults(func=_cmd_lookup)
+    forget = sub.add_parser(
+        "forget-google",
+        help="forget the Google accounts recorded for one account and end its sessions, so the "
+        "next Google sign-in on its address is taken (first make sure who is asking)",
+    )
+    forget.add_argument("email", help="the account's address")
+    forget.set_defaults(func=_cmd_forget_google)
     export = sub.add_parser(
         "export-opted-in",
         help="copy opted-in documents (crops, results, review labels) for error analysis",
@@ -452,6 +459,26 @@ def _cmd_lookup(args: argparse.Namespace) -> int:
     log_event(logging.getLogger(__name__), "support_lookup", account=found.pseudonym)
     for line in support.render(found):
         print(line)
+    return 0
+
+
+def _cmd_forget_google(args: argparse.Namespace) -> int:
+    """Exit 1 when nobody has that address (`identities.forget_google`)."""
+    from readablestem.web import identities
+    from readablestem.web.auth import normalise_email
+    from readablestem.web.db import session_scope
+    from readablestem.web.logsafe import log_event
+
+    try:
+        with session_scope(_factory()) as session:
+            forgotten = identities.forget_google(session, normalise_email(args.email) or "")
+    except SQLAlchemyError as exc:
+        return _db_error(exc)
+    if forgotten is None:
+        print("Nobody has an account under that address.")
+        return 1
+    log_event(logging.getLogger(__name__), "google_forgotten", accounts=forgotten)
+    print(f"Forgot {_plural(forgotten, 'Google account')}. The next Google sign-in is taken.")
     return 0
 
 

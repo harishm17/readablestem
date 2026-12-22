@@ -21,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
-from readablestem.core.types import PageType
+from readablestem.core.types import PageType, Status
 from readablestem.pipeline import page_type
 from readablestem.pipeline.checked_words import source_noun
 from readablestem.web import strings
@@ -112,6 +112,21 @@ def _outage(result_json: dict[str, Any] | None) -> tuple[int, int, str] | None:
     if failed and 2 * len(failed) > len(model):
         return len(failed), len(model), _kinds_phrase(model)
     return None
+
+
+def cut_short(new: DocumentResult, earlier: dict[str, Any] | None) -> str | None:
+    """Why a new conversion of a finished document is not kept, as the code of a run that did
+    not finish, or None when it is kept: a spend cap or the model service ended its model work
+    early, and it leaves more items unconverted than the `earlier` result does. One that leaves
+    fewer ("Convert the missing parts" that got part of the way) replaces the earlier file."""
+    failed = [fix.reason or "" for fix in new.fixes if fix.status == Status.FAILED]
+    capped = new.stopped_by or next((r for r in failed if r.startswith("budget_")), None)
+    if capped is None and OUTAGE_REASONS.isdisjoint(failed):
+        return None
+    before = [f for f in (earlier or {}).get("fixes") or [] if isinstance(f, dict)]
+    if len(failed) <= sum(f.get("status") == Status.FAILED for f in before):
+        return None
+    return capped or "model_unanswered"
 
 
 # A LaTeX source job whose reader left words or pictures out (`source.ltx_reader`, the

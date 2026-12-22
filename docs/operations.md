@@ -228,6 +228,13 @@ name, title or document text, and no review outcome by kind, reason or document,
 a way around the small-count rule above. Each lookup is logged as `support_lookup` with the
 account's pseudonym, never the address. Exit code 1 when nobody has that address.
 
+`readablestem ops forget-google ADDRESS` is the cure for a person refused with "This Google account
+is not the one linked" (`subject_mismatch` in the log) whose recorded account is wrong: one that
+came from a linked address an admin removed before 0.5.36, or a Google account that was deleted
+and made again. It forgets the account's recorded Google accounts and ends its sessions; the next
+Google sign-in on each of its addresses is recorded instead. Make sure who is asking first: whoever
+holds the address next gets the account.
+
 ### Step facts and the step report
 
 When a job ends `done`, the worker keeps what it took of the models and of the clock
