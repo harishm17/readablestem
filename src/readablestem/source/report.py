@@ -40,6 +40,8 @@ _COMPLETE = re.compile(r"(?:Conversion|Postprocessing) complete:?.*?(\d+) errors
 _BINDING = re.compile(r"Can't find binding for (class|package) (\S+)")
 _RAW = re.compile(r"Can't find package (\S+)")
 _BIBLIOGRAPHY = re.compile(r"Couldn't find Bibliography")
+# A file of the host that exists and may not be opened (the Landlock backend): not in the upload.
+_UNREADABLE = re.compile(r"Can't open (.+) for reading")
 
 
 def clean(text: str) -> str:
@@ -117,6 +119,8 @@ def parse(
                 continue
             errors_here += 1
             obj = match["object"]
+            if category == "I/O" and (refused := _UNREADABLE.search(message)):
+                category, obj = "missing_file", refused.group(1)
             if step == "post" and category == "missing_file":
                 # `latexmlpost` names no file of the project (its "at" is a Perl location); a
                 # bibliography it cannot find is the `.bib` file `\bibliography` asked for
