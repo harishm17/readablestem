@@ -499,7 +499,7 @@ def _page_blocks(
     lap("figures")
     text_rows = [r for r in rows if not r.absorbed]
     placed = [f.bbox for f in figures] + [t.bbox for t in page_tables]
-    _equation_regions(text_rows, used_rules, document=document)
+    _equation_regions(text_rows, used_rules)
     lap("equations")
     order = tree.order([r.bbox for r in text_rows], ctx.body, placed)
     ordered = _contiguous_regions([text_rows[i] for i in order])

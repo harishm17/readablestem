@@ -735,9 +735,7 @@ def _demote_joined_rows(rows: Sequence[_Row]) -> None:
         row.reasons = [r for r in row.reasons if r != JOINED_REASON]
 
 
-def _equation_regions(
-    rows: list[_Row], rules: list[_Path], *, document: _Document
-) -> list[_Region]:
+def _equation_regions(rows: list[_Row], rules: list[_Path]) -> list[_Region]:
     """Group the page's maths rows into display equations; sets `row.region`.
 
     1. Lines: rows touching one fraction bar or radical (numerator, denominator,
@@ -849,7 +847,7 @@ def _equation_regions(
             below.labels.append(label)
         else:
             lines.append(_Line([label], []))  # a number inside the maths, not beside it
-    return _stack_lines(lines, document=document)
+    return _stack_lines(lines)
 
 
 def _line_over_number(label: _Row, lines: list[_Line]) -> _Line | None:
@@ -1085,7 +1083,7 @@ def _table_rows(above: _Line, line: _Line, box: BBox, size: float) -> bool:
     return abs(left) <= tolerance or abs(right) <= tolerance or abs(left + right) <= 2 * tolerance
 
 
-def _stack_lines(lines: list[_Line], *, document: _Document) -> list[_Region]:
+def _stack_lines(lines: list[_Line]) -> list[_Region]:
     """Join lines into display equations top to bottom (see `_equation_regions`)."""
     regions: list[_Region] = []
     last: list[_Line] = []  # the lowest line of each region so far
