@@ -20,8 +20,10 @@ sign-in, under the same rules as the first time.
 - **Google** signs in by verified email. The first Google sign-in of an address records
   its identity with that address; after that, a Google sign-in with the address and another
   `sub` (a Google account re-created on the address, or the address reassigned) is refused
-  (`other_subject`), so a user's own address and each linked one keep the account they first
-  signed in with. Removing a linked address forgets the identity it signed in with.
+  (`claim_google`), so a user's own address and each linked one keep the account they first
+  signed in with. While a user has a Google identity whose address was not recorded, any other
+  `sub` is refused on every address of theirs, since that identity may be the address's own.
+  Removing a linked address forgets the identity it signed in with, and those without an address.
 - Nothing is recorded for people who are refused: not on the allowlist (SIGNUP_MODE=
   allowlist), or blocked, or turned away because the day's sign-ups are full.
 """
@@ -146,38 +148,39 @@ def link(session: Session, user_id: str, identity: Identity, email: str | None =
     )
 
 
-def other_subject(session: Session, user_id: str, identity: Identity, email: str) -> bool:
-    """True when the user's address `email` already signs in with another account of this
-    provider: a Google account re-created on the address, or the address reassigned to
-    someone else, has the same address and a new `sub`."""
-    subjects = set(
-        session.scalars(
-            select(AuthIdentity.subject).where(
-                AuthIdentity.user_id == user_id,
-                AuthIdentity.provider == identity.provider,
-                AuthIdentity.issuer == identity.issuer,
-                AuthIdentity.email == email,
-            )
+def claim_google(session: Session, user: User, identity: Identity, email: str) -> bool:
+    """May this Google account sign in as `user` with `email`, one of their addresses? If so it is
+    recorded with that address. False when the address, or possibly the address, already signs
+    in with another account (a Google account re-created on the address, or the address
+    reassigned to someone else, has the same address and a new `sub`):
+
+    - the address has an identity with another `sub`; or
+    - the user has an identity recorded before addresses were kept (`email` NULL), which may be
+      this address's, and this `sub` is not one of theirs. The account it belongs to is known
+      by its `sub`, signs in, and gives its row the address, so the refusal ends by itself.
+
+    The user's row is held from the check to the record, both in the caller's transaction, so
+    two accounts signing in at once cannot both be the address's first."""
+    session.get(User, user.id, with_for_update=True)
+    row = session.scalar(select(AuthIdentity).where(*_key(identity)))
+    theirs = session.scalars(
+        select(AuthIdentity).where(
+            AuthIdentity.user_id == user.id,
+            AuthIdentity.provider == identity.provider,
+            AuthIdentity.issuer == identity.issuer,
         )
-    )
-    return bool(subjects) and identity.subject not in subjects
-
-
-def remember(
-    factory: sessionmaker[Session], user_id: str, identity: Identity, email: str | None = None
-) -> None:
-    """Record the identity of someone who has just signed in, with the address it signed
-    in with, unless it is recorded already (for another user it is left where it is; a
-    row of theirs recorded before addresses were kept takes this one)."""
-    try:
-        with session_scope(factory) as session:
-            row = session.scalar(select(AuthIdentity).where(*_key(identity)))
-            if row is None:
-                link(session, user_id, identity, email)
-            elif row.user_id == user_id and row.email is None:
-                row.email = email
-    except IntegrityError:  # recorded by a sign-in running at the same moment
-        pass
+    ).all()
+    subjects = {r.subject for r in theirs if r.email == email}
+    if subjects and identity.subject not in subjects:
+        return False
+    known = row is not None and row.user_id == user.id
+    if not known and any(r.email is None for r in theirs):
+        return False
+    if row is None:
+        link(session, user.id, identity, email)
+    elif known and row.email is None:
+        row.email = email
+    return True  # a row that is another user's is left where it is
 
 
 def microsoft_sign_in(

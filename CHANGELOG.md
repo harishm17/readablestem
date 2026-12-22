@@ -58,6 +58,17 @@
   only the pipeline at the tag `proof-heldout-2026-10` can replay the recorded run. `make proof`,
   `make proof-sources` and `make proof-live` say so and name the tag; `make proof-check` still
   checks the pins and hashes on every commit, and CI still replays at the tag weekly.
+- A file is made and handed out from one version of the document: a change made while the file is
+  being built (a title, a contact line, a decision) can no longer be missing from it, or let a
+  document with a decision open out as a ready file, in any download, view, Listen page or zip.
+- Google sign-in for a person with linked addresses whose Google account was recorded before its
+  address was kept: another Google account on any of their addresses is refused until the
+  recorded one signs in again or an admin removes a linked address.
+- A finished document that is converted again, or has its scanned pages read, keeps its file and
+  decisions when the new conversion fails or is canceled; the page says the new one did not finish
+  and offers it again.
+- The queue alarm and the waiting time on a document's page count from when the document was last
+  queued (`jobs.queued_at`), not from its earlier run or its upload.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

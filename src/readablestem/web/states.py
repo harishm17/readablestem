@@ -260,6 +260,9 @@ class State:
     # "Convert it again with the current version" (`rerun_step`): offered on a finished
     # document made by an older converter, for the owner only.
     rerun: Step | None = None
+    # A finished document whose last new conversion did not finish: the notice that says so and
+    # that the file is the one from before it, for the owner only. "" for any other.
+    unfinished: str = ""
 
     @property
     def badge(self) -> str:
@@ -339,6 +342,8 @@ class Facts:
     image_pages: bool = False  # the box "Convert scanned or handwritten pages" was checked
     cancel_requested: bool = False  # the owner asked a running conversion to stop
     rerun_version: str | None = None  # the version a re-run was last started for (WS10.15)
+    # Why the last new conversion of this finished document ended without one (`web.retry.stop`)
+    unfinished_code: str | None = None
 
     @classmethod
     def of(cls, job: Job) -> Facts:
@@ -360,6 +365,7 @@ class Facts:
             image_pages=bool(job.image_pages),
             cancel_requested=job.cancel_requested_at is not None,
             rerun_version=job.rerun_version,
+            unfinished_code=job.unfinished_code,
         )
 
 
@@ -440,10 +446,39 @@ def state_of(
         return _make("converting", job_page.stage_sentence(dict(job.progress or {})))
     if job.status == JobStatus.FAILED:
         return _stopped(job, left, viewer, ctx)
+    if job.unfinished_code == CANCELED:  # converting what its owner stopped uses no try
+        left = max(1, left)
     state = _done(job, counts, left, viewer, ctx)
-    if viewer == "owner" and state.retry is None and (again := rerun_step(job)) is not None:
-        return replace(state, rerun=again)
-    return state
+    if viewer != "owner":
+        return state
+    again = rerun_step(job) if state.retry is None else None
+    return replace(state, rerun=again, unfinished=_unfinished_message(job.unfinished_code))
+
+
+def _unfinished_message(code: str | None) -> str:
+    """The notice of a finished document whose last new conversion ended without a result. Its
+    cause is said when it was not the file's: a stop message about the file says what to upload
+    instead, which is not needed while the earlier file is here."""
+    from readablestem.web.views import job_error_message
+
+    if not code:
+        return ""
+    if code == CANCELED:
+        return (
+            "You canceled the new conversion of this document. The file from before it is still "
+            "here, with your decisions."
+        )
+    cause = f" {job_error_message(code, with_hint=False)}" if code in RETRYABLE_FAILURES else ""
+    return (
+        "The new conversion of this document did not finish. The file from before it is still "
+        f"here, with your decisions.{cause}"
+    )
+
+
+def _no_more_runs(job: Facts) -> bool:
+    """The last new conversion of a finished document failed and no try is left, so another is
+    not offered: each one after a failure uses a try (`web.retry.start`)."""
+    return job.unfinished_code not in (None, CANCELED) and not tries_left(job.retries)
 
 
 def _version_key(version: str | None) -> tuple[int, ...] | None:
@@ -456,13 +491,14 @@ def rerun_step(job: Facts) -> Step | None:
     """The re-run of a finished document made at an older `PIPELINE_VERSION` than the code's
     (WS10.15): a form that puts the same job back in the queue (`web.retry.start`), with a spend
     cap of its own and none of the day's pages. Offered once for each version, and never when
-    "Try again" is (a document with parts not converted has that)."""
+    "Try again" is (a document with parts not converted has that). A re-run that did not finish
+    is offered again while a try is left."""
     from readablestem.pipeline.run import PIPELINE_VERSION
 
-    if job.status != JobStatus.DONE or job.deleted or job.is_sample:
+    if job.status != JobStatus.DONE or job.deleted or job.is_sample or _no_more_runs(job):
         return None
-    if job.rerun_version == PIPELINE_VERSION:  # already offered and started for this version
-        return None
+    if job.rerun_version == PIPELINE_VERSION and not job.unfinished_code:
+        return None  # already offered and started for this version
     made = _version_key((job.result_json or {}).get("pipeline_version"))
     now = _version_key(PIPELINE_VERSION)
     if made is None or now is None or made >= now:
@@ -685,14 +721,15 @@ def read_pages_step(job: Facts, settings: Settings | None) -> Step | None:
     (`web.retry.read_pages`), from the file it was uploaded with. Offered while the deployment
     offers the box, for a finished document that keeps such pages as pictures, and for one that
     stopped because every page is one (`stopped_for_scans`); once asked, the job has the box
-    checked and the offer is gone. The job page, the route and the button read this one rule.
+    checked and the offer is gone, unless that run did not finish (`web.retry.stop`). The job
+    page, the route and the button read this one rule.
 
     What it counts follows `web.quota`: a finished document uses none of the day's pages (they
     were counted at the upload, and the file is not uploaded again), as "Convert it again"; one
     that stopped had its pages given back, so they count again, as "Convert it" after a cancel."""
     if settings is None or not settings.feature_image_pages or job.image_pages:
         return None
-    if job.deleted or job.is_sample:
+    if job.deleted or job.is_sample or _no_more_runs(job):
         return None
     if stopped_for_scans(job):
         return Step(

@@ -47,9 +47,9 @@ from readablestem.web import (
     forms,
     linked_emails,
     microsoft,
+    retry,
     tombstones,
 )
-from readablestem.web.database import rowcount
 from readablestem.web.db import Job, JobStatus, User, session_scope, utcnow
 from readablestem.web.deps import (
     AppContext,
@@ -70,10 +70,9 @@ from readablestem.web.identities import (
     Identity,
     OpenSignup,
     SignIn,
+    claim_google,
     create_open_user,
     microsoft_sign_in,
-    other_subject,
-    remember,
 )
 from readablestem.web.logsafe import log_event, log_exception
 from readablestem.web.quota import next_day_start, retry_after
@@ -180,14 +179,18 @@ def set_blocked(session: Session, email: str, *, blocked: bool) -> User | None:
 
 
 def stop_jobs_of(session: Session, user_id: str, code: str) -> int:
-    """Fail the user's queued and running jobs with `code`. Returns how many."""
-    result = session.execute(
-        update(Job)
+    """Stop the user's queued and running jobs with `code` (`retry.stop`). Returns how many."""
+    waiting = session.scalars(
+        select(Job)
         .where(Job.user_id == user_id, Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]))
-        .values(status=JobStatus.FAILED, error_code=code, finished_at=utcnow(), lease_until=None)
-        .execution_options(synchronize_session=False)
-    )
-    return rowcount(result)
+        .order_by(Job.id)
+        .with_for_update()
+    ).all()
+    now = utcnow()
+    for job in waiting:
+        retry.stop(job, code, now)
+    session.flush()
+    return len(waiting)
 
 
 def seed_admins(factory: sessionmaker[Session], emails: list[str]) -> None:
@@ -228,12 +231,13 @@ def sign_in_by_email(
     today's count, the account is made (`created`). A row that is not allowed is a blocked
     person: refused, and never made again. `before_create` runs just before an account would
     be made (the per-address rate rule) and may raise. `identity`, the Google account
-    signing in: when the address already signs in with another Google account, the sign-in
-    is refused ("subject_mismatch") and nothing about the user changes."""
+    signing in: recorded with the address in the transaction that signs the person in, or, when
+    the address signs in with another Google account or may do so (`identities.claim_google`),
+    refused ("subject_mismatch") with nothing about the user changed."""
     open_signup = open_signup_for(settings, before_create)
     try:
         return _sign_in_by_email(factory, email, name, open_signup, identity)
-    except IntegrityError:  # the same address signing up in two tabs: the second finds the row
+    except IntegrityError:  # the same person in two tabs: the second finds the first's rows
         return _sign_in_by_email(factory, email, name, open_signup, identity)
 
 
@@ -260,7 +264,7 @@ def _sign_in_by_email(
             return SignIn(
                 refused="blocked" if open_signup is not None else "not_allowlisted", email=email
             )
-        if identity is not None and other_subject(session, user.id, identity, email):
+        if identity is not None and not claim_google(session, user, identity, email):
             return SignIn(refused="subject_mismatch", email=email)
         user.last_login_at = utcnow()
         if name and not created and not user.name:  # a name the person chose stays
@@ -310,8 +314,6 @@ def finish_login(
         )
     if result.user_id is None:
         return refused_page(request, result, provider)
-    if identity is not None:
-        remember(ctx.factory, result.user_id, identity, email)
     verified = provider in {GOOGLE, "dev"} and _is_account_address(ctx, result.user_id, email)
     return signed_in(
         request, result.user_id, result.session_version, provider, result.created, verified

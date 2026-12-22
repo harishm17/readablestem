@@ -200,7 +200,7 @@ def fake_result() -> DocumentResult:
 def as_current(html: str) -> str:
     """Hand-written HTML marked as made by the current renderer, so the app serves it as
     stored instead of making the page again from the stored result
-    (`routes.jobs.current_html`)."""
+    (`routes.jobs.current_file`)."""
     line = f'<meta name="{RENDER_META}" content="{RENDER_VERSION}">'
     if "<head>" in html:
         return html.replace("<head>", "<head>" + line, 1)
@@ -272,7 +272,7 @@ def fake_client_factory(settings: Settings, budget: JobBudget) -> FakeVisionClie
 
 def with_file(env: Any, job_id: str | None = None) -> Job:
     """The job after its HTML file is up to date: a review write only marks the file out
-    of date, and asking for the file makes it (`routes.jobs.current_html`)."""
+    of date, and asking for the file makes it (`routes.jobs.current_file`)."""
     job_id = job_id or env.job_id
     response = env.browser.get(f"/jobs/{job_id}/view")
     assert response.status_code == 200, response.status_code

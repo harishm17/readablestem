@@ -506,8 +506,9 @@ class Worker:
     def requeue_expired(self, now: datetime | None = None) -> tuple[int, int]:
         """Requeue RUNNING jobs whose lease ran out; fail those out of attempts.
 
-        Returns (requeued, failed). Both UPDATEs are conditional, so two workers doing
-        this at once cannot double-handle a job.
+        Returns (requeued, failed). The requeue is a conditional UPDATE and the others are
+        locked by the read that finds them, so two workers doing this at once cannot
+        double-handle a job.
         """
         now = now or self.clock()
         expired = (Job.status == JobStatus.RUNNING, Job.lease_until < now)
@@ -518,25 +519,27 @@ class Worker:
                 row.id: int(row.attempts)
                 for row in session.execute(select(Job.id, Job.attempts).where(*expired))
             }
-            failed = rowcount(
-                session.execute(
-                    update(Job)
-                    .where(*expired, Job.attempts - Job.attempts_at_retry >= MAX_ATTEMPTS)
-                    .values(
-                        status=JobStatus.FAILED,
-                        error_code="lease_expired",
-                        finished_at=now,
-                        lease_until=None,
-                    )
-                    .execution_options(synchronize_session=False)
-                )
-            )
+            # Row by row: what each goes back to is its own (`retry.stop`).
+            out_of_attempts = session.scalars(
+                select(Job)
+                .where(*expired, Job.attempts - Job.attempts_at_retry >= MAX_ATTEMPTS)
+                .order_by(Job.id)
+                .with_for_update()
+            ).all()
+            for job in out_of_attempts:
+                retry_rules.stop(job, "lease_expired", now)
+            session.flush()
+            failed = len(out_of_attempts)
             requeued = rowcount(
                 session.execute(
                     update(Job)
                     .where(*expired, Job.attempts - Job.attempts_at_retry < MAX_ATTEMPTS)
                     .values(
-                        status=JobStatus.QUEUED, lease_until=None, pages_done=0, progress_json=None
+                        status=JobStatus.QUEUED,
+                        queued_at=now,
+                        lease_until=None,
+                        pages_done=0,
+                        progress_json=None,
                     )
                     .execution_options(synchronize_session=False)
                 )
@@ -1121,41 +1124,30 @@ class Worker:
     def _finish_failed(
         self, attempt: _Attempt, code: str, detail: dict[str, Any] | None = None
     ) -> str:
-        """Mark the job FAILED if this worker still owns it; "discarded" if not. `detail`:
-        the names that stopped a source (`Job.error_detail`). A file that is only scans or
-        handwriting (`IMAGE_PAGE_REFUSALS`) gives its pages back in the same transaction, when
-        they were counted today: the upload refuses the same file without counting it when its
-        probe can tell in its allowance (`web.quota`)."""
-        values: dict[str, object] = {
-            "status": JobStatus.FAILED,
-            "error_code": code,
-            "error_detail": detail,
-            "finished_at": self.clock(),
-            "lease_until": None,
-            "held_usd": 0.0,  # nothing of a stopped job is in flight any more
-        }
+        """End the job's run as failed if this worker still owns it; "discarded" if not. The
+        job is then FAILED, or finished again with the file it had before the run (`retry.stop`).
+        `detail`: the names that stopped a source (`Job.error_detail`). A file that is only scans
+        or handwriting (`IMAGE_PAGE_REFUSALS`) gives its pages back in the same transaction,
+        when they were counted today: the upload refuses the same file without counting it when
+        its probe can tell in its allowance (`web.quota`). One that has a file keeps its pages
+        counted: they paid for that file."""
         with session_scope(self.factory) as session:
-            updated = rowcount(
-                session.execute(
-                    update(Job)
-                    .where(*self._owned(attempt.claim))
-                    .values(**values)
-                    .execution_options(synchronize_session=False)
-                )
-            )
-            if updated == 1 and code in IMAGE_PAGE_REFUSALS:
-                self._give_back_pages(session, attempt.claim.job_id)
-            if updated == 1:
-                self._end_snapshot(session, attempt.claim.job_id, code)
-        return JobStatus.FAILED if updated == 1 else DISCARDED
+            job = session.scalar(select(Job).where(*self._owned(attempt.claim)).with_for_update())
+            if job is None:
+                return DISCARDED
+            job.held_usd = 0.0  # nothing of a stopped job is in flight any more
+            if retry_rules.stop(job, code, self.clock(), detail):
+                if code in IMAGE_PAGE_REFUSALS:
+                    self._give_back_pages(session, job)
+                self._end_snapshot(session, job, code)
+        return JobStatus.FAILED
 
-    def _end_snapshot(self, session: Session, job_id: str, code: str) -> None:
+    def _end_snapshot(self, session: Session, job: Job, code: str) -> None:
         """A revision that failed in a way no "Try again" is offered for (a file this tool cannot
         convert, or no tries left) will never carry anything onto a version: what was kept of
         the earlier document at its upload is removed. A canceled or retryable one keeps it,
         for "Convert it" and "Try again" read it when the earlier document is gone."""
-        job = session.get(Job, job_id)
-        if job is None or not job.revises_job_id:
+        if not job.revises_job_id:
             return
         if (
             retry_rules.offer(
@@ -1163,14 +1155,13 @@ class Worker:
             )
             is None
         ):
-            carry_snapshot.drop(session, job_id)
+            carry_snapshot.drop(session, job.id)
 
-    def _give_back_pages(self, session: Session, job_id: str) -> None:
+    def _give_back_pages(self, session: Session, job: Job) -> None:
         """The pages of a job the upload could not tell was only scans or handwriting, back on
         the day they were counted (`quota.give_back_pages`): the day of the upload, so a job
         that fails after midnight gives nothing back, as for a canceled one."""
-        job = session.get(Job, job_id)
-        if job is not None and utc_today(as_utc(job.created_at)) == utc_today(self.clock()):
+        if utc_today(as_utc(job.created_at)) == utc_today(self.clock()):
             give_back_pages(session, job.user_id, job.page_count, day=utc_today(self.clock()))
 
     def _store(self, attempt: _Attempt, output: ConversionOutput, seconds: float) -> str:
@@ -1210,8 +1201,8 @@ class Worker:
         """The conversion's step facts with the worker's own stages around them, or None
         for a conversion that measured nothing (a stand-in converter).
 
-        `queue_wait` is the time from the upload to the first claim; a later try has none,
-        because the row does not say when it was asked for. `start_up` is the time from
+        `queue_wait` is the time from the job's last move into the queue (its upload, a try,
+        a stopped worker's job put back) to this claim. `start_up` is the time from
         the claim to the end of the conversion call outside the conversion's own stages:
         the claim's write, starting the process, loading it, and passing the file in and
         the result back. `store` is from the end
@@ -1219,9 +1210,9 @@ class Worker:
         if output.facts is None:
             return None
         before: list[StageFact] = []
-        started, created = as_utc(job.started_at), as_utc(job.created_at)
-        if attempt.claim.attempt == 1 and started is not None and created is not None:
-            waited = (started - created).total_seconds()
+        started, queued = as_utc(job.started_at), as_utc(job.queued_at)
+        if started is not None and queued is not None:
+            waited = (started - queued).total_seconds()
             before.append(StageFact(stage="queue_wait", seconds=round(max(0.0, waited), 4)))
         after: list[StageFact] = []
         if attempt.began is not None and attempt.converted is not None:
@@ -1273,7 +1264,7 @@ class Worker:
             if earlier is not None:
                 self._carry_decisions(session, job, result, output.crops, earlier, attempt.compared)
             # A part of a longer file: its pages are numbered as in that file, and the file
-            # is made again from the result (lazily, `current_html`) to say so.
+            # is made again from the result (lazily, `current_file`) to say so.
             combine_rules.number_part_pages(job, result)
             # A Word or PowerPoint upload: what its PDF route left out or kept open (T3-30).
             result.notices = office_census.with_notices(
@@ -1309,6 +1300,7 @@ class Worker:
             job.pages_done = job.page_count
             job.status = JobStatus.DONE
             job.error_code = code
+            job.before_run = None  # the file from before this run is replaced, in this commit
             attempt.facts = self._facts(attempt, job, output)
             if attempt.facts is not None:
                 step_facts.keep(session, job.id, attempt.facts)

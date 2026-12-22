@@ -136,6 +136,7 @@ def store_job(
             retention_mode=mode,
             retain_until=retention.retain_until_at_upload(settings, mode, now),
             created_at=now,
+            queued_at=now,
             course_id=course_id,
             exam_mode=exam,
             language=language,

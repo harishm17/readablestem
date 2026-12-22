@@ -115,6 +115,11 @@ class Job(Base):
     opt_in_retention: Mapped[bool] = mapped_column(Boolean, default=False)
     retain_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # When the job last went into the queue: its upload, "Try again", a re-run, or a stopped
+    # worker's job put back. How long it has waited is measured from here (`web.health`, the job
+    # page); `started_at` is the last claim, which a job queued again keeps from its earlier
+    # run. NULL: a row an older release queued, which counts from its upload.
+    queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Worker lease: a RUNNING job whose lease expired is requeued (crash recovery).
@@ -210,7 +215,7 @@ class Job(Base):
     html_version: Mapped[int | None] = mapped_column(Integer)
     # A review write changes `result_json` at once and the HTML file only when somebody
     # asks for it (download, view, the job page), so a run of review clicks costs one
-    # render, not one each (`web.routes.jobs.current_html`). True: `html` and the checks in
+    # render, not one each (`web.routes.jobs.current_file`). True: `html` and the checks in
     # `result_json` are from before the last review write.
     html_stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # A revised upload (T3-2): the id of the earlier version whose decisions were to be
@@ -243,6 +248,14 @@ class Job(Base):
     rerun_version: Mapped[str | None] = mapped_column(String(32))
     cap_base_usd: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
     cap_base_calls: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # A finished document converted again keeps its result, crops and file until the new run
+    # stores its own. `before_run` is what else the row said of it when the run was asked for
+    # (`web.retry.Before`), so a run that ends without a result puts it back (`web.retry.stop`);
+    # NULL when no such run is waiting or converting. `unfinished_code` and `unfinished_at` say
+    # why and when the last one ended so, until the next begins: the job page's notice.
+    before_run: Mapped[dict | None] = mapped_column(JSON)
+    unfinished_code: Mapped[str | None] = mapped_column(String(64))  # category, never text
+    unfinished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(back_populates="jobs")
     blobs: Mapped[list[Blob]] = relationship(
@@ -765,8 +778,10 @@ class AuthIdentity(Base):
     `provider` is "google" or "microsoft"; `issuer` and `subject` are the ID token's
     `iss` and `sub`; `tenant` the Microsoft directory id (`tid`). `email`, Google only: the
     verified address the identity signed in with; once an address has one, another Google
-    `sub` for it is refused (`web.identities.other_subject`). The allowlist is still
-    `users.is_allowed`, by email.
+    `sub` for it is refused. NULL on a Google row: recorded before the address was kept, for a
+    user with several addresses; until its account signs in again, a Google `sub` that is not
+    one of the user's is refused on all of them (`web.identities.claim_google`). The allowlist
+    is still `users.is_allowed`, by email.
     """
 
     __tablename__ = "auth_identities"

@@ -9,6 +9,7 @@ made, and every limit still holds. Also the status line about the AI service.
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 from html import unescape
 from pathlib import Path
 
@@ -42,7 +43,15 @@ from readablestem.pipeline import run as pipeline_run
 from readablestem.web import retry
 from readablestem.web.app import create_app
 from readablestem.web.auth import set_allowed
-from readablestem.web.db import LARGE_COLUMNS, Job, QuotaDay, StepRecord, session_scope
+from readablestem.web.db import (
+    LARGE_COLUMNS,
+    Job,
+    QuotaDay,
+    StepRecord,
+    session_scope,
+    utcnow,
+)
+from readablestem.web.health import queue_numbers
 from readablestem.web.worker import Worker
 
 PDF = Path(__file__).parent / "fixtures" / "layout" / "worked_example.pdf"
@@ -97,14 +106,16 @@ class Site:
         offline.responders.update(self.responders)
         return Flaky(offline, self.state)
 
-    def run_worker(self) -> str | None:
-        worker = Worker(
+    def worker(self) -> Worker:
+        return Worker(
             self.settings,
             self.ctx.factory,
             converter=self.ctx.converter,
             client_factory=self.make_client,
         )
-        return worker.run_once()
+
+    def run_worker(self) -> str | None:
+        return self.worker().run_once()
 
     def job(self, job_id: str) -> Job:
         with session_scope(self.ctx.factory) as session:
@@ -402,6 +413,121 @@ def test_a_job_can_be_tried_again_only_a_few_times(site):
         and "Try again"
         not in page.split("already tried")[0].split("Why the conversion stopped")[-1]
     )
+
+
+def finished_by_an_older_version(site: Site) -> str:
+    """A finished document with one decision made, which "Convert it again" is offered on."""
+    job_id = job_id_from(upload(site.browser, PDF.read_bytes()))
+    assert site.run_worker() == job_id
+    result = site.result(job_id)
+    open_fix = next(f for f in result.fixes if f.kind == Kind.FIGURE)
+    page = site.browser.get(f"/jobs/{job_id}/review?item={open_fix.element_id}")
+    site.browser.post(
+        f"/jobs/{job_id}/review/{open_fix.element_id}",
+        data={"csrf_token": csrf_from(page.text), "action": "accept"},
+    )
+    with session_scope(site.ctx.factory) as session:
+        job = session.get(Job, job_id)
+        assert job is not None and job.result_json is not None
+        job.result_json = job.result_json | {"pipeline_version": "0.0.1"}
+    assert site.browser.get(f"/jobs/{job_id}/view").status_code == 200  # its file is up to date
+    return job_id
+
+
+@pytest.mark.parametrize("end", ["failed", "canceled", "lost", "access removed"])
+def test_a_new_run_that_does_not_finish_leaves_the_finished_file_and_its_offer(site, end):
+    """Review 250, finding 7: the file, the decisions and the offer of a document that was
+    converted again are there after the new run ended without a result, however it ended."""
+    job_id = finished_by_an_older_version(site)
+    page = f"/jobs/{job_id}"
+    before, file = site.job(job_id), site.browser.get(f"{page}/view").content
+    counted = site.pages_used()
+    assert 'id="unfinished-note"' not in site.browser.get(page).text
+    assert site.post_retry(site.browser, job_id).status_code == 303
+    assert site.job(job_id).status == "queued"
+
+    if end == "failed":
+        site.state["asked"], site.state["fatal_after"] = [], 1
+        assert site.run_worker() == job_id
+        site.state["fatal_after"] = None
+    elif end == "canceled":
+        token = csrf_from(site.browser.get(page).text)
+        site.browser.post(f"{page}/cancel", data={"csrf_token": token})
+    elif end == "lost":
+        worker, now = site.worker(), utcnow()
+        while worker.claim(now=now) is not None:
+            now += timedelta(hours=1)
+            worker.requeue_expired(now=now)
+    else:
+        with session_scope(site.ctx.factory) as session:
+            set_allowed(session, ALICE, allowed=False)
+            set_allowed(session, ALICE, allowed=True)
+        login(site.browser, ALICE)
+
+    after = site.job(job_id)
+    assert after.status == "done" and after.finished_at == before.finished_at
+    assert (after.result_json, after.html) == (before.result_json, before.html)
+    assert (after.error_code, after.open_decisions) == (before.error_code, before.open_decisions)
+    assert after.cost_usd >= before.cost_usd and site.pages_used() == counted
+    assert site.browser.get(f"{page}/view").content == file
+    shown = site.browser.get(page).text
+    assert 'id="unfinished-note"' in shown and f'action="{page}/retry"' in shown
+    # The same offer again, and this run finishes: its file replaces the old one.
+    assert site.post_retry(site.browser, job_id).status_code == 303
+    assert site.run_worker() == job_id
+    assert site.job(job_id).status == "done"
+    assert site.result(job_id).pipeline_version == pipeline_run.PIPELINE_VERSION
+    assert 'id="unfinished-note"' not in site.browser.get(page).text
+
+
+def test_a_new_run_that_keeps_failing_is_bounded_like_a_stopped_document(site):
+    """Asking again after a failed re-run uses a try and shares the first one's spend cap, so
+    keeping the offer does not let one document spend without bound."""
+    job_id = finished_by_an_older_version(site)
+    file = site.job(job_id).html
+    caps = set()
+    for _ in range(retry.MAX_RETRIES_PER_JOB + 1):
+        assert site.post_retry(site.browser, job_id).status_code == 303
+        caps.add(site.job(job_id).cap_base_usd)
+        site.state["asked"], site.state["fatal_after"] = [], 0
+        assert site.run_worker() == job_id
+        with session_scope(site.ctx.factory) as session:  # what a run spends before it fails
+            job = session.get(Job, job_id)
+            assert job is not None
+            job.cost_usd += 0.01
+    assert len(caps) == 1
+    assert site.post_retry(site.browser, job_id).status_code == 409
+    job = site.job(job_id)
+    assert (job.status, job.html, job.retries) == ("done", file, retry.MAX_RETRIES_PER_JOB)
+
+
+def test_a_wait_is_measured_from_the_last_move_into_the_queue(site):
+    """Review 250, finding 8: a document from yesterday that was just queued again, by a person
+    or after its worker was lost, has not been waiting since yesterday."""
+    job_id = job_id_from(upload(site.browser, PDF.read_bytes()))
+    site.state["fatal_after"] = 1
+    assert site.run_worker() == job_id
+
+    def waited() -> int:
+        with session_scope(site.ctx.factory) as session:
+            return queue_numbers(session, site.ctx)["oldest_wait_s"]
+
+    day = timedelta(days=1)
+    with session_scope(site.ctx.factory) as session:
+        job = session.get(Job, job_id)
+        assert job is not None and job.queued_at is not None
+        job.created_at, job.queued_at, job.started_at = (utcnow() - day,) * 3
+    assert site.post_retry(site.browser, job_id).status_code == 303
+    assert waited() < 60
+    with session_scope(site.ctx.factory) as session:
+        job = session.get(Job, job_id)
+        assert job is not None
+        job.queued_at = utcnow() - day
+    assert waited() > 60 * 60  # one that nothing takes is still late
+    worker = site.worker()
+    assert worker.claim(now=utcnow() - day) is not None
+    assert worker.requeue_expired() == (1, 0)
+    assert waited() < 60
 
 
 def test_trying_again_is_rate_limited_per_person(tmp_path):

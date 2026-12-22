@@ -149,9 +149,9 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/jobs/{id}` | view | The job page: status, live progress, what is left to do, the before/after card, notices, results, language (below) |
 | GET `/jobs/{id}/status?v=` | view | Status fragment for htmx polling (204 while unchanged); changes per step. When the job has finished it answers with the status box plus the heading and `#job-body` out of band, so the open page becomes the finished page without a reload. Opened directly (no `HX-Request` header) it redirects (303) to the job page: a fragment is never a page (`web/poll.py`) |
 | GET `/jobs/{id}/progress?v=` | view | The list of steps with their counts, polled on its own outside the live region (204 while unchanged); the same redirect when opened directly. A step with counts draws a `<progress>` element with its text beside it |
-| POST `/jobs/{id}/cancel` | owner | "Cancel" on a waiting or converting document (WS11.3a). A queued job stops at once (`canceled`) and its pages come back when they were counted today; a running one is asked to stop and the worker ends it at its next reservation or beat with nothing returned. The upload is kept; "Convert it" (the retry route) starts it again without using a try |
+| POST `/jobs/{id}/cancel` | owner | "Cancel" on a waiting or converting document (WS11.3a). A queued job stops at once (`canceled`) and its pages come back when they were counted today; a running one is asked to stop and the worker ends it at its next reservation or beat with nothing returned. The upload is kept; "Convert it" (the retry route) starts it again without using a try. A finished document that was being converted again is finished again, with the file it had |
 | GET `/jobs/{id}/draft?format=&course=` | review | Asked before a draft leaves (SW21, `web/output.py`): what students would get, the banner the file will open with, "Review N decisions first" or "Download the draft anyway" for the file type asked for (`html`, `canvas`, `cartridge`, `docx`, `epub`); with none open, 303 to the finish line; 403 for a person who can only view |
-| POST `/jobs/{id}/draft` | review | "Download the draft anyway": makes the confirm token (signed with the session's secret, for this job and its current `result_version`, 10 minutes) and 303s to the download with it. Every single download of a draft without a valid token 303s to the GET above, so a typed or bookmarked address cannot skip the question; with the token the file's name ends in `-draft`, its head carries `<meta name="readablestem-state" content="draft">` and its `main` opens with "Draft: N decisions are still open. Not for students." (after the skip link, so a reader moving by landmark finds it) (in the Word, EPUB, Canvas and Cartridge files too). A person who can only view gets a 403 from every download of a draft; the student preview (`/view`) of a draft carries the same banner |
+| POST `/jobs/{id}/draft` | review | "Download the draft anyway": makes the confirm token (signed with the session's secret, for this job and its current `output_version`, 10 minutes) and 303s to the download with it. Every single download of a draft without a valid token 303s to the GET above, so a typed or bookmarked address cannot skip the question; with the token the file's name ends in `-draft`, its head carries `<meta name="readablestem-state" content="draft">` and its `main` opens with "Draft: N decisions are still open. Not for students." (after the skip link, so a reader moving by landmark finds it) (in the Word, EPUB, Canvas and Cartridge files too). A person who can only view gets a 403 from every download of a draft; the student preview (`/view`) of a draft carries the same banner |
 | POST `/jobs/{id}/language` | owner | Confirm or change the document language (`lang`, one the control offers); lang_source becomes "user" and the HTML is made again |
 | POST `/jobs/{id}/title`, `/jobs/{id}/contact` | owner | Change the document's title or its contact line (CSRF-checked, not rate limited; the HTML is made again) |
 | POST `/jobs/{id}/keep` | owner | "Keep for 7 days": the deletion time becomes seven days from now; 429 and nothing changed when it would put the person over the 40 kept documents |
@@ -249,7 +249,12 @@ page is added to `SECTIONS` when it belongs to a section the frame names.
   whose `sub` differs (a deleted and re-created Google account, or a Workspace administrator
   who re-made the address) is refused with a short page and the log line
   `login_refused reason=subject_mismatch`. Each linked address ("Other Google accounts" below)
-  keeps its own account; unlinking an address forgets its account.
+  keeps its own account; unlinking an address forgets its account. A person who had linked
+  addresses before the address was kept can have an account recorded with none
+  (`auth_identities.email` NULL): until that account signs in again, which records its address,
+  any Google account not already theirs is refused the same way on all of their addresses.
+  Unlinking one of the addresses forgets such accounts too. The check and the record are one
+  transaction with the sign-in (`identities.claim_google`).
 - **Microsoft (Entra ID)**, when `MS_CLIENT_ID`, `MS_CLIENT_SECRET` and
   `MS_ALLOWED_TENANTS` are all set (`web/microsoft.py`). The sign-in page and the landing
   page then offer "Sign in with your university account (Microsoft)" first and "Sign in
@@ -1539,7 +1544,7 @@ checked, the day of the last decision and the version.
   student note and the notice that opens the student page (docs/output.md), the EPUB's
   accessibility metadata and the Canvas README's first lines all print `checked_words`.
 - Old jobs: nothing new is stored. A page made before the summary existed is made again when
-  it is next opened (`RENDER_VERSION` 4, `routes.jobs.current_html`), which also rewrites its
+  it is next opened (`RENDER_VERSION` 4, `routes.jobs.current_file`), which also rewrites its
   structure checks; until then a download of an older stored page has the old footer. Its
   EPUB says "This file does not record what was converted or reviewed" and an
   `accessibilityHazard` of `unknown`.
@@ -1602,7 +1607,7 @@ session, loads them with the row (`db.LARGE_COLUMNS`). Two more columns stand in
 `jobs.html_version` (the render version written in the page's head, set whenever `html` is
 assigned; NULL for no page, or for a row from before the column, which `Job.has_html` fills in
 the first time it looks) answers "is there a page" and "was it made by an older renderer"
-(`routes.jobs.current_html`, `require_done`, `output.export_state`), and `jobs.open_decisions`
+(`routes.jobs.current_file`, `require_done`, `output.export_state`), and `jobs.open_decisions`
 (above) answers the draft gate. Only a finished job's state and summary read its result
 (`states.Facts.of`, `views.job_view`): a job that is waiting, converting or stopped has none to
 read, even a retried one that still holds its earlier result.
@@ -2423,6 +2428,22 @@ is offered once for each version. It is never offered where "Try again" or "Conv
 parts" is, nor on a sample. The finished steps of a finished document are not kept (`forget_steps`),
 so the re-run asks the model again for all of it, up to its cap, until raw answers are kept for
 the job's life.
+
+**A new run that does not finish.** A finished document that is converted again ("Convert it
+again", "Read the pages kept as pictures", "Convert the missing items") keeps its result, crops,
+file and decisions on the job until the new run stores its own, in one transaction
+(`worker.Worker._write_result`). `jobs.before_run` holds what else the row said (the outcome
+code, the finish time, the scanned pages box). A run that ends without a result goes through one
+function, `retry.stop`, whatever ended it: a failure, the time limit, 3 lost leases, a cancel, or
+access removed. It puts the job back to finished as it was, so every page and download works
+again, and stores why and when in `jobs.unfinished_code` and `jobs.unfinished_at`. The owner's
+status box then says that the new conversion did not finish and that the file is the one from
+before it (`State.unfinished`), and the same button is offered. What was spent and the pages
+counted stay. Asking again after a failure uses a try (after a cancel it does not), and a re-run
+or a reading of the scanned pages counts its spend cap from the first unfinished run's start, so
+the offer cannot be repeated without bound. While the new run waits or converts, the job shows as
+waiting or converting and its old file is not served. A document's first conversion that fails is
+stopped, as before.
 
 A conversion can stop for reasons that are nobody's fault. The job page offers a button, not
 a dead end:
@@ -3842,10 +3863,10 @@ symbol-list and bulk accepts, an undo), `page_edit` (a page edit), `language`, `
 `contact`, `rerun` (the worker finished a job that already had a file) and `converted` (the
 first file of a job or the sample: sets the time, leaves the count at 1). A write that leaves the
 output alone (keeping the document 7 more days, adding or removing a share, a download) does not
-call it. The lazy render of a stale page (`routes.jobs.current_html`, also the one a new release
+call it. The lazy render of a stale page (`routes.jobs.current_file`, also the one a new release
 causes) writes the stamp from the job and does not count, so the first view of a job, whose file
 the pipeline wrote with no job to name, moves nothing. The counter is separate from
-`result_version`, which stays what the review forms and the draft confirm read.
+`result_version`, which stays what the review forms read; the draft confirm reads this one.
 
 A decision is one transaction: lock the job row, refuse a form from an out-of-date page
 (the stale-tab guard above), apply the decision (`web/review.py`), clean and check edits
@@ -3857,17 +3878,22 @@ and `Fix.reviewed` in `result_json`, mark the HTML file out of date (`jobs.html_
 and count the write (`jobs.result_version`). The file is made again with
 `pipeline.assemble.render_html`, and its static checks re-run (`result_json.html_checks`,
 listed on the job page), when somebody asks for it: download, view, the Canvas version or
-the job page (`routes.jobs.current_html`). The render runs with no lock held, and the
-file is stored only if no write came meanwhile (`result_version` and the attempt unchanged);
-otherwise it is made again from the newer result, up to three times, so a slow render never
-makes a review click wait. A run of clicks therefore costs one render, not one
-each, and the figure images in it are kept per crop (`pipeline.figure_images`, 15 minutes,
+the job page. Every route that hands out a file or a word about it goes through one door,
+`routes.jobs.current_file`: it asks whether this person may take the file (its state, its open
+decisions, their role), makes the file again if it is out of date, asks again, and reads the
+bytes, the name, the banner and the draft question from that same row. The render runs with no
+lock held, and the file is stored only if nothing it was made from changed meanwhile (the
+status, the attempt, `result_version` and `output_version` unchanged); otherwise it is made
+again from the newer row. The third and last try holds the row's lock, so it always ends with
+the current file, and a slow render makes a review click wait only then. A zip asks for each
+document in the same way, and leaves out one that stopped being ready while the others were
+made. A run of clicks therefore costs one render, not one each, and the figure images in it are kept per crop (`pipeline.figure_images`, 15 minutes,
 64 MB); measured on a 12-page document with 52 crops, a click went from 210 ms of CPU to
 58 ms. The student note's date is the day of the last
 decision, not of the render. A page made by an older renderer is out of date in the same
 way: the page carries the render version in its head (`<meta name="readablestem-render">`,
 `pipeline.assemble.RENDER_VERSION`, raised with any change to the sheet, the markup, the
-student words or the speech rules), and `current_html` makes a stored page with none or an
+student words or the speech rules), and `current_file` makes a stored page with none or an
 older one again from the stored result, once, so a fix reaches documents converted before
 it. The stored elements and decisions are not touched, with one exception: a figure stored
 as decoration without evidence (a result from before WS6.4) becomes the required decision

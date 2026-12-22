@@ -216,7 +216,7 @@ def test_the_step_that_reads_whole_pages_does_not_call_typed_pages_scans(web):
 # --------------------------------------------------------------------------- what was checked
 
 # A page stored before the statement existed: no render meta, so the app makes it again from
-# the result (`routes.jobs.current_html`) and every surface reads the same result.
+# the result (`routes.jobs.current_file`) and every surface reads the same result.
 OLD_PAGE = "<!doctype html><html lang='en'><head><title>T</title></head><body></body></html>"
 
 

@@ -100,7 +100,7 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # The version of the student file's making: raise it with any change to the sheet, the
 # markup, the student words or the speech rules. The page carries it in its head
 # (`RENDER_META`), and the web app makes a stored page again from its stored result when
-# the page has none or an older one (`web.routes.jobs.current_html`), so a fix reaches
+# the page has none or an older one (`web.routes.jobs.current_file`), so a fix reaches
 # documents converted before it, not only new ones and ones somebody edits again.
 # 4: the statement of what was reviewed and converted (SW7). 5: the note "About this version"
 # inside `<main>` (WS22.1); 5 on its own branch too: one H1, the title not said twice (SW6c), and

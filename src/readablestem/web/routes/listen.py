@@ -21,7 +21,7 @@ from readablestem.core.types import DocumentResult
 from readablestem.web import documents, listen, output
 from readablestem.web.db import session_scope
 from readablestem.web.deps import ELEMENT_ID, UserDep, get_ctx, render
-from readablestem.web.routes.jobs import current_html, job_access, require_done
+from readablestem.web.routes.jobs import current_file
 from readablestem.web.routes.pages import DEMO_DIR, DEMO_PAGE
 from readablestem.web.shares import VIEW, role_of
 from readablestem.web.views import audience_of
@@ -33,14 +33,18 @@ router = APIRouter()
 def listen_page(request: Request, job_id: str, user: UserDep) -> Response:
     ctx = get_ctx(request)
     with session_scope(ctx.factory) as session:
-        job = job_access(session, job_id, user, VIEW)
-        require_done(job)
-        role = role_of(session, job, user) or VIEW
-        audience = audience_of(role)
-        output.shown(job, role)  # a reader is not read a draft: the transcript is built from it
-        html = current_html(ctx, session, job).html or ""
+        # A reader is not read a draft (`output.shown`): the transcript is built from it.
+        job, _, (html, result_json) = current_file(
+            ctx,
+            session,
+            job_id,
+            user,
+            output.shown,
+            lambda job, _state: (job.html or "", job.result_json),
+        )
+        audience = audience_of(role_of(session, job, user) or VIEW)
         title = documents.document_title(job).text
-        result_json, version = job.result_json, job.result_version or 0
+        version = job.result_version or 0
 
     def speeches() -> dict[str, str]:
         return listen.stored_speeches(DocumentResult.model_validate(result_json or {}))

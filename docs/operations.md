@@ -268,8 +268,8 @@ job. A job that failed keeps none.
 There are two kinds of seconds, and they do not add up to each other:
 
 - **Stage seconds** divide the job's wall time, from the worker taking it to the result
-  being stored. They add up to that time. `queue_wait` is the wait before it and is outside
-  the sum. `start_up` is the part of the conversion call that is outside the conversion's
+  being stored. They add up to that time. `queue_wait` is the wait before it, from
+  the job's last move into the queue, and is outside the sum. `start_up` is the part of the conversion call that is outside the conversion's
   own stages: starting the conversion process, loading its code, and passing the file in
   and the result out.
 - **Call seconds** are how long each request to a model took. The `steps` stage sends
@@ -502,9 +502,9 @@ and says so on `/status`.
 each upsert one row of `ops_heartbeat` (name, `last_ok_at`, a short note of counts) when they
 finish well; the endpoint answers 200 while the backup is fresher than 26 hours (a day and two
 hours of slack) and the cron fresher than 150 minutes (two missed runs), and while the queue
-moves: no document a worker could start now has waited more than 30 minutes (`queue`; a
-document held back by today's budget or the open pool does not count) and no more than 3
-documents stopped on our side in the last hour (`failures`: `timeout`, `lease_expired`,
+moves: no document a worker could start now has waited more than 30 minutes since it last went
+into the queue (`queue`, `jobs.queued_at`; a document held back by today's budget or the open
+pool does not count) and no more than 3 conversions stopped on our side in the last hour (`failures`: `timeout`, `lease_expired`,
 `conversion_unavailable`, `conversion_interrupted`, `store_failed`, `internal_error`,
 `model_not_configured`; `web.health.queue_numbers`). `/admin` and `/admin/health` show the two
 numbers. The migration that makes the table

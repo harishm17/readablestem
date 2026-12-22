@@ -180,7 +180,13 @@ def test_a_document_reads_its_scanned_pages_with_one_button_counting_as_the_quot
     with session_scope(offered.ctx.factory) as session:
         now = pages_used(session, job.user_id, utc_today())
     assert now == counted + (again.page_count if ended == "stopped" else 0)
-    assert f'action="{button}"' not in client.get(f"/jobs/{job.id}").text
+    page = client.get(f"/jobs/{job.id}").text
+    assert f'action="{button}"' not in page
+    if ended == "finished":  # canceled: the file it had is back, and so is the button
+        client.post(f"/jobs/{job.id}/cancel", data={"csrf_token": token(client, f"/jobs/{job.id}")})
+        back = offered.job(job.id)
+        assert (back.status, back.error_code) == ("done", "pages_not_converted")
+        assert f'action="{button}"' in client.get(f"/jobs/{job.id}").text
 
 
 def test_the_page_quota_refuses_a_scan_like_any_other_document(tmp_path):

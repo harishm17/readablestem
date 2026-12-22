@@ -6,7 +6,7 @@ the first time they are asked for and kept per version of the document (`web.exp
 so the next download is answered from the store. They follow the HTML download
 (`routes.jobs.download`) in every rule: a plain GET for the owner (another person's or an
 expired document is a 404, a document that has not finished is a 409), the file is brought
-up to date first (`jobs.current_html`), the deletion clock restarts, the download is
+up to date first (`jobs.current_file`), the deletion clock restarts, the download is
 recorded for the usage events (with the decisions that were open, and its file type, which the
 review record lists), and the response carries the view CSP. The job page offers them only when
 no decision is open, as it offers the HTML file; a direct request for a draft goes through the
@@ -28,12 +28,12 @@ from fastapi.responses import Response
 
 from readablestem.pipeline import export_docx, export_epub
 from readablestem.web import bundle, documents, events, export_store, output, retention
-from readablestem.web.db import session_scope
+from readablestem.web.db import Job, session_scope
 from readablestem.web.deps import PageError, UserDep, get_ctx
 from readablestem.web.logsafe import log_event
 from readablestem.web.routes.jobs import (
     content_disposition,
-    current_html,
+    current_file,
     download_filename,
     export_failed_words,
     head_reply,
@@ -70,17 +70,22 @@ def _source(
     made from it does too); the deletion clock restarts, as for the HTML download. For a HEAD
     the html is empty and the clock stays (`routes.jobs.head_reply`)."""
     ctx = get_ctx(request)
+
+    def allow(job: Job, role: str) -> output.ExportState:
+        return output.check(request, job, role, file_type)
+
     with session_scope(ctx.factory) as session:
-        job = job_access(session, job_id, user, VIEW)
-        state = output.check(request, job, role_of(session, job, user), file_type)
         if is_head(request):  # the headers need the name only, not a re-render
+            job = job_access(session, job_id, user, VIEW)
+            state = allow(job, role_of(session, job, user))
             title = documents.document_title(job).text
             return "", title, _base(job, title), state, 0
-        job = current_html(ctx, session, job)
+        job, state, html = current_file(
+            ctx, session, job_id, user, allow, lambda job, st: served_html(ctx, session, job, st)
+        )
         title = documents.document_title(job).text
         if job.user_id == user.id:  # only the owner's use keeps a document longer (G1)
             retention.restart_clock(job, ctx.settings)  # a download is activity (T1-8)
-        html = served_html(ctx, session, job, state)
         return html, title, _base(job, title), state, job.result_version or 0
 
 
