@@ -314,6 +314,12 @@ PAGE_READ_FAILED = "page_read_failed"
 # The page could not be drawn in the probe's child process (it crashed or ran out of time or
 # memory there): not read at all, no picture of it either. Set by `layout.analyze`.
 PAGE_NOT_RENDERED = "page_not_rendered"
+# The reasons of what is kept as an image before any model work: a whole page, and with it a
+# region of handwriting on a typed page.
+KEPT_PAGE_REASONS = frozenset(
+    {SCANNED_PAGE, HANDWRITTEN_PAGE, UNREAD_PAGE, PAGE_READ_FAILED, PAGE_NOT_RENDERED}
+)
+KEPT_IMAGE_REASONS = KEPT_PAGE_REASONS | {HANDWRITING_ON_PAGE}
 # Element reason of a handwriting region layout cuts out of a typed page.
 HANDWRITING_REGION = "handwriting"
 

@@ -1995,7 +1995,7 @@ def job_progress(request: Request, job_id: str, user: UserDep, v: str = "") -> R
 def _draft_target(format: str, course: str) -> tuple[str, str]:
     """The file type and Canvas course number a draft confirm leads on to; anything else is
     the HTML file, without a course."""
-    file_type = format if format in output.FORMATS else "html"
+    file_type = format if format in events.FORMATS else "html"
     number = course.strip() if file_type == "canvas" else ""
     return file_type, number if number and export_canvas.valid_course_number(number) else ""
 

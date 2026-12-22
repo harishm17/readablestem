@@ -669,7 +669,7 @@ def build(
     labels = item_labels(result)
     not_read = outcome.not_read_pages(result)  # 0-based
     ref = _item_ref(result, review_url)
-    counts = job_page.breakdown(result.fixes, result.notices)
+    counts = job_page.breakdown(result.fixes)
     summary = checked.of_result(result)
     decisions = []
     ordered = sorted(edits, key=lambda e: (as_utc(e.created_at) or e.created_at, e.id))

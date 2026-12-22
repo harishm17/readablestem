@@ -71,10 +71,9 @@ def apple_touch_icon(request: Request) -> Response:
     )
 
 
-# The page background in light and dark mode: `--bg` in static/tokens.css (the manifest has one
-# color for each, so it takes the light one; `base.html` gives the browser both).
+# The page background in light mode: `--bg` in static/tokens.css (the manifest has one color
+# for each, so it takes the light one; `base.html` gives the browser both modes).
 THEME_LIGHT = "#ffffff"
-THEME_DARK = "#0f1115"
 
 
 @router.get("/site.webmanifest")

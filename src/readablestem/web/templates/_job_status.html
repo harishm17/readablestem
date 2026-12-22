@@ -7,7 +7,7 @@
    the tab title follows the status ("Converting: notes.pdf") as the box does. #}
 {% if page_title|default("") %}<title>{{ page_title }} | ReadableSTEM</title>
 {% endif %}
-<div id="job-status" class="job-status"{% if not job.finished %} hx-get="/jobs/{{ job.id }}/status?v={{ status_version|default(job.version) }}" hx-trigger="{{ poll_trigger }}" hx-swap="outerHTML"{% else %} data-finished="{{ job.status }}" data-state="{{ state.key }}" data-title="{{ state.label }}: {{ job.title }}" data-summary="{{ state.label }}. {{ state.message }}"{% endif %}>
+<div id="job-status" class="job-status"{% if not job.finished %} hx-get="/jobs/{{ job.id }}/status?v={{ status_version|default(job.version) }}" hx-trigger="{{ poll_trigger }}" hx-swap="outerHTML"{% else %} data-finished="{{ job.status }}" data-title="{{ state.label }}: {{ job.title }}" data-summary="{{ state.label }}. {{ state.message }}"{% endif %}>
   {# The tag, the words, and the next step at the end of the same row (ux-visual-design #3,
      #17): the review while decisions are open, the download once the file can go to
      students. A state that asks the owner something first (the language, a cut-off file)

@@ -65,9 +65,6 @@ if TYPE_CHECKING:
 # Room for the multipart boundaries and the small text fields around the file itself.
 FORM_OVERHEAD_BYTES = 64 * 1024
 INSPECT_TIMEOUT_S = 30.0
-# Files in one upload (each becomes a document of its own; `routes.jobs`).
-MAX_FILES_PER_UPLOAD = 10
-
 # Status code per rejection code.
 REJECTION_STATUS = {
     "missing_file": 400,
