@@ -600,8 +600,7 @@ RETIRED_FLAGS: dict[str, Any] = {
     "pipeline.witness_reconcile.MIN_GLYPH": 1.0,
     "pipeline.witness_reconcile.OVERLAP_SHARE": 0.5,
     "pipeline.witness_reconcile.TIE_BELOW": 0.05,
-    # The page math pass (deleted 2026-12-13): off in production. Its agreement lift is now
-    # plain code, always on, as the setting's default was.
+    # The page math pass (deleted 2026-12-13): off in production; its agreement lift is always on.
     "FEATURE_PAGE_MATH": False,
     "PAGE_MATH_MODEL": None,
     "ANTHROPIC_EFFORT_PAGE_MATH": None,

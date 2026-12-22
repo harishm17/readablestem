@@ -838,14 +838,6 @@ evidence, and every check above runs on them as it does on a text layer:
 - **Messages.** A failed check of the text says "the characters drawn in the PDF" (`Check.drawn`, set by
   `mark_drawn`), and the live check of an edit that matches says "it matches the characters the PDF draws".
 
-## Flag policy (withdrawn 2026-12-05)
-
-A calibrated rule (`pipeline/flag_policy.py`, setting `FLAG_POLICY`) once turned an accepted equation
-into a required decision when a small logistic model said it looked like the readings that turned out
-wrong. It is gone: on held-out equations it asked about 25 and 4 were wrong, so it spent a mark on
-a reading that was right six times in seven. The code, the setting, its fitted constants and the
-held-out record are deleted. Stored results that carry the check `equation.flag_policy` still load
-and still show its sentence (`web/messages.py`). The history stays in docs/eval.md and the changelog.
 
 ## Sign and relation check (equations)
 
@@ -1017,24 +1009,6 @@ symbol streams (letter weight left out):
 - layout found the span and the reader did not: unchanged (the confidence is not lowered for it).
 
 Agreement never overrides a text-layer check.
-
-## Page math pass (removed)
-
-The page math pass (one cheap-model call per page that placed the equations over layout's own,
-[ADR 0006](decisions/0006-page-math-pass.md)) was removed on 2026-12-13 with the layout hook, the
-`FEATURE_PAGE_MATH`, `PAGE_MATH_*` and `ANTHROPIC_EFFORT_PAGE_MATH` settings and its prompt. It was off
-in production. The confidence lift on agreement it had a setting for is plain code and always on. A
-stored result with a `page_math` summary still loads (the field is ignored). Its measurements stay in
-[eval-page-math.md](eval-page-math.md).
-
-## Page witness (removed)
-
-The page witness, one call per math page that read every formula and was laid against the formulas layout found, was
-removed on 2026-12-13. It was off in production: the one measurement, on 12 development papers with Sonnet as the
-witness (docs/eval-equation-round5.md), found no change in any reading and no detection addition. The page reader
-(docs/steps.md, "The page reader") now reads typed pages that hold math in one call. A stored result that still has
-`witness_*` fields loads, and the fields are ignored. `EquationFix.other_latex` stays: the page reader's reading and
-the crop's, where they differ, are shown beside each other (docs/web.md, "The other reading").
 
 ## Course notation (equations)
 
@@ -1555,14 +1529,3 @@ decorative rules were added; the prompt versions have changed since.
   be. The model sometimes mentions the data table in its description despite the
   prompt; with the table only offered (or removed), that sentence may point at a table
   the student file does not have.
-
-## Second automated check (removed)
-
-The second automated check, a second model asked fixed questions about each accepted figure and
-equation ([ADR 0005](decisions/0005-decisions-api.md): the OpenAI Decisions API, and later the same
-check on Claude, T2-20), was removed on 2026-12-14 with its canaries, the `DECISIONS_*`,
-`CLAUDE_SECOND_CHECK`, `CLAUDE_CHECK_*` and `CLAUDE_CANARY*` settings, its prompts and its
-`ops decisions-canary` and `ops claude-canary` commands. It was off in production. A stored result
-whose fixes hold `verifications` still loads (the field is ignored), and a proof recording's
-`"t": "verify"` rows are skipped on replay. Its measurements stay in docs/eval.md and the dated eval
-notes.

@@ -1228,8 +1228,6 @@ class Fix(BaseModel):
     # size, and the review screen asks once for the whole group. None when on its own.
     group_key: str | None = None
     group_size: int | None = None
-    # Results stored before 2026-12-14 may hold `verifications`, the answers of a second
-    # automated check that is gone; the key is ignored when they load.
     # Results made before the main model read every equation first only: what asking the main
     # model again did after a cheap first reading. "same" or "changed" (its LaTeX against the
     # cheap answer's, whitespace aside), "failed" (it gave no usable answer; the cheap one
@@ -1586,8 +1584,6 @@ class ImagePagesSummary(BaseModel):
     # Pages the page reader was asked about and could not read that stay as layout read them
     # (maths pages, mixed pages): counted here, not in `fell_back`, which is pages kept as images.
     left_typed: int = Field(default=0, exclude_if=lambda v: not v)
-    # Results stored before 2026-12-14 may hold `second_reader`, the counts of a second reading
-    # of handwritten equations that is gone; the key is ignored when they load.
 
 
 class SourceProblem(BaseModel):
@@ -1727,7 +1723,6 @@ class DocumentResult(BaseModel):
     # (index = this result's page), so the page markers can say "PDF page 31" for a page
     # without a printed label. Empty for a document that is not a part.
     source_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # The page math pass (ADR 0006); None when the flag was off, and left out of the JSON.
     # The page order step (`pipeline.page_order`); None when the switch was off.
     page_order: PageOrderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The pages the page reader takes and why (`PageRoute`); left out of the JSON when none.
@@ -1772,14 +1767,11 @@ class CallFact(BaseModel):
     """One request a conversion sent to a model, with the page it was about. Content-free:
     codes, counts, seconds and dollars (`pipeline.step_facts`)."""
 
-    # A `ModelCall.step` (rows stored before 2026-12-14 may also say "second_reader" or
-    # "second_check", requests of an optional second reading or check that are gone).
-    step: str
+    step: str  # a `ModelCall.step`
     page: int | None = None  # 0-based; None for a request about the whole document
     model: str = ""
-    # Whether it is in the job's call count. Every request is now; rows stored before
-    # 2026-12-14 may hold an optional second reading or check that was not, whose dollars only
-    # counted toward the job's limits.
+    # Whether it is in the job's call count: every request is, but for some in rows stored
+    # before 2026-12-14.
     counted: bool = True
     input_tokens: int = 0  # the whole prompt, cached and cache-written tokens included
     cached_input_tokens: int = 0

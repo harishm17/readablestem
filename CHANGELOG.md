@@ -26,6 +26,9 @@
   long descriptions and uses course notation as production does. Production output is unchanged.
 - `MODEL_PROVIDER` defaults to `anthropic`, the production value (it was `openai`): a run without
   the setting needs `ANTHROPIC_API_KEY` and has the Anthropic allowance a page.
+- Comments and guides that told the history of deleted steps (the flag policy, the page math
+  pass, the page witness, the second automated check, the page classifier's versions) are gone;
+  the measurements stay in the eval notes and the decision records.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

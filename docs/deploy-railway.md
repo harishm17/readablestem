@@ -130,10 +130,9 @@ Already set by hand on the web service: `ENV=prod`, `PORT=8080`, `BASE_URL=https
 `DATABASE_URL`, `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `SESSION_SECRET`, `CRON_TOKEN`,
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CONTACT_EMAIL`, `ADMIN_EMAILS`,
 `DAILY_SPEND_CAP_USD=10`, `PER_USER_DAILY_PAGE_QUOTA=300`, `TRUSTED_PROXY_HOPS=1`, the `FEATURE_*` and `EQUATION_*`
-variables (their production values: "Feature flags in production" below). The `DECISIONS_*` variables
-of the removed second automated check (ADR 0005) left `.railway/railway.ts` on 2026-12-14: the next
-`railway config plan` lists them as deletions, and deleting them from the service changes nothing. `SIGNUP_MODE` and the open-tier variables in the next
-table are also set on web; the app starts without them, in `allowlist` mode.
+variables (their production values: "Feature flags in production" below). `SIGNUP_MODE` and the
+open-tier variables in the next table are also set on web; the app starts without them, in
+`allowlist` mode.
 
 `PORT` must stay `8080`: the Dockerfile's start command is fixed to that port, and Railway
 sends its health check to `$PORT`. `.railway/railway.ts` leaves the start command to the image.
