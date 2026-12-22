@@ -118,7 +118,6 @@ ANTHROPIC_EFFORT_IMAGE_PAGES = { value = "unset", source = "not stated; code def
 ANTHROPIC_NOTICE_IN_SYSTEM = { value = true, source = "not stated; code default", reason = "The same answers on the development sets and 6-10% less per call once the cache is warm.", eval = "docs/eval.md" }
 PAGE_ORDER_MODEL = { value = "unset", source = "not stated; code default (the cheap model)", reason = "not stated", eval = "none" }
 PAGE_ORDER_MAX_OUTPUT_TOKENS = { value = 16000, source = "not stated; code default" }
-TABLE_FILE_FACTS = { value = false, source = "not stated; code default (new in port/table-figure-scan-facts, off until a measurement and a re-recording, docs/tables.md)", reason = "Off because it changes every table request (the words printed in the box go with the crop and the prompt is another), so the recorded table answers stop matching; turning it on comes with a re-recording and a pipeline version bump.", eval = "none" }
 FIGURE_LABELS_ALWAYS = { value = false, source = "not stated; code default (new in port/table-figure-scan-facts, docs/steps.md \"Figures\")", reason = "Off because it changes every figure request (the labels printed in the figure go with it and the prompts say what they are for), so the recorded figure answers stop matching; turning it on comes with a re-recording and a pipeline version bump.", eval = "none" }
 FIGURE_MODEL_MAX_EDGE_PX = { value = "unset", source = "not stated; code default" }
 ACCEPT_CONFIDENCE_BY_MODEL = { value = {}, source = "not stated; code default" }

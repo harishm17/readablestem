@@ -163,7 +163,6 @@ from readablestem.pipeline import (
     step_facts,
     table_math,
     table_step,
-    tables,
     tagged,
     text_pass,
 )
@@ -1007,11 +1006,9 @@ def step_key(
     context_text: str | None,
     options: ConversionOptions,
     settings: Settings,
-    words: Sequence[tables.PrintedWord] = (),
 ) -> str:
     """What a step's stored fix depends on, as a digest: the element (its text layer is
-    checked against the answer), the picture, the nearby text sent with it, a table's words
-    (`layout.table_words`, only when there are any), the conversion
+    checked against the answer), the picture, the nearby text sent with it, the conversion
     options (notation, exam mode, feature flags), every behaviour setting (models, efforts,
     switches) and the conversion code with its prompts (`code_identity`). Equal keys mean
     the same question, asked and handled the same way. Of the options, the key holds those
@@ -1025,8 +1022,6 @@ def step_key(
         _options_read(element.kind, options),
         _behaviour(settings),
     ]
-    if words:
-        parts.append(repr(words))
     return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
 
 
@@ -1128,9 +1123,6 @@ class _Task:
     context_text: str | None
     # An inline equation's line with its span boxed (`layout.crop_line`).
     line_png: bytes | None = None
-    # A table's words with their places in its crop (`layout.table_words`, `TABLE_FILE_FACTS`);
-    # empty when the setting is off or the PDF prints none in the box.
-    words: tuple[tables.PrintedWord, ...] = ()
     # The equation is a table's cell (`table_math.tied_ids`): it is never made a picture.
     tied: bool = False
 
@@ -1184,8 +1176,6 @@ def _run_step(
     started = time.perf_counter()
     try:
         extra: dict[str, Any] = {"line_png": task.line_png} if task.line_png is not None else {}
-        if task.words:
-            extra["words"] = task.words
         fix = step(
             element,
             task.png,
@@ -1474,18 +1464,6 @@ class _Run:
             log.warning("line crop failed: %s", type(exc).__name__)
             return None
 
-    def table_words(self, element: Element, png: bytes) -> tuple[tables.PrintedWord, ...]:
-        """The words the PDF prints in a table's box with their places in its crop, when
-        `TABLE_FILE_FACTS` is on; none otherwise, or for what is not a table, a page with no
-        text there, or a failed read (the step then works as it did)."""
-        if not self.settings.table_file_facts or element.kind is not Kind.TABLE:
-            return ()
-        try:
-            return tuple(layout.table_words(self.pdf_bytes, element, png))
-        except Exception as exc:
-            log.warning("table words failed: %s", type(exc).__name__)
-            return ()
-
     def read_glyphs(self, element: Element) -> None:
         """Keep the glyphs under an equation and beside it with the element
         (`Element.glyphs`): the evidence of every check of a reading against the PDF.
@@ -1530,7 +1508,6 @@ class _Run:
             return
         self.raise_if_fatal()  # a step may have failed while this element was being cut
         line_png = self.line_crop(element)
-        words = self.table_words(element, png)
         self.read_glyphs(element)
         if self.cache is not None:
             key = step_key(
@@ -1539,7 +1516,6 @@ class _Run:
                 self.contexts.get(element.id),
                 self.options,
                 self.settings,
-                words,
             )
             kept = self.cache.lookup(element, key)
             if kept is None and element.kind is Kind.EQUATION:
@@ -1562,7 +1538,6 @@ class _Run:
                 png,
                 self.contexts.get(element.id),
                 line_png,
-                words,
                 tied=element.id in self.tied,
             ),
             client=self.client,

@@ -83,7 +83,7 @@ hallucinations.
 |---|---|---|
 | Equation | `main_model`, every equation (display or inline, short or long) | an answer made by `cheap_model` after the main call failed is held to what a cheap answer is held to (its own accept bar and every check); with no second reader it is a decision (`fallback_not_reread`), see below |
 | Figure | `main_model`, with `image_detail="low"` if the figure is tiny (no side longer than 72 pt, one inch on the page), else `"high"`. Nothing on the closed list can hold a description against the file, so a description is never delivered on the cheap model's word | the check `figure.fallback_reading` with `fallback_not_reread`: a decision |
-| Table | `main_model` ([tables.md](tables.md)); only a table whose answer cannot fit the main model's output room (`too_long`, `TABLE_FILE_FACTS` on, off in production) is read by the cheap model alone | the check `table.fallback_reading` with `fallback_not_reread`: a decision, a "not a data table" verdict included |
+| Table | `main_model`, every table ([tables.md](tables.md)) | the check `table.fallback_reading` with `fallback_not_reread`: a decision, a "not a data table" verdict included |
 | Image page | `image_pages_model`, else `main_model` ([ADR 0007](decisions/0007-image-pages.md)) | every fix made from the page carries `image_page.fallback_reading` / `fallback_not_reread`: a decision |
 
 Why the main model reads first (2026-12-05, review 98): a cheap start added a call and a delay
@@ -1364,35 +1364,12 @@ full description is in [tables.md](tables.md). In short:
   through the same `JobBudget` reservations; `BudgetExceeded` propagates.
 - The answer is rows of cells (text, LaTeX for math cells, header flags, spans), placed
   as HTML places them. The PDF's own words for the table are not sent to the model: they
-  are the input of the checks, as an equation's text layer is. With `TABLE_FILE_FACTS` on
-  (off in code and in production; turning it on needs a `PIPELINE_VERSION` bump) they are
-  sent, see "With `TABLE_FILE_FACTS`" below.
+  are the input of the checks, as an equation's text layer is.
 - Checks: the grid and its headers (`grid_problems`, no header at all); agreement with
   the local grid from detection (rows x columns, merged cells); the cell-text bijection
   (the words, numbers and meaningful symbols of the text cells equal the PDF's words,
   row by row when the grids agree); math cells through the LaTeX and MathML validators
   and this page's symbol, sign and style rules against the PDF glyphs in their place.
-- With `TABLE_FILE_FACTS` on, the request carries the words the PDF prints inside the table's
-  box, each with its place in the crop (left, top, right, bottom in crop pixels, a raised
-  digit written raised, `10⁵`), fenced as `<table_words>` in the context (`layout.table_words`,
-  `table_step.words_block`, at most 8,000 characters; a longer list ends with "(N more words
-  are not listed)"), and the prompt is `table_facts.md`. They say which letter, digit, sign and
-  exponent a cell holds, not where the cells are: the draft grid from detection is not sent,
-  because it is wrong on about half of tables and a reading checked against a grid it was
-  shown is not checked. A page the file draws as vector strokes has no words and the request
-  is the crop and the caption. The cell text is compared with the printed words both ways by
-  words and numbers (`printed_words_code`: every word of the answer's text cells is printed in
-  the box, and every printed word is in a cell; a line-break hyphen or a split or glued word is
-  spacing only); when the answer's grid agrees with the local grid, its structure is still
-  compared (rows x columns, merged cells, row by row). A reviewer's re-check of such a table
-  (`web.review.table_checks`, O-219) gets the words the stored element has
-  (`table_step.stored_words`: the cells of the grid read from the PDF, else its text; the
-  places are not kept, the checks compare words only) and the same rule; a table rebuilt
-  without them keeps the checks it had. A table whose size is known to pass the main model's
-  output limit (`too_long`: its slots times `OUTPUT_TOKENS_PER_SLOT` over
-  `MAX_OUTPUT_TOKENS`) is never sent to the main model: its answer would be cut off. The
-  cheap model reads it alone and the answer asks (`fallback_not_reread`) when it is usable;
-  otherwise it is the case of no usable answer below. Off, the request, the prompt and the checks are what they were.
 - Tiers: every check passed -> ACCEPTED, none; only spacing or a cosmetic math style ->
   ACCEPTED, optional; any other failure -> NEEDS_REVIEW, required;
   not a data table -> the grid read from the PDF written as its text in reading order,

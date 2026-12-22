@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
+
+- Removed the setting `EQUATION_FILE_FACTS` (off in production, never on) with everything only it
+  used: the module `pipeline/file_account.py`, the prompt `equation_file` and two stored equation
+  fields. Conversion output is unchanged.
+- Removed the setting `TABLE_FILE_FACTS` (off in production, never on) with everything only it
+  used: the list of printed words sent with a table, the prompt `table_facts`, and the rule that
+  sent a very large table to the cheap model alone. The vendor document no longer mentions it.
+  Conversion output is unchanged.
+
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 
 - A passage the page reader left out that the text-layer check cannot put back (20 letters or

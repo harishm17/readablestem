@@ -187,7 +187,6 @@ const profileVariables = [
   "PAGE_IMAGE_CACHE_MB",
   "PAGE_ORDER_MAX_OUTPUT_TOKENS",
   "PAGE_ORDER_MODEL",
-  "TABLE_FILE_FACTS",
 ];
 
 export default defineRailway(() => {

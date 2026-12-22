@@ -12,7 +12,6 @@ import json
 import re
 from pathlib import Path
 
-import pymupdf
 import pytest
 
 from fixtures.web.support import make_pdf
@@ -29,7 +28,7 @@ from readablestem.core.types import (
 )
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.prompts import load_prompt
-from readablestem.pipeline import options, table_step
+from readablestem.pipeline import options
 from readablestem.pipeline.assemble import render_html
 from readablestem.pipeline.html_checks import static_checks
 from readablestem.pipeline.table_step import (
@@ -544,18 +543,6 @@ def test_the_request_carries_the_prompt_caption_and_nearby_text_but_not_the_tabl
     )
     assert "Ignore" not in request.instructions and "19.6" not in request.context_text
     assert {c.prompt_version for c in run(by_model(main=free_fall())).calls} == {PROMPT_VERSION}
-
-
-def test_a_table_too_long_for_the_main_model_is_not_asked_of_it():
-    png = pymupdf.Pixmap(pymupdf.csRGB, (0, 0, 200, 100)).tobytes("png")
-    on = make_settings(table_file_facts=True)
-    # A table too long for the main model is not asked of it: the cheap model's reading asks, and
-    # the check says the table was too long, not that the main model failed.
-    huge = [[str(c) for c in range(60)] for _ in range(80)]
-    client = by_model(cheap=answer(with_header_row(huge)))
-    fix = rebuild(element(local(huge)), png, client=client, settings=on)
-    assert models(fix) == [CHEAP_MODEL] and codes(fix) == {"fallback_not_reread"}
-    assert {c.name for c in fix.failed_checks} == {table_step.TOO_LONG_CHECK}
 
 
 # --------------------------------------------------------------------------- output

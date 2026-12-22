@@ -382,7 +382,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MIN_OUTPUT_TOKENS",
         "MAX_OUTPUT_TOKENS",
         "NUMERIC_SHARE",
-        "CONTEXT_CHARS",
     ),
     "readablestem.pipeline.heading_step": (
         "ACCEPT_AT",

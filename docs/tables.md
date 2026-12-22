@@ -587,7 +587,7 @@ answer is strict structured output (`TableOutput`, `extra="forbid"`):
 
 | Field | What it holds |
 |---|---|
-| `is_data_table` | true for values read against row or column labels; false for text in boxes, a list of terms, a form, a figure, a table of contents, an equation or a matrix. With `TABLE_FILE_FACTS` on (`table_facts.md`): true for cells in rows and columns read against row or column labels, a cell holding a number, a word or a whole sentence; false only for something else: a figure or diagram, a form with blanks, a table of contents, an equation, a matrix, or running text set in columns with no cells (layout has already decided the crop is a table) |
+| `is_data_table` | true for values read against row or column labels; false for text in boxes, a list of terms, a form, a figure, a table of contents, an equation or a matrix |
 | `caption` | a caption printed inside the image, else empty (never used: see below) |
 | `rows[].cells[]` | each printed cell once, left to right, top to bottom: `text` exactly as printed, `latex` for a math cell (words in `\text{}`), `header` (`col`, `row` or `none`), `row_span`, `col_span` |
 
@@ -600,29 +600,6 @@ untrusted data by the client. It is **not** sent the PDF's own words for the tab
 those are what its answer is checked against, as the equation step keeps an equation's
 text layer from the model. A model that had copied them could pass the checks with a
 flattened exponent (10⁵ is "105" in most text layers).
-
-**With `TABLE_FILE_FACTS` on** (off in code and in production; the prompt is `table_facts.md`,
-and turning it on needs a `PIPELINE_VERSION` bump) the model also sees the words the PDF prints
-inside the table's box, fenced as untrusted data by the client. The words come with their places
-(left, top, right and bottom in pixels of the crop) and with a raised digit or sign written
-raised (`10⁵`; `layout.table_words`, built from the same glyph grouping the local grid uses).
-They are the file's account of which letter, digit, sign and exponent a cell holds; they are not
-an account of structure: the prompt says the image decides rows, columns, spans and headers.
-The **draft grid** from detection is not sent. It is wrong on about half of tables, and a
-reading checked against a grid it was shown is not checked. The cell text of the answer is
-compared with the words both ways (every word of the answer's text cells is printed in the box
-and every printed word is in a cell), so a model that copied the list wrongly still fails the
-check. A list over 8,000 characters is cut (`words_block`: "N more words are not listed"), and a
-page drawn as vector strokes has no words and no list. One known gap: `table_words` reads the
-page's text rows without the set of glyphs that layout has covered by a picture, so a word under
-a drawing in the box may be listed. A reviewer's re-check of such a table (O-219) is made
-against the words the stored element has, with the same rule (`table_step.stored_words`).
-
-A table whose size is known to pass the main model's output limit (`table_step.too_long`)
-is read by the cheap model alone, when the switch is on: the main model's answer would be cut
-off. The answer asks a person (`fallback_not_reread`) when it is a usable data table, whatever its
-checks say, since nobody read it again; otherwise the table takes the existing "could not be read" path (the local grid with first-row
-headers, NEEDS_REVIEW, or FAILED with the image kept when there is no local grid).
 
 A positional check of the structure (each cell's words fall in one rectangle that holds no
 other cell's words, the cells of a column share a vertical band with the columns running left

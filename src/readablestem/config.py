@@ -113,17 +113,6 @@ class Settings(BaseSettings):
     # Output limit of one page's call, thinking included: 16,000 is what the development
     # measurement ran with (a page of a hundred lines answers with about as many numbers).
     page_order_max_output_tokens: int = Field(default=16000, ge=1024, le=32000)
-    # What the file knows goes with a request (SW55 parts c, d and f, WS6.12 part 3; docs/steps.md,
-    # docs/tables.md). Each is its own switch because the paid run measures each arm alone. Off:
-    # every request and every output is byte for byte what it was before. On, a switch that
-    # changes a request also changes its prompt (`models/prompts/*_facts.md`, beside today's),
-    # so the recorded answers of the requests it changes stop matching, and `PIPELINE_VERSION`
-    # must be bumped in the change that turns it on.
-    # (c) The table reader is given the words the PDF prints inside the table's box with their
-    # places, its cell text is compared with them both ways, the prompt no longer calls a table of
-    # sentences a non-table, and a table whose answer would pass the output limit is not asked of
-    # the main model.
-    table_file_facts: bool = False
     # WS6.12 part 3: the labels printed inside a figure go with every figure request, not only
     # with long descriptions, and all three figure prompts say what they are for.
     figure_labels_always: bool = False
