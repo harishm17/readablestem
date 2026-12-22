@@ -579,7 +579,7 @@ def _restorable(
     element = built.elements[left.owner]
     if element.kind not in _TEXT_KINDS or element.preformatted or element.term_end is not None:
         return None
-    if element.links or element.colour_runs or element.script_runs:
+    if element.links or element.script_runs:
         return None
     if line not in _cites(element.source_hint):
         return None

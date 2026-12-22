@@ -222,7 +222,6 @@ def test_links_keep_safe_schemes_only_and_scripts_become_runs(tmp_path):
     run = paragraph.script_runs[0]
     assert run.kind == "sup" and (paragraph.text or "")[run.start : run.end] == "2"
     # the colour a source sets on words is counted as on the PDF path; body-dark text is not
-    assert paragraph.colour_runs == []
     assert [(n.code, n.count) for n in reading.notices if n.code == "colour_used"] == [
         ("colour_used", 1)
     ]

@@ -115,10 +115,7 @@ Measured on the 12 development papers and the 73 recorded corpus uploads (review
 main-model request was answered by the cheap model, so the fallback path changes no recorded
 result; it covers what production does during a main-model outage.
 
-`Fix.escalation` (`same` / `changed` / `failed` / `skipped`) was the record of a cheap start
-the main model read again, and of the skipped second reading of an answer at 0.80 or more.
-Neither exists since 2026-12-05; the field is read from stored results and written by no step.
-Results stored before then keep the note `equation.single_reading` / `single_reading` (read
+Results stored before 2026-12-05 keep the note `equation.single_reading` / `single_reading` (read
 once, accepted); no new result gets it ([ADR 0012](decisions/0012-earned-marks.md)).
 
 ## Status rules

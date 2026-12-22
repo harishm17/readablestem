@@ -4954,8 +4954,7 @@ A light grey counts; so does any real color. Headings are not counted. The count
 with the number of colored passages as its count and no text of the document. It tells the
 instructor that the converted file does not keep color, so a meaning that only color carried
 (answers in red) has to be said in words. No color is named: the pass has no table of color
-names. (`FEATURE_COLOUR`, which kept these passages as `Element.colour_runs` and wrote them in
-a darkened color, was deleted on 2026-12-14; it was never on in production.)
+names.
 
 ### Bold, italic and fixed-pitch words (F-510)
 

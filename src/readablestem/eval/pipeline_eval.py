@@ -1820,7 +1820,6 @@ def _page_pass_fields(element: Element, fix: Fix | None) -> dict[str, Any]:
         "page_status": element.page_status,
         "page_latex": element.page_latex,
         "page_reading": reading,
-        "escalation": fix.escalation if fix is not None else None,
     }
 
 

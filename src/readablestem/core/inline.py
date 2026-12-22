@@ -31,7 +31,6 @@ from typing import Any
 from readablestem.core.types import Element, Link, Note, Run, ScriptRun
 
 # Every field of `Element` that holds spans of its text (stretches: a start and an end).
-# `Element.colour_runs` is not one: nothing writes it now, and a stored one is not written.
 SPAN_FIELDS = ("links", "script_runs", "runs")
 # The field of the notes (points).
 NOTE_FIELD = "notes"

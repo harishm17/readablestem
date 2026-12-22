@@ -38,6 +38,8 @@
 - A stored figure no longer repeats its data basis under the two older names
   (`data_values_from_text`, `data_table_added`); they are still read. docs/deploy.md says how far
   back a release can be rolled back.
+- Two stored fields nothing wrote are gone: `Element.colour_runs` (colored passages are counted,
+  as before) and `Fix.escalation`. A result stored with either still loads.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

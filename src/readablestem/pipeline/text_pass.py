@@ -81,7 +81,6 @@ from readablestem.core.page_checks import make
 from readablestem.core.types import (
     INLINE_MARKER_RE,
     BBox,
-    ColourRun,
     DocumentResult,
     Element,
     Kind,
@@ -1030,13 +1029,13 @@ def is_run_colour(rgb: tuple[int, int, int], body: tuple[int, int, int] | None) 
     return True
 
 
-def _without(
+def _pieces_outside(
     runs: list[tuple[int, int, tuple[int, int, int]]], links: Sequence[Link], text: str
-) -> list[ColourRun]:
-    """Colour runs minus the linked text (a link is written in the link colour), each
-    piece trimmed of spaces and kept only when it has a letter or digit."""
-    out: list[ColourRun] = []
-    for start, end, rgb in runs:
+) -> int:
+    """How many pieces of the runs are left without the linked text (a link is written in
+    the link colour); a piece counts only when it has a letter or digit."""
+    count = 0
+    for start, end, _ in runs:
         pieces = [(start, end)]
         for link in links:
             pieces = [
@@ -1046,23 +1045,18 @@ def _without(
                 if part[0] < part[1]
             ]
         for s, e in pieces:
-            while s < e and text[s].isspace():
-                s += 1
-            while e > s and text[e - 1].isspace():
-                e -= 1
             piece = text[s:e]
-            if INLINE_MARKER_RE.search(piece) or any(c.isalnum() for c in piece):
-                out.append(ColourRun(start=s, end=e, rgb=rgb))
-    return out
+            count += bool(INLINE_MARKER_RE.search(piece) or any(c.isalnum() for c in piece))
+    return count
 
 
 def colour_runs(
     element: Element, aligner: _Aligner, body: tuple[int, int, int] | None, links: Sequence[Link]
-) -> list[ColourRun]:
-    """The element's coloured runs (offsets into its text), links left out."""
+) -> int:
+    """How many coloured passages the element has, links left out."""
     candidates = aligner.glyphs_in(element)
     if not any(is_run_colour(g.rgb, body) for g in candidates):
-        return []
+        return 0
     glyphs, alignment = aligner.of(element)
     runs = labelled_runs(
         element.text or "",
@@ -1070,7 +1064,7 @@ def colour_runs(
         lambda i: glyphs[i].rgb if is_run_colour(glyphs[i].rgb, body) else None,
         across_markers=True,
     )
-    return _without(runs, links, element.text or "")
+    return _pieces_outside(runs, links, element.text or "")
 
 
 # A style that covers this share of an element's characters or more is the block's own style
@@ -1768,13 +1762,12 @@ def annotate(
         own = _guessed_links(element, own, targets, _wraps(element, aligner))
         if own:
             links[element.id] = own
-    coloured: dict[str, list[ColourRun]] = {}
     body = body_colour(g for glyphs in pdf.glyphs.values() for g in glyphs)
-    for element in elements:
-        if element.kind in RUNNING_KINDS and element.text:
-            found_runs = colour_runs(element, aligner, body, links.get(element.id, []))
-            if found_runs:
-                coloured[element.id] = found_runs
+    coloured = sum(
+        colour_runs(element, aligner, body, links.get(element.id, []))
+        for element in elements
+        if element.kind in RUNNING_KINDS and element.text
+    )
     struck: dict[str, list[Run]] = {}
     inline_equations = {e.id: e for e in elements if e.kind is Kind.EQUATION}
     for element in elements:
@@ -1830,7 +1823,7 @@ def annotate(
     for (page, owner), count in sorted(unclear.items()):
         notices.append(make("link_text_unclear", page=page, element_id=owner, count=count))
     if coloured:  # found, not kept: say so once, with how many passages
-        notices.append(make("colour_used", count=sum(len(r) for r in coloured.values())))
+        notices.append(make("colour_used", count=coloured))
     notices.extend(notice_rules.from_runs(updated))
     notices.extend(struck_not_kept(updated, aligner, pdf.strikes))
     if form := sum(len(v) for v in pdf.fields.values()):
@@ -1846,7 +1839,7 @@ def annotate(
         source,
         notices,
         annotations=pdf.annotations,
-        colour_runs=sum(len(r) for r in coloured.values()),
+        colour_runs=coloured,
         deleted_runs=found,
         style_runs=dict(style_counts),
     )

@@ -21,7 +21,7 @@ import re
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import date
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import (
@@ -706,18 +706,8 @@ class Link(_Span):
         return self
 
 
-Channel = Annotated[int, Field(ge=0, le=255)]
 # BCP 47-ish: "en", "en-US", "zh-Hant-TW" (the assembler's own check, `_clean_lang`).
 LANG_TAG = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")
-
-
-class ColourRun(_Span):
-    """Coloured text in an element's `text`: the colour as printed in the PDF (sRGB). The
-    text pass makes them only to count coloured passages; none is stored now. Kept so a result
-    stored with FEATURE_COLOUR on (deleted 2026-12-14) still loads; the assembler does not
-    write a stored one."""
-
-    rgb: tuple[Channel, Channel, Channel]
 
 
 class ScriptRun(_Span):
@@ -1168,10 +1158,8 @@ class Element(BaseModel):
     # PowerPoint export), cleaned. A proposal only: the figure step shows it to the model
     # as context, and offers it to a reviewer when the model has no usable description.
     source_alt: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    # Links in `text` (offsets into `text` as stored, markers included). `colour_runs` is
-    # always empty now; a stored one still loads (`ColourRun`).
+    # Links in `text` (offsets into `text` as stored, markers included).
     links: list[Link] = Field(default_factory=list)
-    colour_runs: list[ColourRun] = Field(default_factory=list)
     # Raised and lowered runs of the text (`ScriptRun`), written as <sup> and <sub>.
     script_runs: list[ScriptRun] = Field(default_factory=list)
     # Marked runs of the text (`Run`: struck text). Left out of the JSON when empty, so an
@@ -1237,13 +1225,6 @@ class Fix(BaseModel):
     group_size: int | None = None
     # Results stored before 2026-12-14 may hold `verifications`, the answers of a second
     # automated check that is gone; the key is ignored when they load.
-    # Results made before the main model read every equation first only: what asking the main
-    # model again did after a cheap first reading. "same" or "changed" (its LaTeX against the
-    # cheap answer's, whitespace aside), "failed" (it gave no usable answer; the cheap one
-    # stood) or "skipped" (the cheap answer's only reason to be asked again was a confidence
-    # just below the accept bar). Never set now. Left out of the JSON when None, so a record
-    # without it is unchanged.
-    escalation: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # The reviewer's description in words of an item kept as an image (an equation, a
     # table, a page): written as the image's alt text instead of the PDF's own text or
     # the fixed words (T3-16). Cleaned and checked like any alt text (`web.review`); None
