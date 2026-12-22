@@ -43,6 +43,8 @@ What is specific to Claude:
   (thinking included, as billed) and `reasoning_tokens` the thinking part when reported.
 - Outcomes: `stop_reason == "refusal"` is `refused` (`stop_details` is read only then, for
   its category code in the log); `max_tokens` (or a full context window) is
+  `invalid_output`; `schema_enforcement_failed` (the models after 5.5: a billed answer that
+  does not match its schema) is sent once more to the same model and is then
   `invalid_output`; `RateLimitError`, a status of 500 or more (529 overloaded included),
   `APIConnectionError` and other API errors are `api_error`, `APITimeoutError` is
   `timeout`; a 400 (`BadRequestError`) is `api_error` and not retried.
@@ -135,6 +137,9 @@ CACHE_LEAD_WAIT_S: Final = 30.0
 _FINISHED: Final = frozenset({"end_turn", "stop_sequence"})
 # Cut off: by `max_tokens` (thinking included) or by the context window.
 _CUT_OFF: Final = frozenset({"max_tokens", "model_context_window_exceeded"})
+# The answer cannot match its schema (the models after 5.5; HTTP 200, billed, the content cut
+# short or empty). The request is valid, so the same model is asked once more.
+_SCHEMA_FAILED: Final = "schema_enforcement_failed"
 
 
 @dataclass(frozen=True)
@@ -317,7 +322,11 @@ class AnthropicVisionClient:
             charged += charge
             if reply.billed_unseen:
                 unseen += charge
-            if not reply.retryable or len(replies) > self._settings.model_max_retries:
+            if reply.code == _SCHEMA_FAILED:
+                again = [r.code for r in replies].count(_SCHEMA_FAILED) == 1
+            else:
+                again = reply.retryable and len(replies) <= self._settings.model_max_retries
+            if not again:
                 break
             try:
                 reservation = self._budget.reserve(estimate)
@@ -684,7 +693,7 @@ class AnthropicVisionClient:
                 code=stop,
                 served_by=served_by,
             )
-        if stop in _CUT_OFF:
+        if stop in _CUT_OFF or stop == _SCHEMA_FAILED:
             return _Reply(
                 "invalid_output", usage=usage, charge=charge, code=stop, served_by=served_by
             )

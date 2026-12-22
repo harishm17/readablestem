@@ -305,6 +305,19 @@ def test_max_tokens_is_invalid_output_with_its_usage_recorded():
 # --- errors, retries, charges ---------------------------------------------------------
 
 
+@pytest.mark.parametrize("second, outcome", [("end_turn", "ok"), (None, "invalid_output")])
+def test_an_answer_that_never_matched_its_schema_is_asked_once_more(no_backoff, second, outcome):
+    failed = message_body(text='{"latex": "x', stop_reason="schema_enforcement_failed")
+    wire = Wire(failed, message_body(stop_reason=second or "schema_enforcement_failed"))
+    budget = make_budget()
+    parsed, call = run(wire, budget=budget)
+    assert (parsed is not None, call.outcome) == (outcome == "ok", outcome)
+    assert len(wire.requests) == 2 and wire.body(0) == wire.body(1)
+    # Both answers are billed.
+    assert call.output_tokens == 100
+    assert budget.spent_usd == pytest.approx(call.cost_usd) and call.cost_usd > 0
+
+
 def test_rate_limit_is_retried_after_the_wait_the_server_asked_for(no_backoff):
     wire = Wire(
         httpx2.Response(429, json=error_body("rate_limit_error"), headers={"retry-after": "3"}),
