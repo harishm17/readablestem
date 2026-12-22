@@ -38,6 +38,11 @@
   {% if (job.error_code or "").startswith("source_") and state.key.startswith("stopped") and (job.error_detail or {}).get("kind") != "docx" %}
   <p class="hint"><a href="/help/latex">What this message means</a></p>
   {% endif %}
+  {# The last new conversion of a finished document ended without a file: the one shown is
+     from before it (web/retry.py, `stop`). #}
+  {% if state.unfinished %}
+  <p class="gap-note" id="unfinished-note">{{ state.unfinished }}</p>
+  {% endif %}
   {# What of a finished job was not converted, beside its open decisions (a partly
      converted job says it as its message). #}
   {% if state.key != "partly_converted" %}{% for gap in state.gaps %}

@@ -115,6 +115,11 @@ class Job(Base):
     opt_in_retention: Mapped[bool] = mapped_column(Boolean, default=False)
     retain_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # When the job last went into the queue: its upload, "Try again", a re-run, or a stopped
+    # worker's job put back. How long it has waited is measured from here (`web.health`, the job
+    # page); `started_at` is the last claim, which a job queued again keeps from its earlier
+    # run. NULL: a row an older release queued, which counts from its upload.
+    queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Worker lease: a RUNNING job whose lease expired is requeued (crash recovery).
@@ -243,6 +248,14 @@ class Job(Base):
     rerun_version: Mapped[str | None] = mapped_column(String(32))
     cap_base_usd: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
     cap_base_calls: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # A finished document converted again keeps its result, crops and file until the new run
+    # stores its own. `before_run` is what else the row said of it when the run was asked for
+    # (`web.retry.Before`), so a run that ends without a result puts it back (`web.retry.stop`);
+    # NULL when no such run is waiting or converting. `unfinished_code` and `unfinished_at` say
+    # why and when the last one ended so, until the next begins: the job page's notice.
+    before_run: Mapped[dict | None] = mapped_column(JSON)
+    unfinished_code: Mapped[str | None] = mapped_column(String(64))  # category, never text
+    unfinished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(back_populates="jobs")
     blobs: Mapped[list[Blob]] = relationship(

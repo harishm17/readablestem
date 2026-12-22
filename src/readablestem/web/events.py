@@ -376,21 +376,30 @@ def record_upload(
 def record_finished(factory: sessionmaker[Session], settings: Settings, job_id: str) -> None:
     """`finished` for a job the worker has just finished or failed: its outcome as a code
     ("done", "done:scanned_pages", "failed:timeout") and the seconds since upload (what
-    the instructor waited, queue included)."""
+    the instructor waited, queue included). A run that failed on a document that still has its
+    earlier file (`Job.unfinished_code`) is a failure."""
     if not settings.events_enabled:
         return
     try:
         with session_scope(factory) as session:
             job = session.execute(
                 select(
-                    Job.user_id, Job.status, Job.error_code, Job.created_at, Job.finished_at
+                    Job.user_id,
+                    Job.status,
+                    Job.error_code,
+                    Job.created_at,
+                    Job.finished_at,
+                    Job.unfinished_code,
+                    Job.unfinished_at,
                 ).where(Job.id == job_id)
             ).one_or_none()
             if job is None or job.status not in {JobStatus.DONE, JobStatus.FAILED}:
                 return
-            status = str(job.status)
-            code = f"{status}:{job.error_code}" if job.error_code else status
-            started, finished = as_utc(job.created_at), as_utc(job.finished_at)
+            status, error, ended = str(job.status), job.error_code, job.finished_at
+            if job.unfinished_code:
+                status, error, ended = str(JobStatus.FAILED), job.unfinished_code, job.unfinished_at
+            code = f"{status}:{error}" if error else status
+            started, finished = as_utc(job.created_at), as_utc(ended)
             seconds = (
                 round((finished - started).total_seconds(), 1) if started and finished else None
             )

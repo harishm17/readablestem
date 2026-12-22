@@ -763,8 +763,8 @@ def job_view(
     )
     since = None
     slow_s = 0.0
-    if with_page and job.status == JobStatus.QUEUED and not job.retries:
-        since = as_utc(job.created_at)
+    if with_page and job.status == JobStatus.QUEUED:
+        since = as_utc(job.queued_at) or as_utc(job.created_at)
         slow_s = job_page.slow_after(wait_s)
     elif with_page and job.status == JobStatus.RUNNING:
         since = as_utc(job.started_at) or as_utc(job.created_at)

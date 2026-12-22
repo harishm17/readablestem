@@ -2544,20 +2544,20 @@ def cancel_job(request: Request, job_id: str, user: UserDep) -> Response:
     begun stops at once and its pages come back (when they were counted today); one a worker
     has begun is asked to stop, and the worker ends it at its next beat (`web.worker`) with
     nothing returned. Either way the upload is kept: "Convert it" starts it again, or it can be
-    deleted."""
+    deleted. A finished document that was being converted again is finished again, with the file
+    it had (`web.retry.stop`)."""
     ctx = get_ctx(request)
     enforce(request, "retry_user", user.id)
     now = utcnow()
     gave_back = False
     at_once = False
+    kept_file = False
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER, lock=True)
         owned_id = job.id
         if job.status == JobStatus.QUEUED:
             at_once = True
-            job.status = JobStatus.FAILED
-            job.error_code = states.CANCELED
-            job.finished_at = now
+            kept_file = not retry_rules.stop(job, states.CANCELED, now)
             if not job.attempts and utc_today(as_utc(job.created_at)) == utc_today(now):
                 gave_back = give_back_pages(session, user.id, job.page_count, day=utc_today(now))
             stopped = True
@@ -2580,7 +2580,9 @@ def cancel_job(request: Request, job_id: str, user: UserDep) -> Response:
     if at_once:
         flash(
             request,
-            "Canceled. Your file is kept; you can convert it later or delete it.",
+            "Canceled. The file from before the new conversion is still here."
+            if kept_file
+            else "Canceled. Your file is kept; you can convert it later or delete it.",
             undo=False,
             kind="success",
         )

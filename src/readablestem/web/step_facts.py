@@ -129,7 +129,8 @@ def measured(
             settled_usd=float(job.cost_usd or 0.0),
             counted_calls=int(job.model_calls or 0),
             wall_s=(job.finished_at - job.started_at).total_seconds()
-            if job.started_at and job.finished_at
+            # Started after it finished: a later run that ended without a result (`retry.stop`).
+            if job.started_at and job.finished_at and job.finished_at >= job.started_at
             else None,
         )
         for job in jobs

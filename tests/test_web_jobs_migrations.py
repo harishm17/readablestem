@@ -34,6 +34,9 @@ STATE_FACTS = "e4b8c2d6a193"
 GIVEN_BACK = "a6e2c8d4f013"  # O-493: how many times a stopped worker gave a job back
 COURSE_GRANTS = "d3a8f1c5e692"
 OUTPUT_VERSION = "a9c3e5b7d1f2"  # WS20.1: a count and a time of the changes to an output
+GOOGLE_ADDRESS = "d2b6e8a41c57"
+QUEUED_AT = "f3c9a1d7e624"  # when a job was last queued, and the file before a new run
+QUEUED_AT_COLUMNS = {"queued_at", "before_run", "unfinished_code", "unfinished_at"}
 
 # (revision, the one before it, columns it adds to jobs, tables it adds)
 CHAIN = [
@@ -47,6 +50,7 @@ CHAIN = [
     (OUTPUT_VERSION, STATE_FACTS, {"output_version", "output_changed_at"}, set()),
     (COURSE_GRANTS, "c5d9e1a3b7f4", set(), {"course_grants"}),  # WS27.1
     (GIVEN_BACK, COURSE_GRANTS, {"given_back"}, set()),
+    (QUEUED_AT, GOOGLE_ADDRESS, QUEUED_AT_COLUMNS, set()),
 ]
 
 
@@ -203,6 +207,32 @@ def test_jobs_from_before_the_output_version_get_version_1_and_the_time_of_their
             "decided": (1, "2026-10-09 05:00:00"),
             "finished": (1, "2026-10-09 01:00:00"),
             "uploaded": (1, "2026-10-09 00:00:00"),
+        }
+    finally:
+        engine.dispose()
+
+
+def test_waiting_jobs_keep_the_wait_they_had_when_the_queued_time_is_added(tmp_path):
+    """From the last start, else the upload, as the queue alarm measured it until then."""
+    url = f"sqlite:///{tmp_path}/queued-at.db"
+    migrate(url, GOOGLE_ADDRESS)
+    engine = create_engine(url)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text(INSERT_USER))
+            for job in ("finished", "started", "uploaded"):
+                conn.execute(text(INSERT_JOB), {"id": job})
+            conn.execute(text("UPDATE jobs SET status = 'queued' WHERE id <> 'finished'"))
+            conn.execute(
+                text("UPDATE jobs SET started_at = '2026-10-09 01:00:00' WHERE id <> 'uploaded'")
+            )
+        migrate(url, QUEUED_AT)
+        with engine.connect() as conn:
+            rows = conn.execute(text("SELECT id, queued_at FROM jobs")).all()
+        assert {row[0]: row[1] and str(row[1])[:19] for row in rows} == {
+            "finished": None,
+            "started": "2026-10-09 01:00:00",
+            "uploaded": "2026-10-09 00:00:00",
         }
     finally:
         engine.dispose()

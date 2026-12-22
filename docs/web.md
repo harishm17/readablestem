@@ -152,7 +152,7 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/jobs/{id}` | view | The job page: status, live progress, what is left to do, the before/after card, notices, results, language (below) |
 | GET `/jobs/{id}/status?v=` | view | Status fragment for htmx polling (204 while unchanged); changes per step. When the job has finished it answers with the status box plus the heading and `#job-body` out of band, so the open page becomes the finished page without a reload. Opened directly (no `HX-Request` header) it redirects (303) to the job page: a fragment is never a page (`web/poll.py`) |
 | GET `/jobs/{id}/progress?v=` | view | The list of steps with their counts, polled on its own outside the live region (204 while unchanged); the same redirect when opened directly. A step with counts draws a `<progress>` element with its text beside it |
-| POST `/jobs/{id}/cancel` | owner | "Cancel" on a waiting or converting document (WS11.3a). A queued job stops at once (`canceled`) and its pages come back when they were counted today; a running one is asked to stop and the worker ends it at its next reservation or beat with nothing returned. The upload is kept; "Convert it" (the retry route) starts it again without using a try |
+| POST `/jobs/{id}/cancel` | owner | "Cancel" on a waiting or converting document (WS11.3a). A queued job stops at once (`canceled`) and its pages come back when they were counted today; a running one is asked to stop and the worker ends it at its next reservation or beat with nothing returned. The upload is kept; "Convert it" (the retry route) starts it again without using a try. A finished document that was being converted again is finished again, with the file it had |
 | GET `/jobs/{id}/draft?format=&course=` | review | Asked before a draft leaves (SW21, `web/output.py`): what students would get, the banner the file will open with, "Review N decisions first" or "Download the draft anyway" for the file type asked for (`html`, `canvas`, `cartridge`, `docx`, `epub`); with none open, 303 to the finish line; 403 for a person who can only view |
 | POST `/jobs/{id}/draft` | review | "Download the draft anyway": makes the confirm token (signed with the session's secret, for this job and its current `output_version`, 10 minutes) and 303s to the download with it. Every single download of a draft without a valid token 303s to the GET above, so a typed or bookmarked address cannot skip the question; with the token the file's name ends in `-draft`, its head carries `<meta name="readablestem-state" content="draft">` and its `main` opens with "Draft: N decisions are still open. Not for students." (after the skip link, so a reader moving by landmark finds it) (in the Word, EPUB, Canvas and Cartridge files too). A person who can only view gets a 403 from every download of a draft; the student preview (`/view`) of a draft carries the same banner |
 | POST `/jobs/{id}/language` | owner | Confirm or change the document language (`lang`, one the control offers); lang_source becomes "user" and the HTML is made again |
@@ -2528,6 +2528,22 @@ parts" is, nor on a sample. The finished steps of a finished document are not ke
 so the re-run asks the model again for all of it, up to its cap, until raw answers are kept for
 the job's life.
 
+**A new run that does not finish.** A finished document that is converted again ("Convert it
+again", "Read the pages kept as pictures", "Convert the missing items") keeps its result, crops,
+file and decisions on the job until the new run stores its own, in one transaction
+(`worker.Worker._write_result`). `jobs.before_run` holds what else the row said (the outcome
+code, the finish time, the scanned pages box). A run that ends without a result goes through one
+function, `retry.stop`, whatever ended it: a failure, the time limit, 3 lost leases, a cancel, or
+access removed. It puts the job back to finished as it was, so every page and download works
+again, and stores why and when in `jobs.unfinished_code` and `jobs.unfinished_at`. The owner's
+status box then says that the new conversion did not finish and that the file is the one from
+before it (`State.unfinished`), and the same button is offered. What was spent and the pages
+counted stay. Asking again after a failure uses a try (after a cancel it does not), and a re-run
+or a reading of the scanned pages counts its spend cap from the first unfinished run's start, so
+the offer cannot be repeated without bound. While the new run waits or converts, the job shows as
+waiting or converting and its old file is not served. A document's first conversion that fails is
+stopped, as before.
+
 A conversion can stop for reasons that are nobody's fault. The job page offers a button, not
 a dead end:
 
@@ -4493,6 +4509,7 @@ test fails when a table with a user id is added without it.
   documents for 7 days by default" (server default false). Additive; the downgrade drops the column.
 - `d3a8f1c5e692` (course grants, after `c5d9e1a3b7f4`): the table `course_grants` (`course_id` FK cascade, the sign-in address in lower case, `role` `view` or `review`; unique per course and address). Additive; the downgrade drops the table.
 - `a6e2c8d4f013` (given back, after `d3a8f1c5e692`): `jobs.given_back` (integer, server default 0): how many times a stopped worker gave the running attempt back since the last "Try again". Additive; the downgrade drops the column.
+- `f3c9a1d7e624` (queued time, after `d2b6e8a41c57`): `jobs.queued_at`, the last move into the queue (jobs waiting at the migration take their last start, else their upload), and `jobs.before_run`, `jobs.unfinished_code` and `jobs.unfinished_at` ("A new run that does not finish"). Additive; the downgrade drops the columns.
 - `b7112167eb0d` (job shares): the table `job_shares` (`job_id`, the sign-in address in
   lower case, `role` `view` or `review`; unique per document and address). Additive: nothing else
   changes, and the downgrade drops the table (the shares are lost, the documents are not).

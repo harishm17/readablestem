@@ -1012,7 +1012,10 @@ Triage of what the scanners reported:
   language.
 - The Google binding (`sub` per address) holds from the migration (d2b6e8a41c57) for a user
   with no linked address. For a user who has one, the migration cannot tell which address an
-  older identity row signed in with, so each address is bound at its next Google sign-in.
+  older identity row signed in with. Until that account signs in again (its row then takes the
+  address), a Google account that is not already the user's is refused on every one of their
+  addresses. An admin who removes one of the linked addresses clears such rows, and each address
+  is then bound at its next Google sign-in: do that when the older account no longer exists.
 
 ## How to report a problem
 

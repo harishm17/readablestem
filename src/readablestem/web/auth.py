@@ -47,9 +47,9 @@ from readablestem.web import (
     forms,
     linked_emails,
     microsoft,
+    retry,
     tombstones,
 )
-from readablestem.web.database import rowcount
 from readablestem.web.db import Job, JobStatus, User, session_scope, utcnow
 from readablestem.web.deps import (
     AppContext,
@@ -179,14 +179,18 @@ def set_blocked(session: Session, email: str, *, blocked: bool) -> User | None:
 
 
 def stop_jobs_of(session: Session, user_id: str, code: str) -> int:
-    """Fail the user's queued and running jobs with `code`. Returns how many."""
-    result = session.execute(
-        update(Job)
+    """Stop the user's queued and running jobs with `code` (`retry.stop`). Returns how many."""
+    waiting = session.scalars(
+        select(Job)
         .where(Job.user_id == user_id, Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]))
-        .values(status=JobStatus.FAILED, error_code=code, finished_at=utcnow(), lease_until=None)
-        .execution_options(synchronize_session=False)
-    )
-    return rowcount(result)
+        .order_by(Job.id)
+        .with_for_update()
+    ).all()
+    now = utcnow()
+    for job in waiting:
+        retry.stop(job, code, now)
+    session.flush()
+    return len(waiting)
 
 
 def seed_admins(factory: sessionmaker[Session], emails: list[str]) -> None:

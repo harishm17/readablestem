@@ -27,7 +27,7 @@ from collections.abc import Callable
 from datetime import timedelta
 from types import FrameType
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from readablestem.config import Settings
@@ -101,9 +101,10 @@ OUR_SIDE_FAILURES = states.RETRYABLE_FAILURES - {"budget_daily"}
 
 def queue_numbers(session: Session, ctx: AppContext) -> dict[str, int]:
     """`oldest_wait_s`: how long the oldest queued document a worker could start now has
-    waited, from its last start or, if it never started, its upload (0 when there is none; a
+    waited since it last went into the queue (`Job.queued_at`; 0 when there is none; a
     document held back by today's budget or the open pool is not late). `failed_last_hour`:
-    documents that stopped with an `OUR_SIDE_FAILURES` code in the last hour."""
+    conversions that stopped with an `OUR_SIDE_FAILURES` code in the last hour, those of a
+    document that still has its earlier file (`Job.unfinished_code`) too."""
     now = utcnow()
     oldest = 0
     if not ctx.guard.cap_reached(ctx.min_headroom_usd):
@@ -112,17 +113,23 @@ def queue_numbers(session: Session, ctx: AppContext) -> dict[str, int]:
             startable.append(User.access_tier != access.OPEN)
         since = as_utc(
             session.scalar(
-                select(func.min(func.coalesce(Job.started_at, Job.created_at)))
+                select(func.min(func.coalesce(Job.queued_at, Job.created_at)))
                 .join(User, User.id == Job.user_id)
                 .where(*startable)
             )
         )
         oldest = max(0, int((now - since).total_seconds())) if since is not None else 0
+    ours, since_when = sorted(OUR_SIDE_FAILURES), now - timedelta(hours=1)
     failed = session.scalar(
         select(func.count()).where(
-            Job.status == JobStatus.FAILED,
-            Job.error_code.in_(sorted(OUR_SIDE_FAILURES)),
-            Job.finished_at >= now - timedelta(hours=1),
+            or_(
+                and_(
+                    Job.status == JobStatus.FAILED,
+                    Job.error_code.in_(ours),
+                    Job.finished_at >= since_when,
+                ),
+                and_(Job.unfinished_code.in_(ours), Job.unfinished_at >= since_when),
+            )
         )
     )
     return {"oldest_wait_s": oldest, "failed_last_hour": int(failed or 0)}

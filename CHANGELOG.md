@@ -8,6 +8,11 @@
 - Google sign-in for a person with linked addresses whose Google account was recorded before its
   address was kept: another Google account on any of their addresses is refused until the
   recorded one signs in again or an admin removes a linked address.
+- A finished document that is converted again, or has its scanned pages read, keeps its file and
+  decisions when the new conversion fails or is canceled; the page says the new one did not finish
+  and offers it again.
+- The queue alarm and the waiting time on a document's page count from when the document was last
+  queued (`jobs.queued_at`), not from its earlier run or its upload.
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 
