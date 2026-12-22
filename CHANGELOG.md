@@ -60,6 +60,10 @@
   `probe_pages(budget_s=)`, `image_page_vector.analyse(budget=)`, the `pad` of `picks`, `picks_in`
   and the ink's `region`, `intake.inspect(limits=)`, `latexml.convert(html5=, limits=)` and
   `pandoc.read(limits=)`.
+- `run.PipelineOutput` is gone: `convert_pdf` and `convert_source` return a `ConversionOutput`,
+  and the static checks are on `result.html_checks`, where they already were. The conversion
+  child no longer sends them twice. Reads that allowed for a layout, a prompt or a setting
+  without the field (`getattr` with a default) are plain attributes.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

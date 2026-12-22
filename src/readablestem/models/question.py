@@ -103,16 +103,12 @@ def effective_effort(settings: Settings, request: VisionRequest) -> str | None:
 
 
 def _notice_in_system(settings: Settings) -> bool:
-    return settings.model_provider == "anthropic" and bool(
-        getattr(settings, "anthropic_notice_in_system", False)
-    )
+    return settings.model_provider == "anthropic" and settings.anthropic_notice_in_system
 
 
 def _refusal_fallback(settings: Settings, model: str) -> bool:
     """Whether a refusal by `model` may be answered by another model (Claude only)."""
-    if settings.model_provider != "anthropic" or not getattr(
-        settings, "anthropic_refusal_fallback", False
-    ):
+    if settings.model_provider != "anthropic" or not settings.anthropic_refusal_fallback:
         return False
     from readablestem.models.anthropic_client import FALLBACK_MODELS
 

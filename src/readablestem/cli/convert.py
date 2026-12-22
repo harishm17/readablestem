@@ -355,9 +355,9 @@ def _cmd_convert(args: argparse.Namespace) -> int:
 
 def _convert(args: argparse.Namespace) -> int:
     from readablestem.pipeline.assemble import draft_banner, mark_draft
-    from readablestem.pipeline.html_checks import axe_checks, static_checks
+    from readablestem.pipeline.html_checks import axe_checks
     from readablestem.pipeline.layout import LayoutError
-    from readablestem.pipeline.run import FATAL_ERRORS, PipelineOutput, convert_pdf
+    from readablestem.pipeline.run import FATAL_ERRORS, convert_pdf
 
     settings = get_settings()
     if not args.pdf.is_file():
@@ -437,7 +437,7 @@ def _convert(args: argparse.Namespace) -> int:
             output.result.notices, census, output.result.origin
         )
     html = output.result.html
-    checks = output.checks if isinstance(output, PipelineOutput) else static_checks(html)
+    checks = output.result.html_checks
     axe = axe_checks(html) if args.axe else None
     # There is no review step here, so a file with decisions open is a draft: it says so first
     # and is worded for the person who checks it, as the draft downloaded from the web app is

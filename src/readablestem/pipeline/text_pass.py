@@ -364,8 +364,7 @@ def read_pdf(pdf_bytes: bytes, pages: Iterable[int]) -> PdfText:
     """
     wanted = sorted(set(pages))
     found = PdfText()
-    lock = getattr(layout, "_LOCK", None)
-    with lock if lock is not None else contextlib.nullcontext():
+    with layout._LOCK:
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:

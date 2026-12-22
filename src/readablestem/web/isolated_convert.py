@@ -78,7 +78,6 @@ from readablestem.core import sandbox, structure_move, triage
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.childenv import child_env
 from readablestem.core.types import (
-    Check,
     ConversionOptions,
     ConversionOutput,
     DocumentResult,
@@ -878,8 +877,6 @@ class _Conversion:
         self._reply(ident, value=value)
 
     def _done(self, header: dict[str, Any], crops: list[bytes]) -> ConversionOutput:
-        from readablestem.pipeline.run import PipelineOutput
-
         ids = header["crop_ids"]
         if not (
             isinstance(ids, list)
@@ -888,10 +885,9 @@ class _Conversion:
         ):
             raise _Protocol("crops")
         try:
-            return PipelineOutput(
+            return ConversionOutput(
                 result=DocumentResult.model_validate(header["result"]),
                 crops=dict(zip(ids, crops, strict=True)),
-                checks=[Check.model_validate(c) for c in header["checks"]],
                 facts=StepFacts.model_validate(facts) if (facts := header.get("facts")) else None,
             )
         except ValueError:  # pydantic's ValidationError

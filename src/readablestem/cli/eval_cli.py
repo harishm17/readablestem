@@ -1565,7 +1565,7 @@ def build_demo(
         result.html,
         page,
         date=date,
-        source_url=getattr(settings, "source_url", None),
+        source_url=settings.source_url,
         placeholder=client_label == "fake",
     )
     (out_dir / "index.html").write_text(html, encoding="utf-8")

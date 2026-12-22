@@ -489,4 +489,4 @@ def _finish(
         stats.model_calls,
         stats.cost_usd,
     )
-    return pipeline.PipelineOutput(result=result, crops=run.crops, checks=checks, facts=facts)
+    return ConversionOutput(result=result, crops=run.crops, facts=facts)

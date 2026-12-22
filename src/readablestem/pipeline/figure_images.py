@@ -70,8 +70,7 @@ def _lock() -> contextlib.AbstractContextManager[object]:
     web app re-renders on request threads while its worker may be cropping)."""
     from readablestem.pipeline import layout
 
-    lock = getattr(layout, "_LOCK", None)
-    return lock if lock is not None else contextlib.nullcontext()
+    return layout._LOCK
 
 
 def clear_cache() -> None:
