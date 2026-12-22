@@ -7,7 +7,8 @@
    `alt_guideline`. Every control is a form field or a button, so it all works without
    JavaScript. #}
 {% from "_hear.html" import hear_button %}
-{% from "components/forms.html" import submit_button with context %}
+{% from "components/forms.html" import form, submit_button with context %}
+{% from "_crop.html" import crop_image, region_image %}
 {% from "components/fields.html" import field, field_classes, field_error, field_aria %}
 
 {# Every decision form (the `form` macro writes the CSRF and request tokens): the view to
@@ -38,6 +39,35 @@
 <p class="speech"><span class="speech-label">From your PDF a screen reader gets</span> nothing here: the PDF has no text for this equation.</p>
 {% endif %}
 {{ hear_button(item) }}
+{% endmacro %}
+
+{# Places of one page with the same doubt and the same answer (routes/review.py
+   `SameGroupView`): each with its picture and what is proposed for it, in full, then the one
+   button that accepts the ones still waiting. A place's name opens it alone. `own(place)`: the
+   link to its own card. `page`: draw the page here for places with no picture of their own
+   (the review screen has it beside the card). #}
+{% macro same_places(sg, own, hidden, page=False) %}
+{% set n = sg.members|length %}
+<p class="group-question">{% if n %}The same question for {{ "this place" if n == 1 else "these " ~ n ~ " places" }}. Look at {{ "it" if n == 1 else "each one" }}, then accept {{ "it" if n == 1 else "them together" }}, or open one to answer it on its own.{% else %}Each place is decided. Open one to change it.{% endif %}</p>
+{% if page and sg.needs_page %}{{ region_image("/jobs/" ~ job.id ~ "/pages/" ~ sg.page ~ ".png", "Page " ~ sg.page ~ " of the PDF.", sg.page_size, "page " ~ sg.page, lazy=true) }}{% endif %}
+<ul class="member-list">
+  {% for p in sg.places %}
+  <li class="member" id="member-{{ p.element_id }}">
+    <p class="member-where"><a href="{{ own(p) }}">{{ p.label }}</a>{% if not p.pending %}: {{ p.status_label|lower }}{% elif not p.offers_accept %}: open it to decide{% endif %}</p>
+    {% if p.crop_url %}{{ crop_image(p, p.label ~ " in the PDF.") }}{% endif %}
+    <p>{% if p.mathml %}{{ p.mathml }}{% elif p.decorative %}Decoration: a screen reader skips it.{% elif p.alt %}{{ p.alt }}{% else %}<span class="read-text" dir="auto"{% if p.read_lang %} lang="{{ p.read_lang }}"{% endif %}>{{ p.read_text or "(no text)" }}</span>{% endif %}</p>
+  </li>
+  {% endfor %}
+</ul>
+{{ field_error("group-error-" ~ sg.key, sg.error) }}
+{% if sg.accepts %}
+{% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ sg.key, {"class": "inline-form"}) %}
+  {{ hidden }}
+  <div class="decide-row" id="group-actions-{{ sg.key }}" tabindex="-1">
+    <button type="submit" name="action" value="accept" class="button" data-role="accept">Accept {{ "it" if sg.accepts == 1 else "all " ~ sg.accepts if sg.accepts == n else sg.accepts ~ " of the " ~ n }}</button>
+  </div>
+{% endcall %}
+{% endif %}
 {% endmacro %}
 
 {# The LaTeX of an equation. With `live` (the review screen), htmx checks it as it is typed (a

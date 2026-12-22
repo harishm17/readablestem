@@ -93,7 +93,7 @@ from typing import Any
 import defusedxml.ElementTree as DET
 
 from readablestem.core.mathchars import STYLE_GROUPS, char_variant
-from readablestem.pipeline.output_chars import ADOBE_PIECES, GAP
+from readablestem.pipeline.output_chars import ADOBE_PIECES, GAP, NOT_TEXT
 
 MINUS = "minus"
 PLUS = "plus"
@@ -215,7 +215,7 @@ _ASCII_DIGRAPHS = (
 # \longleftarrow "←−"). A real minus can touch the same head ("OB −−→ OA" is a minus and
 # an arrow over OA, "x ←−1" is x \gets -1), so a glued run is one uncertain minus (or
 # equals) and the head counts as an arrow. Two heads joined by a shaft are one arrow.
-# The outline decode names a drawn extensible shaft `⎯` (U+23AF, a horizontal line extension).
+# The extension piece of an arrow (glyph name `arrowhorizex`) is `⎯` (U+23AF).
 _SHAFT = re.escape("\N{MINUS SIGN}\N{HORIZONTAL LINE EXTENSION}" + "".join(sorted(_ANY_DASH)))
 _RIGHT_HEADS = "→⇒↦"
 _LEFT_HEADS = "←⇐"
@@ -223,20 +223,6 @@ _GLUED = re.compile(
     f"[{_SHAFT}]+(?=[{_RIGHT_HEADS}])|(?<=[{_LEFT_HEADS}])[{_SHAFT}]+"
     f"|=+(?=[{_RIGHT_HEADS}])|(?<=[{_LEFT_HEADS}])=+"
 )
-# A drawn bar the decode names `⎯` is the shaft of an arrow only where `_GLUED` takes it as one
-# (before a head that points right, after one that points left: `x → ⎯∞` is an arrow and a
-# minus). Anywhere else it is what MathJax draws a long minus from, and compares as a minus.
-_LONE_BAR = re.compile(
-    f"(?<![{_LEFT_HEADS}\N{HORIZONTAL LINE EXTENSION}])\N{HORIZONTAL LINE EXTENSION}+"
-    f"(?![{_RIGHT_HEADS}\N{HORIZONTAL LINE EXTENSION}])"
-)
-
-
-def bars_as_minus(text: str) -> str:
-    """`text` with each drawn bar (U+23AF) that is not an arrow's shaft as a minus sign."""
-    return _LONE_BAR.sub(lambda m: "\N{MINUS SIGN}" * len(m.group()), text)
-
-
 # Relations TeX stacks from two glyphs, which the text layer gives one after the other:
 # two arrow heads joined by a shaft ("⇐⇒" for \iff, "←→"), \cong as ∼ over = ("∼="), and
 # newtx's \mapsto as its bar and an arrow ("↦→", "↦−→" for \longmapsto).
@@ -259,6 +245,11 @@ _UNDER_OVER = frozenset({"mover", "munder", "munderover"})
 _ANNOTATIONS = frozenset({"annotation", "annotation-xml"})
 
 
+def sign_class(ch: str) -> str | None:
+    """The class of a sign or relation character (any dash is a minus here), or None."""
+    return MINUS if ch in _DASHES else _SIGNS.get(ch)
+
+
 def _unknown_arrow(ch: str) -> bool:
     """An arrow or harpoon not in `_SIGNS` (↪, ⇌, ↑): it may print as any arrow."""
     if ch in _SIGNS or unicodedata.category(ch) not in ("Sm", "So"):
@@ -277,13 +268,11 @@ _NO_SIGN = (ADOBE_PIECES - _ARROW_EXTENDERS) | {"\uf6be"}
 
 
 def _unnamed(ch: str) -> bool:
-    """A glyph the PDF could not name (private use or the replacement character) that may
-    be any sign: not one of the pieces and letters of `_NO_SIGN` or `_ARROW_EXTENDERS`.
-    U+FFFD stays any sign: Tectonic writes brace pieces there, but newtx writes \\cong and
-    vector accents there too. So does the text layer's gap mark, a glyph the file does not name."""
-    if ch in _NO_SIGN or ch in _ARROW_EXTENDERS:
-        return False
-    return ch in ("\N{REPLACEMENT CHARACTER}", GAP) or unicodedata.category(ch) == "Co"
+    """A glyph the PDF could not name (`output_chars.NOT_TEXT`: private use, a control, the
+    replacement character, the gap mark) that may be any sign: not one of the pieces and
+    letters of `_NO_SIGN` or `_ARROW_EXTENDERS`. U+FFFD stays any sign: Tectonic writes brace
+    pieces there, but newtx writes \\cong and vector accents there too."""
+    return ch not in _NO_SIGN and ch not in _ARROW_EXTENDERS and bool(NOT_TEXT.match(ch))
 
 
 # KaTeX's \not glyph (`\@not` in its symbol table, font KaTeX_Main), laid over a relation.

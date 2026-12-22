@@ -377,8 +377,8 @@ def _list_markers(
     # it in reading order, or the one just above or below it at the same x.
     capitals = sorted(
         (c for c in candidates if _capital_letter(c)),
-        key=lambda c: (page_of[id(c)], c.row.column == "R", c.row.baseline),
-    )  # in reading order: a page's left column, then its right
+        key=lambda c: (page_of[id(c)], c.row.column.replace("S", "L"), c.row.baseline),
+    )  # in reading order: a page's columns from the left (`regions._side` names them)
     in_column: dict[tuple[int, str], list[_MarkerCandidate]] = {}
     for c in capitals:
         in_column.setdefault((page_of[id(c)], c.row.column), []).append(c)

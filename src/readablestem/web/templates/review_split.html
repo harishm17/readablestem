@@ -19,7 +19,7 @@
    and the links (UX review BW11). #}
 {% block skip_links %}<a class="skip-link" href="#decision-title">Skip to the decision</a>{% endblock %}
 
-{% from "_review_shared.html" import error_line, speech_lines, latex_field, alt_fields, keep_original, own_choices, own_notes, figure_choices, figure_fallback with context %}
+{% from "_review_shared.html" import error_line, speech_lines, latex_field, alt_fields, keep_original, own_choices, own_notes, figure_choices, figure_fallback, same_places with context %}
 {% from "_review_shared.html" import hidden_fields as shared_hidden with context %}
 {% from "components/fields.html" import field, field_classes, field_error, field_aria %}
 {% macro hidden_fields() %}{{ shared_hidden("split") }}{% endmacro %}
@@ -459,6 +459,8 @@
 {{ decide_row(item, "decide-" ~ eid) }}
 {% endmacro %}
 
+{% macro own_place(place) %}/jobs/{{ job.id }}/review?item={{ place.element_id }}#decision-title{% endmacro %}
+
 {# The two direct answers for a group still waiting. The advice (web/heading_groups.py)
    decides which is the main button and goes first; the other stays one click away. When the
    advice is bold text, the A key does not press "Keep as headings" (data-anyway, app.js): one
@@ -660,7 +662,7 @@
       <dl class="keys">
         <div data-key="n"><dt><kbd>N</kbd></dt><dd>next decision</dd></div>
         <div data-key="p"><dt><kbd>P</kbd></dt><dd>previous decision</dd></div>
-        <div data-key="a"><dt><kbd>A</kbd></dt><dd>{% if panel.item %}{{ panel.item.accept_label }}{% elif panel.group %}Keep as headings{% else %}accept{% endif %}</dd></div>
+        <div data-key="a"><dt><kbd>A</kbd></dt><dd>{% if panel.item %}{{ panel.item.accept_label }}{% elif panel.same %}accept all of them{% elif panel.group %}Keep as headings{% else %}accept{% endif %}</dd></div>
         <div data-key="e"><dt><kbd>E</kbd></dt><dd>edit (go to the field)</dd></div>
       </dl>
       <p class="hint">The list names only the keys this decision can use. On until you turn them off. A key does nothing while you type or hold Ctrl, Alt, Shift or Command. A never presses “Accept anyway” or a choice for a whole page: those need a press.</p>
@@ -762,6 +764,7 @@
     {% if panel.mode == "item" and panel.status_class == "pill-optional" %}<p class="hint">It was accepted: nothing to change unless you disagree.{% if panel.item and panel.item.can_check %} Looks right records that you checked it.{% endif %}</p>{% endif %}
     {% if panel.show_on_page %}<p class="on-page"><a href="{{ panel.show_on_page }}">Show on the page</a></p>{% endif %}
     {% if panel.notice %}{{ notice_body(panel) }}
+    {% elif panel.same %}{{ same_places(panel.same, own_place, hidden_fields()) }}
     {% elif panel.group %}{{ group_body(panel) }}
     {% elif panel.pages %}{{ page_group_body(panel) }}
     {% elif panel.item.kind == "equation" %}{{ equation_body(panel) }}
@@ -770,7 +773,7 @@
     {% elif panel.item.kind in ("paragraph", "list_item") %}{{ text_body(panel) }}
     {% else %}{{ heading_body(panel) }}{% endif %}
 
-    {% if panel.item or panel.group or panel.pages %}
+    {% if panel.item or panel.same or panel.group or panel.pages %}
     {# Details, the report link and what is behind them: one disclosure, so the decision itself
        has fewer competing controls. #}
     <details class="more-box" id="more-about">
@@ -788,6 +791,7 @@
       </div>
       {% endif %}
       {% if panel.item %}{{ report_link(job.id, panel.item.element_id, panel.item.label) }}
+      {% elif panel.same %}{{ report_link(job.id, panel.same.key, panel.same.kind) }}
       {% elif panel.group %}{{ report_link(job.id, panel.group.key, "repeated heading “" ~ panel.group.text ~ "”") }}
       {% elif panel.pages %}{{ report_link(job.id, panel.pages.key, panel.pages.title) }}{% endif %}
     </details>

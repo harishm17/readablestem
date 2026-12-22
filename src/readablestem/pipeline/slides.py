@@ -39,11 +39,9 @@ back a `Deck`, and then applies it (`layout._analyze_document`). Deterministic, 
    replaced by `\\only<2>{B}`) stays, as a step: "step 1 of 2" is added to its heading.
 4. Titles: the frame title is the largest text in the top third of the page (at least 1.15 x
    the body; a line that is only a formula is no title), and always a heading; its lines are
-   one title when they follow each other in one size. What lies above it in the page's
-   headline (section and subsection names, a drawn bar) is furniture and is dropped, and slide
-   numbers alone in the top or bottom band are too. The
-   headline's text is kept as `Deck.context` for the page, so a reader of the record can still
-   see which section a frame was in.
+   one title when they follow each other in one size. Slide numbers alone in the top or bottom
+   band are dropped. What else stands above the title (section names, a drawn bar) goes only
+   when it repeats, as on any page (`layout.furniture._MarginFilter`).
 """
 
 from __future__ import annotations
@@ -65,9 +63,7 @@ PAPER_SIZES = ((792.0, 612.0), (842.0, 595.0), (1008.0, 612.0), (1190.0, 842.0))
 PAPER_TOLERANCE = 6.0
 MIN_TITLE_RATIO = 1.15  # the frame title's font size over the body's
 TITLE_ZONE = 0.35  # the frame title is in this top share of the page
-HEADLINE_ZONE = 0.2  # a headline bar is in this top share
-BAR_WIDTH = 0.6  # a drawn bar is at least this share of the page wide ...
-BAR_HEIGHT = 0.18  # ... and at most this share of its height
+BAR_HEIGHT = 0.18  # a drawn bar the title is printed on is at most this share of the page deep
 NUMBER_BAND = 0.12  # a slide number alone is in this top or bottom share
 # Most of a deck's pages have a title. The titled files among the 22 landscape ones of the corpus
 # (decks of 6 to 39 pages) have a title on 91 to 100 % of their pages; the files that are not
@@ -184,8 +180,6 @@ class Deck:
     # Kept page -> (its place among the frame's kept pages, how many) when there are several.
     steps: dict[int, tuple[int, int]] = field(default_factory=dict)
     titles: dict[int, Title] = field(default_factory=dict)
-    # Each kept page's headline text (section and subsection names), top to bottom.
-    context: dict[int, tuple[str, ...]] = field(default_factory=dict)
     frames: list[tuple[int, ...]] = field(default_factory=list)  # pages of each frame, as read
     # Each page of a deck -> its number (1, 2, ...) among the file's decks, kept only when the
     # file holds several decks or a deck has a title (`DECK_REASON`).
@@ -483,14 +477,6 @@ def _read_frame(deck: Deck, frame: Sequence[PageView], titles: dict[int, Title])
     for view in kept:
         if (title := titles.get(view.number)) is not None:
             deck.titles[view.number] = title
-            above = [
-                row.text.strip()
-                for row in sorted(view.rows, key=lambda r: (r.bbox[1], r.bbox[0]))
-                if row.bbox[3] <= title.bbox[1] + 0.2 * (title.bbox[3] - title.bbox[1])
-                and row.text.strip()
-            ]
-            if above:
-                deck.context[view.number] = tuple(above)
 
 
 def _inside(box: BBox, other: BBox) -> float:
@@ -550,14 +536,14 @@ def finish(
     sizes: dict[int, tuple[float, float]],
     title_reasons: Sequence[str] = (),
 ) -> list[Element]:
-    """The elements with the deck's furniture removed and each frame title a heading.
+    """The elements with the slide numbers removed and each frame title a heading.
 
-    Dropped, with the inline equations they own: a page's headline (a paragraph above the
-    frame title that is smaller than it, and a drawn bar across the page), and a slide
-    number alone in the top or bottom band. A title that layout read as a paragraph, or that
-    a headline bar took as its label (a themed bar is a picture, and the title is printed on
-    it), becomes a heading, with `title_reasons` (layout's own for a title by its size); a
-    step's heading says which step it is. `order` is renumbered."""
+    A slide number alone in the top or bottom band is dropped. What else a theme repeats from
+    slide to slide the margin filter has dropped already (`furniture._MarginFilter`); a line or
+    a picture above a title that no other slide shows is content, and stays. A title that layout
+    read as a paragraph, or that a drawn bar took as its label (the title is printed on it),
+    becomes a heading, with `title_reasons` (layout's own for a title by its size); a step's
+    heading says which step it is. `order` is renumbered."""
     gone: set[str] = set()
     updates: dict[str, dict] = {}
     titled = {
@@ -570,7 +556,7 @@ def finish(
     numbered = _number_places(elements, sizes)
     for e in elements:
         title = deck.titles.get(e.page)
-        width, height = sizes.get(e.page, (0.0, 0.0))
+        height = sizes.get(e.page, (0.0, 0.0))[1]
         text = (e.text or "").strip()
         if e.kind == Kind.PARAGRAPH and height and _SLIDE_NUMBER.match(text):
             near = e.bbox[3] <= NUMBER_BAND * height or e.bbox[1] >= (1 - NUMBER_BAND) * height
@@ -579,18 +565,7 @@ def finish(
                 continue
         if title is None or e.kind not in (Kind.PARAGRAPH, Kind.FIGURE, Kind.HEADING):
             continue
-        bar = (
-            e.kind == Kind.FIGURE
-            and (e.bbox[2] - e.bbox[0]) >= BAR_WIDTH * width
-            and e.bbox[1] <= HEADLINE_ZONE * height
-            and (e.bbox[3] - e.bbox[1]) <= BAR_HEIGHT * height
-        )
-        headline = (
-            e.kind == Kind.PARAGRAPH
-            and (e.bbox[1] + e.bbox[3]) / 2 < title.bbox[1]
-            and e.bbox[1] <= HEADLINE_ZONE * height
-            and (e.font_size or 0.0) <= 0.8 * title.size
-        )
+        bar = e.kind == Kind.FIGURE and e.bbox[3] - e.bbox[1] <= BAR_HEIGHT * height
         if e.kind != Kind.FIGURE and _is_title(e, title):
             update: dict = {}
             if e.kind == Kind.PARAGRAPH:
@@ -615,8 +590,6 @@ def finish(
             _mark_step(update, e, deck)
             updates[e.id] = update
             titled.add(e.page)
-        elif bar or headline:
-            gone.add(e.id)
     # An inline equation goes with its paragraph.
     gone |= {e.id for e in elements if e.parent_id in gone}
     # A deck that starts on a title slide: the element that is its title is a heading, the

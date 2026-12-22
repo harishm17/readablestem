@@ -165,6 +165,9 @@ class LayerLine:
     number: int
     text: str
     bbox: tuple[float, float, float, float]
+    # Each character of the line's spans with the font that stores it, for the check of the
+    # answer (`page_reader_layer_check`); not in the prompt.
+    glyphs: tuple[tuple[str, str], ...] = ()
 
 
 def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
@@ -207,7 +210,10 @@ def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
             x0, y0, x1, y1 = (float(v) for v in line["bbox"])
             lines.append(
                 LayerLine(
-                    len(lines) + 1, re.sub(r"\s+", " ", "".join(parts)).strip(), (x0, y0, x1, y1)
+                    len(lines) + 1,
+                    re.sub(r"\s+", " ", "".join(parts)).strip(),
+                    (x0, y0, x1, y1),
+                    tuple((s["font"], char) for s in spans for char in s["text"]),
                 )
             )
     return lines

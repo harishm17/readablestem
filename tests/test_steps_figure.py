@@ -84,11 +84,10 @@ def test_invalid_alt_fails():
 # ------------------------------------------------------------------------ decorative
 
 
-def test_decorative_alt_is_forced_empty_and_the_contradiction_reviewed():
-    fix = run(by_model(main=out("A blue border", 0.99, decorative=True, figure_type="other")))
-    assert fix.figure is not None and fix.figure.alt == "" and fix.figure.decorative
-    # Writing alt text for a figure it calls decorative contradicts the prompt.
-    assert codes(fix) == {"decorative_conflict"} and fix.status == Status.NEEDS_REVIEW
+def test_a_figure_called_decorative_and_described_is_written_with_its_description():
+    fix = run(by_model(main=out("A blue border", 0.92, decorative=True, figure_type="other")))
+    assert fix.figure is not None and fix.figure.alt == "A blue border"
+    assert not fix.figure.decorative and fix.status == Status.ACCEPTED
 
 
 @pytest.mark.parametrize("figure_type", ["chart", "diagram", "table_image", "text_image"])
@@ -96,7 +95,7 @@ def test_decorative_alt_is_forced_empty_and_the_contradiction_reviewed():
 def test_decorative_informative_figure_type_is_never_accepted(figure_type, bbox):
     """Decorative hides the figure from screen-reader users; a chart, diagram or table
     marked decorative was ACCEPTED on confidence alone."""
-    answer = out("Line graph of v vs t", 0.96, decorative=True, figure_type=figure_type)
+    answer = out("", 0.96, decorative=True, figure_type=figure_type)
     client = by_model(main=answer, cheap=answer)
     fix = run(client, figure_element(bbox=bbox) if bbox else None)
     assert fix.status == Status.NEEDS_REVIEW and "decorative_conflict" in codes(fix)

@@ -358,18 +358,15 @@ class Settings(BaseSettings):
     # Claude stops scaling a picture down).
     image_pages_dpi: int = Field(default=200, ge=72, le=400)
     # Compare each converted page's ink with the regions its blocks account for, and make
-    # a stretch the reading left out a required decision (`pipeline.image_page_omission`). On a
-    # page the page reader read from its picture the same check gives an optional note until it
-    # is measured there (`page_reader_build.READER_INK_CHECK_REQUIRED`).
+    # a stretch the reading left out a required decision (`pipeline.image_page_omission`).
     image_pages_omission_check: bool = True
     # ... and read the stretch from a picture of just that part, so that what the first reading
     # left out is converted (with its own decision) and not only flagged
     # (`image_page.recover_omissions`). Costs a request only for a page the check flags.
     image_pages_recover_omissions: bool = True
     # On a handwritten page whose ink is vector (`page_type` says handwritten and `ink_strokes`
-    # read strokes from it), check the reading against the strokes: a letter in the other case,
-    # a script lost, added or moved, ink no block accounts for (`image_page_vector`). Each only
-    # adds a reason or an omission note; the maths stays a required decision.
+    # read strokes from it), make that comparison with the strokes, which sees pale ink
+    # (`image_page_vector`).
     image_pages_vector_checks: bool = True
     # What a job that asked for its scanned and handwritten pages to be converted may spend, per
     # PDF page of the document, and at most per job. Measured with the main model: $0.106 a page

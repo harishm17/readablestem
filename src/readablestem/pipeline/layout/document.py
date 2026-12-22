@@ -31,7 +31,7 @@ from readablestem.pipeline import (
     slides,
     tables,
 )
-from readablestem.pipeline.layout import outlines, ownership, regions
+from readablestem.pipeline.layout import ownership, regions
 from readablestem.pipeline.layout.access import (
     _LOCK,
     _check_content,
@@ -64,6 +64,7 @@ from readablestem.pipeline.layout.figures import (
     _plain_image,
 )
 from readablestem.pipeline.layout.furniture import (
+    MARGIN_PLACE_BAND,
     _margin_filter,
     _MarginFilter,
     _page_pictures,
@@ -412,8 +413,6 @@ def _read_page(
     rows = _page_rows(page, raw, kind.text.covered, ledger)
     colours = _text_colours(rows)
     paths = _page_paths(page, drawings, seen, colours)
-    if not page.rotation:  # a sideways page's drawings are read in its own frame: no decode
-        outlines.read_marks(paths, drawings, colours)
     return rows + _field_rows(fields, rows), paths, kind
 
 
@@ -467,7 +466,7 @@ def _analyze_document(
                 # margin filter, before this page is dropped): a page of tens of thousands of
                 # strokes must not stay in memory as objects.
                 height = doc[number].rect.height
-                drawn = [p for p in drawn if box_zone(p.bbox, height) is not None]
+                drawn = [p for p in drawn if box_zone(p.bbox, height, MARGIN_PLACE_BAND)]
             frags[number], paths[number], types[number] = rows, drawn, kind
     guard.settle()
     deck = _read_deck(doc, guard.live(selected), frags, types, paths, guard)

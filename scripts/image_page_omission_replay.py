@@ -3,7 +3,6 @@
     uv run python scripts/image_page_omission_replay.py replay          # every set, both arms
     uv run python scripts/image_page_omission_replay.py replay --sets hw-dev scans-dev
     uv run python scripts/image_page_omission_replay.py simulate --sets hw-dev scans-dev real
-    uv run python scripts/image_page_omission_replay.py replay --reader --sets hw-dev scans-dev
 
 `replay` runs each recorded set twice through the real pipeline with the model's recorded answers
 (`--answers-offline`: a request the file cannot answer is refused, nothing is ever sent), once
@@ -24,16 +23,6 @@ paths below are where they are kept). The equation step's recorded answers belon
 equation prompt for the typed scans, so for them most equation requests are refused: their
 primary score is not comparable with the one in the docs, only between the two arms, and the
 omission numbers do not depend on it.
-
-`--reader` replays the sets with the page reader on (`FEATURE_PAGE_READER`, `PAGE_READER_SCANS`),
-as production runs, into `.local/image-pages/omission/reader`. The check then runs on the pages
-the reader builds from their picture (`page_reader_build.ink_omissions`, an optional note there
-while `page_reader_build.READER_INK_CHECK_REQUIRED` is off), and each call is captured: the
-`reader` columns count the pages checked, those not judged (a block with no box), those flagged
-and the regions, and `reader.jsonl` under `pages/<set>` has each page's regions (thousandths of
-the page). A set whose answers file holds no reader answers has its reader requests refused, so
-its pages go the image-page way and the reader columns are 0: the reader answers must be
-recorded for that set first. The image-page columns are then the fallback pages only.
 
 The answers recorded up to 2026-12-22 are claude-opus-5-5's: replay those from a checkout of
 0.5.36, the last version that may be set to it.
@@ -67,15 +56,8 @@ ANSWERS = {
 }
 
 
-def out_dir() -> Path:
-    """Where this run's arms go: the reader's replay apart from the image-page pass's."""
-    return OUT / "reader" if os.environ.get("FEATURE_PAGE_READER") == "true" else OUT
-
-
-def environment(arm: str, reader: bool = False) -> dict[str, str]:
+def environment(arm: str) -> dict[str, str]:
     env = dict(os.environ)
-    if reader:
-        env.update(FEATURE_PAGE_READER="true", PAGE_READER_SCANS="true")
     env.update(
         FEATURE_IMAGE_PAGES="true",
         IMAGE_PAGES_MODEL="claude-opus-5-6",
@@ -104,46 +86,12 @@ def capture_into(directory: Path) -> None:
     image_page.build = spy
 
 
-def capture_reader(path: Path) -> None:
-    """Record what the ink check finds on each page the page reader built from its picture:
-    a line per page, its regions or null (not judged)."""
-    from readablestem.pipeline import page_reader_build
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("", encoding="utf-8")
-    original = page_reader_build.ink_omissions
-
-    def spy(elements, unplaced, box, ink):
-        regions = original(elements, unplaced, box, ink)
-        found = None if regions is None else [[r.x0, r.y0, r.x1, r.y1] for r in regions]
-        with path.open("a", encoding="utf-8") as out:
-            out.write(json.dumps({"regions": found}) + "\n")
-        return regions
-
-    page_reader_build.ink_omissions = spy
-
-
-def reader_numbers(path: Path) -> dict:
-    lines = (
-        [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
-        if path.is_file()
-        else []
-    )
-    judged = [x["regions"] for x in lines if x["regions"] is not None]
-    return {
-        "reader_pages": len(lines),
-        "reader_unjudged": len(lines) - len(judged),
-        "reader_flagged": sum(bool(r) for r in judged),
-        "reader_regions": sum(len(r) for r in judged),
-    }
-
-
 def run_eval(name: str, arm: str) -> dict:
     """One set, one arm, in this process (the environment is set by the caller)."""
     from readablestem.cli import eval_cli
     from readablestem.cli.main import build_parser
 
-    arm_dir = out_dir() / f"{name}-{arm}"
+    arm_dir = OUT / f"{name}-{arm}"
     arm_dir.mkdir(parents=True, exist_ok=True)
     report, items = arm_dir / "report.json", arm_dir / "items.jsonl"
     common = [
@@ -239,27 +187,24 @@ def numbers(name: str, arm: str, info: dict) -> dict:
 
 def one(name: str, arm: str) -> int:
     """`--one`: a single (set, arm), writes its numbers to OUT/<set>-<arm>.numbers.json."""
-    out = out_dir()
-    out.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     if arm == "on":
-        capture_into(out / "pages" / name)
-    reader = out / "pages" / name / f"reader-{arm}.jsonl"
-    capture_reader(reader)
+        capture_into(OUT / "pages" / name)
     info = run_real(arm) if name == "real" else run_eval(name, arm)
-    found = {**numbers(name, arm, info), **reader_numbers(reader)}
-    (out / f"{name}-{arm}.numbers.json").write_text(
+    found = numbers(name, arm, info)
+    (OUT / f"{name}-{arm}.numbers.json").write_text(
         json.dumps(found, indent=1, sort_keys=True) + "\n", encoding="utf-8"
     )
     return 0
 
 
-def replay(names: Sequence[str], reader: bool = False) -> int:
+def replay(names: Sequence[str]) -> int:
     for name in names:
         for arm in ("off", "on"):
             print(f"-- {name} {arm}", flush=True)
             proc = subprocess.run(
                 [sys.executable, str(Path(__file__)), "one", "--set", name, "--arm", arm],
-                env=environment(arm, reader), cwd=REPO, capture_output=True, text=True,
+                env=environment(arm), cwd=REPO, capture_output=True, text=True,
                 check=False,
             )  # fmt: skip
             if proc.returncode:
@@ -274,12 +219,11 @@ def replay(names: Sequence[str], reader: bool = False) -> int:
         "req/page",
         "primary",
         "silent sym/strict",
-        "reader pages/unjudged/flagged/regions",
     )
-    print("{:14} {:4} {:>5} {:>7} {:>7} {:>8} {:>8} {:>17}  {}".format(*header))
+    print("{:14} {:4} {:>5} {:>7} {:>7} {:>8} {:>8} {:>17}".format(*header))
     for name in names:
         for arm in ("off", "on"):
-            path = (OUT / "reader" if reader else OUT) / f"{name}-{arm}.numbers.json"
+            path = OUT / f"{name}-{arm}.numbers.json"
             n = json.loads(path.read_text(encoding="utf-8"))
             req = n.get("required_per_page")
             if req is None:
@@ -289,9 +233,7 @@ def replay(names: Sequence[str], reader: bool = False) -> int:
             primary_text = "-" if primary is None else f"{primary:.3f}"
             print(
                 f"{name:14} {arm:4} {n['pages']:5} {n['omitted_pages']:7} "
-                f"{n['omitted_regions']:7} {req:8.3f} {primary_text:>8} {silent:>17}  "
-                f"{n.get('reader_pages', 0)}/{n.get('reader_unjudged', 0)}/"
-                f"{n.get('reader_flagged', 0)}/{n.get('reader_regions', 0)}"
+                f"{n['omitted_regions']:7} {req:8.3f} {primary_text:>8} {silent:>17}"
             )
     return 0
 
@@ -306,7 +248,7 @@ def simulate(names: Sequence[str]) -> int:
     bins = [(0.0, 0.03), (0.03, 0.06), (0.06, 0.12), (0.12, 1.01)]
     for name in names:
         rows: list[tuple[str, float, bool]] = []
-        for meta in sorted((out_dir() / "pages" / name).glob("*.json")):
+        for meta in sorted((OUT / "pages" / name).glob("*.json")):
             png = meta.with_suffix(".png")
             if not png.is_file():
                 continue
@@ -357,8 +299,6 @@ def main() -> int:
     for command in ("replay", "simulate"):
         p = sub.add_parser(command)
         p.add_argument("--sets", nargs="+", choices=SETS, default=list(SETS))
-        if command == "replay":
-            p.add_argument("--reader", action="store_true", help="with the page reader on")
     p = sub.add_parser("one")
     p.add_argument("--set", dest="one_set", choices=SETS, required=True)
     p.add_argument("--arm", choices=("off", "on"), required=True)
@@ -367,7 +307,7 @@ def main() -> int:
     if args.command == "one":
         return one(args.one_set, args.arm)
     if args.command == "replay":
-        return replay(args.sets, args.reader)
+        return replay(args.sets)
     return simulate(args.sets)
 
 

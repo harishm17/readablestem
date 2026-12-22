@@ -152,8 +152,8 @@ Rule 4's `empty`: a reading with nothing printable (`{}`, `\text{}`, an empty ma
 every caller (`validate.check_latex`). A model's reading that is words alone with no maths in it (a
 refusal such as `\text{I cannot read this image}`, or plain prose) fails in the equation step and
 the page reader's equations (`equation_step.convert_reading`). `clean_latex` drops what a model
-adds that carries no maths: `$…$`, `\[…\]`, a Markdown code fence, `\displaystyle`, `\tag{…}`,
-`\label{…}`, `\nonumber`, `\notag`.
+adds that carries no maths: `$…$`, `\[…\]`, a Markdown code fence, and the commands that only
+change how a formula looks or number it (`pipeline/latex_spellings.py`).
 
 Rule 5's confidence: a main-model reading of an equation that no check can hold (a picture with no
 text layer, `no_characters` and the like, and no agreeing page reading) is all the step has, so a
@@ -189,28 +189,29 @@ fixes have `equation=None`; the original crop stays in the output, flagged.
 | 2 | Confidence < `abstain_confidence`, unless the figure's copy of a picture of writing or of a table was kept and its alt text is not empty | ABSTAINED | `low_confidence` |
 | 3 | Not decorative and the alt text fails an error-level check | FAILED | `invalid_alt` |
 | 3a | Confidence < `abstain_confidence` (a kept copy, from rule 2) | NEEDS_REVIEW, with its proposal | `low_confidence` |
-| 4 | Confidence >= the accept bar and no failed check other than a warning note: `too_long` (150-300 characters), `redundant_prefix`, `long_description_unsure` | ACCEPTED (review `optional` with notes, else `none`) | |
+| 4 | Confidence >= the accept bar and no failed check other than a warning note: `redundant_prefix`, `long_description_unsure` | ACCEPTED (review `optional` with notes, else `none`) | |
 | 5 | Otherwise | NEEDS_REVIEW | |
 
 A caption copy (`caption_copy`) is not a note: it describes nothing the reader does not
 already hear, so the figure has no usable description and needs a decision.
 
-The accept bar is `auto_accept_confidence`, raised to 0.95 (`DECORATIVE_ACCEPT_CONFIDENCE`)
-for decorative figures: marking a figure decorative hides it from screen-reader users
-entirely, so it needs more certainty. Decorative figures always get
-`FigureFix(alt="", decorative=True)`, whatever alt text the model wrote.
+The accept bar is `auto_accept_confidence`. An answer that calls the figure decorative and
+describes it all the same is taken as its description, judged like any other. One with no
+description gets `FigureFix(alt="", decorative=True)`.
 
-A decorative answer is also cross-checked against itself and the page. If the model's
-`figure_type` is `chart`, `diagram`, `table_image` or `text_image`, the figure has a caption, or the
-model wrote alt text anyway, the warning check `figure.decorative_consistency` fails
+Such an answer is also cross-checked against itself and the page. If the model's
+`figure_type` is `chart`, `diagram`, `table_image` or `text_image`, or the figure has a
+caption, the warning check `figure.decorative_consistency` fails
 with code `decorative_conflict`. The fix then goes to review whatever the confidence,
 (every figure is asked of the main model first).
 
 The model's word is not enough for empty alt text (WS6.4). After every step,
 `decoration.settle` keeps a decorative answer only with evidence: the picture repeats on
 the pages, it is a rule by its shape, or a person decided (docs/output.md "Decoration").
-Without evidence, an ACCEPTED decorative figure becomes NEEDS_REVIEW with review
-`required` and the warning check `figure.decoration` (`decoration_unproven`). A figure
+Without evidence, an ACCEPTED decorative figure is written with words, the file's own
+alternative text (`Element.source_alt`) or its kind ("Photo, probably decoration"), and stays
+ACCEPTED with review `optional` and the warning check `figure.decoration`
+(`decoration_unproven`): nobody is asked. A figure
 whose reading failed or abstained becomes ACCEPTED decoration (review `optional`, code
 `decoration_by_rule`) when the evidence says it is one, and stays a decision otherwise.
 
@@ -653,6 +654,18 @@ through `equation_step.reading_layer`: the step's `_evaluate`, a reviewer's edit
 (`web.edit_check.evaluate`), the review screen's table (`web.compare`) and the eval's
 "supported" test (`pipeline_eval._text_layer_supported`), so they agree about what the PDF says.
 
+**A font that names a glyph wrongly.** A journal's maths font may give "¼" for the equals sign it
+draws. A font says which character a glyph is once, for the whole file, so a wrong name is
+contradicted wherever the glyph is drawn: a stored character that the readings lack in three
+formulas or more, and in more than half of those that have it, is not believed
+(`text_layer_compare.stored_wrongly`; no list of fonts or of signs). When every formula is read,
+`equation_step.believe_fonts` replaces those glyphs with U+FFFD, the text layer's own mark for a
+glyph with no name, and makes the comparison again (`equation_step.layer_checks`, the one
+comparison: the step, this second look and a reviewer's edit share it). The file gets one note,
+`signs_misnamed`, with the number of formulas. A font whose names are exact (`GlyphContext.tex`) is
+always believed. The page reader's text-layer check asks the same question of the lines each block
+cites (`page_reader_layer_check.stored_wrongly`).
+
 **The extent.** A reading of the line goes on past the box when the math
 does: `T = 2\pi` boxed, `\sqrt{m/k}` right after it. The box's text then has fewer letters than
 the reading, and every text-layer check (symbols, numbers, case, style, signs, species) compared
@@ -748,62 +761,17 @@ replays to the same result:
   pair), an unmatched `(` or `)` at an edge goes when the text layer has fewer than the reading, a
   trailing `\text{-}`, `-` or `\cdot` and a leading `\text{-}` go when the text layer has fewer dashes or dots. Only
   punctuation: a letter or digit that is not in the text layer is what `text_layer_symbols_differ` already asks about.
-  Both counts include the marks a complete outline decode draws, so a bracket or dash the formula itself
-  draws at its edge is kept.
 - **A trailing sentence mark** (`strip_trailing_punctuation`, mirrored in `web.edit_check`; inline equations only).
-  The paragraph keeps the mark after an inline equation's marker (layout moves it there,
-  `outlines.edge_marks`), so a mark the model also transcribes is stripped from the reading, except as many
-  trailing marks as the element's own evidence draws at its end (`trailing_marks`: only a complete outline
-  decode gives that evidence). Such a mark is one layout could not move (a typed glyph lies beyond it, the run
-  wraps): stripping it from the reading as well lost it from the page, and the mark check then failed the right
-  reading (review 77, item 3). `image_page` and `image_page_check` strip with no evidence (a page read as an
-  image has no text layer), as before. The inline equation prompt (`equation.md`, rule 9: keep the punctuation
+  The paragraph keeps the mark after an inline equation's marker, so a mark the model also transcribes
+  is stripped from the reading. The inline equation prompt (`equation.md`, rule 9: keep the punctuation
   that is part of the image) agrees with it.
 - **Bold italic** (`restyle_bold_italic`). `\mathbf{x}` becomes `\boldsymbol{x}` when the PDF draws `x` in a bold
   italic font (the text layer has the bold-italic code point and no upright bold one for that letter; layout:
   `CMMIB`, newtx's `bmi`, Nimbus `MediItal`, any `BoldItalic`). A crop shows a bold vector as bold and the model
   writes `\mathbf`; `\bm` and `\boldsymbol` are what the author typed (62 equations of the development set).
 
-**A formula the PDF draws as outlines.** OpenStax PDFs (MathJax, STIX fonts) draw a formula as filled
-paths, so the box has no text. When layout's outline decode (`Element.outline`; docs/layout.md,
-"Formulas drawn as outlines") names every mark of the picture, the characters it decoded are the
-evidence, and every check above runs on them as it does on a text layer:
-
-- **One accessor.** `equation_step.evidence(element)` is the characters the PDF gives for a formula, and
-  `reading_layer` adds what a reading reaches past the box. For an element without a complete decode both are
-  `Element.text` with the span, exactly as before; for one with it the text is the span's characters, typed
-  and decoded together in the order of the page's content stream. Every reader of "the PDF's characters"
-  takes the layer (the step, `web.edit_check`, `web.compare`, `web.notation`); `Element.text`
-  stays what it was (the first model, and the readers that mean the PDF's own text: the job page's "what the
-  PDF reads aloud", the review screen's text layer). `equation.no_text_layer` and the picture blanking do not
-  apply to a complete decode; an element with a refused, unmatched, stroked or raster part keeps them.
-- **The class fold.** A decoded mark is a class of the glyph table, not one character. A reading may use any
-  member of the class (`text_layer_compare.fold_reading`: the divides sign or a vertical-line extension for a
-  drawn bar; the Cyrillic Ф for a drawn Φ). Two exceptions: the classes of rule 2 (Latin letters over Greek
-  and Cyrillic look-alikes) fold nothing, so a Greek capital for a drawn Latin letter still fails, and a class
-  the PDF also types a member of is not folded, because a typed character is compared exactly. No class has a
-  member that `signs` counts, so the fold changes the letter, number and case checks, not the sign check.
-- **`⎯`.** `signs.bars_as_minus` decides what a drawn `⎯` is, by the rule `signs` reads arrows with: a shaft before a head that points right or after one that points left (`⎯→`, `←⎯`, so `←⎯→` is one arrow), a minus anywhere else (`x → ⎯∞` is an arrow and a minus).
-- **A hyphen at an edge.** The decode tells a hyphen from a minus by its shape, and MathJax draws every maths minus as `−` and a hyphen only in text. So a hyphen it names at the edge of an inline formula is the word hyphen of "x-axis" (`x\text{-}`, the word typed after it): layout moves it, with the comma, full stop and unpartnered bracket at the edges, into the paragraph's text beside the marker (docs/layout.md, "Edge marks of an outlined formula"), and the evidence is the formula alone. The evidence itself leaves nothing out; a typed hyphen is evidence as ever. A formula whose decode is incomplete, wraps across lines or sits in a table cell keeps the marks in its picture, so a hyphen drawn at its edge counts as a mark of the formula (the marks check below); one that mixes typed characters with the drawn ones is tested with the typed glyphs' boxes as well, and a drawn mark with a typed glyph beyond it stays.
-- **The marks.** The checks above leave brackets, products other than the vector product, primes and
-  punctuation out, because a typed layer is noisy there (a hyphen that is a word's, a dot that is a layout
-  artefact). A complete decode is exact, so `pipeline/drawn_marks.py` compares it exactly:
-  `equation.drawn_marks` (severity warning, code `mark_mismatch`) takes every character of the evidence that is
-  no letter, digit, Greek letter, space or invisible operator (U+2061 to U+2064), and the same of the reading's
-  MathML (its text, as the symbol check reads it), as multisets. It runs on a decoded layer that does not reach
-  past the span (`TextLayer.decoded` and not `extended`), after the symbol and sign checks have found no
-  mismatch. A failure is meaning-level like the sign check's: a decision, the confidence scaled by 0.6.
-  `web.edit_check` (`MEANING_CODES`), `web.compare` (a "Mark" row) and `web.messages`
-  carry it. Each equivalence is a fact about how MathML or LaTeX writes a mark: `msqrt` and `mroot` print `√`;
-  `mfrac` with `bevelled="true"` prints `/` and a bar fraction no mark; the minus sign, hyphen-minus, the
-  hyphens U+2010 and U+2011, the en dash and the small and fullwidth hyphen-minus are one dash; `·`, `⋅` and `∙` one
-  product dot; `″` is two primes, `‴` three, `'` one; `∣` is `|` and `‖` or `∥` two bars; `∘` and `°` one mark;
-  `…` and `⋯` one; `~` and `*` the tilde and asterisk operators; the decode's `═` is `=`. Accents are left out
-  on both sides (the decode has them as marks, the reading as the script of `mover` or `munder`), and so are
-  arrows with the shaft (a minus, dash, equals or `⎯`) that touches one: the signs check compares arrows.
-- **Messages.** A failed check of the text says "the characters drawn in the PDF" (`Check.drawn`, set by
-  `mark_drawn`), and the live check of an edit that matches says "it matches the characters the PDF draws".
-
+**A formula the PDF draws as outlines** (OpenStax, whose MathJax draws each glyph as a filled path) has no
+text to compare with: it is read as a picture, with the note `equation.no_text_layer`.
 
 ## Sign and relation check (equations)
 
@@ -1059,11 +1027,19 @@ where there is one (`≠ ∉ ≰ ⊄`), the relation and U+0338 otherwise.
 cap F", not the text "F").
 
 Before checking, the equation step removes wrappers the prompt forbids but models still
-add: `$...$`, `$$...$$`, `\[...\]`, `\(...\)`, `equation` environments, `\displaystyle`,
+add: `$...$`, `$$...$$`, `\[...\]`, `\(...\)`, `equation` environments,
 and a trailing `\\` (`equation_step.clean_latex`). It also escapes every bare `%` as
 `\%` (`validate.escape_percent_signs`): in one transcribed equation a `%` is a percent
 sign, never a comment. None of this changes the mathematics. Other callers of
 `check_latex` (for example a reviewer's LaTeX edit) get `comment` for a bare `%`.
+
+The same step writes out the LaTeX the converter does not take (`pipeline/latex_spellings.py`, one
+table). A command that only changes the looks goes: a size, `\displaystyle`, `\color`,
+`\textcolor`, `\phantom` (a space), `\smash`, `\tag`, `\label`, `\nonumber`. Another spelling
+becomes the one that converts and is spoken right: `\cancelto`, `\prescript`, `\ket`, `\bra`, `\SI`
+and `\qty` with a unit in letters, `\genfrac` for a plain fraction or a binomial, `smallmatrix`,
+`dcases`, `rcases`. The rest is refused as before: `\sideset` (its marks have no right MathML
+here), `\SI` with unit macros, `\genfrac` with other brackets.
 
 Chemistry: the prompt asks for mhchem, `\ce{...}`, for chemical species, and
 `equation_step.read_latex` (`expand_ce`, then `clean_latex`; used on every LaTeX path, see
@@ -1162,7 +1138,7 @@ All are error-level. All 30 gold MathML equations pass.
 |---|---|---|---|
 | `alt.decorative` | `decorative_with_text` | error | decorative but the alt is not empty (returned alone) |
 | `alt.not_empty` | `empty` | error | informative figure with blank alt, or alt made only of invisible characters such as U+200B (returned alone) |
-| `alt.length` | `too_long` | warning over 150 characters, error over 300 | |
+| `alt.length` | `too_long` | error | more than 300 characters (`ALT_MAX_CHARS`) |
 | `alt.no_redundant_prefix` | `redundant_prefix` | warning | starts with "image of", "picture of", "graphic of", "photo of" or "photograph of" (optionally after "a", "an" or "the") |
 | `alt.not_filename` | `filename` | error | contains a file name with an image or document extension, or is a single camera or export name (`IMG_2041`, `DSC0042`, `figure_3_2`) |
 | `alt.no_url_or_markup` | `url_or_markup` | error | a URL, `www.`, a `javascript:` or `vbscript:` URL, a data URI, HTML tags or entities, a Markdown link, or a LaTeX command |

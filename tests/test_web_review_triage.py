@@ -100,7 +100,8 @@ def triage_output() -> ConversionOutput:
             equation=eq("d0"), checks=[warn("equation.text_layer_style", "style_cosmetic")],
             review="optional"),
         Fix(element_id="p2-e2", kind=Kind.EQUATION, status=Status.NEEDS_REVIEW, confidence=0.58,
-            equation=eq("w"), checks=[warn("equation.text_layer_style", "style_mismatch")],
+            equation=eq("w"), checks=[warn("equation.text_layer_style", "style_mismatch"),
+                                      warn("equation.text_layer", "symbol_mismatch")],
             review="required"),
         Fix(element_id="p3-e1", kind=Kind.EQUATION, status=Status.ACCEPTED, confidence=0.99,
             equation=eq("x"), review="none"),
@@ -174,8 +175,9 @@ def test_decisions_count_a_heading_group_once():
     assert triage.required_decisions(result.fixes) == 2
     # The same two as rows: each on the page of its first member, with why it was asked.
     assert [(d.page, d.kind, d.reasons, d.members) for d in triage.decisions(result)] == [
-        (0, "heading", ("heading.repeated_label", "heading.weak_evidence"), 3),
-        (1, "equation", ("style_mismatch",), 1),
+        # A note beside what asked (weak evidence, a letter's style) is no reason.
+        (0, "heading", ("heading.repeated_label",), 3),
+        (1, "equation", ("symbol_mismatch",), 1),
     ]
     load = triage.review_load(result.fixes)
     assert (load.required_decisions, load.required_fixes, load.optional, load.none) == (2, 4, 2, 2)

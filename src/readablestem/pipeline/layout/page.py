@@ -17,7 +17,7 @@ import pymupdf
 
 from readablestem.core.types import BBox, Kind, union
 from readablestem.pipeline import baseline_rules, named_links, page_type, tables
-from readablestem.pipeline.layout import entries, outlines, regions
+from readablestem.pipeline.layout import entries, regions
 from readablestem.pipeline.layout.blocks import (
     _TEXT_BLOCKS,
     EQUATION_IMAGE_REASON,
@@ -91,12 +91,13 @@ from readablestem.pipeline.layout.figures import (
 )
 from readablestem.pipeline.layout.formula_lines import lines_of
 from readablestem.pipeline.layout.furniture import (
+    MARGIN_PLACE_BAND,
     _blanks,
     _clip_box,
-    _is_page_number,
     _margin_zone,
     _MarginFilter,
     _norm_margin,
+    _page_value,
     _rotated_key,
     box_zone,
 )
@@ -159,30 +160,19 @@ PEN_FILL_SHARE = 0.5  # a filled mark is a stroke's ribbon when it covers at mos
 
 def _split_furniture(
     page: pymupdf.Page, frags: list[_Row], margins: _MarginFilter, paths: Sequence[_Path] = ()
-) -> tuple[list[_Row], list[_Row], set[int], set[int]]:
-    """The page's fragments split into the ones kept, the ones dropped (running headers, footers,
-    page numbers, watermarks) and the ids of the ones gone and the ones placed elsewhere
-    (`_MarginFilter`)."""
-    height = page.rect.height
-    kept: list[_Row] = []
-    dropped: list[_Row] = []
-    number = cast(int, page.number)
-    gone = {id(f) for f in frags if margins.drops(f, height)}
-    placed = margins.at_places(frags, gone, height, number, _blanks(paths, page.rect))
-    gone |= margins.by_shape(frags, height, gone | placed, number)
-    placed -= _attached(frags, placed, gone, height)
-    gone |= margins.mate_numbers(frags, placed, height, number) - placed
-    out = gone | placed
-    standing = [f for f in frags if id(f) not in out]
-    for frag in frags:
-        if id(frag) in gone and _is_number_row(frag) and _shares_line(frag, standing):
-            gone.discard(id(frag))  # a cell of a table, not a page number: it has a line mate
-    for frag in frags:
-        if id(frag) in gone:
-            dropped.append(frag)
-        elif id(frag) not in placed:
-            kept.append(frag)
-    return kept, dropped, gone, placed
+) -> tuple[list[_Row], list[_Row]]:
+    """The page's fragments split into the ones kept and the ones dropped: running heads and
+    feet, page numbers, watermarks (`_MarginFilter`)."""
+    height, number = page.rect.height, cast(int, page.number)
+    gone = {id(f) for f in frags if margins.turned(f)}
+    numbers = margins.numbers(frags, height, number)
+    heads = margins.heads(frags, numbers, height, number, _blanks(paths, page.rect))
+    attached = _attached(frags, {id(f) for line in heads for f in line}, numbers, height)
+    gone |= {id(f) for line in heads if attached.isdisjoint(map(id, line)) for f in line}
+    standing = [f for f in frags if id(f) not in gone and id(f) not in numbers]
+    # (a number beside a line that stays is a question's or a table cell's)
+    gone |= {id(f) for f in frags if id(f) in numbers and not _shares_line(f, standing)}
+    return [f for f in frags if id(f) not in gone], [f for f in frags if id(f) in gone]
 
 
 def _accepted(
@@ -226,9 +216,9 @@ def _prepare_rows(
     its region tree, and the rows so dropped (a figure may claim some back as labels:
     `_figure_labels`)."""
     height = page.rect.height
-    kept, dropped, gone, placed = _split_furniture(page, frags, margins, rules)
+    kept, dropped = _split_furniture(page, frags, margins, rules)
     document.ledger(cast(int, page.number)).drop(
-        "furniture", (c.gid for f in frags if id(f) in gone or id(f) in placed for c in f.chars)
+        "furniture", (c.gid for f in dropped for c in f.chars)
     )
     # The page's regions, from the fragments (regions.py). No gutter orders the page here, but a
     # rule at the head of one column must still not become the blank of a line in the other (it
@@ -452,10 +442,9 @@ def _page_blocks(
     figures = _merge_figures(rasters + vector)
     # A logo repeated in the header or footer band is decoration, like a running header.
     figures = [f for f in figures if not margins.drops_figure(f.bbox, page_rect.height)]
-    # A chart's tick labels in the footer band, or its axis title repeated on every slide,
-    # are its labels, not running text.
+    # A chart's axis title repeated on every slide is its label, not running text.
     restored = _figure_labels(
-        dropped, figures, rows, page_rect.height, ctx, label_keys, margins, document=document
+        dropped, figures, rows, page_rect.height, ctx, label_keys, document=document
     )
     for row in restored:
         _classify_row(row, document=document)
@@ -560,7 +549,6 @@ def _page_blocks(
                     text=None,
                     reasons=[EQUATION_IMAGE_REASON, *figure.reasons],
                     label=figure.number,
-                    pictures=(figure,),
                     taken=figure.number_chars,
                 )
             )
@@ -674,7 +662,6 @@ def _page_blocks(
             margins,
         )
     )
-    outlines.resolve(paths, outlines.pictures_of(final))
     _mark_ink(final, paths, size)
     lap("blocks")
     document.ledger(number).drop(
@@ -1126,46 +1113,21 @@ def _figure_labels(
     height: float,
     ctx: _Context,
     accepted: Collection[tuple] = frozenset(),
-    margins: _MarginFilter | None = None,
     *,
     document: _Document,
 ) -> list[_Row]:
     """Rows the header and footer rules dropped (`_prepare_rows`) that label a figure: a
-    chart's tick labels in the footer band (bare numbers, read as page numbers), its axis
-    title repeated on every slide of a deck (a running footer), a rotated axis title
-    repeated at the same place (a watermark). A dropped row is a label when the one rule
+    chart's axis title repeated on every slide of a deck (a running footer), a rotated axis
+    title repeated at the same place (a watermark). A dropped row is a label when the one rule
     makes it one (`_label_owners`: short, not diagonal, near the figure's strokes or its
-    other labels). Bare numbers count only two or more on one baseline, or level with a
-    figure when the document's page numbers are not there (`margins.numbering`: an axis
-    title "v" at the top of a full-page plot's y-axis, read as a page number in roman
-    numerals): a page number alone under a figure, or beside one in the band where the
-    other pages have theirs, is still a page number. Other text counts only when its key is
-    `accepted` (`_label_keys`: beside a figure wherever the document repeats it), so a
-    running footer that also runs under pages of text stays dropped."""
+    other labels) and its key is `accepted` (`_label_keys`: beside a figure wherever the
+    document repeats it), so a running footer that also runs under pages of text stays
+    dropped. A page's number is never one."""
     if not dropped or not figures:
         return []
-    candidates = [
-        r
-        for r in _label_candidates(dropped, numbers=True)
-        if _is_number_row(r) or _label_key(r, height) in accepted
-    ]
+    candidates = [r for r in _label_candidates(dropped) if _label_key(r, height) in accepted]
     owners = _label_owners(figures, [*rows, *candidates], ctx, document=document)
-    found = [r for r in candidates if id(r) in owners]
-    numbers = [r for r in found if _is_number_row(r)]
-    lone = {
-        id(r)
-        for r in numbers
-        if not any(o is not r and abs(o.baseline - r.baseline) <= 0.3 * r.size for o in numbers)
-        and not (
-            any(f.bbox[1] <= (r.y0 + r.y1) / 2 <= f.bbox[3] for f in figures)
-            and not (margins is not None and margins.numbering(r, height))
-        )
-    }
-    return [r for r in found if id(r) not in lone]
-
-
-def _is_number_row(row: _Row) -> bool:
-    return not row.vertical and _is_page_number(row.clean)
+    return [r for r in candidates if id(r) in owners]
 
 
 def _attached(frags: Sequence[_Row], placed: set[int], gone: set[int], height: float) -> set[int]:
@@ -1206,13 +1168,12 @@ def _shares_line(row: _Row, others: Sequence[_Row]) -> bool:
     )
 
 
-def _label_candidates(dropped: Sequence[_Row], *, numbers: bool) -> list[_Row]:
-    """Dropped rows that could be a figure's labels: short, not diagonal; bare numbers
-    only with `numbers`."""
+def _label_candidates(dropped: Sequence[_Row]) -> list[_Row]:
+    """Dropped rows that could be a figure's labels: short, not diagonal, and no page number."""
     return [
         r
         for r in dropped
-        if not r.diagonal and _short_label(r) and (numbers or not _is_number_row(r))
+        if not r.diagonal and _short_label(r) and (r.vertical or _page_value(r.clean) is None)
     ]
 
 
@@ -1221,7 +1182,7 @@ def _label_key(row: _Row, height: float) -> tuple:
     its rotated text and place)."""
     if row.vertical:
         return ("rotated", *_rotated_key(row))
-    return ("band", _margin_zone(row, height), _norm_margin(row.clean))
+    return ("band", box_zone(row.bbox, height, MARGIN_PLACE_BAND), _norm_margin(row.clean))
 
 
 def _label_keys(
@@ -1247,7 +1208,7 @@ def _label_keys(
             page = doc[n]
             candidates = [
                 r
-                for r in _label_candidates(prepared[n][2], numbers=False)
+                for r in _label_candidates(prepared[n][2])
                 if _label_key(r, page.rect.height) not in far
             ]
             if not candidates:
@@ -1410,7 +1371,6 @@ def _leftover_drawings(
                     box,
                     text=None,
                     reasons=reasons,
-                    pictures=(_Figure(box, paths=len(members), members=members),),
                 )
             )
     return figures, marks

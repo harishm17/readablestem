@@ -21,7 +21,7 @@ What becomes of each block (`build`; the tiers are the table in the ADR):
   of its box like any other equation: the standing note `equation.no_text_layer` asks nobody, and
   the comparison with the page reader's reading (ADR 0006's `equation_step._compare_readings`)
   lifts the confidence on agreement and asks the main model once on disagreement; a reading that
-  fails a check on the list (a differing second reading, a stroke check of handwriting) is a
+  fails a check on the list (a differing second reading) is a
   required decision. Without a usable box the page reader's own reading is the proposal,
   accepted with its notes (no second reading was possible). That is this module's own pass.
   When the page reader built the page (`page_reader_build`, `_add_equation`'s modes) the roles
@@ -51,8 +51,7 @@ What becomes of each block (`build`; the tiers are the table in the ADR):
   because a reader that stops early says nothing about what it did not write.
 
 - On a handwritten page whose ink is vector (`image_page_vector`) the omission check compares
-  the pen strokes, not the picture, with the boxes, and the reading of each display equation is
-  checked against them (case, scripts).
+  the pen strokes, not the picture, with the boxes.
 
 The page also gets one figure element for the whole page (`ORIGINAL_REASON`): the output
 writes it as the "show the original page" toggle after the page's notice.
@@ -1291,9 +1290,7 @@ def omitted_regions(
     """The stretches of ink no block accounts for (`image_page_omission`; on a page with vector
     ink, the strokes' own groups, `image_page_vector.leftover`, which see pale ink too).
     `boxes`: the page's blocks' boxes in thousandths of the page, None for a block with no
-    usable box; such a page cannot be judged: none. The one check for every page built from a
-    picture: this pass's (`_add_omissions`, the recovery read) and the page reader's
-    (`page_reader_build.ink_omissions`)."""
+    usable box; such a page cannot be judged: none."""
     if not boxes or any(u is None for u in boxes):
         return []
     units = [u for u in boxes if u is not None]

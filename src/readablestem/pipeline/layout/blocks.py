@@ -3471,8 +3471,7 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
                     reasons,
                     _dominant_size([row]),
                     _regular_letters(ink),
-                    pictures=tuple(c.picture for c in chars if c.picture is not None),
-                    typed=tuple(c for c in chars if c.c != PICTURE_CHAR),
+                    own=tuple(c for c in chars if c.c != PICTURE_CHAR),
                     before=tuple(c for c in row.chars[cursor:start] if not c.blank)
                     if not any(isinstance(p, _Inline) for p in row_pieces)
                     else (),
@@ -3613,8 +3612,7 @@ def _wrapped_inline(pieces: list[str | _Inline], row_pieces: list[str | _Inline]
             first.font_size,
             (first.regular or "") + (second.regular or "") or None,
             first.page,
-            first.pictures + second.pictures,
-            wrapped=first.own + _connector_chars(first, second, connector) + second.own,
+            own=first.own + _connector_chars(first, second, connector) + second.own,
         )
     ]
     pieces.extend(row_pieces[start + 1 :])

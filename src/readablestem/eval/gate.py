@@ -365,7 +365,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     ),
     "readablestem.pipeline.figure_step": (
         "TINY_FIGURE_MAX_SIDE_PT",
-        "DECORATIVE_ACCEPT_CONFIDENCE",
         "MAX_OUTPUT_TOKENS",
         "LONG_MAX_OUTPUT_TOKENS",
         "LONG_RETRY_MAX_OUTPUT_TOKENS",
@@ -377,10 +376,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MIN_OUTPUT_TOKENS",
         "MAX_OUTPUT_TOKENS",
         "NUMERIC_SHARE",
-    ),
-    "readablestem.pipeline.heading_step": (
-        "MIN_LETTERS",
-        "MIN_SENTENCE_WORDS",
     ),
     "readablestem.pipeline.run": ("CONTEXT_CHARS",),
     "readablestem.pipeline.notation_memory": (
@@ -407,7 +402,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "CROP_MARGIN_PX",
         "MIN_CROP_HEIGHT_PX",
     ),
-    "readablestem.pipeline.validate": ("MAX_LATEX_CHARS", "ALT_WARN_CHARS", "ALT_MAX_CHARS"),
+    "readablestem.pipeline.validate": ("MAX_LATEX_CHARS", "ALT_MAX_CHARS"),
     "readablestem.pipeline.tables": ("CROP_DPI", "CROP_PAD"),
     "readablestem.pipeline.layout.access": ("CROP_PAD", "LINE_BAND", "LINE_SIDE", "LINE_MARK"),
     # what is kept of a figure's description and data table, whoever wrote it
@@ -574,6 +569,9 @@ def code_flags(report: dict) -> dict[str, Any]:
 # setting must not make every committed report stale. Add the setting here when it is deleted, and
 # take it out once no report CI gates names it.
 RETIRED_FLAGS: dict[str, Any] = {
+    # wave 20: heading notes became one, which reads no count of letters or words
+    "pipeline.heading_step.MIN_LETTERS": 4,
+    "pipeline.heading_step.MIN_SENTENCE_WORDS": 3,
     # wave 19: the file-facts switches (off in production) and what only they used
     "EQUATION_FILE_FACTS": False,
     "TABLE_FILE_FACTS": False,

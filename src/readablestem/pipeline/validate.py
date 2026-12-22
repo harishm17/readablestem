@@ -195,7 +195,7 @@ ONE_ARG_COMMANDS = _words(
     """
     vec hat bar dot ddot tilde overline underline overrightarrow overleftarrow
     overleftrightarrow widehat widetilde check breve acute grave mathring overbrace
-    underbrace sqrt boxed cancel xrightarrow xleftarrow
+    underbrace sqrt boxed cancel xrightarrow xleftarrow dddot
     mathbf mathrm mathit mathcal mathbb mathsf mathtt mathfrak mathscr mathnormal
     boldsymbol bm text textrm textbf textit textsf texttt textnormal textup mbox
     operatorname operatorname* substack mathds
@@ -924,7 +924,7 @@ def rewrite_alignment_environments(latex: str) -> str:
     return "".join(parts)
 
 
-_CASES_BEGIN = re.compile(r"\\begin\{(d?cases|rcases)\*?\}")
+_CASES_BEGIN = re.compile(r"\\begin\{cases\}")
 
 
 def mark_cases_environments(latex: str) -> str:
@@ -1240,8 +1240,18 @@ def _has_empty_argument(elem: ET.Element, name: str) -> bool:
         return any(_blank(kid) for kid in kids[1:])
     if name in _OVER_UNDER_ELEMENTS:
         empty = [_blank(kid) for kid in kids[1:]]
+        if _is_line_to_fill(kids[0], kids[1:]):
+            return False
         return _blank(kids[0]) or all(empty) or (any(empty) and not _is_arrow(kids[0]))
     return False
+
+
+def _is_line_to_fill(base: ET.Element, marks: list[ET.Element]) -> bool:
+    """An underlined space (`\\underline{\\hspace{2cm}}`): the line a student writes on, which
+    the speech calls a blank."""
+    space = any(_local_name(e.tag) == "mspace" or "\u00a0" in (e.text or "") for e in base.iter())
+    under = [(mark.text, mark.get("accent")) for mark in marks]
+    return space and _blank(base) and under == [("_", "true")]
 
 
 def _is_arrow(elem: ET.Element) -> bool:
@@ -1320,7 +1330,6 @@ def check_mathml(mathml: str, latex: str | None = None) -> list[Check]:
 
 # ======================================================================== alt text
 
-ALT_WARN_CHARS = 150
 ALT_MAX_CHARS = 300
 
 _REDUNDANT_PREFIX = re.compile(
@@ -1479,12 +1488,6 @@ def check_alt(alt: str, *, decorative: bool, caption: str | None = None) -> list
     if not text:
         return [_check("alt.not_empty", "empty")]
     plain = _plain(text)
-    if len(text) > ALT_MAX_CHARS:
-        length = _check("alt.length", "too_long")
-    elif len(text) > ALT_WARN_CHARS:
-        length = _check("alt.length", "too_long", "warning")
-    else:
-        length = _check("alt.length", None)
     is_filename = _has_file_name(text) or (" " not in text and _is_file_stem(text))
     is_placeholder = _is_placeholder(text, plain)
     is_caption_copy = bool(caption and caption.strip()) and _plain(
@@ -1492,7 +1495,7 @@ def check_alt(alt: str, *, decorative: bool, caption: str | None = None) -> list
     ) == _plain(_without_figure_label(caption or ""))
     return [
         _check("alt.not_empty", None),
-        length,
+        _check("alt.length", "too_long" if len(text) > ALT_MAX_CHARS else None),
         _check(
             "alt.no_redundant_prefix",
             "redundant_prefix" if _REDUNDANT_PREFIX.match(text) else None,

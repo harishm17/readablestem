@@ -78,7 +78,7 @@ value and where that value came from. This page does not repeat those values.
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
 | `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $0.30 and 80; with `MODEL_PROVIDER=anthropic`, as in production, the dollar default is $1.00), so one dense page cannot use a long document's allowance |
-| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: a letter in the other case, a power lost, added or moved, and ink no block accounts for are flagged by comparing the reading with the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
+| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: on handwriting stored as vector strokes, ink no block accounts for is looked for in the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
 | `MODEL_PROVIDER`, `OPENAI_API_KEY`, `MAIN_MODEL`, `CHEAP_MODEL` | Which provider answers (`anthropic` is the default, and what production runs), and the key and models of `openai` |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, and how hard the models think. `MAIN_MODEL`/`CHEAP_MODEL` are then not used. docs/deploy.md, "Using Claude" |
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without an OpenAI key. Refused in production |
@@ -2996,6 +2996,14 @@ image itself without script).
 - *Single heading*: its band of the page, text and level, a level select, Accept and
   **Make bold text** (or **Make plain text**, when the line is not bold in the PDF).
 - *Table* (below, "The table card").
+- *Places of a page with the same doubt and the same answer* (three right-to-left paragraphs whose
+  word order may be wrong, nine figures with one description): one card that shows each place, its
+  picture from the PDF (for text, the page itself) and what the output would say. **Accept all 3**
+  accepts the ones still waiting that can be accepted as they are; nothing the card does not show
+  is accepted, and a card drawn before another write is refused like any other. Each place's name
+  opens it alone ("Back to all 3 places"), where it can be edited or kept as an image; the others
+  keep waiting on the card. The pipeline joins them (`core.triage.join_places`, a shared "sg-"
+  group key), so every count of decisions counts the card once.
 - *Pages kept as images* (handwritten, scanned, nothing readable, or handwriting on a
   typed page; docs/layout.md "Hidden text and page types"): one card for every page of
   one reason (`routes/review.py page_group_view`; their fixes share a "pg-" group key).
@@ -3016,7 +3024,7 @@ image itself without script).
   pictures" note; the job page's note, its "Not handled" lines and each item's reason say the same
   (`messages.NOT_READ_REASON`, `NOT_READ_NOTICE`). The card shows the
   first page's image and the pages it is on, and has one button, **Keep as image** (each one's Keep as image,
-  `web.review.apply_page_group`),
+  `web.review.apply_to_waiting`),
   with the hint "To make them accessible, type them up (for example in LaTeX or Word) and
   upload the typed version." (for pages of drawings or writing nothing could be read
   from, "describe it in your source file (for example as a figure with a description)").
@@ -3141,9 +3149,8 @@ as for the proposal. What fails is said in plain words, in three kinds:
   required decision: `symbol_mismatch`, `text_layer_mismatch`, `style_mismatch`, `course_notation_mismatch`, `glyph_style_mismatch` (for a
   proposal these are notes, except the course's own notation, since 2026-12-05; a typed edit is held to
   all three: a person is present and has **Use my edit anyway**, and an edit has no second reading to
-  settle it), `sign_mismatch`, `number_mismatch`, `case_mismatch`, `species_mismatch`, `accent_mismatch`, `mark_mismatch`
-  (a bracket, comma, dot, prime or other mark the formula draws that the edit lacks, or the reverse; only for a
-  formula drawn as outlines whose decode is complete)): not used. The card says what differs, in the compare table's words
+  settle it), `sign_mismatch`, `number_mismatch`, `case_mismatch`, `species_mismatch`, `accent_mismatch`):
+  not used. The card says what differs, in the compare table's words
   ("The ω is bold in the PDF (a vector) but plain in your edit."), and offers **Use my
   edit anyway** (the PDF's text is sometimes wrong). Choosing it saves the edit with the
   failed checks kept on the fix, and its `ReviewEdit` records `"anyway": true`;
@@ -3738,7 +3745,8 @@ whose write was then refused as stale is spent.
 
 `pipeline/page_reader_layer_check.py` (docs/page-reader.md, "The text-layer check") compares the
 reader's words with the PDF's own text at $0 and leaves a note of kind `layer` where it put a
-word back (other stretches it cannot settle are only counted). Those notes are the reviewer's:
+word back or where a number, sign or unit differs (other stretches it cannot settle are only
+counted). Those notes are the reviewer's:
 the split view shows them on
 the page's card under "Checked against the page's own text" (`web.reading_chips.layer_notes`,
 `PageView.layers`), and they are never written in the student's file
@@ -3778,7 +3786,7 @@ works on the whole document, not on the view (below).
 1. **Needs your decision (N)**: grouped by kind (equations, figures, tables, headings, text),
    and inside each kind the higher risk band first, then page and reading order (the bands are
    below). Each holds the fixes still waiting (needs review, failed and not converted alike).
-   N counts decisions: a group of repeated headings is one.
+   N counts decisions: a group (repeated headings, places with one doubt) is one.
 2. **Optional items (M)**: fixes accepted automatically with a note (`Fix.review ==
    "optional"`: a bold subscript, a double-struck R the PDF cannot show, a heading with
    weak evidence, a long alt text), folded into a `<details>`. Each item's summary line is
@@ -3839,7 +3847,7 @@ the last decision still works.
   (re-serialised from an allowlisted tree by `web/mathml.py`, never pasted as a string)
   in a box that scrolls sideways when the equation is wide (a named tab stop, so it can
   be scrolled from the keyboard), the speech text and an editable LaTeX box; for figures,
-  the proposed alt text, the caption, an alt text box with the 150-character guideline
+  the proposed alt text, the caption, an alt text box with the 300-character limit
   and the current count written out (no JavaScript), and a "decorative" box; for
   headings, the text and a level select;
 - "Save edit", "Accept" (only when the proposal passed every error-level check) and

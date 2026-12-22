@@ -21,7 +21,7 @@ import math
 from dataclasses import dataclass
 
 from readablestem.core.types import Check, DocumentResult, Fix, Kind, Notice
-from readablestem.pipeline.validate import ALT_MAX_CHARS, ALT_WARN_CHARS, MAX_LATEX_CHARS
+from readablestem.pipeline.validate import ALT_MAX_CHARS, MAX_LATEX_CHARS
 from readablestem.web import strings
 
 # Failed checks, keyed by (check name, code). Names are what was checked, codes are what
@@ -144,9 +144,6 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("equation.text_layer_accents", "accent_mismatch"): "An accent differs from the PDF (a hat "
     "or tilde dropped or added, or a tilde for a hat, a check for a breve), so look at "
     "the marks over the letters in the image.",
-    ("equation.drawn_marks", "mark_mismatch"): "A bracket, comma, dot, prime or other mark differs "
-    "from the characters drawn in the PDF (one dropped, added or changed), so look at the "
-    "brackets, punctuation and dots in the image.",
     ("equation.text_layer_species", "species_mismatch"): "A formula, charge, state or arrow "
     "differs from the PDF (a count, element or minus sign changed, a reaction cut short, or "
     "a neighboring word taken in), so compare each formula with the image.",
@@ -269,8 +266,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "text, so clear the text or uncheck Decorative.",
     ("alt.not_empty", "empty"): "The alt text is empty: describe the figure, or mark it as "
     "decorative.",
-    ("alt.length", "too_long"): f"The alt text is long: aim for {ALT_WARN_CHARS} characters or "
-    f"fewer (over {ALT_MAX_CHARS} it cannot be saved).",
+    ("alt.length", "too_long"): f"The alt text is long: keep it to {ALT_MAX_CHARS} "
+    "characters or fewer.",
     ("alt.no_redundant_prefix", "redundant_prefix"): "The alt text starts with words like "
     '"image of", which screen readers already say, so start with what it shows.',
     ("alt.not_filename", "filename"): "The alt text looks like a file name, so describe what "
@@ -289,8 +286,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "description), so look at it before hiding it from screen readers.",
     # Decoration with evidence only (pipeline.decoration, WS6.4)
     ("figure.decoration", "decoration_unproven"): "Only the model says this figure is "
-    "decoration: it is not repeated on the pages and is not a rule, so students hear "
-    '"Figure not described" until you decide. Describe it, or accept that it is decoration.',
+    "decoration: it is not repeated on the pages and is not a rule, so it is not hidden from "
+    "screen readers. Describe it, or mark it as decorative.",
     ("figure.decoration", "decoration_by_rule"): "The figure could not be read, and it is "
     "decoration by its shape or because it repeats on the pages, so screen readers skip it; "
     "worth a look.",
@@ -494,7 +491,7 @@ REASON_MESSAGES: dict[str, str] = {
     # is its own text, as the PDF gives it.
     "text.rtl_order": "This text is written right to left (Arabic or Hebrew). The PDF may store "
     "its words in a different order from the one they are read in, so compare them with the "
-    "original: if they read right, choose Looks right; if not, change the words.",
+    "original: if they read right, accept them as they are; if not, change the words.",
     "text.option_labels": "Answer options (A, B, C and so on) run together in one paragraph or "
     "list item, so a screen reader reads them as one block. If each option can still be told "
     "from the next, choose Looks right; if not, split it into one part per option, or change "
@@ -599,9 +596,13 @@ NOTICE_MESSAGES: dict[str, str] = {
     "that do not depend on seeing the color.",
     "scripts_flattened": "Raised or lowered text here (an exponent, a charge, a subscript) "
     "could not be kept and is written on the line, so look at whether it reads right.",
-    "layer_words_noted": "Pages where the reading had left out words that the PDF's own text "
-    "has: {count}. The words were put back, and the review page notes each place. Students do "
-    "not see these notes; compare each place with the PDF.",
+    "layer_words_noted": "Pages where the reading differed from the PDF's own text in words left "
+    "out or in a number, sign or unit: {count}. Missing words were put back; a number, sign or "
+    "unit was kept as read. The review page notes each place. Students do not see these notes; "
+    "compare each place with the PDF.",
+    "signs_misnamed": "Formulas set in a font that gives some of its signs the wrong name (an "
+    "equals sign stored as “¼”, for example): {count}. Those signs were read from the picture and "
+    "could not be compared with the PDF's own text.",
     "struck_text": "Text struck through on the page is kept, shown struck through and read "
     "out as deleted: if students no longer need it, take it out with the page tools.",
     "struck_not_kept": "Something in this table or equation is struck through on the page. The "
@@ -812,13 +813,6 @@ class Explained:
     counted: bool = False  # the sentence already holds the notice's count (a notice's "{count}")
 
 
-def _drawn_wording(text: str) -> str:
-    """`text` for a formula the PDF draws as outlines: its characters are drawn, not stored."""
-    return text.replace("the text stored in the PDF", "the characters drawn in the PDF").replace(
-        "the PDF stores at", "the PDF draws at"
-    )
-
-
 # The same decision when the model gave a reading: its own copy of the picture (for a table, its
 # rows as it gave them), which nobody has corrected. It is in no file a student gets until the
 # reviewer decides with "Save and accept".
@@ -847,8 +841,6 @@ def explain_check(check: Check, *, fix: Fix | None = None) -> Explained:
     ):
         text = PICTURE_TEXT_PROPOSED
     if text is not None:
-        if check.drawn:
-            text = _drawn_wording(text)
         return Explained(text, code, known=True)
     if check.name.startswith(AXE_RULE_PREFIX) and check.code:
         return Explained(AXE_RULE_MESSAGE.format(rule=check.code), code, known=True)

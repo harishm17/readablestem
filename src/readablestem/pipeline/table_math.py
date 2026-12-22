@@ -10,15 +10,15 @@ read into those cells when the page is written.
 
 Rules, all on the grids and fixes (no model, no text layer):
 
-- only a table the table step rebuilt (`fix.table`), and only when its grid has the size of the
-  grid read from the PDF, so a cell stands where its counterpart does (`table_step._counterparts`);
+- only a table the table step rebuilt (`fix.table`), and only when its grid stands on the grid
+  read from the PDF, so a cell has its counterpart (`table_step.cells_behind`);
 - the equation of a cell is the one source of the cell's maths: when it has LaTeX and MathML the
   cell shows them (a reading flagged for review is still the reading: the equation has its own
   decision, as an inline formula of a paragraph does, and a reviewer's edit of it is the cell's);
   a failed, abstained or rejected equation leaves the cell as the table step wrote it;
 - where the table step wrote LaTeX that differs from the equation's reading (canonical
   comparison), `settle` makes the equation a required decision, so neither is kept silently;
-- an equation whose table is not written as a table (kept as a picture, a grid of another size)
+- an equation whose table is not written as a table (kept as a picture, a grid of other rows)
   is dropped by `settle`: no review item for something nothing shows, and its table holds the
   glyphs the equation held;
 - nothing else of the cell changes: its text, its header, its span.
@@ -58,13 +58,10 @@ def cell_equation_ids(elements: Iterable[Element]) -> set[str]:
 def _with_readings(grid: TableGrid, local: TableGrid, fixes: Mapping[str, Fix]) -> TableGrid | None:
     """`grid` with the equation step's reading in each cell that has one (the equation is the one
     source of a cell's maths: a reviewer's edit of it is the cell's), or None when none changes."""
-    if (grid.rows, grid.cols) != (local.rows, local.cols):
-        return None
-    owner = table_step._owners(local)
     cells: list[TableCell] = []
     changed = False
-    for cell in grid.cells:
-        reading = _reading(cell, local, owner, fixes)
+    for cell, behind in table_step.cells_behind(grid, local):
+        reading = _reading(behind, fixes)
         if reading is None or (cell.latex, cell.mathml) == reading:
             cells.append(cell)
             continue
@@ -74,17 +71,18 @@ def _with_readings(grid: TableGrid, local: TableGrid, fixes: Mapping[str, Fix]) 
     return grid.model_copy(update={"cells": cells}) if changed else None
 
 
-def _reading(
-    cell: TableCell, local: TableGrid, owner: dict[tuple[int, int], int], fixes: Mapping[str, Fix]
-) -> tuple[str, str] | None:
-    """The (LaTeX, MathML) the equation step read for the local cells behind `cell`: one cell
-    only. A model cell that spans several local cells with maths in more than one has no single
-    reading and takes none."""
-    behind = [local.cells[i] for i in table_step._counterparts(cell, owner)]
+def _equation_behind(behind: list[TableCell]) -> str | None:
+    """The id of the one equation in the local cells behind a cell of the table step: None with
+    no equation, or when the cell spans several local cells with something in them."""
     ids = [c.equation_id for c in behind if c.equation_id]
     if len(ids) != 1 or len([c for c in behind if c.text.strip()]) != 1:
         return None
-    fix = fixes.get(ids[0])
+    return ids[0]
+
+
+def _reading(behind: list[TableCell], fixes: Mapping[str, Fix]) -> tuple[str, str] | None:
+    """The (LaTeX, MathML) the equation step read for the local cell behind a cell."""
+    fix = fixes.get(_equation_behind(behind) or "")
     if fix is None or fix.status in KEPT_ORIGINAL_STATUSES or fix.equation is None:
         return None
     equation = fix.equation
@@ -118,7 +116,7 @@ def _placed(element: Element, fix: Fix | None) -> TableGrid | None:
     if fix is None or fix.table is None or fix.status in KEPT_ORIGINAL_STATUSES:
         return None
     grid, local = fix.table.grid, element.table
-    if local is None or not grid.is_data or (grid.rows, grid.cols) != (local.rows, local.cols):
+    if local is None or not grid.is_data or not table_step.cells_behind(grid, local):
         return None
     return grid
 
@@ -144,21 +142,11 @@ def settle(elements: list[Element], fixes: dict[str, Fix]) -> tuple[list[Element
         if grid is None:
             drop |= ids
             continue
-        owner = table_step._owners(element.table)
-        for cell in grid.cells:
-            reading = _reading(cell, element.table, owner, fixes)
+        for cell, behind in table_step.cells_behind(grid, element.table):
+            reading = _reading(behind, fixes)
             if reading is None or not (cell.latex or "").strip():
                 continue
-            behind = table_step._counterparts(cell, owner)
-            eq_id = next(
-                (
-                    element.table.cells[i].equation_id
-                    for i in behind
-                    if element.table.cells[i].equation_id
-                ),
-                None,
-            )
-            fix = out_fixes.get(eq_id or "")
+            fix = out_fixes.get(_equation_behind(behind) or "")
             if fix is None or math_canonical.compare(cell.latex or "", reading[0]).equal:
                 continue
             check = Check(
@@ -212,15 +200,14 @@ def without_cell_equations_of(elements: list[Element], ids: set[str]) -> list[El
     return out
 
 
-def equation_id_of(cell: TableCell, local: TableGrid) -> str | None:
-    """The id of the one equation behind the table step's `cell`, or None (no equation, or the
-    cell spans several local cells with maths in more than one)."""
-    owner = table_step._owners(local)
-    behind = [local.cells[i] for i in table_step._counterparts(cell, owner)]
-    ids = [c.equation_id for c in behind if c.equation_id]
-    if len(ids) != 1 or len([c for c in behind if c.text.strip()]) != 1:
-        return None
-    return ids[0]
+def cell_equations(grid: TableGrid, local: TableGrid) -> dict[tuple[int, int], str]:
+    """The equation behind each cell of the table step's `grid` that has one, by the cell's
+    row and column."""
+    return {
+        (cell.row, cell.col): eq_id
+        for cell, behind in table_step.cells_behind(grid, local)
+        if (eq_id := _equation_behind(behind)) is not None
+    }
 
 
 def tie_of(elements: Iterable[Element], equation_id: str) -> tuple[Element, TableCell] | None:
@@ -246,10 +233,8 @@ def tied_ids(elements: Iterable[Element]) -> frozenset[str]:
 
 def cell_for(grid: TableGrid, local: TableGrid, local_cell: TableCell) -> TableCell | None:
     """The table step's cell that stands where the local `local_cell` does (and only there)."""
-    owner = table_step._owners(local)
-    for cell in grid.cells:
-        behind = table_step._counterparts(cell, owner)
-        if len(behind) == 1 and local.cells[behind[0]] is local_cell:
+    for cell, behind in table_step.cells_behind(grid, local):
+        if len(behind) == 1 and behind[0] is local_cell:
             return cell
     return None
 

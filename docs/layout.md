@@ -175,115 +175,65 @@ The order and the regions of a page are found by rules, with no learned layout r
    per page): the file says other words for part of the page than the ones printed, and the
    printed words were used. A page that keeps ActualText gets none, and neither does a page
    kept as an image.
-2. **Running headers, footers and other decoration.** A line whose center is in the top or
-   bottom 7 % of the page is dropped when its text, lower-cased with digits replaced by
-   `#`, appears in the same band on at least half of the reference pages (and at least
-   two), unless it stands out and changes: a line at least 1.15 x body size, or bold and
-   within 0.5 pt of the body size or larger, whose exact text differs between pages
-   (`Problem 3 (15 points)` at the top of each page) is
-   content and stays. A fixed text (`PHYS 101 Lecture Notes`) goes whatever its size.
-   A running head or foot is a line that stands apart from the body and repeats; the band
-   (`MARGIN_PLACE_BAND`, the top and bottom 14 %) only bounds
-   the search. A head whose words change with the section (a textbook's chapter title on the
-   right pages and the section title on the left ones, with the page number beside it) sits
-   lower than the 7 % of an exact repeat, and so does an arXiv head set at 10 to 14 %. The
-   line stands apart when it is smaller than the body by 0.5 pt, italic, or in another font
-   family (`_MarginFilter.apart`), and the text below does not go on from it (`page._attached`:
-   a row less than 0.6 of its height from a kept row next to it towards the middle of the
-   page stays, since it goes on from the text). It repeats when a row at the same height
-   (within 2 pt) and size (within 0.5 pt) stands on at least half of the pages of its side of
-   the book (odd or even: heads differ left and right), and two. No file is decided to have
-   no sides: each row is tried at the place of its own side first and, where that fails (an
-   excerpt of chosen pages, one side only, whose odd and even pages are not a book's, is
-   what fails the most), at a place for every page (`_repeated_places`, one test, `_repeats`,
-   for both; the place's side is `parity`, `None` for the place of every page), which needs
-   half of all the pages, and two, and holds only a row that is the one row of words on its line
-   (`_alone_on_line`: a page number beside it is allowed, two captions on a line are not).
-   A row is a head's or a foot's by more than its place: a whole number on it counts up with
-   the pages (`_counts_up`: the number goes up by the pages between one page of the place and
-   the next on half of those steps, so an excerpt joined from parts of a book, which jumps at
-   each join, still counts), or the same words with letters in them stand at the place: on two
-   pages of a side (`PLACE_SUPPORT`), or, at the place of every page, on as many pages as the
-   place has (half of all of them, and two), so that a note that differs from page to page is
-   no head. (The place alone would also take the last line of a footnote or a slide's source line.)
-   A row that opens with a character at most 0.85 of its size (a note's mark) is never a head. What is
-   taken at a place of every page, or beyond 10 % of the page's height
-   (`MARGIN_PLACE_CORE`), is never a line with a blank to fill in, written or drawn
-   (`Name ____`, a run of dots, or a thin line, at most 1 pt thick and shorter than half the
-   page's width, so that a rule across the page that sets a head off is none, within a line's
-   height of the row and over it: `_is_fill_in`, `_blanks`; an instruction to the student
-   whatever page it repeats on), nor the label of a column (`_heads_column`: a row inward of
-   it within `MARGIN_LABEL_GAP` (3) lines that starts where it starts and is no wider, the
-   "Name" over an answer sheet's column of cells). A repeated heading (`Solution`, `Example`) is
-   bold and as big as the body or bigger, so it is not apart from it and stays; a first line
-   of the body in the band stays too. A bare page number that shares a line with a line that
-   stays (a table cell) is not dropped, and a number set at heading size is a chapter number,
-   not a page number.
+2. **Running headers, footers and other decoration.** A line is furniture only when other
+   pages of the file show it at the same place: a number that counts up with the pages, or the
+   same words. One page alone proves nothing, since the last line of a page may be its last
+   answer ("150", "mild"), so a one-page file has its page number read out.
+   The search (`_MarginFilter`) covers the top and bottom 14 % of the page
+   (`MARGIN_PLACE_BAND`) of the reference pages: the analyzed pages plus their neighbors, up
+   to 24, so analyzing one page of a long PDF still recognizes its header. A place
+   (`_Place`) is one height (within 2 pt) and one size (within 0.5 pt).
 
-   A page number is not set apart from the text by its type (A4 papers set it in the body's
-   size), so it is known by its series. A bare number alone on the outermost line within
-   `MARGIN_SHAPE_BAND` (12 %) of an edge, on at least half of the pages and two, never set at
-   heading size, that counts up with the pages (`_edge_number`, `_number_places`) goes without
-   standing clear of the text and without being set apart, when its value is the page's there
-   (`_offsets`: its page index plus an offset that stands on two pages of the series; the
-   same test for the mates below). Such a number may stand less than a line from the text, so a
-   clear space (`SHAPE_CLEAR`) is not asked of it. The number at the start or end of
-   the line of a head taken by place counts up too, in the zones where the numbers beside
-   heads count up (`mate_numbers`, `_mate_zones`): it goes with its head, and only a row that
-   place or the text repeat took makes a mate, so the number of a cell next to a row of words
-   stays. A number that does not count up is a score, not the page's.
+   - **Numbers.** The page's number on a line is the one number on it, at its start or end:
+     a row that is no more than that (`7`, `- 12 -`, `Page 3 of 9`, `iv`), or a row of words
+     that opens or ends with it (`316 9 • Work`, `Notes, page 3 of 9`). The numbers at a place
+     count up (`_counts_up`) when they go up by the pages between on half of the steps from one
+     page to the next (an excerpt joined from parts of a book jumps at each join), or by no less
+     on every one of two steps or more (chosen pages of a longer file). A page's number goes
+     when its value is on that series (`_offsets`; the overlay steps left out of a slide deck are
+     not counted, `_position`), it is not set as large as a heading, and
+     its line does not hold words that stay (it is then a question's number or a table cell).
+   - **Words.** A line goes whole or not at all. A line set apart from the body text (smaller
+     by 0.5 pt, italic, or in another font family, and not as large or bold as a heading:
+     `_MarginFilter.apart`) goes when its place is a head's, which is a place where rows stand
+     on half of the pages, or of the odd or the even ones (the heads of a book differ left and
+     right), and two at least; and when either the page's number is on the line (the words may
+     then change with the section) or the same words stand there on another page. A line set as
+     the body is may be an instruction ("Show all work."): it goes only when the same words
+     stand on that many pages inside the outer 7 % (`MARGIN_BAND`), and it is read once, on
+     the first page that has it.
+   - **What stays.** A line with a blank to fill in, written or drawn (`_is_fill_in`: `Name
+     ____`, a run of dots, a thin line shorter than half the page over it), and a line the
+     text goes on from (`page._attached`: less than 0.6 of its height from a kept row towards
+     the middle of the page, as the last line of a footnote).
 
-   A head or foot that no other page repeats (a one-page file, a
-   page cut from a journal) is found by its shape (`_MarginFilter.by_shape`): at an edge of the page, up to 4 lines that stand together in the outer 12 %
-   (each less than a line from the one before) and then a line's height clear of the rest of
-   the page, none set as a heading (1.15 x body or bold), one of them with a page number at
-   its start or end (digits, or `Page 3 of 9`; a bare year is not one). A page number alone on
-   its line is taken on a file of any length (a number 90 % of the way down an A4 page is
-   outside the 7 % band; one that counts up with the pages is taken without a clear space, above); the lines with words, only when the reference holds one page, since
-   on a longer file their words repeat and the repeat rule has them, and only with a number
-   that says it is a page's (`Page 3`, `Page 3 of 9`, `3 of 9`) or with every word of the
-   stack set at least 0.5 pt smaller than the body text, as a running head is: the name line
-   and the points of a one-page quiz end in a bare number as a running head does (`Points:
-   ... 25`, `Total marks ... 50`), but they are set as the body is, and they stay. A journal's
-   head with a bare page number beside its name, in type smaller than the body, goes; a
-   footnote above a bare number stays when one of its rows is eight words or more that open
-   in lower case (the rest of a sentence from the page before). A head with no page
-   number beside it (a draft stamp, a title) stays; a table's last row or a note has a line
-   under it a line away, so it never stands clear. What goes is counted as `furniture` left
-   out, as on a longer file.
-   Known costs: a file of 2 to 4 pages that repeats a small or italic line (an instruction like
-   "Show all work for full credit") at the same height within 14 % of an edge on half of its pages
-   loses it, since two repeats are all the evidence so short a file has; and a blank drawn thicker
-   than 1 pt or as long as half the page (a box to write in) is not known as a blank. The
-   reference pages are the analyzed pages plus their neighbors, up to 24 pages, so
-   analyzing one page of a long PDF still recognizes its header. Bare page numbers (`7`,
-   `Page 3 of 9`, `iv`, `- 12 -`) in the band are always dropped from the text (the page markers of
-   the output still carry them: `pipeline/page_labels.py` reads the PDF's page labels and the
-   numbers printed in the margins separately, docs/output.md "Navigation"). Figures in the band
-   (raster images, and drawings clustered within the band) whose box, rounded to a point,
-   repeats on half of the reference pages are logos and are dropped too. Watermarks go:
-   diagonal text at least 2 x body size, and rotated text repeated at the same place on
-   half of the reference pages. One line goes without repeating (`_is_side_stamp`): the stamp arXiv prints up the left margin of a paper, a turned row whose words
-   are the stamp's, whole (`arXiv:2403.06391v1 [quant-ph] 10 Mar 2024`; an identifier of
-   the old form may have no subject in brackets). It stands on one page (the first, or the
-   first of a supplement bound in after the paper: the rule takes it on any page). It is known by its words and not by its place: a turned line at the edge of
-   a page may be the title of a chart's axis, and no place tells the two apart. The same
-   words set upright (the last line of a reference, a footer) are text. Limits: no other
-   stamp is known (a turned "Downloaded from ..." line that stands on one page is still
-   read), and a stamp that runs off the page so that its date is cut is still read. A figure takes back the dropped rows that label it
-   (`_figure_labels`: a slide's x tick labels in the footer band, an axis title repeated under each
-   chart of a deck, a repeated rotated y-axis title). A dropped row is a label when it is at most 40 characters,
-   not diagonal, and the one label rule below takes it (`_label_owners`: within one font
-   size of the figure's nearest stroke, or of a label the figure holds already; a rotated
-   row 2.5 times as far, up to 40 characters). Bare numbers count only
-   two or more on one baseline (tick labels), or alone when level with a figure (the
-   axis title `v` at the top of a full-page plot's y-axis, which the page-number rule
-   reads as a roman numeral) and the same band of the other pages holds no changing
-   number there (a page number beside a figure that reaches into the band stays a page
-   number); other text only when it is beside a figure on every analyzed page it was
-   dropped from (`_label_keys`), so a running footer that also runs under pages of text
-   stays dropped. The rows taken back are the figure's labels, in its text and its crop. A short footer repeated under a
-   chart on every page of a document is read as text (noise, not a loss).
+   Known costs: a file of 2 to 4 pages that repeats a small or italic instruction at the same
+   place loses it, and two answers that happen to count up at the same place on two pages are
+   taken for page numbers. The page markers of the output still carry the page numbers:
+   `pipeline/page_labels.py` reads the PDF's page labels and the numbers printed in the margins
+   separately (docs/output.md "Navigation").
+
+   Figures in the outer 14 % (raster images, and drawings clustered within the band) whose
+   box, rounded to a point, repeats on half of the reference pages are logos and are dropped
+   too. Turned text repeated at the same place on half of the reference pages is a watermark
+   and goes. One line goes without repeating (`_is_side_stamp`): the stamp arXiv prints up the
+   left margin of a paper, a turned row whose words are the stamp's, whole
+   (`arXiv:2403.06391v1 [quant-ph] 10 Mar 2024`; an identifier of the old form may have no
+   subject in brackets). It is known by its words and not by its place: a turned line at the
+   edge of a page may be the title of a chart's axis. The same words set upright (the last
+   line of a reference, a footer) are text. No other stamp is known (a turned "Downloaded from
+   ..." line that stands on one page is read), and a stamp that runs off the page so that its
+   date is cut is read.
+
+   A figure takes back the dropped rows of words that label it (`_figure_labels`: an axis title
+   repeated under each chart of a deck, a repeated rotated y-axis title). A dropped row is a
+   label when it is at most 40 characters, not diagonal, the one label rule below takes it
+   (`_label_owners`: within one font size of the figure's nearest stroke, or of a label the
+   figure holds already; a rotated row 2.5 times as far, up to 40 characters), and it is beside
+   a figure on every analyzed page it was dropped from (`_label_keys`), so a running footer that
+   also runs under pages of text stays dropped. The rows taken back are the figure's labels, in
+   its text and its crop. A short footer repeated under a chart on every page of a document is
+   read as text (noise, not a loss).
 3. **Columns.** The page's columns, boxes and segments are found by the region tree, before its
    lines are made ("The region tree" below).
 4. **Rows.** PyMuPDF splits one visual line into several "lines" (justified text, font
@@ -518,11 +468,17 @@ only.
 - *Vertical.* In a segment, a white channel of at least 7 pt (`CHANNEL_PT`) with at least three
   lines each side (two on a slide) that have a line of the other side at their height (the pieces
   a formula cuts a line into are one line), and a line of three words or more, cuts it in two.
-  Only the channels that count are counted: the numbers in a margin are a channel with no
-  words, and a segment with more than two channels that count is not cut. Each side is cut again,
-  so a page has at most three columns. A column at most 0.35 of its neighbor's width
+  Only the channels that count cut: the numbers in a margin are a channel with no
+  words. Each side is cut again, so a page has as many columns as it has such channels. A word is
+  two letters or more of any script. A column at most 0.35 of its neighbor's width (the widest
+  column of text on the other side: three columns together are no neighbor)
   and at most 0.6 filled is a notes column: it is read after the body block it stands beside (at
-  block level) or after the whole body (at row level).
+  block level) or after the whole body (at row level). Limits: Chinese and Japanese part no words
+  with spaces, so their columns are not cut (it would take a count of characters); and the columns
+  of a page in Arabic or Hebrew are each read whole, but from the left (the order of the columns
+  would have to follow the direction of the text). Four or more columns whose lines all stand on
+  one grid can still be taken for a table (`tables._text_block_dropped` knows running text by a
+  cell of six words or a quarter of the page's width, which so narrow a column does not have).
 - *Boxes (rule 2).* A rectangle drawn at least 40 x 18 pt and less than 0.8 of the page, holding
   at least two lines and crossed by none, is cut as a region of its own, ordered inside itself
   and read as one item. Touching filled pieces are joined. With text beside it, it is read at
@@ -533,7 +489,8 @@ only.
 1. Flat bands: one-column bands continue a one-column segment.
 2. Box regions (above).
 3. Section breaks in a column pair: `order._section_break` with `_ColumnExtent`, captions in the
-   extents, items taller than 2.5 body lines skipped, one line of large type allowed to be as
+   extents, items taller than 2.5 body lines skipped, items with another beside them in
+   their own side (columns inside it) skipped, one line of large type allowed to be as
    wide as its column; a short item directly above a spanning item opens it.
 5. Footnote zones: lines at most 0.92 of the body size at the foot of a column, at most 40 % of
    it, are read at the end of the page.
@@ -627,8 +584,7 @@ table is an item yet) and `regions.table_refusal` judges each proposal against i
   the cart`, `2 What is the mass`: a verb from a fixed list of imperatives, or a question
   word) is never a candidate, since problem sets are content. Where the sequence does not
   look like a document's sections (it does not start at 1 or 2, or the title is longer than
-  six words) the heading carries `REASON_NUMBERED_UNCONFIRMED` (check
-  `heading.numbered_unconfirmed`, an optional note).
+  six words) the heading also carries `REASON_NUMBERED_UNCONFIRMED`.
 - Section numbers are evidence: `2.3`, `2.3.1`, `Chapter 2`, `IV.` are
   `"numbered section"`; `1.` and `A)` are `"list-style number"` because lists start that way.
   In a larger font any section number counts (`3 Forces` is a chapter title); at body size
@@ -673,42 +629,29 @@ table is an item yet) and `regions.table_refusal` judges each proposal against i
 largest = level 1. Bold body-size and standalone numbered headings sit one level below the
 smallest size; among them a deeper section number goes one level deeper. Levels cap at 6.
 
-**Outline repair and confidence** (`heading_fixes`): a heading never goes more than one
+**Outline repair and evidence** (`heading_fixes`): a heading never goes more than one
 level below the nearest earlier heading with a smaller raw level, and the first heading is
 h1 or h2. Siblings stay siblings (`h1 h3 h3 h2 h3` becomes `h1 h2 h2 h2 h3`).
 
-| Evidence | Confidence | Strong |
-|---|---|---|
-| larger font | 0.90 | yes |
-| larger font + section number | 0.95 | yes |
-| bold body-size or standalone numbered line | 0.60 | no |
-| ... + section number | 0.88 | yes |
+A heading has **strong evidence** when it is set larger than the body text, has a section number,
+is a heading in the PDF's tags or bookmarks, or is the word "Abstract" alone on its line. A bold
+body-size line or a standalone numbered line without any of these has weak evidence.
 
-Penalties: all caps -0.15, fewer than 4 letters -0.20, list-style number without a larger
-font -0.15, outline repaired -0.03. A heading is *certain* with strong evidence and none of
-the first three penalties (so its confidence is >= 0.85, the default
-`AUTO_ACCEPT_CONFIDENCE`). Checks (all warnings): `heading.outline` /
-`heading.level_repaired`, `heading.evidence` / `heading.weak_evidence`, `heading.all_caps`,
-`heading.length` / `heading.very_short`, `heading.list_like`. An empty heading text gives
-ABSTAINED with reason `heading.empty_text` (review "required").
-
-**Review tiers**. Every heading is
-written as a heading; the tier only says whether there is a note. No heading asks
-a person to decide because of what the heading step knows about it (a heading has evidence and no
-reading to check, and weak evidence is not a checked reason: `core.triage.REASONS`, ADR 0012):
+**Review tiers**. Every heading is written as a heading, and none asks a person to decide because
+of what the heading step knows about it (a heading has evidence and no reading to check, and weak
+evidence is not a checked reason: `core.triage.REASONS`, ADR 0012). There is one note,
+`heading.evidence` / `heading.weak_evidence`, and no confidence:
 
 | Heading | Status | `Fix.review` |
 |---|---|---|
-| certain | ACCEPTED | `none` (`optional` when the outline repair moved it) |
-| uncertain (weak evidence, all capitals, very short, list-like, a sentence, a numbered line only its neighbours made one) | ACCEPTED | `optional`: its failed checks are the notes |
+| strong evidence | ACCEPTED | `none` |
+| weak evidence | ACCEPTED | `optional`, with the note |
 | a heading with no text | ABSTAINED | `required` (`heading.empty_text`) |
 
-*A sentence* (`heading_step.sentence_like`) is a heading with weak evidence (bold at body size: no
-larger font, no section number, no tag) whose text ends in a full stop, a question mark or a colon
-(closing quotes and brackets aside) and has at least three words ("Remember the order of
-operations:"). Its note is `heading.sentence_like`. Shorter lines ("Answer:", "Definition.") are
-labels. Results stored before 2026-12-05 may hold required heading decisions, for one heading or
-for a group of the same label (`group_key`, `group_size`); they keep their tiers and their words.
+Results stored before pipeline 0.5.37 may carry the notes this one replaced (all capitals, very
+short, list-like, a sentence, an unconfirmed number, a level the outline repair moved), and those
+stored before 2026-12-05 may hold required heading decisions, for one heading or for a group of the
+same label (`group_key`, `group_size`). They keep their tiers and their words.
 
 **Run-in labels** (`_mark_run_in_labels`, `heading_step.run_in_labels`). OpenStax's outline does not
 count the bold labels inside a worked example or lab box ("Solution", "Procedure") as headings. A
@@ -1268,13 +1211,12 @@ page (size, PDF page label, text rows, big pictures) and the file's `/Creator`.
   Superposition Cases") becomes the heading in place of that figure. Every frame is therefore a
   section, and the assembler writes one `<h2>` a frame (docs/output.md "One h1"). The dropped steps of a frame are no reference pages for the margin filter
   (`_reference_pages(skip=)`), so a title that repeats on them is not a running header.
-- **Furniture.** After the blocks are made, `slides.finish` drops, with their inline equations:
-  paragraphs above the title that are at most 0.8 x its size, in the top fifth (the headline's
-  section and subsection names); a drawn bar across the page (at least 60 % of the width, at most
-  18 % of the height, in the top fifth); and a bare number or "3 / 20" in the top or bottom 12 % that is furniture: the page's own label
-  ("3" on slide 3) or a number in the same place on most slides. Any other number there is content.
-  The footline text, the navigation symbols and other repeated bands are the margin filter's. The headline's text is kept on `Deck.context` (page to names, top to bottom) and is not
-  in the output.
+- **Furniture.** After the blocks are made, `slides.finish` drops, with its inline equations, a
+  bare number or "3 / 20" in the top or bottom 12 % that is furniture: the page's own label ("3"
+  on slide 3) or a number in the same place on most slides. Any other number there is content.
+  Section names, title bars, footlines and navigation symbols are the margin filter's, as on any
+  page: they go when they repeat. A line or a picture above the title that no other slide shows
+  is read out: a section name whose section has one slide, for example.
 - **A bullet that wraps onto a line of math** ("The energy is zero at" / "x = 0.") is no display
   equation: in a deck `_wrapped_maths` compares the line with the marker's x, since a list
   item's text starts after its marker. Elsewhere the paragraph's left margin counts.
@@ -1596,95 +1538,14 @@ Not done: equations that Word exports as vector drawings (EMF/WMF, drawn as path
 considered when the layout already made them a figure by `_vector_figures`; they are
 classified like a raster picture, but they have not been measured; handwritten equations.
 
-### Formulas drawn as outlines: the decode and the span
+### Formulas drawn as outlines
 
 An OpenStax formula is drawn as filled outlines, one path per glyph, so it has no text layer. Layout
-(`layout/outlines.py`, `layout/outline_table.py`) names its characters by an exact match of each
-outline against a shipped table (`pipeline/data/outline-glyphs/`: 7,758 glyphs in 7,051 classes, each class the
-glyphs that are one shape). A mark whose class has several members is decided by the rules R1 to R4 (a
-generic mark, a bar or a dot, also needs an anchor on its line); one no rule decides is refused. The result is
-`Element.outline` (`OutlineDecode`), set on a picture equation: the marks in content-stream order, the thin
-rules that are no character (a fraction bar, the bar of a root), and `complete` when there is a decoded mark
-and every paint item is a decoded mark or a thin rule. The causes of an incomplete decode are `refused`,
-`raster`, `stroke`, `unmatched` and `stray`. `stray`: a mark that is no thin rule lies inside the box of the
-picture equation (its pictures together) and no picture equation of the page has it among its members
-(`outlines.resolve` counts them on `_Figure.stray`). Layout grouped it with nothing, or made it a figure of
-its own (on `layout-dev-1`, the `11` between two wide gaps of a two-line display, a small mark of an inline
-formula); the crop shows it and the decode never saw it, so the characters are not all there.
-
-`line_glyphs` stays the one reader of an element's glyphs. For a complete decode its span holds the typed
-characters in the box and the decoded marks together, in the order of the page's content stream: a typed
-character takes its place from `page.get_texttrace()` (joined by origin), a decoded mark from its drawing
-(`OutlineMark.seq`). `GlyphContext.drawn` has one code per pair of the span: `-` for typed, otherwise the
-class id as one character (`types.drawn_code`). `tex` is False, `scr` holds no decoded mark, `labels` is
-computed over typed and decoded alike (a drawn "(1.2)" beside a display is its number), and `before` and
-`after` are as for any equation. An element without a complete decode keeps today's span exactly, and
-`Element.text` is never written: it decides the first model and so is part of the question key.
-`run.read_glyphs` reads a complete decode though the element has no text. The checks that read the span:
-docs/steps.md, "Glyph checks".
-
-**Edge marks of an outlined formula** (`outlines.edge_marks`, called from `elements._page_elements`).
-MathJax draws the comma or full stop that follows a formula, the bracket that goes on into the words
-around it and the hyphen of "x-axis" in the formula's ink, so a picture equation that sits in a
-paragraph holds marks that are the sentence's. For typed maths layout keeps them out of the formula's
-box and in the paragraph (`blocks._clear_of_punctuation`); for an inline picture equation with a
-complete decode it now does the same, at the moment the elements are built (the decode exists only after
-`outlines.resolve`, so `blocks._paragraph_pieces` cannot do it):
-
-- at the right edge: one of `, . ; : ?` (never `!`, after maths a factorial) and, beyond what is left of
-  it, a closing bracket with no partner inside the formula, an opening bracket with no partner (the
-  sentence's bracket goes on after the formula) or a hyphen; at the left edge: an opening or a closing
-  bracket with no partner inside, or a hyphen. A mark must be at the edge on the page (it overlaps the
-  ink inside it by at most `EDGE_OVERLAP_PT`), two sentence marks together are left alone (a row of dots
-  is an ellipsis), and never every mark is taken.
-- a formula that holds typed characters beside the drawn ones (`_Inline.typed`, the typed glyphs of the
-  span) is tested with their boxes too: the edge is the edge of the drawn ink and the typed glyphs
-  together, so a drawn mark is at the edge only if no typed glyph lies beyond it. A bracket of the typed
-  layer with no partner inside (the `(` of `R_2(`, the sentence's opening bracket) is taken like a drawn
-  one and leaves `EdgeMarks.text`, the element's typed text; a typed comma, full stop or hyphen stays
-  where it is (the typed layer's own punctuation is its text), and no typed glyph is taken unless the
-  new box leaves its centre outside.
-- the taken marks go into the parent's text beside the marker (`lead + marker + trail`; in a figure
-  caption, into `caption_marked`), in the order the page shows them. They leave `outline.marks`, and the
-  element's box is the old box less the ink of what was taken, grown to at least the least size of a
-  picture and moved back inside the old box. `Element.glyphs` is built from the element's box (typed
-  characters inside it) and `outline.marks`, so box, marks, span and parent text agree by construction,
-  and the equation step's evidence is the formula alone, with no edge hyphen dropped.
-- a hyphen taken at the right edge joins its word: the text layer keeps a blank after the picture
-  (`x-intercept` is `x`, the picture, a blank, `intercept` there), so the blank after a trailing hyphen
-  and the one before a leading hyphen are dropped (`elements._join_hyphen_word`, `_join_hyphen_lead`),
-  except before and/or/nor/to/through (a suspended hyphen, `x- and y-axis`; `hyphens.SUSPENDED`,
-  `compound_after_formula`, which also needs a letter to start the next word: a formula split as `a -`
-  and `3` is a subtraction, not the compound `a-3`). A hyphen at the left edge with a digit after it
-  inside the formula is a sign ("-3x") and stays in the formula (`outlines.edge_marks`: `takes` is
-  given the mark that follows). A typed formula followed by a hyphen at a line end is joined the same way
-  (`blocks._append_row`: `n-` then `sheeted` on the next line). The blank of every other moved mark
-  goes by the mark's side, written in one place for leads and trails of paragraphs and captions
-  (`elements._write_marked`): a closing bracket or a sentence mark is the word's
-  before it and is written in one piece with it (`⟦x⟧),`; as a lead, `word), ⟦x⟧`); an opening bracket
-  is the next word's (`(⟦x⟧` as a lead; as a trail `⟦x⟧ (which`, the blank the page's text holds after
-  the formula standing before the bracket).
-- left as they were: an incomplete decode (its marks are unknown), a run that wraps across lines
-  (`REASON_WRAPPED_MATHS`), a typed sentence mark or hyphen inside the span, a drawn mark with a typed
-  glyph beyond it, and a picture in a table cell (no parent text). A mark such a formula draws at its
-  edge is still in the picture, and `equation.drawn_marks` (docs/steps.md) checks it there. The
-  reading keeps it: `equation_step.strip_trailing_punctuation` strips a trailing mark from an inline
-  reading only as far as the element's own evidence does not draw it at its end
-  (`equation_step.trailing_marks`, a complete decode's evidence), so the mark is in the reading
-  once, and the mark check compares like with like.
-
-The decode of a mark that stands beside a stretched bracket or a large operator is placed by the
-baseline of the nearest anchor of its own size that is not one: MathJax sets those on the formula's
-axis, so their scale counts and their baseline does not (a full stop after `P(x>32)` fit the middle
-dot's height against the bracket's baseline). Which glyphs those are is one fact of the outline table,
-`OutlineClass.axis`, built by `scripts/build_outline_table.py`: a class is on the axis when every
-member is a glyph of a Size face (the size variants of a delimiter, the stretched pieces, the wide
-accents and braces) or a character of Unicode math class L (n-ary sums and products, integrals, big
-unions and intersections, and the radical signs). `outlines._anchors`
-and `formula_lines._exact_em` both read the flag: a marked glyph gives a scale and no baseline.
-
-The text layer an element's reading is compared with is the formula; the sentence mark that follows is
-the paragraph's, as it is for a typed formula.
+finds it by its ink ("Math drawn as outlines", below) and it goes to the equation step as a picture, like
+a pasted one: nothing in the PDF names its characters, so its reading is held against no text and
+carries the note `equation.no_text_layer`. A sentence mark drawn in that ink (MathJax draws the comma
+after a formula with it) is in the picture, and an inline reading drops it at its end like any other
+(`equation_step.strip_trailing_punctuation`).
 
 ### Answer options and right-to-left text
 
@@ -2099,31 +1960,10 @@ math by the document's evidence; the equation step's own tiers then decide it.
   one place that says which marks stand on which line, and every place that groups outlined
   marks calls it: `figures._inline_formulas`, `figures._formulas_in_a_box`,
   `page._leftover_drawings` (the unread groups that become display blocks) and
-  `inline_runs._row_pieces` (rasters keep the lane cut above). It reads the ink, not the rows. The paths of a group are merged into
-  vertical bands. A band whose marks the outline decode matched to glyphs that agree on height
-  and bottom edge (`outline_table.common_metrics`, shared with `outlines._anchors`) has an exact
-  text scale and baseline: em = 1000 x box height / glyph height, baseline = box bottom - glyph
-  bottom x scale; a glyph set on the maths axis gives the scale and no baseline (`OutlineClass.axis`,
-  below), and a band whose only exact marks are such glyphs has no baseline and is no boundary. A *text band* has a scale within `SCALE_TOL` (0.15) of the group's largest, or
-  is the numerator or denominator of a fraction (a thin bar next to it: a fraction in text style
-  is script size throughout). Two consecutive text bands are two lines when their baselines are
-  `LINE_EM` (1.0) em or more apart and no thin rule joins them (`_ruled`): scripts and limits (70 %
-  or less, and on baselines 1.0 to 1.3 em from the text's in the Σ limits measured) never make a
-  boundary, and neither does a fraction's numerator or denominator. A thin rule joins two bands
-  when it lies between their baselines and the upper band's ink stands directly over it (its
-  numerator) or the lower band's directly under it (its denominator): the geometry holds whether
-  the rule is a band of its own (a fraction alone on its line) or shares a band with other ink,
-  as the bar of an inline fraction does beside `x =`. The ink must be the other band's and
-  within `RULE_REACH` (0.75) ems of the bar: a rule of the lower band is joined to the upper band
-  by ink of the upper band directly over it, a rule of the upper band to the lower by ink of the
-  lower directly under it, and a fraction has ink on both sides of its bar; a root's bar (a
-  radical sign, a mark the outline table says is `√`, ends at its left end: `_roots`) is no
-  fraction bar, and the ink of a rule's own band, or of the line above a fraction's bar, says
-  nothing. The test is also met by an overline or a
-  bar accent over the lower band's ink; those never cut. A band with no exact scale at all
-  goes with its nearest text band, unless it is more than `STRAY_EM` (0.3) em from it (a
-  heading's icon, 0.48 em): that one is a mark of its own. A group whose bands have no exact
-  scale (a font the table does not hold) is cut by the rows of text beside each band. Each
+  `inline_runs._row_pieces` (rasters keep the lane cut above). The paths of a group are merged into
+  vertical bands, and each band goes with the row of text it stands beside: words, an item tag
+  at its left or an equation number at its right. A band beside no row (a sum's limit) goes with
+  the nearest band that has one. Each
   boundary between two consecutive lines is decided on its own (`_kept_together`): it is cut
   when either line has words beside it (`_words_beside`: an inline formula belongs to its own
   line, so it is cut from the display lines above and below it), when the lower line starts
@@ -2166,9 +2006,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   when every path is a hand mark over typed text (below), or when half its paths or more
   carry pen evidence in the stroke itself:
   - a page-type pen stroke (`page_type._candidate`: enough points, bends more than half a
-    circle, not jagged, not a blob, not a circle's arc: a turn
-    rate within 25% of its mean all along, all one way (`ARC_SPREAD`), as a printed seal's
-    open ring has);
+    circle, not jagged, not a blob);
   - an open stroke the same tests take for a pen stroke at any length
     (`page_type.pen_line`: a signature or a wavy line longer than the 90 pt stroke limit,
     which the page's own ink count keeps);
@@ -2808,8 +2646,8 @@ them first (no stated table on the page, or a file without `MarkInfo/Marked`, an
 detector's way as before). A stated table is checked against the page: every cell has a row (a
 child of a row that is no cell, such as the `Span` some producers use for a row's shading and
 rules, is left out of the grid where it owns no character and no `Figure`, and the table is
-refused where it owns one), no character of the cells' boxes belongs to another element, every
-row has the table's columns, the cells' characters fall in distinct column and row bands, no cell
+refused where it owns one), no character of the cells' boxes belongs to another element, the
+cells fill the table's rows and columns, the cells' characters fall in distinct column and row bands, no cell
 is prose (250 characters) or a fifth of the page tall, none holds a list or table. A table that passes gets a lattice from the
 painted bands, grown along its own rules and fills to the painted extent (never past a foreign
 character or another table, and stopped at its own border rule), interior edges snapped to drawn
@@ -2822,8 +2660,11 @@ are dropped, the words by `tables.fill`,
 and the header rows the file states (`THead`, or a row of `TH`; else the detector's evidence for
 the same table). A table that fails goes to the detector alone on its own region
 (`stated grid refused: scoped detector`); the page's detector boxes that overlap an accepted
-table are dropped, the rest search what is left of the page. A stated `ColSpan` or `RowSpan` is
-refused, a layout table is left to today's path, and one page work budget (shared with the tree reader) bounds all of it.
+table are dropped, the rest search what is left of the page. A cell that states a `ColSpan` or
+`RowSpan` covers that many columns and rows, and a table whose cells do not then fill its grid, each
+place once, is refused (a row of one cell that states none is the whole width of the table). A
+cell over a page break is cut with its table. A layout table is left to the page's own path, and one
+page work budget (shared with the tree reader) bounds all of it.
 
 Lists and table header cells are not read from the tags. A tag's header cells would belong on the
 table step's answer, never in its request.
@@ -3083,18 +2924,12 @@ The decisions in the rules, with the measured values next to each threshold in t
 - **A scan is a picture of a page** (C1.5): images cover 85 % of the page, or half of it
   with no visible text at all. A slide title over a photo is a typed page with a figure.
   Hidden text with no picture of a page over vector ink (clean, or rows of writing the
-  checks rejected, or ink not analyzed) is handwriting (`invisible_without_image`). Over
-  machine-drawn vector content (text turned into outlines, stamped shapes: what an OCR
-  program writes over a vector page with no text layer) the page is `vector_no_text`: the
-  hidden layer is dropped and the drawings are read as figures. Machine-drawn means
-  evidence of it (`_machine_drawn`): more than 35 % of the complex shapes repeat exactly,
-  or fewer than half of them pass the pen-stroke tests. Marks with no such evidence under
-  a hidden layer and no visible text are pen strokes too simple for the stroke test (a
-  letter written as one curve): handwriting again, as in page-type-v5.1, which called
-  them a scan. With no picture at all (image coverage 0) a page is never a scan
-  (page-type-v5.4): under a typed title, drawings with 3 or more pen strokes are
-  `handwritten_ocr`, any other drawings `vector_no_text` (a slide's state diagram or a
-  flowchart whose labels an OCR program read was refused at upload as `scanned_ocr`).
+  checks rejected, or ink not analyzed) is handwriting (`invisible_without_image`). Over any
+  other drawings (text turned into outlines, a slide's state diagram whose labels an OCR program
+  read) the page is `vector_no_text`: the hidden layer is dropped, the page reader reads the
+  page's picture (`outlined_text`), and without it the drawings are figures. It is not called a
+  scan, which would refuse the upload. Letters each written as one curve, too simple for the
+  stroke test, are drawings here too.
 - **Near-white paint** (every color component 0.97 or more) is seen only on something
   darker painted under it (page-type-v5.4, `page_type.paint_visibility`, used by layout
   too): the topmost fill of 100 pt² or more at 50 % opacity or more painted before it
@@ -3443,29 +3278,8 @@ when `page_type` calls it `handwritten` (or `handwritten_ocr`) and `extract_ink`
 within the page's ink budget with at least 3 strokes (`image_page_vector.analyse`, through
 `layout.page_ink`). A scan, a photo, a typed page and a page over the caps go through the pass
 exactly as before. A clean re-render of the ink does not make the reader read better than a scan
-(docs/eval-handwriting.md), so the strokes serve checks, not re-reading. Three uses, none calling a
-model:
+(docs/eval-handwriting.md), so the strokes serve one check, not re-reading. It calls no model:
 
-- **Case check.** In a display equation's reading, a
-  plain letter among c, o, s, u, v, w, x, z is compared with the line's own letters: the x-height
-  from a, e, m, n, r and the capital height from digits, capitals nothing else is written like and
-  ascenders, each read off the glyph of that symbol. k is not measured (its small form is as tall
-  as K), nor are p and y (the tail hides the height). The ink must be nearer the other case than
-  `CASE_UP_AT` and `CASE_LOW_AT` allow (0.62 and 0.38 of the way from x-height to capital height).
-  A line with only one of the two heights takes the other as 1.55 times it; a line with neither
-  uses the hand's heights on the page when two other equations on it showed both. The symbols and
-  the glyphs must pair one to one, or nothing is said.
-- **Script check.** The reading's symbols (`reading`: LaTeX as symbols with the level each is
-  written at; fractions, roots, sums, matrices and accents over several symbols are not read) are
-  lined up with the glyphs (strokes whose x-ranges overlap and that are close in height) in writing
-  order. The baseline is fitted through the glyphs the reading puts on it (repeated medians, so a
-  stray script does not move it; a slope up to 0.25 is allowed); a glyph is raised or lowered when
-  it is no taller than 0.9 of the line's letters and its bottom is 0.45 above or 0.3 below the
-  baseline. A raised or lowered glyph that the reading has on the baseline or leaves out is "script
-  lost"; a script of the reading over a glyph as tall as the letters is "script added"; one raised
-  in the reading and lowered in the ink, or the reverse, is "script moved". A line whose baseline
-  scatters by more than 0.2 of a letter height, and a base with a subscript and a superscript
-  written one over the other, are not judged.
 - **Leftover ink.** Every glyph on the page must be near a block's box: within 1.2 glyph heights
   of it (the reader's boxes sit off handwriting by up to a line). Leftover glyphs within 3 glyph
   heights sideways and 1.5 vertically are one stretch; a stretch of 3 or more glyphs, outside the
@@ -3475,12 +3289,10 @@ model:
   comparison on such a page, and sees pale ink, which the raster threshold does not. It is off with
   `IMAGE_PAGES_OMISSION_CHECK`.
 
-The checks only add a failed warning to the equation's fix (`image_page.case_check` and
-`image_page.script_check`, sentences in `web/messages.py`); the fix stays a required decision with
-its status unchanged. What each finds, and how the thresholds were set, is in
-docs/eval-handwriting.md, "Checks from strokes". Inline formulas in a paragraph have no box of
-their own and are not checked. The thresholds are in `image_page_vector.py`; they were set on
-MathWriting ink drawn as paths and no real GoodNotes ink has been tried.
+Until pipeline 0.5.37 the strokes also checked the case of each letter and the raised and lowered
+marks of a display equation. Those checks found about half or fewer of the errors put in, and no
+real tablet ink had been tried, so they are gone; a stored result keeps their notes
+(`image_page.case_check`, `image_page.script_check`).
 
 ## The text pass (`pipeline/text_pass.py`, pipeline 0.4.0)
 
@@ -4206,8 +4018,6 @@ the zoom drops so it fits (one pixel of headroom absorbs MuPDF's rounding).
   page.
 - **A single prose line on a picture** (one subtitle on a slide backdrop) is absorbed as
   the figure's label, not read in the flow.
-- **Margin text in the body font that changes per page** (`Problem 3`, not bold, in the
-  top band) is still dropped as a running header; only larger or bold text is kept.
 - Numbers are tuned on Chromium, PyMuPDF-generated and DocBook/groff PDFs. Real course PDFs
   (LaTeX, Word, PowerPoint exports) need a check before the thresholds are trusted; record
   what breaks here.

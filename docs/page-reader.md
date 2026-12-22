@@ -112,17 +112,9 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   made later (`omitted_note_deferred`) and the ones with no place at all (`omitted_note_unplaced`,
   a page with no block, or a block whose card was not made), so a flagged page never loses the
   decision without a count.
-- **The ink check on a page read from its picture.** The image-page pass's check for ink no
-  block accounts for (`image_page.omitted_regions`, one function for both routes) runs on each
-  page the reader built from its picture alone (no text layer lines sent): the blocks' boxes
-  are the page's elements' boxes, and a page with a block that has no box of its own is not
-  judged (`ink_unjudged`). On reader scans the check caught 0 of 3 real loss blocks with 12 and
-  16 false flags (OP-46 step 1), so a region is counted (`ink_regions`) and gives the page the
-  optional note above, not a decision; `page_reader_build.READER_INK_CHECK_REQUIRED` makes each
-  region the image-page pass's required decision (`omitted_region`) once a replay of recorded
-  reader answers (`scripts/page_reader_ink_replay.py`, $0) catches at least 2 of the 3 known
-  losses with at most 2 false flags on the 14 clean pages. `IMAGE_PAGES_OMISSION_CHECK=false`
-  turns it off here as on the image-page pass.
+- **No ink check on a page read from its picture.** The image-page pass's check for ink no block
+  accounts for also ran here until pipeline 0.5.37 and left the optional note above. It found 0 of 3
+  real losses and raised 28 false flags (OP-46 step 1), so it runs on the image-page path only.
 - **The text-layer check (OP-46 step 2, Fix 2).** `pipeline/page_reader_layer_check.py` runs at
   $0 on each page the reader built that has a visible, cleanly decoding text layer (not rotated,
   under 5% undecoded characters, no hidden, covered or unseen text). It also runs on the pages
@@ -130,7 +122,8 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   cite no layer lines. It aligns the page's words with the words of the blocks the reader wrote (word
   level first, then letters inside the gaps; digits count), leaving out page furniture (the
   lines layout's own ledger let go of as running heads, footers and page numbers, and a line of
-  page digits at the edge), the margin band, the pictures' own text and maths runs. A stretch
+  page digits at the edge), the margin band, the pictures' own text, maths runs and lines with a
+  character the layer cannot name or its font names wrongly (docs/steps.md, "Glyph checks"). A stretch
   with no partner is not a flag when it has `MOVED_MIN` or more letters and stands as a run of
   the same words in one stretch of the output that has no layer partner either (it moved within
   the page), when every line it touches is a line of `MOVED_MIN` or more letters
@@ -146,7 +139,10 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   never as LaTeX. Every other stretch is counted (`layer_unrestored`) and not noted: in a blind
   check of the notes on census pages (2026-12-11) 1 of 12 was a real loss, the rest words the
   reader wrote in another block, running heads outside the margin band and pieces of
-  equations. The check reports and repairs only: a page it cannot judge
+  equations. A wrong digit, sign or unit inside a sentence is noted (`layer_numbers_noted`): the
+  words of a text are compared with the lines it cites, signs and all, and one word that differs
+  between two words that agree, and is a number or stands beside one, gets a "layer" note with both
+  readings. The reading is not changed. The check reports and repairs only: a page it cannot judge
   is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
   record also counts the letters compared (`layer_letters`), the flags (`layer_flags`) and the
   time in ms (`layer_ms`).

@@ -34,6 +34,76 @@
 - A paragraph whose words were changed and that was then split into parts gets both edits again on
   a new conversion, or both are listed as not made again: the changed words were lost with nothing
   said. Of two paragraphs that say the same, a split is made again on the one in its place.
+- Why a decision was asked lists only what asked: a note beside it (a long description) is no longer
+  counted as a reason, in the figures, the usage events and the review order.
+- A table's caption is counted once when the finished page is held against the result, so a table
+  whose caption is on the page is no longer asked about as text missing from it.
+- A heading has one note, that only weak signs say it is a heading; the six others and the
+  confidence number, which decided nothing, are gone.
+- Several places of a page with the same doubt and the same proposed answer are one decision. Its
+  card shows every place, one accept takes them together, and each can still be opened and
+  answered alone.
+- On handwriting stored as pen strokes, the letter-case and raised-mark checks are gone (they found
+  about half or fewer of the errors put in); writing the reading left out is still looked for. On a
+  page the page reader read from its picture, the note about ink outside its blocks is gone: it found
+  none of 3 real losses and was wrong 28 times.
+- A page of drawings under a hidden text layer is one of two things: pen strokes are handwriting,
+  anything else is drawings. It is no longer refused as handwriting because its marks are simple
+  curves.
+- Columns are found in any script that parts words with spaces (Greek, Cyrillic, Hebrew, Arabic),
+  and on pages of four or more: such pages were read line by line across the gutters.
+- A line at the head or foot of a page is left out only when other pages of the file show it: a
+  number that counts up with the pages, or the same words at the same place. A last answer such
+  as "150" or "mild" was dropped as a page number without a notice. An instruction set like the
+  text that stands on every page ("Show all work.") is read once. A one-page file now has its
+  page number read out.
+- On a slide, a line or a wide picture above the title is left out only when it repeats from slide
+  to slide; it was dropped from every slide without a notice.
+- A font that stores a sign under the wrong name (a journal's printed "=" stored as "¼") no longer
+  makes every formula set in it a question. The document's own readings say which characters a font
+  names wrongly; those say nothing for or against a reading, in the equation checks and in the page
+  reader's comparison alike, and the file gets one note (`signs_misnamed`). A wrong digit or letter
+  in such a formula still asks.
+- A wrong digit, sign or unit in an ordinary sentence of a typed page is noted for the reviewer, at
+  its place, with the reading and the PDF's own text; before, it passed without a word. It is a
+  note, not a question, and only where the words on both sides agree.
+- LaTeX that only changes how a formula looks (`\textcolor`, `\scriptstyle`, `\phantom`, `\smash`)
+  no longer fails the whole formula, and `\cancelto`, `\prescript`, `\ket`, `\bra`, `\dddot`, `\SI`
+  and `\qty` with a plain unit, `\genfrac` for a fraction or a binomial, `smallmatrix`, `rcases` and
+  an underlined space (a line to fill in) are converted and spoken. `\sideset`, `\SI` with unit
+  macros and `\genfrac` with other brackets are still refused.
+- The decoder that named the characters of a formula drawn as outlines is gone, with its table of
+  7,758 glyph shapes: it worked for one publisher's fonts and named nothing in 187 unseen files.
+  Such a formula is read from its picture, as every other drawn formula already was.
+- Whether something is chemistry is decided once, where the page's MathML is written, and the spoken
+  reading follows that answer; the speech had a second set of rules. `\mathrm{CO}_{2}`,
+  `{}^{4}_{2}\mathrm{He}` and `2\mathrm{NO}` are now chemistry in the page as they are in `\ce`, and a
+  formula with one symbol (`\ce{S8}`) is said "S 8". A graph `\mathrm{K}_5`, a Reynolds number
+  `\mathrm{Re}_2` and `5\mathrm{N}` are no longer marked as chemistry. Speech version 7: a stored
+  reading is made again when it is shown.
+- A bold digit (`\mathbf{0}`, the zero vector; `{\bf 1}`, the vector of ones) keeps its bold in the
+  page and in the reading, "bold 0", as a bold letter does.
+- A rebuilt table is asked about only when a word stands in another row, column or merged cell than
+  in the PDF: an empty row or column, or a merge of empty cells, that one of the two readings has
+  and the other lacks asks nothing (`table_step._facing`). The equations in a table's cells, the
+  table card and "Read this cell again" find a cell's place in the PDF the same way.
+- A matching question the model calls no table is written as text without a question: the numbers its
+  items open with ("3. ____") are labels, not values that would lose their column.
+- Tables a tagged PDF states are read with their merged cells (`ColSpan`, `RowSpan`). A table with one merged cell was refused before, and its grid guessed from the page.
+- The table finder has 19 fewer constants and 440 fewer lines. Gone: splitting one box into two tables,
+  strips that some cells cross, the numbered question cut off a box, and the frames joined when the
+  detector is stopped. One test says a box is a picture (four drawn shapes with no text on them, or
+  pictures over 5 % of it) where there were three, and one rule says what a "Table N" line proves.
+  Two unruled tables in one box now stay one table.
+- The rows above the first rule drawn across a table are its header, also when they hold numbers
+  ("Region | 2019 | 2020"): a value in the first row kept it from being marked.
+- A table with no caption is called "Untitled table 1 of 2" to a screen reader, not "Table 2 of 4",
+  which stood beside another table's printed "Table 3".
+- A picture only the model calls decoration no longer asks a person: its own description is written
+  when the model gave one, else the file's alternative text or its kind ("Photo, probably
+  decoration"), with an optional note. A chart, a diagram or a captioned figure called decorative
+  still asks.
+- Alternative text has one limit, 300 characters. The note at 150 is gone.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
