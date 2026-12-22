@@ -597,6 +597,8 @@ RETIRED_FLAGS: dict[str, Any] = {
     "FEATURE_TABLES": True,
     "FEATURE_LONG_DESCRIPTIONS": True,
     "FEATURE_NOTATION_MEMORY": True,
+    # ... and a bar of the heading step that nothing read
+    "pipeline.heading_step.ACCEPT_AT": 0.85,
 }
 
 

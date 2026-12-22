@@ -52,7 +52,7 @@ def test_exam_mode_sends_the_exam_prompt_and_records_its_version():
     assert request.instructions == load_prompt("figure_exam").text
     assert fix.status is Status.ACCEPTED and fix.figure is not None
     assert fix.figure.alt == EXAM_ALT and fix.figure.long_description is None
-    assert [c.prompt_version for c in fix.calls] == [version]
+    assert [c.prompt_version for c in fix.calls] == [request.prompt_version]
 
 
 def test_exam_mode_copies_the_words_of_a_picture_of_writing_and_nothing_else_long():
