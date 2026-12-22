@@ -99,7 +99,7 @@ of the sheet that feeds it (R1 to R17).
 | 1.3.4 Orientation | Supports | No orientation lock; the review screen is tested portrait and landscape (844 x 390 and 390 x 844, `tests/test_web_review_split_browser.py`). |
 | 1.3.5 Identify Input Purpose | Supports | The only fields that collect the person's own details, the sign-in email fields, carry `autocomplete="email"` (`_signin.html`, `dev_login.html`). Other fields (titles, notes, course names) are not about the person and are `autocomplete="off"`. |
 | 1.4.3 Contrast (Minimum) | Supports | axe `color-contrast` (a serious rule) passes on every state in the browser suites; the review screen's color pairs are computed from `app.css` (`test_the_review_colours_have_enough_contrast`). Text over images is not checked. |
-| 1.4.4 Resize Text | Supports | Checked as viewports equal to 200% and 400% zoom (640, 320 and 320 x 256 CSS px) with no loss of content (`test_pages_reflow_at_320_css_pixels`, `tests/test_web_browser.py`; `tests/test_web_review_browser.py`). |
+| 1.4.4 Resize Text | Supports | Checked as viewports equal to 200% and 400% zoom (640 and 320 CSS px) with no loss of content (`test_pages_reflow_at_320_css_pixels`, `tests/test_web_ux_browser.py`; `tests/test_web_review_browser.py`). |
 | 1.4.5 Images of Text | Partially Supports | The interface's text is text. The review screen shows images of the PDF's pages and of its equations and figures, beside the tool's reading, so a person can compare them with the original; they cannot be restyled. |
 | 1.4.10 Reflow | Supports | No sideways scrolling at 320 CSS px on public pages, My documents, the job page, the review screen and the Symbols screen, also with a long file name and the text-spacing override; the page image and wide tables scroll inside their own named, focusable regions (`test_pages_reflow_at_320_css_pixels`, `test_no_state_scrolls_sideways_at_320_css_px`, `test_every_state_reflows_at_320_css_px`). The keyboard walk repeats the page set at 320 px. |
 | 1.4.11 Non-text Contrast | Supports | Marks on the page image 3:1 (`test_the_review_colours_have_enough_contrast`); the focus ring and halo 3:1 against the page and panels (`tests/test_web_focus_style.py`); forced-colors runs keep borders (`tests/test_web_scale_browser.py`); other component borders are covered by axe only. |
@@ -125,8 +125,8 @@ of the sheet that feeds it (R1 to R17).
 |---|---|
 | Keyboard walk, every page and flow | `tests/test_web_keyboard_browser.py`, helpers `tests/fixtures/web/keyboard.py` |
 | Focus ring colors | `tests/test_web_focus_style.py` |
-| axe-core WCAG 2.2 A/AA | `tests/test_web_browser.py`, `test_web_ux_browser.py`, `test_web_review_split_browser.py`, `test_web_review_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_inventory_browser.py`, `test_web_signin_browser.py`, `test_web_review_chips_browser.py` |
-| Reflow and text spacing | `tests/test_web_browser.py`, `test_web_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_review_browser.py`, `test_web_review_split_browser.py` |
+| axe-core WCAG 2.2 A/AA | `tests/test_web_ux_browser.py`, `test_web_open_signup_browser.py`, `test_web_review_split_browser.py`, `test_web_review_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_inventory_browser.py`, `test_web_signin_browser.py`, `test_web_review_chips_browser.py` |
+| Reflow and text spacing | `tests/test_web_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_review_browser.py`, `test_web_review_split_browser.py` |
 | Target size | `tests/test_web_inventory_browser.py`, `test_web_review_split_browser.py` |
 | Forced colors, reduced motion | `tests/test_web_scale_browser.py` |
 | Contrast of the review colors | `tests/test_web_review_split.py` |

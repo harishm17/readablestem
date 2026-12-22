@@ -4364,15 +4364,13 @@ focusable element: the browser skips `autofocus` when the address has a fragment
 the page tools redirect to `#page-tools-summary`. `tests/test_web_focus_style.py` checks the
 ring's colors from the stylesheet. What they cover and do not is in `docs/acr/`.
 
-`tests/test_web_browser.py` runs axe-core on every page (zero serious or critical
-violations), including an unfinished job page with JavaScript on and as a no-JS browser
-parses it; runs the WCAG 2.2 AA and best-practice rules at moderate and above; checks
-every page at 320 CSS px with a long underscored file name (no test applies the WCAG
-1.4.12 text-spacing override); checks where focus goes after errors and after deleting,
-and that following an error summary link leaves the field's label and error message in
-view, with and without JavaScript (`test_web_review_browser.py` does the same for the
-heading-level and LaTeX errors at 320 CSS px); and walks the upload-to-review flow with
-JavaScript off. `test_web_review_split_browser.py` runs the WCAG 2.2 AA and
+`tests/test_web_browser.py` checks the pages under the real CSP, the job page as htmx updates it
+and the upload-to-review flow with JavaScript off. `test_web_ux_browser.py` runs axe-core on the
+landing page, My documents, a job page, the admin page, the help and the notices (every rule at
+serious and above, the WCAG 2.2 AA and best-practice rules at moderate and above), and checks each
+at 320 CSS px; `test_web_open_signup_browser.py` scans the sign-in, account and admin pages, and
+`test_web_axe_browser.py` the states that are only scanned. No test applies the WCAG 1.4.12
+text-spacing override. `test_web_review_split_browser.py` runs the WCAG 2.2 AA and
 best-practice rules (target size included) at moderate and above on every state of the
 review screen at 1440 and 390 CSS px, checks 320 CSS px reflow with and without text
 spacing, measures every mark (at least 24 x 24 CSS px), completes a whole review with
@@ -4510,7 +4508,7 @@ test fails when a table with a user id is added without it.
 | `uv run pytest tests/test_web_account_tombstones.py tests/test_web_spend_holds.py` | Deleting an account is not a reset (the day's pages, reads and place come back with the address; the record is a hash, one day long, purged), and spend holds do not outlive their process (recorded per hold; released by job on lease expiry, by age at start-up, once, under a race) |
 | `uv run pytest tests/test_web_open_spend.py` | The open spend pool on SQLite (one conditional UPDATE, 20-thread and mixed-thread races, settling, midnight, the first-row case) and what the app and worker do when it is spent |
 | `uv run pytest tests/test_web_signup_copy.py` | The public pages in both modes: no invitation wording with `SIGNUP_MODE=open`, the old wording unchanged without it, and the `launch-check` wording checks |
-| `uv run pytest -m browser tests/test_web_browser.py` | Chromium: axe-core on every page, CSP, htmx polling, no-JS flow |
+| `uv run pytest -m browser tests/test_web_browser.py` | Chromium: CSP, htmx polling, no-JS flow, the one-page summary in print |
 | `uv run pytest -m browser tests/test_web_auth_browser.py` | Chromium: the sign-in pages with Microsoft set up (axe, 320 px reflow) and the whole Microsoft round trip under the real CSP |
 | `uv run pytest -m browser tests/test_web_open_signup_browser.py` | Chromium, open sign-up: the account, delete-confirmation, blocked, sign-ups-full, sign-in, privacy, terms and limits pages and the admin page with blocked accounts pass axe (WCAG 2.2 AA and best practice), reflow at 320 px, and deleting an account works without JavaScript |
 | `uv run pytest tests/test_web_review_bulk_accept.py` | Review at scale: bulk accepts (states, CSRF, ownership, stale, Undo), the filter, report links, leave-a-page-out |

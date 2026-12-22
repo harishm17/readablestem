@@ -1,4 +1,5 @@
-"""The app in a real browser (Playwright Chromium): axe-core, CSP, htmx, and no-JS use.
+"""The app in a real browser (Playwright Chromium): CSP, htmx, and no-JS use; and the
+axe-core download, helpers and browser fixture the other browser files import.
 
 Run with: uv run pytest -m browser tests/test_web_browser.py
 Needs `uv run playwright install chromium`. axe-core is downloaded once from the npm
@@ -18,9 +19,9 @@ from pathlib import Path
 import pytest
 
 from fixtures.web.live import free_port as free_port  # re-exported: the other files import it here
-from fixtures.web.live import live_site, uploaded_job
+from fixtures.web.live import live_site
 from fixtures.web.live import sign_in as sign_in  # re-exported, as above
-from fixtures.web.support import ADMIN, ALICE, WebEnv, make_pdf
+from fixtures.web.support import ALICE, WebEnv, make_pdf
 from readablestem.web import offices
 
 pytestmark = pytest.mark.browser
@@ -36,6 +37,9 @@ AXE_CACHE = (
     Path(__file__).resolve().parents[1] / ".cache" / "axe-core" / f"axe-{AXE_VERSION}.min.js"
 )
 BLOCKING_IMPACTS = {"serious", "critical"}
+# The stricter scans of the other files: these rules, from moderate up.
+WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]
+STRICT_IMPACTS = {"moderate", "serious", "critical"}
 
 
 @pytest.fixture(scope="module")
@@ -222,84 +226,6 @@ def test_everything_works_without_javascript(site, browser):
     page.locator("#fix-p1-e4").get_by_role("button", name="Keep without a description").click()
     assert "Kept without a description" in page.locator("#review-progress").inner_text()
     context.close()
-
-
-# --------------------------------------------------------------------------- focus
-
-
-LONG_NAME = "Physics_Chapter_02_Kinematics_and_Dynamics_Lecture_Notes_Final_Version_3.pdf"
-
-
-@pytest.fixture(scope="module")
-def long_named_job(site, browser) -> str:
-    return uploaded_job(site, browser, make_pdf(1), name=LONG_NAME)
-
-
-PUBLIC = (
-    "/",
-    "/privacy",
-    "/terms",
-    "/limits",
-    "/pricing",
-    "/security",
-    "/for-accessibility-offices",
-    "/status",
-    "/login",
-    "/dev-login",
-)
-
-
-# --------------------------------------------------------------------------- stricter axe
-
-WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]
-STRICT_IMPACTS = {"moderate", "serious", "critical"}
-
-
-@pytest.mark.parametrize(
-    "path",
-    ["/", "/login", "/app", "/admin", "/jobs/{id}"],
-)
-def test_pages_pass_wcag22_aa_and_best_practice_at_moderate_and_above(
-    site, browser, long_named_job, axe_source, path
-):
-    """The suite above fails only on serious and critical results; this one also runs
-    the WCAG 2.2 AA and best-practice rules and fails on moderate ones."""
-    context = browser.new_context(bypass_csp=True)
-    page = context.new_page()
-    if path not in PUBLIC:
-        sign_in(page, site.base, ADMIN if path == "/admin" else ALICE)
-    response = page.goto(site.base + path.replace("{id}", long_named_job))
-    assert response is not None and response.status == 200
-    page.add_script_tag(content=axe_source)
-    results = page.evaluate(
-        "async (tags) => await axe.run(document, "
-        "{runOnly: {type: 'tag', values: tags}, resultTypes: ['violations']})",
-        WCAG_TAGS,
-    )
-    context.close()
-    violations = [v for v in results["violations"] if v["impact"] in STRICT_IMPACTS]
-    assert not violations, describe(violations)
-
-
-@pytest.mark.parametrize("path", ["/", "/app", "/admin", "/jobs/{id}"])
-def test_pages_reflow_at_320_css_pixels(site, browser, long_named_job, path):
-    """WCAG 1.4.10: at 320 CSS px (400% zoom) nothing may need sideways scrolling, also
-    with a long file name.
-
-    What it took (app.css): the long file name wraps anywhere in headings and table row
-    headers; the visually hidden "Delete <file>" text stays inside its .table-scroll box
-    (position: relative) instead of widening /app and /admin; the source URL on /terms
-    wraps (break-word on the body)."""
-    context = browser.new_context(viewport={"width": 320, "height": 256}, bypass_csp=True)
-    page = context.new_page()
-    if path not in PUBLIC:
-        sign_in(page, site.base, ADMIN if path == "/admin" else ALICE)
-    page.goto(site.base + path.replace("{id}", long_named_job))
-    width = page.evaluate(
-        "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
-    )
-    context.close()
-    assert width[0] <= width[1], f"{path}: content is {width[0]} px wide in a {width[1]} px view"
 
 
 def test_the_one_page_summary_prints_on_one_letter_and_one_a4_page(tmp_path, browser):
