@@ -390,9 +390,8 @@ does not know: an element or fix kind, a notice code, a link kind, a run kind, a
 source origin. The older release then does one of two things with it. It ignores it (a role it
 has no word for loads as a plain paragraph), or it refuses to load the result, and the job page
 and the review screens of that document answer 500 until the newer release is back (the download
-still works). Which of the two a release does is written beside the value where it is
-introduced, in the comments of `pipeline/run.py` that go with `PIPELINE_VERSION`. The
-changelog has each release's changes, not this limit.
+still works). Which of the two each release does is written in this section; write it here when
+`PIPELINE_VERSION` is raised.
 
 So the rule for a rollback is: roll back across a release that adds such a value only before the
 first document has been converted, or converted again, by the newer release. After that, fix
@@ -418,9 +417,14 @@ description. This figure has no text description yet." and not "Not converted. T
 be shown.", so a student's file no longer says that the page is missing. And the record 0.5.15
 writes leaves out the split. So roll back to 0.5.15 only before a document with a page that could
 not be drawn has been converted by 0.5.16; after that, fix forward. The limit of 0.5.12 stands
-for everything else. From 0.5.30, roll back to 0.5.29 only before the first "Read again" on a
-scanned page's display and the first page the page reader reads: either can store an other
-reading by "page_reader", which 0.5.29 refuses. From 0.5.31, roll back to 0.5.30 only before the
+for everything else: a release before 0.5.12 refuses a result that holds a link of kind "typed", a
+notice code it does not know or the origin "docx", so do not roll back past 0.5.12 once a document
+has been converted. 0.5.17 to 0.5.28 add optional fields only, which the release before ignores
+(0.5.16 drops the links of a caption when it writes a result again). From 0.5.29, roll back to
+0.5.28 only before the first page the page reader reads: its results hold two inline run kinds
+("unsure", "handwritten") that 0.5.28 refuses. From 0.5.30, roll back to 0.5.29 only before the
+first "Read again" on a scanned page's display and the first page the page reader reads: either
+can store an other reading by "page_reader", which 0.5.29 refuses. From 0.5.31, roll back to 0.5.30 only before the
 first reader page with a layer note (the text-layer check's note, a new note kind that 0.5.30
 refuses; it is made when the check puts words back on a page the page reader built); after that,
 fix forward. A roll-back to 0.5.30 shows a transcription's program code as plain paragraphs, its

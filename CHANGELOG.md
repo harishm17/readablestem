@@ -96,6 +96,9 @@
 - Comments and guides that told the history of deleted steps (the flag policy, the page math
   pass, the page witness, the second automated check, the page classifier's versions) are gone;
   the measurements stay in the eval notes and the decision records.
+- The version history in the comments of `pipeline/run.py` (380 lines) is gone; the changelog and
+  its archive have it. What it alone said about rolling back past 0.5.12, 0.5.17 to 0.5.28 and
+  0.5.29 is now in docs/deploy.md, "Roll back".
 
 ## Unreleased: the text-layer check asks about what it cannot put back (branch w19-layer-check)
 

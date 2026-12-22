@@ -23,9 +23,9 @@ system.
 ## Versions of the committed reports
 
 The package version in `pyproject.toml` (0.1.0) is never bumped and is not named anywhere the product
-shows. The version a result is measured under is the **pipeline version**,
-`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.35 as of 2026-12-14; its comment lists what
-each bump changed). Every report records it as `pipeline_version`, and so does a converted
+shows. The version a result is measured under is the **pipeline version**, `PIPELINE_VERSION` in
+`src/readablestem/pipeline/run.py`; what each raise changed is in [CHANGELOG.md](../CHANGELOG.md), and
+for older versions in git ([history.md](history.md)). Every report records it as `pipeline_version`, and so does a converted
 document (`DocumentResult.pipeline_version`); `eval gate` lists a change of it under the
 table. A number in these docs is quoted with the pipeline version that produced it, and a
 report from an older version is not edited to look current: it stays labeled with the
