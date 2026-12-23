@@ -287,7 +287,7 @@ def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(answer
     assert alts(html) == expected
     assert alts(export_epub.export_epub(html).content) == expected
     assert alts(export_canvas.export_canvas(html, title="T", folder="t").index_html) == expected
-    heard = [i for i in listen.build_transcript(html) if i.role.startswith("Image")]
+    heard = [i for i in listen.build_transcript(html) if i.role.startswith(("Image", "Figure"))]
     assert [said in i.text for i in heard] == [True]  # decoration: silent
     if export_docx.available():
         with zipfile.ZipFile(BytesIO(export_docx.export_docx(html, title="T").data)) as docx:

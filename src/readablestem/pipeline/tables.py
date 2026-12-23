@@ -3367,7 +3367,7 @@ def _text_slots(view: _PageView, box: BBox, text: _Grid) -> tuple[list[Slot], in
     """The cells as the text sets them out, with no model and no drawn cells: columns
     between the gutters (`_Grid.cuts`), a row for each line with text in the first column
     (a line without is the wrapped end of the cell above, when it follows at the text's own
-    leading), and the header rows above the first rule between rows. The structure of last
+    leading), and whether the first row is a header. The structure of last
     resort: it only wins where no other fits the glyphs better (`misfit`), but it keeps a
     table found and extended along its rules from being dropped for want of a model."""
     if text.columns < 2 or not text.segs:
@@ -3432,8 +3432,15 @@ def _text_slots(view: _PageView, box: BBox, text: _Grid) -> tuple[list[Slot], in
     def values(row: list[int]) -> bool:
         return any(_QUANTITY.match(s.text) for line in row for s in by_line[line])
 
-    # the first row is a header when it holds no value and a row below does
-    return slots, int(not values(rows[0]) and any(values(row) for row in rows[1:]))
+    # The first row is a header when it holds no value, and a row below does or a rule parts them.
+    if len(rows) < 2 or values(rows[0]):
+        return slots, 0
+    parted = any(
+        bottoms[rows[0][-1]] - 1.0 <= y <= tops[rows[1][0]] + 1.0
+        for y, covered in _merged_rules(view.hsegs, box[0], box[2], (box[1], box[3]))
+        if covered >= ROW_RULE_SPAN * (box[2] - box[0])
+    )
+    return slots, int(parted or any(values(row) for row in rows[1:]))
 
 
 def _rows_over_rule(view: _PageView, box: BBox, slots: list[Slot], words: Sequence[_Word]) -> int:
