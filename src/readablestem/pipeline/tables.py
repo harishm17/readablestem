@@ -163,6 +163,7 @@ PICTURE_MARKS = 4  # drawn shapes with no text on them that make a box a picture
 PICTURE_SHARE = 0.05  # ... or images and curves covering this share of it
 CHART_MARKS = 12  # ... and a detector's box a chart, though its text keeps to columns
 IMAGE_SHARE = 0.2  # ... and the share for a detector's box: a table may hold pictures
+CELL_PADDING = 6.0  # pt: a cell's shade starts this far in at most (Word: 5.4)
 PICTURE_REACH = 30.0  # pt round a box made here whose shapes count too: a legend beside its plot
 MATH_SHARE = 0.6  # share of the lines with a relation or operator that makes a block maths
 TURN_MIN_CHARS = 60  # a page needs this much text to be turned
@@ -1692,11 +1693,13 @@ def judge(proposal: Proposal, view: _PageView, *, tolerant: bool = True) -> Judg
     # Plotted marks by the dozen are a chart even there: its labels line up like cells.
     held = not own and grid.strong and grid.grid_lines >= 0.5 * grid.lines
     if own:
-        picture = _picture(view, box, PICTURE_MARKS, PICTURE_SHARE, reach=PICTURE_REACH)
+        picture = _picture(
+            view, box, column_rules, PICTURE_MARKS, PICTURE_SHARE, reach=PICTURE_REACH
+        )
     elif held:
-        picture = _picture(view, box, CHART_MARKS, math.inf)
+        picture = _picture(view, box, column_rules, CHART_MARKS, math.inf)
     else:
-        picture = _picture(view, box, PICTURE_MARKS, IMAGE_SHARE)
+        picture = _picture(view, box, column_rules, PICTURE_MARKS, IMAGE_SHARE)
     if picture or (own and grid.size < SMALL_TEXT * view.body_size):
         verdict.verdict = "figure"
     elif _toc(grid, 3 if own else 4):
@@ -1946,24 +1949,115 @@ _RELATION = frozenset(
 )
 
 
-def _picture(view: _PageView, box: BBox, limit: int, share: float, reach: float = 1.0) -> bool:
-    """Ink in the box that is no table's, neither a rule nor the shade behind text or a
-    picture: `limit` drawn shapes (plotted lines, dots, bars, arrows), those `reach` points
-    round it included, or curves and images over `share` of the box."""
+def _cell_ink(
+    view: _PageView,
+    box: BBox,
+    columns: Sequence[float],
+    reach: float,
+    curves: list[BBox],
+    fills: list[BBox],
+) -> set[BBox]:
+    """The curves and fills that are the shade or the content of one drawn cell. A cell lies
+    between two row lines, each across half the box: rules, or the edges of cells painted side
+    by side, most of them with text. A bar ends where its value is, not on such a line.
+
+    A fill from one line to the next is a cell's shade, blank or not, and so is one painted
+    again on it, inside its padding. Other marks in one cell (a formula drawn as outlines) are
+    its content where the cells with text alone cover more than those with marks: the panel of
+    a chart is no such cell."""
+    x0, y0, x1, y1 = box
+    glyphs = [
+        ((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2)
+        for chars in view.glyphs_in(box, pad=reach)
+        for c in chars
+        if not c.blank
+    ]
+
+    def across(pieces: Sequence[tuple[float, float, float]]) -> list[float]:
+        merged = _merged_rules(pieces, x0, x1, (-math.inf, math.inf))
+        return [at for at, covered in merged if covered >= ROW_RULE_SPAN * (x1 - x0)]
+
+    def painted(lines: list[float]) -> dict[int, list[BBox]]:
+        found: dict[int, list[BBox]] = {}
+        for f in fills:
+            k = bisect.bisect(lines, f[1] + RULE_JOIN) - 1
+            on_both = 0 <= k < len(lines) - 1 and f[1] >= lines[k] - RULE_JOIN
+            if on_both and abs(f[3] - lines[k + 1]) <= RULE_JOIN:
+                found.setdefault(k, []).append(f)
+        return found
+
+    def written(lines: list[float], cells: dict[int, list[BBox]]) -> set[BBox]:
+        return {
+            cell
+            for x, y in glyphs
+            for cell in cells.get(bisect.bisect(lines, y) - 1, ())
+            if cell[0] <= x <= cell[2]
+        }
+
+    lines = across(view.hsegs)
+    shades = painted(lines)
+    if not shades:
+        tiled = across([(f[0], f[2], y) for f in fills for y in (f[1], f[3])])
+        tiles = painted(tiled)
+        if 2 * len(written(tiled, tiles)) > len({f for row in tiles.values() for f in row}):
+            lines, shades = tiled, tiles
+    cells = {k: list(row) for k, row in shades.items()}
+    for k, (top, bottom) in enumerate(pairwise(lines)):
+        if y0 - reach <= (top + bottom) / 2 <= y1 + reach:
+            cells.setdefault(k, []).extend((a, top, b, bottom) for a, b in pairwise(columns))
+
+    def around(mark: BBox, cells: dict[int, list[BBox]]) -> list[BBox]:
+        return [
+            cell
+            for cell in cells.get(bisect.bisect(lines, (mark[1] + mark[3]) / 2) - 1, ())
+            if min(mark[0] - cell[0], mark[1] - cell[1]) >= -RULE_JOIN
+            and min(cell[2] - mark[2], cell[3] - mark[3]) >= -RULE_JOIN
+        ]
+
+    own = {
+        f
+        for f in fills
+        for cell in around(f, shades)
+        if f[0] - cell[0] <= CELL_PADDING and cell[2] - f[2] <= CELL_PADDING
+    }
+    content = {mark: around(mark, cells) for mark in {*curves, *fills} - own}
+    marked = {cell for found in content.values() for cell in found}
+    if sum(map(_area, written(lines, cells) - marked)) > sum(map(_area, marked)):
+        own |= {mark for mark, found in content.items() if found}
+    return own
+
+
+def _picture(
+    view: _PageView,
+    box: BBox,
+    columns: Sequence[float],
+    limit: int,
+    share: float,
+    reach: float = 1.0,
+) -> bool:
+    """Ink in the box that is no table's, neither a rule nor what a drawn cell holds nor the
+    shade of text or of a picture: `limit` drawn shapes (plotted lines, dots, bars, arrows),
+    those `reach` points round it included, or curves and images over `share` of the box."""
     x0, y0, x1, y1 = box
     area = max(_area(box), 1.0)
-    covered = sum(_area(_intersection(shape, box)) for shape in [*view.images, *view.curves])
-    if covered >= share * area:
-        return True
 
     def near(shape: BBox) -> bool:
         x, y = (shape[0] + shape[2]) / 2, (shape[1] + shape[3]) / 2
         return x0 - reach <= x <= x1 + reach and y0 - reach <= y <= y1 + reach
 
-    marks = sum(1 for c in view.curves if near(c))
+    def covers(curves: list[BBox]) -> bool:
+        ink = sum(_area(_intersection(shape, box)) for shape in [*view.images, *curves])
+        return ink >= share * area
+
+    curves = [c for c in view.curves if near(c)]
     shapes = [f for f in view.fills if near(f) and _area(f) < 0.5 * area]
-    if marks + len(shapes) < limit:
+    if len(curves) + len(shapes) < limit and not covers(view.curves):
         return False
+    own = _cell_ink(view, box, columns, reach, curves, shapes)
+    if covers([c for c in view.curves if c not in own]):
+        return True
+    marks = sum(1 for c in curves if c not in own)
+    shapes = [f for f in shapes if f not in own]
     text = [
         ((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2)
         for chars in view.glyphs_in(box, pad=reach)
