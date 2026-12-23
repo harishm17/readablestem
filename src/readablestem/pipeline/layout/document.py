@@ -51,10 +51,18 @@ from readablestem.pipeline.layout.blocks import (
     REASON_LETTER,
     REASON_LETTERED,
     _letter_rows,
+    _line_break,
     section_number,
 )
 from readablestem.pipeline.layout.bold import _glossary_entries, _lead_entries, _settle_bold_letters
-from readablestem.pipeline.layout.context import Layout, LayoutError, _Document, _PageGuard, log
+from readablestem.pipeline.layout.context import (
+    Layout,
+    LayoutError,
+    PageBreak,
+    _Document,
+    _PageGuard,
+    log,
+)
 from readablestem.pipeline.layout.drawings import _page_paths, _text_colours
 from readablestem.pipeline.layout.elements import _contents_links, _footnote_links, _to_elements
 from readablestem.pipeline.layout.figures import (
@@ -167,8 +175,8 @@ def analyze(
     `reader_takes` (given when `FEATURE_PAGE_READER` is on): the page reader takes the pages
     `reader_route` decides on and `Takes` lets it read (R2 pages; R3 ones, routed only with
     `page_reader_typed_pages`; R1 ones only with `page_reader_scans`), and what it builds
-    replaces what layout read there, so a paragraph does not go on over a page break from or
-    onto one of them, as for an image page. Which pages
+    replaces what layout read there, so layout joins no paragraph from or onto one of them, as
+    for an image page (`Layout.page_breaks`, for `pipeline.page_joins`). Which pages
     those are is decided here, before the join (`Layout.reader_routes`): the join runs on the
     page's own blocks, and the decision reads the elements the blocks make (which a paragraph's
     join does not change) and the safety net's reading of them. Off (None), nothing is decided
@@ -645,9 +653,10 @@ def _analyze_document(
     _lead_entries(pages, document=document)
     _settle_bold_letters(pages)
     _mark_run_in_labels(pages, ctx)
-    # Pages whose content something else reads in place of what layout read there: a paragraph
-    # takes no part from them and gives none. The image page pass's (a page kept with its typed
-    # text), and the page reader's, decided here, now, from the elements the pages would make
+    # Pages whose content something else reads in place of what layout read there: layout joins no
+    # paragraph onto them or from them (`pipeline.page_joins` does, once they are read). The image
+    # page pass's (a page kept with its typed text), and the page reader's, decided here, now, from
+    # the elements the pages would make
     # (the join does not change which equations, figures and handwriting a page has).
     apart = {n for n in text_kept if document.image_pages and page_type.reads_image(types[n])}
     reader_routes: list[PageRoute] | None = None
@@ -662,7 +671,7 @@ def _analyze_document(
             log.warning("page reader routing failed: %s", type(exc).__name__)
             reader_routes = []
         apart |= {r.page for r in reader_routes if document.reader_takes.takes(r)}
-    _join_page_splits(pages, ctx, apart)
+    left_open = _join_page_splits(pages, ctx, apart)
     block_ids: dict[int, str] = {}
     elements = outline.apply(
         _to_elements(pages, ctx, block_ids, guard, document=document), outline.read(doc), selected
@@ -729,6 +738,24 @@ def _analyze_document(
         page_types=types,
         kept_pages=dict(sorted(kept.items())),
         reader_routes=reader_routes,
+        page_breaks={
+            page: PageBreak(
+                page=page,
+                tail=_middle(last.rows[-1].bbox if last.rows else last.bbox),
+                tail_id=block_ids.get(id(last), ""),
+                head_id=block_ids.get(id(first), ""),
+                goes_on=goes_on,
+            )
+            for page, last, first, goes_on in left_open
+        },
+        line_break=partial(
+            _line_break,
+            document=_Document(  # (only what the join of two lines reads)
+                compounds=document.compounds,
+                whole_words=document.whole_words,
+                link_cuts=document.link_cuts,
+            ),
+        ),
         tables_not_searched=not_searched,
         page_steps=document.trace.facts(),
         deck_pages=dict(deck.numbers) if deck is not None else {},
@@ -740,6 +767,10 @@ def _analyze_document(
             if n in selected or (deck is not None and n in deck.dropped)
         },
     )
+
+
+def _middle(box: BBox) -> tuple[float, float]:
+    return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
 
 
 def _safety_net(

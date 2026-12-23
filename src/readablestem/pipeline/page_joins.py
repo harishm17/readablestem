@@ -1,0 +1,216 @@
+"""What runs over a page break beside a page the page reader reads, written as one element.
+
+Layout joins a paragraph over a page break from the lines it read (`layout.joins`). It cannot
+where something else reads one of the two pages, so it leaves that break open
+(`layout.context.PageBreak`), and this step decides it once the pages are read. The joined
+element is what layout's join makes: it stands on the page it starts on, with that page's id and
+box, and `Element.last_page` says where it ends; an inline equation of the later part keeps its
+own id and page.
+
+Two parts are joined only when every one of these holds; anything unclear leaves both as they are:
+
+- **Both pages say so.** A page the reader built says it in its report
+  (`continues_to_next`, `continues_from_previous`); for a page layout read, layout's own test of
+  the two pages says it (`PageBreak.goes_on`). A page the image-page pass read, or that stays a
+  picture, says nothing.
+- **They meet at the break.** The later part is the first thing on its page. The first part is
+  the last of its page's running text: on a typed page the block that holds the last line of the
+  text's flow as layout found it (a footnote may stand after it), on any other the last block.
+  No heading, figure, table or display equation stands between them.
+- **They are one text.** Two paragraphs, or a list item and the words layout's test says are the
+  rest of it (the reader gives every item a marker, so an item it wrote is a new one), made the
+  same way (`medium`, `role`), whose words go on by layout's test (`joins.text_goes_on`).
+- **Nobody has to look at the later part.** A decision shows the picture of the page its element
+  stands on, so a part with a required decision of its own stays on its page.
+
+Where neither page was built after all (the reader's answer could not be used), layout's test alone
+decides, as it does for any two pages layout read.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field
+
+from readablestem.core import inline
+from readablestem.core.types import BBox, Element, Fix, Kind
+from readablestem.pipeline import image_page
+from readablestem.pipeline.layout.context import PageBreak
+from readablestem.pipeline.layout.elements import REASON_JOINED_PAGES
+from readablestem.pipeline.layout.joins import text_goes_on
+from readablestem.pipeline.page_reader_build import PageReport
+
+_TEXT = (Kind.PARAGRAPH, Kind.LIST_ITEM)
+LineBreak = Callable[[str, str], tuple[str, str]]
+
+
+@dataclass
+class Joined:
+    """The document with its parts joined. `into`: the id of each part that was joined onto
+    another element, and that element's."""
+
+    elements: list[Element]
+    fixes: dict[str, Fix]
+    into: dict[str, str] = field(default_factory=dict)
+
+
+def join(
+    elements: Sequence[Element],
+    fixes: Mapping[str, Fix],
+    *,
+    built: Mapping[int, image_page.Built],
+    breaks: Mapping[int, PageBreak],
+    line_break: LineBreak,
+    typed: Collection[int],
+    kept: Collection[int],
+    boxes: Mapping[int, BBox],
+) -> Joined:
+    """`elements` in reading order, with what goes on over a page break joined. `built`: the
+    pages read in place of layout; `typed`: the pages whose text layout read whole, so that its
+    `breaks` say where their text ends and starts; `kept`: the pages that stay a picture;
+    `boxes`: each page's own box (a block with that box was not placed on its page)."""
+    out = Joined(list(elements), dict(fixes))
+    pages = {e.page for e in elements}
+    # The last break first: a paragraph over three pages is then joined from its end, and the
+    # part that is the whole of the middle page already holds the rest.
+    for page in sorted(pages, reverse=True):
+        if page + 1 not in pages or page in kept or page + 1 in kept:
+            continue
+        found = _parts(out, page, built, breaks.get(page), typed, boxes)
+        if found is not None:
+            _merge(out, *found, line_break)
+    if out.into:
+        out.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(out.elements)]
+    return out
+
+
+def _parts(
+    out: Joined,
+    page: int,
+    built: Mapping[int, image_page.Built],
+    at: PageBreak | None,
+    typed: Collection[int],
+    boxes: Mapping[int, BBox],
+) -> tuple[Element, Element] | None:
+    """The two parts of what runs over the break after `page`, or None."""
+    read = [n for n in (page, page + 1) if n in built]
+    if len(read) < 2 and (at is None or not at.goes_on or any(n not in typed for n in read)):
+        return None  # layout's test, on a page whose text it read whole
+    for n in read:
+        report = built[n].reader_report
+        if not isinstance(report, PageReport):
+            return None
+        if not (report.continues_to_next if n == page else report.continues_from_previous):
+            return None
+    by_id = {e.id: e for e in out.elements}
+    before, after = (
+        [
+            e
+            for e in out.elements
+            if e.page == n and e.display != "inline" and not image_page.is_original(e)
+        ]
+        for n in (page, page + 1)
+    )
+    tail: Element | None
+    head: Element | None
+    if page not in built:
+        tail = by_id.get(at.tail_id) if at is not None else None
+    elif page in typed:
+        holds = [e for e in before if at is not None and _holds(e, at.tail, boxes[page])]
+        tail = holds[-1] if holds else None
+    else:
+        tail = before[-1] if before else None
+    if page + 1 not in built:
+        head = by_id.get(at.head_id) if at is not None else None
+    else:
+        head = after[0] if after else None
+    if tail is None or head is None or tail.kind not in _TEXT or head.kind is not Kind.PARAGRAPH:
+        return None
+    if read:
+        if head is not after[0]:
+            return None
+        # (a paragraph that began on an earlier page is all there is of this one's flow)
+        below = before[before.index(tail) + 1 :] if tail in before else before
+        if any(e.kind not in _TEXT for e in below):
+            return None
+    if tail.kind is Kind.LIST_ITEM and (at is None or not at.goes_on):
+        return None
+    alike = (tail.medium, tail.role, tail.preformatted) == (head.medium, head.role, False)
+    if not alike or head.term_end is not None or tail.last_page not in (None, page):
+        return None
+    fix = out.fixes.get(head.id)
+    if fix is not None and fix.review == "required":
+        return None
+    return (tail, head) if text_goes_on(tail.text or "", head.text or "") else None
+
+
+def _holds(element: Element, point: tuple[float, float], page: BBox) -> bool:
+    """Does the element's own box hold the point? No when it was never placed (it has the
+    page's box)."""
+    x0, y0, x1, y1 = element.bbox
+    return element.bbox != page and x0 <= point[0] <= x1 and y0 <= point[1] <= y1
+
+
+def _merge(out: Joined, tail: Element, head: Element, line_break: LineBreak) -> None:
+    """`head` joined onto `tail`, in place: its words, their spans, its equations and doubts, and
+    what was decided about it."""
+    first, rest = tail.text or "", head.text or ""
+    if first.rstrip().endswith("\u27e7"):  # (a formula ends no word)
+        start, space = first, " "
+    else:
+        start, space = line_break(first, rest)
+    shift = len(start) + len(space)
+    text = start + space + rest
+
+    def stays(a: int, b: int) -> tuple[int, int] | None:  # (a hyphen at the end may be gone)
+        return (a, min(b, len(start))) if a < len(start) else None
+
+    kept, _ = inline.moved(tail, stays, length=len(start))
+    moved, _ = inline.moved(head, lambda a, b: (a + shift, b + shift), length=len(text))
+    reasons = dict.fromkeys([*tail.reasons, *head.reasons, REASON_JOINED_PAGES])
+    whole = tail.model_copy(
+        update={
+            "text": text,
+            **{name: [*kept[name], *moved[name]] for name in kept},
+            "doubts": [*tail.doubts, *head.doubts],
+            "owned_glyphs": [*tail.owned_glyphs, *head.owned_glyphs],
+            "reasons": list(reasons),
+            "last_page": head.last_page or head.page,
+        }
+    )
+    later = [
+        e.model_copy(update={"parent_id": tail.id})
+        for e in out.elements
+        if e.parent_id == head.id and e.display == "inline"
+    ]
+    gone = {head.id, *(e.id for e in later)}
+    elements: list[Element] = []
+    for e in out.elements:
+        if e.id not in gone:
+            elements.append(whole if e.id == tail.id else e)
+    # The later part's equations stand after the first part's, as layout writes them.
+    own = [i for i, e in enumerate(elements) if tail.id in (e.id, e.parent_id)]
+    elements[own[-1] + 1 : own[-1] + 1] = later
+    out.elements = elements
+    out.into = {k: tail.id if v == head.id else v for k, v in out.into.items()}
+    out.into[head.id] = tail.id
+    if (fix := out.fixes.pop(head.id, None)) is not None:
+        out.fixes[tail.id] = _one_fix(out.fixes.get(tail.id), fix, tail)
+
+
+def _one_fix(first: Fix | None, later: Fix, tail: Element) -> Fix:
+    """The decision on the joined element: the first part's, with the later part's notes. (A
+    later part that asks for a person is never joined, so the first part's tier stands or an
+    optional note is added.)"""
+    if first is None:
+        return later.model_copy(update={"element_id": tail.id})
+    checks = [*first.checks, *(c for c in later.checks if c not in first.checks)]
+    sure = [c for c in (first.confidence, later.confidence) if c is not None]
+    return first.model_copy(
+        update={
+            "checks": checks,
+            "calls": [*first.calls, *later.calls],
+            "confidence": min(sure, default=None),
+            "review": later.review if first.review == "none" else first.review,
+        }
+    )

@@ -8,6 +8,9 @@
   on it is never sent; and a scan or handwriting still waits for the person's own choice.
 - With it on, a typed page the reader could not read, or that a spend cap stopped it before, keeps the
   text layout read from the file, and the job page and the Record say so for that page.
+- A paragraph that runs over a page break is one paragraph on the pages the page reader reads too
+  (scans and maths pages included), when both pages say it goes on. Before, it was cut in two there,
+  and layout's own joins beside such a page were lost.
 - The privacy page can state that change before it starts: a picture of every page of a PDF, with the
   page's own text, is sent to the model that reads it. Once it is on, the rows it covers are not listed
   beside it, and the dated list keeps the day each kind of material was first named.

@@ -108,7 +108,7 @@ re-exports every name that code or a test outside the package uses (`analyze`, `
 | `tables` | table claims: the cells of a found table taken out of the page, their math and key terms |
 | `regions` | the region tree: the page cut into regions before its lines are made, and the reading order taken from it ("The region tree") |
 | `page` | one page, from its rows to its blocks (`_page_blocks`); figure labels, pen marks, drawn rules, footnote marks |
-| `joins` | passes over the whole document: run-in labels, numbered headings, paragraphs that go on over a page break |
+| `joins` | passes over the whole document: run-in labels, numbered headings, paragraphs that go on over a page break (beside a page the page reader or the image page pass reads, the break is left open for `pipeline/page_joins.py`) |
 | `bold` | bold-letter runs and glossary entries |
 | `notices` | what was left out or could not be read |
 | `elements` | blocks turned into `Element`s, with contents and footnote links |

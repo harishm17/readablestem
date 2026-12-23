@@ -1371,7 +1371,8 @@ class SplitBuilder:
         """The tools for page `number` (1-based): change its text, make a line a heading,
         add what the tool missed, leave the page out, or put it back."""
         index = number - 1
-        on_page = any(e.page == index for e in self.result.elements)
+        # (a page may hold only the rest of a paragraph that starts on the page before)
+        on_page = any(e.page <= index <= (e.last_page or e.page) for e in self.result.elements)
         looks_blank = any(t.page == index and t.kind == "blank" for t in self.result.page_types)
         left = self.page_count - len(self.omitted)
         tools = PageTools(

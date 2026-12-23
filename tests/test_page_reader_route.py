@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import io
+import json
 import re
 import threading
 import zipfile
@@ -19,7 +20,14 @@ from PIL import Image
 from image_page_support import block, cell, math, png_of, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.core.types import DocumentResult, Element, Kind, ModelCall, PageRoute
+from readablestem.core.types import (
+    DocumentResult,
+    Element,
+    Kind,
+    ModelCall,
+    PageRoute,
+    inline_marker,
+)
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import (
@@ -1047,8 +1055,8 @@ def test_every_typed_page_with_something_on_it_is_the_readers_with_scans_off(
 
 
 def paragraphs_across_pages_pdf() -> bytes:
-    """Three typed pages. A paragraph runs from page 1 onto page 2 (the maths page), and another
-    runs from page 2 onto page 3; every line carries a word of its own."""
+    """Three typed pages. A paragraph runs from page 1 onto page 2 (the maths page), in the middle
+    of a word, and another runs from page 2 onto page 3; every line carries a word of its own."""
     doc = pymupdf.open()
 
     def lines(page: pymupdf.Page, top: float, words: list[str], end: str) -> None:
@@ -1057,9 +1065,9 @@ def paragraphs_across_pages_pdf() -> bytes:
             page.insert_text((72, top + 14 * i), f"{word} line of the page{tail}", fontsize=11)
 
     one = doc.new_page(width=612, height=792)
-    lines(one, 100, [f"Zebra{i}" for i in range(8)], " and the")
+    lines(one, 100, [f"Zebra{i}" for i in range(8)], " and the wag-")
     two = doc.new_page(width=612, height=792)
-    lines(two, 100, [f"Lemur{i}" for i in range(3)], " on the ramp.")
+    lines(two, 100, ["ons", "Lemur1", "Lemur2"], " on the ramp.")
     lines(two, 170, [f"Mango{i}" for i in range(3)], " in the end.")
     two.insert_text((72, 260), "v = d / t", fontsize=14)
     lines(two, 300, [f"Quince{i}" for i in range(6)], " and then the")
@@ -1068,8 +1076,9 @@ def paragraphs_across_pages_pdf() -> bytes:
     return doc.tobytes()
 
 
-def a_page_of_several_paragraphs() -> str:
-    """An answer of the size and shape the reader gives a maths page."""
+def a_page_of_several_paragraphs(goes_on: bool) -> str:
+    """An answer of the size and shape the reader gives a maths page. Its first and last words are
+    parts of paragraphs that run over the page's breaks; `goes_on` is whether it says so."""
     words = [
         "the",
         "cart",
@@ -1090,41 +1099,58 @@ def a_page_of_several_paragraphs() -> str:
         for n in range(6)
     )
     return (
-        "<page_html><h1>Reader title</h1>"
+        "<page_html><p>ons of the reader carry \\(m\\) up the ramp.</p>"
         + paras
-        + "<p>\\[v = \\frac{d}{t}\\]</p><p>Reader end of the page.</p></page_html>"
-        + "<page_report>{}</page_report>"
+        + "<p>\\[v = \\frac{d}{t}\\]</p>"
+        + '<p data-src="L8-L13">Reader end of the page and then the</p></page_html>'
+        + "<page_report>"
+        + json.dumps({"continues_from_previous": goes_on, "continues_to_next": goes_on})
+        + "</page_report>"
     )
 
 
-def test_a_page_the_reader_takes_joins_with_nothing_so_its_neighbours_keep_every_line():
-    def convert_three(**kw: Any) -> DocumentResult:
+def test_a_paragraph_over_a_break_beside_a_reader_page_is_joined_when_both_pages_say_so():
+    def convert_three(goes_on: bool, **kw: Any) -> tuple[DocumentResult, str]:
         budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
         fake = FakeVisionClient(
             budget=budget,
-            text_responders={"page_reader": lambda request: a_page_of_several_paragraphs()},
+            text_responders={"page_reader": lambda request: a_page_of_several_paragraphs(goes_on)},
         )
         out = run.convert_pdf(
             paragraphs_across_pages_pdf(), settings=settings(**kw), client=fake, options=None
         )
-        return out.result
+        return out.result, out.result.html
+
+    def spans(result: DocumentResult) -> list[tuple[int, int]]:
+        return [(e.page, e.last_page) for e in result.elements if e.last_page is not None]
 
     def said(result: DocumentResult, word: str) -> int:
         return " ".join(e.text or "" for e in result.elements).count(word)
 
-    off = convert_three()
+    off, _ = convert_three(True)
     assert [(r.page, r.route) for r in off.page_routes] == [(1, "r2")]
-    assert all(said(off, f"Zebra{i}") == 1 for i in range(8))  # (joined, as layout always did)
-    on = convert_three(feature_page_reader=True)
-    assert on.page_routes == off.page_routes
-    # Pages 1 and 3 keep every line, once; page 2 is the reader's and nothing of layout's.
-    assert all(said(on, f"Zebra{i}") == 1 for i in range(8))
-    assert all(said(on, f"wombat{i}") + said(on, f"Walrus{i}") == 1 for i in range(6))
-    assert not any(said(on, f"{w}{i}") for w in ("Lemur", "Mango", "Quince") for i in range(6))
-    assert said(on, "Reader0") == 1 and said(on, "Reader end of the page") == 1
-    assert {e.page for e in on.elements if "Reader" in (e.text or "")} == {1}
-    # The cut at the break is what an image page has: the paragraph is cut where the page ends.
-    assert not any(e.last_page is not None for e in on.elements)
+    joined, html = convert_three(True, feature_page_reader=True)
+    apart, _ = convert_three(False, feature_page_reader=True)
+    assert joined.page_routes == off.page_routes
+    # Layout's own joins with the reader off; the same two with it on; none when it says no.
+    assert spans(off) == spans(joined) == [(0, 1), (1, 2)]
+    assert spans(apart) == []
+    # Every line of pages 1 and 3 is said once either way; page 2 is the reader's alone.
+    for result in (joined, apart):
+        assert all(said(result, f"Zebra{i}") == 1 for i in range(8))
+        assert said(result, "wombat0") == 1
+        assert all(said(result, f"Walrus{i}") == 1 for i in range(1, 6))
+        assert not any(said(result, f"{w}{i}") for w in ("Mango", "Quince") for i in range(6))
+        assert said(result, "Reader0") == 1 and said(result, "ons of the reader") == 1
+    first = next(e for e in joined.elements if "Zebra0" in (e.text or ""))
+    last = next(e for e in joined.elements if "Reader end" in (e.text or ""))
+    assert "and the wagons of the reader carry" in (first.text or "")
+    assert "and then the wombat0 line" in (last.text or "")
+    assert said(apart, "and the wag-") == 1  # as printed
+    # The formula of the later part goes with it and keeps its page; every page marker stands.
+    (formula,) = [e for e in joined.elements if e.parent_id == first.id]
+    assert formula.page == 1 and inline_marker(formula.id) in (first.text or "")
+    assert [html.count(f'id="pagebreak-{n}"') for n in (1, 2, 3)] == [1, 1, 1]
 
 
 def test_a_maths_page_of_another_size_is_built_in_its_own_frame():

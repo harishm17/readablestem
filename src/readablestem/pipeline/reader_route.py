@@ -25,9 +25,9 @@ today's path made for it; with `feature_page_reader` off nothing is asked and no
   only emphasis; one set of courses: docs/page-reader.md). A page layout found nothing on (blank,
   or only a running head or a page number) is never routed.
 
-The decision is made once, by layout, before it joins paragraphs over page breaks (a page the
-reader takes must join with nothing on either side, `layout.joins._join_page_splits`), from the
-page's type and the elements it would write, and is recorded on the result as `PageRoute` rows.
+The decision is made once, by layout, before it joins paragraphs over page breaks (it leaves the
+breaks beside a page the reader takes open; `page_joins` decides them once the page is read), from
+the page's type and the elements it would write, and is recorded on the result as `PageRoute` rows.
 A page with no maths is routed (R3) only with `page_reader_typed_pages`: off, no row is
 written for it and nothing changes for it. Whether the reader is then asked depends on the
 setting (R2 and R3) and the job's image-pages option (R1 and the mixed pages): `Takes`. A page

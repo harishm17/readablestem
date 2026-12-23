@@ -85,8 +85,24 @@ A typed page the reader took (R2 or R3) whose words were held against its own te
 **What the other steps still do on a PDF with every typed page taken.** A page the reader built
 makes no page order request, no table request, no equation request (its equations were held
 against its own text layer) and no figure request beside the reader's own close-up. Those steps
-work on a typed page only when the reader's answer could not be used. The join of a paragraph
-over a page break is layout's, so it is not made where a page the reader takes meets another.
+work on a typed page only when the reader's answer could not be used.
+
+**What runs over a page break** is one element, as on pages layout reads (`pipeline/page_joins.py`,
+on every page the reader reads, scans and maths pages included). Layout leaves the breaks beside a
+reader page open, and they are decided once the pages are read. Two parts are joined when both
+pages say so (`continues_to_next` in the report of the first, `continues_from_previous` in the
+second's; for a page layout read, layout's own test of the two), when the later part is the first
+block of its page and the first part ends the running text of its own (footnotes may stand under
+it), and when the words themselves go on by layout's test (the first does not end a sentence, the
+second starts inside one). A heading, figure, table or display equation between the two, a page
+nobody read, or a later part with a required decision of its own leaves both as they are. The
+joined element stands on the page it starts on, `Element.last_page` says where it ends, and a
+hyphen at the break is handled as layout handles one. A list item takes the unmarked words of the
+next page only when layout's test says they are its rest: the reader gives every item a marker, so
+an item at the top of a page is a new one. On the recorded answers of the repository's own files,
+10 of 24 breaks between two reader pages have both flags, 13 have neither and 1 has one of them;
+7 of the 10 are joined and all 7 are right. Of the other three, one is a new list item, one a list
+item whose rest layout's test does not vouch for, and one has a table on top of the later page.
 
 **When the reader does not build a typed page** (its answer could not be used, a refusal, or a
 spend cap stopped the job first), layout's build of the page is served, the page order step then
