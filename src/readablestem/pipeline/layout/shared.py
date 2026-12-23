@@ -428,8 +428,8 @@ def _arrow_label_flags(chars: Sequence[_Char]) -> list[bool]:
 
 
 # The signs that take limits over and under them: integrals, sum, product, coproduct, big
-# union and intersection. One set for the rows (`rows._sign_of_limits`), the bands
-# (`regions._limit_gap`) and the displays (`display._limits_of`).
+# union and intersection. One set for the rows (`rows._sign_of_limits`) and the bands
+# (`regions._limit_gap`).
 LIMIT_SIGNS = frozenset("\u222b\u222c\u222d\u222e\u2211\u220f\u2210\u22c3\u22c2")
 
 
@@ -873,8 +873,6 @@ class _Figure:
     number_chars: tuple[
         _Char, ...
     ] = ()  # ... the characters of that number (the equation holds them)
-    fragments: bool = False  # a region of text fragments and short strokes (`_fragment_figures`)
-    formula: bool = False  # a formula drawn as outlines in a box of text (`_formulas_in_a_box`)
     members: list[_Path] = field(default_factory=list)  # the vector paths it is drawn with
     # Set by `_equation_pictures` on the pictures it is given as `small` (and the pieces it cuts
     # of one): they count only in a line of text. `cut`: a piece of a drawing cut into one
@@ -896,16 +894,11 @@ class _Figure:
             reasons.append(f"{self.images} raster images")
         if self.paths:
             reasons.append(f"vector drawing ({self.paths} paths)")
-        if self.fragments:
-            reasons.append(REASON_DRAWING_FRAGMENTS)
         return reasons
 
 
 def _area(box: BBox) -> float:
     return max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
-
-
-REASON_DRAWING_FRAGMENTS = "drawing_fragments"
 
 
 @dataclass

@@ -64,14 +64,12 @@ from readablestem.pipeline.layout.figures import (
     _backdrop,
     _bond_ends,
     _bonds,
-    _bullet_mark,
     _centre_inside,
     _claim_labels,
     _cluster,
     _connected,
     _drawn_bullet,
     _formula_picture_box,
-    _fragment_figures,
     _inline_formulas,
     _join_panels,
     _label_owners,
@@ -473,13 +471,6 @@ def _page_blocks(
             for (box, _), (m, left) in zip(small, rest, strict=True)
             if left
         ]
-    figures += _fragment_figures(
-        rows,
-        loose,
-        [f.bbox for f in figures] + [t.bbox for t in page_tables],
-        ctx,
-        document=document,
-    )
     lap("figures")
     text_rows = [r for r in rows if not r.absorbed]
     placed = [f.bbox for f in figures] + [t.bbox for t in page_tables]
@@ -585,11 +576,14 @@ def _page_blocks(
             apart,
             document=document,
         )
-        if page_sized:
-            blocks.extend(found)
-        elif mixed_ink:  # a page with handwriting: what is left over is cut out with it
+        if mixed_ink:  # a page with handwriting: what is left over is cut out with it
             marks += [b.bbox for b in found]
-        else:  # a page with ink the checks did not confirm: its image, not a figure
+        elif page_sized or ink_sources:  # a drawing without pen evidence is a figure
+            blocks.extend(found)
+            found = []
+        if not (page_sized or mixed_ink):
+            # Pen marks the page's checks did not confirm, or drawings on a page whose ink was
+            # not analysed (no `ink_sources` to tell them by): the page's image, not a figure.
             leftover, marks = bool(found or marks), []
     # Handwriting too light for a mixed_ink page (a short note, a signature, a circle and
     # a tick) that no figure holds: cut out like the rest of handwriting on a typed page,
@@ -1843,7 +1837,7 @@ def _painted(
             continue
         if any(_centre_inside(path.bbox, box) for box in grown):
             continue
-        if bullets is not None and _bullet_mark(path, bullets):
+        if bullets is not None and _drawn_bullet(path, bullets):
             continue
         if max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) >= MIN_IMAGE_PT:
             return True

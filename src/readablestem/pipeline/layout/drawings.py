@@ -750,10 +750,10 @@ def _math_neighbours(row: _Row, other: _Row, *, cross: bool = True) -> bool:
     """Does fragment `row` belong with maths row `other`? Vertically adjacent and
     overlapping in x, or inside its box (the second row of a matrix, beside the tall bracket
     the first row starts with), or an equation number beside it (`_number_beside`), or an
-    opening brace level with `other` and a little to its left (the brace of a system,
-    `_stray_brace_cut`), or a lone comma or full stop level with `other` and just right of it
-    (the mark that ends a fraction stands between its two lines: beside the numerator, so not
-    "vertically adjacent", and a paragraph of one comma once its number was cut from it)."""
+    opening brace level with `other` and a little to its left (the brace of a system), or a
+    lone comma or full stop level with `other` and just right of it (the mark that ends a
+    fraction stands between its two lines: beside the numerator, so not "vertically adjacent",
+    and a paragraph of one comma once its number was cut from it)."""
     size = max(row.size, other.size)
     if other.x0 <= (row.x0 + row.x1) / 2 <= other.x1 and other.y0 <= row.y0 and row.y1 <= other.y1:
         return True
@@ -836,7 +836,8 @@ def _number_beside(row: _Row, box: BBox, size: float, *, far: bool = False) -> b
     Its vertical centre must be within half a font size of the maths: numbers sit on the
     baseline of a one-line equation, or halfway down a fraction (between numerator and
     denominator, on neither line). "(2.4)" or "Eq. 2.4" may sit on either side; a bare
-    "2.4" counts only to the right of the maths, with a gap. With `far`, a bracketed number
+    "2.4" counts only to the right of the maths, with a gap; a mark over or under the middle of
+    the maths is part of it, whatever it says ("(1 )"). With `far`, a bracketed number
     at the right edge may stand up to `NUMBER_REACH` font sizes off the maths: it is
     centered on a group of lines (or on an aligned row with wide spacing) and the nearest
     line is its equation.
@@ -850,7 +851,7 @@ def _number_beside(row: _Row, box: BBox, size: float, *, far: bool = False) -> b
     reach = NUMBER_REACH if far and right and not bare else 0.5
     if not box[1] - reach * size <= centre <= box[3] + reach * size:
         return False
-    return not bare or right
+    return right if bare else not box[0] < (row.x0 + row.x1) / 2 < box[2]
 
 
 # Signs that continue the line above when a maths line starts with them ("= 250 m/s" under

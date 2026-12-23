@@ -12,7 +12,7 @@ import statistics
 import time
 from collections import Counter
 from collections.abc import Collection, Iterable, Sequence
-from itertools import combinations, pairwise
+from itertools import combinations
 from typing import Any, cast
 
 import pymupdf
@@ -20,7 +20,7 @@ import pymupdf
 from readablestem.core import images as pixel_budget
 from readablestem.core.captions import FIGURE_CAPTION as CAPTION
 from readablestem.core.types import BBox, union
-from readablestem.pipeline import baseline_rules, equation_images
+from readablestem.pipeline import equation_images
 from readablestem.pipeline.layout import entries
 from readablestem.pipeline.layout.apart import set_apart
 from readablestem.pipeline.layout.context import LayoutError, _Document
@@ -66,10 +66,6 @@ DRAWING_CLUSTER_GAP = 6.0  # drawings closer than this belong to the same figure
 ICON_REACH = 3.0  # text this many of its sizes from a mark says what colour the mark's line is
 FORMULA_GLYPHS = 3  # outlined glyphs with curves that make maths drawn as outlines
 FORMULA_RULE_PT = 100.0  # an outlined bar or root longer than this is no mark of a formula
-BOX_BAR_PT = 2.5  # the thickest a bar or rule is that a box of text draws for itself (a blank)
-BOX_BAR_TOUCH = 1.0  # pt: a mark this close to such a bar is part of a drawing with it
-BOX_BAR_ROW_PT = 0.5  # pt: a bar of the box (an underline) lies at most this far under its row
-BOX_RULE_SHARE = 0.9  # x the box's width: a band or a rule this long across it is the box's own
 NESTED_MARK = 0.5  # x a shape's area: a filled shape this small inside it is a mark on it
 CLUSTER_BAND_PT = 16.0  # `_cluster` looks up earlier boxes in horizontal bands this tall
 CLUSTER_MAX_BANDS = 32  # a box spanning more bands than this is checked against every box
@@ -503,10 +499,10 @@ def _vector_figures(
     Rules alone (separators, underlines, a table's grid) and boxes or panels round text
     are not figures, unless they show signs of a drawing (`_diagram_signs`: axes, a
     ruler, markers, a polyline; with no running text inside, also lines joined end to end
-    into a staircase, boxes joined by lines, a line leaving a box or running along
-    several: `_connected`). Without such signs a cluster whose text rows are not all held
-    by its boxes, panels or rules (`_round_text`) goes to `left_out`: something is drawn
-    there that is no box round text. Pen strokes (`ink`) and what lies in the page's
+    into a staircase, a line leaving a box or running along several: `_connected`).
+    Without such signs a cluster whose text rows are not all held by its boxes, panels or
+    rules (`_round_text`) goes to `left_out`: something is drawn there that is no box
+    round text. Pen strokes (`ink`) and what lies in the page's
     handwriting regions (`hand`) are no signs. Clusters too small to be figures that are
     no part of one go to `small_out`: the page decides what they are once its text is
     read (`_leftover_drawings`). `apart_out` gets the ids of the paths of those that lie
@@ -519,16 +515,10 @@ def _vector_figures(
     paths = [p for p in paths if not _page_furniture(p, page_rect)]
     for group in _overlapping(_cluster([p.bbox for p in paths], DRAWING_CLUSTER_GAP), paths):
         members = [paths[i] for i in group]
+        if _only_rules(members, index):
+            continue  # separators, underlines, table grids, paper rules
         rule_only = all(p.kind in ("hrule", "vrule") or p.rules for p in members)
         ruler = any(p.ruler for p in members)  # a timeline, an axis with ticks
-        if (
-            rule_only
-            and not ruler
-            and not _line_chain(members)
-            and not _connected(members)
-            and not any(_bond_ends(p, index) for p in members)
-        ):
-            continue  # separators, underlines, table grids, paper rules
         x0, y0, x1, y1 = union(p.bbox for p in members)
         box = (max(x0, 0.0), max(y0, 0.0), min(x1, page_rect.width), min(y1, page_rect.height))
         width, height = box[2] - box[0], box[3] - box[1]  # the visible part only
@@ -548,7 +538,7 @@ def _vector_figures(
         inside = [r for r in rows if _centre_inside(r.bbox, box)]
         # Curves that matter: a plotted line, or many markers; not one tick icon in a table,
         # nor the round bullets of a list in a panel.
-        curves = [p for p in members if p.curved and not _bullet_mark(p, index)]
+        curves = [p for p in members if p.curved and not _drawn_bullet(p, index)]
         curved = len(curves) >= 3 or any(_area(p.bbox) >= 0.05 * width * height for p in curves)
         # A filled shape that holds a line of text is shading behind it, and a filled strip
         # along a whole side of the cluster is a side of its frame (a shaded contents box
@@ -575,29 +565,11 @@ def _vector_figures(
                 for q in bars
             )
         ]
-        formulas = (
-            _formulas_in_a_box(members, inside, bars, index, ink, hand, document)
-            if not fills_page
-            and inside
-            and not any(_within(box, picture, 0.0) for picture in pictures)
-            else []
-        )
-        if formulas:
-            # A box of text with formulas drawn as outlines (a shaded exercise box, a worked
-            # example, a definition) is no drawing: its rows stay text, and each formula is a
-            # figure of its own, as one standing alone on a page is: a line of its own, or a
-            # character of the line it stands in (`_equation_pictures`).
-            figures += [
-                _Figure(
-                    (_formula_picture_box if cut else lambda b: b)(union(p.bbox for p in formula)),
-                    paths=len(formula),
-                    members=formula,
-                    formula=True,
-                    cut=cut,  # a line of a cluster that read as maths as a whole
-                )
-                for formula, cut in formulas
-            ]
-            continue
+        if small_out is not None and not any(_within(box, p, 0.0) for p in pictures):
+            formulas = _panel_formulas(members, box, inside, index, document)
+            if formulas:  # a panel of text is no drawing: read them as on the open page
+                small_out += formulas
+                continue
         if fills_page:
             if not page_sized:
                 if left_out is not None:
@@ -630,7 +602,6 @@ def _vector_figures(
                     pictures=pictures,
                     document=document,
                 )
-                _take_border_marks(found, [p for p in members if p not in inner])
                 figures += found
                 after = (len(left_out or ()), len(small_out or ()))
                 # Nothing was made of what is left once the border is off: if it held
@@ -688,6 +659,17 @@ def _vector_figures(
     return figures
 
 
+def _only_rules(members: Sequence[_Path], index: _RowIndex) -> bool:
+    """Are the drawings only separators, underlines, a table's grid or a paper's lines: no
+    ruler, no lines joined into a drawing, no bond between two atom groups?"""
+    return (
+        all((p.kind in ("hrule", "vrule") or p.rules) and not p.ruler for p in members)
+        and not _line_chain(members)
+        and not _connected(members)
+        and not any(_bond_ends(p, index) for p in members)
+    )
+
+
 def _outline_glyphs(members: Sequence[_Path]) -> list[_Path]:
     """The paths painted by a fill alone that are the marks of maths drawn as outlines: a
     glyph too small to be a figure on either side (MIN_DRAWING_PT), or an equals or minus
@@ -699,17 +681,6 @@ def _outline_glyphs(members: Sequence[_Path]) -> list[_Path]:
         and max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1])
         < (MIN_DRAWING_PT if p.kind == "shape" else FORMULA_RULE_PT)
     ]
-
-
-def _grown_bracket(p: _Path) -> bool:
-    """Is the path a bracket, brace or parenthesis grown to the height of the formula it holds:
-    a curved fill of a mark's width and up to FORMULA_RULE_PT tall?"""
-    return (
-        p.fill_only
-        and p.curved
-        and p.kind == "shape"
-        and min(_size(p.bbox)) < MIN_DRAWING_PT <= max(_size(p.bbox)) <= FORMULA_RULE_PT
-    )
 
 
 def _framed(members: Sequence[_Path]) -> bool:
@@ -772,7 +743,7 @@ def _inline_formulas(
     `small_out`), each as a picture of the kind `_equation_pictures` places in a line of
     text. A small drawing counts when every path in it is an outlined mark of maths
     (`_outline_glyphs`) and one of them has a curve: a letter, a digit, a bracket. Not a
-    list bullet (`_bullet_mark`), nor an underline, a strike line or a box, which have no
+    list bullet (`_drawn_bullet`), nor an underline, a strike line or a box, which have no
     glyph in them. Drawings within FORMULA_GAP of each other are one formula, unless a
     character of the page's own text stands in the group (a word between two formulas stays
     text): then each is on its own. A formula is never the ink of two lines of text that the
@@ -808,12 +779,12 @@ def _inline_formulas(
             pieces = [parts]
         for piece in pieces:
             box = union(b for b, _ in piece)
-            if has_prose(box):
-                continue  # a word among the outlines: left as before, for the ink check
             members = [p for _, m in piece for p in m]
             # The ink of two lines of text is two formulas (`formula_lines`).
             for line in lines_of(members, index.near(box[1], box[3]), row_prose):
                 line_box = box if len(line) == len(members) else union(p.bbox for p in line)
+                if has_prose(line_box):
+                    continue  # a word among the outlines: left as before, for the ink check
                 figures.append(
                     _Figure(_formula_picture_box(line_box), paths=len(line), members=line)
                 )
@@ -874,307 +845,42 @@ def _formula_art(figure: _Figure) -> bool:
     )
 
 
-def _formulas_in_a_box(
+def _panel_formulas(
     members: Sequence[_Path],
+    box: BBox,
     inside: Sequence[_Row],
-    bars: Sequence[_Path],
     index: _RowIndex,
-    ink: Collection[int],
-    hand: Sequence[BBox],
     document: _Document,
-) -> list[tuple[list[_Path], bool]]:
-    """The formulas of a cluster that is a box or panel round text with maths drawn as
-    outlines in it, each as the paths it is drawn with and whether it is one line of a cluster
-    cut in two or more (`formula_lines.lines_of`: the caller grows its box as
-    `_inline_formulas` does); empty when the cluster is no such box.
-
-    The marks of maths are the outlined glyphs (`_outline_glyphs`), short straight strokes (a
-    fraction bar, an overline) and tall brackets, clustered FORMULA_GAP apart. A cluster of
-    them is a formula when it has two glyphs with curves, or one that stands in a line of the
-    box's text (a letter in a sentence), and the formulas have at least FORMULA_GLYPHS of
-    them. So is a cluster of three marks or fewer with one shape inside another (a ringed
-    symbol, a circled digit, a disc with a mark in it), wherever it stands: a figure of its
-    own, so that nothing is lost. A cluster on two lines of the box's text is one formula to a
-    line (`formula_lines.lines_of`).
-
-    The box's own marks, left out of every figure as the panel rule does (`_round_text`), are
-    three kinds, each as narrow as the real boxes show it: a list bullet; one underline, a thin
-    bar under a few words of a row of the box's text, at most BOX_BAR_ROW_PT under the row and
-    an underline by `baseline_rules.classify` (`_box_bar`); and one thin rule across the box
-    under its heading, the first row of the box, which is set apart from the row below it, and
-    the only line above it (`_box_divider`, counted with the box's shading). An underline
-    left out in a box loses nothing that ordinary text would keep: `baseline_rules` is the
-    pipeline's one answer for a thin rule beside a row, text marks blanks
-    (`layout._mark_blanks`, as underscores) and struck text (`text_pass.struck_glyphs`, as
-    `<del>`), and an underline, with a link or without, is written nowhere, so a screen reader
-    hears the box's words as it would hear them in ordinary text. The 286 development and
-    repository documents show 11 boxes of text with formulas drawn as outlines: 4 with an
-    underline (5 bars; 1 of the 6 bars checked has a link annotation, so a link is not
-    asked for), 3 with a rule under the heading, 1 with a list mark (5 of the 6 once counted
-    as bullets are commas and decimal points of formulas), 2 with no mark of their own, and 1
-    that is a drawing (an infographic: one figure again); no icon, no stripe, no blank, no
-    fraction bar. Every other mark is a drawing: a bar across a row (a strike
-    line), a bar as long as its line of text or longer (a blank, a fraction bar, a sum line), a
-    bar with a line of its own just under it (a fraction's denominator), a bar with no line of
-    text over it (a level line, a bar of a chart), parallel bars side by side (a spectrum, a
-    bar chart, a double-bar sign), a rule across the box under its second line or lower, two
-    rules across the box (a ruled table), a vertical bar, a bar with another mark against it,
-    a thick bar, a shape that holds a row's centre and is no band across the box (a bar of a
-    chart with its label inside), a small outline, a curve, a stroke. The cluster is
-    then no box of text, and the box is one figure as it was before outlined formulas were told
-    apart. So is a box with a sentence missing (SENTENCE_WORDS words), and one whose rest,
-    without the formulas and the marks of the box, holds a curve, a stroke, two of its `bars`
-    or a sign of a drawing (`_diagram_signs`), or does not hold every row. A circle, an arrow
-    or a plotted line in the box is then a drawing of its own, and the formulas are never made
-    figures at its cost. When in doubt the answer is no formulas: the box stays one figure."""
-    # The marks of maths: outlined glyphs and short straight strokes (a fraction bar, an
-    # overline, an underline); a list bullet is the box's.
-    outlined = _outline_glyphs(members)
-    glyphs = [g for g in outlined if not _list_bullet(g, index, inside, outlined)]
-    outlines = {id(g) for g in glyphs}  # made once: a page of 10,000 dots is 10,000 members
-    glyphs += [
+) -> list[tuple[BBox, list[_Path]]]:
+    """The formulas drawn as outlines in a panel of text (a cluster in `box` with the rows
+    `inside`), each as the small drawing it would be on the open page. Empty when the cluster
+    is no such panel: it has no sentence, or a mark that is neither a formula, a list bullet,
+    a rule (`_only_rules`) nor the panel itself (a side of its frame, a shape round two rows
+    or more). Such a mark may be a drawing, and the picture of the whole keeps it."""
+    marks = [
         p
         for p in members
-        if (
-            p.open_stroke
-            and p.kind in ("hrule", "vrule")
-            and not p.rules
-            and not p.frame
-            and max(_size(p.bbox)) <= FORMULA_RULE_PT
-        )
-        or (_grown_bracket(p) and id(p) not in outlines)
+        if not _frame_side(p.bbox, box) and sum(_centre_inside(r.bbox, p.bbox) for r in inside) < 2
     ]
-    formulas: list[list[_Path]] = []
-    left_out = {id(g) for g in glyphs}  # the marks the box's text leaves out
-    # The box's backdrop and frame: the members that hold the whole box, a strip along a side of
-    # it, the bands across it that shade its rows (`_shades_a_row`) and the one rule under its
-    # heading. A mark of the box against them is no drawing; a member that holds only the
-    # cluster, or only a row's centre (a bar of a chart with its label), is part of one.
-    whole = union(p.bbox for p in members)
-    structure = {
-        id(p)
-        for p in members
-        if _inside(whole, p.bbox) or _frame_side(p.bbox, whole) or _shades_a_row(p, whole, inside)
-    }
-    unframed = [q for q in members if id(q) not in structure]
-    dividers = [p for p in unframed if _box_divider(p, whole, inside, unframed)]
-    if len(dividers) == 1:  # one rule under a heading; two or more are the rules of a table
-        structure.add(id(dividers[0]))
-    others = [p for p in members if id(p) not in structure]
-    for group in _overlapping(_cluster([g.bbox for g in glyphs], FORMULA_GAP), glyphs):
-        marks = [glyphs[i] for i in group]
-        curved = [g for g in marks if g.curved]
-        icon = len(marks) <= 3 and any(
-            a is not b
-            and b.kind == "shape"
-            and _inside(a.bbox, b.bbox)
-            and _area(a.bbox) <= NESTED_MARK * _area(b.bbox)
-            for a in marks
-            for b in marks
-        )
-        reach = union(g.bbox for g in marks)
-        if icon or len(curved) >= 2 or (len(curved) == 1 and _in_a_line(reach, inside)):
-            formulas.append(marks)  # an icon (a ringed symbol, a circled digit) is never lost
-            left_out -= {id(g) for g in marks}
-        elif curved or not _box_bar(marks, others, reach, inside):
-            return []  # a mark that is no formula and no part of the box: a drawing
-    if sum(1 for f in formulas for g in f if g.curved) < FORMULA_GLYPHS:
+    glyphs = _outline_glyphs(marks)
+    drawn = {id(g) for g in glyphs}
+    if not _only_rules([p for p in marks if id(p) not in drawn], index):
         return []
-    # What the box is drawn with besides its formulas, marks and structure (a thin bar a few
-    # points thick, a small outline, a mark too long to be a glyph) is the box's own only as a
-    # bar of the kinds `_box_bar` lists; any other mark is a drawing.
-    marked = {id(g) for g in glyphs}
-    strays = [
-        p for p in others if id(p) not in marked and not _list_bullet(p, index, inside, outlined)
-    ]
-    for group in _overlapping(_cluster([p.bbox for p in strays], FORMULA_GAP), strays):
-        rest = [strays[i] for i in group]
-        if any(p.curved for p in rest) or not _box_bar(
-            rest, others, union(p.bbox for p in rest), inside
-        ):
+    formulas = []
+    for group in _cluster([p.bbox for p in glyphs], FORMULA_GAP):
+        formula = [glyphs[i] for i in group]
+        reach = union(p.bbox for p in formula)
+        if _outlined_maths(formula, reach, index):
+            formulas.append((reach, formula))
+        elif not all(_drawn_bullet(p, index) for p in formula):
             return []
-    if not any(
+    sentence = any(
         r.kind == "text"
         and not r.vertical
         and _prose_words(r, _CharInfo.of(r, document=document)) >= SENTENCE_WORDS
         for r in inside
-    ):
-        return []  # no sentence of the page in it: a table of formulas, a labelled drawing
-    taken = {id(g) for f in formulas for g in f}
-    core = [p for p in members if id(p) not in taken]
-    plain = [p for p in core if id(p) not in left_out]  # what the box itself is drawn with
-    if any(p.open_stroke for p in plain):
-        return []
-    curves = [p for p in plain if p.curved and not _bullet_mark(p, index)]
-    if curves or sum(1 for p in bars if id(p) not in taken | left_out) >= 2:
-        return []
-    if _diagram_signs(plain, index, ink, hand) is not None or not _round_text(plain, inside):
-        return []
-    has_prose = _prose_in(document)  # the ink of two lines of text is two formulas
-    cut: list[tuple[list[_Path], bool]] = []
-    for formula in formulas:
-        lines = lines_of(formula, inside, has_prose)
-        cut += [(line, len(lines) > 1) for line in lines]
-    return cut
-
-
-def _size(box: BBox) -> tuple[float, float]:
-    return box[2] - box[0], box[3] - box[1]
-
-
-def _shades_a_row(path: _Path, whole: BBox, rows: Sequence[_Row]) -> bool:
-    """Is `path` shading behind the rows of the box: a band (BOX_RULE_SHARE of the box's width)
-    that holds two rows or more (the body of a shaded box)? A shape that holds one row's centre
-    (a heading strip, or a bar of a chart with its label inside, however long) is a mark of a
-    drawing: no real box shows a strip of one row, and a bar as long as the box is a chart's."""
-    if path.bbox[2] - path.bbox[0] < BOX_RULE_SHARE * (whole[2] - whole[0]):
-        return False
-    return sum(1 for r in rows if _centre_inside(r.bbox, path.bbox)) >= 2
-
-
-def _box_divider(path: _Path, whole: BBox, rows: Sequence[_Row], marks: Sequence[_Path]) -> bool:
-    """A thin horizontal rule across the box (BOX_RULE_SHARE of its width) under its heading,
-    with no other mark of the box (`marks`: what is no backdrop, side strip or shading) against
-    it: the line under a heading, drawn as a faint hairline between the shaded bands of a box.
-    The heading is the first row of the box, the only line above the rule (a rule under the
-    second line is the sum line of a column or a fraction bar), and it looks like a heading: bold
-    where the row under the rule is not, larger than it, or in another face (the numerator of a
-    fraction is set like its denominator). A row stands below the rule. It is the box's own like
-    its shading, not a drawing."""
-    x0, y0, x1, y1 = path.bbox
-    middle = (y0 + y1) / 2
-    above = [r for r in rows if not r.vertical and r.y1 <= middle + 1]
-    heading = min(above, key=lambda r: r.y0, default=None)
-    below = min(
-        (r for r in rows if not r.vertical and r.y0 >= middle - 1), key=lambda r: r.y0, default=None
     )
-    return (
-        path.kind == "hrule"
-        and not path.curved
-        and y1 - y0 <= BOX_BAR_PT
-        and x1 - x0 >= BOX_RULE_SHARE * (whole[2] - whole[0])
-        and _inside(path.bbox, whole)
-        and heading is not None
-        and below is not None
-        and all(r.y0 < heading.y1 - 1 for r in above)  # the heading's own line, nothing else
-        and _heading_like(heading, below)
-        and not any(q is not path and _within(q.bbox, path.bbox, BOX_BAR_TOUCH) for q in marks)
-    )
-
-
-def _heading_like(row: _Row, below: _Row) -> bool:
-    """Is `row` set as a heading over `below`: bold where it is not, larger, or in another face?"""
-    return (
-        (row.bold and not below.bold)
-        or row.size > below.size + 0.5
-        or (bool(row.family) and bool(below.family) and row.family != below.family)
-    )
-
-
-def _underlines(bar: BBox, row: _Row) -> bool:
-    """Is the rule `bar` an underline of `row` for `baseline_rules.classify`, the one answer
-    layout (the blank) and the text pass (the strike-through) ask for a thin rule beside a row?
-    The bar of a blank is one: `layout._mark_blanks` has written the blank's underscores into the
-    row by then, and the bar underlines them, so the blank stays in the text."""
-    ink = [
-        baseline_rules.Ink((c.x0, c.y0, c.x1, c.y1), c.size, c.baseline)
-        for c in row.chars
-        if not c.blank
-    ]
-    return baseline_rules.classify(bar, ink).kind == "underline"
-
-
-def _box_bar(
-    marks: Sequence[_Path],
-    others: Sequence[_Path],
-    reach: BBox,
-    rows: Sequence[_Row],
-) -> bool:
-    """Is a cluster of `marks` (no curved glyph among them, `reach` its box) an underline, the
-    one thin bar a box of text draws for itself: one horizontal bar, or pieces of one end to end
-    on one baseline, long (2 x FORMULA_GAP), each path at most BOX_BAR_PT thick, its middle at
-    most BOX_BAR_ROW_PT under the foot of a row of the box's text and an underline of that row by
-    `baseline_rules.classify` (the one answer for a thin rule beside a row: not a strike through
-    it or a rule; the bar of a blank already written as underscores is an underline of them),
-    that row's text over the bar's whole width and beyond it by a font
-    size at least, no line of its own just under it and within it, and no mark of the box
-    (`others`: what is not its backdrop, a strip along a side or shading behind a row) within
-    BOX_BAR_TOUCH of it? A bar across a row (a strike line), a bar wider than the text above it
-    (a fraction bar, a sum line), an overline of the next line (the bar over repeating
-    digits, a negation bar: it lies above its own row, a line's gap under the row above), a bar
-    with no line of text over it (a level line, a bar of a chart), two or more bars side by side
-    (parallel lines, a spectrum, a bar chart, a double bar), a vertical bar (a stripe, a
-    divider, an axis), a bar of another direction next to it (the axes of a plot, a number line
-    with its ticks), a thick bar and a mark against it are a drawing."""
-    if max(_size(reach)) < 2 * FORMULA_GAP or _size(reach)[1] > BOX_BAR_PT:
-        return False
-    if any(
-        width < height or height > BOX_BAR_PT
-        for width, height in map(_size, (p.bbox for p in marks))
-    ):
-        return False
-    middle = (reach[1] + reach[3]) / 2
-    over = [
-        r
-        for r in rows
-        if not r.vertical
-        and middle <= r.y1 + BOX_BAR_ROW_PT
-        and r.x0 - 1 <= reach[0]
-        and reach[2] <= r.x1 + 1
-        and (reach[0] - r.x0) + (r.x1 - reach[2]) >= r.size
-        and _underlines(reach, r)
-    ]
-    if not over:
-        return False  # no line of text over it, or the whole line: a drawn line, not an underline
-    if any(
-        r not in over
-        and not r.vertical
-        and middle - 1 <= r.y0 <= middle + 1.5 * max(o.size for o in over)
-        and reach[0] - 1 <= r.x0
-        and r.x1 <= reach[2] + 1
-        for r in rows
-    ):
-        return False  # a line of its own just under it, within it: a fraction's denominator
-    ordered = sorted((p.bbox for p in marks), key=lambda b: b[0])
-    if any(nxt[0] < prev[2] - 1 for prev, nxt in pairwise(ordered)):
-        return False  # pieces end to end, none over another
-    ids = {id(p) for p in marks}
-    return not any(id(p) not in ids and _within(p.bbox, reach, BOX_BAR_TOUCH) for p in others)
-
-
-def _list_bullet(
-    mark: _Path, index: _RowIndex, rows: Sequence[_Row], glyphs: Sequence[_Path] = ()
-) -> bool:
-    """A drawn list bullet: a mark of half a character at most (`_bullet_mark`) that opens
-    its line, with nothing of the box to its left on it and no other outlined glyph (`glyphs`)
-    within FORMULA_GAP to its right on its line: a bullet stands before words. An outlined
-    letter just before a word of the line is no bullet: text stands before it, and a small sign
-    that opens a formula (a minus, the point of ".05") is no bullet: a glyph follows it."""
-    x0, y0, x1, y1 = mark.bbox
-    centre = (y0 + y1) / 2
-    return (
-        _bullet_mark(mark, index)
-        and not any(not r.vertical and r.y0 <= centre <= r.y1 and r.x1 <= x0 + 1 for r in rows)
-        and not any(
-            g is not mark
-            and g.bbox[1] <= centre <= g.bbox[3]
-            and x1 - 1 <= g.bbox[0] <= x1 + FORMULA_GAP
-            for g in glyphs
-        )
-        and any(
-            max(x1 - x0, y1 - y0) <= 0.5 * r.size and r.y0 <= centre <= r.y1 and r.x0 >= x1 - 1
-            for r in rows
-        )
-    )
-
-
-def _in_a_line(box: BBox, rows: Sequence[_Row]) -> bool:
-    """Does the box stand in a line of text of `rows`: its middle within the line, and no
-    larger than two of its characters (an outlined letter or digit in a sentence)?"""
-    centre = (box[1] + box[3]) / 2
-    return any(
-        not r.vertical and r.y0 <= centre <= r.y1 and max(_size(box)) <= 2 * r.size for r in rows
-    )
+    return formulas if sentence else []
 
 
 def _sentence_between(
@@ -1196,30 +902,6 @@ def _sentence_between(
         and _prose_words(r, _CharInfo.of(r, document=document)) >= SENTENCE_WORDS
         for r in rows
     )
-
-
-def _take_border_marks(figures: Sequence[_Figure], border: Sequence[_Path]) -> None:
-    """The marks smaller than a figure among a page-filling cluster's `border` that lie
-    within FIGURE_PART_REACH of a figure made of the rest are part of it, spreading along
-    a row of them: a plot's axes drawn as dashes, set aside as a frame's pieces along two
-    edges. A frame of dashes round the page stays apart from the plot inside it."""
-    marks = [
-        p for p in border if max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]) < MIN_DRAWING_PT
-    ]
-    grew = bool(figures)
-    while marks and grew:
-        grew = False
-        rest = []
-        for path in marks:
-            near = next((f for f in figures if _within(path.bbox, f.bbox, FIGURE_PART_REACH)), None)
-            if near is None:
-                rest.append(path)
-                continue
-            near.bbox = near.drawing = union([near.drawing, path.bbox])
-            near.paths += 1
-            near.members.append(path)
-            grew = True
-        marks = rest
 
 
 MAX_DIAGRAM_BOXES = 200  # more box outlines in one cluster are a grid of cells, not a diagram
@@ -1312,16 +994,6 @@ def _plot_evidence(
         if -0.5 * row.size <= beside <= reach and v.lo - reach <= my <= v.hi + reach:
             return True
     return False
-
-
-def _drawn_diagram(members: Sequence[_Path]) -> bool:
-    """Lines or boxes drawn as a diagram, not as structure round text: horizontal and
-    vertical lines joined end to end into an open chain (`_line_chain`: a staircase, a
-    step plot, each piece its own line), or two or more separate boxes with a line that
-    starts at one of them outside every box (`_joined_boxes`: an org chart, a flow of two
-    boxes and one arrow). A box drawn line by line closes on itself; a table's rules meet
-    in crossings and T-junctions, not end to end; underlines do not meet at all."""
-    return _line_chain(members) or _joined_boxes(members)
 
 
 def _rule_chains(rules: Sequence[_Path]) -> list[tuple[list[int], bool]]:
@@ -1534,7 +1206,7 @@ def _diagram_signs(
     polyline (a step, a skyline, a signal, a zigzag, a wire round a corner, an arrow; at
     least MIN_IMAGE_PT long) inside none of the cluster's other boxes (a mark drawn in a
     box round text is no sign of a diagram). "lines" when it holds no running text: lines
-    joined into an open chain or boxes joined by a line (`_drawn_diagram`), or a line
+    joined into an open chain (`_line_chain`), or a line
     leaving a box or running along several (`_connected`), or bonds between atom groups
     (`_bond_ends`: a Fischer projection): a box round paragraphs drawn in pieces, or a
     grid of cell borders in a worked example, has them too. None without either. So scatter
@@ -1555,7 +1227,7 @@ def _diagram_signs(
         for p in drawn
         if p.kind == "shape"
         and max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]) <= MARK_MAX_PT
-        and not _bullet_mark(p, index)
+        and not _drawn_bullet(p, index)
     }
     if len(marks) >= MARKS_MIN:
         return "drawing"
@@ -1569,7 +1241,7 @@ def _diagram_signs(
         for p in drawn
     ):
         return "drawing"
-    if _drawn_diagram(members) or _connected(members):
+    if _line_chain(members) or _connected(members):
         return "lines"
     if any(_bond_ends(p, index) for p in members):
         return "lines"  # bonds between atom groups
@@ -1598,28 +1270,6 @@ def _round_text(members: Sequence[_Path], rows: Sequence[_Row]) -> bool:
             continue
         return False
     return True
-
-
-def _joined_boxes(members: Sequence[_Path]) -> bool:
-    """Two or more separate box outlines (none inside another) and a line (not a box, not
-    a filled shape) outside every box that starts at one of them: a connector."""
-    outlines = [p.bbox for p in members if p.frame and p.kind == "shape"]
-    if not 2 <= len(outlines) <= MAX_DIAGRAM_BOXES:
-        return False  # one box round text, or a grid of cells (a table)
-    boxes = [
-        b for b in outlines if not any(_area(o) > _area(b) and _inside(b, o) for o in outlines)
-    ]
-    if len(boxes) < 2:
-        return False
-    grown = [(b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1) for b in boxes]
-    for path in members:
-        if path.frame or path.filled:
-            continue
-        if any(_centre_inside(path.bbox, b) for b in grown):
-            continue
-        if any(_within(path.bbox, b, JOIN_PT) for b in boxes):
-            return True
-    return False
 
 
 def _inside(box: BBox, outer: BBox) -> bool:
@@ -1724,15 +1374,10 @@ def _round_page(box: BBox, page_rect: pymupdf.Rect) -> bool:
 
 
 def _drawn_bullet(path: _Path, index: _RowIndex) -> bool:
-    """A drawn list bullet, as far as the maths on the page is concerned: a small mark just left
-    of a text row (`_bullet_mark`) that is no glyph of a formula going on to its right
-    (`_Path.crowded`). The parts of a figure's counting (a panel's curves) keep `_bullet_mark`
-    alone: a pictogram's parts stand beside each other as glyphs do and are no formula."""
-    return not path.crowded and _bullet_mark(path, index)
-
-
-def _bullet_mark(path: _Path, index: _RowIndex) -> bool:
-    """A small mark just left of a text row, at its height: a drawn list bullet."""
+    """A drawn list bullet: a small mark just left of a text row, at its height, that is no
+    glyph of a formula going on to its right (`_Path.crowded`)."""
+    if path.crowded:
+        return False
     x0, y0, x1, y1 = path.bbox
     centre = (y0 + y1) / 2
     for row in index.near(centre, centre):
@@ -2007,7 +1652,7 @@ def _label_owners(
     since an axis title stands a line beyond the tick labels; a row two figures could
     claim goes to the nearer, by its distance to their strokes."""
     owner: dict[int, _Figure] = {}
-    figures = [f for f in figures if not (f.formula or _formula_art(f))]
+    figures = [f for f in figures if not _formula_art(f)]
     pending = [r for r in rows if not r.absorbed and not CAPTION.match(r.clean)]
     if not figures or not pending:
         return owner
@@ -2250,79 +1895,6 @@ def _join_panels(
         if figure.labels:
             figure.bbox = union([figure.bbox, *(r.bbox for r in figure.labels)])
     return kept
-
-
-FRAGMENT_CHARS = 3  # a text row of this many characters or fewer is a fragment
-MIN_FRAGMENT_ROWS = 12  # fragments in a region that is a drawing
-FRAGMENT_REACH = 3.0  # body sizes between the fragments of one region
-FRAGMENT_STROKES = 0.5  # short strokes per fragment row in a drawing (bonds, leads, arrows)
-FRAGMENT_STROKE_MIN_EM = 0.5  # a dot (a contents leader) is no stroke: its longer side is longer
-FRAGMENT_STROKE_EM = 6.0  # a stroke is short when its longer side is at most this many body sizes
-
-
-def _fragment_figures(
-    rows: Sequence[_Row],
-    strokes: Sequence[_Path],
-    held: Sequence[BBox],
-    ctx: _Context,
-    *,
-    document: _Document,
-) -> list[_Figure]:
-    """Regions of the page that are a drawing made of text fragments, as figures.
-
-    The labels of a structure, a circuit or a diagram that no drawing cluster took (its
-    strokes are too short and plain to be a figure) were written as dozens of loose
-    paragraphs and one-symbol equations, each its own decision (WS2.9a). A region is a group
-    of at least `MIN_FRAGMENT_ROWS` rows of `FRAGMENT_CHARS` characters or fewer, within
-    `FRAGMENT_REACH` body sizes of each other, outside the figures and tables already found
-    (`held`), when the rows in its box (grown to the short strokes among them, at least
-    `FRAGMENT_STROKES` per fragment: a derivation has a fraction bar or two, a structure a
-    bond to each atom, and a contents page's leader dots are not strokes) have a median
-    length under four characters and none of them holds three words. Its rows become the
-    figure's labels and are written as text no more."""
-    fragments = [
-        r
-        for r in rows
-        if not r.absorbed
-        and not r.vertical
-        and not r.code
-        and len(r.clean) <= FRAGMENT_CHARS
-        and not any(_centre_inside(r.bbox, box) for box in held)
-    ]
-    short = [
-        p
-        for p in strokes
-        if FRAGMENT_STROKE_MIN_EM * ctx.body
-        <= max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1])
-        <= FRAGMENT_STROKE_EM * ctx.body
-    ]
-    found: list[_Figure] = []
-    reach = FRAGMENT_REACH * ctx.body
-    for group in _cluster([r.bbox for r in fragments], reach):
-        if len(group) < MIN_FRAGMENT_ROWS:
-            continue
-        box = union(fragments[i].bbox for i in group)
-        near = [p for p in short if _centre_inside(p.bbox, _pad(box, reach))]
-        if len(near) < FRAGMENT_STROKES * len(group):
-            continue
-        box = union([box, *(p.bbox for p in near)])
-        inside = [
-            r
-            for r in rows
-            if not r.absorbed
-            and not r.vertical
-            and _centre_inside(r.bbox, box)
-            and not any(_centre_inside(r.bbox, other) for other in held)
-        ]
-        if statistics.median(len(r.clean) for r in inside) >= 4 or any(
-            _prose_words(r, _CharInfo.of(r, document=document)) >= 3 for r in inside
-        ):
-            continue
-        for row in inside:
-            row.absorbed = True
-        found.append(_Figure(box, paths=len(near), labels=inside, fragments=True, members=near))
-        held = [*held, box]
-    return found
 
 
 def _running_text(rows: list[_Row], ctx: _Context, *, document: _Document) -> set[int]:

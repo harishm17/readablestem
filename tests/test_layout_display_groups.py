@@ -2,8 +2,8 @@
 
 Found on the development papers:
 
-- two formulas set on one line with a word between them ("P_A = ... and P_B = ...", "0 < p < 1
-  for all i") came out as two or three elements, with the word left in the paragraph after both;
+- two formulas set on one line with a word between them ("P_A = ... and P_B = ...") came out as
+  two elements, with the word left in the paragraph after both;
 - the right half of a long aligned row, a bare fraction with no main row to chain it to,
   opened an equation of its own, and a row that starts with "=" joined that one instead of the
   display above;

@@ -30,10 +30,6 @@ from readablestem.pipeline.layout.shared import _Block, _Context, _Inline, _Page
 # heading (`_mark_run_in_labels`, `heading_step.heading_fixes`).
 REASON_RUN_IN_LABEL = "run-in label"
 
-# A plain numbered line found a heading only from its neighbours' numbers, in a sequence
-# that does not look like a document's sections (`_promote_numbered_lines`): a decision.
-REASON_NUMBERED_UNCONFIRMED = "numbered line, unconfirmed"
-
 
 # Read across the whole document, after every page has its blocks: what a page cannot tell on
 # its own (a numbered line is a heading only if its neighbours are numbered too; a label is
@@ -224,12 +220,8 @@ _EXERCISE_OPENERS = frozenset(
 )
 
 
-MAX_STRONG_TITLE_WORDS = 6  # a longer title is a decision
-MAX_FIRST_NUMBER = 2  # a sequence of section numbers starts at 1 (or 2: no section 0)
-
-
-def _numbered_candidate(block: _Block, ctx: _Context) -> tuple[int, int] | None:
-    """(integer, words in the title) of a plain body-size line that reads like "3 Forces"
+def _numbered_candidate(block: _Block, ctx: _Context) -> int | None:
+    """The integer of a plain body-size line that reads like "3 Forces"
     (one regular line, a capital after the number, no closing punctuation, not a quantity,
     not an exercise or a question), else None."""
     if (
@@ -255,7 +247,7 @@ def _numbered_candidate(block: _Block, ctx: _Context) -> tuple[int, int] | None:
         return None
     if sum(c.isalpha() for c in match["title"]) < 3:
         return None
-    return int(match["n"]), len(words)
+    return int(match["n"])
 
 
 def _promote_numbered_lines(pages: Sequence[_PageBlocks], ctx: _Context) -> None:
@@ -268,44 +260,30 @@ def _promote_numbered_lines(pages: Sequence[_PageBlocks], ctx: _Context) -> None
     short numbered lines is a list, not headings). A line that opens like an exercise or a
     question is never a candidate ("1 Find the final speed", "2 What is the mass"). The
     evidence is the weak "standalone numbered line" (an optional note), never "numbered
-    section"; and where the sequence does not look like a document's sections (it does not
-    start at 1 or 2, or the title is longer than `MAX_STRONG_TITLE_WORDS`) the heading is
-    `REASON_NUMBERED_UNCONFIRMED`: a note on the heading, no decision."""
+    section"."""
     flat = [block for page in pages for block in page.blocks]
-    found: list[tuple[int, int, int, tuple[float, str, str], _Block]] = []
+    found: list[tuple[int, int, tuple[float, str, str], _Block]] = []
     for position, block in enumerate(flat):
-        candidate = _numbered_candidate(block, ctx)
-        if candidate is not None:
+        number = _numbered_candidate(block, ctx)
+        if number is not None:
             style = (
                 round((block.font_size or 0.0) * 2) / 2,
                 block.rows[0].family,
                 block.rows[0].column,
             )
-            found.append((position, candidate[0], candidate[1], style, block))
-    start_of: dict[int, int] = {}  # a promoted block -> the integer its sequence starts at
-    for (first_at, first_n, _, first_style, first), (
-        next_at,
-        next_n,
-        _,
-        next_style,
-        second,
-    ) in pairwise(found):
+            found.append((position, number, style, block))
+    headings: dict[int, _Block] = {}
+    for (first_at, first_n, first_style, first), (next_at, next_n, next_style, second) in pairwise(
+        found
+    ):
         if next_n != first_n + 1 or next_style != first_style:
             continue
-        if not any(
-            b.kind == Kind.PARAGRAPH and len(b.rows) >= 2 for b in flat[first_at + 1 : next_at]
-        ):
-            continue
-        start_of.setdefault(id(first), first_n)
-        start_of[id(second)] = start_of[id(first)]
-    for _, _, words, _, block in found:
-        if id(block) not in start_of:
-            continue
+        if any(b.kind == Kind.PARAGRAPH and len(b.rows) >= 2 for b in flat[first_at + 1 : next_at]):
+            headings |= {id(first): first, id(second): second}
+    for block in headings.values():
         block.text = (_text_of(block.pieces) or "").strip()
         block.kind = Kind.HEADING
         block.reasons = [REASON_NUMBERED_LINE]
-        if start_of[id(block)] > MAX_FIRST_NUMBER or words > MAX_STRONG_TITLE_WORDS:
-            block.reasons.append(REASON_NUMBERED_UNCONFIRMED)
         block.pieces = []
 
 
