@@ -336,6 +336,7 @@ def test_one_box_over_two_captioned_tables_is_cut_at_the_second_caption(monkeypa
         write(page, 72, 100, PROSE[0])
         write(page, 100, 140, "Table 1. Pendulum")
         write(page, 100, 262, "Table 2. Towns")
+        page.draw_rect((100, 80, 540, 345), width=0.6)  # the frame of a worked example
         for y0, rows in ((150, PENDULUM), (272, towns)):
             for y in (y0, y0 + 20, y0 + 20 * len(rows)):
                 page.draw_line((100, y), (370, y), width=0.6)

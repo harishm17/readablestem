@@ -1471,6 +1471,12 @@ def _inner_rules(lines: list[list[GlyphLike]], rules: list[float]) -> list[float
     return rules[first:last]
 
 
+def _within(column_rules: list[float], box: BBox) -> list[float]:
+    """The rules between the columns of `box`: the outermost ones are its border, or the frame
+    of the worked example it stands in."""
+    return [x for x in column_rules if box[0] + 2 < x < box[2] - 2]
+
+
 def _text_grid(
     view: _PageView,
     box: BBox,
@@ -1487,9 +1493,9 @@ def _text_grid(
         pieces = [[view.lines[i].chars[k] for k in picks[i]] for i in sorted(picks)]
     lines = _visual_lines(pieces)
     # Drawn column rules cut wherever they are inside the box, text or not (a blank form). The
-    # table's outermost rules are its border, not columns: the word a table was given whole
-    # (`_PageView.picks`) is not cut again where the border runs through it.
-    drawn = _inner_rules(lines, [x for x in column_rules if box[0] + 2 < x < box[2] - 2])
+    # word a table was given whole (`_PageView.picks`) is not cut again where the border runs
+    # through it.
+    drawn = _inner_rules(lines, _within(column_rules, box))
     segs, words, crossings = _segments(lines, drawn)
     size = statistics.median([s.size for s in segs]) if segs else 10.0
     text_x0 = min((s.x0 for s in segs), default=box[0])
@@ -3104,21 +3110,19 @@ def _mark_containers(judged: list[tuple[Proposal, Judgement]]) -> None:
 def _cut_at_captions(
     judged: list[tuple[Proposal, Judgement]], view: _PageView
 ) -> list[tuple[Proposal, Judgement]]:
-    """The parts of a detector's box that holds two tables, one under the other: a "Table N"
+    """The parts of a box that holds two tables, one under the other: a "Table N"
     line of its own inside the box, with rows over and under it, says that another table begins
     or ends there. The box is cut at that line (its caption is found again beside its table,
-    `_attach_captions`) and stands no longer when a part is a table. Not a box with column
-    rules, where the line is a cell."""
+    `_attach_captions`) and stands no longer when a part is a table. Not a box with rules
+    between its columns, where the line is a cell."""
     out: list[tuple[Proposal, Judgement]] = []
-    for proposal, judgement in judged:
-        if (
-            proposal.source != "detector"
-            or judgement.verdict != TABLE
-            or judgement.column_rules
-            or not _captions_between(view, judgement.bbox)
-        ):
+    for _, judgement in judged:
+        box = judgement.bbox
+        if judgement.verdict != TABLE or not _captions_between(view, box):
             continue
-        lines = _visual_lines(view.glyphs_in(judgement.bbox))
+        if _within(_rules(view, box, _median_size(view, box))[1], box):
+            continue
+        lines = _visual_lines(view.glyphs_in(box))
         rows: list[list[_Seg]] = [[] for _ in lines]
         for seg in _segments(lines, [])[0]:
             rows[seg.line].append(seg)
