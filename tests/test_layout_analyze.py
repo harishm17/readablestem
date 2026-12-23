@@ -458,6 +458,23 @@ def test_a_line_at_the_edge_of_a_page_is_dropped_only_when_other_pages_show_it(l
     assert len(out) == len(lines) + len(read)
 
 
+@pytest.mark.parametrize(
+    "numbers",
+    [
+        [(770, 7), (40, 8), (40, 9), (40, 10)],  # the first page of a chapter has it at the foot
+        [(770, n) for n in (*range(1, 26), 1, 2, 3)],  # a supplement starts again at 1
+    ],
+)
+def test_a_page_number_that_moves_or_starts_again_is_still_one(numbers):
+    doc = pymupdf.open()
+    for y, number in numbers:
+        page = doc.new_page(width=612, height=792)
+        write(page, 72, 300, ["The body of the page stands here."])
+        page.insert_text((300, y), str(number), fontsize=BODY)
+    out = texts(analyze(doc.tobytes()).elements)
+    assert out == ["The body of the page stands here."] * len(numbers)
+
+
 def test_a_superscript_digit_alone_at_the_foot_is_not_a_page_number():
     # "²".isdigit() is True and int("²") raises: layout used to give the page up.
     def fill(page):

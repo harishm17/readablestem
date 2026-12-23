@@ -180,8 +180,9 @@ The order and the regions of a page are found by rules, with no learned layout r
    same words. One page alone proves nothing, since the last line of a page may be its last
    answer ("150", "mild"), so a one-page file has its page number read out.
    The search (`_MarginFilter`) covers the top and bottom 14 % of the page
-   (`MARGIN_PLACE_BAND`) of the reference pages: the analyzed pages plus their neighbors, up
-   to 24, so analyzing one page of a long PDF still recognizes its header. A place
+   (`MARGIN_PLACE_BAND`) of the analyzed pages and the reference pages: the first analyzed
+   pages plus their neighbors, up to 24, so analyzing one page of a long PDF still recognizes
+   its header. "Half of the pages" below means the reference pages. A place
    (`_Place`) is one height (within 2 pt) and one size (within 0.5 pt).
 
    - **Numbers.** The page's number on a line is the one number on it, at its start or end:
@@ -191,8 +192,11 @@ The order and the regions of a page are found by rules, with no learned layout r
      page to the next (an excerpt joined from parts of a book jumps at each join), or by no less
      on every one of two steps or more (chosen pages of a longer file). A page's number goes
      when its value is on that series (`_offsets`; the overlay steps left out of a slide deck are
-     not counted, `_position`), it is not set as large as a heading, and
-     its line does not hold words that stay (it is then a question's number or a table cell).
+     not counted, `_position`), it is not set as large as a heading unless it stands on a running
+     head's line, and its line does not hold words that stay (it is then a question's number or a
+     table cell). A page with no such number may have it at another place (the first page of a
+     chapter has it at the foot): there a number that goes on a series counted elsewhere is the
+     page's.
    - **Words.** A line goes whole or not at all. A line set apart from the body text (smaller
      by 0.5 pt, italic, or in another font family, and not as large or bold as a heading:
      `_MarginFilter.apart`) goes when its place is a head's, which is a place where rows stand
@@ -203,7 +207,7 @@ The order and the regions of a page are found by rules, with no learned layout r
      stand on that many pages inside the outer 7 % (`MARGIN_BAND`), and it is read once, on
      the first page that has it.
    - **What stays.** A line with a blank to fill in, written or drawn (`_is_fill_in`: `Name
-     ____`, a run of dots, a thin line shorter than half the page over it), and a line the
+     ____`, a run of dots, a thin line of 12 pt to half the page over it), and a line the
      text goes on from (`page._attached`: less than 0.6 of its height from a kept row towards
      the middle of the page, as the last line of a footnote).
 

@@ -1133,7 +1133,7 @@ def _figure_labels(
 
 
 def _attached(frags: Sequence[_Row], placed: set[int], gone: set[int], height: float) -> set[int]:
-    """The rows at a head's or foot's place (`_MarginFilter.at_places`) that go on from the
+    """The rows of a running head or foot (`_MarginFilter.heads`) that go on from the
     page's text: the row next to them towards the middle of the page is less than
     `MARGIN_ATTACHED` of a line away and stays on the page. A running head or foot stands
     clear of the text block; the last line of a footnote, or of a table in small type, at the
