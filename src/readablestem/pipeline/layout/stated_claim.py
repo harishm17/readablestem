@@ -318,16 +318,20 @@ def _extend(
                         offer("top", 0.0, max(y0, ly0))
                     if not closed[3] and y1 > by1:
                         offer("bottom", 0.0, min(y1, ly1))
-            elif kind == "f" and ox > 0 and oy > 0:
-                if ox * oy >= 0.5 * min((x1 - x0) * (y1 - y0), bw * bh):  # shading under the grid
-                    if not closed[0] and x0 < bx0:
-                        offer("left", 0.0, max(x0, lx0))
-                    if not closed[1] and y0 < by0:
-                        offer("top", 0.0, max(y0, ly0))
-                    if not closed[2] and x1 > bx1:
-                        offer("right", 0.0, min(x1, lx1))
-                    if not closed[3] and y1 > by1:
-                        offer("bottom", 0.0, min(y1, ly1))
+            elif (
+                kind == "f"
+                and ox > 0
+                and oy > 0
+                and (ox * oy >= 0.5 * min((x1 - x0) * (y1 - y0), bw * bh))
+            ):  # shading under the grid
+                if not closed[0] and x0 < bx0:
+                    offer("left", 0.0, max(x0, lx0))
+                if not closed[1] and y0 < by0:
+                    offer("top", 0.0, max(y0, ly0))
+                if not closed[2] and x1 > bx1:
+                    offer("right", 0.0, min(x1, lx1))
+                if not closed[3] and y1 > by1:
+                    offer("bottom", 0.0, min(y1, ly1))
         if "top" in best:
             by0 = min(by0, best["top"][1])
         if "bottom" in best:
