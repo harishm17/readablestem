@@ -18,10 +18,12 @@ today's path made for it; with `feature_page_reader` off nothing is asked and no
   reads it.
 - **R3, every other typed page.** The reason says what is on it: a figure, a table, a text layer
   with a glyph no Unicode value was found for (layout writes an unreadable-character mark there),
-  or plain text alone (`typed_text`). Measured on real course pages: layout's build of a page with
-  a table or a figure had a serious error on 9 of 20, the reader's on 1 of 20; layout printed
-  unreadable-character marks on 5 of 40 pages that the reader read cleanly. A page layout found
-  nothing on (blank, or only a running head or a page number) is never routed.
+  or plain text alone (`typed_text`). Measured on real course pages, graded blind: layout's build
+  of a page with a table or a figure had a serious error on 9 of 20, the reader's on 1 of 20;
+  layout printed unreadable-character marks on 5 of 40 pages that the reader read cleanly; and on
+  40 other pages of plain text layout had a serious error on 9 and the reader on 1 (4 of the 9 lost
+  only emphasis; one set of courses: docs/page-reader.md). A page layout found nothing on (blank,
+  or only a running head or a page number) is never routed.
 
 The decision is made once, by layout, before it joins paragraphs over page breaks (a page the
 reader takes must join with nothing on either side, `layout.joins._join_page_splits`), from the

@@ -60,10 +60,24 @@ the decision on the result (`page_routes`):
   output flattened into one line), and layout cost about as much as the reader on them (mean
   $0.048 against $0.059). Of 5 pages whose text layer had glyphs with no Unicode value, layout
   printed unreadable-character marks on all 5 (213 on one page) and the reader on none. Two of
-  those 5 held maths that the maths route could not see for the same reason. Small samples from
-  one set of courses: they do not show the rate on other documents. They give no reason of
-  quality for a page of plain words: layout costs about $0.0006 on one and the reader about
-  $0.03. Such a page is taken so that one route builds the whole document.
+  those 5 held maths that the maths route could not see for the same reason.
+
+  Why a page of plain words too: a second test, registered before it was run (2026-12-14 UTC),
+  took 40 other pages of the same set of courses, from 29 files, with no maths, table, figure or
+  unreadable mark, and had them graded the same way. A page had a confirmed serious error on 1 of
+  40 as the reader built it (0.025, exact 95% interval 0.001 to 0.132) and on 9 of 40 as layout
+  did (0.225, 0.108 to 0.385); no page had one from both, and the exact McNemar test gives
+  p = 0.0215. Layout's 9: 3 exam pages lost the marks printed in the margin, 1 page lost its top
+  line as a running head, 1 contents page lost a sentence and ran its entries together, and 4 lost
+  only emphasis that carries meaning (a warning, a requirement, the questions to answer), which
+  counts as serious because the rule counts lost content so. Without those 4 it is 5 against 1.
+  The reader's 1: Listen left out the numbers of a numbered list, which is fixed since. A page
+  cost $0.0236 with the reader and $0.0005 with layout (medians; the reader's dearest page cost
+  $0.19).
+
+  Both tests are small and from one set of courses, and layout has changed since (the first
+  measured it at pipeline 0.5.34, the second at 0.5.35): they do not show the rate on other
+  documents.
 
 A typed page the reader took (R2 or R3) whose words were held against its own text layer
 (`page_reader_layer_check`) was not read from a picture (`image_page.held_against_layer`).
