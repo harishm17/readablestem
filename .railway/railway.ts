@@ -100,7 +100,6 @@ const appVariables = [
   "ANTHROPIC_API_KEY",
   "BASE_URL",
   "CONTACT_EMAIL",
-  "CRON_TOKEN", // read by the release before this one only: goes with the next release
   "DAILY_SPEND_CAP_USD",
   "DATABASE_URL",
   "ENV",

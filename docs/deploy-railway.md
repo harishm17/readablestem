@@ -167,9 +167,7 @@ line: 3 means Railway appends the address it saw, so the limiter keys on the rea
 through, and `TRUSTED_PROXY_HOPS` must change before anything else. **Not yet read in production**:
 write the date and the count here when it is.
 
-`CRON_TOKEN` is still set on the services and named in `railway.ts`, only so that a roll-back to the
-release before this one can start; nothing reads it now. Take the line out of `railway.ts` with the
-next release. To rotate `SESSION_SECRET` without signing people out, use `SESSION_SECRET_PREVIOUS`
+To rotate `SESSION_SECRET` without signing people out, use `SESSION_SECRET_PREVIOUS`
 ([security.md](security.md), "Rotating the session secret").
 
 ## Feature flags in production
