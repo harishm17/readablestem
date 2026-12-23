@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Columns are found in any script that parts words with spaces (Greek, Cyrillic, Hebrew, Arabic),
-  and on pages of four or more: such pages were read line by line across the gutters.
+  and on pages of four or more: such pages were read line by line across the gutters. A line drawn
+  across the columns ends them: what stands above it is read before what stands below it.
 - A line at the head or foot of a page is left out only when other pages of the file show it: a
   number that counts up with the pages, or the same words at the same place. A last answer such
   as "150" or "mild" was dropped as a page number without a notice. An instruction set like the

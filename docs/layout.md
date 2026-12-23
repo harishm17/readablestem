@@ -456,7 +456,10 @@ only.
   over a shorter one's whole height overlaps it by a fifth of the shorter one's height, so a
   picture that starts a little below the first line beside it is in that line's band). A run of bands that
   keep one set of white channels is a segment. A band that does not (a line that spans the
-  region, a blank band) starts the next one (rule 1). A gap of 2.5 line pitches closes a segment
+  region, a blank band) starts the next one (rule 1). A rule drawn across all the columns does
+  so too (`_ruled_off`): text does not run on through a line, but the rows of a table do, and the
+  stories above and below such a line are read one after the other. A rule that only reaches over
+  a gutter (a table in one column, the grid of a chart) does not. A gap of 2.5 line pitches closes a segment
   only when the band below is side by side (rule 6). A fragment that hangs inside an
   integral, sum, product or root sign at least twice its height (the lower limit of `∫ab`, where the sign
   and the upper limit are one fragment) is in the sign's band. Only a

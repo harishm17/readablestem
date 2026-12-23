@@ -9,7 +9,8 @@ How the tree is cut (docs/layout.md "The region tree"):
 
 - Horizontal cuts. The items (fragments, pictures) are grouped in bands that overlap
   vertically; a run of bands that keep one set of white channels is one segment, and a band
-  that does not (a line that spans the region, a blank band) starts the next.
+  that does not (a line that spans the region, a blank band) starts the next. A rule drawn
+  across all the columns ends it too: text does not run on through a line, rows of a table do.
 - Vertical cuts. Inside a segment, a white channel at least `CHANNEL_PT` wide with items on
   both sides, each side with at least three lines (two on a slide) and a line of three words
   or more, in any script that parts words with spaces, cuts the segment in two, and each side
@@ -251,11 +252,13 @@ class _Build:
         slide: bool,
         pitch: float,
         rects: Sequence[BBox],
+        rules: Sequence[BBox],
     ) -> None:
         self.items = items
         self.slide = slide
         self.pitch = pitch
         self.rects = list(rects)
+        self.rules = rules  # the page's horizontal rules
         self.used: set[BBox] = set()
         self.weight: dict[int, int] = {}  # a text box's item -> the lines it holds
         self.boxes = 0
@@ -311,13 +314,27 @@ class _Build:
                 wide_gap = top - seg_bottom >= WIDE_GAP * self.pitch and side_by_side
                 # rule 1: one-column bands continue a one-column segment
                 flat = not inside and not side_by_side
-                if (both or flat) and not opens and not wide_gap:
+                across = bool(_interior(both, sub, members + band))
+                ruled = across and self._ruled_off(sub, members, band)
+                if (both or flat) and not opens and not wide_gap and not ruled:
                     segments[-1] = (members + band, both)
                     seg_bottom = max(seg_bottom, max(sub[i][0][3] for i in band))
                     continue
             segments.append((list(band), free))
             seg_bottom = max(sub[i][0][3] for i in band)
         return segments
+
+    def _ruled_off(self, sub: Sequence[Item], above: Sequence[int], below: Sequence[int]) -> bool:
+        """Is a rule drawn between the items `above` and the band `below`, across all the columns
+        (a table in one column and the grid of a chart reach over a gutter too)?"""
+        left = min(sub[i][0][0] for i in (*above, *below)) + CHANNEL_PT
+        right = max(sub[i][0][2] for i in (*above, *below)) - CHANNEL_PT
+        top = max((sub[i][0][1] + sub[i][0][3]) / 2 for i in above)
+        bottom = min((sub[i][0][1] + sub[i][0][3]) / 2 for i in below)
+        return any(
+            x0 <= left and right <= x1 and top < (y0 + y1) / 2 < bottom
+            for x0, y0, x1, y1 in self.rules
+        )
 
     # -- rule 2: boxes drawn round text ---------------------------------------------------
 
@@ -1150,7 +1167,8 @@ def tree_of(
     items += _pictures(page, height)
     items += [(t, "") for t in tables if _takes_room(t, page.rect.width, height)]
     rects = _boxes_of(paths, (page.rect.width, height), items)
-    build = _Build(items, document.slide_deck, pitch, rects)
+    rules = [p.bbox for p in paths if p.kind == "hrule"]
+    build = _Build(items, document.slide_deck, pitch, rects, rules)
     root = build.build(list(range(len(items))), "S")
     lines = [(f.bbox, f.clean) for f in kept if not f.vertical]
     foot = _footnote_zones(root, body, body_size)
