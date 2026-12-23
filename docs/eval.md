@@ -895,7 +895,7 @@ would fix. A `--fake` build is marked as a placeholder and `ops launch-check` fl
 
 ```
 MODEL_CONCURRENCY=4 uv run readablestem demo build --page 2-3-position-vs-time-graphs \
-    --profile production --max-usd 1.50 --answers demo-answers.jsonl
+    --profile production --max-usd 1.50 --answers ../demo-answers.jsonl
 ```
 
 It prints the page to PDF, converts it, and writes `index.html` (the converted page with a
