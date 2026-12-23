@@ -187,7 +187,7 @@ The order and the regions of a page are found by rules, with no learned layout r
 
    - **Numbers.** The page's number on a line is the one number on it: a row that is no more
      than that (`7`, `- 12 -`, `Page 3 of 9`, `iv`), or a row of words that opens or ends with
-     it (`316 9 • Work`, `Notes, page 3 of 9`, `Grading-3`). The numbers at a place count up
+     it (`316 9 • Work`, `Notes, page 3 of 9`, `Handout-3`). The numbers at a place count up
      (`_counts_up`) when they go up by the pages between on half of the steps from one page to
      the next (an excerpt joined from parts of a book jumps at each join), or by no less on
      every one of two steps or more (chosen pages of a longer file). A page's number goes
@@ -206,7 +206,7 @@ The order and the regions of a page are found by rules, with no learned layout r
      the body is may be an instruction ("Show all work."): it goes only when the same words
      stand on that many pages inside the outer 7 % (`MARGIN_BAND`), and it is read once, on
      the first page that has it. With the page's number in it such a line goes from the foot
-     margin (`Grading-3`); at the head of a page it stays, as the label of a question may stand
+     margin (`Handout-3`); at the head of a page it stays, as the label of a question may stand
      there (`Problem 3`).
    - **What stays.** A line with a blank to fill in, written or drawn (`_is_fill_in`: `Name
      ____`, a run of dots, a thin line of 12 pt to half the page over it), and a line the

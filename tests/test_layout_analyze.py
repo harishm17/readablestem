@@ -479,7 +479,7 @@ def test_a_page_number_that_moves_or_starts_again_is_still_one(numbers):
     ("y", "row", "size", "stays"),
     [
         (770, [(60, "Institute of Physics"), (300, "{}"), (420, "Fall 2003")], 8, False),
-        (770, [(280, "Grading-{}")], BODY, False),
+        (770, [(280, "Handout-{}")], BODY, False),
         (40, [(72, "Problem {}")], BODY, True),  # it may be the label of a question
     ],
     ids=["between two feet", "in a foot set as the body", "in a line at the top"],

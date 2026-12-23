@@ -41,7 +41,7 @@ BLANK_WIDTH = 0.5  # ... and at most this share of the page's width
 _FILL_IN = re.compile(r"_{3,}|\.{5,}")  # a blank to fill in: "Name ____", a form field's blank
 _PAGE_DIGITS = re.compile(r"^(?:page\s+)?\d{1,4}(?:\s*(?:/|of)\s*\d{1,4})?$", re.IGNORECASE)
 # The number a head opens or ends with: "316 9 • Work", "9 • Work 317", "Notes, page 3 of 9",
-# "Grading-3".
+# "Handout-3".
 _OUTER_NUMBER = re.compile(
     r"^(\d{1,4})(?=\s)|(?<=[\s\-\u2013\u2014])(\d{1,4})(?:\s*(?:/|of)\s*\d{1,4})?$", re.IGNORECASE
 )
@@ -258,7 +258,7 @@ class _MarginFilter:
       is a head's (`_stands`). One set as the body is may be an instruction ("Show all
       work."), so it has to stand on that many pages itself, in the margin (`MARGIN_BAND`:
       further in, the text of a page begins), and it is read once, on the first page that
-      has it. With the page's number in it ("Grading-3") it goes from the foot margin; at the
+      has it. With the page's number in it ("Handout-3") it goes from the foot margin; at the
       head of a page it may be the label of a question ("Problem 3").
 
     A line with a blank to fill in never is, nor one the text goes on from (`page._attached`).
