@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Figures: one prompt instead of six (10,648 words to 1,155), with a short part added for an exam. No
-  length is set for a long description, and a table has no fixed size.
+- Figures: one prompt instead of six (10,648 words to 1,155), with a short part added for an exam. It
+  sets no length for a long description and no size for a table.
 - Figures: a table is asked for in one field; its values are held against the figure's own text by
   one comparison, and values the model calls printed that the text lacks ask a person.
 - Figures: a person is asked for a named reason (a part the model marked unsure, lost writing, a
