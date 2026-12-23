@@ -232,7 +232,10 @@ def omit_page(result: DocumentResult, page: int, *, pages: int) -> StructureChan
         raise ReviewInvalid([FieldError(fid, ALREADY_OUT)])
     if pages - len(result.omitted) <= 1:
         raise ReviewInvalid([FieldError(fid, LAST_PAGE)])
-    on_page = [e for e in result.elements if e.page == page]
+    # A formula in a paragraph goes with the paragraph: one that runs over a page break is on the
+    # page it starts on, and its later formulas are on the next.
+    starts = {e.id: e.page for e in result.elements}
+    on_page = [e for e in result.elements if starts.get(e.parent_id or "", e.page) == page]
     ids = {e.id for e in on_page}
     moved_fixes = [f for f in result.fixes if f.element_id in ids]
     before = capture(

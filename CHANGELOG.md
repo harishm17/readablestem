@@ -11,6 +11,9 @@
 - A paragraph that runs over a page break is one paragraph on the pages the page reader reads too
   (scans and maths pages included), when both pages say it goes on. Before, it was cut in two there,
   and layout's own joins beside such a page were lost.
+- A formula in the later part of a paragraph that runs over a page break is read with the line it
+  stands in, not with the x-range of the paragraph's first part on the page before.
+- Review: leaving out a page keeps the formulas of a paragraph that starts on the page before.
 - The privacy page can state that change before it starts: a picture of every page of a PDF, with the
   page's own text, is sent to the model that reads it. Once it is on, the rows it covers are not listed
   beside it, and the dated list keeps the day each kind of material was first named.

@@ -1151,6 +1151,9 @@ def test_a_paragraph_over_a_break_beside_a_reader_page_is_joined_when_both_pages
     (formula,) = [e for e in joined.elements if e.parent_id == first.id]
     assert formula.page == 1 and inline_marker(formula.id) in (first.text or "")
     assert [html.count(f'id="pagebreak-{n}"') for n in (1, 2, 3)] == [1, 1, 1]
+    # Page 2 left out: the paragraph stands on page 1 and keeps its formula.
+    page_edits.omit_page(joined, 1, pages=3)
+    assert {first.id, formula.id} <= {e.id for e in joined.elements}
 
 
 def test_a_maths_page_of_another_size_is_built_in_its_own_frame():

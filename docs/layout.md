@@ -427,7 +427,8 @@ so a heading is not, and a line that starts a block is not).
    than a cut. The element keeps the
    first part's page and box, so a link or a color in the second part is not placed on the
    text (the text pass aligns against the first box), and an inline equation of the second
-   part keeps its own page for its crop. A hyphen at the page break is repaired like one at
+   part keeps its own page for its crop (its line is cut from its own surroundings, not from the
+   paragraph's x-range on the other page: `access.line_across`). A hyphen at the page break is repaired like one at
    a line break. A paragraph that starts with math, a break onto a column that is not at the
    text edge of the next page, and a head at a list item's marker rather than its text
    are not joined. A list item that is joined no longer ends the list: the next item goes
