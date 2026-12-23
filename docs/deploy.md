@@ -139,6 +139,24 @@ calls are in flight at once (`MODEL_CONCURRENCY`, "Concurrency" below).
 | `MAX_NEW_ACCOUNTS_PER_DAY` | **100** | any | 100 accounts x 150 pages x $0.015 is $225 if every one used its quota, far more than the pool pays for: the pool, not the count, is the bound on money |
 | `OPEN_TIER_DAILY_SPEND_CAP_USD` | **$4** | any | Inside `DAILY_SPEND_CAP_USD`; about 260 dense pages a day for all new accounts together, or about 725 pages at the measured median of $0.0055 a page (`eval cost`, 2026-11); pages dense with equations use more of it, and `/limits` says so. The value is not in `ops/production.profile.toml` (it is listed there as an operations setting, never valued), and the live value was not read: $4 is the code default |
 
+**Large documents with every page read** (`PAGE_READER_TYPED_PAGES`, off; worked out 2026-12-23 from
+the recorded 5.6 answers and the code, not from a live 100-page run). A 100-page typed document asks
+one page reader request a page and one close-up for each figure the reader describes: 100 to about
+250 requests, against `MAX_MODEL_CALLS_PER_JOB` 1200. The dearest call holds $0.235, so eight at once
+hold $1.88.
+
+| Document | Cost a page | 100 pages | Against `MAX_USD_PER_JOB` $6 |
+|---|---:|---:|---|
+| Mostly words, some math | about $0.03 | $3 | fits |
+| Textbook chapters with math and figures (`r15`, `r16`, `r18`) | $0.075 to $0.081 | $7.5 to $8.1 | stops at about page 75 |
+| The dearest corpus paper (`r17`) | $0.131 | $13 | stops at about page 45 |
+
+The last two rows are nearly the same with the setting off, because most of their pages hold math and
+are the reader's already. A job that stops keeps every page, with layout's text and a note on the
+pages the reader did not get to. Time is not the limit: at eight at once and about 26 seconds a page
+(7 answers that kept their time) 100 pages take about 6 minutes, 10 with close-ups, against a job
+limit of 53 minutes. One such document also uses most of the open tier's $4 a day.
+
 If you set `MAX_USD_PER_PAGE`/`MAX_USD_PER_JOB` yourself, they apply to whichever provider
 is selected. The worst case for the day: $10 a day is $300 a month; the Anthropic
 workspace limit is the hard stop above that. A realistic month for

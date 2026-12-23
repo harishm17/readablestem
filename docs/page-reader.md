@@ -197,8 +197,8 @@ every typed page (`reader_route.reader_routes`, `typed_pages`; off, nothing new 
 a setting of its own because it sends pictures of pages the privacy notice did not name before its
 row (`page_reader_typed`): a production start with it on before 2026-12-26 is refused. It matters
 only when `FEATURE_PAGE_READER` is on. The corpus has no recorded reader answers for these pages;
-they are recorded when it goes on. "Large documents" in [deploy.md](deploy.md) has what a
-100-page document asks for with it on.
+they are recorded when it goes on. "Large documents with every
+page read" in [deploy.md](deploy.md) has what a 100-page document asks for with it on.
 The model is `claude-sonnet-5-6` unless `ANTHROPIC_STEP_MODELS` names another for `page_reader`
 (the close-up included). A page or a close-up another model refuses is asked once more, the same
 request, of `claude-opus-5-6`; the page is recorded under the model that answered, its halves
