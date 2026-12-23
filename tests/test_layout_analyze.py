@@ -475,6 +475,27 @@ def test_a_page_number_that_moves_or_starts_again_is_still_one(numbers):
     assert out == ["The body of the page stands here."] * len(numbers)
 
 
+@pytest.mark.parametrize(
+    ("y", "row", "size", "stays"),
+    [
+        (770, [(60, "Institute of Physics"), (300, "{}"), (420, "Fall 2003")], 8, False),
+        (770, [(280, "Grading-{}")], BODY, False),
+        (40, [(72, "Problem {}")], BODY, True),  # it may be the label of a question
+    ],
+    ids=["between two feet", "in a foot set as the body", "in a line at the top"],
+)
+def test_a_number_that_counts_up_takes_its_foot_with_it(y, row, size, stays):
+    doc = pymupdf.open()
+    for number in range(1, 5):
+        page = doc.new_page(width=612, height=792)
+        write(page, 72, 300, ["The body of the page stands here."])
+        for x, text in row:
+            page.insert_text((x, y), text.format(number), fontsize=size)
+    out = texts(analyze(doc.tobytes()).elements)
+    left = [t for t in out if "body" not in t]
+    assert left == ([f"Problem {n}" for n in range(1, 5)] if stays else [])
+
+
 def test_a_superscript_digit_alone_at_the_foot_is_not_a_page_number():
     # "²".isdigit() is True and int("²") raises: layout used to give the page up.
     def fill(page):
