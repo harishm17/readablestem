@@ -793,10 +793,10 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
         "title": ("Handwriting on a typed page", "Handwriting on typed pages"),
         "lead": ("{pages} has handwriting on it.", "{pages} have handwriting on them."),
         "explain": (
-            "The typed text was converted. This tool does not convert handwriting, so it is "
+            "The typed text was converted. The handwriting was not, so it is "
             "an image after the typed text, marked “Not converted”: a student using a screen "
             "reader hears only that.",
-            "The typed text was converted. This tool does not convert handwriting, so each "
+            "The typed text was converted. The handwriting was not, so each "
             "piece of it is an image after the typed text, marked “Not converted”: a student "
             "using a screen reader hears only that.",
         ),

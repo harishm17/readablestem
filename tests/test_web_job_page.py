@@ -26,7 +26,7 @@ from fixtures.web.support import (
     token,
     upload,
 )
-from readablestem.core.types import Status
+from readablestem.core.types import Notice, Status
 from readablestem.web import states
 from readablestem.web.db import Job, session_scope
 from readablestem.web.outcome import FAILURES
@@ -100,6 +100,17 @@ def test_a_job_stopped_early_says_so_in_the_title_status_and_results(web):
     results = page_text(section(html, "results-heading"))
     assert "Stopped early: part of this document was not converted" in results
     assert 'id="partial-note"' in html
+
+
+def test_a_page_a_cap_stopped_the_reader_before_is_named_as_left_to_the_rules(web):
+    """Every item was converted, but the model did not read one page: the job says which, and
+    never that nothing was left."""
+    left = Notice(code="page_reader_stopped", page=0, review="optional")
+    job_id = convert(web, stopped_by="budget_daily", notices=[left])
+    assert web.job(job_id).error_code == "budget_daily"
+    text = page_text(web.browser.get(f"/jobs/{job_id}").text)
+    assert "Page 1 was not read by the model" in text
+    assert "equations and figures were not converted" not in text
 
 
 def test_a_pdf_with_no_content_says_so_in_the_status_box(web):

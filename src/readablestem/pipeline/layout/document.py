@@ -166,7 +166,7 @@ def analyze(
 
     `reader_takes` (given when `FEATURE_PAGE_READER` is on): the page reader takes the pages
     `reader_route` decides on and `Takes` lets it read (R2 pages; R3 ones, routed only with
-    `page_reader_no_math_pages`; R1 ones only with `page_reader_scans`), and what it builds
+    `page_reader_typed_pages`; R1 ones only with `page_reader_scans`), and what it builds
     replaces what layout read there, so a paragraph does not go on over a page break from or
     onto one of them, as for an image page. Which pages
     those are is decided here, before the join (`Layout.reader_routes`): the join runs on the
@@ -812,7 +812,7 @@ def _reader_routes(
         {n: t for n, t in types.items() if n in selected},
         decided,
         elements,
-        no_maths=takes is not None and takes.no_maths,
+        typed_pages=takes is not None and takes.typed_pages,
     )
 
 

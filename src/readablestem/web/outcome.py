@@ -87,6 +87,13 @@ def _pages_text(pages: list[int]) -> str:
     return f"{_plural(len(pages), 'Page', 'Pages')} {listed}"
 
 
+def _left_to_rules(notices: Iterable[Any]) -> list[int]:
+    """The 0-based pages a spend cap stopped the page reader before, which stand as this tool's
+    own rules read them (`page_reader_stopped`), from a stored result's notices."""
+    found = (n for n in notices if isinstance(n, dict) and n.get("code") == "page_reader_stopped")
+    return sorted({n["page"] for n in found if isinstance(n.get("page"), int)})
+
+
 KEPT = "The HTML keeps their original images, marked “Not converted”."
 
 # A finished job converted while the model provider was down: most of its equations, figures
@@ -117,14 +124,18 @@ def _outage(result_json: dict[str, Any] | None) -> tuple[int, int, str] | None:
 def cut_short(new: DocumentResult, earlier: dict[str, Any] | None) -> str | None:
     """Why a new conversion of a finished document is not kept, as the code of a run that did
     not finish, or None when it is kept: a spend cap or the model service ended its model work
-    early, and it leaves more items unconverted than the `earlier` result does. One that leaves
-    fewer ("Convert the missing parts" that got part of the way) replaces the earlier file."""
+    early, and it leaves more items unconverted, or more pages not read by the model, than the
+    `earlier` result does. One that leaves fewer ("Convert the missing parts" that got part of
+    the way) replaces the earlier file."""
     failed = [fix.reason or "" for fix in new.fixes if fix.status == Status.FAILED]
     capped = new.stopped_by or next((r for r in failed if r.startswith("budget_")), None)
     if capped is None and OUTAGE_REASONS.isdisjoint(failed):
         return None
     before = [f for f in (earlier or {}).get("fixes") or [] if isinstance(f, dict)]
-    if len(failed) <= sum(f.get("status") == Status.FAILED for f in before):
+    pages = sum(n.code == "page_reader_stopped" for n in new.notices)
+    if len(failed) <= sum(f.get("status") == Status.FAILED for f in before) and pages <= len(
+        _left_to_rules((earlier or {}).get("notices") or [])
+    ):
         return None
     return capped or "model_unanswered"
 
@@ -459,14 +470,27 @@ def outage_message(result_json: dict[str, Any] | None, *, offered: bool = True) 
 
 def budget_message(result_json: dict[str, Any] | None, code: str, *, offered: bool = True) -> str:
     """The gap note of a finished job a spend cap stopped part way, or "" when nothing was
-    left unconverted by it (F-319: never "0 of N were not converted"). `offered`: as in
-    `outage_message`."""
+    left unconverted by it (F-319: never "0 of N were not converted"). Pages the page reader did
+    not get to are named after the items. `offered`: as in `outage_message`."""
     counts = _not_converted(result_json, code)
-    if counts is not None and counts[0] == 0:
+    pages = _left_to_rules((result_json or {}).get("notices") or [])
+    none_left = counts is not None and counts[0] == 0
+    if none_left and not pages:
         return ""
+
+    def left(cause: str) -> str:
+        said = f"{cause}." if none_left else f"{_count_sentence(counts, cause)} {KEPT}"
+        if pages:
+            have = _plural(
+                len(pages),
+                "was not read by the model, so it has",
+                "were not read by the model, so they have",
+            )
+            said += f" {_pages_text(pages)} {have} the text and layout this tool's rules found."
+        return said
+
     if code == "budget_daily":
-        text = _count_sentence(counts, "Today's conversion budget ran out part way through")
-        text += f" {KEPT}"
+        text = left("Today's conversion budget ran out part way through")
         if offered:
             text += (
                 f" After 00:00 UTC use “{strings.CONVERT_MISSING_ITEMS}” below to convert "
@@ -474,8 +498,8 @@ def budget_message(result_json: dict[str, Any] | None, code: str, *, offered: bo
             )
         return text
     return (
-        _count_sentence(counts, "This document needed more model work than one conversion may use")
-        + f" {KEPT} Split the PDF into smaller parts and upload each one: every part gets its "
+        left("This document needed more model work than one conversion may use")
+        + " Split the PDF into smaller parts and upload each one: every part gets its "
         "own allowance."
     )
 

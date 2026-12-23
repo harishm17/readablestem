@@ -1426,6 +1426,7 @@ ReaderReason = Literal[
     "typed_figure",
     "typed_table",
     "text_layer_gaps",
+    "typed_text",
 ]
 
 
@@ -1437,12 +1438,12 @@ class PageRoute(BaseModel):
     is asked.
 
     - `route`: "r1" (visible content with no trustworthy reading), "r2" (typed maths the
-      equation step would read) or "r3" (a typed page with no maths that the text layer cannot
-      carry whole: a figure, a table, or a gap in the text layer);
+      equation step would read) or "r3" (any other typed page: with a figure, a table or a
+      gap in its text layer, or with text alone);
     - `reason`: the first reason that holds, one code of `reader_route.ROUTES`;
-    - `also`: the other reasons that hold. A mixed page that holds maths has the maths reason
-      here, and an R1 page with no maths that has a figure, a table or a gap its R3 reasons: it is
-      the reader's even when the job's image-pages option is off;
+    - `also`: the other reasons that hold. A typed page with an R1 reason has its maths
+      reason here, else its R3 reasons: it is the reader's even when the job's image-pages option
+      is off;
     - `figures`: figure elements layout found on the page, an estimate of the figures the
       reader will draw (a handwriting region and a page image are not counted)."""
 

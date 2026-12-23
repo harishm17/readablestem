@@ -541,8 +541,8 @@ REASON_MESSAGES: dict[str, str] = {
     "“Not converted”. The rest of the document was read.",
     "page_not_rendered": "This page could not be shown, so nothing was read from it and the "
     "file says so, marked “Not converted”. The rest of the document was read.",
-    "handwriting_on_page": "This is handwriting on a typed page and this tool does not "
-    "convert handwriting on typed pages, so it is kept as an image after the typed text.",
+    "handwriting_on_page": "This is handwriting on a typed page and was not converted, so "
+    "it is kept as an image after the typed text.",
 }
 
 # DocumentResult.notices: one sentence per notice code for the job page's list ("Not
@@ -651,9 +651,9 @@ NOTICE_MESSAGES: dict[str, str] = {
     "code or a table) that is described here and not written out, so a student who cannot see "
     "the picture does not get the words. Compare it with the picture, and write the text in the "
     "figure's long description if students need it word for word.",
-    "image_page_converted": "A scanned or handwritten page was converted from an image of "
-    "it: nothing in the PDF can confirm the reading, so compare it with the original, which "
-    "is kept with the page.",
+    "image_page_converted": "This page was converted from an image of it, and the reading could "
+    "not be confirmed against text in the PDF, so compare it with the original, which is kept "
+    "with the page.",
     "page_order_stopped": "The budget for this document ran out before the model could "
     "check the reading order of this page, so the page keeps the order this tool's rules "
     "found. Check that its columns, notes and headers are read in the right order.",
@@ -661,6 +661,12 @@ NOTICE_MESSAGES: dict[str, str] = {
     "answer did not pass this tool's check, or the page could not be sent to it), so the page "
     "keeps the order this tool's rules found. Check that its columns, notes and headers are "
     "read in the right order.",
+    "page_reader_stopped": "The budget for this document ran out before the model could read "
+    "this page, so the page has the text and layout this tool's rules found in the PDF. Compare "
+    "it with the original.",
+    "page_reader_unread": "The model's reading of this page could not be used (it did not "
+    "answer, or its answer did not pass this tool's check), so the page has the text and layout "
+    "this tool's rules found in the PDF. Compare it with the original.",
     "page_omitted": "You left this page out of the student file and of the review, and the "
     "file says that it is not there.",
     # "{count}" is the number of paragraphs or list items left out of this page.

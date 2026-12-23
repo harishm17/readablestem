@@ -922,7 +922,7 @@ def test_a_typed_page_with_a_table_is_the_readers_when_it_is_on_and_layouts_othe
 
     # with the setting for these pages it does, scans and the job's image-pages option both off
     on, fake = convert_table(
-        feature_page_reader=True, page_reader_no_math_pages=True, page_reader_scans=False
+        feature_page_reader=True, page_reader_typed_pages=True, page_reader_scans=False
     )
     assert [(r.page, r.route, r.reason) for r in on.page_routes] == [(0, "r3", "typed_table")]
     assert [r.step for r in fake.requests].count("page_reader") == 1
@@ -930,6 +930,41 @@ def test_a_typed_page_with_a_table_is_the_readers_when_it_is_on_and_layouts_othe
     assert (record.route, record.outcome) == ("page_reader", "converted")
     words = " ".join(e.text or "" for e in on.elements)
     assert "Reader words only." in words and "Cart number" not in words
+
+
+@pytest.mark.parametrize(
+    ("answer", "cap_usd", "notice"),
+    [
+        (TABLE_ANSWER, 5.0, None),
+        ("no page at all", 5.0, "page_reader_unread"),
+        (TABLE_ANSWER, 0.01, "page_reader_stopped"),  # less than one call holds
+    ],
+)
+def test_a_page_of_plain_words_is_paid_for_once_and_is_never_lost(
+    answer: str, cap_usd: float, notice: str | None
+):
+    """With every typed page the reader's, a page of words is one request and no other step asks
+    about it; when the reader cannot read it, or a cap stops it first, the page is as layout
+    built it, with a note that says so. A blank page is not sent."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    for line in range(12):
+        page.insert_text((72, 80 + 22 * line), f"Cart number {line} runs along the track.")
+    doc.new_page(width=612, height=792)
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=cap_usd, max_calls=100)
+    fake = FakeVisionClient(budget=budget, text_responders={"page_reader": lambda request: answer})
+    on = settings(feature_page_reader=True, page_reader_typed_pages=True, page_reader_scans=False)
+    out = run.convert_pdf(doc.tobytes(), settings=on, client=fake, options=None).result
+
+    assert [(r.page, r.reason) for r in out.page_routes or []] == [(0, "typed_text")]
+    words = " ".join(e.text or "" for e in out.elements)
+    codes = [(n.code, n.page) for n in out.notices if n.code.startswith("page_reader_")]
+    if notice is None:
+        assert [r.step for r in fake.requests] == ["page_reader"]
+        assert "Reader words only." in words and codes == []
+    else:
+        assert "Cart number 0" in words and "Cart number 11" in words
+        assert codes == [(notice, 0)]
 
 
 def typed_page() -> page_type.PageTypeResult:
@@ -956,6 +991,7 @@ def an_element(kind: Kind, text: str | None = None, reasons: list[str] | None = 
     )
 
 
+PLAIN = an_element(Kind.PARAGRAPH, "plain")
 FIGURE = an_element(Kind.FIGURE)
 TABLE = an_element(Kind.TABLE, "a b")
 GAP = an_element(Kind.PARAGRAPH, f"a {output_chars.GAP} b")  # a glyph the text layer cannot name
@@ -966,19 +1002,22 @@ REGION = an_element(Kind.FIGURE, reasons=[page_type.HANDWRITING_REGION])
 @pytest.mark.parametrize(
     ("elements", "kept", "reasons", "scans_off_takes"),
     [
-        ([an_element(Kind.PARAGRAPH, "plain")], None, [], False),
+        ([PLAIN], None, ["typed_text"], True),
+        ([], None, [], False),  # nothing on it: a blank page, or a page number alone
         ([FIGURE], None, ["typed_figure"], True),
         ([TABLE], None, ["typed_table"], True),
         ([GAP], None, ["text_layer_gaps"], True),
         ([GAP, TABLE, FIGURE], None, ["typed_figure", "typed_table", "text_layer_gaps"], True),
         ([EQUATION, TABLE, FIGURE, GAP], None, ["typed_maths_expression"], True),  # maths wins
         ([REGION], None, ["mixed_handwriting"], False),
+        ([REGION, PLAIN], None, ["mixed_handwriting", "typed_text"], True),
         ([REGION, TABLE], None, ["mixed_handwriting", "typed_table"], True),
         ([], page_type.SCANNED_PAGE, ["scanned_page"], False),
-        ([TABLE], page_type.SCANNED_PAGE, ["scanned_page", "typed_table"], True),
+        # a scan is the person's own choice, whatever layout made of its text layer
+        ([TABLE], page_type.SCANNED_PAGE, ["scanned_page"], False),
     ],
 )
-def test_a_typed_page_the_text_layer_cannot_carry_whole_is_the_readers_with_scans_off(
+def test_every_typed_page_with_something_on_it_is_the_readers_with_scans_off(
     elements: list[Element], kept: str | None, reasons: list[str], scans_off_takes: bool
 ):
     page = typed_page()
@@ -993,13 +1032,13 @@ def test_a_typed_page_the_text_layer_cannot_carry_whole_is_the_readers_with_scan
             image_coverage=1.0,
         )
     kept_pages = {} if kept is None else {0: kept}
-    routes = reader_route.reader_routes({0: page}, kept_pages, elements, no_maths=True)
+    routes = reader_route.reader_routes({0: page}, kept_pages, elements, typed_pages=True)
     found: list[str] = [reasons_of for r in routes for reasons_of in (r.reason, *r.also)]
     assert found == reasons
     for route in routes:
         assert reader_route.Takes(image_pages=False, scans=False).takes(route) is scans_off_takes
         assert reader_route.Takes(image_pages=True, scans=True).takes(route)
-    # without the setting for pages with no maths, no reason of theirs is given
+    # without the setting for every typed page, no reason of theirs is given
     plain = reader_route.reader_routes({0: page}, kept_pages, elements)
     assert [code for r in plain for code in (r.reason, *r.also)] == [
         code for code in reasons if reader_route.ROUTES[code] != reader_route.R3

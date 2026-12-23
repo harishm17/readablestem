@@ -41,8 +41,9 @@ Design notes:
 - Pages read from a picture of the whole page (`_image_pages_pass`): with `FEATURE_IMAGE_PAGES`
   (ADR 0007) the kept pages whose content is a picture or ink (`page_type.image_kind`) are read
   one vision call each; with `FEATURE_PAGE_READER` the page reader (`pipeline.page_reader*`,
-  `reader_route`) reads the typed pages that hold maths, and the scanned pages too when
-  `PAGE_READER_SCANS` is on, and a page it cannot read goes the image-page way. A page that is
+  `reader_route`) reads the typed pages that hold maths, every other typed page too when
+  `PAGE_READER_TYPED_PAGES` is on and the scanned pages when `PAGE_READER_SCANS` is; a scanned
+  page it cannot read goes the image-page way, a typed one stays as layout read it. A page that is
   read leaves the kept pages: its blocks become elements, the fixes decided without a model are
   put in place before any step runs, the display equations are read from the crops of their
   boxes by the equation step (with the page reader's LaTeX as a second reading), the headings
@@ -1592,7 +1593,7 @@ def _reader_takes(settings: Settings, image_pages: bool) -> reader_route.Takes:
     return reader_route.Takes(
         image_pages=image_pages,
         scans=settings.page_reader_scans,
-        no_maths=settings.page_reader_no_math_pages,
+        typed_pages=settings.page_reader_typed_pages,
     )
 
 
@@ -1982,7 +1983,7 @@ def _convert(
                     page_types,
                     kept,
                     elements,
-                    no_maths=settings.page_reader_no_math_pages,
+                    typed_pages=settings.page_reader_typed_pages,
                 )
             except Exception as exc:  # the decision is optional
                 log.warning("page reader routing failed: %s", type(exc).__name__)
@@ -2358,12 +2359,21 @@ def _convert(
     # each feature adds its notices here (the text pass's first); those that follow from
     # the fixes are derived once, then everything is merged (one notice per code and
     # element, or code and page) and ordered by page and reading order.
+    # With every typed page the reader's, a page it did not read says so (one line for the
+    # page: its reading order is part of what the rules read).
+    left = (
+        image_page.left_to_layout(image_summary, kept) if settings.page_reader_typed_pages else {}
+    )
     notices: list[Notice] = [
         *text.notices,
         *layout_notices,
         *repaired,
         *image_page.notices(image_built),
-        *page_order.notices(order_summary.stopped_pages, order_summary.unchecked_pages),
+        *image_page.left_notices(left),
+        *page_order.notices(
+            [p for p in order_summary.stopped_pages if p not in left],
+            [p for p in order_summary.unchecked_pages if p not in left],
+        ),
         *([page_checks.make("signs_misnamed", count=misnamed)] if misnamed else []),
     ]
     derived = [
@@ -2371,6 +2381,10 @@ def _convert(
         *notice_rules.from_reasons(elements, ordered),
     ]
     notices = notice_rules.ordered(notice_rules.merge(derived, notices), elements)
+    stopped_by = run.stop.reason() if run.stop.scope is not None else None
+    if stopped_by is None and any(left.values()) and image_summary is not None:
+        # a cap that stopped the reader left pages the later steps had nothing to ask about
+        stopped_by = f"budget_{image_summary.stopped_by}"
     result = DocumentResult(
         pipeline_version=PIPELINE_VERSION,
         prompt_versions=_prompt_versions(ordered),
@@ -2380,7 +2394,7 @@ def _convert(
         fixes=ordered,
         stats=stats,
         html=html,
-        stopped_by=run.stop.reason() if run.stop.scope is not None else None,
+        stopped_by=stopped_by,
         image_only_pages=sorted(kept),
         html_checks=checks,
         page_sizes=dict(zip(doc.pages, doc.page_sizes, strict=False)),
