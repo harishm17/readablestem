@@ -672,15 +672,16 @@ def _only_rules(members: Sequence[_Path], index: _RowIndex) -> bool:
 
 def _outline_glyphs(members: Sequence[_Path]) -> list[_Path]:
     """The paths painted by a fill alone that are the marks of maths drawn as outlines: a
-    glyph too small to be a figure on either side (MIN_DRAWING_PT), or an equals or minus
-    sign, a fraction bar or a root, no longer than FORMULA_RULE_PT."""
-    return [
-        p
-        for p in members
-        if p.fill_only
-        and max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1])
-        < (MIN_DRAWING_PT if p.kind == "shape" else FORMULA_RULE_PT)
-    ]
+    glyph too small to be a figure on either side (MIN_DRAWING_PT), or one that grows with the
+    formula it belongs to and is no longer than FORMULA_RULE_PT: an equals or minus sign, a
+    fraction bar, a root, or a bracket or brace (a curve no wider than a glyph)."""
+
+    def outlined(p: _Path) -> bool:
+        short, long = sorted((p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]))
+        grows = p.kind != "shape" or (p.curved and short < MIN_DRAWING_PT)
+        return p.fill_only and long < (FORMULA_RULE_PT if grows else MIN_DRAWING_PT)
+
+    return [p for p in members if outlined(p)]
 
 
 def _framed(members: Sequence[_Path]) -> bool:

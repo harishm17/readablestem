@@ -1509,8 +1509,15 @@ An OpenStax formula is drawn as filled outlines, one path per glyph, so it has n
 finds it by its ink ("Math drawn as outlines", below) and it goes to the equation step as a picture, like
 a pasted one: nothing in the PDF names its characters, so its reading is held against no text and
 carries the note `equation.no_text_layer`. A sentence mark drawn in that ink (MathJax draws the comma
-after a formula with it) is in the picture, and an inline reading drops it at its end like any other
-(`equation_step.strip_trailing_punctuation`).
+after a formula with it) is the sentence's, as a typed one is: the prompt that reads a formula with its
+line says to leave it out, so the text has it or nobody reads it. Its shape names it
+(`inline_runs._edge_marks`): a dot on the baseline at the right end of the formula is a full stop, one
+with a tail a comma, two make a colon or a semicolon, a hook over one a question mark; a bracket after a
+sentence mark closes the sentence's, and a short bar next to a word is its hyphen ("x-axis"). The mark
+joins the row as a character, and the rules for typed marks do the rest (`_trim_run`,
+`_clear_of_punctuation`). A bracket the sentence opens right after a formula stays in the text
+(`_with_stretches`). Known limit: a drawn bracket that closes the sentence's with no sentence mark before
+it stays in the picture.
 
 ### Answer options and right-to-left text
 
@@ -1787,7 +1794,8 @@ math by the document's evidence; the equation step's own tiers then decide it.
   between them ("Solve ."). An inline formula
   is a stretch of a row made of outline ink, raster equation pictures, the row's own math
   characters and nothing prose. Small drawings whose every path is an outlined mark of math
-  (`_outline_glyphs`, one of them with a curve), within 12 pt of each other and with no
+  (`_outline_glyphs`: a glyph, or a bar, root, bracket or brace grown with its formula, up to
+  `FORMULA_RULE_PT`; one of them with a curve), within 12 pt of each other and with no
   character of the page's text between them, are pictures that `_equation_pictures` places
   like a small raster picture of an equation: in a line with prose on either side or beside it
   they join the row as one character (`PICTURE_CHAR`, classed as math), and

@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable, Sequence
 
 import pymupdf
 
-from readablestem.core.types import union
+from readablestem.core.types import BBox, union
 from readablestem.pipeline import chem, equation_images, glyph_math, hyphens, script_marks
 from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.drawings import is_equation_number
@@ -43,6 +43,7 @@ from readablestem.pipeline.layout.shared import (
     _CharInfo,
     _Context,
     _Figure,
+    _Path,
     _Row,
     _RowIndex,
 )
@@ -69,6 +70,8 @@ PICTURE_REACH = 3.0
 BESIDE_RATIO = 1.0
 # A row of maths characters only joins a picture it touches: its gap is at most this x its size.
 TOUCH_RATIO = 0.5
+# The dot of a full stop, a comma or a colon drawn as an outline is at most this x the text size.
+SENTENCE_DOT = 0.2
 # A line of text is one the picture stands on when the picture covers this share of its height
 # (`_row_lanes`); rows whose baselines are within this x their size are one line.
 LANE_COVER = 0.6
@@ -349,11 +352,79 @@ def _row_pieces(
     return pieces
 
 
+def _sentence_mark(path: _Path, row: _Row) -> str:
+    """The sentence mark an outlined path on the line of `row` is, or "": a dot (at most
+    SENTENCE_DOT of the text's size) on the baseline is a full stop, one with a tail below it a
+    comma, a second dot over either makes a colon or a semicolon, and a hook over a full stop
+    a question mark. A dot off the baseline is a product or an accent, and an index of the
+    formula is wider than a dot."""
+    dot = SENTENCE_DOT * row.size
+    *over, low = path.parts or (path.bbox,)
+    width, height = low[2] - low[0], low[3] - low[1]
+    below = low[3] - row.baseline
+    if not path.curved or width > dot or height > 2 * dot or abs(below) > 0.75 * height:
+        return ""
+    if below > 0.25 * height:
+        name = ","
+    elif height <= dot and abs(below) <= 0.25 * height:
+        name = "."
+    else:
+        return ""
+    if not over:
+        return name
+    if len(over) > 1:
+        return ""
+    wide, tall = over[0][2] - over[0][0], over[0][3] - over[0][1]
+    if max(wide, tall) <= min(dot, 1.25 * min(wide, tall)) and width <= 1.5 * wide:
+        return ";" if name == "," else ":"
+    return "?" if name == "." and wide >= 2 * width else ""
+
+
+def _edge_marks(figure: _Figure, row: _Row, after: _Char | None) -> list[tuple[str, BBox]]:
+    """The marks at the right end of a formula drawn as outlines that are the sentence's, left
+    to right: one sentence mark (`_sentence_mark`; a row of dots is an ellipsis and stays), the
+    bracket the sentence closes after it, or the hyphen that joins the formula to the word `after`
+    it (a bar with nothing on its right is no operator: "x-" before "axis"). The model is told to
+    leave the sentence's marks out, so the text has them or nobody reads them."""
+    ink = sorted(figure.members, key=lambda p: p.bbox[0])
+
+    def ends(paths: Sequence[_Path]) -> bool:
+        """Does the last path stand clear on the right of the others?"""
+        x0, _, x1, _ = paths[-1].bbox
+        return len(paths) > 1 and (x0 + x1) / 2 >= max(p.bbox[2] for p in paths[:-1])
+
+    if not ends(ink):
+        return []
+    last, before = ink[-1], ink[-2]
+    if mark := _sentence_mark(last, row):
+        return [] if mark == _sentence_mark(before, row) else [(mark, last.bbox)]
+    x0, y0, x1, y1 = last.bbox
+    if last.curved and y1 > row.baseline and y1 - y0 > max(row.size / 2, 2 * (x1 - x0)):
+        mark = _sentence_mark(before, row) if ends(ink[:-1]) else ""
+        return [(mark, before.bbox), (")", last.bbox)] if mark else []
+    bar = not last.curved and 2 * (y1 - y0) < x1 - x0 < row.size / 2
+    level = row.baseline - row.size / 2 < y0 and y1 < row.baseline
+    if bar and level and after is not None and after.c.isalpha():
+        return [("-", last.bbox)] if after.x0 - x1 < row.size / 2 else []
+    return []
+
+
 def _picture_row(figure: _Figure, anchor: _Row) -> _Row:
-    """A row of one character standing for the picture, on the baseline of `anchor`."""
+    """A row of one character standing for the picture, on the baseline of `anchor`, and the
+    characters of the sentence that the picture draws at its end (`_edge_marks`): typed or
+    drawn, a mark goes through the same rules from here (`_trim_run`,
+    `blocks._clear_of_punctuation`)."""
     x0, y0, x1, y1 = figure.bbox
-    char = _Char(PICTURE_CHAR, x0, y0, x1, y1, anchor.baseline, anchor.size, "image", 0)
-    return _Row([char], column=anchor.column)
+    after = next((c for c in anchor.ink if c.x0 >= x1 - 2), None)
+    marks = _edge_marks(figure, anchor, after)
+    if marks:
+        x1 = min(x1, marks[0][1][0])
+    chars = [_Char(PICTURE_CHAR, x0, y0, x1, y1, anchor.baseline, anchor.size, "image", 0)]
+    text = after or anchor.ink[-1]
+    for name, box in marks:
+        flags = text.flags & ~_SUPERSCRIPT_FLAG
+        chars.append(_Char(name, *box, anchor.baseline, anchor.size, text.font, flags, text.colour))
+    return _Row(chars, column=anchor.column)
 
 
 def _equation_pictures(

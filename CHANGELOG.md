@@ -116,6 +116,9 @@
   heading, an underlined link or neither, and so is one with a word beside it on the open page; a
   panel with any other drawing in it is one picture. A list of ions or of reactions on one line is
   one formula.
+- Layout: a full stop, comma, colon, semicolon, question mark or hyphen drawn after such a
+  formula is in the sentence again, and so is a bracket the sentence opens after one. A panel with a
+  brace as tall as the cases it holds is text, not one picture.
 - Layout: an equation number belongs to the nearest line of math in its column that has none, one
   rule in place of five. A digit between tall brackets ("B(1/2, ...)" read "(1 )") is no longer
   taken for the number of its formula and left out of it.
