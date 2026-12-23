@@ -139,6 +139,7 @@ def test_the_table_cell_path_restyles_a_bold_italic_letter():
     upright = pdf.model_copy(update={"text": "∥gt∥22"})
     plain = element.model_copy(update={"table": TableGrid(rows=1, cols=1, cells=[upright])})
     assert table_step.restyle_cells(grid, plain).cells[0].latex == cell.latex
-    # a grid of another size is not touched
-    wide = TableGrid(rows=1, cols=2, cells=[cell])
+    # a grid with a written column the PDF does not have is not touched
+    more = TableCell(row=0, col=1, text="rate")
+    wide = TableGrid(rows=1, cols=2, cells=[cell, more])
     assert table_step.restyle_cells(wide, element) is wide

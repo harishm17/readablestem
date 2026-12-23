@@ -396,11 +396,11 @@ def test_with_the_word_switch_on_a_docx_is_read_from_the_file_and_not_made_into_
         assert "web version of a Word file" in (done.html or "")
         page = client.get(f"/jobs/{job_id}").text
         assert "was read from the file itself" in page and "turned into a tagged PDF" not in page
-        # No compile witness ran for a source, so a clean one is not "converted" in a way that
-        # implies its text was compared with a compiled copy: the page and the record say so.
+        # No compile witness ran for a source: the page says so beside how the file was read,
+        # the record says it was not checked, and it holds nothing back.
         said = " ".join(page.split())
-        assert "not compared with its printed pages" in said
-        assert READY_ALL not in said
+        assert "not compared with its printed pages" in said.partition("How this file was read")[2]
+        assert READY_ALL in said
         sheet = client.get(f"/jobs/{job_id}/record.csv").text
         assert "not compared with its printed pages" in sheet
         # a file has no pages: the record does not count its reading's one as a page

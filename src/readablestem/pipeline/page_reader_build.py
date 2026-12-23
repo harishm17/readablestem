@@ -92,7 +92,6 @@ from readablestem.pipeline import (
     figure_details,
     figure_step,
     image_page,
-    image_page_omission,
     inline_text,
     layout,
     reading_alternatives,
@@ -115,14 +114,6 @@ OMITTED_WORDS_CODE = "words_omitted"
 # On a block of the page that has no fix at build (a heading, a display equation) while its page
 # holds no other place for the note: `add_omitted_words_checks` makes it once the steps have.
 OMITTED_WORDS_REASON = "page_reader_omitted_words"
-# The ink omission check on a page the reader read from its picture (`ink_omissions`): ink no
-# block accounts for. On the image-page pass each region is a required decision; on reader pages
-# the check caught 0 of 3 real loss blocks with 12 and 16 false flags in OP-46 step 1, so here a
-# region is counted (`ink_regions`) and gives the page the optional omitted-words note, until a
-# replay on recorded reader answers (`scripts/page_reader_ink_replay.py`) shows at least 2 of 3
-# known losses caught with at most 2 false flags on the 14 clean pages; True then makes each
-# region the image-page pass's required decision (`image_page.add_omitted_region`).
-READER_INK_CHECK_REQUIRED: Final = False
 # The counts of a page's record that say words of the answer were not placed in the page: any
 # of them gives the page the omitted-words note (`add_omitted_words_notes`).
 WORDS_LOST: Final = (
@@ -130,7 +121,6 @@ WORDS_LOST: Final = (
     "outside_chars",
     "words_unplaced",
     "report_unreadable",
-    *(() if READER_INK_CHECK_REQUIRED else ("ink_regions",)),
 )
 NOT_ENOUGH_CHECK = figure_details.NOT_ENOUGH_CHECK
 NOT_ENOUGH_CODE = figure_details.NOT_ENOUGH_CODE
@@ -2357,13 +2347,10 @@ def build_page(
     png: bytes | None,
     model: str | None,
     route: str = "page_reader",
-    check_omission: bool = True,
 ) -> Built | None:
     """The page the answer (or the two halves' answers) makes, or None when nothing on it was
     usable. `png` is the whole page's picture the first request sent (it trims the boxes to
-    the ink as the image-page path does). `check_omission`: the ink no block accounts for is
-    looked for on a page read from its picture alone (`ink_omissions`;
-    `IMAGE_PAGES_OMISSION_CHECK`, as on the image-page pass)."""
+    the ink as the image-page path does)."""
     try:
         ink = image_page.Ink(png) if png else None
     except Exception:  # an unreadable picture only costs the trimming
@@ -2423,21 +2410,6 @@ def build_page(
             bbox, _ = builder.bbox_units(units)
             image_page.add_omitted_region(builder, bbox)
     walker.place_leading()
-    if (
-        check_omission
-        and ink is not None
-        and all(p.request is not None and p.request.text_layer_lines == 0 for p in pieces)
-    ):  # (a page read from its picture alone; a page with a text layer is held against it)
-        regions = ink_omissions(builder.elements, builder.unplaced, builder.box, ink)
-        if regions is None:
-            counts["ink_unjudged"] += 1
-        elif regions:
-            counts["ink_regions"] += len(regions)
-            if READER_INK_CHECK_REQUIRED:
-                for region in regions:
-                    image_page.add_omitted_region(
-                        builder, image_page.region_bbox(builder.box, region)
-                    )
     ask_for_lost_writing(builder.elements, builder.fixes, builder.unplaced, walker.writing)
     counts["doubts_raised"] = raise_doubts(builder.elements, builder.fixes)
     counts["notes_placed"] = count_placed(builder.elements, builder.fixes)
@@ -2473,41 +2445,6 @@ def build_page(
     built = Built(page, builder.elements, builder.fixes, record)
     built.reader_report = report
     return built
-
-
-def ink_omissions(
-    elements: Sequence[Element], unplaced: set[str], box: BBox, ink: image_page.Ink
-) -> list[image_page_omission.Region] | None:
-    """The stretches of the page's ink that no block of the reader's accounts for
-    (`image_page.omitted_regions`, the image-page pass's own check), or None when the page
-    cannot be judged: a block has no box of its own (`unplaced`, `image_page.NO_BOX_REASON`).
-    The blocks are the page's elements but its original picture and the equations inside a
-    line; a region the reader reported unreadable is one of them, as it already has its
-    decision."""
-    x0, y0, x1, y1 = box
-    width, height = x1 - x0, y1 - y0
-    boxes: list[tuple[int, int, int, int] | None] = []
-    for e in elements:
-        if image_page.is_original(e) or e.display == "inline":
-            continue
-        if (
-            e.id in unplaced
-            or image_page.NO_BOX_REASON in e.reasons
-            or e.bbox is None
-            or width <= 0
-            or height <= 0
-        ):
-            return None
-        bx0, by0, bx1, by1 = e.bbox
-        boxes.append(
-            (
-                round((bx0 - x0) / width * 1000),
-                round((by0 - y0) / height * 1000),
-                round((bx1 - x0) / width * 1000),
-                round((by1 - y0) / height * 1000),
-            )
-        )
-    return image_page.omitted_regions(boxes, ink) if boxes else None
 
 
 # The words that must stand inside a figure's box, in elements of the page whose own boxes were
@@ -2631,9 +2568,8 @@ def add_omitted_words_notes(built: Mapping[int, Built]) -> dict[int, Counter[str
     (`WORDS_LOST`): a printed label it lost (`labels_lost`: a label that was handwritten, in a
     picture, a list's marker, or on a page with no text layer), words outside the answer's
     wrappers (`outside_chars`), words in a part of the answer that has no place in the page
-    (`words_unplaced`), a report that could not be read, with what the reader said it could
-    not read in it (`report_unreadable`), or ink no block accounts for while that check is not a
-    decision (`ink_regions`, `READER_INK_CHECK_REQUIRED`); reader-on only. What was lost has no
+    (`words_unplaced`), or a report that could not be read, with what the reader said it could
+    not read in it (`report_unreadable`); reader-on only. What was lost has no
     element of the page that maps to it exactly, so the decision is the page's. It sits on the
     page's first paragraph or
     list item that has a fix at build; a page with none of those has it on its first fixed

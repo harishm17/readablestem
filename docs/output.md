@@ -11,7 +11,7 @@ on it. The pipeline that feeds it is in docs/steps.md.
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="generator" content="ReadableSTEM, pipeline 0.5.36">
+<meta name="generator" content="ReadableSTEM, pipeline 0.5.37">
 <meta name="readablestem-render" content="6">   (assemble.RENDER_VERSION: an older page is made again)
 <meta name="readablestem-version" content="b9487b-12">   (the version id, only when the caller gives one)
 <meta name="dcterms.modified" content="2026-11-10">      (the day of the last change, UTC)
@@ -369,7 +369,7 @@ no network, no model.
 | Program code (T2-16), algorithm steps (WS2.6) | `<pre><code>` with the lines and indentation as printed, no highlighting (an algorithm's inline equations are written as math inside the `<code>`; in the Word file such a block is lines of a paragraph, its indentation no-break spaces); a block with a line over 24 characters (it first scrolls at 30 at 320 px, at 25 with WCAG text spacing) is `tabindex="0" role="group" aria-label="Program code"` so it can be scrolled by keyboard | (no fix) |
 | Glossary entries (T2-16) | consecutive entries as one `<dl>`: the term in `<dt><strong>`, the definition in `<dd>` (see docs/layout.md "Glossary entries") | (no fix) |
 | Contents page (T2-17) | a list (`<ul>`, nested by indent) of the entries' titles, each a link to the heading it names when there is one; no dot leaders, no page numbers | (no fix) |
-| Figure | `<figure><img alt="..."><figcaption>`, then `<details class="figure-description">` when it has a long description or a data table (see "Long descriptions and chart data") | `<div class="flagged">`: the figure with alt "Figure not described", plus a note; also a figure only the model calls decorative (`data-reason="decoration_unproven"`, see "Decoration") |
+| Figure | `<figure><img alt="..."><figcaption>`, then `<details class="figure-description">` when it has a long description or a data table (see "Long descriptions and chart data") | `<div class="flagged">`: the figure with alt "Figure not described", plus a note; also a figure called decorative that waits for a decision (`data-reason="decoration_unproven"`, see "Decoration") |
 | Page kept as an image (pipeline 0.4.0: handwritten, scanned, nothing readable) and handwriting on a typed page | (never converted) | `<div class="flagged" data-reason="handwritten_page">` (or `scanned_page`, `unread_page`, `page_read_failed`, `handwriting_on_page`; `page_not_rendered`, a page that could not be drawn at all, has no image: "The original image is not available.", the label "Not converted." and "This page could not be shown."): the page image with alt "Page 2: handwritten notes, not converted to text." ("Page 5: a scanned page, ...", "Page 3: not converted to text."; for `handwriting_on_page`, "Part of page 3, shown as a picture, not converted to text.", the label "Shown as a picture, not converted to text."; its label alone says it, with no further reason), the label "Not converted." and a short reason: "A page of handwritten notes." (the explanation is once, in the notice at the top: see "Flagged items"). When text was read from an `unread_page` too, that text opens with `<p class="notice flag-note unread-parts-note" role="note">`: "Not converted. Parts of this page could not be read and are missing from the text below. The page is shown as a picture after it.", the last sentence a link to the picture (F-451: an equation drawn with lines leaves a hole in its sentence); a hole in that text fails the `html.sentence_holes` check |
 | Page read from an image (`FEATURE_IMAGE_PAGES`, ADR 0007) | at the start of the page, `<div class="image-page-note" role="note">` with the notice and `<details><summary>Show the original page 2</summary><img alt="Original of page 2, shown for checking the converted text."></details>`, then the page's blocks as ordinary elements (see "Pages converted from an image") | a prose block the instructor keeps as the picture: `<div class="flagged" data-reason="image_page_text">`; an equation or table whose reading could not be used: the usual flagged equation or table |
 | Decorative figure (with evidence, see "Decoration") | `<div class="decorative"><img alt="">` (a `<figure class="decorative">` if it has a caption) | |
@@ -632,7 +632,7 @@ broken grid (`core.types.grid_problems`) still renders as a rectangular table.
 `pipeline/assemble_tables.py` wraps a rebuilt table in a box that scrolls sideways on a
 narrow screen; a table that may be wider than a 320 px screen
 (`estimate_min_width_em` >= `WIDE_TABLE_EM`) is also a tab stop, named by the caption
-(else "Table"), so keyboard users can scroll it, as wide equations are. A proposal without
+(else "Untitled table"), so keyboard users can scroll it, as wide equations are. A proposal without
 a caption gets the element's "Table N" caption (layout took it out of the text). Any table
 that was not rebuilt keeps its image, flagged. Table CSS is added only to documents with
 a rebuilt table, so other documents are byte-for-byte what 0.3.0 wrote. The table step,
@@ -670,8 +670,8 @@ right after the figure, folded, by `pipeline/figure_details.py render_details`:
 - Each line of the long description is a `<p>`; everything the model wrote is escaped.
 - The data table goes through `table_html.render_table` like a rebuilt table, in a box
   that scrolls sideways and takes focus, named by its caption. It is written only when
-  `figure_details.data_table_shown`: every number is in the PDF's text ("Data shown in
-  Figure 2.3"), or the values were read from the image and a reviewer chose "Add the
+  `figure_details.data_table_shown`: the values are printed ("Data shown in
+  Figure 2.3"; docs/steps.md, "Printed or estimated"), or the values were read from the image and a reviewer chose "Add the
   data table" (`FigureFix.data_table_added`; "Data read from Figure 2.3; the values are
   approximate"). A table read from the image that nobody added stays on the fix as an
   optional extra and is not in the file (a figure with only that has no `<details>`).
@@ -698,9 +698,11 @@ combined file is joined, `web.combine.combined_html`). With evidence, the
 figure is decoration and the evidence is stored on its record (`FigureFix.decoration`, left
 out of the JSON when absent); a figure whose reading failed becomes decoration with an
 optional note (`figure.decoration`, `decoration_by_rule`). Without evidence, a figure the
-model calls decorative is a required decision (`figure.decoration`, `decoration_unproven`)
-and is written like any figure with no description: flagged, with alt "Figure not
-described", until a person decides. Decoration is written inside `class="decorative"`
+model calls decorative is written with words, the file's own alternative text or its kind
+("Photo, probably decoration"), and an optional note (`figure.decoration`,
+`decoration_unproven`). One that waits for a person because its answer contradicts itself or
+its confidence is low is written like any figure with no description until then: flagged, with
+alt "Figure not described". Decoration is written inside `class="decorative"`
 (`assemble.DECORATIVE_CLASS`), and the output check `html.img_alt_content` fails on any
 other empty alt text. The EPUB, Canvas and Word files keep the page's alt text (Word marks
 decoration as decorative, below), and Listen skips decoration and says "Image, not converted:
@@ -1165,8 +1167,8 @@ is listed under what was not checked. Only files stored before the structure tre
 catalog (`core/structure_move.py`) can say it: a file uploaded now keeps its tree and is read.
 
 `lang_assumed` and `lang_mixed` are required checks: until the owner confirms the language
-or changes it, the job is not "Ready to post" (the state "Converted: confirm the
-language", `web.states`) and the open item is counted. Where the document language
+or changes it, the job is not "Ready to post" (the state says it is a thing to look at,
+`web.states`). Where the document language
 came from is `DocumentResult.lang_source`. The job page shows the language and lets the
 instructor change it: the route calls `text_pass.set_document_language(result, tag)` (a
 BCP 47 tag such as "fr" or "pt-BR", or an English name such as "French"; ValueError
@@ -1382,9 +1384,11 @@ paragraph (a cell's link to its own table makes none). The table's page writes t
 `<a>` inside the cell, and a cell edit in the review screen drops them with the runs. A table
 too large for a grid is a list, one item a row: its rows keep their runs and links, and a
 formula in a row is an equation of its own item. A caption (`Element.caption`,
-`TableGrid.caption`) stays plain text, which the figure and table steps and the readers of it
-take as they did; its links are beside it, as offsets into it: `Element.caption_links` for a
-figure and `TableGrid.caption_links` for a table, left out of a stored result when empty. A
+`TableGrid.caption`) stays plain text, with each formula said in words, which the figure and table
+steps and the readers of it take as they did; its links are beside it: `Element.caption_links` for a
+figure (offsets into `caption_marked` when the caption has formulas, else into `caption`) and
+`TableGrid.caption_links` for a table (offsets into `caption`), left out of a stored result when
+empty. A
 web address and a reference to a place in the document (a heading, equation, theorem, figure
 or table) are links as in a cell; the figure's `<figcaption>` and the table's `<caption>` write
 them as `<a>`, and the page writer leaves a link whose target is not in the document off. The
@@ -1440,8 +1444,8 @@ not 25 mL.", after the text it marks, in every output: a paragraph in the HTML (
 Common Cartridge and EPUB too), a paragraph in Word, a sentence in Listen. A struck date and
 the caret that gives the new one read "October 3 ... deleted ... Note on the page: October 10"; a
 caret the file calls a replacement says "Note on the page: replace with October 10". The notice
-`annotations_read` (required) counts them and keeps a finished job at "Ready" (`web.states`
-`_HOLDS`): a comment may have been written for the instructor alone, and every one is in the
+`annotations_read` (required) counts them and holds a finished job until a person has looked
+(`core.page_checks`, `holds`): a comment may have been written for the instructor alone, and every one is in the
 student file. `attachments_not_converted` (optional) names the files attached to the PDF ("The
 files: “rubric.txt”") on the job page. Neither adds a decision; the note paragraph is an
 ordinary one, whose words an instructor may change. No tool takes one paragraph out: the
@@ -1498,7 +1502,8 @@ MathML in the output is re-serialised by `safe_html.sanitize_mathml` (also impor
    when it makes the MathML (`validate.safe_latex_to_mathml`) and the sanitiser does it
    again for MathML stored before, so every screen reader says "bold omega" and every
    browser draws it bold (`tests/test_math_bold_greek.py`, Chromium). Other variants are
-   left as they were. Digits are not styled (`\mathbf{3}` is a plain 3). `normal_form` also
+   left as they were. One bold digit is written so too (`\mathbf{0}`, the zero vector); a longer number and an
+   index are not styled. `normal_form` also
    joins a spelled function name or an upright word into one `mi`, writes a prime as
    `<mo>′</mo>`, drops `mathvariant` from operators and records, on every table, whether it is
    the aligned rows of one equation (`data-aligned-rows`, kept by the sanitiser; guessed once
@@ -1532,10 +1537,9 @@ The speech says an interpreting word (a function, a unit, an element, "the conce
 Otherwise it reads the symbols as written ("cap F", "R e", "A B"). A spelled reading is safe, a
 confident wrong word is the worst result, so a rule that would interpret on weaker evidence is
 narrowed or deleted. What counts as the expression's own evidence: a group right after a
-function name; a number and a space (or a decimal) before a unit word of two letters or more; a
-species by itself (a counted formula, two or more element symbols that spell elements, a
-charge, anything after `(aq)`: `speech_chem.is_species`, the one test the states, the arrow, "the
-concentration of" and the chemistry row all ask; docs/chemistry.md) for chemistry; the author's
+function name; a number and a space (or a decimal) before a unit word of two letters or more;
+what only chemistry writes (`chem_mathml.has_evidence`, the one test the page's MathML, the states,
+the arrow and "the concentration of" all follow; docs/chemistry.md) for chemistry; the author's
 `cases` environment for cases; a joined
 upright token that is a function name, a unit or a lowercase word. A lone `(s)` after a letter, a bare
 `(x)` after an element name, one upright capital after a variable and a joined token of capitals
@@ -1648,20 +1652,13 @@ LaTeXML source MathML at ingest:
   kelvins, and the letter of `5\,\mathrm{J/kg\ K}`). The mark is the writer's
   own: `:unit` in stored or model MathML is refused like any intent other than the chemistry
   two, and the EPUB drops every `intent` in maths (epubcheck refuses the attribute).
-- A row is chemistry only with evidence: two or more species, a reaction arrow between species,
-  `(aq)` or two state symbols after species (one `(s)`, `(l)` or `(g)` is not
-  evidence), a charge, `\ce`, or the chemistry intent. One upright capital
-  with a script (`\mathrm{C}_1 e^x + \mathrm{C}_2`, `\mathrm{B}_0`, `\mathrm{H}_0`) is a
-  constant and one upright `e` with a power (`3\mathrm{e}^{i\pi}`) is Euler's number, each read as
-  the capital with its subscript or the letter. "The concentration of" is decided once for an
-  expression: when any bracket holds a species, or a delta stands before a bracket of a formula
-  (`\Delta[\mathrm{NO}]/\Delta t`), or two or more brackets each hold only an upright formula (a run
-  of capitals, a letter with a count: `k[\mathrm{NO}]^2[\mathrm{O}_2]`), every bracketed upright
-  letter or formula in it is a concentration (`[A][B]/[C]`), otherwise none is; a bracket round a
-  charged letter, a count or a formula counts (`K_a=[\mathrm{H}^+][\mathrm{A}^-]/[\mathrm{HA}]`: all
-  three are concentrations). A two-letter element symbol with a count of two or more is a formula
-  (`\mathrm{Cl}_2`) unless it names a dimensionless group (`\mathrm{Re}_2` keeps "sub"). Capitals in
-  an `mtext` that spell element symbols (`NO`, `CO`) are said as letters.
+- A row is chemistry only with evidence, decided once for the page and the speech
+  (`chem_mathml.has_evidence`; docs/chemistry.md, "MathML shape"). One upright capital with a script
+  (`\mathrm{C}_1 e^x + \mathrm{C}_2`, `\mathrm{B}_0`, `\mathrm{K}_5`) is a constant or a name and one
+  upright `e` with a power (`3\mathrm{e}^{i\pi}`) is Euler's number, each read as the capital with its
+  subscript or the letter. "The concentration of" is decided once for an expression, every bracket
+  or none (docs/chemistry.md, "Reading it aloud"). Capitals in an `mtext` that spell element
+  symbols (`NO`, `CO`) are said as letters.
 - TeX's function names are one list, `core.tex_functions` (the 32 names the LaTeX kernel defines,
   the ten of them that take limits, and the one name added, `mod`). The speech tables, the
   name pass, the canonical form, the layout's maths words, the slide text rule, the allowed
@@ -1708,8 +1705,9 @@ LaTeXML source MathML at ingest:
   (`lost_row`).
   `\mathrm{Cov}` and `\mathbf{LUx}` stay one `mi` per letter, because TeX does not say whether
   they are a name.
-- Digits are never styled: no `𝟏𝟎` and no `mathvariant="bold"` on `mn` (the double-struck digit
-  symbol stays).
+- One bold digit is a symbol, as one bold letter is, and keeps its bold: `\mathbf{1}` is `𝟏`, "bold
+  1". A longer number is a value and a digit in a script an index: no `𝟏𝟎` and no
+  `mathvariant="bold"` on `mn` (the double-struck digit symbol stays).
 - A converter attribute that no engine or MathML Core uses is dropped (`mathvariant` on `mo`).
 - A prime is an operator in the superscript, `<msup><mi>f</mi><mo>′</mo></msup>`, not an `mi`.
 - Every table carries `data-aligned-rows` ("true" for the rows of one equation, "false" for a

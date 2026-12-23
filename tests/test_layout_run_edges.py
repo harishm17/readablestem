@@ -12,8 +12,10 @@ typeset by TeX (`page_type.producer_hint`), not to a Chromium print of MathML.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 import pymupdf
+import pytest
 
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline.layout import analyze
@@ -46,6 +48,26 @@ def test_a_list_with_an_ellipsis_is_one_formula():
     assert found(
         "The index runs over i = 1, ..., S in every one of the sums that we write down."
     ) == ["i = 1, ..., S"]
+
+
+VECTOR_SUM = [("Take ", "helv"), ("A", "hebo"), (" = 2 ", "helv"), ("i", "hebo")]
+VECTOR_SUM += [(" + 4 ", "helv"), ("j", "hebo"), (" + 3 ", "helv"), ("k", "hebo")]
+VECTOR_SUM += [(" as the vector from the tail to the head.", "helv")]
+
+
+@pytest.mark.parametrize(
+    ("pieces", "formulas"),
+    [
+        (VECTOR_SUM, ["A = 2 i + 4 j + 3 k"]),
+        ([("X = a real number between a and b, in some cases.", "helv")], []),
+        ([("Take B = A and a vector A and read its length.", "helv")], ["B = A"]),
+    ],
+    ids=["bold vector", "article", "capital"],
+)
+def test_a_letter_at_the_edge_of_a_formula_is_told_from_an_article_and_a_unit(pieces, formulas):
+    elements = analyze(one_page(lambda page: line(page, 100, *pieces))).elements
+    read = [e.text or "" for e in elements if e.kind == Kind.EQUATION]
+    assert [unicodedata.normalize("NFKC", text) for text in read] == formulas
 
 
 def _row(text: str):

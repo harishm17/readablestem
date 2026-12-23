@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal, cast, get_args
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -25,15 +25,18 @@ MAIN_MODEL = "gpt-6.1-sol"
 CHEAP_MODEL = "gpt-6-luna"
 # The Claude models used when MODEL_PROVIDER=anthropic (the default, as in production):
 # the main model reads first, and each is the other's fallback, as with the OpenAI pair.
-ANTHROPIC_MAIN_MODEL = "claude-opus-5-5"
-ANTHROPIC_CHEAP_MODEL = "claude-haiku-5-5"
+ANTHROPIC_MAIN_MODEL = "claude-opus-5-6"
+ANTHROPIC_CHEAP_MODEL = "claude-sonnet-5-6"
+# The page reader and its figure close-up, whatever the pair above is set to: the model they
+# may run on (`pipeline.page_reader.MEASURED`).
+PAGE_READER_MODEL = "claude-sonnet-5-6"
 Provider = Literal["openai", "anthropic"]
 # Who may sign in (`Settings.signup_mode`, docs/web.md "Sign-up modes"): "allowlist" admits
 # only people an admin added; "open" admits anyone whose Google (or allowed Microsoft)
 # identity is verified, with smaller daily limits for those who were not invited.
 SignupMode = Literal["allowlist", "open"]
 # The job spend caps differ by provider, because a call's worst-case reservation does: about
-# $0.03 on gpt-6.1-sol, about $0.22 on claude-opus-5-5 (a figure's long description, a
+# $0.03 on gpt-6.1-sol, about $0.22 on claude-opus-5-6 (a figure's long description, a
 # 2,048-token thinking allowance and the crop's size). Up to `model_concurrency` (8) calls are
 # held at once; a one-page job holds as many as its cap allows, four on Claude
 # (`ops.limits.affordable_concurrency`). Used for a cap
@@ -44,6 +47,8 @@ PROVIDER_LIMIT_DEFAULTS: dict[str, dict[str, float]] = {
     "anthropic": {"max_usd_per_job": 6.0, "max_usd_per_page": 1.0},
 }
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
+# The steps whose model can be set on its own (`Settings.anthropic_step_models`).
+ModelStep = Literal["equation", "figure", "table", "page_order", "page_reader"]
 
 
 # The Postgres volume in production (`postgresVolume` in .railway/railway.ts); raise both together.
@@ -84,11 +89,15 @@ class Settings(BaseSettings):
     anthropic_workspace_id: str | None = None
     anthropic_main_model: str = ANTHROPIC_MAIN_MODEL
     anthropic_cheap_model: str = ANTHROPIC_CHEAP_MODEL
-    # How hard the Claude models think (`output_config.effort`). claude-opus-5-5 cannot
-    # turn thinking off, so effort is the control; the main model is asked to be more
-    # careful than the cheap one.
+    # How hard the Claude models think (`output_config.effort`). They cannot
+    # turn thinking off, so effort is the control; the cheap model is asked to be less
+    # careful than the main one and any other.
     anthropic_effort_main: Effort = "medium"
     anthropic_effort_cheap: Effort = "low"
+    # A model of its own for one step, with its effort after a colon when the step's own is not
+    # wanted: ANTHROPIC_STEP_MODELS={"figure": "claude-opus-5-6:high"}. A step it does not name
+    # keeps its role's model (`model_for`). The main model is such a model's fallback.
+    anthropic_step_models: dict[ModelStep, str] = Field(default_factory=dict)
     # Effort of the image page pass (ADR 0007). Unset: `pipeline.image_page.DEFAULT_EFFORT`.
     anthropic_effort_image_pages: Effort | None = None
     # The fixed untrusted-text notice rides in the cached system block instead of in every
@@ -102,11 +111,6 @@ class Settings(BaseSettings):
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
-    # Server-side refusal fallback on claude-opus-5-5 and claude-sonnet-5-5 (`fallbacks:
-    # "default"`, beta header server-side-fallback-2026-07-01): a request a safety
-    # classifier declines is re-run by Anthropic on the model it recommends. Turn off to
-    # have a refusal come back as a refusal.
-    anthropic_refusal_fallback: bool = True
     # Seconds one model send may take, at least: a send that may write a long answer gets longer
     # (`models.base.send_timeout_s`: 30 s plus its output limit, thinking included, at 60 tokens a
     # second; a table's 16,384 tokens get about 5 minutes).
@@ -120,7 +124,7 @@ class Settings(BaseSettings):
     # for the provider's retry-after (`models.base.RateGate`). Eval runs keep
     # their own registered setting (4); this one is for the app and the convert command.
     model_concurrency: int = Field(default=8, ge=1, le=16)
-    # Confidence at or above which a validated fix is accepted without review.
+    # An equation only the fallback model could read asks a person when its confidence is lower.
     auto_accept_confidence: float = Field(default=0.85, ge=0, le=1)
     # Below this the step abstains instead of proposing a fix.
     abstain_confidence: float = Field(default=0.4, ge=0, le=1)
@@ -307,9 +311,10 @@ class Settings(BaseSettings):
     # that gives the page as HTML in a closed vocabulary plus a page report, and land as one
     # `image_page.Built` per page. A page whose answer cannot be used goes the image-page way.
     # Off: nothing changes. It only matters where the image-pages pass runs
-    # (`feature_image_pages` and the job's own choice). With it on, `page_reader_model` reads
-    # the page and the figure close-up, and `_page_reader_measured` refuses a start whose model
-    # and prompt version were never measured together, or a provider other than Anthropic.
+    # (`feature_image_pages` and the job's own choice). With it on, `model_for("page_reader")`
+    # reads the page and the figure close-up, and `_page_reader_measured` refuses a start
+    # whose model and prompt version were never measured together, or a provider
+    # other than Anthropic.
     feature_page_reader: bool = False
     # Which pages the page reader takes besides typed pages with maths (route R2). Off (the
     # default): every scanned, handwritten, picture or mixed page is read by the image-page pass
@@ -323,10 +328,6 @@ class Settings(BaseSettings):
     # row (`web.recipients`, `page_reader_no_math`) and a production start with it on is
     # refused until that row is dated. It matters only when `feature_page_reader` is on.
     page_reader_no_math_pages: bool = False
-    # The model the page reader and its figure close-up use, not `main_model`: every
-    # measurement was made on it (`pipeline.page_reader.MEASURED`). The image-page path keeps
-    # `image_pages_model`.
-    page_reader_model: str = "claude-sonnet-5-5"
     # LaTeX source uploads (`readablestem.source`): a `.tex` file or a zip of a
     # project, converted by LaTeXML in a sandbox. Off until `readablestem ops sandbox-probe`
     # passes on the deployed image and the image was built with INSTALL_LATEXML (docs/security.md,
@@ -357,18 +358,15 @@ class Settings(BaseSettings):
     # Claude stops scaling a picture down).
     image_pages_dpi: int = Field(default=200, ge=72, le=400)
     # Compare each converted page's ink with the regions its blocks account for, and make
-    # a stretch the reading left out a required decision (`pipeline.image_page_omission`). On a
-    # page the page reader read from its picture the same check gives an optional note until it
-    # is measured there (`page_reader_build.READER_INK_CHECK_REQUIRED`).
+    # a stretch the reading left out a required decision (`pipeline.image_page_omission`).
     image_pages_omission_check: bool = True
     # ... and read the stretch from a picture of just that part, so that what the first reading
     # left out is converted (with its own decision) and not only flagged
     # (`image_page.recover_omissions`). Costs a request only for a page the check flags.
     image_pages_recover_omissions: bool = True
     # On a handwritten page whose ink is vector (`page_type` says handwritten and `ink_strokes`
-    # read strokes from it), check the reading against the strokes: a letter in the other case,
-    # a script lost, added or moved, ink no block accounts for (`image_page_vector`). Each only
-    # adds a reason or an omission note; the maths stays a required decision.
+    # read strokes from it), make that comparison with the strokes, which sees pale ink
+    # (`image_page_vector`).
     image_pages_vector_checks: bool = True
     # What a job that asked for its scanned and handwritten pages to be converted may spend, per
     # PDF page of the document, and at most per job. Measured with the main model: $0.106 a page
@@ -414,7 +412,16 @@ class Settings(BaseSettings):
         roles = (
             ("ANTHROPIC_MAIN_MODEL", self.anthropic_main_model),
             ("ANTHROPIC_CHEAP_MODEL", self.anthropic_cheap_model),
+            *(
+                (f"ANTHROPIC_STEP_MODELS {step}", self._step_model(step)[0])
+                for step in self.anthropic_step_models
+            ),
+            *([("IMAGE_PAGES_MODEL", self.image_pages_model)] if self.image_pages_model else []),
         )
+        for step in self.anthropic_step_models:
+            effort = self._step_model(step)[1]
+            if effort and effort not in get_args(Effort):
+                raise ValueError(f"ANTHROPIC_STEP_MODELS {step}: no effort {effort!r}")
         unpriced = [f"{name}={model!r}" for name, model in roles if model not in ANTHROPIC_MODELS]
         if unpriced:
             raise ValueError(
@@ -428,8 +435,8 @@ class Settings(BaseSettings):
         if untried:
             raise ValueError(
                 ", ".join(untried)
-                + ": the model has a price so that a recording can be costed with it, and"
-                " the client's requests have not been tried against it (models/pricing.py)"
+                + ": priced only so that recordings made with it can be costed, and not used"
+                " (models/pricing.py)"
             )
         self.main_model = self.anthropic_main_model
         self.cheap_model = self.anthropic_cheap_model
@@ -450,16 +457,18 @@ class Settings(BaseSettings):
                 f"(it is {self.model_provider!r});"
                 " the page reader was measured only on Claude"
             )
+        model = self.model_for("page_reader")
+        effort = self.anthropic_effort_for("page_reader", model, page_reader.EFFORT)
         for name, version, measured in (
             ("page reader", page_reader.PROMPT_VERSION, page_reader.MEASURED),
             ("figure close-up", page_reader_figures.PROMPT_VERSION, page_reader_figures.MEASURED),
         ):
-            if (self.page_reader_model, version) not in measured:
+            if (model, version) not in measured or effort != page_reader.EFFORT:
                 pairs = ", ".join(f"{m} with {v}" for m, v in sorted(measured))
                 raise ValueError(
                     f"FEATURE_PAGE_READER: the {name} was never measured on "
-                    f"PAGE_READER_MODEL={self.page_reader_model!r} with prompt {version}; "
-                    f"the measured pairs are {pairs}"
+                    f"{model!r} at effort {effort!r} with prompt {version}; "
+                    f"the measured pairs, at {page_reader.EFFORT!r}, are {pairs}"
                 )
         return self
 
@@ -548,14 +557,36 @@ class Settings(BaseSettings):
 
     @property
     def fallback_for(self) -> dict[str, str]:
-        """Fallback model per primary model: each of the two models covers the other."""
-        return {self.main_model: self.cheap_model, self.cheap_model: self.main_model}
+        """Fallback model per primary model: each of the two models covers the other, and the
+        main model covers one set for a step."""
+        return {
+            **{self._step_model(s)[0]: self.main_model for s in self.anthropic_step_models},
+            self.main_model: self.cheap_model,
+            self.cheap_model: self.main_model,
+        }
 
-    def anthropic_effort_for(self, model: str) -> Effort:
-        """The effort to ask `model` for: the main model's, else the cheap model's."""
-        return (
-            self.anthropic_effort_main if model == self.main_model else self.anthropic_effort_cheap
-        )
+    def _step_model(self, step: ModelStep) -> tuple[str, str]:
+        """The model and the effort set for `step`; "" for what is not set."""
+        if self.model_provider != "anthropic":
+            return "", ""
+        model, _, effort = self.anthropic_step_models.get(step, "").partition(":")
+        return model, effort
+
+    def model_for(self, step: ModelStep) -> str:
+        """The model `step` asks first: the one set for it, else its role's."""
+        role = {"page_order": self.cheap_model, "page_reader": PAGE_READER_MODEL}
+        return self._step_model(step)[0] or role.get(step, self.main_model)
+
+    def anthropic_effort_for(self, step: str, model: str, own: str | None) -> str:
+        """The effort to ask `model` for in `step`: the one set with the step's model, else
+        the request's `own`, else the cheap model's or, for any other, the main model's."""
+        name = "page_reader" if step == "page_reader_figure" else step
+        if name in get_args(ModelStep):
+            wanted, effort = self._step_model(cast(ModelStep, name))
+            if effort and wanted == model:
+                return effort
+        cheap = model == self.cheap_model != self.main_model
+        return own or (self.anthropic_effort_cheap if cheap else self.anthropic_effort_main)
 
     def require_anthropic_key(self) -> str:
         key = self.anthropic_api_key

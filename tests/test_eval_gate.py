@@ -119,6 +119,7 @@ def test_require_current_refuses_a_report_made_with_other_prompts(tmp_path, caps
     """A committed latest-<task>.json that predates a prompt change would let the change
     through without anyone re-running the eval; so would one made by an older pipeline,
     whose rules and constants are not in any prompt."""
+    from readablestem.models.prompts import load_prompt
     from readablestem.pipeline.run import PIPELINE_VERSION
 
     versions = gate.code_versions()
@@ -131,6 +132,12 @@ def test_require_current_refuses_a_report_made_with_other_prompts(tmp_path, caps
     baseline = write(tmp_path, "base.json", fresh)
     args = ["eval", "gate", "--require-current", "--baseline", str(baseline), "--current"]
     assert main([*args, str(write(tmp_path, "fresh.json", fresh))]) == 0
+    # A step that adds a second prompt to some requests names both combinations.
+    own, added = versions["equation"], load_prompt("equation_line").version
+    both = {**fresh, "prompt_versions": {"equation": f"{own},{own}+{added}"}}
+    assert main([*args, str(write(tmp_path, "both.json", both))]) == 0
+    both["prompt_versions"] = {"equation": f"{own},{own}+equation_line-aaaa1111"}
+    assert main([*args, str(write(tmp_path, "both.json", both))]) == 2
     capsys.readouterr()
     assert main([*args, str(write(tmp_path, "stale.json", stale))]) == 2
     err = capsys.readouterr().err

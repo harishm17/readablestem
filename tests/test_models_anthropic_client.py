@@ -13,7 +13,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, Literal
 
 import httpx2
 import pytest
@@ -38,7 +38,7 @@ from readablestem.models.pricing import (
 PNG = PNG_SIGNATURE + b"tiny test image"
 INSTRUCTIONS = "Transcribe the equation in the image as LaTeX."
 SECRET = "SECRET-DOCUMENT-TEXT"
-HAIKU, SONNET, OPUS = "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"
+SONNET, OPUS = "claude-sonnet-5-6", "claude-opus-5-6"
 
 
 class Out(BaseModel):
@@ -63,7 +63,7 @@ def make_budget(cap: float = 1.0, max_calls: int = 100) -> JobBudget:
 def make_request(**kw: Any) -> VisionRequest:
     fields: dict[str, Any] = {
         "step": "equation",
-        "model": HAIKU,
+        "model": SONNET,
         "prompt_version": "equation-test",
         "instructions": INSTRUCTIONS,
         "images": [PNG],
@@ -90,7 +90,7 @@ def message_body(
     stop_reason: str = "end_turn",
     stop_details: dict[str, Any] | None = None,
     usage: dict[str, Any] | None = None,
-    model: str = HAIKU,
+    model: str = SONNET,
     content: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """A Messages API body as the server sends it."""
@@ -161,67 +161,46 @@ def no_backoff(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 # --- the request ----------------------------------------------------------------------
 
 
-def test_key_is_sent_as_the_api_key_header_and_never_logged(caplog: pytest.LogCaptureFixture):
+def test_key_is_sent_as_a_bearer_token_and_never_logged(caplog: pytest.LogCaptureFixture):
     wire = Wire(message_body())
     with caplog.at_level(logging.DEBUG):
         run(wire)
-    assert wire.requests[0].headers["x-api-key"] == "sk-ant-test"
+    assert wire.requests[0].headers["authorization"] == "Bearer sk-ant-test"
     assert "sk-ant-test" not in caplog.text
 
 
+def test_a_choice_field_is_sent_with_its_type():
+    # What the model reads must not change with an SDK release (SDK 2 leaves this `type` out).
+    class Choice(BaseModel):
+        side: Literal["left", "right"]
+
+    wire = Wire(message_body(text='{"side": "left"}'))
+    run(wire, schema=Choice)
+    side = wire.body()["output_config"]["format"]["schema"]["properties"]["side"]
+    assert (side["type"], side["enum"]) == ("string", ["left", "right"])
+
+
+@pytest.mark.parametrize(
+    ("model", "step", "effort"),
+    [
+        (SONNET, "figure", "high"),  # set with the step's model
+        (OPUS, "figure", "medium"),  # another model of the step: its role's effort
+        (SONNET, "table", "low"),
+        (OPUS, "table", "medium"),
+    ],
+)
+def test_a_step_is_asked_at_the_effort_set_for_it_or_its_models(model, step, effort):
+    models = {"figure": "claude-sonnet-5-6:high"}
+    wire = Wire(message_body(model=model))
+    run(
+        wire,
+        make_request(step=step, model=model),
+        settings=make_settings(anthropic_step_models=models),
+    )
+    assert wire.body()["output_config"]["effort"] == effort
+
+
 # --- the workspace header -------------------------------------------------------------
-
-
-# --- the refusal fallback -------------------------------------------------------------
-
-
-def test_a_fallback_that_served_the_request_is_charged_for_every_attempt():
-    usage = usage_block(
-        input_tokens=100,
-        read=0,
-        write=0,
-        output=10,
-        iterations=[
-            {
-                "type": "message",
-                "model": OPUS,
-                "input_tokens": 100,
-                "output_tokens": 10,
-                "cache_read_input_tokens": 0,
-                "cache_creation_input_tokens": 0,
-            },
-            {
-                "type": "fallback_message",
-                "model": "claude-opus-4-8",  # not in the price table
-                "input_tokens": 100,
-                "output_tokens": 40,
-                "cache_read_input_tokens": 0,
-                "cache_creation_input_tokens": 0,
-            },
-        ],
-    )
-    body = message_body(
-        model="claude-opus-4-8",
-        usage=usage,
-        content=[
-            {"type": "text", "text": '{"latex": "declined partial", "confidence": 0.1}'},
-            {
-                "type": "fallback",
-                "from": {"model": OPUS},
-                "to": {"model": "claude-opus-4-8"},
-            },
-            {"type": "text", "text": OK_TEXT},
-        ],
-    )
-    parsed, call = run(Wire(body), make_request(model=OPUS))
-    assert parsed == Out(latex="x^2", confidence=0.9)  # the text after the switch point
-    assert (call.input_tokens, call.output_tokens) == (200, 50)
-    # The declined attempt at claude-opus-5-5 rates, the unpriced fallback model at the
-    # fallback ceiling ($5 / $25 per 1M tokens).
-    expected = (100 * 4 + 10 * 20) / 1e6 + (100 * 5 + 40 * 25) / 1e6
-    assert call.cost_usd == pytest.approx(expected)
-    # the call says who answered; the model asked stays what was asked
-    assert (call.model, call.served_model) == (OPUS, "claude-opus-4-8")
 
 
 # --- one cache write per prompt -------------------------------------------------------
@@ -288,10 +267,23 @@ def test_max_tokens_is_invalid_output_with_its_usage_recorded():
     parsed, call = run(wire)
     assert parsed is None and call.outcome == "invalid_output"
     assert (call.input_tokens, call.output_tokens, call.reasoning_tokens) == (100, 9000, 8500)
-    assert call.cost_usd == pytest.approx(cost_usd(HAIKU, 100, 0, 9000))
+    assert call.cost_usd == pytest.approx(cost_usd(SONNET, 100, 0, 9000))
 
 
 # --- errors, retries, charges ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("second, outcome", [("end_turn", "ok"), (None, "invalid_output")])
+def test_an_answer_that_never_matched_its_schema_is_asked_once_more(no_backoff, second, outcome):
+    failed = message_body(text='{"latex": "x', stop_reason="schema_enforcement_failed")
+    wire = Wire(failed, message_body(stop_reason=second or "schema_enforcement_failed"))
+    budget = make_budget()
+    parsed, call = run(wire, budget=budget)
+    assert (parsed is not None, call.outcome) == (outcome == "ok", outcome)
+    assert len(wire.requests) == 2 and wire.body(0) == wire.body(1)
+    # Both answers are billed.
+    assert call.output_tokens == 100
+    assert budget.spent_usd == pytest.approx(call.cost_usd) and call.cost_usd > 0
 
 
 def test_rate_limit_is_retried_after_the_wait_the_server_asked_for(no_backoff):
@@ -309,8 +301,8 @@ def test_a_timeout_after_sending_is_charged_its_full_reservation():
     budget = make_budget()
     estimate = reservation_usd(
         "equation",
-        HAIKU,
-        estimate_max_cost_usd(HAIKU, n_images=1, text_chars=0, max_output_tokens=1024),
+        SONNET,
+        estimate_max_cost_usd(SONNET, n_images=1, text_chars=0, max_output_tokens=1024),
     )
     wire = Wire(httpx2.ReadTimeout("slow"))
     parsed, call = run(wire, budget=budget)
@@ -409,11 +401,11 @@ def test_a_call_asked_for_more_room_than_its_row_holds_the_row_plus_the_extra_ou
 
 
 def test_haiku_switches_rate_card_above_100k_prompt_tokens():
-    short = cost_usd(HAIKU, 100_000, 0, 1000)
+    short = cost_usd("claude-haiku-5-5", 100_000, 0, 1000)
     assert short == pytest.approx((100_000 * 0.10 + 1000 * 0.50) / 1e6)
-    long = cost_usd(HAIKU, 100_001, 0, 1000)
+    long = cost_usd("claude-haiku-5-5", 100_001, 0, 1000)
     assert long == pytest.approx((100_001 * 0.50 + 1000 * 2.50) / 1e6)
     # The cached part counts toward the prompt length, and reads/writes use the long card.
-    assert cost_usd(HAIKU, 150_000, 100_000, 0, 10_000) == pytest.approx(
+    assert cost_usd("claude-haiku-5-5", 150_000, 100_000, 0, 10_000) == pytest.approx(
         (40_000 * 0.50 + 100_000 * 0.05 + 10_000 * 0.625) / 1e6
     )

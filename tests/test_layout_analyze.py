@@ -435,6 +435,80 @@ def test_a_head_in_the_tenth_to_fourteenth_percent_and_a_foot_number_in_the_seri
     ]
 
 
+@pytest.mark.parametrize(
+    ("lines", "read"),
+    [
+        (["150"], ["150"]),
+        (["mild"], ["mild"]),
+        (["civil"], ["civil"]),
+        (["150", "9", "42"], ["150", "9", "42"]),  # answers: they do not count up
+        (["12", "15", "18"], ["12", "15", "18"]),  # nor do these, by one a page
+        (["2001", "2002", "2003"], ["2001", "2002", "2003"]),  # years
+        (["Show all work."] * 3, ["Show all work."]),  # set as the body: read once
+    ],
+)
+@pytest.mark.parametrize("y", [40, 770])
+def test_a_line_at_the_edge_of_a_page_is_dropped_only_when_other_pages_show_it(lines, read, y):
+    # One page alone proves nothing: the last line of a page may be an answer.
+    doc = pymupdf.open()
+    for index, line in enumerate(lines):
+        page = doc.new_page(width=612, height=792)
+        write(page, 72, 300, [f"The body of the {SETUPS[index]} page stands here."])
+        page.insert_text((72, y), line, fontsize=BODY)
+    out = texts(analyze(doc.tobytes()).elements)
+    assert [t for t in out if "body" not in t] == read
+    assert len(out) == len(lines) + len(read)
+
+
+def test_the_page_number_of_a_one_page_file_stands_alone_after_its_text():
+    def fill(page):
+        write(page, 72, 700, ["The last sentence of this page goes on and has no"])
+        page.insert_text((300, 760), "1", fontsize=BODY)
+
+    assert texts(analyze(one_page(fill)).elements) == [
+        "The last sentence of this page goes on and has no",
+        "1",
+    ]
+
+
+@pytest.mark.parametrize(
+    "numbers",
+    [
+        [(770, 7), (40, 8), (40, 9), (40, 10)],  # the first page of a chapter has it at the foot
+        [(770, n) for n in (*range(1, 26), 1, 2, 3)],  # a supplement starts again at 1
+    ],
+)
+def test_a_page_number_that_moves_or_starts_again_is_still_one(numbers):
+    doc = pymupdf.open()
+    for y, number in numbers:
+        page = doc.new_page(width=612, height=792)
+        write(page, 72, 300, ["The body of the page stands here."])
+        page.insert_text((300, y), str(number), fontsize=BODY)
+    out = texts(analyze(doc.tobytes()).elements)
+    assert out == ["The body of the page stands here."] * len(numbers)
+
+
+@pytest.mark.parametrize(
+    ("y", "row", "size", "stays"),
+    [
+        (770, [(60, "Institute of Physics"), (300, "{}"), (420, "Fall 2003")], 8, False),
+        (770, [(280, "Handout-{}")], BODY, False),
+        (40, [(72, "Problem {}")], BODY, True),  # it may be the label of a question
+    ],
+    ids=["between two feet", "in a foot set as the body", "in a line at the top"],
+)
+def test_a_number_that_counts_up_takes_its_foot_with_it(y, row, size, stays):
+    doc = pymupdf.open()
+    for number in range(1, 5):
+        page = doc.new_page(width=612, height=792)
+        write(page, 72, 300, ["The body of the page stands here."])
+        for x, text in row:
+            page.insert_text((x, y), text.format(number), fontsize=size)
+    out = texts(analyze(doc.tobytes()).elements)
+    left = [t for t in out if "body" not in t]
+    assert left == ([f"Problem {n}" for n in range(1, 5)] if stays else [])
+
+
 def test_a_superscript_digit_alone_at_the_foot_is_not_a_page_number():
     # "²".isdigit() is True and int("²") raises: layout used to give the page up.
     def fill(page):

@@ -119,10 +119,10 @@
 {% include "_job_notices.html" %}
 {% endif %}
 
-{% if job.office_lines %}
+{% if job.office_lines or pg.notices.made %}
 <section aria-labelledby="office-read-heading" id="office-read">
   <h2 id="office-read-heading">How this file was read</h2>
-  {% for line in job.office_lines %}<p>{{ line }}</p>{% endfor %}
+  {% for line in job.office_lines + pg.notices.made %}<p>{{ line }}</p>{% endfor %}
 </section>
 {% endif %}
 
@@ -163,7 +163,7 @@
   {# Said by the status box when the job is ready (web/states.py); here in every other
      state. Every sentence is the summary's (pipeline/checked_words.py). #}
   {% set pictures = checked_words.not_converted_sentence(s.checked) %}
-  {% if pictures and state.key not in ["ready", "ready_remains"] %}<p id="items-count">{{ pictures }}</p>{% endif %}
+  {% if pictures and state.key not in ["ready", "ready_remains", "look_first"] %}<p id="items-count">{{ pictures }}</p>{% endif %}
   {% set notes = checked_words.notes_line(s.checked) %}
   {% if notes %}
   <p id="notes-line">{{ notes }}{% if job.can_review %}: <a href="/jobs/{{ job.id }}/review/list?at=optional-checks#optional-checks">see the notes</a>{% endif %}. {{ checked_words.NOTES_HOLD }}</p>

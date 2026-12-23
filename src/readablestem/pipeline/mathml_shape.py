@@ -55,8 +55,10 @@ way. It is idempotent and changes no stored record.
    (`\\mathrm{min}`, `\\mathit{min}`) only when a group opens after it (a bracket, a `\\left(`
    group, a bar: `2\\mathrm{min}(a,b)`), so `5\\,\\mathrm{min}` stays minutes. A chemical formula
    (`intent`) has none.
-2. A number is never styled: no bold (or other variant) on digits, written as plain digits,
-   and no `mathvariant` on an `mn`. The double-struck one (the indicator) is a symbol and stays.
+2. One bold digit is a symbol, as one bold letter is: `\\mathbf{0}` is the zero vector and
+   `\\mathbf{1}` the vector of ones. A longer number is a value and a number in a script an
+   index (`\\mathbf{F_1}` is `\\mathbf{F}_1`): neither is styled, plain digits and no
+   `mathvariant` on the `mn`. A double-struck one (the indicator) stays.
 3. A `mathvariant` on an operator says nothing and goes.
 4. A prime in a superscript is an `<mo>`.
 5. Every `mtable` the LaTeX converter makes says what it is, `data-aligned-rows`: "true" for
@@ -113,8 +115,7 @@ from readablestem.core.mathml_intent import (
     TYPED_EMPTY_CELL,
 )
 from readablestem.core.tex_functions import FUNCTION_NAMES
-from readablestem.eval.equations import normalize
-from readablestem.pipeline import speech_chem
+from readablestem.pipeline.chem_mathml import has_evidence
 from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols
 from readablestem.pipeline.speech_units import is_unit_symbol
 
@@ -232,8 +233,7 @@ def shape_general(root: ET.Element) -> None:
 # italic omega there. Written as the Unicode bold code point, every maths font draws it
 # bold and every screen reader says "bold omega". Latin letters already come out that way
 # (\mathbf{d} is U+1D41D); Greek ones, which \mathbf and \boldsymbol turn into an
-# attribute, are the gap this closes. Digits are not baked (rule 2): a bold digit is read
-# out as its code point name by some voices.
+# attribute, and digits are the gap this closes.
 _BOLD_VARIANTS = frozenset({"bold", "bold-italic"})
 _TOKENS = frozenset({"mi", "mn", "mo"})
 INVISIBLE_TIMES = "⁢"
@@ -241,7 +241,7 @@ PRIMES = frozenset("′″‴⁗")
 _SCRIPTS = frozenset({"msub", "msup", "msubsup"})
 
 
-def _bake_bold(node: ET.Element, inherited: str | None = None) -> None:
+def _bake_bold(node: ET.Element, inherited: str | None = None, *, script: bool = False) -> None:
     """Bold and bold-italic tokens as Unicode mathematical bold letters, the `mathvariant`
     taken off when it has done its job. The attribute is inherited, as MathML says
     (`<mstyle mathvariant="bold">` over `<mi>`s): read from the containers, applied to the
@@ -260,15 +260,21 @@ def _bake_bold(node: ET.Element, inherited: str | None = None) -> None:
         return
     if _local(node) in _TOKENS:
         if variant and node.text:
-            baked = "".join(ch if ch.isdigit() else styled_char(ch, variant) for ch in node.text)
+            if node.text.isdigit():  # one is a symbol, more a value (rule 2)
+                symbol = len(node.text) == 1 and not script
+                baked = styled_char(node.text, "bold") if symbol else node.text
+            else:
+                baked = "".join(
+                    ch if ch.isdigit() else styled_char(ch, variant) for ch in node.text
+                )
             if baked != node.text:
                 node.text = baked
                 node.attrib.pop("mathvariant", None)
         return
     if own in _BOLD_VARIANTS:
         del node.attrib["mathvariant"]
-    for child in node:
-        _bake_bold(child, variant)
+    for i, child in enumerate(node):
+        _bake_bold(child, variant, script=script or (i > 0 and _local(node) in _SCRIPTS))
 
 
 def _letter(node: ET.Element) -> tuple[str, bool] | None:
@@ -493,8 +499,7 @@ def _is_element_name(node: ET.Element) -> bool:
 def _reads_as_element(name: ET.Element, row: list[ET.Element]) -> bool:
     """Is `name`, a name that is also an element symbol (`Re`, `Pr`), an element in `row`?
     The one rule: it is only where the row is chemistry on evidence other than element names
-    (`speech_chem.is_chem_row`, which asks `speech_chem.is_species`): a second species, a
-    charge, an arrow beside a species, a formula with a count
+    (`chem_mathml.has_evidence`): a second species, a charge, a formula with a count
     (`\\mathrm{Pr}(\\mathrm{NO}_3)_3`). The name is not evidence for itself, and neither is
     another occurrence of it (`\\Pr(A)+\\Pr(B)`) or any other name the markup writes as an
     operator (`\\operatorname{Re}(s)+\\operatorname{Si}(z)`): such a name is a function and says
@@ -513,7 +518,7 @@ def _reads_as_element(name: ET.Element, row: list[ET.Element]) -> bool:
             node = ET.Element(_as_identifier(node))  # no symbol: it is not evidence
             node.text = "\u2205"
         math.append(node)
-    return speech_chem.is_chem_row(list(normalize(math)))
+    return has_evidence(list(math))
 
 
 def applies_to_argument(
@@ -914,7 +919,7 @@ def normal_form(root: ET.Element) -> None:
     for node in root.iter():
         tag = _local(node)
         if tag == "mn":
-            if node.text:
+            if node.text and len(node.text) > 1:
                 node.text = _plain_digits(node.text)
             if node.get("mathvariant") not in (None, "double-struck"):
                 del node.attrib["mathvariant"]

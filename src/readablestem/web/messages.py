@@ -21,7 +21,7 @@ import math
 from dataclasses import dataclass
 
 from readablestem.core.types import Check, DocumentResult, Fix, Kind, Notice
-from readablestem.pipeline.validate import ALT_MAX_CHARS, ALT_WARN_CHARS, MAX_LATEX_CHARS
+from readablestem.pipeline.validate import ALT_MAX_CHARS, MAX_LATEX_CHARS
 from readablestem.web import strings
 
 # Failed checks, keyed by (check name, code). Names are what was checked, codes are what
@@ -269,8 +269,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "text, so clear the text or uncheck Decorative.",
     ("alt.not_empty", "empty"): "The alt text is empty: describe the figure, or mark it as "
     "decorative.",
-    ("alt.length", "too_long"): f"The alt text is long: aim for {ALT_WARN_CHARS} characters or "
-    f"fewer (over {ALT_MAX_CHARS} it cannot be saved).",
+    ("alt.length", "too_long"): f"The alt text is long: keep it to {ALT_MAX_CHARS} "
+    "characters or fewer.",
     ("alt.no_redundant_prefix", "redundant_prefix"): "The alt text starts with words like "
     '"image of", which screen readers already say, so start with what it shows.',
     ("alt.not_filename", "filename"): "The alt text looks like a file name, so describe what "
@@ -289,8 +289,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "description), so look at it before hiding it from screen readers.",
     # Decoration with evidence only (pipeline.decoration, WS6.4)
     ("figure.decoration", "decoration_unproven"): "Only the model says this figure is "
-    "decoration: it is not repeated on the pages and is not a rule, so students hear "
-    '"Figure not described" until you decide. Describe it, or accept that it is decoration.',
+    "decoration: it is not repeated on the pages and is not a rule, so it is not hidden from "
+    "screen readers. Describe it, or mark it as decorative.",
     ("figure.decoration", "decoration_by_rule"): "The figure could not be read, and it is "
     "decoration by its shape or because it repeats on the pages, so screen readers skip it; "
     "worth a look.",
@@ -359,13 +359,16 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("table.kind", "numbers_not_a_table"): "The model judged that this is not a table of data, "
     "but its cells hold numbers, so this is the grid built from the PDF's own text: compare it "
     "with the image.",
-    # Long descriptions and chart data tables (pipeline.figure_step, long descriptions on)
+    # Long descriptions and chart data tables (pipeline.figure_step)
     ("figure.data_values", "values_from_image"): "A data table was read from the picture, so "
     "its values may be off, or may not match the numbers the PDF itself prints there; it is "
     "added only if you choose to after looking at them.",
     ("figure.values_checked", "values_printed_unchecked"): "The model says this chart's values "
     "are printed on it, and nothing in the PDF's own text could confirm that: compare the data "
     "table with the picture.",
+    ("figure.values_checked", "values_not_in_text"): "The model says the values in this table "
+    "are printed on the picture, but the PDF's own text there has other numbers, so the table "
+    "is left out for now: compare it with the picture, and add it if it is right.",
     ("figure.fallback_reading", "fallback_answer"): "The main model could not answer, so "
     "another model described this figure. Its answer passed every check, so it was accepted, "
     "but it is worth a look.",
@@ -377,8 +380,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "used), so students who cannot see it get none of it. Nothing was copied: write what it says "
     "in the long description box below, then choose \u201cSave and accept\u201d. "
     "\u201cSave, decide later\u201d keeps the figure waiting.",
-    ("figure.long_description", "long_description_unsure"): "Part of the figure was hard "
-    "to read, so the longer description may be wrong in places; worth a look.",
+    ("figure.long_description", "long_description_unsure"): "The model could not "
+    "read part of this picture clearly, so what is written about it may be wrong in places: "
+    "compare it with the picture.",
     ("figure.source_alt", "source_alt_unchecked"): "No description from the model was usable, "
     "so this is the alt text the PDF's own tags give the picture: compare it with the image"
     ".",
@@ -494,7 +498,7 @@ REASON_MESSAGES: dict[str, str] = {
     # is its own text, as the PDF gives it.
     "text.rtl_order": "This text is written right to left (Arabic or Hebrew). The PDF may store "
     "its words in a different order from the one they are read in, so compare them with the "
-    "original: if they read right, choose Looks right; if not, change the words.",
+    "original: if they read right, accept them as they are; if not, change the words.",
     "text.option_labels": "Answer options (A, B, C and so on) run together in one paragraph or "
     "list item, so a screen reader reads them as one block. If each option can still be told "
     "from the next, choose Looks right; if not, split it into one part per option, or change "
@@ -599,9 +603,13 @@ NOTICE_MESSAGES: dict[str, str] = {
     "that do not depend on seeing the color.",
     "scripts_flattened": "Raised or lowered text here (an exponent, a charge, a subscript) "
     "could not be kept and is written on the line, so look at whether it reads right.",
-    "layer_words_noted": "Pages where the reading had left out words that the PDF's own text "
-    "has: {count}. The words were put back, and the review page notes each place. Students do "
-    "not see these notes; compare each place with the PDF.",
+    "layer_words_noted": "Pages where the reading differed from the PDF's own text in words left "
+    "out or in a number, sign or unit: {count}. Missing words were put back; a number, sign or "
+    "unit was kept as read. The review page notes each place. Students do not see these notes; "
+    "compare each place with the PDF.",
+    "signs_misnamed": "Formulas set in a font that gives some of its signs the wrong name (an "
+    "equals sign stored as “¼”, for example): {count}. Those signs were read from the picture and "
+    "could not be compared with the PDF's own text.",
     "struck_text": "Text struck through on the page is kept, shown struck through and read "
     "out as deleted: if students no longer need it, take it out with the page tools.",
     "struck_not_kept": "Something in this table or equation is struck through on the page. The "
@@ -693,7 +701,7 @@ NOTICE_MESSAGES: dict[str, str] = {
     "not in this file.",
     "word_objects": "Diagrams, charts or embedded objects in the Word file: {count}. They "
     "are not in this file, so describe them or add them again as pictures.",
-    "word_table_flattened": "Tables in the Word file that are too large to keep as a table: "
+    "word_table_flattened": "Tables in the file that are too large to keep as a table: "
     "{count}. Each is written as a list, one item for each row, so a student does not get its "
     "columns. Look at them, or split the table in Word and upload the file again.",
     "word_rtl_text": "Right-to-left paragraphs in the Word file: {count}. Their words are in "
@@ -796,9 +804,7 @@ SEVERITY_LABELS = {"error": "Must be fixed", "warning": strings.WORTH_A_LOOK}
 # never block anything, so they are labelled as notes, not by severity.
 NOTE_LABEL = "Note"
 
-# Confidence words. "High" starts at the default auto-accept bar
-# (Settings.auto_accept_confidence), so a "High" item in review was held back by a check,
-# not by the model's own doubt.
+# Confidence words.
 CONFIDENCE_WORDS = ((85, "High"), (60, "Medium"), (0, "Low"))
 
 
@@ -810,13 +816,6 @@ class Explained:
     code: str  # e.g. "latex.allowed_commands: unknown_command", for the secondary line
     known: bool  # False when the code has no message of its own (neutral fallback)
     counted: bool = False  # the sentence already holds the notice's count (a notice's "{count}")
-
-
-def _drawn_wording(text: str) -> str:
-    """`text` for a formula the PDF draws as outlines: its characters are drawn, not stored."""
-    return text.replace("the text stored in the PDF", "the characters drawn in the PDF").replace(
-        "the PDF stores at", "the PDF draws at"
-    )
 
 
 # The same decision when the model gave a reading: its own copy of the picture (for a table, its
@@ -847,8 +846,6 @@ def explain_check(check: Check, *, fix: Fix | None = None) -> Explained:
     ):
         text = PICTURE_TEXT_PROPOSED
     if text is not None:
-        if check.drawn:
-            text = _drawn_wording(text)
         return Explained(text, code, known=True)
     if check.name.startswith(AXE_RULE_PREFIX) and check.code:
         return Explained(AXE_RULE_MESSAGE.format(rule=check.code), code, known=True)

@@ -42,9 +42,9 @@ __all__ = [
     "make_vision_client",
 ]
 
-# What the offline client answers for each step. Confidence 0.5 sits between the abstain
-# and auto-accept thresholds, so every offline fix lands on the review screen rather than
-# passing as a real answer. A table has no confidence: its one placeholder cell is not
+# What the offline client answers for each step. Every offline fix lands on the review screen
+# rather than passing as a real answer: an equation's confidence is under its bar, and a figure
+# is marked unsure. A table has no confidence: its one placeholder cell is not
 # the PDF's words, so the table step's checks make it a decision too. Steps without an
 # entry (e.g. "judge") come back "refused".
 OFFLINE_DEFAULTS: dict[str, dict | None] = {  # same shape as FakeVisionClient.defaults
@@ -73,11 +73,10 @@ OFFLINE_DEFAULTS: dict[str, dict | None] = {  # same shape as FakeVisionClient.d
         ],
     },
 }
-# Outside an exam the figure step asks for more fields (`figure_long.md`).
+# The fields of a figure's first answer, outside an exam (`figure_step.FigureLongOutput`).
 _OFFLINE_LONG_FIGURE = {
     "long_description": "",
-    "long_description_unsure": False,
-    "data_table": None,
+    "long_description_unsure": True,
     "table": None,
     "values_printed": False,
     "colour_only": False,
@@ -85,14 +84,12 @@ _OFFLINE_LONG_FIGURE = {
 
 
 def _offline_figure(defaults: dict[str, dict | None]):
-    """The offline figure answer for either figure prompt: the default, plus the long
-    prompt's fields (empty) when that prompt was sent."""
+    """The offline figure answer: the default, plus the first answer's fields when that is
+    what was asked (not an exam, nor the alt text alone)."""
 
     def answer(request: VisionRequest) -> dict | None:
         base = defaults.get("figure")
-        if base is None or not request.prompt_version.startswith(
-            ("figure_long-", "figure_long_facts-")
-        ):
+        if base is None or "exam" in request.prompt_version or "alt" in request.prompt_version:
             return base
         return {**base, **_OFFLINE_LONG_FIGURE}
 

@@ -474,7 +474,7 @@ def largest_reservation_usd(settings: Settings) -> float:
 
     That is a crop plus its fenced neighbouring text, at the larger output limit of the
     two steps, on the dearer model (`ops.limits.largest_reservation_usd`, without the
-    optional steps: about $0.03 on gpt-6.1-sol and about $0.11 on claude-opus-5-5 at
+    optional steps: about $0.03 on gpt-6.1-sol and about $0.11 on claude-opus-5-6 at
     2026-10 prices). With less than this left under the daily cap the first reservation
     of a typical document fails, so admitting an upload, or claiming a job, would only
     produce a document with everything flagged "not converted".

@@ -227,6 +227,7 @@ def test_the_pages_pass_axe(site, browser, job, axe_source, where, viewport):
     page.wait_for_load_state("networkidle")
     if where in {"job", "demo"}:
         page.locator("[data-listen=play]").click()  # the highlighted state too
+    page.emulate_media(reduced_motion="reduce")  # ends a colour fade, which axe would measure
     page.add_script_tag(content=axe_source)
     results = page.evaluate(
         "async (tags) => await axe.run(document, "

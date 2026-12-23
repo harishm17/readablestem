@@ -84,6 +84,7 @@ def _times_before_groups(mathml: str) -> list[str]:
     [
         ("function name", r"cos \theta + \mathrm{sin} x", lambda m: not _spelled(m)),
         ("digits", r"\mathbf{3.3}\cdot\mathbf{10}^{18}", lambda m: not _styled_digits(m)),
+        ("an index", r"\mathbf{F_1}", lambda m: not _styled_digits(m)),
         ("converter attribute", r"\mathbf{0.29\pm0.07}", lambda m: not _variant_on_operator(m)),
         ("prime", r"f'(x) + g^{\prime\prime}", _prime_is_operator),
         (

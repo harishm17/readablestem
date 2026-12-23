@@ -50,6 +50,8 @@ MS_AUTHORITY = f"{MS_LOGIN}/organizations/v2.0"
 MS_METADATA_URL = f"{MS_AUTHORITY}/.well-known/openid-configuration"
 MS_SCOPE = "openid profile email"
 MS_ISSUER = MS_LOGIN + "/{tid}/v2.0"
+# What the discovery document of every organisation at once says instead of a tenant.
+MS_ANY_ISSUER = MS_LOGIN + "/{tenantid}/v2.0"
 MS_ALGORITHM = "RS256"
 CLOCK_SKEW_S = 120
 MAX_SUBJECT_CHARS = 255  # auth_identities.subject
@@ -112,6 +114,7 @@ def register_microsoft(oauth: Any, settings: Settings) -> None:
         client_id=settings.ms_client_id,
         client_secret=settings.ms_client_secret.get_secret_value(),
         server_metadata_url=MS_METADATA_URL,
+        issuer=MS_ANY_ISSUER,
         authorize_params={"prompt": "select_account"},
         client_kwargs={
             "scope": MS_SCOPE,

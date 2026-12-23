@@ -18,9 +18,9 @@ Design choices:
   recorded and the item is left unjudged.
 - Which provider and model judge is a choice of the run (`make_judge`, the
   `--judge-provider` / `--judge-model` options): by default the run's own provider, and
-  then the run's main model on OpenAI, but always `claude-opus-5-5` on Anthropic, so the
+  then the run's main model on OpenAI, but always `claude-opus-5-6` on Anthropic, so the
   instrument stays the same while the run's main model changes. The judge has its own
-  client (same budget) and, on Anthropic, the server-side refusal fallback is off for it.
+  client (same budget).
   The prompt is the same for both providers; the report records the judge's provider and
   model.
 - All three texts are untrusted data and travel in `VisionRequest.context_text` (fenced
@@ -291,17 +291,14 @@ def judge_settings(
     settings: Settings, provider: Provider | None = None, model: str | None = None
 ) -> Settings:
     """The settings the judge runs with. `provider` None: the run's. Model None: the run's
-    main model on OpenAI (unchanged), `claude-opus-5-5` on Anthropic (not the run's main
-    model, which may be a Sonnet being compared). On Anthropic the refusal fallback is
-    off, so the judge never changes model inside a call, and so is the notice-in-system setting:
+    main model on OpenAI (unchanged), `claude-opus-5-6` on Anthropic (not the run's main
+    model, which may be a Sonnet being compared). On Anthropic the notice-in-system setting is off:
     the judge is an instrument and sends the prompt it always has. Raises pydantic's
     `ValidationError` for a Claude model without a price."""
     chosen = provider or settings.model_provider
     if chosen == "anthropic":
         base = with_provider(settings, "anthropic", main_model=model or ANTHROPIC_MAIN_MODEL)
-        return base.model_copy(
-            update={"anthropic_refusal_fallback": False, "anthropic_notice_in_system": False}
-        )
+        return base.model_copy(update={"anthropic_notice_in_system": False})
     if chosen == settings.model_provider and model is None:
         return settings
     return with_provider(settings, chosen, main_model=model)

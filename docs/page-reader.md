@@ -112,17 +112,9 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   made later (`omitted_note_deferred`) and the ones with no place at all (`omitted_note_unplaced`,
   a page with no block, or a block whose card was not made), so a flagged page never loses the
   decision without a count.
-- **The ink check on a page read from its picture.** The image-page pass's check for ink no
-  block accounts for (`image_page.omitted_regions`, one function for both routes) runs on each
-  page the reader built from its picture alone (no text layer lines sent): the blocks' boxes
-  are the page's elements' boxes, and a page with a block that has no box of its own is not
-  judged (`ink_unjudged`). On reader scans the check caught 0 of 3 real loss blocks with 12 and
-  16 false flags (OP-46 step 1), so a region is counted (`ink_regions`) and gives the page the
-  optional note above, not a decision; `page_reader_build.READER_INK_CHECK_REQUIRED` makes each
-  region the image-page pass's required decision (`omitted_region`) once a replay of recorded
-  reader answers (`scripts/page_reader_ink_replay.py`, $0) catches at least 2 of the 3 known
-  losses with at most 2 false flags on the 14 clean pages. `IMAGE_PAGES_OMISSION_CHECK=false`
-  turns it off here as on the image-page pass.
+- **No ink check on a page read from its picture.** The image-page pass's check for ink no block
+  accounts for also ran here until pipeline 0.5.37 and left the optional note above. It found 0 of 3
+  real losses and raised 28 false flags (OP-46 step 1), so it runs on the image-page path only.
 - **The text-layer check (OP-46 step 2, Fix 2).** `pipeline/page_reader_layer_check.py` runs at
   $0 on each page the reader built that has a visible, cleanly decoding text layer (not rotated,
   under 5% undecoded characters, no hidden, covered or unseen text). It also runs on the pages
@@ -130,7 +122,8 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   cite no layer lines. It aligns the page's words with the words of the blocks the reader wrote (word
   level first, then letters inside the gaps; digits count), leaving out page furniture (the
   lines layout's own ledger let go of as running heads, footers and page numbers, and a line of
-  page digits at the edge), the margin band, the pictures' own text and maths runs. A stretch
+  page digits at the edge), the margin band, the pictures' own text, maths runs and lines with a
+  character the layer cannot name or its font names wrongly (docs/steps.md, "Glyph checks"). A stretch
   with no partner is not a flag when it has `MOVED_MIN` or more letters and stands as a run of
   the same words in one stretch of the output that has no layer partner either (it moved within
   the page), when every line it touches is a line of `MOVED_MIN` or more letters
@@ -146,7 +139,10 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   never as LaTeX. Every other stretch is counted (`layer_unrestored`) and not noted: in a blind
   check of the notes on census pages (2026-12-11) 1 of 12 was a real loss, the rest words the
   reader wrote in another block, running heads outside the margin band and pieces of
-  equations. The check reports and repairs only: a page it cannot judge
+  equations. A wrong digit, sign or unit inside a sentence is noted (`layer_numbers_noted`): the
+  words of a text are compared with the lines it cites, signs and all, and one word that differs
+  between two words that agree, and is a number or stands beside one, gets a "layer" note with both
+  readings. The reading is not changed. The check reports and repairs only: a page it cannot judge
   is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
   record also counts the letters compared (`layer_letters`), the flags (`layer_flags`) and the
   time in ms (`layer_ms`).
@@ -155,7 +151,7 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
 
 A picture of each page it takes, with the page's text, and a 400 dpi close-up of a figure that
 needs one, go to the model provider (Anthropic only: the setting refuses to start with another
-provider) on `PAGE_READER_MODEL`. This includes whole typed pages with maths, a table, a figure or a gap in their text layer,
+provider) on the reader's model. This includes whole typed pages with maths, a table, a figure or a gap in their text layer,
 not only scanned or handwritten ones. The privacy page, the vendor line and the offices pages state it from one
 row of `web/recipients.py` (`page_reader`), dated 2026-12-11 and starting 2026-12-12; a
 production start with the setting on is refused before that day. Scanned, handwritten and other
@@ -185,10 +181,14 @@ same on the version before the route). It is a setting of its own because it sen
 pages the privacy notice does not name yet: its row (`page_reader_no_math`) has no date, so a
 production start with it on is refused until the notice states it. The corpus also has no
 recorded reader answers for its 25 R3 pages (17 uploads); they are recorded when it goes on.
-`PAGE_READER_MODEL` (default `claude-sonnet-5-5`) names the model. The settings refuse to start
-the reader on a (model, prompt version) pair that was not measured (`page_reader.MEASURED` and
-`page_reader_figures.MEASURED`); the pairs are Sonnet 5.5 with prompt v7 and with v8
-(`page_reader-30bfbe08`, `page_reader_figure-e19c4f6f`), v8 measured by the S4 run of 2026-12-10.
+The model is `claude-sonnet-5-6` unless `ANTHROPIC_STEP_MODELS` names another for `page_reader`
+(the close-up included). A page or a close-up another model refuses is asked once more, the same
+request, of `claude-opus-5-6`; the page is recorded under the model that answered, its halves
+and close-ups go to that model, and a second refusal ends as any refusal. The settings refuse to
+start the reader on a (model, prompt version) pair, or at an effort, that was not measured (`page_reader.MEASURED` and
+`page_reader_figures.MEASURED`); the pair is Sonnet 5.6 with
+`page_reader-30bfbe08` (medium effort) and `page_reader_figure-e19c4f6f` (high effort; the close-up has
+not been compared on 5.6). Sonnet 5.6 replaced Sonnet 5.5 on 2026-12-22.
 
 ## What was measured
 
@@ -196,6 +196,14 @@ December 2026, on a small private sample of real course and handwritten pages, g
 reviewers. The intervals are wide and none of it is a claim about other documents; the tables are in git
 ([history.md](history.md)).
 
+- Sonnet 5.6 against 5.5 (2026-12-22): 17 hard pages (scanned, photographed or handwritten), the text
+  and maths of three unnamed versions graded against the picture by two readers each, figure
+  descriptions left out. Pages on which both readers found a serious error: 4 of 17 for Sonnet 5.5 at
+  high effort with its second looks (95% interval 7% to 50%), 0 of 17 for Sonnet 5.6 at medium effort
+  without them (0% to 20%). The 5.5 pages came from version 0.5.33, so this compares what was served
+  then with 5.6, not the two models alone. A prompt a third shorter was preferred to this one on 2 pages
+  and ranked below it on 6 (15 pages both readers ranked alike), so the prompt stayed.
+- The rest of this list was measured on Sonnet 5.5.
 - Handwritten, scanned and mixed pages, the reader against the image-page path: graders preferred the
   reader on 14 of 15 pages, and the gate (no more regressions than improvements, by a margin) passed.
 - Hard scanned pages (OP-46 step 3, 20 pages): the reader lost a line with no mark on 3 pages against 6,

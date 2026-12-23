@@ -1,5 +1,156 @@
 # Changelog
 
+## Unreleased
+
+## Pipeline 0.5.37, render 15, speech 7 (2026-12-22): Opus 5.6 and Sonnet 5.6 read every page, and rules made for single files are gone
+
+- Figures: one prompt instead of six (10,648 words to 1,155), with a short part added for an exam. It
+  sets no length for a long description and no size for a table.
+- Figures: a table is asked for in one field; its values are held against the figure's own text by
+  one comparison, and values the model calls printed that the text lacks, or has less often than
+  the table, ask a person.
+- Figures: a person is asked for a named reason (a part the model marked unsure, lost writing, a
+  failed check, no usable description), no longer because the model's confidence is under 0.85.
+- An exam's figure is sent the labels the PDF prints in it, as any other figure is.
+- The Anthropic SDK is 2.25 (was 1.15). It sends API version 2026-10-21 and the key as a bearer
+  token; what each request asks is byte for byte what it was.
+- Opus 5.6 and Sonnet 5.6 answer every question; no 5.5 model and no Haiku is asked, and the
+  settings refuse a 5.5 model in any role. The recorded answers the tests replay were asked again on
+  5.6. An answer the provider stopped because it never matched its schema is asked once more.
+- A request a model refuses is asked once of the other 5.6 model (a page or a figure close-up the
+  page reader's model refuses goes to Opus 5.6) and recorded under the model that answered; the
+  provider's own switch to an older model is off.
+- `ANTHROPIC_STEP_MODELS` gives one step (equation, figure, table, page order, page reader) a model
+  and an effort of its own. It replaces `PAGE_READER_MODEL`. A model that is neither the main nor
+  the cheap one is asked at the main effort, not the cheap one.
+- LaTeX: a description list, a theorem's or proof's title, an author's lines and `\date` keep their
+  formulas (a fraction was read "a+1b"), links and nested lists, tables and displays; an entry with
+  no term is no longer lost, a theorem's title stands before a formula or list that opens it, and
+  a list item's formulas and paragraphs keep the order of the source. Word: a definition keeps its
+  formulas, links and pictures.
+- LaTeX and Word: a formula in a heading, a note or a figure's caption is written as maths, as in a
+  sentence, not shown as LaTeX code, and one that could not be read is one required decision; a
+  formula in a table's caption is written as maths and said in words. LaTeX: a table too large to
+  keep as a table is a list with a required notice, at the limits a Word file has (a 310-row table
+  became 310 items with nothing said).
+- Word: hidden, struck and fixed-pitch words are found through the styles a style is based on
+  (hidden words styled that way were shown to students), a run that switches its style's hiding or
+  strike off is read, and a font is fixed-pitch when the file's own font table says so.
+- A conversion stopped by a file with far too many drawing instructions or links says that this
+  file cannot be converted as it is, not that the cause is unknown with a "Try again": each stop
+  code states its kind once, beside its sentence (`outcome.FAILURES`).
+- A finished document that a person should look at before posting says "Converted: 2 things to
+  look at" and names them all: only the first was said, and none beside a part shown as a picture
+  or not converted. A Word or LaTeX file is no longer held back because nothing compared it with
+  its printed pages, which is true of every one: that line is under "How this file was read".
+- A paragraph whose words were changed and that was then split into parts gets both edits again on
+  a new conversion, or both are listed as not made again: the changed words were lost with nothing
+  said. Of two paragraphs that say the same, a split is made again on the one in its place.
+- Why a decision was asked lists only what asked: a note beside it (a long description) is no longer
+  counted as a reason, in the figures, the usage events and the review order.
+- "2 lower-risk decisions are left" is said in two short sentences, and only once a higher-risk
+  decision was made: it stood over documents that never had one, and pushed the page's picture
+  down so far that a low mark was under the edge of a 1280 x 720 window.
+- A table's caption is counted once when the finished page is held against the result, so a table
+  whose caption is on the page is no longer asked about as text missing from it.
+- A heading has one note, that only weak signs say it is a heading; the six others and the
+  confidence number, which decided nothing, are gone.
+- Several places of a page with the same doubt and the same proposed answer are one decision. Its
+  card shows every place, one accept takes them together, and each can still be opened and
+  answered alone. A proposal with more to check than the card shows (another reading, a long
+  description, a data table) keeps a card of its own.
+- On handwriting stored as pen strokes, the letter-case and raised-mark checks are gone (they found
+  about half or fewer of the errors put in); writing the reading left out is still looked for. On a
+  page the page reader read from its picture, the note about ink outside its blocks is gone: it found
+  none of 3 real losses and was wrong 28 times.
+- A page of drawings under a hidden text layer is one of two things: pen strokes are handwriting,
+  anything else is drawings. It is no longer refused as handwriting because its marks are simple
+  curves.
+- Columns are found in any script that parts words with spaces (Greek, Cyrillic, Hebrew, Arabic),
+  and on pages of four or more: such pages were read line by line across the gutters. A line drawn
+  across the columns ends them: what stands above it is read before what stands below it.
+- A line at the head or foot of a page is left out only when other pages of the file show it: a
+  number that counts up with the pages, or the same words at the same place. A last answer such
+  as "150" or "mild" was dropped as a page number without a notice. An instruction set like the
+  text that stands on every page ("Show all work.") is read once. Where nothing shows that a number
+  is the page's, it is read out as a paragraph of its own before or after the text: on a one-page
+  file, on pages chosen from a longer document (12, 15, 19, 40), and where a line that changes from
+  page to page stands between the number and the page's edge.
+- On a slide, a line or a wide picture above the title is left out only when it repeats from slide
+  to slide; it was dropped from every slide without a notice.
+- A font that stores a sign under the wrong name (a journal's printed "=" stored as "¼") no longer
+  makes every formula set in it a question. The document's own readings say which characters a font
+  names wrongly: those where the readings have a sign between the same neighbours. They say
+  nothing for or against a reading, in the equation checks and in the page reader's comparison
+  alike, and the file gets one note (`signs_misnamed`). A wrong digit or letter in such a formula
+  still asks, and so does a character every reading drops and a sign read as another sign.
+- A wrong digit, sign or unit in an ordinary sentence of a typed page is noted for the reviewer, at
+  its place, with the reading and the PDF's own text; before, it passed without a word. It is a
+  note, not a question, and only where the words on both sides agree.
+- LaTeX that only changes how a formula looks (`\textcolor`, `\scriptstyle`, `\phantom`, `\smash`)
+  no longer fails the whole formula, and `\cancelto`, `\prescript`, `\ket`, `\bra`, `\dddot`, `\SI`
+  and `\qty` with a plain unit, `\genfrac` for a fraction or a binomial, `smallmatrix`, `rcases` and
+  an underlined space (a line to fill in) are converted and spoken. `\sideset`, `\SI` with unit
+  macros and `\genfrac` with other brackets are still refused.
+- The decoder that named the characters of a formula drawn as outlines is gone, with its table of
+  7,758 glyph shapes: it worked for one publisher's fonts and named nothing in 187 unseen files.
+  Such a formula is read from its picture, as every other drawn formula already was.
+- Whether something is chemistry is decided once, where the page's MathML is written, and the spoken
+  reading follows that answer; the speech had a second set of rules. `\mathrm{CO}_{2}`,
+  `{}^{4}_{2}\mathrm{He}` and `2\mathrm{NO}` are now chemistry in the page as they are in `\ce`, and a
+  formula with one symbol (`\ce{S8}`) is said "S 8". A graph `\mathrm{K}_5`, a force
+  `\mathrm{F_2}`, a Reynolds number `\mathrm{Re}_2`, `\mathrm{P_2V_2}` beside `\mathrm{P_1V_1}` and
+  `5\mathrm{N}` are not marked as chemistry. Speech version 7: a stored reading is made again when it
+  is shown.
+- A bold digit (`\mathbf{0}`, the zero vector; `{\bf 1}`, the vector of ones) keeps its bold in the
+  page and in the reading, "bold 0", as a bold letter does.
+- A rebuilt table is asked about only when a word stands in another row, column or merged cell than
+  in the PDF: an empty row or column, or a merge of empty cells, that one of the two readings has
+  and the other lacks asks nothing (`table_step._facing`), unless the lines of that row or column
+  are drawn on the page, where a student writes in it. The equations in a table's cells, the
+  table card and "Read this cell again" find a cell's place in the PDF the same way.
+- A matching question the model calls no table is written as text without a question: the numbers its
+  items open with ("3. ____") are labels, not values that would lose their column.
+- Tables a tagged PDF states are read with their merged cells (`ColSpan`, `RowSpan`). A table with one merged cell was refused before, and its grid guessed from the page.
+- The table finder has 12 fewer constants and 210 fewer lines. Gone: splitting one box into two
+  tables, the numbered question cut off a box, and the frames joined when the detector is stopped.
+  One test with two limits says a box is a picture where there were three tests, and one rule says
+  what a "Table N" line proves. What one drawn cell holds, a shade with no
+  text on it or a formula drawn as outlines, no longer makes a schedule, a form or a book's table
+  of values a picture. Two unruled tables in one box now stay one table unless a "Table N" line
+  stands between them.
+- The rows above the first rule drawn across a table are its header, also when they hold numbers
+  ("Region | 2019 | 2020"): a value in the first row kept it from being marked.
+- A table with no caption is called "Untitled table 1 of 2" to a screen reader, not "Table 2 of 4",
+  which stood beside another table's printed "Table 3".
+- A picture only the model calls decoration no longer asks a person: its own description is written
+  when the model gave one, else the file's alternative text or its kind ("Photo, probably
+  decoration"), with an optional note. A chart, a diagram or a captioned figure called decorative
+  still asks.
+- Alternative text has one limit, 300 characters. The note at 150 is gone.
+- A drawn rule in one column of a page is told from the blank of a line in the other by the page's
+  region tree, on any layout the tree reads; a second search for a gutter is gone.
+- In a PDF, a formula keeps the bold vector at its edge: **k** in "2 i − 3 k" was cut off as the
+  unit of the number, and **A** in "A = 2 i" was left in the sentence as the article "A".
+- A printed page with an icon beside its figures is no longer kept as a picture with a decision
+  because a figure on it has curves that look like pen strokes: the icon is a figure of its own,
+  and only pen marks outside every figure keep the page.
+- Layout: eleven rules for single files are gone. A formula drawn as outlines in a shaded panel
+  (a textbook's worked example) is read in its sentence whether the panel has a rule under its
+  heading, an underlined link or neither, and so is one with a word beside it on the open page; a
+  panel with any other drawing in it is one picture. A list of ions or of reactions on one line is
+  one formula.
+- Layout: a full stop, comma, colon, semicolon, question mark or hyphen drawn after such a
+  formula is in the sentence again, and so is a bracket the sentence opens after one. A panel with a
+  brace as tall as the cases it holds is text, not one picture. A display drawn on the line over or
+  under a sentence no longer joins the sentence's own formula and scrambles its words.
+- Inline maths: the article of "X = a real number" is the sentence's again, not part of "X = a".
+- Layout: an equation number belongs to the nearest line of math in its column that has none, one
+  rule in place of five. A digit between tall brackets ("B(1/2, ...)" read "(1 )") is no longer
+  taken for the number of its formula and left out of it.
+- PDF: a plain line such as "3 Forces" in body type is a heading only when the model that reads the
+  page's order says so. The rule that guessed it from a list of 54 verbs changed none of 321 PDFs.
+
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
 - A decision carried onto a corrected file never copies or affirms words the new file changed (a

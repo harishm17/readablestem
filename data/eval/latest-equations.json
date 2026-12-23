@@ -1,30 +1,17 @@
 {
   "schema_version": 1,
   "task": "equations",
-  "date": "2026-12-08",
-  "pipeline_version": "0.5.28",
+  "date": "2026-12-23",
+  "pipeline_version": "0.5.37",
   "profile": {
     "name": "development settings",
-    "sha256": "bdaef40d4816d8155dfe7dbed2e9ea9f3ab5cab71c3a7c6f1fb3ab3578f9b030",
+    "sha256": "b31a3c98fa3ed1f6d734915e7a9f1a315ba5d0fd2b5adfbd46cc41f29a265388",
     "confirmed": false,
     "differs": [
-      "DECISIONS_EQUATION_SHADOW",
-      "DECISIONS_FIGURE_VERIFY",
-      "EQUATION_GLYPH_CHECKS",
-      "EQUATION_GLYPH_RECONCILE",
-      "EQUATION_LINE_CONTEXT",
       "FEATURE_IMAGE_PAGES",
       "FEATURE_LATEX_SOURCE",
-      "FEATURE_LAYOUT_MODEL_ORDER",
-      "FEATURE_LONG_DESCRIPTIONS",
-      "FEATURE_NOTATION_MEMORY",
-      "FEATURE_TABLES",
-      "LAYOUT_DISPLAY_GROUPING",
-      "LAYOUT_FIGURE_ART",
-      "LAYOUT_INLINE_JOINS",
-      "LAYOUT_JOIN_PANELS",
-      "LAYOUT_MATCHING_UNDER",
-      "REGION_TREE"
+      "FEATURE_PAGE_READER",
+      "PAGE_READER_SCANS"
     ],
     "counted_off": [
       "OFFICE_INPUT_ENABLED"
@@ -32,122 +19,50 @@
   },
   "flags": {
     "ABSTAIN_CONFIDENCE": 0.4,
-    "ACCEPT_CONFIDENCE_BY_MODEL": {},
     "ANTHROPIC_EFFORT_CHEAP": "low",
-    "ANTHROPIC_EFFORT_EQUATION": null,
-    "ANTHROPIC_EFFORT_FIGURE": null,
     "ANTHROPIC_EFFORT_IMAGE_PAGES": null,
     "ANTHROPIC_EFFORT_MAIN": "medium",
-    "ANTHROPIC_EFFORT_PAGE_AUDIT": null,
-    "ANTHROPIC_EFFORT_PAGE_MATH": null,
-    "ANTHROPIC_EFFORT_PAGE_ORDER": null,
-    "ANTHROPIC_EFFORT_PAGE_WITNESS": null,
     "ANTHROPIC_NOTICE_IN_SYSTEM": true,
-    "ANTHROPIC_REFUSAL_FALLBACK": true,
+    "ANTHROPIC_STEP_MODELS": {},
     "AUTO_ACCEPT_CONFIDENCE": 0.85,
-    "CLAUDE_CHECK_EFFORT": "low",
-    "CLAUDE_CHECK_MODEL": "claude-sonnet-5-5",
-    "CLAUDE_CHECK_SCOPE": "accepted",
-    "CLAUDE_SECOND_CHECK": "off",
-    "CONTENT_RUNS": true,
-    "DECISIONS_EQUATION_FLAG_AT": 0.2,
-    "DECISIONS_EQUATION_SHADOW": true,
-    "DECISIONS_FIGURE_FLAG_BELOW": 0.5,
-    "DECISIONS_FIGURE_VERIFY": true,
-    "DECISIONS_MODEL": "gpt-6-luna",
-    "EQUATION_FILE_FACTS": false,
-    "EQUATION_GLYPH_CHECKS": false,
-    "EQUATION_GLYPH_RECONCILE": false,
-    "EQUATION_LINE_CONTEXT": false,
     "FEATURE_IMAGE_PAGES": false,
-    "FEATURE_LAYOUT_MODEL_ORDER": false,
-    "FEATURE_LONG_DESCRIPTIONS": false,
-    "FEATURE_NOTATION_MEMORY": false,
-    "FEATURE_PAGE_MATH": false,
-    "FEATURE_PAGE_WITNESS": false,
-    "FEATURE_TABLES": false,
-    "FIGURE_LABELS_ALWAYS": false,
+    "FEATURE_PAGE_READER": false,
     "FIGURE_MODEL_MAX_EDGE_PX": null,
-    "FONT_CODE_TABLES": true,
     "IMAGE_PAGES_DPI": 200,
     "IMAGE_PAGES_MODEL": null,
     "IMAGE_PAGES_OMISSION_CHECK": true,
     "IMAGE_PAGES_RECOVER_OMISSIONS": true,
-    "IMAGE_PAGES_SECOND_READER": "off",
-    "IMAGE_PAGES_SECOND_READING": false,
     "IMAGE_PAGES_VECTOR_CHECKS": true,
-    "IMAGE_PAGES_VECTOR_CROPS": false,
-    "LAYOUT_DISPLAY_GROUPING": false,
-    "LAYOUT_FIGURE_ART": false,
-    "LAYOUT_INLINE_JOINS": false,
-    "LAYOUT_JOIN_PANELS": false,
-    "LAYOUT_MATCHING_UNDER": false,
-    "MATH_READER_CLAUDE_EFFORT": "medium",
-    "MATH_READER_CLAUDE_ENABLED": false,
-    "MATH_READER_CLAUDE_MODEL": "claude-sonnet-5-5",
-    "MATH_READER_LOCAL_ENABLED": false,
-    "MATH_READER_OPENAI_ENABLED": false,
-    "MATH_READER_OPENAI_MODEL": "gpt-6-luna",
-    "PAGE_AUDIT_MAX_OUTPUT_TOKENS": 1500,
-    "PAGE_AUDIT_MODEL": "claude-sonnet-5-5",
-    "PAGE_CHECK_SIGNALS": false,
-    "PAGE_MATH_AGREEMENT_LIFT": true,
-    "PAGE_MATH_MAX_OUTPUT_TOKENS": 4096,
-    "PAGE_MATH_MODEL": null,
-    "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
-    "PAGE_ORDER_MODEL": null,
-    "PAGE_WITNESS_MAX_OUTPUT_TOKENS": 12288,
-    "PAGE_WITNESS_MODEL": "claude-opus-5-5",
-    "REGION_TREE": "off",
-    "SCAN_LAYER_CHECK": false,
-    "TABLE_FILE_FACTS": false,
-    "models.anthropic_client.FALLBACK_BETA": "server-side-fallback-2026-07-01",
-    "models.anthropic_client.FALLBACK_MODELS": [
-      "claude-opus-5-5",
-      "claude-sonnet-5-5"
-    ],
+    "PAGE_READER_NO_MATH_PAGES": false,
+    "PAGE_READER_SCANS": false,
     "models.base.UNTRUSTED_NOTICE": "sha256:c8c6be044f2c",
-    "models.claude_verifier.ALT_LIMIT": 900,
-    "models.claude_verifier.CAPTION_LIMIT": 600,
-    "models.claude_verifier.LATEX_LIMIT": 1200,
-    "models.claude_verifier.MAX_OUTPUT_TOKENS": 256,
     "models.pricing.THINKING_ALLOWANCE_TOKENS": 2048,
-    "models.verifier.ALT_LIMIT": 1000,
-    "models.verifier.CAPTION_LIMIT": 1000,
-    "models.verifier.EQUATION_VERSION": "equation_match-18ab8c34",
-    "models.verifier.FIGURE_VERSION": "figure_alt-16a00e69",
-    "models.verifier.LATEX_LIMIT": 2000,
     "pipeline.equation_step.ANSWER_ONLY_MAX_OUTPUT_TOKENS": 1024,
     "pipeline.equation_step.MAX_OUTPUT_TOKENS": 2048,
     "pipeline.equation_step.MEANING_MISMATCH_FACTOR": 0.6,
     "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
     "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
     "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
-    "pipeline.figure_step.DECORATIVE_ACCEPT_CONFIDENCE": 0.95,
-    "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 4096,
+    "pipeline.figure_details.LONG_MIN_CHARS": 40,
+    "pipeline.figure_details.MAX_CELL_CHARS": 120,
+    "pipeline.figure_details.MAX_DATA_COLS": 12,
+    "pipeline.figure_details.MAX_DATA_ROWS": 60,
+    "pipeline.figure_details.TRANSCRIPTION_MAX_CHARS": 20000,
+    "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 6144,
+    "pipeline.figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS": 18432,
     "pipeline.figure_step.MAX_LABEL_CHARS": 600,
     "pipeline.figure_step.MAX_OUTPUT_TOKENS": 1024,
     "pipeline.figure_step.TINY_FIGURE_MAX_SIDE_PT": 72.0,
-    "pipeline.heading_step.ACCEPT_AT": 0.85,
-    "pipeline.heading_step.MIN_LETTERS": 4,
-    "pipeline.heading_step.MIN_SENTENCE_WORDS": 3,
     "pipeline.image_page.CONFIDENCE_VALUE": {
       "high": 0.95,
       "low": 0.4,
       "medium": 0.7
     },
     "pipeline.image_page.DEFAULT_EFFORT": "low",
-    "pipeline.image_page.LAYER_FUZZY_MAX": 600,
-    "pipeline.image_page.LAYER_MAX_MISSING": 0.15,
-    "pipeline.image_page.LAYER_MIN_WORDS": 20,
-    "pipeline.image_page.LAYER_SAME_WORD": 0.8,
     "pipeline.image_page.MAX_OUTPUT_TOKENS": 6144,
     "pipeline.image_page.MAX_SIDE_PX": 2576,
     "pipeline.image_page.RECOVERY_MARGIN": 15,
-    "pipeline.image_page_check.CROPS_PER_REQUEST": 8,
     "pipeline.image_page_check.CROP_MARGIN_PX": 14,
-    "pipeline.image_page_check.MAX_CROPS_PER_PAGE": 40,
-    "pipeline.image_page_check.MAX_OUTPUT_TOKENS": 3000,
     "pipeline.image_page_check.MIN_CROP_HEIGHT_PX": 48,
     "pipeline.layout.access.CROP_PAD": 2.0,
     "pipeline.layout.access.LINE_BAND": 0.8,
@@ -160,26 +75,31 @@
     "pipeline.notation_memory.BOLD_LETTER_CONFIDENCE": 0.95,
     "pipeline.notation_memory.MAX_CONTEXT_CHARS": 700,
     "pipeline.notation_memory.MAX_CONTEXT_ENTRIES": 24,
-    "pipeline.page_math.CONTEXT_CHARS": 7600,
-    "pipeline.page_math.DEFAULT_EFFORT": "medium",
-    "pipeline.page_math.MIN_PAGE_CHARS": 4,
-    "pipeline.page_math_reconcile.ATTACHED_LETTERS": 4,
-    "pipeline.page_math_reconcile.CONSISTENT_FROM": 0.8,
-    "pipeline.page_math_reconcile.RULE_MARGIN": 2.0,
     "pipeline.page_order.CONTEXT_CHARS": 30000,
-    "pipeline.page_order.DEFAULT_EFFORT": "medium",
+    "pipeline.page_order.EFFORT": "medium",
     "pipeline.page_order.EQUATION_CHARS": 200,
     "pipeline.page_order.FURNITURE_CHARS": 200,
     "pipeline.page_order.FURNITURE_SHARE": 0.08,
-    "pipeline.page_witness.DEFAULT_EFFORT": "medium",
-    "pipeline.page_witness.IMAGE_DPI": 200,
-    "pipeline.page_witness.IMAGE_MAX_SIDE_PX": 2576,
-    "pipeline.page_witness.MAX_WINDOWS": 3,
-    "pipeline.page_witness.MIN_MATH_GLYPHS": 3,
-    "pipeline.page_witness.SPLIT_MIN_ROWS": 6,
+    "pipeline.page_order.MAX_OUTPUT_TOKENS": 16000,
+    "pipeline.page_reader.DPI": 200,
+    "pipeline.page_reader.HALF_WINDOW": 0.15,
+    "pipeline.page_reader.IMAGE_MAX_EDGE_PX": 2576,
+    "pipeline.page_reader.IMAGE_TOKEN_CAP": 4784,
+    "pipeline.page_reader.MAX_OUTPUT_TOKENS": 16000,
+    "pipeline.page_reader_build.HELD_WRITING_MIN_WORDS": 30,
+    "pipeline.page_reader_build.MAX_SOURCE_HINT": 120,
+    "pipeline.page_reader_figures.DPI": 400,
+    "pipeline.page_reader_figures.MARGIN_PX": 10,
+    "pipeline.page_reader_figures.MAX_OUTPUT_TOKENS": 6000,
+    "pipeline.page_reader_figures.PAD": 0.04,
+    "pipeline.page_reader_layer_check.FIGURE_SHARE": 0.8,
+    "pipeline.page_reader_layer_check.LETTERS_MIN": 3,
+    "pipeline.page_reader_layer_check.MAX_TOKENS": 4000,
+    "pipeline.page_reader_layer_check.MOVED_MIN": 20,
+    "pipeline.page_reader_layer_check.PAGE_NUMBER_BAND": 0.15,
+    "pipeline.page_reader_layer_check.UNDECODED_SHARE": 0.05,
     "pipeline.run.CONTEXT_CHARS": 600,
     "pipeline.table_step.BASE_OUTPUT_TOKENS": 2048,
-    "pipeline.table_step.CONTEXT_CHARS": 8000,
     "pipeline.table_step.MAX_OUTPUT_TOKENS": 16384,
     "pipeline.table_step.MIN_OUTPUT_TOKENS": 4096,
     "pipeline.table_step.NUMERIC_SHARE": 0.5,
@@ -187,18 +107,13 @@
     "pipeline.tables.CROP_DPI": 144,
     "pipeline.tables.CROP_PAD": 4.0,
     "pipeline.validate.ALT_MAX_CHARS": 300,
-    "pipeline.validate.ALT_WARN_CHARS": 150,
-    "pipeline.validate.MAX_LATEX_CHARS": 2000,
-    "pipeline.witness_reconcile.MATH_SHARE": 0.4,
-    "pipeline.witness_reconcile.MIN_GLYPH": 1.0,
-    "pipeline.witness_reconcile.OVERLAP_SHARE": 0.5,
-    "pipeline.witness_reconcile.TIE_BELOW": 0.05
+    "pipeline.validate.MAX_LATEX_CHARS": 2000
   },
   "provenance": {
-    "commit": "ee7dae4103b186a8de9dc4f18028f72c132bd52f",
+    "commit": "f8bebbe5b2a71728d1f80772637987b474d06993",
     "clean": true,
-    "pipeline_version": "0.5.28",
-    "render_version": 11,
+    "pipeline_version": "0.5.37",
+    "render_version": 15,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
       "latexml": "latexml (LaTeXML version 0.8.8)",
@@ -210,11 +125,11 @@
     "equation": "equation-66136423"
   },
   "models": {
-    "main": "claude-opus-5-5",
-    "cheap": "claude-haiku-5-5"
+    "main": "claude-opus-5-6",
+    "cheap": "claude-sonnet-5-6"
   },
   "models_used": [
-    "claude-opus-5-5"
+    "claude-opus-5-6"
   ],
   "client": "anthropic",
   "dataset": {
@@ -229,46 +144,46 @@
   "complete": true,
   "stopped_reason": null,
   "metrics": {
-    "exact_strict": 0.43333333333333335,
-    "exact_lenient": 0.8,
+    "exact_strict": 0.4,
+    "exact_lenient": 0.7666666666666667,
     "exact_lenient_ci95": [
-      0.6269430343619583,
-      0.9049489287811706
+      0.5907167369328042,
+      0.8820761191944214
     ],
-    "mean_teds": 0.8707083082142091,
+    "mean_teds": 0.8697279160573463,
     "proposal_rate": 1.0,
     "secondary_stream_v2": {
       "label": "stream v2 (secondary; the primary scorer is exact_lenient)",
-      "exact": 0.9666666666666667,
-      "mean_similarity": 0.9994535519125682
+      "exact": 0.9333333333333333,
+      "mean_similarity": 0.9979610145991356
     },
     "secondary_symbols": {
       "label": "symbols (secondary; tables flattened; the primary scorer is exact_lenient)",
-      "exact": 0.9666666666666667,
-      "mean_similarity": 0.9990990990990991
+      "exact": 0.9333333333333333,
+      "mean_similarity": 0.9975606375606375
     },
     "by_status": {
       "accepted": {
         "n": 30,
         "share": 1.0,
-        "exact_lenient": 0.8,
-        "mean_teds": 0.8707083082142091
+        "exact_lenient": 0.7666666666666667,
+        "mean_teds": 0.8697279160573463
       }
     },
     "by_route": {
       "main": {
         "n": 30,
         "share": 1.0,
-        "exact_lenient": 0.8,
-        "mean_teds": 0.8707083082142091
+        "exact_lenient": 0.7666666666666667,
+        "mean_teds": 0.8697279160573463
       }
     },
     "by_display": {
       "block": {
         "n": 17,
         "share": 0.5666666666666667,
-        "exact_lenient": 0.6470588235294118,
-        "mean_teds": 0.8698774066525259
+        "exact_lenient": 0.5882352941176471,
+        "mean_teds": 0.8681473028462975
       },
       "inline": {
         "n": 13,
@@ -282,88 +197,90 @@
         "threshold": 0.5,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.8,
-        "mean_teds": 0.8707083082142091
+        "accuracy": 0.7666666666666667,
+        "mean_teds": 0.8697279160573463
       },
       {
         "threshold": 0.55,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.8,
-        "mean_teds": 0.8707083082142091
+        "accuracy": 0.7666666666666667,
+        "mean_teds": 0.8697279160573463
       },
       {
         "threshold": 0.6,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.8,
-        "mean_teds": 0.8707083082142091
+        "accuracy": 0.7666666666666667,
+        "mean_teds": 0.8697279160573463
       },
       {
         "threshold": 0.65,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.8,
-        "mean_teds": 0.8707083082142091
+        "accuracy": 0.7666666666666667,
+        "mean_teds": 0.8697279160573463
       },
       {
         "threshold": 0.7,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.8,
-        "mean_teds": 0.8707083082142091
+        "accuracy": 0.7666666666666667,
+        "mean_teds": 0.8697279160573463
       },
       {
         "threshold": 0.75,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.8,
-        "mean_teds": 0.8707083082142091
+        "accuracy": 0.7666666666666667,
+        "mean_teds": 0.8697279160573463
       },
       {
         "threshold": 0.8,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.8,
-        "mean_teds": 0.8707083082142091
+        "accuracy": 0.7666666666666667,
+        "mean_teds": 0.8697279160573463
       },
       {
         "threshold": 0.85,
-        "kept": 29,
-        "coverage": 0.9666666666666667,
-        "accuracy": 0.8275862068965517,
-        "mean_teds": 0.8699445552954873
+        "kept": 30,
+        "coverage": 1.0,
+        "accuracy": 0.7666666666666667,
+        "mean_teds": 0.8697279160573463
       },
       {
         "threshold": 0.9,
-        "kept": 18,
-        "coverage": 0.6,
-        "accuracy": 0.7222222222222222,
-        "mean_teds": 0.8886143761242109
+        "kept": 27,
+        "coverage": 0.9,
+        "accuracy": 0.7407407407407407,
+        "mean_teds": 0.8638952153723601
       },
       {
         "threshold": 0.95,
-        "kept": 11,
-        "coverage": 0.36666666666666664,
-        "accuracy": 0.8181818181818182,
-        "mean_teds": 0.8732782369146005
+        "kept": 20,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.8,
+        "mean_teds": 0.8421309872922776
       }
     ],
     "review_load": {
       "required": 0,
-      "optional": 0,
+      "optional": 1,
       "required_per_item": 0.0,
-      "optional_per_item": 0.0,
+      "optional_per_item": 0.0333,
       "sections": 3,
       "required_per_section": 0.0,
-      "optional_per_section": 0.0,
+      "optional_per_section": 0.3333,
       "required_by_reason": {},
-      "optional_by_reason": {},
+      "optional_by_reason": {
+        "style_cosmetic": 1
+      },
       "flags": {
         "units": 30,
         "required_units": 0,
         "required_units_wrong": 0,
-        "wrong": 6,
+        "wrong": 7,
         "wrong_required": 0,
         "flag_precision": null,
         "flag_recall": 0.0
@@ -379,7 +296,7 @@
         "units": 25,
         "required_units": 0,
         "required_units_wrong": 0,
-        "wrong": 1,
+        "wrong": 2,
         "wrong_required": 0,
         "flag_precision": null,
         "flag_recall": 0.0
@@ -396,6 +313,14 @@
           "review": "none",
           "reasons": [],
           "scorer_gap": true
+        },
+        {
+          "id": "openstax/physics/2-2-speed-and-velocity/eq-007",
+          "review": "optional",
+          "reasons": [
+            "style_cosmetic"
+          ],
+          "scorer_gap": false
         },
         {
           "id": "openstax/physics/2-2-speed-and-velocity/eq-010",
@@ -422,78 +347,45 @@
           "scorer_gap": true
         }
       ]
-    },
-    "second_check": {
-      "mode": "shadow",
-      "versions": [],
-      "ran": 0,
-      "outcomes": {},
-      "final": {
-        "answered": 0,
-        "wrong": 0,
-        "auroc_vs_wrong": null,
-        "auroc_vs_wrong_excluding_scorer_gaps": null,
-        "would_flag": 0,
-        "would_flag_precision": null,
-        "would_flag_recall": null,
-        "would_flag_wrong_excluding_scorer_gaps": 0
-      },
-      "cheap_stage": {
-        "ran": 0,
-        "answered": 0,
-        "would_flag": 0,
-        "mean_p_meaning": null
-      },
-      "p_meaning": {},
-      "cost_usd": 0,
-      "per_equation_usd": 0.0,
-      "requests": 0
     }
   },
   "cost": {
-    "total_usd": 0.0969908,
-    "pipeline_usd": 0.0969908,
-    "per_item_usd": 0.0032330266666666667,
+    "total_usd": 0.0977736,
+    "pipeline_usd": 0.0977736,
+    "per_item_usd": 0.00325912,
     "per_item_unit": "equation",
     "model_calls": 30,
-    "verifier_usd": 0,
-    "verifier_per_item_usd": 0.0,
-    "verifier_requests": 0,
-    "budget_spent_usd": 0.0969908,
+    "budget_spent_usd": 0.048886799999999994,
     "budget_calls": 30,
     "dropped_usd": 0.0
   },
   "latency_ms": {
-    "p50": 1262.5,
-    "p95": 1849.45,
+    "p50": 0.0,
+    "p95": 0.0,
     "n": 30,
     "basis": "sum of model-call latencies per item (excludes rendering)"
   },
   "answers_file": {
     "by_step": {
-      "equation/claude-opus-5-5": {
+      "equation/claude-opus-5-6": {
         "calls": 30.0,
-        "input": 94019.0,
-        "cached": 86449.0,
-        "written": 2981.0,
-        "output": 2322.0,
-        "usd": 0.096991,
-        "steady_usd": 0.082682
+        "input": 94826.0,
+        "cached": 87348.0,
+        "written": 3012.0,
+        "output": 2369.0,
+        "usd": 0.097774,
+        "steady_usd": 0.083316
       }
     },
-    "steady_cost_usd": 0.082682,
-    "answers_file_hits": 0,
-    "answers_file_misses": 30,
-    "live_cost_usd": 0.096991,
-    "replayed_cost_usd": 0.0,
-    "answers_file_missed_because": {
-      "no answer recorded for this picture": 29,
-      "no answer recorded for this step": 1
-    }
+    "steady_cost_usd": 0.083316,
+    "answers_file_hits": 30,
+    "answers_file_misses": 0,
+    "live_cost_usd": 0.0,
+    "replayed_cost_usd": 0.097774
   },
   "recording": {
-    "run": "gold/runs/20261208T200259Z",
-    "sha": "ee7dae4103b186a8de9dc4f18028f72c132bd52f",
+    "run": "gold/runs/20261223T202031Z",
+    "sha": "f8bebbe5b2a71728d1f80772637987b474d06993",
     "files": [
       "items.jsonl",
       "report.json",

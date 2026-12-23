@@ -73,7 +73,7 @@ if TYPE_CHECKING:  # ink_strokes imports this module; the helpers are imported w
     from readablestem.pipeline import ink_strokes
 
 # Stored with every page's classification: raise it when a page can be classified differently.
-CLASSIFIER_VERSION = "page-type-v5.5"
+CLASSIFIER_VERSION = "page-type-v5.6"
 
 BBox = tuple[float, float, float, float]
 
@@ -181,10 +181,6 @@ ZIGZAG_MAX = 0.3  # share of turns that are sharp and reverse the last sharp tur
 SIG_GRID = 0.2  # pt / pt^2: perimeter and area rounded to this are compared for repeats
 SIG_TURN = 0.25  # rad: total turning rounded to this; coarse, as PDF coordinates are
 #                  written with few decimals and copies differ by rounding noise
-# A circle's arc (`_arc`), not a pen stroke: every turn per unit length within this share
-# of their mean, all one way. A printed seal's open ring turns evenly; a pen's curvature
-# changes as it goes.
-ARC_SPREAD = 0.25
 
 # Pen consistency (filled ribbons only): one pen gives one ribbon width. Share of filled
 # strokes whose width is within PEN_BAND x the median of strokes of the same colour.
@@ -1582,15 +1578,13 @@ def _candidate(
         ok, machine = False, True  # a blob (disc, region, island), not a pen ribbon
     if ok and zig > ZIGZAG_MAX:
         ok, machine = False, True  # jagged: random-step decorations, random walks
-    if ok and not closed and _arc(pts):
-        ok, machine = False, True  # a circle's arc: a printed seal's open ring
     return _Candidate(box, sig, ok, filled and closed, ribbon, sources, colour, machine)
 
 
 def pen_line(items: Sequence[Any], width: float) -> bool:
     """One open stroked path that the pen tests take for a pen stroke at any length: its
     subpaths run on end to end as one line, which has enough points, bends more than half
-    a circle, is not jagged and is not a circle's arc (`_candidate`, with no
+    a circle and is not jagged (`_candidate`, with no
     STROKE_MAX_SIDE). For layout's small drawings (`_leftover_drawings`): a signature or a
     wavy underline runs past the size limit that keeps plot lines and frames out of the
     page's own ink count, which this does not change."""
@@ -1604,18 +1598,6 @@ def pen_line(items: Sequence[Any], width: float) -> bool:
         curves, lines = curves + c, lines + n
     found = _candidate(pts, curves, lines, False, False, width, None, (), max_side=math.inf)
     return found is not None and found.stroke
-
-
-def _arc(pts: Sequence[tuple[float, float]]) -> bool:
-    """The line turns one way at an even rate (ARC_SPREAD): a circle's arc, printed."""
-    rates = []
-    for a, b, c in zip(pts, pts[1:], pts[2:], strict=False):
-        ux, uy, vx, vy = b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]
-        run = (math.hypot(ux, uy) + math.hypot(vx, vy)) / 2
-        if run:
-            rates.append(math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) / run)
-    mean = sum(rates) / len(rates) if rates else 0.0
-    return bool(mean) and all(abs(r - mean) <= ARC_SPREAD * abs(mean) for r in rates)
 
 
 def _size_twin_share(boxes: Sequence[BBox]) -> float:
@@ -2045,13 +2027,13 @@ def _pen_like(ink: InkStats) -> bool:
     return ink.pen_share >= PEN_SHARE_MIN
 
 
-def _machine_drawn(ink: InkStats) -> bool:
-    """Evidence that the drawings are made by a program: the complex shapes repeat
-    exactly (glyph outlines of text turned into outlines, stamped shapes), or most of them
-    fail the pen-stroke tests (smooth arcs, outlines, blobs)."""
-    if ink.candidates < VECTOR_MIN_PATHS:
-        return False
-    return ink.repeat_share > INK_MAX_REPEATS or ink.strokes * 2 < ink.candidates
+def _hidden_page(text: TextStats, coverage: float) -> bool:
+    """The hidden-ratio rule (C1.2): more hidden than visible text, or a page image with a
+    hidden layer, is a picture or ink page whatever its visible text (a scan with a visible
+    "Downloaded from" stamp; notes under a typed template header)."""
+    return text.untrusted >= OCR_MIN and (
+        text.untrusted >= text.visible_chars or coverage >= SCAN_COVERAGE
+    )
 
 
 def decide(
@@ -2117,12 +2099,7 @@ def decide(
             kind, trust, ROUTE[kind], reasons + (extra or []), text, ink, image_coverage, producer
         )
 
-    # Hidden-ratio rule (C1.2): more hidden than visible text, or a page image with a
-    # hidden layer, is a picture or ink page whatever its visible text (a scan with a
-    # visible "Downloaded from" stamp; notes under a typed template header).
-    hidden_page = untrusted >= max(OCR_MIN, text.visible_chars) or (
-        image_coverage >= SCAN_COVERAGE and untrusted >= OCR_MIN
-    )
+    hidden_page = _hidden_page(text, image_coverage)
     if hidden_page:
         reasons.append("hidden_ratio")
     # A text layer that does not cover the content (module constants: a watermark over a
@@ -2153,29 +2130,17 @@ def decide(
     if image_coverage >= SCAN_COVERAGE and picture:
         return result("scan_ocr" if ocr else "scan_no_text")
     if untrusted >= OCR_MIN:
-        # A hidden layer and no picture of a page: over vector ink (clean, or rows of
-        # writing the checks rejected, or ink not analysed) it is a handwriting
-        # recognition layer. Over machine-drawn vector content (text turned into
-        # outlines, stamped shapes: what an OCR program writes over a vector page) the
-        # page is drawings: the hidden layer is dropped and the drawings are read as
-        # figures. Marks with no such evidence under a hidden layer and no visible text
-        # are pen strokes too simple for the stroke test (a letter written as one curve):
-        # handwriting, as before the machine-drawing rule.
+        # A hidden layer that is not over a picture of a page. Over pen strokes it is a
+        # handwriting recogniser's; over other drawings (text turned into outlines, a slide's
+        # diagram) an OCR program's: the page is drawings, not a scan, so it is never refused as
+        # one, and the page reader reads its picture (`reader_route.OUTLINED_TEXT`).
+        kind = "scan_ocr"
         if image_coverage < SCAN_COVERAGE:
             if some_ink or written_rows or not ink.analysed:
-                return result("handwritten_ocr", ["invisible_without_image"])
-            if _machine_drawn(ink):
-                return result("vector_no_text", ["invisible_without_image"])
-            if not text.visible_chars and ink.marks >= VECTOR_MIN_PATHS:
-                return result("handwritten_ocr", ["invisible_without_image"])
-        if image_coverage == 0 and ink.marks:
-            # No picture at all, so not a scan. Under a typed title: pen strokes (a few
-            # that pass the stroke tests) are a note, anything else drawings (a diagram
-            # whose labels an OCR program read), whose hidden layer is dropped.
-            if ink.strokes >= ROW_MIN_STROKES:
-                return result("handwritten_ocr", ["invisible_without_image"])
-            return result("vector_no_text", ["invisible_without_image"])
-        return result("scan_ocr", ["invisible_without_image"])
+                kind = "handwritten_ocr"
+            elif ink.marks:
+                kind = "vector_no_text"
+        return result(kind, ["invisible_without_image"])
     if ink.marks >= VECTOR_MIN_PATHS or ink.candidates >= VECTOR_MIN_PATHS or image_coverage > 0:
         return result("vector_no_text", ["little_text"])
     if text.visible_chars:
@@ -2410,13 +2375,9 @@ def refusal_code(pages: Sequence[PageType]) -> str | None:
 def clearly_convertible(text: TextStats, coverage: float) -> bool:
     """A page that is a typed page whatever its ink: enough visible text, and not the
     hidden-ratio rule. The upload probe stops at the first one."""
-    untrusted = text.untrusted
-    hidden_page = untrusted >= max(OCR_MIN, text.visible_chars) or (
-        coverage >= SCAN_COVERAGE and untrusted >= OCR_MIN
-    )
     return (
         text.visible_chars >= TEXT_MIN
-        and not hidden_page
+        and not _hidden_page(text, coverage)
         and not _text_misses_picture(text, coverage)
     )
 

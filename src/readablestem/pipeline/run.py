@@ -106,7 +106,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel
 
 from readablestem.config import ConfigError, Settings
-from readablestem.core import triage
+from readablestem.core import page_checks, triage
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import (
     BBox,
@@ -174,7 +174,7 @@ log = logging.getLogger(__name__)
 
 # Raise it when what a conversion stores or writes changes, with an entry in CHANGELOG.md; what the
 # release before does with the new values goes in docs/deploy.md ("Roll back").
-PIPELINE_VERSION = "0.5.36"
+PIPELINE_VERSION = "0.5.37"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
@@ -519,6 +519,7 @@ _KEY_SETTINGS = (
     "model_provider",
     "main_model",
     "cheap_model",
+    "anthropic_step_models",
 )
 # The packages whose code and prompts make a fix out of a model's answer.
 _CONVERSION_PACKAGES = ("core", "models", "pipeline", "source")
@@ -790,7 +791,6 @@ def _run_step(
             # The main model says there is no equation and what the PDF has there is not
             # prose (no characters, or a drawing's labels): it is a picture, and the figure
             # step describes it as any other, with its characters in reach.
-            labels = bool(not_equation.typed_words(element))
             element = not_equation.as_figure(element)
             fix = figure_step.describe(
                 element,
@@ -798,7 +798,6 @@ def _run_step(
                 client=recorder,
                 settings=settings,
                 context_text=task.context_text,
-                labels=labels,
             )
     except BudgetExceeded as exc:
         stop.trip(exc.scope)
@@ -1073,10 +1072,7 @@ class _Run:
         The neighbours are only read for an inline equation, which is read with its line."""
         if element.kind is not Kind.EQUATION:
             return
-        # (a picture equation whose outline decode is complete has no text and still has the
-        # characters its marks are)
-        decoded = element.outline is not None and element.outline.complete
-        if element.glyphs is not None or not (element.text or decoded):
+        if element.glyphs is not None or not element.text:
             return
         reach = element.display == "inline"
         parent = self.parents.get(element.parent_id or "")
@@ -1281,7 +1277,7 @@ def _prompt_versions(fixes: list[Fix]) -> dict[str, str]:
     """The prompt each step sends first, overridden by the versions actually sent."""
     versions = {
         "equation": equation_step.PROMPT_VERSION,
-        "figure": figure_step.LONG_PROMPT_VERSION,
+        "figure": figure_step.PROMPT_VERSION,
         "table": table_step.PROMPT_VERSION,
     }
     used: defaultdict[str, set[str]] = defaultdict(set)
@@ -2200,10 +2196,10 @@ def _convert(
             omitted_notes.setdefault(page, Counter()).update(lost)
         if image_summary is not None:
             page_reader_build.add_to_records(image_summary.per_page, omitted_notes)
-    if settings.image_pages_vector_checks and vector_pages and image_built:
-        image_page_vector.add_checks(elements, run.fixes, vector_pages)
     stops: list[NotFinished] = []
     watch.stage("assemble")
+    # Every formula is read: the characters the file's fonts store wrongly are known now.
+    elements, run.fixes, misnamed = equation_step.believe_fonts(elements, run.fixes, settings)
     elements, run.fixes = table_math.settle(elements, run.fixes)
     # A box the main model says is no equation goes back to what the PDF has there: words
     # (typed characters) or a figure (a picture, described in its step); nobody decides it.
@@ -2293,6 +2289,7 @@ def _convert(
         triage.stamp(run.fixes.values())
         ordered = _ordered_fixes(elements, run.fixes)
         html = render()
+    triage.join_places(ordered, elements)  # after the last decision was raised
     _send(stage_progress, "checks")
     watch.stage("checks")
     checks = html_checks.static_checks(html)
@@ -2367,6 +2364,7 @@ def _convert(
         *repaired,
         *image_page.notices(image_built),
         *page_order.notices(order_summary.stopped_pages, order_summary.unchecked_pages),
+        *([page_checks.make("signs_misnamed", count=misnamed)] if misnamed else []),
     ]
     derived = [
         *notice_rules.from_fixes(elements, ordered),

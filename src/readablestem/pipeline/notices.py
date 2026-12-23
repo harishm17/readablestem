@@ -27,7 +27,8 @@ written by the steps (the figure and table work only set their fix fields):
   the document, so a converted handwritten page has its notice too;
 - `layer_words_noted` (optional): the pages that have a note of kind "layer" (`from_layer_notes`),
   one line for the document with the first page and how many: words the reading had left out
-  were put back from the page's own text, noted for the reviewer, never for the student;
+  were put back from the page's own text, or a number, sign or unit differs from it; noted for
+  the reviewer, never for the student;
 - `colour_only` (optional): a figure with `FigureFix.colour_only`;
 - `long_description_missing` (optional): a chart or diagram without a long
   description, when long descriptions are on;
@@ -62,7 +63,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 
 from readablestem.core import triage
-from readablestem.core.page_checks import NOT_HANDLED_CODES, TABLE, Section, make
+from readablestem.core.page_checks import TABLE, Section, make
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
     DocumentResult,
@@ -146,9 +147,8 @@ DERIVED_CODES = frozenset(
 # "Handled in this file", never listed as left out (F-043): the
 # table's rows of section "handled".
 # The language is a check on the document (SW20a): the owner confirms or changes it before the
-# file is "Ready to post" (`web.states`), whatever `review` an older stored notice has:
-# `LANGUAGE_CODES`, the table's rows that are always listed as not handled.
-LANGUAGE_CODES = NOT_HANDLED_CODES
+# file is "Ready to post", and the answer (`text_pass.set_document_language`) takes these off.
+LANGUAGE_CODES = frozenset({"lang_assumed", "lang_mixed"})
 
 # A PDF repaired when it was opened (`source_facts.repair_notices`). `file_cut_off`: its last
 # pages are empty. It is required until the owner continues with the pages before them
@@ -184,11 +184,11 @@ def continue_cut_off(result: DocumentResult) -> DocumentResult:
 
 
 def section(notice: Notice) -> Section:
-    """ "Handled in this file" for what was found and converted, "Not
-    handled in this file" for the other required and none, "Worth a look" for optional."""
+    """Where the row says, else "Not handled in this file" for a line that holds the document
+    and for the other required and none, "Worth a look" for optional."""
     row = TABLE.get(notice.code)
-    if row is not None and row.section is not None:
-        return row.section
+    if row is not None and (row.section is not None or row.holds):
+        return row.section or "not_handled"
     return "worth_checking" if notice.review == "optional" else "not_handled"
 
 
@@ -200,7 +200,7 @@ def _not_rebuilt(fix: Fix) -> bool:
 
 
 def _missing_long_description(fix: Fix) -> bool:
-    """A chart or diagram described with the long-description prompt but left without
+    """A chart or diagram asked for a long description but left without
     one: the figures work's own rule (`figure_step.long_description_missing`)."""
     from readablestem.pipeline import figure_step
 
@@ -296,7 +296,7 @@ def current(result: DocumentResult) -> list[Notice]:
     notices of every other code, in page and reading order.
 
     Whether a figure was asked for a long description is in its own model calls
-    (the long prompt's version), so the notice follows the fix as it is now.
+    (the prompt's version), so the notice follows the fix as it is now.
     """
     derived = [
         *from_fixes(result.elements, result.fixes),
@@ -343,7 +343,7 @@ def from_runs(elements: Iterable[Element]) -> list[Notice]:
 
 def from_layer_notes(elements: Iterable[Element]) -> list[Notice]:
     """`layer_words_noted` for the pages with a note of kind "layer" (words the reading had
-    left out, put back from the page's own text): "Worth a look",
+    left out, put back from the page's own text, or a number that differs from it): "Worth a look",
     never a decision, one line for the document with the first page and how many pages. The
     notes are the reviewer's, so this line is how an instructor finds them."""
     pages = sorted({e.page for e in elements if any(n.kind == "layer" for n in e.notes)})

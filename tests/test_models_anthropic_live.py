@@ -2,7 +2,7 @@
 
 Run with: uv run pytest -m live_model tests/test_models_anthropic_live.py
 
-One tiny rendered equation goes to claude-haiku-5-5 through AnthropicVisionClient, with the
+One tiny rendered equation goes to claude-sonnet-5-6 through AnthropicVisionClient, with the
 equation step's real output schema and prompt, so the request the app sends (images,
 cached instructions, structured output, effort) is accepted by the API. The job budget is
 capped at $0.05, so the spend guard itself refuses to go over it; the expected spend is a
@@ -25,7 +25,7 @@ from readablestem.pipeline.equation_step import EquationOutput
 pytestmark = pytest.mark.live_model
 
 MAX_USD = 0.05
-MODEL = "claude-haiku-5-5"
+MODEL = "claude-sonnet-5-6"
 
 
 def render_equation_png() -> bytes:
@@ -43,7 +43,7 @@ def live_settings() -> Settings:
     return settings
 
 
-def test_haiku_transcribes_a_rendered_equation():
+def test_claude_transcribes_a_rendered_equation():
     settings = live_settings()
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=MAX_USD), max_usd=MAX_USD, max_calls=2)
     client = AnthropicVisionClient(settings, budget)

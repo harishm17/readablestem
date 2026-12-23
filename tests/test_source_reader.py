@@ -336,8 +336,11 @@ def _cells(*rows: str, marked: bool) -> str:
     return out + "</w:tbl>"
 
 
-def word(body: str, rels: str = "", styles: str = "") -> bytes:
+def word(body: str, rels: str = "", styles: str = "", fonts: str = "") -> bytes:
     parts = office.docx_parts()
+    if fonts:
+        table = f'{office.HEAD}<w:fonts xmlns:w="{office.W_NS}">{fonts}</w:fonts>'
+        parts["word/fontTable.xml"] = table
     document = (
         str(parts["word/document.xml"])
         .replace("<w:document ", f'<w:document xmlns:m="{M_NS}" ', 1)
@@ -445,11 +448,94 @@ def test_a_word_file_gives_its_structure_its_equations_and_leaves_hidden_text_ou
     assert docx_reader.HEADER_CHECK in flagged[second.id]
     assert {n.code for n in reading.notices} >= {"word_hidden_text"}
     # a formula in a cell the checks refuse stays in the cell as TeX, so the table is a
-    # required decision for the owner, as a LaTeX source's table is (and a heading's here)
+    # required decision for the owner, as a LaTeX source's table is
     held = reading.fixes[unread.id]
     assert (held.status, held.review) == (Status.NEEDS_REVIEW, "required")
     assert any(c.code == docx_reader.FORMULA_UNREAD for c in held.checks if not c.passed)
     assert unread.table is not None and "\\phantom" in unread.table.cells[-1].text
+
+
+@needs_pandoc
+def test_a_word_runs_look_is_its_own_or_its_styles_through_what_they_are_based_on():
+    def style(kind: str, name: str, base: str, props: str) -> str:
+        return (
+            f'<w:style w:type="{kind}" w:styleId="{name}"><w:name w:val="{name}"/>'
+            f'<w:basedOn w:val="{base}"/><w:rPr>{props}</w:rPr></w:style>'
+        )
+
+    def run(words: str, props: str = "") -> str:
+        return f'<w:r><w:rPr>{props}</w:rPr><w:t xml:space="preserve">{words} </w:t></w:r>'
+
+    def paragraph(name: str, *runs: str) -> str:
+        return f'<w:p><w:pPr><w:pStyle w:val="{name}"/></w:pPr>{"".join(runs)}</w:p>'
+
+    def font(name: str) -> str:
+        return f'<w:rFonts w:ascii="{name}"/>'
+
+    styles = (
+        style("paragraph", "Answer", "Normal", "<w:vanish/>")
+        + style("paragraph", "AnswerLong", "Answer", "<w:b/>")
+        + style("character", "Struck", "", "<w:dstrike/>")
+        + style("character", "StruckBold", "Struck", "<w:b/>")
+        + style("character", "Listing", "", font("Plain Pitch"))
+        + style("character", "ListingBold", "Listing", "<w:b/>")
+    )
+    fonts = "".join(
+        f'<w:font w:name="{name}"><w:pitch w:val="{pitch}"/></w:font>'
+        for name, pitch in (("Plain Pitch", "fixed"), ("Mono Gothic", "variable"))
+    )
+    body = (
+        paragraph("AnswerLong", run("HIDDEN"), run("shown", '<w:vanish w:val="0"/>'))
+        + paragraph("Answer", run("HIDDEN"))
+        + paragraph(
+            "Normal",
+            run("Then"),
+            run("old", '<w:rStyle w:val="StruckBold"/>'),
+            run("a=1", '<w:rStyle w:val="ListingBold"/>'),
+            run("b=2", font("Courier New")),  # not in the font table: known by its name
+            run("words", font("Mono Gothic")),
+        )
+    )
+    reading = read_word(word(body, styles=styles, fonts=fonts))
+    first, second = reading.elements
+    assert (first.text, second.text) == ("shown", "Then old a=1 b=2 words")
+    marked = {(r.kind, second.text[r.start : r.end]) for r in second.runs}
+    assert marked == {("deleted", "old"), ("code", "a=1 b=2")}
+
+
+OMML_HALF = (
+    "<m:oMath><m:f><m:num><m:r><m:t>a+1</m:t></m:r></m:num>"
+    "<m:den><m:r><m:t>b</m:t></m:r></m:den></m:f></m:oMath>"
+)
+
+
+@needs_pandoc
+def test_a_formula_keeps_its_structure_wherever_a_word_file_puts_it():
+    def styled(style: str, words: str, inside: str = OMML_HALF) -> str:
+        return (
+            f'<w:p><w:pPr><w:pStyle w:val="{style}"/></w:pPr>'
+            f'<w:r><w:t xml:space="preserve">{words} </w:t></w:r>{inside}</w:p>'
+        )
+
+    styles = "".join(
+        f'<w:style w:type="paragraph" w:styleId="{i}"><w:name w:val="{n}"/></w:style>'
+        for i, n in (("DefTerm", "Definition Term"), ("Def", "Definition"), ("Cap", "caption"))
+    )
+    body = styled("DefTerm", "Speed") + styled("Def", "is") + styled("Def", "and", "")
+    body += styled("Heading1", "On") + _cells("a|b", marked=True) + styled("Cap", "Rates")
+    reading = read_word(word(body, styles=styles))
+    latex = {i: f.equation.latex for i, f in reading.fixes.items() if f.equation is not None}
+    assert set(latex.values()) == {r"\frac{a + 1}{b}"}
+    entry = next(e for e in reading.elements if e.term_end)
+    markers = [f"\u27e6{e.id}\u27e7" for e in reading.elements if e.parent_id == entry.id]
+    assert entry.text == f"Speed {markers[0]} is {markers[1]}"
+    assert entry.text[: entry.term_end] == f"Speed {markers[0]}"
+    heading = next(e for e in reading.elements if e.kind is Kind.HEADING)
+    inside = next(e for e in reading.elements if e.parent_id == heading.id)
+    assert heading.text == f"On \u27e6{inside.id}\u27e7" and len(latex) == 3
+    grid = next(e.table for e in reading.elements if e.table)
+    assert grid.caption_latex == r"\text{Rates } \frac{a + 1}{b}"
+    assert "a plus 1 over b" in (grid.caption or "")
 
 
 @pytest.mark.parametrize(

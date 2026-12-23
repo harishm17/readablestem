@@ -86,6 +86,7 @@ def open_page(browser, site, *, viewport=DESKTOP, javascript: bool = True):
 
 
 def strict_axe(page, axe_source: str) -> list[dict]:
+    page.emulate_media(reduced_motion="reduce")  # ends a colour fade, which axe would measure
     page.add_script_tag(content=axe_source)
     results = page.evaluate(
         "async (tags) => await axe.run(document, "

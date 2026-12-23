@@ -6,7 +6,7 @@
 
 The development documents of `data/dev-v2` (36 pages: chemistry sections, matrices, exercises) as
 synthetic scans (`eval pipeline --task document --set dev-v2 --part dev --scanned`), read by
-`claude-opus-5-5` at effort low and 200 dpi, as in docs/eval-image-pages.md. Development material
+`claude-opus-5-6` at effort low and 200 dpi, as in docs/eval-image-pages.md. Development material
 only: the held-out and check parts are never touched. Answers are recorded in one file
 (`.local/hw-accuracy/typed/answers.jsonl`, seeded with the recording of that document's
 Opus run), so the first measurement's arm replays at no cost under the code and prompt it was
@@ -39,7 +39,7 @@ SECTIONS = [
 
 def cmd_run(args: argparse.Namespace) -> int:
     os.environ["FEATURE_IMAGE_PAGES"] = "true"
-    os.environ["IMAGE_PAGES_MODEL"] = "claude-opus-5-5"
+    os.environ["IMAGE_PAGES_MODEL"] = "claude-opus-5-6"
     os.environ.pop("IMAGE_PAGES_DPI", None)
     os.environ.pop("ANTHROPIC_EFFORT_IMAGE_PAGES", None)
     for item in args.env or []:

@@ -11,7 +11,7 @@ from test_eval_support import (
     settings,
 )
 
-OPUS, SONNET = "claude-opus-5-5", "claude-sonnet-5-5"
+OPUS, SONNET = "claude-opus-5-6", "claude-sonnet-5-6"
 
 
 # ------------------------------------------------------------------ the settings
@@ -24,9 +24,7 @@ def test_claude_run_is_judged_by_opus_whatever_its_own_main_model_is():
                 model_provider="anthropic",
                 anthropic_api_key="sk-ant-test",
                 anthropic_main_model=main_model,
-                anthropic_cheap_model=SONNET if main_model == OPUS else "claude-haiku-5-5",
+                anthropic_cheap_model=SONNET if main_model == OPUS else OPUS,
             )
         )
         assert (run.model_provider, run.main_model) == ("anthropic", OPUS)
-        # the judge never changes model inside a call
-        assert run.anthropic_refusal_fallback is False

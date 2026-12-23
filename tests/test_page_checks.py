@@ -128,6 +128,24 @@ def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text() -> None:
     assert [n.code for n in notices.from_layer_notes(built.elements)] == ["layer_words_noted"]
 
 
+@pytest.mark.parametrize(
+    ("printed", "read"), [("5.2 kg", "5.3 kg"), ("-5.2 kg", "5.2 kg"), ("5.2 kg", "5.2 g")]
+)
+def test_a_wrong_digit_sign_or_unit_in_a_sentence_is_noted_and_not_changed(
+    printed: str, read: str
+) -> None:
+    line = "We found that a load of {} was moved by the crane on the first day."
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 200), line.format(printed), fontsize=11)
+    built = _built(f"<page_html><p>{line.format(read)}</p></page_html>")
+    built.elements[:] = [e.model_copy(update={"source_hint": "L1"}) for e in built.elements]
+    layer_check_page(doc.tobytes(), 0, built, "", None)
+    (paragraph,) = [e for e in built.elements if e.kind is Kind.PARAGRAPH]
+    assert paragraph.text == line.format(read)
+    (note,) = paragraph.notes
+    assert note.kind == "layer" and all(w in note.text for w in {*printed.split(), *read.split()})
+
+
 def test_a_word_dropped_between_two_inline_equations_comes_back_in_its_own_place() -> None:
     """Words between two inline equations are offset from the start of the paragraph's text, so
     the dropped word goes between its own neighbours and not at another space."""

@@ -44,17 +44,17 @@ and never linked may carry another license.
 
 ## Python packages (`uv.lock`)
 
-82 packages. "Where" is the first of: the image, the development tools,
+80 packages. "Where" is the first of: the image, the development tools,
 the browser checks.
 
 | Package | Version | License, as the package states it | Where | Why it is here |
 |---|---|---|---|---|
-| `alembic` | 1.20.0 | MIT | image | database migrations (migrations/) |
+| `alembic` | 1.20.1 | MIT | image | database migrations (migrations/) |
 | `annotated-doc` | 0.0.5 | MIT | image | needed by fastapi |
 | `annotated-types` | 0.8.0 | MIT | image | needed by pydantic |
-| `anthropic` | 1.15.0 | MIT | image | the client for the Claude models (models/anthropic_client.py) |
-| `anyio` | 4.15.1 | MIT | image | needed by anthropic, httpx, httpx2 and 3 more |
-| `authlib` | 1.9.1 | BSD-3-Clause | image | sign-in with an identity provider (web/auth.py) |
+| `anthropic` | 2.25.0 | Apache-2.0 | image | the client for the Claude models (models/anthropic_client.py) |
+| `anyio` | 4.15.1 | MIT | image | needed by anthropic, fastapi, httpx and 4 more |
+| `authlib` | 1.10.0 | BSD-3-Clause | image | sign-in with an identity provider (web/auth.py) |
 | `certifi` | 2026.10.23 | MPL-2.0 | image | needed by httpcore, httpx |
 | `cffi` | 2.1.1 | MIT-0 | image | needed by cryptography |
 | `click` | 8.5.0 | BSD-3-Clause | image | needed by uvicorn |
@@ -63,16 +63,15 @@ the browser checks.
 | `defusedxml` | 0.7.1 | PSFL | image | every XML parse of the app: MathML, LaTeXML's output, export checks |
 | `docstring-parser` | 0.18.0 | MIT | image | needed by anthropic |
 | `execnet` | 2.1.2 | MIT | development | needed by pytest-xdist |
-| `fastapi` | 0.143.3 | MIT | image | the web app's routes |
+| `fastapi` | 0.168.4 | MIT | image | the web app's routes |
 | `fasteners` | 0.20 | Apache-2.0 | development | needed by pgserver |
 | `flatbuffers` | 25.12.19 | Apache 2.0 | image | needed by onnxruntime |
-| `fonttools` | 4.69.1 | MIT | development | reads the outline fonts that scripts/build_outline_table.py turns into the shipped glyph table; never in the image |
 | `greenlet` | 3.5.6 | MIT AND PSF-2.0 | browser checks | needed by playwright |
 | `h11` | 0.16.0 | MIT | image | needed by httpcore, httpcore2, uvicorn |
 | `httpcore` | 1.0.9 | BSD-3-Clause | image | needed by httpx |
 | `httpcore2` | 2.13.1 | BSD-3-Clause | image | needed by httpx2 |
 | `httptools` | 0.8.0 | MIT | image | needed by uvicorn |
-| `httpx` | 0.28.1 | BSD-3-Clause | image | outgoing HTTP: model transports, the table model download at build, corpus fetchers of the eval tools |
+| `httpx` | 0.29.0 | BSD-3-Clause | image | outgoing HTTP: model transports, the table model download at build, corpus fetchers of the eval tools |
 | `httpx2` | 2.13.1 | BSD-3-Clause | image | needed by anthropic, openai |
 | `httpx2-jsfetch` | 1.0 | BSD-3-Clause | image | needed by httpx2 |
 | `idna` | 3.20 | BSD-3-Clause | image | needed by anyio, httpx, httpx2 |
@@ -86,42 +85,41 @@ the browser checks.
 | `mako` | 1.4.3 | MIT | image | needed by alembic |
 | `markupsafe` | 3.0.4 | BSD-3-Clause | image | escaping of text placed into HTML |
 | `networkx` | 3.7 | BSD-3-Clause | image | needed by pymupdf-layout |
-| `numpy` | 2.5.4 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | image | image arrays for the table models; required by py3langid |
-| `onnxruntime` | 1.31.0 | MIT License | image | runs the layout models and SLANet-plus on the CPU |
-| `openai` | 3.35.1 | Apache-2.0 | image | the client for OpenAI models (models/openai_client.py) |
+| `numpy` | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | image | image arrays for the table models; required by py3langid |
+| `onnxruntime` | 1.32.0 | MIT License | image | runs the layout models and SLANet-plus on the CPU |
+| `openai` | 3.76.0 | Apache-2.0 | image | the client for OpenAI models (models/openai_client.py) |
 | `opentelemetry-api` | 1.45.2 | Apache-2.0 | image | needed by anthropic, fastapi |
 | `packaging` | 26.3 | Apache-2.0 OR BSD-2-Clause | image | needed by onnxruntime, pytest |
 | `pgserver` | 0.1.4 | not stated | development | an embedded PostgreSQL for local tests |
 | `pillow` | 13.0.0 | MIT-CMU | image | page and figure pictures: decode, crop, encode |
 | `platformdirs` | 4.12.4 | MIT | development | needed by pgserver |
-| `playwright` | 1.64.0 | Apache-2.0 | browser checks | headless Chromium for the axe scans, the browser tests and equation rendering in the evals |
-| `pluggy` | 1.6.0 | MIT | development | needed by pytest |
+| `playwright` | 1.66.1 | Apache-2.0 | browser checks | headless Chromium for the axe scans, the browser tests and equation rendering in the evals |
+| `pluggy` | 1.6.0 | MIT | development | needed by pytest, pytest-xdist |
 | `protobuf` | 7.36.2 | 3-Clause BSD License | image | needed by onnxruntime |
 | `psutil` | 7.2.2 | BSD-3-Clause | development | needed by pgserver |
 | `psycopg` | 3.3.6 | LGPL-3.0-only | image | the PostgreSQL driver of the hosted app |
 | `psycopg-binary` | 3.3.6 | LGPL-3.0-only | image | needed by psycopg |
 | `py3langid` | 0.4.0 | BSD-3-Clause | image | the language of a document and of passages in another language (pipeline/language.py) |
 | `pycparser` | 3.0 | BSD-3-Clause | image | needed by cffi |
-| `pydantic` | 2.14.1 | MIT | image | the data model of results and of model replies |
-| `pydantic-core` | 2.50.1 | MIT | image | needed by pydantic |
-| `pydantic-settings` | 2.16.0 | MIT | image | settings from the environment |
-| `pyee` | 13.0.1 | MIT | browser checks | needed by playwright |
+| `pydantic` | 2.14.4 | MIT | image | the data model of results and of model replies |
+| `pydantic-core` | 2.50.5 | MIT | image | needed by pydantic |
+| `pydantic-settings` | 2.16.4 | MIT | image | settings from the environment |
 | `pygments` | 2.21.0 | BSD-2-Clause | development | needed by pytest |
 | `pymupdf` | 1.28.2 | Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License | image | reads PDFs: text, pictures, structure; renders pages |
 | `pymupdf-layout` | 1.28.2 | Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License | image | table proposals only (pipeline/tables.py); ruled out for reading order and as a witness |
-| `pytest` | 9.1.1 | MIT | development | the test runner |
+| `pytest` | 9.2.0 | MIT | development | the test runner |
 | `pytest-timeout` | 2.4.0 | MIT | development | a time limit for each test |
-| `pytest-xdist` | 3.8.0 | MIT | development | runs tests in parallel |
+| `pytest-xdist` | 3.9.0 | MIT | development | runs tests in parallel |
 | `python-docx` | 1.2.0 | MIT | development | the tests open the Word export with it; never in the image |
 | `python-dotenv` | 1.2.4 | BSD-3-Clause | image | needed by pydantic-settings, uvicorn |
-| `python-multipart` | 0.0.32 | Apache-2.0 | image | parses upload forms for the web app |
+| `python-multipart` | 0.0.37 | Apache-2.0 | image | parses upload forms for the web app |
 | `pyyaml` | 6.0.3 | MIT | image | needed by pymupdf-layout, uvicorn |
-| `ruff` | 0.17.1 | MIT | development | the linter and formatter |
+| `ruff` | 0.17.8 | MIT | development | the linter and formatter |
 | `sniffio` | 1.3.1 | MIT OR Apache-2.0 | image | needed by anthropic, openai |
-| `sqlalchemy` | 2.1.5 | MIT | image | the database layer |
+| `sqlalchemy` | 2.1.10 | MIT | image | the database layer |
 | `starlette` | 1.7.0 | BSD-3-Clause | image | needed by fastapi |
 | `structlog` | 26.1.0 | MIT OR Apache-2.0 | image | structured logs with content-free fields |
-| `truststore` | 0.10.4 | MIT | image | needed by httpcore2, httpx2 |
+| `truststore` | 0.10.5 | MIT | image | needed by anthropic, httpcore2, httpx2 |
 | `ty` | 0.0.89 | MIT License | development | the type checker |
 | `typing-extensions` | 4.16.0 | PSF-2.0 | image | needed by alembic, anthropic, anyio and 13 more |
 | `typing-inspection` | 0.4.4 | MIT | image | needed by fastapi, pydantic, pydantic-settings |
@@ -146,5 +144,5 @@ the browser checks.
 | `pandoc` | Debian package | 3.1.11.1+ds-2 | GPL-2.0-or-later; only ever run as a child process | always | writes the Word download from the finished HTML (pipeline/export_docx.py); reads an uploaded Word file into a tree (source/pandoc.py, source/docx_reader.py) when FEATURE_WORD_SOURCE is on |
 | `tini` | Debian package | not fixed: Debian's security updates for trixie; the build prints its version | MIT | always | pid 1 of the container: forwards signals and reaps what a killed sandbox leaves behind |
 | `util-linux` | Debian package | not fixed: Debian's security updates for trixie; part of the base system | GPL-2.0-or-later and others; only ever run as a child process | INSTALL_LATEXML=true | prlimit, which sets the limits of a sandboxed child |
-| `ghcr.io/astral-sh/uv` | base image | 0.13.4 @ sha256:9f130421e930 | Apache-2.0 OR MIT | always | the installer of the build stage; not in the runtime image |
+| `ghcr.io/astral-sh/uv` | base image | 0.13.16 @ sha256:492bbd8e3e2c | Apache-2.0 OR MIT | always | the installer of the build stage; not in the runtime image |
 | `python` | base image | 3.12-slim-trixie @ sha256:a6e34c598f24 | PSF-2.0 (CPython); Debian's packages under their own free licenses | always | the base image of every stage: Debian trixie (slim) with CPython 3.12 |

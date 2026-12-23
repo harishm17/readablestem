@@ -26,7 +26,7 @@
 {%- if not n and not note_rows %}none{% endif -%}
 {%- endmacro %}
 
-{% from "_review_shared.html" import error_line, speech_lines, latex_field, alt_fields, figure_choices, figure_fallback, keep_original, own_choices, own_notes with context %}
+{% from "_review_shared.html" import error_line, speech_lines, latex_field, alt_fields, figure_choices, figure_fallback, keep_original, own_choices, own_notes, same_places with context %}
 {% from "components/fields.html" import field, field_classes, field_error, field_aria %}
 {% from "_review_shared.html" import hidden_fields as shared_hidden with context %}
 {# Every decision form: the CSRF token, the view to come back to (and the list's filter), and
@@ -238,6 +238,39 @@
 {{ report_link(job.id, eid, item.label) }}
 {% endmacro %}
 
+{# The cards of a group's members, folded: each can be decided on its own. #}
+{% macro member_cards(card, summary) %}
+<details class="done-group group-members"{% if card.open %} open{% endif %}>
+  <summary>{{ summary }}</summary>
+  <ol class="fix-list">
+    {% for item in card.members %}
+    <li id="item-{{ item.element_id }}" class="review-item" tabindex="-1">
+      {% for notice in item.notices %}{{ saved_notice(notice) }}{% endfor %}
+      <article id="fix-{{ item.element_id }}" class="fix-card status-card-{{ item.status }}" aria-labelledby="fix-title-{{ item.element_id }}">
+        <h5 id="fix-title-{{ item.element_id }}">{{ item.label }}{% if item.page %} <span class="meta">on page {{ item.page }}</span>{% endif %}</h5>
+        {{ card_body(item) }}
+      </article>
+    </li>
+    {% endfor %}
+  </ol>
+</details>
+{% endmacro %}
+
+{# One card for the places of a page with the same doubt and the same answer. #}
+{% macro own_place(place) %}{% if place.pending %}#item-{{ place.element_id }}{% else %}{{ parts.link("item-" ~ place.element_id) }}{% endif %}{% endmacro %}
+{% macro same_group_card(sg) %}
+<li id="{{ sg.anchor }}" class="review-item" tabindex="-1">
+  {% for n in sg.notices %}{{ notice_box(n.kind, body=n.message, role="status") }}{% endfor %}
+  <article class="fix-card heading-group status-card-needs_review" aria-labelledby="{{ sg.anchor }}-title">
+    <h4 id="{{ sg.anchor }}-title">{{ sg.kind|capitalize }} <span class="meta">on page {{ sg.page }}</span></h4>
+    {% if sg.why %}<p class="why">{{ sg.why }}</p>{% endif %}
+    {{ same_places(sg, own_place, hidden_fields(), page=true) }}
+    {{ member_cards(sg, "Decide them one by one (" ~ sg.members|length ~ ")") }}
+    {{ report_link(job.id, sg.key, sg.kind) }}
+  </article>
+</li>
+{% endmacro %}
+
 {# One card for repeated headings: one decision for all of the ones still waiting. #}
 {% macro heading_group_card(hg) %}
 {% set key = hg.key %}
@@ -296,20 +329,7 @@
       </div>
       <button type="submit" class="button-secondary">Set the level for all {{ n }}<span class="visually-hidden"> headings “{{ hg.text }}”</span></button>
     {% endcall %}
-    <details class="done-group group-members"{% if hg.open %} open{% endif %}>
-      <summary>Decide them one by one ({{ counted(n, "heading", "headings") }})</summary>
-      <ol class="fix-list">
-        {% for item in hg.members %}
-        <li id="item-{{ item.element_id }}" class="review-item" tabindex="-1">
-          {% for notice in item.notices %}{{ saved_notice(notice) }}{% endfor %}
-          <article id="fix-{{ item.element_id }}" class="fix-card status-card-{{ item.status }}" aria-labelledby="fix-title-{{ item.element_id }}">
-            <h5 id="fix-title-{{ item.element_id }}">{{ item.label }}{% if item.page %} <span class="meta">on page {{ item.page }}</span>{% endif %}</h5>
-            {{ card_body(item) }}
-          </article>
-        </li>
-        {% endfor %}
-      </ol>
-    </details>
+    {{ member_cards(hg, "Decide them one by one (" ~ counted(n, "heading", "headings") ~ ")") }}
     {{ report_link(job.id, key, "repeated heading “" ~ hg.text ~ "”") }}
   </article>
 </li>
@@ -499,7 +519,9 @@
     {% if g.units %}
     <ol class="fix-list">
       {% for unit in g.units %}
-      {% if unit.group %}
+      {% if unit.same %}
+      {{ same_group_card(unit.same) }}
+      {% elif unit.group %}
       {{ heading_group_card(unit.group) }}
       {% elif unit.pages %}
       {{ page_group_card(unit.pages) }}

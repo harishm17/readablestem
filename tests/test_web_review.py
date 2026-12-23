@@ -377,7 +377,7 @@ def test_a_proposal_that_failed_a_required_check_cannot_be_accepted_as_is(web):
         job.result_json = data.model_dump(mode="json", exclude={"html"})
     figure = card(review_page(web), "p1-e4")
     assert 'value="accept"' not in figure
-    assert "<strong>Must be fixed:</strong> The alt text is long: aim for 150" in figure
+    assert "<strong>Must be fixed:</strong> The alt text is long: " in figure
     response = post(web, "p1-e4", action="accept")
     assert response.status_code == 422
     assert "failed a required check" in response.text
@@ -624,7 +624,7 @@ def test_every_review_write_records_a_content_free_outcome(tmp_path):
             ).all()
     standing = {(k, r, o, w): n for k, r, o, w, n in sums if n}
     assert standing == {
-        ("equation", "style_mismatch", "kept", "single"): 1,
+        ("equation", "below_accept", "kept", "single"): 1,
         ("heading", "heading.repeated_label", "kept", "group"): 3,
         ("figure", "below_accept", "kept", "group"): 1,
         ("equation", "none", "edited", "single"): 1,  # accepted before: nobody asked

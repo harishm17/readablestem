@@ -1,6 +1,6 @@
 """pipeline.tables, structure fixes (docs/tables.md, "Known misses"): the rest of an unruled
-table on the next page, a sparse table with text in one column, two tables in one box,
-booktabs columns without the model file, and maths in cells.
+table on the next page, a sparse table with text in one column, booktabs columns without the
+model file, and maths in cells.
 
 Pages are generated with PyMuPDF, like tests/test_tables_detect.py.
 """
@@ -122,6 +122,34 @@ def test_a_booktabs_table_with_text_in_one_column_is_kept(no_detector, body_x, f
     ]
 
 
+def test_the_row_over_a_tables_only_inner_rule_is_its_header_even_when_it_holds_numbers():
+    # Years, as any value, kept the first row from being read as a header; the rule says it is.
+    def fill(page):
+        rows = [["Region", "2019", "2020"], ["North", "14", "15"], ["South", "21", "19"]]
+        for r, cells in enumerate([*rows, ["East", "8", "11"], ["West", "12", "13"]]):
+            for c, text in enumerate(cells):
+                write(page, 90 + 130 * c, 142 + 18 * r + (4 if r else 0), text)
+        for y, width in ((128, 1.2), (149, 0.6), (225, 1.2)):
+            rule(page, y, width)
+
+    [table] = [e for e in analyze(pdf(fill)).elements if e.kind == Kind.TABLE]
+    assert table.table.header_rows == 1
+
+
+def test_an_unruled_table_whose_header_label_runs_over_several_columns_is_kept():
+    # The label crosses the white strips between the columns; the rows under it show them.
+    def fill(page):
+        write(page, 90, 120, "Station and mean, spread, low")
+        write(page, 330, 120, "High")
+        for r in range(8):
+            for c in range(5):
+                write(page, 90 + 60 * c, 135 + 15 * r, f"{r}.{c}{r}" if c else f"s{r + 1}")
+        write(page, 72, 320, "The values above agree with those of the earlier study.")
+
+    [table] = [e for e in analyze(pdf(fill)).elements if e.kind == Kind.TABLE]
+    assert (table.table.rows, table.table.cols, table.table.header_rows) == (9, 5, 1)
+
+
 def test_a_framed_note_with_a_title_and_text_is_not_a_sparse_table(no_detector):
     def note(page):
         rule(page, 100, 1.2)
@@ -133,52 +161,3 @@ def test_a_framed_note_with_a_title_and_text_is_not_a_sparse_table(no_detector):
 
     result = analyze(pdf(note))
     assert not [e for e in result.elements if e.kind == Kind.TABLE]
-
-
-# ------------------------------------------------------------ two tables in one box
-
-PENDULUM_ROWS = [
-    ["Length", "Time", "Period"],
-    ["0.20", "8.98", "0.898"],
-    ["0.40", "12.69", "1.269"],
-]
-SPRING_ROWS = [["Mass", "Stretch"], ["0.10", "2.1"], ["0.20", "4.0"]]
-
-
-def lines_at(page: pymupdf.Page, y: float, rows: list[list[str]], xs: tuple[int, ...]) -> float:
-    for row in rows:
-        for x, text in zip(xs, row, strict=False):
-            write(page, x, y, text)
-        y += 18
-    return y
-
-
-def stacked(first, second, *, xs_first=(80, 220, 360), xs_second=(80, 150), gap=46.0):
-    def fill(page):
-        y = lines_at(page, 100, first, xs_first)
-        y = lines_at(page, y - 18 + gap, second, xs_second)
-        write(page, 72, y + 40, "The tables above show the two experiments.")
-
-    return fill
-
-
-def found_tables(data: bytes):
-    return [e for e in analyze(data).elements if e.kind == Kind.TABLE]
-
-
-def test_two_tables_with_the_same_columns_are_split_when_each_has_a_header_row():
-    second = [["Mass", "Stretch", "Constant"], ["0.10", "2.1", "46.7"], ["0.20", "4.0", "49.0"]]
-    found = found_tables(pdf(stacked(PENDULUM_ROWS, second, xs_second=(80, 220, 360))))
-    assert [table_texts(e) for e in found] == [PENDULUM_ROWS, second]
-
-
-def test_a_table_caption_in_the_middle_of_a_box_separates_two_tables():
-    # Close together, so the detector boxes them as one; the "Table 2" line is the separator.
-    def fill(page):
-        y = lines_at(page, 100, PENDULUM_ROWS, (80, 220, 360))
-        write(page, 72, y, "Table 2 Springs")
-        lines_at(page, y + 18, SPRING_ROWS, (80, 220))
-
-    found = found_tables(pdf(fill))
-    assert len(found) == 2
-    assert found[1].caption == "Table 2 Springs"

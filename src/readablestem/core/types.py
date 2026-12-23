@@ -165,9 +165,6 @@ class Check(BaseModel):
     passed: bool
     severity: Literal["error", "warning"] = "error"
     code: str | None = None  # category when it fails, e.g. "unknown_command"
-    # The check compared the reading with characters the PDF draws as outlines (decoded by
-    # the layout), not with text the PDF stores: only the sentence that explains it differs.
-    drawn: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 Step = Literal[
@@ -752,8 +749,9 @@ class Run(_Span):
 # parts, a box or rule, writing over a sketch, a question that goes on from another page);
 # "slip": a slip the page itself shows, kept as printed ("as printed", "as written").
 # "layer": made by the tool, not the reader (`page_reader_layer_check`): the tool put words back
-# from the page's own text, and the note says which. It is the reviewer's, never
-# the student's. The reader's prompt never offers it, so an answer's `data-kind` never gives it.
+# from the page's own text, or found a number, sign or unit that differs from it, and the note
+# says which. It is the reviewer's, never the student's. The reader's prompt never
+# offers it, so an answer's `data-kind` never gives it.
 # (0.5.30 does not know the kind: a result stored with one does not load there.)
 NoteKind = Literal["slip", "look", "layer"]
 
@@ -869,20 +867,6 @@ GLYPH_STYLE_CODES = {
 _GLYPH_STYLES = {code: style for style, code in GLYPH_STYLE_CODES.items()}
 
 
-# `GlyphContext.drawn`: "-" for a typed character, else the class id of the decoded mark as one
-# character (the table has about 7,000 classes, so the code points start at the CJK block).
-DRAWN_TYPED = "-"
-DRAWN_BASE = 0x4E00
-
-
-def drawn_code(cls: int) -> str:
-    return chr(DRAWN_BASE + cls)
-
-
-def drawn_class(code: str) -> int:
-    return ord(code) - DRAWN_BASE
-
-
 class GlyphContext(BaseModel):
     """What the PDF's glyphs say about an equation, kept with it so every check of a reading
     (the equation step's, and the review screen's of an edit) compares with the same evidence.
@@ -905,12 +889,11 @@ class GlyphContext(BaseModel):
     tex: bool = Field(default=False, exclude_if=lambda v: not v)
     labels: str = Field(default="", exclude_if=lambda v: not v)
     scr: str = Field(default="", exclude_if=lambda v: not v)
-    # Picture equations drawn as outlines whose decode is complete (`Element.outline`): one
-    # character for each pair of `span`, "-" for a character the PDF types and for a mark the
-    # outline decode named the code of its class (`drawn_code`). Empty on every other span, so
-    # a typed-only element is stored and hashed as before. The checks fold a decoded character
-    # to its class (`DRAWN_BASE`, `text_layer_compare.fold_reading`).
-    drawn: str = Field(default="", exclude_if=lambda v: not v)
+    # The font of each pair of `span`, `before` and `after`, while the conversion runs
+    # (`text_layer_compare.stored_wrongly`): never stored with the element.
+    fonts: tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]] = Field(
+        default=((), (), ()), exclude=True, repr=False
+    )
 
     @staticmethod
     def encode(glyphs: Iterable[tuple[str, str | None]]) -> str:
@@ -927,57 +910,12 @@ class GlyphContext(BaseModel):
         return self.decode(self.span)
 
     @property
-    def drawn_classes(self) -> tuple[int, ...]:
-        """The glyph-table class of each decoded pair of `span` (`drawn`), in order; typed pairs
-        are not in it."""
-        return tuple(drawn_class(code) for code in self.drawn if code != DRAWN_TYPED)
-
-    @property
     def before_glyphs(self) -> tuple[tuple[str, str | None], ...]:
         return self.decode(self.before)
 
     @property
     def after_glyphs(self) -> tuple[tuple[str, str | None], ...]:
         return self.decode(self.after)
-
-
-class OutlineMark(BaseModel):
-    """One mark of a picture equation that layout's outline decode (`pipeline.layout.outlines`)
-    named: the character its outline is, the class of the glyph table the outline belongs to
-    (`pipeline/data/outline-glyphs/`: outlines that are one glyph), the letter style that class
-    shares (`GLYPH_STYLE_CODES`, "-" when its members disagree), the drawing's place in the
-    page's content stream (`seqno`, -1 when the drawing has none) and the mark's box in page
-    points. The marks of one element are in content-stream order."""
-
-    char: str
-    cls: int = Field(ge=0)
-    style: str = "-"
-    seq: int = -1
-    box: BBox
-
-
-OutlineCause = Literal["refused", "raster", "stroke", "unmatched", "stray"]
-
-
-class OutlineDecode(BaseModel):
-    """What the outline decode found in the paint of a picture equation drawn as outlines.
-
-    `marks`: the characters it decoded, in content-stream order. `rules`: the thin horizontal
-    rules that match no glyph (a fraction bar, the bar of a root): no character. `refused`: the
-    marks that match glyphs of the table but whose character no rule could decide.
-    `complete`: at least one decoded character, and every paint item is a decoded character or
-    a thin rule. `causes`, when it is not: "refused" (a refused mark, or a private-use code
-    point), "raster" (a picture of pixels in it), "stroke" (a stroked path that is not a rule),
-    "unmatched" (a filled contour that matches no glyph and is no thin rule), "stray" (a mark
-    inside the picture's box that layout gave to no picture: its ink is in the crop, not in the
-    decode). Written only on
-    an element whose paint holds a mark that matched the table, and read by nobody yet."""
-
-    marks: list[OutlineMark]
-    rules: int = 0
-    refused: int = 0
-    complete: bool
-    causes: list[OutlineCause] = Field(default_factory=list)
 
 
 # A run of glyph ids on one page: (page, first, stop), the ids from `first` up to, not including,
@@ -1050,8 +988,9 @@ class Element(BaseModel):
     # formula was (`parent_id` of those equations is the figure). `caption` stays plain text.
     caption_marked: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # Figures of a Word or LaTeX source: words of `caption` that link to a web address or to a
-    # place in the document ("uri" and "internal" links, offsets into `caption`). `caption`
-    # stays plain text; a PDF's captions have none.
+    # place in the document ("uri" and "internal" links), as offsets into the caption as the
+    # page writes it: `caption_marked` when it has formulas, else `caption`. A PDF's captions
+    # have none.
     caption_links: list[Link] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Equations: letters of `text` the PDF draws, not bold, in a font known to have a bold
     # face (Computer Modern, Times, ...), sorted, no repeats. Such a letter is known to be
@@ -1061,11 +1000,6 @@ class Element(BaseModel):
     # Equations: the glyphs under the box and beside it, with each letter's style, for the
     # checks of a reading against the PDF (`GlyphContext`). None when nobody read them.
     glyphs: GlyphContext | None = Field(default=None, exclude_if=lambda v: v is None)
-    # Picture equations drawn as outlines: what the outline decode made of their paint
-    # (`OutlineDecode`). Set by layout only where a mark of the element matched the glyph
-    # table; None on every other element, and left out of the JSON then, so an element without
-    # it is stored, hashed and written as before the decode existed.
-    outline: OutlineDecode | None = Field(default=None, exclude_if=lambda v: v is None)
     # Equations: drawing ink lies in or against the box (a drawn shape layout reads as part of a
     # diagram, or a figure's box), recorded by layout for the decision on a box the model says
     # is no equation (`pipeline.not_equation`): characters set in a drawing are its labels, not
@@ -1183,9 +1117,10 @@ class Fix(BaseModel):
     # Review tier (see `Review`). Results stored before tiers existed get it from their
     # status (`default_review`): needs_review, failed, abstained -> required, else none.
     review: Review = "none"
-    # Repeated headings decided together: every heading with the same label and style that
-    # needed a decision shares this id ("hg-" + the first one's element id) and the group's
-    # size, and the review screen asks once for the whole group. None when on its own.
+    # Fixes decided together share this id and the group's size, and the review screen asks
+    # once for all of them: "sg-" + the first one's element id for the places of one page with
+    # the same doubt and the same answer (`triage.join_places`), "pg-" for the pages kept as
+    # images for one reason, "hg-" for a stored result's repeated headings. None when on its own.
     group_key: str | None = None
     group_size: int | None = None
     # The reviewer's description in words of an item kept as an image (an equation, a
@@ -1876,7 +1811,7 @@ class ConversionOptions(BaseModel):
     # Scanned and handwritten pages are read from an image of the page (ADR 0007).
     image_pages: bool = False
     # The document is an exam or graded assessment: figure alt text describes what is
-    # shown and never the result (prompt `figure_exam.md`), and the long description and
+    # shown and never the result (prompt `figure_exam_part.md`), and the long description and
     # data table, which give values and trends, are not asked for. A per-job choice (the
     # upload form), not a deployment flag, so `from_settings` leaves it off.
     exam_mode: bool = False

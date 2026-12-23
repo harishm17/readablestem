@@ -3,10 +3,10 @@
   "task": "tables",
   "mode": "local",
   "date": "2026-12-22",
-  "pipeline_version": "0.5.36",
+  "pipeline_version": "0.5.37",
   "profile": {
     "name": "development settings",
-    "sha256": "280aaa29dfbb2c5af565d6429684c5f6b5168628fba87550aa1cb2d391b08490",
+    "sha256": "b31a3c98fa3ed1f6d734915e7a9f1a315ba5d0fd2b5adfbd46cc41f29a265388",
     "confirmed": false,
     "differs": [
       "FEATURE_IMAGE_PAGES",
@@ -24,7 +24,7 @@
     "ANTHROPIC_EFFORT_IMAGE_PAGES": null,
     "ANTHROPIC_EFFORT_MAIN": "medium",
     "ANTHROPIC_NOTICE_IN_SYSTEM": true,
-    "ANTHROPIC_REFUSAL_FALLBACK": true,
+    "ANTHROPIC_STEP_MODELS": {},
     "AUTO_ACCEPT_CONFIDENCE": 0.85,
     "FEATURE_IMAGE_PAGES": false,
     "FEATURE_PAGE_READER": false,
@@ -34,14 +34,8 @@
     "IMAGE_PAGES_OMISSION_CHECK": true,
     "IMAGE_PAGES_RECOVER_OMISSIONS": true,
     "IMAGE_PAGES_VECTOR_CHECKS": true,
-    "PAGE_READER_MODEL": "claude-sonnet-5-5",
     "PAGE_READER_NO_MATH_PAGES": false,
     "PAGE_READER_SCANS": false,
-    "models.anthropic_client.FALLBACK_BETA": "server-side-fallback-2026-07-01",
-    "models.anthropic_client.FALLBACK_MODELS": [
-      "claude-opus-5-5",
-      "claude-sonnet-5-5"
-    ],
     "models.base.UNTRUSTED_NOTICE": "sha256:c8c6be044f2c",
     "models.pricing.THINKING_ALLOWANCE_TOKENS": 2048,
     "pipeline.equation_step.ANSWER_ONLY_MAX_OUTPUT_TOKENS": 1024,
@@ -50,20 +44,16 @@
     "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
     "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
     "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
-    "pipeline.figure_details.LAYER_MIN_NUMBERS": 2,
     "pipeline.figure_details.LONG_MIN_CHARS": 40,
     "pipeline.figure_details.MAX_CELL_CHARS": 120,
     "pipeline.figure_details.MAX_DATA_COLS": 12,
     "pipeline.figure_details.MAX_DATA_ROWS": 60,
     "pipeline.figure_details.TRANSCRIPTION_MAX_CHARS": 20000,
-    "pipeline.figure_step.DECORATIVE_ACCEPT_CONFIDENCE": 0.95,
     "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 6144,
     "pipeline.figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS": 18432,
     "pipeline.figure_step.MAX_LABEL_CHARS": 600,
     "pipeline.figure_step.MAX_OUTPUT_TOKENS": 1024,
     "pipeline.figure_step.TINY_FIGURE_MAX_SIDE_PT": 72.0,
-    "pipeline.heading_step.MIN_LETTERS": 4,
-    "pipeline.heading_step.MIN_SENTENCE_WORDS": 3,
     "pipeline.image_page.CONFIDENCE_VALUE": {
       "high": 0.95,
       "low": 0.4,
@@ -118,14 +108,13 @@
     "pipeline.tables.CROP_DPI": 144,
     "pipeline.tables.CROP_PAD": 4.0,
     "pipeline.validate.ALT_MAX_CHARS": 300,
-    "pipeline.validate.ALT_WARN_CHARS": 150,
     "pipeline.validate.MAX_LATEX_CHARS": 2000
   },
   "provenance": {
-    "commit": "61c6b66bf042ff7e4ab14794621b584f7b2c8c21",
+    "commit": "6377c72a5dec01b244a0f223b45c680efa36f03e",
     "clean": true,
-    "pipeline_version": "0.5.36",
-    "render_version": 14,
+    "pipeline_version": "0.5.37",
+    "render_version": 15,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
       "latexml": "latexml (LaTeXML version 0.8.8)",
@@ -137,8 +126,8 @@
     "table": "table-4d4861d0"
   },
   "models": {
-    "main": "claude-opus-5-5",
-    "cheap": "claude-haiku-5-5"
+    "main": "claude-opus-5-6",
+    "cheap": "claude-sonnet-5-6"
   },
   "models_used": [],
   "client": "none",
@@ -162,44 +151,44 @@
   "metrics": {
     "gold_data_tables": 197,
     "clusters": 86,
-    "detected": 191,
+    "detected": 192,
     "false_tables": 4,
-    "detection_recall": 0.9695431472081218,
+    "detection_recall": 0.9746192893401016,
     "detection_recall_ci95": [
-      0.9302325581395349,
-      0.9949748743718593
+      0.937799043062201,
+      1.0
     ],
-    "detection_precision": 0.9794871794871794,
+    "detection_precision": 0.9795918367346939,
     "detection_precision_ci95": [
-      0.9484529874286286,
-      0.9919947494371267
+      0.9487099975295555,
+      0.992035736876188
     ],
-    "teds": 0.9160700312804914,
+    "teds": 0.9206382845162573,
     "teds_ci95": [
-      0.8773969711408972,
-      0.9492500932658012
+      0.8835828437722485,
+      0.9526150934888602
     ],
-    "teds_structure": 0.9350755651566517,
+    "teds_structure": 0.9397286954442998,
     "teds_structure_ci95": [
-      0.8973727978149331,
-      0.9654095125649165
+      0.9030180979232476,
+      0.9691231588556034
     ],
-    "teds_found": 0.9448471003259518,
-    "teds_structure_found": 0.9644496666798973,
-    "teds_with_headers": 0.9005924772407858,
-    "teds_with_headers_found": 0.9288833404001822,
+    "teds_found": 0.9446132398422015,
+    "teds_structure_found": 0.9642007968881617,
+    "teds_with_headers": 0.9072782594145289,
+    "teds_with_headers_found": 0.9309052974201156,
     "shape_ok": 0.7969543147208121,
     "headers": {
       "column": {
-        "precision": 0.9318181818181818,
-        "recall": 0.8852901484480432,
-        "f1": 0.9079584775086506,
+        "precision": 0.9243466299862448,
+        "recall": 0.9044414535666218,
+        "f1": 0.9142857142857143,
         "tables": 197,
-        "tables_exact": 170,
-        "exact": 0.8629441624365483,
+        "tables_exact": 174,
+        "exact": 0.883248730964467,
         "exact_ci95": [
-          0.7979274611398963,
-          0.9234449760765551
+          0.8223350253807107,
+          0.937799043062201
         ]
       },
       "row": {
@@ -214,44 +203,44 @@
           0.0
         ]
       },
-      "header_exact": 0.8324873096446701,
+      "header_exact": 0.8477157360406091,
       "header_exact_ci95": [
-        0.7626262626262627,
-        0.8967391304347826
+        0.7794117647058824,
+        0.9086538461538461
       ],
       "gold_tables_without_headers": 0,
-      "found_tables_without_headers": 7,
-      "share_found_without_headers": 0.03664921465968586,
+      "found_tables_without_headers": 4,
+      "share_found_without_headers": 0.020833333333333332,
       "row_headers_where_gold_has_none": 0
     },
-    "column_header_exact": 0.8629441624365483,
+    "column_header_exact": 0.883248730964467,
     "column_header_exact_ci95": [
-      0.7979274611398963,
-      0.9234449760765551
+      0.8223350253807107,
+      0.937799043062201
     ],
-    "header_exact": 0.8324873096446701,
+    "header_exact": 0.8477157360406091,
     "maths": {
       "cells": 706,
-      "letter_digit_f1": 0.8725864537630559,
-      "cells_ok": 0.8215297450424929,
+      "letter_digit_f1": 0.8881671903069652,
+      "cells_ok": 0.8371104815864022,
       "mathml_cells": 482,
       "mathml_match": 0.0
     },
     "text_fidelity": {
-      "gold_cells": 5875,
-      "faithful": 5735,
-      "faithful_rate": 0.9761702127659575,
+      "gold_cells": 5887,
+      "faithful": 5747,
+      "faithful_rate": 0.976218787158145,
       "wrong_cells": 162,
       "wrong_cells_not_flagged": 0,
       "tables_with_wrong_cells": 26
     },
     "data_vs_layout": {
       "layout_negatives": 33,
-      "layout_kept_out": 29,
-      "accuracy_on_negatives": 0.8787878787878788,
+      "layout_kept_out": 31,
+      "accuracy_on_negatives": 0.9393939393939394,
       "accuracy_on_negatives_ci95": [
-        0.7267449468380163,
-        0.9518383872408687
+        0.8039375504673153,
+        0.9832191170641916
       ],
       "data_called_layout": 0
     },
@@ -260,22 +249,22 @@
         "n": 54,
         "recall": 0.9814814814814815,
         "precision": 1.0,
-        "teds": 0.9605998717623543,
-        "teds_found": 0.9787243976446629,
-        "column_header_exact": 0.9259259259259259
+        "teds": 0.9590676848135006,
+        "teds_found": 0.9771633015080949,
+        "column_header_exact": 0.9444444444444444
       },
       "booktabs": {
         "n": 54,
-        "recall": 0.9629629629629629,
-        "precision": 0.9629629629629629,
-        "teds": 0.9017052264776227,
-        "teds_found": 0.9363861967267622,
-        "column_header_exact": 0.8703703703703703
+        "recall": 0.9814814814814815,
+        "precision": 0.9814814814814815,
+        "teds": 0.9199030780088078,
+        "teds_found": 0.9372597398580306,
+        "column_header_exact": 0.8888888888888888
       },
       "norules": {
         "n": 54,
         "recall": 0.9444444444444444,
-        "precision": 0.9622641509433962,
+        "precision": 0.9444444444444444,
         "teds": 0.8438469081818634,
         "teds_found": 0.893484961604326,
         "column_header_exact": 0.7592592592592593
@@ -286,70 +275,70 @@
         "precision": 1.0,
         "teds": 0.980959651870783,
         "teds_found": 0.980959651870783,
-        "column_header_exact": 0.9142857142857143
+        "column_header_exact": 0.9714285714285714
       }
     },
     "by_feature": {
       "spans": {
         "n": 40,
         "recall": 0.925,
-        "teds": 0.8669105633523493,
-        "teds_found": 0.9372006090295668,
-        "column_header_exact": 0.65
+        "teds": 0.8648421109713971,
+        "teds_found": 0.9349644442934022,
+        "column_header_exact": 0.725
       },
       "maths": {
         "n": 86,
-        "recall": 0.9302325581395349,
-        "teds": 0.8432273509275443,
-        "teds_found": 0.9064694022471101,
-        "column_header_exact": 0.8255813953488372
+        "recall": 0.9418604651162791,
+        "teds": 0.8546539088657301,
+        "teds_found": 0.9074103229932443,
+        "column_header_exact": 0.8488372093023255
       },
       "row_headers": {
         "n": 7,
         "recall": 1.0,
         "teds": 0.995361387339316,
         "teds_found": 0.995361387339316,
-        "column_header_exact": 0.8571428571428571
+        "column_header_exact": 1.0
       }
     },
     "page_errors": {},
     "pages_differ_from_reference": 0,
     "review_load": {
-      "required_decisions": 199,
-      "required_fixes": 199,
+      "required_decisions": 198,
+      "required_fixes": 198,
       "optional": 0,
       "none": 0,
       "required_by_kind": {
-        "table": 199
+        "table": 198
       },
       "optional_by_kind": {},
       "required_by_reason": {
-        "table_not_rebuilt": 199
+        "table_not_rebuilt": 198
       },
       "required_by_band": {
-        "1": 199
+        "1": 198
       },
       "required_by_source": {
-        "pipeline": 199
+        "pipeline": 198
       },
       "required_by_class": {
-        "doubt": 199
+        "doubt": 198
       },
       "optional_by_reason": {},
-      "tables": 199,
+      "tables": 198,
       "pdf_pages": 675,
       "required_per_table": 1.0,
-      "required_per_pdf_page": 0.2948148148148148,
+      "required_per_pdf_page": 0.29333333333333333,
       "optional_per_pdf_page": 0.0,
       "needs_review_share": 0.0,
       "kept_as_image": 0,
       "flags": {
-        "units": 191,
-        "required_units": 191,
-        "required_units_wrong": 51,
-        "wrong": 51,
-        "wrong_required": 51,
-        "flag_precision": 0.2670157068062827,
+        "units": 192,
+        "required_units": 192,
+        "required_units_wrong": 49,
+        "wrong": 49,
+        "wrong_required": 49,
+        "flag_precision": 0.2552083333333333,
         "flag_recall": 1.0
       },
       "wrong_not_required": []
@@ -369,8 +358,8 @@
     "seconds_per_table_p95": 0.0
   },
   "latency_ms": {
-    "p50": 8487.0,
-    "p95": 20667.599999999977,
+    "p50": 6207.0,
+    "p95": 12043.599999999984,
     "n": 45,
     "basis": "wall-clock per document: layout, crops and the table step (no printing)"
   }

@@ -3,8 +3,9 @@
 The pipeline gives every fix a review tier (`Fix.review`, "meaning-level only" policy of
 2026-10-08): `required` items block "done" and are counted; `optional` items are
 accepted automatically and listed as notes; `none` items need nothing. Fixes that share a
-`group_key` (a stored result's repeated headings) make one decision together, so counting is in
-*decisions* (units), not fixes.
+`group_key` (places of one page with one doubt and one answer, `join_places`; pages kept as
+images for one reason; a stored result's repeated headings) make one decision together, so
+counting is in *decisions* (units), not fixes.
 
 `review_load` also says what people have done since, per decision (`ReviewLoad.actions`):
 the one count of open, decided and never-opened items that the job page, the student
@@ -48,6 +49,7 @@ from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
     Check,
     DocumentResult,
+    Element,
     Fix,
     Kind,
     Review,
@@ -56,11 +58,17 @@ from readablestem.core.types import (
 
 _log = logging.getLogger(__name__)
 
-# Reason for a required fix with no failed check and no Fix.reason: the model's own
-# confidence stayed below the auto-accept bar.
+# Reason for a required fix with no failed check and no Fix.reason: the model's own confidence
+# was under the line (a figure has not asked for this since 2026-12-22).
 BELOW_ACCEPT = "below_accept"
 # Reason for a member of a group of repeated headings (`Fix.group_key`).
 REPEATED_LABEL = "heading.repeated_label"
+# `Fix.group_key` of the places of one page that `join_places` made one decision: "sg-" + the
+# first one's element id.
+SAME_GROUP_PREFIX = "sg-"
+# Doubts about the order of a page's own text: what a person looks at is the page, not the words
+# of one block, so one look answers every block that has them.
+PAGE_TEXT_DOUBTS = frozenset({"text.rtl_order"})
 
 
 # --------------------------------------------------------------------------- sources
@@ -115,8 +123,9 @@ SOURCE_ROWS = (
             }
         ),
     ),
-    # a figure called decorative that nothing proves is (`pipeline.decoration`)
-    Source("decoration", RULE, 2, frozenset({"decoration_unproven"})),
+    # a figure called decorative that nothing proves is: raised until 0.5.36, by nothing since
+    # (`pipeline.decoration`); stored results name it
+    Source("decoration", RULE, 2, frozenset()),
 )
 SOURCES: dict[str, Source] = {row.name: row for row in SOURCE_ROWS}
 
@@ -126,17 +135,16 @@ SOURCES: dict[str, Source] = {row.name: row for row in SOURCE_ROWS}
 # The closed list of the reasons a fix can ask a person to decide, and the one function every
 # step asks (`asks`). A mark is for a reason that was checked: something the file says, a second
 # reader who disagrees, a fact about the page that makes the crop unreliable, or nothing usable
-# made. A model's own confidence is a reason only for a picture (a description cannot be held
-# against the file), and only when the main model wrote it. Everything else is a note: it is
+# made. For a picture, whose description cannot be held against the file, it is also a part the
+# main model says it could not read. Everything else is a note: it is
 # written on the fix and listed as optional, and asks nobody.
 FILE = "file"  # the reading was held against what the file itself says (text layer, source)
 READERS = "readers"  # two independent readers of the same thing disagree, or one is owed
 GEOMETRY = "geometry"  # a fact about the page that makes the crop or its ink unreliable
 NOTHING_MADE = "nothing_made"  # no usable reading: the original stays, the content is not read
-UNDER_LINE = "under_line"  # a picture's description, the main model's confidence under the bar
+UNDER_LINE = "under_line"  # the main model's own doubt: a part it marked, or a low confidence
 SOURCE = "source"  # a LaTeX or Word source the reader could not read
 LAYOUT = "layout"  # layout doubts the words of a paragraph or list item
-UNPROVEN = "unproven"  # a figure called decorative that nothing proves is
 NOTE = "note"  # never asks
 
 
@@ -177,11 +185,6 @@ REASONS: tuple[Reason, ...] = (
         "case_mismatch",
         "species_mismatch",
         "accent_mismatch",
-        "mark_mismatch",
-        "box_ends",
-        "script_lost",
-        "script_added",
-        "script_moved",
         # a letter the course's notation memory has settled (what the instructor stated) written
         # in another style than the course says; a style difference on any other letter is a note
         "course_notation_mismatch",
@@ -213,7 +216,6 @@ REASONS: tuple[Reason, ...] = (
         "style_cosmetic",
         "glyph_style_mismatch",
         "no_text_layer",
-        "single_reading",
         "single_reading_no_box",
         "single_reading_reader",
         "reader_reading",
@@ -223,7 +225,6 @@ REASONS: tuple[Reason, ...] = (
         "number_dropped",
         "slash_kept",
         "unit_dropped",
-        "flag_policy",  # withdrawn: only stored results carry it
         # passed checks that say a reading was held against nothing
         "bold_letter",
         "no_characters",
@@ -280,24 +281,26 @@ REASONS: tuple[Reason, ...] = (
         "read_low",
         "read_medium",
     ),
-    # --- figures (pictures): the main model's confidence is a reason, nothing else about the
-    # model is
-    *_rows(UNDER_LINE, _F, "below_accept"),
+    # --- figures (pictures): a part the model says it could not read. (Under 0.4 it says it
+    # cannot tell what the picture shows, `figure_step`; `below_accept` is the confidence bar
+    # that results stored before had, and nothing raises it for a figure now)
+    *_rows(UNDER_LINE, _F, "long_description_unsure", "below_accept"),
     *_rows(GEOMETRY, _F, "omitted_region"),
-    *_rows(FILE, _F, "decorative_conflict", "source_alt_unchecked"),
+    # (`values_not_in_text`: values the model calls printed, and the PDF's own text there has
+    # numbers and not these)
+    *_rows(FILE, _F, "decorative_conflict", "source_alt_unchecked", "values_not_in_text"),
     # the main model could not answer and the cheap model's description stands unread by it
     *_rows(READERS, _F, "fallback_not_reread"),
-    *_rows(UNPROVEN, _F, "decoration_unproven"),
     *_rows(
         NOTE,
         _F,
         "too_long",
         "redundant_prefix",
-        "long_description_unsure",
         "values_from_image",
         "values_printed_unchecked",
         "fallback_answer",
         "decoration_by_rule",
+        "decoration_unproven",
         "image_page",
     ),
     # an image page's figure is a picture too: its reader's confidence stays a reason
@@ -312,13 +315,6 @@ REASONS: tuple[Reason, ...] = (
         NOTE,
         _H,
         "heading.weak_evidence",
-        "heading.all_caps",
-        "heading.very_short",
-        "heading.list_like",
-        "heading.sentence_like",
-        "heading.numbered_unconfirmed",
-        "heading.level_repaired",
-        "heading.repeated_label",
     ),
     # --- the words of a page read from its picture, and of layout's own doubts
     *_rows(NOTHING_MADE, _P, "illegible"),
@@ -331,7 +327,6 @@ REASONS: tuple[Reason, ...] = (
         "image_page",
         "read_low",
         "read_medium",
-        "maths_checked",
         # the page check found words of the page's text left out of the reading (S3): a note on
         # the page's first paragraph, optional tier (`page_reader_build.add_omitted_words_notes`)
         "words_omitted",
@@ -371,9 +366,25 @@ REASONS: tuple[Reason, ...] = (
         _ALL,
         "source_figure_missing",
         "unknown_command",
-        "source_formula_unread",  # a formula in a heading, table or figure the reader kept as TeX
+        "source_formula_unread",  # a formula in a table's cells or caption, kept as TeX
     ),
     *_rows(SOURCE, _T, "source_table_picture"),  # a picture beside a table cell the reader dropped
+    # --- stored results only: no step raises these now. A row here keeps an older result's fixes
+    # read as they were asked (`tier_reasons`); its words are in `web.messages`.
+    *_rows(FILE, _E, "mark_mismatch", "box_ends", "script_lost", "script_added", "script_moved"),
+    *_rows(NOTE, _E, "single_reading", "flag_policy"),
+    *_rows(NOTE, _P, "maths_checked"),
+    *_rows(
+        NOTE,
+        _H,
+        "heading.all_caps",
+        "heading.very_short",
+        "heading.list_like",
+        "heading.sentence_like",
+        "heading.numbered_unconfirmed",
+        "heading.level_repaired",
+        "heading.repeated_label",
+    ),
 )
 _BY_KIND: dict[tuple[Kind, str], Reason] = {
     (kind, row.code): row for row in REASONS for kind in row.kinds
@@ -601,35 +612,81 @@ def stamp(fixes: Iterable[Fix]) -> None:
             fix.band = risk_rank(fix)
 
 
+def _answer(fix: Fix, element: Element) -> tuple[object, ...] | None:
+    """What a person says yes to when they accept this fix: two fixes with equal answers and the
+    same doubt are one question. None when there is nothing to say yes to, for a table or a
+    heading, whose answer depends on its own place, and for a proposal that is more than the card
+    of several places draws (`Fix.group_key`: the picture and the alt text or the maths): another
+    reading, a long description, facts, a table."""
+    if fix.kind is Kind.EQUATION and fix.equation is not None:
+        if fix.equation.other_latex:
+            return None
+        # The text the PDF has for it is half of the doubt (`equation.text_layer`).
+        return (fix.kind, fix.equation.latex, fix.equation.display, element.text)
+    if fix.kind is Kind.FIGURE and fix.figure is not None:
+        if fix.figure.decorative:
+            return (fix.kind, None)
+        more = (fix.figure.long_description, fix.figure.facts, fix.figure.data_table)
+        if fix.figure.alt.strip() and not any(more):
+            return (fix.kind, fix.figure.alt)
+    if fix.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM) and fix.reason in PAGE_TEXT_DOUBTS:
+        return (Kind.PARAGRAPH,)
+    return None
+
+
+def join_places(fixes: Iterable[Fix], elements: Iterable[Element]) -> None:
+    """One cause, one card: the waiting decisions of one page with the same doubt and the same
+    answer share a `Fix.group_key`. A page, because the card shows every place and one look has
+    to take them in. Each place keeps its own fix, so it can still be answered alone."""
+    by_id = {element.id: element for element in elements}
+    places: dict[tuple[object, ...], list[Fix]] = {}
+    for fix in fixes:
+        element = by_id.get(fix.element_id)
+        if element is None or fix.group_key or not fix.pending or tier_for(fix) != "required":
+            continue
+        answer = _answer(fix, element)
+        if answer is not None:
+            question = (element.page, tuple(tier_reasons(fix)), *answer)
+            places.setdefault(question, []).append(fix)
+    for members in places.values():
+        if len(members) > 1:
+            for fix in members:
+                fix.group_key = SAME_GROUP_PREFIX + members[0].element_id
+                fix.group_size = len(members)
+
+
 @dataclass(frozen=True)
 class StoppingLine:
-    """Where the review can stop: the decisions of the bands above the line (1 to 3) still
-    open, and those below it (4 and 5) still open."""
+    """Where the review can stop: the decisions of the bands above the line (1 to 3) that are
+    made and those still open, and the ones below it (4 and 5) still open."""
 
+    above_made: int
     above_open: int
     below_open: int
 
     @property
     def reached(self) -> bool:
-        """The decisions of the bands above the line are made, and some below it are left."""
-        return self.above_open == 0 and self.below_open > 0
+        """There were decisions above the line, all are made, and some below it are left."""
+        return self.above_made > 0 and self.above_open == 0 and self.below_open > 0
 
 
 def stopping_line(fixes: Iterable[Fix]) -> StoppingLine:
-    """Open decisions above and below the stopping line, each counted as one (a group of
+    """The decisions above and below the stopping line, each counted as one (a group of
     repeated headings is one). A decision's band is its first member's."""
-    above = below = 0
+    made = above = below = 0
     for unit in units(f for f in fixes if tier_for(f) == "required"):
         low = risk_rank(unit[0]) > STOP_AFTER_BAND
         if any(f.pending for f in unit):
             below += low
             above += not low
-    return StoppingLine(above, below)
+        else:
+            made += not low
+    return StoppingLine(made, above, below)
 
 
 def units(fixes: Iterable[Fix]) -> list[list[Fix]]:
-    """Fixes as decisions: the members of one heading group together (in the order they
-    come), every other fix on its own. Units keep the order of their first member."""
+    """Fixes as decisions: the members of one group (`Fix.group_key`) together (in the order
+    they come), every other fix on its own. Units keep the order of their first member."""
     out: list[list[Fix]] = []
     groups: dict[str, list[Fix]] = {}
     for fix in fixes:
@@ -655,7 +712,7 @@ class Decision:
     page: int | None  # 0-based, the page of its first member; None when no element holds it
     kind: str
     reasons: tuple[str, ...]  # `tier_reasons` of its members, sorted, no repeats
-    members: int = 1  # the fixes decided together (more than 1: a heading group)
+    members: int = 1  # the fixes decided together (more than 1: a group)
     band: int = 5  # `risk_rank` of its first member
     sources: tuple[str, ...] = (PIPELINE,)  # who raised it, the opener first (`Fix.sources`)
     element: str | None = None  # the element id of its first member (the same upload, later)
@@ -687,17 +744,23 @@ def open_decisions(fixes: Iterable[Fix]) -> int:
 def tier_reasons(fix: Fix) -> list[str]:
     """Why a fix has its tier, as content-free codes (sorted, no repeats).
 
-    Required: its `Fix.reason` (failed, abstained), the group marker for a repeated
-    heading, its failed checks, or `below_accept` when only the confidence held it back.
-    Optional: its failed checks (the notes). None: nothing. Only a heading group is a
-    repeated label: the pages kept as images with one reason ("pg-" groups) say so by
-    their own reason.
+    Required: what asked. Its `Fix.reason` (failed, abstained), the group marker for a
+    repeated heading, the failed checks that ask (`REASONS`; a code nobody classified asks),
+    or `below_accept` when none does and only the confidence held it back. A note beside them
+    (a description that is too long) asked nobody and is no reason. Optional: its failed
+    checks (the notes). None: nothing. Only a heading group is a repeated label: the pages
+    kept as images with one reason ("pg-" groups) say so by their own reason.
     """
     tier = tier_for(fix)
     if tier == "none":
         return []
-    codes = {c.code or c.name for c in fix.checks if not c.passed}
+    failed = [c for c in fix.checks if not c.passed]
+    codes = {c.code or c.name for c in failed}
     if tier == "required":
+        for check in failed:
+            row = reason_of(fix.kind, check.code or check.name)
+            if check.severity != "error" and row is not None and not row.asks:
+                codes.discard(check.code or check.name)
         if fix.reason:
             codes.add(fix.reason)
         if fix.group_key and fix.kind is Kind.HEADING:

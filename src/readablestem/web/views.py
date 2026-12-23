@@ -1,10 +1,10 @@
 """Read-only view models for templates: plain data, no ORM objects past the session.
 
-Error codes are categories; the user-facing sentences for them live here so templates and
-tests share one wording. The job page's own data (progress, the honest headline, the
-before/after card, notices, language) is built by `web.job_page` from what is read here:
-the job row, its stored progress and result, the queue ahead of it, and the day of the
-last review decision.
+Error codes are categories; the user-facing sentences for them are `web.outcome.FAILURES`, and
+those that name what a source file holds are made here. The job page's own data (progress, the
+honest headline, the before/after card, notices, language) is built by `web.job_page` from what
+is read here: the job row, its stored progress and result, the queue ahead of it, and the day of
+the last review decision.
 """
 
 from __future__ import annotations
@@ -35,10 +35,11 @@ from readablestem.web import (
     states,
     strings,
 )
+from readablestem.web import review as review_rules
 from readablestem.web.database import as_utc
 from readablestem.web.db import Blob, Job, JobStatus, ReviewEdit, User, utcnow
 from readablestem.web.messages import Explained, explain_check, severity_label
-from readablestem.web.outcome import FAILED_MESSAGES
+from readablestem.web.outcome import FAILURES
 
 FIX_STATUS_LABELS = {
     Status.ACCEPTED: "Accepted automatically",
@@ -56,86 +57,6 @@ def fix_status_label(fix: Fix) -> str:
     if fix.accepted_by_reviewer:
         return REVIEWER_ACCEPTED_LABEL
     return FIX_STATUS_LABELS.get(fix.status, fix.status.value)
-
-
-# The sentence a stop that "Try again" can help ends with. It is said only while a try is
-# left (`web.states`: the message and the offer come from one call), so a job with no tries
-# left never says "use Try again" (F-315).
-RETRY_HINTS = {
-    "budget_daily": "After 00:00 UTC, use “Try again”: what was already converted is kept.",
-    "lease_expired": "Use “Try again”: what was already converted is kept.",
-    "timeout": "You can use “Try again”: what was already converted is kept. If it stops "
-    "again, try splitting the document into smaller parts.",
-    "conversion_unavailable": "Use “Try again” in a little while.",
-    "model_unanswered": "Use “Try again” in a little while.",
-    "conversion_interrupted": "Use “Try again”: what was already converted is kept.",
-    "store_failed": "Use “Try again”: what was already converted is kept.",
-    "internal_error": "You can use “Try again”: what was already converted is kept.",
-}
-
-JOB_ERROR_MESSAGES = {
-    "budget_daily": "Today's conversion budget ran out while this document was being converted.",
-    "budget_job_usd": "This document needed more model work than one conversion is allowed. "
-    "Try splitting it into smaller parts.",
-    "budget_job_calls": "This document needed more model calls than one conversion is "
-    "allowed. Try splitting it into smaller parts.",
-    "encrypted": "The PDF is password-protected.",
-    "unreadable": "The PDF could not be read.",
-    "too_many_pages": "The PDF has too many pages.",
-    "no_pages": "The PDF has no pages.",
-    "lease_expired": "The conversion was interrupted several times and has been stopped.",
-    "timeout": "The conversion took longer than a document of this size is allowed and was "
-    "stopped.",
-    "conversion_crashed": "The converter stopped while reading this PDF. Try saving the PDF "
-    "again from the program that made it, or splitting it into smaller parts.",
-    "model_unanswered": "The model service did not answer for part of it.",
-    "conversion_unavailable": "The converter could not start. This is on our side, not a "
-    "problem with your file.",
-    "conversion_interrupted": "The converter was stopped by the server twice. This is on our "
-    "side, not a problem with your file.",
-    "conversion_oom": "This PDF needed more memory than a conversion may use. Try splitting "
-    "it into smaller parts.",
-    "store_failed": "The conversion finished but its results could not be saved.",
-    "upload_missing": "The uploaded file was no longer available.",
-    # LaTeX source and Word files read from the file (readablestem.source): nothing partial
-    # is kept.
-    "source_failed": "This source file could not be converted. Upload the PDF instead.",
-    "source_unreadable": "This source file could not be converted. Upload the PDF instead.",
-    "source_timeout": "This source file did not finish in the time or memory one conversion "
-    "may use, which usually means a macro that calls itself or a file that is very large. "
-    "Trying again will not change that. Fix it, or compile it and upload the PDF.",
-    "source_refused": "This source file uses something this tool will not run. Remove it, "
-    "or upload the PDF instead.",
-    "source_busy": "The server is busy right now and could not start converting this source "
-    "file. Upload it again in a few minutes, or upload the PDF instead.",
-    "source_unavailable": "Reading source files is not available on this server at the "
-    "moment, so this file was not converted. Save it as a PDF and upload that.",
-    # A source that would lose content outside a formula (source.report.stop). With the job's
-    # `error_detail` the sentence names the file or commands (`source_stop_message`); these are
-    # the words without it.
-    "source_missing_file": "This source asks for a file that is not in the upload, so nothing "
-    "was converted. Zip the whole project folder with that file in it and upload the zip, or "
-    "upload the PDF.",
-    "source_syntax_error": "LaTeX cannot read this source past an error: a brace or an "
-    "environment is not closed. Everything after that point would be missing, so nothing was "
-    "converted. Compile it, fix the error and upload it again, or upload the PDF.",
-    "source_loop": "A command in this source calls itself without end, so LaTeX cannot finish "
-    "reading it and nothing was converted. Trying again will not change that. Compile the file "
-    "on your own computer, look for the command that calls itself and fix it, or upload the PDF.",
-    "source_undefined": "This source uses commands that are not defined. They would appear to "
-    "students as raw code, so nothing was converted. Define them in the source, or upload the "
-    "PDF.",
-    "source_unsupported_class": "This source uses a document class this tool cannot read from "
-    "source yet, so nothing was converted. Upload the PDF.",
-    "source_unsupported_package": "This source uses commands from a package this tool cannot "
-    "read yet. They would appear to students as raw code, so nothing was converted. Copy the "
-    "definitions you use into the source, or upload the PDF.",
-    "internal_error": "Something went wrong on our side. The error was recorded without any "
-    "of your document's content.",
-    # Codes with a longer explanation of what to do next (scanned PDFs, no model key,
-    # removed access, ...) share their wording with the status box.
-    **FAILED_MESSAGES,
-}
 
 
 def _where(item: dict[str, Any]) -> str:
@@ -293,14 +214,13 @@ def source_stop_names(detail: dict[str, Any] | None) -> list[tuple[str, str]]:
 
 
 def job_error_message(code: str | None, *, with_hint: bool = True) -> str:
-    """The stop sentence of an error code; with its "Try again" hint (`RETRY_HINTS`) unless
+    """The stop sentence of an error code (`outcome.FAILURES`); with its "Try again" hint unless
     `with_hint` is off. The job page asks `web.states`, which adds the hint only while a try
     is left."""
-    plain = JOB_ERROR_MESSAGES.get(
-        code or "", "The conversion stopped, and the tool has no more specific reason to show."
-    )
-    hint = RETRY_HINTS.get(code or "") if with_hint else None
-    return f"{plain} {hint}" if hint else plain
+    failure = FAILURES.get(code or "")
+    if failure is None:
+        return "The conversion stopped, and the tool has no more specific reason to show."
+    return f"{failure.words} {failure.hint}" if with_hint and failure.hint else failure.words
 
 
 @dataclass
@@ -563,8 +483,8 @@ KEPT_IMAGE_NOUNS = {
 
 
 def decisions_label(units: list[list[Fix]], kind: Kind) -> str:
-    """'2 equations', '1 group of repeated headings', '3 headings and 1 group of
-    repeated headings': decisions of one kind (a heading group is one decision). Pages
+    """'2 equations', '1 group of repeated headings', '3 equations and 1 group of
+    equations': decisions of one kind (a group is one decision). Pages
     kept as images are named by why ('the handwritten pages and the scanned page')."""
     one, many = DECISION_NOUNS[kind]
     kept: list[list[Fix]] = []
@@ -572,11 +492,13 @@ def decisions_label(units: list[list[Fix]], kind: Kind) -> str:
     for unit in units:
         (kept if job_page.word_kind(unit[0]) in ("page", "handwriting") else rest).append(unit)
     units = rest
-    groups = sum(1 for unit in units if unit[0].group_key)
-    singles = len(units) - groups
+    repeated = sum(1 for unit in units if review_rules.is_group_key(unit[0].group_key or ""))
+    alike = sum(1 for unit in units if unit[0].group_key) - repeated
+    singles = len(units) - repeated - alike
     parts = [f"{singles} {one if singles == 1 else many}"] if singles else []
-    if groups:
-        parts.append(f"{groups} {'group' if groups == 1 else 'groups'} of repeated {many}")
+    for groups, what in ((repeated, f"repeated {many}"), (alike, many)):
+        if groups:
+            parts.append(f"{groups} {'group' if groups == 1 else 'groups'} of {what}")
     for unit in kept:
         nouns = KEPT_IMAGE_NOUNS.get(unit[0].reason or "", KEPT_IMAGE_NOUNS["unread_page"])
         parts.append(nouns[0] if len(unit) == 1 else nouns[1])

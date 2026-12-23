@@ -7,7 +7,7 @@ context). Reasoning tokens are billed as output tokens and are already included 
 
 The Anthropic rows (`claude-*`) are from the Claude API model and pricing table
 (https://platform.claude.com/docs/en/about-claude/pricing; first-party API, standard tier, no
-batch discount), read again on 2026-11-11; see the block above them for the cache rules. Thinking
+batch discount), read again on 2026-12-22; see the block above them for the cache rules. Thinking
 tokens are billed as output tokens and are included in `output_tokens`. Change the rows only from a
 new reading of that table, and update the date with them.
 """
@@ -40,10 +40,6 @@ class Price:
     # has more than `long_prompt_tokens` tokens. None: one rate card.
     long_prompt_tokens: int | None = None
     long: Price | None = None
-    # Rates of the dearest model a refusal fallback can route to (the server-side
-    # `fallbacks`): a reservation is priced at the larger of the two, so it stays an upper
-    # bound when the fallback model serves the request.
-    ceiling: Price | None = None
     # What one image and the instructions can add to the prompt, and the thinking allowance
     # added to the output limit, in the reservation (`estimate_max_cost_usd`).
     max_image_tokens: int = MAX_IMAGE_TOKENS
@@ -74,16 +70,15 @@ PRICES: dict[str, Price] = {
 # --- Anthropic Claude API ---------------------------------------------------------------
 #
 # From the model table of the Claude API reference and its prompt-caching and model notes,
-# as read on 2026-11-11. Cache reads are 0.1x the input rate on Haiku 5.5,
-# 0.05x on Opus 5.5 ($0.20) and on Sonnet 5.5 ($0.10), and 0.025x on Fable 5.2 ($0.20). A
-# cache write costs 1.25x the input rate for the 5-minute lifetime (the only one the client
-# asks for; 2x for 1 hour). Haiku 5.5 has two rate cards, chosen by prompt length: $0.10 /
-# $0.50 up to 100K tokens, $0.50 / $2.50 beyond, with the same multipliers.
+# as read on 2026-12-22. Cache reads are 0.1x the input rate on Haiku 5.5,
+# 0.05x on Opus 5.5 and 5.6 ($0.20) and on Sonnet 5.5 and 5.6 ($0.10), and 0.025x on
+# Fable 5.2 ($0.20). A cache write costs 1.25x the input rate for the 5-minute lifetime (the
+# only one the client asks for; 2x for 1 hour). Haiku 5.5 has two rate cards, chosen by
+# prompt length: $0.10 / $0.50 up to 100K tokens, $0.50 / $2.50 beyond, with the same
+# multipliers.
 #
-# claude-fable-5-2 has a row so that a ladder with it can be costed from a recording. No
-# step is set to it, and the client's requests have not been tried against it: by the API
-# reference it always thinks, refuses a forced tool choice, and takes no server-side
-# fallback in a batch.
+# claude-fable-5-2 and the 5.5 models have rows so that recordings and stored documents made
+# with them can be costed. No step may be set to them (`COSTED_ONLY`).
 #
 # The reservation's upper bound for these models (`estimate_max_cost_usd`):
 # - images: a high-resolution image is at most about 4784 tokens (2576 px on the long
@@ -93,10 +88,7 @@ PRICES: dict[str, Price] = {
 # - thinking: it counts toward `max_tokens`, so the client sends the step's output limit
 #   plus THINKING_ALLOWANCE_TOKENS and the reservation prices exactly that many output
 #   tokens;
-# - input is priced at the cache-write rate where that is dearer than the input rate;
-# - claude-opus-5-5 can be served by its refusal fallback (claude-opus-5 or
-#   claude-opus-4-8, both $5 / $25, cache reads $0.50, writes $6.25): the reservation uses
-#   the dearer of the two models' rates.
+# - input is priced at the cache-write rate where that is dearer than the input rate.
 ANTHROPIC_IMAGE_TOKENS = 6500
 ANTHROPIC_BASE_INPUT_TOKENS = 3500
 # Thinking is part of `max_tokens`, so the request asks for the step's limit plus this much
@@ -126,7 +118,6 @@ _HAIKU_LONG = Price(
     thinking_tokens=THINKING_ALLOWANCE_TOKENS,
     pixels_per_token=IMAGE_PIXELS_PER_TOKEN,
 )
-_OPUS_FALLBACK_CEILING = Price(input=5.00, cached_input=0.50, output=25.00, cache_write=6.25)
 
 PRICES.update(
     {
@@ -135,7 +126,6 @@ PRICES.update(
             cached_input=0.20,
             output=20.00,
             cache_write=5.00,
-            ceiling=_OPUS_FALLBACK_CEILING,
             max_image_tokens=ANTHROPIC_IMAGE_TOKENS,
             base_input_tokens=ANTHROPIC_BASE_INPUT_TOKENS,
             thinking_tokens=THINKING_ALLOWANCE_TOKENS,
@@ -175,12 +165,18 @@ PRICES.update(
         ),
     }
 )
-# The Message Batches API bills every token at half the standard rate (re-read 2026-11-11).
+# The 5.6 models cost what the 5.5 ones do, cache prices and batch discount included.
+PRICES["claude-opus-5-6"] = PRICES["claude-opus-5-5"]
+PRICES["claude-sonnet-5-6"] = PRICES["claude-sonnet-5-5"]
+# The Message Batches API bills every token at half the standard rate (re-read 2026-12-22).
 BATCH_DISCOUNT = 0.5
 ANTHROPIC_MODELS: frozenset[str] = frozenset(m for m in PRICES if m.startswith("claude-"))
-# Priced so that a recording can be costed with them, and not to be set as a role's model:
-# the client's requests have not been tried against them (see the block above the rows).
-COSTED_ONLY: frozenset[str] = frozenset({"claude-fable-5-2"})
+# Priced so that a recording can be costed with them, and not to be set as a role's model: the
+# 5.5 models were replaced by the 5.6 ones on 2026-12-22 (docs/decisions/0002-models.md), and
+# the client's requests have not been tried against Fable.
+COSTED_ONLY: frozenset[str] = frozenset(
+    {"claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}
+)
 
 
 class UnknownModelError(KeyError):
@@ -217,28 +213,6 @@ def cost_usd(
         + output_tokens * price.output
         + cache_write_tokens * write_rate
     ) / 1_000_000
-
-
-def ceiling_cost_usd(
-    model: str,
-    input_tokens: int,
-    cached_input_tokens: int,
-    output_tokens: int,
-    cache_write_tokens: int = 0,
-) -> float:
-    """Cost of a usage block at the dearer of `model`'s rates and its fallback ceiling."""
-    own = cost_usd(model, input_tokens, cached_input_tokens, output_tokens, cache_write_tokens)
-    ceiling = price_for(model).ceiling
-    if ceiling is None:
-        return own
-    uncached = max(0, input_tokens - cached_input_tokens - cache_write_tokens)
-    dearer = (
-        uncached * ceiling.input
-        + cached_input_tokens * ceiling.cached_input
-        + output_tokens * ceiling.output
-        + cache_write_tokens * (ceiling.cache_write or ceiling.input)
-    ) / 1_000_000
-    return max(own, dearer)
 
 
 def output_token_limit(model: str, max_output_tokens: int) -> int:
@@ -299,14 +273,10 @@ def estimate_max_cost_usd(
         if output_includes_thinking
         else output_token_limit(model, max_output_tokens)
     )
-    worst = 0.0
-    for card in (price.for_prompt(input_tokens), price.ceiling):
-        if card is None:
-            continue
-        # A prompt token costs the cache-write rate at most (dearer than a plain one).
-        input_rate = max(card.input, card.cache_write or 0.0)
-        worst = max(worst, input_tokens * input_rate + output_tokens * card.output)
-    return worst / 1_000_000
+    card = price.for_prompt(input_tokens)
+    # A prompt token costs the cache-write rate at most (dearer than a plain one).
+    input_rate = max(card.input, card.cache_write or 0.0)
+    return (input_tokens * input_rate + output_tokens * card.output) / 1_000_000
 
 
 # --- Reservation sizes, from measured calls ---------------------------------------------
@@ -322,20 +292,22 @@ def estimate_max_cost_usd(
 # measured call (the page steps, the judge, the checks) and holds its worst case. A call that
 # costs more than its reservation is settled at what it cost and logged
 # (`model_call_over_reservation`): widen its row from a new replay.
-# Measured 2026-11-18.
+# Measured 2026-11-18 on claude-opus-5-5, which costs what claude-opus-5-6 does. The
+# claude-sonnet-5-6 rows are half of those, its price for the same tokens: measure both again
+# from the first recording of the 5.6 models.
 RESERVATIONS: dict[tuple[str, str], float] = {
-    ("equation", "claude-haiku-5-5"): 0.0015,  # dearest of 685: $0.0007
-    ("equation", "claude-opus-5-5"): 0.046,  # 440: $0.023
+    ("equation", "claude-opus-5-6"): 0.046,  # 440: $0.023
+    ("equation", "claude-sonnet-5-6"): 0.023,
     # Sized from the prices and the output limit (`figure_step.LONG_MAX_OUTPUT_TOKENS`, 6,144),
     # not from the recorded calls: a long answer can write ~4,900 tokens of transcription, ~$0.11
     # on opus with the page's image. The roomy second ask of a cut-off long answer
     # (`figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS`) holds the row plus the extra output it asks
     # for at the model's output price (`reservation_usd`).
-    ("figure", "claude-haiku-5-5"): 0.003,
-    ("figure", "claude-opus-5-5"): 0.13,
-    ("image_page", "claude-opus-5-5"): 0.142,  # 14: $0.0707
-    ("table", "claude-haiku-5-5"): 0.012,  # 27: $0.0059
-    ("table", "claude-opus-5-5"): 0.12,  # 12: $0.060
+    ("figure", "claude-opus-5-6"): 0.13,
+    ("figure", "claude-sonnet-5-6"): 0.065,
+    ("image_page", "claude-opus-5-6"): 0.142,  # 14: $0.0707
+    ("table", "claude-opus-5-6"): 0.12,  # 12: $0.060
+    ("table", "claude-sonnet-5-6"): 0.06,
 }
 
 

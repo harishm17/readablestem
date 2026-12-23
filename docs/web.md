@@ -78,9 +78,9 @@ value and where that value came from. This page does not repeat those values.
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
 | `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $0.30 and 80; with `MODEL_PROVIDER=anthropic`, as in production, the dollar default is $1.00), so one dense page cannot use a long document's allowance |
-| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: a letter in the other case, a power lost, added or moved, and ink no block accounts for are flagged by comparing the reading with the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
+| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: on handwriting stored as vector strokes, ink no block accounts for is looked for in the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
 | `MODEL_PROVIDER`, `OPENAI_API_KEY`, `MAIN_MODEL`, `CHEAP_MODEL` | Which provider answers (`anthropic` is the default, and what production runs), and the key and models of `openai` |
-| `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP`, `ANTHROPIC_REFUSAL_FALLBACK` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, how hard the models think, and the server-side refusal fallback. `MAIN_MODEL`/`CHEAP_MODEL` are then not used. docs/deploy.md, "Using Claude" |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, and how hard the models think. `MAIN_MODEL`/`CHEAP_MODEL` are then not used. docs/deploy.md, "Using Claude" |
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without an OpenAI key. Refused in production |
 | `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | When a job is deleted: 24 h after the last activity, 7 days if the user keeps it, 30 days from upload if they also let ReadableSTEM look at the results (`web/retention.py`) |
@@ -870,15 +870,17 @@ pandoc or no passing sandbox probe (the same condition as LaTeX source).
   (`m:oMath`): pandoc writes LaTeX, which goes through `read_latex`, `check_latex` and
   `safe_latex_to_mathml` and then to the same fix a LaTeX equation gets. One that cannot be
   converted is shown as its LaTeX and is a required decision (the equation element is listed
-  as not converted, and the job stays "Ready"); a formula in a heading or in a table cell has
-  no element of its own, so the heading or the table is the required decision
-  (`source_formula_unread`), as in a LaTeX source.
+  as not converted, and the job stays "Ready"); where a formula stands makes no difference, as in a
+  LaTeX source (below).
 - **Where pandoc is wrong or silent**: hidden text (printed by pandoc) is removed in the working
   copy and counted (`word_hidden_text`); the language of a run (dropped by pandoc) is read from
   `w:lang`, the document language is the most common one; headers and footers (dropped) are
   counted (`word_headers_footers`, optional); color (dropped) is counted from the file's runs
-  (`colour_used`, optional); a font set on a run, not in a style (dropped), makes a run "Verbatim
-  Char" when it is fixed-pitch; a default table style (read as a header row by
+  (`colour_used`, optional); a fixed-pitch font (dropped) makes a run
+  "Verbatim Char". Whether words are hidden, struck or in a fixed-pitch font is the run's own
+  setting, else its character style's, else its paragraph style's (not for the font), each through
+  the styles it is based on; the file's font table says which fonts are fixed-pitch, and the
+  font's name only where the table does not (`docx_package._Styles`); a default table style (read as a header row by
   pandoc) is told from a marked header row; SmartArt, charts and embedded objects (silent) are
   counted as the required notice `word_objects`; the Title style, which pandoc moves to its
   metadata (with Subtitle, Author, Date and Abstract), is the title and a level 1 heading, the
@@ -894,7 +896,8 @@ pandoc or no passing sandbox probe (the same condition as LaTeX source).
   row, no first-row flag) is the choice a PDF table with no header has: `table.headers`
   `no_headers`, required, with the first row, the first column, both, or "not a table", and no
   Accept; no model is asked (`ltx_reader.headers_to_choose`, which a LaTeX source's table gets
-  too). A table too large for a grid (over 300 rows, 60 columns or 5,000 cells) is a list, one
+  too). A table too large for a grid (over 300 rows, 60 columns or 5,000 cells; one rule
+  for both kinds of source) is its caption and a list, one
   item for each row; a formula in it is an equation element of the item, read and checked like
   any other, and the table is the required notice `word_table_flattened`. A failed equation is
   counted in `Report.math_failed` and is a required decision where it is shown; the reading's
@@ -1006,26 +1009,34 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   table, subfigures); a `\captionof` caption goes to the picture just before it. `\intertext`
   is a paragraph between the equations, the paragraphs of a `quote` or `quotation` environment
   are a block quotation (`role="quote"`; `verse` stays plain paragraphs), `\date` is a line of its own, and a block that holds its
-  words with no paragraph inside is a paragraph. A formula LaTeX could
-  not read that a table, a heading or a caption shows as LaTeX code makes that item a required
-  decision (`source.read` / `source_formula_unread`). After the walk the reader counts what no
+  words with no paragraph inside is a paragraph. A theorem's or a proof's title and the term of a
+  `description` are read as any words are, and open the paragraph after them (a term and its words
+  are a glossary entry, docs/output.md); before a formula, a list or a table they are a line of
+  their own. A list item's blocks are read in the order of the source. After the walk the reader counts what no
   rule read and no entry of its skip list (`ltx_reader.SKIP`, each entry with its reason)
   covers: `SourceReport.unread_words`, `unread_pictures` and the first 12 words. Either above 0
   adds the required notice `source_unread`, whose line on the job page gives the counts and the
   first words, and the finished job has the gap note "Parts not read" (`states.gaps_of`), so
   it is "Partly converted" and never "Ready to post".
   Three more lines go through `core.page_checks` (`convert._source_lines`): `source_unplaced`
-  (required: LaTeX reported errors the reader could not tie to a place, counted; the job is held
-  at "Ready" with its sentence), `source_figure_missing` (required: pictures the source names
-  that are not in the upload or cannot be read, counted) and `source_not_compared` (worth
-  checking): no compile witness runs for a job and
-  nothing prints a Word source, so the text was not compared with its printed pages, and the job
-  page says so, in one sentence for both kinds, instead of "Every part the tool found was
-  converted". A job stored before this has no such line and reads as before.
+  (required: LaTeX reported errors the reader could not tie to a place, counted; it holds the
+  document until a person has looked), `source_figure_missing` (required: pictures the source names
+  that are not in the upload or cannot be read, counted) and `source_not_compared` (how
+  the file was made): no compile witness runs for a job and nothing prints a Word source, so the
+  text was not compared with its printed pages. The job page says so once, in "How this file was
+  read", for both kinds, and the record lists it as not checked. It is true of every source and
+  says nothing of this one, so it holds nothing.
+- **A formula is read the same wherever it stands**, in LaTeX and in Word: in a sentence, a
+  heading, a note, a term or a figure's caption it is an equation element of the block that holds
+  it, so it is written as maths, and one that could not be read is that equation's one required
+  decision. A table keeps the formulas of its cells and caption as LaTeX beside their words
+  (`TableCell.latex`, `TableGrid.caption_latex`), so there the table is the required decision
+  (`source.read` / `source_formula_unread`). Where only plain words can stand (`caption`, a list
+  marker, a Word picture's alt text) a formula is said in words, never written as LaTeX code.
 - **Front matter and table heads** (SW18.3, WS18.10). The title is a heading with no `\thanks`
   in it; the `\thanks` of the title is a line of its own after it ("(note: ...)"). Each author
-  is one line: the name, then the lines under it (where they work, an address, an email) after
-  commas, and the author's own `\thanks` as " (note: ...)" on that line, never in the name. A
+  is one paragraph: the name, then the lines under it (where they work, an address, an email),
+  each on its own line, and the author's own `\thanks` as " (note: ...)" after them. A
   cell of words and formulas is the whole cell as math (`TableCell.latex`, the words in
   `\text{}`; `mathml`: LaTeXML's MathML for each formula and `<mtext>` for the words, through the
   sanitiser); a cell that does not pass is its text. The reader fills the fields of today's
@@ -1111,8 +1122,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   as an article is never named as the cause; a package with no binding whose command is the
   log's first error is the cause even when a syntax error follows, as an mhchem charge does) or
   `source_undefined`. A command in a formula is left to the decision of the item that shows it
-  only when that item holds one (`SourceMark.decided`); one in a description or the authors
-  stops the job. The job page names the files and commands from `Job.error_detail` (at most
+  only when that item holds one (`SourceMark.decided`); any other stops the job. The job page names the files and commands from `Job.error_detail` (at most
   20, nullable JSON, migration `3c9a4e7d1b62`): document content, so never logged, cleared on
   "Try again" and deleted with the job. A command LaTeX did not know inside a formula, and a
   picture that is missing or of a kind not read, is a required decision on the review list with a
@@ -1469,14 +1479,15 @@ offer and the admin queue (F-213).
 | `partly_converted` | Partly converted | finished, none open, a gap note | Ready | Convert the missing items, or Download |
 | `ready` | Ready to post | finished, none open, no gap note, and the summary says ready (below) | Ready | Download, Share |
 | `ready_remains` | Ready | finished, none open, no gap note, but a part is a picture, a page is left out or a structure check failed: the message says which | Ready | Download, Share |
+| `look_first` | Converted: 2 things to look at | finished, none open, no gap note, but lines hold it until a person has looked (`holds` in `core.page_checks`): the message lists every one, then what remains | Ready | See the empty pages or Confirm the language when that is one of them, Download, Share |
 | `sample` | Sample | the recorded sample | its state's | Open |
 | `deleted` | Deleted on Nov 11, 2026 | past its deletion time (the batch page) | Needs you | Upload it again |
 
 A finished job's gaps (an outage, a budget stop, pages kept as pictures) are notes under
 the state ("Outcome codes on finished jobs", below); a note with nothing in it is not
 shown (F-319). A stopped job says nothing about decisions in its old result (F-314) and is
-not offered "Keep for 7 days": only `needs_decisions`, `partly_converted`, `ready` and
-`ready_remains` have something to keep (F-316). Steps are the owner's; a reviewer gets Review, a viewer none.
+not offered "Keep for 7 days": only `needs_decisions`, `partly_converted`, `ready`,
+`ready_remains` and `look_first` have something to keep (F-316). Steps are the owner's; a reviewer gets Review, a viewer none.
 The badge color (`status-*` in app.css) comes from the tone and only repeats the words.
 `tests/test_web_batch.py` walks every key and checks each surface prints its label.
 
@@ -1507,6 +1518,13 @@ checked, the day of the last decision and the version.
   none) the job is never "Ready to post". The documents list reads the result of every
   finished job with no decision open to get this label; a job with decisions open needs only
   its stored count.
+- A notice no decision stands behind can hold a document too. It says so once, in its row of
+  `core.page_checks` (`holds`, the name of what to look at): comments of the PDF kept as
+  paragraphs, tracked changes, hidden text left out, an assumed language, a file that looks cut
+  off. `states._held` reads the rows, so the state is `look_first` and its message names all of
+  them ("Look at these before you post it: ..."). The language and the cut-off file are questions
+  only the owner can answer: they come first, with their step, no download button stands in the
+  status box until they are answered, and a reviewer or reader is not told them.
 - "Every part the tool found was converted." is the sentence for a whole job, never
   "Everything was converted": ink the tool did not find is not counted until page facts exist.
   A LaTeX source whose reader left words or pictures unread (`checked.unread_of`, from
@@ -2626,11 +2644,12 @@ From top to bottom:
    A stopped job's explanation is in the status box, once; under it "What you can do" has
    "Try again" where it can help (`web/retry.py`) and always "Upload it again", "Back to My
    documents", "Service status" and an email link. A scanned or handwritten PDF's message
-   is feature-aware (`outcome.failed_message`): with "Convert scanned or handwritten pages"
+   is feature-aware (`outcome.scans_message`): with "Convert scanned or handwritten pages"
    offered it says such pages are read only when asked for and gives that route, and does not
    say the tool cannot convert them; without the option it says it cannot.
    **Every line is made in one place.** `core/page_checks.py` is the table of the lines a job can
-   show (code, page or document, tier, what measures it, where it is listed, whether the record
+   show (code, page or document, tier, what measures it, where it is listed, what it asks a person
+   to look at before the file is posted, whether the record
    lists it as not checked), and `page_checks.make` is the only way a `Notice` is made: it takes
    the tier from the table and refuses a code that is not in it, so a measured fact cannot be
    left without a line, a tier or a sentence. A test keeps the table equal to the message table, and
@@ -2661,8 +2680,8 @@ From top to bottom:
    derived from that decision while it waits and is gone once it is made, so the job is
    "Needs your decisions" and then "Ready to post" like any other. Its review card shows the
    words as the PDF gives them (`dir="auto"`, the element's `lang`) and "Looks right"; a
-   result stored before has the bare notice and keeps the job at "Ready"
-   (`states._HOLDS`). A decision on the same words carries over to a revised upload
+   result stored before has the bare notice, which holds the job
+   (`page_checks`, `holds`). A decision on the same words carries over to a revised upload
    (`carry.CARRIED_KINDS`, the words as the fingerprint).
    (`job_page.notice_lists`). The Results list counts "Pages kept as images" and
    "Handwriting kept as images" apart from the figures, the decisions name them ("the
@@ -2706,7 +2725,7 @@ From top to bottom:
 7. **Language**, one line with a "Change" control folded behind a details element:
    "Language: English (detected; your PDF did not say)" ("from your PDF",
    "assumed; ...", "you chose it" (an assumed or mixed language is a required check: the
-   job's state is "Converted: confirm the language" until this control is used,
+   job's state lists it as a thing to look at until this control is used,
    `web.states`); a result made before detection existed counts as
    "from your PDF" when the PDF has /Lang) and a select of the languages in
    `pipeline.language.LANGUAGE_NAMES` (35) with "Confirm this language" (when it was
@@ -2720,9 +2739,8 @@ From top to bottom:
    **A file that looks cut off** (F-505, `source_facts.repair_notices`): a PDF that MuPDF had to
    repair when it opened it (a download that did not finish) and whose last pages are empty
    (page type "blank": no text, picture or drawing) gets one required notice, `file_cut_off`
-   (`page` the first empty page, `count` how many, to the end of the file). The job's state is
-   "Converted: the file looks cut off" and says "This file looks cut off: pages 4 to 6 are empty.
-   Upload a fresh copy, or continue with pages 1 to 3." The owner has two ways on, in the section
+   (`page` the first empty page, `count` how many, to the end of the file). The job's state lists it as a
+   thing to look at, with the step "See the empty pages". The owner has two ways on, in the section
    "The file looks cut off" (`_job_cut_off.html`): "Upload a fresh copy" (the revise path) and
    "Continue with pages 1 to 3" (`POST /jobs/{id}/cut-off`, CSRF-checked, owner only, finished jobs
    only: `notices.continue_cut_off` sets the notice's review to "none"; the student file is not
@@ -2950,7 +2968,7 @@ image itself without script).
   either changed is refused like a changed alt text ("You changed the longer
   description. Choose Save edit ..."). The long description field is shown when the
   figure has a long description or a table in the file, and, empty, for a chart or
-  diagram described with the long prompt but left without one (the notice
+  diagram asked for a long description but left without one (the notice
   `long_description_missing`), and for a picture of writing without a transcription (the notice
   `picture_writing_not_transcribed`), so the reviewer can write it (text a reviewer writes or
   changes for such a figure is recorded as its text, `FigureFix.transcribed`; the details then say
@@ -2978,6 +2996,14 @@ image itself without script).
 - *Single heading*: its band of the page, text and level, a level select, Accept and
   **Make bold text** (or **Make plain text**, when the line is not bold in the PDF).
 - *Table* (below, "The table card").
+- *Places of a page with the same doubt and the same answer* (three right-to-left paragraphs whose
+  word order may be wrong, nine figures with one description): one card that shows each place, its
+  picture from the PDF (for text, the page itself) and what the output would say. **Accept all 3**
+  accepts the ones still waiting that can be accepted as they are; nothing the card does not show
+  is accepted, and a card drawn before another write is refused like any other. Each place's name
+  opens it alone ("Back to all 3 places"), where it can be edited or kept as an image; the others
+  keep waiting on the card. The pipeline joins them (`core.triage.join_places`, a shared "sg-"
+  group key), so every count of decisions counts the card once.
 - *Pages kept as images* (handwritten, scanned, nothing readable, or handwriting on a
   typed page; docs/layout.md "Hidden text and page types"): one card for every page of
   one reason (`routes/review.py page_group_view`; their fixes share a "pg-" group key).
@@ -2998,7 +3024,7 @@ image itself without script).
   pictures" note; the job page's note, its "Not handled" lines and each item's reason say the same
   (`messages.NOT_READ_REASON`, `NOT_READ_NOTICE`). The card shows the
   first page's image and the pages it is on, and has one button, **Keep as image** (each one's Keep as image,
-  `web.review.apply_page_group`),
+  `web.review.apply_to_waiting`),
   with the hint "To make them accessible, type them up (for example in LaTeX or Word) and
   upload the typed version." (for pages of drawings or writing nothing could be read
   from, "describe it in your source file (for example as a figure with a description)").
@@ -3068,9 +3094,9 @@ decoration). 3: order or structure of a page (no source raises it yet). 4: confi
 bar with no failed check. 5: repeated headings and other weak structure. The one-at-a-time view
 (`web.queue`) walks the bands in this order and, inside a band, in page and reading order; the
 list view keeps its sections by kind and orders each section the same way. Once every decision of
-bands 1 to 3 is decided and some of bands 4 and 5 are left, both views say that the higher-risk
-decisions are made, how many lower-risk ones are left and what they are, and that the document
-stays a draft until every decision is made (`triage.stopping_line`, `queue.stopping_words`; it
+bands 1 to 3 is decided (there was at least one) and some of bands 4 and 5 are left, both views
+say how many lower-risk decisions are left and that the document stays a draft until every
+decision is made (`triage.stopping_line`, `queue.stopping_words`; it
 never says the document can be shared, because a band 4 reading can be wrong and a document
 with a decision open is a draft). `review_load` also counts required decisions by
 band, by opening source and by class (`required_by_band`, `required_by_source`,
@@ -3123,9 +3149,8 @@ as for the proposal. What fails is said in plain words, in three kinds:
   required decision: `symbol_mismatch`, `text_layer_mismatch`, `style_mismatch`, `course_notation_mismatch`, `glyph_style_mismatch` (for a
   proposal these are notes, except the course's own notation, since 2026-12-05; a typed edit is held to
   all three: a person is present and has **Use my edit anyway**, and an edit has no second reading to
-  settle it), `sign_mismatch`, `number_mismatch`, `case_mismatch`, `species_mismatch`, `accent_mismatch`, `mark_mismatch`
-  (a bracket, comma, dot, prime or other mark the formula draws that the edit lacks, or the reverse; only for a
-  formula drawn as outlines whose decode is complete)): not used. The card says what differs, in the compare table's words
+  settle it), `sign_mismatch`, `number_mismatch`, `case_mismatch`, `species_mismatch`, `accent_mismatch`):
+  not used. The card says what differs, in the compare table's words
   ("The ω is bold in the PDF (a vector) but plain in your edit."), and offers **Use my
   edit anyway** (the PDF's text is sometimes wrong). Choosing it saves the edit with the
   failed checks kept on the fix, and its `ReviewEdit` records `"anyway": true`;
@@ -3652,10 +3677,12 @@ an edit or an error, and when `tools=1`) with, in this order:
   page operations that do (one `ReviewEdit` `split_block` with an Undo snapshot of the block and
   the order, counted among the changes to pages; stale after any write since the page was drawn).
   The record names it by the words the block had. A document converted again carries it over
-  (`carry_edits._carry_split`, kind `block_split`): the block that says the same words before the
-  split, when exactly one does, is split at the same lines; an undone split is not carried, and one
-  whose parts were changed since, or with no single matching block, is listed as "paragraph you
-  split into parts". No keyboard shortcut. Not built: text decisions on any other kind of text
+  (`carry_edits._carry_split`, kind `block_split`): the block that says what this
+  one said before any edit (`_pair`, the rule for changed words too: two that say the same are told
+  apart by place, when the new file has as many) gets the words changed before the split and is
+  split at the same lines; an undone split is not carried, and one whose parts were changed since,
+  or with no matching block, is listed as "paragraph you split into parts", with the changed words
+  if there were any. No keyboard shortcut. Not built: text decisions on any other kind of text
   than right-to-left order and options run together (no other kind has a producer, and nothing
   measured needs one); the reorder of right-to-left text (held, SW54b); and a cut that reorders
   words. Options set in two columns whose lines interleave ("(a) one two (b) three four five six"
@@ -3718,7 +3745,8 @@ whose write was then refused as stale is spent.
 
 `pipeline/page_reader_layer_check.py` (docs/page-reader.md, "The text-layer check") compares the
 reader's words with the PDF's own text at $0 and leaves a note of kind `layer` where it put a
-word back (other stretches it cannot settle are only counted). Those notes are the reviewer's:
+word back or where a number, sign or unit differs (other stretches it cannot settle are only
+counted). Those notes are the reviewer's:
 the split view shows them on
 the page's card under "Checked against the page's own text" (`web.reading_chips.layer_notes`,
 `PageView.layers`), and they are never written in the student's file
@@ -3758,7 +3786,7 @@ works on the whole document, not on the view (below).
 1. **Needs your decision (N)**: grouped by kind (equations, figures, tables, headings, text),
    and inside each kind the higher risk band first, then page and reading order (the bands are
    below). Each holds the fixes still waiting (needs review, failed and not converted alike).
-   N counts decisions: a group of repeated headings is one.
+   N counts decisions: a group (repeated headings, places with one doubt) is one.
 2. **Optional items (M)**: fixes accepted automatically with a note (`Fix.review ==
    "optional"`: a bold subscript, a double-struck R the PDF cannot show, a heading with
    weak evidence, a long alt text), folded into a `<details>`. Each item's summary line is
@@ -3811,7 +3839,7 @@ the last decision still works.
 
 - the status in words ("Needs your decision", "Not converted (error)"; the colored border
   only repeats it) and the confidence as a word and a number, "Low (45%)" (High from
-  85%, the default auto-accept bar; Medium from 60%);
+  85%; Medium from 60%). The number is not why a figure is here: a named reason is;
 - why it is here: each failed check and `Fix.reason` as a sentence from
   `web/messages.py`, its severity in words ("Must be fixed", "Worth a look"), and the
   raw code as a small secondary line for bug reports;
@@ -3819,7 +3847,7 @@ the last decision still works.
   (re-serialised from an allowlisted tree by `web/mathml.py`, never pasted as a string)
   in a box that scrolls sideways when the equation is wide (a named tab stop, so it can
   be scrolled from the keyboard), the speech text and an editable LaTeX box; for figures,
-  the proposed alt text, the caption, an alt text box with the 150-character guideline
+  the proposed alt text, the caption, an alt text box with the 300-character limit
   and the current count written out (no JavaScript), and a "decorative" box; for
   headings, the text and a level select;
 - "Save edit", "Accept" (only when the proposal passed every error-level check) and

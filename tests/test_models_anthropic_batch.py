@@ -28,7 +28,7 @@ from readablestem.pipeline.equation_step import EquationOutput
 
 PNG = PNG_SIGNATURE + b"crop"
 RESULTS = "https://api.anthropic.com/v1/messages/batches/msgbatch_1/results"
-OPUS, HAIKU = "claude-opus-5-5", "claude-haiku-5-5"
+OPUS, SONNET = "claude-opus-5-6", "claude-sonnet-5-6"
 
 
 def message(text: str, model: str = OPUS) -> dict[str, Any]:
@@ -122,7 +122,7 @@ def request(model: str = OPUS, **kw: Any) -> VisionRequest:
 
 
 def test_a_placeholder_is_not_a_failure_that_asks_the_other_model(tmp_path: Path) -> None:
-    wire = Anthropic({OPUS: answer("a"), HAIKU: answer("b")})
+    wire = Anthropic({OPUS: answer("a"), SONNET: answer("b")})
     settings, _, cached, pool, _runner = build(tmp_path, wire)
     parsed, calls = router.call_with_fallback(
         cached, request(OPUS), EquationOutput, settings=settings

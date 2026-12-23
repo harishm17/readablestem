@@ -41,7 +41,7 @@ from readablestem.core.types import CropOutcome, ModelCall
 from readablestem.models.base import TextClient, VisionRequest
 from readablestem.models.pricing import UnknownModelError
 from readablestem.models.prompts import load_prompt
-from readablestem.models.router import FallbackBudgetExceeded, calls_made
+from readablestem.models.router import ask_text
 from readablestem.pipeline import page_reader
 from readablestem.pipeline.layout import access
 from readablestem.pipeline.page_reader_answer import (
@@ -59,15 +59,9 @@ if TYPE_CHECKING:
 PROMPT_NAME: Final = "page_reader_figure"
 PROMPT: Final = load_prompt(PROMPT_NAME)
 PROMPT_VERSION: Final = PROMPT.version  # "page_reader_figure-e19c4f6f"
-# The (model, prompt version) pairs the close-up was measured on (P5: Sonnet 5.5, the
-# ae32c3ab prompt; v8 by the S4 graded run, docs/page-reader.md "What was measured",
-# which passed its gate); `config.Settings` refuses to start with the reader on for any other pair.
-MEASURED: Final = frozenset(
-    {
-        ("claude-sonnet-5-5", "page_reader_figure-ae32c3ab"),
-        ("claude-sonnet-5-5", "page_reader_figure-e19c4f6f"),
-    }
-)
+# The (model, prompt version) pairs the close-up may run on (docs/page-reader.md, "What was
+# measured"); `config.Settings` refuses to start with the reader on for any other pair.
+MEASURED: Final = frozenset({("claude-sonnet-5-6", "page_reader_figure-e19c4f6f")})
 
 STEP: Final = "page_reader_figure"
 DPI: Final = 400  # above a scan's own dpi this only enlarges, which gives each detail more patches
@@ -294,25 +288,26 @@ def _send(
     model: str,
     exam: bool,
 ) -> tuple[str | None, CloseUp]:
-    """One call, and one more at the size the provider named if it refused the picture's.
-    Each call goes onto `calls` as it returns, so whatever happens after it (an error, the
-    spend limit) the caller still holds what was paid for."""
-    text, call = client.run_text(figure_request(close, draft, model=model, exam=exam))
-    calls.append(call)
-    if call.outcome == "oversized_image":
-        named = call.picture_limit
+    """One call (`router.ask_text`: a refused one goes once to another model), and one more at
+    the size the provider named if it refused the picture's. Each call goes onto `calls` as it
+    returns, so whatever happens after it (an error, the spend limit) the caller still holds
+    what was paid for."""
+    text = ask_text(client, figure_request(close, draft, model=model, exam=exam), calls)
+    if calls[-1].outcome == "oversized_image":
+        asked = calls[-1].model
+        named = calls[-1].picture_limit
         fit = (named[0], named[1]) if named and len(named) == 2 else close.size
         if fit[0] >= close.size[0] and fit[1] >= close.size[1]:
             fit = (close.size[0] * 9 // 10, close.size[1] * 9 // 10)
         smaller = close_up(pdf_bytes, number, whole, box, fit=fit)
         if smaller is not None:
+            resent: list[ModelCall] = []
             try:
-                text, again = client.run_text(
-                    figure_request(smaller, draft, model=model, exam=exam)
+                text = ask_text(
+                    client, figure_request(smaller, draft, model=asked, exam=exam), resent
                 )
-            except BudgetExceeded as exc:
-                raise FallbackBudgetExceeded(exc, list(calls)) from exc
-            calls.append(again.model_copy(update={"picture_retries": 1}))
+            finally:
+                calls += [c.model_copy(update={"picture_retries": 1}) for c in resent]
             close = smaller
     return text, close
 
@@ -396,8 +391,8 @@ def _read_one(
         text, close = _send(
             client, pdf_bytes, number, whole, box, close, draft, calls, model=model, exam=exam
         )
-    except BudgetExceeded as exc:
-        return Look("budget", calls_made(exc))
+    except BudgetExceeded:
+        return Look("budget", calls)
     except (ConfigError, UnknownModelError):
         raise
     except Exception as exc:  # the reader's figure stands, and what was paid for is kept

@@ -62,3 +62,11 @@ Drafted from what the repository shows; the author confirms or edits.
   sent to that provider, which the privacy page has to say.
 - **When to revisit.** A price change, a model being retired, or a drop in the eval
   gate's numbers after a model or prompt change (`readablestem eval gate`).
+
+**Update (2026-12-22, the 5.6 models).** The owner's decision: the app uses only the 5.6 models.
+`claude-opus-5-6` is the main model; `claude-sonnet-5-6` is the page reader and the cheap role
+(page order, and the second try when the main model fails), where `claude-haiku-5-5` was, because
+there is no Haiku 5.6. Prices per token are those of the 5.5 pair; the cheap role costs 20 times
+what it did. The settings refuse a 5.5 model in any role; their prices stay so that older documents
+and recordings can be costed. Anthropic's server-side `fallbacks` was removed with them, because it
+answers a declined request with an earlier model: a refusal now goes once to the other 5.6 model.

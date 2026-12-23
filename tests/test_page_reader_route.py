@@ -4,6 +4,7 @@ into its output limit is read again as two halves."""
 
 from __future__ import annotations
 
+import dataclasses
 import io
 import re
 import threading
@@ -23,7 +24,6 @@ from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import (
     output_chars,
-    page_reader,
     page_reader_build,
     page_reader_pass,
     page_type,
@@ -393,8 +393,8 @@ def settings(**kw: Any) -> Settings:
 @pytest.mark.parametrize(
     "refused",
     [
-        {"page_reader_model": "claude-opus-5-5"},
-        {"page_reader_model": "claude-sonnet-5-4"},
+        {"anthropic_step_models": {"page_reader": "claude-opus-5-6"}},
+        {"anthropic_step_models": {"page_reader": "claude-sonnet-5-6:low"}},
         {"model_provider": "openai"},
     ],
 )
@@ -405,8 +405,8 @@ def test_the_reader_does_not_start_on_a_model_or_provider_it_was_not_measured_on
         settings(feature_page_reader=True, **refused)
     reader_off = settings(**refused)  # off: nothing is checked
     assert not reader_off.feature_page_reader
-    measured = settings(feature_page_reader=True, anthropic_main_model="claude-opus-5-5")
-    assert measured.page_reader_model == "claude-sonnet-5-5" != measured.main_model
+    measured = settings(feature_page_reader=True, anthropic_main_model="claude-opus-5-6")
+    assert measured.model_for("page_reader") == "claude-sonnet-5-6" != measured.main_model
 
 
 def convert(answer: str) -> Any:
@@ -441,20 +441,6 @@ def test_a_scanned_page_is_read_by_the_reader_and_a_bad_answer_goes_the_image_pa
     record = result.image_pages.per_page[0]  # type: ignore[union-attr]
     assert record.route == "page_reader_fallback" and record.outcome == "converted"
     assert any(r.step == "image_page" for r in fake.requests)  # today's path read it
-
-    # The image-page pass's ink check runs on the reader's scan: the seven lines below the
-    # paragraph's box are ink no block holds, which gives the page its optional note (not yet
-    # a decision on reader pages: `READER_INK_CHECK_REQUIRED`).
-    width, height = page_reader.picture_of(scan_pdf(), 0).size
-    top = f"0,{round(80 / 792 * height)},{width},{round(165 / 792 * height)}"
-    result, _ = convert(
-        f'<page_html><p data-src="box:{top}">Scanned 0 on 0 Scanned 1 on 0 Scanned 2 on 0</p>'
-        "</page_html><page_report>{}</page_report>"
-    )
-    record = result.image_pages.per_page[0]  # type: ignore[union-attr]
-    assert record.route == "page_reader" and record.reader["ink_regions"] >= 1
-    codes = [c.code for f in result.fixes for c in f.checks]
-    assert codes.count(page_reader_build.OMITTED_WORDS_CODE) == 1 and not record.required
 
 
 class OverrunThenHalves:
@@ -591,9 +577,10 @@ def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answe
     stands = figures["beta as first read."]
     assert stands.figure is not None and stands.figure.crop is not None
     assert stands.figure.crop.outcome == "unparsed" and stands.figure.first_reading is None
-    (decoration,) = (f for f in figures.values() if f.figure and f.figure.decorative)
+    # nothing proves the figure the reader called decoration is: it has words and asks nobody
+    decoration = figures["Picture, probably decoration"]
     assert decoration.figure is not None and decoration.figure.crop is not None
-    assert not decoration.figure.alt  # (a decorative figure has no alt text)
+    assert decoration.review == "optional"
     assert decoration.figure.crop.outcome == "decoration" and not decoration.calls
     # The student reads the figure once, as the close-up described it; the first reading is not
     # on the page.
@@ -693,7 +680,7 @@ def test_a_close_up_that_is_cut_off_or_refused_leaves_the_readers_figure_and_is_
     assert {f.figure.alt for f in mine if f.figure} == {  # type: ignore[union-attr]
         "alpha as first read.",
         "beta as first read.",
-        "",  # the decorative figure has no alt text
+        "Picture, probably decoration",
     }
     outcomes = sorted(f.figure.crop.outcome for f in mine if f.figure and f.figure.crop)
     assert outcomes == sorted([outcome, outcome, "decoration"])
@@ -839,7 +826,7 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     )  # today's path never read this page
     record = failed.image_pages.per_page[0]  # type: ignore[union-attr]
     assert record.route == "page_reader_fallback" and record.outcome != "converted"
-    assert record.model == "claude-sonnet-5-5"  # the reader's calls, on the reader's model
+    assert record.model == "claude-sonnet-5-6"  # the reader's calls, on the reader's model
     assert failed.image_pages.fell_back == 0  # type: ignore[union-attr]
     assert "Cart number 0" in " ".join(e.text or "" for e in failed.elements)
     # asked its order once the reader could not build it, and laid out in it as with it off
@@ -1477,3 +1464,50 @@ def test_every_producer_keeps_what_it_makes_through_html_word_epub_and_listen(pr
     result = PRODUCERS[producer]().result
     lost = {name: found for name, probes in expected.items() if (found := missing(result, probes))}
     assert not lost, lost
+
+
+READS, OTHER = "claude-sonnet-5-6", "claude-opus-5-6"
+
+
+@pytest.mark.parametrize(
+    ("fake", "asked", "reason"),
+    [
+        ({"fail_models": {READS: "refused"}}, [READS, OTHER], ""),
+        ({"fail_models": {READS: "refused", OTHER: "refused"}}, [READS, OTHER], "model:refused"),
+        (
+            {"fail_models": {READS: "refused"}, "text_outcomes": {"page_reader": "cut_off"}},
+            [
+                READS,
+                OTHER,
+                OTHER,
+                OTHER,
+            ],  # the page, then its halves, of who answered
+            "halves_failed",
+        ),
+    ],
+)
+def test_a_page_its_model_refuses_is_asked_once_of_another_and_recorded_under_it(
+    fake: dict[str, Any], asked: list[str], reason: str
+):
+    client = FakeVisionClient(
+        text_responders={
+            "page_reader": lambda request: FIGURES_ANSWER,
+            "page_reader_figure": lambda request: CLOSE_UP,
+        },
+        **fake,
+    )
+    outcome = page_reader_pass.read_pages(
+        client,
+        settings(anthropic_step_models={"page_reader": READS}),
+        scan_pdf(),
+        [0],
+        {},
+        box_default=(0, 0, 612, 792),
+    )[0]
+    reader = [r for r in client.requests if r.step == "page_reader"]
+    assert [r.model for r in reader] == [c.model for c in outcome.calls] == asked
+    assert reader[0] == dataclasses.replace(reader[1], model=READS)  # the reader's own request
+    assert (outcome.reason, outcome.model) == (reason, OTHER)
+    assert (outcome.built is not None) is (reason == "")
+    if outcome.built is not None:
+        assert {r.model for r in client.requests if r.step == "page_reader_figure"} == {OTHER}

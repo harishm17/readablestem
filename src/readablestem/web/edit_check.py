@@ -32,7 +32,6 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from readablestem.core.types import Check, Element, EquationFix, Fix, Kind
-from readablestem.pipeline.chem_check import compare_species
 from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.pipeline.validate import tex_white_space
 from readablestem.web.messages import explain_check
@@ -55,7 +54,6 @@ MEANING_CODES = frozenset(
         "case_mismatch",
         "species_mismatch",
         "accent_mismatch",
-        "mark_mismatch",
     }
 )
 # What the compare sentences (`web.compare`) are about, for each meaning-level code.
@@ -70,7 +68,6 @@ _SAID_FOR = {
     "case_mismatch": ("case",),
     "species_mismatch": ("species",),
     "accent_mismatch": ("accent",),
-    "mark_mismatch": ("mark",),
 }
 MAX_NAMED = 3  # unknown commands named in one message
 # `\left`, `\middle` and `\right` take one delimiter: a bracket, a bar, a slash or a dot. The
@@ -105,7 +102,6 @@ class EditCheck:
     notes: list[str] = field(default_factory=list)  # ... small things, saved anyway
     unchanged: bool = False  # the LaTeX the fix already has
     has_text_layer: bool = False  # the PDF has text for this equation to compare with
-    decoded: bool = False  # that text is the characters the PDF draws as outlines
 
     @property
     def empty(self) -> bool:
@@ -130,11 +126,10 @@ def check_equation_edit(element: Element | None, fix: Fix, typed: str) -> EditCh
         equation_step.evidence(element) if element is not None else equation_step.TextLayer(None)
     )
     if display == "inline":
-        latex = equation_step.strip_trailing_punctuation(latex, equation_step.trailing_marks(layer))
+        latex = equation_step.strip_trailing_punctuation(latex)
     text = layer.text
     out = EditCheck(latex=latex, mathml=None, speech="", checks=[], display=display)
     out.has_text_layer = bool(text and any(ch.isalnum() for ch in text))
-    out.decoded = element is not None and equation_step.is_decoded(element)
     if not latex:
         return out
     out.unchanged = fix.equation is not None and _same(latex, fix.equation.latex)
@@ -216,7 +211,7 @@ def evaluate(
     `_evaluate` without a model answer, step by step in the same order with the same
     check names and codes. `species`: also the chemistry check (a table's cell has none);
     `accents`: also the accent check (a cell's text has no glyphs to see accents in)."""
-    from readablestem.pipeline import equation_step, notation_memory, signs, validate
+    from readablestem.pipeline import equation_step, notation_memory, validate
 
     # The course notation in force (web.notation.in_force), as the step reads it: its
     # bold letters are evidence for the style check, and its meanings read the maths.
@@ -242,66 +237,20 @@ def evaluate(
         if element is not None
         else equation_step.TextLayer(None)
     )
-    text = layer.text
-    checked = layer.reading(mathml)  # the reading as the checks of characters compare it
-    regular = element.regular_letters if element is not None else None
-    mismatch = False
-    differ = equation_step.text_layer_symbols_differ(text, checked)
-    if differ is not None:
-        similarity = equation_step.text_layer_similarity(text, checked)
-        mismatch = similarity is not None and similarity < equation_step.TEXT_LAYER_MISMATCH_BELOW
-        symbols = "text_layer_mismatch" if mismatch else ("symbol_mismatch" if differ else None)
-        checks.append(
-            Check(
-                name="equation.text_layer", passed=symbols is None, severity="warning", code=symbols
-            )
-        )
-    else:
-        checks.append(equation_step.not_compared(text))
-    if differ is False:
-        checks.extend(equation_step.text_layer_number_case_checks(text, checked))
-    style = equation_step.text_layer_style_check(
-        text, checked, regular_letters=regular, course_bold=course_bold
+    compared = equation_step.layer_checks(
+        layer,
+        latex,
+        mathml,
+        regular_letters=element.regular_letters if element is not None else None,
+        course_bold=course_bold,
+        species=species,
     )
-    if style is not None:
-        checks.append(style)
-    if differ is False and (
-        style is None or style.code not in ("style_mismatch", "course_notation_mismatch")
-    ):
-        glyph_style = equation_step.glyph_style_check(layer, latex)
-        if glyph_style is not None:
-            checks.append(glyph_style)
-    compared = signs.compare_signs(text, checked) if differ is not None and not mismatch else None
-    if compared is not None:
-        checks.append(
-            Check(
-                name="equation.text_layer_signs",
-                passed=not compared.mismatch,
-                severity="warning",
-                code="sign_mismatch" if compared.mismatch else None,
-            )
-        )
-    marks = (
-        equation_step.marks_check(layer, checked) if differ is not None and not mismatch else None
-    )
-    if marks is not None:
-        checks.append(marks)
-    found = None if mismatch or not species else compare_species(text, mathml)
-    if found is not None:
-        checks.append(
-            Check(
-                name="equation.text_layer_species",
-                passed=not found.differ,
-                severity="warning",
-                code="species_mismatch" if found.differ else None,
-            )
-        )
+    checks.extend(compared.checks)
     accent = (
         equation_step.accent_check(element, mathml) if accents and element is not None else None
     )
     if accent is not None:
         checks.append(accent)
-    equation_step.mark_drawn(checks, layer)
     return mathml, speech, checks
 
 

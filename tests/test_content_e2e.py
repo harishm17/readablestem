@@ -80,13 +80,12 @@ def figure_answer(request: VisionRequest) -> dict:
         "alt": "Chart of distance rising steadily with time.",
         "confidence": 0.9,
     }
-    if not request.prompt_version.startswith("figure_long-"):
+    if request.prompt_version.endswith("-alt-only"):
         return answer
     return answer | {
         "long_description": LONG_DESCRIPTION,
         "long_description_unsure": False,
-        "data_table": {"header": ["Time (s)", "Distance (m)"], "rows": [["0", "0"], ["1", "5"]]},
-        "table": None,
+        "table": {"header_rows": 1, "rows": [["Time (s)", "Distance (m)"], ["0", "0"], ["1", "5"]]},
         "values_printed": False,
         "colour_only": True,
     }

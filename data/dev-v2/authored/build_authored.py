@@ -334,9 +334,10 @@ def check_folder(folder: Path, problems: list[str]) -> list[dict]:
         elif kind == "exercise_text":
             if core.squash(r["text"]) not in full:
                 miss("exercise text", r["text"])
-        elif kind == "hyphen_break":
-            if page is None or core.squash(r["left"] + r["right"]) not in squashed_pages[page]:
-                miss("hyphen break", f"{r['left']}|{r['right']}")
+        elif kind == "hyphen_break" and (
+            page is None or core.squash(r["left"] + r["right"]) not in squashed_pages[page]
+        ):
+            miss("hyphen break", f"{r['left']}|{r['right']}")
     return recs
 
 

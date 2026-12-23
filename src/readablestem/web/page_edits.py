@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Container, Iterable
 from dataclasses import dataclass, field
 from itertools import count, pairwise
 from typing import Any
@@ -503,6 +503,40 @@ def make_heading(result: DocumentResult, element_id: str, level_text: str) -> St
     )
 
 
+# --------------------------------------------------------------------------- what holds a block
+
+HELD_EQUATION = "It holds an equation, which has its own decision, so it stays as it is."
+HELD_FOOTNOTE = "A mark in the text above links to this footnote, so it stays as it is."
+HELD_LINKED = "Another part of the page links to this text, so it stays as it is."
+HELD_DECISION = "A decision is still waiting on this text. Decide it first."
+
+
+def is_footnote(result: DocumentResult, element_id: str) -> bool:
+    return any(n.code == "footnote" and n.element_id == element_id for n in result.notices)
+
+
+def held_by(result: DocumentResult, element: Element, *, answers: Container[str] = ()) -> str:
+    """What else needs this paragraph or list item to stay one block, or "" when nothing does:
+    an equation inside it, a footnote's mark or a link that points at it by id (each would
+    dangle), or a decision that is open (it would be buried). `answers`: the reasons of the
+    decisions the change itself is the answer to."""
+    if any(e.parent_id == element.id for e in result.elements) or INLINE_MARKER_RE.search(
+        element.text or ""
+    ):
+        return HELD_EQUATION
+    if is_footnote(result, element.id):
+        return HELD_FOOTNOTE
+    others = (e for e in result.elements if e.id != element.id)
+    if any(link.target_id == element.id for e in others for link in e.links):
+        return HELD_LINKED
+    if any(
+        f.element_id == element.id and f.pending and (f.reason or "") not in answers
+        for f in result.fixes
+    ):
+        return HELD_DECISION
+    return ""
+
+
 # --------------------------------------------------------------------------- a paragraph's role
 
 ROLE_WORDS = {"aside": "sidebar", "quote": "quotation"}
@@ -521,7 +555,7 @@ def role_blocked(result: DocumentResult, element: Element) -> str:
         element.preformatted
         or element.term_end is not None
         or element.list_marker
-        or any(n.code == "footnote" and n.element_id == element.id for n in result.notices)
+        or is_footnote(result, element.id)
     ):
         return ROLE_CODE
     return ""
@@ -568,10 +602,6 @@ NOT_A_TEXT_BLOCK = (
     "changed in its own decision, and a heading is made plain text first, in its own decision "
     "(the outline would change)."
 )
-BLOCK_DECISION = "A decision is still waiting on this text. Decide it first."
-BLOCK_FOOTNOTE = "A mark in the text above links to this footnote, so it stays."
-BLOCK_LINKED = "Another part of the page links to this text, so it stays."
-BLOCK_EQUATION = "It holds an equation, which has its own decision. Decide that first."
 BLOCK_LAST = "At least one paragraph has to stay in the file."
 BLOCK_ALREADY_OUT = "That text is already left out."
 BLOCK_NOT_OUT = "That text is not left out."
@@ -580,31 +610,14 @@ BLOCK_NOT_PDF = "Text can be left out of a file converted from a PDF only."
 
 
 def left_out_blocked(result: DocumentResult, element: Element) -> str:
-    """Why a paragraph or list item cannot be left out, or "" when it can. What something
-    else points at by id would dangle (a footnote its mark links to, a cross-reference or
-    link to it, an inline equation inside it) and a decision that is open would be buried:
-    each of those is refused, so nothing a student might need goes without the reviewer
-    seeing why. Equations, figures, tables and headings have their own decisions."""
+    """Why a paragraph or list item cannot be left out, or "" when it can: nothing a student
+    might need goes without the reviewer seeing why (`held_by`). Equations, figures, tables
+    and headings have their own decisions."""
     if element.kind not in (Kind.PARAGRAPH, Kind.LIST_ITEM):
         return NOT_A_TEXT_BLOCK
     if result.origin != "pdf":  # the file's note names a page "of the original PDF"
         return BLOCK_NOT_PDF
-    if any(f.element_id == element.id and f.pending for f in result.fixes):
-        return BLOCK_DECISION
-    if any(n.code == "footnote" and n.element_id == element.id for n in result.notices):
-        return BLOCK_FOOTNOTE
-    if any(e.parent_id == element.id for e in result.elements) or INLINE_MARKER_RE.search(
-        element.text or ""
-    ):
-        return BLOCK_EQUATION
-    if any(
-        link.target_id == element.id
-        for e in result.elements
-        if e.id != element.id
-        for link in e.links
-    ):
-        return BLOCK_LINKED
-    return ""
+    return held_by(result, element)
 
 
 def _block_notice(result: DocumentResult, page: int, step: int) -> None:
@@ -699,11 +712,7 @@ def put_back_block(result: DocumentResult, element_id: str) -> StructureChange:
 MAX_PIECES = 20
 SPLIT_NOT_TEXT = "Only a paragraph or a list item can be split into several."
 SPLIT_CODE = "Program code and glossary entries stay whole."
-SPLIT_EQUATION = "It holds an equation, which has its own decision. Leave it whole."
 SPLIT_RTL = "Right-to-left text stays whole: the PDF may not give its words in reading order."
-SPLIT_FOOTNOTE = "A mark in the text above links to this footnote, so it stays whole."
-SPLIT_LINKED = "Another part of the page links to this text, so it stays whole."
-SPLIT_DECISION = "A decision is still waiting on this text. Decide it first."
 SPLIT_WORDS = (
     "Only break the text into lines here, and keep every word. To change a word, use "
     "“Save the words” first."
@@ -727,34 +736,15 @@ def _label(token: str) -> tuple[str, str] | None:
 
 
 def split_blocked(result: DocumentResult, element: Element) -> str:
-    """Why a paragraph or list item cannot be split, or "" when it can. What something else
-    points at by id (a footnote its mark links to, a link to the block, an inline equation in
-    it) or what needs another decision first stays whole, as for leaving a block out."""
+    """Why a paragraph or list item cannot be split, or "" when it can. Splitting is itself the
+    answer to a decision about the block's words (`pipeline.notices.TEXT_NOTICE_OF`)."""
     if element.kind not in (Kind.PARAGRAPH, Kind.LIST_ITEM):
         return SPLIT_NOT_TEXT
     if element.preformatted or element.term_end is not None:
         return SPLIT_CODE
     if RTL_TEXT in element.reasons:
         return SPLIT_RTL
-    if any(e.parent_id == element.id for e in result.elements) or INLINE_MARKER_RE.search(
-        element.text or ""
-    ):
-        return SPLIT_EQUATION
-    if any(n.code == "footnote" and n.element_id == element.id for n in result.notices):
-        return SPLIT_FOOTNOTE
-    if any(
-        link.target_id == element.id
-        for e in result.elements
-        if e.id != element.id
-        for link in e.links
-    ):
-        return SPLIT_LINKED
-    if any(
-        f.element_id == element.id and f.pending and f.reason not in TEXT_NOTICE_OF
-        for f in result.fixes
-    ):
-        return SPLIT_DECISION
-    return ""
+    return held_by(result, element, answers=TEXT_NOTICE_OF)
 
 
 def proposed_lines(element: Element) -> str:
@@ -1184,7 +1174,7 @@ def read_again(
         asked.status = Status.NEEDS_REVIEW
     asked.review = "required"  # a person marked it by hand: their request is the reason, no code
     asked.reviewed = False
-    asked.group_key = fix.group_key
+    # (No `group_key`: another reading is another answer than the places it was asked with.)
     asked.band = fix.band  # the same place in the review order
     triage.stamp([asked])
     result.fixes[next(n for n, f in enumerate(result.fixes) if f is fix)] = asked

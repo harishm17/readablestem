@@ -29,7 +29,7 @@ from fixtures.web.support import (
 from readablestem.core.types import Status
 from readablestem.web import states
 from readablestem.web.db import Job, session_scope
-from readablestem.web.outcome import FAILED_MESSAGES
+from readablestem.web.outcome import FAILURES
 
 
 @pytest.fixture
@@ -106,7 +106,7 @@ def test_a_pdf_with_no_content_says_so_in_the_status_box(web):
     job_id = convert(web, elements=[], fixes=[])
     assert web.job(job_id).error_code == "no_content"
     why = page_text(status_box(web.browser.get(f"/jobs/{job_id}").text))
-    assert FAILED_MESSAGES["no_content"] in why
+    assert FAILURES["no_content"].words in why
 
 
 # --------------------------------------------------------------------------- results
