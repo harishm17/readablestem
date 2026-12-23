@@ -99,7 +99,7 @@ flowchart LR
   L --> H[Headings: outline repair]
   L --> E[Equations: crop, LaTeX, checks against the text layer, MathML, speech text]
   L --> F[Figures: classify, short alt text, checks]
-  L --> P[Page reader, where switched on: pages with math, scans and handwriting read from the page picture, checked against the text layer]
+  L --> P[Page reader, where switched on: pages with math (or every typed page), scans and handwriting read from the page picture, checked against the text layer]
   E & F --> R[Router: cheap model for simple inline equations, main model otherwise, escalation on doubt]
   R --> M[Anthropic Claude API: the cheap and main models set in config.py]
   P --> M
@@ -195,7 +195,7 @@ ones:
 
 - **A model is in the loop.** Pictures cut from a document and the text around them, and, with
   the settings that send them, pictures of whole pages (scanned pages the instructor asks to
-  have converted, or pages that hold math; the list is `sent_material` in
+  have converted, pages that hold math, or every page; the list is `sent_material` in
   `src/readablestem/web/recipients.py`, and the privacy page prints it), are sent to Anthropic's
   Claude API (the beta's provider), or to OpenAI's API (with `store=False`) if you set
   `MODEL_PROVIDER=openai`. Models are not deterministic, so two runs on the same file can differ.

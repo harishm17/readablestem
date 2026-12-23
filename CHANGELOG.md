@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- The page reader can take every typed page (`PAGE_READER_TYPED_PAGES`, off). It replaces
+  `PAGE_READER_NO_MATH_PAGES`, which took only pages with a table, a figure or a gap in their text
+  layer. With it on, a page of plain text is routed with the reason `typed_text`; a page with nothing
+  on it is never sent; and a scan or handwriting still waits for the person's own choice.
+- With it on, a typed page the reader could not read, or that a spend cap stopped it before, keeps the
+  text layout read from the file, and the job page and the Record say so for that page.
+- The privacy page can state that change before it starts: a picture of every page of a PDF, with the
+  page's own text, is sent to the model that reads it. Once it is on, the rows it covers are not listed
+  beside it, and the dated list keeps the day each kind of material was first named.
+- Review: handwriting kept as an image on a typed page is said not to have been converted, no longer
+  that the tool cannot convert it.
+
 ## Pipeline 0.5.37, render 15, speech 7 (2026-12-22): Opus 5.6 and Sonnet 5.6 read every page, and rules made for single files are gone
 
 - Figures: one prompt instead of six (10,648 words to 1,155), with a short part added for an exam. It

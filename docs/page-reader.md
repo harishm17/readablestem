@@ -33,25 +33,25 @@ the decision on the result (`page_routes`):
   with `PAGE_READER_SCANS=true` and when the job asked to convert scanned or handwritten pages.
   With `PAGE_READER_SCANS` off (the default), the reader never reads an R1 page: the
   image-page pass reads it, or leaves it as layout did, exactly as with the reader off. An
-  R1-reason page that also holds maths is read, as an R2 page (with
-  `PAGE_READER_NO_MATH_PAGES`, so is one that holds a figure, a table or a gap in its text
-  layer, as an R3 page).
+  typed page with an R1 reason (handwriting or a picture beside typed text, outlined text) that
+  also holds maths is read, as an R2 page; with `PAGE_READER_TYPED_PAGES` every such typed page
+  is, as an R3 page. A page that is a scan or handwriting with no typed text to build is never an
+  R3 page: it is sent only when the job asked.
 - **R2**, typed maths the equation step would read: a typed page with an equation element
   (inline or display, except a bold letter in running text). R2 pages are read whenever the
   setting is on, whatever the job's choice, so a typed page with maths is sent as a whole page.
-- **R3**, a typed page with no maths that the text layer cannot carry whole. Three reasons, in
-  this order: `typed_figure` (layout made a figure element that is not a handwriting region or a
+- **R3**, every other typed page, so that with `PAGE_READER_TYPED_PAGES=true` (default off, and
+  off in production) the reader takes every typed page with something on it. The reasons say what
+  is on the page, in this order: `typed_figure` (layout made a figure element that is not a handwriting region or a
   page image), `typed_table` (layout made a table element) and `text_layer_gaps` (the page's
   text holds a mark for a glyph the PDF has no Unicode value for, the mark that becomes
-  "[unreadable character]" in the output). A page is routed R3 only with
-  `PAGE_READER_NO_MATH_PAGES=true` (default off, and off in production: no row is written for
-  such a page and layout reads it, as before the route); with it on they are read exactly like
-  R2 pages, whatever
-  `PAGE_READER_SCANS` and the job's choice say, and the request for one is the request for an R2
-  page. A page with maths is R2 and gets no R3 reason. A page
-  with an R1 reason gets the R3 reasons after it, in `also`. A plain text page with a whole
-  text layer stays with layout: it is right there, and costs about $0.0006 a page against
-  about $0.024 for the reader.
+  "[unreadable character]" in the output), or, when none of them holds, `typed_text` (a page of
+  words). With the setting off no row is written for such a page and layout reads it. With it on
+  they are read exactly like R2 pages, whatever `PAGE_READER_SCANS` and the job's choice say, and
+  the request for one is the request for an R2 page. A page with maths is R2 and gets no R3
+  reason. A page with an R1 reason gets the R3 reasons after it, in `also`. A page with nothing
+  on it (blank, or only what layout leaves out, such as a page number) has no reason and is never
+  sent. A typed page with more drawings than the cap (`over_cap`) is taken too.
 
   Why R3 (40 real typed course pages with no maths, each built by layout and by the reader and
   graded blind, 3 graders a page, an error counted when 2 of 3 confirmed it): of the 20 pages
@@ -61,10 +61,25 @@ the decision on the result (`page_routes`):
   $0.048 against $0.059). Of 5 pages whose text layer had glyphs with no Unicode value, layout
   printed unreadable-character marks on all 5 (213 on one page) and the reader on none. Two of
   those 5 held maths that the maths route could not see for the same reason. Small samples from
-  one set of courses: they do not show the rate on other documents.
+  one set of courses: they do not show the rate on other documents. They give no reason of
+  quality for a page of plain words: layout costs about $0.0006 on one and the reader about
+  $0.03. Such a page is taken so that one route builds the whole document.
 
 A typed page the reader took (R2 or R3) whose words were held against its own text layer
 (`page_reader_layer_check`) was not read from a picture (`image_page.held_against_layer`).
+
+**What the other steps still do on a PDF with every typed page taken.** A page the reader built
+makes no page order request, no table request, no equation request (its equations were held
+against its own text layer) and no figure request beside the reader's own close-up. Those steps
+work on a typed page only when the reader's answer could not be used. The join of a paragraph
+over a page break is layout's, so it is not made where a page the reader takes meets another.
+
+**When the reader does not build a typed page** (its answer could not be used, a refusal, or a
+spend cap stopped the job first), layout's build of the page is served, the page order step then
+asks about that page, and with `PAGE_READER_TYPED_PAGES` on the job page and the Record say so:
+`page_reader_unread` (the answer could not be used) or `page_reader_stopped` (the cap), both
+optional and with a link to the page. A job stopped that way says which pages it did not get to
+and, when the stop was the day's, offers "Convert the missing parts".
 
 With the setting off, the decision is still recorded and nothing is asked. A fault in the
 decision is logged by its error type and leaves every page to today's path.
@@ -151,12 +166,15 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
 
 A picture of each page it takes, with the page's text, and a 400 dpi close-up of a figure that
 needs one, go to the model provider (Anthropic only: the setting refuses to start with another
-provider) on the reader's model. This includes whole typed pages with maths, a table, a figure or a gap in their text layer,
-not only scanned or handwritten ones. The privacy page, the vendor line and the offices pages state it from one
+provider) on the reader's model. This includes whole typed pages that hold maths, not only scanned or handwritten ones. The privacy page, the vendor line and the offices pages state it from one
 row of `web/recipients.py` (`page_reader`), dated 2026-12-11 and starting 2026-12-12; a
 production start with the setting on is refused before that day. Scanned, handwritten and other
 pages that the reader takes only with `PAGE_READER_SCANS` have their own row
-(`page_reader_scans`), dated 2026-12-12 and starting 2026-12-13. `docs/security.md` has the
+(`page_reader_scans`), dated 2026-12-12 and starting 2026-12-13. Every page of a PDF, with
+`PAGE_READER_TYPED_PAGES`, is the row `page_reader_typed`, dated 2026-12-24 and starting
+2026-12-26: until it is on the privacy page lists it under "Coming changes", and once it is on it
+stands in place of the row `page_reader` (`Material.replaces`) and the rows for the page order and
+for scans say what they still send beside it (`Material.rewords`). `docs/security.md` has the
 table row. Requests carry no file name and no email, and the PDF itself is not sent.
 
 ## The flag
@@ -174,13 +192,13 @@ both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page wi
 also has handwriting or a picture on it, or whose text is drawn as outlines with a recognition
 layer. `PAGE_READER_SCANS` has its own privacy row (`page_reader_scans`), so a production start
 with it on before 2026-12-13 is refused.
-`PAGE_READER_NO_MATH_PAGES` (default off, off in production) lets the reader take R3 pages:
-typed pages with no maths that have a table, a figure or a gap in their text layer
-(`reader_route.reader_routes`, `no_maths`; off, nothing new is stored, so a result reads the
-same on the version before the route). It is a setting of its own because it sends pictures of
-pages the privacy notice does not name yet: its row (`page_reader_no_math`) has no date, so a
-production start with it on is refused until the notice states it. The corpus also has no
-recorded reader answers for its 25 R3 pages (17 uploads); they are recorded when it goes on.
+`PAGE_READER_TYPED_PAGES` (default off, off in production) lets the reader take R3 pages, so
+every typed page (`reader_route.reader_routes`, `typed_pages`; off, nothing new is stored). It is
+a setting of its own because it sends pictures of pages the privacy notice did not name before its
+row (`page_reader_typed`): a production start with it on before 2026-12-26 is refused. It matters
+only when `FEATURE_PAGE_READER` is on. The corpus has no recorded reader answers for these pages;
+they are recorded when it goes on. "Large documents" in [deploy.md](deploy.md) has what a
+100-page document asks for with it on.
 The model is `claude-sonnet-5-6` unless `ANTHROPIC_STEP_MODELS` names another for `page_reader`
 (the close-up included). A page or a close-up another model refuses is asked once more, the same
 request, of `claude-opus-5-6`; the page is recorded under the model that answered, its halves

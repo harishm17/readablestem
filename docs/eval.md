@@ -2480,7 +2480,7 @@ numbers since 0.5.35, which changed the question's text; two capped live refresh
 kept-out uploads owe 3,233 answers where they owed 3,216: the profile now has `PAGE_READER_SCANS`
 on, as production has had since 2026-12-13, so the three `+image_pages` uploads ask the reader for
 17 more answers, and a kept-out file is never sent to a model. Route R3 is off in the profile
-(`PAGE_READER_NO_MATH_PAGES`), so no upload asks for an R3 page.
+(`PAGE_READER_TYPED_PAGES`), so no upload asks for an R3 page.
 
 ### `eval outputs`
 
