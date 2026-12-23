@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 import pymupdf
 
 from readablestem.core.types import BBox
-from readablestem.pipeline import page_type
+from readablestem.pipeline import baseline_rules, page_type
 from readablestem.pipeline.layout.context import _Document, _PageGuard
 from readablestem.pipeline.layout.drawings import _page_paths
 from readablestem.pipeline.layout.figures import (
@@ -40,9 +40,10 @@ BLANK_WIDTH = 0.5  # ... and at most this share of the page's width
 
 _FILL_IN = re.compile(r"_{3,}|\.{5,}")  # a blank to fill in: "Name ____", a form field's blank
 _PAGE_DIGITS = re.compile(r"^(?:page\s+)?\d{1,4}(?:\s*(?:/|of)\s*\d{1,4})?$", re.IGNORECASE)
-# The number a head opens or ends with: "316 9 • Work", "9 • Work 317", "Notes, page 3 of 9".
+# The number a head opens or ends with: "316 9 • Work", "9 • Work 317", "Notes, page 3 of 9",
+# "Handout-3".
 _OUTER_NUMBER = re.compile(
-    r"^(\d{1,4})(?=\s)|(?<=\s)(\d{1,4})(?:\s*(?:/|of)\s*\d{1,4})?$", re.IGNORECASE
+    r"^(\d{1,4})(?=\s)|(?<=[\s\-\u2013\u2014])(\d{1,4})(?:\s*(?:/|of)\s*\d{1,4})?$", re.IGNORECASE
 )
 _WORD = re.compile(r"[^\W\d_]{2,}")
 
@@ -119,13 +120,14 @@ def _offsets(values: dict[int, set[int]]) -> frozenset[int]:
 def _blanks(paths: Sequence[_Path], rect: pymupdf.Rect) -> list[BBox]:
     """The drawn blanks in the head or foot band of a page: thin horizontal lines (the
     rules of `drawings._page_paths`, at most `BLANK_THICKNESS` thick) shorter than half the
-    page's width, so that a rule across the page that sets a head or foot off is none."""
+    page's width, so that a rule across the page that sets a head or foot off is none, and no
+    shorter than any blank is (the strokes of a slide's navigation symbols)."""
     return [
         p.bbox
         for p in paths
         if p.kind == "hrule"
         and p.bbox[3] - p.bbox[1] <= BLANK_THICKNESS
-        and p.bbox[2] - p.bbox[0] <= BLANK_WIDTH * rect.width
+        and baseline_rules.BLANK_MIN_PT <= p.bbox[2] - p.bbox[0] <= BLANK_WIDTH * rect.width
         and box_zone(p.bbox, rect.height, MARGIN_PLACE_BAND) is not None
     ]
 
@@ -160,12 +162,10 @@ def _lines_of(rows: Sequence[_Row]) -> list[list[_Row]]:
 
 
 def _line_number(line: Sequence[_Row]) -> _Row | None:
-    """The page's number on a line, if it can hold one: the one number on it, at its start or
-    its end. A row of numbers is a table's or an axis's."""
+    """The page's number on a line, if it can hold one: the one number on it. A row of numbers
+    is a table's or an axis's."""
     numbers = [r for r in line if _page_value(r.clean) is not None]
-    if len(numbers) == 1 and (numbers[0] is line[0] or numbers[0] is line[-1]):
-        return numbers[0]
-    return None
+    return numbers[0] if len(numbers) == 1 else None
 
 
 def _row_italic(row: _Row) -> bool:
@@ -258,7 +258,8 @@ class _MarginFilter:
       is a head's (`_stands`). One set as the body is may be an instruction ("Show all
       work."), so it has to stand on that many pages itself, in the margin (`MARGIN_BAND`:
       further in, the text of a page begins), and it is read once, on the first page that
-      has it.
+      has it. With the page's number in it ("Handout-3") it goes from the foot margin; at the
+      head of a page it may be the label of a question ("Problem 3").
 
     A line with a blank to fill in never is, nor one the text goes on from (`page._attached`).
     """
@@ -282,14 +283,19 @@ class _MarginFilter:
         return row.vertical and (_rotated_key(row) in self.rotated or _is_side_stamp(row))
 
     def numbers(self, rows: Sequence[_Row], height: float, page: int) -> set[int]:
-        """The ids of the page's own numbers in its head and foot (`page`: 0-based)."""
-        return {
-            id(row)
+        """The ids of the page's own numbers in its head and foot (`page`: 0-based). A page with
+        none at a place where numbers count up may have it elsewhere (the first page of a chapter
+        has it at the foot, the others at the head): a number that goes on such a count."""
+        at = _position(page, self.skip)
+        found = [
+            row
             for line in _lines_of(_band_rows(rows, height))
             if (row := _line_number(line)) is not None
             and row.size < HEADING_SIZE_RATIO * self.body  # (one set large is a chapter's)
-            and (place := self._place(row, height)) is not None
-            and place.counts(row, _position(page, self.skip))
+        ]
+        series = {o for place in self.places for o in place.offsets}
+        return {id(row) for row in found if self._counts(row, height, at)} or {
+            id(row) for row in found if any(v - at in series for v in _numbers(row))
         }
 
     def heads(
@@ -300,9 +306,9 @@ class _MarginFilter:
         page: int,
         blanks: Sequence[BBox] = (),
     ) -> list[list[_Row]]:
-        """The lines of words of a page's running heads and feet; `numbers`: the ids of the
-        page's own numbers. A line goes whole or not at all: a table's heading at the top of
-        two pages may have one cell in common."""
+        """The lines of words of a page's running heads and feet, each with its page number;
+        `numbers`: the ids of the page's own numbers. A line goes whole or not at all: a table's
+        heading at the top of two pages may have one cell in common."""
         found: list[list[_Row]] = []
         at = _position(page, self.skip)
         for line in _lines_of(_band_rows(rows, height)):
@@ -320,6 +326,8 @@ class _MarginFilter:
                     shown = numbered or len(same) >= 2 or place.counts(row, at)
                     if not (shown and self._stands(place.pages)):
                         break
+                elif _margin_zone(row, height) == "bottom" and place.counts(row, at):
+                    continue
                 elif (
                     _margin_zone(row, height) is None
                     or not self._stands(same)
@@ -327,8 +335,15 @@ class _MarginFilter:
                 ):
                     break
             else:
-                found.append(words)
+                found.append(
+                    [r for r in line if _page_value(r.clean) is None or self._counts(r, height, at)]
+                )
         return found
+
+    def _counts(self, row: _Row, height: float, at: int) -> bool:
+        """Does the row hold the page's number, in a series at its own place?"""
+        place = self._place(row, height)
+        return place is not None and place.counts(row, at)
 
     def _place(self, row: _Row, height: float) -> _Place | None:
         zone = box_zone(row.bbox, height, MARGIN_PLACE_BAND)
@@ -485,9 +500,13 @@ def _margin_filter(
             )
             seen.update(("mark", key) for key in _band_marks(page, paths[number]))
             seen.update(("picture", xref) for xref in _page_pictures(page) if xref)
-            _add_places(places, rows, height, number, _position(number, skip))
             counts.update(seen)
             counted.append(number)
+    # Every page that is read is counted here, not the reference pages alone: the numbers of a
+    # supplement start again at 1.
+    for number in sorted({*counted, *(n for n in selected if n in frags)}):
+        height = doc[number].rect.height
+        _add_places(places, frags[number], height, number, _position(number, skip))
     for place in places:
         if _counts_up(place.numbers):
             place.offsets = _offsets(place.numbers)

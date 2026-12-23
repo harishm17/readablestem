@@ -51,7 +51,8 @@
   anything else is drawings. It is no longer refused as handwriting because its marks are simple
   curves.
 - Columns are found in any script that parts words with spaces (Greek, Cyrillic, Hebrew, Arabic),
-  and on pages of four or more: such pages were read line by line across the gutters.
+  and on pages of four or more: such pages were read line by line across the gutters. A line drawn
+  across the columns ends them: what stands above it is read before what stands below it.
 - A line at the head or foot of a page is left out only when other pages of the file show it: a
   number that counts up with the pages, or the same words at the same place. A last answer such
   as "150" or "mild" was dropped as a page number without a notice. An instruction set like the
@@ -104,6 +105,8 @@
   decoration"), with an optional note. A chart, a diagram or a captioned figure called decorative
   still asks.
 - Alternative text has one limit, 300 characters. The note at 150 is gone.
+- A drawn rule in one column of a page is told from the blank of a line in the other by the page's
+  region tree, on any layout the tree reads; a second search for a gutter is gone.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

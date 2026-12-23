@@ -180,19 +180,23 @@ The order and the regions of a page are found by rules, with no learned layout r
    same words. One page alone proves nothing, since the last line of a page may be its last
    answer ("150", "mild"), so a one-page file has its page number read out.
    The search (`_MarginFilter`) covers the top and bottom 14 % of the page
-   (`MARGIN_PLACE_BAND`) of the reference pages: the analyzed pages plus their neighbors, up
-   to 24, so analyzing one page of a long PDF still recognizes its header. A place
+   (`MARGIN_PLACE_BAND`) of the analyzed pages and the reference pages: the first analyzed
+   pages plus their neighbors, up to 24, so analyzing one page of a long PDF still recognizes
+   its header. "Half of the pages" below means the reference pages. A place
    (`_Place`) is one height (within 2 pt) and one size (within 0.5 pt).
 
-   - **Numbers.** The page's number on a line is the one number on it, at its start or end:
-     a row that is no more than that (`7`, `- 12 -`, `Page 3 of 9`, `iv`), or a row of words
-     that opens or ends with it (`316 9 • Work`, `Notes, page 3 of 9`). The numbers at a place
-     count up (`_counts_up`) when they go up by the pages between on half of the steps from one
-     page to the next (an excerpt joined from parts of a book jumps at each join), or by no less
-     on every one of two steps or more (chosen pages of a longer file). A page's number goes
+   - **Numbers.** The page's number on a line is the one number on it: a row that is no more
+     than that (`7`, `- 12 -`, `Page 3 of 9`, `iv`), or a row of words that opens or ends with
+     it (`316 9 • Work`, `Notes, page 3 of 9`, `Handout-3`). The numbers at a place count up
+     (`_counts_up`) when they go up by the pages between on half of the steps from one page to
+     the next (an excerpt joined from parts of a book jumps at each join), or by no less on
+     every one of two steps or more (chosen pages of a longer file). A page's number goes
      when its value is on that series (`_offsets`; the overlay steps left out of a slide deck are
-     not counted, `_position`), it is not set as large as a heading, and
-     its line does not hold words that stay (it is then a question's number or a table cell).
+     not counted, `_position`), it is not set as large as a heading unless it stands on a running
+     head's line, and its line does not hold words that stay (it is then a question's number or a
+     table cell). A page with no such number may have it at another place (the first page of a
+     chapter has it at the foot): there a number that goes on a series counted elsewhere is the
+     page's.
    - **Words.** A line goes whole or not at all. A line set apart from the body text (smaller
      by 0.5 pt, italic, or in another font family, and not as large or bold as a heading:
      `_MarginFilter.apart`) goes when its place is a head's, which is a place where rows stand
@@ -201,9 +205,11 @@ The order and the regions of a page are found by rules, with no learned layout r
      then change with the section) or the same words stand there on another page. A line set as
      the body is may be an instruction ("Show all work."): it goes only when the same words
      stand on that many pages inside the outer 7 % (`MARGIN_BAND`), and it is read once, on
-     the first page that has it.
+     the first page that has it. With the page's number in it such a line goes from the foot
+     margin (`Handout-3`); at the head of a page it stays, as the label of a question may stand
+     there (`Problem 3`).
    - **What stays.** A line with a blank to fill in, written or drawn (`_is_fill_in`: `Name
-     ____`, a run of dots, a thin line shorter than half the page over it), and a line the
+     ____`, a run of dots, a thin line of 12 pt to half the page over it), and a line the
      text goes on from (`page._attached`: less than 0.6 of its height from a kept row towards
      the middle of the page, as the last line of a footnote).
 
@@ -452,7 +458,10 @@ only.
   over a shorter one's whole height overlaps it by a fifth of the shorter one's height, so a
   picture that starts a little below the first line beside it is in that line's band). A run of bands that
   keep one set of white channels is a segment. A band that does not (a line that spans the
-  region, a blank band) starts the next one (rule 1). A gap of 2.5 line pitches closes a segment
+  region, a blank band) starts the next one (rule 1). A rule drawn across all the columns does
+  so too (`_ruled_off`): text does not run on through a line, but the rows of a table do, and the
+  stories above and below such a line are read one after the other. A rule that only reaches over
+  a gutter (a table in one column, the grid of a chart) does not. A gap of 2.5 line pitches closes a segment
   only when the band below is side by side (rule 6). A fragment that hangs inside an
   integral, sum, product or root sign at least twice its height (the lower limit of `∫ab`, where the sign
   and the upper limit are one fragment) is in the sign's band. Only a
@@ -766,11 +775,8 @@ within 3 x font size:
   the marker (three or more underscores, or a drawn rule that `_mark_blanks` writes as five)
   does not hide it ("___ 1. Osmosis"): the marker is the label after the blank
   (`_Marker.start` is its first character) and the blank stays in the item's text. A blank
-  before a bullet is no marker. Two series of labels set side by side under one question
-  (matching exercise: "___ 1." to "___ 3." in the left column, "A." to "C." in the right) are
-  read column by column as two lists one level below the question (`_matching_series`, the
-  option-grid machinery with two edges and two kinds of label), the left one first. They need
-  a full run in each, a line holding one label of each, and the question above.
+  before a bullet is no marker. Two series of labels set side by side under one question (a
+  matching exercise) are two columns of the region tree (rule 8), the left one read first.
 
 A bullet glyph, a drawn bullet, or a number before a capital letter ("3. Measure") is
 enough, except that the number needs a sibling too when its row reads as the next line of
@@ -3621,8 +3627,9 @@ no blank after them:
 - a row that holds only the pieces of a big math sign (`_sign_pieces`: a radical sign, the
   corners and middle of a brace, any glyph of a math symbol or extension font): the rule after
   it is the sign's own bar;
-- a word across the gutter of a two-column page: a rule in one column is no blank of a line in
-  the other;
+- a word in another column of the page's region tree (`RegionTree.column_of`, asked at the
+  height of the line): a rule in one column is no blank of a line in the other. The tree is made
+  for this only when a rule is left to ask about, and again with the blanks written in;
 - a word across an upright line or the side of a frame that spans the rule's height
   (`_parted`): a tick label, a plot's axis, then a legend's sample line.
 
