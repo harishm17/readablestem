@@ -37,17 +37,30 @@ The committed development-set reports:
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
 | `latest-headings.json`, `latest-tables-local.json` | 2026-12-22 | 0.5.37 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
-| `latest-equations.json` | 2026-12-08 | 0.5.28 | claude-opus-5-5, claude-haiku-5-5, code defaults (not the production profile), made on a clean tree. Not gated |
-| `latest-document.json`, `latest-figures.json` | 2026-12-12 | 0.5.34 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5), code defaults (not the production profile; long descriptions off; the prompt was the short `figure.md` of that time), made on clean trees (figures at `6bf9e2b7`, document at `2c22b805`). Not gated |
+| `latest-equations.json`, `latest-document.json`, `latest-figures.json` | 2026-12-23 | 0.5.37 | claude-opus-5-6, claude-sonnet-5-6 (figure judge: claude-opus-5-6), code defaults (not the production profile), made on a clean tree at `f8bebbe5` through the Batch API. Not gated |
 | `latest-image-pages.json` | 2026-12-08 | 0.5.28 | page reader claude-opus-5-5 at effort low, 200 dpi (`scripts/typed_scans_check.py run`; docs/eval-image-pages.md, "Made again at 0.5.28"). Not gated |
 
-Equations and document at 0.5.28 (same 30 equations and 3 sections as the 0.5.0 reports they
-replace, one run each): equations `exact_lenient` 0.800 (24 of 30; 0.767 at 0.5.0), mean TEDS 0.871,
-$0.097; document recall 1.000, matched `exact_lenient` 0.767 (the same), precision 0.732 (0.750: one
-more predicted equation; of the 11 predictions the gold has no equation for, 10 are maths the gold
-wrote as text and one is another kind, all held by the text layer: 0.968 without the first 10,
-1.000 without all 11), 0 axe and 0
-static violations, $0.200. `eval gate --require-current` passes both against their baselines.
+Equations, document and figures at 0.5.37 on the 5.6 models (the same 30 equations, 3 sections and
+13 figures as before, one run each, $0.63 billed for the three at the batch price):
+
+- **Equations:** `exact_lenient` 0.767 (23 of 30, exact 95% interval 0.577 to 0.901; 24 of 30 at
+  0.5.28), mean TEDS 0.870. The one that changed sets the small word "avg" upright instead of bold,
+  and the pipeline noted it.
+- **Document:** recall 1.000 (30 of 30), matched `exact_lenient` 0.833 (25 of 30, 0.653 to 0.944;
+  23 of 30 before), and all 30 the same under stream v2 (28 before). Precision 0.600 (30 of 50; 0.732
+  before): the 9 more predictions are bold vector letters in sentences, which are now maths and
+  which the gold writes as text. The PDF's own text holds all 20 predictions the gold lacks.
+  0 axe violations.
+- **Figures:** the judge passes 13 of 13 (0.753 to 1.000) with no factual error, as before. Long
+  descriptions are in the report for the first time: 12 of 13 figures have one, the judge passes 12
+  of 12, and no value is invented. The judge is `claude-opus-5-6` too, the model that wrote them, so
+  this is not an independent grade, and it does not compare with the 5.5 judge's.
+
+`eval gate --require-current` passes equations against the 0.5.0 baseline, refuses figures
+(`judge_changed`) and fails document on two rows: the precision above, and the cost, $0.154 a section
+from $0.079, because long descriptions are now written. The report's cost leaves the page order out.
+With it the three sections cost $0.891 at the normal price, $0.021 for each of the 43 pages: page order
+$0.430, figures $0.257, equations $0.204.
 
 Made again at 0.5.37 (2026-12-22, both at `6377c72a`, a clean tree). Headings: every score the
 same (101 predicted, precision 0.950, recall 0.793, F1 0.865). Tables local: 192 of 197 tables found
