@@ -628,7 +628,7 @@ def band_clip(element: Element, page_size: tuple[float, float] | None) -> BBox:
     return _clamp((left, y0 - 1.6 * font, right, y1 + 3.0 * font), page_size)
 
 
-# How a picture of an item with the page round it is cut (`routes.split._render_region`), kept
+# How a picture of an item with the page round it is cut (`routes.split.render_item_region`), kept
 # here so the page can say a picture's size before the picture is made.
 HEADING_REGION_ZOOM = 3.0  # pixels per point for a heading's band
 FIGURE_REGION_ZOOM = 2.0

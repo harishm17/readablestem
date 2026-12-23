@@ -97,6 +97,12 @@ def public_page(path: str, scheme: str) -> pytest.ParameterSet:
 
 STATES = [
     pytest.param(State("/demo", scheme="dark", axe=axe_violations), id="demo-dark"),
+    public_page("/demo/compare", "light"),
+    public_page("/demo/compare", "dark"),
+    pytest.param(
+        State("/demo/compare", viewport={"width": 320, "height": 800}, ready=no_overflow),
+        id="/demo/compare-320",
+    ),
     public_page("/for-accessibility-offices", "light"),
     public_page("/for-accessibility-offices", "dark"),
     public_page("/guides/ada-title-ii-stem-course-materials", "light"),

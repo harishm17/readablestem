@@ -57,7 +57,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/healthz"): PUBLIC,
     ("GET", "/readyz"): PUBLIC,  # is the database reachable; no document data
     ("GET", "/healthz/ops"): PUBLIC,  # the status word only
-    # Crawler files and the static showcase (routes/discovery.py): no user data.
+    # Crawler files and the old showcase's redirects (routes/discovery.py): no user data.
     ("GET", "/robots.txt"): PUBLIC,
     ("GET", "/sitemap.xml"): PUBLIC,
     ("GET", "/llms.txt"): PUBLIC,
@@ -66,6 +66,9 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/site.webmanifest"): PUBLIC,
     ("GET", "/showcase"): PUBLIC,
     ("GET", "/showcase/{rel:path}"): PUBLIC,
+    ("GET", "/demo/compare"): PUBLIC,
+    ("GET", "/demo/compare/document.css"): PUBLIC,
+    ("GET", "/demo/compare/pictures/{name}.png"): PUBLIC,
     ("GET", "/login"): PUBLIC,
     ("POST", "/login"): PUBLIC,
     ("POST", "/login/microsoft"): PUBLIC,
