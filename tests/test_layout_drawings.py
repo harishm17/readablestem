@@ -454,13 +454,15 @@ def _kept(out: layout.Layout, box) -> bool:
 
 
 @pytest.mark.parametrize(
-    "drawing", ["none", "tall brace", "full stop", "circle", "bars", "typed fraction"]
+    "drawing",
+    ["none", "tall brace", "full stop", "display line", "circle", "bars", "typed fraction"],
 )
 def test_drawn_formulas_in_a_shaded_panel_are_read_and_a_drawing_beside_them_is_kept(drawing):
     # A worked example in a shaded panel, a rule under its heading and a link underlined, its
     # formula drawn as outlines: its words are text and the formula is an equation in its
     # sentence, a brace as tall as its two cases included, and the sentence keeps what is its own
-    # (the bracket typed after the formula, a full stop drawn with it). With any other mark in the
+    # (the bracket typed after the formula, a full stop drawn with it); a formula on the next line,
+    # which has no words, is a display and no part of the one above it. With any other mark in the
     # panel (a circle and its radius, bars, the bar of a fraction typed above and below it) the
     # panel is one picture: the mark was dropped with no figure, no kept page and no notice.
     doc = pymupdf.open()
@@ -475,6 +477,8 @@ def test_drawn_formulas_in_a_shaded_panel_are_read_and_a_drawing_beside_them_is_
     _label(page, (250, top + 34), "(and its density is a number)", 10)
     if drawing == "full stop":
         _drawn_glyphs(page, 242.5, top + 34, 1, 1.3)
+    elif drawing == "display line":
+        _drawn_glyphs(page, 190, top + 47, 8)
     elif drawing == "tall brace":
         shape = page.new_shape()
         shape.draw_oval(pymupdf.Rect(204, top + 20, 210, top + 46))
@@ -498,8 +502,9 @@ def test_drawn_formulas_in_a_shaded_panel_are_read_and_a_drawing_beside_them_is_
     _running_text(page, top + 230, 1, start=1)
     out = layout.analyze(doc.tobytes())
     equations = [e for e in out.elements if e.kind is Kind.EQUATION]
-    if drawing in ("none", "tall brace", "full stop"):
-        assert len(equations) == 1 and equations[0].display == "inline"
+    if drawing in ("none", "tall brace", "full stop", "display line"):
+        shown = ["inline", "block"] if drawing == "display line" else ["inline"]
+        assert [e.display for e in equations] == shown
         stop = "." if drawing == "full stop" else ""
         sentence = f"The total mass of the gas is {inline_marker(equations[0].id)}{stop} (and its"
         assert not _figures(out) and sentence in _text_of(out)

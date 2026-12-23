@@ -1868,8 +1868,10 @@ math by the document's evidence; the equation step's own tiers then decide it.
   `page._leftover_drawings` (the unread groups that become display blocks) and
   `inline_runs._row_pieces` (rasters keep the lane cut above). The paths of a group are merged into
   vertical bands, and each band goes with the row of text it stands beside: words, an item tag
-  at its left or an equation number at its right. A band beside no row (a sum's limit) goes with
-  the nearest band that has one. Each
+  at its left or an equation number at its right. A band beside no row is part of
+  the nearest line that has one (a sum's limit, a numerator) when no gap on the way to it is over
+  `PART_REACH` (0.35 of the text's size; a bar alone keeps what is above and below it), and
+  is otherwise a line with no text of its own: a display over or under the sentence. Each
   boundary between two consecutive lines is decided on its own (`_kept_together`): it is cut
   when either line has words beside it (`_words_beside`: an inline formula belongs to its own
   line, so it is cut from the display lines above and below it), when the lower line starts
