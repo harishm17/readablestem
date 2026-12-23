@@ -650,28 +650,31 @@ def join_places(fixes: Iterable[Fix], elements: Iterable[Element]) -> None:
 
 @dataclass(frozen=True)
 class StoppingLine:
-    """Where the review can stop: the decisions of the bands above the line (1 to 3) still
-    open, and those below it (4 and 5) still open."""
+    """Where the review can stop: the decisions of the bands above the line (1 to 3) that are
+    made and those still open, and the ones below it (4 and 5) still open."""
 
+    above_made: int
     above_open: int
     below_open: int
 
     @property
     def reached(self) -> bool:
-        """The decisions of the bands above the line are made, and some below it are left."""
-        return self.above_open == 0 and self.below_open > 0
+        """There were decisions above the line, all are made, and some below it are left."""
+        return self.above_made > 0 and self.above_open == 0 and self.below_open > 0
 
 
 def stopping_line(fixes: Iterable[Fix]) -> StoppingLine:
-    """Open decisions above and below the stopping line, each counted as one (a group of
+    """The decisions above and below the stopping line, each counted as one (a group of
     repeated headings is one). A decision's band is its first member's."""
-    above = below = 0
+    made = above = below = 0
     for unit in units(f for f in fixes if tier_for(f) == "required"):
         low = risk_rank(unit[0]) > STOP_AFTER_BAND
         if any(f.pending for f in unit):
             below += low
             above += not low
-    return StoppingLine(above, below)
+        else:
+            made += not low
+    return StoppingLine(made, above, below)
 
 
 def units(fixes: Iterable[Fix]) -> list[list[Fix]]:

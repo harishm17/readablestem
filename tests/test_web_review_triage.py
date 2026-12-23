@@ -263,6 +263,9 @@ def test_one_function_decides_the_tier_and_the_review_walks_the_risk_bands():
             fix.status, fix.reviewed, fix.checks = Status.EDITED, True, []
     assert [d.key for d in queue.decisions(result)] == walk
     assert "2 lower-risk decisions are left" in queue.stopping_words(result.fixes)
+    # With no decision above the line there is no line to reach: nothing was made yet.
+    below = [f for f in result.fixes if f.element_id not in {"p3-e0", "p2-e0"}]
+    assert queue.stopping_words(below) == ""
 
 
 # --------------------------------------------------------------------------- group actions

@@ -36,6 +36,9 @@
   said. Of two paragraphs that say the same, a split is made again on the one in its place.
 - Why a decision was asked lists only what asked: a note beside it (a long description) is no longer
   counted as a reason, in the figures, the usage events and the review order.
+- "2 lower-risk decisions are left" is said in two short sentences, and only once a higher-risk
+  decision was made: it stood over documents that never had one, and pushed the page's picture
+  down so far that a low mark was under the edge of a 1280 x 720 window.
 - A table's caption is counted once when the finished page is held against the result, so a table
   whose caption is on the page is no longer asked about as text missing from it.
 - A heading has one note, that only weak signs say it is a heading; the six others and the
