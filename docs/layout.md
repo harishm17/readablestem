@@ -187,9 +187,10 @@ The order and the regions of a page are found by rules, with no learned layout r
 
    - **Numbers.** The page's number on a line is the one number on it: a row that is no more
      than that (`7`, `- 12 -`, `Page 3 of 9`, `iv`), or a row of words that opens or ends with
-     it (`316 9 • Work`, `Notes, page 3 of 9`, `Grading-3`). The numbers at a place count up (`_counts_up`) when they go up by the pages between on half of the steps from one
-     page to the next (an excerpt joined from parts of a book jumps at each join), or by no less
-     on every one of two steps or more (chosen pages of a longer file). A page's number goes
+     it (`316 9 • Work`, `Notes, page 3 of 9`, `Grading-3`). The numbers at a place count up
+     (`_counts_up`) when they go up by the pages between on half of the steps from one page to
+     the next (an excerpt joined from parts of a book jumps at each join), or by no less on
+     every one of two steps or more (chosen pages of a longer file). A page's number goes
      when its value is on that series (`_offsets`; the overlay steps left out of a slide deck are
      not counted, `_position`), it is not set as large as a heading unless it stands on a running
      head's line, and its line does not hold words that stay (it is then a question's number or a
