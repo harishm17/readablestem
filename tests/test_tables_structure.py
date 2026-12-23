@@ -136,6 +136,20 @@ def test_the_row_over_a_tables_only_inner_rule_is_its_header_even_when_it_holds_
     assert table.table.header_rows == 1
 
 
+def test_an_unruled_table_whose_header_label_runs_over_several_columns_is_kept():
+    # The label crosses the white strips between the columns; the rows under it show them.
+    def fill(page):
+        write(page, 90, 120, "Station and mean, spread, low")
+        write(page, 330, 120, "High")
+        for r in range(8):
+            for c in range(5):
+                write(page, 90 + 60 * c, 135 + 15 * r, f"{r}.{c}{r}" if c else f"s{r + 1}")
+        write(page, 72, 320, "The values above agree with those of the earlier study.")
+
+    [table] = [e for e in analyze(pdf(fill)).elements if e.kind == Kind.TABLE]
+    assert (table.table.rows, table.table.cols, table.table.header_rows) == (9, 5, 1)
+
+
 def test_a_framed_note_with_a_title_and_text_is_not_a_sparse_table(no_detector):
     def note(page):
         rule(page, 100, 1.2)

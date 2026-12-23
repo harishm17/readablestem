@@ -9,11 +9,10 @@
 - A matching question the model calls no table is written as text without a question: the numbers its
   items open with ("3. ____") are labels, not values that would lose their column.
 - Tables a tagged PDF states are read with their merged cells (`ColSpan`, `RowSpan`). A table with one merged cell was refused before, and its grid guessed from the page.
-- The table finder has 19 fewer constants and 440 fewer lines. Gone: splitting one box into two tables,
-  strips that some cells cross, the numbered question cut off a box, and the frames joined when the
-  detector is stopped. One test says a box is a picture (four drawn shapes with no text on them, or
-  pictures over 5 % of it) where there were three, and one rule says what a "Table N" line proves.
-  Two unruled tables in one box now stay one table.
+- The table finder has 13 fewer constants and 300 fewer lines. Gone: splitting one box into two
+  tables, the numbered question cut off a box, and the frames joined when the detector is stopped.
+  One test with two limits says a box is a picture where there were three tests, and one rule says
+  what a "Table N" line proves. Two unruled tables in one box now stay one table.
 - The rows above the first rule drawn across a table are its header, also when they hold numbers
   ("Region | 2019 | 2020"): a value in the first row kept it from being marked.
 - A table with no caption is called "Untitled table 1 of 2" to a screen reader, not "Table 2 of 4",

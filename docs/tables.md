@@ -101,10 +101,11 @@ what is drawn on the page, not on its tables:
    ascending page number), a list (most cells start with a bullet), diagram labels (no
    cell longer than two letters or digits, unless a "Table N" line stands over a grid that lines
    up: a truth table), a picture, or "no grid". A box is a picture (`_picture`) when it holds
-   ink that is neither a rule nor the shade behind text: four drawn shapes (plotted lines, dots,
-   bars, arrows), or curves and images over 5 % of it. In a box the detector proposed, a text
-   grid that covers half the lines says the pictures or marks stand in the table's cells; for
-   a box made here the shapes within 30 pt round it count too (a legend beside its plot).
+   ink that is neither a rule nor the shade behind text or a picture. For a box made here that is
+   four drawn shapes (plotted lines, dots, bars, arrows), those within 30 pt round it included
+   (a legend beside its plot), or curves and images over 5 % of it. For a box the detector
+   proposed it is four shapes in the box or 20 %; when its text grid covers half the lines,
+   the pictures and marks stand in the table's cells, and only twelve shapes make it a chart.
    Rules that run through words (graph paper) are not evidence. When two kept boxes overlap, the larger stays; the
    detector's boxes first, so a box made here never replaces one (but a box made here that
    holds a smaller table of its own is a callout's outline and yields to it).
@@ -130,7 +131,30 @@ what is drawn on the page, not on its tables:
    columns and whose body keeps to them in two lines or more (every cell in one column, lined
    up with a header cell by left edge, right edge or center) is a table even with text in only
    one column (`_sparse_stack`); a note framed by the same rules, with a title and running
-   text, is not. Two text columns (a body and its sidebar, paired at their
+   text, is not.
+   One rule keeps an unruled table whose cells do not line up as one column each: a
+   white strip that a few lines cross is still a gap between columns when at least five other
+   lines have cells on both sides of it, four for each line that crosses it, and every line
+   over the strip runs past it on both sides (`_gap_in_spite_of_labels`: a group's name or a
+   "Total" set across some columns; the ragged end of a column, where only its longest entry
+   reaches into the strip, is not a gap). Such a strip only adds tables: a box whose plain
+   grid is strong is read on the plain grid, and a box the strip does not make a table is
+   judged again as if the strip were not a gap (`judge`'s `tolerant` off), so what the plain
+   reading judged, a numbered system of equations and a ruled table under its caption with
+   long panel titles across it among them, stays as it was. A box it rescued that is no table
+   by rules, caption or a stack of rules is asked the page-text, numbered-line and word tests
+   of the boxes made here (`_text_block_dropped`), and two columns with no rule and no
+   "Table N" line are no table (labeled questions with a "Part B" line among them). Two
+   things differ for a box read this way, because the strip is weaker evidence than a gap no
+   cell crosses. A "Table N" line only names it when it stands
+   over the box (a line under a box may be the next table's: an algorithm's frame with the
+   caption of the table that follows it is not a table). And the label of a numbered item is
+   the cell that opens its line, not only the first column: a strip that a few cells cross
+   is often an indent, so the "i." to "v." of a nested list, with blanks to write on after the
+   items, are list lines (`_numbered`). And a box it made that holds two lines of running
+   text across its columns (`_running_text`) is a table with the paragraph under it taken in,
+   not a table.
+   Two text columns (a body and its sidebar, paired at their
    sentence ends) are not a table: two columns, prose in one of them, and fewer than half the
    lines with a cell in each (`TEXT_COLUMN_SHARE`; a line or two that stand level are no rows).
    A "Table N" line under it still makes it one, and so do short labels that each stand level
