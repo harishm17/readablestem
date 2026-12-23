@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Pipeline 0.5.38, render 15, speech 7 (2026-12-24): the page reader can take every typed page, and the emailed sign-in link and the separate showcase are gone
 
 - The emailed one-time sign-in link is deleted. It was always off and no email provider was ever
   wired in. Its three settings, its pages (`/login/email`), its limits and its tests go with it.
