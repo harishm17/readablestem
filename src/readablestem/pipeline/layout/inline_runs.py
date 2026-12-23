@@ -1466,16 +1466,30 @@ def _tail_outside_maths(chars: list[_Char], info: _CharInfo, start: int, end: in
 
 
 def _article(chars: list[_Char], info: _CharInfo, start: int, end: int, blank: int) -> bool:
-    """Is the run edge next to `blank` a plain "a", "A" or "I" word separated by a space? A word
-    does not stand beside a relation or an operator: the vector of "A = 2i" is an operand."""
+    """Is the run edge next to `blank` a plain "a", "A" or "I" word separated by a space? An "a"
+    that ends the run is the article when a word of prose follows it, whatever stands before it
+    ("X = a real number"), and a symbol before anything else. Any other of them is no word
+    beside a relation or an operator: the vector of "A = 2i" is an operand."""
     if end - start < 3 or not start <= blank < end or not chars[blank].blank:
         return False
     edge = start if blank == start + 1 else end - 1
-    beside = chars[blank:end] if edge == start else reversed(chars[start:blank])
-    if next((c.c for c in beside if not c.blank), "") in RELATIONS | _INFIX_ONLY:
-        return False
     ch = chars[edge]
-    return ch.c in "aAI" and info.classes[edge] == "L" and not ch.italic and info.words[edge] == 1
+    if ch.c not in "aAI" or info.classes[edge] != "L" or ch.italic or info.words[edge] != 1:
+        return False
+    if ch.c == "a" and edge == end - 1:
+        return _before_prose(chars, info, edge)
+    beside = chars[blank:end] if edge == start else reversed(chars[start:blank])
+    return next((c.c for c in beside if not c.blank), "") not in RELATIONS | _INFIX_ONLY
+
+
+def _before_prose(chars: list[_Char], info: _CharInfo, i: int) -> bool:
+    """Does a lower-case word of the sentence follow the letter `chars[i]` after a space, in its
+    weight and no maths face? A function's name ("a sin x") is no such word."""
+    k = next((k for k in range(i + 1, len(chars)) if not chars[k].blank), None)
+    if k is None or k == i + 1 or info.classes[k] != "L" or info.script[k]:
+        return False
+    word = info.words[k] > 1 and not info.maths_words[k] and chars[k].c.islower()
+    return word and not chars[i].math and chars[i].bold == chars[k].bold
 
 
 def _unbalanced(text: str, *, closing: bool) -> bool:

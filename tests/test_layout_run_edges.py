@@ -15,6 +15,7 @@ import re
 import unicodedata
 
 import pymupdf
+import pytest
 
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline.layout import analyze
@@ -49,15 +50,24 @@ def test_a_list_with_an_ellipsis_is_one_formula():
     ) == ["i = 1, ..., S"]
 
 
-def test_a_bold_vector_at_the_edge_of_a_formula_is_neither_an_article_nor_a_unit():
-    def fill(page):
-        letters = [("Take ", "helv"), ("A", "hebo"), (" = 2 ", "helv"), ("i", "hebo")]
-        letters += [(" + 4 ", "helv"), ("j", "hebo"), (" + 3 ", "helv"), ("k", "hebo")]
-        line(page, 100, *letters, (" as the vector from the tail to the head.", "helv"))
+VECTOR_SUM = [("Take ", "helv"), ("A", "hebo"), (" = 2 ", "helv"), ("i", "hebo")]
+VECTOR_SUM += [(" + 4 ", "helv"), ("j", "hebo"), (" + 3 ", "helv"), ("k", "hebo")]
+VECTOR_SUM += [(" as the vector from the tail to the head.", "helv")]
 
-    elements = analyze(one_page(fill)).elements
-    formula = next(e.text for e in elements if e.kind == Kind.EQUATION)
-    assert unicodedata.normalize("NFKC", formula or "") == "A = 2 i + 4 j + 3 k"
+
+@pytest.mark.parametrize(
+    ("pieces", "formulas"),
+    [
+        (VECTOR_SUM, ["A = 2 i + 4 j + 3 k"]),
+        ([("X = a real number between a and b, in some cases.", "helv")], []),
+        ([("Take B = A and a vector A and read its length.", "helv")], ["B = A"]),
+    ],
+    ids=["bold vector", "article", "capital"],
+)
+def test_a_letter_at_the_edge_of_a_formula_is_told_from_an_article_and_a_unit(pieces, formulas):
+    elements = analyze(one_page(lambda page: line(page, 100, *pieces))).elements
+    read = [e.text or "" for e in elements if e.kind == Kind.EQUATION]
+    assert [unicodedata.normalize("NFKC", text) for text in read] == formulas
 
 
 def _row(text: str):

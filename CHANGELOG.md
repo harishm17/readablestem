@@ -120,7 +120,9 @@
   one formula.
 - Layout: a full stop, comma, colon, semicolon, question mark or hyphen drawn after such a
   formula is in the sentence again, and so is a bracket the sentence opens after one. A panel with a
-  brace as tall as the cases it holds is text, not one picture.
+  brace as tall as the cases it holds is text, not one picture. A display drawn on the line over or
+  under a sentence no longer joins the sentence's own formula and scrambles its words.
+- Inline maths: the article of "X = a real number" is the sentence's again, not part of "X = a".
 - Layout: an equation number belongs to the nearest line of math in its column that has none, one
   rule in place of five. A digit between tall brackets ("B(1/2, ...)" read "(1 )") is no longer
   taken for the number of its formula and left out of it.
