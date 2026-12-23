@@ -442,6 +442,8 @@ def test_a_head_in_the_tenth_to_fourteenth_percent_and_a_foot_number_in_the_seri
         (["mild"], ["mild"]),
         (["civil"], ["civil"]),
         (["150", "9", "42"], ["150", "9", "42"]),  # answers: they do not count up
+        (["12", "15", "18"], ["12", "15", "18"]),  # nor do these, by one a page
+        (["2001", "2002", "2003"], ["2001", "2002", "2003"]),  # years
         (["Show all work."] * 3, ["Show all work."]),  # set as the body: read once
     ],
 )
@@ -456,6 +458,17 @@ def test_a_line_at_the_edge_of_a_page_is_dropped_only_when_other_pages_show_it(l
     out = texts(analyze(doc.tobytes()).elements)
     assert [t for t in out if "body" not in t] == read
     assert len(out) == len(lines) + len(read)
+
+
+def test_the_page_number_of_a_one_page_file_stands_alone_after_its_text():
+    def fill(page):
+        write(page, 72, 700, ["The last sentence of this page goes on and has no"])
+        page.insert_text((300, 760), "1", fontsize=BODY)
+
+    assert texts(analyze(one_page(fill)).elements) == [
+        "The last sentence of this page goes on and has no",
+        "1",
+    ]
 
 
 @pytest.mark.parametrize(

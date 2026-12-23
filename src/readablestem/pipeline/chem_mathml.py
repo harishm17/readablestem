@@ -63,8 +63,6 @@ _MARK = "data-chem-symbol"
 # Prandtl, capillary, Schmidt, Biot, Rayleigh, Archimedes, Euler, Galileo): `\\mathrm{Re}_2` is
 # indexed as `\\mathrm{K}_5` is. The other group names (`Nu`, `Ma`, `Gr`) are no symbols.
 _GROUP_NAMES = frozenset({"Re", "Fr", "Pr", "Ca", "Sc", "Bi", "Ra", "Ar", "Eu", "Ga"})
-# Temporary marker on a script typed outside the name it hangs on (`\\mathrm{K}_5`).
-_OUTSIDE = "data-chem-outside"
 _FORMULA_OPERATORS = frozenset({"+", "(", ")", "[", "]", "·", "↑", "↓", INVISIBLE_SEPARATOR})
 _SCRIPT_MARKS = frozenset({"*", "∗", "′", "•", "⋅", "∙"})
 _TWO_LETTER_SYMBOLS = frozenset(s for s in ELEMENTS if len(s) == 2)
@@ -279,11 +277,13 @@ def _strong(kids: list[ET.Element], i: int, marked: _Marked) -> bool:
 
 
 def _indexed_name(script: ET.Element) -> bool:
-    """One upright letter, or the name of a dimensionless group, with a number typed outside it
-    (`\\mathrm{K}_5`, a graph; `\\mathrm{C}_2`, a constant; `\\mathrm{Re}_2`, a Reynolds
-    number): a formula only with something beside it. Typed in one group
-    (`\\mathrm{S_8}`), written by `\\ce` or with a charge, it is a formula by itself."""
-    return script.get(_OUTSIDE) is not None and _local(script) == "msub"
+    """One upright letter, or the name of a dimensionless group, with a number below it
+    (`\\mathrm{K}_5`, a graph; `\\mathrm{F_2}`, a force; `\\mathrm{Re}_2`, a Reynolds number):
+    a formula only with something beside it. Where the brace closes (`\\mathrm{V_2}` or
+    `\\mathrm{V}_2`) is the author's habit. Written by `\\ce` or with a charge, it is a formula
+    by itself."""
+    base = _bare(script[0])
+    return _local(script) == "msub" and (_upright_letter(base) or _text(base) in _GROUP_NAMES)
 
 
 def _counted_group(node: ET.Element) -> bool:
@@ -312,11 +312,17 @@ def _starts_state(kids: list[ET.Element], i: int) -> bool:
     return text == "(" and "".join(map(_text, kids[i : i + 4])).startswith("(aq)")
 
 
-def has_evidence(kids: list[ET.Element], marked: _Marked = frozenset()) -> bool:
+def has_evidence(
+    kids: list[ET.Element], marked: _Marked = frozenset(), indexed: _Marked = frozenset()
+) -> bool:
     """Does this row hold what only chemistry has (see the module docstring)? A bare word of
-    capitals is not enough: `\\text{ON} \\to \\text{OFF}` and `V_{\\text{IN}}` are not chemistry."""
+    capitals is not enough: `\\text{ON} \\to \\text{OFF}` and `V_{\\text{IN}}` are not chemistry,
+    and neither is a name the expression indexes (`_indexed`: `\\mathrm{P_2V_2}` beside
+    `\\mathrm{P_1V_1}`)."""
     previous: int | None = None  # the last species
     for i, node in enumerate(kids):
+        if id(node) in indexed:
+            continue
         if _strong(kids, i, marked):
             return True  # a count, a charge, a formula word, a coefficient, a nuclide, a group
         if (
@@ -331,7 +337,7 @@ def has_evidence(kids: list[ET.Element], marked: _Marked = frozenset()) -> bool:
         if (
             species
             and previous == i - 1
-            and (_cased(node) or _cased(kids[previous]) or _counted(kids[previous]))
+            and any(_cased(k) or _counted(k) for k in (kids[previous], node))
         ):
             return True  # two symbols side by side, one of them `Ca`, `Na` or with a count
         if i > 0 and _is_species_node(kids[i - 1], marked) and _starts_state(kids, i):
@@ -448,9 +454,10 @@ def _capitals(base: ET.Element) -> str:
 
 
 def _indexed(root: ET.Element) -> set[int]:
-    """The scripts (by `id`) on a run of capitals that is indexed in this expression: when one
-    of its subscripts is no count (`\\mathrm{CF}_0`, `\\mathrm{SS}_{\\mathrm{B}}`), every one is
-    an index (`\\mathrm{CF}_2` beside `\\mathrm{CF}_1`). A lone `\\mathrm{CF}_2` stays a formula."""
+    """The scripts (by `id`) on a capital, or a run of them, that is indexed in this expression:
+    when one of its subscripts is no count (`\\mathrm{CF}_0`, `\\mathrm{SS}_{\\mathrm{B}}`),
+    every one is an index (`\\mathrm{CF}_2` beside `\\mathrm{CF}_1`). A lone `\\mathrm{CF}_2`
+    stays a formula."""
     scripted: list[tuple[ET.Element, str]] = []
     indexed: set[str] = set()
     for node in root.iter():
@@ -486,8 +493,6 @@ def _ungrouped(node: ET.Element, indexed: set[int]) -> ET.Element:
         return node
     copy = _like(node, _local(node))
     copy.attrib.update(node.attrib)
-    if base is not None and (_upright_letter(base) or base.text in _GROUP_NAMES):
-        copy.set(_OUTSIDE, "1")
     copy.append(node[0] if base is None else base)
     copy.extend(k if s is None else s for k, s in zip(list(node)[1:], scripts, strict=True))
     return copy
@@ -559,7 +564,7 @@ def _bracketed(row: ET.Element) -> bool:
 def _shape_row(parent: ET.Element, marked: set[int], forced: set[int], indexed: set[int]) -> bool:
     """Rewrite one row in place; True when it was chemistry."""
     kids = _merge_letter_pairs(list(parent), indexed)
-    if id(parent) not in forced and not has_evidence(kids, marked):
+    if id(parent) not in forced and not has_evidence(kids, marked, indexed):
         return False
     out: list[ET.Element] = []
     i = 0
@@ -603,8 +608,6 @@ def _shape_row(parent: ET.Element, marked: set[int], forced: set[int], indexed: 
         else:
             out.append(node)
         i += 1
-    for node in out:
-        node.attrib.pop(_OUTSIDE, None)
     parent[:] = out
     marked.add(id(parent))
     return True

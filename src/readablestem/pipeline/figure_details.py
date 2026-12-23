@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
@@ -221,11 +222,13 @@ def table_numbers(grid: TableGrid) -> list[Decimal]:
 
 def missing_from_text(grid: TableGrid, region_text: str | None) -> list[Decimal] | None:
     """The numbers of the table that `region_text`, the PDF's text inside the figure region,
-    lacks. None when that text holds no number, so there is nothing to hold the table against."""
-    printed = set(numbers_in(region_text))
+    lacks, one for each time the table has it more often than the text (a 72 read as the 85 two
+    rows up). None when that text holds no number, so there is nothing to hold the table
+    against."""
+    printed = Counter(numbers_in(region_text))
     if not printed:
         return None
-    return [n for n in table_numbers(grid) if n not in printed]
+    return list((Counter(table_numbers(grid)) - printed).elements())
 
 
 def value_basis(grid: TableGrid, region_text: str | None, *, claims_printed: bool) -> ValueBasis:

@@ -35,6 +35,7 @@ from readablestem.pipeline.table_step import (
     grid_from_output,
     rebuild,
 )
+from readablestem.pipeline.tables import REASON_DRAWN_CELLS
 from steps_support import make_settings
 
 PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
@@ -175,6 +176,14 @@ def test_every_check_passed_is_accepted_with_nothing_to_note():
         "table.cell_text",
     ]
     assert fix.cost_usd > 0
+
+
+@pytest.mark.parametrize("drawn", [True, False])
+def test_an_empty_row_left_out_is_asked_about_only_when_its_lines_are_drawn(drawn):
+    el = element(local([*FREE_FALL, ["", "", ""]]))
+    el.reasons = [REASON_DRAWN_CELLS] if drawn else []
+    fix = run(by_model(main=free_fall()), el)
+    assert codes(fix) == ({"grid_size_differs"} if drawn else set())
 
 
 def test_a_cell_that_differs_from_the_pdf_needs_review():

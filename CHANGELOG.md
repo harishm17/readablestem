@@ -7,7 +7,8 @@
 - Figures: one prompt instead of six (10,648 words to 1,155), with a short part added for an exam. It
   sets no length for a long description and no size for a table.
 - Figures: a table is asked for in one field; its values are held against the figure's own text by
-  one comparison, and values the model calls printed that the text lacks ask a person.
+  one comparison, and values the model calls printed that the text lacks, or has less often than
+  the table, ask a person.
 - Figures: a person is asked for a named reason (a part the model marked unsure, lost writing, a
   failed check, no usable description), no longer because the model's confidence is under 0.85.
 - An exam's figure is sent the labels the PDF prints in it, as any other figure is.
@@ -56,7 +57,8 @@
   confidence number, which decided nothing, are gone.
 - Several places of a page with the same doubt and the same proposed answer are one decision. Its
   card shows every place, one accept takes them together, and each can still be opened and
-  answered alone.
+  answered alone. A proposal with more to check than the card shows (another reading, a long
+  description, a data table) keeps a card of its own.
 - On handwriting stored as pen strokes, the letter-case and raised-mark checks are gone (they found
   about half or fewer of the errors put in); writing the reading left out is still looked for. On a
   page the page reader read from its picture, the note about ink outside its blocks is gone: it found
@@ -71,14 +73,15 @@
   number that counts up with the pages, or the same words at the same place. A last answer such
   as "150" or "mild" was dropped as a page number without a notice. An instruction set like the
   text that stands on every page ("Show all work.") is read once. A one-page file now has its
-  page number read out.
+  page number read out, as a paragraph of its own before or after the text.
 - On a slide, a line or a wide picture above the title is left out only when it repeats from slide
   to slide; it was dropped from every slide without a notice.
 - A font that stores a sign under the wrong name (a journal's printed "=" stored as "¼") no longer
   makes every formula set in it a question. The document's own readings say which characters a font
-  names wrongly; those say nothing for or against a reading, in the equation checks and in the page
-  reader's comparison alike, and the file gets one note (`signs_misnamed`). A wrong digit or letter
-  in such a formula still asks.
+  names wrongly: those the readings have a sign for, each time, and nothing else missing. They say
+  nothing for or against a reading, in the equation checks and in the page reader's comparison
+  alike, and the file gets one note (`signs_misnamed`). A wrong digit or letter in such a formula
+  still asks, and so does a character every reading drops and a sign read as another sign.
 - A wrong digit, sign or unit in an ordinary sentence of a typed page is noted for the reviewer, at
   its place, with the reading and the PDF's own text; before, it passed without a word. It is a
   note, not a question, and only where the words on both sides agree.
@@ -93,14 +96,16 @@
 - Whether something is chemistry is decided once, where the page's MathML is written, and the spoken
   reading follows that answer; the speech had a second set of rules. `\mathrm{CO}_{2}`,
   `{}^{4}_{2}\mathrm{He}` and `2\mathrm{NO}` are now chemistry in the page as they are in `\ce`, and a
-  formula with one symbol (`\ce{S8}`) is said "S 8". A graph `\mathrm{K}_5`, a Reynolds number
-  `\mathrm{Re}_2` and `5\mathrm{N}` are no longer marked as chemistry. Speech version 7: a stored
-  reading is made again when it is shown.
+  formula with one symbol (`\ce{S8}`) is said "S 8". A graph `\mathrm{K}_5`, a force
+  `\mathrm{F_2}`, a Reynolds number `\mathrm{Re}_2`, `\mathrm{P_2V_2}` beside `\mathrm{P_1V_1}` and
+  `5\mathrm{N}` are not marked as chemistry. Speech version 7: a stored reading is made again when it
+  is shown.
 - A bold digit (`\mathbf{0}`, the zero vector; `{\bf 1}`, the vector of ones) keeps its bold in the
   page and in the reading, "bold 0", as a bold letter does.
 - A rebuilt table is asked about only when a word stands in another row, column or merged cell than
   in the PDF: an empty row or column, or a merge of empty cells, that one of the two readings has
-  and the other lacks asks nothing (`table_step._facing`). The equations in a table's cells, the
+  and the other lacks asks nothing (`table_step._facing`), unless the lines of that row or column
+  are drawn on the page, where a student writes in it. The equations in a table's cells, the
   table card and "Read this cell again" find a cell's place in the PDF the same way.
 - A matching question the model calls no table is written as text without a question: the numbers its
   items open with ("3. ____") are labels, not values that would lose their column.
@@ -110,7 +115,8 @@
   One test with two limits says a box is a picture where there were three tests, and one rule says
   what a "Table N" line proves. What one drawn cell holds, a shade with no
   text on it or a formula drawn as outlines, no longer makes a schedule, a form or a book's table
-  of values a picture. Two unruled tables in one box now stay one table.
+  of values a picture. Two unruled tables in one box now stay one table unless a "Table N" line
+  stands between them.
 - The rows above the first rule drawn across a table are its header, also when they hold numbers
   ("Region | 2019 | 2020"): a value in the first row kept it from being marked.
 - A table with no caption is called "Untitled table 1 of 2" to a screen reader, not "Table 2 of 4",

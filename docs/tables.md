@@ -133,7 +133,8 @@ what is drawn on the page, not on its tables:
    Lines of relations whose last cells open with "if", "when", "where" or the like are a list of
    definitions, not equations (`_conditions`). Groups of rows between far-apart rules are one
    table when the spans follow each other with no space between and the detector's box covers
-   part of the stack (`_joined_frames`).
+   part of the stack (`_joined_frames`). A detector's box without column rules that holds a
+   "Table N" line of its own between its rows is two tables, cut there (`_cut_at_captions`).
    A stack of three rules (top, under the header, bottom) whose header row names two or more
    columns and whose body keeps to them in two lines or more (every cell in one column, lined
    up with a header cell by left edge, right edge or center) is a table even with text in only

@@ -329,6 +329,28 @@ def test_a_table_takes_the_glyphs_its_cells_say_and_no_others(monkeypatch, x, gr
         assert any(note in " ".join((e.text or "").split()) for e in result.elements)
 
 
+def test_one_box_over_two_captioned_tables_is_cut_at_the_second_caption(monkeypatch):
+    towns = [["Town", "Rain", "Sun"], ["Aton", "31", "47"], ["Beck", "28", "52"]]
+
+    def fill(page):
+        write(page, 72, 100, PROSE[0])
+        write(page, 100, 140, "Table 1. Pendulum")
+        write(page, 100, 262, "Table 2. Towns")
+        for y0, rows in ((150, PENDULUM), (272, towns)):
+            for y in (y0, y0 + 20, y0 + 20 * len(rows)):
+                page.draw_line((100, y), (370, y), width=0.6)
+            for r, row in enumerate(rows):
+                for c, text in enumerate(row):
+                    write(page, 105 + 90 * c, y0 + 14 + 20 * r, text)
+
+    monkeypatch.setattr(tables, "_detected", lambda *a, **k: [proposal((100, 150, 370, 332))])
+    found = [e for e in analyze(pdf(fill)).elements if e.kind is Kind.TABLE]
+    assert [(e.caption, e.table and e.table.rows) for e in found] == [
+        ("Table 1. Pendulum", 4),
+        ("Table 2. Towns", 3),
+    ]
+
+
 def test_a_table_at_the_top_of_the_next_page_with_the_same_columns_is_marked_continued():
     def first(page):
         write(page, 72, 100, PROSE[0])

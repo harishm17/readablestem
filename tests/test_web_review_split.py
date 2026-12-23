@@ -277,6 +277,22 @@ def statuses(env) -> dict[str, str]:
     }
 
 
+@pytest.mark.parametrize(("more", "joined"), [("", True), ("A long description.", False)])
+def test_figures_with_more_than_their_alt_text_to_check_are_not_one_card(more, joined):
+    """The card of several places shows a picture and its alt text: a long description beside
+    them would be accepted unseen."""
+    result = review_output().result
+    fix = next(f for f in result.fixes if f.kind is Kind.FIGURE and f.figure is not None)
+    element = next(e for e in result.elements if e.id == fix.element_id)
+    figure = fix.figure.model_copy(
+        update={"alt": "A cart.", "long_description": more, "facts": [], "data_table": None}
+    )
+    asked = {"figure": figure, "status": Status.NEEDS_REVIEW, "review": "required"}
+    fixes = [fix.model_copy(update={**asked, "element_id": i}) for i in ("f1", "f2")]
+    triage.join_places(fixes, [element.model_copy(update={"id": i}) for i in ("f1", "f2")])
+    assert bool(fixes[0].group_key) is joined
+
+
 def test_places_of_a_page_with_one_doubt_are_one_card_that_shows_each_of_them(places):
     """Five blocks of one Arabic page asked the same question five times (d3_arabic_doc)."""
     url = f"/jobs/{places.job_id}/review"

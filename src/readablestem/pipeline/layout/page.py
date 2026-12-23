@@ -98,6 +98,7 @@ from readablestem.pipeline.layout.furniture import (
     _page_value,
     _rotated_key,
     box_zone,
+    outermost,
 )
 from readablestem.pipeline.layout.glyphs import _MATH_SYMBOL_FONT, NOTE_MARK_FLAG, _Char
 from readablestem.pipeline.layout.inline_runs import (
@@ -162,8 +163,14 @@ def _split_furniture(
     feet, page numbers, watermarks (`_MarginFilter`)."""
     height, number = page.rect.height, cast(int, page.number)
     gone = {id(f) for f in frags if margins.turned(f)}
-    numbers = margins.numbers(frags, height, number)
-    heads = margins.heads(frags, numbers, height, number, _blanks(paths, page.rect))
+    numbers, blanks = margins.numbers(frags, height, number), _blanks(paths, page.rect)
+    heads = margins.heads(frags, numbers, height, number, blanks)
+    placed = {id(f) for line in heads for f in line}
+    others = [f for f in frags if f.clean.strip() and id(f) not in placed]
+    inner = {id(f) for f in frags if id(f) in numbers and not outermost(f, others, height)}
+    if inner:
+        numbers -= inner
+        heads = margins.heads(frags, numbers, height, number, blanks)
     attached = _attached(frags, {id(f) for line in heads for f in line}, numbers, height)
     gone |= {id(f) for line in heads if attached.isdisjoint(map(id, line)) for f in line}
     standing = [f for f in frags if id(f) not in gone and id(f) not in numbers]
@@ -477,10 +484,17 @@ def _page_blocks(
     placed = [f.bbox for f in figures] + [t.bbox for t in page_tables]
     _equation_regions(text_rows, used_rules)
     lap("equations")
-    order = tree.order([r.bbox for r in text_rows], ctx.body, placed)
-    ordered = _contiguous_regions([text_rows[i] for i in order])
+    head, foot = _edge_numbers(text_rows, page_rect.height)
+    at_edge = {id(r) for r in (*head, *foot)}
+    flowing = [r for r in text_rows if id(r) not in at_edge]
+    order = tree.order([r.bbox for r in flowing], ctx.body, placed)
+    ordered = _contiguous_regions([flowing[i] for i in order])
     lap("order")
-    runs = _runs(ordered, ctx, document=document)
+    runs = [
+        *(_Run([r], "text", block_start=True, block_end=True) for r in head),
+        *_runs(ordered, ctx, document=document),
+        *(_Run([r], "text", block_start=True, block_end=True) for r in foot),
+    ]
     places: list[int | None] = []
     figure_places: dict[int, int] = {}  # by the figure's or table's id()
     continues: dict[int, int] = {}
@@ -613,6 +627,9 @@ def _page_blocks(
     order = tree.order([b.bbox for b in blocks], ctx.body, captions, blocks=True, earlier=True)
     lap("order")
     in_order = [blocks[i] for i in order]
+    if at_edge:  # no column goes on after them: they come before and after all of the text
+        ends = {id(r): place for rows_, place in ((head, 0), (foot, 2)) for r in rows_}
+        in_order.sort(key=lambda b: ends.get(id(b.rows[0]), 1) if b.rows else 1)
     if places or figure_places:
         # The boxes the figures and tables have now, after joining panels and adding labels.
         boxes = {
@@ -1145,6 +1162,26 @@ def _attached(frags: Sequence[_Row], placed: set[int], gone: set[int], height: f
                 kept.add(id(row))
                 break
     return kept
+
+
+def _edge_numbers(rows: Sequence[_Row], height: float) -> tuple[list[_Row], list[_Row]]:
+    """The rows at the head and at the foot of a page (`MARGIN_BAND`) that are no more than a
+    page's number, alone at the edge and clear of the text (`_attached`). On a page no other
+    page vouches for they are read, as they may be an answer; they are no part of the column
+    they stand under."""
+    alone = [
+        r
+        for r in rows
+        if not r.vertical
+        and _page_value(r.clean) is not None
+        and not _shares_line(r, rows)
+        and box_zone(r.bbox, height) is not None
+        and outermost(r, rows, height)
+    ]
+    near = _attached(rows, {id(r) for r in alone}, set(), height)
+    clear = [r for r in alone if id(r) not in near]
+    head = [r for r in clear if box_zone(r.bbox, height) == "top"]
+    return head, [r for r in clear if r not in head]
 
 
 def _shares_line(row: _Row, others: Sequence[_Row]) -> bool:

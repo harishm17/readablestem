@@ -569,12 +569,21 @@ BARS = picture_of_table(
             False,
             "values_not_in_text",
         ),  # ticks: values off the bars
+        (
+            "Q Sales Q1 27 Q2 12 Q3 27 Q4 38",
+            picture_of_table(
+                [["Q", "Sales"], ["Q1", "27"], ["Q2", "12"], ["Q3", "38"], ["Q4", "38"]]
+            ),
+            False,
+            "values_not_in_text",
+        ),  # one 27 read as the 38 beside it: printed once, in the table twice
     ],
     ids=[
         "raster",
         "text-has-the-numbers",
         "a-lone-stray-number",
         "ticks",
+        "a-value-of-another-row",
     ],
 )
 def test_values_printed_in_a_picture_are_content_and_are_written(

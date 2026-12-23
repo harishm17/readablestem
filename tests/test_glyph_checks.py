@@ -134,10 +134,9 @@ def test_a_bold_upright_vector_read_as_bold_italic_is_a_note(pdf):
 # ------------------------------------------------ a font that stores a sign under a wrong name
 
 
-def test_a_sign_every_formula_contradicts_is_one_note_and_a_wrong_digit_still_asks():
-    """The four formulas print an equals sign their font calls "¼" (as journals' maths fonts
-    do): no formula asks about it, and the one with a misread digit still does."""
-    rules = ["E = k + 7", "F = q + r", "G = h + 5", "H = m + n"]
+def read_rules(rules: list[str], readings: list[str], equals: str):
+    """What the readings of a page of formulas ask, and its notes on misnamed signs; `equals`
+    is the character the page's font stores for the equals sign."""
     doc = pymupdf.open()
     page = doc.new_page()
     for k, rule in enumerate(rules):
@@ -145,17 +144,32 @@ def test_a_sign_every_formula_contradicts_is_one_note_and_a_wrong_digit_still_as
         lead = "We then have, for every one of the cases that were given above, this rule:"
         page.insert_text((72, y), lead, fontsize=11, fontname="Times-Roman")
         left, right = rule.replace(" ", "").split("=")
-        for text, font in ((left, "Times-Italic"), ("¼", "Courier"), (right, "Times-Italic")):
+        for text, font in ((left, "Times-Italic"), (equals, "Courier"), (right, "Times-Italic")):
             page.insert_text((x, y + 28), text, fontsize=11, fontname=font)
             x += pymupdf.get_text_length(text, font, 11) + 4
-    readings = iter(["E = k + 1", *rules[1:]])
-    client = FakeVisionClient(responders={"equation": lambda req: answer(next(readings))(req)})
+    given = iter(readings)
+    client = FakeVisionClient(responders={"equation": lambda req: answer(next(given))(req)})
     result = convert_pdf(
         doc.tobytes(), settings=make_settings(), client=client, concurrency=1
     ).result
     asked = {f.equation.latex: f.review for f in result.fixes if f.equation is not None}
+    return asked, [n.count for n in result.notices if n.code == "signs_misnamed"]
+
+
+def test_a_sign_every_formula_contradicts_is_one_note_and_a_wrong_digit_still_asks():
+    """The four formulas print an equals sign their font calls "¼" (as journals' maths fonts
+    do): no formula asks about it, and the one with a misread digit still does."""
+    rules = ["E = k + 7", "F = q + r", "G = h + 5", "H = m + n"]
+    asked, notes = read_rules(rules, ["E = k + 1", *rules[1:]], "¼")
     assert asked == {"E = k + 1": "required", **dict.fromkeys(rules[1:], "none")}
-    assert [n.count for n in result.notices if n.code == "signs_misnamed"] == [4]
+    assert notes == [4]
+
+
+def test_a_character_every_reading_drops_is_the_readings_fault_and_not_the_fonts():
+    rules = ["E = k + 7", "F = q + 7", "G = h + 7"]
+    readings = [rule.replace("7", "") for rule in rules]
+    asked, notes = read_rules(rules, readings, "=")
+    assert set(asked.values()) == {"required"} and notes == []
 
 
 # ------------------------------------------------ bold italic from the glyph's font

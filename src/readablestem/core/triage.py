@@ -371,7 +371,7 @@ REASONS: tuple[Reason, ...] = (
     *_rows(SOURCE, _T, "source_table_picture"),  # a picture beside a table cell the reader dropped
     # --- stored results only: no step raises these now. A row here keeps an older result's fixes
     # read as they were asked (`tier_reasons`); its words are in `web.messages`.
-    *_rows(FILE, _E, "box_ends", "script_lost", "script_added", "script_moved"),
+    *_rows(FILE, _E, "mark_mismatch", "box_ends", "script_lost", "script_added", "script_moved"),
     *_rows(NOTE, _E, "single_reading", "flag_policy"),
     *_rows(NOTE, _P, "maths_checked"),
     *_rows(
@@ -614,16 +614,21 @@ def stamp(fixes: Iterable[Fix]) -> None:
 
 def _answer(fix: Fix, element: Element) -> tuple[object, ...] | None:
     """What a person says yes to when they accept this fix: two fixes with equal answers and the
-    same doubt are one question. None when there is nothing to say yes to, and for a table or a
-    heading, whose answer depends on its own place."""
+    same doubt are one question. None when there is nothing to say yes to, for a table or a
+    heading, whose answer depends on its own place, and for a proposal that is more than the card
+    of several places draws (`Fix.group_key`: the picture and the alt text or the maths): another
+    reading, a long description, facts, a table."""
     if fix.kind is Kind.EQUATION and fix.equation is not None:
+        if fix.equation.other_latex:
+            return None
         # The text the PDF has for it is half of the doubt (`equation.text_layer`).
         return (fix.kind, fix.equation.latex, fix.equation.display, element.text)
     if fix.kind is Kind.FIGURE and fix.figure is not None:
         if fix.figure.decorative:
             return (fix.kind, None)
-        if fix.figure.alt.strip():
-            return (fix.kind, fix.figure.alt, fix.figure.long_description)
+        more = (fix.figure.long_description, fix.figure.facts, fix.figure.data_table)
+        if fix.figure.alt.strip() and not any(more):
+            return (fix.kind, fix.figure.alt)
     if fix.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM) and fix.reason in PAGE_TEXT_DOUBTS:
         return (Kind.PARAGRAPH,)
     return None

@@ -156,6 +156,7 @@ from readablestem.pipeline.equation_step import (
 from readablestem.pipeline.signs import compare_signs
 from readablestem.pipeline.tables import (
     ITEM_NUMBER,
+    REASON_DRAWN_CELLS,
     REASON_EDGE_TEXT,
     REASON_ROW_CONTINUED,
     REASON_ROW_SPLIT,
@@ -705,9 +706,10 @@ class _Facing:
 
 def _facing(grid: TableGrid, local: TableGrid | None) -> _Facing | None:
     """The two grids slot by slot. Of two grids of different sizes only the rows and columns
-    something is written in are counted: an empty one puts no word anywhere, so a reading that
-    has it and one that does not say the same. None when those differ too: some words then share
-    a row or a column in one grid and not in the other."""
+    something is written in are counted: an empty one puts no word anywhere, so the words of a
+    reading that has it and of one that does not stand alike (`grid_agreement_code` says what an
+    empty row left out is). None when those differ too: some words then share a row or a column
+    in one grid and not in the other."""
     if local is None:
         return None
     if (grid.rows, grid.cols) == (local.rows, local.cols):
@@ -746,11 +748,13 @@ def cells_behind(grid: TableGrid, local: TableGrid) -> list[tuple[TableCell, lis
     ]
 
 
-def grid_agreement_code(grid: TableGrid, local: TableGrid) -> str | None:
+def grid_agreement_code(grid: TableGrid, local: TableGrid, *, drawn: bool = False) -> str | None:
     """Do the words of the model's grid share their rows, columns and merged cells as they do
-    in the local one (empty rows, columns and merges aside)? None when they do."""
+    in the local one (empty rows, columns and merges aside)? None when they do. `drawn`: the
+    lines of `local` are drawn on the page, so its empty rows and columns are where a student
+    writes, and a reading without them has left something out."""
     facing = _facing(grid, local)
-    if facing is None:
+    if facing is None or (drawn and (grid.rows < local.rows or grid.cols < local.cols)):
         return "grid_size_differs"
     return None if facing.same_merges else "spans_differ"
 
@@ -1067,7 +1071,7 @@ def table_checks(grid: TableGrid, element: Element) -> list[Check]:
     checks = structure_checks(grid) + flattened_check(grid)
     local = _local(element)
     if local is not None and _holds_words(local):
-        agreement = grid_agreement_code(grid, local)
+        agreement = grid_agreement_code(grid, local, drawn=REASON_DRAWN_CELLS in element.reasons)
         checks.append(
             Check(
                 name="table.grid_agreement",

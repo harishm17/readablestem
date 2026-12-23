@@ -51,7 +51,7 @@ import defusedxml.ElementTree as DET
 
 from readablestem.core.mathchars import base_char
 from readablestem.core.tex_functions import TEX_FUNCTIONS
-from readablestem.pipeline.signs import sign_class
+from readablestem.pipeline.signs import SIGN_CLASSES, sign_class
 
 # A number: a run of digits with its decimal points inside it. A point in front of the
 # digits (".5") is not part of the number: in a text layer it is more often a stray full
@@ -358,10 +358,13 @@ def stored_wrongly(texts: Iterable[tuple[Iterable[Stored], str]]) -> frozenset[S
     """The characters of a document that their font stores for another glyph.
 
     `texts`: pieces of the document, each as the glyphs the PDF stores for it and as it was
-    read from the picture. A font says which character a glyph is once, for every place it is
-    drawn, so a wrong one is contradicted at every place: a character that the readings lack in
-    `WITNESSES` texts or more, and in more than half of the texts that have it, is no witness.
-    One misreading, or several of a character that is right elsewhere, leaves the font believed.
+    read from the picture. What a reading merely lacks says nothing against the font: the
+    reading may have dropped it. What says something is an exchange: the reading has signs the
+    PDF's text lacks, enough for every place of the character, and lacks nothing else of that
+    text. A font says which character a glyph is once, for every place it is drawn, so
+    `WITNESSES` texts must show the exchange, and more than half of the texts that have the
+    character must lack it. A character that is itself a sign is always believed: a "<" read
+    for a stored "at most" is a misreading as likely as a wrong font, and a person has to look.
     The most often contradicted goes first and the rest are counted again without it, so that a
     font whose "5" is a "5" does not answer for the one whose "5" is an equals sign."""
     pieces = [
@@ -372,6 +375,7 @@ def stored_wrongly(texts: Iterable[tuple[Iterable[Stored], str]]) -> frozenset[S
     while True:
         holds: Counter[Stored] = Counter()
         lacks: Counter[Stored] = Counter()
+        shown: Counter[Stored] = Counter()
         for stored, read in pieces:
             kept = {pair: n for pair, n in stored.items() if pair not in wrong}
             layer: Counter[str] = Counter()
@@ -379,10 +383,21 @@ def stored_wrongly(texts: Iterable[tuple[Iterable[Stored], str]]) -> frozenset[S
                 for part in compared_as(char):
                     layer[part] += n
             short = {part for part, n in layer.items() if read[part] < n}
-            for pair in kept:
+            unnamed = sum(stored.values()) - sum(kept.values())  # their signs are spoken for
+            more = sum(n for part, n in (read - layer).items() if part in SIGN_CLASSES) - unnamed
+            for pair, n in kept.items():
                 holds[pair] += 1
-                lacks[pair] += not short.isdisjoint(compared_as(pair[1]))
-        found = [p for p, n in lacks.items() if n >= WITNESSES and 2 * n > holds[p]]
+                parts = compared_as(pair[1])
+                if short.isdisjoint(parts):
+                    continue
+                lacks[pair] += 1
+                rest = {part: layer[part] - n * k for part, k in Counter(parts).items()}
+                shown[pair] += (
+                    sign_class(pair[1]) is None
+                    and n <= more
+                    and all(rest.get(part, layer[part]) <= read[part] for part in short)
+                )
+        found = [p for p, n in shown.items() if n >= WITNESSES and 2 * lacks[p] > holds[p]]
         if not found:
             return frozenset(wrong)
         wrong.add(max(found, key=lambda p: (lacks[p] / holds[p], lacks[p], p)))

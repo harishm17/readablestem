@@ -3035,6 +3035,7 @@ def _find_in(
         return [], []
     judged = [(p, judge(p, view)) for p in proposals]
     judged += _joined_frames(judged, view)
+    judged += _cut_at_captions(judged, view)
     _mark_containers(judged)
     kept: list[tuple[Proposal, Judgement]] = []
 
@@ -3098,6 +3099,43 @@ def _mark_containers(judged: list[tuple[Proposal, Judgement]]) -> None:
             ):
                 judgement.verdict = "container"
                 break
+
+
+def _cut_at_captions(
+    judged: list[tuple[Proposal, Judgement]], view: _PageView
+) -> list[tuple[Proposal, Judgement]]:
+    """The parts of a detector's box that holds two tables, one under the other: a "Table N"
+    line of its own inside the box, with rows over and under it, says that another table begins
+    or ends there. The box is cut at that line (its caption is found again beside its table,
+    `_attach_captions`) and stands no longer when a part is a table. Not a box with column
+    rules, where the line is a cell."""
+    out: list[tuple[Proposal, Judgement]] = []
+    for proposal, judgement in judged:
+        if (
+            proposal.source != "detector"
+            or judgement.verdict != TABLE
+            or judgement.column_rules
+            or not _captions_between(view, judgement.bbox)
+        ):
+            continue
+        lines = _visual_lines(view.glyphs_in(judgement.bbox))
+        rows: list[list[_Seg]] = [[] for _ in lines]
+        for seg in _segments(lines, [])[0]:
+            rows[seg.line].append(seg)
+        parts: list[list[_Seg]] = [[]]
+        caption = False  # in a caption: its line, and the lines of one piece that follow it
+        for row in filter(None, rows):
+            caption = len(row) == 1 and (caption or bool(TABLE_CAPTION.match(row[0].text)))
+            if not caption:
+                parts[-1] += row
+            elif parts[-1]:
+                parts.append([])
+        cut = [Proposal(_union_box(p), [], 0, SOURCE_TEXT) for p in parts if p]
+        found = [(part, judge(part, view)) for part in cut] if len(cut) > 1 else []
+        if any(j.verdict == TABLE for _, j in found):
+            judgement.verdict = "split"
+            out += found
+    return out
 
 
 def _joined_frames(

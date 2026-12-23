@@ -77,22 +77,24 @@ def is_page_digits(text: str) -> bool:
     """A page's number in digits, or "Page 3 of 9": not a roman numeral, which may be a word,
     and not a bare year, which is a date in a table or a foot."""
     text = text.strip(" -\u2013\u2014|")
-    if text.isdecimal() and 1900 <= int(text) <= 2100:
+    if text.isdecimal() and _is_year(int(text)):
         return False
     return bool(_PAGE_DIGITS.match(text))
 
 
+def _is_year(number: int) -> bool:
+    return 1900 <= number <= 2100
+
+
 def _counts_up(values: dict[int, set[int]]) -> bool:
-    """Do the numbers at one place count up with the pages? They go up by the pages between,
-    from one page to the next, on half of those steps (an excerpt put together from parts of a
-    book jumps at each join), or by no less on all of them, and three pages have one (chosen
-    pages of a longer file). `values`: page index -> the numbers that stand at the place on
-    that page. One page counts nothing."""
+    """Do the numbers at one place count up with the pages? They go up by exactly the pages
+    between, from one page to the next, on half of those steps (an excerpt put together from
+    parts of a book jumps at each join). Numbers that only rise are content as often: the
+    answers of a worksheet, the years of its sources. `values`: page index -> the numbers that
+    stand at the place on that page. One page counts nothing."""
     steps = list(itertools.pairwise(sorted(values)))
     exact = sum(any(v + m - n in values[m] for v in values[n]) for n, m in steps)
-    if exact >= max(1, -(-len(steps) // 2)):
-        return True
-    return len(steps) >= 2 and all(max(values[m]) - min(values[n]) >= m - n for n, m in steps)
+    return exact >= max(1, -(-len(steps) // 2))
 
 
 def _offsets(values: dict[int, set[int]]) -> frozenset[int]:
@@ -239,7 +241,8 @@ def _numbers(row: _Row) -> set[int]:
         return {number}
     if row.ink and row.ink[0].size <= NOTE_MARK_RATIO * row.size:
         return set()
-    return {int(m[1] or m[2]) for m in _OUTER_NUMBER.finditer(row.clean)}
+    found = {int(m[1] or m[2]) for m in _OUTER_NUMBER.finditer(row.clean)}
+    return {number for number in found if not _is_year(number)}
 
 
 @dataclass
@@ -285,7 +288,9 @@ class _MarginFilter:
     def numbers(self, rows: Sequence[_Row], height: float, page: int) -> set[int]:
         """The ids of the page's own numbers in its head and foot (`page`: 0-based). A page with
         none at a place where numbers count up may have it elsewhere (the first page of a chapter
-        has it at the foot, the others at the head): a number that goes on such a count."""
+        has it at the foot, the others at the head): a number that goes on such a count. What
+        stands between a number and the edge of the page is the caller's to look at
+        (`page._split_furniture`)."""
         at = _position(page, self.skip)
         found = [
             row
@@ -527,6 +532,18 @@ def _margin_filter(
         skip=frozenset(skip),
         marks=repeated["mark"],
         backgrounds=repeated["picture"],
+    )
+
+
+def outermost(row: _Row, others: Sequence[_Row], height: float) -> bool:
+    """Is nothing of `others` further out than `row` in its head or foot, by more than its
+    height? A page's own number is the last thing before the edge; a number with a line beyond
+    it is the page's text (the upper half of a fraction, a value in a column of them)."""
+    out = -1 if box_zone(row.bbox, height, MARGIN_PLACE_BAND) == "top" else 1
+    middle = row.y0 + row.y1
+    return not any(
+        o is not row and not o.vertical and out * (o.y0 + o.y1 - middle) > row.height
+        for o in others
     )
 
 

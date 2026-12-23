@@ -181,7 +181,8 @@ The order and the regions of a page are found by rules, with no learned layout r
 2. **Running headers, footers and other decoration.** A line is furniture only when other
    pages of the file show it at the same place: a number that counts up with the pages, or the
    same words. One page alone proves nothing, since the last line of a page may be its last
-   answer ("150", "mild"), so a one-page file has its page number read out.
+   answer ("150", "mild"), so a one-page file has its page number read out, as a block of its
+   own before or after the page's text (`page._edge_numbers`) and never inside a sentence.
    The search (`_MarginFilter`) covers the top and bottom 14 % of the page
    (`MARGIN_PLACE_BAND`) of the analyzed pages and the reference pages: the first analyzed
    pages plus their neighbors, up to 24, so analyzing one page of a long PDF still recognizes
@@ -191,13 +192,13 @@ The order and the regions of a page are found by rules, with no learned layout r
    - **Numbers.** The page's number on a line is the one number on it: a row that is no more
      than that (`7`, `- 12 -`, `Page 3 of 9`, `iv`), or a row of words that opens or ends with
      it (`316 9 • Work`, `Notes, page 3 of 9`, `Handout-3`). The numbers at a place count up
-     (`_counts_up`) when they go up by the pages between on half of the steps from one page to
-     the next (an excerpt joined from parts of a book jumps at each join), or by no less on
-     every one of two steps or more (chosen pages of a longer file). A page's number goes
+     (`_counts_up`) when they go up by exactly the pages between on half of the steps from one
+     page to the next (an excerpt joined from parts of a book jumps at each join); a year is
+     never counted (`_is_year`). A page's number goes
      when its value is on that series (`_offsets`; the overlay steps left out of a slide deck are
      not counted, `_position`), it is not set as large as a heading unless it stands on a running
-     head's line, and its line does not hold words that stay (it is then a question's number or a
-     table cell). A page with no such number may have it at another place (the first page of a
+     head's line, its line does not hold words that stay (it is then a question's number or a
+     table cell), and nothing but a head stands between it and the page's edge (`outermost`). A page with no such number may have it at another place (the first page of a
      chapter has it at the foot): there a number that goes on a series counted elsewhere is the
      page's.
    - **Words.** A line goes whole or not at all. A line set apart from the body text (smaller

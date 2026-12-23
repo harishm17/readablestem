@@ -73,7 +73,7 @@ import time
 import unicodedata
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Final
 
 from readablestem.core.types import INLINE_MARKER_RE, Element, Fix, Kind, Note
@@ -85,7 +85,7 @@ from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.output_chars import NOT_TEXT
 from readablestem.pipeline.page_type import PageTypeResult
 from readablestem.pipeline.signs import MINUS, sign_class
-from readablestem.pipeline.text_layer_compare import Stored, mathml_text, without
+from readablestem.pipeline.text_layer_compare import UNNAMED, Stored, mathml_text, without
 
 log = logging.getLogger(__name__)
 
@@ -192,16 +192,14 @@ def _layer(
 ) -> _Layer:
     """The compared words of a page's text layer, or why it is not compared. `furniture`: the
     page's glyph ids that layout let go of as furniture (`PageLedger.lost["furniture"]`).
-    `wrong`: the characters a font stores for another glyph, which have no name here."""
+    `wrong`: the characters a font stores for another glyph, which have no name here; the rest
+    of their lines is compared as ever."""
     check = layout.check_page(pdf_bytes, page)
     if check is None:
         return _Layer({}, [], "no_page")
     if access.page_rotation(pdf_bytes, page):
         return _Layer({}, [], "rotated")
-    lines = [
-        replace(line, text=without(line.text, line.glyphs, wrong))
-        for line in page_reader.layer_lines(access.page_blocks(pdf_bytes, page))
-    ]
+    lines = page_reader.layer_lines(access.page_blocks(pdf_bytes, page))
     if not lines:
         return _Layer({}, [], "no_layer")
     page_area = check.width * check.height
@@ -211,6 +209,7 @@ def _layer(
     undecoded = sum(len(NOT_TEXT.findall(line.text)) for line in lines)
     if total and undecoded / total > UNDECODED_SHARE:
         return _Layer({}, [], "layer_not_clean")
+    named = {line.number: without(line.text, line.glyphs, wrong) for line in lines}
     words: list[_Word] = []
     for line in lines:
         x0, y0, x1, y1 = line.bbox
@@ -223,10 +222,11 @@ def _layer(
             continue  # a running head or foot, a page number, a watermark
         if NOT_TEXT.search(line.text):
             continue
-        prose = _MATHRUN.sub(lambda m: " " * len(m.group()), line.text)
+        prose = named[line.number].replace(UNNAMED, " ")
+        prose = _MATHRUN.sub(lambda m: " " * len(m.group()), prose)
         prose = _MATH_ALNUM.sub(" ", prose)  # a maths symbol in a text font is maths, not a word
         words += _words(prose, line.number)
-    return _Layer({line.number: line.text for line in lines}, words, "" if words else "no_lines")
+    return _Layer(named, words, "" if words else "no_lines")
 
 
 # ----------------------------------------------------------------------------- the output

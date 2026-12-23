@@ -269,12 +269,13 @@ A row is chemistry only with evidence (`has_evidence`):
 
 What looks like it and is not:
 
-- One upright letter with the count typed outside its group (`\mathrm{K}_5`, a graph; `\mathrm{C}_2`, a
-  constant), and the name of a dimensionless group (`\mathrm{Re}_2`), are chemistry only with other
-  evidence beside them. Typed in one group (`\mathrm{S_8}`) or written `\ce{O2}`, it is a formula.
+- One upright letter with a count (`\mathrm{K}_5`, a graph; `\mathrm{F_2}`, a force), wherever its
+  brace closes, and the name of a dimensionless group (`\mathrm{Re}_2`), are chemistry only with other
+  evidence beside them. Written `\ce{O2}`, it is a formula.
 - One symbol after a number is a unit as often (`5\mathrm{N}`).
-- A run of capitals any of whose subscripts in the expression is no count (`\mathrm{CF}_0`,
-  `\mathrm{CF}_2`, `\mathrm{SS}_{\mathrm{B}}`) is indexed everywhere in it.
+- A capital, or a run of capitals, any of whose subscripts in the expression is no count (`\mathrm{CF}_0`,
+  `\mathrm{CF}_2`, `\mathrm{SS}_{\mathrm{B}}`; `\mathrm{P_2V_2}` beside `\mathrm{P_1V_1}`) is indexed
+  everywhere in it.
 - Words of capitals (`ON`, `IS`, `SO`, `PH`, `CPU`, `HIV`, `V_{\text{IN}}`), with an arrow between them or
   not, and an `mi` that is not upright (`\operatorname{Co}`, `\mathit{Na}`).
 - No formula writes a count of 0 or 1, so `\mathrm{B}_0`, `\mathrm{H_0}` and `\mathrm{C}_1` are constants.
