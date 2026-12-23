@@ -92,7 +92,6 @@ from readablestem.pipeline.layout.rows import (
     take_form_fields,
 )
 from readablestem.pipeline.layout.shared import (
-    REASON_DRAWING_FRAGMENTS,
     _Row,
 )
 from readablestem.pipeline.layout.tables import (
@@ -104,7 +103,6 @@ __all__ = [
     "MIN_IMAGE_PT",
     "REASON_ABSTRACT",
     "REASON_BOLD_BODY",
-    "REASON_DRAWING_FRAGMENTS",
     "REASON_HALF_FRACTION",
     "REASON_IMAGE_HEADING",
     "REASON_LARGER_FONT",

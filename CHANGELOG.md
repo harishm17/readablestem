@@ -109,6 +109,11 @@
 - A printed page with an icon beside its figures is no longer kept as a picture with a decision
   because a figure on it has curves that look like pen strokes: the icon is a figure of its own,
   and only pen marks outside every figure keep the page.
+- Layout: thirteen rules for single files are gone. A formula drawn as outlines in a shaded panel
+  (a textbook's worked example) is read in its sentence whether the panel has a rule under its
+  heading, an underlined link or neither, and so is one with a word beside it on the open page; a
+  panel with any other drawing in it is one picture. A list of ions or of reactions on one line is
+  one formula, and two built-up formulas with "and" between them are two.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

@@ -163,9 +163,8 @@ def _limit_gap(limit: Item, sign: Item, *, behind: str = "") -> float | None:
     """How far the short item `limit` stands under or over the sum, product or integral sign
     `sign` opens with (after the characters of `behind`), when it is that sign's limit:
     centered on it, no wider than twice it, and no further above or below it than its own
-    height. None when it is no limit of it. (`display._limits_of` takes them once the rows are
-    cut; here the cut must not separate them, the way a binomial's bracket beside the lower
-    limit of a sum did.)"""
+    height. None when it is no limit of it. (The cut must not separate them, the way a
+    binomial's bracket beside the lower limit of a sum did.)"""
     (x0, y0, x1, y1), text = limit
     (sx0, sy0, sx1, sy1), held = sign
     height = y1 - y0

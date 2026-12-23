@@ -111,28 +111,3 @@ class Page:
         data = self.doc.tobytes()
         self.doc.close()
         return data
-
-
-@needs_noto
-def test_a_list_of_reactions_run_together_is_one_equation_per_reaction():
-    """`(a) A <=> B; (b) C <=> D` is not one display line: each reaction is an equation of its
-    own, without its list marker."""
-    pg = Page()
-    pg.put(72, 150, "Write the conjugate base and the acid for each of these.", BODY, "helv")
-    x = pg.put(72, 166, "(a) HF + OH", BODY, "nm")
-    x = pg.put(x, 166 - UP, "−", SMALL, "nm")
-    x = pg.put(x, 166, " ⇌ F", BODY, "nm")
-    x = pg.put(x, 166 - UP, "−", SMALL, "nm")
-    x = pg.put(x, 166, " + H", BODY, "nm")
-    x = pg.put(x, 166 - DOWN, "2", SMALL, "nm")
-    x = pg.put(x, 166, "O; (b) NH", BODY, "nm")
-    x = pg.put(x, 166 - DOWN, "3", SMALL, "nm")
-    x = pg.put(x, 166, " + H", BODY, "nm")
-    x = pg.put(x, 166 - UP, "+", SMALL, "nm")
-    x = pg.put(x, 166, " ⇌ NH", BODY, "nm")
-    x = pg.put(x, 166 - DOWN, "4", SMALL, "nm")
-    pg.put(x, 166 - UP, "+", SMALL, "nm")
-    found = equations(pg.data())
-    assert [e.display for e in found] == ["inline", "inline"]
-    assert [(e.text or "").replace(" ", "")[:4] for e in found] == ["HF+O", "NH3+"]
-    assert all("(a)" not in (e.text or "") and "(b)" not in (e.text or "") for e in found)

@@ -11,7 +11,6 @@ from collections.abc import Callable, Iterable, Sequence
 
 import pymupdf
 
-from readablestem.core.mathchars import base_char
 from readablestem.core.types import union
 from readablestem.pipeline import chem, equation_images, glyph_math, hyphens, script_marks
 from readablestem.pipeline.layout.context import _Document
@@ -52,7 +51,6 @@ from readablestem.pipeline.parse import (
     EQUATION_THRESHOLD,
     RELATIONS,
     equation_score,
-    is_math_alphanumeric,
 )
 
 CAPTION_MAX_GAP = 36.0  # furthest a "Figure N" caption may sit from its figure
@@ -327,7 +325,6 @@ def _row_pieces(
                 else union(p.bbox for p in line),
                 paths=len(line),
                 members=line,
-                formula=figure.formula,
             )
             for line in lines
         ]
@@ -670,8 +667,6 @@ def _classify_row(row: _Row, *, document: _Document) -> None:
         row.kind = "frag"  # a lone "," or "." belongs to the maths it ends, if any
     elif is_equation_number(text):
         row.kind = "frag"  # "(2.4)", "Eq. 2.4", "2.4": maths only beside an equation
-    elif _reaction_list_row(row):
-        row.kind = "text"  # "(a) A \u21cc B; (b) C \u21cc D": an item per reaction, inline
     elif _reaction_row(row, info, document=document):
         row.kind = "math"  # a chemical reaction on its own line
         row.reasons = [*row.reasons, REACTION_REASON]
@@ -1126,144 +1121,7 @@ def _with_chemistry(
         merged.append(
             (lo, hi, [*reasons, *(x for r in touching for x in r[2] if x not in reasons)])
         )
-    return sorted(_split_chemistry_lists(row, merged))
-
-
-LIST_SEPARATORS = frozenset(",;")
-
-# One species as typeset text: an optional coefficient, an element symbol, then symbols, counts,
-# brackets, charges, hydrate dots and a state symbol ("2 Ag+", "CO3 2-", "[Al(H2O)6]3+", "Fe(s)").
-_SPECIES_PIECE = re.compile(r"^\d*[A-Z][a-z]?(?:[A-Za-z0-9()\[\]\u00b7.]|[+\u2212\u2013-])*$")
-
-
-def _species_piece(row: _Row, lo: int, hi: int) -> bool:
-    """Do `row.chars[lo:hi]` read as one chemical species with a count or a charge: its text
-    (letters in a maths font as their plain letters) fits `_SPECIES_PIECE` and at least one
-    glyph is raised or lowered? "F\u2212" and "H2O", not "Na", "x" or "CO3, F". Element symbols
-    are upright: an italic letter outside a state's brackets is a variable (`W1, W2`)."""
-    ink = [c for c in row.chars[lo:hi] if not c.blank]
-    depth = 0
-    for c in ink:
-        depth += c.c in "(["
-        depth -= c.c in ")]" and depth > 0
-        if depth == 0 and (c.italic or is_math_alphanumeric(c.c)):
-            return False
-    text = "".join(base_char(c.c) for c in ink)
-    return bool(ink) and any(row.is_script(c) for c in ink) and bool(_SPECIES_PIECE.match(text))
-
-
-def _split_chemistry_lists(
-    row: _Row, runs: list[tuple[int, int, list[str]]]
-) -> list[tuple[int, int, list[str]]]:
-    """`runs` with each list of chemical species cut into its items: "CO3 2\u2212, F\u2212" is two
-    ions, as the author wrote them, not one formula. A run is a list when its top-level commas
-    or semicolons cut it into two or more pieces that are each one species (`_species_piece`);
-    a run with a reaction, an `=` or any other maths in it keeps whole. Each item takes the
-    run's reasons and the formula reason."""
-    out: list[tuple[int, int, list[str]]] = []
-    for lo, hi, reasons in runs:
-        cuts, depth, start = [], 0, lo
-        for k in range(lo, hi):
-            c = row.chars[k].c
-            depth += c in _OPENING
-            depth -= c in ")]}" and depth > 0
-            if depth == 0 and c in LIST_SEPARATORS:
-                cuts.append((start, k))
-                start = k + 1
-        if not cuts:
-            out.append((lo, hi, reasons))
-            continue
-        cuts.append((start, hi))
-        pieces = []
-        for a, b in cuts:
-            while a < b and row.chars[a].blank:
-                a += 1
-            while b > a and row.chars[b - 1].blank:
-                b -= 1
-            pieces.append((a, b))
-        pieces = [_without_marker(row, a, b) for a, b in pieces]
-        if len(pieces) < 2 or not all(
-            a < b and (_species_piece(row, a, b) or _reaction_piece(row, a, b)) for a, b in pieces
-        ):
-            out.append((lo, hi, reasons))
-            continue
-        out.extend((a, b, _item_reasons(row, a, b, reasons)) for a, b in pieces)
-    return out
-
-
-def _item_reasons(row: _Row, lo: int, hi: int, reasons: list[str]) -> list[str]:
-    own = REACTION_REASON if _reaction_piece(row, lo, hi) else FORMULA_REASON
-    return [own, *(r for r in reasons if r not in (FORMULA_REASON, REACTION_REASON))]
-
-
-_LIST_MARKER = re.compile(r"^\(?[A-Za-z0-9]{1,2}[.)]")
-
-
-def _without_marker(row: _Row, lo: int, hi: int) -> tuple[int, int]:
-    """`(lo, hi)` without the list marker ("(a)", "b.") that starts a reaction of a list."""
-    ink = [k for k in range(lo, hi) if not row.chars[k].blank]
-    text = _piece_text([row.chars[k] for k in ink])
-    marker = _LIST_MARKER.match(text)
-    if marker and len(ink) > marker.end() and _reaction_piece(row, lo, hi, marked=True):
-        return ink[marker.end()], hi
-    return lo, hi
-
-
-def _reaction_piece(row: _Row, lo: int, hi: int, *, marked: bool = False) -> bool:
-    """Is `row.chars[lo:hi]` one reaction of a list: one arrow, species and operators only,
-    with a count, a charge or a state in it, and no italic letter outside a state's brackets?"""
-    ink = [c for c in row.chars[lo:hi] if not c.blank]
-    if marked:
-        marker = _LIST_MARKER.match(_piece_text(ink))
-        ink = ink[marker.end() :] if marker else ink
-    text = _piece_text(ink)
-    depth = 0
-    for c in ink:
-        depth += c.c in "(["
-        depth -= c.c in ")]" and depth > 0
-        if depth == 0 and (c.italic or is_math_alphanumeric(c.c)):
-            return False
-    evidence = any(row.is_script(c) for c in ink) or any(s in text for s in _STATES)
-    return (
-        sum(c.c in chem.ARROW_HEADS for c in ink) == 1
-        and evidence
-        and bool(_REACTION_PIECE.match(text))
-    )
-
-
-_STATES = ("(aq)", "(s)", "(l)", "(g)")
-
-
-def _reaction_list_row(row: _Row) -> bool:
-    """Is the row a list of reactions run together, `(a) A \u21cc B; (b) C \u21cc D`? Its top-level
-    semicolons cut it into two or more pieces that each hold one arrow and nothing but a
-    list marker, formulas, states and operators besides: no word. Such a line is not one
-    display equation: each reaction is an equation of its own (`_split_chemistry_lists`),
-    inside the sentence it numbers."""
-    chars = row.chars
-    if sum(c.c in chem.ARROW_HEADS for c in chars) < 2:
-        return False
-    pieces, start, depth = [], 0, 0
-    for k, c in enumerate(chars):
-        depth += c.c in _OPENING
-        depth -= c.c in ")]}" and depth > 0
-        if depth == 0 and c.c == ";":
-            pieces.append((start, k))
-            start = k + 1
-    pieces.append((start, len(chars)))
-    pieces = [(a, b) for a, b in pieces if any(not c.blank for c in chars[a:b])]
-    return len(pieces) >= 2 and all(_reaction_piece(row, a, b, marked=True) for a, b in pieces)
-
-
-def _piece_text(chars: Sequence[_Char]) -> str:
-    return "".join(base_char(c.c) for c in chars)
-
-
-# One reaction of a list: an optional marker "(a)" / "a." / "1)", then species, plus signs,
-# coefficients, states, charges and one arrow, with an optional label of letters over it.
-_REACTION_PIECE = re.compile(
-    r"^[A-Za-z0-9()\[\]\u00b7.,+\u2212\u2013\-\u21cc\u2192\u27f6\u2194\u21c4\u21cb]+$"
-)
+    return sorted(merged)
 
 
 def _reaction_row(row: _Row, info: _CharInfo, *, document: _Document) -> bool:

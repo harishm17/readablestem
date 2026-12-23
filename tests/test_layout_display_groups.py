@@ -2,8 +2,6 @@
 
 Found on the development papers:
 
-- two formulas set on one line with a word between them ("P_A = ... and P_B = ...", "0 < p < 1
-  for all i") came out as two or three elements, with the word left in the paragraph after both;
 - the right half of a long aligned row, a bare fraction with no main row to chain it to,
   opened an equation of its own, and a row that starts with "=" joined that one instead of the
   display above;
@@ -41,20 +39,6 @@ def blocks(elements: list[Element]) -> list[Element]:
 
 def inline(elements: list[Element]) -> list[str]:
     return [nospace(e.text) for e in elements if e.kind == Kind.EQUATION and e.display != "block"]
-
-
-# ------------------------------------------------------------ two formulas and a word
-
-
-def test_two_fractions_with_and_between_them_are_one_display_with_one_number(elements):
-    (found,) = [e for e in blocks(elements) if "PA" in nospace(e.text)]
-    text = nospace(found.text)
-    assert (
-        "and" in text and "PB" in text and text.index("PA") < text.index("and") < text.index("PB")
-    )
-    assert found.equation_label == "(1)"
-    # the word is part of the display, not a paragraph left after it
-    assert not [e for e in elements if e.kind == Kind.PARAGRAPH and nospace(e.text) == "and"]
 
 
 # ------------------------------------------------------------ the right half of a long row

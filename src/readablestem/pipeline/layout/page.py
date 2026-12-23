@@ -71,7 +71,6 @@ from readablestem.pipeline.layout.figures import (
     _connected,
     _drawn_bullet,
     _formula_picture_box,
-    _fragment_figures,
     _inline_formulas,
     _join_panels,
     _label_owners,
@@ -478,13 +477,6 @@ def _page_blocks(
             for (box, _), (m, left) in zip(small, rest, strict=True)
             if left
         ]
-    figures += _fragment_figures(
-        rows,
-        loose,
-        [f.bbox for f in figures] + [t.bbox for t in page_tables],
-        ctx,
-        document=document,
-    )
     lap("figures")
     text_rows = [r for r in rows if not r.absorbed]
     placed = [f.bbox for f in figures] + [t.bbox for t in page_tables]

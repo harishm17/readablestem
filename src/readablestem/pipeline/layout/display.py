@@ -14,7 +14,6 @@ from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.drawings import (
     _OPENING_BRACES,
     EQUATION_NUMBER,
-    STRAY_BRACE_REACH,
     _column_content_near,
     _number_beside,
     _number_column,
@@ -24,14 +23,12 @@ from readablestem.pipeline.layout.drawings import (
 )
 from readablestem.pipeline.layout.glyphs import _SIGNS, _Char, _clean
 from readablestem.pipeline.layout.inline_runs import (
-    _CONNECTIVES,
     JOINED_REASON,
     _classify_row,
     _prose_words,
 )
 from readablestem.pipeline.layout.shared import (
     _ROW_RELATIONS,
-    LIMIT_SIGNS,
     SCRIPT_RATIO,
     _CharInfo,
     _Marker,
@@ -48,11 +45,6 @@ MAX_LINE_GAP = 0.8  # x font size: widest vertical gap between lines of one disp
 ELLIPSIS_DOTS = 3  # centered dots in a row that make an ellipsis, not a multiplication sign
 TABLE_ROW_GAP = 0.7  # x font size: widest gap between whole equations that are rows of a table
 MAX_COLUMN_GAP = 6.0  # x font size: widest gap between the columns of an aligned row
-
-# Widest gap between a display's formula and the connective word set between two formulas of
-# one printed line ("P_A = ... and P_B = ...": `\hfill`, `\quad` and `\qquad` all give an em
-# or more; a centred "and" between two columns can stand 7 font sizes from either).
-CONNECTIVE_GAP = 9.0
 
 
 def _split_labels(rows: list[_Row], *, document: _Document) -> list[_Row]:
@@ -426,61 +418,11 @@ def _split_braced_systems(rows: list[_Row], *, document: _Document) -> list[_Row
     for row in rows:
         cut = _brace_cut(row, index, document=document)
         if cut is None:
-            cut = _stray_brace_cut(row, index, document=document)
-        if cut is None:
             out.append(row)
             continue
         out.append(_Row(row.chars[:cut], column=row.column, marker=_marker_left(row.marker, cut)))
         out.append(_Row(row.chars[cut:], column=row.column))
     return out
-
-
-def _stray_brace_cut(row: _Row, index: _RowIndex, *, document: _Document) -> int | None:
-    """Index of the opening brace that ends a row of text, when it is the brace of the system
-    set to its right, or None.
-
-    OpenStax also prints "Solve the system by substitution. {" with the brace the last glyph of
-    the sentence's row and the two equations in rows of their own to its right, level with the
-    brace, not with the sentence (the maths rows' baselines are above and below the brace's).
-    The row is then text with a brace at its end, and the system's crop starts at its first
-    equation, without the brace. The brace is cut off as a row of its own when a maths row starts
-    within `STRAY_BRACE_REACH` font sizes to its right, with another maths row under that one,
-    and the brace's middle is level with the two; `_math_neighbours` then takes it into the system.
-    """
-    chars = row.chars
-    ink = [i for i, c in enumerate(chars) if not c.blank]
-    if row.vertical or len(ink) < 3 or chars[ink[-1]].c != "{":
-        return None
-    start = ink[-1]
-    if not any(not c.blank for c in chars[:start]):
-        return None
-    brace = chars[start]
-    size = row.size
-    for right in index.near(brace.y0, brace.y1):
-        if right is row or right.column != row.column or right.vertical:
-            continue
-        if not 0 <= right.x0 - brace.x1 <= STRAY_BRACE_REACH * size:
-            continue
-        probe = _Row(right.chars, column=right.column)
-        _classify_row(probe, document=document)
-        if probe.kind != "math":
-            continue
-        for below in index.near(right.y1 - 0.3 * size, right.y1 + 1.0 * size):
-            if below is row or below is right or below.y0 < right.y1 - 0.3 * size:
-                continue
-            shared = min(below.x1, right.x1) - max(below.x0, right.x0)
-            if below.column == row.column and shared >= 0.5 * min(
-                below.x1 - below.x0, right.x1 - right.x0
-            ):
-                trial = _Row(below.chars, column=below.column)
-                _classify_row(trial, document=document)
-                middle = (brace.y0 + brace.y1) / 2
-                if (
-                    trial.kind == "math"
-                    and right.y0 - 0.5 * size <= middle <= below.y1 + 0.5 * size
-                ):
-                    return start  # level with the middle of the system's rows
-    return None
 
 
 def _brace_cut(row: _Row, index: _RowIndex, *, document: _Document) -> int | None:
@@ -805,7 +747,6 @@ def _equation_regions(rows: list[_Row], rules: list[_Path]) -> list[_Region]:
         _Line(members, list({id(p): p for r in members for p in on_rule.get(id(r), [])}.values()))
         for members in groups.values()
     ]
-    lines = _join_connectives(lines, rows)
     # Numbers beside a line first, then the far ones (`_Row.far_number`), which go only to a
     # line with no number yet, and not to one level with a numbered line (it would split that
     # equation): a number that fits none was never maths.
@@ -934,73 +875,6 @@ def _level_with_numbered(line: _Line, lines: list[_Line]) -> bool:
     )
 
 
-def _join_connectives(lines: list[_Line], rows: Sequence[_Row]) -> list[_Line]:
-    """Join two display formulas set on one line with a connective word between them.
-
-    "P_A = c / c   and   P_B = c / c ," is one printed display with one number. The word
-    is a row of its own (a text font, a gap of an em or more on either side), so it ends
-    the line on its left and the line on its right starts a new one, and the "and" is left
-    in the text after both: the reader meets the two equations and then "and". A connective
-    (`_CONNECTIVES`, alone in its row) joins the formula before it and the formula after it
-    when both stand on its baseline within `CONNECTIVE_GAP` font sizes, the first is a whole
-    equation, and the second is one too (or, after "for", a short condition: "for all i").
-    The word becomes a maths row of the line, so the display's crop, text layer and reading
-    hold it.
-    """
-    for word in rows:
-        if (
-            word.kind != "text"
-            or word.absorbed
-            or word.vertical
-            or word.marker is not None
-            or word.region is not None
-            or _clean(word.text).strip(" ,;.").lower() not in _CONNECTIVES
-        ):
-            continue
-        size = max(word.size, 1.0)
-
-        def level(line: _Line, word: _Row = word, size: float = size) -> bool:
-            """The word sits at the height of the line's middle (a fraction's bar, a row's
-            centre), inside its vertical extent."""
-            middle = (line.box[1] + line.box[3]) / 2
-            return (
-                line.rows[0].column == word.column
-                and word.y0 >= line.box[1] - 0.5 * size
-                and word.y1 <= line.box[3] + 0.5 * size
-                and abs((word.y0 + word.y1) / 2 - middle)
-                <= max(0.6 * size, 0.2 * (line.box[3] - line.box[1]))
-            )
-
-        before = [
-            ln
-            for ln in lines
-            if level(ln) and 0 <= word.x0 - ln.box[2] <= CONNECTIVE_GAP * size and ln.complete
-        ]
-        after = [
-            ln
-            for ln in lines
-            if level(ln) and 0 <= ln.box[0] - word.x1 <= CONNECTIVE_GAP * size and ln.ink
-        ]
-        if not before or not after:
-            continue
-        left = min(before, key=lambda ln: word.x0 - ln.box[2])
-        right = min(after, key=lambda ln: ln.box[0] - word.x1)
-        condition = _clean(word.text).lower().startswith("for") and len(right.ink) <= 3
-        if left is right or not (right.complete or condition):
-            continue
-        if left.labels and right.labels:
-            continue  # two numbered equations
-        word.kind = "math"
-        merged = _Line(
-            [*left.rows, word, *right.rows],
-            [*left.rules, *(p for p in right.rules if p not in left.rules)],
-            [*left.labels, *right.labels],
-        )
-        lines = [ln for ln in lines if ln is not left and ln is not right]
-        lines.append(merged)
-    return lines
-
-
 def _joins_line(
     above: _Line,
     box: BBox,
@@ -1028,43 +902,14 @@ def _joins_line(
         return True
     if (line.box[1] + line.box[3]) / 2 < box[3]:
         return True  # beside the equation: rows of a brace, a matrix or an array
-    if min(above.size, line.size) <= SCRIPT_RATIO * size:
+    glyph = max(c.size for c in (*above.ink, *line.ink))  # a row can count as its scripts' size
+    if min(above.size, line.size) <= SCRIPT_RATIO * glyph:
         return True  # limits under a big operator ("i = 1" under a sum) or over it
-    if _limits_of(above, line, size) or _limits_of(line, above, size):
-        return True  # the same at the size of the row (a paper that sets limits at 7 pt)
     for peer in (above, *earlier):  # one row of the equation to line up with is enough
         if _table_rows(peer, line, box, size):
             return True
         x0, x1 = peer.relation_x, line.relation_x
         if x0 is not None and x1 is not None and abs(x0 - x1) <= 0.3 * size:
-            return True
-    return False
-
-
-LIMIT_REACH = 0.8  # x font size: how far above or below a big operator its limits sit
-
-
-def _limits_of(operator: _Line, limits: _Line, size: float) -> bool:
-    """Is `limits` the limits of a big operator (sum, product, integral) in `operator`?
-
-    The limits of a sum hang right under its sign (or sit right over it), centred on it
-    and no wider than twice the sign. A paper that sets them at the size of the row they
-    belong to gives `_joins_line` no size to tell them by. The reach is counted in the size
-    of the sign when that is the larger: a line with three subscripted letters side by side,
-    "dij = aik bkl clj", counts as a line of script size (the word test of `_Row.size` reads
-    "abc"), and the limit under its sum was then too far off.
-    """
-    centre = (limits.box[0] + limits.box[2]) / 2
-    for c in operator.ink:
-        if c.c not in LIMIT_SIGNS:
-            continue
-        em = max(size, c.size)
-        gap = limits.box[1] - c.y1 if limits.box[1] >= c.y1 - 0.3 * em else c.y0 - limits.box[3]
-        if (
-            -0.3 * em <= gap <= LIMIT_REACH * em
-            and c.x0 - 0.5 * em <= centre <= c.x1 + 0.5 * em
-            and limits.box[2] - limits.box[0] <= 2 * (c.x1 - c.x0) + em
-        ):
             return True
     return False
 
@@ -1113,62 +958,12 @@ def _stack_lines(lines: list[_Line]) -> list[_Region]:
         if any(c.c.isalnum() for c in line.ink) or not last[host].ink:
             last[host] = line  # a stray mark does not stand for the line above
     members = [[f, *p] for f, p in zip(first, peers, strict=True)]
-    _return_stray_pieces(regions, members)
     regions = _merge_continued_regions(regions, members)
     regions = _absorb_contained_regions(regions)
     for region in regions:
         for row in [*region.rows, *region.labels]:
             row.region = region
     return regions
-
-
-def _return_stray_pieces(regions: list[_Region], members: list[list[_Line]]) -> None:
-    """Give a piece that the stacking left under the wrong display to the display it stands in.
-
-    Lines are stacked top to bottom, and a piece that is no whole equation joins the display
-    right above it. The upper limit of a sum behind its opening bracket, "(n", is a row of
-    script size that starts a little above the line it belongs to: it is met before that
-    line, with only the display above to go to, and equation (12) of arXiv 2408.09889 page 5
-    then reached into (13) and held a piece of it. The lowest line of a display, when it is
-    of script size, lies under every other line of that display and is no limit of a sign in
-    them, goes to another display that has a line of full size around it: the piece's middle
-    between that line's top and bottom, its extent between that line's left and right.
-    """
-    for k, region in enumerate(regions):
-        lines = list({id(ln): ln for ln in members[k]}.values())
-        if len(lines) < 2:
-            continue
-        piece = max(lines, key=lambda ln: ln.box[1])
-        rest = [ln for ln in lines if ln is not piece]
-        if (
-            piece.labels
-            or piece.box[1] < max(ln.box[3] for ln in rest)
-            or any(_limits_of(ln, piece, max(ln.size, piece.size)) for ln in rest)
-        ):
-            continue
-        middle = (piece.box[1] + piece.box[3]) / 2
-        for j, other in enumerate(regions):
-            if j == k:
-                continue
-            if any(
-                piece.size <= SCRIPT_RATIO * ln.size
-                and ln.rows[0].column == piece.rows[0].column
-                and ln.box[1] <= middle <= ln.box[3]
-                and ln.box[0] <= piece.box[0]
-                and piece.box[2] <= ln.box[2]
-                for ln in members[j]
-            ):
-                moved = {id(r) for r in piece.rows}
-                kept = {id(p) for ln in rest for p in ln.rules}
-                region.rows = [r for r in region.rows if id(r) not in moved]
-                region.rules = [p for p in region.rules if id(p) in kept]
-                region.box = union([ln.box for ln in rest])
-                other.rows.extend(piece.rows)
-                other.rules.extend(p for p in piece.rules if p not in other.rules)
-                other.box = union([other.box, piece.box])
-                members[k] = rest
-                members[j].append(piece)
-                break
 
 
 def _merge_continued_regions(regions: list[_Region], members: list[list[_Line]]) -> list[_Region]:
