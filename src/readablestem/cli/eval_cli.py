@@ -2023,6 +2023,12 @@ def register(
     build.add_argument("--gold", type=Path, help="gold dir (gold pages render from cache)")
     build.add_argument("--date", type=_iso_date, default=today)
     build.add_argument("--paper", choices=["Letter", "A4"], default="Letter")
+    build.add_argument(
+        "--answers",
+        type=Path,
+        help="keep the model's answers in this file (eval/answers.py), so building the demo "
+        "again asks and pays only for what changed",
+    )
     build.set_defaults(func=_cmd_demo_build)
     again = demo.add_parser(
         "rerender",
