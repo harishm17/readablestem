@@ -69,7 +69,7 @@
       equations come from the source, and its figures are described as a PDF's are.{% endif %}</li>
     {# What is sent: the list in web/recipients.py (`sent_material`), as on the privacy page. #}
     <li>What is sent to the API of {{ model_names }}, which returns proposed LaTeX and
-      descriptions:
+      descriptions{% if pages_read %}, and the text and structure of a page it reads{% endif %}:
       <ul>
         {% for m in sent_material %}
         <li>{{ m.what }}</li>
