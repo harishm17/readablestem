@@ -32,10 +32,10 @@ that the macro draws (the review, create, convert, delete, setting and feedback 
 the account deletion). The sign-in and sign-out forms are in it with `FormRow.token` False:
 the macro draws them with the busy label and the page's block on a second submit but no
 request token, because the token is looked up with a signed-in user's id and these arrive
-without one (their repeat is answered by the identity provider, the one-time sign-in link or
-the session itself). One form stays outside it: "Download the draft anyway" answers with a
-file, so the page does not change and a blocked form would stay blocked. The rule is
-described in `docs/web.md`, "Forms: the one submit rule".
+without one (their repeat is answered by the identity provider or the session itself). One
+form stays outside it: "Download the draft anyway" answers with a file, so the page does not
+change and a blocked form would stay blocked. The rule is described in `docs/web.md`,
+"Forms: the one submit rule".
 """
 
 from __future__ import annotations
@@ -181,8 +181,6 @@ FORMS: dict[str, FormRow] = {
         # label and the page's block on a second submit only.
         FormRow("signin.google", "signing_in", token=False),
         FormRow("signin.microsoft", "signing_in", token=False),
-        FormRow("signin.email", "sending", token=False),
-        FormRow("signin.confirm", "signing_in", token=False),
         FormRow("signin.dev", "signing_in", token=False),
         FormRow("signout", "signing_out", token=False),
         # The account deletion's repeat arrives signed out (see the module docstring).

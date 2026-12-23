@@ -242,14 +242,6 @@ class Settings(BaseSettings):
     ms_client_id: str | None = None
     ms_client_secret: SecretStr | None = None
     ms_allowed_tenants: Annotated[list[str], NoDecode] = Field(default_factory=list)
-    # Sign in by an emailed one-time link (T3-10). OFF, and no email provider is wired in:
-    # sending mail is a new data processor, which is Harish's decision.
-    # Turning it on needs EMAIL_SENDER to name a registered sender
-    # (`web.email_senders`); production refuses to start without one that is meant for it.
-    email_login_enabled: bool = False
-    email_sender: str | None = None
-    # How long an emailed link works, in minutes. It works once.
-    email_link_minutes: int = Field(default=15, ge=5, le=60)
     # Earlier SESSION_SECRET values, comma-separated, accepted for checking a session cookie
     # only (new cookies are signed with SESSION_SECRET). For rotating the secret without
     # signing everyone out: docs/security.md "Rotating the session secret".
@@ -621,13 +613,12 @@ class Settings(BaseSettings):
         """Fail fast on a production start that would run without its safety limits.
 
         The Microsoft sign-in settings are checked in every environment: half of them set
-        is always a mistake (`_check_microsoft`); so is the email sign-in without a sender.
+        is always a mistake (`_check_microsoft`).
         Last, the behaviour settings are compared with the production profile (`profile`, the
         shipped one when None; `ops.profile.check_start`): each one that differs is logged by
         name, and the start is refused only when the profile is confirmed.
         """
         self._check_microsoft()
-        self._check_email_login()
         if self.env != "prod":
             if self.dev_login_enabled and self.env not in {"dev", "test"}:
                 raise ConfigError("DEV_LOGIN_ENABLED is only allowed with ENV=dev or test")
@@ -690,14 +681,6 @@ class Settings(BaseSettings):
 
     def provider_key(self) -> SecretStr | None:
         return self.anthropic_api_key if self.model_provider == "anthropic" else self.openai_api_key
-
-    def _check_email_login(self) -> None:
-        """EMAIL_LOGIN_ENABLED needs a configured sender (in production, a real one)."""
-        from readablestem.web.email_senders import sender_problem
-
-        problem = sender_problem(self)
-        if problem is not None:
-            raise ConfigError(problem)
 
     def _check_microsoft(self) -> None:
         """A client id needs its secret; a secret needs the tenants it may sign in from

@@ -91,7 +91,6 @@ from readablestem.web.routes import (
     dev,
     discovery,
     edits,
-    email_login,
     exports,
     feedback,
     inventory,
@@ -595,7 +594,6 @@ def create_app(
         courses,
         record,
         listen,
-        email_login,
         discovery,
     ):
         routers.append(module.router)

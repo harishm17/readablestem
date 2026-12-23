@@ -56,7 +56,6 @@ value and where that value came from. This page does not repeat those values.
 | `SESSION_SECRET_PREVIOUS` | Optional, comma-separated earlier secrets, accepted when checking a session cookie and never used to sign (`web.app.RotatingSessionMiddleware`). Each entry at least 32 characters in production. Steps: [security.md](security.md), "Rotating the session secret" |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Without them the "Sign in with Google" button is hidden |
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_ALLOWED_TENANTS` | Microsoft (Entra ID) sign-in, on only with all three set; tenants are directory ids, comma-separated. Half of them set refuses to start (`check_production`, any environment). See "Sign-in, sessions and CSRF" |
-| `EMAIL_LOGIN_ENABLED`, `EMAIL_SENDER`, `EMAIL_LINK_MINUTES` | Sign in by an emailed one-time link (T3-10). **Off, and no email provider is wired in.** `EMAIL_SENDER` names a registered sender (`web/email_senders.py`); the settings check refuses `EMAIL_LOGIN_ENABLED=true` without one in any environment, and in production refuses a sender that is for development only, which today means always. See "Sign-in, sessions and CSRF" |
 | `FEATURE_WORD_SOURCE` | Off by default. Reads a `.docx` from the file itself with pandoc in the sandbox, in place of a LibreOffice PDF; the PDF route stays the fallback for what the reader does not take. See "Word files read from the file" |
 | `FEATURE_COURSE_GRANTS` | Off by default. Course grants (WS27.1, `web/shares.py`, `routes/courses.py`): the owner of a course gives a person, by the address they sign in with, the right to `view` or `review` every document in it, now and later. Off, the People section is not there, `/courses/{id}/people...` answer 404, and a `course_grants` row that exists gives no right. See "Course grants" below and docs/deploy-railway.md, "Before `FEATURE_COURSE_GRANTS` is turned on" |
 | `OFFICE_INPUT_ENABLED`, `SOFFICE_PATH`, `OFFICE_TIMEOUT_S` | Word and PowerPoint uploads (T3-30). On by default but taken only where LibreOffice is installed (`SOFFICE_PATH`, else `soffice` on `PATH`); `OFFICE_TIMEOUT_S` (90) is how long LibreOffice may take for one file. See "Uploads and limits" |
@@ -122,7 +121,6 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/login` | anyone | Sign-in page; when sign-up is open, the consent ("signing in makes an account", terms and privacy notice) is plain text under the buttons. Sign-in pages use the short footer (`footer_mode = "minimal"`, read by `base.html` and `_footer.html`) |
 | POST `/login` | anyone | Redirects to Google (CSRF-checked form) |
 | GET `/auth/callback` | Google | Finishes sign-in; with open sign-up a new verified address gets an account (303 to `/app`); 403 page if not allowlisted (allowlist mode), blocked (open mode) or email not verified; 503 "Sign-ups are full for today" when the day's new accounts are used up; 429 when one address has made too many accounts |
-| POST `/login/email`, GET and POST `/login/email/confirm` | anyone | The emailed sign-in link (404 unless `EMAIL_LOGIN_ENABLED`): the form answers with the same page for every address; the link opens a page with a button, and only the button's POST (CSRF-checked) uses the link up. See "Sign-in, sessions and CSRF" |
 | POST `/login/microsoft` | anyone | Redirects to Microsoft (CSRF-checked form); 503 when Microsoft sign-in is not set up |
 | GET `/auth/microsoft/callback` | Microsoft | Finishes sign-in (with open sign-up, makes the account of an allowed tenant's new address, as for Google); 403 page if the organization is not set up for the beta or the person is not allowlisted or is blocked, 400 for any token that fails a check. With `admin_consent` (an IT admin back from the approval link, deploy.md, "Microsoft sign-in app"): a thank-you notice on `/login`, nothing else |
 | GET, POST `/dev-login` | dev/test only | Any email, no password; the mode and the allowlist still apply |
@@ -318,20 +316,6 @@ page is added to `SECTIONS` when it belongs to a section the frame names.
   linked to a different instructor is refused); at most five per instructor; removing a link
   ends the instructor's sessions everywhere (a session does not remember which address it
   came from); Google only (Microsoft signs in by directory identity). No new processor.
-- **Email sign-in link** (T3-10, `web/email_login.py`, `web/email_senders.py`, table
-  `login_links`), behind `EMAIL_LOGIN_ENABLED` (off). Built so that turning it on needs one
-  decision and one small module, not more code: Harish picks a provider and writes a class
-  with `send(message)`, registered under a name and chosen with `EMAIL_SENDER`. Nothing is wired in; the start-up check refuses the setting without a
-  sender, and in production without one marked `production_ok`. How it works: the same
-  page is the answer for every address, so the form does not say who is on the list; a link
-  is made only for an allowed person's own or linked address; the token is 32 random bytes
-  of which only the SHA-256 is stored; a newer link replaces older ones; it works once and
-  for `EMAIL_LINK_MINUTES` (15); opening it shows a button and the button's POST (with the
-  session's CSRF token) signs in, so a mail scanner fetching the link does not use it up;
-  redeeming is one conditional UPDATE, so two clicks sign in once; at most three messages
-  per target address in 15 minutes whoever asks, besides the per-address sign-in limits; a
-  failing sender is logged by type and never shown. The link is in the URL, so the host's
-  request logs and the mailbox hold it until it expires or is used.
 - **Allowlist.** `users.is_allowed`, managed with `readablestem users allow|deny|unblock|list`
   or on `/admin`. It is checked on every request, so removing or blocking someone ends their
   access at once. With `SIGNUP_MODE=allowlist` people who are not on it see a polite 403 page
@@ -398,8 +382,8 @@ sent: a double click, a tap on a slow phone, Back and send again, a retry by the
   sign-in and sign-out forms (`signin.*`, `signout`) are in `FORMS` with `token=False`: the
   token is looked up with a signed-in user's id and these arrive without one, so the macro
   draws them with the busy label and the page's block on a second submit and no request
-  token, and the server runs as before (the identity provider, the one-time sign-in link or
-  the session answers a repeat). The live check of a typed value on the review screen
+  token, and the server runs as before (the identity provider or the session
+  answers a repeat). The live check of a typed value on the review screen
   (`hx-post` to `/jobs/{id}/review/{item}/check`) is not a form that changes anything and has
   no row.
 - **Not CSRF.** The request token is not a CSRF token and replaces none: every route still
@@ -427,13 +411,13 @@ sent: a double click, a tap on a slow phone, Back and send again, a retry by the
 | No account yet | 403 "You are not on the beta list yet"; nothing is stored | The account is made (`users` row, allowed, tier `open`) and the person is signed in, unless the day's accounts are used up (503 "Sign-ups are full for today", nothing stored) |
 | Account, `is_allowed` | Signed in | Signed in |
 | Account, not allowed (removed or blocked) | The same 403 page as above | 403 "This account cannot be used"; never a new row |
-| Pages that differ | Invitation wording | Open wording (`signup_open` in the templates: login, landing, privacy, terms, limits, sign-in links, not-allowed, org-not-set-up) |
+| Pages that differ | Invitation wording | Open wording (`signup_open` in the templates: login, landing, privacy, terms, limits, not-allowed, org-not-set-up) |
 
 Open sign-up is for Google (verified email) and Microsoft (an allowed tenant; the token is
 checked as always, and the address must be one the directory vouches for: the `email` claim with
 `xms_edov` true, never `preferred_username`; it may make an account or link to an open-tier account
 that is not an admin, and an invited person or an admin gets "Please sign in with Google" unless
-their identity was linked before sign-up opened). The emailed sign-in link (off) never makes an account. Making an account
+their identity was linked before sign-up opened). Making an account
 takes, in this order: the per-address rule `signup` (5 new accounts an hour per address,
 `web/abuse.py`, counted only when an account would be made), then one conditional UPDATE on
 `signup_days` (`web/quota.py:try_take_signup`, at most `MAX_NEW_ACCOUNTS_PER_DAY` a UTC day),
@@ -473,7 +457,7 @@ What the open tier changes, and where:
 **Accounts delete themselves.** `/account` lists what is held and the limits; `/account/delete`
 asks, and a POST with `confirm=yes` runs `ops.retention.erase_user` (the path of `readablestem
 users delete`: every job counted first, review decisions, waiting files, courses and notation,
-usage events, identities, linked addresses, sign-in links, daily counts, the row, and one
+usage events, identities, linked addresses, daily counts, the row, and one
 content-free line in `erasure_ledger`), clears the
 session and goes to `/` with a notice. Usage events go with the account (they hold a pseudonymous
 user id and no content, and are deleted with the user, as before); what remains is the content-free
@@ -1324,7 +1308,7 @@ wants a colleague or an accessibility coordinator to read it or to review it wit
   lower case, matched ignoring letter case but as the same whole address (an alias or another
   account of the person does not match), and must be a whole address (`shares._ADDRESS`: no `*` or `?`, a dotted domain);
   there is no domain rule and no `+tag` folding.
-- **The shared person's side.** They sign in as usual (Google, Microsoft, or an emailed link sent to that address) with
+- **The shared person's side.** They sign in as usual (Google or Microsoft) with
   that exact address, and see the document under "Shared with you" on My documents and at its
   address. A person who cannot sign in at all (not on the allowlist, in allowlist mode) cannot
   use a share.

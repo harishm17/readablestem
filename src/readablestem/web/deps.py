@@ -361,7 +361,6 @@ _SIGN_IN_LIMITED = (
 REFUSAL_WORDS: dict[str, tuple[str, str, dict[str, Any]]] = {
     "login_google": _SIGN_IN_LIMITED,
     "login_microsoft": _SIGN_IN_LIMITED,
-    "login_email": _SIGN_IN_LIMITED,
     "login_dev": _SIGN_IN_LIMITED,
     "callback": _SIGN_IN_LIMITED,
     "signup": (
@@ -521,15 +520,8 @@ def render(
         "google_login": ctx.sign_in_client("google") is not None,
         "microsoft_login": ctx.sign_in_client("microsoft") is not None,
         "dev_login": ctx.dev_login_enabled,
-        "email_login": ctx.settings.email_login_enabled,
-        "email_link_minutes": ctx.settings.email_link_minutes,
         # The methods in words, from one place (`web.signin_words`).
         "sign_in_words": signin_words.sign_in_words(
-            google=ctx.sign_in_client("google") is not None,
-            microsoft=ctx.sign_in_client("microsoft") is not None,
-            email_link=ctx.settings.email_login_enabled,
-        ),
-        "signup_words": signin_words.account_making_words(
             google=ctx.sign_in_client("google") is not None,
             microsoft=ctx.sign_in_client("microsoft") is not None,
         ),

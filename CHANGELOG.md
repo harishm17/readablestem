@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The emailed one-time sign-in link is deleted. It was always off and no email provider was ever
+  wired in. Its three settings, its pages (`/login/email`), its limits and its tests go with it.
+  Google, Microsoft and the development sign-in are unchanged, and nobody is signed out.
+- Database: the table of the class links (`job_links`, unused since 0.5.36) is dropped. The emailed
+  link's table (`login_links`) stays until the next release, because 0.5.37 deletes from it when an
+  account is deleted; `alembic check` leaves it out (`web.database.TABLES_WITHOUT_A_MODEL`).
+- `CRON_TOKEN` is out of `.railway/railway.ts`: 0.5.37 starts without it, 0.5.35 does not.
+
 ## Pipeline 0.5.37, render 15, speech 7 (2026-12-22): Opus 5.6 and Sonnet 5.6 read every page, and rules made for single files are gone
 
 - Figures: one prompt instead of six (10,648 words to 1,155), with a short part added for an exam. It

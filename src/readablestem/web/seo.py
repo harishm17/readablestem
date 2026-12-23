@@ -255,7 +255,6 @@ DISALLOW = (
     "/auth/",
     "/m/",
     "/dev-login",
-    "/login/email",
     "/logout",
 )
 # Named so that a crawler which reads only its own group still finds the same rules.

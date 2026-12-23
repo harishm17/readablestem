@@ -397,7 +397,6 @@ def privacy_context(settings: Settings) -> dict[str, Any]:
         **office_convert.office_context(
             office_convert.input_kinds(settings), settings.feature_word_source
         ),
-        "email_login_on": settings.email_login_enabled,
         # LaTeX source uploads: the route narrows this to "and the sandbox probe passed"; the
         # launch checks read the setting, which is what a start would turn on.
         "latex_source": settings.feature_latex_source,

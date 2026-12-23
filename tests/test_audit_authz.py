@@ -69,12 +69,6 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/login"): PUBLIC,
     ("POST", "/login"): PUBLIC,
     ("POST", "/login/microsoft"): PUBLIC,
-    (
-        "POST",
-        "/login/email",
-    ): PUBLIC,  # T3-10: 404 unless EMAIL_LOGIN_ENABLED; same page for every address
-    ("GET", "/login/email/confirm"): PUBLIC,  # shows a button; opening the link uses nothing up
-    ("POST", "/login/email/confirm"): PUBLIC,  # CSRF-checked; the token is single-use
     ("GET", "/auth/callback"): PUBLIC,
     ("GET", "/auth/microsoft/callback"): PUBLIC,
     ("GET", "/dev-login"): PUBLIC,  # 404 unless ENV is dev or test and DEV_LOGIN_ENABLED
@@ -213,8 +207,6 @@ def site(tmp_path):
     env = WebEnv(
         tmp_path,
         feature_course_grants=True,
-        email_login_enabled=True,
-        email_sender="outbox",
         max_large_upload_mb=5,
         max_source_pages=40,
     )

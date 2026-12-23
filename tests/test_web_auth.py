@@ -247,8 +247,6 @@ def test_every_state_changing_route_rejects_a_missing_csrf_token(web):
         "/jobs/{job_id}/title",  # the title students hear (T1-7)
         "/jobs/{job_id}/undo",
         "/login",
-        "/login/email",  # the emailed link (T3-10): CSRF before the flag
-        "/login/email/confirm",
         "/login/microsoft",
         "/logout",
         "/sample",  # opens the recorded sample document (T3-9)

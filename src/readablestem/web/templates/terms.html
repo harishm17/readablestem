@@ -25,7 +25,7 @@
 <h2>The service</h2>
 <p>ReadableSTEM is a free beta built and maintained by Harish Manoharan.
   <a href="/for-accessibility-offices#continuity">Support and continuity</a>.
-  {% if signup_open %}It is open to anyone who signs in with {{ signup_words or "Google" }}{% if microsoft_on %} (a Microsoft school
+  {% if signup_open %}It is open to anyone who signs in with {{ sign_in_words or "Google" }}{% if microsoft_on %} (a Microsoft school
   or work account must be from a university that is set up for it){% endif %}.{% else %}It is open by invitation to a small group of instructors.{% endif %}
   It may change, pause or stop at any time. Daily limits apply to pages and uploads, and the
   service pauses for the day when its budget for model calls is used up.
@@ -61,7 +61,7 @@
 
 <h2>Accounts</h2>
 {% if signup_open %}
-<p>Anyone can make an account by signing in with their own {{ signup_words or "Google" }} account. Do not share your session or let others use
+<p>Anyone can make an account by signing in with their own {{ sign_in_words or "Google" }} account. Do not share your session or let others use
   your account. You can delete your account yourself at any time, from the Account page;
   that deletes your documents too. An account can be blocked, and access removed, at any time,
   for example if the service is misused or its limits are being got around.</p>

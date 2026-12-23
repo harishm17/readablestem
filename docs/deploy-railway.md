@@ -237,8 +237,8 @@ except the one in `privacy.html`, which already follows the switch (`course_gran
    - Unchanged and still true: `_retention_table.html:9` and `privacy.html:58`, `67-68` (a document
      is deleted on its schedule whoever can open it).
 2. **Tell the owners what a grant is.** A grant covers documents added later; taking a document out
-   of the course ends it; nothing is emailed; the grantee must sign in with Google, Microsoft or an
-   emailed link to that exact address. The People section says this; the help pages do not yet.
+   of the course ends it; nothing is emailed; the grantee must sign in with Google or
+   Microsoft with that exact address. The People section says this; the help pages do not yet.
 3. **Know what it does not do.** No teams, departments or offices, no hand-over of a course, no
    usage totals. A grant is a person's address, not a role in an organization. The grantee's reads
    count against the owner's allowance.

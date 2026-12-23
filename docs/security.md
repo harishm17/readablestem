@@ -43,21 +43,10 @@ provider's own handling of what is sent to it (see "Where document data goes").
   thing trusted; the instructor's own `is_allowed` decides on every request, so removing
   them ends the linked address too; a linked address can never also be another person's
   own address; unlinking ends the instructor's sessions. Tests: `test_web_linked_emails.py`.
-- Email sign-in link (T3-10), **off** (`EMAIL_LOGIN_ENABLED=false`) and with **no email
-  provider wired in**: the settings check refuses turning it on without a registered
-  sender, and production refuses any sender not marked for production, of which there is
-  none. When on: one answer for every address (no list of who is invited), a 32-byte random
-  token of which only the SHA-256 is stored, one use, 15 minutes, a newer link replacing
-  older ones, a button page so a mail scanner cannot use the link up, CSRF on the
-  button, a limit of three messages per target address per 15 minutes besides the
-  sign-in rate limits (a browser that has asked before is told how long to wait, in the same
-  words for every address), the link made and sent after the page is answered so the answer
-  takes the same time for a known and an unknown address, nothing about the address or token
-  logged. Each way of starting a sign-in has its own rule (`login_google`, `login_microsoft`,
-  `login_email`, `login_dev`), counted after the form's CSRF check, so an expired form uses no
-  attempt and one way in does not block another. The CSRF token is made when a page prints
-  it, so a page with no form sets no cookie. Tests:
-  `test_web_email_login.py`, `test_web_signin_browser.py`.
+- Each way of starting a sign-in has its own rule (`login_google`, `login_microsoft`,
+  `login_dev`), counted after the form's CSRF check, so an expired form uses no attempt and one
+  way in does not block another. The CSRF token is made when a page prints it, so a page with
+  no form sets no cookie.
 - Access is `users.is_allowed`, checked on **every request**, so removing or blocking
   someone ends their session at once, and admin demotion likewise (`test_audit_auth.py`).
   With `SIGNUP_MODE=allowlist` (default) only people an admin added have a row; with `open`
@@ -94,7 +83,7 @@ cannot skip these checks unnoticed.
 
 | Class | Routes |
 |---|---|
-| Public | `/`, `/demo`, `/demo/listen` (the stored demo's listening transcript; read-only, no user data), `/demo/source.pdf` (page 3 of the demo's source, CC BY 4.0), `/privacy`, `/privacy/retention` (the retention summary download), `/terms`, `/limits`, `/pricing`, `/security`, `/for-accessibility-offices` and its `/summary` download, `/help`, `/help/review`, `/help/posting`, `/help/latex`, `/status`, `/healthz`, `/healthz/ops` (the status word only), `/readyz`, `/login` (GET, POST), `/login/microsoft`, `/login/email` and `/login/email/confirm` (GET, POST; 404 unless `EMAIL_LOGIN_ENABLED`, which is off), `/auth/callback`, `/auth/microsoft/callback`, `/logout`, `/static/*`; `/dev-login` and `/style` (the design tokens and components; `noindex`, no data) exist only where `ENV` is `dev` or `test` and answer 404 in production (`web/dev_only.py`) |
+| Public | `/`, `/demo`, `/demo/listen` (the stored demo's listening transcript; read-only, no user data), `/demo/source.pdf` (page 3 of the demo's source, CC BY 4.0), `/privacy`, `/privacy/retention` (the retention summary download), `/terms`, `/limits`, `/pricing`, `/security`, `/for-accessibility-offices` and its `/summary` download, `/help`, `/help/review`, `/help/posting`, `/help/latex`, `/status`, `/healthz`, `/healthz/ops` (the status word only), `/readyz`, `/login` (GET, POST), `/login/microsoft`, `/auth/callback`, `/auth/microsoft/callback`, `/logout`, `/static/*`; `/dev-login` and `/style` (the design tokens and components; `noindex`, no data) exist only where `ENV` is `dev` or `test` and answer 404 in production (`web/dev_only.py`) |
 | Signed-in user, owner or a person the owner shared the document with (below) | `/account`, `/account/delete` (GET, POST), `POST /account/keep-default` and `POST /account/name` (CSRF-checked; set the caller's own "keep 7 days by default" and name only), `GET /account/export` ("Download everything": the caller's own ready documents in each file type, their review records, courses and settings, built from the same rows as `/app/download`), `/app`, `/app/documents`, `/app/download`, `/app/batch/{id}` and `/app/batch/{id}/download` (the answer to an upload of several files, kept an hour; the uploader only), `POST /jobs`, `POST /sample`, everything under `/jobs/{id}/...`, everything under `/uploads/{id}` (a large file kept for choosing its pages, including the owner-only `GET /uploads/{id}/preview`), everything under `/courses/...` (including `/courses/{id}/download`, and the CSRF-checked `POST /courses/{id}/starter` and `POST /courses/{id}/documents`, which touch only the caller's own course and documents) |
 | Admin | `/admin`, `/admin/health` (late scheduled tasks, storage, sandbox probe), `POST /admin/allowlist`, `POST /admin/allowlist/remove` and `POST /admin/users/block` (each answers with a question first and acts only with `confirm=yes`; the address is in the form, never in a URL), `POST /admin/users/unblock`, `POST /admin/linked-emails`, `POST /admin/linked-emails/remove`, `GET /admin/reports`, `POST /admin/reports/{report_id}/close` (the problem reports, readable by the operator only) |
 | Analytics proxy (only with `ANALYTICS_ENABLED`) | `GET`/`POST /m/{path}`: no sign-in, no cookie, reaches PostHog's two hosts only (fixed in code, `..` refused), rate limited per address (`analytics`, 300 per 10 minutes), the visitor's address is not forwarded (PostHog sees the relay's own), bodies capped by the global 1 MiB limit; `tests/test_analytics.py` checks it. Absent from the route table above while the setting is off |
@@ -158,13 +147,8 @@ the `job_shares` table). It adds a way in, so it is described in full here.
   that sign-in *proved* it: Google's verified email, or the Microsoft directory's own
   verification of the `email` claim (`xms_edov`). Microsoft's `preferred_username` (a sign-in
   name, which `email_claims` still offers the allowlist as a fallback) never matches a share,
-  and neither does an admin-linked second address. An emailed sign-in link does count, for the
-  address it was sent to: it is random, single-use, expires in minutes, is delivered to the
-  address and opened by the person, so using it proves control of that mailbox
-  (`login_links.email`, migration `ecb0b22515e0`; the sign-in is verified only when that
-  address is the account's own, so a link sent to a linked address does not count, nor does a
-  link made before the column existed). Someone whose session proved nothing, and who opens a
-  document whose share names their own address, gets a 403 page asking them to sign in again
+  and neither does an admin-linked second address. Someone whose session proved nothing, and
+  who opens a document whose share names their own address, gets a 403 page asking them to sign in again
   with Google or Microsoft (`job_access`); anyone else still gets the plain 404. The session records
   this (`CurrentUser.email_verified`, set at sign-in only when the proved address is the
   account's own), so no migration is needed; a session from before this release has no proof
@@ -305,7 +289,6 @@ script injected into an app page is refused by the policy.
 | Regions added to a document (T3-5), per person | 60 per 10 minutes; at most 30 added per document | `web/abuse.py` (`edit_region`), `web/page_edits.py` |
 | Model reads from the review (an equation marked on a page, a table cell), per person | 20 per 10 minutes, one at a time, under the job's and the day's spend caps | `web/abuse.py` (`reread`), `web/reread.py` |
 | Sign-in starts, per address | 10 per 5 minutes | `web/abuse.py` |
-| Emailed sign-in links, per target address (off) | 3 per 15 minutes, whoever asks | `web/abuse.py` (`email_link`) |
 | Sign-in callbacks, per address | 20 per 5 minutes | `web/abuse.py` |
 | Uploads, per address / per person | 30 / 15 per 10 minutes; 60 per person for an invited or office account (`access.uploads_per_window`) | `web/abuse.py`, `web/access.py` |
 | Zip downloads, per person (`/app/download`, `/courses/{id}/download`, `/app/batch/{id}/download`, `/account/export`: one allowance for the four) | 15 per 10 minutes | `web/abuse.py` (`zip_user`), counted in `routes/bundle.py` |
@@ -908,9 +891,6 @@ can remain at the provider for up to 30 days.
   it: a bug in LibreOffice's own parsers is contained by the child's confinement, limits and
   timeout, not prevented. Turning `OFFICE_INPUT_ENABLED` off, or not installing LibreOffice
   (the production image does not unless built with it), removes the exposure.
-- The emailed sign-in link (when it is switched on) is in a URL: Railway's request logs and
-  the recipient's mail provider hold it until it expires or is used, and anyone who reads the
-  mailbox can sign in.
 - Rate limits and the upload gate are per instance and in memory.
 - LaTeX source (when `FEATURE_LATEX_SOURCE` is on) puts LaTeXML, a Perl program, in front of files from the
   internet. The sandbox contains it; a flaw in bubblewrap or in the kernel's namespaces is not

@@ -45,7 +45,6 @@ def llms(request: Request) -> Response:
     words = signin_words.sign_in_words(
         google=ctx.sign_in_client("google") is not None,
         microsoft=ctx.sign_in_client("microsoft") is not None,
-        email_link=False,  # the link signs in an account that exists; it makes none
     )
     body = seo.llms_txt(
         _site(request), showcase=bool(seo.showcase_pages()), sign_in=words or "Google"

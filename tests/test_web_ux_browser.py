@@ -17,6 +17,7 @@ import pytest
 import test_web_browser as shared
 from fixtures.web.support import ADMIN, ALICE, BOB, fake_output, make_pdf
 from readablestem.core.types import Status
+from readablestem.web import linked_emails
 from readablestem.web.database import utc_today
 from readablestem.web.db import Job, QuotaDay, User, session_scope
 from test_web_browser import (
@@ -78,6 +79,7 @@ def documents(site, browser) -> dict[str, str]:
     assert site.run_worker() == out["gone"]
     now = datetime.now(UTC)
     with session_scope(site.ctx.factory) as session:
+        linked_emails.link(session, ALICE, "alice.personal@example.org")  # a row on /admin
         gone = session.get(Job, out["gone"])
         assert gone is not None
         gone.created_at, gone.retain_until = now - timedelta(hours=25), now - timedelta(hours=1)
