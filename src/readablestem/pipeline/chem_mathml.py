@@ -282,8 +282,10 @@ def _indexed_name(script: ET.Element) -> bool:
     a formula only with something beside it. Where the brace closes (`\\mathrm{V_2}` or
     `\\mathrm{V}_2`) is the author's habit. Written by `\\ce` or with a charge, it is a formula
     by itself."""
+    if _local(script) != "msub":
+        return False
     base = _bare(script[0])
-    return _local(script) == "msub" and (_upright_letter(base) or _text(base) in _GROUP_NAMES)
+    return _upright_letter(base) or _text(base) in _GROUP_NAMES
 
 
 def _counted_group(node: ET.Element) -> bool:
