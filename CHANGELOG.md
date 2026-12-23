@@ -11,6 +11,8 @@
   page number read out.
 - On a slide, a line or a wide picture above the title is left out only when it repeats from slide
   to slide; it was dropped from every slide without a notice.
+- A drawn rule in one column of a page is told from the blank of a line in the other by the page's
+  region tree, on any layout the tree reads; a second search for a gutter is gone.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

@@ -784,11 +784,8 @@ within 3 x font size:
   the marker (three or more underscores, or a drawn rule that `_mark_blanks` writes as five)
   does not hide it ("___ 1. Osmosis"): the marker is the label after the blank
   (`_Marker.start` is its first character) and the blank stays in the item's text. A blank
-  before a bullet is no marker. Two series of labels set side by side under one question
-  (matching exercise: "___ 1." to "___ 3." in the left column, "A." to "C." in the right) are
-  read column by column as two lists one level below the question (`_matching_series`, the
-  option-grid machinery with two edges and two kinds of label), the left one first. They need
-  a full run in each, a line holding one label of each, and the question above.
+  before a bullet is no marker. Two series of labels set side by side under one question (a
+  matching exercise) are two columns of the region tree (rule 8), the left one read first.
 
 A bullet glyph, a drawn bullet, or a number before a capital letter ("3. Measure") is
 enough, except that the number needs a sibling too when its row reads as the next line of
@@ -3769,8 +3766,9 @@ no blank after them:
 - a row that holds only the pieces of a big math sign (`_sign_pieces`: a radical sign, the
   corners and middle of a brace, any glyph of a math symbol or extension font): the rule after
   it is the sign's own bar;
-- a word across the gutter of a two-column page: a rule in one column is no blank of a line in
-  the other;
+- a word in another column of the page's region tree (`RegionTree.column_of`, asked at the
+  height of the line): a rule in one column is no blank of a line in the other. The tree is made
+  for this only when a rule is left to ask about, and again with the blanks written in;
 - a word across an upright line or the side of a frame that spans the rule's height
   (`_parted`): a tick label, a plot's axis, then a legend's sample line.
 

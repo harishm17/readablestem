@@ -68,7 +68,6 @@ _QNUM = re.compile(r"^\s*(?:Question\s+|Problem\s+|Q)?\d{1,2}[.)]\s+\S")
 _OPT = re.compile(r"^\s*(?:\(([A-Ha-h])\)|([A-Ha-h])\)|([A-H])\.)\s")
 # a cell label: (A) A. A) a) (iv) 1. 1) ___ 1.
 _LABEL = re.compile(r"^\s*(?:_{2,}\s*)?\(?([A-Ha-h]|[ivx]{1,4}|\d{1,2})[.)]\s")
-_BLANK = re.compile(r"^\s*_{2,}\s*\d{1,2}[.)]\s")
 _NOTE_MARK = re.compile(r"^\s*([\d*\u2217\u2020\u2021\u00a7\u00b6]|\w+:)")
 _ROMAN = {"ii": 1, "iii": 2, "iv": 3, "vi": 5, "vii": 6, "viii": 7}
 
@@ -1132,7 +1131,7 @@ def _takes_room(box: BBox, width: float, height: float) -> bool:
     )
 
 
-def _tree_of(
+def tree_of(
     page: pymupdf.Page,
     kept: Sequence[_Row],
     paths: Sequence[_Path],
@@ -1190,7 +1189,7 @@ def prepare(
     """The rows of a page from the region tree: fragments grouped by the leaf they stand in,
     baselines merged inside a leaf only. Returns the rows, the tree (in place of the gutter)
     and the dropped rows."""
-    tree = _tree_of(page, kept, rules, tables, document)
+    tree = tree_of(page, kept, rules, tables, document)
     groups: dict[tuple[int, int], list[_Row]] = {}
     for f in kept:
         if f.vertical:
