@@ -4,7 +4,6 @@ page's rows and blocks, with the math and key terms inside them.
 
 from __future__ import annotations
 
-import re
 import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
@@ -26,7 +25,6 @@ from readablestem.pipeline.layout.inline_runs import _inline_runs, _script_glyph
 from readablestem.pipeline.layout.rows import _merge_baselines
 from readablestem.pipeline.layout.shared import (
     _SUPERSCRIPT_FLAG,
-    MAX_TERM_WORDS,
     _Block,
     _Inline,
     _Path,
@@ -380,68 +378,3 @@ def _nearest_item(items: Sequence[_Block], char: _Char) -> int:
         return dx * dx + dy * dy
 
     return min(range(len(items)), key=lambda i: away(items[i].bbox))
-
-
-KEY_TERMS_HEADING = re.compile(r"\bkey\s+terms?\s*$", re.IGNORECASE)
-TERM_GAP = 0.7  # x font size: a gap this wide on a line of terms separates two terms
-
-
-def _key_term_lines(blocks: list[_Block]) -> list[_Block]:
-    """A line of terms under a "Key Terms" heading becomes its terms as list items.
-
-    OpenStax sets the terms of an unruled "Key Terms" box side by side on one line, each
-    in a box of its own; the text layer reads "dependent variable independent variable
-    tangent". Right under a heading that ends in "Key Terms", a paragraph of plain text
-    whose lines break into pieces at gaps of at least TERM_GAP x the font size (a space
-    between words is a quarter of that) with at most MAX_TERM_WORDS words in each piece
-    is read as a list of terms: one item per piece, in reading order (`_term_items`
-    does the same for a ruled box found as a table). A paragraph with no such gap, or
-    with a long piece, is left as it is.
-    """
-    out: list[_Block] = []
-    for block in blocks:
-        previous = out[-1] if out else None
-        if (
-            block.kind == Kind.PARAGRAPH
-            and previous is not None
-            and previous.kind == Kind.HEADING
-            and KEY_TERMS_HEADING.search(previous.text or "")
-            and all(isinstance(piece, str) for piece in block.pieces)
-        ):
-            terms = _term_pieces(block.rows)
-            if terms:
-                out.extend(
-                    _Block(Kind.LIST_ITEM, box, text=t, pieces=[t], taken=tuple(chars))
-                    for box, t, chars in terms
-                )
-                continue
-        out.append(block)
-    return out
-
-
-def _term_pieces(rows: Sequence[_Row]) -> list[tuple[BBox, str, list[_Char]]]:
-    """(box, text, characters) of each piece of the rows' lines, or [] unless they are a line
-    of terms (`_key_term_lines`). The characters are those between the piece's first and last
-    (its words and the blanks among them), so the pieces hold every character of the rows."""
-    found: list[tuple[BBox, str, list[_Char]]] = []
-    spread = False
-    for row in rows:
-        if row.vertical:
-            return []
-        pieces: list[list[_Char]] = []
-        previous: _Char | None = None
-        for char in row.chars:
-            if char.blank:
-                continue
-            if previous is None or char.x0 - previous.x1 >= TERM_GAP * row.size:
-                pieces.append([])
-            pieces[-1].append(char)
-            previous = char
-        spread = spread or len(pieces) > 1
-        for chars in pieces:
-            text = _clean("".join(c.c for c in row.chars if chars[0].x0 <= c.x0 <= chars[-1].x0))
-            if not text or len(text.split()) > MAX_TERM_WORDS:
-                return []
-            held = [c for c in row.chars if chars[0].x0 <= c.x0 <= chars[-1].x0]
-            found.append((union((c.x0, c.y0, c.x1, c.y1) for c in chars), text, held))
-    return found if spread else []

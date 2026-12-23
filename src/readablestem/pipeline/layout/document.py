@@ -75,7 +75,6 @@ from readablestem.pipeline.layout.joins import (
     _body_and_pitch,
     _join_page_splits,
     _mark_run_in_labels,
-    _promote_numbered_lines,
 )
 from readablestem.pipeline.layout.lists import _list_markers
 from readablestem.pipeline.layout.notices import (
@@ -645,7 +644,6 @@ def _analyze_document(
     _glossary_entries(pages, document=document)
     _lead_entries(pages, document=document)
     _settle_bold_letters(pages)
-    _promote_numbered_lines(pages, ctx)
     _mark_run_in_labels(pages, ctx)
     # Pages whose content something else reads in place of what layout read there: a paragraph
     # takes no part from them and gives none. The image page pass's (a page kept with its typed
