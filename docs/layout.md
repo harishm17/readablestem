@@ -37,7 +37,7 @@ Element conventions:
   right end (`_number_under`) or over its left end; of another column only when it stands right
   of the line and no text of its own column is within two lines of it. A line that has a number
   takes a second only when no other line can (rows merged into one line), and a bracketed digit
-  inside a line's box ("(1" over a fraction bar between tall brackets) is math, no number. After a
+  over or under the middle of a line ("(1" between tall brackets) is math, no number. After a
   line that ends in "=" a bracketed number a font size or more to the right counts, so a mark
   printed there ("3x + 2 =   (4)") is given as the number of its line. A number that fits none
   stays text. Equation pieces that
