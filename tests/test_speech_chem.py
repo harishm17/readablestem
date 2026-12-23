@@ -198,7 +198,6 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
             r"\mathrm{P_1V_1}=\mathrm{P_2V_2}",
             "cap P sub 1 end sub cap V sub 1 equals cap P sub 2 end sub cap V sub 2",
         ),
-        (r"\text{V}_2", "V sub 2"),
     ],
 )
 def test_what_is_not_chemistry_reads_as_before(latex, speech):

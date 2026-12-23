@@ -269,9 +269,10 @@ A row is chemistry only with evidence (`has_evidence`):
 
 What looks like it and is not:
 
-- One upright letter with a count (`\mathrm{K}_5` or `\text{K}_5`, a graph; `\mathrm{F_2}`, a force),
-  wherever its brace closes, and the name of a dimensionless group (`\mathrm{Re}_2`), are chemistry only with other
-  evidence beside them. Written `\ce{O2}`, it is a formula.
+- One upright letter with a count (`\mathrm{K}_5`, a graph; `\mathrm{F_2}`, a force), wherever its
+  brace closes, and the name of a dimensionless group (`\mathrm{Re}_2`), are chemistry only with other
+  evidence beside them. Written `\ce{O2}`, or as text (`\text{O}_2`, which gives the same MathML), it
+  is a formula.
 - One symbol after a number is a unit as often (`5\mathrm{N}`).
 - A run of capitals, any of whose subscripts in the expression is no count (`\mathrm{CF}_0`,
   `\mathrm{CF}_2`, `\mathrm{SS}_{\mathrm{B}}`), is indexed everywhere in it. So is one capital with a

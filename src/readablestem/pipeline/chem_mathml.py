@@ -278,15 +278,14 @@ def _strong(kids: list[ET.Element], i: int, marked: _Marked) -> bool:
 
 def _indexed_name(script: ET.Element) -> bool:
     """One upright letter, or the name of a dimensionless group, with a number below it
-    (`\\mathrm{K}_5`, `\\text{K}_5`, a graph; `\\mathrm{F_2}`, a force; `\\mathrm{Re}_2`, a
-    Reynolds number): a formula only with something beside it. Where the brace closes
-    (`\\mathrm{V_2}` or `\\mathrm{V}_2`) is the author's habit. Written by `\\ce` or with a
-    charge, it is a formula by itself."""
+    (`\\mathrm{K}_5`, a graph; `\\mathrm{F_2}`, a force; `\\mathrm{Re}_2`, a Reynolds number):
+    a formula only with something beside it. Where the brace closes (`\\mathrm{V_2}` or
+    `\\mathrm{V}_2`) is the author's habit. With a charge, or set as text (what `\\ce` writes,
+    and how a textbook's MathML has O2), it is a formula by itself."""
     if _local(script) != "msub":
         return False
     base = _bare(script[0])
-    typed = _local(base) == "mtext" and len(_text(base)) == 1
-    return typed or _upright_letter(base) or _text(base) in _GROUP_NAMES
+    return _upright_letter(base) or _text(base) in _GROUP_NAMES
 
 
 def _counted_group(node: ET.Element) -> bool:
