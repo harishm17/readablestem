@@ -389,9 +389,11 @@ def _edge_marks(figure: _Figure, row: _Row, after: _Char | None) -> list[tuple[s
     ink = sorted(figure.members, key=lambda p: p.bbox[0])
 
     def ends(paths: Sequence[_Path]) -> bool:
-        """Does the last path stand clear on the right of the others?"""
+        """Does the last path stand clear on the right of others?"""
+        if len(paths) < 2:  # a formula that is one mark, or a picture with no outlines
+            return False
         x0, _, x1, _ = paths[-1].bbox
-        return len(paths) > 1 and (x0 + x1) / 2 >= max(p.bbox[2] for p in paths[:-1])
+        return (x0 + x1) / 2 >= max(p.bbox[2] for p in paths[:-1])
 
     if not ends(ink):
         return []

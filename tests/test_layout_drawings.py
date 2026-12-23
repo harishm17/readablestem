@@ -455,16 +455,26 @@ def _kept(out: layout.Layout, box) -> bool:
 
 @pytest.mark.parametrize(
     "drawing",
-    ["none", "tall brace", "full stop", "display line", "circle", "bars", "typed fraction"],
+    [
+        "none",
+        "bitmap",
+        "tall brace",
+        "full stop",
+        "display line",
+        "circle",
+        "bars",
+        "typed fraction",
+    ],
 )
 def test_drawn_formulas_in_a_shaded_panel_are_read_and_a_drawing_beside_them_is_kept(drawing):
     # A worked example in a shaded panel, a rule under its heading and a link underlined, its
-    # formula drawn as outlines: its words are text and the formula is an equation in its
-    # sentence, a brace as tall as its two cases included, and the sentence keeps what is its own
-    # (the bracket typed after the formula, a full stop drawn with it); a formula on the next line,
-    # which has no words, is a display and no part of the one above it. With any other mark in the
-    # panel (a circle and its radius, bars, the bar of a fraction typed above and below it) the
-    # panel is one picture: the mark was dropped with no figure, no kept page and no notice.
+    # formula drawn as outlines or stored as a bitmap: its words are text and the formula is an
+    # equation in its sentence, a brace as tall as its two cases included, and the sentence
+    # keeps what is its own (the bracket typed after the formula, a full stop drawn with it); a
+    # formula on the next line, which has no words, is a display and no part of the one above
+    # it. With any other mark in the panel (a circle and its radius, bars, the bar of a fraction
+    # typed above and below it) the panel is one picture: the mark was dropped with no figure,
+    # no kept page and no notice.
     doc = pymupdf.open()
     page = _page(doc)
     top = _running_text(page, 72, 1) + 20
@@ -473,7 +483,12 @@ def test_drawn_formulas_in_a_shaded_panel_are_read_and_a_drawing_beside_them_is_
     _rect(page, (72, top + 18, 540, top + 18.7), colour=None, width=0, fill=BLACK)
     _label(page, (80, top + 34), "The total mass of the gas is", 10)
     _path(page, [[(83, top + 36), (120, top + 36)]])  # an underlined link
-    _drawn_glyphs(page, 212, top + 34, 4)
+    if drawing == "bitmap":
+        formula = pymupdf.open()
+        _drawn_glyphs(formula.new_page(width=36, height=10), 2, 8, 4)
+        page.insert_image((210, top + 26, 246, top + 36), pixmap=formula[0].get_pixmap(dpi=300))
+    else:
+        _drawn_glyphs(page, 212, top + 34, 4)
     _label(page, (250, top + 34), "(and its density is a number)", 10)
     if drawing == "full stop":
         _drawn_glyphs(page, 242.5, top + 34, 1, 1.3)
@@ -502,7 +517,7 @@ def test_drawn_formulas_in_a_shaded_panel_are_read_and_a_drawing_beside_them_is_
     _running_text(page, top + 230, 1, start=1)
     out = layout.analyze(doc.tobytes())
     equations = [e for e in out.elements if e.kind is Kind.EQUATION]
-    if drawing in ("none", "tall brace", "full stop", "display line"):
+    if drawing in ("none", "bitmap", "tall brace", "full stop", "display line"):
         shown = ["inline", "block"] if drawing == "display line" else ["inline"]
         assert [e.display for e in equations] == shown
         stop = "." if drawing == "full stop" else ""
