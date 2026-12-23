@@ -430,7 +430,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MOVED_MIN",
         "UNDECODED_SHARE",
         "MAX_TOKENS",
-        "FIGURE_SHARE",
         "PAGE_NUMBER_BAND",
     ),
     "readablestem.models.base": ("UNTRUSTED_NOTICE",),

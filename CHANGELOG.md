@@ -26,6 +26,10 @@
   and layout's own joins beside such a page were lost.
 - A formula in the later part of a paragraph that runs over a page break is read with the line it
   stands in, not with the x-range of the paragraph's first part on the page before.
+- The page reader's words are held against the PDF's own text on pages with a frame, a shaded box or
+  a background too. The check took any large drawing for a figure and skipped the text on it, so it
+  did not run at all on a PDF printed from a browser, and its reviewer was told that nothing in the
+  PDF could confirm the text. It now skips only the figures layout made.
 - Review: leaving out a page keeps the formulas of a paragraph that starts on the page before.
 - The privacy page can state that change before it starts: a picture of every page of a PDF, with the
   page's own text, is sent to the model that reads it. Once it is on, the rows it covers are not listed

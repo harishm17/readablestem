@@ -1374,21 +1374,15 @@ def _filled_rectangle(drawing: dict[str, Any]) -> bool:
     return len(items) == 4 and all(item[0] == "l" for item in items)
 
 
-# A cluster of drawings, or a picture, that fills this share of the page is a figure (text
-# inside it is the figure's).
-CHECK_FIGURE_SHARE = 0.02
-
-
 @dataclass(frozen=True, slots=True)
 class CheckPage:
     """What the text-layer check reads from one page, in display coordinates: layout's own rows
     (one per PyMuPDF line, rotated ones marked, each character with its glyph id, box, baseline,
-    size and font) and the boxes of figures (drawing clusters and pictures)."""
+    size and font)."""
 
     width: float
     height: float
     rows: list[_Row]
-    figures: list[BBox]
 
 
 def check_page(pdf_bytes: bytes, page: int) -> CheckPage | None:
@@ -1398,14 +1392,4 @@ def check_page(pdf_bytes: bytes, page: int) -> CheckPage | None:
     with _cached_page(pdf_bytes, page) as sheet:
         if sheet is None:
             return None
-        display = _Display.of(sheet)
-        rows = _page_rows(sheet)
-        drawings = sheet.get_cdrawings()
-        known = not page_type.too_complex(drawings)
-        area = sheet.rect.width * sheet.rect.height
-        boxes = [display.box(info["bbox"]) for info in sheet.get_image_info()]
-        clusters = [display.box(tuple(r)) for r in sheet.cluster_drawings()] if known else []
-        figures = [
-            b for b in clusters if (b[2] - b[0]) * (b[3] - b[1]) > CHECK_FIGURE_SHARE * area
-        ] + boxes
-        return CheckPage(float(sheet.rect.width), float(sheet.rect.height), rows, figures)
+        return CheckPage(float(sheet.rect.width), float(sheet.rect.height), _page_rows(sheet))

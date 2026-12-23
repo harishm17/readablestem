@@ -2072,7 +2072,7 @@ def _convert(
                 layer_counts = page_reader_layer_check.check_pages(
                     pdf_bytes,
                     image_built,
-                    (e for e in elements if e.page not in image_built),
+                    elements,
                     page_types,
                     ledgers,
                 )

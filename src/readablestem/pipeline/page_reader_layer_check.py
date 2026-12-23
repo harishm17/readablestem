@@ -18,7 +18,8 @@ counted (`layer_unrestored`: they have no `data-src` lines to restore into):
   footers and page numbers, `PageLedger.lost["furniture"]`, matched by their glyph ids; and, as a
   fallback, a line of page digits in the top or bottom `PAGE_NUMBER_BAND` of the page, as
   `layout.furniture` finds them), the running-head and footer strips
-  (`layout.furniture.MARGIN_BAND`), lines inside layout's own figure and picture boxes, lines
+  (`layout.furniture.MARGIN_BAND`), lines inside the figures layout made of the page (a frame, a
+  shaded box or a page's background is no figure: its text is the page's), lines
   holding a character the layer cannot name or its font stores for another glyph
   (`stored_wrongly`, the equation step's test), and maths-font runs. A line the reader listed in
   `left_out` as not on the page is compared like any other: a visible, cleanly decoded line is
@@ -76,7 +77,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from readablestem.core.types import INLINE_MARKER_RE, Element, Fix, Kind, Note
+from readablestem.core.types import INLINE_MARKER_RE, BBox, Element, Fix, Kind, Note
 from readablestem.pipeline import hyphens, layout, page_reader, text_layer_compare
 from readablestem.pipeline.image_page import Built
 from readablestem.pipeline.layout import access
@@ -94,7 +95,6 @@ LETTERS_MIN: Final = 3  # a stretch with no partner shorter than this is not a f
 MOVED_MIN: Final = 20  # a stretch this long found whole elsewhere in the document was moved
 UNDECODED_SHARE: Final = 0.05  # share of the layer's characters it cannot name: not a clean layer
 MAX_TOKENS: Final = 4000  # words (layer or output) past which a page is not aligned
-FIGURE_SHARE: Final = 0.8  # a figure box this much of the page is the page's picture: not a figure
 
 _TOKEN = re.compile(r"[^\W_]+")
 _MATHRUN = re.compile(r"⟨[^⟩]*⟩|\^\{[^}]*\}|_\{[^}]*\}")
@@ -188,10 +188,15 @@ def stored_wrongly(pdf_bytes: bytes, built: Mapping[int, Built]) -> frozenset[St
 
 
 def _layer(
-    pdf_bytes: bytes, page: int, furniture: Collection[int], wrong: Collection[Stored]
+    pdf_bytes: bytes,
+    page: int,
+    furniture: Collection[int],
+    figures: Collection[BBox],
+    wrong: Collection[Stored],
 ) -> _Layer:
     """The compared words of a page's text layer, or why it is not compared. `furniture`: the
     page's glyph ids that layout let go of as furniture (`PageLedger.lost["furniture"]`).
+    `figures`: the boxes of the figures layout made of the page.
     `wrong`: the characters a font stores for another glyph, which have no name here; the rest
     of their lines is compared as ever."""
     check = layout.check_page(pdf_bytes, page)
@@ -202,8 +207,6 @@ def _layer(
     lines = page_reader.layer_lines(access.page_blocks(pdf_bytes, page))
     if not lines:
         return _Layer({}, [], "no_layer")
-    page_area = check.width * check.height
-    figures = [b for b in check.figures if (b[2] - b[0]) * (b[3] - b[1]) < FIGURE_SHARE * page_area]
     furnished = _furniture_boxes(check, furniture)
     total = sum(len(line.text) for line in lines)
     undecoded = sum(len(NOT_TEXT.findall(line.text)) for line in lines)
@@ -552,6 +555,7 @@ def check_page(
     elsewhere: str,
     page_type: PageTypeResult | None,
     furniture: Collection[int] = (),
+    figures: Collection[BBox] = (),
     wrong: Collection[Stored] = (),
 ) -> Counter[str]:
     """Compare one built page with its text layer and repair or note what it finds, in place.
@@ -560,7 +564,7 @@ def check_page(
     counts: Counter[str] = Counter()
     started = time.perf_counter()
     try:
-        _compare(pdf_bytes, page, built, elsewhere, page_type, furniture, wrong, counts)
+        _compare(pdf_bytes, page, built, elsewhere, page_type, furniture, figures, wrong, counts)
     except Exception as exc:  # report and repair only: a page it cannot judge is left as built
         log.warning("layer check failed on page %d: %s", page, type(exc).__name__)
         counts["layer_skipped_failed"] += 1
@@ -575,6 +579,7 @@ def _compare(
     elsewhere: str,
     page_type: PageTypeResult | None,
     furniture: Collection[int],
+    figures: Collection[BBox],
     wrong: Collection[Stored],
     counts: Counter[str],
 ) -> None:
@@ -583,7 +588,7 @@ def _compare(
             "layer_skipped_hidden_text" if page_type.text.left_out else "layer_skipped_turned"
         ] += 1
         return
-    layer = _layer(pdf_bytes, page, furniture, wrong)
+    layer = _layer(pdf_bytes, page, furniture, figures, wrong)
     if layer.skipped:
         counts[f"layer_skipped_{layer.skipped}"] += 1
         return
@@ -630,15 +635,16 @@ def _compare(
 def check_pages(
     pdf_bytes: bytes,
     built: Mapping[int, Built],
-    others: Iterable[Element],
+    laid: Sequence[Element],
     page_types: Mapping[int, PageTypeResult],
     ledgers: Mapping[int, PageLedger] | None = None,
 ) -> dict[int, Counter[str]]:
-    """`check_page` on every page the reader built. `others`: the elements of the document's
-    pages the reader did not build (with the other built pages' own text, they are "elsewhere"
-    for the moved rule). `ledgers`: what layout let go of on each page (`PageLedger`), whose
-    furniture the check leaves out. Returns the counts by page, for `record_counts`."""
-    rest = letters(others)
+    """`check_page` on every page the reader built. `laid`: what layout read of the whole
+    document: its elements on the pages the reader did not build are, with the other built pages'
+    own text, "elsewhere" for the moved rule; its figures on a built page are that page's.
+    `ledgers`: what layout let go of on each page (`PageLedger`), whose furniture the check
+    leaves out. Returns the counts by page, for `record_counts`."""
+    rest = letters(e for e in laid if e.page not in built)
     streams = {n: letters(b.elements) for n, b in built.items()}
     wrong = stored_wrongly(pdf_bytes, built)
     out: dict[int, Counter[str]] = {}
@@ -652,6 +658,7 @@ def check_pages(
             elsewhere,
             page_types.get(number),
             ledger.lost.get("furniture", ()) if ledger is not None else (),
+            [e.bbox for e in laid if e.page == number and e.kind is Kind.FIGURE],
             wrong,
         )
     return out

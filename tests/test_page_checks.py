@@ -108,11 +108,15 @@ def test_a_list_item_that_holds_only_a_nested_list_keeps_its_printed_label() -> 
     assert items == ["1. (i)", "(ii)"]
 
 
-def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text() -> None:
+@pytest.mark.parametrize("shaded", [False, True])
+def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text(shaded: bool) -> None:
     """The reader's paragraph misses "soil"; the text layer has it on the line the paragraph
-    cites, between two words both sides share, so it is put back (and the count is kept)."""
+    cites, between two words both sides share, so it is put back (and the count is kept). The
+    same in a shaded box, or on the background a browser prints: a box is not a figure."""
     doc = pymupdf.open()
     page = doc.new_page()
+    if shaded:
+        page.draw_rect(pymupdf.Rect(50, 50, 560, 700), color=None, fill=(0.95, 0.95, 0.95))
     page.insert_text((72, 200), FEED, fontsize=11)
     page.insert_text((72, 240), WATER, fontsize=11)
     short = WATER.replace("the soil moist", "the moist")
