@@ -134,16 +134,16 @@ def test_a_bold_upright_vector_read_as_bold_italic_is_a_note(pdf):
 # ------------------------------------------------ a font that stores a sign under a wrong name
 
 
-def read_rules(rules: list[str], readings: list[str], equals: str):
+def read_rules(rules: list[str], readings: list[str], equals: str, plus: str = "+"):
     """What the readings of a page of formulas ask, and its notes on misnamed signs; `equals`
-    is the character the page's font stores for the equals sign."""
+    and `plus` are the characters the page's fonts store for those signs."""
     doc = pymupdf.open()
     page = doc.new_page()
     for k, rule in enumerate(rules):
         x, y = 250.0, 100 + 60 * k
         lead = "We then have, for every one of the cases that were given above, this rule:"
         page.insert_text((72, y), lead, fontsize=11, fontname="Times-Roman")
-        left, right = rule.replace(" ", "").split("=")
+        left, right = rule.replace(" ", "").replace("+", plus).split("=")
         for text, font in ((left, "Times-Italic"), (equals, "Courier"), (right, "Times-Italic")):
             page.insert_text((x, y + 28), text, fontsize=11, fontname=font)
             x += pymupdf.get_text_length(text, font, 11) + 4
@@ -165,10 +165,12 @@ def test_a_sign_every_formula_contradicts_is_one_note_and_a_wrong_digit_still_as
     assert notes == [4]
 
 
-def test_a_character_every_reading_drops_is_the_readings_fault_and_not_the_fonts():
-    rules = ["E = k + 7", "F = q + 7", "G = h + 7"]
+@pytest.mark.parametrize("plus", ["+", "!"])
+def test_a_character_every_reading_drops_is_the_readings_fault_and_not_the_fonts(plus):
+    # (with "!" stored for the plus, each reading has a sign the PDF's text lacks, elsewhere)
+    rules = ["E = k + m7", "F = q + n7", "G = h + r7"]
     readings = [rule.replace("7", "") for rule in rules]
-    asked, notes = read_rules(rules, readings, "=")
+    asked, notes = read_rules(rules, readings, "=", plus)
     assert set(asked.values()) == {"required"} and notes == []
 
 

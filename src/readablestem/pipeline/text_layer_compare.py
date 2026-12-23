@@ -51,7 +51,7 @@ import defusedxml.ElementTree as DET
 
 from readablestem.core.mathchars import base_char
 from readablestem.core.tex_functions import TEX_FUNCTIONS
-from readablestem.pipeline.signs import SIGN_CLASSES, sign_class
+from readablestem.pipeline.signs import sign_class
 
 # A number: a run of digits with its decimal points inside it. A point in front of the
 # digits (".5") is not part of the number: in a text layer it is more often a stray full
@@ -354,37 +354,55 @@ def compared_as(char: str) -> tuple[str, ...]:
     return (sign,) if sign else tuple(symbol_seq(char))
 
 
+# The operators of MathML that nothing is drawn for: function application, invisible times,
+# comma and plus.
+_UNDRAWN = frozenset("\u2061\u2062\u2063\u2064")
+_A_SIGN = ("a sign",)
+Place = tuple[tuple[str, ...], tuple[str, ...]]  # what stands on either side of a character
+
+
+def _places(chars: Sequence[tuple[str, bool]]) -> list[Place]:
+    """What stands on either side of each character; `chars`: each with whether it is a sign (a
+    glyph no longer believed may be any). One the checks do not compare (a bracket, a "!")
+    stands as itself, and the end of the text as nothing."""
+    keys = [_A_SIGN if sign else compared_as(char) or (char,) for char, sign in chars]
+    return list(zip([(), *keys[:-1]], [*keys[1:], ()], strict=True))
+
+
 def stored_wrongly(texts: Iterable[tuple[Iterable[Stored], str]]) -> frozenset[Stored]:
     """The characters of a document that their font stores for another glyph.
 
     `texts`: pieces of the document, each as the glyphs the PDF stores for it and as it was
     read from the picture. What a reading merely lacks says nothing against the font: the
-    reading may have dropped it. What says something is an exchange: the reading has signs the
-    PDF's text lacks, enough for every place of the character, and lacks nothing else of that
-    text. A font says which character a glyph is once, for every place it is drawn, so
-    `WITNESSES` texts must show the exchange, and more than half of the texts that have the
-    character must lack it. A character that is itself a sign is always believed: a "<" read
-    for a stored "at most" is a misreading as likely as a wrong font, and a person has to look.
-    The most often contradicted goes first and the rest are counted again without it, so that a
-    font whose "5" is a "5" does not answer for the one whose "5" is an equals sign."""
-    pieces = [
-        (Counter(stored), Counter(part for char in reading for part in compared_as(char)))
-        for stored, reading in texts
-    ]
+    reading may have dropped it. What says something is an exchange: at every place of the
+    character, between the same two neighbours, the reading has a sign the PDF's text lacks,
+    and it lacks nothing else of that text. (A sign the PDF's text lacks elsewhere in the
+    formula, a minus drawn as a line, is no answer for a letter that was dropped.) A font says
+    which character a glyph is once, for every place it is drawn, so `WITNESSES` texts must
+    show the exchange, and more than half of the texts that have the character must lack it. A
+    character that is itself a sign is always believed: a "<" read for a stored "at most" is a
+    misreading as likely as a wrong font, and a person has to look. The most often contradicted
+    goes first and the rest are counted again without it, so that a font whose "5" is a "5"
+    does not answer for the one whose "5" is an equals sign."""
+    pieces: list[tuple[list[Stored], Counter[str], list[tuple[str, Place]]]] = []
+    for stored, reading in texts:
+        glyphs = [pair for pair in stored if not pair[1].isspace()]
+        read = [char for char in reading if not char.isspace() and char not in _UNDRAWN]
+        at = _places([(char, sign_class(char) is not None) for char in read])
+        signs = [(sign, x) for c, x in zip(read, at, strict=True) if (sign := sign_class(c))]
+        pieces.append((glyphs, Counter(part for c in read for part in compared_as(c)), signs))
     wrong: set[Stored] = set()
     while True:
         holds: Counter[Stored] = Counter()
         lacks: Counter[Stored] = Counter()
         shown: Counter[Stored] = Counter()
-        for stored, read in pieces:
-            kept = {pair: n for pair, n in stored.items() if pair not in wrong}
-            layer: Counter[str] = Counter()
-            for (_, char), n in kept.items():
-                for part in compared_as(char):
-                    layer[part] += n
-            short = {part for part, n in layer.items() if read[part] < n}
-            unnamed = sum(stored.values()) - sum(kept.values())  # their signs are spoken for
-            more = sum(n for part, n in (read - layer).items() if part in SIGN_CLASSES) - unnamed
+        for glyphs, said, signs in pieces:
+            kept = Counter(pair for pair in glyphs if pair not in wrong)
+            layer = Counter(part for pair in kept.elements() for part in compared_as(pair[1]))
+            short = {part for part, n in layer.items() if said[part] < n}
+            more = said - layer
+            exchanged = Counter(x for sign, x in signs if sign in more)
+            at = _places([(p[1], p in wrong or sign_class(p[1]) is not None) for p in glyphs])
             for pair, n in kept.items():
                 holds[pair] += 1
                 parts = compared_as(pair[1])
@@ -394,8 +412,9 @@ def stored_wrongly(texts: Iterable[tuple[Iterable[Stored], str]]) -> frozenset[S
                 rest = {part: layer[part] - n * k for part, k in Counter(parts).items()}
                 shown[pair] += (
                     sign_class(pair[1]) is None
-                    and n <= more
-                    and all(rest.get(part, layer[part]) <= read[part] for part in short)
+                    and Counter(x for p, x in zip(glyphs, at, strict=True) if p == pair)
+                    <= exchanged
+                    and all(rest.get(part, layer[part]) <= said[part] for part in short)
                 )
         found = [p for p, n in shown.items() if n >= WITNESSES and 2 * lacks[p] > holds[p]]
         if not found:

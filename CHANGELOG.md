@@ -72,13 +72,15 @@
 - A line at the head or foot of a page is left out only when other pages of the file show it: a
   number that counts up with the pages, or the same words at the same place. A last answer such
   as "150" or "mild" was dropped as a page number without a notice. An instruction set like the
-  text that stands on every page ("Show all work.") is read once. A one-page file now has its
-  page number read out, as a paragraph of its own before or after the text.
+  text that stands on every page ("Show all work.") is read once. Where nothing shows that a number
+  is the page's, it is read out as a paragraph of its own before or after the text: on a one-page
+  file, on pages chosen from a longer document (12, 15, 19, 40), and where a line that changes from
+  page to page stands between the number and the page's edge.
 - On a slide, a line or a wide picture above the title is left out only when it repeats from slide
   to slide; it was dropped from every slide without a notice.
 - A font that stores a sign under the wrong name (a journal's printed "=" stored as "¼") no longer
   makes every formula set in it a question. The document's own readings say which characters a font
-  names wrongly: those the readings have a sign for, each time, and nothing else missing. They say
+  names wrongly: those where the readings have a sign between the same neighbours. They say
   nothing for or against a reading, in the equation checks and in the page reader's comparison
   alike, and the file gets one note (`signs_misnamed`). A wrong digit or letter in such a formula
   still asks, and so does a character every reading drops and a sign read as another sign.

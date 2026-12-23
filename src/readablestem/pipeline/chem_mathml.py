@@ -278,14 +278,15 @@ def _strong(kids: list[ET.Element], i: int, marked: _Marked) -> bool:
 
 def _indexed_name(script: ET.Element) -> bool:
     """One upright letter, or the name of a dimensionless group, with a number below it
-    (`\\mathrm{K}_5`, a graph; `\\mathrm{F_2}`, a force; `\\mathrm{Re}_2`, a Reynolds number):
-    a formula only with something beside it. Where the brace closes (`\\mathrm{V_2}` or
-    `\\mathrm{V}_2`) is the author's habit. Written by `\\ce` or with a charge, it is a formula
-    by itself."""
+    (`\\mathrm{K}_5`, `\\text{K}_5`, a graph; `\\mathrm{F_2}`, a force; `\\mathrm{Re}_2`, a
+    Reynolds number): a formula only with something beside it. Where the brace closes
+    (`\\mathrm{V_2}` or `\\mathrm{V}_2`) is the author's habit. Written by `\\ce` or with a
+    charge, it is a formula by itself."""
     if _local(script) != "msub":
         return False
     base = _bare(script[0])
-    return _upright_letter(base) or _text(base) in _GROUP_NAMES
+    typed = _local(base) == "mtext" and len(_text(base)) == 1
+    return typed or _upright_letter(base) or _text(base) in _GROUP_NAMES
 
 
 def _counted_group(node: ET.Element) -> bool:
@@ -459,7 +460,9 @@ def _indexed(root: ET.Element) -> set[int]:
     """The scripts (by `id`) on a capital, or a run of them, that is indexed in this expression:
     when one of its subscripts is no count (`\\mathrm{CF}_0`, `\\mathrm{SS}_{\\mathrm{B}}`),
     every one is an index (`\\mathrm{CF}_2` beside `\\mathrm{CF}_1`). A lone `\\mathrm{CF}_2`
-    stays a formula."""
+    stays a formula. One capital is indexed by a number only (`\\mathrm{P}_1`): a word or a
+    letter below it stands beside a real formula as often (`\\mathrm{O}_{\\mathrm{ads}}` and
+    `\\mathrm{CO_2}`, the heat `\\mathrm{H}_{\\mathrm{f}}` and `\\mathrm{H_2O}`)."""
     scripted: list[tuple[ET.Element, str]] = []
     indexed: set[str] = set()
     for node in root.iter():
@@ -470,7 +473,8 @@ def _indexed(root: ET.Element) -> set[int]:
         letters = _capitals(node[0])
         if letters:
             scripted.append((node, letters))
-            if not _count(_bare(node[1])):
+            below = _bare(node[1])
+            if not _count(below) and (len(letters) > 1 or _local(below) == "mn"):
                 indexed.add(letters)
     return {id(node) for node, letters in scripted if letters in indexed}
 

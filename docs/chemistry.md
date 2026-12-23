@@ -269,13 +269,14 @@ A row is chemistry only with evidence (`has_evidence`):
 
 What looks like it and is not:
 
-- One upright letter with a count (`\mathrm{K}_5`, a graph; `\mathrm{F_2}`, a force), wherever its
-  brace closes, and the name of a dimensionless group (`\mathrm{Re}_2`), are chemistry only with other
+- One upright letter with a count (`\mathrm{K}_5` or `\text{K}_5`, a graph; `\mathrm{F_2}`, a force),
+  wherever its brace closes, and the name of a dimensionless group (`\mathrm{Re}_2`), are chemistry only with other
   evidence beside them. Written `\ce{O2}`, it is a formula.
 - One symbol after a number is a unit as often (`5\mathrm{N}`).
-- A capital, or a run of capitals, any of whose subscripts in the expression is no count (`\mathrm{CF}_0`,
-  `\mathrm{CF}_2`, `\mathrm{SS}_{\mathrm{B}}`; `\mathrm{P_2V_2}` beside `\mathrm{P_1V_1}`) is indexed
-  everywhere in it.
+- A run of capitals, any of whose subscripts in the expression is no count (`\mathrm{CF}_0`,
+  `\mathrm{CF}_2`, `\mathrm{SS}_{\mathrm{B}}`), is indexed everywhere in it. So is one capital with a
+  number that is no count (`\mathrm{P_2V_2}` beside `\mathrm{P_1V_1}`); a word or a letter below it
+  says nothing (`\mathrm{O}_{\mathrm{ads}}` beside `\mathrm{CO_2}`).
 - Words of capitals (`ON`, `IS`, `SO`, `PH`, `CPU`, `HIV`, `V_{\text{IN}}`), with an arrow between them or
   not, and an `mi` that is not upright (`\operatorname{Co}`, `\mathit{Na}`).
 - No formula writes a count of 0 or 1, so `\mathrm{B}_0`, `\mathrm{H_0}` and `\mathrm{C}_1` are constants.

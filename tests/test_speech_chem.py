@@ -35,6 +35,11 @@ def say(latex: str) -> str:
             "P C l 5 is in equilibrium with P C l 3 plus C l 2",
         ),
         (r"\mathrm{CaCl}_2(aq)", "C a C l 2 aqueous"),
+        # where a species is (adsorbed), below one letter, is no index of the oxygen in the others
+        (
+            r"\mathrm{O}_{\mathrm{ads}}+\mathrm{CO}\to\mathrm{CO_2}",
+            "cap O sub ads end sub plus C O reacts to form C O 2",
+        ),
         (
             r"\mathrm{rate}=k[\mathrm{N}_2\mathrm{O}_5]",
             "rate equals k the concentration of N 2 O 5",
@@ -193,6 +198,7 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
             r"\mathrm{P_1V_1}=\mathrm{P_2V_2}",
             "cap P sub 1 end sub cap V sub 1 equals cap P sub 2 end sub cap V sub 2",
         ),
+        (r"\text{V}_2", "V sub 2"),
     ],
 )
 def test_what_is_not_chemistry_reads_as_before(latex, speech):

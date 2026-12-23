@@ -245,9 +245,6 @@ _UNDER_OVER = frozenset({"mover", "munder", "munderover"})
 _ANNOTATIONS = frozenset({"annotation", "annotation-xml"})
 
 
-SIGN_CLASSES = frozenset(_SIGNS.values())
-
-
 def sign_class(ch: str) -> str | None:
     """The class of a sign or relation character (any dash is a minus here), or None."""
     return MINUS if ch in _DASHES else _SIGNS.get(ch)

@@ -587,8 +587,10 @@ through `equation_step.reading_layer`: the step's `_evaluate`, a reviewer's edit
 
 **A font that names a glyph wrongly.** A journal's maths font may give "¼" for the equals sign it
 draws. A font says which character a glyph is once, for the whole file, so a wrong name is
-contradicted wherever the glyph is drawn: a stored character that the readings lack in three
-formulas or more, and in more than half of those that have it, is not believed
+contradicted wherever the glyph is drawn: a stored character in whose place, between the same two
+neighbours, the readings have a sign the text layer lacks, in three formulas or more, and which more
+than half of those that have it lack, is not believed. A character that is merely missing from the
+readings is a reading's fault and asks
 (`text_layer_compare.stored_wrongly`; no list of fonts or of signs). When every formula is read,
 `equation_step.believe_fonts` replaces those glyphs with U+FFFD, the text layer's own mark for a
 glyph with no name, and makes the comparison again (`equation_step.layer_checks`, the one
