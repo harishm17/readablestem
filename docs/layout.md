@@ -946,7 +946,8 @@ math font, stay math.
   small fractions of a system's rows are not. Two numbered rows still stay apart. A system's opening brace is part of the equation: a brace in the text font on
   the first row after prose ("Solve the system by substitution. { 2x + y = 7") is cut from
   the sentence (`_split_braced_systems`: math follows it, there is no closing brace, and
-  a math row sits under that math), and a brace that is a row of its own, level with the
+  a math row sits under that math, or it ends its row and a math row stands beside it: the
+  equations are rows of their own), and a brace that is a row of its own, level with the
   middle of the rows, joins them whatever its distance to the left (`_Line.opens_system`);
   alignment ignores it (`_Line.body_x0`).
 - **Inline stacked fractions.** A fraction set in a line of text has its
@@ -976,9 +977,11 @@ math font, stay math.
      connective (`_joined_formulas`: one of `_CONNECTIVES`, and, or, for, where, with, if ...; a
      relation with something on both sides of it, the rest math; "P(A) = 1 and P(B) = 2,") is a
      display row. Any other word ("where we assume", "Let x = 1 and y = 2") leaves the row as
-     text. Two built-up formulas with a word between them ("P_A = a/b  and  P_B = c/d") are two
-     displays and the word.
-
+     text. Of two built-up formulas on one line ("P_A = a/b  and  P_B = c/d"), the word is a row
+     of its own: `_join_connectives` joins the formula before it (a whole equation) and the one
+     after it (a whole equation, or after "for" a condition of three glyphs or fewer) when both
+     reach it within `CONNECTIVE_GAP` (9 font sizes) and it stands at the height of their
+     middle, so the display has its one number.
   2. *The right half of a long row.* Lines are stacked top to bottom, so a long second row
      whose right half is a bare fraction (no main row on the baseline to chain it) opened a
      region of its own beside the row above, and the row's left pieces, starting with "=",

@@ -102,6 +102,23 @@ def test_a_digit_between_the_brackets_of_a_formula_is_not_its_number():
     assert "(1" in nospace(found[0].text)
 
 
+def test_the_brace_after_a_sentence_goes_with_the_system_beside_it():
+    """Elementary Algebra 5-2 prints "Solve the system by substitution. {" with the two
+    equations in rows of their own beside the brace, above and below its baseline."""
+
+    def fill(page):
+        prose(page, 140, "Solve the system by substitution.")
+        page.insert_text((238, 143), "{", fontsize=22)
+        page.insert_text((250, 132), "3x + y = 5", fontsize=11, fontname="tiit")
+        page.insert_text((250, 149), "2x + 4y = -10", fontsize=11, fontname="tiit")
+        prose(page, 200, "Then check the solution in each of the two equations above.")
+
+    elements = analyze(one_page(fill)).elements
+    [system] = equations(elements)
+    assert "{" in (system.text or "") and "-10" in (system.text or "")
+    assert not any("{" in (e.text or "") for e in elements if e is not system)
+
+
 def test_a_number_at_the_right_edge_is_never_a_paragraph_of_its_own():
     """The numbers of an aligned display set left of the page's column gutter were in the
     other column from the equation and became paragraphs; so did a symbolic tag "(*)", and a

@@ -25,6 +25,7 @@ from readablestem.pipeline.layout.drawings import (
 from readablestem.pipeline.layout.figures import _centre_inside
 from readablestem.pipeline.layout.glyphs import _SIGNS, _Char, _clean
 from readablestem.pipeline.layout.inline_runs import (
+    _CONNECTIVES,
     JOINED_REASON,
     _classify_row,
     _prose_words,
@@ -47,6 +48,11 @@ MAX_LINE_GAP = 0.8  # x font size: widest vertical gap between lines of one disp
 ELLIPSIS_DOTS = 3  # centered dots in a row that make an ellipsis, not a multiplication sign
 TABLE_ROW_GAP = 0.7  # x font size: widest gap between whole equations that are rows of a table
 MAX_COLUMN_GAP = 6.0  # x font size: widest gap between the columns of an aligned row
+
+# Widest gap between a display's formula and the connective word set between two formulas of
+# one printed line ("P_A = ... and P_B = ...": `\hfill`, `\quad` and `\qquad` all give an em
+# or more; a centred "and" between two columns can stand 7 font sizes from either).
+CONNECTIVE_GAP = 9.0
 
 
 def _split_labels(rows: list[_Row], *, document: _Document) -> list[_Row]:
@@ -404,7 +410,8 @@ def _split_braced_systems(rows: list[_Row], *, document: _Document) -> list[_Row
     the first equation read as one row of text, and the equations below it as a display
     equation of their own: the system comes out cut in two. The row is cut at its brace
     when the brace is followed by maths with no closing brace (not a set "{1, 2}") and a
-    maths row sits right under that maths, overlapping it: the rows are a system.
+    maths row sits right under that maths, overlapping it: the rows are a system. A brace that
+    ends its row, with the system in rows of their own beside it, is cut off the same way.
     The text before the brace (a sentence, an exercise number) stays a row of its own;
     the brace goes with the equations, so the crop shows it.
     """
@@ -429,7 +436,17 @@ def _brace_cut(row: _Row, index: _RowIndex, *, document: _Document) -> int | Non
     if not any(not c.blank for c in chars[:start]) or any(c.c == "}" for c in chars[start:]):
         return None
     after = _Row(chars[start + 1 :], column=row.column)
-    if not after.ink or after.ink[0].blank:
+    if not after.ink:  # the system's own rows stand beside the brace
+        brace = chars[start]
+        beside = [
+            _Row(r.chars, column=r.column)  # not classified yet
+            for r in index.near(brace.y0, brace.y1)
+            if r.column == row.column and 0 <= r.x0 - brace.x1 <= 1.5 * row.size
+        ]
+        for probe in beside:
+            _classify_row(probe, document=document)
+        return start if any(r.kind == "math" for r in beside) else None
+    if after.ink[0].blank:
         return None
     _classify_row(after, document=document)
     if after.kind != "math" or after.x0 - chars[start].x1 > 1.5 * row.size:
@@ -742,6 +759,7 @@ def _equation_regions(rows: list[_Row], rules: list[_Path]) -> list[_Region]:
         _Line(members, list({id(p): p for r in members for p in on_rule.get(id(r), [])}.values()))
         for members in groups.values()
     ]
+    lines = _join_connectives(lines, rows)
     # A number belongs to the nearest line of its column that has none, the closest pair first;
     # one with only numbered lines beside it to the nearest of those (a line that holds several
     # numbered rows).
@@ -800,6 +818,54 @@ def _number_distance(
         max(box[1] - centre, centre - box[3], 0.0),
         line.rows[0].column != label.column,
         abs((box[1] + box[3]) / 2 - centre),
+    )
+
+
+def _join_connectives(lines: list[_Line], rows: Sequence[_Row]) -> list[_Line]:
+    """Join two display formulas set on one line with a connective word between them.
+
+    "P_A = c / c   and   P_B = c / c ," is one printed display with one number. The word is a
+    row of its own, so the display came out as two with the "and" left in the text. It joins the
+    whole equation before it and the one after it (after "for" also a short condition: "for all
+    i") when both reach it within `CONNECTIVE_GAP` font sizes and it stands at the height of
+    their middle (a fraction's bar). It becomes a row of the line: the crop, the text and the
+    reading hold it.
+    """
+    for word in rows:
+        name = _clean(word.text).strip(" ,;.").lower()
+        if (
+            name not in _CONNECTIVES
+            or word.kind != "text"
+            or word.absorbed
+            or word.vertical
+            or word.marker is not None
+            or word.region is not None
+        ):
+            continue
+        near = [ln for ln in lines if _word_level(word, ln)]
+        reach = CONNECTIVE_GAP * word.size
+        before = [ln for ln in near if 0 <= word.x0 - ln.box[2] <= reach and ln.complete]
+        after = [ln for ln in near if 0 <= ln.box[0] - word.x1 <= reach and ln.ink]
+        if not before or not after:
+            continue
+        left = max(before, key=lambda ln: ln.box[2])
+        right = min(after, key=lambda ln: ln.box[0])
+        if right.complete or (name.startswith("for") and len(right.ink) <= 3):
+            word.kind = "math"
+            rules = [*left.rules, *(p for p in right.rules if p not in left.rules)]
+            lines = [ln for ln in lines if ln is not left and ln is not right]
+            lines.append(_Line([*left.rows, word, *right.rows], rules))
+    return lines
+
+
+def _word_level(word: _Row, line: _Line) -> bool:
+    """Does `word` stand at the height of the middle of `line` (a fraction's bar)?"""
+    top, bottom = line.box[1], line.box[3]
+    return (
+        line.rows[0].column == word.column
+        and word.y0 >= top - 0.5 * word.size
+        and word.y1 <= bottom + 0.5 * word.size
+        and abs(word.y0 + word.y1 - top - bottom) / 2 <= max(0.6 * word.size, 0.2 * (bottom - top))
     )
 
 
