@@ -14,6 +14,7 @@ from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.drawings import (
     _OPENING_BRACES,
     EQUATION_NUMBER,
+    NUMBER_UNDER_GAP,
     _column_content_near,
     _number_beside,
     _number_column,
@@ -21,6 +22,7 @@ from readablestem.pipeline.layout.drawings import (
     _rule_rows,
     is_equation_number,
 )
+from readablestem.pipeline.layout.figures import _centre_inside
 from readablestem.pipeline.layout.glyphs import _SIGNS, _Char, _clean
 from readablestem.pipeline.layout.inline_runs import (
     JOINED_REASON,
@@ -112,13 +114,6 @@ NUMBERED_INDENT = 1.5  # x font size: how far a display stands in from its colum
 NUMBERED_FAR_GAP = 4.0  # x font size: the space between the line and a number set off from it
 NUMBERED_FAR_SHARE = 0.35
 NUMBERED_FAR_INDENT = 1.0
-# A bracketed number this far (x font size) right of a line that ends in
-# "+" or a relation is the display's number, not the line's right-hand side ("x = (2)" is never
-# set so far off): the first row of a display set in several rows, its number level with it.
-NUMBERED_TRAILING_GAP = 3.0
-TRAILING_ROW_GAP = 1.5  # x font size: the most blank between that row and the display's next one
-# A number on a row of its own above the display, at its left edge.
-NUMBER_ABOVE_GAP = 1.0  # x font size: the most blank between the number's row and the display
 
 
 def _promote_numbered_lines(rows: list[_Row], *, document: _Document) -> None:
@@ -747,131 +742,64 @@ def _equation_regions(rows: list[_Row], rules: list[_Path]) -> list[_Region]:
         _Line(members, list({id(p): p for r in members for p in on_rule.get(id(r), [])}.values()))
         for members in groups.values()
     ]
-    # Numbers beside a line first, then the far ones (`_Row.far_number`), which go only to a
-    # line with no number yet, and not to one level with a numbered line (it would split that
-    # equation): a number that fits none was never maths.
-    for label in sorted(labels, key=lambda r: r.far_number):
-        centre = (label.y0 + label.y1) / 2
-        beside = [
-            line
-            for line in lines
-            if _number_beside(label, line.box, line.size, far=label.far_number)
-            and not (label.far_number and _level_with_numbered(line, lines))
-            and not line.goes_on_after_ink  # "x =   2.4": its right-hand side
-        ]
-        if not beside:
-            # only a row that goes on stands beside it: the first row of a display in several,
-            # level with its number, with no number yet, and with something after it
-            beside = [
-                line
-                for line in lines
-                if not line.labels
-                and _number_beside(label, line.box, line.size)
-                and _trailing_number(label, line)
-                and _goes_on(label, line, lines, rows)
-            ]
-        # Another column's maths only when the number's own column has no content beside it.
-        own_column = [ln for ln in beside if ln.rows[0].column == label.column]
-        if not own_column and not _column_content_near(label, rows):
-            own_column = [
-                ln for ln in beside if _number_column(label, ln.rows[0].column, ln.box[2])
-            ]
-        beside = own_column
-        if beside:
-            nearest = min(beside, key=lambda ln: abs((ln.box[1] + ln.box[3]) / 2 - centre))
-            nearest.labels.append(label)
-        elif label.far_number:
+    # A number belongs to the nearest line of its column that has none, the closest pair first;
+    # one with only numbered lines beside it to the nearest of those (a line that holds several
+    # numbered rows).
+    pairs = sorted(
+        (
+            (distance, i, k)
+            for i, label in enumerate(labels)
+            if not any(_centre_inside(label.bbox, line.box) for line in lines)  # part of the maths
+            for k, line in enumerate(lines)
+            if (distance := _number_distance(label, line, rows)) is not None
+        ),
+    )
+    unplaced = dict(enumerate(labels))
+    for again in (False, True):
+        for _, i, k in pairs:
+            if i in unplaced and (not lines[k].labels or (again and not labels[i].far_number)):
+                lines[k].labels.append(unplaced.pop(i))
+    for label in unplaced.values():
+        if label.far_number:  # a number that fits no line was never maths
             label.kind, label.far_number = "text", False
-        elif under := _line_over_number(label, lines):
-            under.labels.append(label)
-        elif below := _line_below_number(label, lines):
-            below.labels.append(label)
         else:
             lines.append(_Line([label], []))  # a number inside the maths, not beside it
     return _stack_lines(lines)
 
 
-def _line_over_number(label: _Row, lines: list[_Line]) -> _Line | None:
-    """The line whose number `label` is, when it is set right-aligned on the line below it
-    (`_number_under`): the nearest line with no number yet that it stands under."""
-    over = [
-        line
-        for line in lines
-        if not line.labels
-        and line.rows[0].column == label.column
-        and _number_under(label, line.box, max(label.size, line.size))
-    ]
-    return min(over, key=lambda ln: label.y0 - ln.box[3]) if over else None
-
-
-def _trailing_number(label: _Row, line: _Line) -> bool:
-    """Is `label`, level with a line that ends in a sign that goes on, a bracketed number set
-    `NUMBERED_TRAILING_GAP` font sizes or more to its right?"""
-    return bool(EQUATION_NUMBER.match(label.clean)) and label.x0 - line.box[
-        2
-    ] >= NUMBERED_TRAILING_GAP * max(label.size, line.size)
-
-
-def _goes_on(label: _Row, line: _Line, lines: list[_Line], rows: list[_Row]) -> bool:
-    """Does the display go on after `line`, so that the number level with it is the display's:
-    a line right under it (at most `TRAILING_ROW_GAP` font sizes down, over part of its width),
-    or rows between the line and the number (the cases of a brace)? A bracketed number after
-    "3x + 2 =" with nothing under it or beside it is an answer or a mark of a worksheet."""
-    size = max(label.size, line.size)
-    if any(
-        other is not line
-        and other.rows[0].column == line.rows[0].column
-        and 0 < other.box[1] - line.box[3] <= TRAILING_ROW_GAP * size
-        and other.box[0] <= line.box[2]
-        and other.box[2] >= line.box[0]
-        for other in lines
+def _number_distance(
+    label: _Row, line: _Line, rows: Sequence[_Row]
+) -> tuple[float, bool, float] | None:
+    """How far the equation number `label` stands from `line`: up or down, then whether
+    it is of another column, then from the line's middle. None when it cannot be the line's
+    number: one of a column with text of its own beside it, one that is neither beside the line
+    (`_number_beside`) nor on a row of its own under its right end (`_number_under`) or over its
+    left end, or the right-hand side of a line that ends in a relation or operator
+    ("x =   2.4")."""
+    box, size = line.box, max(label.size, line.size)
+    if line.rows[0].column != label.column and (
+        not _number_column(label, line.rows[0].column, box[2]) or _column_content_near(label, rows)
     ):
-        return True
-    own = {id(r) for r in line.rows}
-    for row in rows:
-        if id(row) in own or row is label or row.column != line.rows[0].column:
-            continue
-        shared = min(row.y1, line.box[3]) - max(row.y0, line.box[1])
-        if (
-            line.box[2] - 1 <= row.x0
-            and row.x1 <= label.x0 + 1
-            and shared > 0.25 * min(row.y1 - row.y0, line.box[3] - line.box[1])
-        ):
-            return True
-    return False
-
-
-def _line_below_number(label: _Row, lines: list[_Line]) -> _Line | None:
-    """The line whose number `label` is, when it is set on a row of its own right above the
-    display at the display's left edge ("(10.18)" over its equation):
-    the nearest line with no number yet that starts under it, within `NUMBER_ABOVE_GAP` font
-    sizes of blank, and that the number does not stand beyond."""
-    size = max(label.size, 1.0)
-    below = [
-        line
-        for line in lines
-        if line.rows[0].column == label.column
-        and 0 <= line.box[1] - label.y1 <= NUMBER_ABOVE_GAP * size
-        and label.x0 <= line.box[2]
-    ]
-    if not below or any(line.labels for line in below):
         return None
-    if abs(label.x0 - min(line.box[0] for line in below)) > size:
+    bracketed = bool(EQUATION_NUMBER.match(label.clean))
+    if line.goes_on_after_ink and not (bracketed and label.x0 - box[2] >= size):
         return None
-    return min(below, key=lambda ln: (ln.box[1], ln.box[0]))
-
-
-def _level_with_numbered(line: _Line, lines: list[_Line]) -> bool:
-    """Is `line` at the height of a line of its column that has an equation number (or has
-    one itself)? A numbered line in the other column of a two-column page is another
-    equation."""
-    column = line.rows[0].column
-    return any(
-        other.labels
-        and other.rows[0].column == column
-        and other.box[1] < line.box[3]
-        and line.box[1] < other.box[3]
-        for other in lines
+    over = (
+        bracketed
+        and 0 <= box[1] - label.y1 <= NUMBER_UNDER_GAP * size
+        and abs(label.x0 - box[0]) <= size
+    )
+    if not (
+        over
+        or _number_beside(label, box, line.size, far=label.far_number)
+        or _number_under(label, box, size)
+    ):
+        return None
+    centre = (label.y0 + label.y1) / 2
+    return (
+        max(box[1] - centre, centre - box[3], 0.0),
+        line.rows[0].column != label.column,
+        abs((box[1] + box[3]) / 2 - centre),
     )
 
 

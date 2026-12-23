@@ -85,6 +85,24 @@ def test_an_aligned_derivation_is_one_equation_with_its_number_kept_apart(label_
 # ---------------------------------------------------------------- stacked fragments
 
 
+def test_a_digit_between_the_brackets_of_a_formula_is_not_its_number():
+    """G = B(1/2, (n + 1)/2) with its number at the margin: the brackets and the numerator 1 read
+    "(1 )", which was the number of the formula and left its text."""
+
+    def fill(page):
+        prose(page, 100, "Then, for any value of the parameter, the function is")
+        page.insert_text((240, 146), "G = B", fontsize=12)
+        page.insert_text((276, 138), "(1", fontsize=9)
+        page.insert_text((330, 138), ")", fontsize=9)
+        page.insert_text((292, 144), ", n + 1", fontsize=9)
+        page.insert_text((500, 146), "(2.4)", fontsize=12)
+        prose(page, 190, "and it is easy to check that it is finite for each of them.")
+
+    found = [e for e in equations(analyze(one_page(fill)).elements) if e.display == "block"]
+    assert [e.equation_label for e in found] == ["(2.4)"]
+    assert "(1" in nospace(found[0].text)
+
+
 def test_a_number_at_the_right_edge_is_never_a_paragraph_of_its_own():
     """The numbers of an aligned display set left of the page's column gutter were in the
     other column from the equation and became paragraphs; so did a symbolic tag "(*)", and a

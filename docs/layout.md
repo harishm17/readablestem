@@ -31,19 +31,22 @@ Element conventions:
 - **Equation numbers** ("2.4", "(2.4)", "[2.4]", "Eq. 2.4") of a display equation are in
   `equation_label`, as printed, and are not in its `text` or `bbox`, so they are not in
   the crop the model transcribes. A symbolic tag ("(*)", "(†)") is one too. A number at the
-  right edge is never a paragraph of its own: it is the label of the equation piece on its
-  baseline (in either column of a page with a two-column section below, the same column
-  first), or, when it is centered between lines, of the nearest piece within 2.5 font sizes
-  that has no number yet and is not level with a numbered line of its own column (a
-  numbered line of the other column is another equation); a number that fits none
-  stays text. A number of one column does not go to the math of the other when text of its
-  own column stands within two lines of it. Equation pieces that
+  right edge is never a paragraph of its own. A number belongs to the nearest line of math in its
+  column that has none (`display._number_distance`), the closest pair first: beside the line
+  (centered between lines, within 2.5 font sizes of one), on a row of its own under the line's
+  right end (`_number_under`) or over its left end; of another column only when it stands right
+  of the line and no text of its own column is within two lines of it. A line that has a number
+  takes a second only when no other line can (rows merged into one line), and a bracketed digit
+  inside a line's box ("(1" over a fraction bar between tall brackets) is math, no number. After a
+  line that ends in "=" a bracketed number a font size or more to the right counts, so a mark
+  printed there ("3x + 2 =   (4)") is given as the number of its line. A number that fits none
+  stays text. Equation pieces that
   the display rules do not join keep a number each, or none. A bracketed number set less
   than a font size from its equation (a `multline`'s, `CLOSE_NUMBER_GAP` at the least) is cut
   off when it ends at the right edge of its column's text and what stands before it reads as
   math on its own (`_closes_display`); elsewhere it stays in the equation's text. A number
   that stands under the right end of its equation, not beside it, is its label when nothing
-  stands between them (`_number_under`, `_line_over_number`), and a line of math with a few
+  stands between them, and a line of math with a few
   words in it ("... for every n > 0") is a display when such a number stands beside it
   (`_promote_numbered_lines`). A bracketed number, or one with "Eq.", may also stand left of its
   equation; a bare "2.4" counts only to the right of it (`_number_beside`).
@@ -1013,18 +1016,6 @@ math font, stay math.
      (0.35) of it math and `NUMBERED_FAR_INDENT` (1.0) font sizes in from the text edge. A
      prose line that ends in a reference stands a word space from it, so it is never this
      case.
-  8. *A number beside a row that goes on.* A bracketed number set `NUMBERED_TRAILING_GAP` (3) font
-     sizes or more right of a row that ends in "+" or a relation is the display's number
-     (`display._trailing_number`) when no other row stands beside it, the row has no number yet,
-     and something follows (`display._goes_on`): a row at most `TRAILING_ROW_GAP` (1.5) font
-     sizes under it over part of its width, or rows between the row and the number (the cases of
-     a brace). After "3x + 2 =" with nothing under or beside it, a bracketed number is an answer
-     or a mark and is its own element. Known limit: fill-in lines stacked one under the other,
-     each with a mark at its right ("3x + 2 = (4)" over "5x − 1 = (2)"), give the marks away as
-     equation numbers.
-  9. *A number above its display.* A bracketed number on a row of its own right above a display,
-     at the display's left edge, labels it (`display._line_below_number`, within
-     `NUMBER_ABOVE_GAP` font size of blank).
 
   Aligned rows stay one element with rows: that is the form a screen reader reads best. Known
   limits: a display that ends in a connective ("where", "for", "and", "subject to") can leave the

@@ -114,6 +114,9 @@
   heading, an underlined link or neither, and so is one with a word beside it on the open page; a
   panel with any other drawing in it is one picture. A list of ions or of reactions on one line is
   one formula, and two built-up formulas with "and" between them are two.
+- Layout: an equation number belongs to the nearest line of math in its column that has none, one
+  rule in place of five. A digit between tall brackets ("B(1/2, ...)" read "(1 )") is no longer
+  taken for the number of its formula and left out of it.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
