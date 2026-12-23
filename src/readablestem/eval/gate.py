@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 from collections.abc import Mapping
 from contextlib import suppress
@@ -616,6 +617,23 @@ def _flag_differences(recorded: dict[str, Any], current: dict[str, Any]) -> list
     return out
 
 
+def _sent_by_this_code(recorded: str, version: str) -> bool:
+    """Whether every prompt a step's record names is the code's. A step that adds a second
+    prompt to some requests records each combination, `a-1,a-1+b-2`: `version` is the code's
+    for the step's own prompt, the added one is held to its own file."""
+    from readablestem.models.prompts import load_prompt
+
+    sent = set(re.split(r"[,+]", recorded))
+    if version not in sent:
+        return False
+    try:
+        return all(
+            load_prompt(part.rpartition("-")[0]).version == part for part in sent - {version}
+        )
+    except (FileNotFoundError, ValueError):  # a prompt this code does not have
+        return False
+
+
 def check_current(
     report: dict,
     versions: dict[str, str],
@@ -637,7 +655,7 @@ def check_current(
     if pipeline_version is not None and report.get("pipeline_version") != pipeline_version:
         stale.append(f"pipeline {report.get('pipeline_version')} (code: {pipeline_version})")
     for key, version in sorted((report.get("prompt_versions") or {}).items()):
-        if key in versions and version != versions[key]:
+        if key in versions and not _sent_by_this_code(version, versions[key]):
             stale.append(f"{key} prompt {version} (code: {versions[key]})")
     if report.get("client") not in NO_MODEL_CLIENTS:  # (no model called: none to be stale)
         for key, model in sorted((report.get("models") or {}).items()):
