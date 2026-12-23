@@ -95,18 +95,42 @@ PROSE = (
 # ---------------------------------------------------------------- arbitration
 
 
-def test_a_ruled_numeric_table_is_kept():
+OUTLINES = "(outlines)"  # a cell whose formula is drawn, with no characters in the file
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        pytest.param(PENDULUM, id="plain"),
+        pytest.param([*PENDULUM, ["", "", ""], ["", "", ""]], id="shaded blank rows"),
+        pytest.param([[*row, ""] for row in [*PENDULUM, *PENDULUM[1:]]], id="shaded blank column"),
+        pytest.param([[*PENDULUM[0][:2], OUTLINES], *PENDULUM[1:]], id="formula drawn as outlines"),
+    ],
+)
+def test_a_ruled_numeric_table_is_kept(rows):
+    # A schedule's or a form's shaded blank cells, as Word exports them: each is painted
+    # whole and again, smaller, behind its paragraph. They were counted as a chart's bars, and
+    # the glyphs of a formula with no text in the file (a book's header cell) as its marks.
     box = None
 
     def fill(page):
         nonlocal box
-        box = grid_table(page, PENDULUM)
+        for r, row in enumerate(rows):
+            for c in (c for c, text in enumerate(row) if not text):
+                x, y = 100 + 90 * c, 150 + 20 * r
+                for shade in ((x, y, x + 90, y + 20), (x + 2.5, y + 1.5, x + 87.5, y + 12)):
+                    page.draw_rect(pymupdf.Rect(shade), fill=(0.8, 0.85, 0.9), color=None)
+            for c in (c for c, text in enumerate(row) if text == OUTLINES):
+                for k in range(tables.CHART_MARKS + 1):
+                    center = (106 + 90 * c + 6 * k, 160 + 20 * r)
+                    page.draw_circle(center, 2.5, fill=(0, 0, 0), color=None)
+        box = grid_table(page, [[text.replace(OUTLINES, "") for text in row] for row in rows])
 
     view = view_of(pdf(fill))
     judgement = tables.judge(proposal(box), view)
     assert judgement.verdict == tables.TABLE
     assert tables.REASON_RULED in judgement.reasons
-    assert judgement.columns == 3 and judgement.column_rules == 4
+    assert judgement.columns == 3 and judgement.column_rules == len(rows[0]) + 1
 
 
 def test_a_table_drawn_with_filled_border_boxes_is_a_table_and_a_chart_stays_a_figure():
@@ -152,9 +176,24 @@ def test_a_table_drawn_with_filled_border_boxes_is_a_table_and_a_chart_stays_a_f
             x, y = 130 + 14 * k, 380 - 7 * ((k * 5) % 9)
             page.draw_rect(pymupdf.Rect(x, y, x + 0.5, y + 0.5), fill=(0, 0, 0), color=None)
 
+    def gridlines(page):
+        # Bars shorter than a step of the grid stand on a rule and between two rules, like the
+        # shade of a cell, and the ticks and names round the plot keep to rows and columns.
+        for k in range(5):
+            page.draw_line((110, 400 - 30 * k), (350, 400 - 30 * k), width=0.5)
+            page.draw_line((110 + 60 * k, 280), (110 + 60 * k, 400), width=0.5)
+            write(page, 84, 404 - 30 * k, str(25 * k))
+        for k in range(16):
+            x, height = 113 + 15 * k, 8 + (k * 7) % 20
+            page.draw_rect(pymupdf.Rect(x, 400 - height, x + 9, 400), fill=(0.2, 0.3, 0.8))
+        for k, name in enumerate(("North", "South", "East", "West")):
+            write(page, 125 + 60 * k, 414, name)
+
     def kinds(fill):
         return [e.kind for e in analyze(pdf(fill)).elements]
 
+    plot = tables.judge(proposal((80, 276, 354, 418)), view_of(pdf(gridlines)))
+    assert plot.verdict == "figure"
     assert kinds(bordered).count(Kind.TABLE) == 1
     assert Kind.FIGURE not in kinds(bordered)
     assert Kind.FIGURE in kinds(chart) and Kind.TABLE not in kinds(chart)

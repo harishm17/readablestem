@@ -14,7 +14,7 @@ from typing import Any
 
 import pymupdf
 
-from readablestem.core.types import BBox
+from readablestem.core.types import BBox, union
 from readablestem.pipeline import page_type
 from readablestem.pipeline.layout.shared import _area, _Display, _Path, _Row, _RowIndex, _Straight
 
@@ -146,6 +146,8 @@ def _page_paths(
         path.fill_only = filled and not stroked
         if path.fill_only:
             path.ink = _rgb(drawing.get("fill"))
+            if curved and max(width, height) < MIN_DRAWING_PT:
+                path.parts = _parts(items, display)
         strokes = [*segments, *chords]
         if strokes and len(strokes) <= MAX_EDGES and all(i[0] in ("l", "c") for i in items):
             path.edges = tuple(strokes)
@@ -344,6 +346,25 @@ def _subpath_ends(items: Sequence[Any], display: _Display) -> tuple[tuple[float,
     if last is not None:
         found.append(display.point(*last))
     return tuple(found)
+
+
+def _parts(items: Sequence[Any], display: _Display) -> tuple[BBox, ...]:
+    """The box of each subpath of a filled path of lines and curves, top to bottom; empty when
+    it has one. A subpath starts where an item does not begin at the last one's end."""
+    boxes: list[BBox] = []
+    last = None
+    for item in items:
+        if item[0] not in ("l", "c"):
+            return ()
+        ends = [display.point(*p) for p in item[1:]]
+        xs, ys = [x for x, _ in ends], [y for _, y in ends]
+        box = (min(xs), min(ys), max(xs), max(ys))
+        if last is None or math.dist(last, item[1]) > 0.01:
+            boxes.append(box)
+        else:
+            boxes[-1] = union([boxes[-1], box])
+        last = item[-1]
+    return tuple(sorted(boxes, key=lambda b: b[1])) if len(boxes) > 1 else ()
 
 
 def _drawing_bounds(rect: Sequence[float], items: Sequence[Any]) -> tuple[float, ...]:

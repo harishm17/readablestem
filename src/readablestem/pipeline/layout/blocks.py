@@ -3242,7 +3242,7 @@ def _with_stretches(
             span = row.chars[start:end]
             while span and span[0].blank:
                 start, span = start + 1, span[1:]
-            while span and span[-1].blank:
+            while span and (span[-1].blank or span[-1].c in "([{"):  # what it opens is text
                 span = span[:-1]
             if span:
                 picture = any(c.c == PICTURE_CHAR for c in span)
@@ -3533,6 +3533,9 @@ def _tidy(pieces: list[str | _Inline]) -> list[str | _Inline]:
         text = "".join(c for c in text if c.isspace() or unicodedata.category(c) != "Cc")
         if i > 0 and text.lstrip()[:1] in tuple(".,;:!?)"):
             text = text.lstrip()  # no space between a marker and "." or ","
+        joins = text[:1] in tuple(hyphens.HYPHENS) and hyphens.compound_after_formula(text[1:])
+        if i > 0 and joins:  # "x-" and "axis" are one word
+            text = text[0] + text[1:].lstrip()
         lead = " " if i > 0 and text[:1].isspace() else ""
         trail = " " if i < len(merged) - 1 and text[-1:].isspace() else ""
         body = " ".join(text.split())

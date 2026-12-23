@@ -786,6 +786,9 @@ class _Path:
     # Painted as a fill with no stroke: how a glyph drawn as an outline is painted
     # (`_glyph_outlines`).
     fill_only: bool = False
+    # The boxes of the separate parts of a small outlined mark, top to bottom (the two dots of a
+    # colon), when it has more than one: what names a sentence mark (`inline_runs._sentence_mark`).
+    parts: tuple[BBox, ...] = ()
     # An outlined mark with another one just left of it on its row (`_mark_crowded`): a glyph
     # of a formula, never a list bullet.
     crowded: bool = False

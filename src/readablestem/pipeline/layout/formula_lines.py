@@ -10,7 +10,8 @@ which marks stand on which line, for every place that groups outlined marks
 A group's ink is merged into bands, one per run of marks whose paths overlap vertically. A
 tall mark (a bracket, a brace, a radical) across two lines merges them into one band. Each band
 goes with the row of the page's text it stands beside (`_lines_by_rows`), as a raster picture's
-lines do. Two such lines are different formulas (`_kept_together`) when either has words beside
+lines do, and takes its limits and scripts with it; ink farther from every such row is a line with
+no text of its own. Two lines are different formulas (`_kept_together`) when either has words beside
 it (an inline formula belongs to its own line, and is cut from the display lines above and below
 it), when the lower one starts a list item (an item tag at its left: `lists.is_item_tag`, the one
 recogniser the list code reads, so "(a)", "c)" and "49. [T]" are told from a formula's own
@@ -28,11 +29,12 @@ picture of each holds only its own marks.
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Sequence
 from typing import Protocol
 
 from readablestem.core.types import BBox, union
-from readablestem.pipeline.layout.drawings import is_equation_number
+from readablestem.pipeline.layout.drawings import RULE_THICKNESS, is_equation_number
 from readablestem.pipeline.layout.glyphs import _Char
 from readablestem.pipeline.layout.lists import is_item_tag
 from readablestem.pipeline.layout.shared import _Path, _Row
@@ -42,6 +44,10 @@ from readablestem.pipeline.layout.shared import _Path, _Row
 # for a raster picture); a list marker is at the line's left within MARKER_REACH row sizes.
 BESIDE_COVER = 0.6
 MARKER_REACH = 3.0
+# Ink over or under a line is part of it (a limit, a script, an accent) within this many row
+# sizes: TeX sets a limit's baseline 0.6 em under its sign, which leaves 0.3 em over a small
+# letter. The ink of the next line of text is 0.4 and more away.
+PART_REACH = 0.35
 
 
 class Prose(Protocol):
@@ -118,7 +124,9 @@ def _lines_by_rows(
     bands: Sequence[Sequence[_Path]], rows: Sequence[_Row], has_prose: Prose
 ) -> list[list[_Path]]:
     """`bands` grouped by the row of text each stands beside (`_beside`, the row it overlaps
-    most); a band beside no row (a sum's limit, an accent) goes with the nearest band that is."""
+    most). A band beside no row is part of the nearest line that is beside one (a sum's limit, an
+    accent) when the ink from it to that line is unbroken (`_touches`); else it is a line with no
+    text of its own, a display over or under the sentence."""
     boxes = [_box_of(band) for band in bands]
     owners: dict[int, _Row] = {}
     for i, box in enumerate(boxes):
@@ -127,18 +135,29 @@ def _lines_by_rows(
             owners[i] = max(beside, key=lambda r: min(r.y1, box[3]) - max(r.y0, box[1]))
     lines: list[list[_Path]] = []
     last: _Row | None = None
-    for band, box in zip(bands, boxes, strict=True):
+    for i, (band, box) in enumerate(zip(bands, boxes, strict=True)):
         near = min(
             owners,
             key=lambda k: max(boxes[k][1] - box[3], box[1] - boxes[k][3]),
             default=None,
         )
         row = None if near is None else owners[near]
+        if near is not None and row is not None:
+            between = boxes[min(i, near) : max(i, near) + 1]
+            if not all(_touches(a, b, row.size) for a, b in itertools.pairwise(between)):
+                row = None
         if not lines or row is not last:
             lines.append([])
         lines[-1].extend(band)
         last = row
     return lines
+
+
+def _touches(above: BBox, below: BBox, size: float) -> bool:
+    """Are two consecutive bands parts of one line of text of `size`: within PART_REACH, or
+    either is a bar alone, whose numerator and denominator stand farther off in a display?"""
+    bar = min(above[3] - above[1], below[3] - below[1]) <= RULE_THICKNESS
+    return bar or below[1] - above[3] <= PART_REACH * size
 
 
 def _ink(row: _Row) -> str:

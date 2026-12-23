@@ -1498,8 +1498,15 @@ An OpenStax formula is drawn as filled outlines, one path per glyph, so it has n
 finds it by its ink ("Math drawn as outlines", below) and it goes to the equation step as a picture, like
 a pasted one: nothing in the PDF names its characters, so its reading is held against no text and
 carries the note `equation.no_text_layer`. A sentence mark drawn in that ink (MathJax draws the comma
-after a formula with it) is in the picture, and an inline reading drops it at its end like any other
-(`equation_step.strip_trailing_punctuation`).
+after a formula with it) is the sentence's, as a typed one is: the prompt that reads a formula with its
+line says to leave it out, so the text has it or nobody reads it. Its shape names it
+(`inline_runs._edge_marks`): a dot on the baseline at the right end of the formula is a full stop, one
+with a tail a comma, two make a colon or a semicolon, a hook over one a question mark; a bracket after a
+sentence mark closes the sentence's, and a short bar next to a word is its hyphen ("x-axis"). The mark
+joins the row as a character, and the rules for typed marks do the rest (`_trim_run`,
+`_clear_of_punctuation`). A bracket the sentence opens right after a formula stays in the text
+(`_with_stretches`). Known limit: a drawn bracket that closes the sentence's with no sentence mark before
+it stays in the picture.
 
 ### Answer options and right-to-left text
 
@@ -1776,7 +1783,8 @@ math by the document's evidence; the equation step's own tiers then decide it.
   between them ("Solve ."). An inline formula
   is a stretch of a row made of outline ink, raster equation pictures, the row's own math
   characters and nothing prose. Small drawings whose every path is an outlined mark of math
-  (`_outline_glyphs`, one of them with a curve), within 12 pt of each other and with no
+  (`_outline_glyphs`: a glyph, or a bar, root, bracket or brace grown with its formula, up to
+  `FORMULA_RULE_PT`; one of them with a curve), within 12 pt of each other and with no
   character of the page's text between them, are pictures that `_equation_pictures` places
   like a small raster picture of an equation: in a line with prose on either side or beside it
   they join the row as one character (`PICTURE_CHAR`, classed as math), and
@@ -1860,8 +1868,10 @@ math by the document's evidence; the equation step's own tiers then decide it.
   `page._leftover_drawings` (the unread groups that become display blocks) and
   `inline_runs._row_pieces` (rasters keep the lane cut above). The paths of a group are merged into
   vertical bands, and each band goes with the row of text it stands beside: words, an item tag
-  at its left or an equation number at its right. A band beside no row (a sum's limit) goes with
-  the nearest band that has one. Each
+  at its left or an equation number at its right. A band beside no row is part of
+  the nearest line that has one (a sum's limit, a numerator) when no gap on the way to it is over
+  `PART_REACH` (0.35 of the text's size; a bar alone keeps what is above and below it), and
+  is otherwise a line with no text of its own: a display over or under the sentence. Each
   boundary between two consecutive lines is decided on its own (`_kept_together`): it is cut
   when either line has words beside it (`_words_beside`: an inline formula belongs to its own
   line, so it is cut from the display lines above and below it), when the lower line starts

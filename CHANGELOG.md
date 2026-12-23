@@ -98,10 +98,12 @@
 - A matching question the model calls no table is written as text without a question: the numbers its
   items open with ("3. ____") are labels, not values that would lose their column.
 - Tables a tagged PDF states are read with their merged cells (`ColSpan`, `RowSpan`). A table with one merged cell was refused before, and its grid guessed from the page.
-- The table finder has 13 fewer constants and 300 fewer lines. Gone: splitting one box into two
+- The table finder has 12 fewer constants and 210 fewer lines. Gone: splitting one box into two
   tables, the numbered question cut off a box, and the frames joined when the detector is stopped.
   One test with two limits says a box is a picture where there were three tests, and one rule says
-  what a "Table N" line proves. Two unruled tables in one box now stay one table.
+  what a "Table N" line proves. What one drawn cell holds, a shade with no
+  text on it or a formula drawn as outlines, no longer makes a schedule, a form or a book's table
+  of values a picture. Two unruled tables in one box now stay one table.
 - The rows above the first rule drawn across a table are its header, also when they hold numbers
   ("Region | 2019 | 2020"): a value in the first row kept it from being marked.
 - A table with no caption is called "Untitled table 1 of 2" to a screen reader, not "Table 2 of 4",
@@ -123,6 +125,11 @@
   heading, an underlined link or neither, and so is one with a word beside it on the open page; a
   panel with any other drawing in it is one picture. A list of ions or of reactions on one line is
   one formula.
+- Layout: a full stop, comma, colon, semicolon, question mark or hyphen drawn after such a
+  formula is in the sentence again, and so is a bracket the sentence opens after one. A panel with a
+  brace as tall as the cases it holds is text, not one picture. A display drawn on the line over or
+  under a sentence no longer joins the sentence's own formula and scrambles its words.
+- Inline maths: the article of "X = a real number" is the sentence's again, not part of "X = a".
 - Layout: an equation number belongs to the nearest line of math in its column that has none, one
   rule in place of five. A digit between tall brackets ("B(1/2, ...)" read "(1 )") is no longer
   taken for the number of its formula and left out of it.
