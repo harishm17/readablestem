@@ -3706,7 +3706,12 @@ an edit or an error, and when `tools=1`) with, in this order:
   counts, the student file), the file says "Page 1 of the original PDF was left out of this
   file." in its note, links to elements on it are taken off at render, and the job page lists the
   notice `page_omitted`. A page that was kept whole as an image comes off `image_only_pages` while it is out (a job whose only such pages were left out no longer has the "Pages kept as pictures" note). The last page left cannot be left out. **Put page N back** moves it all
-  home; Undo does the same.
+  home; Undo does the same. A paragraph that runs over an edge of the page is cut there
+  (`core/page_parts.py`): the page's own words and formulas go, the words on the pages beside it
+  stay as paragraphs with a copy of the decision, and putting the page back makes the paragraph
+  whole again unless one of its pieces was changed meanwhile (`OmittedPage.cut`). A result stored
+  before 0.5.38 does not say where the break is: the paragraph then stays with the page it starts
+  on, and the message says so.
 
 Every one of these is a write like a decision: the job row is locked, the stored result changed,
 a `ReviewEdit` stored, `jobs.html_stale` set (the HTML is made again when asked for), the review

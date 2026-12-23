@@ -437,6 +437,9 @@ so a heading is not, and a line that starts a block is not).
    of the pages after `page` up to `last_page` right after the joined paragraph (`marks_after`),
    never inside it, so the markers stay in order and continuous (Page 1, Page 2, Page 3) and the
    next element on the last page gets none; `pipeline/combine.py` maps `last_page` with `page`.
+   `Element.later_parts` holds, for each page after the first, where its words begin in the text and
+   their box; the offsets move with the text like any span's (`core/inline.py`). A text can be cut
+   there again (`core/page_parts.py`), which is what leaving one of its pages out does.
    The review carry (`web/carry.py`, `carry_edits.py`) matches a revised upload by content and
    never by element id, since a join shifts the ids after it.
 

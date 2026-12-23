@@ -30,7 +30,10 @@
   a background too. The check took any large drawing for a figure and skipped the text on it, so it
   did not run at all on a PDF printed from a browser, and its reviewer was told that nothing in the
   PDF could confirm the text. It now skips only the figures layout made.
-- Review: leaving out a page keeps the formulas of a paragraph that starts on the page before.
+- Review: leaving out a page takes exactly that page's words. A paragraph that runs over its edge is
+  cut there and is whole again when the page is put back. Before, such a paragraph went or stayed as
+  a whole with the page it starts on, so words of the next page were lost or words of the page left
+  out stayed. A joined paragraph now says where each page's words begin (`Element.later_parts`).
 - The privacy page can state that change before it starts: a picture of every page of a PDF, with the
   page's own text, is sent to the model that reads it. Once it is on, the rows it covers are not listed
   beside it, and the dated list keeps the day each kind of material was first named.

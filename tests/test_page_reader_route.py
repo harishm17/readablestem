@@ -21,6 +21,7 @@ from image_page_support import block, cell, math, png_of, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
+    ConversionOptions,
     DocumentResult,
     Element,
     Kind,
@@ -1153,9 +1154,57 @@ def test_a_paragraph_over_a_break_beside_a_reader_page_is_joined_when_both_pages
     (formula,) = [e for e in joined.elements if e.parent_id == first.id]
     assert formula.page == 1 and inline_marker(formula.id) in (first.text or "")
     assert [html.count(f'id="pagebreak-{n}"') for n in (1, 2, 3)] == [1, 1, 1]
-    # Page 2 left out: the paragraph stands on page 1 and keeps its formula.
-    page_edits.omit_page(joined, 1, pages=3)
-    assert {first.id, formula.id} <= {e.id for e in joined.elements}
+    # Page 2 left out takes its own words and formula from both paragraphs and no others, however
+    # the join was made; put back, both paragraphs are whole again.
+    for result, own in ((off, ("Mango", "Quince")), (joined, ("Reader0", "Reader end"))):
+        texts = sorted(e.text or "" for e in result.elements)
+        page_edits.omit_page(result, 1, pages=3)
+        assert not any(said(result, word) for word in own)
+        assert all(said(result, f"Zebra{i}") == 1 for i in range(8))
+        assert said(result, "wombat0") == 1
+        assert all(said(result, f"Walrus{i}") == 1 for i in range(1, 6))
+        assert {e.page for e in result.elements} == {0, 2} and spans(result) == []
+        page_edits.restore_page(result, 1)
+        assert sorted(e.text or "" for e in result.elements) == texts
+        assert spans(result) == [(0, 1), (1, 2)]
+
+
+@pytest.mark.parametrize(
+    ("under", "head", "joined"),
+    [
+        ("", "far end of the rail.", True),
+        # A footnote written as a paragraph: which of the two goes on is not known.
+        ("<p>1 See the manual for the mass of each cart</p>", "far end of the rail.", False),
+        # A word the reader doubts is shown beside its own page.
+        ("", 'far end of the <mark class="unsure" data-alt="nail">rail</mark>.', False),
+    ],
+)
+def test_a_paragraph_over_a_break_between_scans_is_joined_only_when_nothing_is_unclear(
+    under: str, head: str, joined: bool
+):
+    def page(html: str, **says: bool) -> str:
+        return f"<page_html>{html}</page_html><page_report>{json.dumps(says)}</page_report>"
+
+    answers = iter(
+        [
+            page(f"<p>The cart rolls toward the</p>{under}", continues_to_next=True),
+            page(f"<p>{head}</p><p>It stops.</p>", continues_from_previous=True),
+        ]
+    )
+    doc = pymupdf.open(stream=scan_pdf())
+    doc.insert_pdf(pymupdf.open(stream=scan_pdf()))
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    result = run.convert_pdf(
+        doc.tobytes(),
+        settings=settings(feature_page_reader=True),
+        client=FakeVisionClient(
+            budget=budget, text_responders={"page_reader": lambda request: next(answers)}
+        ),
+        options=ConversionOptions(image_pages=True),
+        concurrency=1,
+    ).result
+    cart = next(e for e in result.elements if "The cart rolls" in (e.text or ""))
+    assert ("far end of the rail" in (cart.text or "")) is joined
 
 
 def test_a_maths_page_of_another_size_is_built_in_its_own_frame():

@@ -7,8 +7,9 @@ lowered runs (`script_runs`) and marked runs (`runs`: struck text), and transcri
 through a change of the text (a reviewer's text
 edit, the ids rewritten when parts are combined), that empties them, or that writes them
 (`pipeline.inline_text`, the LaTeX reader) goes through this module instead of naming the
-fields one by one. So a span kind added to `Element` is added here once, and no edit,
-combine or writer can lose it silently by not knowing its field.
+fields one by one. The places where a further page's words begin (`Element.later_parts`) are
+points of the text too and move with the spans. So a span kind added to `Element` is added
+here once, and no edit, combine or writer can lose it silently by not knowing its field.
 
 - `spans`: every span of an element, by field, for a writer;
 - `moved`: every span moved to where its words are after a change of the text, with what
@@ -34,6 +35,8 @@ from readablestem.core.types import Element, Link, Note, Run, ScriptRun
 SPAN_FIELDS = ("links", "script_runs", "runs")
 # The field of the notes (points).
 NOTE_FIELD = "notes"
+# The field of the page breaks inside the text (points).
+PARTS_FIELD = "later_parts"
 
 type Span = Link | ScriptRun | Run | Note
 # Where the span [start, end) of the old text is in the new one, or None when its words are
@@ -121,12 +124,16 @@ def moved(
             continue
         notes.append(note.model_copy(update={"at": at}))
     update[NOTE_FIELD] = notes
+    places = [(part, point_moved(move, part.at, length)) for part in element.later_parts]
+    update[PARTS_FIELD] = [
+        part.model_copy(update={"at": at}) for part, at in places if at is not None
+    ]
     return update, dropped
 
 
 def cleared() -> dict[str, Any]:
     """The update that takes every span off an element (its text is gone)."""
-    return {name: [] for name in (*SPAN_FIELDS, NOTE_FIELD)}
+    return {name: [] for name in (*SPAN_FIELDS, NOTE_FIELD, PARTS_FIELD)}
 
 
 def add(element: Element, span: Span) -> None:

@@ -954,6 +954,14 @@ class PageGlyphs(BaseModel):
     left_out: dict[str, list[tuple[int, int]]] = Field(default_factory=dict)
 
 
+class LaterPart(BaseModel):
+    """Where the words of a further page begin in a text that goes on over page breaks."""
+
+    page: int = Field(ge=0)  # 0-based
+    at: int = Field(ge=0)  # offset into `Element.text` of the page's first character
+    bbox: BBox  # the part's own box, on its page
+
+
 class Element(BaseModel):
     """Something on a page, in document reading order."""
 
@@ -1023,6 +1031,10 @@ class Element(BaseModel):
     # on its own page. A writer that marks page breaks writes the markers of the pages in
     # between before or after the element, never inside it.
     last_page: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    # ... and where each later page's words begin in `text`, so the text can be cut at the break
+    # (`core.page_parts`: a page left out takes its own words with it, and no others). Moved by
+    # `core.inline` with the spans. Empty on a result stored before the field existed.
+    later_parts: list[LaterPart] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Elements read from an image of a scanned or handwritten page (ADR 0007): how sure the
     # page reader said it was of this block. None for every element that came from a text
     # layer. The review tier of such an element's fix follows it (`pipeline.image_page`).
@@ -1312,6 +1324,15 @@ class PageType(BaseModel):
         return self.untrusted_chars + self.unseen_chars
 
 
+class CutText(BaseModel):
+    """A text over page breaks that was cut because one of its pages was left out: as it was,
+    and the pieces made of it. Putting the page back makes it whole again when no piece has
+    changed since."""
+
+    whole: Element
+    pieces: list[Element]
+
+
 class OmittedPage(BaseModel):
     """A page the reviewer left out of review and of the student file (T3-16): a blank
     page, a cover. Its elements, fixes and notices are moved here, out of the result's
@@ -1325,6 +1346,7 @@ class OmittedPage(BaseModel):
     # The page was listed in `DocumentResult.image_only_pages` (kept whole as an image): it
     # is taken off that list while it is out, and put back on it with the page.
     image_only: bool = Field(default=False, exclude_if=lambda v: not v)
+    cut: list[CutText] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 class LeftOutBlock(BaseModel):

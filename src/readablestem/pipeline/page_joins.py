@@ -15,14 +15,17 @@ Two parts are joined only when every one of these holds; anything unclear leaves
   picture, says nothing.
 - **They meet at the break.** The later part is the first text on its page. The first part is
   the last of its page's running text: on a typed page the block that holds the last line of the
-  text's flow as layout found it (a footnote may stand after it), on any other the last block.
+  text's flow as layout found it (a footnote may stand after it), on any other the last block,
+  when no other block of that last run of text could go on in the later part too (a footnote
+  written as a paragraph may stand under the sentence that does: which one goes on is not known).
   A figure or a table may stand between them, as in layout's join: they float to the top or the
   foot of a page. No heading or display equation does.
 - **They are one text.** Two paragraphs, or a list item and the words layout's test says are the
   rest of it (the reader gives every item a marker, so an item it wrote is a new one), made the
   same way (`medium`, `role`), whose words go on by layout's test (`joins.text_goes_on`).
-- **Nobody has to look at the later part.** A decision shows the picture of the page its element
-  stands on, so a part with a required decision of its own stays on its page.
+- **Nobody has to look at the later part.** A decision or a note shows the picture of the page its
+  element stands on, so a part with a required decision, a doubt or a note the first part does not
+  have stays on its page.
 
 Where neither page was built after all (the reader's answer could not be used), layout's test alone
 decides, as it does for any two pages layout read.
@@ -32,14 +35,15 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import takewhile
 
 from readablestem.core import inline
-from readablestem.core.types import BBox, Element, Fix, Kind
+from readablestem.core.types import BBox, Element, Fix, Kind, LaterPart
 from readablestem.pipeline import image_page
 from readablestem.pipeline.layout.context import PageBreak
 from readablestem.pipeline.layout.elements import REASON_JOINED_PAGES
 from readablestem.pipeline.layout.joins import text_goes_on
-from readablestem.pipeline.page_reader_build import PageReport
+from readablestem.pipeline.page_reader_build import OMITTED_WORDS_REASON, PageReport
 
 _TEXT = (Kind.PARAGRAPH, Kind.LIST_ITEM)
 _FLOATS = (Kind.FIGURE, Kind.TABLE)
@@ -122,7 +126,12 @@ def _parts(
         holds = [e for e in before if at is not None and _holds(e, at.tail, boxes[page])]
         tail = holds[-1] if holds else None
     else:
-        tail = next((e for e in reversed(before) if e.kind not in _FLOATS), None)
+        run = takewhile(lambda e: e.kind in (*_TEXT, *_FLOATS), reversed(before))
+        text = [e for e in run if e.kind in _TEXT]
+        tail = text[0] if text else None
+        rest = (first.text or "") if first is not None else ""
+        if any(text_goes_on(e.text or "", rest) for e in text[1:]):
+            return None
     if page + 1 not in built:
         head = by_id.get(at.head_id) if at is not None else None
     if tail is None or head is None or tail.kind not in _TEXT or head.kind is not Kind.PARAGRAPH:
@@ -139,10 +148,20 @@ def _parts(
     alike = (tail.medium, tail.role, tail.preformatted) == (head.medium, head.role, False)
     if not alike or head.term_end is not None or tail.last_page not in (None, page):
         return None
-    fix = out.fixes.get(head.id)
-    if fix is not None and fix.review == "required":
+    if head.doubts or _notes(head, out.fixes) - _notes(tail, out.fixes):
         return None
     return (tail, head) if text_goes_on(tail.text or "", head.text or "") else None
+
+
+def _notes(element: Element, fixes: Mapping[str, Fix]) -> set[str]:
+    """What a person is asked or told about the element, by code: its failed checks, and a
+    decision they have to make."""
+    fix = fixes.get(element.id)
+    notes = {OMITTED_WORDS_REASON} & set(element.reasons)
+    if fix is not None:
+        notes |= {c.code or c.name for c in fix.checks if not c.passed}
+        notes |= {"required"} if fix.review == "required" else set()
+    return notes
 
 
 def _holds(element: Element, point: tuple[float, float], page: BBox) -> bool:
@@ -173,6 +192,11 @@ def _merge(out: Joined, tail: Element, head: Element, line_break: LineBreak) -> 
         update={
             "text": text,
             **{name: [*kept[name], *moved[name]] for name in kept},
+            "later_parts": [
+                *kept["later_parts"],
+                LaterPart(page=head.page, at=shift, bbox=head.bbox),
+                *moved["later_parts"],
+            ],
             "doubts": [*tail.doubts, *head.doubts],
             "owned_glyphs": [*tail.owned_glyphs, *head.owned_glyphs],
             "reasons": list(reasons),
