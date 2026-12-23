@@ -584,17 +584,6 @@ table is an item yet) and `regions.table_refusal` judges each proposal against i
   is not a unit or a month. `12 Metres`, `2 kg`, `2.5 Kilograms`, `0.5 s`, `10 October
   2026`, `9.8 metres per second`, a bare `2.4` and numeric table cells are paragraphs. A
   title starts with a capital letter after any number, so a bold `2 kg` is not one either.
-- **Plain numbered lines in sequence** (`joins._promote_numbered_lines`). A regular
-  body-size line that reads `3 Forces` (a bare integer of one or two digits, a capital
-  after it, up to eight words, no closing punctuation, not a quantity) is a paragraph on
-  its own, because a bare integer at body size is too often a quantity or a list line. It
-  is a heading, with the weak `"standalone numbered line"` evidence (an optional note,
-  never `"numbered section"`), when the document corroborates it: the next such line in the
-  same type carries the next integer, with a paragraph of two lines or more between them
-  (a run of short numbered lines is a list), in the same column. One `3 Forces` alone stays
-  a paragraph. A line that opens like an exercise or a question (`1 Find the final speed of
-  the cart`, `2 What is the mass`: a verb from a fixed list of imperatives, or a question
-  word) is never a candidate, since problem sets are content.
 - Section numbers are evidence: `2.3`, `2.3.1`, `Chapter 2`, `IV.` are
   `"numbered section"`; `1.` and `A)` are `"list-style number"` because lists start that way.
   In a larger font any section number counts (`3 Forces` is a chapter title); at body size
@@ -1802,7 +1791,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   same crop and keeps its equation number as a label; one lone glyph (fewer than two members) is
   a mark, not a formula, and goes to the leftover sweep. Underlines, strike lines and boxes have
   no curved glyph in them; dots alone are skipped (`_dots`: a Lewis structure's electrons);
-  bullets are found by `_drawn_bullet` (a `_drawn_bullet` that is not crowded), which is false for a
+  bullets are found by `_drawn_bullet` (a `_bullet_mark` that is not crowded), which is false for a
   small fill-only mark with a neighbor within `FORMULA_GAP` on its row (`_Path.crowded`,
   `_mark_crowded`: the glyphs of a formula packed on a line), and
   `_DrawnBullets` skips them too. Five definitions go with it:
@@ -3903,10 +3892,8 @@ the zoom drops so it fits (one pixel of headroom absorbs MuPDF's rounding).
   list, then the document's own spelling, "Paragraph text" above). A compound of technical
   words that is neither in the list nor written whole or hyphenated elsewhere in the
   document (`eigen-` / `vector`, written nowhere else) still loses its hyphen.
-- **Plain body-size numbered headings with a bare integer** (`3 Forces` in body text,
-  not bold) are headings only in a sequence (`3 Forces`, `4 Energy` with text between);
-  one alone, a sequence with a gap, and any run with no paragraph between are paragraphs.
-  They are found when bold (as weak evidence) or in a larger font.
+- **Plain body-size numbered headings with a bare integer** (`3 Forces` in body text, not bold)
+  are paragraphs, unless the model that reads the page's order calls the line a heading.
 - **Bold table header cells** (`Time`, `Distance`) of a table the detector missed can
   still become weak headings (an optional note; a group decision if the same header
   repeats); numeric cells no longer do. In a detected table they are header cells.
