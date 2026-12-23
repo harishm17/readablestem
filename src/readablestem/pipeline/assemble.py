@@ -136,7 +136,10 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # 14: a page marker comes once in nested lists; every table and figure description has a name of its
 # own; a blank in a table cell or caption is said "blank"; units, quantities and chemical formulas
 # carry the MathML intent a screen reader needs; every spelling of a formula is the same MathML.
-RENDER_VERSION = 14
+# 15: a table with no caption is named "Untitled table 1 of 2"; a bold digit keeps its bold; what is
+# chemistry is decided once, so fewer upright letters and more formulas typed in one group carry
+# chemistry's intent; a formula in a caption, a note or a heading of a LaTeX or Word file is MathML.
+RENDER_VERSION = 15
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII

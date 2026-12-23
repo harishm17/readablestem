@@ -11,7 +11,7 @@ on it. The pipeline that feeds it is in docs/steps.md.
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="generator" content="ReadableSTEM, pipeline 0.5.36">
+<meta name="generator" content="ReadableSTEM, pipeline 0.5.37">
 <meta name="readablestem-render" content="6">   (assemble.RENDER_VERSION: an older page is made again)
 <meta name="readablestem-version" content="b9487b-12">   (the version id, only when the caller gives one)
 <meta name="dcterms.modified" content="2026-11-10">      (the day of the last change, UTC)

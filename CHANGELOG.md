@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## Pipeline 0.5.37, render 15, speech 7 (2026-12-22): Opus 5.6 and Sonnet 5.6 read every page, and rules made for single files are gone
+
 - Figures: one prompt instead of six (10,648 words to 1,155), with a short part added for an exam. It
   sets no length for a long description and no size for a table.
 - Figures: a table is asked for in one field; its values are held against the figure's own text by
@@ -11,10 +13,12 @@
 - An exam's figure is sent the labels the PDF prints in it, as any other figure is.
 - The Anthropic SDK is 2.25 (was 1.15). It sends API version 2026-10-21 and the key as a bearer
   token; what each request asks is byte for byte what it was.
-- Ready for Opus 5.6 and Sonnet 5.6, on neither: both have prices and the refusal fallback, and an
-  answer the provider stopped because it never matched its schema is asked once more.
-- A page or a figure close-up that the page reader's model refuses is asked once of Sonnet 5.5 when
-  the reader is on another model; the page is recorded under the model that answered.
+- Opus 5.6 and Sonnet 5.6 answer every question; no 5.5 model and no Haiku is asked, and the
+  settings refuse a 5.5 model in any role. The recorded answers the tests replay were asked again on
+  5.6. An answer the provider stopped because it never matched its schema is asked once more.
+- A request a model refuses is asked once of the other 5.6 model (a page or a figure close-up the
+  page reader's model refuses goes to Opus 5.6) and recorded under the model that answered; the
+  provider's own switch to an older model is off.
 - `ANTHROPIC_STEP_MODELS` gives one step (equation, figure, table, page order, page reader) a model
   and an effort of its own. It replaces `PAGE_READER_MODEL`. A model that is neither the main nor
   the cheap one is asked at the main effort, not the cheap one.
