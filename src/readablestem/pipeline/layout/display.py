@@ -678,7 +678,7 @@ def _equation_regions(rows: list[_Row], rules: list[_Path]) -> list[_Region]:
     1. Lines: rows touching one fraction bar or radical (numerator, denominator,
        radicand) and the main row at the bar's height, plus rows side by side on one
        baseline, are one line. Equation numbers ("2.4", "(3)") are not in any line:
-       each goes to the line it sits beside (`_number_beside`), nearest centre first.
+       each goes to the nearest line that has none (`_number_distance`).
     2. Equations: a line joins the equation above it when the gap is at most
        MAX_LINE_GAP x font size, they overlap horizontally, at most one of them has an
        equation number, and the line either continues the one above (starts with "="
