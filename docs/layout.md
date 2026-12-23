@@ -1802,7 +1802,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   same crop and keeps its equation number as a label; one lone glyph (fewer than two members) is
   a mark, not a formula, and goes to the leftover sweep. Underlines, strike lines and boxes have
   no curved glyph in them; dots alone are skipped (`_dots`: a Lewis structure's electrons);
-  bullets are found by `_drawn_bullet` (a `_drawn_bullet` that is not crowded), which is false for a
+  bullets are found by `_drawn_bullet` (a `_bullet_mark` that is not crowded), which is false for a
   small fill-only mark with a neighbor within `FORMULA_GAP` on its row (`_Path.crowded`,
   `_mark_crowded`: the glyphs of a formula packed on a line), and
   `_DrawnBullets` skips them too. Five definitions go with it:
