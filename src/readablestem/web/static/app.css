@@ -194,7 +194,7 @@ main :is(.fix-list, .done-list, .bulk-preview) > li { max-width: none; }
 .lede { font-size: var(--step-2); line-height: 1.5; color: var(--ink); }
 
 /* Buttons (primary, secondary, danger, small, disabled, link) are in controls.css, shared with
-   the listening player and the showcase. */
+   the listening player. */
 .inline-form { display: inline; margin: 0; max-width: 100%; }
 .tool-section .inline-form { display: block; }
 .plain-list { list-style: none; margin: 0; padding: 0; }
@@ -266,7 +266,7 @@ summary::marker { color: var(--accent); }
 .field { margin: 0 0 var(--space-4); }
 .field label { display: block; font-weight: 700; margin-bottom: var(--space-1); }
 .hint { color: var(--ink-muted); margin: 0 0 var(--space-2); }
-input[type="text"], input[type="email"], input[type="number"], textarea, select, input[type="file"] {
+input[type="text"], input[type="search"], input[type="email"], input[type="number"], textarea, select, input[type="file"] {
   font: inherit;
   max-width: 100%;
   min-height: 2.75rem;
@@ -1494,7 +1494,7 @@ details.option-group[open] .group-change { display: none; }
    a label, the equation on a small sheet of paper, what a screen reader says, one Play button. */
 .diff-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); margin: var(--space-4) 0 0; }
 .diff-row { min-width: 0; }
-.diff-row h3 { margin: 0 0 var(--space-2); line-height: var(--lh-ui); color: var(--ink-muted); }
+.diff-row :is(h3, h4) { margin: 0 0 var(--space-2); line-height: var(--lh-ui); color: var(--ink-muted); }
 .sheet { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-3); --ink: var(--paper-ink); --ink-muted: var(--paper-ink-muted); --accent: var(--paper-accent); --focus-outline: var(--paper-focus-outline); --focus-halo: var(--paper-focus-halo); }
 .diff-eq { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 14rem; max-width: 100%; min-height: 7rem; }
 .diff-eq img { display: block; max-width: 100%; height: auto; }
@@ -1509,6 +1509,27 @@ details.option-group[open] .group-change { display: none; }
 @media (min-width: 48rem) {
   .diff-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-7); }
 }
+
+/* The demo beside its PDF (/demo/compare). The converted side is drawn by the document's own
+   stylesheet (/demo/compare/document.css); only the box round it is ours. */
+.compare-page { margin-bottom: var(--space-7); }
+.compare-page .panes { align-items: start; margin-bottom: var(--space-6); }
+/* A page is shorter than what it became: it stays in view beside it where it fits. */
+@media (min-width: 52rem) and (min-height: 54rem) { .compare-page .pane:first-child { position: sticky; top: var(--space-4); } }
+.compare-reading { margin-top: var(--space-6); }
+.compare-sheet { display: block; line-height: 0; background: var(--paper); border: 1px solid var(--border-control); }
+.compare-sheet img { display: block; width: 100%; height: auto; }
+.compare-doc { padding: var(--space-4); border: 1px solid var(--border-subtle); }
+.compare-question { margin: var(--space-4) 0 var(--space-5); max-width: var(--prose-max); }
+.compare-question h4 { margin: 0 0 var(--space-1); }
+.compare-crop img, .compare-eq img { display: block; max-width: 100%; height: auto; background: var(--paper); }
+.compare-eq img { margin: 0 auto; }
+.compare-crop img { border: 1px solid var(--border-subtle); }
+.compare-facts dt { font-weight: 700; }
+.compare-facts dd { margin: 0 0 var(--space-3); }
+.compare-facts ul { margin: 0; }
+.compare-eq { overflow-x: auto; }
+.compare-eq math { font-size: 1.25em; }
 
 .proof-strip { margin: 0 0 var(--space-5); max-width: none; }
 .proof-set { margin: 0 0 var(--space-3); color: var(--ink-muted); font-size: var(--step-0); }

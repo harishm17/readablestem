@@ -1,6 +1,5 @@
 /* ReadableSTEM design tokens: fonts, color, type, space, radius, widths.
-   Shared by the web app (app.css), the error pages and the static showcase (site/), so a
-   change here reaches every page. The system is written up in DESIGN.md.
+   Shared by the web app (app.css) and the error pages, so a change here reaches every page. The system is written up in DESIGN.md.
 
    - Fonts are self-hosted (static/vendor/fonts, SIL Open Font License; see vendor/README.md):
      Source Sans 3 for text and for headings on app screens, Source Serif 4 600 for headings

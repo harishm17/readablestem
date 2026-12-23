@@ -9,6 +9,12 @@
   link's table (`login_links`) stays until the next release, because 0.5.37 deletes from it when an
   account is deleted; `alembic check` leaves it out (`web.database.TABLES_WITHOUT_A_MODEL`).
 - `CRON_TOKEN` is out of `.railway/railway.ts`: 0.5.37 starts without it, 0.5.35 does not.
+- Web: `/demo/compare` shows pages of the stored demo beside their PDF, the questions a person would be
+  asked about them, and equations read aloud from the PDF and from the page. It replaces the separate
+  static site: `site/`, `make site`, its build step in the image and its tests are gone, and every
+  `/showcase/` address answers 301 to the page that took its place.
+- `/limits` says how a registered test's documents and answer keys are fixed, and links stemcheck.
+- `demo rerender` no longer takes `--no-note`, which only the removed examples used.
 
 ## Pipeline 0.5.37, render 15, speech 7 (2026-12-22): Opus 5.6 and Sonnet 5.6 read every page, and rules made for single files are gone
 

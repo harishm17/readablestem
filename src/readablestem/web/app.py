@@ -88,6 +88,7 @@ from readablestem.web.routes import (
     bulk,
     bundle,
     courses,
+    demo_compare,
     dev,
     discovery,
     edits,
@@ -594,6 +595,7 @@ def create_app(
         courses,
         record,
         listen,
+        demo_compare,
         discovery,
     ):
         routers.append(module.router)

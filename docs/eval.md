@@ -894,14 +894,24 @@ with the real models. It shows the pipeline's proposals as they come, including 
 would fix. A `--fake` build is marked as a placeholder and `ops launch-check` flags it.
 
 ```
-uv run readablestem demo build --page 2-2-speed-and-velocity --max-usd 1.00
+uv run readablestem demo build --page 2-3-position-vs-time-graphs --max-usd 1.00
 ```
 
 It prints the page to PDF, converts it, and writes `index.html` (the converted page with a
 short note saying it is a precomputed demo of an OpenStax CC BY page, with attribution
 and a link to the original), `report.json` (the `DocumentResult` without the HTML) and
 `source.pdf` (the exact input) to `src/readablestem/web/demo/`. Pages outside the
-gold set are looked up live and pass the same license gate as `gold fetch`.
+gold set are looked up live and pass the same license gate as `gold fetch`. What follows a new
+demo is in [web.md](web.md), "The demo and the public pages".
+
+When only the output changes (the assembler, the stylesheet) and the models' answers do not,
+write the page again from the stored result, with no model and no cost. The report keeps the
+stored answers and the pipeline version that made them:
+
+```
+cd src/readablestem/web/demo
+uv run readablestem demo rerender report.json source.pdf index.html
+```
 
 ### Runs keep their recordings
 

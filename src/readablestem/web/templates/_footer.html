@@ -29,15 +29,14 @@
   "guide-compare": ("/guides/readablestem-mathpix-latexml", "Choosing a tool"),
   "open-source": ("/terms#open-source", "Open source"),
   "source": (source_url, "Source code"),
-  "examples": ("/showcase/examples/", "Worked examples"),
-  "method": ("/showcase/method/", "Method and limits"),
+  "demo-compare": ("/demo/compare", "The demo beside its PDF"),
   "feedback": (feedback_href|default(""), feedback_label|default("")),
   "contact": ("mailto:" ~ (contact_email or ""), "Contact"),
   "author": ("https://harishmanoharan.com/?ref=readablestem", "Harish Manoharan"),
 } %}
 {% set marks = {
   "help": ("help", "help-review", "help-latex"),
-  "demo": ("demo",), "posting": ("posting",), "status": ("status",), "privacy": ("privacy",),
+  "demo": ("demo",), "demo-compare": ("demo-compare",), "posting": ("posting",), "status": ("status",), "privacy": ("privacy",),
   "terms": ("terms",), "limits": ("limits",), "offices": ("offices",), "guides": ("guides",),
   "guide-ada": ("guide-ada",), "guide-compare": ("guide-compare",),
 } %}
@@ -84,12 +83,9 @@
       <div>
         <h2 class="card-title">Product</h2>
         <ul>
-          {% for key in ("demo", "help", "posting", "status") %}
+          {% for key in ("demo", "demo-compare", "help", "posting", "status") %}
           <li>{{ link(key) }}</li>
           {% endfor %}
-          {% if showcase_on %}
-          <li>{{ link("examples") }}</li>
-          {% endif %}
         </ul>
       </div>
       <div>
@@ -113,9 +109,6 @@
         <ul>
           <li>{{ link("source") }}</li>
           <li>{{ link("open-source") }}</li>
-          {% if showcase_on %}
-          <li>{{ link("method") }}</li>
-          {% endif %}
           {% if feedback_href is defined %}
           <li>{{ link("feedback") }}</li>
           {% endif %}

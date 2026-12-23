@@ -2267,7 +2267,7 @@ def region_image(request: Request, job_id: str, element_id: str, user: UserDep) 
             # The same sizes as marks.css, so the crop and the proposal under it line up.
             sizes = resolve_page_sizes(request, job_id, user, result, slot_held=True)
             pdf, kept = _lazy_upload(request, job_id, user)
-            png = _render_region(pdf, element, fix, sizes.get(element.page), kept)
+            png = render_item_region(pdf, element, fix, sizes.get(element.page), kept)
     except page_images.RenderFailed as exc:
         return _render_failed(job_id, exc, fix.kind.value)
     return _png(png)
@@ -2281,7 +2281,7 @@ def _lazy_upload(
     return (lambda: _upload(request, job_id, user)), _upload_ref(request, job_id, user)
 
 
-def _render_region(
+def render_item_region(
     pdf: bytes | Callable[[], bytes],
     element: Element,
     fix: Fix,

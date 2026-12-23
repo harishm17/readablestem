@@ -104,6 +104,8 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/style` | dev/test only | The tokens and components on one page for the screenshot and axe checks; 404 in production (`web/dev_only.py`) |
 | GET `/demo` | anyone | `web/demo/index.html` if present (served with the sandbox CSP, an `ETag` and `Cache-Control: public, max-age=3600`, and a 304 for a matching `If-None-Match`: "Security headers"), else a "being prepared" page |
 | GET `/demo/listen` | anyone | "Listen as a student" for the stored demo: the transcript of what a screen reader roughly says, with the player ("Listen as a student", below); `noindex`, read-only |
+| GET `/demo/compare`, `/demo/compare/document.css`, `/demo/compare/pictures/{name}.png` | anyone | A few pages of the stored demo beside their PDF, the questions a person would be asked (not live), and equations read aloud from both (`routes/demo_compare.py`; "The demo and the public pages") |
+| GET `/showcase`, `/showcase/{rel}` | anyone | 301 to where that page of the old static site went (`OLD_SHOWCASE` in `routes/discovery.py`); any other address there goes to `/demo/compare` |
 | GET `/guides` | anyone | The list of the guides below it, each with an audience line, its summary and date (`seo.GUIDES`); in the sitemap, `llms.txt` and the footer. The comparison guide ("Choosing a tool for STEM course files") opens with a short decision list by file and need, then the table; its Inputs cell and the landing, limits, ADA, offices and privacy pages name LaTeX source only when `latex_source` is on |
 | GET `/privacy`, `/terms` | anyone | Each opens with a short summary (privacy: a retention table, `_retention_table.html`, the default and every exception, from the settings; terms: "In short"). The beta wording, describing the real behavior (hourly purge, the `backup` service's daily database dumps kept about 6 days). `readablestem ops launch-check` lists any unfinished wording left on the public pages |
 | GET `/privacy/retention` | anyone | The retention summary, a one-page HTML download for an office (`retention_summary.html`): what is kept, for how long, who receives it and the deletion rules, from the same settings, data list (`offices.data_items`), recipients and `_deletion_rules.html` as `/privacy` and `/security`. Linked from `/privacy` and `/security` |
@@ -1728,7 +1730,7 @@ read it as the `strings` global; Python modules import it). The words:
   model to read it again" and the allowance line is "Model reads today: N of M". "The AI
   service" is kept only for the status page's line about the provider answering.
 - **sample** is the practice document in the app ("Open the sample document"); **demo** is the
-  public page `/demo`; **example** is a worked example in the showcase.
+  public page `/demo`.
 - **document**, never "job", in anything a person reads: the messages of a budget stop and
   the `readablestem ops` reports too (names in code, such as `job_usd` or `MAX_USD_PER_JOB`,
   stay). **Notification** is the browser's; **notes** are the list on the document page.
@@ -2056,9 +2058,7 @@ office is `/for-accessibility-offices`; change the sheet and that page together.
 Three blind reviewers asked for a way to hear roughly what a screen reader will say before
 sharing a file. `GET /jobs/{id}/listen` (access `view`: the owner and anyone the document is
 shared with; a stranger gets the same 404 as for a made-up id) and `GET /demo/listen`
-(public, the stored demo) show a **listening transcript** and an optional player. The
-showcase site has one per example (`site/build.py` writes `examples/<id>/listen.html` when
-the site is built, with the same component and the same script).
+(public, the stored demo) show a **listening transcript** and an optional player.
 
 - **The transcript** is built on the server from the final HTML in reading order, with no
   model call: the page title and language, the skip link, landmarks, headings with their level
@@ -2119,8 +2119,8 @@ the site is built, with the same component and the same script).
   not drawn there, and a large picture's `<img>` is `loading="lazy"`, so it is not fetched
   either. Every item also has a link, "Student page", to its place on `/jobs/{id}/view`
   (`Item.anchor`: the id of the element the item came from, else the nearest element before it
-  that has one, else the top of the page); the demo and the showcase pages have no student page
-  and show no link.
+  that has one, else the top of the page); the demo has no student page
+  and shows no link.
 - **The player** uses the browser's Web Speech API (a static file under `script-src
   'self'`). The transport is Play (which becomes Pause), Previous and Next, and stays in view;
   Play starts at the lesson. Under "More controls": Stop, Play from the beginning, next
@@ -2167,7 +2167,7 @@ the site is built, with the same component and the same script).
   same with its own press. The sentences are in `WORDS` at the top of `static/listen.js`.
 - **Where it is offered.** The job page (beside "Preview the student version", and as the
   "Check how it sounds" step of "Before you post"), the review screen's finish line and list,
-  the demo's note, the showcase examples, `/help/posting#listen`. On the review screen (split
+  the demo's note, `/help/posting#listen`. On the review screen (split
   view, list view and "accept many") a **Hear this** button beside an equation plays the
   proposal's reading and then how the PDF's text layer reads (`speech_diff.read_text_layer`);
   beside a figure it plays the alt text, beside a heading its level and text
@@ -4143,6 +4143,51 @@ label, a visible border in forced-colors mode, and the marked symbol is underlin
 colored. `tests/test_web_inventory.py` and `tests/test_web_inventory_browser.py` (keyboard only,
 axe at 1440 and 390 px, 44 px at 320 px, forced-colors) cover it.
 
+## The demo and the public pages
+
+**The stored demo** is three committed files in `web/demo/`: `report.json` (the result),
+`index.html` (the page) and `source.pdf`. `/demo`, `/demo/listen`, `/demo/compare`, the sample
+document and the landing page's "Hear the difference" all come from them. No page asks a model.
+
+`/demo/compare` shows the parts named at the top of `routes/demo_compare.py`: `PAGES` (pages of the
+PDF) and `EQUATIONS` (element ids). The page's text says nothing about the document that is not
+read from the result. Its pictures are drawn by the first request for each and kept in memory; only the
+pictures the page shows have an address. The converted side is the demo's own HTML under the demo's own
+stylesheet, held to its box. An id the result no longer has is left out of the page, and
+`tests/test_demo_compare.py` fails.
+
+After converting the demo again (`readablestem demo build`, [eval.md](eval.md) "Public demo"):
+
+1. Run `tests/test_demo_compare.py`. If it fails, choose new `PAGES` and `EQUATIONS`. Look at the page
+   either way: the choice is editorial.
+2. Run `scripts/hero_assets.py` and `scripts/hero_screenshot.py`, and commit what they write. Both name
+   the equation they use.
+3. Commit, then run `scripts/page_dates.py` and commit `page_dates.json`.
+
+**Search engines and AI crawlers.** `PUBLIC_PAGES` in `web/seo.py` is the one list of public pages:
+path, title, blurb and the files the page's text comes from. The sitemap, `/llms.txt` and the
+structured data read it, and every other page is `noindex`. A page's date is in
+`web/page_dates.json`, written from `git log` by `scripts/page_dates.py` (the Docker image has no
+`.git`); run it after changing a page's text. `tests/test_web_seo.py` fails when a page's files
+changed after its date. It needs the full history, so it is skipped in CI's shallow checkout: run
+the full suite locally before a release.
+
+**Pictures of the product.** `DESIGN.md` records the visual system; `/style` (dev and test only) shows
+every component.
+
+- The hero's picture is `web/static/hero/product.png`: `/demo` in Chromium at a fixed 720 x 462
+  window, light theme, scrolled to the paragraph that leads into equation 2.4
+  (`scripts/hero_screenshot.py`). It is shown whole and links to `/demo`. At 320 px it is 288 px
+  wide, so its small text is a picture of the page, not something to read. Take it again when the
+  demo or the student page looks different ([deploy-railway.md](deploy-railway.md), "Ship a new version").
+- "Hear the difference" is built by `scripts/hero_assets.py` from `web/demo/`: a crop of one
+  equation, its text layer, MathML, readings and a font subset, written to `web/static/hero/` and
+  `vendor/fonts/`.
+- The proof tiles on `/limits` and the comparison chart come from `web/proof_facts.py`, which reads the
+  newest registered report into `proof_facts.json`.
+- The icons and the social card are drawn from `web/static/icon.svg` by `scripts/brand_icons.py`,
+  offline. Run it after a change to the mark, the accent or the card's words.
+
 ## Security headers
 
 Every response (`web/security.py`):
@@ -4162,8 +4207,11 @@ Cache-Control: no-store            (everything except /static/; page images:
                                     with an ETag)
                                    (/static/: public, max-age=31536000, immutable for
                                     hashed names and vendor/ files, public, max-age=3600
-                                    with an ETag otherwise; /demo and /showcase/ pages:
-                                    public, max-age=3600 with an ETag and 304s)
+                                    with an ETag otherwise; /demo: public,
+                                    max-age=3600 with an ETag and 304s; the pictures
+                                    and stylesheet of /demo/compare: public,
+                                    max-age=86400, at addresses that change with the
+                                    demo's files)
 Strict-Transport-Security: max-age=31536000; includeSubDomains   (production only)
 ```
 
@@ -4213,8 +4261,8 @@ Static files are cached for a year under names that change with their content: p
 for `/static/app.<12 hex>.css` and `.js` (`web/assets.py`, `static_url`; the hash is the
 file's SHA-256, read again only when the file changes), `vendor/` files carry their version
 in the name, and anything else is kept for an hour and then checked with its ETag (304, no
-body, when nothing changed). The demo (688 KB) and the showcase pages are the same for
-everyone, so they carry an ETag (a hash of the body) and `max-age=3600` too (`assets.cached_html`; a visit the server counts, `/demo?hm_id=`, is
+body, when nothing changed). The demo (688 KB) is the same for
+everyone, so it carries an ETag (a hash of the body) and `max-age=3600` too (`assets.cached_html`; a visit the server counts, `/demo?hm_id=`, is
 revalidated every time with `no-cache`, still a 304, so cached hits are not lost);
 only pages of a signed-in person stay `no-store`. The math font is sent as
 WOFF2 (392 KB, against 733 KB for the OpenType file kept beside it). Our own script, `web/static/app.js`, places error summary links (below), shows times in

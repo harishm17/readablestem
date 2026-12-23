@@ -463,6 +463,7 @@ SECTIONS: dict[str, str] = {
     "/account": "account",
     "/admin": "admin",
     "/demo": "demo",
+    "/demo/compare": "demo-compare",
     "/help": "help",
     "/help/review": "help-review",
     "/help/latex": "help-latex",
@@ -560,7 +561,6 @@ def render(
         # Signed-in pages (everything that is not a public page) get the compact footer.
         "compact_footer": current_user(request) is not None
         and not seo.is_indexable(request.url.path),
-        "showcase_on": seo.SHOWCASE_DIR.is_dir(),
         # Product analytics (web.analytics): off unless ANALYTICS_ENABLED; the events queued
         # by the page before are handed to its loader once.
         "analytics_on": ctx.settings.analytics_enabled,

@@ -19,7 +19,7 @@ The converted output and the review step are shown, not claimed: the site shows 
 
 ## Operating Context
 - Live at readablestem.com as a free beta (Python, FastAPI, server-rendered Jinja templates, plain CSS (tokens, app, controls), htmx; deployed on Railway). Sign-in with Google (or Microsoft for set-up universities).
-- Public pages: landing, /demo (a stored conversion of OpenStax Physics 2.3), /limits, /help/posting, guides (ADA Title II, comparison with Mathpix and LaTeXML), /for-accessibility-offices, privacy, terms, status. App pages: upload, documents, job page, review (split and list), Symbols, account. A static showcase is built from `site/`.
+- Public pages: landing, /demo (a stored conversion of OpenStax Physics 2.3), /demo/compare (pages of it beside the PDF), /limits, /help/posting, guides (ADA Title II, comparison with Mathpix and LaTeXML), /for-accessibility-offices, privacy, terms, status. App pages: upload, documents, job page, review (split and list), Symbols, account.
 - Strict Content-Security-Policy: no inline scripts, no outside requests, fonts and scripts self-hosted. Converted student documents are separate files and are sandboxed.
 
 ## Capabilities and Constraints
