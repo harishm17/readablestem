@@ -58,7 +58,8 @@
   anything else is drawings. It is no longer refused as handwriting because its marks are simple
   curves.
 - Columns are found in any script that parts words with spaces (Greek, Cyrillic, Hebrew, Arabic),
-  and on pages of four or more: such pages were read line by line across the gutters.
+  and on pages of four or more: such pages were read line by line across the gutters. A line drawn
+  across the columns ends them: what stands above it is read before what stands below it.
 - A line at the head or foot of a page is left out only when other pages of the file show it: a
   number that counts up with the pages, or the same words at the same place. A last answer such
   as "150" or "mild" was dropped as a page number without a notice. An instruction set like the
@@ -97,11 +98,10 @@
 - A matching question the model calls no table is written as text without a question: the numbers its
   items open with ("3. ____") are labels, not values that would lose their column.
 - Tables a tagged PDF states are read with their merged cells (`ColSpan`, `RowSpan`). A table with one merged cell was refused before, and its grid guessed from the page.
-- The table finder has 19 fewer constants and 440 fewer lines. Gone: splitting one box into two tables,
-  strips that some cells cross, the numbered question cut off a box, and the frames joined when the
-  detector is stopped. One test says a box is a picture (four drawn shapes with no text on them, or
-  pictures over 5 % of it) where there were three, and one rule says what a "Table N" line proves.
-  Two unruled tables in one box now stay one table.
+- The table finder has 13 fewer constants and 300 fewer lines. Gone: splitting one box into two
+  tables, the numbered question cut off a box, and the frames joined when the detector is stopped.
+  One test with two limits says a box is a picture where there were three tests, and one rule says
+  what a "Table N" line proves. Two unruled tables in one box now stay one table.
 - The rows above the first rule drawn across a table are its header, also when they hold numbers
   ("Region | 2019 | 2020"): a value in the first row kept it from being marked.
 - A table with no caption is called "Untitled table 1 of 2" to a screen reader, not "Table 2 of 4",
@@ -111,6 +111,21 @@
   decoration"), with an optional note. A chart, a diagram or a captioned figure called decorative
   still asks.
 - Alternative text has one limit, 300 characters. The note at 150 is gone.
+- A drawn rule in one column of a page is told from the blank of a line in the other by the page's
+  region tree, on any layout the tree reads; a second search for a gutter is gone.
+- In a PDF, a formula keeps the bold vector at its edge: **k** in "2 i − 3 k" was cut off as the
+  unit of the number, and **A** in "A = 2 i" was left in the sentence as the article "A".
+- A printed page with an icon beside its figures is no longer kept as a picture with a decision
+  because a figure on it has curves that look like pen strokes: the icon is a figure of its own,
+  and only pen marks outside every figure keep the page.
+- Layout: eleven rules for single files are gone. A formula drawn as outlines in a shaded panel
+  (a textbook's worked example) is read in its sentence whether the panel has a rule under its
+  heading, an underlined link or neither, and so is one with a word beside it on the open page; a
+  panel with any other drawing in it is one picture. A list of ions or of reactions on one line is
+  one formula.
+- Layout: an equation number belongs to the nearest line of math in its column that has none, one
+  rule in place of five. A digit between tall brackets ("B(1/2, ...)" read "(1 )") is no longer
+  taken for the number of its formula and left out of it.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 

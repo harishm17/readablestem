@@ -97,6 +97,9 @@ ROW_RULE_SPAN = 0.5  # a horizontal rule covers at least this share of the box w
 COLUMN_RULE_SPAN = 0.35  # a vertical rule covers at least this share of the box height
 MIN_GRID_LINES = 3  # lines with text in two or more columns for a table without rules
 MIN_ALIGNMENT = 0.75  # share of a column's cells that line up (left, right or centre)
+CROSSED_MIN_LINES = 5  # lines with cells on both sides of a gap that a few lines' cells cross
+CROSSED_MAX = 3  # most cells that may cross it ...
+CROSSED_SHARE = 4  # ... and for each of them this many lines with cells on both sides
 ALIGN_TOL = 2.0  # cells line up when their edges (or centres) are this close
 EDGE_GAP = 0.5  # x the table's text size: how close under the box a cut line sits
 EDGE_SIZE_TOLERANCE = 0.6  # pt: the line's glyphs are the table's size, within this
@@ -158,6 +161,8 @@ SCRIPT_CELL = 0.8  # x the text size: smaller cells are scripts or labels of a s
 SMALL_TEXT = 0.7  # x the page's text size: lettering this small in a box made here is a diagram
 PICTURE_MARKS = 4  # drawn shapes with no text on them that make a box a picture, not a table
 PICTURE_SHARE = 0.05  # ... or images and curves covering this share of it
+CHART_MARKS = 12  # ... and a detector's box a chart, though its text keeps to columns
+IMAGE_SHARE = 0.2  # ... and the share for a detector's box: a table may hold pictures
 PICTURE_REACH = 30.0  # pt round a box made here whose shapes count too: a legend beside its plot
 MATH_SHARE = 0.6  # share of the lines with a relation or operator that makes a block maths
 TURN_MIN_CHARS = 60  # a page needs this much text to be turned
@@ -1292,9 +1297,15 @@ def _rules(view: _PageView, box: BBox, size: float) -> tuple[list[float], list[f
     return rows, [x for i, x in enumerate(cols) if i == 0 or x - cols[i - 1] > RULE_JOIN]
 
 
-def _gutters(segs: list[_Seg], extent: float) -> list[tuple[float, float]]:
-    """x-intervals no cell crosses: column gaps. A line holding one cell that spans most of the
-    text (a title row, a note) is left out; it does not cut the columns."""
+def _gutters(
+    segs: list[_Seg], extent: float, *, tolerant: bool = True
+) -> tuple[list[tuple[float, float]], bool]:
+    """x-intervals no cell crosses: column gaps, and whether one of them is a strip that a few
+    cells cross (`_gap_in_spite_of_labels`; `tolerant` off: none is). A line holding one cell
+    that spans most of the text (a title row, a note) is left out; it does not cut the columns."""
+    if not segs:
+        return [], False
+    tolerated = False
     per_line: dict[int, list[_Seg]] = {}
     for seg in segs:
         per_line.setdefault(seg.line, []).append(seg)
@@ -1309,9 +1320,33 @@ def _gutters(segs: list[_Seg], extent: float) -> list[tuple[float, float]]:
     depth = 0
     for (x, step), (following, _) in pairwise(events):
         depth += step
-        if depth == 0 and following - x >= GUTTER_PT:
+        if following - x < GUTTER_PT:
+            continue
+        if depth == 0:
             gaps.append((x, following))
-    return gaps
+        elif tolerant and 1 <= depth <= CROSSED_MAX and _gap_in_spite_of_labels(used, x, following):
+            # The strips a label's end splits one gap into are one gap.
+            if gaps and gaps[-1][1] == x:
+                x = gaps.pop()[0]
+            gaps.append((x, following))
+            tolerated = True
+    return gaps, tolerated
+
+
+def _gap_in_spite_of_labels(used: Sequence[_Seg], x: float, following: float) -> bool:
+    """Is the white strip from `x` to `following`, which a few cells cross, a column gap all the
+    same? Labels set across the columns of some rows (a group's name, a note, "Total") would
+    otherwise take away a gap that at least `CROSSED_MIN_LINES` other lines, `CROSSED_SHARE`
+    for each of these rows, have cells on both sides of. A cell that only ends in the strip (the
+    longest entry of a column) is the ragged edge of that column, not a label across a gap."""
+    crossing = [s for s in used if s.x0 < x - 0.5 and s.x1 > following + 0.5]
+    covering = [s for s in used if s.x0 < following - 0.5 and s.x1 > x + 0.5]
+    if not crossing or len(crossing) != len(covering):
+        return False
+    before = {s.line for s in used if s.x1 <= x + 0.5}
+    after = {s.line for s in used if s.x0 >= following - 0.5}
+    beside = len((before & after) - {s.line for s in crossing})
+    return beside >= CROSSED_MIN_LINES and CROSSED_SHARE * len(crossing) <= beside
 
 
 def _word_gutters(words: Sequence[_Word], lines: int, x0: float, x1: float) -> list[float]:
@@ -1391,6 +1426,7 @@ class _Grid:
     crossings: int  # words a vertical rule runs through
     texts: list[str]  # each visual line's text (for leaders), never logged
     cuts: list[float] = field(default_factory=list)  # x positions between the columns
+    tolerated: bool = False  # a cut is a strip that a few cells cross (`_gutters`)
 
     @property
     def strong(self) -> bool:
@@ -1439,6 +1475,7 @@ def _text_grid(
     box: BBox,
     column_rules: list[float],
     *,
+    tolerant: bool = True,
     picks: dict[int, list[int]] | None = None,
 ) -> _Grid:
     """The grid of the glyphs in `box`, or of the glyphs of `picks` (what a table takes, whose
@@ -1456,7 +1493,7 @@ def _text_grid(
     size = statistics.median([s.size for s in segs]) if segs else 10.0
     text_x0 = min((s.x0 for s in segs), default=box[0])
     text_x1 = max((s.x1 for s in segs), default=box[2])
-    gaps = _gutters(segs, text_x1 - text_x0)
+    gaps, tolerated = _gutters(segs, text_x1 - text_x0, tolerant=tolerant)
     # A white gap cuts where no drawn rule runs through it.
     cuts = [
         (g0 + g1) / 2
@@ -1483,7 +1520,7 @@ def _text_grid(
             by_line.setdefault(seg.line, set()).add(seg.columns[0])
     grid_lines = sum(1 for cols in by_line.values() if len(cols) >= 2)
     texts = [" ".join(s.text for s in segs if s.line == i) for i in range(len(lines))]
-    return _Grid(
+    grid = _Grid(
         segs,
         words,
         len(lines),
@@ -1494,7 +1531,16 @@ def _text_grid(
         crossings,
         texts,
         cuts,
+        tolerated,
     )
+    if tolerated:
+        # A strip that a few cells cross only rescues a box whose grid is not one already: what
+        # the plain reading made of it (and the tests that follow, a numbered system of
+        # equations among them) stays as it was.
+        plain = _text_grid(view, box, column_rules, tolerant=False)
+        if plain.strong:
+            return plain
+    return grid
 
 
 def _toc(grid: _Grid, min_lines: int = 4) -> bool:
@@ -1582,8 +1628,9 @@ def _sparse_stack(grid: _Grid, row_rules: Sequence[float], page_width: float) ->
     return True
 
 
-def judge(proposal: Proposal, view: _PageView) -> Judgement:
-    """Keep a proposed box as a data table, or say why not (`DROPPED` codes).
+def judge(proposal: Proposal, view: _PageView, *, tolerant: bool = True) -> Judgement:
+    """Keep a proposed box as a data table, or say why not (`DROPPED` codes). `tolerant` off:
+    no white strip that a few cells cross is a column gap (`_gutters`).
 
     The box first grows to the drawn table around it (`_snap`, `_extend`): the detector
     often stops at the text, or at the header row of a blank table. Rules are evidence
@@ -1598,7 +1645,7 @@ def judge(proposal: Proposal, view: _PageView) -> Judgement:
     # Grown by a row or a column, not just to a border a few points away.
     extended = any(abs(a - b) > size for a, b in zip(box, snapped, strict=True))
     row_rules, column_rules = _rules(view, box, size)
-    grid = _text_grid(view, box, column_rules)
+    grid = _text_grid(view, box, column_rules, tolerant=tolerant)
     verdict = Judgement(
         "no_grid",
         box,
@@ -1610,7 +1657,9 @@ def judge(proposal: Proposal, view: _PageView) -> Judgement:
     )
     if not grid.segs:
         return verdict
-    caption = _has_caption(view, box)
+    # A "Table N" line under a box may be the next table's: it names a box whose columns a
+    # strip that a few cells cross made only when it stands over it.
+    caption = _has_caption(view, box, above=grid.tolerated)
     ruled = not grid.background_rules and (
         len(row_rules) >= 3
         or len(column_rules) >= 3
@@ -1640,10 +1689,15 @@ def judge(proposal: Proposal, view: _PageView) -> Judgement:
     )
     # In a box the layout model proposed, text that keeps to its columns on half the lines is a
     # table with pictures or drawn marks in its cells; nothing vouches for a box made here.
+    # Plotted marks by the dozen are a chart even there: its labels line up like cells.
     held = not own and grid.strong and grid.grid_lines >= 0.5 * grid.lines
-    if (not held and _picture(view, box, PICTURE_REACH if own else 1.0)) or (
-        own and grid.size < SMALL_TEXT * view.body_size
-    ):
+    if own:
+        picture = _picture(view, box, PICTURE_MARKS, PICTURE_SHARE, reach=PICTURE_REACH)
+    elif held:
+        picture = _picture(view, box, CHART_MARKS, math.inf)
+    else:
+        picture = _picture(view, box, PICTURE_MARKS, IMAGE_SHARE)
+    if picture or (own and grid.size < SMALL_TEXT * view.body_size):
         verdict.verdict = "figure"
     elif _toc(grid, 3 if own else 4):
         verdict.verdict = "toc"
@@ -1678,8 +1732,40 @@ def judge(proposal: Proposal, view: _PageView) -> Judgement:
                 dropped = _text_block_dropped(grid, view.width, caption, columns_of_prose=True)
                 if dropped:
                     verdict.verdict = dropped
+        elif grid.tolerated:
+            # Columns that a strip crossed by a few cells made (`_gutters`) are asked what the
+            # boxes made here are asked: the line numbers of an algorithm, a list of blanks.
+            plain = _text_grid(view, box, column_rules, tolerant=False)
+            if not ((ruled and plain.weak and not own) or ruled_cells or captioned or sparse):
+                dropped = _text_block_dropped(grid, view.width, caption)
+                if dropped:
+                    verdict.verdict = dropped
+        if (
+            verdict.verdict == TABLE
+            and grid.tolerated
+            and not (ruled_cells or sparse)
+            and _running_text(grid, box)
+        ):
+            # Lines of a paragraph across the columns: a table with the text under it in the
+            # box, which a strip a few cells cross made one box of.
+            verdict.verdict = "page_text"
+        if (
+            verdict.verdict == TABLE
+            and grid.tolerated
+            and grid.columns == 2
+            and not ruled
+            and not caption
+        ):
+            # Two columns, one of them made by a strip that a few lines cross, with no rule and
+            # no "Table N" line: labelled lines with a heading or a note at the margin among
+            # them (questions and their parts, terms and their meanings, a dialogue).
+            verdict.verdict = "no_grid"
     if verdict.verdict != TABLE:
         verdict.reasons.clear()
+        if grid.tolerated:
+            # Such a strip only adds tables: a box it does not make one is judged as if the
+            # strip were not a gap, so a box that was a table on the plain reading stays one.
+            return judge(proposal, view, tolerant=False)
     return verdict
 
 
@@ -1860,14 +1946,14 @@ _RELATION = frozenset(
 )
 
 
-def _picture(view: _PageView, box: BBox, reach: float) -> bool:
-    """Ink in the box that is no table's, neither a rule nor the shade behind text:
-    `PICTURE_MARKS` drawn shapes (plotted lines, dots, bars, arrows), those `reach` points
-    round it included, or curves and images over `PICTURE_SHARE` of the box."""
+def _picture(view: _PageView, box: BBox, limit: int, share: float, reach: float = 1.0) -> bool:
+    """Ink in the box that is no table's, neither a rule nor the shade behind text or a
+    picture: `limit` drawn shapes (plotted lines, dots, bars, arrows), those `reach` points
+    round it included, or curves and images over `share` of the box."""
     x0, y0, x1, y1 = box
     area = max(_area(box), 1.0)
     covered = sum(_area(_intersection(shape, box)) for shape in [*view.images, *view.curves])
-    if covered >= PICTURE_SHARE * area:
+    if covered >= share * area:
         return True
 
     def near(shape: BBox) -> bool:
@@ -1876,7 +1962,7 @@ def _picture(view: _PageView, box: BBox, reach: float) -> bool:
 
     marks = sum(1 for c in view.curves if near(c))
     shapes = [f for f in view.fills if near(f) and _area(f) < 0.5 * area]
-    if marks + len(shapes) < PICTURE_MARKS:
+    if marks + len(shapes) < limit:
         return False
     text = [
         ((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2)
@@ -1884,12 +1970,13 @@ def _picture(view: _PageView, box: BBox, reach: float) -> bool:
         for c in chars
         if not c.blank
     ]
+    text += [((i[0] + i[2]) / 2, (i[1] + i[3]) / 2) for i in view.images]
     for f in shapes:
         # Shading is drawn in pieces, a word or a space each: text just beside a piece is on it.
         marks += not any(f[0] - 4 <= x <= f[2] + 4 and f[1] <= y <= f[3] for x, y in text)
-        if marks >= PICTURE_MARKS:
+        if marks >= limit:
             return True
-    return marks >= PICTURE_MARKS
+    return marks >= limit
 
 
 def _running_text(grid: _Grid, box: BBox) -> bool:
@@ -1928,13 +2015,33 @@ def _numbered(grid: _Grid) -> bool:
     first = min((m.line for m in grid.segs), default=0)
     if any(re.match(r"^(?:Algorithm|Listing)\s+\d", m.text) for m in grid.segs if m.line == first):
         return True
-    labels = [m.text for m in grid.segs if m.columns == (0,)]
-    others = [m for m in grid.segs if m.columns and m.columns[0] != 0]
-    return (
+    readings = [
+        (
+            [m.text for m in grid.segs if m.columns == (0,)],
+            [m for m in grid.segs if m.columns and m.columns[0] != 0],
+        )
+    ]
+    if grid.tolerated:
+        # A strip that a few cells cross is often an indent (the levels of a nested list: "b.",
+        # then "i.", "ii." one level in): the label of an item is also the cell that opens a line
+        # with another cell after it.
+        count = Counter(m.line for m in grid.segs)
+        opening: dict[int, _Seg] = {}
+        for m in grid.segs:
+            if count[m.line] >= 2 and (m.line not in opening or m.x0 < opening[m.line].x0):
+                opening[m.line] = m
+        readings.append(
+            (
+                [m.text for m in opening.values()],
+                [m for m in grid.segs if m.line in opening and opening[m.line] is not m],
+            )
+        )
+    return any(
         len(labels) >= 2
         and sum(bool(_ENUMERATION.match(t)) for t in labels) >= 0.7 * len(labels)
         and bool(others)
         and sum(_wordy(m.text) for m in others) >= 0.5 * len(others)
+        for labels, others in readings
     ) or (
         len([m for m in grid.segs if m.line == first and re.match(r"^\([a-z]\)", m.text)]) >= 2
     )  # (a) ... (b) ... side by side: subfigure captions

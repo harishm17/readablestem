@@ -12,6 +12,7 @@ typeset by TeX (`page_type.producer_hint`), not to a Chromium print of MathML.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 import pymupdf
 
@@ -46,6 +47,17 @@ def test_a_list_with_an_ellipsis_is_one_formula():
     assert found(
         "The index runs over i = 1, ..., S in every one of the sums that we write down."
     ) == ["i = 1, ..., S"]
+
+
+def test_a_bold_vector_at_the_edge_of_a_formula_is_neither_an_article_nor_a_unit():
+    def fill(page):
+        letters = [("Take ", "helv"), ("A", "hebo"), (" = 2 ", "helv"), ("i", "hebo")]
+        letters += [(" + 4 ", "helv"), ("j", "hebo"), (" + 3 ", "helv"), ("k", "hebo")]
+        line(page, 100, *letters, (" as the vector from the tail to the head.", "helv"))
+
+    elements = analyze(one_page(fill)).elements
+    formula = next(e.text for e in elements if e.kind == Kind.EQUATION)
+    assert unicodedata.normalize("NFKC", formula or "") == "A = 2 i + 4 j + 3 k"
 
 
 def _row(text: str):

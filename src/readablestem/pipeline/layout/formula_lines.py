@@ -5,8 +5,7 @@ Outlined marks are grouped into formulas by distance alone (`figures._cluster` a
 ink of formulas on different lines of text would be one picture, and the reading would take it
 for one formula, the words around it in the wrong order. `lines_of` is the one place that says
 which marks stand on which line, for every place that groups outlined marks
-(`figures._inline_formulas` and `_formulas_in_a_box`, `page._leftover_drawings`,
-`inline_runs._row_pieces`).
+(`figures._inline_formulas`, `page._leftover_drawings`, `inline_runs._row_pieces`).
 
 A group's ink is merged into bands, one per run of marks whose paths overlap vertically. A
 tall mark (a bracket, a brace, a radical) across two lines merges them into one band. Each band

@@ -8,7 +8,7 @@ from __future__ import annotations
 import bisect
 import math
 from collections import Counter
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Any, cast
@@ -64,14 +64,12 @@ from readablestem.pipeline.layout.figures import (
     _backdrop,
     _bond_ends,
     _bonds,
-    _bullet_mark,
     _centre_inside,
     _claim_labels,
     _cluster,
     _connected,
     _drawn_bullet,
     _formula_picture_box,
-    _fragment_figures,
     _inline_formulas,
     _join_panels,
     _label_owners,
@@ -94,7 +92,6 @@ from readablestem.pipeline.layout.furniture import (
     MARGIN_PLACE_BAND,
     _blanks,
     _clip_box,
-    _margin_zone,
     _MarginFilter,
     _norm_margin,
     _page_value,
@@ -107,7 +104,6 @@ from readablestem.pipeline.layout.inline_runs import (
     _equation_pictures,
     _mark_code_runs,
 )
-from readablestem.pipeline.layout.order import _find_gutter
 from readablestem.pipeline.layout.shared import (
     _Block,
     _box_key,
@@ -193,7 +189,7 @@ def _accepted(
     if not proposals:
         return proposals
     kept = _split_furniture(page, frags, margins, paths)[0]
-    tree = regions._tree_of(page, kept, paths, (), document)
+    tree = regions.tree_of(page, kept, paths, (), document)
     taken = {frags[i].bbox for table in proposals for i in table.lines if i < len(frags)}
     accepted = []
     for table in proposals:
@@ -215,17 +211,13 @@ def _prepare_rows(
     """The page's rows without its running headers, footers, page numbers and watermarks,
     its region tree, and the rows so dropped (a figure may claim some back as labels:
     `_figure_labels`)."""
-    height = page.rect.height
     kept, dropped = _split_furniture(page, frags, margins, rules)
     document.ledger(cast(int, page.number)).drop(
         "furniture", (c.gid for f in dropped for c in f.chars)
     )
-    # The page's regions, from the fragments (regions.py). No gutter orders the page here, but a
-    # rule at the head of one column must still not become the blank of a line in the other (it
-    # would reach across the channel). Margin lines (an unrepeated header, a centred footer) say
-    # nothing about columns.
-    body = [f.bbox for f in kept if not f.vertical and _margin_zone(f, height) is None]
-    _mark_blanks(kept, rules, _find_gutter(body))
+    # The page's regions, from the fragments (regions.py): once for the blanks of the lines, if
+    # there is a rule to ask about, and again with the blanks in them.
+    _mark_blanks(kept, rules, lambda: regions.tree_of(page, kept, rules, tables, document))
     rows, tree, rest = regions.prepare(page, kept, dropped, rules, tables=tables, document=document)
     return rows, tree, rest
 
@@ -239,7 +231,7 @@ _ROW_CACHES = tuple(n for n, v in vars(_Row).items() if isinstance(v, cached_pro
 
 
 def _mark_blanks(
-    rows: list[_Row], paths: Sequence[_Path], gutter: tuple[float, float] | None = None
+    rows: list[_Row], paths: Sequence[_Path], tree_of: Callable[[], regions.RegionTree]
 ) -> None:
     """A rule drawn under a gap in a row, or after its last word, is a blank to fill in
     (SW36): the row gets `BLANK_LOW_LINES` underscores there, which the text pass marks as a
@@ -248,7 +240,8 @@ def _mark_blanks(
     text over or under it (a fraction bar, a brace) or that meets another drawn line is no
     blank; nor is the bar of a radical or the straight part of a brace, which TeX draws as a
     rule beside the sign's own glyphs (`_sign_pieces`), nor a rule the row is parted from
-    (`_parted`: by the gutter, or by a drawn line such as a plot's axis). Done on the lines'
+    (another column of the page's region tree, `tree_of`; or `_parted`, by a drawn line such as
+    a plot's axis). Done on the lines'
     fragments, before they are merged, so the lines are made with the blank in them; the
     rows are changed in place."""
     rules = [
@@ -260,6 +253,7 @@ def _mark_blanks(
     ]
     if not rules:
         return
+    tree = tree_of()
     index = _RowIndex([r for r in rows if not r.vertical and not r.diagonal])
     found: dict[int, tuple[_Row, list[BBox]]] = {}
     for rule in rules:
@@ -276,7 +270,10 @@ def _mark_blanks(
             ]
             if baseline_rules.classify(rule.bbox, ink).kind != "blank":
                 continue
-            if not _parted(rule.bbox, row, paths, gutter):
+            beside = (rule.bbox[0], row.y0, rule.bbox[2], row.y1)
+            if tree.column_of(beside) != tree.column_of(row.bbox):
+                continue
+            if not _parted(rule.bbox, row, paths):
                 found.setdefault(id(row), (row, []))[1].append(rule.bbox)
                 break
     for row, boxes in found.values():
@@ -299,19 +296,15 @@ def _sign_pieces(row: _Row) -> bool:
     return bool(ink) and all(c.c in _SIGN_PIECES or _MATH_SYMBOL_FONT.match(c.font) for c in ink)
 
 
-def _parted(
-    rule: BBox, row: _Row, paths: Sequence[_Path], gutter: tuple[float, float] | None
-) -> bool:
-    """Whether something stands between the rule and each glyph of the row beside it: the
-    page's gutter (a rule at the head of one column level with a line of the other) or a
-    drawn upright line (a plot's axis between a tick label and the line sample of the
-    legend; the side of a frame). A blank and the words it belongs to are in one column
-    and one cell."""
+def _parted(rule: BBox, row: _Row, paths: Sequence[_Path]) -> bool:
+    """Whether a drawn upright line stands between the rule and each glyph of the row beside
+    it (a plot's axis between a tick label and the line sample of the legend; the side of a
+    frame). A blank and the words it belongs to are in one cell."""
     x0, y, x1, _ = rule
     ink = [c for c in row.chars if not c.blank]
     before = max((c.x1 for c in ink if (c.x0 + c.x1) / 2 < x0), default=None)
     after = min((c.x0 for c in ink if (c.x0 + c.x1) / 2 > x1), default=None)
-    walls = [(gutter[0] + gutter[1]) / 2] if gutter is not None else []
+    walls: list[float] = []
     for p in paths:
         upright = p.kind == "vrule" or p.frame
         if upright and p.bbox[1] - EDGE_TOUCH <= y <= p.bbox[3] + EDGE_TOUCH:
@@ -478,13 +471,6 @@ def _page_blocks(
             for (box, _), (m, left) in zip(small, rest, strict=True)
             if left
         ]
-    figures += _fragment_figures(
-        rows,
-        loose,
-        [f.bbox for f in figures] + [t.bbox for t in page_tables],
-        ctx,
-        document=document,
-    )
     lap("figures")
     text_rows = [r for r in rows if not r.absorbed]
     placed = [f.bbox for f in figures] + [t.bbox for t in page_tables]
@@ -590,11 +576,14 @@ def _page_blocks(
             apart,
             document=document,
         )
-        if page_sized:
-            blocks.extend(found)
-        elif mixed_ink:  # a page with handwriting: what is left over is cut out with it
+        if mixed_ink:  # a page with handwriting: what is left over is cut out with it
             marks += [b.bbox for b in found]
-        else:  # a page with ink the checks did not confirm: its image, not a figure
+        elif page_sized or ink_sources:  # a drawing without pen evidence is a figure
+            blocks.extend(found)
+            found = []
+        if not (page_sized or mixed_ink):
+            # Pen marks the page's checks did not confirm, or drawings on a page whose ink was
+            # not analysed (no `ink_sources` to tell them by): the page's image, not a figure.
             leftover, marks = bool(found or marks), []
     # Handwriting too light for a mixed_ink page (a short note, a signature, a circle and
     # a tick) that no figure holds: cut out like the rest of handwriting on a typed page,
@@ -1131,7 +1120,7 @@ def _figure_labels(
 
 
 def _attached(frags: Sequence[_Row], placed: set[int], gone: set[int], height: float) -> set[int]:
-    """The rows at a head's or foot's place (`_MarginFilter.at_places`) that go on from the
+    """The rows of a running head or foot (`_MarginFilter.heads`) that go on from the
     page's text: the row next to them towards the middle of the page is less than
     `MARGIN_ATTACHED` of a line away and stays on the page. A running head or foot stands
     clear of the text block; the last line of a footnote, or of a table in small type, at the
@@ -1848,7 +1837,7 @@ def _painted(
             continue
         if any(_centre_inside(path.bbox, box) for box in grown):
             continue
-        if bullets is not None and _bullet_mark(path, bullets):
+        if bullets is not None and _drawn_bullet(path, bullets):
             continue
         if max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) >= MIN_IMAGE_PT:
             return True

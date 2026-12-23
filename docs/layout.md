@@ -31,19 +31,22 @@ Element conventions:
 - **Equation numbers** ("2.4", "(2.4)", "[2.4]", "Eq. 2.4") of a display equation are in
   `equation_label`, as printed, and are not in its `text` or `bbox`, so they are not in
   the crop the model transcribes. A symbolic tag ("(*)", "(†)") is one too. A number at the
-  right edge is never a paragraph of its own: it is the label of the equation piece on its
-  baseline (in either column of a page with a two-column section below, the same column
-  first), or, when it is centered between lines, of the nearest piece within 2.5 font sizes
-  that has no number yet and is not level with a numbered line of its own column (a
-  numbered line of the other column is another equation); a number that fits none
-  stays text. A number of one column does not go to the math of the other when text of its
-  own column stands within two lines of it. Equation pieces that
+  right edge is never a paragraph of its own. A number belongs to the nearest line of math in its
+  column that has none (`display._number_distance`), the closest pair first: beside the line
+  (centered between lines, within 2.5 font sizes of one), on a row of its own under the line's
+  right end (`_number_under`) or over its left end; of another column only when it stands right
+  of the line and no text of its own column is within two lines of it. A line that has a number
+  takes a second only when no other line can (rows merged into one line), and a bracketed digit
+  over or under the middle of a line ("(1" between tall brackets) is math, no number. After a
+  line that ends in "=" a bracketed number a font size or more to the right counts, so a mark
+  printed there ("3x + 2 =   (4)") is given as the number of its line. A number that fits none
+  stays text. Equation pieces that
   the display rules do not join keep a number each, or none. A bracketed number set less
   than a font size from its equation (a `multline`'s, `CLOSE_NUMBER_GAP` at the least) is cut
   off when it ends at the right edge of its column's text and what stands before it reads as
   math on its own (`_closes_display`); elsewhere it stays in the equation's text. A number
   that stands under the right end of its equation, not beside it, is its label when nothing
-  stands between them (`_number_under`, `_line_over_number`), and a line of math with a few
+  stands between them, and a line of math with a few
   words in it ("... for every n > 0") is a display when such a number stands beside it
   (`_promote_numbered_lines`). A bracketed number, or one with "Eq.", may also stand left of its
   equation; a bare "2.4" counts only to the right of it (`_number_beside`).
@@ -180,19 +183,23 @@ The order and the regions of a page are found by rules, with no learned layout r
    same words. One page alone proves nothing, since the last line of a page may be its last
    answer ("150", "mild"), so a one-page file has its page number read out.
    The search (`_MarginFilter`) covers the top and bottom 14 % of the page
-   (`MARGIN_PLACE_BAND`) of the reference pages: the analyzed pages plus their neighbors, up
-   to 24, so analyzing one page of a long PDF still recognizes its header. A place
+   (`MARGIN_PLACE_BAND`) of the analyzed pages and the reference pages: the first analyzed
+   pages plus their neighbors, up to 24, so analyzing one page of a long PDF still recognizes
+   its header. "Half of the pages" below means the reference pages. A place
    (`_Place`) is one height (within 2 pt) and one size (within 0.5 pt).
 
-   - **Numbers.** The page's number on a line is the one number on it, at its start or end:
-     a row that is no more than that (`7`, `- 12 -`, `Page 3 of 9`, `iv`), or a row of words
-     that opens or ends with it (`316 9 • Work`, `Notes, page 3 of 9`). The numbers at a place
-     count up (`_counts_up`) when they go up by the pages between on half of the steps from one
-     page to the next (an excerpt joined from parts of a book jumps at each join), or by no less
-     on every one of two steps or more (chosen pages of a longer file). A page's number goes
+   - **Numbers.** The page's number on a line is the one number on it: a row that is no more
+     than that (`7`, `- 12 -`, `Page 3 of 9`, `iv`), or a row of words that opens or ends with
+     it (`316 9 • Work`, `Notes, page 3 of 9`, `Handout-3`). The numbers at a place count up
+     (`_counts_up`) when they go up by the pages between on half of the steps from one page to
+     the next (an excerpt joined from parts of a book jumps at each join), or by no less on
+     every one of two steps or more (chosen pages of a longer file). A page's number goes
      when its value is on that series (`_offsets`; the overlay steps left out of a slide deck are
-     not counted, `_position`), it is not set as large as a heading, and
-     its line does not hold words that stay (it is then a question's number or a table cell).
+     not counted, `_position`), it is not set as large as a heading unless it stands on a running
+     head's line, and its line does not hold words that stay (it is then a question's number or a
+     table cell). A page with no such number may have it at another place (the first page of a
+     chapter has it at the foot): there a number that goes on a series counted elsewhere is the
+     page's.
    - **Words.** A line goes whole or not at all. A line set apart from the body text (smaller
      by 0.5 pt, italic, or in another font family, and not as large or bold as a heading:
      `_MarginFilter.apart`) goes when its place is a head's, which is a place where rows stand
@@ -201,9 +208,11 @@ The order and the regions of a page are found by rules, with no learned layout r
      then change with the section) or the same words stand there on another page. A line set as
      the body is may be an instruction ("Show all work."): it goes only when the same words
      stand on that many pages inside the outer 7 % (`MARGIN_BAND`), and it is read once, on
-     the first page that has it.
+     the first page that has it. With the page's number in it such a line goes from the foot
+     margin (`Handout-3`); at the head of a page it stays, as the label of a question may stand
+     there (`Problem 3`).
    - **What stays.** A line with a blank to fill in, written or drawn (`_is_fill_in`: `Name
-     ____`, a run of dots, a thin line shorter than half the page over it), and a line the
+     ____`, a run of dots, a thin line of 12 pt to half the page over it), and a line the
      text goes on from (`page._attached`: less than 0.6 of its height from a kept row towards
      the middle of the page, as the last line of a footnote).
 
@@ -452,7 +461,10 @@ only.
   over a shorter one's whole height overlaps it by a fifth of the shorter one's height, so a
   picture that starts a little below the first line beside it is in that line's band). A run of bands that
   keep one set of white channels is a segment. A band that does not (a line that spans the
-  region, a blank band) starts the next one (rule 1). A gap of 2.5 line pitches closes a segment
+  region, a blank band) starts the next one (rule 1). A rule drawn across all the columns does
+  so too (`_ruled_off`): text does not run on through a line, but the rows of a table do, and the
+  stories above and below such a line are read one after the other. A rule that only reaches over
+  a gutter (a table in one column, the grid of a chart) does not. A gap of 2.5 line pitches closes a segment
   only when the band below is side by side (rule 6). A fragment that hangs inside an
   integral, sum, product or root sign at least twice its height (the lower limit of `∫ab`, where the sign
   and the upper limit are one fragment) is in the sign's band. Only a
@@ -582,9 +594,7 @@ table is an item yet) and `regions.table_refusal` judges each proposal against i
   (a run of short numbered lines is a list), in the same column. One `3 Forces` alone stays
   a paragraph. A line that opens like an exercise or a question (`1 Find the final speed of
   the cart`, `2 What is the mass`: a verb from a fixed list of imperatives, or a question
-  word) is never a candidate, since problem sets are content. Where the sequence does not
-  look like a document's sections (it does not start at 1 or 2, or the title is longer than
-  six words) the heading also carries `REASON_NUMBERED_UNCONFIRMED`.
+  word) is never a candidate, since problem sets are content.
 - Section numbers are evidence: `2.3`, `2.3.1`, `Chapter 2`, `IV.` are
   `"numbered section"`; `1.` and `A)` are `"list-style number"` because lists start that way.
   In a larger font any section number counts (`3 Forces` is a chapter title); at body size
@@ -766,11 +776,8 @@ within 3 x font size:
   the marker (three or more underscores, or a drawn rule that `_mark_blanks` writes as five)
   does not hide it ("___ 1. Osmosis"): the marker is the label after the blank
   (`_Marker.start` is its first character) and the blank stays in the item's text. A blank
-  before a bullet is no marker. Two series of labels set side by side under one question
-  (matching exercise: "___ 1." to "___ 3." in the left column, "A." to "C." in the right) are
-  read column by column as two lists one level below the question (`_matching_series`, the
-  option-grid machinery with two edges and two kinds of label), the left one first. They need
-  a full run in each, a line holding one label of each, and the question above.
+  before a bullet is no marker. Two series of labels set side by side under one question (a
+  matching exercise) are two columns of the region tree (rule 8), the left one read first.
 
 A bullet glyph, a drawn bullet, or a number before a capital letter ("3. Measure") is
 enough, except that the number needs a sibling too when its row reads as the next line of
@@ -945,7 +952,8 @@ math font, stay math.
   small fractions of a system's rows are not. Two numbered rows still stay apart. A system's opening brace is part of the equation: a brace in the text font on
   the first row after prose ("Solve the system by substitution. { 2x + y = 7") is cut from
   the sentence (`_split_braced_systems`: math follows it, there is no closing brace, and
-  a math row sits under that math), and a brace that is a row of its own, level with the
+  a math row sits under that math, or it ends its row and a math row stands beside it: the
+  equations are rows of their own), and a brace that is a row of its own, level with the
   middle of the rows, joins them whatever its distance to the left (`_Line.opens_system`);
   alignment ignores it (`_Line.body_x0`).
 - **Inline stacked fractions.** A fraction set in a line of text has its
@@ -968,22 +976,18 @@ math font, stay math.
   other side of the bar gets the reason `"half a fraction"` (`_flag_half_fractions`). The
   equation step adds the warning `equation.region: half_fraction` and never accepts
   without a decision (a listed reason, `core.triage.REASONS`).
-- **One printed display, one element.** Nine patterns would cut one printed
+- **One printed display, one element.** Several patterns would cut one printed
   formula into several elements, and each is joined on evidence from the page; anything less
   clear is left apart.
-  1. *Two formulas and a word.* "P_A = ... and P_B = ...", "0 < p < 1 for all i": a connective
-     (`_CONNECTIVES`: and, or, for, for all/any/every/each, where, with, if, when, otherwise)
-     alone in its row, between two formulas on its line. `_join_connectives` joins the formula
-     before it (a whole equation) and the one after it (a whole equation, or after "for" a
-     condition of three glyphs or fewer) when both reach it within `CONNECTIVE_GAP` (9 font
-     sizes) and the word sits at the height of their middle (a fraction's bar); the word becomes
-     a math row, so the crop, the text layer and the reading hold it, and the display's one
-     number (at the right margin) belongs to it. A row that is one line of text and holds only
-     this (`_joined_formulas`: one connective, a relation with something on both sides of it,
-     the rest math; "P(A) = 1 and P(B) = 2,") is a display row too. Any other word
-     ("where we assume", "Let x = 1 and y = 2") leaves the row as text; two numbered equations
-     are never joined.
-
+  1. *Two formulas and a word.* A row that is one line of text and holds only two formulas and a
+     connective (`_joined_formulas`: one of `_CONNECTIVES`, and, or, for, where, with, if ...; a
+     relation with something on both sides of it, the rest math; "P(A) = 1 and P(B) = 2,") is a
+     display row. Any other word ("where we assume", "Let x = 1 and y = 2") leaves the row as
+     text. Of two built-up formulas on one line ("P_A = a/b  and  P_B = c/d"), the word is a row
+     of its own: `_join_connectives` joins the formula before it (a whole equation) and the one
+     after it (a whole equation, or after "for" a condition of three glyphs or fewer) when both
+     reach it within `CONNECTIVE_GAP` (9 font sizes) and it stands at the height of their
+     middle, so the display has its one number.
   2. *The right half of a long row.* Lines are stacked top to bottom, so a long second row
      whose right half is a bare fraction (no main row on the baseline to chain it) opened a
      region of its own beside the row above, and the row's left pieces, starting with "=",
@@ -1008,19 +1012,10 @@ math font, stay math.
   5. *A piece inside a display.* The top of a tall bracket set in pieces, the double bars of a
      norm: a line of its own to the stacking, inside the box of the formula it belongs to.
      `_absorb_contained_regions` joins a region with at least `CONTAINED_SHARE` (0.9) of its
-     area inside a larger one; two numbered displays are never joined. And a piece that the
-     stacking gave to the display over its own: the upper limit of a sum behind its opening
-     bracket, "(n", starts a little above the line it belongs to, so it is met before that
-     line, with only the display above to join. `_return_stray_pieces` looks at the
-     lowest line of each display after the stacking: when it has no number, lies under every
-     other line of the display, is no limit of a sign in them and is of script size beside a
-     line of another display that stands around it (the piece's middle between that line's
-     top and bottom, its extent between the line's left and right), it goes to that display.
+     area inside a larger one; two numbered displays are never joined.
   6. *Limits at the size of the row.* `_joins_line` takes limits by their size (a script size
-     under a big operator); a paper that sets them at the size of the row ("k=1" at 7 pt under
-     a sum at 7 pt) gave it nothing to go by. `_limits_of` joins a line that hangs right under
-     (or sits right over) a big operator (sum, product, integral, union, intersection),
-     centered on it and no wider than twice its sign.
+     under a big operator), measured against the largest glyph of the two lines: a row of
+     subscripted letters ("d_ij = ∑ a_ik b_kl c_lj") can itself count as a row of script size.
   7. *A line far from its number.* `_promote_numbered_lines` makes a line with words in it a
      display when a bracketed number stands beside it and the line is `NUMBERED_SHARE` math. A
      number set `NUMBERED_FAR_GAP` (4) font sizes or more from its line, at the right margin or
@@ -1028,18 +1023,6 @@ math font, stay math.
      (0.35) of it math and `NUMBERED_FAR_INDENT` (1.0) font sizes in from the text edge. A
      prose line that ends in a reference stands a word space from it, so it is never this
      case.
-  8. *A number beside a row that goes on.* A bracketed number set `NUMBERED_TRAILING_GAP` (3) font
-     sizes or more right of a row that ends in "+" or a relation is the display's number
-     (`display._trailing_number`) when no other row stands beside it, the row has no number yet,
-     and something follows (`display._goes_on`): a row at most `TRAILING_ROW_GAP` (1.5) font
-     sizes under it over part of its width, or rows between the row and the number (the cases of
-     a brace). After "3x + 2 =" with nothing under or beside it, a bracketed number is an answer
-     or a mark and is its own element. Known limit: fill-in lines stacked one under the other,
-     each with a mark at its right ("3x + 2 = (4)" over "5x − 1 = (2)"), give the marks away as
-     equation numbers.
-  9. *A number above its display.* A bracketed number on a row of its own right above a display,
-     at the display's left edge, labels it (`display._line_below_number`, within
-     `NUMBER_ABOVE_GAP` font size of blank).
 
   Aligned rows stay one element with rows: that is the form a screen reader reads best. Known
   limits: a display that ends in a connective ("where", "for", "and", "subject to") can leave the
@@ -1348,15 +1331,6 @@ ellipsis lists and `:=` apply to every producer.
   points in the equation's text layer (`_Char.styled`), so the equation step can tell `\boldsymbol{x}` from
   `\mathbf{x}` (docs/steps.md "Letter-style check").
 
-### A stray opening brace
-
-OpenStax also prints "Solve the system by substitution. {" with the brace the last glyph of the
-sentence's row and the two equations in rows of their own to its right, level with the brace and
-not with the sentence. `_stray_brace_cut` cuts the brace off the sentence's row when a math row
-starts within two font sizes to its right, another math row sits under that one, and the brace's
-middle is level with the two; `_math_neighbours` then takes the brace row into the system, so the
-crop shows the brace and the text reads it first (`_equation_block`).
-
 ### Chemistry in running text and on display lines
 
 Formulas, ions and reactions are mathematics, so in a paragraph or a list item they are inline
@@ -1389,13 +1363,6 @@ raised text (next section).
 - **Spaces**. An inline equation that stands against its neighbors with a visible gap and no blank
   glyph between them (the text after `SO42-` in TeX output) gets a space on that side
   (`_gap_before`, `_gap_after`).
-- **Lists** (`_split_chemistry_lists`, `_reaction_list_row`). A run of species cut by top-level
-  commas or semicolons into pieces that are each one species (`CO3 2−, F−`: a count or a charge,
-  an element symbol first) is one inline equation per item, and a row that is two or more
-  reactions with a semicolon between them (`(a) A ⇌ B; (b) C ⇌ D`) is a prose row whose
-  reactions are inline equations of their own, the list marker left out, not one display line.
-  This works on the letters whatever their font: chemistry set in a math font has no
-  upright-text evidence for `pipeline/chem.py`.
 - **Half-reactions** (`_half_reaction_label`). A label that names a half-reaction and ends in a
   colon (`anode (oxidation):`, `Overall:`) joins the reaction that follows it on the same baseline
   up to 12 glyph sizes away (`HALF_REACTION_GAP`).
@@ -1413,9 +1380,7 @@ raised text (next section).
   A line that a sign and its limits are folded into together keeps the size it had: the
   sign carries it (`_Char.line_size`, set by `rows._attach_big_operators`), so the row that
   holds the sign has that size however it is cut or joined afterwards (an equation number
-  or a list marker taken off it). The size it had can itself be the script size ("d_ij = ∑ a_ik
-  b_kl c_lj"), so `display._limits_of` counts its reach in the larger of the row's size and the
-  sign's. Known limits: a limit that reaches the line alone, before its sign does
+  or a list marker taken off it). Known limits: a limit that reaches the line alone, before its sign does
   (`_attach_scripts`), still counts in the row's size; and TeX's big signs have their origin at
   the top of the glyph, so the box of a display integral lies above a line of plain letters,
   its center is outside the line, and it finds no row.
@@ -1759,8 +1724,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   in two directions or a curve: a step, a skyline, a square wave, a zigzag, an arrow, a
   wire round a corner) inside none of the cluster's other boxes; or, with no running text
   inside, four or more rules joined corner to corner into a chain that does not close
-  (a staircase drawn one line at a time), two or more separate box outlines with a line
-  outside every box that starts at one of them (an org chart with plain connectors),
+  (a staircase drawn one line at a time),
   a line outside every box that leaves one across its side or runs along two or more
   boxes apart from each other (a box plot's whisker, the connector of boxes drawn line
   by line, the baseline of outlined bars: `_connected`), or a rule with an atom group
@@ -1782,72 +1746,20 @@ math by the document's evidence; the equation step's own tiers then decide it.
   table a figure. A small mark just left of a text row at its height is a drawn list
   bullet, not a curve of a figure. Equation rules are taken out first.
   **A box of text with an icon or with formulas drawn as outlines** (the
-  shaded "YOUR TURN" and "TRY IT" boxes of a textbook) is text. (1) The icon on the heading strip is a disc with a mark inside it: two filled
-  shapes, which must not count as two bars of a chart. A filled shape at most
-  `NESTED_MARK` (0.5) of the area of another that holds it is a mark on it, and no bar
-  (`_vector_figures`). (2) A shaded example box can hold formulas drawn as filled outlines (at
-  least `FORMULA_GLYPHS` glyphs with curves) and a sentence of the page (`SENTENCE_WORDS`
-  words). Their curves alone must not make it a drawing and every row in it a label.
-  `_formulas_in_a_box` finds it only when every mark drawn in the box is a formula or one of
-  three kinds of the box's own; anything else makes the box one figure. The marks of math are the
-  outlined glyphs, short straight
-  strokes (a fraction bar, an overline) and tall brackets, clustered `FORMULA_GAP` apart (a word
-  space). A cluster is a formula when it has two glyphs with curves, or one that stands in a line
-  of the box's text (a letter in a sentence); the formulas have at least `FORMULA_GLYPHS` glyphs
-  with curves. So is an icon, a cluster of three marks or fewer with one shape inside another
-  (a ringed symbol, a circled digit, a disc with a mark in it), wherever it stands: a figure of
-  its own, so that nothing is lost. The marks of the box itself, which
-  the box round text leaves out as the panel rule does, are three kinds. (a) A list bullet (`_list_bullet`): a small mark just left of a row at its
-  height, with no outlined glyph of a formula standing right after it (a comma or a decimal
-  point of a formula is an outlined mark that lies just left of the digit after it, not a bullet
-  before words). (b) An underline (`_box_bar`): one horizontal bar, or pieces of one end to end
-  on one baseline, each path at most `BOX_BAR_PT` (2.5 pt) thick, at least twice `FORMULA_GAP`
-  long, no other mark of the box within `BOX_BAR_TOUCH` of it, with a row of the box's text
-  above it that it underlines: its middle at most `BOX_BAR_ROW_PT` (0.5 pt) under the row's
-  bottom edge (the next line's overline is a font size's leading under that row, and that is no
-  underline of it), that row's text over its whole width and beyond it by a font size at least,
-  and `baseline_rules.classify` says "underline" for the bar and the row (the glyphs of the row
-  over at least half of the bar, the bar just under their baseline), with no row of its own just
-  under it and within it (a fraction's denominator). The rule for a thin rule beside a row is
-  that module's, the pipeline's one answer: a bar across the glyphs is a strike, a bar under
-  spaces a blank, and `_box_bar` asks it rather than keep a geometry of its own. (c) The rule
-  under the heading (`_box_divider`): one thin rule across the box (`BOX_RULE_SHARE`, 0.9 of its
-  width) with no mark against it, where the first row of the box is the only row above it, a row
-  stands below it, and the first row is a heading of the two (`_heading_like`: bold where the
-  row below is not, larger than it by more than half a point, or of another font family than
-  it); a rule under a first row that is set like the rows below is a fraction bar or a sum
-  line. The backdrop, a strip along a side and the shading behind the rows are not marks;
-  shading is a member at least `BOX_RULE_SHARE` of the box's width across that holds the
-  centers of two rows or more (`_shades_a_row`: one row inside a wide bar is a bar of a chart
-  with its label, as the rule has always read it); any other member that holds the center of a
-  row, a bar of a chart with its label inside, is a mark of a drawing. Those are the marks left
-  out of every figure. A made-up box can still lose a
-  mark a person reads, each the same way ordinary paragraphs lose it: an overline over
-  the next line when the lines are set closer than about 1.1 times the type size, a drawn minus,
-  plus or point before typed digits, and the bar of a word fraction whose numerator's row runs on
-  beside it. An underline is written nowhere in the output, so leaving it out loses nothing
-  ordinary text would keep. Every other mark is a
-  drawing: a bar across a row (a strike line, a cancel line), a bar wider than the text above it
-  (a fraction bar, a sum line, a blank not written as underscores), a bar with no row over it (a
-  level line, a bar of a chart), a rule across the box below the second row (a column's sum line,
-  a fraction bar), a rule under a first row that is no heading, two or more bars side by side (a
-  spectrum, a bar chart, a double-bar sign), a vertical bar (a stripe, a divider, an axis), two
-  rules across the box (a ruled table), a bar with another mark against it, a thick bar, a small
-  outline (a checkbox that is no list bullet), and what is left once formulas and marks are
-  taken off: a curve, a stroke, two bars or a sign of a drawing (`_diagram_signs`).
-  Then the cluster is no box of text and is decided as before: a box with a circle and a labeled
-  radius, with force arrows, with a number line, with a line spectrum or with a small bar chart
-  stays one figure, and the formulas are not made figures at its cost. Each formula of a box
-  of text is a figure as a formula standing alone on a page is, to be read as an equation (`_equation_pictures`).
-  `_label_owners` gives such a figure no labels (`_Figure.formula`): the words beside a formula
-  are the page's text; nor has any figure with no raster image that is drawn only as outlined
-  math (`_formula_art`: every path an outlined mark, at least `FORMULA_GLYPHS` glyphs with
-  curves; an exercise list whose formulas are outlines, a table of properties). A box with a
-  raster image in it (`pictures`, also inside a bordered page-filling drawing) is no box of
-  text. A box of formulas with no sentence in it (a table of identities, a labeled drawing)
-  is decided as before. Known limit: an outlined formula whose glyphs are colored (the
-  teal definition boxes of one textbook) is no equation to `equation_images` (`MAX_COLOUR`),
-  so it stays a figure beside its sentence instead of joining it.
+  shaded "YOUR TURN" and "TRY IT" boxes of a textbook) is text. The icon on the heading strip is
+  a disc with a mark inside it: two filled shapes, which must not count as two bars of a chart. A
+  filled shape at most `NESTED_MARK` (0.5) of the area of another that holds it is a mark on it,
+  and no bar (`_vector_figures`). Formulas drawn as filled outlines in a panel are read as on the
+  open page (`_panel_formulas`, "Math drawn as outlines" below) when the panel holds a sentence
+  (`SENTENCE_WORDS` words) and every other mark in it is a list bullet, a rule as on the open page
+  (`_only_rules`: an underline, the line under a heading) or the panel itself: a side of its
+  frame, or a shape round two rows or more. Any other mark may be a drawing, so then the panel
+  stays one picture and nothing drawn is lost. A panel with a raster image in it (`pictures`) is
+  no such box. Known limits: a drawn icon in a panel keeps the picture; an outlined formula in a
+  color of its own is no formula (`_outlined_maths`).
+  `_label_owners` gives a figure drawn only as outlined math no labels (`_formula_art`: every
+  path an outlined mark, at least `FORMULA_GLYPHS` glyphs with curves; an exercise list whose
+  formulas are outlines, a table of properties): the words beside a formula are the page's text.
   **Drawings that fill the page** (85 % both ways: a full-page plot, a slide's chart):
   a plotted line or bars on axes with evidence of a plot, or on a ruler, is a figure
   whatever text is inside its axes (a title, a note, a legend: running text stays in
@@ -1859,10 +1771,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   of its edges, marks smaller than a figure along its edges: a frame drawn in pieces,
   corner ornaments) is set aside and the rest clustered again, so a plot inside such a
   frame is still a figure; a curve across the middle of the page is no border piece (a
-  wave across a title slide is a figure of its own), and border marks smaller than a
-  figure within 12 pt of a figure made of the rest are part of it, along a row of them
-  (`_take_border_marks`: a plot's axes drawn as dashes along two edges; a frame of
-  dashes round a plot further in stays apart). When nothing is made of what is
+  wave across a title slide is a figure of its own). When nothing is made of what is
   left and it holds curves or bars, or there is no border to take off and the cluster
   holds a plotted line, curves or bars, the box is left out and the safety net keeps
   the page image (a cluster of rules and boxes behind text is left out as before).
@@ -1893,7 +1802,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   same crop and keeps its equation number as a label; one lone glyph (fewer than two members) is
   a mark, not a formula, and goes to the leftover sweep. Underlines, strike lines and boxes have
   no curved glyph in them; dots alone are skipped (`_dots`: a Lewis structure's electrons);
-  bullets are found by `_drawn_bullet` (a `_bullet_mark` that is not crowded), which is false for a
+  bullets are found by `_drawn_bullet` (a `_drawn_bullet` that is not crowded), which is false for a
   small fill-only mark with a neighbor within `FORMULA_GAP` on its row (`_Path.crowded`,
   `_mark_crowded`: the glyphs of a formula packed on a line), and
   `_DrawnBullets` skips them too. Five definitions go with it:
@@ -1958,7 +1867,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   both directions) and two lines of text are about 6 pt apart, so a group can hold the ink of
   formulas on different lines. `lines_of` is the
   one place that says which marks stand on which line, and every place that groups outlined
-  marks calls it: `figures._inline_formulas`, `figures._formulas_in_a_box`,
+  marks calls it: `figures._inline_formulas`,
   `page._leftover_drawings` (the unread groups that become display blocks) and
   `inline_runs._row_pieces` (rasters keep the lane cut above). The paths of a group are merged into
   vertical bands, and each band goes with the row of text it stands beside: words, an item tag
@@ -1976,8 +1885,8 @@ math by the document's evidence; the equation step's own tiers then decide it.
   between lines, cuts nothing; the same "(1)" at the left of the ink is an item tag). Otherwise the two lines are the same text and stay one formula: the steps of a worked
   derivation under a sentence, an aligned display, the second line of an exercise's formula
   that wraps with no marker of its own. A path is never split: a bracket
-  across two lines keeps them in one band. A line cut from a taller cluster in a box of text is read as such (`cut`,
-  box grown to the picture minimum).
+  across two lines keeps them in one band. Known limit: a word beside one of two such lines cuts
+  the ink of both at its place (`_split_at_words`).
 - **A formula's span holds only the formula's own characters** (`layout/apart.py`,
   `formula_lines._split_at_words`). `apart.set_apart` says which typed characters of a row are no
   part of a formula (a word in another color than its row, a
@@ -2022,9 +1931,9 @@ math by the document's evidence; the equation step's own tiers then decide it.
   Being an open stroke is no evidence by itself: a skeletal
   structure's single straight bonds, meeting at their ends or running parallel, go to the
   figure step as drawings, while a grader's tick, cross or signature stays handwriting.
-  On a `mixed_ink` page all of them are cut out with the handwriting; on a
-  page with ink the checks rejected or did not analyze, the safety net keeps the page
-  image instead. Not counted: a drawn list bullet, a mark repeated in the header or
+  On a `mixed_ink` page all of them are cut out with the handwriting. On a page
+  with ink the checks rejected, a drawing without pen evidence is a figure and pen marks keep
+  the page image; on a page whose ink was not analyzed, either keeps it. Not counted: a drawn list bullet, a mark repeated in the header or
   footer band (a logo), horizontal and vertical lines and boxes alone (an empty answer
   box, a black box over a line) unless they are a ruler (a timeline), bonds or boxes
   joined by lines (below), dots alone (4 pt or less: dot leaders, bullets the bullet
@@ -2133,16 +2042,6 @@ math by the document's evidence; the equation step's own tiers then decide it.
   figure's box grows with each join, so a join stopped also leaves out the small drawings
   further on that were in reach only through it: they are read as any small drawing of the
   page.
-- **A drawing made of text fragments** (`_fragment_figures`): the labels of a drawn
-  structure, circuit or diagram whose strokes are too short and plain for a drawing cluster
-  are kept together. A group of 12 or more text rows of 3 characters or fewer, within 3 body sizes
-  of each other and outside the figures and tables already found, with at least half a
-  short stroke per fragment among them (a stroke between 0.5 and 6 body sizes long: a
-  contents page's leader dots are not strokes, and a derivation has a fraction bar or two)
-  is one figure, reason `drawing_fragments`, its rows kept as its labels and written as
-  text no more. A region whose rows have a median length of 4 characters or more, or one
-  with a row of three words, is text and stays text. Found after the drawing clusters,
-  before the page's text is read, so the rows are out of the reading order.
 - **Glyphs drawn as outlines in a line of text** (`_glyph_outlines`): a page-type pen stroke inside a typed line (within its height, a tenth of it
   over at most, with typed glyphs on both sides) whose drawing is a fill with no stroke
   that lies in the line too is outline math (an italic variable, the digits of a
@@ -3621,8 +3520,9 @@ no blank after them:
 - a row that holds only the pieces of a big math sign (`_sign_pieces`: a radical sign, the
   corners and middle of a brace, any glyph of a math symbol or extension font): the rule after
   it is the sign's own bar;
-- a word across the gutter of a two-column page: a rule in one column is no blank of a line in
-  the other;
+- a word in another column of the page's region tree (`RegionTree.column_of`, asked at the
+  height of the line): a rule in one column is no blank of a line in the other. The tree is made
+  for this only when a rule is left to ask about, and again with the blanks written in;
 - a word across an upright line or the side of a frame that spans the rule's height
   (`_parted`): a tick label, a plot's axis, then a legend's sample line.
 
