@@ -75,7 +75,7 @@ def call_with_fallback(
     A model with no configured fallback gets one attempt.
 
     `asks_again_if_cut_off`: the caller asks again its own way when the answer stopped at its
-    output limit (`figure_step.describe`, with the short prompt), so a cut-off answer is not
+    output limit (`figure_step.describe`, asked for less), so a cut-off answer is not
     sent to the other model as well. Every other step keeps the fallback for it: there the
     other model, at its own effort, may think less and finish.
 

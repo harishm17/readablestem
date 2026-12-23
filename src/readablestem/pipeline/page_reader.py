@@ -64,7 +64,7 @@ MEASURED: Final = frozenset({("claude-sonnet-5-6", "page_reader-30bfbe08")})
 
 STEP: Final = "page_reader"
 DPI: Final = 200
-EFFORT: Final = "high"  # the effort P4-P6 measured and S4 keeps
+EFFORT: Final = "medium"  # measured on Sonnet 5.6 (docs/page-reader.md, "What was measured")
 LEAD_IN: Final = "The whole page:"
 NO_TEXT_LAYER: Final = "(none: this page has no text layer)"
 

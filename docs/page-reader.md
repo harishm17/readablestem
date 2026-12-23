@@ -187,8 +187,8 @@ request, of `claude-opus-5-6`; the page is recorded under the model that answere
 and close-ups go to that model, and a second refusal ends as any refusal. The settings refuse to
 start the reader on a (model, prompt version) pair, or at an effort, that was not measured (`page_reader.MEASURED` and
 `page_reader_figures.MEASURED`); the pair is Sonnet 5.6 with
-`page_reader-30bfbe08` and `page_reader_figure-e19c4f6f`. What is measured below was measured on
-Sonnet 5.5, which it replaced on 2026-12-22.
+`page_reader-30bfbe08` (medium effort) and `page_reader_figure-e19c4f6f` (high effort; the close-up has
+not been compared on 5.6). Sonnet 5.6 replaced Sonnet 5.5 on 2026-12-22.
 
 ## What was measured
 
@@ -196,6 +196,14 @@ December 2026, on a small private sample of real course and handwritten pages, g
 reviewers. The intervals are wide and none of it is a claim about other documents; the tables are in git
 ([history.md](history.md)).
 
+- Sonnet 5.6 against 5.5 (2026-12-22): 17 hard pages (scanned, photographed or handwritten), the text
+  and maths of three unnamed versions graded against the picture by two readers each, figure
+  descriptions left out. Pages on which both readers found a serious error: 4 of 17 for Sonnet 5.5 at
+  high effort with its second looks (95% interval 7% to 50%), 0 of 17 for Sonnet 5.6 at medium effort
+  without them (0% to 20%). The 5.5 pages came from version 0.5.33, so this compares what was served
+  then with 5.6, not the two models alone. A prompt a third shorter was preferred to this one on 2 pages
+  and ranked below it on 6 (15 pages both readers ranked alike), so the prompt stayed.
+- The rest of this list was measured on Sonnet 5.5.
 - Handwritten, scanned and mixed pages, the reader against the image-page path: graders preferred the
   reader on 14 of 15 pages, and the gate (no more regressions than improvements, by a margin) passed.
 - Hard scanned pages (OP-46 step 3, 20 pages): the reader lost a line with no mark on 3 pages against 6,
