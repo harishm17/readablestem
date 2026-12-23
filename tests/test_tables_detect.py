@@ -176,9 +176,24 @@ def test_a_table_drawn_with_filled_border_boxes_is_a_table_and_a_chart_stays_a_f
             x, y = 130 + 14 * k, 380 - 7 * ((k * 5) % 9)
             page.draw_rect(pymupdf.Rect(x, y, x + 0.5, y + 0.5), fill=(0, 0, 0), color=None)
 
+    def gridlines(page):
+        # Bars shorter than a step of the grid stand on a rule and between two rules, like the
+        # shade of a cell, and the ticks and names round the plot keep to rows and columns.
+        for k in range(5):
+            page.draw_line((110, 400 - 30 * k), (350, 400 - 30 * k), width=0.5)
+            page.draw_line((110 + 60 * k, 280), (110 + 60 * k, 400), width=0.5)
+            write(page, 84, 404 - 30 * k, str(25 * k))
+        for k in range(16):
+            x, height = 113 + 15 * k, 8 + (k * 7) % 20
+            page.draw_rect(pymupdf.Rect(x, 400 - height, x + 9, 400), fill=(0.2, 0.3, 0.8))
+        for k, name in enumerate(("North", "South", "East", "West")):
+            write(page, 125 + 60 * k, 414, name)
+
     def kinds(fill):
         return [e.kind for e in analyze(pdf(fill)).elements]
 
+    plot = tables.judge(proposal((80, 276, 354, 418)), view_of(pdf(gridlines)))
+    assert plot.verdict == "figure"
     assert kinds(bordered).count(Kind.TABLE) == 1
     assert Kind.FIGURE not in kinds(bordered)
     assert Kind.FIGURE in kinds(chart) and Kind.TABLE not in kinds(chart)

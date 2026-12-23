@@ -1963,8 +1963,8 @@ def _cell_ink(
 
     A fill from one line to the next is a cell's shade, blank or not, and so is one painted
     again on it, inside its padding. Other marks in one cell (a formula drawn as outlines) are
-    its content where the cells with text alone cover more than those with marks: the panel of
-    a chart is no such cell."""
+    its content in a grid of text: the cells with text alone cover most of it, as they do not
+    where the cells are the panels of a chart or lie between its gridlines."""
     x0, y0, x1, y1 = box
     glyphs = [
         ((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2)
@@ -1981,7 +1981,7 @@ def _cell_ink(
         found: dict[int, list[BBox]] = {}
         for f in fills:
             k = bisect.bisect(lines, f[1] + RULE_JOIN) - 1
-            on_both = 0 <= k < len(lines) - 1 and f[1] >= lines[k] - RULE_JOIN
+            on_both = 0 <= k < len(lines) - 1 and f[1] - lines[k] <= RULE_JOIN
             if on_both and abs(f[3] - lines[k + 1]) <= RULE_JOIN:
                 found.setdefault(k, []).append(f)
         return found
@@ -2022,7 +2022,8 @@ def _cell_ink(
     }
     content = {mark: around(mark, cells) for mark in {*curves, *fills} - own}
     marked = {cell for found in content.values() for cell in found}
-    if sum(map(_area, written(lines, cells) - marked)) > sum(map(_area, marked)):
+    grid = {cell for row in cells.values() for cell in row}
+    if 2 * sum(map(_area, written(lines, cells) - marked)) > sum(map(_area, grid)):
         own |= {mark for mark, found in content.items() if found}
     return own
 

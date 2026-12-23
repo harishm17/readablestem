@@ -105,11 +105,12 @@ what is drawn on the page, not on its tables:
    holds (`_cell_ink`). A drawn cell lies between two row lines that cross half the box: rules, or
    the edges of cells painted side by side, most of them with text. A fill from one line to the
    next is a cell's shade, blank or not; a bar ends where its value is. Other marks inside one
-   cell (a formula drawn as outlines) are its content where the cells with text alone cover more
-   than those with marks, which a chart's panels do not. The formula stays outside the grid: its
-   cell is blank, and it is an equation or a picture of its own beside the table.
-   For a box made here that is four drawn shapes (plotted lines, dots, bars, arrows), those within 30 pt round it included
-   (a legend beside its plot), or curves and images over 5 % of it. For a box the detector
+   cell (a formula drawn as outlines) are its content in a grid of text, where the cells with
+   text alone cover most of the grid: a chart's panels and the squares between its gridlines do
+   not. The formula stays outside the grid: its cell is blank, and it is an equation or a picture
+   of its own beside the table.
+   For a box made here that is four drawn shapes (plotted lines, dots, bars, arrows),
+   those within 30 pt round it included (a legend beside its plot), or curves and images over 5 % of it. For a box the detector
    proposed it is four shapes in the box or 20 %; when its text grid covers half the lines,
    the pictures and marks stand in the table's cells, and only twelve shapes make it a chart.
    Rules that run through words (graph paper) are not evidence. When two kept boxes overlap, the larger stays; the
