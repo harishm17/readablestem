@@ -53,8 +53,8 @@ Made again at 0.5.37 (2026-12-22, both at `6377c72a`, a clean tree). Headings: e
 same (101 predicted, precision 0.950, recall 0.793, F1 0.865). Tables local: 192 of 197 tables found
 (191 at 0.5.36), 174 with exactly the right column headers (170), TEDS 0.921 (0.916), and 4 false
 tables as before; one of those is the rest of a table that goes on over the page, which this
-score does not count as a table. The accounts of 0.5.28 to 0.5.36 are in git
-([history.md](history.md)).
+score does not count as a table. The accounts of 0.5.28 to 0.5.35 are in git
+([history.md](history.md)); that of 0.5.36 is `git show 01873715:docs/eval.md`.
 
 **What CI holds a pull request to.** The gate measures the code as it is: a `latest-*.json`
 report is held to its baseline only when this pipeline version made it (`eval gate
