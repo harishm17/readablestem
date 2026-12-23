@@ -1719,6 +1719,25 @@ def final_counts(
         record.optional = sum(1 for f in mine if f.review == "optional")
 
 
+def left_to_layout(summary: ImagePagesSummary | None, kept: Collection[int]) -> dict[int, bool]:
+    """The typed pages the page reader was to read and that stand as layout read them (not the
+    ones in `kept`, which are pictures with a decision of their own), each with whether a spend
+    cap stopped it (False: its answer could not be used)."""
+    return {
+        r.page: r.outcome == "budget_exceeded"
+        for r in (summary.per_page if summary is not None else [])
+        if r.route == "page_reader_fallback" and r.outcome != "converted" and r.page not in kept
+    }
+
+
+def left_notices(left: Mapping[int, bool]) -> list[Notice]:
+    """One content-free notice for each page of `left_to_layout`."""
+    return [
+        make("page_reader_stopped" if stopped else "page_reader_unread", page=page)
+        for page, stopped in sorted(left.items())
+    ]
+
+
 def notices(built: Mapping[int, Built]) -> list[Notice]:
     """One content-free notice per page converted from its image (a page that keeps its
     original, `is_original`): how many blocks were read from the image."""

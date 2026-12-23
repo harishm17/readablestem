@@ -108,7 +108,7 @@ re-exports every name that code or a test outside the package uses (`analyze`, `
 | `tables` | table claims: the cells of a found table taken out of the page, their math and key terms |
 | `regions` | the region tree: the page cut into regions before its lines are made, and the reading order taken from it ("The region tree") |
 | `page` | one page, from its rows to its blocks (`_page_blocks`); figure labels, pen marks, drawn rules, footnote marks |
-| `joins` | passes over the whole document: run-in labels, numbered headings, paragraphs that go on over a page break |
+| `joins` | passes over the whole document: run-in labels, numbered headings, paragraphs that go on over a page break (beside a page the page reader or the image page pass reads, the break is left open for `pipeline/page_joins.py`) |
 | `bold` | bold-letter runs and glossary entries |
 | `notices` | what was left out or could not be read |
 | `elements` | blocks turned into `Element`s, with contents and footnote links |
@@ -427,7 +427,8 @@ so a heading is not, and a line that starts a block is not).
    than a cut. The element keeps the
    first part's page and box, so a link or a color in the second part is not placed on the
    text (the text pass aligns against the first box), and an inline equation of the second
-   part keeps its own page for its crop. A hyphen at the page break is repaired like one at
+   part keeps its own page for its crop (its line is cut from its own surroundings, not from the
+   paragraph's x-range on the other page: `access.line_across`). A hyphen at the page break is repaired like one at
    a line break. A paragraph that starts with math, a break onto a column that is not at the
    text edge of the next page, and a head at a list item's marker rather than its text
    are not joined. A list item that is joined no longer ends the list: the next item goes

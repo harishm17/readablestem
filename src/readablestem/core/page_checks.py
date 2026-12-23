@@ -188,6 +188,10 @@ ROWS: tuple[CheckLine, ...] = (
     _page("page_order_stopped", "optional", not_checked=True),
     # a page whose page-order answer failed its check or never came: the rules' order stands
     _page("page_order_unchecked", "optional", not_checked=True),
+    # a typed page the budget stopped the page reader before: this tool's rules read it
+    _page("page_reader_stopped", "optional", not_checked=True),
+    # a typed page the page reader gave no usable answer for: this tool's rules read it
+    _page("page_reader_unread", "optional", not_checked=True),
     # --- the file as opened, and the reviewer's edits
     # the last pages of a repaired PDF are empty
     _page("file_cut_off", "required", holds="the PDF itself, which looks cut off"),

@@ -62,15 +62,17 @@
     page number over a picture or handwriting counts as scanned or handwritten too. Without the
     check, a PDF made only of scans or handwriting is refused before it counts against your
     daily pages, and in a PDF with typed pages each scanned or handwritten page is kept as an
-    image, marked “Not converted”, and you are asked about it. Handwriting on a typed page is
-    kept as an image either way.</li>
+    image, marked “Not converted”, and you are asked about it. Handwriting on a typed page
+    {% if pages_read %}is converted when the tool reads that page from its picture, and is
+    kept as an image otherwise{% else %}is kept as an image either way{% endif %}.</li>
   {% else %}
   <li><strong>Handwritten notes and scanned pages are not converted.</strong> A PDF made
     only of them is refused before it counts against your daily pages. In a PDF with typed
     pages, each one is kept as an image, marked “Not converted”, and you are asked about
     it. A page whose only text is a watermark, a stamp or a page number over a picture or
-    handwriting counts as scanned or handwritten too. Handwriting on a typed page is kept as
-    an image too.</li>
+    handwriting counts as scanned or handwritten too. Handwriting on a typed page
+    {% if pages_read %}is converted when the tool reads that page from its picture, and is
+    kept as an image otherwise{% else %}is kept as an image too{% endif %}.</li>
   {% endif %}
   <li><strong>Two-column pages</strong> convert less well than single-column notes: look at the
     reading order.</li>

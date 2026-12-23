@@ -41,8 +41,9 @@ Design notes:
 - Pages read from a picture of the whole page (`_image_pages_pass`): with `FEATURE_IMAGE_PAGES`
   (ADR 0007) the kept pages whose content is a picture or ink (`page_type.image_kind`) are read
   one vision call each; with `FEATURE_PAGE_READER` the page reader (`pipeline.page_reader*`,
-  `reader_route`) reads the typed pages that hold maths, and the scanned pages too when
-  `PAGE_READER_SCANS` is on, and a page it cannot read goes the image-page way. A page that is
+  `reader_route`) reads the typed pages that hold maths, every other typed page too when
+  `PAGE_READER_TYPED_PAGES` is on and the scanned pages when `PAGE_READER_SCANS` is; a scanned
+  page it cannot read goes the image-page way, a typed one stays as layout read it. A page that is
   read leaves the kept pages: its blocks become elements, the fixes decided without a model are
   put in place before any step runs, the display equations are read from the crops of their
   boxes by the equation step (with the page reader's LaTeX as a second reading), the headings
@@ -150,6 +151,7 @@ from readablestem.pipeline import (
     layout,
     not_equation,
     output_audit,
+    page_joins,
     page_labels,
     page_order,
     page_reader_build,
@@ -1592,7 +1594,7 @@ def _reader_takes(settings: Settings, image_pages: bool) -> reader_route.Takes:
     return reader_route.Takes(
         image_pages=image_pages,
         scans=settings.page_reader_scans,
-        no_maths=settings.page_reader_no_math_pages,
+        typed_pages=settings.page_reader_typed_pages,
     )
 
 
@@ -1609,7 +1611,7 @@ def layout_switches(settings: Settings) -> dict[str, Any]:
         switches["image_pages"] = True
     if settings.feature_page_reader:
         # The page reader's pages are decided inside layout, before it joins paragraphs over page
-        # breaks (`reader_route`): a page the reader takes joins with nothing on either side.
+        # breaks (`reader_route`): `page_joins` decides the breaks beside a page the reader takes.
         switches["reader_takes"] = _reader_takes(settings, run_options.current().image_pages)
     if settings.table_search_unlimited:
         switches["table_search_limited"] = False
@@ -1982,7 +1984,7 @@ def _convert(
                     page_types,
                     kept,
                     elements,
-                    no_maths=settings.page_reader_no_math_pages,
+                    typed_pages=settings.page_reader_typed_pages,
                 )
             except Exception as exc:  # the decision is optional
                 log.warning("page reader routing failed: %s", type(exc).__name__)
@@ -2127,6 +2129,31 @@ def _convert(
         # reads its tags, links or images (it has only its note).
         readable = [p for p in page_list if kept.get(p) != page_type.PAGE_NOT_RENDERED]
         elements, scan_fixes = _with_page_images(elements, kept, boxes)
+        fixes = {f.element_id: f for f in scan_fixes}
+        for page_built in image_built.values():
+            fixes.update(page_built.fixes)
+        # What runs over a page break beside a page the reader takes, now that it is read.
+        try:
+            joined = page_joins.join(
+                elements,
+                fixes,
+                built=image_built,
+                breaks=doc.page_breaks,
+                line_break=doc.line_break,
+                typed={r.page for r in routes if r.route in reader_route.TYPED_ROUTES},
+                kept=kept,
+                boxes=boxes,
+            )
+        except Exception as exc:  # the parts stay as they are: nothing is lost
+            log.warning("joins over page breaks failed: %s", type(exc).__name__)
+        else:
+            elements, fixes = joined.elements, joined.fixes
+            layout_notices = [
+                n.model_copy(update={"element_id": joined.into[n.element_id]})
+                if n.element_id in joined.into
+                else n
+                for n in layout_notices
+            ]
         # Tagged-PDF structure (headings, lists, tables the author marked up) is applied
         # before the steps start: they read the elements it settles. The text pass and
         # the heading decisions run later, beside the steps.
@@ -2142,9 +2169,6 @@ def _convert(
                 tag_observer(unsaid)
         read = len(page_list)
         _send(stage_progress, "layout", read, read, _kind_counts(elements))
-        fixes = {f.element_id: f for f in scan_fixes}
-        for page_built in image_built.values():
-            fixes.update(page_built.fixes)
         shared_answers = _SharedAnswers(client, settings)
         run = _Run(
             pdf_bytes=pdf_bytes,
@@ -2358,12 +2382,21 @@ def _convert(
     # each feature adds its notices here (the text pass's first); those that follow from
     # the fixes are derived once, then everything is merged (one notice per code and
     # element, or code and page) and ordered by page and reading order.
+    # With every typed page the reader's, a page it did not read says so (one line for the
+    # page: its reading order is part of what the rules read).
+    left = (
+        image_page.left_to_layout(image_summary, kept) if settings.page_reader_typed_pages else {}
+    )
     notices: list[Notice] = [
         *text.notices,
         *layout_notices,
         *repaired,
         *image_page.notices(image_built),
-        *page_order.notices(order_summary.stopped_pages, order_summary.unchecked_pages),
+        *image_page.left_notices(left),
+        *page_order.notices(
+            [p for p in order_summary.stopped_pages if p not in left],
+            [p for p in order_summary.unchecked_pages if p not in left],
+        ),
         *([page_checks.make("signs_misnamed", count=misnamed)] if misnamed else []),
     ]
     derived = [
@@ -2371,6 +2404,10 @@ def _convert(
         *notice_rules.from_reasons(elements, ordered),
     ]
     notices = notice_rules.ordered(notice_rules.merge(derived, notices), elements)
+    stopped_by = run.stop.reason() if run.stop.scope is not None else None
+    if stopped_by is None and any(left.values()) and image_summary is not None:
+        # a cap that stopped the reader left pages the later steps had nothing to ask about
+        stopped_by = f"budget_{image_summary.stopped_by}"
     result = DocumentResult(
         pipeline_version=PIPELINE_VERSION,
         prompt_versions=_prompt_versions(ordered),
@@ -2380,7 +2417,7 @@ def _convert(
         fixes=ordered,
         stats=stats,
         html=html,
-        stopped_by=run.stop.reason() if run.stop.scope is not None else None,
+        stopped_by=stopped_by,
         image_only_pages=sorted(kept),
         html_checks=checks,
         page_sizes=dict(zip(doc.pages, doc.page_sizes, strict=False)),
