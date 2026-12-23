@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Figures: one prompt instead of six (10,648 words to 1,155), with a short part added for an exam. It
+  sets no length for a long description and no size for a table.
+- Figures: a table is asked for in one field; its values are held against the figure's own text by
+  one comparison, and values the model calls printed that the text lacks ask a person.
+- Figures: a person is asked for a named reason (a part the model marked unsure, lost writing, a
+  failed check, no usable description), no longer because the model's confidence is under 0.85.
+- An exam's figure is sent the labels the PDF prints in it, as any other figure is.
 - The Anthropic SDK is 2.25 (was 1.15). It sends API version 2026-10-21 and the key as a bearer
   token; what each request asks is byte for byte what it was.
 - Ready for Opus 5.6 and Sonnet 5.6, on neither: both have prices and the refusal fallback, and an

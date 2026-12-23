@@ -791,7 +791,6 @@ def _run_step(
             # The main model says there is no equation and what the PDF has there is not
             # prose (no characters, or a drawing's labels): it is a picture, and the figure
             # step describes it as any other, with its characters in reach.
-            labels = bool(not_equation.typed_words(element))
             element = not_equation.as_figure(element)
             fix = figure_step.describe(
                 element,
@@ -799,7 +798,6 @@ def _run_step(
                 client=recorder,
                 settings=settings,
                 context_text=task.context_text,
-                labels=labels,
             )
     except BudgetExceeded as exc:
         stop.trip(exc.scope)
@@ -1279,7 +1277,7 @@ def _prompt_versions(fixes: list[Fix]) -> dict[str, str]:
     """The prompt each step sends first, overridden by the versions actually sent."""
     versions = {
         "equation": equation_step.PROMPT_VERSION,
-        "figure": figure_step.LONG_PROMPT_VERSION,
+        "figure": figure_step.PROMPT_VERSION,
         "table": table_step.PROMPT_VERSION,
     }
     used: defaultdict[str, set[str]] = defaultdict(set)

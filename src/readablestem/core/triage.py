@@ -58,8 +58,8 @@ from readablestem.core.types import (
 
 _log = logging.getLogger(__name__)
 
-# Reason for a required fix with no failed check and no Fix.reason: the model's own
-# confidence stayed below the auto-accept bar.
+# Reason for a required fix with no failed check and no Fix.reason: the model's own confidence
+# was under the line (a figure has not asked for this since 2026-12-22).
 BELOW_ACCEPT = "below_accept"
 # Reason for a member of a group of repeated headings (`Fix.group_key`).
 REPEATED_LABEL = "heading.repeated_label"
@@ -135,14 +135,14 @@ SOURCES: dict[str, Source] = {row.name: row for row in SOURCE_ROWS}
 # The closed list of the reasons a fix can ask a person to decide, and the one function every
 # step asks (`asks`). A mark is for a reason that was checked: something the file says, a second
 # reader who disagrees, a fact about the page that makes the crop unreliable, or nothing usable
-# made. A model's own confidence is a reason only for a picture (a description cannot be held
-# against the file), and only when the main model wrote it. Everything else is a note: it is
+# made. For a picture, whose description cannot be held against the file, it is also a part the
+# main model says it could not read. Everything else is a note: it is
 # written on the fix and listed as optional, and asks nobody.
 FILE = "file"  # the reading was held against what the file itself says (text layer, source)
 READERS = "readers"  # two independent readers of the same thing disagree, or one is owed
 GEOMETRY = "geometry"  # a fact about the page that makes the crop or its ink unreliable
 NOTHING_MADE = "nothing_made"  # no usable reading: the original stays, the content is not read
-UNDER_LINE = "under_line"  # a picture's description, the main model's confidence under the bar
+UNDER_LINE = "under_line"  # the main model's own doubt: a part it marked, or a low confidence
 SOURCE = "source"  # a LaTeX or Word source the reader could not read
 LAYOUT = "layout"  # layout doubts the words of a paragraph or list item
 NOTE = "note"  # never asks
@@ -281,11 +281,14 @@ REASONS: tuple[Reason, ...] = (
         "read_low",
         "read_medium",
     ),
-    # --- figures (pictures): the main model's confidence is a reason, nothing else about the
-    # model is
-    *_rows(UNDER_LINE, _F, "below_accept"),
+    # --- figures (pictures): a part the model says it could not read. (Under 0.4 it says it
+    # cannot tell what the picture shows, `figure_step`; `below_accept` is the confidence bar
+    # that results stored before had, and nothing raises it for a figure now)
+    *_rows(UNDER_LINE, _F, "long_description_unsure", "below_accept"),
     *_rows(GEOMETRY, _F, "omitted_region"),
-    *_rows(FILE, _F, "decorative_conflict", "source_alt_unchecked"),
+    # (`values_not_in_text`: values the model calls printed, and the PDF's own text there has
+    # numbers and not these)
+    *_rows(FILE, _F, "decorative_conflict", "source_alt_unchecked", "values_not_in_text"),
     # the main model could not answer and the cheap model's description stands unread by it
     *_rows(READERS, _F, "fallback_not_reread"),
     *_rows(
@@ -293,7 +296,6 @@ REASONS: tuple[Reason, ...] = (
         _F,
         "too_long",
         "redundant_prefix",
-        "long_description_unsure",
         "values_from_image",
         "values_printed_unchecked",
         "fallback_answer",

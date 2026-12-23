@@ -1811,7 +1811,7 @@ class ConversionOptions(BaseModel):
     # Scanned and handwritten pages are read from an image of the page (ADR 0007).
     image_pages: bool = False
     # The document is an exam or graded assessment: figure alt text describes what is
-    # shown and never the result (prompt `figure_exam.md`), and the long description and
+    # shown and never the result (prompt `figure_exam_part.md`), and the long description and
     # data table, which give values and trends, are not asked for. A per-job choice (the
     # upload form), not a deployment flag, so `from_settings` leaves it off.
     exam_mode: bool = False

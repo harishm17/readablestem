@@ -53,7 +53,7 @@ RULES = ("max_drop", "max_rel_increase", "max_increase")
 # file that does not exist yet (the table step's, until it sends prompts) is skipped.
 PROMPT_FILES = {
     "equation": "equation",
-    "figure": "figure_long",
+    "figure": "figure",
     "judge": "judge_figure",
     "table": "table",
 }
@@ -412,7 +412,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MAX_DATA_ROWS",
         "MAX_DATA_COLS",
         "MAX_CELL_CHARS",
-        "LAYER_MIN_NUMBERS",
     ),
     # the page reader (on in production since 2026-12-12): its pictures, its cap and what it keeps
     "readablestem.pipeline.page_reader": (

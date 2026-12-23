@@ -168,7 +168,7 @@ def affordable_concurrency(
     reservation of each step (`largest_reservation_usd`). A call that asks for more than
     its step's row was measured at holds the row plus the extra output it asks for when it happens
     (`models.pricing.reservation_usd`): the roomy retry of a cut-off figure answer falls
-    back to the short prompt when that reservation is refused, and a refused reservation of
+    back to the alt text alone when that reservation is refused, and a refused reservation of
     a table asked for more room waits for the job's calls in flight to settle (in order, the
     job's other holds behind it: `core.budget.JobBudget.reserve`), so these do not
     shrink the concurrency of every job. `budget_usd` is what the job may still hold or

@@ -1,0 +1,4 @@
+<exam>
+This figure belongs to an assessment, so the rules above change in one way: give the facts a sighted student gets by looking, and nothing they would have to calculate, compare, recognise or conclude. For a chart that is the axes, units, range, labels and the kind of line or bars drawn, without the trend, an extreme, a crossing or a value that is not printed. For a drawing, also one inside a copy, it is the parts, labels and arrangement, without a result, or a name that is not printed: the name can be the answer. Do not answer a question in the caption or the nearby text. Your answer has a `long_description` only for a picture of writing or of a table, copied as it stands, blanks and wrong steps included. It has no `table`: give a table's title, then one line per row, then its notes.
+Example: "Line graph of position in metres versus time in seconds, time from 0 to 20 s; one straight line segment is drawn."
+</exam>

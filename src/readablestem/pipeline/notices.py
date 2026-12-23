@@ -200,7 +200,7 @@ def _not_rebuilt(fix: Fix) -> bool:
 
 
 def _missing_long_description(fix: Fix) -> bool:
-    """A chart or diagram described with the long-description prompt but left without
+    """A chart or diagram asked for a long description but left without
     one: the figures work's own rule (`figure_step.long_description_missing`)."""
     from readablestem.pipeline import figure_step
 
@@ -296,7 +296,7 @@ def current(result: DocumentResult) -> list[Notice]:
     notices of every other code, in page and reading order.
 
     Whether a figure was asked for a long description is in its own model calls
-    (the long prompt's version), so the notice follows the fix as it is now.
+    (the prompt's version), so the notice follows the fix as it is now.
     """
     derived = [
         *from_fixes(result.elements, result.fixes),

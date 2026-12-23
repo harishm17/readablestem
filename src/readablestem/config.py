@@ -124,7 +124,7 @@ class Settings(BaseSettings):
     # for the provider's retry-after (`models.base.RateGate`). Eval runs keep
     # their own registered setting (4); this one is for the app and the convert command.
     model_concurrency: int = Field(default=8, ge=1, le=16)
-    # Confidence at or above which a validated fix is accepted without review.
+    # An equation only the fallback model could read asks a person when its confidence is lower.
     auto_accept_confidence: float = Field(default=0.85, ge=0, le=1)
     # Below this the step abstains instead of proposing a fix.
     abstain_confidence: float = Field(default=0.4, ge=0, le=1)
