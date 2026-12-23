@@ -114,6 +114,7 @@ def finished_job(site, browser) -> str:
 
 
 def axe_violations(page, axe_source: str) -> list[dict]:
+    page.emulate_media(reduced_motion="reduce")  # ends a colour fade, which axe would measure
     page.add_script_tag(content=axe_source)
     results = page.evaluate("async () => await axe.run(document, {resultTypes: ['violations']})")
     return [v for v in results["violations"] if v["impact"] in BLOCKING_IMPACTS]
