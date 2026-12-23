@@ -181,7 +181,6 @@ eval regression gate that compares each tracked metric with the committed baseli
 | [`docs/`](docs/) | One document per stage, the evaluation reports and the [decision records](docs/decisions/); start at [docs/README.md](docs/README.md) |
 | [`data/`](data/) | Answer keys, registrations and the committed evaluation reports (`data/eval/`) |
 | [`proof/`](proof/), [`PROOF.md`](PROOF.md) | The first registered held-out run: its registration and addenda, the recorded model answers, and the report replayed from them |
-| [`site/`](site/) | A static reviewer demo built by `make site` ([docs/site.md](docs/site.md)) |
 | [`scripts/`](scripts/) | Measurement and maintenance scripts |
 | [`migrations/`](migrations/), `alembic.ini` | The database schema |
 | `Dockerfile`, [`.railway/`](.railway/) | The container, and the Railway project as code |

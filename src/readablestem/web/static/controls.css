@@ -1,4 +1,4 @@
-/* Buttons: the one component the app, the listening player and the static showcase share.
+/* Buttons: the one component the app and the listening player share.
    Tokens only (tokens.css loads first). Primary (filled), secondary (outlined), danger, small,
    disabled and the link-styled button; 44px high; the label says the action. */
 

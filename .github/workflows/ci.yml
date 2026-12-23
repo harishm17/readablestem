@@ -61,7 +61,7 @@ jobs:
       # Every file the repository runs, tests and scripts included, parses on this Python,
       # whether or not a test imports it.
       - name: Compile every Python file
-        run: uv run python -m compileall -q src tests migrations scripts site
+        run: uv run python -m compileall -q src tests migrations scripts
       # Catches a module that 3.14 refuses to import, whatever the tests touch.
       - name: Import every module of the package
         run: |

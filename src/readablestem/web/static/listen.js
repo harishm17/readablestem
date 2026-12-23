@@ -1,6 +1,6 @@
 /* Listen as a student (web/listen.py): plays a listening transcript, or one short reading,
    with the browser's own speech (the Web Speech API). Loaded as a static file, so it runs
-   under script-src 'self'; the same file is copied into the showcase site.
+   under script-src 'self'.
 
    Rules this file keeps:
    - The transcript is plain text in the page and works without this file. Nothing here is

@@ -8,10 +8,6 @@ carries `noindex` (base.html), so a sign-in page, an error page or a job page is
 to a search engine. A page's date is the day its text last changed in git, written to
 `page_dates.json` by `scripts/page_dates.py` (the image has no git history, so the file is
 committed); `tests/test_web_seo.py` fails when a page's files changed after its date.
-
-The showcase (`/showcase/`, routes/discovery.py) is the static reviewer demo that
-`site/build.py` writes (docs/site.md); the Docker image builds it into `SHOWCASE_DIR`.
-Without a build (local development, tests) it has no pages and the sitemap leaves it out.
 """
 
 from __future__ import annotations
@@ -44,27 +40,13 @@ DESCRIPTION = (
     "can read, real headings and described figures. Free and open source."
 )
 
-SHOWCASE_DIR = Path(__file__).resolve().parent / "showcase"
-SHOWCASE_PREFIX = "/showcase/"
-# Built showcase pages that stay out of search: the stored conversions repeat OpenStax's own
-# text (the Physics 2.3 one is /demo), and the stemcheck sample is a generated report.
-SHOWCASE_NOINDEX = ("converted.html", "sample-report.html")
 # Where the dates of the pages are written (scripts/page_dates.py), by page path.
 PAGE_DATES_FILE = Path(__file__).with_name("page_dates.json")
-SHOWCASE_KEY = "showcase"
 
 
 @cache
 def page_dates() -> dict[str, str]:
     return json.loads(PAGE_DATES_FILE.read_text(encoding="utf-8"))
-
-
-# The date the showcase's text last changed (site/templates, site/examples, PROOF.md).
-SHOWCASE_FILES = ("site/templates", "site/examples", "PROOF.md")
-
-
-def showcase_updated() -> str:
-    return page_dates()[SHOWCASE_KEY]
 
 
 @dataclass(frozen=True)
@@ -134,6 +116,13 @@ PUBLIC_PAGES = (
         "Demo",
         "OpenStax Physics 2.3 converted, no sign-in needed",
         ("src/readablestem/web/demo/index.html",),
+    ),
+    PublicPage(
+        "/demo/compare",
+        "The demo beside its PDF",
+        "pages of the demo's PDF beside what they became, the questions a person is asked about "
+        "them, and how equations are read aloud from each",
+        (_T + "demo_compare.html", "src/readablestem/web/demo/index.html"),
     ),
     PublicPage(
         "/limits",
@@ -218,25 +207,6 @@ PUBLIC_PAGES = (
 PUBLIC_PATHS = frozenset(page.path for page in PUBLIC_PAGES)
 
 
-def showcase_canonical(path: str) -> str:
-    """The one address a showcase page is known by: a folder's `index.html` is the folder
-    (`/showcase/method/index.html` -> `/showcase/method/`). The page's canonical link, its
-    structured data and the sitemap all use it; both addresses serve the same page."""
-    return path.removesuffix("index.html") if path.endswith("/index.html") else path
-
-
-def showcase_pages(root: Path | None = None) -> list[str]:
-    """The indexable showcase pages, as canonical site paths (`/showcase/method/`)."""
-    root = SHOWCASE_DIR if root is None else root
-    if not root.is_dir():
-        return []
-    return sorted(
-        showcase_canonical(SHOWCASE_PREFIX + path.relative_to(root).as_posix())
-        for path in root.rglob("*.html")
-        if path.name not in SHOWCASE_NOINDEX and path.name != "404.html"
-    )
-
-
 def is_indexable(path: str) -> bool:
     return path in PUBLIC_PATHS
 
@@ -283,9 +253,8 @@ def robots_txt(site: str) -> str:
     return f"{body}\n\nSitemap: {site}/sitemap.xml\n"
 
 
-def sitemap_xml(site: str, showcase: list[str]) -> str:
+def sitemap_xml(site: str) -> str:
     entries = [(f"{site}{page.path}", page.updated) for page in PUBLIC_PAGES]
-    entries += [(f"{site}{path}", showcase_updated()) for path in showcase]
     urls = "\n".join(
         f"  <url><loc>{_xml_text(loc)}</loc><lastmod>{updated}</lastmod></url>"
         for loc, updated in entries
@@ -301,7 +270,7 @@ def _xml_text(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def llms_txt(site: str, showcase: bool, sign_in: str) -> str:
+def llms_txt(site: str, sign_in: str) -> str:
     """llms.txt (llmstxt.org): what the site is and where its readable pages are. The pages
     are the ones the sitemap lists (`PUBLIC_PAGES`). `sign_in`: the methods that make an
     account, in words (`web.signin_words`)."""
@@ -343,16 +312,6 @@ def llms_txt(site: str, showcase: bool, sign_in: str) -> str:
         "",
         "## Evidence",
         "",
-    ]
-    if showcase:
-        lines += [
-            f"- [Worked examples]({site}/showcase/examples/): PDF pages beside the "
-            "HTML they became, and the review decisions",
-            f"- [Before and after]({site}/showcase/before-after/): how equations are "
-            "read aloud from the PDF and from the HTML",
-            f"- [Method and limits]({site}/showcase/method/): how the numbers were made",
-        ]
-    lines += [
         f"- [PROOF.md]({PROOF_URL}): the pre-registered evaluations on held-out "
         f"documents: the newest ({facts.numbers['units']} documents, {facts.pipeline}) found no "
         "difference it could detect between ReadableSTEM and a general chatbot on equations",
@@ -512,9 +471,10 @@ class CrawlerRequestsMiddleware:
       405 on every page). The scope says it was a HEAD (`is_head`), so a download can leave
       out what a GET does: build the file, restart the deletion clock, record a download.
     - The www host is sent (301) to the canonical host from BASE_URL, and a path with a
-      trailing slash to the same path without it, so each page has one address. The
-      showcase keeps its slashes: its folders are pages. Both move only a plain path
-      (`PLAIN_PATH`), so neither can send a browser to another site.
+      trailing slash to the same path without it, so each page has one address. An
+      address of the old showcase keeps its slash, so it is sent on in one step
+      (`routes.discovery.OLD_SHOWCASE`). Both move only a plain path (`PLAIN_PATH`), so
+      neither can send a browser to another site.
     """
 
     def __init__(self, app: ASGIApp, *, base_url: str) -> None:
@@ -558,7 +518,7 @@ class CrawlerRequestsMiddleware:
             # error. Only a plain path moves; any other falls through to the route (404).
             return None
         host = Headers(scope=scope).get("host", "").split(":", 1)[0].lower()
-        keep_slash = path.startswith((SHOWCASE_PREFIX, "/static/"))
+        keep_slash = path.startswith(("/showcase/", "/static/"))
         if path != "/" and path.endswith("/") and not keep_slash:
             path = path.rstrip("/")
         if self.host and host == f"www.{self.host}":

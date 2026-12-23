@@ -126,6 +126,11 @@
     Once your document is converted, its page tells you the exact count. Where the checks
     found nothing wrong, you can accept all the equations, or all the figures with alt text, in
     one step after seeing the list.</li>
+  <li id="stemcheck"><strong>A second look.</strong>
+    <a href="https://github.com/harishm17/stemcheck">stemcheck</a> is a separate open-source tool by the
+    same author. It compares an HTML version of a STEM PDF, from this tool, a chatbot or another
+    converter, with the PDF's own text, and lists where the two differ. It uses no model. It does
+    not check accessibility, and a page with no text layer cannot be compared.</li>
 </ul>
 
 <h2 id="accuracy">How accurate it is</h2>
@@ -159,6 +164,12 @@
 <p>We therefore do not claim that ReadableSTEM does better than a general chatbot on
   equations. This was one run on {{ n.units }} documents; it says nothing about scans, handwriting, Word
   files or math inside figures.</p>
+<p>How a registered test is made: the documents are chosen and written down before any system runs on
+  them. The answer key is what the author or publisher wrote, not our own reading: the LaTeX source
+  of a paper, and the MathML, headings and figure descriptions OpenStax publishes with its web
+  pages. We print each OpenStax section to a PDF ourselves, so it is not the publisher's PDF.
+  <a href="{{ source_url }}/blob/main/docs/proof.md">The first registered test</a> can be replayed from
+  its recording, without paying a model.</p>
 <details>
 <summary>Earlier results, kept as history (older versions of the tool)</summary>
 <ul>

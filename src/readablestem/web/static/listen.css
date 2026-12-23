@@ -1,5 +1,5 @@
-/* Listen as a student (templates/_listen_player.html, static/listen.js). Uses the tokens only;
-   the same file is copied into the showcase site, which loads tokens.css first. */
+/* Listen as a student (templates/_listen_player.html, static/listen.js). Loaded after
+   app.css, which styles its fields, hints and focus ring; the buttons are controls.css. */
 
 .listen-doc { margin: 0 0 var(--space-3); }
 .listen-honest { max-width: var(--prose-max); }
@@ -7,22 +7,12 @@
 .listen-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; margin: 0 0 var(--space-3); }
 .listen-row button { min-height: 2.75rem; min-width: 2.75rem; }
 .listen-settings .field { margin: 0; }
-.listen-settings select { min-height: 2.75rem; max-width: 100%; }
 .listen-position { margin: 0; color: var(--ink-muted); min-height: 1.4em; }
 .listen-keys { margin-top: var(--space-3); }
 .listen-keys dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); margin: 0; }
 .listen-keys dt { font-weight: 700; }
 .listen-keys dd { margin: 0; }
 .listen-keys kbd { font-family: var(--font-mono); border: 1px solid var(--border-control); border-radius: var(--radius-control); padding: 0 var(--space-1); background: var(--bg); }
-
-/* The buttons are controls.css (shared); the rest of the player's fields are styled here for
-   the showcase, which has its own stylesheet. */
-.listen-controls label, .listen-filter label { display: block; font-weight: 700; margin-bottom: var(--space-1); }
-.listen-controls select, .listen-filter select, .listen-filter input { font: inherit; padding: var(--space-1) var(--space-2); border: 2px solid var(--border-control); border-radius: var(--radius-control); background: var(--bg); color: var(--ink); min-height: 2.75rem; max-width: 100%; }
-.listen-controls .hint { color: var(--ink-muted); margin: 0 0 var(--space-2); }
-[data-listen-player] > .hint { color: var(--ink-muted); }
-.listen-controls :focus-visible, .listen-transport :focus-visible, .listen-more > summary:focus-visible,
-.listen-filter :focus-visible, .listen-index > summary:focus-visible, .listen-before > summary:focus-visible { outline: 3px solid var(--focus-outline); outline-offset: 2px; box-shadow: 0 0 0 5px var(--focus-halo); }
 
 /* The player: a compact transport (Play, Previous, Next) that stays in view while the
    transcript scrolls (listen.js follows the item being spoken unless "Follow along" is off).
