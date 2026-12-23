@@ -118,7 +118,7 @@ from readablestem.pipeline.layout.shared import (
     _RowIndex,
     _Run,
 )
-from readablestem.pipeline.layout.tables import _table_blocks, _term_items
+from readablestem.pipeline.layout.tables import _key_term_lines, _table_blocks, _term_items
 
 MARGIN_ATTACHED = 0.6  # x row height: a row this near the text inward of it goes on from it
 UNREAD_PAD = 2.0  # pt: a stroke within this of an element's box belongs to the element
@@ -632,7 +632,7 @@ def _page_blocks(
             block.pieces = _paragraph_pieces(block, document=document)
     final = [b for b in final if b.kind not in _TEXT_BLOCKS or _has_content(b.pieces)]
     _flag_half_fractions(final, rules, text_rows)
-    final = _term_items(final)
+    final = _key_term_lines(_term_items(final))
     origins = _column_origins(text_rows)
     for block in final:
         if block.marker is not None:

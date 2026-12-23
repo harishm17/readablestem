@@ -702,8 +702,13 @@ the capitals drawn in an RSFS or EUSM face (`scr`): `docs/steps.md`, "Correction
 
 ### Lists
 
-- **A ruled box of terms** found as a table becomes one list item per term, in reading
-  order (`_term_items`).
+- **A line of key terms.** Right under a heading that ends in "Key Terms", a paragraph of
+  plain text whose lines break at gaps of at least 0.7 x the font size, with at most six
+  words between gaps, becomes one list item per piece (`_key_term_lines`): OpenStax's
+  unruled "Key Terms" box is `dependent variable independent variable tangent` in the
+  text layer, one box per term in print. A ruled box found as a table is turned into
+  items the same way (`_term_items`). A paragraph with no wide gap, or a long piece, stays
+  a paragraph; a term that wraps onto a second line becomes two items (not told apart).
 - **Glossary entries**. Under a heading that ends in "Key Terms", "Glossary",
   "Vocabulary" or "Terms and Definitions" (`GLOSSARY_HEADING`; the section lasts until a
   heading in a larger font or with a section number), a term and its definition become one

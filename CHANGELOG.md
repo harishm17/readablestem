@@ -120,8 +120,7 @@
   rule in place of five. A digit between tall brackets ("B(1/2, ...)" read "(1 )") is no longer
   taken for the number of its formula and left out of it.
 - PDF: a plain line such as "3 Forces" in body type is a heading only when the model that reads the
-  page's order says so, and a line under "Key Terms" is no longer cut at its wide gaps. Both were
-  rules built on word lists that changed none of 73 recorded uploads and 160 checked pages.
+  page's order says so. The rule that guessed it from a list of 54 verbs changed none of 321 PDFs.
 
 ## Pipeline 0.5.36, render 14, speech 6 (2026-12-22): confined parsers, a finished file survives a new conversion that is cut short, and what nothing used is deleted
 
