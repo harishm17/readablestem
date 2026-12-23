@@ -17,16 +17,15 @@ from readablestem.core.types import Kind, Status
 from readablestem.pipeline.assemble import render_html
 from readablestem.pipeline.heading_step import heading_fixes
 from readablestem.pipeline.layout import (
-    REASON_NUMBERED_LINE,
-    REASON_RUN_IN_LABEL,
-    analyze,
-    heading_levels,
-)
-from readablestem.pipeline.layout import (
     REASON_OPTION_LABELS as OPTION_LABELS,
 )
 from readablestem.pipeline.layout import (
     REASON_RTL_ORDER as RTL_TEXT,
+)
+from readablestem.pipeline.layout import (
+    REASON_RUN_IN_LABEL,
+    analyze,
+    heading_levels,
 )
 from readablestem.pipeline.notices import from_fixes, from_reasons, text_decisions
 
@@ -95,44 +94,7 @@ def test_a_flat_outline_does_not_flatten_headings_with_real_font_levels():
     assert levels == [1, 2, 2]  # the bookmarks' one level did not replace the font levels
 
 
-# ------------------------------------------------- 2a. plain numbered headings, 2b. labels
-
-
-def numbered_page(first: int = 1, titles=("Forces", "Energy and Work")):
-    def fill(number, page):
-        y = para(page, 72)
-        y = one(page, y, f"{first} {titles[0]}")
-        y = para(page, y)
-        y = one(page, y, f"{first + 1} {titles[1]}")
-        para(page, y)
-
-    return fill
-
-
-def test_plain_body_size_numbered_lines_in_sequence_are_headings():
-    layout = analyze(pdf_of(numbered_page()))
-    assert texts(layout, Kind.HEADING) == ["1 Forces", "2 Energy and Work"]
-    first = next(e for e in layout.elements if e.kind == Kind.HEADING)
-    assert REASON_NUMBERED_LINE in first.reasons
-    fixes = heading_fixes(layout.elements)
-    assert [(f.status, f.review) for f in fixes] == [(Status.ACCEPTED, "optional")] * 2
-
-
-def test_numbered_exercises_and_questions_are_paragraphs_not_headings():
-    layout = analyze(
-        pdf_of(numbered_page(titles=("Find the final speed of the cart", "What is the mass")))
-    )
-    assert texts(layout, Kind.HEADING) == []
-
-
-def test_short_numbered_lines_with_no_paragraph_between_are_a_list_not_headings():
-    def fill(number, page):
-        y = para(page, 72)
-        for text in ("1 Apples", "2 Bananas", "3 Cherries"):
-            y = one(page, y, text)
-        para(page, y)
-
-    assert texts(analyze(pdf_of(fill)), Kind.HEADING) == []
+# ------------------------------------------------- 2b. labels
 
 
 def label_page(inset: float, boxed: bool):

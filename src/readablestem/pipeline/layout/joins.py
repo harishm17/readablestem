@@ -1,5 +1,5 @@
-"""Joins across columns and pages and the passes over the whole document: run-in labels, numbered
-lines promoted to headings, paragraphs that go on over a page break and half fractions.
+"""Joins across columns and pages and the passes over the whole document: run-in labels,
+paragraphs that go on over a page break and half fractions.
 """
 
 from __future__ import annotations
@@ -14,12 +14,10 @@ from itertools import pairwise
 from readablestem.core.captions import FIGURE_CAPTION, TABLE_CAPTION
 from readablestem.core.types import Kind
 from readablestem.pipeline.layout.blocks import (
-    _QUANTITY_WORDS,
     _SENTENCE_END,
     _TEXT_BLOCKS,
     REASON_BOLD_BODY,
     REASON_LARGER_FONT,
-    REASON_NUMBERED_LINE,
 )
 from readablestem.pipeline.layout.furniture import _page_value
 from readablestem.pipeline.layout.page import FOOTNOTE_SIZE
@@ -153,138 +151,6 @@ def _mark_run_in_labels(pages: Sequence[_PageBlocks], ctx: _Context) -> None:
         if len(blocks) >= MIN_LABEL_COPIES:
             for block in blocks:
                 block.reasons.append(REASON_RUN_IN_LABEL)
-
-
-_NUMBERED_PLAIN = re.compile(r"^(?P<n>\d{1,2})\s+(?P<title>[A-Z]\S*(?:\s+\S+){0,7})$")
-_NO_TITLE_END = ".,;:!?"
-
-# A numbered line that starts with one of these is an exercise or a question ("1 Find the
-# final speed of the cart"), never a section title: problem sets are content.
-_EXERCISE_OPENERS = frozenset(
-    [
-        "find",
-        "calculate",
-        "determine",
-        "solve",
-        "compute",
-        "show",
-        "prove",
-        "explain",
-        "describe",
-        "write",
-        "draw",
-        "use",
-        "give",
-        "list",
-        "state",
-        "identify",
-        "estimate",
-        "evaluate",
-        "simplify",
-        "graph",
-        "plot",
-        "sketch",
-        "derive",
-        "verify",
-        "convert",
-        "express",
-        "compare",
-        "discuss",
-        "define",
-        "suppose",
-        "consider",
-        "let",
-        "choose",
-        "complete",
-        "answer",
-        "name",
-        "predict",
-        "measure",
-        "what",
-        "why",
-        "how",
-        "when",
-        "where",
-        "which",
-        "who",
-        "is",
-        "are",
-        "does",
-        "do",
-        "can",
-        "will",
-        "would",
-        "should",
-        "if",
-    ]
-)
-
-
-def _numbered_candidate(block: _Block, ctx: _Context) -> int | None:
-    """The integer of a plain body-size line that reads like "3 Forces"
-    (one regular line, a capital after the number, no closing punctuation, not a quantity,
-    not an exercise or a question), else None."""
-    if (
-        block.kind != Kind.PARAGRAPH
-        or block.code
-        or block.marker is not None
-        or block.bold
-        or len(block.rows) != 1
-        or block.font_size is None
-        or abs(block.font_size - ctx.body) > 0.5
-    ):
-        return None
-    text = _text_of(block.pieces)
-    match = _NUMBERED_PLAIN.match((text or "").strip())
-    if match is None or match["title"][-1] in _NO_TITLE_END:
-        return None
-    words = match["title"].split()
-    stem = "".join(c for c in words[0].lower() if c.isalpha())
-    unit = stem in _QUANTITY_WORDS or stem.rstrip("s") in _QUANTITY_WORDS
-    if unit and not (len(words) > 1 and words[1][:1].isupper()):
-        return None
-    if stem in _EXERCISE_OPENERS:
-        return None
-    if sum(c.isalpha() for c in match["title"]) < 3:
-        return None
-    return int(match["n"])
-
-
-def _promote_numbered_lines(pages: Sequence[_PageBlocks], ctx: _Context) -> None:
-    """Plain body-size numbered lines in sequence are headings ("3 Forces", "4 Energy").
-
-    At body size a bare integer before a word is too often a quantity or a list line to
-    call a heading on its own (`section_heading_number`). Here it counts when the document
-    corroborates it: the next such line, in the same type and column, carries the next
-    integer, with at least one paragraph of two lines or more between them (so a run of
-    short numbered lines is a list, not headings). A line that opens like an exercise or a
-    question is never a candidate ("1 Find the final speed", "2 What is the mass"). The
-    evidence is the weak "standalone numbered line" (an optional note), never "numbered
-    section"."""
-    flat = [block for page in pages for block in page.blocks]
-    found: list[tuple[int, int, tuple[float, str, str], _Block]] = []
-    for position, block in enumerate(flat):
-        number = _numbered_candidate(block, ctx)
-        if number is not None:
-            style = (
-                round((block.font_size or 0.0) * 2) / 2,
-                block.rows[0].family,
-                block.rows[0].column,
-            )
-            found.append((position, number, style, block))
-    headings: dict[int, _Block] = {}
-    for (first_at, first_n, first_style, first), (next_at, next_n, next_style, second) in pairwise(
-        found
-    ):
-        if next_n != first_n + 1 or next_style != first_style:
-            continue
-        if any(b.kind == Kind.PARAGRAPH and len(b.rows) >= 2 for b in flat[first_at + 1 : next_at]):
-            headings |= {id(first): first, id(second): second}
-    for block in headings.values():
-        block.text = (_text_of(block.pieces) or "").strip()
-        block.kind = Kind.HEADING
-        block.reasons = [REASON_NUMBERED_LINE]
-        block.pieces = []
 
 
 def _body_sized(block: _Block, ctx: _Context) -> bool:
