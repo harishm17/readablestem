@@ -91,11 +91,11 @@ def test_a_digit_between_the_brackets_of_a_formula_is_not_its_number():
 
     def fill(page):
         prose(page, 100, "Then, for any value of the parameter, the function is")
-        page.insert_text((240, 146), "G = B", fontsize=12)
-        page.insert_text((276, 138), "(1", fontsize=9)
-        page.insert_text((330, 138), ")", fontsize=9)
-        page.insert_text((292, 144), ", n + 1", fontsize=9)
-        page.insert_text((500, 146), "(2.4)", fontsize=12)
+        page.insert_text((240, 146), "G = B", fontsize=11)
+        page.insert_text((283, 141), "(1", fontsize=11)
+        page.insert_text((299, 146), ", n + 1", fontsize=11, fontname="tiit")
+        page.insert_text((332, 141), ")", fontsize=11)
+        page.insert_text((500, 146), "(2.4)", fontsize=11)
         prose(page, 190, "and it is easy to check that it is finite for each of them.")
 
     found = [e for e in equations(analyze(one_page(fill)).elements) if e.display == "block"]

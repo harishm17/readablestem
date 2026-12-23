@@ -72,7 +72,6 @@ from readablestem.pipeline.layout.inline_runs import (
     _join_signatures,
 )
 from readablestem.pipeline.layout.joins import (
-    REASON_NUMBERED_UNCONFIRMED,
     REASON_RUN_IN_LABEL,
 )
 from readablestem.pipeline.layout.page import (
@@ -109,7 +108,6 @@ __all__ = [
     "REASON_LIST_NUMBER",
     "REASON_NUMBERED",
     "REASON_NUMBERED_LINE",
-    "REASON_NUMBERED_UNCONFIRMED",
     "REASON_OPTION_LABELS",
     "REASON_RTL_ORDER",
     "REASON_RUN_IN_LABEL",

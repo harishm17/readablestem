@@ -585,9 +585,7 @@ table is an item yet) and `regions.table_refusal` judges each proposal against i
   (a run of short numbered lines is a list), in the same column. One `3 Forces` alone stays
   a paragraph. A line that opens like an exercise or a question (`1 Find the final speed of
   the cart`, `2 What is the mass`: a verb from a fixed list of imperatives, or a question
-  word) is never a candidate, since problem sets are content. Where the sequence does not
-  look like a document's sections (it does not start at 1 or 2, or the title is longer than
-  six words) the heading also carries `REASON_NUMBERED_UNCONFIRMED`.
+  word) is never a candidate, since problem sets are content.
 - Section numbers are evidence: `2.3`, `2.3.1`, `Chapter 2`, `IV.` are
   `"numbered section"`; `1.` and `A)` are `"list-style number"` because lists start that way.
   In a larger font any section number counts (`3 Forces` is a chapter title); at body size
@@ -1795,7 +1793,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   same crop and keeps its equation number as a label; one lone glyph (fewer than two members) is
   a mark, not a formula, and goes to the leftover sweep. Underlines, strike lines and boxes have
   no curved glyph in them; dots alone are skipped (`_dots`: a Lewis structure's electrons);
-  bullets are found by `_drawn_bullet` (a `_bullet_mark` that is not crowded), which is false for a
+  bullets are found by `_drawn_bullet` (a `_drawn_bullet` that is not crowded), which is false for a
   small fill-only mark with a neighbor within `FORMULA_GAP` on its row (`_Path.crowded`,
   `_mark_crowded`: the glyphs of a formula packed on a line), and
   `_DrawnBullets` skips them too. Five definitions go with it:
