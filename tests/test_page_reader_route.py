@@ -1077,8 +1077,9 @@ def paragraphs_across_pages_pdf() -> bytes:
 
 
 def a_page_of_several_paragraphs(goes_on: bool) -> str:
-    """An answer of the size and shape the reader gives a maths page. Its first and last words are
-    parts of paragraphs that run over the page's breaks; `goes_on` is whether it says so."""
+    """An answer of the size and shape the reader gives a maths page, with a table on top. Its first
+    and last words are parts of paragraphs that run over the page's breaks; `goes_on` is whether
+    it says so."""
     words = [
         "the",
         "cart",
@@ -1099,7 +1100,8 @@ def a_page_of_several_paragraphs(goes_on: bool) -> str:
         for n in range(6)
     )
     return (
-        "<page_html><p>ons of the reader carry \\(m\\) up the ramp.</p>"
+        "<page_html><table><tr><th>Cart</th><th>Mass</th></tr><tr><td>A</td><td>2</td></tr></table>"
+        + "<p>ons of the reader carry \\(m\\) up the ramp.</p>"
         + paras
         + "<p>\\[v = \\frac{d}{t}\\]</p>"
         + '<p data-src="L8-L13">Reader end of the page and then the</p></page_html>'

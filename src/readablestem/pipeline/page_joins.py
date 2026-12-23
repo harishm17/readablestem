@@ -13,10 +13,11 @@ Two parts are joined only when every one of these holds; anything unclear leaves
   (`continues_to_next`, `continues_from_previous`); for a page layout read, layout's own test of
   the two pages says it (`PageBreak.goes_on`). A page the image-page pass read, or that stays a
   picture, says nothing.
-- **They meet at the break.** The later part is the first thing on its page. The first part is
+- **They meet at the break.** The later part is the first text on its page. The first part is
   the last of its page's running text: on a typed page the block that holds the last line of the
   text's flow as layout found it (a footnote may stand after it), on any other the last block.
-  No heading, figure, table or display equation stands between them.
+  A figure or a table may stand between them, as in layout's join: they float to the top or the
+  foot of a page. No heading or display equation does.
 - **They are one text.** Two paragraphs, or a list item and the words layout's test says are the
   rest of it (the reader gives every item a marker, so an item it wrote is a new one), made the
   same way (`medium`, `role`), whose words go on by layout's test (`joins.text_goes_on`).
@@ -41,6 +42,7 @@ from readablestem.pipeline.layout.joins import text_goes_on
 from readablestem.pipeline.page_reader_build import PageReport
 
 _TEXT = (Kind.PARAGRAPH, Kind.LIST_ITEM)
+_FLOATS = (Kind.FIGURE, Kind.TABLE)
 LineBreak = Callable[[str, str], tuple[str, str]]
 
 
@@ -111,27 +113,26 @@ def _parts(
         ]
         for n in (page, page + 1)
     )
+    first = next((e for e in after if e.kind not in _FLOATS), None)
     tail: Element | None
-    head: Element | None
+    head = first
     if page not in built:
         tail = by_id.get(at.tail_id) if at is not None else None
     elif page in typed:
         holds = [e for e in before if at is not None and _holds(e, at.tail, boxes[page])]
         tail = holds[-1] if holds else None
     else:
-        tail = before[-1] if before else None
+        tail = next((e for e in reversed(before) if e.kind not in _FLOATS), None)
     if page + 1 not in built:
         head = by_id.get(at.head_id) if at is not None else None
-    else:
-        head = after[0] if after else None
     if tail is None or head is None or tail.kind not in _TEXT or head.kind is not Kind.PARAGRAPH:
         return None
     if read:
-        if head is not after[0]:
+        if head is not first:
             return None
         # (a paragraph that began on an earlier page is all there is of this one's flow)
         below = before[before.index(tail) + 1 :] if tail in before else before
-        if any(e.kind not in _TEXT for e in below):
+        if any(e.kind not in (*_TEXT, *_FLOATS) for e in below):
             return None
     if tail.kind is Kind.LIST_ITEM and (at is None or not at.goes_on):
         return None
