@@ -168,9 +168,10 @@ def open_by_page(queue: list[Decision], elements: dict[str, Element]) -> dict[in
 
 def stopping_words(fixes: Iterable[Fix]) -> str:
     """The sentence at the stopping line (`core.triage.stopping_line`), or "" while a decision
-    of the first three bands is open or nothing lower is left. It says what is left and that
-    the document is still a draft: a reading of the lower bands can be wrong too, and nothing
-    is shared while a decision is open."""
+    of the first three bands is open, when there never was one, or when nothing lower is left.
+    It says what is left and that the document is still a draft: a reading of the lower bands
+    can be wrong too, and nothing is shared while a decision is open. Two short sentences: it
+    stands in the review screen's narrow header column, over the page's picture."""
     line = triage.stopping_line(fixes)
     if not line.reached:
         return ""
@@ -179,8 +180,4 @@ def stopping_words(fixes: Iterable[Fix]) -> str:
         if line.below_open == 1
         else (f"{line.below_open} lower-risk decisions are")
     )
-    return (
-        f"The higher-risk decisions are made. {left} left (a reading that passed every check "
-        "with lower confidence, or a heading that repeats). The document stays a draft until "
-        "every decision is made."
-    )
+    return f"{left} left. The document stays a draft until every decision is made."

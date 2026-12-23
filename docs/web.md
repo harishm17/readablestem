@@ -3094,9 +3094,9 @@ decoration). 3: order or structure of a page (no source raises it yet). 4: confi
 bar with no failed check. 5: repeated headings and other weak structure. The one-at-a-time view
 (`web.queue`) walks the bands in this order and, inside a band, in page and reading order; the
 list view keeps its sections by kind and orders each section the same way. Once every decision of
-bands 1 to 3 is decided and some of bands 4 and 5 are left, both views say that the higher-risk
-decisions are made, how many lower-risk ones are left and what they are, and that the document
-stays a draft until every decision is made (`triage.stopping_line`, `queue.stopping_words`; it
+bands 1 to 3 is decided (there was at least one) and some of bands 4 and 5 are left, both views
+say how many lower-risk decisions are left and that the document stays a draft until every
+decision is made (`triage.stopping_line`, `queue.stopping_words`; it
 never says the document can be shared, because a band 4 reading can be wrong and a document
 with a decision open is a draft). `review_load` also counts required decisions by
 band, by opening source and by class (`required_by_band`, `required_by_source`,
