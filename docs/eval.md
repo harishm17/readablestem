@@ -36,7 +36,7 @@ The committed development-set reports:
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-12-22 | 0.5.36 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-12-22 | 0.5.37 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
 | `latest-equations.json` | 2026-12-08 | 0.5.28 | claude-opus-5-5, claude-haiku-5-5, code defaults (not the production profile), made on a clean tree. Not gated |
 | `latest-document.json`, `latest-figures.json` | 2026-12-12 | 0.5.34 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5), code defaults (not the production profile; long descriptions off; the prompt was the short `figure.md` of that time), made on clean trees (figures at `6bf9e2b7`, document at `2c22b805`). Not gated |
 | `latest-image-pages.json` | 2026-12-08 | 0.5.28 | page reader claude-opus-5-5 at effort low, 200 dpi (`scripts/typed_scans_check.py run`; docs/eval-image-pages.md, "Made again at 0.5.28"). Not gated |
@@ -49,11 +49,11 @@ wrote as text and one is another kind, all held by the text layer: 0.968 without
 1.000 without all 11), 0 axe and 0
 static violations, $0.200. `eval gate --require-current` passes both against their baselines.
 
-Made again at 0.5.36 (2026-12-22, both at `61c6b66b`, a clean tree). Headings: 101 predicted (113
-at 0.5.35), precision 0.950 (96 of 101; 0.850 before), recall 0.793 (96 of 121) and level accuracy
-0.740 the same, F1 0.865 (0.821). The 12 fewer are the bold run-in labels inside worked-example boxes
-("Solution", "Discussion"), bold text again since 0.5.36. Tables local: every score the same (4 false
-tables, detection precision 0.979). The accounts of 0.5.28 to 0.5.35 are in git
+Made again at 0.5.37 (2026-12-22, both at `6377c72a`, a clean tree). Headings: every score the
+same (101 predicted, precision 0.950, recall 0.793, F1 0.865). Tables local: 192 of 197 tables found
+(191 at 0.5.36), 174 with exactly the right column headers (170), TEDS 0.921 (0.916), and 4 false
+tables as before; one of those is the rest of a table that goes on over the page, which this
+score does not count as a table. The accounts of 0.5.28 to 0.5.36 are in git
 ([history.md](history.md)).
 
 **What CI holds a pull request to.** The gate measures the code as it is: a `latest-*.json`
