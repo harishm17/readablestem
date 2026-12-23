@@ -64,6 +64,7 @@ from readablestem.pipeline.layout.figures import (
     _backdrop,
     _bond_ends,
     _bonds,
+    _bullet_mark,
     _centre_inside,
     _claim_labels,
     _cluster,
@@ -1842,7 +1843,7 @@ def _painted(
             continue
         if any(_centre_inside(path.bbox, box) for box in grown):
             continue
-        if bullets is not None and _drawn_bullet(path, bullets):
+        if bullets is not None and _bullet_mark(path, bullets):
             continue
         if max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) >= MIN_IMAGE_PT:
             return True

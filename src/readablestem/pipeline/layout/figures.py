@@ -538,7 +538,7 @@ def _vector_figures(
         inside = [r for r in rows if _centre_inside(r.bbox, box)]
         # Curves that matter: a plotted line, or many markers; not one tick icon in a table,
         # nor the round bullets of a list in a panel.
-        curves = [p for p in members if p.curved and not _drawn_bullet(p, index)]
+        curves = [p for p in members if p.curved and not _bullet_mark(p, index)]
         curved = len(curves) >= 3 or any(_area(p.bbox) >= 0.05 * width * height for p in curves)
         # A filled shape that holds a line of text is shading behind it, and a filled strip
         # along a whole side of the cluster is a side of its frame (a shaded contents box
@@ -743,7 +743,7 @@ def _inline_formulas(
     `small_out`), each as a picture of the kind `_equation_pictures` places in a line of
     text. A small drawing counts when every path in it is an outlined mark of maths
     (`_outline_glyphs`) and one of them has a curve: a letter, a digit, a bracket. Not a
-    list bullet (`_drawn_bullet`), nor an underline, a strike line or a box, which have no
+    list bullet (`_bullet_mark`), nor an underline, a strike line or a box, which have no
     glyph in them. Drawings within FORMULA_GAP of each other are one formula, unless a
     character of the page's own text stands in the group (a word between two formulas stays
     text): then each is on its own. A formula is never the ink of two lines of text that the
@@ -1227,7 +1227,7 @@ def _diagram_signs(
         for p in drawn
         if p.kind == "shape"
         and max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]) <= MARK_MAX_PT
-        and not _drawn_bullet(p, index)
+        and not _bullet_mark(p, index)
     }
     if len(marks) >= MARKS_MIN:
         return "drawing"
@@ -1374,10 +1374,15 @@ def _round_page(box: BBox, page_rect: pymupdf.Rect) -> bool:
 
 
 def _drawn_bullet(path: _Path, index: _RowIndex) -> bool:
-    """A drawn list bullet: a small mark just left of a text row, at its height, that is no
-    glyph of a formula going on to its right (`_Path.crowded`)."""
-    if path.crowded:
-        return False
+    """A drawn list bullet, as far as the maths on the page is concerned: a small mark just left
+    of a text row (`_bullet_mark`) that is no glyph of a formula going on to its right
+    (`_Path.crowded`). The parts of a figure's counting (a panel's curves) keep `_bullet_mark`
+    alone: a pictogram's parts stand beside each other as glyphs do and are no formula."""
+    return not path.crowded and _bullet_mark(path, index)
+
+
+def _bullet_mark(path: _Path, index: _RowIndex) -> bool:
+    """A small mark just left of a text row, at its height: a drawn list bullet."""
     x0, y0, x1, y1 = path.bbox
     centre = (y0 + y1) / 2
     for row in index.near(centre, centre):
