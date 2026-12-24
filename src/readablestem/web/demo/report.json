@@ -1541,7 +1541,8 @@
         "score": null,
         "reasons": [
           "equation image",
-          "image page"
+          "image page",
+          "not on one line"
         ],
         "display": "block",
         "parent_id": null,
@@ -1960,7 +1961,8 @@
         "score": null,
         "reasons": [
           "equation image",
-          "image page"
+          "image page",
+          "not on one line"
         ],
         "display": "block",
         "parent_id": null,
@@ -2030,7 +2032,8 @@
         "score": null,
         "reasons": [
           "equation image",
-          "image page"
+          "image page",
+          "not on one line"
         ],
         "display": "block",
         "parent_id": null,
@@ -4102,7 +4105,8 @@
         "score": null,
         "reasons": [
           "equation image",
-          "image page"
+          "image page",
+          "not on one line"
         ],
         "display": "block",
         "parent_id": null,
@@ -4371,7 +4375,8 @@
         "score": null,
         "reasons": [
           "equation image",
-          "image page"
+          "image page",
+          "not on one line"
         ],
         "display": "block",
         "parent_id": null,
@@ -5169,7 +5174,8 @@
         "score": null,
         "reasons": [
           "equation image",
-          "image page"
+          "image page",
+          "not on one line"
         ],
         "display": "block",
         "parent_id": null,
@@ -16688,7 +16694,7 @@
     "stats": {
       "pages": 13,
       "cost_usd": 0.4665736,
-      "latency_ms": 11030,
+      "latency_ms": 11258,
       "model_calls": 20,
       "by_kind": {
         "heading": 36,
@@ -16766,7 +16772,7 @@
           "elements": 4,
           "fixes": 2,
           "cost_usd": 0.031052,
-          "latency_ms": 490
+          "latency_ms": 503
         },
         {
           "page": 9,
@@ -16780,7 +16786,7 @@
           "elements": 11,
           "fixes": 4,
           "cost_usd": 0.027742,
-          "latency_ms": 94
+          "latency_ms": 87
         },
         {
           "page": 11,
@@ -17523,7 +17529,7 @@
             "handwritten_blocks": 1,
             "inline_maths": 5,
             "layer_letters": 1256,
-            "layer_ms": 28,
+            "layer_ms": 27,
             "left_out": 1,
             "notes": 1,
             "notes_found": 1,
@@ -17564,7 +17570,7 @@
             "figures_with_needs": 1,
             "inline_maths": 8,
             "layer_letters": 1005,
-            "layer_ms": 26,
+            "layer_ms": 25,
             "left_out": 1,
             "page_label": 1
           }
@@ -17601,7 +17607,7 @@
             "handwritten_blocks": 1,
             "inline_maths": 7,
             "layer_letters": 560,
-            "layer_ms": 26,
+            "layer_ms": 24,
             "left_out": 1,
             "page_label": 1,
             "reviewer_notes": 1
@@ -17635,7 +17641,7 @@
             "display_maths": 2,
             "inline_maths": 5,
             "layer_letters": 914,
-            "layer_ms": 18,
+            "layer_ms": 16,
             "left_out": 1,
             "notes": 3,
             "notes_found": 3,
@@ -17675,7 +17681,7 @@
             "display_maths": 1,
             "inline_maths": 4,
             "layer_letters": 981,
-            "layer_ms": 18,
+            "layer_ms": 17,
             "left_out": 1,
             "notes": 1,
             "notes_found": 1,
@@ -17717,7 +17723,7 @@
             "handwritten_blocks": 1,
             "inline_maths": 2,
             "layer_letters": 302,
-            "layer_ms": 17,
+            "layer_ms": 16,
             "left_out": 1,
             "page_label": 1,
             "reviewer_notes": 1

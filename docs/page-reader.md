@@ -95,8 +95,8 @@ text of its page and the first part ends the running text of its own (footnotes 
 it, and a figure or a table at the foot of the one page or the top of the other, as in layout's
 join), and when the words themselves go on by layout's test (the first does not end a sentence, the
 second starts inside one). A heading or a display equation between the two, a page
-nobody read, or a later part with a decision, a doubt or a note the first part does not have (it
-would be shown beside the wrong page) leaves both as they are. So does a second block at the foot
+nobody read, a decision about either part, or a later part with a doubt or a note the first part
+does not have (it would be shown beside the wrong page) leaves both as they are. So does a second block at the foot
 of a scan that could go on in the later part too: a footnote written as a paragraph may stand
 under the sentence that does, and nothing on a scan tells them apart. The joined element stands on
 the page it starts on, `Element.last_page` says where it ends and `Element.later_parts` where each
