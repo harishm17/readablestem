@@ -169,7 +169,8 @@ What Canvas still removes, and why that is accepted:
   the about section: Canvas has its own focus rings, colors and layout.
 - `.visually-hidden` uses `clip: rect(0,0,0,0)` instead of `clip-path` (not allowed), plus
   Canvas's own `screenreader-only` class, so the hidden "Equation" labels stay hidden.
-- MathML is kept (all presentation elements the pipeline writes are on the list). Canvas
+- MathML is kept (all presentation elements the pipeline writes are on the list); the
+  width of a space, an attribute Canvas removes, goes into its `style`. Canvas
   draws it with its own MathJax when the page has equations (`enhance-user-content/mathml.js`);
   that happens in the browser and is not tested here.
 - Not tested against a live Canvas, UT Dallas's included; the README says so.

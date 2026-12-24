@@ -45,6 +45,8 @@
 - Student file (render 16): the lines of a derivation line up at their equals signs in Chrome, and
   the rows of a cases bracket start at the same place. Chrome ignores MathML's own column alignment
   and centred every line. Its fractions are drawn at full size, not as small ones. Stored files are written again when they are next opened.
+- Canvas page: a space in maths keeps its width ("125 m/s" was "125m/s", and two equations on one
+  line ran together). Canvas removes the attribute MathML has for it.
 
 ## Pipeline 0.5.37, render 15, speech 7 (2026-12-22): Opus 5.6 and Sonnet 5.6 read every page, and rules made for single files are gone
 

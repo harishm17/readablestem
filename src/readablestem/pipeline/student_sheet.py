@@ -73,9 +73,8 @@ math[intent] mi { text-transform: none; }
 mtd[columnalign="left"] { text-align: left; }
 mtd[columnalign="right"] { text-align: right; }
 mtable[data-aligned-rows="true"] { math-style: normal; }
-mtable[data-aligned-rows="true"] > mtr > mtd:nth-child(odd):not(:last-child) {
-  padding-inline-end: 0; }
-mtable[data-aligned-rows="true"] > mtr > mtd:nth-child(even) { padding-inline-start: 0; }
+mtable[data-aligned-rows="true"] mtd[columnalign="right"] { padding-right: 0; }
+mtable[data-aligned-rows="true"] mtd[columnalign="left"] { padding-left: 0; }
 """.replace("@MATH_FONT@", math_font.MATH_FONT_STACK)
 LISTS = """\
 ul, ol { margin: 0 0 1em; padding-left: 1.75em; }
@@ -485,6 +484,7 @@ CANVAS_PROPERTIES = frozenset(
         "padding",
         "padding-bottom",
         "padding-left",
+        "padding-right",
         "position",
         "text-align",
         "text-indent",
