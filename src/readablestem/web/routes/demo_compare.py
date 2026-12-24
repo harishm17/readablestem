@@ -46,8 +46,8 @@ from readablestem.web.sample import DEMO_DIR
 router = APIRouter()
 
 # What is shown: pages of the PDF (from 1) and equations of the stored result (element ids).
-PAGES = (4, 6, 8)
-EQUATIONS = ("p3-e5", "p4-e5", "p8-e11")
+PAGES = (4, 8, 9)
+EQUATIONS = ("p3-e9", "p4-e6", "p8-e16")
 
 PICTURES = "/demo/compare/pictures/"
 # The addresses carry the version of the demo's files, so a new demo has new addresses.
@@ -176,6 +176,7 @@ class _Builder:
                 speech=fix.equation.speech,
                 text_layer=(element.text or "").strip(),
                 mathml=fix.equation.mathml,
+                text_unknown=listen.text_layer_unknown(element, fix),
             )
             mathml = try_sanitize_mathml(fix.equation.mathml)
             picture = self._item_picture(element, fix)

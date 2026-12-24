@@ -2,7 +2,7 @@
 {% from "components/notices.html" import notice_box %}
 {% block body_class %}mode-read{% endblock %}
 {% block title %}The demo beside its PDF{% endblock %}
-{% block description %}Pages of a physics textbook PDF beside the web page they became, the questions a person is asked about them, and how the equations are read aloud.{% endblock %}
+{% block description %}Pages of a physics textbook PDF beside the web page they became, what a person would check in them, and how the equations are read aloud.{% endblock %}
 {% block head %}
   <link rel="stylesheet" href="/demo/compare/document.css?v={{ shown.version }}">
   <script src="{{ static_url('listen.js') }}" defer></script>
@@ -19,9 +19,9 @@
   a section of the OpenStax textbook <cite>{{ shown.credit.book_title }}</cite>, next to the web page
   ReadableSTEM made from them. You can also <a href="/demo">read the whole converted page</a> or
   <a href="/demo/listen">listen to it</a>.</p>
-{% call notice_box("info") %}<p><strong>Not live.</strong> This is a stored conversion from {{ shown.credit.date }}. The
-  questions show what the tool would ask a person. Nobody has answered them, and there is nothing to
-  press here.</p>{% endcall %}
+{% call notice_box("info") %}<p><strong>Not live.</strong> This is a stored conversion from {{ shown.credit.date }}.
+  {% if shown.pages|selectattr("questions")|list %}The questions show what the tool would ask a person.
+  Nobody has answered them, and there is nothing to press here.{% else %}Nobody has corrected it.{% endif %}</p>{% endcall %}
 
 {% for page in shown.pages %}
 <section class="compare-page" aria-labelledby="page-{{ page.number }}">
