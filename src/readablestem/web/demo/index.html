@@ -38,9 +38,8 @@ math[intent] mi { text-transform: none; }
 mtd[columnalign="left"] { text-align: left; }
 mtd[columnalign="right"] { text-align: right; }
 mtable[data-aligned-rows="true"] { math-style: normal; }
-mtable[data-aligned-rows="true"] > mtr > mtd:nth-child(odd):not(:last-child) {
-  padding-inline-end: 0; }
-mtable[data-aligned-rows="true"] > mtr > mtd:nth-child(even) { padding-inline-start: 0; }
+mtable[data-aligned-rows="true"] mtd[columnalign="right"] { padding-right: 0; }
+mtable[data-aligned-rows="true"] mtd[columnalign="left"] { padding-left: 0; }
 ul, ol { margin: 0 0 1em; padding-left: 1.75em; }
 li > ul, li > ol { margin: 0.25em 0 0; }
 .printed-markers { list-style: none; }
