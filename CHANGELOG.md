@@ -47,9 +47,10 @@
   and centred every line. Its fractions are drawn at full size, not as small ones. Stored files are written again when they are next opened.
 - Review: text read from a page can be kept as a picture only when a picture of it was stored, which
   is when it needed a decision. Before, choosing that for any other paragraph removed its words from
-  the student file and put nothing in their place. A file made that way has its words again.
+  the student file and put nothing in their place. A file made that way has its words again, and the
+  review screen and the Record say that they are still text.
 - An equation the page reader made and a person refused says "not converted" and warns when the PDF
-  holds it as a flat row of characters (a fraction read "cd"). Two equations taken from one line no
+  holds it as a flat row of characters (a fraction read "cd", two rows run together). Two equations taken from one line no
   longer claim each other's text.
 - Words changed in a paragraph that runs over a page break are carried to a new conversion when one
   of its pages was left out.

@@ -1368,7 +1368,9 @@ class _Walker:
         if typed and alone and fix is not None and not self._lines_shared(src):
             update["text"] = _text_of_lines(src, self.piece.request.layer, tags or [label]) or None
             mathml = fix.equation.mathml if fix.equation is not None else ""
-            if not mathml or source_facts.structure_parts(mathml):
+            # (a row, and what stands after a line break, is a line of its own on the page)
+            rows = mathml.count("<mtr") > 1 or 'linebreak="newline"' in mathml
+            if rows or not mathml or source_facts.structure_parts(mathml):
                 update["reasons"] = [*element.reasons, source_facts.REASON_NOT_ONE_LINE]
         if element.page_latex is None:
             self.counts["unconverted"] += 1

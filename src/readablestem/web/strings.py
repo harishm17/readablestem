@@ -38,6 +38,9 @@ KEEP_WITHOUT_DESCRIPTION = "Keep without a description"
 KEPT_WITHOUT_DESCRIPTION = "Kept without a description (your choice)"
 LEAVE_AS_WRITTEN = "Leave as written"
 LEFT_AS_WRITTEN = "Left as written (your choice)"
+# Words no picture was stored of: keeping one is not offered, but a decision made while it was
+# is still shown, and the words are what students see.
+KEPT_AS_TEXT = "Still text: no picture of it was stored"
 # A heading a person rejected is text again, bold where its line is bold: the item's state and
 # the record say it in the same words.
 MADE_BOLD_TEXT = "Made bold text by you"

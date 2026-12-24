@@ -1580,10 +1580,7 @@ def reject_keeps(origin: str, fix: Fix, element: Element | None) -> str:
     if fix.kind not in KEPT_AS_PICTURE:
         return ""
     if origin == "pdf":
-        # Text read from a page has a picture of its own only when it needed a decision
-        # (`image_page.wants_crop`); without one the choice would take its words from students.
-        prose = element is not None and element.kind in TEXT_DECISION_KINDS
-        return "nothing" if prose and fix.review != "required" else "picture"
+        return "picture" if element is None or triage.has_picture(element, fix) else "nothing"
     return "written" if element is not None and (element.text or "").strip() else "nothing"
 
 

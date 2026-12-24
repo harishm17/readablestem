@@ -310,6 +310,15 @@ AS_WRITTEN_WORDS = RejectWords(
 )
 
 
+# Words no picture was stored of (`strings.KEPT_AS_TEXT`).
+AS_TEXT_WORDS = RejectWords(
+    strings.KEEP_ORIGINAL,
+    "No picture of it was stored, so students see the text.",
+    "No picture of it was stored, so students see the text.",
+    strings.KEPT_AS_TEXT,
+)
+
+
 # A page (or handwriting) kept as an image before any model work (pipeline.page_type).
 KEPT_IMAGE_WORDS = RejectWords(
     strings.KEEP_AS_IMAGE,
@@ -345,8 +354,11 @@ def reject_words(
     formula with no picture stays as written."""
     if fix is not None and is_kept_image(fix):
         return NOT_RENDERED_WORDS if fix.reason == "page_not_rendered" else KEPT_IMAGE_WORDS
-    if fix is not None and reject_keeps(origin, fix, element) == "written":
+    keeps = reject_keeps(origin, fix, element) if fix is not None else ""
+    if keeps == "written":
         return AS_WRITTEN_WORDS
+    if keeps == "nothing" and kind is Kind.PARAGRAPH:
+        return AS_TEXT_WORDS
     if kind is Kind.FIGURE and is_omitted_writing(element):
         return OMITTED_WRITING_WORDS
     if kind is Kind.HEADING:

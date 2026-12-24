@@ -1628,13 +1628,7 @@ def held_against_layer(built: Built) -> None:
 def wants_crop(element: Element, fixes: Mapping[str, Fix]) -> bool:
     """Is this element, decided without a model, one whose region the review screen shows?
     A prose block that needs a decision (its crop is what the person checks it against)."""
-    fix = fixes.get(element.id)
-    return (
-        IMAGE_PAGE_REASON in element.reasons
-        and element.kind in {Kind.PARAGRAPH, Kind.LIST_ITEM}
-        and fix is not None
-        and fix.review == "required"
-    )
+    return triage.is_read_prose(element) and triage.has_picture(element, fixes.get(element.id))
 
 
 def no_crop(element: Element, fixes: Mapping[str, Fix]) -> bool:

@@ -470,6 +470,8 @@ mtd[columnalign="right"] { text-align: right; }
 mtable[data-aligned-rows="true"] { math-style: normal; }
 mtable[data-aligned-rows="true"] mtd[columnalign="right"] { padding-right: 0; }
 mtable[data-aligned-rows="true"] mtd[columnalign="left"] { padding-left: 0; }
+mtable[data-aligned-rows="false"] mtd[columnalign="right"] { padding-right: 0.4em; }
+mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em; }
 .alt-proposal { background: var(--surface); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); }
 @media (forced-colors: active) { .alt-proposal { border: 1px solid CanvasText; } }
 .review-form { margin-top: var(--space-4); border-top: 1px solid var(--border-subtle); padding-top: var(--space-4); }

@@ -58,7 +58,7 @@ h6 { font-size: 1em; font-style: italic; }
 """
 # (Chrome draws every cell of a maths table centred: it ignores `columnalign`. The last rules
 # line a derivation up at its equals signs, without a table's gap there, and draw its fractions
-# at full size, as on the page.)
+# at full size, as on the page. A matrix or a piecewise definition inside one keeps its gap.)
 EQUATION = """\
 .equation { margin: 1em 0; padding: 0.25em 0; text-align: center; position: relative;
   overflow-x: auto; overflow-y: hidden; }
@@ -75,6 +75,8 @@ mtd[columnalign="right"] { text-align: right; }
 mtable[data-aligned-rows="true"] { math-style: normal; }
 mtable[data-aligned-rows="true"] mtd[columnalign="right"] { padding-right: 0; }
 mtable[data-aligned-rows="true"] mtd[columnalign="left"] { padding-left: 0; }
+mtable[data-aligned-rows="false"] mtd[columnalign="right"] { padding-right: 0.4em; }
+mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em; }
 """.replace("@MATH_FONT@", math_font.MATH_FONT_STACK)
 LISTS = """\
 ul, ol { margin: 0 0 1em; padding-left: 1.75em; }

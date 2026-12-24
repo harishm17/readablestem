@@ -53,12 +53,11 @@ from xml.etree.ElementTree import ParseError
 import defusedxml.ElementTree as SafeET
 from defusedxml import DefusedXmlException
 
-from readablestem.core import inline
+from readablestem.core import inline, triage
 from readablestem.core.types import (
     HEADING_REPEATS_ABOVE,
     IMAGE_PAGE_OMISSION_REASON,
     IMAGE_PAGE_ORIGINAL_REASON,
-    IMAGE_PAGE_REASON,
     KEPT_ORIGINAL_STATUSES,
     Element,
     Fix,
@@ -2392,23 +2391,19 @@ def _unread_parts(
     return {page: picture for page, picture in pictures.items() if page in texts}
 
 
-def _kept_prose(
-    ordered: list[Element], fixes: dict[str, Fix], crops: Mapping[str, bytes]
-) -> list[Element]:
+def _kept_prose(ordered: list[Element], fixes: dict[str, Fix]) -> list[Element]:
     """Text read from an image of a page that the reviewer chose to keep as the picture: the
     element is written as a kept image of its region (a figure with the reason
     "image_page_text", like a kept page), and the inline equations inside it are not written
     on their own. `fixes` is updated to match. Every other element is returned as it is, and so
-    is a block no picture was ever cut for (`image_page.wants_crop`: only one that needs a
-    decision has one): its words are all a student can be given."""
+    is a block no picture was cut of (`triage.has_picture`): its words are all there is."""
     kept = {
         e.id
         for e in ordered
-        if IMAGE_PAGE_REASON in e.reasons
-        and e.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM)
+        if triage.is_read_prose(e)
         and (fix := fixes.get(e.id)) is not None
         and fix.status in NOT_CONVERTED
-        and (e.id in crops or fix.review == "required")
+        and triage.has_picture(e, fix)
     }
     if not kept:
         return ordered
@@ -2512,7 +2507,7 @@ def render_html(
     for fix in fixes:  # first wins, like DocumentResult.fix_for
         first_fix.setdefault(fix.element_id, fix)
     first_fix = _without_dead_table_links(first_fix, {e.id for e in ordered})
-    ordered = _kept_prose(ordered, first_fix, crops)
+    ordered = _kept_prose(ordered, first_fix)
     first_fix = table_math.with_cell_readings(ordered, first_fix)  # a table's maths cells
     equations = {e.id: e for e in ordered if e.kind is Kind.EQUATION}
 

@@ -34,6 +34,7 @@ from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import (
     assemble,
+    checked,
     output_chars,
     page_reader_build,
     page_reader_pass,
@@ -370,15 +371,17 @@ def test_a_typed_pages_display_ships_the_readers_latex_and_a_scans_waits_for_its
     scan_equations, scan_fixes = build(0)
     assert len(scan_equations) == 3 and not any(e.id in scan_fixes for e in scan_equations[:2])
     # Two displays of one line: neither is said to hold the other's characters. A fraction the
-    # PDF has as a row of characters is never given out as if it were the formula.
+    # PDF has as a row of characters, or two rows run into one, is never given out as the formula.
     html = (
         '<page_html><p data-src="L2">\\[c\\]</p><p data-src="L2">\\[d\\]</p>'
-        '<p data-src="L3">\\[\\frac{c}{d}\\]</p></page_html><page_report>{}</page_report>'
+        '<p data-src="L3">\\[\\frac{c}{d}\\]</p>'
+        '<p data-src="L1,L4">\\[\\begin{aligned}a&amp;=b\\\\c&amp;=d\\end{aligned}\\]</p>'
+        "</page_html><page_report>{}</page_report>"
     )
-    (one, two, fraction), fixes = build(12)
+    (one, two, *kept), fixes = build(12)
     assert one.text is None and two.text is None
-    fixes[fraction.id].status = Status.REJECTED
-    assert "not converted" in assemble.equation_alt(fraction, fixes[fraction.id]).lower()
+    assert len(kept) == 2 and all(e.text for e in kept)
+    assert all("not converted" in assemble.equation_alt(e).lower() for e in kept)
 
 
 def test_every_note_in_an_answer_is_placed_once_wherever_it_stands():
@@ -1252,6 +1255,9 @@ def test_a_paragraph_over_a_break_between_scans_is_joined_only_when_nothing_is_u
     if fix is not None and fix.review != "required":
         with pytest.raises(review.ReviewInvalid):
             review.apply_review(result, cart.id, "reject", {})
+        fix.status = Status.REJECTED  # a decision stored while the choice was offered
+        assert "The cart rolls" in unescape(review.rerender_html(result, {}))
+        assert not checked.of_result(result).converted.pictures
 
 
 def test_a_maths_page_of_another_size_is_built_in_its_own_frame():
