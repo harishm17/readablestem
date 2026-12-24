@@ -20,16 +20,17 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Container, Iterable
+from collections.abc import Callable, Container, Iterable, Sequence
 from dataclasses import dataclass, field
 from itertools import count, pairwise
 from typing import Any
 
-from readablestem.core import inline, triage
+from readablestem.core import page_parts, triage
 from readablestem.core.page_checks import make
 from readablestem.core.types import (
     INLINE_MARKER_RE,
     PENDING_STATUSES,
+    CutText,
     DocumentResult,
     Element,
     FigureFix,
@@ -89,6 +90,26 @@ class StructureChange:
     page: int | None = None
 
 
+# --------------------------------------------------------------------------- reading order
+
+
+def _everything(result: DocumentResult) -> list[Element]:
+    """Every element, with those of the pages and the paragraphs left out: they keep their place
+    in the reading order, to be put back in it."""
+    return [
+        *result.elements,
+        *(b.element for b in result.left_out_blocks),
+        *(e for o in result.omitted for e in o.elements),
+    ]
+
+
+def _make_room(result: DocumentResult, slot: int, places: int = 1) -> None:
+    """Move everything from `slot` on down by `places`."""
+    for element in _everything(result):
+        if element.order >= slot:
+            element.order += places
+
+
 # --------------------------------------------------------------------------- snapshots
 
 
@@ -124,7 +145,7 @@ def capture(
     if page is not None:
         state["page"] = page
     if orders:
-        state["orders"] = {e.id: e.order for e in result.elements}
+        state["orders"] = {e.id: e.order for e in _everything(result)}
     if pages:
         state["omitted"] = [o.model_dump(mode="json") for o in result.omitted]
         state["notices"] = [n.model_dump(mode="json") for n in result.notices]
@@ -166,15 +187,15 @@ def restore(result: DocumentResult, state: dict[str, Any]) -> list[str]:
             result.fixes.append(fix)
         elif fix is not None and position is not None:
             result.fixes[position] = fix
-    for element in result.elements:
-        if "orders" in state and element.id in state["orders"]:
-            element.order = int(state["orders"][element.id])
     if omitted is not None:
         result.omitted = omitted
     if notices is not None:
         result.notices = notices
     if left_out is not None:
         result.left_out_blocks = left_out
+    for element in _everything(result):
+        if "orders" in state and element.id in state["orders"]:
+            element.order = int(state["orders"][element.id])
     if "image_only" in state:
         result.image_only_pages = [int(p) for p in state["image_only"]]
     _recount(result)
@@ -211,6 +232,8 @@ LAST_PAGE = "At least one page has to stay in the file."
 NO_SUCH_PAGE = "There is no such page."
 ALREADY_OUT = "That page is already left out."
 NOT_OUT = "That page is not left out."
+# (a result stored before the place of the break was kept: `Element.later_parts`)
+NOT_CUT = " A paragraph that runs over the edge of this page stays with the page it starts on."
 
 
 def page_count(result: DocumentResult, job_pages: int = 0) -> int:
@@ -220,10 +243,75 @@ def page_count(result: DocumentResult, job_pages: int = 0) -> int:
     return max(1, *seen)
 
 
+def _cut_at(result: DocumentResult, page: int) -> list[CutText]:
+    """Every text that runs over an edge of `page`, cut there (`page_parts.around`), in place.
+    The first piece keeps the id, the decision and the notices; a later one stands after it with
+    an id of its own and a copy of the decision, which was about all the words. An inline
+    equation goes with the piece that holds it."""
+    done: list[CutText] = []
+    for whole in [e for e in result.elements if e.later_parts]:
+        pieces = page_parts.around(whole, page)
+        if not pieces:
+            continue
+        family = {e.id: e for e in result.elements if e.parent_id == whole.id}
+        fix = next((f for f in result.fixes if f.element_id == whole.id), None)
+        last = whole.order
+        for number, made in enumerate(pieces):
+            if number:
+                made.id = _next_element_id(result, made.page)()
+                _make_room(result, last + 1)
+                made.order = last = last + 1
+                result.elements.append(made)
+                if fix is not None:
+                    copied = {"element_id": made.id, "kind": made.kind, "calls": []}
+                    result.fixes.append(fix.model_copy(update=copied, deep=True))
+            else:
+                at = next(n for n, e in enumerate(result.elements) if e.id == whole.id)
+                result.elements[at] = made
+            for marker in INLINE_MARKER_RE.finditer(made.text or ""):
+                if (child := family.get(marker.group(1))) is not None:
+                    child.parent_id = made.id
+                    last = max(last, child.order)
+        done.append(CutText(whole=whole, pieces=[p.model_copy(deep=True) for p in pieces]))
+    return done
+
+
+def _as_cut(result: DocumentResult, piece: Element) -> bool:
+    """Is the piece in the file as it was made (its place in the order aside)?"""
+    now = next((e for e in result.elements if e.id == piece.id), None)
+    return now is not None and now.model_copy(update={"order": piece.order}) == piece
+
+
+def _make_whole(result: DocumentResult, cut: CutText) -> None:
+    """Undo one cut of `_cut_at`, in place, when no piece has been changed or left out since."""
+    if not all(_as_cut(result, piece) for piece in cut.pieces):
+        return
+    first, later = cut.pieces[0].id, {p.id for p in cut.pieces[1:]}
+    at = next(n for n, e in enumerate(result.elements) if e.id == first)
+    result.elements[at] = cut.whole.model_copy(update={"order": result.elements[at].order})
+    result.elements = [e for e in result.elements if e.id not in later]
+    result.fixes = [f for f in result.fixes if f.element_id not in later]
+    for element in result.elements:
+        if element.parent_id in later:
+            element.parent_id = first
+
+
+def put_back(result: DocumentResult, held: Sequence[OmittedPage]) -> None:
+    """The elements and fixes of pages left out, back in the result's own lists, in place, the
+    page left out last first: a paragraph cut at the edge of one is whole again unless one of its
+    pieces was changed. The pages stay in `omitted` and their notices with them: the caller's."""
+    for page in reversed(held):
+        result.elements.extend(page.elements)
+        result.fixes.extend(page.fixes)
+        for cut in page.cut:
+            _make_whole(result, cut)
+
+
 def omit_page(result: DocumentResult, page: int, *, pages: int) -> StructureChange:
     """Leave page `page` (0-based) out of review and of the student file: its elements,
     fixes and notices move into `result.omitted`, so nothing downstream sees them, and a
-    notice says so. Nothing is deleted; `restore_page` puts it back. Refused for a page
+    notice says so. A paragraph that runs over an edge of the page is cut there: the page's own
+    words go and no others. Nothing is deleted; `restore_page` puts it back. Refused for a page
     that is already out and for the last page left. Raises ReviewInvalid."""
     fid = field_id("page", str(page + 1))
     if not 0 <= page < pages:
@@ -232,7 +320,22 @@ def omit_page(result: DocumentResult, page: int, *, pages: int) -> StructureChan
         raise ReviewInvalid([FieldError(fid, ALREADY_OUT)])
     if pages - len(result.omitted) <= 1:
         raise ReviewInvalid([FieldError(fid, LAST_PAGE)])
-    on_page = [e for e in result.elements if e.page == page]
+    crossing = {
+        e.id for e in result.elements if e.last_page is not None and e.page <= page <= e.last_page
+    }
+    known = {e.id for e in _everything(result)}
+    whole = capture(
+        result,
+        elements=[e.id for e in result.elements if {e.id, e.parent_id} & crossing],
+        fixes=[f.element_id for f in result.fixes if f.element_id in crossing],
+        orders=True,
+        pages=True,
+    )
+    cut = _cut_at(result, page)
+    new = [p.id for c in cut for p in c.pieces if p.id not in known]
+    # A formula in a paragraph goes with the paragraph, whatever page it is on itself.
+    starts = {e.id: e.page for e in result.elements}
+    on_page = [e for e in result.elements if starts.get(e.parent_id or "", e.page) == page]
     ids = {e.id for e in on_page}
     moved_fixes = [f for f in result.fixes if f.element_id in ids]
     before = capture(
@@ -242,6 +345,10 @@ def omit_page(result: DocumentResult, page: int, *, pages: int) -> StructureChan
         pages=True,
         page=page,
     )
+    # What the cuts touched is saved as it was before them, and their new pieces as not there.
+    for key in ("elements", "fixes"):
+        before[key] |= {**dict.fromkeys(new), **whole[key]}
+    before |= {key: whole[key] for key in ("orders", "omitted")}
     moved_notices = [n for n in result.notices if n.page == page]
     was_image = page in result.image_only_pages
     result.omitted.append(
@@ -251,6 +358,7 @@ def omit_page(result: DocumentResult, page: int, *, pages: int) -> StructureChan
             fixes=moved_fixes,
             notices=moved_notices,
             image_only=was_image,
+            cut=cut,
         )
     )
     result.image_only_pages = [p for p in result.image_only_pages if p != page]
@@ -265,29 +373,32 @@ def omit_page(result: DocumentResult, page: int, *, pages: int) -> StructureChan
         action="omit_page",
         before={STRUCTURE_KEY: before},
         after={STRUCTURE_KEY: after},
-        message=f"Page {page + 1} is left out of the student file and of the review.",
+        message=f"Page {page + 1} is left out of the student file and of the review."
+        + (NOT_CUT if len(crossing) > len(cut) else ""),
     )
 
 
 def restore_page(result: DocumentResult, page: int) -> StructureChange:
-    """Put a page left out back (`omit_page`): its elements, fixes and notices return, and
+    """Put a page left out back (`omit_page`): its elements, fixes and notices return, a
+    paragraph that was cut at its edge is whole again unless one of its pieces was changed, and
     the notice that it was left out goes. Raises ReviewInvalid."""
     fid = field_id("page", str(page + 1))
     kept = next((o for o in result.omitted if o.page == page), None)
     if kept is None:
         raise ReviewInvalid([FieldError(fid, NOT_OUT)])
+    pieces = [p.id for c in kept.cut for p in c.pieces]
+    formulas = [e.id for e in result.elements if e.parent_id in pieces]
     before = capture(
         result,
-        elements=[e.id for e in kept.elements],
-        fixes=[f.element_id for f in kept.fixes],
+        elements=[*(e.id for e in kept.elements), *pieces, *formulas],
+        fixes=[*(f.element_id for f in kept.fixes), *pieces],
         pages=True,
         page=page,
     )
     result.omitted = [o for o in result.omitted if o.page != page]
     if kept.image_only:
         result.image_only_pages = sorted({*result.image_only_pages, page})
-    result.elements.extend(kept.elements)
-    result.fixes.extend(kept.fixes)
+    put_back(result, [kept])
     result.notices = [n for n in result.notices if not (n.code == PAGE_OMITTED and n.page == page)]
     result.notices.extend(kept.notices)
     _recount(result)
@@ -776,14 +887,9 @@ def _next_element_id(result: DocumentResult, page: int) -> Callable[[], str]:
     """A source of free "p{page+1}-e{index}" ids on this page, one past the highest index used
     by an element, a left-out paragraph or a page left out."""
     prefix = f"p{page + 1}-e"
-    held = [
-        *result.elements,
-        *(b.element for b in result.left_out_blocks),
-        *(e for o in result.omitted for e in o.elements),
-    ]
     used = [
         int(e.id.removeprefix(prefix))
-        for e in held
+        for e in _everything(result)
         if e.id.startswith(prefix) and e.id.removeprefix(prefix).isdecimal()
     ]
     counter = count(max(used) + 1 if used else 0)
@@ -834,24 +940,14 @@ def split_block(result: DocumentResult, element_id: str, typed: str) -> Structur
     taken: Counter[str] = Counter()
     for number, (first, end, label) in enumerate(parts):
         start, stop = spans[first].start(), spans[end - 1].end()
-        update, dropped = inline.moved(
-            element,
-            lambda a, b, start=start, stop=stop: (
-                (a - start, b - start) if start <= a and b <= stop else None
-            ),
-        )
+        piece, dropped = page_parts.piece(element, start, stop)
         taken += Counter({k: n for k, n in dropped.items() if n})
-        change: dict[str, Any] = {
-            "text": text[start:stop],
-            "reasons": [r for r in element.reasons if r != OPTION_LABELS],
-            **update,
-        }
+        change: dict[str, Any] = {"reasons": [r for r in element.reasons if r != OPTION_LABELS]}
         if number:
             change |= {"id": new_id(), "order": element.order + number}
             if label is not None:
                 change["list_marker"] = label
-        pieces.append(element.model_copy(update=change))
-    extra = len(pieces) - 1
+        pieces.append(piece.model_copy(update=change))
     # The ids of the new parts are saved as "not there", so Undo takes them out again.
     before = capture(
         result,
@@ -860,9 +956,7 @@ def split_block(result: DocumentResult, element_id: str, typed: str) -> Structur
         orders=True,
         page=element.page,
     )
-    for other in result.elements:
-        if other.order > element.order:
-            other.order += extra
+    _make_room(result, element.order + 1, len(pieces) - 1)
     index = next(n for n, e in enumerate(result.elements) if e.id == element_id)
     result.elements[index] = pieces[0]
     result.elements.extend(pieces[1:])
@@ -993,9 +1087,7 @@ def reading_order_slot(
 def insert_element(result: DocumentResult, element: Element) -> None:
     """Put the element in the reading order at the slot its box gives it."""
     slot = reading_order_slot(result, element.page, element.bbox)
-    for other in result.elements:
-        if other.order >= slot:
-            other.order += 1
+    _make_room(result, slot)
     element.order = slot
     result.elements.append(element)
 

@@ -155,7 +155,7 @@ replacement library were not chosen). Only where the words appear changes:
   `THIRD_PARTY_NOTICES.md`.
 - Every page's footer keeps the "Source code" link to the complete source (`SOURCE_URL`), which
   is the network-use source offer, and gains an "Open source" link to that Terms section.
-- The notes above the demo and the showcase examples link the source without the sentence.
+- The note above the demo links the source without the sentence.
 
 ### Consequences
 

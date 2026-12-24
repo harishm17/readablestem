@@ -52,19 +52,16 @@ class Rule:
 # Rule name -> allowance. Generous for people, tight for scripts: a shared university
 # address (a whole department behind one NAT) still has room.
 RULES: dict[str, Rule] = {
-    # Starting a sign-in, one rule for each way in, so ten emailed-link requests do not block
-    # the Google button. Each is counted after the form's CSRF check: an expired form is not
-    # an attempt.
+    # Starting a sign-in, one rule for each way in, so using up one does not block another.
+    # Each is counted after the form's CSRF check: an expired form is not an attempt.
     "login_google": Rule(10, 300),
     "login_microsoft": Rule(10, 300),
-    "login_email": Rule(10, 300),
     "login_dev": Rule(10, 300),
     "callback": Rule(20, 300),  # coming back from Google or Microsoft
     # New accounts made by open sign-up (SIGNUP_MODE=open), per address: counted when a
     # sign-in is about to create one, not on every sign-in. A shared university or office
     # address still has room for a class trying it together.
     "signup": Rule(5, 3600),
-    "email_link": Rule(3, 900),  # sign-in links sent to one address (T3-10), whoever asks
     "upload": Rule(30, 600),  # uploads, per address; accepted or not
     # Uploads, per signed-in person: the open tier's allowance; an invited person's is larger
     # (`access.uploads_per_window`, passed to `check` as `limit`).

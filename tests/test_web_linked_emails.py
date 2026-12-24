@@ -3,13 +3,15 @@ client is stubbed, as in test_web_auth.py)."""
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import select
 
 from fixtures.web.support import ADMIN, ALICE, BOB, WebEnv, csrf_from, login
 from readablestem.cli.main import main
 from readablestem.web import linked_emails
-from readablestem.web.db import User, session_scope
+from readablestem.web.db import Job, JobShare, JobStatus, User, session_scope, utcnow
 
 PERSONAL = "alice.personal@gmail.com"
 
@@ -57,6 +59,29 @@ def test_a_linked_google_account_signs_in_the_instructor(google):
         assert alice is not None and alice.last_login_at is not None
         assert session.scalar(select(User).where(User.email == PERSONAL)) is None
     assert user_count(google) == 3  # admin, alice, bob: the link made nobody new
+
+
+def test_a_linked_address_proves_nothing_for_a_share_of_the_accounts_own(google):
+    """Google verified the linked address, not Alice's own, which is the one the share names."""
+    link(google)
+    with session_scope(google.ctx.factory) as session:
+        job = Job(
+            user_id=session.scalar(select(User.id).where(User.email == BOB)),
+            filename="f.pdf",
+            page_count=1,
+            status=JobStatus.DONE,
+            retain_until=utcnow() + timedelta(hours=1),
+        )
+        session.add(job)
+        session.flush()
+        session.add(JobShare(job_id=job.id, email=ALICE, role="view"))
+        path = f"/jobs/{job.id}/download"
+    google.browser.get("/auth/callback?code=c&state=abc")
+    told = google.browser.get(path)
+    assert told.status_code == 403 and "Sign in again to open this document" in told.text
+    google.userinfo = {"email": ALICE, "email_verified": True, "name": "Alice"}
+    google.browser.get("/auth/callback?code=c&state=abc")
+    assert google.browser.get(path).status_code == 409  # hers to read (this one has no file yet)
 
 
 def test_an_unlinked_google_account_is_still_refused_and_not_stored(google):

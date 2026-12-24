@@ -1628,13 +1628,7 @@ def held_against_layer(built: Built) -> None:
 def wants_crop(element: Element, fixes: Mapping[str, Fix]) -> bool:
     """Is this element, decided without a model, one whose region the review screen shows?
     A prose block that needs a decision (its crop is what the person checks it against)."""
-    fix = fixes.get(element.id)
-    return (
-        IMAGE_PAGE_REASON in element.reasons
-        and element.kind in {Kind.PARAGRAPH, Kind.LIST_ITEM}
-        and fix is not None
-        and fix.review == "required"
-    )
+    return triage.is_read_prose(element) and triage.has_picture(element, fixes.get(element.id))
 
 
 def no_crop(element: Element, fixes: Mapping[str, Fix]) -> bool:
@@ -1717,6 +1711,25 @@ def final_counts(
         mine = [f for f in fixes if page_of.get(f.element_id) == record.page]
         record.required = len(triage.units(f for f in mine if triage.tier_for(f) == "required"))
         record.optional = sum(1 for f in mine if f.review == "optional")
+
+
+def left_to_layout(summary: ImagePagesSummary | None, kept: Collection[int]) -> dict[int, bool]:
+    """The typed pages the page reader was to read and that stand as layout read them (not the
+    ones in `kept`, which are pictures with a decision of their own), each with whether a spend
+    cap stopped it (False: its answer could not be used)."""
+    return {
+        r.page: r.outcome == "budget_exceeded"
+        for r in (summary.per_page if summary is not None else [])
+        if r.route == "page_reader_fallback" and r.outcome != "converted" and r.page not in kept
+    }
+
+
+def left_notices(left: Mapping[int, bool]) -> list[Notice]:
+    """One content-free notice for each page of `left_to_layout`."""
+    return [
+        make("page_reader_stopped" if stopped else "page_reader_unread", page=page)
+        for page, stopped in sorted(left.items())
+    ]
 
 
 def notices(built: Mapping[int, Built]) -> list[Notice]:

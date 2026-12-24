@@ -69,7 +69,9 @@ def made(request):
 
 
 def strip_style(text: str) -> str:
-    return re.sub(r' style="[^"]*"', "", text)
+    """Maths without its styles; a space keeps its width, which Canvas keeps only as a style."""
+    text = re.sub(r'(?<!<mspace) style="[^"]*"', "", text)
+    return re.sub(r'<mspace width="([^"]*)"', r'<mspace style="width: \1;"', text)
 
 
 # ----------------------------------------------------------------------------- names

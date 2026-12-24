@@ -192,10 +192,12 @@ def _with_preview_tags(page: str, site: str) -> str:
     )
     page = re.sub(r"<head[^>]*>", lambda m: m.group(0) + "\n" + "\n".join(lines), page, count=1)
     # The demo file is sandboxed (no script), so it cannot play anything itself: its note
-    # links to the page that can (`/demo/listen`). Only the copy sent for /demo has the link.
+    # links to the page that can (`/demo/listen`), and to the demo beside its PDF. Only the copy
+    # sent for /demo has the links.
     return page.replace(
         '<a href="/">Back to ReadableSTEM</a>.',
-        '<a href="/">Back to ReadableSTEM</a>. <a href="/demo/listen">Listen as a student</a>.',
+        '<a href="/">Back to ReadableSTEM</a>. <a href="/demo/compare">See it beside the PDF</a>. '
+        '<a href="/demo/listen">Listen as a student</a>.',
         1,
     )
 

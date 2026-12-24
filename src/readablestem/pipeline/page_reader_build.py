@@ -95,6 +95,7 @@ from readablestem.pipeline import (
     inline_text,
     layout,
     reading_alternatives,
+    source_facts,
     table_step,
 )
 from readablestem.pipeline.image_page import Block, Built, _Builder
@@ -349,6 +350,12 @@ def place(src: str | None, piece: Piece, frame: BBox) -> tuple[int, int, int, in
     if box is not None:
         x0, y0, x1, y1 = (float(v) for v in box.groups())
         return _units_of_box((x0, y0, x1, y1), piece)
+    numbers = _cited_lines(src)
+    return _units_of_lines(numbers, piece.request.layer, frame) if numbers else None
+
+
+def _cited_lines(src: str) -> list[int]:
+    """The numbers of the layer lines a `data-src` names, in its order."""
     numbers: list[int] = []
     for part in src.split(","):
         found = _LINE.fullmatch(part.strip())
@@ -358,7 +365,24 @@ def place(src: str | None, piece: Piece, frame: BBox) -> tuple[int, int, int, in
         last = int(found.group(2)) if found.group(2) else first
         if 0 < first <= last <= first + 500:
             numbers.extend(range(first, last + 1))
-    return _units_of_lines(numbers, piece.request.layer, frame) if numbers else None
+    return numbers
+
+
+def _text_of_lines(src: str | None, layer: Sequence[LayerLine], labels: Sequence[str]) -> str:
+    """What the PDF stores for a display formula: the lines its block cites, without the
+    formula's printed number (on its own line, or in brackets at the end of one)."""
+    if not src:
+        return ""
+    by_number = {line.number: line.stored for line in layer}
+    lines = [by_number[n] for n in _cited_lines(src) if n in by_number]
+    for label in filter(None, (label.strip("() ") for label in labels)):
+        own = [i for i, line in enumerate(lines) if line.strip("() ") == label]
+        if own and len(lines) > 1:
+            del lines[own[-1]]
+            continue
+        end = re.compile(r"\(\s*" + re.escape(label) + r"\s*\)$")
+        lines = [end.sub("", line).rstrip() for line in lines]
+    return " ".join(line for line in lines if line)
 
 
 # ------------------------------------------------------------------------------- maths
@@ -598,6 +622,7 @@ class _Walker:
         # Captions that stood outside their table or figure, by the `id` of the one they belong
         # to, each with whether it stood before it (`_attach_captions`).
         self._extra_captions: dict[int, list[tuple[Node, bool]]] = {}
+        self._cited: tuple[Piece, Counter[int]] | None = None  # (`_citations`, made once a piece)
 
     # -- printed labels ---------------------------------------------------------------
 
@@ -1276,10 +1301,17 @@ class _Walker:
         if not any(c.strip() if isinstance(c, str) else True for c in first):
             self._flush(ctx)  # (it starts with a display, which has no words to start)
         label = image_page._clean_literal(node.attrs.get("data-label", ""))
+        # (the lines the paragraph cites are one display's when it holds nothing else)
+        alone = sum(kind == "display" for kind, _ in segments) == 1 and not any(
+            c.strip() if isinstance(c, str) else True
+            for kind, value in segments
+            if kind == "words"
+            for c in value
+        )
         for kind, value in segments:
             if kind == "display":
                 assert isinstance(value, str)
-                if self.display(value, node, ctx, label) and label:
+                if self.display(value, node, ctx, label, alone=alone) and label:
                     self._label(node, field=True)  # (its equation's number)
                 label = ""
             elif any(c.strip() if isinstance(c, str) else True for c in value):
@@ -1288,10 +1320,16 @@ class _Walker:
                 part.children = value
                 self.text_block(part, Kind.PARAGRAPH, ctx)
 
-    def display(self, latex: str, node: Node, ctx: _Ctx, label: str) -> bool:
+    def display(
+        self, latex: str, node: Node, ctx: _Ctx, label: str, *, alone: bool = False
+    ) -> bool:
         """A display formula. Its own `\\tag{n}` is its printed number (`Element.equation_label`),
         as `data-label` is: when both are there and differ, the page's label stands and the
-        reviewer decides which is right. False when it had nothing to write."""
+        reviewer decides which is right. False when it had nothing to write.
+
+        `alone`: the block holds this display and nothing else, so the lines it cites are the
+        PDF's own text for it (`Element.text`), which the screens read beside the reading; not
+        when another block cites one of them too (two formulas on one printed line)."""
         latex, tags = split_tags(latex)
         clean, doubts = strip_unsure(latex)
         units = place(node.attrs.get("data-src"), self.piece, self.builder.box)
@@ -1326,6 +1364,14 @@ class _Walker:
         element = self.builder.elements[-1]
         self.counts["display_maths"] += 1
         update: dict[str, object] = {"medium": ctx.medium, "source_hint": hint, "doubts": held}
+        fix = self.builder.fixes.get(element.id)  # (None: its crop is read by the equation step)
+        if typed and alone and fix is not None and not self._lines_shared(src):
+            update["text"] = _text_of_lines(src, self.piece.request.layer, tags or [label]) or None
+            mathml = fix.equation.mathml if fix.equation is not None else ""
+            # (a row, and what stands after a line break, is a line of its own on the page)
+            rows = mathml.count("<mtr") > 1 or 'linebreak="newline"' in mathml
+            if rows or not mathml or source_facts.structure_parts(mathml):
+                update["reasons"] = [*element.reasons, source_facts.REASON_NOT_ONE_LINE]
         if element.page_latex is None:
             self.counts["unconverted"] += 1
         elif doubts:
@@ -1338,6 +1384,29 @@ class _Walker:
         if several:  # the numbers stay on the page, as words after the display
             self.text_block(Node("p", {}, children=[" ".join(tags)]), Kind.PARAGRAPH, ctx)
         return True
+
+    def _lines_shared(self, src: str | None) -> bool:
+        """Does more than one block of this answer cite one of these layer lines?"""
+        return any(self._citations()[n] > 1 for n in _cited_lines(src or ""))
+
+    def _citations(self) -> Counter[int]:
+        """How many blocks of the piece being read cite each layer line: the innermost ones (a
+        list and its items cite the same lines)."""
+        if self._cited is None or self._cited[0] is not self.piece:
+            counted: Counter[int] = Counter()
+
+            def walk(node: Node) -> bool:
+                inner = [walk(c) for c in node.children if isinstance(c, Node)]
+                own = set(_cited_lines(node.attrs.get("data-src", "")))
+                if own and not any(inner):
+                    counted.update(own)
+                return bool(own) or any(inner)
+
+            for block in self.piece.answer.nodes:
+                if isinstance(block, Node):
+                    walk(block)
+            self._cited = (self.piece, counted)
+        return self._cited[1]
 
     # -- lists ------------------------------------------------------------------------
 

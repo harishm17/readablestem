@@ -6,11 +6,12 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import replace
 from itertools import count
 from typing import Literal
 
-from readablestem.core.types import Element, Kind, Link, Run, inline_marker
+from readablestem.core.types import Element, Kind, LaterPart, Link, Run, inline_marker
 from readablestem.pipeline import script_marks
 from readablestem.pipeline.layout.blocks import (
     _TEXT_BLOCKS,
@@ -186,6 +187,30 @@ def _footnote_links(elements: list[Element], marks: dict[str, _FootnoteMark]) ->
     ]
 
 
+def _later_parts(
+    block: _Block, text: str, children: Sequence[str], *, document: _Document
+) -> list[LaterPart]:
+    """Where each later part of a paragraph over page breaks begins in its `text` (`children`:
+    the ids of its inline equations, in order). A later part is the end of the text, so it begins
+    where its own words, written alone, do; none is said when they are not that end word for word
+    (a formula that wraps over the break is one formula)."""
+    found: list[LaterPart] = []
+    for i, (number, part) in enumerate(block.parts):
+        rest: list[str | _Inline] = []
+        for _, later in block.parts[i:]:
+            _append_row(rest, list(later.pieces), document=document)
+        rest = _tidy(rest)
+        ids = iter(children[len(children) - sum(isinstance(p, _Inline) for p in rest) :])
+        written, _ = script_marks.split(
+            "".join(p if isinstance(p, str) else inline_marker(next(ids, "")) for p in rest)
+        )
+        if not written or not text.endswith(written) or len(written) == len(text):
+            return []
+        at = len(text) - len(written)
+        found.append(LaterPart(page=number, at=at, bbox=_rounded(part.bbox)))
+    return found
+
+
 def _whole_pieces(block: _Block, *, document: _Document) -> list[str | _Inline]:
     """The pieces of a paragraph with the parts that follow it over page breaks joined on
     (hyphenation repaired as between lines); an inline equation of a later part keeps its
@@ -336,6 +361,9 @@ def _page_elements(
                         *_page_number_run(block, text),
                     ],
                     last_page=block.parts[-1][0] if block.parts else None,
+                    later_parts=_later_parts(
+                        block, text, [child_id for child_id, _ in children], document=document
+                    ),
                     owned_glyphs=held(mine),
                 )
             )

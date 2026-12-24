@@ -11,7 +11,7 @@ on it. The pipeline that feeds it is in docs/steps.md.
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="generator" content="ReadableSTEM, pipeline 0.5.37">
+<meta name="generator" content="ReadableSTEM, pipeline 0.5.38">
 <meta name="readablestem-render" content="6">   (assemble.RENDER_VERSION: an older page is made again)
 <meta name="readablestem-version" content="b9487b-12">   (the version id, only when the caller gives one)
 <meta name="dcterms.modified" content="2026-11-10">      (the day of the last change, UTC)
@@ -169,7 +169,8 @@ What Canvas still removes, and why that is accepted:
   the about section: Canvas has its own focus rings, colors and layout.
 - `.visually-hidden` uses `clip: rect(0,0,0,0)` instead of `clip-path` (not allowed), plus
   Canvas's own `screenreader-only` class, so the hidden "Equation" labels stay hidden.
-- MathML is kept (all presentation elements the pipeline writes are on the list). Canvas
+- MathML is kept (all presentation elements the pipeline writes are on the list); the
+  width of a space, an attribute Canvas removes, goes into its `style`. Canvas
   draws it with its own MathJax when the page has equations (`enhance-user-content/mathml.js`);
   that happens in the browser and is not tested here.
 - Not tested against a live Canvas, UT Dallas's included; the README says so.

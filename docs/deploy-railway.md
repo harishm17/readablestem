@@ -167,9 +167,7 @@ line: 3 means Railway appends the address it saw, so the limiter keys on the rea
 through, and `TRUSTED_PROXY_HOPS` must change before anything else. **Not yet read in production**:
 write the date and the count here when it is.
 
-`CRON_TOKEN` is still set on the services and named in `railway.ts`, only so that a roll-back to the
-release before this one can start; nothing reads it now. Take the line out of `railway.ts` with the
-next release. To rotate `SESSION_SECRET` without signing people out, use `SESSION_SECRET_PREVIOUS`
+To rotate `SESSION_SECRET` without signing people out, use `SESSION_SECRET_PREVIOUS`
 ([security.md](security.md), "Rotating the session secret").
 
 ## Feature flags in production
@@ -239,8 +237,8 @@ except the one in `privacy.html`, which already follows the switch (`course_gran
    - Unchanged and still true: `_retention_table.html:9` and `privacy.html:58`, `67-68` (a document
      is deleted on its schedule whoever can open it).
 2. **Tell the owners what a grant is.** A grant covers documents added later; taking a document out
-   of the course ends it; nothing is emailed; the grantee must sign in with Google, Microsoft or an
-   emailed link to that exact address. The People section says this; the help pages do not yet.
+   of the course ends it; nothing is emailed; the grantee must sign in with Google or
+   Microsoft with that exact address. The People section says this; the help pages do not yet.
 3. **Know what it does not do.** No teams, departments or offices, no hand-over of a course, no
    usage totals. A grant is a person's address, not a role in an organization. The grantee's reads
    count against the owner's allowance.

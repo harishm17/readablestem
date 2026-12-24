@@ -118,7 +118,6 @@ allowed-confusables = ["\u2212", "\u2032", "\u0394"]
 "tests/workflows/builders/**" = ["T20", "E501"]
 "proof/**" = ["T20"]
 "data/**" = ["T20"]
-"site/**" = ["T20"]
 # Registered file, kept as registered (apart from the name): its import block is not sorted and the new name made a line longer.
 "proof/interim/report.py" = ["I001", "E501"]
 # Hand-written LaTeX of the registered scorer-readiness sample: long lines and Unicode on purpose.

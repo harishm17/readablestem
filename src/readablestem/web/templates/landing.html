@@ -91,7 +91,7 @@
   <details>
     <summary id="who">Who can use it</summary>
     {% if signup_open %}
-    <p>ReadableSTEM is a free beta. Anyone with a {{ signup_words or "Google" }} account can sign in and try it{% if microsoft_login %}
+    <p>ReadableSTEM is a free beta. Anyone with a {{ sign_in_words or "Google" }} account can sign in and try it{% if microsoft_login %}
       (a Microsoft account must be from a university that is set up for it){% endif %}. Signing in
       the first time makes your account. New accounts have daily limits: {{ open_page_quota }} pages a day.
       The demo needs no sign-in. Upload only materials you wrote or have the

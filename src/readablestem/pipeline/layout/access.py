@@ -199,8 +199,10 @@ def line_across(parent: Element | None, element: Element) -> tuple[float, float]
     """The x-range the line of an inline equation is cut from (`crop_line`, `line_glyphs`): its
     paragraph's. A cell equation of a table is cut to its own cell's columns, not the table's
     width: the next column's text ("(5)", a reference mark) is not part of its formula and the
-    model read it into it. None without a parent."""
-    if parent is None:
+    model read it into it. None without a parent, and for the later part of a paragraph that goes
+    on over a page break: the paragraph's box is on the page it starts on, often in another
+    column."""
+    if parent is None or parent.page != element.page:
         return None
     if parent.table is not None:
         for cell in parent.table.cells:

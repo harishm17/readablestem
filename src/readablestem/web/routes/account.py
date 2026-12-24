@@ -6,7 +6,7 @@ never offers to send a form again) and a POST with `confirm=yes` that erases eve
 theirs through `ops.retention.erase_user`, the same path as `readablestem users delete`:
 every document with everything derived from it (counted first, so the content-free totals
 stay right), review decisions, courses and notation, usage events, sign-in identities,
-linked addresses, email sign-in links, daily counts, waiting files and the account row. The
+linked addresses, daily counts, waiting files and the account row. The
 person is signed out and the session cleared. What remains holds no content and no link to
 them: daily spend and error counts, and the number of accounts made today
 (`signup_days`), which is not given back, so making and deleting accounts cannot make room

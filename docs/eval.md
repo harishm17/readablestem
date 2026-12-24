@@ -36,7 +36,7 @@ The committed development-set reports:
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-12-22 | 0.5.37 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-12-23 | 0.5.38 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
 | `latest-equations.json`, `latest-document.json`, `latest-figures.json` | 2026-12-23 | 0.5.37 | claude-opus-5-6, claude-sonnet-5-6 (figure judge: claude-opus-5-6), code defaults (not the production profile), made on a clean tree at `f8bebbe5` through the Batch API. Not gated |
 | `latest-image-pages.json` | 2026-12-08 | 0.5.28 | page reader claude-opus-5-5 at effort low, 200 dpi (`scripts/typed_scans_check.py run`; docs/eval-image-pages.md, "Made again at 0.5.28"). Not gated |
 
@@ -62,7 +62,8 @@ from $0.079, because long descriptions are now written. The report's cost leaves
 With it the three sections cost $0.891 at the normal price, $0.021 for each of the 43 pages: page order
 $0.430, figures $0.257, equations $0.204.
 
-Made again at 0.5.37 (2026-12-22, both at `6377c72a`, a clean tree). Headings: every score the
+Made again at 0.5.38 (2026-12-23, both at `29d5830d`, a clean tree): every score is the one of 0.5.37.
+At 0.5.37 (2026-12-22, both at `6377c72a`, a clean tree). Headings: every score the
 same (101 predicted, precision 0.950, recall 0.793, F1 0.865). Tables local: 192 of 197 tables found
 (191 at 0.5.36), 174 with exactly the right column headers (170), TEDS 0.921 (0.916), and 4 false
 tables as before; one of those is the rest of a table that goes on over the page, which this
@@ -894,14 +895,25 @@ with the real models. It shows the pipeline's proposals as they come, including 
 would fix. A `--fake` build is marked as a placeholder and `ops launch-check` flags it.
 
 ```
-uv run readablestem demo build --page 2-2-speed-and-velocity --max-usd 1.00
+MODEL_CONCURRENCY=4 uv run readablestem demo build --page 2-3-position-vs-time-graphs \
+    --profile production --max-usd 1.50 --answers ../demo-answers.jsonl
 ```
 
 It prints the page to PDF, converts it, and writes `index.html` (the converted page with a
 short note saying it is a precomputed demo of an OpenStax CC BY page, with attribution
 and a link to the original), `report.json` (the `DocumentResult` without the HTML) and
 `source.pdf` (the exact input) to `src/readablestem/web/demo/`. Pages outside the
-gold set are looked up live and pass the same license gate as `gold fetch`.
+gold set are looked up live and pass the same license gate as `gold fetch`. What follows a new
+demo is in [web.md](web.md), "The demo and the public pages".
+
+When only the output changes (the assembler, the stylesheet) and the models' answers do not,
+write the page again from the stored result, with no model and no cost. The report keeps the
+stored answers and the pipeline version that made them:
+
+```
+cd src/readablestem/web/demo
+uv run readablestem demo rerender report.json source.pdf index.html
+```
 
 ### Runs keep their recordings
 
@@ -2480,7 +2492,7 @@ numbers since 0.5.35, which changed the question's text; two capped live refresh
 kept-out uploads owe 3,233 answers where they owed 3,216: the profile now has `PAGE_READER_SCANS`
 on, as production has had since 2026-12-13, so the three `+image_pages` uploads ask the reader for
 17 more answers, and a kept-out file is never sent to a model. Route R3 is off in the profile
-(`PAGE_READER_NO_MATH_PAGES`), so no upload asks for an R3 page.
+(`PAGE_READER_TYPED_PAGES`), so no upload asks for an R3 page.
 
 ### `eval outputs`
 

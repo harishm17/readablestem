@@ -154,14 +154,9 @@ def test_licence_is_worded_the_same_way_everywhere(pages):
     assert '<a href="/terms#open-source">Open source</a>' in pages["/"]
     assert LICENCE_SENTENCE in squash(pages["/terms"])
     assert 'id="open-source"' in pages["/terms"]
-    for committed in (
-        "src/readablestem/web/demo/index.html",
-        "site/examples/physics-2-1/converted.html",
-        "site/examples/physics-2-2/converted.html",
-    ):
-        note = squash((ROOT / committed).read_text(encoding="utf-8"))
-        assert "The code is open source: source code on GitHub" in note, committed
-        assert "AGPL" not in note, committed
+    note = squash((ROOT / "src/readablestem/web/demo/index.html").read_text(encoding="utf-8"))
+    assert "The code is open source: source code on GitHub" in note
+    assert "AGPL" not in note
     seo = (ROOT / "src/readablestem/web/seo.py").read_text(encoding="utf-8")
     assert "the code is MIT; the hosted service is offered" in seo
     assert '"under AGPL-3.0 terms"' in seo

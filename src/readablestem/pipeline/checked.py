@@ -61,7 +61,6 @@ from readablestem.core import triage
 from readablestem.core.types import (
     IMAGE_PAGE_OMISSION_REASON,
     IMAGE_PAGE_ORIGINAL_REASON,
-    IMAGE_PAGE_REASON,
     KEPT_ORIGINAL_STATUSES,
     Check,
     DocumentResult,
@@ -317,10 +316,10 @@ def converted(
         elif element.kind is Kind.HEADING:
             counts["headings"] += 1
         elif (
-            element.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM)
-            and IMAGE_PAGE_REASON in element.reasons
+            triage.is_read_prose(element)
             and fix is not None
             and fix.status in KEPT_ORIGINAL_STATUSES
+            and triage.has_picture(element, fix)
         ):
             pictures.append(Picture(element.id, "paragraph", page))  # kept as its picture
         elif element.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM):

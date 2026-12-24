@@ -242,14 +242,6 @@ class Settings(BaseSettings):
     ms_client_id: str | None = None
     ms_client_secret: SecretStr | None = None
     ms_allowed_tenants: Annotated[list[str], NoDecode] = Field(default_factory=list)
-    # Sign in by an emailed one-time link (T3-10). OFF, and no email provider is wired in:
-    # sending mail is a new data processor, which is Harish's decision.
-    # Turning it on needs EMAIL_SENDER to name a registered sender
-    # (`web.email_senders`); production refuses to start without one that is meant for it.
-    email_login_enabled: bool = False
-    email_sender: str | None = None
-    # How long an emailed link works, in minutes. It works once.
-    email_link_minutes: int = Field(default=15, ge=5, le=60)
     # Earlier SESSION_SECRET values, comma-separated, accepted for checking a session cookie
     # only (new cookies are signed with SESSION_SECRET). For rotating the secret without
     # signing everyone out: docs/security.md "Rotating the session secret".
@@ -305,11 +297,11 @@ class Settings(BaseSettings):
     # `image_pages_model` None: the main model.
     feature_image_pages: bool = False
     # The page reader (wave 16, `pipeline/page_reader*`): with it on, typed pages with maths,
-    # (with `page_reader_no_math_pages`) typed pages with no maths that have a table, a figure or
-    # a gap in their text layer and (with `page_reader_scans`) the pages the image-page pass
-    # would read (a scan, handwriting, a picture page) are read by one free-text call each
-    # that gives the page as HTML in a closed vocabulary plus a page report, and land as one
-    # `image_page.Built` per page. A page whose answer cannot be used goes the image-page way.
+    # (with `page_reader_typed_pages`) every other typed page and (with `page_reader_scans`) the
+    # pages the image-page pass would read (a scan, handwriting, a picture page) are read by one
+    # free-text call each that gives the page as HTML in a closed vocabulary plus a page report,
+    # and land as one `image_page.Built` per page. A page whose answer cannot be used goes the
+    # image-page way; a typed one stays as layout read it.
     # Off: nothing changes. It only matters where the image-pages pass runs
     # (`feature_image_pages` and the job's own choice). With it on, `model_for("page_reader")`
     # reads the page and the figure close-up, and `_page_reader_measured` refuses a start
@@ -321,13 +313,13 @@ class Settings(BaseSettings):
     # exactly as with the reader off. On: the reader also takes the pages the image-page pass
     # would read. It matters only when `feature_page_reader` is on.
     page_reader_scans: bool = False
-    # Route R3: a typed page with no maths that has a table, a figure or a gap in its text layer
-    # (`reader_route`). Off (the default): layout reads these pages, as before the route. On: the
-    # reader takes them like typed maths pages, whatever `page_reader_scans` and the job's choice
-    # say. It sends pictures of pages the privacy notice did not name before, so it has its own
-    # row (`web.recipients`, `page_reader_no_math`) and a production start with it on is
-    # refused until that row is dated. It matters only when `feature_page_reader` is on.
-    page_reader_no_math_pages: bool = False
+    # Every typed page (route R3, `reader_route`). Off (the default): of the typed pages only those
+    # with maths are the reader's, and layout reads the rest. On: the reader takes every typed page
+    # that has something on it, whatever `page_reader_scans` and the job's choice say. It sends
+    # pictures of pages the privacy notice did not name before, so it has its own row
+    # (`web.recipients`, `page_reader_typed`), and a production start with it on is refused before
+    # the day that row names. It matters only when `feature_page_reader` is on.
+    page_reader_typed_pages: bool = False
     # LaTeX source uploads (`readablestem.source`): a `.tex` file or a zip of a
     # project, converted by LaTeXML in a sandbox. Off until `readablestem ops sandbox-probe`
     # passes on the deployed image and the image was built with INSTALL_LATEXML (docs/security.md,
@@ -621,13 +613,12 @@ class Settings(BaseSettings):
         """Fail fast on a production start that would run without its safety limits.
 
         The Microsoft sign-in settings are checked in every environment: half of them set
-        is always a mistake (`_check_microsoft`); so is the email sign-in without a sender.
+        is always a mistake (`_check_microsoft`).
         Last, the behaviour settings are compared with the production profile (`profile`, the
         shipped one when None; `ops.profile.check_start`): each one that differs is logged by
         name, and the start is refused only when the profile is confirmed.
         """
         self._check_microsoft()
-        self._check_email_login()
         if self.env != "prod":
             if self.dev_login_enabled and self.env not in {"dev", "test"}:
                 raise ConfigError("DEV_LOGIN_ENABLED is only allowed with ENV=dev or test")
@@ -690,14 +681,6 @@ class Settings(BaseSettings):
 
     def provider_key(self) -> SecretStr | None:
         return self.anthropic_api_key if self.model_provider == "anthropic" else self.openai_api_key
-
-    def _check_email_login(self) -> None:
-        """EMAIL_LOGIN_ENABLED needs a configured sender (in production, a real one)."""
-        from readablestem.web.email_senders import sender_problem
-
-        problem = sender_problem(self)
-        if problem is not None:
-            raise ConfigError(problem)
 
     def _check_microsoft(self) -> None:
         """A client id needs its secret; a secret needs the tenants it may sign in from

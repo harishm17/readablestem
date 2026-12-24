@@ -34,6 +34,7 @@ OUTPUT_VERSION = "a9c3e5b7d1f2"  # WS20.1: a count and a time of the changes to 
 GOOGLE_ADDRESS = "d2b6e8a41c57"
 QUEUED_AT = "f3c9a1d7e624"  # when a job was last queued, and the file before a new run
 QUEUED_AT_COLUMNS = {"queued_at", "before_run", "unfinished_code", "unfinished_at"}
+DROP_JOB_LINKS = "a4d8e2f6b915"
 
 # (revision, the one before it, columns it adds to jobs, tables it adds)
 CHAIN = [
@@ -97,6 +98,34 @@ def test_each_migration_downgrades_and_upgrades_again(tmp_path, revision, before
     try:
         assert columns(engine) >= added
         assert schema_changes(engine) == []
+    finally:
+        engine.dispose()
+
+
+def test_dropping_the_class_links_keeps_the_documents_and_the_downgrade_makes_the_table(tmp_path):
+    """The table goes with a row in it and its document stays; the downgrade makes the same
+    table again, empty."""
+    url = f"sqlite:///{tmp_path}/job-links.db"
+    migrate(url, QUEUED_AT)
+    engine = create_engine(url)
+    try:
+        before = columns(engine, "job_links")
+        with engine.begin() as conn:
+            conn.execute(text(INSERT_USER))
+            conn.execute(text(INSERT_JOB), {"id": "j1"})
+            conn.execute(
+                text(
+                    "INSERT INTO job_links (id, job_id, token_hash, closes_at, created_at) VALUES "
+                    "('l1', 'j1', 'h', '2026-12-01 00:00:00', '2026-11-20 00:00:00')"
+                )
+            )
+        migrate(url, DROP_JOB_LINKS)
+        assert "job_links" not in inspect(engine).get_table_names()
+        migrate(url, QUEUED_AT, down=True)
+        assert columns(engine, "job_links") == before
+        with engine.connect() as conn:
+            assert conn.scalar(text("SELECT count(*) FROM job_links")) == 0
+            assert conn.scalar(text("SELECT count(*) FROM jobs")) == 1
     finally:
         engine.dispose()
 

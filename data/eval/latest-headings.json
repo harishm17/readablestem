@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "task": "headings",
-  "date": "2026-12-22",
-  "pipeline_version": "0.5.37",
+  "date": "2026-12-23",
+  "pipeline_version": "0.5.38",
   "profile": {
     "name": "development settings",
-    "sha256": "b31a3c98fa3ed1f6d734915e7a9f1a315ba5d0fd2b5adfbd46cc41f29a265388",
+    "sha256": "c0d8ac03d198a78ed1d40d51e76869e9756aae62727fa67775d8be79c5fdce15",
     "confirmed": false,
     "differs": [
       "FEATURE_IMAGE_PAGES",
@@ -33,8 +33,8 @@
     "IMAGE_PAGES_OMISSION_CHECK": true,
     "IMAGE_PAGES_RECOVER_OMISSIONS": true,
     "IMAGE_PAGES_VECTOR_CHECKS": true,
-    "PAGE_READER_NO_MATH_PAGES": false,
     "PAGE_READER_SCANS": false,
+    "PAGE_READER_TYPED_PAGES": false,
     "models.base.UNTRUSTED_NOTICE": "sha256:c8c6be044f2c",
     "models.pricing.THINKING_ALLOWANCE_TOKENS": 2048,
     "pipeline.equation_step.ANSWER_ONLY_MAX_OUTPUT_TOKENS": 1024,
@@ -92,7 +92,6 @@
     "pipeline.page_reader_figures.MARGIN_PX": 10,
     "pipeline.page_reader_figures.MAX_OUTPUT_TOKENS": 6000,
     "pipeline.page_reader_figures.PAD": 0.04,
-    "pipeline.page_reader_layer_check.FIGURE_SHARE": 0.8,
     "pipeline.page_reader_layer_check.LETTERS_MIN": 3,
     "pipeline.page_reader_layer_check.MAX_TOKENS": 4000,
     "pipeline.page_reader_layer_check.MOVED_MIN": 20,
@@ -110,10 +109,10 @@
     "pipeline.validate.MAX_LATEX_CHARS": 2000
   },
   "provenance": {
-    "commit": "6377c72a5dec01b244a0f223b45c680efa36f03e",
+    "commit": "29d5830da83f13ac752b7241d4daa434c1f6ae2d",
     "clean": true,
-    "pipeline_version": "0.5.37",
-    "render_version": 15,
+    "pipeline_version": "0.5.38",
+    "render_version": 16,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
       "latexml": "latexml (LaTeXML version 0.8.8)",

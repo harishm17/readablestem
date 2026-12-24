@@ -1580,7 +1580,7 @@ def reject_keeps(origin: str, fix: Fix, element: Element | None) -> str:
     if fix.kind not in KEPT_AS_PICTURE:
         return ""
     if origin == "pdf":
-        return "picture"
+        return "picture" if element is None or triage.has_picture(element, fix) else "nothing"
     return "written" if element is not None and (element.text or "").strip() else "nothing"
 
 

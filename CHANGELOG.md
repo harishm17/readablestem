@@ -1,6 +1,62 @@
 # Changelog
 
-## Unreleased
+## Pipeline 0.5.38, render 16, speech 7 (2026-12-24): the page reader can take every typed page, and the emailed sign-in link and the separate showcase are gone
+
+- The emailed one-time sign-in link is deleted. It was always off and no email provider was ever
+  wired in. Its three settings, its pages (`/login/email`), its limits and its tests go with it.
+  Google, Microsoft and the development sign-in are unchanged, and nobody is signed out.
+- Database: the table of the class links (`job_links`, unused since 0.5.36) is dropped. The emailed
+  link's table (`login_links`) stays until the next release, because 0.5.37 deletes from it when an
+  account is deleted; `alembic check` leaves it out (`web.database.TABLES_WITHOUT_A_MODEL`).
+- `CRON_TOKEN` is out of `.railway/railway.ts`: 0.5.37 starts without it, 0.5.35 does not.
+- Web: `/demo/compare` shows pages of the stored demo beside their PDF, the questions a person would be
+  asked about them, and equations read aloud from the PDF and from the page. It replaces the separate
+  static site: `site/`, `make site`, its build step in the image and its tests are gone, and every
+  `/showcase/` address answers 301 to the page that took its place.
+- `/limits` says how a registered test's documents and answer keys are fixed, and links stemcheck.
+- `demo rerender` no longer takes `--no-note`, which only the removed examples used.
+- The page reader can take every typed page (`PAGE_READER_TYPED_PAGES`, off). It replaces
+  `PAGE_READER_NO_MATH_PAGES`, which took only pages with a table, a figure or a gap in their text
+  layer. With it on, a page of plain text is routed with the reason `typed_text`; a page with nothing
+  on it is never sent; and a scan or handwriting still waits for the person's own choice.
+- With it on, a typed page the reader could not read, or that a spend cap stopped it before, keeps the
+  text layout read from the file, and the job page and the Record say so for that page.
+- A paragraph that runs over a page break is one paragraph on the pages the page reader reads too
+  (scans and maths pages included), when both pages say it goes on. Before, it was cut in two there,
+  and layout's own joins beside such a page were lost.
+- A formula in the later part of a paragraph that runs over a page break is read with the line it
+  stands in, not with the x-range of the paragraph's first part on the page before.
+- The page reader's words are held against the PDF's own text on pages with a frame, a shaded box or
+  a background too. The check took any large drawing for a figure and skipped the text on it, so it
+  did not run at all on a PDF printed from a browser, and its reviewer was told that nothing in the
+  PDF could confirm the text. It now skips only the figures layout made.
+- Review: leaving out a page takes exactly that page's words. A paragraph that runs over its edge is
+  cut there and is whole again when the page is put back. Before, such a paragraph went or stayed as
+  a whole with the page it starts on, so words of the next page were lost or words of the page left
+  out stayed. A joined paragraph now says where each page's words begin (`Element.later_parts`).
+- The privacy page can state that change before it starts: a picture of every page of a PDF, with the
+  page's own text, is sent to the model that reads it. Once it is on, the rows it covers are not listed
+  beside it, and the dated list keeps the day each kind of material was first named.
+- Review: handwriting kept as an image on a typed page is said not to have been converted, no longer
+  that the tool cannot convert it.
+- Review: an equation the page reader made is no longer said to read as "nothing" in the PDF. The
+  equation keeps what the PDF stores for it, taken from the lines the reader cites, without its
+  printed number; where the lines hold other words too, nothing is said about the PDF's text.
+- Student file (render 16): the lines of a derivation line up at their equals signs in Chrome, and
+  the rows of a cases bracket start at the same place. Chrome ignores MathML's own column alignment
+  and centred every line. Its fractions are drawn at full size, not as small ones. Stored files are
+  written again when they are next opened.
+- Review: text read from a page can be kept as a picture only when a picture of it was stored, which
+  is when it needed a decision. Before, choosing that for any other paragraph removed its words from
+  the student file and put nothing in their place. A file made that way has its words again, and the
+  review screen and the Record say that they are still text.
+- An equation the page reader made and a person refused says "not converted" and warns when the PDF
+  holds it as a flat row of characters (a fraction read "cd", two rows run together). Two equations
+  taken from one line no longer claim each other's text.
+- Words changed in a paragraph that runs over a page break are carried to a new conversion when one
+  of its pages was left out.
+- Canvas page: a space in maths keeps its width ("125 m/s" was "125m/s", and two equations on one
+  line ran together). Canvas removes the attribute MathML has for it.
 
 ## Pipeline 0.5.37, render 15, speech 7 (2026-12-22): Opus 5.6 and Sonnet 5.6 read every page, and rules made for single files are gone
 

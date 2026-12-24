@@ -186,6 +186,9 @@ def _element(
         length=len(str(update.get("text", element.text or ""))),
     )
     update.update(spans)
+    update["later_parts"] = [
+        part.model_copy(update={"page": pages[part.page]}) for part in spans["later_parts"]
+    ]
     return element.model_copy(update=update)
 
 

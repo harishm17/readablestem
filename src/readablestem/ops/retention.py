@@ -71,7 +71,6 @@ from readablestem.web.db import (
     JobShare,
     JobStage,
     LinkedEmail,
-    LoginLink,
     PendingUpload,
     QuotaDay,
     Report,
@@ -326,8 +325,8 @@ def erase_user(
     before parents and without relying on ON DELETE CASCADE (see the module docstring):
     review edits they made on any job, shares of other people's documents and course grants
     that name their address, their courses' notation entries and grants, their courses, their
-    usage events, their problem reports, sign-in identities, linked Google addresses, email
-    sign-in links and daily page counts, and the user row.
+    usage events, their problem reports, sign-in identities, linked Google addresses and
+    daily page counts, and the user row.
     With `tombstone_key`, what the account used today is first recorded under a hash of its
     address (`web.tombstones`), so that signing up again today does not reset the day's limits.
     The erasure is also written to the ledger (`erasure_ledger`: a hash of the user id and the
@@ -364,7 +363,6 @@ def erase_user(
     session.execute(delete(Report).where(Report.from_user_id == user_id))
     session.execute(delete(AuthIdentity).where(AuthIdentity.user_id == user_id))
     session.execute(delete(LinkedEmail).where(LinkedEmail.user_id == user_id))
-    session.execute(delete(LoginLink).where(LoginLink.user_id == user_id))
     session.execute(delete(QuotaDay).where(QuotaDay.user_id == user_id))
     session.execute(delete(RequestToken).where(RequestToken.user_id == user_id))
     session.execute(delete(User).where(User.id == user_id))

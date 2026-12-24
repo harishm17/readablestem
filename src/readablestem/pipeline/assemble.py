@@ -53,12 +53,11 @@ from xml.etree.ElementTree import ParseError
 import defusedxml.ElementTree as SafeET
 from defusedxml import DefusedXmlException
 
-from readablestem.core import inline
+from readablestem.core import inline, triage
 from readablestem.core.types import (
     HEADING_REPEATS_ABOVE,
     IMAGE_PAGE_OMISSION_REASON,
     IMAGE_PAGE_ORIGINAL_REASON,
-    IMAGE_PAGE_REASON,
     KEPT_ORIGINAL_STATUSES,
     Element,
     Fix,
@@ -79,6 +78,7 @@ from readablestem.pipeline import (
     inline_text,
     navigation,
     output_chars,
+    source_facts,
     student_sheet,
     table_html,
     table_math,
@@ -139,7 +139,8 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # 15: a table with no caption is named "Untitled table 1 of 2"; a bold digit keeps its bold; what is
 # chemistry is decided once, so fewer upright letters and more formulas typed in one group carry
 # chemistry's intent; a formula in a caption, a note or a heading of a LaTeX or Word file is MathML.
-RENDER_VERSION = 15
+# 16: the lines of a derivation and the rows of a cases bracket line up in Chrome.
+RENDER_VERSION = 16
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII
@@ -266,8 +267,12 @@ def equation_alt_text(alt: str) -> str:
     return ""
 
 
-# Layout's reasons that say the text layer of an equation is not in reading order.
-_FLATTENED_REASONS = ("superscript", "power of ten", "fraction bar", "radical sign", "lines merged")
+# The reasons (layout's, and the page reader's) that say the text layer of an equation is not in
+# reading order.
+_FLATTENED_REASONS = (
+    *("superscript", "power of ten", "fraction bar", "radical sign", "lines merged"),
+    source_facts.REASON_NOT_ONE_LINE,
+)
 EQUATION_ALT_MAX_CHARS = 200  # a longer text layer is not alt text: the fixed words instead
 # A figure with no description, never empty alt text: only decoration with evidence has that
 # (`pipeline.decoration`, WS6.4).
@@ -688,9 +693,9 @@ def equation_alt(element: Element, audience: str = STUDENT) -> str:
     "Equation not converted". The text is whitespace-normalised and nothing else: nothing
     is written that the PDF does not hold. Text that is empty, has no letter or digit, holds
     a character that is not text (a symbol font's glyph with no letter, `output_chars`), or
-    is longer than EQUATION_ALT_MAX_CHARS is not used. When layout saw fractions, roots,
-    exponents or several lines in the region, the alt text says first that the equation is
-    not converted and that the characters that follow run them together
+    is longer than EQUATION_ALT_MAX_CHARS is not used. When layout or the page reader saw
+    fractions, roots, exponents or several lines in the region, the alt text says first that the
+    equation is not converted and that the characters that follow run them together
     (EQUATION_FLAT_ALT_TAIL), and only then gives them. The checker's words also say the
     characters were not compared with the page; the student's say only where they are from
     (`audience`).
@@ -2390,14 +2395,15 @@ def _kept_prose(ordered: list[Element], fixes: dict[str, Fix]) -> list[Element]:
     """Text read from an image of a page that the reviewer chose to keep as the picture: the
     element is written as a kept image of its region (a figure with the reason
     "image_page_text", like a kept page), and the inline equations inside it are not written
-    on their own. `fixes` is updated to match. Every other element is returned as it is."""
+    on their own. `fixes` is updated to match. Every other element is returned as it is, and so
+    is a block no picture was cut of (`triage.has_picture`): its words are all there is."""
     kept = {
         e.id
         for e in ordered
-        if IMAGE_PAGE_REASON in e.reasons
-        and e.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM)
+        if triage.is_read_prose(e)
         and (fix := fixes.get(e.id)) is not None
         and fix.status in NOT_CONVERTED
+        and triage.has_picture(e, fix)
     }
     if not kept:
         return ordered

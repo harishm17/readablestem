@@ -286,7 +286,7 @@
    (web/recipients.py `Material.stated`). #}
 <p>When each kind of material sent to a model was first named on this page:</p>
 <ul>
-  {% for m in sent_material %}
+  {% for m in stated_material %}
   <li>{{ m.label }}: {{ m.stated_text or "not yet dated" }}.</li>
   {% endfor %}
 </ul>

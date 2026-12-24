@@ -56,7 +56,6 @@ value and where that value came from. This page does not repeat those values.
 | `SESSION_SECRET_PREVIOUS` | Optional, comma-separated earlier secrets, accepted when checking a session cookie and never used to sign (`web.app.RotatingSessionMiddleware`). Each entry at least 32 characters in production. Steps: [security.md](security.md), "Rotating the session secret" |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Without them the "Sign in with Google" button is hidden |
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_ALLOWED_TENANTS` | Microsoft (Entra ID) sign-in, on only with all three set; tenants are directory ids, comma-separated. Half of them set refuses to start (`check_production`, any environment). See "Sign-in, sessions and CSRF" |
-| `EMAIL_LOGIN_ENABLED`, `EMAIL_SENDER`, `EMAIL_LINK_MINUTES` | Sign in by an emailed one-time link (T3-10). **Off, and no email provider is wired in.** `EMAIL_SENDER` names a registered sender (`web/email_senders.py`); the settings check refuses `EMAIL_LOGIN_ENABLED=true` without one in any environment, and in production refuses a sender that is for development only, which today means always. See "Sign-in, sessions and CSRF" |
 | `FEATURE_WORD_SOURCE` | Off by default. Reads a `.docx` from the file itself with pandoc in the sandbox, in place of a LibreOffice PDF; the PDF route stays the fallback for what the reader does not take. See "Word files read from the file" |
 | `FEATURE_COURSE_GRANTS` | Off by default. Course grants (WS27.1, `web/shares.py`, `routes/courses.py`): the owner of a course gives a person, by the address they sign in with, the right to `view` or `review` every document in it, now and later. Off, the People section is not there, `/courses/{id}/people...` answer 404, and a `course_grants` row that exists gives no right. See "Course grants" below and docs/deploy-railway.md, "Before `FEATURE_COURSE_GRANTS` is turned on" |
 | `OFFICE_INPUT_ENABLED`, `SOFFICE_PATH`, `OFFICE_TIMEOUT_S` | Word and PowerPoint uploads (T3-30). On by default but taken only where LibreOffice is installed (`SOFFICE_PATH`, else `soffice` on `PATH`); `OFFICE_TIMEOUT_S` (90) is how long LibreOffice may take for one file. See "Uploads and limits" |
@@ -105,6 +104,8 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/style` | dev/test only | The tokens and components on one page for the screenshot and axe checks; 404 in production (`web/dev_only.py`) |
 | GET `/demo` | anyone | `web/demo/index.html` if present (served with the sandbox CSP, an `ETag` and `Cache-Control: public, max-age=3600`, and a 304 for a matching `If-None-Match`: "Security headers"), else a "being prepared" page |
 | GET `/demo/listen` | anyone | "Listen as a student" for the stored demo: the transcript of what a screen reader roughly says, with the player ("Listen as a student", below); `noindex`, read-only |
+| GET `/demo/compare`, `/demo/compare/document.css`, `/demo/compare/pictures/{name}.png` | anyone | A few pages of the stored demo beside their PDF, the questions a person would be asked (not live), and equations read aloud from both (`routes/demo_compare.py`; "The demo and the public pages") |
+| GET `/showcase`, `/showcase/{rel}` | anyone | 301 to where that page of the old static site went (`OLD_SHOWCASE` in `routes/discovery.py`); any other address there goes to `/demo/compare` |
 | GET `/guides` | anyone | The list of the guides below it, each with an audience line, its summary and date (`seo.GUIDES`); in the sitemap, `llms.txt` and the footer. The comparison guide ("Choosing a tool for STEM course files") opens with a short decision list by file and need, then the table; its Inputs cell and the landing, limits, ADA, offices and privacy pages name LaTeX source only when `latex_source` is on |
 | GET `/privacy`, `/terms` | anyone | Each opens with a short summary (privacy: a retention table, `_retention_table.html`, the default and every exception, from the settings; terms: "In short"). The beta wording, describing the real behavior (hourly purge, the `backup` service's daily database dumps kept about 6 days). `readablestem ops launch-check` lists any unfinished wording left on the public pages |
 | GET `/privacy/retention` | anyone | The retention summary, a one-page HTML download for an office (`retention_summary.html`): what is kept, for how long, who receives it and the deletion rules, from the same settings, data list (`offices.data_items`), recipients and `_deletion_rules.html` as `/privacy` and `/security`. Linked from `/privacy` and `/security` |
@@ -122,7 +123,6 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/login` | anyone | Sign-in page; when sign-up is open, the consent ("signing in makes an account", terms and privacy notice) is plain text under the buttons. Sign-in pages use the short footer (`footer_mode = "minimal"`, read by `base.html` and `_footer.html`) |
 | POST `/login` | anyone | Redirects to Google (CSRF-checked form) |
 | GET `/auth/callback` | Google | Finishes sign-in; with open sign-up a new verified address gets an account (303 to `/app`); 403 page if not allowlisted (allowlist mode), blocked (open mode) or email not verified; 503 "Sign-ups are full for today" when the day's new accounts are used up; 429 when one address has made too many accounts |
-| POST `/login/email`, GET and POST `/login/email/confirm` | anyone | The emailed sign-in link (404 unless `EMAIL_LOGIN_ENABLED`): the form answers with the same page for every address; the link opens a page with a button, and only the button's POST (CSRF-checked) uses the link up. See "Sign-in, sessions and CSRF" |
 | POST `/login/microsoft` | anyone | Redirects to Microsoft (CSRF-checked form); 503 when Microsoft sign-in is not set up |
 | GET `/auth/microsoft/callback` | Microsoft | Finishes sign-in (with open sign-up, makes the account of an allowed tenant's new address, as for Google); 403 page if the organization is not set up for the beta or the person is not allowlisted or is blocked, 400 for any token that fails a check. With `admin_consent` (an IT admin back from the approval link, deploy.md, "Microsoft sign-in app"): a thank-you notice on `/login`, nothing else |
 | GET, POST `/dev-login` | dev/test only | Any email, no password; the mode and the allowlist still apply |
@@ -318,20 +318,6 @@ page is added to `SECTIONS` when it belongs to a section the frame names.
   linked to a different instructor is refused); at most five per instructor; removing a link
   ends the instructor's sessions everywhere (a session does not remember which address it
   came from); Google only (Microsoft signs in by directory identity). No new processor.
-- **Email sign-in link** (T3-10, `web/email_login.py`, `web/email_senders.py`, table
-  `login_links`), behind `EMAIL_LOGIN_ENABLED` (off). Built so that turning it on needs one
-  decision and one small module, not more code: Harish picks a provider and writes a class
-  with `send(message)`, registered under a name and chosen with `EMAIL_SENDER`. Nothing is wired in; the start-up check refuses the setting without a
-  sender, and in production without one marked `production_ok`. How it works: the same
-  page is the answer for every address, so the form does not say who is on the list; a link
-  is made only for an allowed person's own or linked address; the token is 32 random bytes
-  of which only the SHA-256 is stored; a newer link replaces older ones; it works once and
-  for `EMAIL_LINK_MINUTES` (15); opening it shows a button and the button's POST (with the
-  session's CSRF token) signs in, so a mail scanner fetching the link does not use it up;
-  redeeming is one conditional UPDATE, so two clicks sign in once; at most three messages
-  per target address in 15 minutes whoever asks, besides the per-address sign-in limits; a
-  failing sender is logged by type and never shown. The link is in the URL, so the host's
-  request logs and the mailbox hold it until it expires or is used.
 - **Allowlist.** `users.is_allowed`, managed with `readablestem users allow|deny|unblock|list`
   or on `/admin`. It is checked on every request, so removing or blocking someone ends their
   access at once. With `SIGNUP_MODE=allowlist` people who are not on it see a polite 403 page
@@ -398,8 +384,8 @@ sent: a double click, a tap on a slow phone, Back and send again, a retry by the
   sign-in and sign-out forms (`signin.*`, `signout`) are in `FORMS` with `token=False`: the
   token is looked up with a signed-in user's id and these arrive without one, so the macro
   draws them with the busy label and the page's block on a second submit and no request
-  token, and the server runs as before (the identity provider, the one-time sign-in link or
-  the session answers a repeat). The live check of a typed value on the review screen
+  token, and the server runs as before (the identity provider or the session
+  answers a repeat). The live check of a typed value on the review screen
   (`hx-post` to `/jobs/{id}/review/{item}/check`) is not a form that changes anything and has
   no row.
 - **Not CSRF.** The request token is not a CSRF token and replaces none: every route still
@@ -427,13 +413,13 @@ sent: a double click, a tap on a slow phone, Back and send again, a retry by the
 | No account yet | 403 "You are not on the beta list yet"; nothing is stored | The account is made (`users` row, allowed, tier `open`) and the person is signed in, unless the day's accounts are used up (503 "Sign-ups are full for today", nothing stored) |
 | Account, `is_allowed` | Signed in | Signed in |
 | Account, not allowed (removed or blocked) | The same 403 page as above | 403 "This account cannot be used"; never a new row |
-| Pages that differ | Invitation wording | Open wording (`signup_open` in the templates: login, landing, privacy, terms, limits, sign-in links, not-allowed, org-not-set-up) |
+| Pages that differ | Invitation wording | Open wording (`signup_open` in the templates: login, landing, privacy, terms, limits, not-allowed, org-not-set-up) |
 
 Open sign-up is for Google (verified email) and Microsoft (an allowed tenant; the token is
 checked as always, and the address must be one the directory vouches for: the `email` claim with
 `xms_edov` true, never `preferred_username`; it may make an account or link to an open-tier account
 that is not an admin, and an invited person or an admin gets "Please sign in with Google" unless
-their identity was linked before sign-up opened). The emailed sign-in link (off) never makes an account. Making an account
+their identity was linked before sign-up opened). Making an account
 takes, in this order: the per-address rule `signup` (5 new accounts an hour per address,
 `web/abuse.py`, counted only when an account would be made), then one conditional UPDATE on
 `signup_days` (`web/quota.py:try_take_signup`, at most `MAX_NEW_ACCOUNTS_PER_DAY` a UTC day),
@@ -473,7 +459,7 @@ What the open tier changes, and where:
 **Accounts delete themselves.** `/account` lists what is held and the limits; `/account/delete`
 asks, and a POST with `confirm=yes` runs `ops.retention.erase_user` (the path of `readablestem
 users delete`: every job counted first, review decisions, waiting files, courses and notation,
-usage events, identities, linked addresses, sign-in links, daily counts, the row, and one
+usage events, identities, linked addresses, daily counts, the row, and one
 content-free line in `erasure_ledger`), clears the
 session and goes to `/` with a notice. Usage events go with the account (they hold a pseudonymous
 user id and no content, and are deleted with the user, as before); what remains is the content-free
@@ -1324,7 +1310,7 @@ wants a colleague or an accessibility coordinator to read it or to review it wit
   lower case, matched ignoring letter case but as the same whole address (an alias or another
   account of the person does not match), and must be a whole address (`shares._ADDRESS`: no `*` or `?`, a dotted domain);
   there is no domain rule and no `+tag` folding.
-- **The shared person's side.** They sign in as usual (Google, Microsoft, or an emailed link sent to that address) with
+- **The shared person's side.** They sign in as usual (Google or Microsoft) with
   that exact address, and see the document under "Shared with you" on My documents and at its
   address. A person who cannot sign in at all (not on the allowlist, in allowlist mode) cannot
   use a share.
@@ -1744,7 +1730,7 @@ read it as the `strings` global; Python modules import it). The words:
   model to read it again" and the allowance line is "Model reads today: N of M". "The AI
   service" is kept only for the status page's line about the provider answering.
 - **sample** is the practice document in the app ("Open the sample document"); **demo** is the
-  public page `/demo`; **example** is a worked example in the showcase.
+  public page `/demo`.
 - **document**, never "job", in anything a person reads: the messages of a budget stop and
   the `readablestem ops` reports too (names in code, such as `job_usd` or `MAX_USD_PER_JOB`,
   stay). **Notification** is the browser's; **notes** are the list on the document page.
@@ -2072,9 +2058,7 @@ office is `/for-accessibility-offices`; change the sheet and that page together.
 Three blind reviewers asked for a way to hear roughly what a screen reader will say before
 sharing a file. `GET /jobs/{id}/listen` (access `view`: the owner and anyone the document is
 shared with; a stranger gets the same 404 as for a made-up id) and `GET /demo/listen`
-(public, the stored demo) show a **listening transcript** and an optional player. The
-showcase site has one per example (`site/build.py` writes `examples/<id>/listen.html` when
-the site is built, with the same component and the same script).
+(public, the stored demo) show a **listening transcript** and an optional player.
 
 - **The transcript** is built on the server from the final HTML in reading order, with no
   model call: the page title and language, the skip link, landmarks, headings with their level
@@ -2135,8 +2119,8 @@ the site is built, with the same component and the same script).
   not drawn there, and a large picture's `<img>` is `loading="lazy"`, so it is not fetched
   either. Every item also has a link, "Student page", to its place on `/jobs/{id}/view`
   (`Item.anchor`: the id of the element the item came from, else the nearest element before it
-  that has one, else the top of the page); the demo and the showcase pages have no student page
-  and show no link.
+  that has one, else the top of the page); the demo has no student page
+  and shows no link.
 - **The player** uses the browser's Web Speech API (a static file under `script-src
   'self'`). The transport is Play (which becomes Pause), Previous and Next, and stays in view;
   Play starts at the lesson. Under "More controls": Stop, Play from the beginning, next
@@ -2183,9 +2167,11 @@ the site is built, with the same component and the same script).
   same with its own press. The sentences are in `WORDS` at the top of `static/listen.js`.
 - **Where it is offered.** The job page (beside "Preview the student version", and as the
   "Check how it sounds" step of "Before you post"), the review screen's finish line and list,
-  the demo's note, the showcase examples, `/help/posting#listen`. On the review screen (split
+  the demo's note, `/help/posting#listen`. On the review screen (split
   view, list view and "accept many") a **Hear this** button beside an equation plays the
-  proposal's reading and then how the PDF's text layer reads (`speech_diff.read_text_layer`);
+  proposal's reading and then how the PDF's text layer reads (`speech_diff.read_text_layer`; only
+  the proposal when the page reader read the equation and kept no text for it,
+  `listen.text_layer_unknown`);
   beside a figure it plays the alt text, beside a heading its level and text
   (`listen.hear_for`). The landing page's "Hear the difference" has a Play button for each of its two readings (the buttons are hidden without speech or script).
 - **Tests.** `tests/test_web_listen.py` (fixture HTML: equations, chemistry, tables, figures,
@@ -3722,7 +3708,12 @@ an edit or an error, and when `tools=1`) with, in this order:
   counts, the student file), the file says "Page 1 of the original PDF was left out of this
   file." in its note, links to elements on it are taken off at render, and the job page lists the
   notice `page_omitted`. A page that was kept whole as an image comes off `image_only_pages` while it is out (a job whose only such pages were left out no longer has the "Pages kept as pictures" note). The last page left cannot be left out. **Put page N back** moves it all
-  home; Undo does the same.
+  home; Undo does the same. A paragraph that runs over an edge of the page is cut there
+  (`core/page_parts.py`): the page's own words and formulas go, the words on the pages beside it
+  stay as paragraphs with a copy of the decision, and putting the page back makes the paragraph
+  whole again unless one of its pieces was changed meanwhile (`OmittedPage.cut`). A result stored
+  before 0.5.38 does not say where the break is: the paragraph then stays with the page it starts
+  on, and the message says so.
 
 Every one of these is a write like a decision: the job row is locked, the stored result changed,
 a `ReviewEdit` stored, `jobs.html_stale` set (the HTML is made again when asked for), the review
@@ -4159,6 +4150,51 @@ label, a visible border in forced-colors mode, and the marked symbol is underlin
 colored. `tests/test_web_inventory.py` and `tests/test_web_inventory_browser.py` (keyboard only,
 axe at 1440 and 390 px, 44 px at 320 px, forced-colors) cover it.
 
+## The demo and the public pages
+
+**The stored demo** is three committed files in `web/demo/`: `report.json` (the result),
+`index.html` (the page) and `source.pdf`. `/demo`, `/demo/listen`, `/demo/compare`, the sample
+document and the landing page's "Hear the difference" all come from them. No page asks a model.
+
+`/demo/compare` shows the parts named at the top of `routes/demo_compare.py`: `PAGES` (pages of the
+PDF) and `EQUATIONS` (element ids). The page's text says nothing about the document that is not
+read from the result. Its pictures are drawn by the first request for each and kept in memory; only the
+pictures the page shows have an address. The converted side is the demo's own HTML under the demo's own
+stylesheet, held to its box. An id the result no longer has is left out of the page, and
+`tests/test_demo_compare.py` fails.
+
+After converting the demo again (`readablestem demo build`, [eval.md](eval.md) "Public demo"):
+
+1. Run `tests/test_demo_compare.py`. If it fails, choose new `PAGES` and `EQUATIONS`. Look at the page
+   either way: the choice is editorial.
+2. Run `scripts/hero_assets.py` and `scripts/hero_screenshot.py`, and commit what they write. Both name
+   the equation they use.
+3. Commit, then run `scripts/page_dates.py` and commit `page_dates.json`.
+
+**Search engines and AI crawlers.** `PUBLIC_PAGES` in `web/seo.py` is the one list of public pages:
+path, title, blurb and the files the page's text comes from. The sitemap, `/llms.txt` and the
+structured data read it, and every other page is `noindex`. A page's date is in
+`web/page_dates.json`, written from `git log` by `scripts/page_dates.py` (the Docker image has no
+`.git`); run it after changing a page's text. `tests/test_web_seo.py` fails when a page's files
+changed after its date. It needs the full history, so it is skipped in CI's shallow checkout: run
+the full suite locally before a release.
+
+**Pictures of the product.** `DESIGN.md` records the visual system; `/style` (dev and test only) shows
+every component.
+
+- The hero's picture is `web/static/hero/product.png`: `/demo` in Chromium at a fixed 720 x 462
+  window, light theme, scrolled to the paragraph that leads into equation 2.4
+  (`scripts/hero_screenshot.py`). It is shown whole and links to `/demo`. At 320 px it is 288 px
+  wide, so its small text is a picture of the page, not something to read. Take it again when the
+  demo or the student page looks different ([deploy-railway.md](deploy-railway.md), "Ship a new version").
+- "Hear the difference" is built by `scripts/hero_assets.py` from `web/demo/`: a crop of one
+  equation, its text layer, MathML, readings and a font subset, written to `web/static/hero/` and
+  `vendor/fonts/`.
+- The proof tiles on `/limits` and the comparison chart come from `web/proof_facts.py`, which reads the
+  newest registered report into `proof_facts.json`.
+- The icons and the social card are drawn from `web/static/icon.svg` by `scripts/brand_icons.py`,
+  offline. Run it after a change to the mark, the accent or the card's words.
+
 ## Security headers
 
 Every response (`web/security.py`):
@@ -4178,8 +4214,11 @@ Cache-Control: no-store            (everything except /static/; page images:
                                     with an ETag)
                                    (/static/: public, max-age=31536000, immutable for
                                     hashed names and vendor/ files, public, max-age=3600
-                                    with an ETag otherwise; /demo and /showcase/ pages:
-                                    public, max-age=3600 with an ETag and 304s)
+                                    with an ETag otherwise; /demo: public,
+                                    max-age=3600 with an ETag and 304s; the pictures
+                                    and stylesheet of /demo/compare: public,
+                                    max-age=86400, at addresses that change with the
+                                    demo's files)
 Strict-Transport-Security: max-age=31536000; includeSubDomains   (production only)
 ```
 
@@ -4229,8 +4268,8 @@ Static files are cached for a year under names that change with their content: p
 for `/static/app.<12 hex>.css` and `.js` (`web/assets.py`, `static_url`; the hash is the
 file's SHA-256, read again only when the file changes), `vendor/` files carry their version
 in the name, and anything else is kept for an hour and then checked with its ETag (304, no
-body, when nothing changed). The demo (688 KB) and the showcase pages are the same for
-everyone, so they carry an ETag (a hash of the body) and `max-age=3600` too (`assets.cached_html`; a visit the server counts, `/demo?hm_id=`, is
+body, when nothing changed). The demo (688 KB) is the same for
+everyone, so it carries an ETag (a hash of the body) and `max-age=3600` too (`assets.cached_html`; a visit the server counts, `/demo?hm_id=`, is
 revalidated every time with `no-cache`, still a 304, so cached hits are not lost);
 only pages of a signed-in person stay `no-store`. The math font is sent as
 WOFF2 (392 KB, against 733 KB for the OpenType file kept beside it). Our own script, `web/static/app.js`, places error summary links (below), shows times in

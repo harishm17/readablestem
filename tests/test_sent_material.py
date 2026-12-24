@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import dataclasses
 import shutil
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,7 @@ from fixtures.web.support import ALICE, WebEnv, login, make_settings
 from readablestem.config import ConfigError
 from readablestem.ops import launch
 from readablestem.web import offices, recipients
+from readablestem.web.dates import format_day
 from readablestem.web.recipients import MATERIALS, html_text, vendor_sentence
 
 ONLY_CUTOUTS = (
@@ -57,7 +58,9 @@ def places(env: WebEnv) -> dict[str, str]:
     return {name: html_text(page) for name, page in pages.items()}
 
 
-@pytest.mark.parametrize("switch", ["feature_page_reader", "feature_image_pages"])
+@pytest.mark.parametrize(
+    "switch", ["feature_page_reader", "page_reader_typed_pages", "feature_image_pages"]
+)
 def test_each_sending_setting_moves_every_place_together(tmp_path, switch):
     base_env = WebEnv(tmp_path / "base", model_provider="anthropic")
     on_env = WebEnv(tmp_path / "on", model_provider="anthropic", **{switch: True})
@@ -84,6 +87,35 @@ def test_each_sending_setting_moves_every_place_together(tmp_path, switch):
     if row.whole_pages:
         assert "pictures of whole pages are" in on["summary"]
         assert "pictures of whole pages are" in on["offices"]
+
+
+def test_every_page_being_sent_is_announced_first_and_then_stands_alone(tmp_path, monkeypatch):
+    """The three states of the row for every typed page: not named; named as coming, with the
+    day it may start, beside what is sent today; on, with no other row still saying that only
+    some typed pages are sent, and the day each kind was first named still listed."""
+    rows = {m.key: m for m in MATERIALS}
+    whole, maths, order = (
+        rows[key].what for key in ("page_reader_typed", "page_reader", "reading_order")
+    )
+    today = datetime.now(UTC).date()
+    start = today + timedelta(days=2)
+
+    def privacy(name: str, **kw: Any) -> str:
+        env = WebEnv(tmp_path / name, model_provider="anthropic", feature_page_reader=True, **kw)
+        with env.running() as client:
+            return html_text(client.get("/privacy").text)
+
+    dated(monkeypatch, "page_reader_typed", today + timedelta(days=1), starts=start)
+    before = privacy("before")
+    assert whole not in before and maths in before and order in before
+    dated(monkeypatch, "page_reader_typed", today, starts=start)
+    announced = privacy("announced")
+    assert whole in announced and maths in announced and order in announced
+    assert f"Not before {format_day(start)} (UTC), and not sent yet" in announced
+    on = privacy("on", page_reader_typed_pages=True)
+    assert whole in on and maths not in on and order not in on
+    assert f"Not before {format_day(start)}" not in on
+    assert f"{rows['page_reader'].label}: {rows['page_reader'].stated_text}" in on
 
 
 def test_the_scanned_pages_box_says_where_the_pictures_go(tmp_path):
@@ -123,9 +155,7 @@ def silent_page(tmp_path, monkeypatch) -> None:
     "case,match",
     [
         ("no sentence", "always on sends pictures of tables but the privacy notice does not"),
-        # The real row of the reader's route for typed pages with no maths: it has no date
-        # until the notice states it, and turning the setting on before that must not start.
-        ("no date", "PAGE_READER_NO_MATH_PAGES sends .* has no date it was first stated"),
+        ("no date", "PAGE_READER_TYPED_PAGES sends .* has no date it was first stated"),
     ],
 )
 def test_production_refuses_a_sending_setting_the_pages_do_not_state(
@@ -138,7 +168,8 @@ def test_production_refuses_a_sending_setting_the_pages_do_not_state(
     if case == "no sentence":
         silent_page(tmp_path, monkeypatch)
     elif case == "no date":
-        settings = prod(tmp_path, page_reader_no_math_pages=True)
+        dated(monkeypatch, "page_reader_typed", None)
+        settings = prod(tmp_path, page_reader_typed_pages=True)
     with pytest.raises(ConfigError, match=f"production start refused: .*{match}"):
         settings.check_production()
     assert any(match.split(" ")[0] in item for item in launch.launch_blockers(settings=settings))

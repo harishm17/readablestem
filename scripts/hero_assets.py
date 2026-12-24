@@ -83,16 +83,17 @@ def text_layer(pdf: Path) -> str:
 
 def demo_fragments(demo_html: str) -> dict[str, str]:
     """Equation 2.4's MathML and its number, from the stored demo."""
-    equation = re.search(
-        r'<div class="equation equation-labelled" id="p3-e5">(.*?)</div>', demo_html, re.S
-    )
-    assert equation, "the demo changed shape"
-    mathml = re.search(r"<math.*?</math>", equation.group(1), re.S)
-    label = re.search(
-        r"<span class=\"equation-label\">.*?</span>\s*([0-9.]+)</span>", equation.group(1), re.S
-    )
-    assert mathml and label
-    return {"mathml": mathml.group(0), "label": label.group(1)}
+    label = "2.4"
+    for equation in re.findall(
+        r'<div class="equation equation-labelled"[^>]*>(.*?)</div>', demo_html, re.S
+    ):
+        printed = re.search(
+            r"<span class=\"equation-label\">.*?</span>\s*([0-9.]+)</span>", equation, re.S
+        )
+        mathml = re.search(r"<math.*?</math>", equation, re.S)
+        if printed and mathml and printed.group(1) == label:
+            return {"mathml": mathml.group(0), "label": label}
+    raise SystemExit(f"the demo has no equation {label}")
 
 
 def codepoints(*texts: str) -> list[int]:

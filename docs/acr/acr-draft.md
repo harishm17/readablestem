@@ -116,7 +116,7 @@ of the sheet that feeds it (R1 to R17).
 | 3.2.4 Consistent Identification | Not yet evaluated | Not reviewed. |
 | 3.3.3 Error Suggestion | Supports | Error messages say what to do ("is not a PDF. Choose a PDF file."; a refused LaTeX edit names the problem and keeps what was typed; `test_an_edit_is_typed_saved_and_a_refused_one_is_explained_by_keyboard`). |
 | 3.3.4 Error Prevention (Legal, Financial, Data) | Supports | Deleting a document or an account has a confirmation page with the consequences, a button that names what it deletes and a "No, keep it" button (`delete_confirm.html`, `account_delete_confirm.html`; the keyboard tests go through both); a review decision can be undone (`Undo`). |
-| 3.3.8 Accessible Authentication (Minimum) | Supports | Sign-in is with a Google or Microsoft account, or an emailed link where that is enabled: no password to remember, no puzzle, no code to copy (`web/auth.py`, `web/email_login.py`). |
+| 3.3.8 Accessible Authentication (Minimum) | Supports | Sign-in is with a Google or Microsoft account: no password to remember, no puzzle, no code to copy (`web/auth.py`). |
 | 4.1.3 Status Messages | Not yet evaluated | VoiceOver (R16). Built: decisions and page actions put a status line next to the heading that takes focus; the job page has a live region that speaks once per step; an error summary takes focus as the page loads (no `role=alert`, so it is not read twice). Whether each is spoken has to be heard. |
 
 ## 7. Evidence
@@ -125,7 +125,7 @@ of the sheet that feeds it (R1 to R17).
 |---|---|
 | Keyboard walk, every page and flow | `tests/test_web_keyboard_browser.py`, helpers `tests/fixtures/web/keyboard.py` |
 | Focus ring colors | `tests/test_web_focus_style.py` |
-| axe-core WCAG 2.2 A/AA | `tests/test_web_ux_browser.py`, `test_web_open_signup_browser.py`, `test_web_review_split_browser.py`, `test_web_review_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_inventory_browser.py`, `test_web_signin_browser.py`, `test_web_review_chips_browser.py` |
+| axe-core WCAG 2.2 A/AA | `tests/test_web_ux_browser.py`, `test_web_open_signup_browser.py`, `test_web_review_split_browser.py`, `test_web_review_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_inventory_browser.py`, `test_web_review_chips_browser.py` |
 | Reflow | `tests/test_web_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_review_browser.py`, `test_web_review_split_browser.py` |
 | Target size | `tests/test_web_inventory_browser.py`, `test_web_review_split_browser.py` |
 | Forced colors, reduced motion | `tests/test_web_scale_browser.py` |

@@ -67,8 +67,8 @@ stays "Partially Supports". The criterion is the WCAG 2.2 success criterion the 
 
 ## D1. Safari on a Mac: sign in, upload, review, download
 
-Who can run it: anyone with a Mac and Safari, and a Google account, a Microsoft account and an
-email address that can receive mail. About 15 minutes.
+Who can run it: anyone with a Mac and Safari, and a Google account and a Microsoft account.
+About 15 minutes.
 
 Gates: D1 in the table above.
 
@@ -79,14 +79,11 @@ Steps:
 3. Sign out. Start a Google sign-in and press Cancel on Google's page. You should see “Sign-in
    did not finish”, not a server error.
 4. Sign in with Microsoft (“Sign in with your university account (Microsoft)”; a personal
-   Outlook account is enough, if the server offers it). Do you land on the documents list with
-   your name?
-5. Sign out and ask for an email sign-in link (“Email me a sign-in link”, if the server offers
-   it). Write how long it took to arrive, whether it went to spam, whether the link works once
-   and is refused a second time.
-6. Upload the PDF. Does the file picker take it? Stay on the job page while it converts.
-7. Open the review screen. Make one decision with the mouse and one with the keyboard.
-8. Download the HTML file. Open it in Safari: does it look like the preview?
+   Outlook account is enough, if the server offers it; if not, sign in with Google again). Do you
+   land on the documents list with your name?
+5. Upload the PDF. Does the file picker take it? Stay on the job page while it converts.
+6. Open the review screen. Make one decision with the mouse and one with the keyboard.
+7. Download the HTML file. Open it in Safari: does it look like the preview?
 
 Result: not done
 Date:

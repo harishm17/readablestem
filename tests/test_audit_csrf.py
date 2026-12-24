@@ -19,7 +19,7 @@ from test_audit_authz import ROUTES, fill, site  # noqa: F401  (site is a fixtur
 STATE_CHANGING = [
     (method, path)
     for method, path in ROUTES
-    if method == "POST" and path not in {"/login", "/login/microsoft", "/login/email"}
+    if method == "POST" and path not in {"/login", "/login/microsoft"}
 ]
 
 

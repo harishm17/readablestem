@@ -46,6 +46,7 @@ from typing import Literal
 import structlog
 
 from readablestem.core.types import (
+    IMAGE_PAGE_REASON,
     KEPT_ORIGINAL_STATUSES,
     Check,
     DocumentResult,
@@ -128,6 +129,23 @@ SOURCE_ROWS = (
     Source("decoration", RULE, 2, frozenset()),
 )
 SOURCES: dict[str, Source] = {row.name: row for row in SOURCE_ROWS}
+
+
+# --------------------------------------------------------------------------- pictures
+
+
+def is_read_prose(element: Element) -> bool:
+    """A paragraph or list item whose words were read from the picture of its page."""
+    return element.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM) and IMAGE_PAGE_REASON in element.reasons
+
+
+def has_picture(element: Element, fix: Fix | None) -> bool:
+    """Is a picture of this element's own region stored with a PDF's result? One is cut of every
+    equation, figure and table, and of words only where they needed a decision. A rejection
+    keeps the picture; words without one stay as they are, and nothing may say otherwise."""
+    if element.kind not in (Kind.PARAGRAPH, Kind.LIST_ITEM):
+        return True
+    return is_read_prose(element) and fix is not None and fix.review == "required"
 
 
 # --------------------------------------------------------------------------- reasons

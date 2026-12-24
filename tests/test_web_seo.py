@@ -1,6 +1,6 @@
 """What search engines and crawlers see (web.seo, routes/discovery.py): HEAD, canonical
 addresses, robots.txt, sitemap.xml, llms.txt, noindex on private pages,
-structured data on public ones, and the showcase."""
+structured data on public ones, and the addresses of the old showcase."""
 
 from __future__ import annotations
 
@@ -11,12 +11,10 @@ import pytest
 
 from fixtures.web.support import WebEnv
 from readablestem.web import seo
-from readablestem.web.security import APP_CSP, VIEW_CSP
 
 
 @pytest.fixture
-def env(tmp_path, monkeypatch):
-    monkeypatch.setattr(seo, "SHOWCASE_DIR", tmp_path / "no-showcase")
+def env(tmp_path):
     return WebEnv(tmp_path)
 
 
@@ -87,59 +85,26 @@ def test_structured_data_cannot_be_closed_by_page_text():
     assert json.loads(body)["name"].startswith("</script>")
 
 
-# --------------------------------------------------------------------------- showcase
+# What the production sitemap listed under /showcase/ when the static site was removed.
+OLD_EXAMPLES = ("fixture-lecture-notes", "physics-2-1", "physics-2-2", "physics-2-3")
+OLD_ADDRESSES = [
+    "/showcase/",
+    *(f"/showcase/{page}/" for page in ("attribution", "before-after", "method", "stemcheck")),
+    "/showcase/examples/",
+    *(f"/showcase/examples/{example}/" for example in OLD_EXAMPLES),
+    *(f"/showcase/examples/{example}/listen.html" for example in OLD_EXAMPLES),
+]
 
 
-@pytest.fixture
-def showcase(tmp_path, monkeypatch):
-    root = tmp_path / "showcase"
-    page = (
-        '<!doctype html><html lang="en"><head><title>{} | ReadableSTEM demo</title>'
-        '<meta name="description" content="About {}."></head><body><h1>{}</h1></body></html>'
-    )
-    for rel in ("index.html", "method/index.html", "examples/physics-2-3/converted.html"):
-        (root / rel).parent.mkdir(parents=True, exist_ok=True)
-        (root / rel).write_text(page.format(rel, rel, rel))
-    (root / "assets").mkdir()
-    (root / "assets" / "site.css").write_text("body{}")
-    (root / ".nojekyll").write_text("")
-    (root / "404.html").write_text("missing")
-    monkeypatch.setattr(seo, "SHOWCASE_DIR", root)
-    return WebEnv(tmp_path)
-
-
-def test_showcase_pages_are_served_with_their_own_address(showcase):
-    site = showcase.settings.base_url.rstrip("/")
-    with showcase.running() as client:
-        assert client.get("/showcase").headers["location"] == "/showcase/"
-        home = client.get("/showcase/")
-        method = client.get("/showcase/method/")
-        same = client.get("/showcase/method/index.html")
-        css = client.get("/showcase/assets/site.css")
-        converted = client.get("/showcase/examples/physics-2-3/converted.html")
-        for hidden in ("/showcase/.nojekyll", "/showcase/404.html", "/showcase/../seo.py"):
-            assert client.get(hidden).status_code == 404, hidden
-        assert client.get("/showcase/%2e%2e/seo.py").status_code == 404
-        # Odd values never reach the file system: a null byte, an absolute path, a symlink out.
-        (seo.SHOWCASE_DIR.parent / "outside.html").write_text("outside")
-        (seo.SHOWCASE_DIR / "link.html").symlink_to(seo.SHOWCASE_DIR.parent / "outside.html")
-        for odd in ("/showcase/a%00b", "/showcase//etc/passwd", "/showcase/link.html"):
-            assert client.get(odd).status_code == 404, odd
-        sitemap = client.get("/sitemap.xml").text
-        landing = client.get("/").text
-    assert home.status_code == method.status_code == css.status_code == 200
-    assert method.text == same.text
-    assert f'<link rel="canonical" href="{site}/showcase/method/">' in method.text
-    assert method.headers["content-security-policy"] == APP_CSP
-    assert json_ld(method.text) and 'name="robots"' not in method.text
-    # The stored conversion is the demo's twin: sandboxed, not indexed, pointing at /demo.
-    assert converted.headers["content-security-policy"] == VIEW_CSP
-    assert '<meta name="robots" content="noindex, follow">' in converted.text
-    assert f'<link rel="canonical" href="{site}/demo">' in converted.text
-    assert f"<loc>{site}/showcase/method/</loc>" in sitemap
-    assert "index.html" not in sitemap
-    assert "converted.html" not in sitemap and "404.html" not in sitemap
-    assert 'href="/showcase/examples/"' in landing
+def test_every_old_showcase_address_leads_to_a_page_in_one_step(env):
+    with env.running() as client:
+        for path in [*OLD_ADDRESSES, "/showcase", "/showcase/method/index.html", "/showcase/x/y"]:
+            moved = client.get(path)
+            assert moved.status_code == 301, path
+            page, _, part = moved.headers["location"].partition("#")
+            answer = client.get(page)
+            assert page.startswith("/") and answer.status_code == 200, path
+            assert not part or f'id="{part}"' in answer.text, path
 
 
 def test_sitemap_and_llms_list_the_same_pages_each_with_its_own_date(env):

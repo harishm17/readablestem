@@ -47,7 +47,6 @@ PUBLIC_TEMPLATES = (
     "org_not_set_up.html",
     "not_allowed.html",
     "signups_full.html",
-    "login_email.html",
 )
 # Words that say sign-in is by invitation. A public page may carry them only when it also
 # looks at `signup_open`, so that with SIGNUP_MODE=open it says something else (the pages

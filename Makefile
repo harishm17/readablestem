@@ -1,5 +1,5 @@
 # Common tasks. Everything runs through uv; no global installs needed.
-.PHONY: site test test-fast test-network lint fmt check ci-local gold gold-licenses eval-latex-check \
+.PHONY: test test-fast test-network lint fmt check ci-local gold gold-licenses eval-latex-check \
 	table-model fuzz-tables proof proof-check proof-sources proof-live reproduce reproduce-rerun
 
 # Sample gold set: 3 numbered sections of chapter 2 of OpenStax Physics (CC BY 4.0).
@@ -67,7 +67,7 @@ ci-local:
 	uv run pytest -q --route-coverage
 	$(CI_314) uv sync --locked --group browser --python 3.14
 	$(CI_314) uv run --python 3.14 ty check src
-	$(CI_314) uv run --python 3.14 python -m compileall -q src tests migrations scripts site
+	$(CI_314) uv run --python 3.14 python -m compileall -q src tests migrations scripts
 
 gold:
 	uv run readablestem gold fetch --book $(GOLD_BOOK) --pages $(GOLD_PAGES) $(if $(GOLD_CHAPTER),--chapter $(GOLD_CHAPTER))
@@ -108,10 +108,3 @@ proof proof-sources proof-live:  ## the replay of the recorded run and its sourc
 
 proof-check:  ## check the pins and the recorded run's hashes; run nothing
 	uv run readablestem proof --check $(if $(SET),--set $(SET)) $(if $(BUNDLE),--bundle $(BUNDLE))
-
-# The static reviewer demo (docs/site.md): plain HTML written from committed results and
-# the app's proof numbers (web/proof_facts.json) into site/_build (OUT=<dir> for another folder). No key, no network, no model
-# call, no cost; the same inputs give the same bytes. Opening site/_build/index.html in a
-# browser is enough to look at it.
-site:  ## build the static demo site into site/_build
-	uv run python site/build.py $(if $(OUT),--out $(OUT))

@@ -319,8 +319,11 @@ def _reject_words(fix: Fix | None, element: Element | None, origin: str) -> str:
         return strings.KEPT_ORIGINAL
     if is_kept_image(fix):
         return strings.KEPT_AS_NOTE if fix.reason == "page_not_rendered" else strings.KEPT_AS_IMAGE
-    if reject_keeps(origin, fix, element) == "written":
+    keeps = reject_keeps(origin, fix, element)
+    if keeps == "written":
         return strings.LEFT_AS_WRITTEN
+    if keeps == "nothing" and fix.kind is Kind.PARAGRAPH:
+        return strings.KEPT_AS_TEXT
     if fix.kind is Kind.HEADING:
         bold = element is not None and element.bold
         return strings.MADE_BOLD_TEXT if bold else strings.MADE_PLAIN_TEXT

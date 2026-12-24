@@ -100,7 +100,6 @@ const appVariables = [
   "ANTHROPIC_API_KEY",
   "BASE_URL",
   "CONTACT_EMAIL",
-  "CRON_TOKEN", // read by the release before this one only: goes with the next release
   "DAILY_SPEND_CAP_USD",
   "DATABASE_URL",
   "ENV",
@@ -134,8 +133,8 @@ const webOnlyVariables = [
   "FEATURE_WORD_SOURCE",
   "INSTALL_LATEXML",
   "IMAGE_PAGES_VECTOR_CHECKS",
-  "PAGE_READER_NO_MATH_PAGES",
   "PAGE_READER_SCANS",
+  "PAGE_READER_TYPED_PAGES",
   "STORAGE_GLOBAL_MAX_MB",
   "STORAGE_OPEN_TIER_MB",
   "STORAGE_PER_USER_MB",
