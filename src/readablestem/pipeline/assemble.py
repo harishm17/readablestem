@@ -79,6 +79,7 @@ from readablestem.pipeline import (
     inline_text,
     navigation,
     output_chars,
+    source_facts,
     student_sheet,
     table_html,
     table_math,
@@ -267,8 +268,12 @@ def equation_alt_text(alt: str) -> str:
     return ""
 
 
-# Layout's reasons that say the text layer of an equation is not in reading order.
-_FLATTENED_REASONS = ("superscript", "power of ten", "fraction bar", "radical sign", "lines merged")
+# The reasons (layout's, and the page reader's) that say the text layer of an equation is not in
+# reading order.
+_FLATTENED_REASONS = (
+    *("superscript", "power of ten", "fraction bar", "radical sign", "lines merged"),
+    source_facts.REASON_NOT_ONE_LINE,
+)
 EQUATION_ALT_MAX_CHARS = 200  # a longer text layer is not alt text: the fixed words instead
 # A figure with no description, never empty alt text: only decoration with evidence has that
 # (`pipeline.decoration`, WS6.4).
@@ -689,9 +694,9 @@ def equation_alt(element: Element, audience: str = STUDENT) -> str:
     "Equation not converted". The text is whitespace-normalised and nothing else: nothing
     is written that the PDF does not hold. Text that is empty, has no letter or digit, holds
     a character that is not text (a symbol font's glyph with no letter, `output_chars`), or
-    is longer than EQUATION_ALT_MAX_CHARS is not used. When layout saw fractions, roots,
-    exponents or several lines in the region, the alt text says first that the equation is
-    not converted and that the characters that follow run them together
+    is longer than EQUATION_ALT_MAX_CHARS is not used. When layout or the page reader saw
+    fractions, roots, exponents or several lines in the region, the alt text says first that the
+    equation is not converted and that the characters that follow run them together
     (EQUATION_FLAT_ALT_TAIL), and only then gives them. The checker's words also say the
     characters were not compared with the page; the student's say only where they are from
     (`audience`).
@@ -2387,11 +2392,15 @@ def _unread_parts(
     return {page: picture for page, picture in pictures.items() if page in texts}
 
 
-def _kept_prose(ordered: list[Element], fixes: dict[str, Fix]) -> list[Element]:
+def _kept_prose(
+    ordered: list[Element], fixes: dict[str, Fix], crops: Mapping[str, bytes]
+) -> list[Element]:
     """Text read from an image of a page that the reviewer chose to keep as the picture: the
     element is written as a kept image of its region (a figure with the reason
     "image_page_text", like a kept page), and the inline equations inside it are not written
-    on their own. `fixes` is updated to match. Every other element is returned as it is."""
+    on their own. `fixes` is updated to match. Every other element is returned as it is, and so
+    is a block no picture was ever cut for (`image_page.wants_crop`: only one that needs a
+    decision has one): its words are all a student can be given."""
     kept = {
         e.id
         for e in ordered
@@ -2399,6 +2408,7 @@ def _kept_prose(ordered: list[Element], fixes: dict[str, Fix]) -> list[Element]:
         and e.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM)
         and (fix := fixes.get(e.id)) is not None
         and fix.status in NOT_CONVERTED
+        and (e.id in crops or fix.review == "required")
     }
     if not kept:
         return ordered
@@ -2502,7 +2512,7 @@ def render_html(
     for fix in fixes:  # first wins, like DocumentResult.fix_for
         first_fix.setdefault(fix.element_id, fix)
     first_fix = _without_dead_table_links(first_fix, {e.id for e in ordered})
-    ordered = _kept_prose(ordered, first_fix)
+    ordered = _kept_prose(ordered, first_fix, crops)
     first_fix = table_math.with_cell_readings(ordered, first_fix)  # a table's maths cells
     equations = {e.id: e for e in ordered if e.kind is Kind.EQUATION}
 

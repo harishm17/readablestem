@@ -209,7 +209,7 @@ MATERIALS: tuple[Material, ...] = (
         switches=("page_reader_typed_pages",),
         what="A picture of every page of a PDF, with the page's own text, for the tool to read "
         "the page; and, for a figure that needs a closer look, a larger picture of that figure. "
-        "A Word or PowerPoint file that is made into a PDF to be converted is sent the same way. "
+        "A file that is made into a PDF to be converted is sent the same way. "
         "A page with nothing on it is not sent, and scanned and handwritten pages are sent only "
         "when you ask for them to be converted.",
         stored="The page as read, its text, its equations, tables and figure descriptions, is "

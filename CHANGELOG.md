@@ -45,6 +45,14 @@
 - Student file (render 16): the lines of a derivation line up at their equals signs in Chrome, and
   the rows of a cases bracket start at the same place. Chrome ignores MathML's own column alignment
   and centred every line. Its fractions are drawn at full size, not as small ones. Stored files are written again when they are next opened.
+- Review: text read from a page can be kept as a picture only when a picture of it was stored, which
+  is when it needed a decision. Before, choosing that for any other paragraph removed its words from
+  the student file and put nothing in their place. A file made that way has its words again.
+- An equation the page reader made and a person refused says "not converted" and warns when the PDF
+  holds it as a flat row of characters (a fraction read "cd"). Two equations taken from one line no
+  longer claim each other's text.
+- Words changed in a paragraph that runs over a page break are carried to a new conversion when one
+  of its pages was left out.
 - Canvas page: a space in maths keeps its width ("125 m/s" was "125m/s", and two equations on one
   line ran together). Canvas removes the attribute MathML has for it.
 

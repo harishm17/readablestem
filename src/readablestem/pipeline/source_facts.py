@@ -70,6 +70,9 @@ _LAYOUT_STRUCTURE = {
     "superscript": "superscript",
     "letter with sub/superscript": "subscript",
 }
+# ... and the page reader's: it read the equation as more than plain signs in a row, so the
+# characters its text layer has for it run together (`page_reader_build`).
+REASON_NOT_ONE_LINE = "not on one line"
 _SCRIPT_CODES = frozenset({"power", "superscript", "subscript"})
 # Unicode super- and subscript characters: a script the text layer keeps ("x²").
 _UNICODE_SCRIPTS = re.compile("[²³¹⁰-ₜ]")

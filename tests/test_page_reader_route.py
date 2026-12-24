@@ -27,11 +27,13 @@ from readablestem.core.types import (
     Kind,
     ModelCall,
     PageRoute,
+    Status,
     inline_marker,
 )
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import (
+    assemble,
     output_chars,
     page_reader_build,
     page_reader_pass,
@@ -367,6 +369,16 @@ def test_a_typed_pages_display_ships_the_readers_latex_and_a_scans_waits_for_its
     assert [listen.text_layer_unknown(e, fixes[e.id]) for e in shipped] == [True, False]
     scan_equations, scan_fixes = build(0)
     assert len(scan_equations) == 3 and not any(e.id in scan_fixes for e in scan_equations[:2])
+    # Two displays of one line: neither is said to hold the other's characters. A fraction the
+    # PDF has as a row of characters is never given out as if it were the formula.
+    html = (
+        '<page_html><p data-src="L2">\\[c\\]</p><p data-src="L2">\\[d\\]</p>'
+        '<p data-src="L3">\\[\\frac{c}{d}\\]</p></page_html><page_report>{}</page_report>'
+    )
+    (one, two, fraction), fixes = build(12)
+    assert one.text is None and two.text is None
+    fixes[fraction.id].status = Status.REJECTED
+    assert "not converted" in assemble.equation_alt(fraction, fixes[fraction.id]).lower()
 
 
 def test_every_note_in_an_answer_is_placed_once_wherever_it_stands():
@@ -1187,24 +1199,36 @@ def test_a_paragraph_over_a_break_beside_a_reader_page_is_joined_when_both_pages
 
 
 @pytest.mark.parametrize(
-    ("under", "head", "joined"),
+    ("tail", "under", "head", "joined"),
     [
-        ("", "far end of the rail.", True),
+        ("toward the", "", "far end of the rail.", True),
         # A footnote written as a paragraph: which of the two goes on is not known.
-        ("<p>1 See the manual for the mass of each cart</p>", "far end of the rail.", False),
+        (
+            "toward the",
+            "<p>1 See the manual for the mass of each cart</p>",
+            "far end of the rail.",
+            False,
+        ),
         # A word the reader doubts is shown beside its own page.
-        ("", 'far end of the <mark class="unsure" data-alt="nail">rail</mark>.', False),
+        (
+            "toward the",
+            "",
+            'far end of the <mark class="unsure" data-alt="nail">rail</mark>.',
+            False,
+        ),
+        # A part somebody has to decide about can be kept as its picture, which is of one page.
+        ("[illegible] toward the", "", "far end of the rail.", False),
     ],
 )
 def test_a_paragraph_over_a_break_between_scans_is_joined_only_when_nothing_is_unclear(
-    under: str, head: str, joined: bool
+    tail: str, under: str, head: str, joined: bool
 ):
     def page(html: str, **says: bool) -> str:
         return f"<page_html>{html}</page_html><page_report>{json.dumps(says)}</page_report>"
 
     answers = iter(
         [
-            page(f"<p>The cart rolls toward the</p>{under}", continues_to_next=True),
+            page(f"<p>The cart rolls {tail}</p>{under}", continues_to_next=True),
             page(f"<p>{head}</p><p>It stops.</p>", continues_from_previous=True),
         ]
     )
@@ -1222,6 +1246,12 @@ def test_a_paragraph_over_a_break_between_scans_is_joined_only_when_nothing_is_u
     ).result
     cart = next(e for e in result.elements if "The cart rolls" in (e.text or ""))
     assert ("far end of the rail" in (cart.text or "")) is joined
+    # Only a paragraph that needed a decision has a picture of its own to be kept as: any other
+    # keeps its words.
+    fix = result.fix_for(cart.id)
+    if fix is not None and fix.review != "required":
+        with pytest.raises(review.ReviewInvalid):
+            review.apply_review(result, cart.id, "reject", {})
 
 
 def test_a_maths_page_of_another_size_is_built_in_its_own_frame():

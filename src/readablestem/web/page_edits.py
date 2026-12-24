@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Container, Iterable
+from collections.abc import Callable, Container, Iterable, Sequence
 from dataclasses import dataclass, field
 from itertools import count, pairwise
 from typing import Any
@@ -296,6 +296,17 @@ def _make_whole(result: DocumentResult, cut: CutText) -> None:
             element.parent_id = first
 
 
+def put_back(result: DocumentResult, held: Sequence[OmittedPage]) -> None:
+    """The elements and fixes of pages left out, back in the result's own lists, in place, the
+    page left out last first: a paragraph cut at the edge of one is whole again unless one of its
+    pieces was changed. The pages stay in `omitted` and their notices with them: the caller's."""
+    for page in reversed(held):
+        result.elements.extend(page.elements)
+        result.fixes.extend(page.fixes)
+        for cut in page.cut:
+            _make_whole(result, cut)
+
+
 def omit_page(result: DocumentResult, page: int, *, pages: int) -> StructureChange:
     """Leave page `page` (0-based) out of review and of the student file: its elements,
     fixes and notices move into `result.omitted`, so nothing downstream sees them, and a
@@ -387,10 +398,7 @@ def restore_page(result: DocumentResult, page: int) -> StructureChange:
     result.omitted = [o for o in result.omitted if o.page != page]
     if kept.image_only:
         result.image_only_pages = sorted({*result.image_only_pages, page})
-    result.elements.extend(kept.elements)
-    result.fixes.extend(kept.fixes)
-    for cut in kept.cut:
-        _make_whole(result, cut)
+    put_back(result, [kept])
     result.notices = [n for n in result.notices if not (n.code == PAGE_OMITTED and n.page == page)]
     result.notices.extend(kept.notices)
     _recount(result)

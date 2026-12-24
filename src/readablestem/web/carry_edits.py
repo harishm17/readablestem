@@ -163,13 +163,12 @@ def edit_row(
 
 def with_omitted_back(result: DocumentResult) -> DocumentResult:
     """A copy of `result` with the elements and fixes of the pages left out in its own lists,
-    so decisions and edits made before a page was left out are found like any other. The
+    so decisions and edits made before a page was left out are found like any other (on a
+    paragraph that was cut at the page's edge too: it is whole again). The
     copy knows which pages were out (`omitted_pages`) and which paragraphs (`left_out_blocks`;
     the paragraphs are in the lists too, so what was decided or edited on one is found)."""
     copy = result.model_copy(deep=True)
-    for held in copy.omitted:
-        copy.elements.extend(held.elements)
-        copy.fixes.extend(held.fixes)
+    page_edits.put_back(copy, copy.omitted)
     for block in copy.left_out_blocks:
         copy.elements.append(block.element)
         copy.fixes.extend(block.fixes)

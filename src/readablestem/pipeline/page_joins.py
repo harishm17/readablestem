@@ -23,9 +23,10 @@ Two parts are joined only when every one of these holds; anything unclear leaves
 - **They are one text.** Two paragraphs, or a list item and the words layout's test says are the
   rest of it (the reader gives every item a marker, so an item it wrote is a new one), made the
   same way (`medium`, `role`), whose words go on by layout's test (`joins.text_goes_on`).
-- **Nobody has to look at the later part.** A decision or a note shows the picture of the page its
-  element stands on, so a part with a required decision, a doubt or a note the first part does not
-  have stays on its page.
+- **Nobody has to look at either part.** A decision shows the picture of the page its element
+  stands on, and that picture takes the place of the words when the reading is refused: a part with
+  a required decision stays on its page. So does a later part with a doubt or a note that the first
+  part does not have.
 
 Where neither page was built after all (the reader's answer could not be used), layout's test alone
 decides, as it does for any two pages layout read.
@@ -148,19 +149,23 @@ def _parts(
     alike = (tail.medium, tail.role, tail.preformatted) == (head.medium, head.role, False)
     if not alike or head.term_end is not None or tail.last_page not in (None, page):
         return None
+    if any(
+        f is not None and f.review == "required" for f in map(out.fixes.get, (tail.id, head.id))
+    ):
+        return None
     if head.doubts or _notes(head, out.fixes) - _notes(tail, out.fixes):
         return None
     return (tail, head) if text_goes_on(tail.text or "", head.text or "") else None
 
 
 def _notes(element: Element, fixes: Mapping[str, Fix]) -> set[str]:
-    """What a person is asked or told about the element, by code: its failed checks, and a
-    decision they have to make."""
+    """What a person is told about the element: its failed checks, by code, and where its page's
+    own text has other words (each such note is about words of its own)."""
     fix = fixes.get(element.id)
     notes = {OMITTED_WORDS_REASON} & set(element.reasons)
+    notes |= {n.text for n in element.notes if n.kind == "layer"}
     if fix is not None:
         notes |= {c.code or c.name for c in fix.checks if not c.passed}
-        notes |= {"required"} if fix.review == "required" else set()
     return notes
 
 
