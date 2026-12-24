@@ -16694,7 +16694,7 @@
     "stats": {
       "pages": 13,
       "cost_usd": 0.4665736,
-      "latency_ms": 11258,
+      "latency_ms": 10954,
       "model_calls": 20,
       "by_kind": {
         "heading": 36,
@@ -16772,7 +16772,7 @@
           "elements": 4,
           "fixes": 2,
           "cost_usd": 0.031052,
-          "latency_ms": 503
+          "latency_ms": 499
         },
         {
           "page": 9,
@@ -16786,7 +16786,7 @@
           "elements": 11,
           "fixes": 4,
           "cost_usd": 0.027742,
-          "latency_ms": 87
+          "latency_ms": 98
         },
         {
           "page": 11,
@@ -17681,7 +17681,7 @@
             "display_maths": 1,
             "inline_maths": 4,
             "layer_letters": 981,
-            "layer_ms": 17,
+            "layer_ms": 18,
             "left_out": 1,
             "notes": 1,
             "notes_found": 1,
