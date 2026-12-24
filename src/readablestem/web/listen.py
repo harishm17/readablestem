@@ -35,8 +35,9 @@ from html import escape
 from html.parser import HTMLParser
 from threading import Lock
 
-from readablestem.core.types import Kind
+from readablestem.core.types import Element, Fix, Kind
 from readablestem.pipeline import script_marks
+from readablestem.pipeline.image_page import READER_READING_CODE
 from readablestem.web.mathml import try_sanitize_mathml
 from readablestem.web.messages import KIND_LABELS, LISTEN_LABELS
 
@@ -1216,6 +1217,15 @@ class Hear:
     b_lead: str = ""
 
 
+def text_layer_unknown(element: Element | None, fix: Fix) -> bool:
+    """An equation the page reader read on a page that has a text layer, stored without the
+    words the PDF has for it: it stands in a paragraph of words, or was made before they were
+    kept. "Nothing" would be a false statement about the PDF."""
+    return not (element is not None and (element.text or "").strip()) and any(
+        c.code == READER_READING_CODE for c in fix.checks
+    )
+
+
 def hear_for(
     kind: str,
     *,
@@ -1227,12 +1237,15 @@ def hear_for(
     text_layer: str = "",
     mathml: str | None = None,
     source: str = "PDF",
+    text_unknown: bool = False,
 ) -> Hear | None:
     """The spoken forms of a decision's proposal, or None when it has none worth playing
     (a table, a paragraph, an equation with no reading). The equation's reading is the
     one "Read aloud roughly as" shows (`speakable`); the PDF's is `speech_diff
     .read_text_layer`, the same speech rules applied to the text layer. `source` is what
-    the document was made from, in the words about it (`checked_words.source_noun`)."""
+    the document was made from, in the words about it (`checked_words.source_noun`). `text_unknown`:
+    no text layer was kept for the equation, which is not the same as the file having none
+    (`text_layer_unknown`): only the proposal is read."""
     if kind == "equation":
         said = speakable(speech)
         if not said and mathml:
@@ -1248,8 +1261,8 @@ def hear_for(
         from readablestem.web.speech_diff import read_text_layer
 
         pdf = speakable(read_text_layer(text_layer)) if text_layer else ""
-        if text_layer and not pdf:
-            return Hear(said, "Converted page")  # too long or unreadable to say the PDF's
+        if not pdf and (text_layer or text_unknown):
+            return Hear(said, "Converted page")  # nothing true to say of the PDF's own text
         return Hear(said, "Converted page", pdf or "nothing", f"{source} text")
     if kind == "figure":
         if decorative:

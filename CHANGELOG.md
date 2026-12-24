@@ -1,6 +1,6 @@
 # Changelog
 
-## Pipeline 0.5.38, render 15, speech 7 (2026-12-24): the page reader can take every typed page, and the emailed sign-in link and the separate showcase are gone
+## Pipeline 0.5.38, render 16, speech 7 (2026-12-24): the page reader can take every typed page, and the emailed sign-in link and the separate showcase are gone
 
 - The emailed one-time sign-in link is deleted. It was always off and no email provider was ever
   wired in. Its three settings, its pages (`/login/email`), its limits and its tests go with it.
@@ -39,6 +39,12 @@
   beside it, and the dated list keeps the day each kind of material was first named.
 - Review: handwriting kept as an image on a typed page is said not to have been converted, no longer
   that the tool cannot convert it.
+- Review: an equation the page reader made is no longer said to read as "nothing" in the PDF. The
+  equation keeps what the PDF stores for it, taken from the lines the reader cites, without its
+  printed number; where the lines hold other words too, nothing is said about the PDF's text.
+- Student file (render 16): the lines of a derivation line up at their equals signs in Chrome, and
+  the rows of a cases bracket start at the same place. Chrome ignores MathML's own column alignment
+  and centred every line. Stored files are written again when they are next opened.
 
 ## Pipeline 0.5.37, render 15, speech 7 (2026-12-22): Opus 5.6 and Sonnet 5.6 read every page, and rules made for single files are gone
 

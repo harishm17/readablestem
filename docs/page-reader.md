@@ -49,9 +49,8 @@ the decision on the result (`page_routes`):
   words). With the setting off no row is written for such a page and layout reads it. With it on
   they are read exactly like R2 pages, whatever `PAGE_READER_SCANS` and the job's choice say, and
   the request for one is the request for an R2 page. A page with maths is R2 and gets no R3
-  reason. A page with an R1 reason gets the R3 reasons after it, in `also`. A page with nothing
-  on it (blank, or only what layout leaves out, such as a page number) has no reason and is never
-  sent. A typed page with more drawings than the cap (`over_cap`) is taken too.
+  reason. A page with an R1 reason gets the R3 reasons after it, in `also`. A blank page has no
+  reason and is never sent; a page whose only text is its number is sent. A typed page with more drawings than the cap (`over_cap`) is taken too.
 
   Why R3 (40 real typed course pages with no maths, each built by layout and by the reader and
   graded blind, 3 graders a page, an error counted when 2 of 3 confirmed it): of the 20 pages

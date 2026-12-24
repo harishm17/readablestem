@@ -139,7 +139,8 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # 15: a table with no caption is named "Untitled table 1 of 2"; a bold digit keeps its bold; what is
 # chemistry is decided once, so fewer upright letters and more formulas typed in one group carry
 # chemistry's intent; a formula in a caption, a note or a heading of a LaTeX or Word file is MathML.
-RENDER_VERSION = 15
+# 16: the lines of a derivation and the rows of a cases bracket line up in Chrome.
+RENDER_VERSION = 16
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII

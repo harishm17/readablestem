@@ -42,7 +42,7 @@ from readablestem.pipeline import (
 from readablestem.pipeline.export_docx import export_docx
 from readablestem.pipeline.export_epub import export_epub
 from readablestem.pipeline.image_page import Built
-from readablestem.pipeline.page_reader import ReaderPage
+from readablestem.pipeline.page_reader import LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import AnswerRefused, parse_answer
 from readablestem.web import listen, page_edits, review
 from test_tables_detect import grid_table
@@ -318,11 +318,14 @@ def test_a_figure_captions_maths_is_maths_and_a_plain_table_in_a_figure_is_a_tab
 def test_a_typed_pages_display_ships_the_readers_latex_and_a_scans_waits_for_its_crop():
     """On a page with a text layer a display with a box is the reader's reading, made at the
     build (no crop is read for it) and asked about only when the reader doubted it; on a scan,
-    or for LaTeX that does not convert, the equation step still reads the crop."""
+    or for LaTeX that does not convert, the equation step still reads the crop. What the PDF
+    stores for it is kept when its block cites that and no other words, and nothing is claimed
+    about the PDF's text when it is not."""
     html = (
         "<page_html>"
         '<p data-src="box:100,100,500,160">So \\[a=b+1\\] holds.</p>'
         '<p data-src="box:100,300,500,360">\\[\\frac{a\\] broken</p>'
+        '<p data-src="L2-L4" data-label="(2.5)">\\[c=d\\]</p>'
         "</page_html><page_report>{}</page_report>"
     )
 
@@ -332,6 +335,10 @@ def test_a_typed_pages_display_ships_the_readers_latex_and_a_scans_waits_for_its
             (1000, 1000),
             layer_lines,
             whole_size=(1000, 1000),
+            layer=tuple(
+                LayerLine(n, text, (100.0, 100.0 + 20 * n, 300.0, 115.0 + 20 * n))
+                for n, text in enumerate(["So a=b+1 holds.", "c", "=d", "(2.5)"][:layer_lines], 1)
+            ),
         )
         built = page_reader_build.build_page(
             0,
@@ -345,11 +352,16 @@ def test_a_typed_pages_display_ships_the_readers_latex_and_a_scans_waits_for_its
 
     equations, fixes = build(12)  # a typed page
     shipped = [e for e in equations if e.id in fixes]
-    assert [fixes[e.id].equation.latex for e in shipped if fixes[e.id].equation] == ["a=b+1"]
+    assert [fixes[e.id].equation.latex for e in shipped if fixes[e.id].equation] == [
+        "a=b+1",
+        "c=d",
+    ]
     assert fixes[shipped[0].id].review == "optional" and not fixes[shipped[0].id].calls
-    assert len(equations) == 2 and len(shipped) == 1  # (the broken one waits for its crop)
+    assert len(equations) == 3 and len(shipped) == 2  # (the broken one waits for its crop)
+    assert [e.text for e in shipped] == [None, "c =d"]
+    assert [listen.text_layer_unknown(e, fixes[e.id]) for e in shipped] == [True, False]
     scan_equations, scan_fixes = build(0)
-    assert len(scan_equations) == 2 and not any(e.id in scan_fixes for e in scan_equations)
+    assert len(scan_equations) == 3 and not any(e.id in scan_fixes for e in scan_equations[:2])
 
 
 def test_every_note_in_an_answer_is_placed_once_wherever_it_stands():

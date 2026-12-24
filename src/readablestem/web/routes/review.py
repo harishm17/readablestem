@@ -1211,6 +1211,7 @@ def _item(
             else "",
             mathml=fix.equation.mathml if fix.equation else None,
             source=checked_words.source_noun(origin),
+            text_unknown=listen.text_layer_unknown(element, fix),
         ),
         kept_image=is_kept_image(fix),
         source_note=source_note,

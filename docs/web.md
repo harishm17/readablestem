@@ -2169,7 +2169,9 @@ shared with; a stranger gets the same 404 as for a made-up id) and `GET /demo/li
   "Check how it sounds" step of "Before you post"), the review screen's finish line and list,
   the demo's note, `/help/posting#listen`. On the review screen (split
   view, list view and "accept many") a **Hear this** button beside an equation plays the
-  proposal's reading and then how the PDF's text layer reads (`speech_diff.read_text_layer`);
+  proposal's reading and then how the PDF's text layer reads (`speech_diff.read_text_layer`; only
+  the proposal when the page reader read the equation and kept no text for it,
+  `listen.text_layer_unknown`);
   beside a figure it plays the alt text, beside a heading its level and text
   (`listen.hear_for`). The landing page's "Hear the difference" has a Play button for each of its two readings (the buttons are hidden without speech or script).
 - **Tests.** `tests/test_web_listen.py` (fixture HTML: equations, chemistry, tables, figures,
