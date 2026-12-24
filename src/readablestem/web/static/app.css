@@ -1528,6 +1528,12 @@ details.option-group[open] .group-change { display: none; }
 .compare-sheet { display: block; line-height: 0; background: var(--paper); border: 1px solid var(--border-control); }
 .compare-sheet img { display: block; width: 100%; height: auto; }
 .compare-doc { padding: var(--space-4); border: 1px solid var(--border-subtle); }
+/* On a phone the document gets the whole column, as at /demo: which of its equations take focus
+   to be scrolled was decided for that width. */
+@media (max-width: 40rem) {
+  .compare-page .pane { padding: 0; border: 0; background: none; }
+  .compare-doc { padding: var(--space-3) 0; border-width: 1px 0; }
+}
 .compare-question { margin: var(--space-4) 0 var(--space-5); max-width: var(--prose-max); }
 .compare-question h4 { margin: 0 0 var(--space-1); }
 .compare-crop img, .compare-eq img { display: block; max-width: 100%; height: auto; background: var(--paper); }
