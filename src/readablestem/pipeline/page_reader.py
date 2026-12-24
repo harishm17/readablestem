@@ -169,6 +169,11 @@ class LayerLine:
     # answer (`page_reader_layer_check`); not in the prompt.
     glyphs: tuple[tuple[str, str], ...] = ()
 
+    @property
+    def stored(self) -> str:
+        """The line as the PDF stores it, without the marks `text` has for the prompt."""
+        return " ".join("".join(char for _, char in self.glyphs).split())
+
 
 def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
     """The page's text layer as numbered lines: one per printed line; a run in a maths font

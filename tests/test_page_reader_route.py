@@ -336,7 +336,12 @@ def test_a_typed_pages_display_ships_the_readers_latex_and_a_scans_waits_for_its
             layer_lines,
             whole_size=(1000, 1000),
             layer=tuple(
-                LayerLine(n, text, (100.0, 100.0 + 20 * n, 300.0, 115.0 + 20 * n))
+                LayerLine(
+                    n,
+                    f"⟨{text}⟩",  # (as the prompt marks a run in a maths font)
+                    (100.0, 100.0 + 20 * n, 300.0, 115.0 + 20 * n),
+                    tuple(("F", char) for char in text),
+                )
                 for n, text in enumerate(["So a=b+1 holds.", "c", "=d", "(2.5)"][:layer_lines], 1)
             ),
         )

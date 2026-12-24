@@ -372,8 +372,8 @@ def _text_of_lines(src: str | None, layer: Sequence[LayerLine], labels: Sequence
     formula's printed number (on its own line, or in brackets at the end of one)."""
     if not src:
         return ""
-    by_number = {line.number: line.text for line in layer}
-    lines = [by_number[n].strip() for n in _cited_lines(src) if n in by_number]
+    by_number = {line.number: line.stored for line in layer}
+    lines = [by_number[n] for n in _cited_lines(src) if n in by_number]
     for label in filter(None, (label.strip("() ") for label in labels)):
         own = [i for i, line in enumerate(lines) if line.strip("() ") == label]
         if own and len(lines) > 1:
