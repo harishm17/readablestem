@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="ReadableSTEM, pipeline 0.5.38">
-<meta name="readablestem-render" content="15">
+<meta name="readablestem-render" content="16">
 <meta name="readablestem-summary" content="Made by ReadableSTEM, a tool that assists with accessibility. 39 of 39 equations are MathML. This version has not been reviewed by a person.">
 <meta name="readablestem-access-sufficient" content="textual">
 <title>2.3 Position vs. Time Graphs</title>
@@ -35,6 +35,11 @@ h6 { font-size: 1em; font-style: italic; }
 math { font-size: 1.1em; font-family: 'Latin Modern Math','STIX Two Math','Cambria Math','Noto Sans Math','Libertinus Math','TeX Gyre Pagella Math','XITS Math','Asana Math','DejaVu Math TeX Gyre',math; }
 math[display="block"] { margin: 0 auto; }
 math[intent] mi { text-transform: none; }
+mtd[columnalign="left"] { text-align: left; }
+mtd[columnalign="right"] { text-align: right; }
+mtable[data-aligned-rows="true"] > mtr > mtd:nth-child(odd):not(:last-child) {
+  padding-inline-end: 0; }
+mtable[data-aligned-rows="true"] > mtr > mtd:nth-child(even) { padding-inline-start: 0; }
 ul, ol { margin: 0 0 1em; padding-left: 1.75em; }
 li > ul, li > ol { margin: 0.25em 0 0; }
 .printed-markers { list-style: none; }
