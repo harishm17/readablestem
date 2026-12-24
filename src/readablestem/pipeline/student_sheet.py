@@ -56,8 +56,9 @@ h4 { font-size: 1.15em; }
 h5 { font-size: 1em; }
 h6 { font-size: 1em; font-style: italic; }
 """
-# (Chrome draws every cell of a maths table centred: it ignores `columnalign`. The last four rules
-# line a derivation up at its equals signs, without a table's gap there.)
+# (Chrome draws every cell of a maths table centred: it ignores `columnalign`. The last rules
+# line a derivation up at its equals signs, without a table's gap there, and draw its fractions
+# at full size, as on the page.)
 EQUATION = """\
 .equation { margin: 1em 0; padding: 0.25em 0; text-align: center; position: relative;
   overflow-x: auto; overflow-y: hidden; }
@@ -71,6 +72,7 @@ math[display="block"] { margin: 0 auto; }
 math[intent] mi { text-transform: none; }
 mtd[columnalign="left"] { text-align: left; }
 mtd[columnalign="right"] { text-align: right; }
+mtable[data-aligned-rows="true"] { math-style: normal; }
 mtable[data-aligned-rows="true"] > mtr > mtd:nth-child(odd):not(:last-child) {
   padding-inline-end: 0; }
 mtable[data-aligned-rows="true"] > mtr > mtd:nth-child(even) { padding-inline-start: 0; }

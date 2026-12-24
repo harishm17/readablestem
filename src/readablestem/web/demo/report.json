@@ -1535,7 +1535,7 @@
           455.47
         ],
         "order": 40,
-        "text": "⟨Δ𝐝⟩ ⟨Δ𝑡⟩⟨.⟩",
+        "text": "Δ𝐝 Δ𝑡.",
         "font_size": null,
         "bold": false,
         "score": null,
@@ -1954,7 +1954,7 @@
           407.6
         ],
         "order": 52,
-        "text": "⟨𝐝= 𝐯𝑡+ 𝐝⟩_{⟨0⟩}",
+        "text": "𝐝= 𝐯𝑡+ 𝐝0",
         "font_size": null,
         "bold": false,
         "score": null,
@@ -2024,7 +2024,7 @@
           462.36
         ],
         "order": 54,
-        "text": "⟨𝐝= 𝐝⟩_{⟨0⟩} ⟨+ 𝐯𝑡.⟩",
+        "text": "𝐝= 𝐝0+ 𝐯𝑡.",
         "font_size": null,
         "bold": false,
         "score": null,
@@ -4096,7 +4096,7 @@
           259.65
         ],
         "order": 111,
-        "text": "⟨slope =⟩⟨Δ𝐝⟩ ⟨Δ𝑡⟩⟨= 𝐯⟩",
+        "text": "slope =Δ𝐝 Δ𝑡= 𝐯",
         "font_size": null,
         "bold": false,
         "score": null,
@@ -4365,7 +4365,7 @@
           448.95
         ],
         "order": 119,
-        "text": "⟨𝐯=⟩ ⟨Δ𝐝⟩ ⟨Δ𝑡⟩ ⟨=⟩ ⟨2000 m −525 m⟩ ⟨6.4 s −0.50 s⟩ ⟨=⟩ ⟨250 m/s⟩ ⟨,⟩",
+        "text": "𝐯= Δ𝐝 Δ𝑡 = 2000 m −525 m 6.4 s −0.50 s = 250 m/s ,",
         "font_size": null,
         "bold": false,
         "score": null,
@@ -5163,7 +5163,7 @@
           546.49
         ],
         "order": 141,
-        "text": "⟨slope⟩ ⟨=⟩ ⟨𝑣⟩_{⟨𝑄⟩}⟨=⟩ ⟨Δ𝑑⟩_{⟨𝑄⟩} ⟨Δ𝑡⟩_{⟨𝑄⟩} ⟨=⟩ ⟨(3120 −1300) m⟩ ⟨(32 −19) s⟩ ⟨=⟩ ⟨1820 m⟩ ⟨13 s⟩ ⟨=⟩ ⟨140 m/s⟩",
+        "text": "slope = 𝑣𝑄= Δ𝑑𝑄 Δ𝑡𝑄 = (3120 −1300) m (32 −19) s = 1820 m 13 s = 140 m/s",
         "font_size": null,
         "bold": false,
         "score": null,
@@ -16688,7 +16688,7 @@
     "stats": {
       "pages": 13,
       "cost_usd": 0.4665736,
-      "latency_ms": 11021,
+      "latency_ms": 10976,
       "model_calls": 20,
       "by_kind": {
         "heading": 36,
@@ -16766,7 +16766,7 @@
           "elements": 4,
           "fixes": 2,
           "cost_usd": 0.031052,
-          "latency_ms": 507
+          "latency_ms": 512
         },
         {
           "page": 9,
@@ -16780,7 +16780,7 @@
           "elements": 11,
           "fixes": 4,
           "cost_usd": 0.027742,
-          "latency_ms": 91
+          "latency_ms": 100
         },
         {
           "page": 11,
@@ -17564,7 +17564,7 @@
             "figures_with_needs": 1,
             "inline_maths": 8,
             "layer_letters": 1005,
-            "layer_ms": 25,
+            "layer_ms": 24,
             "left_out": 1,
             "page_label": 1
           }
@@ -17675,7 +17675,7 @@
             "display_maths": 1,
             "inline_maths": 4,
             "layer_letters": 981,
-            "layer_ms": 18,
+            "layer_ms": 17,
             "left_out": 1,
             "notes": 1,
             "notes_found": 1,

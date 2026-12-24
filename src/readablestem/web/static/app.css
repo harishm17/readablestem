@@ -467,6 +467,7 @@ math[intent] mi { text-transform: none; }
 /* Chrome ignores `columnalign`; the student file has the same rules (student_sheet.EQUATION). */
 mtd[columnalign="left"] { text-align: left; }
 mtd[columnalign="right"] { text-align: right; }
+mtable[data-aligned-rows="true"] { math-style: normal; }
 mtable[data-aligned-rows="true"] > mtr > mtd:nth-child(odd):not(:last-child) {
   padding-inline-end: 0; }
 mtable[data-aligned-rows="true"] > mtr > mtd:nth-child(even) { padding-inline-start: 0; }
