@@ -362,14 +362,12 @@ def summary_text(figure: FigureFix, caption: str | None, name: str | None = None
     return f"Description of {name}" if facts_html(figure) else f"Data for {name}"
 
 
-def table_caption(
-    figure: FigureFix, caption: str | None, name: str | None = None, own: str | None = None
-) -> str:
+def table_caption(figure: FigureFix, caption: str | None, own: str | None = None) -> str:
     """The data table's caption: says when the values were read from the image. A picture of a
-    table is its cells as printed, so its caption never says the values are approximate.
-    `name`: an unnumbered figure's. `own`: the caption the table was written with (which panel
-    it is of)."""
-    name = figure_name(caption, name)
+    table is its cells as printed, so its caption never says the values are approximate. A
+    figure with no number is "the figure": the table stands inside its details, whose summary
+    names it. `own`: the caption the table was written with (which panel it is of)."""
+    name = figure_name(caption)
     printed = figure.data_basis == "printed" or figure.role == "table-image"
     said = (
         f"Data shown in {name}" if printed else f"Data read from {name}; the values are approximate"
@@ -566,7 +564,6 @@ def tables_html(
     caption: str | None,
     *,
     table_id: str,
-    name: str | None = None,
     classes: str = "table-scroll",
 ) -> str:
     """The figure's tables of values, each in a box that scrolls sideways and takes focus,
@@ -574,9 +571,9 @@ def tables_html(
     parts = []
     for number, grid in enumerate(figure.tables, start=1):
         prefix = table_id if number == 1 else f"{table_id}-{number}"
-        said = {"caption": table_caption(figure, caption, name, grid.caption)}
+        said = {"caption": table_caption(figure, caption, grid.caption)}
         if grid.caption_latex:
-            lead = text_latex(f"{table_caption(figure, caption, name)}. ")
+            lead = text_latex(f"{table_caption(figure, caption)}. ")
             said["caption_latex"] = f"{lead} {grid.caption_latex}" if lead else None
         table = render_table(grid.model_copy(update=said), id_prefix=prefix)
         parts.append(
@@ -605,6 +602,6 @@ def render_details(
     ]
     parts.append(description_html(figure))
     if table_id is not None:
-        parts.append(tables_html(figure, caption, table_id=table_id, name=name))
+        parts.append(tables_html(figure, caption, table_id=table_id))
     parts.append("</details>")
     return "".join(parts)

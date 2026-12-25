@@ -46,11 +46,11 @@ def say(latex: str) -> str:
         ),
         (
             r"\mathrm{rate}=k[\mathrm{N}_2\mathrm{O}_5]",
-            "rate equals k the concentration of N 2 O 5",
+            "rate equals k open bracket N 2 O 5 close bracket",
         ),
         (
             r"\frac{\Delta[\mathrm{NO}]}{\Delta t}",
-            "the fraction cap delta the concentration of N O over cap delta t end fraction",
+            "the fraction cap delta open bracket N O close bracket over cap delta t end fraction",
         ),
         # a thin space after a coefficient does not make a letter of the formula a unit
         (
@@ -77,14 +77,14 @@ def say(latex: str) -> str:
         # a charged species is a species too: every bracket of the expression reads alike
         (
             r"K_a=\frac{[\mathrm{H}^+][\mathrm{A}^-]}{[\mathrm{HA}]}",
-            "cap K sub a equals the fraction the concentration of H plus the concentration of A"
-            " minus over the concentration of H A end fraction",
+            "cap K sub a equals the fraction open bracket H plus close bracket open bracket A minus"
+            " close bracket over open bracket H A close bracket end fraction",
         ),
         # a formula typed in one group, and a bracket beside a formula of several tokens
         (
             r"K_c=[\mathrm{NO_2}]^2/[\mathrm{N_2O_4}]",
-            "cap K sub c equals the concentration of N O 2 squared slash the concentration of"
-            " N 2 O 4",
+            "cap K sub c equals open bracket N O 2 close bracket squared slash"
+            " open bracket N 2 O 4 close bracket",
         ),
         (
             r"\ce{^{14}_{6}C -> ^{14}_{7}N + e-}",
@@ -113,14 +113,16 @@ MATHML = "<math xmlns='http://www.w3.org/1998/Math/MathML'>{}</math>"
             "<mi>k</mi><mo>[</mo><msub><mtext>NO</mtext><mn>2</mn></msub>"
             "<msup><mrow><mo>]</mo></mrow><mi>m</mi></msup>"
             "<msup><mrow><mo>[</mo><mtext>CO</mtext><mo>]</mo></mrow><mi>n</mi></msup>",
-            "k the concentration of N O 2 to the power m end power the concentration of C O"
+            "k open bracket N O 2 close bracket to the power m end power"
+            " open bracket C O close bracket"
             " to the power n",
         ),
         # the rate of change of a concentration: one bracket of a run of capitals after a delta
         (
             "<mo>−</mo><mfrac><mrow><mtext>Δ</mtext><mrow><mo>[</mo><mrow><mtext>NO</mtext></mrow>"
             "<mo>]</mo></mrow></mrow><mrow><mtext>Δ</mtext><mi>t</mi></mrow></mfrac>",
-            "minus the fraction cap delta the concentration of N O over cap delta t end fraction",
+            "minus the fraction cap delta open bracket N O close bracket"
+            " over cap delta t end fraction",
         ),
         # the cell notation bars
         ("<mtext>Pt</mtext><mo>│</mo><mtext>Cu</mtext>", "vertical bar"),
@@ -140,7 +142,8 @@ MATHML = "<math xmlns='http://www.w3.org/1998/Math/MathML'>{}</math>"
             "<mi>k</mi><msup><mrow><mo>[</mo><mtext>NO</mtext><mo>]</mo></mrow><mn>2</mn></msup>"
             "<msup><mrow><mo>[</mo><msub><mtext>NO</mtext><mn>2</mn></msub><mo>]</mo></mrow>"
             "<mn>1</mn></msup>",
-            "the concentration of N O squared the concentration of N O 2 to the power 1",
+            "open bracket N O close bracket squared"
+            " open bracket N O 2 close bracket to the power 1",
         ),
         # a nuclide, its symbol italic as a stored page has it, then the arrow
         (

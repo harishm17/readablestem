@@ -174,7 +174,7 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         (r"300\text{ K}", "300 kelvin"),
         (r"3.0\,\mathrm{N\cdot m}", "3.0 newton meters"),
         # a unit then the substance it measures: not a product of two units
-        (r"12.01\,\mathrm{g\,C}", "12.01 grams C"),
+        (r"12.01\,\mathrm{g\,C}", "12.01 grams cap C"),
         # two letters that happen to be a prefix and a unit are not a unit (pH, an acronym)
         (r"\Delta\,\mathrm{pH}=0.5", "cap delta p H equals 0.5"),
         # but after a number a capital prefix and a one-letter unit is the unit

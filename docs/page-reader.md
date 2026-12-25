@@ -265,7 +265,12 @@ reviewers. The intervals are wide and none of it is a claim about other document
   hard pages 4 of 40 (2.8% to 23.7%; the bar was 6, met), the owner's eleven course files 3 of 85
   (0.7% to 10.0%; not a random sample). Neither grader reported anything on 56 of the 125 typed pages.
   Eleven of the fifteen errors came from this program's own steps after the reading, not from the model,
-  and were fixed; the fixed build is tested on other pages.
+  and were fixed; the fixed build was tested on other pages.
+- The fixed build, the same way on 125 other unseen typed pages (2026-12-25): 4 of 125 (0.9% to 8.0%; the
+  bar was 2, missed). No confirmed error was a misread word, number or sign. One was a wall poster too
+  dense for the reader, which kept the PDF's own text and a required decision; two were how a formula
+  was spoken (a cross product as "times", brackets round a formula as a concentration); one joined two
+  equations of a table cell. The last three are fixed. Neither grader reported anything on 75 pages.
 - The rest of this list was measured on Sonnet 5.5.
 - Handwritten, scanned and mixed pages, the reader against the image-page path: graders preferred the
   reader on 14 of 15 pages, and the gate (no more regressions than improvements, by a margin) passed.

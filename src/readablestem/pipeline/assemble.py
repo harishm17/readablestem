@@ -44,7 +44,7 @@ import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from itertools import groupby, pairwise
+from itertools import accumulate, groupby, pairwise
 from typing import Literal
 from urllib.parse import quote
 from xml.etree.ElementTree import Element as XmlElement
@@ -920,6 +920,15 @@ def _sequence(bodies: list[str]) -> tuple[str | None, int] | None:
     return None
 
 
+def goes_on(before: Element, item: Element) -> bool:
+    """Does a list item's printed number or letter follow the one of `before`?"""
+    if (family := _family(item)) == ("bullet",) or family != _family(before):
+        return False
+    parts = [_marker_parts(e.list_marker or "") for e in (before, item)]
+    bodies = [p[1] for p in parts if p is not None]
+    return len(bodies) == len(parts) and _sequence(bodies) is not None
+
+
 def _counts_up(values: list[int]) -> bool:
     return all(b == a + 1 for a, b in pairwise(values))
 
@@ -1185,33 +1194,41 @@ def title_plan(
     renderer writes them (the first fix for an id wins).
 
     The title is the instructor's (`title_set`, used as typed) or `document_title` of the
-    PDF's, the headings, the shallowest first, and the file name (`filename`). A first heading
-    that is one of a series ("Problem 156." before "Problem 157.", "II." before "III.") names
-    its part and not the file, so then no heading is asked. When the title is the
-    same title (`same_title`) as the first of the shallowest headings, that heading is the H1
-    and nothing is added. When it is not and the outline has exactly one level 1 heading,
-    that heading is the H1, unless the instructor chose the title: a
-    chosen title is never replaced. The other shallowest headings then move one level down,
-    with what is under them; the headings before the H1 are under none of them and keep
-    their level, as the H1's own section does, so a section is written at one depth in every
-    chapter of the file. Otherwise (no top-level heading, several, or a chosen
-    title) the title is added as the H1 and the headings move down under it, so the
-    shallowest one is an `<h2>`; those before the first of these are under none, and the
-    shallowest of them is an `<h2>` too, so no level is skipped."""
+    PDF's, the headings, the shallowest first, and the file name (`filename`). A heading that names
+    its part and not the file is not asked: the first of a series ("Problem 156." before "Problem
+    157.", "II." before "III."), one with its equal below it on the same page ("Case (i)", then
+    "Case (ii)"), one with deeper ones before it (a file that starts inside a chapter), and one
+    that was read as a section's (no heading is at level 1). When the title is the same title
+    (`same_title`) as the first of the shallowest headings, that heading is the H1 and nothing is
+    added. When it is not and the outline has exactly one level 1 heading, that heading is the H1,
+    unless the instructor chose the title: a chosen title is never replaced. The other shallowest
+    headings then move one level down, with what is under them; the headings before the H1 are
+    under none of them and keep their level, as the H1's own section does, so a section is written
+    at one depth in every chapter of the file. Otherwise (no top-level heading, several, or a
+    chosen title) the title is added as the H1 and the headings move down under it, so the
+    shallowest one is an `<h2>`; those before the first of these are under none, and the shallowest
+    of them is an `<h2>` too, so no level is skipped."""
     first: dict[str, Fix] = {}
     for fix in fixes:
         first.setdefault(fix.element_id, fix)
     outline = Outline()
     written: list[tuple[str, int, str]] = []  # (element id, level written, text)
+    pages: dict[str, int] = {}
     for element in sorted(elements, key=lambda e: e.order):
         if element.kind is Kind.HEADING:
             level, text = heading_parts(element, first.get(element.id))
             if level is not None:
                 written.append((element.id, outline.write(level), plain_words(text, first)))
+                pages[element.id] = element.page
     top = min((level for _, level, _ in written), default=1)
     tops = [entry for entry in written if entry[1] == top]
     series = _series(tops[0][2]) if tops else None
-    named = series is None or series not in [_series(text) for *_, text in tops[1:]]
+    named = (
+        (series is None or series not in [_series(text) for *_, text in tops[1:]])
+        and (len(tops) < 2 or pages[tops[0][0]] != pages[tops[1][0]])
+        and tops[:1] == written[:1]
+        and top == 1
+    )
     names = [text for *_, text in sorted(written, key=lambda entry: entry[1])] if named else []
     chosen = (
         DocumentTitle(_clean_title(title), TITLE_YOURS)
@@ -1698,7 +1715,8 @@ class _Renderer:
 
     def siblings(self, placed: list[_Placed]) -> list[str]:
         """What stands side by side in one place (the page's flow, a list item, a definition),
-        in reading order: items of one family (`_family`) share a list, entries that follow each
+        in reading order: items of one family (`_family`) share a list until one starts a list of
+        its own (`Element.list_start`), entries that follow each
         other a definition list, any other block stands as it does on the page.
 
         A regular ordered list ("a.", "b.", ... or "3.", "4.", ...) is an `<ol>` with `type` and
@@ -1707,8 +1725,11 @@ class _Renderer:
         and `role="list"` (Safari drops list semantics without a list style otherwise).
         """
         out: list[str] = []
-        for family, group in groupby(placed, lambda p: _sibling_family(p[0])):
-            members = list(group)
+        # (each with how many lists have started so far: a new one is not the one before it)
+        starts = accumulate(p[0].list_start for p in placed)
+        kinds = [(_sibling_family(p[0]), n) for p, n in zip(placed, starts, strict=True)]
+        for (family, _), group in groupby(zip(placed, kinds, strict=True), lambda g: g[1]):
+            members = [p for p, _ in group]
             if family is None:
                 for element, _ in members:
                     out.extend(self.standing(element, self.page_mark))

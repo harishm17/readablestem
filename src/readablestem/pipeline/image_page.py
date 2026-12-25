@@ -1158,7 +1158,7 @@ def _add_table(block: Block, builder: _Builder, *, caption_latex: str | None = N
     output = table_step.TableOutput(
         is_data_table=True, caption=caption or "", rows=_grid_rows(block.rows)
     )
-    grid = table_step.grid_from_output(output, caption=caption)
+    grid = table_step.grid_from_output(output, caption=caption, page_read=True)
     if grid is not None and caption and caption_latex:
         grid.caption_latex = caption_latex
     element_id = builder.new_id()

@@ -1,13 +1,14 @@
 """Chemistry in the speech reading (docs/chemistry.md): formulas, ions, state symbols,
-reaction arrows and concentrations, read the way a chemistry teacher says them.
+reaction arrows and bonds, read the way a chemistry teacher says them.
 
 `pipeline.speech` hands a row of MathML siblings to `read_at` before it reads one sibling
 at a time. Whether a row is chemistry is not decided here: `chem_mathml.shape_chemistry` decides it
 once, for the page and for the speech alike, and the answer is carried on the nodes of the row
-(`CHEMISTRY`, read by `is_chem_row`). The state symbols, the arrow and "the concentration of" read
-only in a row that is, and only a reaction arrow does: `\\implies` is logic. "The concentration
-of" is decided once for the expression (`mark_concentrations`), because `[\\mathrm{HA}]` is one
-only beside `[\\mathrm{H}^+]`.
+(`CHEMISTRY`, read by `is_chem_row`). The state symbols, the arrow and the bonds read only in a
+row that is, and only a reaction arrow does: `\\implies` is logic. Whether a bracket holds a
+species is decided once for the expression (`mark_concentrations`), because `[\\mathrm{HA}]` does
+only beside `[\\mathrm{H}^+]`; the bracket is said as printed, for it is a concentration in a
+rate law and a complex in `[\\mathrm{Co(NH_3)_6}]\\mathrm{Cl_3}`.
 Both shapes of MathML are read: the converter's (`\\mathrm{H_2O}`: one `mi` per element) and
 OpenStax's (one `mtext` for "HSO" or "2e", `mn` for a count or a charge).
 
@@ -23,7 +24,9 @@ OpenStax's (one `mtext` for "HSO" or "2e", `mn` for a count or a charge).
 | `(aq, 0.10 M)`, `(g, 1 atm)` (a state with conditions) | "aqueous, 0.10 molar" |
 | `Cu`, 2+, `/`, `Cu` (a redox couple) | "C u charge 2 plus slash C u", never "divided by" |
 | an arrow in a table cell of its own | read with the cells around it (`row_parts`) |
-| `[`, a species, `]` | "the concentration of H 3 O plus" |
+| `[`, a species, `]` | "open bracket H 3 O plus close bracket" |
+| a line, `=` or `≡` between uncharged species | "single bond", "double bond", "triple bond" |
+| a raised dot before a species or its count | "dot" (`\\mathrm{CuSO_4·5H_2O}`) |
 | the electron `e` (with a raised minus) | "e minus" |
 | a coefficient (`2` before `H`, `2e`, an `mtext` "2H") | "2," then the formula: "2, H 2 O" |
 | a charge before a `+` or the next species | a comma after: "C u charge 2 plus, plus 2, e minus" |
@@ -265,8 +268,8 @@ def _base(node: ET.Element) -> ET.Element:
 
 
 def mark_concentrations(root: ET.Element) -> None:
-    """Decide "the concentration of" once for the expression: when one `[ x ]` holds a formula
-    (`[\\mathrm{H}^+]`, `[\\mathrm{NH}_3]`), every bracket of upright letters in it is a
+    """Decide once for the expression which brackets hold a species: when one `[ x ]` holds a
+    formula (`[\\mathrm{H}^+]`, `[\\mathrm{NH}_3]`), every bracket of upright letters in it is a
     concentration (`[\\mathrm{A}^-]`, `[\\mathrm{HA}]`); otherwise none is (`[\\mathrm{M}]x`, a
     matrix). A bracket with a charge of its own (`[\\mathrm{PtCl_6}]^{2-}`) is a complex ion, never
     a concentration, whose power is a plain number. Marked with `CONCENTRATION`, which
@@ -455,10 +458,14 @@ def _ends_species(node: ET.Element) -> bool:
 
 
 def _letters(text: str) -> str:
-    """ "Na" -> "N a": each letter said on its own, capitals as they are."""
+    """ "Na" -> "N a": each letter said on its own, capitals as they are. A symbol that sounds like
+    two nonmetals is said by name: "cobalt", or `Co` and `CO` are one sound."""
+    if len(text) == 2 and text in ELEMENTS and set(text.upper()) <= _NONMETALS:
+        return ELEMENTS[text]
     return " ".join(text)
 
 
+_NONMETALS = frozenset("BCFHINOPS")
 STARS = {"*", "∗", "⋆"}
 
 
@@ -538,15 +545,18 @@ def scripted_words(node: ET.Element, speak: Speak, *, in_row: bool = False) -> l
     words = _base_words(node[0], speak)
     if sub is not None:
         words += speak(sub)
+    if charge and len(charge) == 1 and words[-1].startswith("close "):
+        charge = ["charge", *charge]  # after a bracket a sign alone is heard as a sum
     return [*words, *(charge or [])]
 
 
 def _concentration(kids: list[ET.Element], i: int, speak: Speak) -> tuple[list[str], int] | None:
-    """`[ species ]` as flat siblings: "the concentration of ..." and the siblings used."""
+    """`[ species ]` as flat siblings: the bracket as printed and the siblings used."""
     inner = _bracket(kids, i) if kids[i].get(CONCENTRATION) else []
     if not inner:
         return None
-    return ["the concentration of", *_read_row(inner, speak)], len(inner) + 2
+    said = ["open bracket", *_read_row(inner, speak), "close bracket"]
+    return said, len(inner) + 2
 
 
 def _arrow_words(node: ET.Element) -> list[str] | None:
@@ -597,13 +607,56 @@ def _couple(kids: list[ET.Element], i: int) -> bool:
     return ends and starts_species(kids, i + 1)
 
 
-def _bond(kids: list[ET.Element], i: int) -> bool:
+_BONDS = {"−": "single bond", "–": "single bond", "-": "single bond", "—": "single bond"}
+_BONDS |= {"=": "double bond", "≡": "triple bond"}
+
+
+def _bond(kids: list[ET.Element], i: int) -> str | None:
     """A line between two uncharged species of a formula (`CH_3-CH_2-OH`) is a bond, not a
     minus sign; so is one beside the R that stands for the rest of a molecule, or before a
-    species with its mass number (`R'-{}^{16}O-P`)."""
-    if _text(kids[i]) not in {"−", "–", "-"} or not 0 < i < len(kids) - 1:
+    species with its mass number (`R'-{}^{16}O-P`), or the one a group in brackets hangs on
+    (`(-OH)`, `(=O)`). Two or three lines are a bond beside carbon in a row that is one formula,
+    with no sum, count or arrow in it (`H_2C=CH_2`, never `NO_2 = N_2O_4`)."""
+    bond = _BONDS.get(_text(kids[i])) if kids[i].tag == "mo" else None
+    if bond is None or not 0 < i < len(kids) - 1:
+        return None
+    before, after = kids[i - 1], kids[i + 1]
+    hangs = _text(before) == "(" and i + 2 < len(kids) and _text(kids[-1]) == ")"
+    if not (hangs or _bonded(before)) or not (_bonded(after) or _mass_number(kids, i + 1)):
+        return None
+    if bond == "single bond" or hangs:
+        return bond
+    sums = any(_text(kid) == "+" or _is_count(kid) or _is_arrow(kid) for kid in kids)
+    carbon = any("C" in (element_symbols(_letters(_text(kid))) or []) for kid in (before, after))
+    return bond if carbon and not sums else None
+
+
+def lone_bond(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
+    r"""`\text{C}-\text{C}`, `\mathrm{Co-Cl}`: nothing in the formula but upright symbols and the
+    lines between them, one of them carbon or of two letters (`\mathrm{B}-\mathrm{V}` can be a
+    difference), is a bond; its symbols are said as in any formula."""
+    symbols, lines = kids[::2], kids[1::2]
+    named = any(_text(kid) == "C" or len(_text(kid)) == 2 for kid in symbols)
+    if (
+        len(kids) < 3
+        or len(symbols) == len(lines)
+        or not named
+        or not all(map(is_element, symbols))
+    ):
+        return None
+    bonds = [_BONDS.get(_text(kid), "") for kid in lines]
+    carbon = any(_text(kid) == "C" for kid in symbols)
+    if "" in bonds or (set(bonds) != {"single bond"} and not carbon):
+        return None  # two or three lines are a bond beside carbon; `\text{B} = \text{V}` is not
+    return ([_letters(_text(kids[i]))] if i % 2 == 0 else [bonds[i // 2]]), 1
+
+
+def _joins(kids: list[ET.Element], i: int) -> bool:
+    """A raised dot between a species and the next one or its count (`CuSO_4·5H_2O`)."""
+    if _text(kids[i]) not in {"·", "⋅", "•", "∙"} or not 0 < i < len(kids) - 1:
         return False
-    return _bonded(kids[i - 1]) and (_bonded(kids[i + 1]) or _mass_number(kids, i + 1))
+    after = i + 1 + _is_coefficient(kids, i + 1)
+    return _ends_species(kids[i - 1]) and starts_species(kids, after)
 
 
 def _bonded(node: ET.Element) -> bool:
@@ -642,8 +695,28 @@ def _over_arrow(node: ET.Element) -> list[str] | None:
 
 
 def _reacts(kids: list[ET.Element], i: int) -> bool:
-    """An arrow with something on both sides, in a row that is chemistry, is a reaction."""
-    return 0 < i < len(kids) - 1
+    """An arrow with a species (its state, its count, its mass number or its bracket) on both
+    sides, in a row that is chemistry, is a reaction; before "products" it is an arrow."""
+    if not 0 < i < len(kids) - 1:
+        return False
+    nuclide = any(map(_on_nothing, kids[max(i - 3, 0) : i]))  # (its symbol may be italic)
+    if not (nuclide or _holds_species(kids[i - 1]) or _ends_with_state(kids, i - 1)):
+        return False
+    after = i + 1
+    while after < len(kids) - 1 and (
+        _is_count(kids[after]) or kids[after].tag == "mfrac" or _text(kids[after]) in {"(", "["}
+    ):
+        after += 1
+    return _on_nothing(kids[after]) or _holds_species(kids[after])
+
+
+def _on_nothing(node: ET.Element) -> bool:
+    """Scripts with no base: the mass number and the atomic number in front of a symbol."""
+    return node.tag in _SCRIPTS and not _text(node[0])
+
+
+def _holds_species(node: ET.Element) -> bool:
+    return _ends_species(node) or any(map(_is_species_token, node.iter()))
 
 
 def _read_row(kids: list[ET.Element], speak: Speak) -> list[str]:
@@ -717,8 +790,11 @@ def read_at(kids: list[ET.Element], i: int, speak: Speak) -> tuple[list[str], in
         return arrow, 1
     if _couple(kids, i):
         return ["slash"], 1
-    if _bond(kids, i):
-        return ["single bond"], 1
+    bond = _bond(kids, i)
+    if bond is not None:
+        return [bond], 1
+    if _joins(kids, i):
+        return ["dot"], 1
     mark = _PRODUCT_MARKS.get(_text(node)) if node.tag in {"mo", "mi"} else None
     if mark and i > 0 and (_ends_species(kids[i - 1]) or _ends_with_state(kids, i - 1)):
         return [mark], 1

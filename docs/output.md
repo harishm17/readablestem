@@ -1255,7 +1255,7 @@ Formulas, ions, state symbols, reactions and concentrations are inline or displa
   every `(...)` and `[...]` that carries a script, in chemistry and in math.
 - A reaction arrow is an `mo` (`\longrightarrow` came out as an `mi`).
 - The review screen's reading says "H 2 O", "S O 4 charge 2 minus", "aqueous", "reacts to form", "is in
-  equilibrium with", "the concentration of H 3 O plus" (`pipeline/speech_chem.py`).
+  equilibrium with", "open bracket H 3 O plus close bracket" (`pipeline/speech_chem.py`).
 
 A formula's own MathML is checked like any other (`mathml.*` checks) and against the PDF's text
 layer. A reading the model wrote as mhchem (`\ce{...}`) that the converter does not read is
@@ -1533,14 +1533,14 @@ read it in braille.
 
 ### The principle: a word only when the expression itself says it
 
-The speech says an interpreting word (a function, a unit, an element, "the concentration of",
+The speech says an interpreting word (a function, a unit, an element,
 "cases", a name as a word) only when the expression itself makes that reading unambiguous.
 Otherwise it reads the symbols as written ("cap F", "R e", "A B"). A spelled reading is safe, a
 confident wrong word is the worst result, so a rule that would interpret on weaker evidence is
 narrowed or deleted. What counts as the expression's own evidence: a group right after a
 function name; a number and a space (or a decimal) before a unit word of two letters or more;
 what only chemistry writes (`chem_mathml.has_evidence`, the one test the page's MathML, the states,
-the arrow and "the concentration of" all follow; docs/chemistry.md) for chemistry; the author's
+the arrow and the bonds all follow; docs/chemistry.md) for chemistry; the author's
 `cases` environment for cases; a joined
 upright token that is a function name, a unit or a lowercase word. A lone `(s)` after a letter, a bare
 `(x)` after an element name, one upright capital after a variable and a joined token of capitals
@@ -1672,8 +1672,8 @@ LaTeXML source MathML at ingest:
   (`chem_mathml.has_evidence`; docs/chemistry.md, "MathML shape"). One upright capital with a script
   (`\mathrm{C}_1 e^x + \mathrm{C}_2`, `\mathrm{B}_0`, `\mathrm{K}_5`) is a constant or a name and one
   upright `e` with a power (`3\mathrm{e}^{i\pi}`) is Euler's number, each read as the capital with its
-  subscript or the letter. "The concentration of" is decided once for an expression, every bracket
-  or none (docs/chemistry.md, "Reading it aloud"). Capitals in an `mtext` that spell element
+  subscript or the letter. Which brackets hold a species is decided once for an expression, every
+  bracket or none (docs/chemistry.md, "Reading it aloud"). Capitals in an `mtext` that spell element
   symbols (`NO`, `CO`) are said as letters.
 - TeX's function names are one list, `core.tex_functions` (the 32 names the LaTeX kernel defines,
   the ten of them that take limits, and the one name added, `mod`). The speech tables, the

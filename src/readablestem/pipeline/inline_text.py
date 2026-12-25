@@ -354,10 +354,11 @@ def words_holder(text: str, links: Sequence[Link] = (), runs: Sequence[Run] = ()
 def render_words(text: str, links: Sequence[Link] = ()) -> str:
     """`text`, words with no element of their own (a caption, a table cell), as HTML: escaped,
     with `links` (offsets into `text`, a Word or LaTeX source's caption) and its blanks and
-    checkboxes written as an element's are."""
-    if not links and not TOKEN_RE.search(text):
+    checkboxes written as an element's are. A `\\n` in them is the end of a line (`<br>`)."""
+    ends = [Run(start=i, end=i + 1, kind="break") for i, c in enumerate(text) if c == "\n"]
+    if not links and not ends and not TOKEN_RE.search(text):
         return escape_text(text)
-    holder = words_holder(text, links)
+    holder = words_holder(text, links, ends)
     return render_inline_text(text, element=holder, equation=lambda _id: None)
 
 

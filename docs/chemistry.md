@@ -143,20 +143,20 @@ an expression is chemistry is decided in one place for the page's MathML and for
 `chem_mathml.has_evidence`, asked by `chem_mathml.shape_chemistry` ("MathML shape", below, says what
 is evidence). The speech runs the same shaping on the MathML it is given, which leaves the answer on
 the nodes of the row (`data-chemistry`, in the speech's own tree only), and `speech_chem` reads it: the
-state symbols, the reaction arrow and "the concentration of" are said only in a row that is
+state symbols, the reaction arrow and the bonds are said only in a row that is
 chemistry. So the review screen's reading and the page a screen reader follows cannot disagree
 about what is a formula. `\implies` and `\Longrightarrow` are logic and never a reaction arrow.
 A variable that is set upright is not "H", `\mathrm{V}(s)=\mathrm{I}(s)` is not "solid" and
 `T:\mathrm{V}\rightarrow\mathrm{W}` is "right arrow"; a state word belongs to the species it follows.
 
-One thing needs the whole expression: "the concentration of" is decided once for it
-(`mark_concentrations`). When any bracket holds chemistry (`[\mathrm{H}^+]`, `[\mathrm{NH_3}]`,
+One thing needs the whole expression: which brackets hold a species is decided once for it
+(`mark_concentrations`). The bracket is said as printed, "open bracket H 3 O plus close bracket": it is
+a concentration in a rate law and a complex in `[\mathrm{CoCl(NH_3)_5}]\mathrm{Cl_2}`. When any bracket holds chemistry (`[\mathrm{H}^+]`, `[\mathrm{NH_3}]`,
 `[\mathrm{N}_2\mathrm{O}_5]`), a delta stands before a bracket of a formula
 (`\Delta[\mathrm{NO}]/\Delta t`), or two or more brackets hold a formula by their letters
 (`k[\mathrm{NO}]^2[\mathrm{O}_2]`), every bracketed upright letter or formula in it reads as one
 (`[\mathrm{HA}]`, `[\mathrm{A}^-]`). A bracket around lone capitals (`[\mathrm{M}]`,
-`[\mathrm{A}][\mathrm{B}]/[\mathrm{C}]`) is a bracket: spelled is safe, a wrong "concentration of" is
-not. OpenStax's `]^m` (the power on the closing bracket alone) is the bracket with its power
+`[\mathrm{A}][\mathrm{B}]/[\mathrm{C}]`) is a bracket of letters ("cap M"). OpenStax's `]^m` (the power on the closing bracket alone) is the bracket with its power
 (`_nest_bracket_powers`). Capitals that spell element symbols as text (`<mtext>NO</mtext>`) are said
 as letters, whatever the row: "N O", never the word "no". Both shapes of MathML are read: the
 converter's (one `mi` per element symbol) and OpenStax's (`mtext` for `HSO` or `2e`, an empty-based
@@ -172,7 +172,7 @@ empty base with its numbers.
 | Ag⁺(aq) + Cl⁻(aq) → AgCl(s) | A g plus aqueous, plus C l minus aqueous, reacts to form A g C l solid |
 | 2 H₂ + O₂ ⇌ 2 H₂O | 2, H 2 plus O 2 is in equilibrium with 2, H 2 O |
 | CaCO₃(s) →(Δ) CaO(s) + CO₂(g) | C a C O 3 solid, reacts, with heat, to form C a O solid, plus C O 2 gas |
-| [H₃O⁺] = [OH⁻] | the concentration of H 3 O plus equals the concentration of O H minus |
+| [H₃O⁺] = [OH⁻] | open bracket H 3 O plus close bracket equals open bracket O H minus close bracket |
 | Zn²⁺(aq, 0.10 M) | Z n charge 2 plus aqueous, 0.10 molar |
 | E°(Cu²⁺/Cu) | cap E degrees open parenthesis C u charge 2 plus slash C u close parenthesis |
 | ⁶⁰₂₈Ni* → ⁶⁰₂₈Ni + γ | nickel 60, atomic number 28, excited state reacts to form nickel 60, atomic number 28 plus gamma |
@@ -182,9 +182,9 @@ empty base with its numbers.
 Element symbols are spelled ("N a", not "Na"), counts are numbers with no "sub" (a coefficient and
 a count are told apart by a pause: a comma follows the coefficient, "2, H 2 O", as a teacher says "two, H two O"), a charge is
 its number and its sign, with the word "charge" before a number so that it is not heard as one more count ("S O 4
-charge 2 minus"; one with no number is its sign, "N a plus"), however the formula is grouped
+charge 2 minus"; one with no number is its sign, "N a plus", or "charge plus" after a bracket), however the formula is grouped
 (`\text{SO}_4^{2-}`, `\mathrm{SO_4}^{2-}`), a `+` after a charge or a state symbol follows a comma so it is not read
-as a second charge. Names are not substituted ("sulfate"): a reading must not say more than the
+as a second charge. A symbol that sounds like two nonmetals is said by its name ("cobalt", as `Co` and `CO` are one sound). No other name is substituted ("sulfate"): a reading must not say more than the
 page. A concentration is read only for a bracket around a formula; `[A]` stays "open bracket A
 close bracket" because `[3]` and `[x]` are not concentrations.
 

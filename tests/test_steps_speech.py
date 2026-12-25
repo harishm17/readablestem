@@ -121,9 +121,9 @@ def test_every_gold_equation_has_speech():
         (r"x \triangleq \top \bot", "x is defined as top bottom"),
         (r"x^\star", "x star"),
         (r"\arg\max_x f", "the arg max over x of f"),
-        # a T over a vector or a matrix is its transpose, over a Greek letter alone a power
+        # a T over a vector or a matrix is its transpose, over a Greek letter alone an index
         (r"\theta^T x + y^T", "theta transpose x plus y transpose"),
-        (r"\gamma^T", "gamma to the power cap T"),
+        (r"\gamma^T", "gamma superscript cap T"),
         # what a sequence runs over is no script of its bracket
         (r"(x_i)_{i=1}^{N}", "open parenthesis x sub i close parenthesis from i equals 1 to cap N"),
         # the bar of a probability is "given", and a scope ends before a ket's bar
@@ -156,6 +156,45 @@ def test_every_gold_equation_has_speech():
             r"\begin{bmatrix} 1 & \cdots \\ \vdots & 4 \end{bmatrix}",
             "the matrix; row 1: 1, dot dot dot; row 2: vertical dots, 4; end matrix",
         ),
+        # a sign that means one thing here and another there is said as printed
+        (r"|A - \lambda I|", "vertical bar cap A minus lambda cap I vertical bar"),
+        (r"|x| + |S|", "vertical bar x vertical bar plus vertical bar cap S vertical bar"),
+        (r"f \sim g", "f tilde sign g"),
+        (r"c\{2|1\}", "c open brace 2 vertical bar 1 close brace"),
+        (r"A^c", "cap A superscript c"),
+        (r"\nabla U \times A", "nabla cap U cross cap A"),
+        (r"\oplus_{j=1}^{2} V", "circled plus from j equals 1 to 2 end limits cap V"),
+        # a fraction says where it ends when something follows, and a product below it is one
+        (r"\frac{a}{b} + c", "a over b end fraction plus c"),
+        (r"\frac{a}{bc}", "the fraction a over b c end fraction"),
+        (r"100\,{}^1/_s", "100 the fraction 1 over s end fraction"),
+        # A ruled grid of quantities set equal to one is a unit conversion.
+        (
+            r"\begin{array}{c|c} 67\ \text{miles} & 1\ \text{km} \\ \hline"
+            r" & 0.621\ \text{miles} \end{array} = 108\ \text{km}",
+            "the fraction 67 miles times 1 kilometer over 0.621 miles end fraction"
+            " equals 108 kilometers",
+        ),
+        # An x typed between two numbers is the times sign.
+        (r"4.35\text{X}10^2", "4.35 times 10 squared"),
+        (r"\text{C}=\text{O}", "C double bond O"),
+        (r"\frac{dy}{dx}", "d y over d x"),
+        # a letter in brackets, a sign or a capital over an accent is no power
+        (r"A^{[k-1]}", "cap A superscript open bracket k minus 1 close bracket"),
+        (r"0^{+}", "0 superscript plus"),
+        (r"\dot{q}^{A}", "q dot superscript cap A"),
+        # scripts on the second bar of a norm are its own, not limits
+        (r"\|f\|_{L}^2", "the norm of f end norm sub cap L end sub squared"),
+        # an upright letter is said as an italic one is
+        (r"T_{\text{F}}", "cap T sub cap F"),
+        # a label over a sign ends before what follows
+        (r"X \xrightarrow{f} Y", "cap X right arrow with f above, cap Y"),
+        (r"\mathrm{Re}\{H\}", "the real part of open brace cap H close brace"),
+        # units: a product below the line, a word, a letter that is another unit too
+        (r"5\ \text{J/kg}{\cdot}\text{K}", "5 joules per kilogram kelvin"),
+        (r"2\ \text{J/photon}", "2 joules per photon"),
+        (r"0.512\ \text{K/m}", "0.512 K/m"),
+        (r"10\text{V}", "10 volts"),
         # a comma between thousands is the number's, between two numbers a comma
         (r"30{,}000 + 1,234", "30,000 plus 1 comma 234"),
     ],

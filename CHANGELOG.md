@@ -46,8 +46,9 @@
 - A list item, and a definition, holds its own blocks: a paragraph, display equation, table or figure
   under "2." stands inside item 2, on the page and in every download, and the list goes on after it.
 - The title of a file with no usable title of its own is its first top heading, which is then the
-  page's one top heading and not said twice. The first of a numbered series ("II. Methods" before
-  "III. Results") names a section, so then the file name is the title. No heading level is skipped
+  page's one top heading and not said twice. A heading that is one of several at its level, or the
+  first of a numbered series ("II. Methods" before "III. Results"), names a section, so then the file
+  name is the title. No heading level is skipped
   under a title that is added.
 - A picture with no number of its own is "picture 2 of 5", not "figure 2 of 5", which sounds like a
   printed number.
@@ -70,6 +71,21 @@
 - Listen says a merged table cell under every column, and in every row, it covers.
 - Speech 8: a unit typed as text with powers ("J mol^-1 K^-1") is "joules per mole kelvin", "1 ∼ 10" is
   "1 to 10", the square that ends a proof is "end of proof", and a matrix with dots says no size.
+- Speech 8 says a sign as it is printed unless the formula itself proves what it means. `[X]` is
+  "open bracket cap X close bracket", not "the concentration of"; an arrow is "reacts to form" only
+  between two species; bars round a capital are bars, and one formula says all its bars one way; a
+  cross in a product with a vector is "cross"; "tilde sign", "equals with a dot above" and "circled
+  plus" replace guesses.
+- Speech 8: a fraction says "end fraction" whenever something follows it, and one with a product below
+  the line says where it starts too ("the fraction a over b c end fraction"). `{}^1/_2` is a fraction.
+- Speech 8: a label over or under a sign says where it ends; an element symbol made of two others is
+  said by its name ("cobalt", not "C o"); a lone capital in a unit's place is not a unit.
+- Speech 8: more units are said as words (angstroms, millimeters of mercury, atomic mass units, "joules
+  per photon"), and a ruled grid of unit conversions is a fraction of products.
+- Lists that stand beside each other stay separate lists; choices with no printed letters get none; two
+  equations on two lines of a table cell stay on two lines, in Word too.
+- A table the page reader read keeps every row heading it marked, so it asks no question about them.
+- Text read from the picture takes no bold or italics from the PDF's hidden text layer.
 - LaTeX: the whole standard AMS symbol set converts (`\geqq` and the rest), and so do sized braces
   before a letter (`\big\{a`).
 - A page whose reading of a formula was empty no longer stops the conversion.

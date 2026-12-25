@@ -90,6 +90,7 @@ from readablestem.core.types import (
     inline_marker,
 )
 from readablestem.pipeline import (
+    assemble,
     equation_step,
     figure_details,
     figure_step,
@@ -379,12 +380,21 @@ def keep_head(piece: Piece, frame: BBox) -> None:
     """Put the running head the reader left out back at the top of `piece`, the document's first
     page. A head repeats what the document is (the course, the sheet's number, the day it is due),
     so it is read once, where the document starts, and left out of the pages after it. The words
-    are the PDF's own lines, never the report's; words the page has already are not said twice."""
+    are the PDF's own lines, or the report's where those are the same characters (a raised "th" is
+    a line of its own in the PDF); words the page has already are not said twice."""
     by_number = {line.number: line for line in piece.request.layer}
     height = frame[3] - frame[1]
     said = _letters(_source_text(Node("#root", children=list(piece.answer.nodes))))
     kept: list[int] = []
+    read: dict[int, str] = {}  # (by its first line: a head as the reader read it)
     for entry in piece.answer.report.left_out:
+        cited = [n for n in _cited_lines(entry.get("where") or "") if n in by_number]
+        words = " ".join((entry.get("what") or "").partition(": ")[2].split())
+        printed = "".join(by_number[n].stored for n in cited)
+        if len(cited) > 1 and sorted("".join(words.split())) == sorted("".join(printed.split())):
+            read[min(cited)] = words
+            for number in cited[1:]:
+                by_number.pop(number)
         for number in _cited_lines(entry.get("where") or ""):
             line = by_number.get(number)
             if line is None or line.bbox[3] - frame[1] > _HEAD_BAND * height:
@@ -394,7 +404,9 @@ def keep_head(piece: Piece, frame: BBox) -> None:
                 kept.append(number)
                 said += words
     if kept:
-        words = ", ".join(" ".join(by_number[n].stored.split()) for n in sorted(kept))
+        words = ", ".join(
+            read.get(n) or " ".join(by_number[n].stored.split()) for n in sorted(kept)
+        )
         source = ",".join(f"L{n}" for n in sorted(kept))
         piece.answer.nodes.insert(0, Node("p", {"data-src": source}, children=[words]))
 
@@ -621,10 +633,16 @@ class _Text:
 
 def _break(out: _Text) -> None:
     """A line break in `out` (as a `br` is), unless its words are empty or end in a space."""
-    if out.text and not out.text[-1].isspace():
+    after_maths = bool(out.maths) and out.maths[-1][0] == len(out.text)
+    if after_maths or (out.text and not out.text[-1].isspace()):
         start = len(out.text)
         out.add(" ")
         out.run("break", start)
+
+
+def _lines(text: str) -> str:
+    """`text` with its spaces made single and its line ends (`\\n`) kept."""
+    return "\n".join(" ".join(line.split()) for line in text.split("\n"))
 
 
 _WIDE_AROUND = re.compile(
@@ -1509,8 +1527,10 @@ class _Walker:
         """A list. `head`: printed labels that start the first item's words. The list's own
         label is a paragraph before it in the page's flow (`flow`), else it starts its first
         item's words; a label between items starts the next one's. True when an item took `head`
-        (or there was none)."""
+        (or there was none). A list right after another one in the same place says that it is
+        a list of its own (`Element.list_start`)."""
         deeper = replace(ctx, level=ctx.level + 1)
+        start = len(self.builder.elements)
         mine: list[Node] = []  # (the nodes whose labels this list put in `head`)
         if _has_label(node) and id(node) not in self.labels_text:
             if flow:
@@ -1524,7 +1544,9 @@ class _Walker:
             taken = False
             if isinstance(child, Node) and child.tag == "li":
                 index += 1
-                taken = self.list_item(child, deeper, ordered=ordered, index=index, head=head)
+                # (answer choices with no printed letter are given none)
+                counted = ordered and "options" not in node.classes
+                taken = self.list_item(child, deeper, ordered=counted, index=index, head=head)
             elif isinstance(child, Node) and child.tag in {"ul", "ol"}:  # a list in a list
                 taken = self.list_block(child, deeper, ordered=child.tag == "ol", head=head)
             elif isinstance(child, Node) and _bare(child) and _has_label(child):  # (between items)
@@ -1538,7 +1560,34 @@ class _Walker:
                 mine = []
         if head:  # (no item took them: they went with the list's missing words)
             self.labels_text.difference_update(id(n) for n in mine)
+        self._starts(start, min(MAX_LEVEL, max(1, deeper.level)))
         return not head
+
+    def _starts(self, start: int, level: int) -> None:
+        """The list written from `start` on, `level` deep, is marked as one of its own when a list
+        stands right before it in the same place, unless its number goes on from that one's (one
+        printed list, written as two)."""
+        elements = self.builder.elements
+
+        def item(at: int) -> bool:
+            return elements[at].kind is Kind.LIST_ITEM and elements[at].list_level == level
+
+        first = next((i for i in range(start, len(elements)) if item(i)), None)
+        if first is None:
+            return
+        for at in range(first - 1, -1, -1):
+            if item(at):
+                if not assemble.goes_on(elements[at], elements[first]):
+                    elements[first] = elements[first].model_copy(update={"list_start": True})
+                return
+            element = elements[at]
+            inside = (
+                (element.list_level or 1) > level
+                if element.kind is Kind.LIST_ITEM
+                else (element.item_level or 0) >= level or element.display == "inline"
+            )
+            if not inside:
+                return
 
     def list_item(
         self, node: Node, ctx: _Ctx, *, ordered: bool, index: int, head: str = ""
@@ -1710,7 +1759,7 @@ class _Walker:
         self.inline(cell.children, "", self.builder.box, out)
         # (the space before a formula that ends the cell stands between the two)
         ends_in_maths = bool(out.maths) and out.maths[-1][0] == len(out.text)
-        text = out.text if ends_in_maths and out.text.strip() else out.text.rstrip()
+        text = out.text if ends_in_maths else out.text.rstrip()
         if cell.attrs.get("data-medium") == "handwritten" and medium != "handwritten" and text:
             out.run("handwritten", 0)
         runs = [r for r in out.runs if r.end <= len(text)]
@@ -1720,13 +1769,15 @@ class _Walker:
         ]
         if not maths:
             return text, "", _CellMarks(notes, runs, [r for r in out.refs if r[1] <= len(text)])
-        if len(maths) == 1 and not text:
+        if len(maths) == 1 and not text.strip():
             return "", maths[0][1], _CellMarks(notes, [])
         if not any(table_step.is_maths(latex) for _, latex in maths):
             # (letters and numbers alone, as the unit in "Velocity (c)": words where they stand)
             written = [(at, latex.strip()) for at, latex in out.maths or [] if latex.strip()]
             return self._cell_words(out.text, written, notes, runs, out.refs)
         struck = [r for r in runs if r.kind == "deleted"]
+        ends = {i for r in runs if r.kind == "break" for i in range(r.start, r.end)}
+        line = "".join("\n" if i in ends else c for i, c in enumerate(text))
         bounds = sorted(
             {0, len(text), *(at for at, _ in maths), *(x for r in struck for x in (r.start, r.end))}
         )
@@ -1736,12 +1787,12 @@ class _Walker:
             while waiting and waiting[0][0] <= at:
                 parts.append(waiting.pop(0)[1])
             if not text[at:end].strip():
-                if text[at:end] and parts and waiting:
+                if parts and waiting and "\n" in line[at:end]:
+                    parts.append("\\text{\n}")
+                elif text[at:end] and parts and waiting:
                     parts.append("\\quad" if _GAP in text[at:end] else "\\ ")
                 continue
-            escaped = re.sub(
-                r"([%#&_$])", r"\\\1", re.sub(r"[\\{}^~]", " ", " ".join(text[at:end].split()))
-            )
+            escaped = re.sub(r"([%#&_$])", r"\\\1", re.sub(r"[\\{}^~]", " ", _lines(line[at:end])))
             before = " " if text[at].isspace() and parts else ""
             after = " " if text[end - 1].isspace() else ""
             body = f"\\text{{{before}{escaped}{after}}}"
@@ -2050,7 +2101,7 @@ class _Walker:
                     output = table_step.TableOutput(
                         is_data_table=True, caption="", rows=image_page._grid_rows(rows)
                     )
-                    grid = table_step.grid_from_output(output, caption=words)
+                    grid = table_step.grid_from_output(output, caption=words, page_read=True)
                 if grid is None:  # (no rows, or none that make a grid: nothing of it is kept)
                     self._drop(read)
                     if _has_words(child):

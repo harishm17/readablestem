@@ -154,7 +154,10 @@ def cell_pieces(latex: str | None) -> list[Piece] | None:
     if not latex or ("\\text" not in latex and "\\mbox" not in latex and "\\textrm" not in latex):
         return None
     pieces = _split(latex)
-    if pieces is None or not any(p.kind == "text" and p.value.strip() for p in pieces):
+    # (the end of a printed line between two formulas stands between them as a word does)
+    if pieces is None or not any(
+        p.kind == "text" and (p.value.strip() or "\n" in p.value) for p in pieces
+    ):
         return None
     if any(p.kind == "math" and not _brackets_balanced(p.value) for p in pieces):
         return None

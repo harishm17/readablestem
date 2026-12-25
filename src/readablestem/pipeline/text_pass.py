@@ -79,6 +79,7 @@ import pymupdf
 
 from readablestem.core.page_checks import make
 from readablestem.core.types import (
+    IMAGE_PAGE_REASON,
     INLINE_MARKER_RE,
     BBox,
     DocumentResult,
@@ -1099,9 +1100,12 @@ def style_runs(element: Element, aligner: _Aligner) -> list[Run]:
     equation owns the letters it took as variables) and one italic letter is not a run (a
     variable the equation path left in the text), and a run is kept only when it has a letter
     or a digit. A PDF with no italic face has no italic glyph, so it has no italic runs.
-    A code block and a glossary entry (written as a term and a definition) get none."""
+    A code block and a glossary entry (written as a term and a definition) get none, and nor
+    does an element read from the page picture: its reader marked the words it saw set apart."""
     text = element.text or ""
     if element.preformatted or element.term_end is not None or not text:
+        return []
+    if IMAGE_PAGE_REASON in element.reasons:
         return []
     candidates = aligner.glyphs_in(element)
     if not any(g.bold or g.italic or g.mono for g in candidates):
