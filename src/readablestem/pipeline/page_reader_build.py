@@ -371,6 +371,38 @@ def _cited_lines(src: str) -> list[int]:
     return numbers
 
 
+# A running head stands in this share of the page's height at the top.
+_HEAD_BAND: Final = 0.15
+
+
+def keep_head(piece: Piece, frame: BBox) -> None:
+    """Put the running head the reader left out back at the top of `piece`, the document's first
+    page. A head repeats what the document is (the course, the sheet's number, the day it is due),
+    so it is read once, where the document starts, and left out of the pages after it. The words
+    are the PDF's own lines, never the report's; words the page has already are not said twice."""
+    by_number = {line.number: line for line in piece.request.layer}
+    height = frame[3] - frame[1]
+    said = _letters(_source_text(Node("#root", children=list(piece.answer.nodes))))
+    kept: list[int] = []
+    for entry in piece.answer.report.left_out:
+        for number in _cited_lines(entry.get("where") or ""):
+            line = by_number.get(number)
+            if line is None or line.bbox[3] - frame[1] > _HEAD_BAND * height:
+                continue
+            words = _letters(line.stored)
+            if len(words) > 2 and words not in said:
+                kept.append(number)
+                said += words
+    if kept:
+        words = ", ".join(" ".join(by_number[n].stored.split()) for n in sorted(kept))
+        source = ",".join(f"L{n}" for n in sorted(kept))
+        piece.answer.nodes.insert(0, Node("p", {"data-src": source}, children=[words]))
+
+
+def _letters(text: str) -> str:
+    return "".join(ch for ch in text.casefold() if ch.isalpha())
+
+
 def _text_of_lines(src: str | None, layer: Sequence[LayerLine], labels: Sequence[str]) -> str:
     """What the PDF stores for a display formula: the lines its block cites, without the
     formula's printed number (on its own line, or in brackets at the end of one)."""
@@ -544,6 +576,9 @@ def _carrier(units: tuple[int, int, int, int] | None = None, **fields: object) -
 # ------------------------------------------------------------------------------ the text
 
 
+_GAP: Final = "\u2003"
+
+
 @dataclass
 class _Text:
     """The words of a block: its text (inline equations as markers), the runs on it, the
@@ -567,9 +602,16 @@ class _Text:
     def add(self, piece: str) -> None:
         if not piece:
             return
-        if not self.raw and piece[0].isspace() and (not self.text or self.text[-1].isspace()):
-            piece = piece.lstrip()
-        self.text += piece
+        # (a cell's formula is not in the words: the space after it stands beside the one before)
+        beside = bool(self.maths) and self.maths[-1][0] == len(self.text)
+        spaced = not beside and (not self.text or self.text[-1].isspace())
+        self.text += piece.lstrip() if spaced and not self.raw else piece
+
+    def gap(self) -> None:
+        """A wide gap in a line (`\\quad` between two formulas): one em space."""
+        if self.text:
+            self.text = self.text[:-1] if self.text[-1] == " " else self.text
+            self.text += _GAP
 
     def run(self, kind: str, start: int, alt: str = "") -> None:
         end = len(self.text)
@@ -583,6 +625,19 @@ def _break(out: _Text) -> None:
         start = len(out.text)
         out.add(" ")
         out.run("break", start)
+
+
+_WIDE_AROUND = re.compile(
+    r"((?:\\q?quad(?![A-Za-z])\s*)*)(.*?)((?:\s*\\q?quad(?![A-Za-z]))*)", re.S
+)
+
+
+def _wide_space_around(latex: str) -> tuple[bool, str, bool]:
+    r"""`\qquad nV = N`: the formula, and whether a wide space stands before it and after it. The
+    space is the line's, not the formula's; one that is nothing else is a gap in the words."""
+    found = _WIDE_AROUND.fullmatch(latex.strip())
+    assert found is not None
+    return bool(found[1]), found[2], bool(found[3])
 
 
 class _Walker:
@@ -740,8 +795,13 @@ class _Walker:
 
     def _math(self, latex: str, parent_id: str, box: BBox, out: _Text) -> None:
         latex, labels = split_tags(latex)
-        if latex.strip() or not labels:  # (`\(\tag{1}\)` has no formula, only its number)
+        before, latex, after = _wide_space_around(latex)
+        if before:
+            out.gap()
+        if latex.strip() or not (labels or before):  # (`\(\tag{1}\)` has no formula)
             self._formula(latex, parent_id, box, out)
+        if after:
+            out.gap()
         out.add(self._tag_words(labels))
 
     def _formula(self, latex: str, parent_id: str, box: BBox, out: _Text) -> None:
@@ -772,6 +832,8 @@ class _Walker:
             update["alternatives"] = alternatives
         out.equations.append(element.model_copy(update=update))
         out.add(inline_marker(element.id))
+        # (a mark the reader wrote inside the formula ends the sentence the formula is in)
+        out.add(equation_step.split_trailing_punctuation(equation_step.read_latex(clean))[1])
 
     def _inline_node(self, node: Node, parent_id: str, box: BBox, out: _Text) -> None:
         tag = node.tag
@@ -1646,7 +1708,9 @@ class _Walker:
         out = _Text(context=medium, maths=[], doubts=self._sink)  # (its doubts: the host's)
         out.add(f"{lead}{self._lead(cell)}")
         self.inline(cell.children, "", self.builder.box, out)
-        text = out.text.rstrip()
+        # (the space before a formula that ends the cell stands between the two)
+        ends_in_maths = bool(out.maths) and out.maths[-1][0] == len(out.text)
+        text = out.text if ends_in_maths and out.text.strip() else out.text.rstrip()
         if cell.attrs.get("data-medium") == "handwritten" and medium != "handwritten" and text:
             out.run("handwritten", 0)
         runs = [r for r in out.runs if r.end <= len(text)]
@@ -1672,11 +1736,15 @@ class _Walker:
             while waiting and waiting[0][0] <= at:
                 parts.append(waiting.pop(0)[1])
             if not text[at:end].strip():
+                if text[at:end] and parts and waiting:
+                    parts.append("\\quad" if _GAP in text[at:end] else "\\ ")
                 continue
             escaped = re.sub(
                 r"([%#&_$])", r"\\\1", re.sub(r"[\\{}^~]", " ", " ".join(text[at:end].split()))
             )
-            body = f"\\text{{{escaped} }}"
+            before = " " if text[at].isspace() and parts else ""
+            after = " " if text[end - 1].isspace() else ""
+            body = f"\\text{{{before}{escaped}{after}}}"
             crossed = any(r.start <= at and end <= r.end for r in struck)
             parts.append(f"\\cancel{{{body}}}" if crossed else body)
         parts.extend(latex for _, latex in waiting)

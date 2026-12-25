@@ -226,6 +226,11 @@ _SPACE = re.compile(r"\s+")
 _BEFORE_PUNCT = re.compile(r" ([,;:!?)]|\.(?!\d))")
 BREAK = "\ue000"  # a <br> inside text: a pause, said as a comma unless punctuation is there
 _BREAKS = re.compile(rf"(?:\s*{BREAK})+\s*")
+# The start and end of a formula inside text: two with only a space between them stand apart on
+# the page, and said without a pause they are one ("C sub V equals V c sub V n V equals N").
+_MATH, _END_MATH = "\ue005", "\ue006"
+_APART = re.compile(rf"{_END_MATH}\s+{_MATH}|\u2003")  # (an em space is a wide gap in a line)
+_MATH_MARK = re.compile(f"[{_MATH}{_END_MATH}]")
 _PAUSE = re.compile(rf"([.,;:!?])?{BREAK}")
 
 
@@ -253,12 +258,15 @@ def _script_words(text: str) -> str:
     return _SCRIPT_MARK.sub(lambda m: f" {_SCRIPT_WORDS[m.group(0)]} ", text)
 
 
+_LEFT_MARK = re.compile(r"^[.,;:](?:\s+|$)")
+
+
 def _words(text: str) -> str:
     # Superscript characters (a table cell's or a caption's "10⁸") are said as a <sup> is.
     text = script_marks.RAISED_RUN.sub(
         lambda m: f"\ue001{unicodedata.normalize('NFKC', m[0])}\ue002", text
     )
-    text = _script_words(text)
+    text = _MATH_MARK.sub("", _APART.sub(BREAK, _script_words(text)))
     text = _BREAKS.sub(BREAK, _SPACE.sub(" ", text)).strip(f" {BREAK}")
     text = _PAUSE.sub(lambda m: f"{m.group(1) or ','} ", text)
     return _BEFORE_PUNCT.sub(r"\1", _SPACE.sub(" ", text).strip())
@@ -424,7 +432,8 @@ class _Transcript:
         )
 
     def paragraph(self, text: str, kind: str = "paragraph", role: str = _PARAGRAPH) -> None:
-        text = _words(text)
+        # (a mark that ends the formula printed above these words is not one of them)
+        text = _LEFT_MARK.sub("", _words(text))
         held = self._held
         self._held = set()
         if not text:
@@ -466,7 +475,7 @@ class _Transcript:
         tag = node.tag
         if tag == "math":
             self._held.add("equation")
-            return f" {self.math_speech(node) or NO_READING} "
+            return f" {_MATH}{self.math_speech(node) or NO_READING}{_END_MATH} "
         if tag == "br":
             return BREAK
         if tag == "img":
@@ -612,7 +621,7 @@ class _Transcript:
                 self.add(LISTEN_LABELS["page-break"], node.get("aria-label"), "page-break")
             return
         if tag == "pre":
-            return self.add(LISTEN_LABELS["code"], self._plain(node), "code")
+            return self.add(LISTEN_LABELS["code"], self._plain(node).replace("\n", BREAK), "code")
         if tag == "blockquote":
             self.add(LISTEN_LABELS["quote"], "", "quote")
             self.walk(node, depth)

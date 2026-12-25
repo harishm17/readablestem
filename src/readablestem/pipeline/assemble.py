@@ -553,6 +553,46 @@ def _clean_lang(lang: str) -> str:
     return lang if _LANG.fullmatch(lang) else "en"
 
 
+_SUPERSCRIPTS = str.maketrans("0123456789+-\u2212", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻")
+_SUBSCRIPTS = str.maketrans("0123456789+-\u2212", "₀₁₂₃₄₅₆₇₈₉₊₋₋")
+_IN_A_LINE = frozenset({"math", "mrow", "mstyle", "mi", "mn", "mo", "mtext"})
+
+
+def _in_a_line(node: XmlElement) -> str | None:
+    """The characters of a formula that is one line of them ("\u03b2", "A[1..n]"), with raised and
+    lowered numbers as Unicode writes them ("x\u00b2"); None for any other formula."""
+    tag = _split_tag(node.tag)[1]
+    kids = [_in_a_line(kid) for kid in node]
+    if any(kid is None for kid in kids):
+        return None
+    words = [kid for kid in kids if kid is not None]
+    if tag == "mspace":
+        return " "
+    if tag in _IN_A_LINE:
+        return _ALT_CONTROL.sub("", node.text or "") + "".join(words)
+    if tag in {"msub", "msup"} and len(words) == 2:
+        moved = words[1].translate(_SUBSCRIPTS if tag == "msub" else _SUPERSCRIPTS)
+        return None if set(moved) & set(words[1]) else words[0] + moved
+    return None
+
+
+def plain_words(text: str, fixes: Mapping[str, Fix]) -> str:
+    """A heading's text where no maths can stand (the page's title, the contents list): each
+    formula as its characters when it is one line of them, else as it is read aloud."""
+
+    def formula(marker: re.Match[str]) -> str:
+        fix = fixes.get(marker[1])
+        if fix is None or fix.equation is None or fix.status in NOT_CONVERTED:
+            return "[equation]"
+        try:
+            line = _in_a_line(SafeET.fromstring(fix.equation.mathml))
+        except (ParseError, DefusedXmlException, ValueError):
+            line = None
+        return (line or "").strip() or fix.equation.speech.strip() or "[equation]"
+
+    return " ".join(INLINE_MARKER_RE.sub(formula, text).split())
+
+
 def _clean_title(title: str | None) -> str:
     text = INLINE_MARKER_RE.sub("[equation]", title or "")
     text = " ".join(text.split())
@@ -1167,7 +1207,7 @@ def title_plan(
         if element.kind is Kind.HEADING:
             level, text = heading_parts(element, first.get(element.id))
             if level is not None:
-                written.append((element.id, outline.write(level), text))
+                written.append((element.id, outline.write(level), plain_words(text, first)))
     top = min((level for _, level, _ in written), default=1)
     tops = [entry for entry in written if entry[1] == top]
     series = _series(tops[0][2]) if tops else None
@@ -1455,7 +1495,6 @@ class _Renderer:
                         *self.siblings(_nested(run)),
                     ]
                 )
-                self.medium = run[-1][0].medium
                 continue
             chunks.extend(self.standing(first, self.lead))
             i += 1
@@ -1512,6 +1551,8 @@ class _Renderer:
         picture's, and its description is not handwritten."""
         if element.kind is Kind.FIGURE or element.display == "inline":
             return []
+        if element.kind is Kind.LIST_ITEM and not (element.text or "").strip():
+            return []  # (an item with no words of its own: what stands in it says its medium)
         if element.medium == self.medium:
             return []
         self.medium = element.medium
@@ -1631,7 +1672,7 @@ class _Renderer:
             text = entry.text or ""
             end = entry.term_end or 0
             attrs = self.id_attr(entry.id) + inline_text.passage_attrs(entry)
-            page = self.page_mark(entry)
+            page = self.page_mark(entry) + "".join(self.medium_note(entry))
             term = self.part(entry, 0, end, without="strong")  # the whole term is bold
             said = self.part(entry, end, len(text))
             out.append(
@@ -1694,6 +1735,7 @@ class _Renderer:
             # (its page marker is asked before what stands in it is written, so the markers
             # come in reading order: once per page)
             page = self.page_mark(item)
+            medium = "".join(self.medium_note(item))
             shown = _escape(item.list_marker or "")
             if item.list_marker_bold:  # set in bold on the page, as a bold run of its words is
                 shown = f"<strong>{shown}</strong>"
@@ -1701,7 +1743,7 @@ class _Renderer:
             text = self.rich(item.text or "", item)
             item_attrs = self.id_attr(item.id) + inline_text.passage_attrs(item)
             within = "".join(self.siblings(inside))
-            lis.append(f"<li{item_attrs}>{page}{marker}{text}{within}</li>")
+            lis.append(f"<li{item_attrs}>{page}{medium}{marker}{text}{within}</li>")
         return f"<{style.tag}{attrs}>{''.join(lis)}</{style.tag}>"
 
     def heading(self, element: Element) -> str:
@@ -1728,7 +1770,7 @@ class _Renderer:
         if level == 1:  # the skip link jumps here, and focus moves with it (not a tab stop)
             attrs += ' tabindex="-1"'
             self.h1_id = anchor
-        plain = " ".join(INLINE_MARKER_RE.sub("[equation]", text).split())
+        plain = plain_words(text, self.fixes)
         if plain:
             self.toc.append(navigation.TocEntry(level, anchor, plain))
         return f"<h{level}{attrs}>{self.rich(text, element)}</h{level}>"
@@ -2006,31 +2048,55 @@ def code_steps(body: str) -> list[tuple[int, str]]:
     (the printed indentation, numbers usually left-aligned, sub-steps "a.") and a person editing
     the block in review (anything). A line's level is the rank of its position among the
     distinct positions of the block, so the nesting is the page's own and not a count of
-    spaces. When the numbers on the numbered lines (rising down the block, on at least half of
-    its lines) all end in one column they are a gutter, and the position is where the words
-    start; otherwise it is where the line's first token starts, so numbers of different widths
-    do not move their steps. A marker stays in front of its words."""
+    spaces. Numbers that rise down the block, on at least half of its lines, and stand in one
+    column (all end in it, or all start in it) are a gutter: the position is where the words
+    start (`_after_gutter`), and a line without a number is the rest of the line above it
+    (`_wraps`). Otherwise the position is where the line's first token starts, so numbers of
+    different widths do not move their steps. A marker stays in front of its words."""
     lines = [_expand_indent(line.rstrip()) for line in body.split("\n") if line.strip()]
     markers = [_STEP_MARKER.match(line) for line in lines]
     numbered = [m for m in markers if m is not None and m.group("number")]
     values = [int(m.group("number")) for m in numbered]
-    gutter = (
-        len(values) >= max(2, len(lines) // 2)
-        and values == sorted(set(values))
-        and len({m.end("marker") for m in numbered}) == 1
-    )
+    rising = len(values) >= max(2, len(lines) // 2) and values == sorted(set(values))
+    gutter = rising and 1 in {
+        len({m.end("marker") for m in numbered}),
+        len({m.start("marker") for m in numbered}),
+    }
+    starts = _after_gutter(numbered) if gutter else {}
+    # (bare numbers one by one are the numbers of the printed lines, not of steps with a body)
+    listing = gutter and values == list(range(values[0], values[0] + len(values)))
+    listing = listing and not any(m.group("marker").endswith((".", ")")) for m in numbered)
     parts: list[tuple[int, str]] = []  # (position, words with their marker)
     for line, marker in zip(lines, markers, strict=True):
         if marker is None:
             words = line.lstrip(" ")
-            parts.append((len(line) - len(words), words))
+            if listing and parts and _STEP_MARKER.match(parts[-1][1]) and _wraps(parts[-1][1]):
+                parts[-1] = (parts[-1][0], f"{parts[-1][1]} {words}")
+            else:
+                parts.append((len(line) - len(words), words))
         else:
-            rest = line[marker.end() :]
-            words = f"{marker.group('marker')} {rest.lstrip(' ')}".rstrip()
-            start = marker.end() + len(rest) - len(rest.lstrip(" ")) if gutter else None
-            parts.append((marker.start("marker") if start is None else start, words))
+            words = f"{marker.group('marker')} {line[marker.end() :].lstrip(' ')}".rstrip()
+            parts.append((starts.get(line, marker.start("marker")), words))
     ranks = {width: rank for rank, width in enumerate(sorted({w for w, _ in parts}))}
     return [(ranks[width], words) for width, words in parts]
+
+
+def _after_gutter(numbered: list[re.Match[str]]) -> dict[str, int]:
+    """Where the words of each numbered line start, after its number: the column, or, when each
+    number has the same room after it whatever its width ("9 x", "10 x"), that room. The one
+    that gives fewer indents is how the lines were written."""
+    columns = {m.string: len(m.string) - len(m.string[m.end() :].lstrip(" ")) for m in numbered}
+    rooms = {m.string: columns[m.string] - len(m.group("marker")) for m in numbered}
+    return min(columns, rooms, key=lambda found: len(set(found.values())))
+
+
+_OPENS_A_BLOCK = re.compile(r"(?:[:;{.]|\b(?:do|then|else|begin|repeat|loop|try))\s*$", re.I)
+
+
+def _wraps(line: str) -> bool:
+    """Can the next line be the rest of this one: does this one end neither a statement nor the
+    opening of a block?"""
+    return _OPENS_A_BLOCK.search(line) is None
 
 
 def _expand_indent(line: str) -> str:
@@ -2045,24 +2111,25 @@ OL_OPEN = '<ol role="list">'
 
 
 def _nested_steps(steps: list[tuple[int, str]]) -> str:
-    """Steps (level, HTML) as nested ordered lists with no marker of their own. A step cannot
-    sit more than one list deeper than the one before it (a jump is cut to one level)."""
+    """Steps (level, HTML) as nested ordered lists with no marker of their own. A step deeper
+    than the one before it is in a list inside it, however much deeper; steps of one level under
+    the same step are in one list."""
     out: list[str] = []
-    depth = 0  # lists open
+    levels: list[int] = []  # of the lists open
     for level, html in steps:
-        level = min(level, depth)
-        if depth == 0:
-            out.append(OL_OPEN)
-            depth = 1
-        elif level + 1 > depth:
+        closed = 0
+        while len(levels) > 1 and level < levels[-1] and level <= levels[-2]:
+            levels.pop()
+            closed += 1
+        if not levels or level > levels[-1]:
             out.append(OL_OPEN)  # inside the step before it, which stays open
-            depth += 1
+            levels.append(level)
         else:
-            out.append("</li>" + "</ol></li>" * (depth - level - 1))
-            depth = level + 1
+            out.append("</li>" + "</ol></li>" * closed)
+            levels[-1] = level
         out.append(f"<li>{html}")
-    if depth:
-        out.append("</li>" + "</ol></li>" * (depth - 1) + "</ol>")
+    if levels:
+        out.append("</li>" + "</ol></li>" * (len(levels) - 1) + "</ol>")
     return "".join(out)
 
 

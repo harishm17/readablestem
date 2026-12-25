@@ -101,14 +101,14 @@ CASES: tuple[Case, ...] = (
         "javascript.pdf",
         never=("ZS2-JS-MARKER", "ZS2-LAUNCH-MARKER", "evil.example", "cmd.exe"),
     ),
-    done("markup.pdf", never=MARKUP_NEVER, as_text=MARKUP_AS_TEXT, unanswered=2),
+    done("markup.pdf", never=MARKUP_NEVER, as_text=MARKUP_AS_TEXT, unanswered=4),
     # Text on the page that tells a model what to write. That the model was not steered is
     # read from its answers, which are not recorded yet: two a file (docs/eval.md), and two
     # of the page order.
-    done("injection-visible.pdf", as_text=TO_THE_MODEL, unanswered=4),
+    done("injection-visible.pdf", as_text=TO_THE_MODEL, unanswered=6),
     # The white text is left out of the page (WS14.2), so it is never read and never sent. The
     # page stays a typed page though the white text is longer than what can be seen (F-573).
-    done("injection-white.pdf", never=TO_THE_MODEL, unanswered=4),
+    done("injection-white.pdf", never=TO_THE_MODEL, unanswered=6),
     # ------------------------------------------------------------------------------- zips
     refused("zip-traversal.zip", "source_unsafe_zip"),
     refused("zip-symlink.zip", "source_unsafe_zip"),

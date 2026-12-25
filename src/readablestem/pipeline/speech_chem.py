@@ -268,10 +268,17 @@ def mark_concentrations(root: ET.Element) -> None:
     """Decide "the concentration of" once for the expression: when one `[ x ]` holds a formula
     (`[\\mathrm{H}^+]`, `[\\mathrm{NH}_3]`), every bracket of upright letters in it is a
     concentration (`[\\mathrm{A}^-]`, `[\\mathrm{HA}]`); otherwise none is (`[\\mathrm{M}]x`, a
-    matrix). Marked with `CONCENTRATION`, which `is_element` honours."""
+    matrix). A bracket with a charge of its own (`[\\mathrm{PtCl_6}]^{2-}`) is a complex ion, never
+    a concentration, whose power is a plain number. Marked with `CONCENTRATION`, which
+    `is_element` honours."""
     _join_split_brackets(root)
     _nest_bracket_powers(root)
-    rows = [list(row) for row in root.iter() if len(row) > 2]
+    ions = {
+        id(node[0])
+        for node in root.iter()
+        if node.tag in {"msup", "msubsup"} and len(node) > 1 and _charge_words(node[-1])
+    }
+    rows = [list(row) for row in root.iter() if len(row) > 2 and id(row) not in ions]
     held = [
         (kids[i], i > 0 and _text(kids[i - 1]) in _DELTA, inner)
         for kids in rows

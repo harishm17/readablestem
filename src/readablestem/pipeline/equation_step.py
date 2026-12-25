@@ -451,10 +451,14 @@ _TRAILING_SPACING = re.compile(r"(?:\s|~|\\[,;:! ]|\\q?quad(?![A-Za-z]))+$")
 _NULL_DELIMITER = re.compile(r"\\(?:left|right)(?![A-Za-z])\s*$")
 
 
+# A sign that wants something after it: the "?" of `P_1 = ?` is that, not the end of a question.
+_OPEN_RELATION = re.compile(r"(?:[=<>+\-]|\\(?:approx|leq?|geq?|equiv|neq?|sim|in|to))$")
+
+
 def _without_last_mark(text: str) -> str | None:
     r"""`text` without the sentence mark that ends it and the spacing in front of it, or None
     when none can go: it ends in another character, in a command (`\,` is a space, `\right.` a
-    delimiter), or would be left empty."""
+    delimiter), in the "?" that stands for what is asked (`P_1 = ?`), or would be left empty."""
     if not text or text[-1] not in ",.;:?":
         return None
     backslashes = len(text[:-1]) - len(text[:-1].rstrip("\\"))
@@ -463,6 +467,8 @@ def _without_last_mark(text: str) -> str | None:
     if text[-1] == "." and _NULL_DELIMITER.search(text[:-1]):
         return None  # "\right." is a delimiter, not a full stop
     stripped = _TRAILING_SPACING.sub("", text[:-1])
+    if text[-1] == "?" and _OPEN_RELATION.search(stripped):
+        return None
     return stripped if stripped.strip() else None
 
 
@@ -478,10 +484,17 @@ def strip_trailing_punctuation(latex: str) -> str:
     invisible delimiter that closes (or opens) a brace and is not punctuation either.
     Display equations keep their punctuation: it is part of the line the reader sees.
     """
-    text = latex.rstrip()
+    return split_trailing_punctuation(latex)[0]
+
+
+def split_trailing_punctuation(latex: str) -> tuple[str, str]:
+    """`strip_trailing_punctuation`, with the marks it dropped, for a caller whose text around
+    the equation does not have them."""
+    text, marks = latex.rstrip(), ""
     while (fewer := _without_last_mark(text)) is not None:
+        marks = text[-1] + marks
         text = fewer
-    return text
+    return text, marks
 
 
 # Typesetting artefacts that are not symbols: the dotless i and j a LaTeX accent sits on

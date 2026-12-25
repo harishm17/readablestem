@@ -235,32 +235,39 @@ def shape_general(root: ET.Element) -> None:
 
 # ------------------------------------------------------------------------------ normal form
 
-# Weights browsers ignore on a MathML token. MathML Core (Chromium, and so most readers'
+# Letter styles browsers ignore on a MathML token. MathML Core (Chromium, and so most readers'
 # browsers) draws only mathvariant="normal"; Firefox and Safari honour more. A bold
 # \boldsymbol{\omega} that stays `<mi mathvariant="bold-italic">` is drawn as a plain
 # italic omega there. Written as the Unicode bold code point, every maths font draws it
 # bold and every screen reader says "bold omega". Latin letters already come out that way
 # (\mathbf{d} is U+1D41D); Greek ones, which \mathbf and \boldsymbol turn into an
-# attribute, and digits are the gap this closes.
+# attribute, digits, and what \mathscr and \mathbb{1} leave as one are the gap this closes.
 _BOLD_VARIANTS = frozenset({"bold", "bold-italic"})
+_DRAWN_VARIANTS = _BOLD_VARIANTS | {
+    "script",
+    "bold-script",
+    "fraktur",
+    "bold-fraktur",
+    "double-struck",
+}
 _TOKENS = frozenset({"mi", "mn", "mo"})
 INVISIBLE_TIMES = "⁢"
 PRIMES = frozenset("′″‴⁗")
 _SCRIPTS = frozenset({"msub", "msup", "msubsup"})
 
 
-def _bake_bold(node: ET.Element, inherited: str | None = None, *, script: bool = False) -> None:
-    """Bold and bold-italic tokens as Unicode mathematical bold letters, the `mathvariant`
+def _bake_styles(node: ET.Element, inherited: str | None = None, *, script: bool = False) -> None:
+    """Bold, script, fraktur and double-struck tokens as Unicode's letters, the `mathvariant`
     taken off when it has done its job. The attribute is inherited, as MathML says
     (`<mstyle mathvariant="bold">` over `<mi>`s): read from the containers, applied to the
-    tokens below, and a container's own bold attribute is removed. A token with its own
-    attribute and no bold code point to show it (an operator, a letter Unicode has no bold
+    tokens below, and a container's own attribute is removed. A token with its own
+    attribute and no code point to show it (an operator, a letter Unicode has no such
     form of) keeps the attribute until the rules below. Other variants are left alone. Text
     (`mtext`: `\\textbf{Step 1:}`) is never baked: a word keeps its own letters, which every
     reader says and every search finds, and the element keeps the bold as its attribute."""
     own = node.attrib.get("mathvariant")
-    variant = own if own in _BOLD_VARIANTS else inherited
-    if own is not None and own not in _BOLD_VARIANTS and own != inherited:
+    variant = own if own in _DRAWN_VARIANTS else inherited
+    if own is not None and own not in _DRAWN_VARIANTS and own != inherited:
         variant = None  # another variant overrides what was inherited
     if _local(node) == "mtext":  # text stays text: bold text keeps its letters
         if variant and own is None:
@@ -270,7 +277,8 @@ def _bake_bold(node: ET.Element, inherited: str | None = None, *, script: bool =
         if variant and node.text:
             if node.text.isdigit():  # one is a symbol, more a value (rule 2)
                 symbol = len(node.text) == 1 and not script
-                baked = styled_char(node.text, "bold") if symbol else node.text
+                style = "bold" if variant in _BOLD_VARIANTS else variant
+                baked = styled_char(node.text, style) if symbol else node.text
             else:
                 baked = "".join(
                     ch if ch.isdigit() else styled_char(ch, variant) for ch in node.text
@@ -279,10 +287,10 @@ def _bake_bold(node: ET.Element, inherited: str | None = None, *, script: bool =
                 node.text = baked
                 node.attrib.pop("mathvariant", None)
         return
-    if own in _BOLD_VARIANTS:
+    if own in _DRAWN_VARIANTS:
         del node.attrib["mathvariant"]
     for i, child in enumerate(node):
-        _bake_bold(child, variant, script=script or (i > 0 and _local(node) in _SCRIPTS))
+        _bake_styles(child, variant, script=script or (i > 0 and _local(node) in _SCRIPTS))
 
 
 def _letter(node: ET.Element) -> tuple[str, bool] | None:
@@ -1023,7 +1031,7 @@ def mark_typed_empty_cells(root: ET.Element) -> None:
 
 def normal_form(root: ET.Element) -> None:
     """Write a `math` tree in the normal form (module docstring), in place."""
-    _bake_bold(root)
+    _bake_styles(root)
     words = root.get("intent") not in ALLOWED_INTENTS  # a formula keeps one `mi` per symbol
     for node in list(root.iter()):
         if _local(node) in _ROW_PARENTS:  # a script's or a fraction's children are places

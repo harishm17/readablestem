@@ -77,6 +77,7 @@ def _page(
     box: BBox,
     *,
     exam: bool,
+    first: bool = False,
 ) -> ReaderOutcome:
     model = settings.model_for("page_reader")
     out = ReaderOutcome(number, model=model)
@@ -89,6 +90,7 @@ def _page(
             model=model,
             exam=exam,
             out=out,
+            first=first,
         )
     except BudgetExceeded as exc:
         out.calls += calls_made(exc)
@@ -113,6 +115,7 @@ def _read(
     model: str,
     exam: bool,
     out: ReaderOutcome,
+    first: bool = False,
 ) -> ReaderOutcome:
     whole = page_reader.read_page(client, pdf_bytes, number, model=model, exam=exam)
     out.calls += whole.calls
@@ -138,6 +141,8 @@ def _read(
     if not pieces:
         out.reason = out.reason or "no_answer"
         return out
+    if first:
+        page_reader_build.keep_head(pieces[0], box)
     try:
         for piece in pieces:  # each figure read once more from a close-up of its box
             page_reader_figures.refine(client, pdf_bytes, number, piece, model=out.model, exam=exam)
@@ -217,8 +222,11 @@ def read_pages(
     exam: bool = False,
     concurrency: int = 4,
     on_page: Callable[[int, int], None] | None = None,
+    first: int | None = None,
 ) -> dict[int, ReaderOutcome]:
-    """Every page in `pages` read. A page that raises anything but `BudgetExceeded`,
+    """Every page in `pages` read. `first` is the first page of the document as it is converted:
+    it keeps its running head (`page_reader_build.keep_head`). A page that raises anything but
+    `BudgetExceeded`,
     `ConfigError` or `UnknownModelError` (those propagate, as from every step) is an outcome
     with reason "error": it goes to the image-page path."""
     outcomes: dict[int, ReaderOutcome] = {}
@@ -228,7 +236,13 @@ def read_pages(
     def one(number: int) -> ReaderOutcome:
         try:
             return _page(
-                client, settings, pdf_bytes, number, boxes.get(number, box_default), exam=exam
+                client,
+                settings,
+                pdf_bytes,
+                number,
+                boxes.get(number, box_default),
+                exam=exam,
+                first=number == first,
             )
         except (ConfigError, UnknownModelError):
             raise

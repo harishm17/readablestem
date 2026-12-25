@@ -80,7 +80,7 @@ def test_every_corpus_file_converts_from_the_recording(
 @pytest.mark.skipif(harness.MODE != "offline", reason="a refresh records what the tests ask")
 def test_a_question_that_changed_since_the_recording_fails_by_name(tmp_path: Path) -> None:
     # The same file, asked with less thinking than the recording was made with.
-    changed = {"anthropic_effort_cheap": "high", "anthropic_effort_main": "low"}
+    changed = {"anthropic_step_models": {"page_reader": "claude-sonnet-5-6:low"}}
     site = harness.ReplaySite(tmp_path, model_answers_offline=True, **changed)
     try:
         with pytest.raises(pytest.fail.Exception, match=r"effort .* recorded, .* asked"):

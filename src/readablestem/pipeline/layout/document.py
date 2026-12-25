@@ -129,7 +129,7 @@ REASON_IMAGE_HEADING = "image heading h"
 
 _JUNK_TITLE = re.compile(
     r"^(?:untitled|document\s*\d*$|microsoft\s+(?:word|powerpoint)|powerpoint presentation"
-    r"|slide\s*\d+$|title$|no title$|pubtex output|(?:[a-z]:)?[\\/])"
+    r"|slide\s*\d+$|(?:my\s+)?title$|no title$|pubtex output|(?:[a-z]:)?[\\/])"
     r"|\.(?:pdf|docx?|pptx?|tex|dvi|e?ps|indd|odt|rtf|txt|html?|key)$"
     r"|\[\w+=[^\]]*\]",  # the options of a LaTeX command hyperref left in: "[scale=0.5]logo"
     re.IGNORECASE,

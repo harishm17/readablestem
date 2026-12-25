@@ -217,7 +217,7 @@ def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
                     len(lines) + 1,
                     re.sub(r"\s+", " ", "".join(parts)).strip(),
                     (x0, y0, x1, y1),
-                    tuple((s["font"], char) for s in spans for char in s["text"]),
+                    tuple((s["font"], char) for s in shown for char in s["text"]),
                 )
             )
     return lines

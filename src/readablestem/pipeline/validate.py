@@ -663,8 +663,24 @@ _SPELLINGS = {"dag": r"\dagger", "ddag": r"\ddagger", "mathds": r"\mathbb", "&":
 _SPELLING = re.compile(r"(?<!\\)((?:\\\\)*)\\(?:(dag|ddag|mathds)(?![A-Za-z])|(&))")
 
 
+# Bold digits with a prime or a transpose after them are symbols side by side, not a number: a
+# number has neither (`\mathbf{11}'` is the vector of ones times its transpose).
+# A fraction set as a raised and a lowered number (`{}^1/_2`): nothing else has a subscript on a
+# slash.
+_RAISED_SLASH = re.compile(
+    r"(?:\{\s*\}\s*)?\^\s*(?:\{([^{}]+)\}|(\w))\s*/\s*_\s*(?:\{([^{}]+)\}|(\w))"
+)
+_BOLD_DIGITS = re.compile(
+    r"\\(mathbf|boldsymbol|bm)\s*\{\s*(\d{2,})\s*\}"
+    r"(?=\s*(?:'|\^\s*\{?\s*(?:\\(?:prime|top|intercal)(?![A-Za-z])|(?:\\math\w+\s*\{\s*)?[tT]\b)))"
+)
+
+
 def _rewrite_spellings(latex: str) -> str:
-    r"""`\dag` -> `\dagger`, `\mathds` -> `\mathbb`, `\&` -> `\text{\&}`, outside text."""
+    r"""`\dag` -> `\dagger`, `\mathds` -> `\mathbb`, `\&` -> `\text{\&}`, outside text, and
+    `\mathbf{11}'` -> `\mathbf{1}\mathbf{1}'`."""
+    latex = _RAISED_SLASH.sub(r"\\tfrac{\1\2}{\3\4}", latex)
+    latex = _BOLD_DIGITS.sub(lambda m: "".join(f"\\{m[1]}{{{d}}}" for d in m[2]), latex)
     return sub_outside_text(
         _SPELLING, lambda m: m.group(1) + _SPELLINGS[m.group(2) or m.group(3)], latex
     )

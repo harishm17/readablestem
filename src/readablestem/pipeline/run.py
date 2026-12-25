@@ -1741,13 +1741,15 @@ def _image_pages_pass(
     exam: bool = False,
     reader_kept: Sequence[int] = (),
     reader_only: Sequence[int] = (),
+    first: int | None = None,
 ) -> tuple[dict[int, image_page.Built], ImagePagesSummary | None]:
     """Read the kept pages `pages` (`image_page.kept_reads`) from a picture of each (ADR 0007).
     `reader_kept`: those of `pages` the page reader reads first (`reader_route.Takes.split`; the
     others go the image-page way alone); `reader_only`: pages the page reader takes that the
     image-page path never read (maths pages, mixed pages, over-cap pages with typed text:
     `reader_route`); with `feature_page_reader` off there are none of either.
-    A page the reader gave no usable answer for stays as layout read it.
+    A page the reader gave no usable answer for stays as layout read it. `first`: the first page
+    of the document as it is converted, which keeps its running head.
 
     Returns what was built for the pages that were read, and the summary (None when there
     was no page to read). A page not in the first result stays a kept page. Fails safe: a
@@ -1778,6 +1780,7 @@ def _image_pages_pass(
                 if stage_progress is None
                 else lambda done, total: _send(stage_progress, "pages", done, total)
             ),
+            first=first,
         )
     by_image_page = [
         n
@@ -2035,6 +2038,7 @@ def _convert(
                 exam=options.exam_mode,
                 reader_kept=reader_kept,
                 reader_only=reader_only,
+                first=min(sizes, default=None),
             )
             if order_asked.withheld - image_built.keys():
                 # A page the reader took and did not build stays as layout reads it: it is
