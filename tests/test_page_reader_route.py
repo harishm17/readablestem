@@ -274,7 +274,7 @@ def test_no_word_of_the_answer_is_lost_wherever_the_reader_puts_it(html: str, ke
 
 def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_say():
     """In the PDF's words where the report's leave a blank out, in the report's where they are
-    the same letters; a page label stays out."""
+    the same letters; the page's number stays out of both."""
     lines = {20: "Algebra", 40: "Due 16/3/2018", 60: "Sheet 1", 740: "Name ____ Score ____"}
     lines |= {750: "Dr. Andr´e Roy, Room 1", 760: "Page 1 / 2"}  # noqa: RUF001
     layer = tuple(
@@ -286,8 +286,8 @@ def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_
         '{"page_label": "1", "left_out": ['
         '{"what": "running head", "where": "L1-L3", "why": ""},'
         '{"what": "Footer: Name, Score", "where": "L4", "why": ""},'
-        '{"what": "Footer (Dr. André Roy, Room 1)", "where": "L5", "why": ""},'
-        '{"what": "Footer: Page 1 / 2", "where": "L6", "why": ""}]}</page_report>'
+        '{"what": "Footer (Dr. André Roy, Room 1, Page 1 / 2)", "where": "L5-L6", "why": ""}'
+        "]}</page_report>"
     )
     request = ReaderPage(None, (1, 1), 3, layer)  # type: ignore[arg-type]
     piece = page_reader_build.Piece(answer, request)

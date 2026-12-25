@@ -431,11 +431,12 @@ def keep_head(pieces: Sequence[Piece], frame: BBox) -> None:
                     continue
                 kept_lines = [" ".join(own[n].split()).rstrip(",;") for n in new]
                 words[new[0]] = ", ".join(dict.fromkeys(kept_lines))
-                if new == lines and "__" not in printed:
+                if new == [n for n in lines if own[n]] and "__" not in printed:
                     # the report writes the words after a colon or in brackets, maybe quoted
                     for read in (what.partition(": ")[2], what.partition("(")[2].rstrip(")")):
                         if not _QUOTES.search(printed):
                             read = _QUOTES.sub("", read)
+                        read = _without_page_number(read, label)
                         if _letters(read) == _letters(printed):
                             words[new[0]] = " ".join(read.split())
                 cited += new
