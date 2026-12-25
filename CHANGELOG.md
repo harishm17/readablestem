@@ -83,8 +83,6 @@
   draw; a page that asked for them with `mathvariant` showed plain letters.
 - Listen says a merged table cell under every column, and in every row, it covers. It announces a
   footnote, reads program code one line at a time, and keeps a blank apart from the word before it.
-- The documents of a new account are converted one after another, so two at once cannot together go
-  past its daily share.
 - Speech 8: a unit typed as text with powers ("J mol^-1 K^-1") is "joules per mole kelvin", "1 ∼ 10" is
   "1 to 10", the square that ends a proof is "end of proof", and a matrix with dots says no size.
 - Speech 8 says a sign as it is printed unless the formula itself proves what it means. `[X]` is

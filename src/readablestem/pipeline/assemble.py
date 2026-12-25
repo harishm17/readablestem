@@ -1180,17 +1180,20 @@ def _of_one_series(text: str, others: Iterable[str]) -> bool:
     "II. Methods" of the sections numbered so, "Case (i)" of the cases): does another heading
     start with the same words and another number? A year alone numbers nothing."""
 
-    def read(heading: str) -> tuple[str, str | None, str] | None:
+    def read(heading: str) -> tuple[str, set[str], str] | None:
         found = _IN_A_SERIES.match(heading)
         if found is None:
             return None
         name, kind = found["name"].casefold().strip(" -"), found.lastgroup or ""
         year = not name and re.fullmatch(r"(?:19|20)\d\d", found[kind])
-        return None if year else (name, kind, found[kind])
+        kinds = {kind, "letter"} if kind == "roman" and len(found[kind]) == 1 else {kind}
+        return None if year else (name, kinds, found[kind])  # ("Part C." is a letter too)
 
     mine = read(text)
     theirs = filter(None, map(read, others))
-    return mine is not None and any(mine[:2] == t[:2] and mine[2] != t[2] for t in theirs)
+    return mine is not None and any(
+        mine[0] == t[0] and mine[1] & t[1] and mine[2] != t[2] for t in theirs
+    )
 
 
 def title_plan(

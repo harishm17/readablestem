@@ -575,6 +575,7 @@ def test_the_structure_the_reader_writes_is_the_structure_the_page_has():
     result, _ = convert(
         "<page_html><h1>Problem 1.</h1><ol><li>First step</li><li>Second step</li></ol>"
         "<ol><li>Another start</li></ol>"
+        '<ol><li>of the item before.</li><li data-label="3.">Third step</li></ol>'
         '<ol class="options"><li>Yes</li><li>No</li></ol>'
         "<table><tr><th>Shape</th><th>Area</th></tr>"
         r"<tr><th>Disc</th><th>\(\pi r^2\)<br>in metres</th></tr></table>"
@@ -583,13 +584,13 @@ def test_the_structure_the_reader_writes_is_the_structure_the_page_has():
     )
     page = result.html
     assert result.stats.required_decisions == 0
-    assert len(re.findall(r"<ol\b", page)) == 2
+    assert len(re.findall(r"<ol\b", page)) == 3
     assert re.search(r"<ul\b[^>]*>\s*<li[^>]*>\s*(<span[^>]*>\s*)?Yes", page)
     assert re.search(r"</math>[^<]*(</span>)?\s*<br\s*/?>\s*in metres", page)
     assert len(re.findall(r"<th\b", page)) == 3
     assert not re.search(r"<h1[^>]*>\s*Problem 1", page)
     heard = " ".join(i.say for i in listen.build_transcript(page))
-    assert "Score blank of 5" in heard
+    assert "Score blank of 5" in heard and "1. of the item before" not in heard
 
 
 class OverrunThenHalves:

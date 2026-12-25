@@ -29,7 +29,8 @@ import logging
 import re
 import unicodedata
 from collections import OrderedDict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from html import escape
 from html.parser import HTMLParser
@@ -259,6 +260,14 @@ def _script_words(text: str) -> str:
 
 
 _FOOTNOTE_MARK = re.compile(r"(\d{1,3}|[*∗†‡§¶]+)[.)]?\s+")  # noqa: RUF001
+
+
+def _links_back(node: Node) -> bool:
+    return node.get("role") == "doc-backlink" or any(
+        _links_back(child) for child in node.children if isinstance(child, Node)
+    )
+
+
 _LEFT_MARK = re.compile(r"^[.,;:](?:\s+|$)")
 
 
@@ -406,7 +415,7 @@ class _Transcript:
     ) -> None:
         if self.full:
             return
-        if len(self.items) >= MAX_ITEMS:
+        if len(self.items) >= self._most:
             self.full = True
             note = "The transcript stops here; the file goes on."
             role = LISTEN_LABELS["note"]
@@ -644,9 +653,27 @@ class _Transcript:
         if role == "doc-footnote":
             return self.footnote(node, depth)
         if role == "note" and tag != "p":
-            self.add(LISTEN_LABELS["note"], "", "note")
-            return self.walk(node, depth)
+            with self.speaking(node):
+                self.add(LISTEN_LABELS["note"], "", "note")
+                return self.walk(node, depth)
         self.container(node)
+
+    @contextmanager
+    def speaking(self, node: Node) -> Generator[None]:
+        """What is added inside is in the language of `node`, and a change to another one and
+        back is said."""
+        was, lang = self.lang, node.get("lang")
+        changed = bool(lang) and _primary(lang) != _primary(self.lang or lang)
+        label = LISTEN_LABELS["language-change"]
+        if changed:
+            name = _language_name(lang)
+            self.add(label, name, "language", say=f"Language changes to {name}")
+        self.lang = lang or was
+        yield
+        if changed:
+            back = _language_name(was) if was else "the page language"
+            self.add(label, back, "language", say=f"Language changes back to {back}")
+        self.lang = was
 
     def container(self, node: Node) -> None:
         landmark = _ROLE_LANDMARKS.get(node.get("role")) or _LANDMARKS.get(node.tag)
@@ -662,35 +689,18 @@ class _Transcript:
         name = self.name_of(node) if landmark else ""
         if landmark:
             self.add(landmark, name, "landmark", say=f"{landmark}, {name}" if name else landmark)
-        was, was_label = self.lang, self._label
-        lang = node.get("lang")
-        changed = bool(lang) and _primary(lang) != _primary(self.lang or lang)
-        if changed:
-            self.add(
-                LISTEN_LABELS["language-change"],
-                _language_name(lang),
-                "language",
-                say=f"Language changes to {_language_name(lang)}",
-            )
-        if lang:
-            self.lang = lang
-        self._label = None if node.tag in ("ul", "ol") else was_label
-        sectioned = self._sectioned
-        self._sectioned = sectioned or node.tag in ("article", "section", "aside", "nav", "main")
-        self.walk(node, 0)
-        self._sectioned = sectioned
-        self._label = was_label
-        if changed:
-            back = _language_name(was) if was else "the page language"
-            self.add(
-                LISTEN_LABELS["language-change"],
-                back,
-                "language",
-                say=f"Language changes back to {back}",
-            )
-        self.lang = was
+        was_label, sectioned = self._label, self._sectioned
+        with self.speaking(node):
+            self._label = None if node.tag in ("ul", "ol") else was_label
+            self._sectioned = sectioned or node.tag in (
+                "article", "section", "aside", "nav", "main",
+            )  # fmt: skip
+            self.walk(node, 0)
+            self._sectioned = sectioned
+            self._label = was_label
 
     _sectioned = False
+    _most = MAX_ITEMS
     _lists = 0  # lists open around this point
 
     def _plain(self, node: Node) -> str:
@@ -710,6 +720,7 @@ class _Transcript:
         end is taken for one of the program's own."""
         lines = [line for line in text.split("\n") if line.strip()]
         role, n = LISTEN_LABELS["code"], len(lines)
+        self._most += max(0, n - 1)  # (one block of the file, however many lines)
         for i, line in enumerate(lines, 1):
             place = f"{role} line {i} of {n}" if n > 1 else role
             opening = f"{role}, {n} lines: " if n > 1 else f"{role}: "
@@ -718,12 +729,16 @@ class _Transcript:
 
     def footnote(self, node: Node, depth: int) -> None:
         """A footnote says what it is and its mark ("Footnote 12: ..."), or the mark is heard as
-        the first word of the note ("12 litres")."""
-        first = len(self.items)
-        self.walk(node, depth)
+        the first word of the note ("12 litres"). A number is its mark only where the note
+        links back to it: "100 mL of water is used" starts with an amount."""
+        with self.speaking(node):
+            first = len(self.items)
+            self.walk(node, depth)
         if first < len(self.items) and self.items[first].kind == "paragraph":
             item, role = self.items[first], LISTEN_LABELS["footnote"]
             mark = _FOOTNOTE_MARK.match(item.text)
+            if mark and mark[1].isdigit() and not _links_back(node):
+                mark = None
             text = item.text[mark.end() :] if mark else item.text
             role = f"{role} {mark[1]}" if mark else role
             self.items[first] = replace(item, role=role, text=text, say=f"{role}: {text}")
@@ -791,7 +806,7 @@ class _Transcript:
             first = self._marker_at = len(self.items)
             self._marker = marker
             self.walk(entry, depth)
-            if self._marker and not self.full and len(self.items) < MAX_ITEMS:
+            if self._marker and not self.full and len(self.items) < self._most:
                 # The item starts with something that is not words (an equation, a table, a
                 # list of its own): its number is said by itself, before it.
                 self.add(label, marker, "list-item", say=marker)

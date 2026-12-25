@@ -697,9 +697,12 @@ _BOLD_DIGITS = re.compile(
 )
 
 
+# `\mathop{\arg\min}`, `\mathop{\mathrm{arg\,max}}`, `\mathop{\rm rank}`: nothing but names
+_SPACED = r"[A-Za-z]+(?:(?:\s|~|\\[,;: ])+[A-Za-z]+)*"
 _MATHOP_NAME = re.compile(
-    r"\\mathop\s*\{\s*(?:\\(?:mathrm|rm|text|operatorname)(?![A-Za-z])\s*)?\{?"
-    r"\s*([A-Za-z ]{2,}?)\s*\}?\s*\}"
+    r"\\mathop\s*\{((?:\s|~|\\[,;:! ]|\\(?:min|max|lim|sup|inf)(?![A-Za-z])"
+    rf"|\\(?:mathrm|text|operatorname)\s*\{{\s*{_SPACED}\s*\}})+"
+    rf"|\s*(?:\\rm(?![A-Za-z]))?\s*[A-Za-z]{_SPACED}\s*)\}}"
 )
 
 
@@ -727,9 +730,15 @@ def _rewrite_strikes(latex: str) -> str:
 
 _GROUP = r"\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}"
 _LIMIT = rf"\s*([_^])\s*(?:{_GROUP}|(\\[A-Za-z]+|\w))"
+# (a group that is a script or the argument of a command is no sign of its own)
 _LIMITS = re.compile(
-    rf"(?:\\mathop\s*|(?<![\w*])){_GROUP}\s*\\limits(?![A-Za-z]){_LIMIT}(?:{_LIMIT})?"
+    rf"(?:\\mathop\s*|(?<![\w*^\}}\]])(?<![_^\}}\]]\s)){_GROUP}\s*\\limits(?![A-Za-z]){_LIMIT}(?:{_LIMIT})?"
 )
+
+
+def _mathop_name(match: re.Match[str]) -> str:
+    inside = re.sub(r"\\(?:mathrm|text|operatorname|rm)(?![A-Za-z])|\\[,;:! ]|~", " ", match[1])
+    return rf"\operatorname*{{{' '.join(re.findall('[A-Za-z]+', inside))}}}"
 
 
 def _over_and_under(match: re.Match[str]) -> str:
@@ -749,7 +758,7 @@ def _rewrite_spellings(latex: str) -> str:
     latex = _ENVIRONMENT_SPELLING.sub(r"\1\2\3", _rewrite_strikes(latex))
     # (`\mathop{\mathrm{argmax}}\limits_x` is `\operatorname*{argmax}_x`; the converter takes
     # `\limits` after a command only)
-    latex = _MATHOP_NAME.sub(r"\\operatorname*{\1}", latex)
+    latex = _MATHOP_NAME.sub(_mathop_name, latex)
     latex = _LIMITS.sub(_over_and_under, latex)
     latex = re.sub(r"\}\s*\\(?:no)?limits(?![A-Za-z])", "}", latex)
     latex = re.sub(r"\\smash\s*\[[tb]\]", r"\\smash", latex)
@@ -1390,13 +1399,14 @@ def _is_empty_token(elem: ET.Element, name: str, script_base: bool) -> bool:
 
 
 def _is_leftover(elem: ET.Element, name: str) -> bool:
-    """Unconverted LaTeX: `\\cmd` text in a token, an merror, or a stray `&` cell mark."""
+    """Unconverted LaTeX: `\\cmd` text in a token, an merror, a stray `&` cell mark or a brace
+    that closes nothing (a printed one is an operator)."""
     if name == "merror":
         return True
     if name not in _TOKEN_ELEMENTS:
         return False
     text = "".join(elem.itertext())
-    return bool(_LATEX_LEFTOVER.search(text)) or (name == "mi" and text.strip() == "&")
+    return bool(_LATEX_LEFTOVER.search(text)) or (name == "mi" and text.strip() in {"&", "{", "}"})
 
 
 def check_mathml(mathml: str, latex: str | None = None) -> list[Check]:

@@ -65,11 +65,14 @@ def test_a_footnote_is_announced_and_code_is_read_line_by_line():
     items = listen.build_transcript(
         doc(
             "<main><pre><code>for i in x:\n    print(i)</code></pre>"
-            '<div role="doc-footnote"><p>12 See the appendix.</p></div></main>'
+            '<div role="doc-footnote" lang="fr"><p>12 Voir la note. <a role="doc-backlink" '
+            'href="#r">Back</a></p></div><div role="doc-footnote"><p>100 mL is used.</p></div>'
+            "</main>"
         )
     )
     spoken = said(items)
-    assert "Footnote 12: See the appendix." in spoken
+    note = next(i for i in items if i.say.startswith("Footnote 12: Voir la note."))
+    assert note.lang == "fr" and "Footnote: 100 mL is used." in spoken
     assert spoken.index("Code, 2 lines: for i in x:") + 1 == spoken.index("print(i)")
 
 

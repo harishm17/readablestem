@@ -1118,7 +1118,7 @@ only. Input is parsed with defusedxml (depth-capped) and normalised with the sco
 
 | Construct | Reading |
 |---|---|
-| Simple fraction (one or two plain tokens over one, or a differential over another) | "a over b", "cap delta bold d over cap delta t"; "a over b end fraction" when anything goes on after it, and the long form after something (a sign, a number, a letter) or with a product below the line, so `\frac{1}{2m}v^2` and `\frac{1}{2}mv^2`, `\frac{ab}{2}` and `a\frac{b}{2}`, `a+\frac{b}{c}` and `\frac{a+b}{c}` are not said alike |
+| Simple fraction (one or two plain tokens over one, or a differential over another) | "a over b", "cap delta bold d over cap delta t"; "the fraction a over b end fraction" when anything goes on after it or stands before it (a sign, a number, a letter) or with a product below the line, so `\frac{1}{2m}v^2` and `\frac{1}{2}mv^2`, `\frac{ab}{2}` and `a\frac{b}{2}`, `a+\frac{b}{c}` and `\frac{a+b}{c}` are not said alike |
 | Other fractions | "the fraction ... over ... end fraction"; after something it says where it starts ("a plus the fraction b over c end fraction"), and a fraction inside another is always long |
 | `linethickness=0` fraction | "n choose k" |
 | Powers | "x squared", "x cubed", "x to the power n", "10 to the power minus 3", "e to the power minus k t end power"; a power that holds more than one thing, or that something follows, says where it ends: `e^{-x}+1` "e to the power minus x end power plus 1" against `e^{-x+1}` "e to the power minus x plus 1 end power" |

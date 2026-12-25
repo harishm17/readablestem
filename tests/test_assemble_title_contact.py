@@ -74,7 +74,11 @@ def test_slide_titles_are_h2_under_the_one_h1_the_document_title():
 
 @pytest.mark.parametrize(
     ("first", "later"),
-    [("II. Methods", "III. Results"), ("Worked Example 1", "Worked Example 2")],
+    [
+        ("II. Methods", "III. Results"),
+        ("Worked Example 1", "Worked Example 2"),
+        ("Part C. Waves", "Part D. Light"),
+    ],
 )
 def test_a_first_section_is_no_title_and_no_level_is_skipped_under_the_added_one(first, later):
     """With no title of its own, a file that starts inside a numbered series ("II." before

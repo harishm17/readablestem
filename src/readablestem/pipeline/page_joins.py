@@ -22,7 +22,8 @@ Two parts are joined only when every one of these holds; anything unclear leaves
   foot of a page. No heading or display equation does.
 - **They are one text.** Two paragraphs, or a list item and the rest of it: words layout's test
   says are the rest, or that stand with no marker of their own after an item whose marker layout
-  read (the reader writes such words as an item too, as every item gets a marker), made the same
+  read (the reader writes such words as an item too, as every item gets a marker; one with a
+  printed label, a level deeper or in another language is an item of its own), made the same
   way (`medium`, `role`), whose words go on by layout's test (`joins.text_goes_on`).
 - **Nobody has to look at either part.** A decision shows the picture of the page its element
   stands on, and that picture takes the place of the words when the reading is refused: a part with

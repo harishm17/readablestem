@@ -484,7 +484,8 @@ def _join_names(row: ET.Element) -> None:
                 end += [_font_letter(k) for k in kids[end + 1 : end + 2]] == [font]
         name = "".join(_text_of(kid) for kid in kids[i:end])
         called = end < len(kids) and _mo_text(kids[end]) == "("
-        word = called or name.istitle() or name.lower() in words()
+        named = name.istitle() and not set(name[1:]) <= set("ijkmnxyz")  # (`\mathbf{Rxy}`)
+        word = called or named or name.lower() in words()
         if len(name) > 1 and (name in FUNCTION_NAMES or (len(name) > 2 and word)):
             kids[i].text = name
             kids[i].set(APPLIED, "true")
@@ -1082,8 +1083,8 @@ def _is_label(
         return False
     if before == "index" or first.tag in _OVER_UNDER:
         return True
-    if len(row) > 1 and {kid.tag for kid in row} == {"mi", "mover"}:  # `u^{i\bar{j}}`
-        return True
+    if {kid.tag for kid in row} == {"mi", "mover"}:  # `u^{i\bar{j}}`, not `\theta^{n\bar{x}}`
+        return {_text_of(_base_of(kid)) for kid in row} <= _INDICES
     if base.get(_SPACE) and _is_capital(base):  # what something is an element of is no amount
         return text not in {"2", "3"} or base.get("mathvariant") != "double-struck"
     named = accented or subscripted or _named(base)
@@ -1830,8 +1831,11 @@ def _speak_cases(table: ET.Element) -> list[str] | None:
 
 
 def _starts_with_words(cell: ET.Element | None) -> bool:
+    """`\text{si } x > 0`, but not a quantity with a name (`\text{temp} > 0`)."""
     leaves = [] if cell is None else [n for n in cell.iter() if n.tag in _TOKENS and _text_of(n)]
-    return bool(leaves) and leaves[0].tag == "mtext" and len(_text_of(leaves[0])) > 1
+    if not leaves or leaves[0].tag != "mtext" or len(_text_of(leaves[0])) < 2:
+        return False
+    return len(leaves) == 1 or not is_relation(_text_of(leaves[1]))
 
 
 def _case_word(text: str) -> str | None:
@@ -3050,16 +3054,18 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
 
 
 def _mark_transposes(root: ET.Element, rows: list[list[ET.Element]]) -> None:
-    r"""Mark each raised T the rest of the expression shows to be a transpose, or none. It is none
-    on a plain letter where T is an amount elsewhere (`\gamma^T V(s_T)`, `p^T q^{n - T}`). On a
-    small letter it is one where a factor follows (`w^T x`) or the T is set upright, on a bracket
-    where a bold letter, a product with a capital or an inverse stands in it (`(X\beta)^T`), on
-    either where the same stands before it, a product a vector makes only with its transpose
-    (`(x - \mu)(x - \mu)^T`), and where another T is one."""
+    r"""Mark each raised T the rest of the expression shows to be a transpose, or none. It is one
+    on a bold letter or a bracket that holds one or a table, where the T is set upright, and
+    where the same stands beside it, a product a vector makes only with its transpose
+    (`(x - \mu)(x - \mu)^T`). Unless T is an amount elsewhere (`\gamma^T V(s_T)`,
+    `X^T = (X_1, \dots, X_T)`), it is one on a capital, on a small letter a factor follows
+    (`w^T x`), on a bracket with a product or an inverse of a capital in it (`(X\beta)^T`), and
+    where another T is one."""
     raised = [
         node
         for node in root.iter()
         if node.tag in {"msup", "msubsup"} and node[-1].tag == "mi" and _text_of(node[-1]) == "T"
+        if node[0].tag != "mo" or _ends_bracket(node[0])  # (`\prod_{t=1}^T`: a count)
     ]
     scripts = {id(node[-1]) for node in raised}
     amount = any(
@@ -3075,17 +3081,20 @@ def _mark_transposes(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         plain = base.tag == "mi" and not base.get("mathvariant") and not roman
         if not bracket and not _is_transpose(node[-1], base, multiplied=True):
             continue
-        if plain and amount and not letter.isupper():
-            node.set(_BEFORE, "index")
-            continue
         start = _opening(row, i)
         lowered = [node[1]] if node.tag == "msubsup" else []  # `x_i x_i^T`
         here = "".join(map(_text_of, [*row[start:i], base, *lowered]))
         doubled = "".join(map(_text_of, row[:start])).endswith(here)
+        doubled = doubled or "".join(map(_text_of, row[i + 1 :])).startswith(here)
         after = row[i + 1] if i + 1 < len(row) else None
         factor = after is not None and (after.tag != "mo" or _mo_text(after) in _OPENERS)
-        array = _holds_an_array([*row[start:i], *([base] if start == i else [])])
-        proven = doubled or array or (not bracket and (not plain or letter.isupper() or factor))
+        held = [*row[start:i], *([base] if start == i else [])]
+        certain = doubled or _holds_an_array(held) or not (bracket or plain)
+        if amount and not certain:
+            node.set(_BEFORE, "index")
+            continue
+        likely = _holds_a_product(held) if bracket else letter.isupper() or factor
+        proven = certain or likely
         sure = sure or proven
         if proven:
             node.set(_BEFORE, "transpose")
@@ -3096,23 +3105,36 @@ def _mark_transposes(root: ET.Element, rows: list[list[ET.Element]]) -> None:
 
 
 def _holds_an_array(nodes: list[ET.Element]) -> bool:
-    """Does a matrix, a bold letter, a product with a capital or a capital's inverse stand in it?"""
+    """Does a table or a bold letter stand in it?"""
+    return any(
+        leaf.tag == "mtable" or (leaf.tag == "mi" and leaf.get("mathvariant") in _BOLD_VARIANTS)
+        for node in nodes
+        for leaf in node.iter()
+    )
+
+
+def _holds_a_product(nodes: list[ET.Element]) -> bool:
+    """Does a product with a capital or a capital's inverse stand in a bracket that adds no plain
+    number to it (`X\\beta`, not the growth factor `1 + Rh`)?"""
     inside = [leaf for node in nodes for leaf in node.iter()]
     rows = [nodes, *(list(leaf) for leaf in inside if leaf.tag == "mrow")]
+    sums = {"+", "-", "−", *_OPENERS, *_CLOSERS}
+    for kids in rows:
+        around = zip([None, *kids], kids, [*kids[1:], None], strict=False)
+        if any(
+            kid.tag == "mn" and all(k is None or _mo_text(k) in sums for k in (before, after))
+            for before, kid, after in around
+        ):
+            return False
     bases = [[k[0] if k.tag in _SCRIPTED and len(k) else k for k in kids] for kids in rows]
-    return (
-        any(leaf.tag == "mtable" for leaf in inside)
-        or any(leaf.tag == "mi" and leaf.get("mathvariant") in _BOLD_VARIANTS for leaf in inside)
-        or any(
-            leaf.tag == "msup" and _is_capital(leaf[0]) and _text_of(leaf[1]) in {"-1", "−1"}
-            for leaf in inside
-            if len(leaf) == 2
-        )
-        or any(
-            _is_capital(a) and b.tag == "mi" and len(_text_of(b)) == 1
-            for kids in bases
-            for a, b in pairwise(kids)
-        )
+    return any(
+        leaf.tag == "msup" and _is_capital(leaf[0]) and _text_of(leaf[1]) in {"-1", "−1"}
+        for leaf in inside
+        if len(leaf) == 2
+    ) or any(
+        _is_capital(a) and b.tag == "mi" and len(_text_of(b)) == 1
+        for kids in bases
+        for a, b in pairwise(kids)
     )
 
 

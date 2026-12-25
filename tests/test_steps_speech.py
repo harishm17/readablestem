@@ -126,10 +126,17 @@ def test_every_gold_equation_has_speech():
         (r"\gamma^T", "gamma superscript cap T"),
         (r"x^\top y", "x transpose y"),
         (
+            r"X^T = (X_1, X_T)",
+            "cap X superscript cap T equals open parenthesis cap X sub 1 comma cap X sub cap T"
+            " close parenthesis",
+        ),
+        (r"\sum^{n}\limits_{i=1} x_i", "the sum from i equals 1 to n of x sub i"),
+        (r"\mathop{\arg\min}\limits_{\theta} L", "the arg min over theta of cap L"),
+        (
             r"(X\beta)^T",
             "open parenthesis cap X beta close parenthesis transpose",
         ),
-        (r"(1+r)^T", "open parenthesis 1 plus r close parenthesis superscript cap T"),
+        (r"(1+Rh)^T", "open parenthesis 1 plus cap R h close parenthesis superscript cap T"),
         (
             r"(u^n)_{n \ge 0}",
             "open parenthesis u superscript n close parenthesis"

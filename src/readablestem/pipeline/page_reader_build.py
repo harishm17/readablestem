@@ -1558,13 +1558,18 @@ class _Walker:
                 mine.append(node)
         index = 0
         items = [c for c in node.children if isinstance(c, Node) and c.tag == "li"]
-        # (no number is printed at the first of numbered items at the top of a page: it is the
-        # end of one that began on the page before)
+        # (no number is printed at the first of items that have one, and it gets none: at the top
+        # of the page it is the end of an item of the page before, and elsewhere the next numbers
+        # do not follow from it)
         choices = "options" in node.classes
-        begun = ordered and not start and not choices and any(map(_has_label, items))
+        labels = [self._label(item, field=True) for item in items]
+        at = next((i for i, label in enumerate(labels, 1) if label), 0)
+        counts = at and re.sub(r"\W", "", labels[at - 1]) == str(at)
+        first = not any(element.text for element in self.builder.elements)
+        begun = ordered and not choices and at > 1 and (first or not counts)
         for child in node.children:
             taken = False
-            if begun and not head and child is items[0] and not _has_label(child):
+            if begun and not head and child is items[0]:
                 index += 1
                 self.blocks(items[0].children, ctx)
             elif isinstance(child, Node) and child.tag == "li":

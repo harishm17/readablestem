@@ -14,7 +14,8 @@ a path; the `^`, `_` and braces of unmarked notation only as the model gave them
    unreadable. A cell has no display maths: `\\[...\\]` and `$$...$$` read as `\\(...\\)` and
    `$...$` do.
 2. In the words, `\\%`, `\\&`, `\\#`, `\\$` and `\\_` are the character, and `\\,` is nothing
-   between two digits (`5\\,000` is `5000`, one number) and a space anywhere else.
+   between two digits (`5\\,000` is `5000`, one number) and a space anywhere else, as
+   `\\;`, `\\:` and `\\!` are.
 3. A token of the words (whitespace apart, a trailing `,.;:` aside) with no backslash is words,
    exactly as written: `n^2`, `H_2O`, `Ca(OH)_2`, `max_len`, `__init__`, `^C`, `____`,
    `http://a.b/c_d`. Unmarked notation is the model's plain text, read character by character.
@@ -54,6 +55,7 @@ _DIGIT_GROUP = re.compile(r"(?<=[0-9])\\,(?=[0-9])")
 # and as the escape again in a formula
 _LITERALS = {"\\$": "\ue000", "\\_": "\ue001"}
 # a path: a capital drive letter, `:\`, names (`C:\temp\notes.txt`)
+_SPACE = re.compile(r"(?<!\\)\\[,;:!]")
 _DRIVE = re.compile(r"[A-Z]:\\")
 _PATH = re.compile(r"[A-Z]:\\(?:[^\s\\{}^$]+\\?)*")
 # The words around a formula that `\text{}` holds only escaped.
@@ -112,7 +114,7 @@ def _token(token: str) -> str | None:
         return token
     if core == "\\":
         return r"\(\backslash\)" + token[1:]
-    if core == token and without_end_space(core) != core:
+    if core == token and without_end_space(core) != core and not _PATH.fullmatch(core):
         core = token = without_end_space(core)
     if _DELIMITER.search(core):
         return None
@@ -125,7 +127,7 @@ def _token(token: str) -> str | None:
 def _words(text: str) -> str | None:
     """The words between formulas, their escapes read and each token read by its shape; None
     when a token is unreadable."""
-    text = _ESCAPED.sub(r"\1", _DIGIT_GROUP.sub("", text).replace("\\,", " "))
+    text = _ESCAPED.sub(r"\1", _SPACE.sub(" ", _DIGIT_GROUP.sub("", text)))
     out = []
     for part in re.split(r"(\s+)", text):
         read = part if not part or part.isspace() else _token(part)
