@@ -905,14 +905,25 @@ class _Transcript:
         texts = (_words(self.inline(h.node)) for h in grid.column_header_cells(col))
         return " ".join(dict.fromkeys(t for t in texts if t))
 
+    def columns_name(self, grid: _Grid, cell: _Cell) -> str:
+        """The columns a body cell stands under: each of two, the first and the last of more,
+        and none for a cell across the whole table (it heads the rows below it)."""
+        columns = range(cell.col, cell.col + cell.cols)
+        if cell.cols > 1 and cell.cols >= grid.columns:
+            return ""
+        names = list(dict.fromkeys(h for c in columns if (h := self.column_name(grid, c))))
+        if len(names) < 2:
+            return "".join(names)
+        return f"{names[0]} {'and' if len(names) == 2 else 'to'} {names[-1]}"
+
     def row_words(self, grid: _Grid, r: int) -> str:
         parts: list[str] = []
         for cell in grid.row_header_cells(r):
             if text := _words(self.inline(cell.node)):
                 parts.append(text)
         cells = [
-            (self.column_name(grid, cell.col), _words(self.inline(cell.node)))
-            for cell in grid.cells_in_row(r)
+            (self.columns_name(grid, cell), _words(self.inline(cell.node)))
+            for cell in grid.cells_over_row(r)
             if not (cell.header and cell.row_header)
         ]
         if any(value for _, value in cells):
@@ -1043,6 +1054,11 @@ class _Grid:
 
     def cells_in_row(self, r: int) -> list[_Cell]:
         return sorted((c for c in self.cells if c.row == r), key=lambda c: c.col)
+
+    def cells_over_row(self, r: int) -> list[_Cell]:
+        """The cells of a row, those that reach down into it from a row above included."""
+        over = (c for c in self.cells if c.row <= r < c.row + c.rows)
+        return sorted(over, key=lambda c: c.col)
 
     def body_rows(self) -> list[int]:
         return [r for r in self.rows if r >= self.header_rows]

@@ -176,6 +176,15 @@ def test_table_is_announced_with_size_headers_and_rows_with_their_headers():
     # an empty cell under a header is said, or the row sounds complete
     gap = said(listen.build_transcript(doc(TABLE.replace("<td>10</td>", "<td></td>"))))
     assert "Row 1 of 12: Run 1; Time (s): 1; Distance (m): blank" in gap
+    # a merged cell is said under every column, and in every row, it covers
+    merged = TABLE.replace("<td>10</td>", '<td rowspan="2">10</td>').replace("<td>20</td>", "")
+    assert "Row 2 of 12: Run 2; Time (s): 2; Distance (m): 10" in said(
+        listen.build_transcript(doc(merged))
+    )
+    wide = TABLE.replace("<td>1</td><td>10</td>", '<td colspan="2">10</td>')
+    assert "Row 1 of 12: Run 1; Time (s) and Distance (m): 10" in said(
+        listen.build_transcript(doc(wide))
+    )
 
 
 def test_every_item_has_an_id_from_its_element_that_is_stable_and_unique():
