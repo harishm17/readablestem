@@ -166,22 +166,24 @@ empty base with its numbers.
 | Page | Spoken |
 |---|---|
 | H₂O | H 2 O |
-| SO₄²⁻ | S O 4 2 minus |
-| Fe³⁺ | F e 3 plus |
+| SO₄²⁻ | S O 4 charge 2 minus |
+| Fe³⁺ | F e charge 3 plus |
 | Na⁺ + Cl⁻ → NaCl | N a plus, plus C l minus reacts to form N a C l |
 | Ag⁺(aq) + Cl⁻(aq) → AgCl(s) | A g plus aqueous, plus C l minus aqueous, reacts to form A g C l solid |
 | 2 H₂ + O₂ ⇌ 2 H₂O | 2, H 2 plus O 2 is in equilibrium with 2, H 2 O |
 | CaCO₃(s) →(Δ) CaO(s) + CO₂(g) | C a C O 3 solid, reacts, with heat, to form C a O solid, plus C O 2 gas |
 | [H₃O⁺] = [OH⁻] | the concentration of H 3 O plus equals the concentration of O H minus |
-| Zn²⁺(aq, 0.10 M) | Z n 2 plus aqueous, 0.10 molar |
-| E°(Cu²⁺/Cu) | cap E degrees open parenthesis C u 2 plus slash C u close parenthesis |
+| Zn²⁺(aq, 0.10 M) | Z n charge 2 plus aqueous, 0.10 molar |
+| E°(Cu²⁺/Cu) | cap E degrees open parenthesis C u charge 2 plus slash C u close parenthesis |
 | ⁶⁰₂₈Ni* → ⁶⁰₂₈Ni + γ | nickel 60, atomic number 28, excited state reacts to form nickel 60, atomic number 28 plus gamma |
-| [Cu(NH₃)₄]²⁺ | open bracket C u open parenthesis N H 3 close parenthesis 4 close bracket 2 plus |
+| [Cu(NH₃)₄]²⁺ | open bracket C u open parenthesis N H 3 close parenthesis 4 close bracket charge 2 plus |
 | ¹⁴₆C | carbon 14, atomic number 6 |
 
 Element symbols are spelled ("N a", not "Na"), counts are numbers with no "sub" (a coefficient and
 a count are told apart by a pause: a comma follows the coefficient, "2, H 2 O", as a teacher says "two, H two O"), a charge is
-its number and its sign, a `+` after a charge or a state symbol follows a comma so it is not read
+its number and its sign, with the word "charge" before a number so that it is not heard as one more count ("S O 4
+charge 2 minus"; one with no number is its sign, "N a plus"), however the formula is grouped
+(`\text{SO}_4^{2-}`, `\mathrm{SO_4}^{2-}`), a `+` after a charge or a state symbol follows a comma so it is not read
 as a second charge. Names are not substituted ("sulfate"): a reading must not say more than the
 page. A concentration is read only for a bracket around a formula; `[A]` stays "open bracket A
 close bracket" because `[3]` and `[x]` are not concentrations.

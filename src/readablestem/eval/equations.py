@@ -80,7 +80,7 @@ TIMES = "times"
 INVISIBLE_TIMES = "⁢"
 # Kept, under `for_speech`, on a token that has it: where the token stood in the MathML the
 # speech was given, so a reading can say which of the page's tokens it took as a unit
-# (`pipeline.speech.unit_tokens`). Nothing else writes it.
+# (`pipeline.speech.spoken_hints`). Nothing else writes it.
 SOURCE = "data-source-token"
 # Kept, under `for_speech`, on a node of a row the shaping found to be chemistry
 # (`pipeline.chem_mathml`, the one place that decides it): the speech reads the answer.

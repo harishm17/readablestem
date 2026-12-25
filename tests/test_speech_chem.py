@@ -26,6 +26,10 @@ def say(latex: str) -> str:
         # ions: the charge is a sign, with its number first
         (r"\ce{Na+}", "N a plus"),
         (r"\ce{CH3CO2-}", "C H 3 C O 2 minus"),
+        # a numbered charge says so, however its formula is grouped
+        (r"\text{Al}^{3+}", "A l charge 3 plus"),
+        (r"\mathrm{SO_4}^{2-}", "S O 4 charge 2 minus"),
+        (r"{\text{NH}_4}^+", "N H 4 plus"),
         (r"\ce{CO2(g)}", "C O 2 gas"),
         (r"\mathrm{NO}(aq)", "N O aqueous"),  # the state typed as maths
         (r"\ce{Na+ + Cl- -> NaCl}", "N a plus, plus C l minus reacts to form N a C l"),

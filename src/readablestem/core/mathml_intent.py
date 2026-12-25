@@ -7,10 +7,12 @@ ask `intent_allowed`; `pipeline.chem_mathml` is the only code that writes one. M
 JAWS) switches its chemistry reading on for these two values; a reader that does not know
 `intent` ignores it.
 
-One more value is written and never accepted: `UNIT_INTENT` on an identifier the product's
-own reading takes as a unit (`pipeline.speech.unit_tokens`). `pipeline.safe_html` writes it
-when it puts an equation in a page, from that reading alone, so no input can choose it; the
-allowlists refuse or drop it on input like any other.
+Three more values are written and never accepted, each for something the product's own reading
+says that the bare markup does not (`pipeline.speech.spoken_hints`): `UNIT_INTENT` on a unit of a
+measurement, `SUN_INTENT` on the circled dot of a subscript, and `UNCERTAINTY_INTENT` on a value
+with its uncertainty, whose parts carry an `arg` name. `pipeline.safe_html` writes them when it
+puts an equation in a page, from that reading alone, so no input can choose them; the allowlists
+refuse or drop them on input like any other.
 """
 
 from __future__ import annotations
@@ -46,6 +48,13 @@ EQUATION_INTENT = ":chemical-equation"
 ALLOWED_INTENTS = frozenset({FORMULA_INTENT, EQUATION_INTENT})
 # MathCAT says a unit's name for it ("metres", "grams"), not its letters ("m", "g").
 UNIT_INTENT = ":unit"
+# The circled dot of `M_\odot`: "sun", not "circled dot operator".
+SUN_INTENT = "sun"
+# `36^{+5}_{-4}`: the value, then the upper and the lower amount ("36 positive 5 negative 4"),
+# not a subscript and a power. `_` is MathML's name for a list read with no words of its own. The
+# names are those of the value, the lower and the upper script, in the order of `msubsup`.
+UNCERTAINTY_ARGS = ("v", "m", "p")
+UNCERTAINTY_INTENT = "_($v,$p,$m)"
 
 
 def intent_allowed(value: str) -> bool:

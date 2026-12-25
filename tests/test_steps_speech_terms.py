@@ -199,6 +199,14 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         # a space between two units is a product
         (r"2\,\mathrm{kg\,m/s^2}", "2 kilogram meters per second squared"),
         (r"3\ \text{apples}", "3 apples"),
+        # a Greek letter of a unit is typed in maths, outside the text group of the rest
+        (r"5\ \mu\text{m}", "5 micrometers"),
+        (r"3.2\,\mu\text{g/mL}", "3.2 micrograms per milliliter"),
+        (r"10\,\text{k}\Omega", "10 kilohms"),
+        (r"4\ \Omega", "4 ohms"),
+        # friction and a mass, an angular frequency: no units
+        (r"2\,\mu m g", "2 mu m g"),
+        (r"2\,\Omega t", "2 cap omega t"),
     ],
 )
 def test_units_after_a_number_read_as_unit_names(latex, expected):

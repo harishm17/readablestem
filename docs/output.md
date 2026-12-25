@@ -1254,7 +1254,7 @@ Formulas, ions, state symbols, reactions and concentrations are inline or displa
   it on the bracket alone (`msub(], 0)`), which was read "close bracket sub 0". This is done for
   every `(...)` and `[...]` that carries a script, in chemistry and in math.
 - A reaction arrow is an `mo` (`\longrightarrow` came out as an `mi`).
-- The review screen's reading says "H 2 O", "S O 4 2 minus", "aqueous", "reacts to form", "is in
+- The review screen's reading says "H 2 O", "S O 4 charge 2 minus", "aqueous", "reacts to form", "is in
   equilibrium with", "the concentration of H 3 O plus" (`pipeline/speech_chem.py`).
 
 A formula's own MathML is checked like any other (`mathml.*` checks) and against the PDF's text
@@ -1645,14 +1645,29 @@ LaTeXML source MathML at ingest:
   milliseconds). Letters are joined only in a row: a script's base and its subscript are two
   places, so `\mathrm{K_a}` and `\mathit{v_x}` keep their subscript ("cap K sub a"; before,
   `<msub><mi>Ka</mi></msub>`, a script with no subscript, read "K a").
+- A unit with a Greek letter is one token. `\mu` and `\Omega` are typed in maths, outside the
+  text group of the rest (`5\,\mu\text{m}`, `10\,\text{k}\Omega`), and used to stay an italic
+  variable beside a word ("5 mu m"). In a measurement (a number, then units, also in a fraction)
+  the prefix and the unit it touches are joined (`µm`, `kΩ`), and an ohm alone after a space is
+  upright (`mathml_shape._join_greek_units`): "5 micrometers", "10 kilohms", "4 ohms". The
+  prefix is written as the micro sign U+00B5, because MathCAT reads "μm" with the Greek letter
+  as letters. A `\mu` with no number before it, or before an italic letter (`\mu m g`), stays a
+  variable, and so does an `\Omega` that touches its number or a variable (`2\Omega t`).
 - What the speech reads as a unit is marked for the reader: the page writer
   (`safe_html.sanitize_mathml`) runs our own reading once and writes `intent=":unit"` on each
-  token whose unit name it said (`speech.unit_tokens`), so MathCAT says "metres seconds to the
+  token whose unit name it said (`speech.spoken_hints`), so MathCAT says "metres seconds to the
   negative 2 power" and "kilo-grams" where it said "m s" and "kg"; a token our reading says as
   a letter is not marked (the `K` of "0.12 moles K", potassium, which MathCAT would call
   kelvins, and the letter of `5\,\mathrm{J/kg\ K}`). The mark is the writer's
   own: `:unit` in stored or model MathML is refused like any intent other than the chemistry
   two, and the EPUB drops every `intent` in maths (epubcheck refuses the attribute).
+- Two more readings are marked the same way. A value with its uncertainty, `36^{+5}_{-4}` (a
+  number, or a letter with decimal amounts, with signed amounts of opposite signs), is "36, plus
+  5, minus 4", not a subscript and a power; the page writes `intent="_($v,$p,$m)"` with an
+  `arg` on each part, and MathCAT says "36 positive 5 negative 4". The circled dot as a
+  subscript (`M_\odot`) is "sun" in both, `intent="sun"`; between two terms it keeps its name.
+  Signed whole numbers on a letter (`T^{+1}_{-1}`) are indices, and on a bracket or a bar limits:
+  both read as before.
 - A row is chemistry only with evidence, decided once for the page and the speech
   (`chem_mathml.has_evidence`; docs/chemistry.md, "MathML shape"). One upright capital with a script
   (`\mathrm{C}_1 e^x + \mathrm{C}_2`, `\mathrm{B}_0`, `\mathrm{K}_5`) is a constant or a name and one

@@ -1129,7 +1129,8 @@ only. Input is parsed with defusedxml (depth-capped) and normalised with the sco
 | A centered dot or a cross | between vectors (bold letters, arrows, nabla, the test of `signs.py`) "dot" and "cross"; between numbers and scalars "times" |
 | A negated relation | "is not an element of", "is neither less than nor equal to", "not equal to", "is not a subset of", ...; a relation with no word of its own "with stroke" |
 | Distribution and sets | `\sim` after a variable before a distribution "is distributed as"; `\setminus` "set minus"; `\mathit{diff}` is the word "diff" (a plain `diff` is still d, i, f, f) |
-| Charges | "SO sub 4 to the power 2 minus", "Fe to the power 3 plus" (a digit and a sign need no "end power" unless something follows: "Cu to the power 2 plus end power divided by Cu") |
+| Charges | "S O 4 charge 2 minus", "F e charge 3 plus", "N a plus" (docs/chemistry.md); on letters that are not upright, "cap F e to the power 3 plus" |
+| Uncertainties | `36^{+5}_{-4}` "36, plus 5, minus 4" |
 | Scripts before a symbol (a nuclide) | "superscript 14 subscript 6 C", "superscript 235 U" |
 | Roots | "the square root of x", "... end root" when compound or when something follows (`\sqrt{a}+b` "the square root of a end root plus b" against `\sqrt{a+b}` "the square root of a plus b end root"), "the cube root of", "the root of index n of" |
 | Large operators | "the sum from i equals 1 to n of", "the integral from 0 to 1 of", "the product over k of" |
@@ -1161,7 +1162,7 @@ before a change to these rules:
 
 - The reading stored with an equation (`EquationFix.speech`) is made in the equation step and
   carries the version of the speech rules that made it (`EquationFix.speech_version`, the code's
-  `speech.SPEECH_VERSION`, 5 since a name of two letters or more the markup made an operator is one name (a unit symbol such as `eV` or `Hz` after a number is read as the unit's words) and a name applied to an argument is never a unit (`2\min(a,b)`; also `2\mathrm{min}(a,b)`), a sized null delimiter reads as nothing, an empty cell the writer typed is "blank" in any table (book spacing is not said), a single upright letter or a spaced run after a number is a unit, and an augmented matrix says its bar (counts: CHANGELOG, "Unreleased"); 4 since the set-builder bar before an absolute value, the norm with a script and the cross inside bars; 3 since the scope ends and "the absolute value of"; 2 since "cap" and the pauses in a formula; 0 where none was stored).
+  `speech.SPEECH_VERSION`, 8 since a value with its uncertainty, a unit with a Greek letter, a numbered charge and the sun as a subscript are said as what they are (what 6 and 7 changed is listed beside the constant); 5 since a name of two letters or more the markup made an operator is one name (a unit symbol such as `eV` or `Hz` after a number is read as the unit's words) and a name applied to an argument is never a unit (`2\min(a,b)`; also `2\mathrm{min}(a,b)`), a sized null delimiter reads as nothing, an empty cell the writer typed is "blank" in any table (book spacing is not said), a single upright letter or a spaced run after a number is a unit, and an augmented matrix says its bar (counts: CHANGELOG, "Unreleased"); 4 since the set-builder bar before an absolute value, the norm with a script and the cross inside bars; 3 since the scope ends and "the absolute value of"; 2 since "cap" and the pauses in a formula; 0 where none was stored).
   A stored reading made by older rules and not written by a person is made again from its MathML,
   without a model, where it is read: `speech.refresh_readings` on the result in
   `web.review.rerender_html` (the page),

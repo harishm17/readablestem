@@ -23,11 +23,11 @@ def say(latex: str) -> str:
 @pytest.mark.parametrize(
     ("latex", "speech"),
     [
-        (r"\mathrm{Cu^{2+}/Cu}", "C u 2 plus slash C u"),
+        (r"\mathrm{Cu^{2+}/Cu}", "C u charge 2 plus slash C u"),
         (
             r"E^\circ_{\text{cell}} = E^\circ(\text{Cu}^{2+}/\text{Cu}) - E^\circ(\text{Zn}^{2+}/\text{Zn})",
-            "cap E sub cell end sub degrees equals cap E degrees open parenthesis C u 2 plus "
-            "slash C u close parenthesis minus cap E degrees open parenthesis Z n 2 plus "
+            "cap E sub cell end sub degrees equals cap E degrees open parenthesis C u charge 2 "
+            "plus slash C u close parenthesis minus cap E degrees open parenthesis Z n charge 2 plus "
             "slash Z n close parenthesis",
         ),
     ],
@@ -47,8 +47,8 @@ def test_division_still_reads_as_division() -> None:
 @pytest.mark.parametrize(
     ("latex", "speech"),
     [
-        (r"\mathrm{Zn^{2+}(aq,\ 0.10\ M)}", "Z n 2 plus aqueous, 0.10 molar"),
-        (r"\text{Zn}^{2+}(\text{aq}) + \text{OH}^-", "Z n 2 plus aqueous, plus O H minus"),
+        (r"\mathrm{Zn^{2+}(aq,\ 0.10\ M)}", "Z n charge 2 plus aqueous, 0.10 molar"),
+        (r"\text{Zn}^{2+}(\text{aq}) + \text{OH}^-", "Z n charge 2 plus aqueous, plus O H minus"),
     ],
 )
 def test_state_with_conditions(latex: str, speech: str) -> None:
