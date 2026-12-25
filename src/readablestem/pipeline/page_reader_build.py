@@ -384,6 +384,17 @@ def _cited_lines(src: str) -> list[int]:
 _HEAD_BAND: Final = 0.15
 _QUOTES: Final = re.compile(r"\s*»|«\s*|[\"\u201c\u201d]")
 _RUNNING: Final = (re.compile("head", re.I), re.compile(r"\bfoot(er)?\b", re.I))
+_NUMBER = r"(?:\d{1,4}|[ivxlc]{1,7})\b"
+_OF = r"(?:/|of|von|de|di|sur|av|z)"
+_NUMBERED = (
+    r"(?:(?:page|pg|seite|p[a\u00e1]gina|p[a\u00e1]g|strona|sida|sivu)\b|\bp\.)"
+    rf"\W{{0,3}}{_NUMBER}(?:\s*{_OF}\s*{_NUMBER})?"
+)
+_PAGE_NUMBER: Final = re.compile(
+    rf"^\W*(?:{_NUMBERED})(?!\w)|(?<!\w)(?:{_NUMBERED})\W*$|^\W*{_NUMBER}\s*{_OF}\s*{_NUMBER}\W*$",
+    re.I,
+)
+_RAISED: Final = re.compile(r"[A-Za-z0-9]+(?:[,;\u2013-][A-Za-z0-9]+)*")
 
 
 def keep_head(pieces: Sequence[Piece], frame: BBox) -> None:
@@ -413,18 +424,13 @@ def keep_head(pieces: Sequence[Piece], frame: BBox) -> None:
                 if _RUNNING[foot].search(f"{what} {why}") is None:
                     continue
                 lines = [n for n in _cited_lines(entry.get("where") or "") if n in layer]
-                new = [
-                    n
-                    for n in lines
-                    if n not in cited
-                    and not _says(said, layer[n].stored)
-                    and not _is_page_label(layer[n].stored, label)
-                ]
-                printed = " ".join(layer[n].stored for n in new)
+                own = {n: _without_page_number(layer[n].stored, label) for n in lines}
+                new = [n for n in lines if n not in cited and own[n] and not _says(said, own[n])]
+                printed = " ".join(own[n] for n in new)
                 if sum(map(str.isalpha, printed)) < 3:
                     continue
-                own = [" ".join(layer[n].stored.split()).rstrip(",;") for n in new]
-                words[new[0]] = ", ".join(dict.fromkeys(own))
+                kept_lines = [" ".join(own[n].split()).rstrip(",;") for n in new]
+                words[new[0]] = ", ".join(dict.fromkeys(kept_lines))
                 if new == lines and "__" not in printed:
                     # the report writes the words after a colon or in brackets, maybe quoted
                     for read in (what.partition(": ")[2], what.partition("(")[2].rstrip(")")):
@@ -441,12 +447,14 @@ def keep_head(pieces: Sequence[Piece], frame: BBox) -> None:
     pieces[0].answer.nodes[:0] = kept
 
 
-def _is_page_label(line: str, label: str | None) -> bool:
-    """Is a line of a running head or foot the page's label: alone, or, where that counts the
-    pages too, after its one word ("Page 2 / 2")? ("Homework 1" on page 1 is not.)"""
-    if not label or label not in line:
-        return False
-    return len(line.replace(label, "").split()) <= (0 if label.isdigit() else 1)
+def _without_page_number(line: str, label: str | None) -> str:
+    """A line of a running head or foot without the page's number at its start or end ("Calculus I,
+    Page 1 of 10"), and nothing of a line that is only that. A bare number ends other names too
+    ("Homework 1" on page 1), so it goes only with a word for a page, or where the line is no
+    more than "1 of 3"."""
+    if line.strip() == (label or "").strip():
+        return ""
+    return _PAGE_NUMBER.sub("", line).strip(" ,;|\u00b7\u2013\u2014-")
 
 
 def _letters(text: str) -> list[str]:
@@ -820,7 +828,7 @@ class _Walker:
             if own_line:
                 _break(out)
             self._math(found.latex, parent_id, box, out)
-            if own_line:
+            if own_line and not re.match(r"\s*[.,;:]", text[found.end :]):  # (its full stop)
                 _break(out)
             at = found.end
         self._plain(text[at:], out)
@@ -2717,9 +2725,11 @@ def _language_of(node: Node) -> str | None:
 
 
 def _printed_in(node: Node) -> bool:
-    """Are words printed in this blank or box? (Its own name, or a tick, is not one.)"""
-    words = "".join(filter(str.isalnum, _source_text(node))).casefold()
-    return words not in {"", "blank", "checkbox", "x"}
+    """Is anything printed in this blank or box? (Its own name or line, or a tick, is not.)"""
+    words = re.sub(r"[\s_.\u2026()]", "", _source_text(node)).casefold()
+    if "blank" in node.classes:
+        return words not in {"", "blank"}
+    return any(map(str.isalnum, words)) and words not in {"checkbox", "x"}
 
 
 def _source_text(node: Node) -> str:
@@ -2750,7 +2760,7 @@ def _link_footnotes(
             continue
         here = at[ref.element_id]
         if not ids:
-            if ref.cell is None and ref.key.isascii() and ref.key.isalnum():
+            if ref.cell is None and _RAISED.fullmatch(ref.key):
                 raised = ScriptRun(start=ref.start, end=ref.end, kind="sup")
                 runs = [*out[here].script_runs, raised]
                 out[here] = out[here].model_copy(update={"script_runs": runs})
@@ -2841,7 +2851,8 @@ def _join_at_cut(top: list[Node | str], bottom: list[Node | str]) -> bool:
     last = open_ends[0]
     # (a word cut at a hyphen is one word, and keeps the hyphen only when it is a compound's)
     before, after = last.text().rstrip(), first.text().lstrip()
-    space = "" if re.search(r"[^\W\d_]-$", before) else " "
+    cut_word = re.search(r"[^\W\d_]-$", before) and not hyphens.is_suspended(before, after)
+    space = "" if cut_word else " "
     if not space and isinstance(last.children[-1], str):
         last.children[-1] = last.children[-1].rstrip()
         if after[:1].islower() and not hyphens.keeps_hyphen(before, after):
@@ -2863,6 +2874,21 @@ def _stands(node: Node | str, piece: Piece, frame: BBox) -> tuple[int, int, list
     return None if units is None else (units[0], units[2], _cited_lines(src))
 
 
+def _places(
+    nodes: list[Node | str], piece: Piece, frame: BBox
+) -> list[tuple[int, int, list[int]] | None]:
+    """Where each block stands. One that names no line (a figure, words with no place) goes with
+    its neighbour: the block before it, else the one after."""
+    found = [_stands(node, piece, frame) for node in nodes]
+    lined = [i for i, at in enumerate(found) if at is not None and at[2]]
+    for i, at in enumerate(found):
+        if lined and (at is None or not at[2]):
+            near = found[max((j for j in lined if j < i), default=lined[0])]
+            assert near is not None
+            found[i] = near if at is None else (at[0], at[1], near[2])
+    return found
+
+
 def _columns(top: Piece, bottom: Piece, frame: BBox) -> list[tuple[Piece, list[Node | str]]]:
     """The two halves of a page as the page is read. A cut across a page of columns leaves the
     start of every column in the top half and the rest of it in the bottom half, so each column's
@@ -2874,27 +2900,26 @@ def _columns(top: Piece, bottom: Piece, frame: BBox) -> list[tuple[Piece, list[N
         list(filter(_worded, top.answer.nodes)),
         list(filter(_worded, bottom.answer.nodes)),
     )
+    ups, downs = _places(above, top, frame), _places(below, bottom, frame)
     while above and below:
-        start = _stands(below[0], bottom, frame)
-        if start is None:
+        if (start := downs[0]) is None:
             break
         _, edge, lines = start
         rest = len(above)
         ends: list[tuple[int, int, list[int]]] = []
-        while rest and (at := _stands(above[rest - 1], top, frame)) is not None and at[0] >= edge:
+        while rest and (at := ups[rest - 1]) is not None and at[0] >= edge:
             ends.append(at)
             rest -= 1
         later = [n for at in ends for n in at[2]]
         if not rest or not later or not lines or max(lines) >= min(later):
             break
         gutter, count = min(at[0] for at in ends), 0
-        for node in below:
-            at = _stands(node, bottom, frame)
+        for at in downs:
             if at is None or at[1] > gutter or (at[2] and max(at[2]) >= min(later)):
                 break
             count += 1
         parts += [(top, above[:rest]), (bottom, below[:count])]
-        above, below = above[rest:], below[count:]
+        above, below, ups, downs = above[rest:], below[count:], ups[rest:], downs[count:]
     return [*parts, (top, above), (bottom, below)]
 
 

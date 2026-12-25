@@ -132,6 +132,7 @@ def test_every_gold_equation_has_speech():
         ),
         (r"\sum^{n}\limits_{i=1} x_i", "the sum from i equals 1 to n of x sub i"),
         (r"\mathop{\arg\min}\limits_{\theta} L", "the arg min over theta of cap L"),
+        (r"\mathop{ }x", "x"),
         (
             r"(X\beta)^T",
             "open parenthesis cap X beta close parenthesis transpose",

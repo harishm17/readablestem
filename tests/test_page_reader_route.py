@@ -276,17 +276,17 @@ def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_
     """In the PDF's words where the report's leave a blank out, in the report's where they are
     the same letters; a page label stays out."""
     lines = {20: "Algebra", 40: "Due 16/3/2018", 60: "Sheet 1", 740: "Name ____ Score ____"}
-    lines |= {750: "Dr. Andr´e Roy", 760: "Page 1 / 2"}  # noqa: RUF001
+    lines |= {750: "Dr. Andr´e Roy, Room 1", 760: "Page 1 / 2"}  # noqa: RUF001
     layer = tuple(
         LayerLine(n, words, (72, y, 200, y + 10), tuple(("F", c) for c in words))
         for n, (y, words) in enumerate(lines.items(), 1)
     )
     answer = parse_answer(
         "<page_html><h1>Sheet 1</h1><p>Algebra, in due course.</p></page_html><page_report>"
-        '{"page_label": "1 / 2", "left_out": ['
+        '{"page_label": "1", "left_out": ['
         '{"what": "running head", "where": "L1-L3", "why": ""},'
         '{"what": "Footer: Name, Score", "where": "L4", "why": ""},'
-        '{"what": "Footer (Dr. André Roy)", "where": "L5", "why": ""},'
+        '{"what": "Footer (Dr. André Roy, Room 1)", "where": "L5", "why": ""},'
         '{"what": "Footer: Page 1 / 2", "where": "L6", "why": ""}]}</page_report>'
     )
     request = ReaderPage(None, (1, 1), 3, layer)  # type: ignore[arg-type]
@@ -294,7 +294,7 @@ def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_
     page_reader_build.keep_head([piece], (0.0, 0.0, 612.0, 792.0))
     assert [n.children for n in piece.answer.nodes[:2]] == [  # type: ignore[union-attr]
         ["Due 16/3/2018"],
-        ["Name ____ Score ____, Dr. André Roy"],
+        ["Name ____ Score ____, Dr. André Roy, Room 1"],
     ]
 
 
@@ -682,15 +682,16 @@ def test_the_halves_of_a_page_in_columns_are_read_column_by_column():
             for n, (text, x, y) in words.items()
         )
         html = "".join(f"<p data-src='L{line.number}'>{line.text}</p>" for line in layer)
+        html = html.replace("</p>", "</p><p>Words with no place.</p>", 2 if 3 in words else 0)
         answer = parse_answer(f"<page_html>{html}</page_html><page_report>{{}}</page_report>")
         page = ReaderPage(None, (1000, 1000), 6, layer, whole_size=(1000, 1000))  # type: ignore[arg-type]
         return page_reader_build.Piece(answer, page)
 
-    top = {1: ("Left begins with ro-", 60, 300), 4: ("Right begins.", 340, 300)}
+    top = {1: ("Left begins with ro-", 60, 300), 4: ("Right: pre-", 340, 300)}
     bottom = {
         2: ("tations of the axes.", 60, 420),
         3: ("Left ends.", 60, 500),
-        5: ("Right ends.", 340, 420),
+        5: ("and post-tests.", 340, 420),
     }
     built = page_reader_build.build_page(
         0,
@@ -702,9 +703,10 @@ def test_the_halves_of_a_page_in_columns_are_read_column_by_column():
     assert built is not None
     assert [e.text for e in built.elements if e.text] == [
         "Left begins with rotations of the axes.",
+        "Words with no place.",
         "Left ends.",
-        "Right begins.",
-        "Right ends.",
+        "Words with no place.",
+        "Right: pre- and post-tests.",
     ]
 
 

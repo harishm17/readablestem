@@ -54,8 +54,8 @@ _DIGIT_GROUP = re.compile(r"(?<=[0-9])\\,(?=[0-9])")
 # the tokens read (an escaped `_` is not a subscript), then written as the character in words
 # and as the escape again in a formula
 _LITERALS = {"\\$": "\ue000", "\\_": "\ue001"}
-# a path: a capital drive letter, `:\`, names (`C:\temp\notes.txt`)
 _SPACE = re.compile(r"(?<!\\)\\[,;:!]")
+# a path: a capital drive letter, `:\`, names (`C:\temp\notes.txt`)
 _DRIVE = re.compile(r"[A-Z]:\\")
 _PATH = re.compile(r"[A-Z]:\\(?:[^\s\\{}^$]+\\?)*")
 # The words around a formula that `\text{}` holds only escaped.

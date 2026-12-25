@@ -2987,6 +2987,8 @@ def _line_break(before: str, after: str, *, document: _Document) -> tuple[str, s
     if hyphens.joins_inside_token(before, after, document.link_cuts):
         return before, ""
     if len(before) > 1 and before[-1] in hyphens.HYPHENS and before[-2].isalpha():
+        if hyphens.is_suspended(before, after):
+            return before, " "
         if after[:1].islower() and not hyphens.keeps_hyphen(
             before, after, document.compounds, document.whole_words
         ):

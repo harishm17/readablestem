@@ -22,7 +22,10 @@ answer parses (a photograph that only illustrates gets none). Writing it could n
 picture it describes is an optional notice on that picture. Text nobody can see on the page is
 not among the lines it is sent. An answer that cannot be used (a refusal, no closed page, a build error) sends
 the page the image-page way, which is today's path; a page whose answer ran out of room is read
-again as two halves, both at the same time, and words that run over the cut are joined again.
+again as two halves, both at the same time, and words that run over the cut are joined again; a page in
+columns is put together column by column. The running head and foot are kept once, at the top of the
+document's first page and without the page's number. A raised mark whose note is on another page stays
+raised.
 What a list item or a definition holds beside its words (paragraphs, display maths, tables,
 figures) stays inside it (`Element.item_level`).
 

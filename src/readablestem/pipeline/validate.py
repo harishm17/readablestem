@@ -737,8 +737,13 @@ _LIMITS = re.compile(
 
 
 def _mathop_name(match: re.Match[str]) -> str:
+    r"""One operator with the group's name; a group of spaces is a space, and two operators
+    (`\min\max`) stay two."""
+    if len(re.findall(r"\\(?:min|max|sup|inf)(?![A-Za-z])", match[1])) > 1:
+        return match[0]
     inside = re.sub(r"\\(?:mathrm|text|operatorname|rm)(?![A-Za-z])|\\[,;:! ]|~", " ", match[1])
-    return rf"\operatorname*{{{' '.join(re.findall('[A-Za-z]+', inside))}}}"
+    names = " ".join(re.findall("[A-Za-z]+", inside))
+    return rf"\operatorname*{{{names}}}" if names else " "
 
 
 def _over_and_under(match: re.Match[str]) -> str:

@@ -119,6 +119,14 @@ def document_spellings(lines: Iterable[str]) -> tuple[frozenset[str], frozenset[
     return frozenset(pairs), frozenset(whole)
 
 
+def is_suspended(before: str, after: str) -> bool:
+    """Is the hyphen that ends `before` the word's own, with a space after it ("pre-" / "and
+    post-test")? Not where the two pieces are one word ("break-" / "through")."""
+    word = _head_letters(after)
+    stem = _tail_letters(before[:-1])
+    return word.lower() in SUSPENDED and f"{stem}{word}".lower() not in words()
+
+
 def keeps_hyphen(
     before: str,
     after: str,
