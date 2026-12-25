@@ -361,14 +361,14 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "with the image.",
     # Long descriptions and chart data tables (pipeline.figure_step)
     ("figure.data_values", "values_from_image"): "A data table was read from the picture, so "
-    "its values may be off, or may not match the numbers the PDF itself prints there; it is "
-    "added only if you choose to after looking at them.",
+    "its values may be off, or may not match the numbers the PDF itself prints there. Students "
+    "get it with a caption that says the values are approximate.",
     ("figure.values_checked", "values_printed_unchecked"): "The model says this chart's values "
     "are printed on it, and nothing in the PDF's own text could confirm that: compare the data "
     "table with the picture.",
     ("figure.values_checked", "values_not_in_text"): "The model says the values in this table "
-    "are printed on the picture, but the PDF's own text there has other numbers, so the table "
-    "is left out for now: compare it with the picture, and add it if it is right.",
+    "are printed on the picture, but the PDF's own text there has other numbers, so its caption "
+    "says the values are approximate: compare it with the picture, and remove it if it is wrong.",
     ("figure.fallback_reading", "fallback_answer"): "The main model could not answer, so "
     "another model described this figure. Its answer passed every check, so it was accepted, "
     "but it is worth a look.",

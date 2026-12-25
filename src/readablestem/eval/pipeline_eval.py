@@ -1363,9 +1363,9 @@ def long_description_metrics(items: Sequence[dict]) -> dict:
 
     Pass rates are over judged long descriptions (a figure with only a table has no
     description to grade); table accuracy over judged tables. `required_decisions` is
-    the figures left needing a decision; `tables_offered` the data tables read from the
-    image, which are optional extras (not in the student file until a reviewer adds
-    them, never a decision).
+    the figures left needing a decision; `tables_estimated` the data tables read from the
+    image, which the student gets with a caption that says the values are approximate
+    (never a decision).
     """
     on = [i for i in items if i.get("long_descriptions")]
     proposals = [i for i in on if i["has_proposal"]]
@@ -1399,7 +1399,7 @@ def long_description_metrics(items: Sequence[dict]) -> dict:
         "values_printed_unchecked": sum(bool(i.get("values_printed_unchecked")) for i in tables),
         "colour_only": sum(bool(i["colour_only"]) for i in on),
         "required_decisions": sum(i["review"] == "required" for i in on),
-        "tables_offered": sum(bool(i["values_from_image"]) for i in on),
+        "tables_estimated": sum(bool(i["values_from_image"]) for i in on),
         "judge_usd": sum(i["long_judge_cost_usd"] for i in on),
     }
 
@@ -2631,7 +2631,7 @@ LONG_HEADLINE = [
     "described", "described_rate", "complex_described_rate", "mean_chars", "judged",
     "pass_rate", "pass_rate_ci95", "accurate_rate", "complete_rate", "invented_values_rate",
     "mean_score", "unsure", "data_tables", "table_values_ok_rate", "table_wrong_values",
-    "values_from_text", "colour_only", "required_decisions", "tables_offered",
+    "values_from_text", "colour_only", "required_decisions", "tables_estimated",
     "judge_errors",
 ]  # fmt: skip
 

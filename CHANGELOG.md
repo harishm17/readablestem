@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Render 17: every value a figure's description holds reaches the student. A data table read off the
+  picture is written with the caption "Data read from Figure 3; the values are approximate", and a fact
+  with such a value ends in "(estimated)" unless its own words say so. Before, both waited for a
+  reviewer to choose "Add the data table", so a file nobody reviewed said "the values are in the
+  table" and had no table.
+- One cell nobody could read no longer drops a whole table of estimated values: the cell says
+  `[unclear]`.
+- Review: "Add the data table" and "Add the estimated values" are gone. The card shows the table as
+  students get it, and "Remove the data table" stays. Stored results and records still open.
+
 ## Pipeline 0.5.38, render 16, speech 7 (2026-12-24): the page reader can take every typed page, and the emailed sign-in link and the separate showcase are gone
 
 - The emailed one-time sign-in link is deleted. It was always off and no email provider was ever

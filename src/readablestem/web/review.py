@@ -118,10 +118,6 @@ FIGURE_KEEP_ACK = (
     "Check the box to confirm. Students who use a screen reader will get no description of "
     "this figure."
 )
-# A chart's data table read from the image is an optional extra, not in the student file
-# (`figure_details.data_table_offered`): the reviewer adds it with this action, which
-# changes nothing else about the figure (`add_data_table`).
-ADD_DATA_TABLE = "add_data_table"
 # "Describe it in words" on an item kept as an image (T3-16): the text becomes the image's
 # alt text after the same checks as any alt text (`describe_in_words`).
 DESCRIBE = "describe"
@@ -632,8 +628,6 @@ def apply_review(
         # A page (or handwriting) kept as an image has one decision, keep it: alt text or
         # "decorative" would take its "Not converted" mark, or the page, from students.
         raise ReviewInvalid([FieldError(field_id("actions", element_id), KEPT_IMAGE_ONLY)])
-    if action == ADD_DATA_TABLE:
-        return add_data_table(result, fix)
     if action not in ACTIONS or (keep_open and (action != "edit" or fix.kind is not Kind.FIGURE)):
         raise ReviewInvalid([FieldError(field_id("actions", element_id), "Choose an action.")])
     if keep_open and not fix.pending:
@@ -997,44 +991,6 @@ def _edit_figure(
     return [c for c in checks if not c.passed]
 
 
-# --------------------------------------------------------------------------- figure details
-
-NO_TABLE_TO_ADD = (
-    "There is no data table to add: it is already in the document, or the figure has none."
-)
-
-
-def add_data_table(result: DocumentResult, fix: Fix) -> ReviewChange:
-    """ "Add the data table": the values read from the image, the chart's data table and
-    the facts that give an estimated value, go into the student file (their basis becomes
-    "reviewed"). Nothing else about the figure changes; an automatic accept with this note
-    becomes the reviewer's own (the note was acted on), and a figure still waiting for a
-    decision keeps waiting. Undo puts it back. Refused for a figure kept as the original
-    image: restore it first."""
-    from readablestem.pipeline import figure_details
-
-    figure = fix.figure
-    fid = field_id("datatable", fix.element_id)
-    if not figure_details.values_offered(figure) or figure is None:
-        raise ReviewInvalid([FieldError(fid, NO_TABLE_TO_ADD)])
-    if fix.status is Status.REJECTED:
-        message = "The original image is kept for this figure. Accept or edit it first."
-        raise ReviewInvalid([FieldError(fid, message)])
-    before = snapshot(fix)
-    fix.figure = figure.model_copy(
-        update={
-            "data_basis": "reviewed" if figure.data_basis == "estimated" else figure.data_basis,
-            "facts": [
-                f.model_copy(update={"basis": "reviewed"}) if f.waits else f for f in figure.facts
-            ],
-        }
-    )
-    if fix.status is Status.ACCEPTED:
-        fix.reviewed = True
-    _recount(result)
-    return ReviewChange(fix=fix, action=ADD_DATA_TABLE, before=before, after=snapshot(fix))
-
-
 # --------------------------------------------------------------------------- describe
 
 DESCRIBE_FIRST = (
@@ -1133,8 +1089,7 @@ def _details_values(form: Mapping[str, str]) -> dict[str, str]:
 
 
 def facts_text(figure: FigureFix) -> str:
-    """The facts as the card's box shows them: one to a line (the estimated ones too, so the
-    reviewer sees what waits)."""
+    """The facts as the card's box shows them: one to a line, in their own words."""
     return "\n".join(f.text for f in figure.facts)
 
 
@@ -1198,7 +1153,7 @@ def _details_changed(fix: Fix, form: Mapping[str, str]) -> bool:
         f.text for f in figure.facts
     ]:
         return True
-    return form.get("remove_data_table") in _CHECKED and figure_details.data_table_shown(figure)
+    return form.get("remove_data_table") in _CHECKED and figure.data_table is not None
 
 
 def _refuse_unsaved_details(fix: Fix, form: Mapping[str, str], values: dict[str, str]) -> None:
@@ -1219,7 +1174,7 @@ def _refuse_unsaved_details(fix: Fix, form: Mapping[str, str], values: dict[str,
     ]:
         message = "You changed the facts. " + _unsaved(fix, "undo it")
         raise ReviewInvalid([FieldError(field_id("facts", eid), message)], values)
-    if form.get("remove_data_table") in _CHECKED and figure_details.data_table_shown(figure):
+    if form.get("remove_data_table") in _CHECKED and figure.data_table is not None:
         message = "You chose to remove the data table. " + _unsaved(fix, "uncheck it")
         raise ReviewInvalid([FieldError(field_id("datatable", eid), message)], values)
 

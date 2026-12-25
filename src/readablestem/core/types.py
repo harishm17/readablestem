@@ -488,8 +488,9 @@ TYPE_OF_ROLE: dict[str, FigureType] = {
 INFORMATIVE_ROLES = frozenset({"data-graph", "plot", "diagram", "table-image", "text-image"})
 COMPLEX_ROLES = frozenset({"data-graph", "plot", "diagram"})
 # Where a value in a figure comes from. "printed": written on the page, typed or by hand; it
-# is content. "estimated": read off gridlines or positions; it waits for a reviewer.
-# "reviewed": an estimated value a reviewer chose to add; it is written, as an approximation.
+# is content. "estimated": read off gridlines or positions; it is written too, and said to be
+# approximate. "reviewed": a line a reviewer wrote, or (results stored before render 17) an
+# estimated value a reviewer added; its table is still captioned as approximate.
 ValueBasis = Literal["printed", "estimated", "reviewed"]
 FactKind = Literal["label", "entity", "relation", "value"]
 # Why a figure is decoration, beyond the model's word (`pipeline.decoration`, WS6.4): its
@@ -505,14 +506,6 @@ class Fact(BaseModel):
     text: str
     kind: FactKind | None = Field(default=None, exclude_if=lambda v: v is None)
     basis: ValueBasis | None = Field(default=None, exclude_if=lambda v: v is None)
-
-    @property
-    def waits(self) -> bool:
-        """An estimated value (a number read off gridlines or positions) waits for a reviewer;
-        a fact whose kind is not given counts as one. Labels, entities and relations whose
-        basis is "estimated" are where the drawing puts things, said roughly in their words
-        ("about a sixth of the way along"): they are the description and are written."""
-        return self.basis == "estimated" and self.kind in (None, "value")
 
 
 # What became of the page reader's close-up call for one figure (`CropRead.outcome`): "replaced"
@@ -573,10 +566,10 @@ class FigureFix(BaseModel):
     # Charts: the plotted values as a data table (`table_html.render_table` writes it), its
     # one home: never repeated in the long description.
     data_table: TableGrid | None = None
-    # Where the data table's values come from. "printed" (every one is in the PDF's text
-    # inside the figure region, or the reader says so): the table is in the student file;
-    # "estimated" (read from the image): an optional extra kept here and not written until a
-    # reviewer adds it ("reviewed"); None when there is no data table.
+    # Where the data table's values come from: "printed" (every one is in the PDF's text
+    # inside the figure region, or the reader says so) or "estimated" (read from the image).
+    # The table is in the student file either way and its caption says which
+    # (`figure_details.table_caption`). None when there is no data table.
     data_basis: ValueBasis | None = Field(default=None, exclude_if=lambda v: v is None)
     # The figure tells things apart by colour alone (series, regions): a notice.
     colour_only: bool = False
@@ -592,7 +585,7 @@ class FigureFix(BaseModel):
     def _contract(cls, data: Any) -> Any:
         """A figure stored with a type only gets its role and the other way round (the two
         tables above); one stored with `data_values_from_text` and `data_table_added` (before
-        the basis) gets the basis that waits or shows exactly as those two did."""
+        the basis) gets the basis those two meant."""
         if not isinstance(data, dict):
             return data
         data = dict(data)
