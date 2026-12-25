@@ -50,7 +50,7 @@ from collections.abc import Callable
 
 from readablestem.eval.equations import APPLIED, CHEMISTRY, SPACED
 from readablestem.pipeline.chem_mathml import has_evidence
-from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols
+from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols, nuclide_words
 from readablestem.pipeline.speech_units import unit_words
 
 STATE_WORDS = {"aq": "aqueous", "s": "solid", "l": "liquid", "g": "gas"}
@@ -626,7 +626,10 @@ def _bond(kids: list[ET.Element], i: int) -> str | None:
         return None
     if bond == "single bond" or hangs:
         return bond
-    sums = any(_text(kid) == "+" or _is_count(kid) or _is_arrow(kid) for kid in kids)
+    if bond == "triple bond":
+        return bond
+    arrow = any(map(_is_arrow, kids))  # beside it a `=` is no reaction sign
+    sums = not arrow and any(_text(kid) == "+" or _is_count(kid) for kid in kids)
     carbon = any("C" in (element_symbols(_letters(_text(kid))) or []) for kid in (before, after))
     return bond if carbon and not sums else None
 
@@ -668,7 +671,7 @@ def _bonded(node: ET.Element) -> bool:
     if node.tag == "msub":
         return _scripted_species(node)
     rest = node[0] if node.tag == "msup" and _text(node[-1]) in {"′", "″"} else node
-    if rest.tag in {"mi", "mtext"} and _text(rest) == "R":
+    if rest.tag in {"mi", "mtext"} and _text(rest) in {"R", "Ph", "Nu", "Me", "Et", "Ar"}:
         return rest.tag == "mtext" or rest.get("mathvariant") == "normal"
     return _is_species_token(node) and not _is_electron(node)
 
@@ -701,9 +704,8 @@ def _reacts(kids: list[ET.Element], i: int) -> bool:
     sides, in a row that is chemistry, is a reaction; before "products" it is an arrow."""
     if not 0 < i < len(kids) - 1:
         return False
-    terms = any(node.tag == "mo" and _text(node) == "/" for kid in kids for node in kid.iter())
-    if terms and any(map(_on_nothing, kids)):
-        return False  # `{}^2P_{3/2}` to `{}^2S_{1/2}`: the states of an atom
+    if any(_term_symbol(kids, k) for k in range(len(kids) - 1)):
+        return False
     nuclide = any(map(_on_nothing, kids[max(i - 3, 0) : i]))  # (its symbol may be italic)
     if not (nuclide or _holds_species(kids[i - 1]) or _ends_with_state(kids, i - 1)):
         return False
@@ -713,6 +715,16 @@ def _reacts(kids: list[ET.Element], i: int) -> bool:
     ):
         after += 1
     return _on_nothing(kids[after]) or _holds_species(kids[after])
+
+
+def _term_symbol(kids: list[ET.Element], i: int) -> bool:
+    r"""The state of an atom, `{}^2P_{3/2}` or `{}^3S_1`: fewer nucleons than the element has
+    protons."""
+    if not _on_nothing(kids[i]) or not _text(kids[i][-1]).isdigit():
+        return False
+    letter = kids[i + 1][0] if kids[i + 1].tag in _SCRIPTS else kids[i + 1]
+    symbol = _text(letter)
+    return symbol in ELEMENTS and nuclide_words(symbol, _text(kids[i][-1]), None) is None
 
 
 def _on_nothing(node: ET.Element) -> bool:

@@ -143,7 +143,7 @@ def test_every_gold_equation_has_speech():
         (
             r"x^{(k)} + F^{1/2}",
             "x superscript open parenthesis k close parenthesis end superscript plus cap F to the "
-            "power 1 over 2 end power",
+            "power 1 slash 2 end power",
         ),
         (r"5\ \text{mol K}", "5 moles cap K"),
         (r"8.3\ \text{J mol}^{-1}\text{ K}^{-1}", "8.3 joules per mole kelvin"),
@@ -198,7 +198,7 @@ def test_every_gold_equation_has_speech():
         # a comma between thousands is the number's, between two numbers a comma
         (r"30{,}000 + 1,234", "30,000 plus 1 comma 234"),
         # a meaning is said only where the formula itself proves it: as printed otherwise
-        (r"4\text{s}^1", "4 s to the power 1"),
+        (r"4\text{s}^1", "4 s superscript 1"),
         (r"4\,\text{s}^2", "4 seconds squared"),
         (r"326\,\text{ms}^{-1}", "326 ms to the power minus 1"),
         (r"\text{t}_{2\text{g}}^3", "t sub 2 g end sub cubed"),
@@ -213,7 +213,7 @@ def test_every_gold_equation_has_speech():
         ),
         (r"P(1 - |x|)", "cap P open parenthesis 1 minus the absolute value of x close parenthesis"),
         (r"A^{\mathrm{t}}", "cap A superscript t"),
-        (r"\Gamma^i + x^i", "cap gamma superscript i end superscript plus x to the power i"),
+        (r"\Gamma^i + x^i", "cap gamma superscript i end superscript plus x superscript i"),
         (r"y \sim \chi^2_p", "y is distributed as chi sub p end sub squared"),
         (r"\Delta^\circ\text{C}", "cap delta degrees Celsius"),
         # a script is a power where it can be nothing else, on a name it is a superscript
@@ -225,15 +225,16 @@ def test_every_gold_equation_has_speech():
         ),
         (
             r"K^0 + x^0 + \lambda^n",
-            "cap K superscript 0 end superscript plus x to the power 0 end power plus lambda to the power n",
+            "cap K superscript 0 end superscript plus x superscript 0 end superscript"
+            " plus lambda to the power n",
         ),
         (r"x'^2 + G^{\circ\prime}", "x prime squared plus cap G superscript circle prime"),
         (r"f^* g", "f superscript star g"),
-        # a dot between letters is a dot, between amounts a product; a slash is "over"
+        # a dot between letters is a dot, between amounts a product; a slash is a slash
         (r"u \times v \cdot w", "u cross v dot w"),
         (r"2 \cdot x + y \cdot z", "2 times x plus y times z"),
         (r"\dot{m} \cdot g", "m dot times g"),
-        (r"\mathbb{Z}/n", "double-struck cap Z over n"),
+        (r"\mathbb{Z}/n", "double-struck cap Z slash n"),
         # what stands beside a sign says what it is
         (r"\{n : a \mid n\}", "open brace n colon a vertical bar n close brace"),
         (r"X \perp\!\!\!\perp Y", "cap X is independent of cap Y"),
@@ -248,10 +249,30 @@ def test_every_gold_equation_has_speech():
         ),
         (
             r"{}^2P_{3/2} \to {}^2S",
-            "superscript 2 cap P sub 3 over 2 end sub right arrow superscript 2 cap S",
+            "superscript 2 cap P sub 3 slash 2 end sub right arrow superscript 2 cap S",
         ),
         (r"5\ \text{kN (C)}", "5 kN (C)"),
         (r"34^\circ\,\text{N}", "34 degrees cap N"),
+        # what the rest of the expression shows a script or a sign to be
+        (r"1s^2\,2p^6", "1 s superscript 2 end superscript 2 p superscript 6"),
+        (
+            r"dx^\alpha + \mathbf{h}^1 + \mathbf{W}^2 + v_f^2",
+            "d x superscript alpha end superscript plus bold h superscript 1 end superscript"
+            " plus bold cap W superscript 2 end superscript plus v sub f end sub superscript 2",
+        ),
+        (r"\frac12 mv_f^2", "1 over 2 end fraction m v sub f end sub squared"),
+        (r"v^\pi(s)", "v superscript pi end superscript open parenthesis s close parenthesis"),
+        (r"v \wedge w = -w \wedge v", "v wedge w equals minus w wedge v"),
+        (r"x > 0 \wedge y + 1 < 3", "x greater than 0 and y plus 1 less than 3"),
+        (r"G \cong H", "cap G equals with a tilde above cap H"),
+        (r"\triangle A \cong \triangle B", "triangle cap A is congruent to triangle cap B"),
+        (r"a^{<t>}", "a superscript open angle bracket t close angle bracket"),
+        (r"{}^{206}\text{Pb}/^{238}\text{U}", "lead 206 slash uranium 238"),
+        (r"{}^{99m}\mathrm{Tc}", "technetium 99m"),
+        (
+            r"\text{mg}\,\text{kg}^{-1}\,\text{d}^{-1}",
+            "mg kg to the power minus 1 end power d to the power minus 1",
+        ),
     ],
 )
 def test_speech_rules(latex, expected):

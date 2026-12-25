@@ -46,6 +46,8 @@ def _genfrac(left: str, right: str, rule: str, _style: str, top: str, bottom: st
         return rf"\frac{{{top}}}{{{bottom}}}"
     if kind[:2] == ("(", ")") and re.fullmatch(r"0+(?:\.0+)?\s*[a-z]*", kind[2]):
         return rf"\binom{{{top}}}{{{bottom}}}"
+    if left.strip() and right.strip() and re.fullmatch(r"0+(?:\.0+)?\s*[a-z]*", kind[2]):
+        return rf"\left{left}{{{{{top}}}\atop{{{bottom}}}}}\right{right}"
     return None
 
 
@@ -85,6 +87,8 @@ _WRITTEN: dict[str, tuple[int, Callable[..., str | None]]] = {
     **dict.fromkeys(["permil", "textperthousand"], (0, lambda: r"\text{‰}")),
     "slashed": _one(r"\cancel{#}"),
     "i": (0, lambda: r"\imath "),
+    "centernot": (0, lambda: r"\not"),
+    **dict.fromkeys(["mathrel", "mathbin", "mathord"], _one("{#}")),
     "ket": _one(r"\left|#\right\rangle "),
     "bra": _one(r"\left\langle #\right|"),
     "genfrac": (6, _genfrac),
@@ -115,9 +119,33 @@ def _environment(match: re.Match[str]) -> str:
     return f"\\{match.group(1)}{{{name.replace('small', '').replace('dcases', 'cases')}}}"
 
 
+# A letter that has a command (`\text{\AA}`), in the text argument it stands in, and a slash pulled
+# towards the sign it strikes (`\not\!\perp`).
+_LETTERS = {
+    "AA": "Å",
+    "O": "Ø",
+    "o": "ø",
+    "ae": "æ",
+    "AE": "Æ",
+    "ss": "ß",
+    "i": "\u0131",
+    "j": "\u0237",
+}
+_LETTERS |= {"textperthousand": "‰", "permil": "‰"}
+_LETTERS_IN_TEXT = re.compile(
+    rf"(\\(?:text|textrm|textbf|textit|mbox)\{{[^{{}}\\]*)\\({'|'.join(_LETTERS)})(?![A-Za-z])\s?"
+)
+_NOT_CLOSER = re.compile(r"\\(?:center)?not\s*(?:\\!\s*)+")
+
+
+def _letter(match: re.Match[str]) -> str:
+    return match[1] + _LETTERS[match[2]]
+
+
 def written_out(latex: str) -> str:
     r"""`latex` with each command and environment of the table written as the converter takes it.
     A command inside a text argument stays what the writer wrote (`text_spans`)."""
+    latex = _NOT_CLOSER.sub(r"\\not", _LETTERS_IN_TEXT.sub(_letter, latex))
     spans = text_spans(latex)
     out, pos, search = "", 0, 0
     while (match := _COMMAND.search(latex, search)) is not None:

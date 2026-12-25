@@ -62,7 +62,7 @@ def say(latex: str) -> str:
         (r"\begin{array}{cc} \multicolumn{2}{c}{x} \\ a & b \end{array}", "row 1: x; row 2: a, b"),
         (
             r"\begin{Bmatrix} 1 & 2 \\ 3 & 4 \end{Bmatrix}",
-            "the 2 by 2 matrix; row 1: 1, 2; row 2: 3, 4; end matrix",
+            "the 2 by 2 matrix in braces; row 1: 1, 2; row 2: 3, 4; end matrix",
         ),
         (r"\begin{matrix} 1 & & 3 \end{matrix}", "1, blank, 3"),
         # the bar of an augmented matrix is said where the column changes
@@ -106,7 +106,7 @@ def test_matrices_read_with_their_size(latex, expected):
         # is a congruence, a word or a divisibility is still a condition
         (
             r"f(n)=\begin{cases}n/2 & n\equiv 0\pmod 2\\3n+1 & n\equiv 1\pmod 2\end{cases}",
-            "f open parenthesis n close parenthesis equals cases: case 1: n over 2, "
+            "f open parenthesis n close parenthesis equals cases: case 1: n slash 2, "
             "if n is equivalent to 0 open parenthesis mod 2 close parenthesis; case 2: "
             "3 n plus 1, if n is equivalent to 1 open parenthesis mod 2 close parenthesis; "
             "end cases",
@@ -160,7 +160,7 @@ def test_cases_read_as_a_piecewise_definition(latex, expected):
     [
         (r"{}^{14}_{6}\mathrm{C}", "carbon 14, atomic number 6"),
         # not an element or a particle: the scripts before the symbol, as written
-        (r"{}^{a}_{b}X", "superscript a subscript b cap X"),
+        (r"{}^{a}_{b}X", "superscript a end superscript subscript b end subscript cap X"),
     ],
 )
 def test_nuclide_notation_reads_as_the_element(latex, expected):

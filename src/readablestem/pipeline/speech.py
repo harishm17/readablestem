@@ -12,7 +12,10 @@ conventions, kept short:
 
 - fractions: "a over b" when both parts are one or two plain tokens, otherwise
   "the fraction ... over ... end fraction";
-- powers: "x squared", "x cubed", "x to the power n" ("... end power" when compound);
+- a script above: "x squared", "x to the power n" ("... end power" when compound) where it can
+  be nothing but a power, and "F superscript mu nu" where it can be a label or an index;
+- a sign: its meaning where the expression proves it ("X is independent of Y", "3 times 4"), and
+  otherwise the sign as printed ("a slash b", "u dot v", "G equals with a tilde above H");
 - subscripts: "x sub 0", "v sub avg" ("... end sub" when compound);
 - a value with its uncertainty: signed amounts of opposite signs above and below a number are
   "36, plus 5, minus 4";
@@ -143,6 +146,8 @@ MAX_DEPTH = 64
 #    power; a unit with a Greek letter typed outside its text group (`5\\,\\mu\\text{m}`,
 #    `5\\,\\Omega`) is the unit (`mathml_shape`, rule 8); a numbered charge says "charge" ("S O 4
 #    charge 2 minus") however its formula is grouped; a circled dot as a subscript is "sun".
+#    A script is a power, and a sign has a meaning, only where the expression proves it
+#    (`_is_label`, `_mark_rows`): otherwise both are said as printed.
 SPEECH_VERSION = 8
 
 
@@ -173,7 +178,7 @@ SYMBOLS = {
     # operators
     "=": "equals", "+": "plus", "−": "minus", "-": "minus", "±": "plus or minus",
     "∓": "minus or plus", "×": "times", "·": "times", "⋅": "times", "∗": "star",
-    "*": "star", "÷": "divided by", "/": "over", "∘": "composed with",
+    "*": "star", "÷": "divided by", "/": "slash", "∘": "composed with",
     "√": "square root", "!": "factorial", "!=": "not equal to", "%": "percent", "′": "prime",
     "″": "double prime",
     "⊏": "square subset of", "⊐": "square superset of",
@@ -186,20 +191,22 @@ SYMBOLS = {
     "<": "less than", ">": "greater than", "≤": "less than or equal to",
     "≥": "greater than or equal to", "⩽": "less than or equal to",
     "⩾": "greater than or equal to", "≠": "not equal to", "≈": "approximately equals",
-    "≃": "approximately equals", "≅": "is congruent to", "∼": "tilde sign",
+    "≃": "tilde with a line below", "≅": "equals with a tilde above", "∼": "tilde sign",
+    "≍": "is asymptotic to",
     "≐": "equals with a dot above",
     "≡": "is equivalent to", "∝": "proportional to", "≪": "much less than",
     "≫": "much greater than", "∈": "is an element of", "∉": "is not an element of",
     "⊂": "is a subset of", "⊆": "is a subset of or equal to", "⊃": "is a superset of",
-    "⊥": "is perpendicular to", "∥": "parallel to", "∣": "vertical bar", "∴": "therefore",
+    "⊥": "perp", "∥": "parallel", "∣": "vertical bar", "∴": "therefore",
     "∵": "because", "∀": "for all", "∃": "there exists", "¬": "not", "∧": "and",
     "∨": "or", "∪": "union", "∩": "intersection", "∖": "set minus", "⧵": "set minus",
     "\\": "backslash",
-    "~": "tilde sign", "†": "dagger", "‡": "double dagger", "⊤": "top", "⊢": "proves",
+    "~": "tilde sign", "†": "dagger", "‡": "double dagger", "⊤": "top", "⊢": "turnstile",
     "∁": "the complement of", "§": "section", "℧": "mhos",
-    "⊨": "models", "≺": "precedes", "≻": "succeeds", "≼": "precedes or equals",
+    "⊨": "double turnstile", "⊧": "double turnstile",
+    "≺": "precedes", "≻": "succeeds", "≼": "precedes or equals",
     "≽": "succeeds or equals", "∤": "does not divide", "∄": "there does not exist",
-    "⊇": "is a superset of or equal to", "∋": "contains the member", "⟂": "is perpendicular to",
+    "⊇": "is a superset of or equal to", "∋": "contains the member", "⟂": "perp",
     "⊲": "is a normal subgroup of", "⊳": "contains as a normal subgroup",
     "⊴": "is a normal subgroup of or equal to", "⊵": "contains as a normal subgroup or equal to",
     "⊩": "forces", "≜": "is defined as", "≝": "is defined as", "⋆": "star", "△": "triangle",
@@ -228,8 +235,9 @@ SYMBOLS = {
     # large operators (as plain symbols; with limits they read as "the sum from ...")
     "∑": "sum", "∏": "product", "∐": "coproduct", "∫": "integral",
     "∬": "double integral", "∭": "triple integral", "∮": "closed integral",
+    "∯": "closed surface integral", "∰": "closed volume integral",
     "⋃": "union", "⋂": "intersection", "⨁": "circled plus", "⨂": "circled times",
-    "⋁": "big or", "⋀": "big and",
+    "⋁": "big vee", "⋀": "big wedge",
 }  # fmt: skip
 
 # What each function name is said as: the words of every name in
@@ -240,7 +248,7 @@ _FUNCTION_WORDS = {
     "sin": "sine", "cos": "cosine", "tan": "tangent", "cot": "cotangent", "sec": "secant",
     "csc": "cosecant", "arcsin": "arc sine", "arccos": "arc cosine",
     "arctan": "arc tangent", "sinh": "hyperbolic sine", "cosh": "hyperbolic cosine",
-    "tanh": "hyperbolic tangent", "coth": "hyperbolic cotangent", "log": "log", "lg": "log",
+    "tanh": "hyperbolic tangent", "coth": "hyperbolic cotangent", "log": "log", "lg": "l g",
     "ln": "natural log", "exp": "exponential", "det": "determinant", "dim": "dimension",
     "ker": "kernel", "gcd": "greatest common divisor", "deg": "degree", "mod": "mod",
     "Pr": "probability", "arg": "arg", "hom": "hom", "lim": "limit", "max": "maximum",
@@ -252,7 +260,8 @@ _FUNCTION_WORDS = {
 LARGE_OPERATORS = {
     "∑": "sum", "∏": "product", "∐": "coproduct", "∫": "integral", "∬": "double integral",
     "∭": "triple integral", "∮": "closed integral", "⋃": "union", "⋂": "intersection",
-    "⨁": "circled plus", "⨂": "circled times", "⋁": "big or", "⋀": "big and",
+    "⨁": "circled plus", "⨂": "circled times", "⋁": "big vee", "⋀": "big wedge",
+    "∯": "closed surface integral", "∰": "closed volume integral",
 }  # fmt: skip
 # The function names that take their limits as "the maximum over x of f" and "the limit as x
 # approaches 0 of" (`core.tex_functions.LIMIT_OPERATOR_NAMES`).
@@ -317,7 +326,8 @@ def _prepare(root: ET.Element) -> ET.Element:
         stack.extend((child, depth + 1) for child in elem)
     _restore_upright_symbols(root)
     _retag_operator_glyphs(root)
-    for row in root.iter():
+    for row in list(root.iter()):
+        _part_from_signs(row)
         _join_thousands(row)
     # The reading is made from the normal form the page has (words joined into one token, a
     # name applied to an argument marked, `Pr` the element or the function), whichever way the
@@ -338,6 +348,25 @@ def _prepare(root: ET.Element) -> ET.Element:
 
 
 _SLASHES = frozenset({"/", "∕"})
+
+
+def _part_from_signs(row: ET.Element) -> None:
+    r"""What TeX groups by its place and not by its meaning: a script typed after a slash or an
+    opening bracket belongs to what follows it (`/^{238}\text{U}`), a sign alone in braces is the
+    sign, and `<t>` as a whole script is in angle brackets."""
+    for i, kid in reversed(list(enumerate(row))):  # (before the names lose their namespace)
+        name = _local_name(kid)
+        signs = [_text_of(part) if _local_name(part) == "mo" else None for part in kid]
+        if name in _SCRIPTS and signs and signs[0] in {"/", "(", "[", ","}:
+            sign = kid[0]
+            kid.remove(sign)
+            kid.insert(0, ET.Element(kid.tag.replace(name, "mrow")))
+            row.insert(i, sign)
+        elif name == "mrow" and len(kid) == 1 and signs[0] in {"=", "≡", "−", "-"}:
+            row.remove(kid)
+            row.insert(i, kid[0])
+        elif i and _local_name(row) in _SCRIPTS and (signs[:1], signs[1:][-1:]) == (["<"], [">"]):
+            kid[0].text, kid[-1].text = "⟨", "⟩"
 
 
 def _join_dots(row: ET.Element) -> None:
@@ -527,7 +556,7 @@ _NEGATED_WORDS = {
     "precedes": "does not precede", "succeeds": "does not succeed",
     "precedes or equals": "does not precede or equal",
     "succeeds or equals": "does not succeed or equal",
-    "proves": "does not prove", "models": "does not model", "implies": "does not imply",
+    "implies": "does not imply",
     "maps to": "does not map to", "is implied by": "is not implied by",
     "if and only if": "is not equivalent to", "forces": "does not force",
     "less than or equal to": "is neither less than nor equal to",
@@ -1019,6 +1048,8 @@ def _is_label(
     row = list(sup) if sup.tag == "mrow" else [sup]
     if not row or all(kid.tag == "mo" for kid in row):
         return True
+    if _mo_text(row[-1]) in _AMOUNT_SIGNS or {_mo_text(kid) for kid in row} & {"•"}:
+        return True  # a charge, a radical
     accented = base.tag in _OVER_UNDER
     while base.tag in {*_OVER_UNDER, "mrow"} and len(base) and not _ends_bracket(base):
         base = base[-1 if base.tag == "mrow" else 0]  # (`\dot{q}^A`, `\mathrm{NP}^A`)
@@ -1029,10 +1060,15 @@ def _is_label(
         return alone and len(text) == 1 and _upright(sup)
     if _text_of(base) == "e":
         return False
+    if before == "index" or first.tag in _OVER_UNDER:
+        return True
     named = accented or subscripted or _named(base)
     if first.tag == "mn":
-        whole = len(row) == 1
-        return whole and (before == "element" or (text in {"0", "1"} and named))
+        if len(row) > 1 or (_ends_bracket(base) and not subscripted):
+            return False
+        if text in {"2", "3"} and before != "element":
+            return False
+        return before == "element" or text == "1" or (named and text == "0") or subscripted
     if _mo_text(first) in _AMOUNT_SIGNS:
         inverse = _text_of(row[1]) == "1" and len(row) == 2
         return inverse and before == "bracket" and (named or _text_of(base) in {"f", "g", "h"})
@@ -1047,13 +1083,15 @@ def _is_label(
             return True
         if text.isupper():
             return base.tag == "mi" or _ends_bracket(base)
+        if before == "bracket" and (text in GREEK or text in {"i", "j"}):
+            return _text_of(base) in set("fghuv")  # (`v^\pi(s)`)
         if text == "c" and _ends_bracket(base):
             return any(map(_is_capital, base.iter()))
         if text in _INDEX_LETTERS and base.tag == "mi" and not _text_of(base).isascii():
             return True
     if len(letters) == len(row) and _INDEX_LETTERS & set(text) and set(text) <= _INDICES:
         return named or len(text) > 1
-    if not named or first.tag not in {"mi", "mtext"} or first not in letters:
+    if not named or _base_of(first).tag not in {"mi", "mtext"} or not text[:1].isalpha():
         return False
     return text[0] != "n" or _text_of(base) in _SPACES or base.get("mathvariant") == "double-struck"
 
@@ -1090,6 +1128,8 @@ def _power_words(
     before: str | None = None,
 ) -> list[str]:
     text = _text_of(sup)
+    if sup.tag == "mn" and before == "index" and base is not None:
+        return ["superscript", text, *(["end superscript"] if followed else [])]
     first = _text_of(sup[0]) if sup.tag == "mrow" and len(sup) > 1 else ""
     if first in _PRIMES | _DEGREE_SIGNS:  # `x'^2`, `G^{\circ\prime}`: a mark, then its script
         rest = sup[1] if len(sup) == 2 else ET.Element("mrow")
@@ -1107,8 +1147,9 @@ def _power_words(
     letter_o = text == "o" and base is not None and base.tag == "mn"  # `120^o`, typed for the ring
     if (text in _DEGREE_SIGNS or letter_o) and sup.tag in _TOKENS:
         # A set's interior, a standard state (`A^\\circ`, `\\mu^\\circ`) are no number of degrees.
-        letter = base if base is not None and base.tag in {"mi", "msub"} else None
-        angle = letter is None or _text_of(letter)[:1] in _ANGLES
+        letter = "" if base is None or _ends_bracket(base) else _text_of(_base_of(base))
+        angle = letter[:1] in _ANGLES or not letter[:1].isalpha()
+        angle = angle and (base is None or base.tag not in _OVER_UNDER)
         return ["degrees"] if angle else ["superscript circle"]
     if base is not None and _is_transpose(sup, base, multiplied=multiplied):
         return ["transpose"]
@@ -1248,7 +1289,7 @@ def _speak_msub(node: ET.Element) -> list[str]:
         return chemical
     base, sub = node[0], node[1]
     if _no_base(base):
-        return _pre_script("subscript", sub)
+        return _pre_script("subscript", sub, followed=id(node) in _CONTINUED.get())
     limits = _with_limits(base, sub, None)
     if limits is not None:
         return limits
@@ -1343,7 +1384,9 @@ def _speak_msubsup(node: ET.Element) -> list[str]:
         return chemical
     base, sub, sup = node[0], node[1], node[2]
     if _no_base(base):  # a nuclide's mass number over its atomic number: {}^{14}_{6}C
-        return [*_pre_script("superscript", sup), *_pre_script("subscript", sub)]
+        followed = id(node) in _CONTINUED.get()
+        upper = _pre_script("superscript", sup, followed=followed)
+        return [*upper, *_pre_script("subscript", sub, followed=followed)]
     limits = _with_limits(base, sub, sup)
     if limits is not None:
         return limits
@@ -1718,6 +1761,7 @@ def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
     )
     # A determinant is square; a pair of bars round a table that is not is a matrix.
     kind = "determinant" if fence in _BARS and rows == columns else "matrix"
+    braces = " in braces" if fence == "{" else ""
     if kind == "matrix" and columns == 1:
         kind = "column matrix"
     elif kind == "matrix" and rows == 1:
@@ -1732,7 +1776,7 @@ def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
     # `a_1 … a_n` stands for as many columns as n says.
     dotted = any(_text_of(cell) in {"…", "⋯", "⋮", "⋱"} for cells in every_cell for cell in cells)
     size = "" if dotted else f"{rows} by {columns} "
-    return [f"the {size}{kind}; {body}; {end}"]
+    return [f"the {size}{kind}{braces}; {body}; {end}"]
 
 
 def _speak_cases(table: ET.Element) -> list[str] | None:
@@ -1922,12 +1966,19 @@ def _number_text(node: ET.Element | None) -> str | None:
     return None
 
 
+def _mass_text(node: ET.Element) -> str | None:
+    """A mass number, with the m of a metastable state (`{}^{99m}\\mathrm{Tc}`)."""
+    if node.tag == "mrow" and [_text_of(kid) for kid in node][1:] == ["m"]:
+        return f"{_text_of(node[0])}m" if node[0].tag == "mn" else None
+    return _number_text(node)
+
+
 def _script_numbers(node: ET.Element) -> tuple[str | None, str | None] | None:
     """(mass, atomic number) from the scripts of an empty-based msub/msup/msubsup."""
     if node.tag == "msubsup" and len(node) == 3:
-        return _number_text(node[2]), _number_text(node[1])
+        return _mass_text(node[2]), _number_text(node[1])
     if node.tag == "msup" and len(node) == 2:
-        return _number_text(node[1]), None
+        return _mass_text(node[1]), None
     if node.tag == "msub" and len(node) == 2:
         return None, _number_text(node[1])
     return None
@@ -2163,6 +2214,15 @@ def _base_of(node: ET.Element) -> ET.Element:
     return node
 
 
+def _divides_on(kids: list[ET.Element], i: int) -> bool:
+    r"""Is there a unit left over at kids[i], to a power below zero (`\text{mg}\,\text{kg}^{-1}\,
+    \text{ha}^{-1}`)? After "per kilogram" it would be heard above the line."""
+    if i == len(kids) or kids[i].tag != "msup" or len(kids[i]) != 2:
+        return False
+    upright = kids[i][0].tag == "mtext" or _upright(kids[i][0]) or _is_word(kids[i][0])
+    return upright and (_number_text(kids[i][1]) or "")[:1] in {"-", "−"}
+
+
 def _names_a_direction(kids: list[ET.Element], i: int) -> bool:
     r"""A letter after degrees (`34^\circ\,\text{N}`) or money (`\$750\text{K}`) is no unit."""
     prev = kids[i - 1]
@@ -2209,7 +2269,7 @@ def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | No
     if not count and not _is_unit_word(kids[i]):
         return None  # after a variable only a word of a unit is one: `-n\\,\\mathrm{F}\\,E`
     found = _unit_run(kids, i, count)
-    if found is None:
+    if found is None or _divides_on(kids, i + found[1]):
         return None
     if not speech_chem.is_element(kids[i]):
         return found
@@ -2659,8 +2719,11 @@ def _mark_signs(kids: list[ET.Element]) -> None:
         elif after in {"⊥", "⟂"} and (text or "")[:1] == after:
             kid.set(_MARK, "is independent of" if text == after else "is not independent of")
             kids[i + 1].set(_MARK, " ")
-        elif text == "∀" and after in _STATES:
-            kid.set(_MARK, "inverted cap A")  # (a volume)
+        elif text == "∀" and (after is not None or i + 1 == len(kids) > 1):
+            if after not in _OPENERS:
+                kid.set(_MARK, "inverted cap A")  # (a volume)
+        elif kid.tag == "mtext" and _text_of(kid) in _HYPHENS and 0 < i < len(kids) - 1:
+            kid.set(_MARK, _HYPHENS[_text_of(kid)])
         elif (
             text == "∧"
             and _text_of(kids[i + 1] if after is None and i + 1 < len(kids) else kid) == "d"
@@ -2670,9 +2733,11 @@ def _mark_signs(kids: list[ET.Element]) -> None:
             fences = (_mo_text(kids[i - 1]) if i > 0 else None, after)
             kid.set(_MARK, "choose" if fences == ("(", ")") else "above")
         elif kid.tag in {"msup", "msubsup"} and i + 1 < len(kids):
+            if kid.get(_BEFORE) == "index":
+                continue
             if after in {"(", "[", "{"}:
                 kid.set(_BEFORE, "bracket")
-            elif _text_of(kid[0]) in {"δ", "Δ"} and _text_of(kids[i + 1]) in ELEMENTS:
+            elif _text_of(kid[0]) in set("δΔε") and _text_of(_base_of(kids[i + 1])) in ELEMENTS:
                 kid.set(_BEFORE, "element")
         elif text == "⊥" and _no_operand_before(kids, i) and not kid.get(_MARK):
             kid.set(_MARK, "bottom")
@@ -2721,6 +2786,42 @@ def _an_amount(kids: list[ET.Element], i: int, step: int) -> bool:
     if base.tag in {"mn", "mfrac", "msqrt", "mroot"} or (base.tag == "mtext" and _is_word(base)):
         return True
     return _text_of(base) in FUNCTIONS or _operator_kind(base) is not None
+
+
+_HYPHENS = {"-": "hyphen", "–": "dash", "--": "dash", "—": "dash", "---": "dash"}
+_LOGIC = frozenset("¬⇒⟹⇔⟺↔⟷∀∃⊢⊨≡→⊤⊕")
+_ALGEBRA = frozenset("+−-⋅·⊗Λd") | {"sup", "inf", "max", "min"}
+
+
+def _mark_by_kin(rows: list[list[ET.Element]]) -> None:
+    r"""Signs the rest of the expression gives a meaning: a wedge and a vee are "and" and "or"
+    between statements, and "wedge" and "vee" in an algebra (`d\alpha \wedge \beta`,
+    `v \wedge w = -w \wedge v`); ≅ is "is congruent to" between figures; a double arrow "implies"
+    between statements, and is a double arrow in a derivation (`S \Rightarrow aSb`)."""
+    kids = [kid for row in rows for kid in row]
+    signs = {_text_of(kid) for kid in kids if kid.tag in {"mi", "mo"}}
+    relates = any(sign in _STATES for sign in signs) or bool(signs & (_LOGIC - {"⇒", "→"}))
+    states = (
+        relates or signs & {"∧", "∨", "⊂", "⊆", "∣", "≈"} or any(k.tag == "mtext" for k in kids)
+    )
+    figures = signs & {"△", "▵", "∠"} or any(
+        kid.tag == "mover" and re.fullmatch("[A-Z]{2,}", _text_of(kid[0])) for kid in kids
+    )
+    for row in rows:
+        sides = [""]
+        for kid in row:
+            sides += [""] if _mo_text(kid) in {"∧", "∨"} else []
+            sides[-1] += _text_of(kid)
+        stated = all(_STATES & set(side) for side in sides)  # `x > 0 \wedge y + 1 < 3`
+        algebra = signs & _ALGEBRA and not signs & _LOGIC and not stated
+        for i, kid in enumerate(row):
+            sign = _mo_text(kid)
+            if sign in {"∧", "∨"} and algebra:
+                kid.set(_MARK, "wedge" if sign == "∧" else "vee")
+            elif sign == "≅" and figures:
+                kid.set(_MARK, "is congruent to")
+            elif sign == "⇒" and i > 0 and not states:
+                kid.set(_MARK, "double right arrow")
 
 
 def _mark_by_numbers(rows: list[list[ET.Element]]) -> None:
@@ -2812,15 +2913,67 @@ def _mark_rows(root: ET.Element) -> None:
     _agree_on_bars([kid for kids in rows for kid in map(_bar_of, kids) if _mo_text(kid) == "|"])
     _mark_by_numbers(rows)
     _mark_dots(root, rows)
+    _mark_by_kin(rows)
+    _mark_indices(root, rows)
     for kids in rows:
         _mark_limits(kids)
     for node in root.iter():  # a sign with a script or a label is not the word its plain form is
         labelled = node.tag in {*_SCRIPTS, *_OVER_UNDER} and len(node) > 0
+        if labelled and _mo_text(node[0]) == "∀":
+            node[0].set(_MARK, "inverted cap A")
         if labelled and (sign := _mo_text(node[0])) in _LABELLED:
             node[0].set(_MARK, _LABELLED[sign])
 
 
-_LABELLED = {"⇒": "double right arrow", "⟹": "double right arrow", "⊢": "turnstile"}
+_LABELLED = {"⇒": "double right arrow", "⟹": "double right arrow"}
+
+
+def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
+    r"""Mark each superscript the rest of the expression shows to be an index: i, j or a Greek
+    letter that is lowered elsewhere (`v^i v_i`, `g^{\alpha\beta} g_{\beta\gamma}`) or stands on
+    what a `d` is before (`dx^\alpha`); one that is a label on another letter (`w^l` beside
+    `\delta^l`); a number where another letter has a 1, which nobody writes as a power
+    (`\mathbf{W}^2 \mathbf{h}^1`); and the electrons of a shell (`1s^2\,2p^6`)."""
+    raised = [
+        node
+        for node in root.iter()
+        if node.tag in {"msup", "msubsup"} and len(node) > 1 and not _no_base(node[0])
+    ]
+    raised = [node for node in raised if _base_of(node[0]).tag == "mi"]
+    lowered = {
+        _text_of(leaf)
+        for node in root.iter()
+        if node.tag in {"msub", "msubsup"} and len(node) > 1
+        for leaf in node[1].iter("mi")
+    }
+    after_d = {id(b) for row in rows for a, b in pairwise(row) if _text_of(a) == "d"}
+    shells = [
+        b
+        for row in rows
+        for a, b in pairwise(row)
+        if b.tag == "msup"
+        and _text_of(b[0]) in {"s", "p", "d", "f"}
+        and b[-1].tag == "mn"
+        and a.tag == "mn"
+        and _text_of(a) in set("1234567")
+    ]
+    for node in shells if len(shells) > 1 else []:
+        node.set(_BEFORE, "index")
+    for node in raised:
+        letters = [_text_of(leaf) for leaf in node[-1].iter() if leaf.tag in _TOKENS]
+        greek = letters and all(a in GREEK or a in {"i", "j"} for a in letters)
+        if greek and (lowered & set(letters) or id(node) in after_d):
+            node.set(_BEFORE, "index")
+    said = set()
+    for node in raised:
+        subscripted, before = len(node) == 3, node.get(_BEFORE)
+        if _is_label(node[-1], node[0], subscripted=subscripted, before=before):
+            said.add(_text_of(node[-1]))
+    for node in raised:
+        text = _text_of(node[-1])
+        numbered = "1" in said and text.isdigit()
+        if (text in said and not text.isupper()) or numbered:
+            node.set(_BEFORE, "index")
 
 
 def _agree_on_bars(bars: list[ET.Element]) -> None:
@@ -2938,7 +3091,7 @@ def _restore_upright_symbols(root: ET.Element) -> None:
             node.set("mathvariant", "normal")
 
 
-_OPERATOR_GLYPHS = frozenset("|‖∣∥⟂⟨⟩±∓:…")
+_OPERATOR_GLYPHS = frozenset("|‖∣∥⟂⟨⟩±∓:…•")
 
 
 def _retag_operator_glyphs(root: ET.Element) -> None:
