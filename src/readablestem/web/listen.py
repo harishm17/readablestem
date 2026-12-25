@@ -963,6 +963,7 @@ class _Transcript:
         for cell in grid.cells_over_row(r):
             words = _words(self.inline(cell.node))
             if cell.row_header:
+                filled = filled or (bool(words) and len(parts) > 0 and not parts[-1][1])
                 parts += [(words, True)] if words else []
                 continue
             names = self.columns_name(grid, cell)
@@ -1088,9 +1089,6 @@ class _Grid:
             c for c in self.cells
             if c.column_header and c.col <= col < c.col + c.cols and c.row < self.header_rows
         ]  # fmt: skip
-
-    def row_header_cells(self, r: int) -> list[_Cell]:
-        return [c for c in self.cells if c.row_header and c.row <= r < c.row + c.rows]
 
     def cells_in_row(self, r: int) -> list[_Cell]:
         return sorted((c for c in self.cells if c.row == r), key=lambda c: c.col)

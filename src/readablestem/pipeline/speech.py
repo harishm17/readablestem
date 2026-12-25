@@ -425,21 +425,17 @@ def _plain(node: ET.Element) -> str:
 
 def _join_thousands(row: ET.Element) -> None:
     """A number typed with a comma between its thousands is one number: the comma in braces of its
-    own (`30{,}000`, how TeX is told so), or before a group no number starts with (`30,000`). Beside
-    a string of digits that starts with 0 the group is one more string (`00, 01, 10, 11, 000`)."""
-    strings = any(
-        _local_name(kid) == "mn" and re.fullmatch(r"0\d|0\d{3,}", _plain(kid)) for kid in row
-    )
+    own (`30{,}000`, how TeX is told so; `validate` writes `30,000` that way)."""
     i = 0
     while i + 2 < len(row):
         first, comma, group = row[i : i + 3]
-        braced = _local_name(comma) == "mrow" and len(comma) == 1
         if (
             _local_name(first) == _local_name(group) == "mn"
-            and _text_of(comma[0] if braced else comma) == ","
+            and _local_name(comma) == "mrow"
+            and len(comma) == 1
+            and _text_of(comma[0]) == ","
             and re.fullmatch(r"[1-9]\d{0,2}(?:,\d{3})*", _plain(first))
-            and re.fullmatch(r"\d{3}(?:\.\d+)?" if braced else r"0\d\d(?:\.\d+)?", _plain(group))
-            and (braced or not strings)
+            and re.fullmatch(r"\d{3}(?:\.\d+)?", _plain(group))
         ):
             first.text = f"{first.text},{group.text}"
             row.remove(comma)
@@ -1311,7 +1307,8 @@ def _pre_script(word: str, script: ET.Element, *, followed: bool = False) -> lis
     when it is a letter something follows: `t_{2g}{}^x e_g{}^y`)."""
     if _text_of(script) in _DEGREE_SIGNS:  # a standard state, `\Delta H_{vap}{}^\circ`
         return ["degrees"] if followed else [word, "circle"]  # (`{}^\\circ C^{-1}`)
-    if _text_of(script) in {"⊤", "⊺"} and script.tag in {"mi", "mo"}:
+    upright = _text_of(script) == "T" and script.get("mathvariant") in {"normal", "sans-serif"}
+    if upright or (_text_of(script) in {"⊤", "⊺"} and script.tag in {"mi", "mo"}):
         return ["transpose"]  # (set after a subscript)
     letter = followed and script.tag in {"mi", "mtext"}
     if not letter and (_is_simple(script) or _is_signed_token(script)):
@@ -2849,6 +2846,17 @@ def _mark_dots(root: ET.Element, rows: list[list[ET.Element]]) -> None:
             cross.set(_MARK, "cross")
 
 
+def _is_vector_fraction(fraction: ET.Element) -> bool:
+    r"""Is the value of the fraction a vector: one vector over an amount, its derivative, or a
+    derivative by a vector (`\frac{\partial U}{\partial \vec{r}}`)? The projection
+    `\frac{u \cdot v}{v \cdot v}` is a number."""
+    over, under = (list(part) if part.tag == "mrow" else [part] for part in fraction)
+    if len(under) == 2 and _text_of(_base_of(under[0])) in {"d", "∂"} and _vector_like(under[1]):
+        return True
+    signs = [text for kid in over if (text := _mo_text(kid)) and text not in {"∂", "−"}]
+    return not signs and sum(map(_vector_like, over)) == 1
+
+
 def _an_amount(kids: list[ET.Element], i: int, step: int) -> bool:
     """Is the operand on this side of the sign at kids[i] a number, a fraction, a root, a function's
     value, a word or a bracket with a number in it (but no list, `(1,2) \\cdot (3,4)`)?"""
@@ -2863,8 +2871,8 @@ def _an_amount(kids: list[ET.Element], i: int, step: int) -> bool:
         numbers = any(map(_number_like, inside))
         return numbers and not any(_mo_text(kid) == "," for kid in inside)
     base = _base_of(node)
-    if base.tag == "mfrac" and any(map(_vector_like, base.iter())):
-        return False  # (`\\frac{\\partial U}{\\partial \\vec{r}} \\cdot d\\vec{r}`)
+    if base.tag == "mfrac" and _is_vector_fraction(base):
+        return False
     if base.tag in {"mn", "mfrac", "msqrt", "mroot"} or (base.tag == "mtext" and _is_word(base)):
         return True
     return _text_of(base) in FUNCTIONS or _operator_kind(base) is not None

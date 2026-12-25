@@ -142,6 +142,12 @@ def test_the_one_choice_that_is_bold_is_said_as_marked():
     assert said("T F: Buses are fixed.", "F") == "T marked: F end marked: Buses are fixed."
     assert said("(Yes / No)", "Yes") == "(marked: Yes end marked / No)"
     assert said("Is it A B C D", "C") == "Is it A B marked: C end marked D"
+    assert (
+        said("(TRUE) (FALSE) All of it", "(TRUE)") == "(marked: TRUE end marked) (FALSE) All of it"
+    )
+    assert said("True or false: it moves.", "false: it moves.") == (
+        "True or marked: false end marked: it moves."
+    )
     for text, bold in (
         ("T F: Circle one.", "T F"),
         ("Yes, no trouble.", "Yes"),

@@ -2975,7 +2975,8 @@ def _line_break(before: str, after: str, *, document: _Document) -> tuple[str, s
     start make one word. "Newton-" + "Raphson" keeps its hyphen but gets no space, and
     so does "well-" + "known": a compound is told from a broken word by the word list
     (`hyphens.keeps_hyphen`: kept when both pieces are words and the joined word is not,
-    or when the piece before the hyphen is a single letter, as in "x-" + "ray"). A soft
+    or when the piece before the hyphen is a single letter, as in "x-" + "ray"); "pre-" +
+    "and post-test" keeps it and gets a space (`hyphens.is_suspended`). A soft
     hyphen always disappears. A break inside one token (a date, an address, a compound
     joined by a non-breaking hyphen) keeps the token whole (`hyphens.joins_inside_token`).
     Two lines that end and start in a script written without spaces (Han, Kana, Thai, Lao,
@@ -2987,7 +2988,7 @@ def _line_break(before: str, after: str, *, document: _Document) -> tuple[str, s
     if hyphens.joins_inside_token(before, after, document.link_cuts):
         return before, ""
     if len(before) > 1 and before[-1] in hyphens.HYPHENS and before[-2].isalpha():
-        if hyphens.is_suspended(before, after):
+        if hyphens.is_suspended(before, after, document.whole_words):
             return before, " "
         if after[:1].islower() and not hyphens.keeps_hyphen(
             before, after, document.compounds, document.whole_words

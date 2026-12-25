@@ -699,10 +699,13 @@ _BOLD_DIGITS = re.compile(
 
 # `\mathop{\arg\min}`, `\mathop{\mathrm{arg\,max}}`, `\mathop{\rm rank}`: nothing but names
 _SPACED = r"[A-Za-z]+(?:(?:\s|~|\\[,;: ])+[A-Za-z]+)*"
+# A number typed with bare commas between its thousands (`30,000`). A space after the comma
+# (`11, 000`) is a list's, and so are three-digit strings of 0 and 1 (`100,010,001`).
+_THOUSANDS = re.compile(r"(?<![\d.,])(?![01]{3},[01]*1)[1-9]\d{0,2},0\d\d(?:,\d{3})*(?!\d|,\d)")
 _MATHOP_NAME = re.compile(
     r"\\mathop\s*\{((?:\s|~|\\[,;:! ]|\\(?:min|max|lim|sup|inf)(?![A-Za-z])"
     rf"|\\(?:mathrm|text|operatorname)\s*\{{\s*{_SPACED}\s*\}})+"
-    rf"|\s*(?:\\rm(?![A-Za-z]))?\s*[A-Za-z]{_SPACED}\s*)\}}"
+    rf"|\s*(?:\\rm(?![A-Za-z]))?\s*[A-Za-z]{_SPACED}\s*)\}}(\s*\\(?:no)?limits(?![A-Za-z]))?"
 )
 
 
@@ -743,7 +746,7 @@ def _mathop_name(match: re.Match[str]) -> str:
         return match[0]
     inside = re.sub(r"\\(?:mathrm|text|operatorname|rm)(?![A-Za-z])|\\[,;:! ]|~", " ", match[1])
     names = " ".join(re.findall("[A-Za-z]+", inside))
-    return rf"\operatorname*{{{names}}}" if names else " "
+    return rf"\operatorname*{{{names}}}{match[2] or ''}" if names else " "
 
 
 def _over_and_under(match: re.Match[str]) -> str:
@@ -768,6 +771,7 @@ def _rewrite_spellings(latex: str) -> str:
     latex = re.sub(r"\}\s*\\(?:no)?limits(?![A-Za-z])", "}", latex)
     latex = re.sub(r"\\smash\s*\[[tb]\]", r"\\smash", latex)
     latex = sub_outside_text(_RAISED_SLASH, r"\1\\tfrac{\2\3}{\4\5}", latex)
+    latex = sub_outside_text(_THOUSANDS, lambda m: m[0].replace(",", "{,}"), latex)
     latex = _BOLD_DIGITS.sub(lambda m: "".join(f"\\{m[1]}{{{d}}}" for d in m[2]), latex)
     return sub_outside_text(
         _SPELLING, lambda m: m.group(1) + _SPELLINGS[m.group(2) or m.group(3)], latex

@@ -275,7 +275,7 @@ def test_no_word_of_the_answer_is_lost_wherever_the_reader_puts_it(html: str, ke
 def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_say():
     """In the PDF's words where the report's leave a blank out, in the report's where they are
     the same letters; the page's number stays out of both."""
-    lines = {20: "Algebra", 40: "Due 16/3/2018", 60: "Sheet 1", 740: "Name ____ Score ____"}
+    lines = {20: "Algebra", 40: "Due 3/2018, p. 45", 60: "Sheet 1", 740: "Name ____ Score ____"}
     lines |= {750: "Dr. Andr´e Roy, Room 1", 760: "Page 1 / 2"}  # noqa: RUF001
     layer = tuple(
         LayerLine(n, words, (72, y, 200, y + 10), tuple(("F", c) for c in words))
@@ -293,7 +293,7 @@ def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_
     piece = page_reader_build.Piece(answer, request)
     page_reader_build.keep_head([piece], (0.0, 0.0, 612.0, 792.0))
     assert [n.children for n in piece.answer.nodes[:2]] == [  # type: ignore[union-attr]
-        ["Due 16/3/2018"],
+        ["Due 3/2018, p. 45"],
         ["Name ____ Score ____, Dr. André Roy, Room 1"],
     ]
 

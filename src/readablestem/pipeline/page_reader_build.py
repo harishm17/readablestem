@@ -384,16 +384,8 @@ def _cited_lines(src: str) -> list[int]:
 _HEAD_BAND: Final = 0.15
 _QUOTES: Final = re.compile(r"\s*»|«\s*|[\"\u201c\u201d]")
 _RUNNING: Final = (re.compile("head", re.I), re.compile(r"\bfoot(er)?\b", re.I))
-_NUMBER = r"(?:\d{1,4}|[ivxlc]{1,7})\b"
-_OF = r"(?:/|of|von|de|di|sur|av|z)"
-_NUMBERED = (
-    r"(?:(?:page|pg|seite|p[a\u00e1]gina|p[a\u00e1]g|strona|sida|sivu)\b|\bp\.)"
-    rf"\W{{0,3}}{_NUMBER}(?:\s*{_OF}\s*{_NUMBER})?"
-)
-_PAGE_NUMBER: Final = re.compile(
-    rf"^\W*(?:{_NUMBERED})(?!\w)|(?<!\w)(?:{_NUMBERED})\W*$|^\W*{_NUMBER}\s*{_OF}\s*{_NUMBER}\W*$",
-    re.I,
-)
+_PAGE = r"(?:page|pg|seite|p[a\u00e1]gina|p[a\u00e1]g|strona|sida|sivu)"
+_OF = r"(?:\s*(?:/|of|von|de|di|sur|av|z)\s*[\divxlc]{1,7}(?!\w))?"
 _RAISED: Final = re.compile(r"[A-Za-z0-9]+(?:[,;\u2013-][A-Za-z0-9]+)*")
 
 
@@ -412,13 +404,15 @@ def keep_head(pieces: Sequence[Piece], frame: BBox) -> None:
     for foot in (False, True):
         words: dict[int, str] = {}  # (by the line each starts with)
         cited: list[int] = []
+        label = next(
+            (p.answer.report.page_label for p in pieces if p.answer.report.page_label), None
+        )
         for piece in pieces:
             layer = {
                 line.number: line
                 for line in piece.request.layer
                 if (line.bbox[1] >= frame[3] - band if foot else line.bbox[3] <= frame[1] + band)
             }
-            label = piece.answer.report.page_label
             for entry in piece.answer.report.left_out:
                 what, why = entry.get("what") or "", entry.get("why") or ""
                 if _RUNNING[foot].search(f"{what} {why}") is None:
@@ -449,13 +443,21 @@ def keep_head(pieces: Sequence[Piece], frame: BBox) -> None:
 
 
 def _without_page_number(line: str, label: str | None) -> str:
-    """A line of a running head or foot without the page's number at its start or end ("Calculus I,
-    Page 1 of 10"), and nothing of a line that is only that. A bare number ends other names too
-    ("Homework 1" on page 1), so it goes only with a word for a page, or where the line is no
-    more than "1 of 3"."""
+    """A line of a running head or foot without the page's own number (`label`, what the report
+    says it is) at its start or end ("Calculus I, Page 1 of 10", "1 | Page"), and nothing of a line
+    that is only that. A bare number ends other names too ("Homework 1" on page 1), so it goes
+    only with a word for a page, or where the line is no more than "1 of 3"."""
     if line.strip() == (label or "").strip():
         return ""
-    return _PAGE_NUMBER.sub("", line).strip(" ,;|\u00b7\u2013\u2014-")
+    own = re.search(r"\d+(?:[.\u2013-]\d+)*|^[ivxlc]+$", label or "", re.I)
+    number = rf"{re.escape(own[0])}(?![\w\u2013-])" if own else r"\d{1,4}(?![\w\u2013-])"
+    said = rf"\b{_PAGE}\W{{0,3}}{number}{_OF}(?:\s*{_PAGE}s?\b)?"
+    if own:
+        said += rf"|\bp\.?\s*{number}{_OF}|(?<!\w){number}\s*\|\s*{_PAGE}\b"
+    said = rf"[\[(]?(?:{said})[\])]?"
+    alone = rf"|^\W*{number}{_OF}\W*$" if own else ""
+    ends = re.compile(rf"^\W*{said}|{said}\W*$" + alone, re.I)
+    return ends.sub("", line).strip(" ,;|\u00b7\u2013\u2014-")
 
 
 def _letters(text: str) -> list[str]:
@@ -2727,7 +2729,7 @@ def _language_of(node: Node) -> str | None:
 
 def _printed_in(node: Node) -> bool:
     """Is anything printed in this blank or box? (Its own name or line, or a tick, is not.)"""
-    words = re.sub(r"[\s_.\u2026()]", "", _source_text(node)).casefold()
+    words = re.sub(r"[\s_.\u2026()\[\]\u2013\u2014-]", "", _source_text(node)).casefold()
     if "blank" in node.classes:
         return words not in {"", "blank"}
     return any(map(str.isalnum, words)) and words not in {"checkbox", "x"}

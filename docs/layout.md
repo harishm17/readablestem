@@ -343,7 +343,9 @@ so a heading is not, and a line that starts a block is not).
    letter, a hyphen at the line end and a lowercase start); `Newton-` + `Raphson` keeps the
    hyphen without a space; so does a compound whose pieces are words when the joined word
    is not (`well-` + `known`, `cross-` + `section`, `self-` + `consistent`), and a hyphen
-   after a single letter (`x-` + `ray`). The list is `pipeline/data/words-en.txt.gz`
+   after a single letter (`x-` + `ray`). A hyphen before "and", "or", "nor", "to" or
+   "through" and a second hyphenated word is the first word's own and a space follows it
+   (`pre-` + `and post-test`), unless the join is a word (`elemen-` + `to`). The list is `pipeline/data/words-en.txt.gz`
    (63,849 lower-case English words from SCOWL; source, license and SHA-256 in
    `pipeline/data/README.md`) and the rule is `pipeline/hyphens.py`: the joined word is a
    word, or neither piece is one (`eigen-` + `vector`, a technical word the list lacks):

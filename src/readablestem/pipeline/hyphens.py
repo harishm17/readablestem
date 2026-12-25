@@ -21,6 +21,9 @@ The rule, for a lower-case continuation (a capital after the hyphen keeps it, as
 A piece is the run of letters next to the hyphen: "mass-energy-" / "balance" tests
 "energy" and "balance".
 
+Before these: "pre-" / "and post-test" is a hyphen of the word before it, with a space after
+(`is_suspended`).
+
 The document can overrule the list, because its own spelling is better evidence than any
 dictionary: when the same two pieces are written with a hyphen inside a line elsewhere
 ("eigen-vector"), the hyphen stays; when the joined word is written whole elsewhere
@@ -54,8 +57,8 @@ HYPHENS = "-\u2010"
 # minus sign, which are punctuation or an operator when a line ends with them.
 FIXED_HYPHENS = "\u2011\ufe63\uff0d"
 MIN_PIECE = 2  # the word list holds words of two letters or more
-# What may follow a hyphen after a space and leave the hyphen the word before's own: "pre- and
-# post-", "x- or y-intercepts" (a suspended hyphen).
+# What stands between a hyphen that is the word before's own and the second hyphenated word:
+# "pre- and post-test", "x- or y-intercepts" (a suspended hyphen).
 SUSPENDED = frozenset({"and", "or", "nor", "to", "through"})
 
 
@@ -119,12 +122,15 @@ def document_spellings(lines: Iterable[str]) -> tuple[frozenset[str], frozenset[
     return frozenset(pairs), frozenset(whole)
 
 
-def is_suspended(before: str, after: str) -> bool:
+_NEXT_HYPHEN = re.compile(rf"(?:{'|'.join(sorted(SUSPENDED))})\s+[^\W\d_]+[-\u2010][^\W\d_]")
+
+
+def is_suspended(before: str, after: str, whole: frozenset[str] = frozenset()) -> bool:
     """Is the hyphen that ends `before` the word's own, with a space after it ("pre-" / "and
-    post-test")? Not where the two pieces are one word ("break-" / "through")."""
-    word = _head_letters(after)
-    stem = _tail_letters(before[:-1])
-    return word.lower() in SUSPENDED and f"{stem}{word}".lower() not in words()
+    post-test")? The second hyphenated word shows it: "elemen-" / "to" and "walk-" / "through the"
+    are one word each. `whole` are the document's own words (`document_spellings`)."""
+    joined = f"{_tail_letters(before[:-1])}{_head_letters(after)}".lower()
+    return bool(_NEXT_HYPHEN.match(after)) and joined not in whole and joined not in words()
 
 
 def keeps_hyphen(

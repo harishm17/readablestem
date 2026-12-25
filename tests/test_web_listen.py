@@ -206,6 +206,8 @@ def test_table_is_announced_with_size_headers_and_rows_with_their_headers():
     cells = ["<th scope='row'>Name</th><td></td>", "<th scope='row'>Phone</th><td>5</td>"]
     form = f"<table><tr>{''.join(cells)}</tr></table>"
     assert "Row 1 of 1: Name; blank; Phone; 5" in said(listen.build_transcript(doc(form)))
+    unfilled = form.replace("<td>5</td>", "<td></td>")
+    assert "Row 1 of 1: Name; blank; Phone; blank" in said(listen.build_transcript(doc(unfilled)))
 
 
 def test_every_item_has_an_id_from_its_element_that_is_stable_and_unique():

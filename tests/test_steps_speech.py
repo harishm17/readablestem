@@ -133,11 +133,17 @@ def test_every_gold_equation_has_speech():
         (r"\sum^{n}\limits_{i=1} x_i", "the sum from i equals 1 to n of x sub i"),
         (r"\mathop{\arg\min}\limits_{\theta} L", "the arg min over theta of cap L"),
         (r"\mathop{ }x", "x"),
-        (r"00, 01, 11, 000", "00 comma 01 comma 11 comma 000"),  # strings, no thousands
+        (r"100, 010, 001", "100 comma 010 comma 001"),  # strings, no thousands
+        (r"x = 30,000", "x equals 30,000"),
         (r"q_l{}^\top k", "q sub l end sub transpose k"),
         (
-            r"\frac{U}{\vec{r}} \cdot \vec{s}",
-            "the fraction cap U over vector r end fraction dot vector s",
+            r"\frac{\partial U}{\partial \vec{r}} \cdot \vec{s}",
+            "the fraction partial cap U over partial vector r end fraction dot vector s",
+        ),
+        (
+            r"\frac{\vec{u} \cdot \vec{v}}{\vec{v} \cdot \vec{v}} \cdot \vec{v}",  # (an amount)
+            "the fraction vector u dot vector v over vector v dot vector v end fraction times"
+            " vector v",
         ),
         (r"X \lrcorner \omega", "cap X interior product omega"),
         (

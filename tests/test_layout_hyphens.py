@@ -19,6 +19,7 @@ def test_a_soft_hyphen_always_goes_and_other_line_ends_are_joined_with_a_space()
     assert _joined("a soft­", "hyphen") == ("a soft", "")
     assert _joined("ends here", "and goes on") == ("ends here", " ")
     assert _joined("the pre-", "and post-test") == ("the pre-", " ")
+    assert _joined("the elemen-", "to of a set") == ("the elemen", "")
     assert _joined("a range 5-", "7 m") == ("a range 5-", "")  # one number, one token
     assert _joined("a range 5-", "x m") == ("a range 5-", " ")  # no letter before the hyphen
     assert _joined("a dash \u2013", "like this") == ("a dash \u2013", " ")
