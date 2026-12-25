@@ -222,7 +222,7 @@ _BEFORE_KINDS = frozenset({"title", "language", "skip-link"})
 _SPACE = re.compile(r"\s+")
 
 
-_BEFORE_PUNCT = re.compile(r" ([.,;:!?)])")
+_BEFORE_PUNCT = re.compile(r" ([,;:!?)]|\.(?!\d))")
 BREAK = "\ue000"  # a <br> inside text: a pause, said as a comma unless punctuation is there
 _BREAKS = re.compile(rf"(?:\s*{BREAK})+\s*")
 _PAUSE = re.compile(rf"([.,;:!?])?{BREAK}")
