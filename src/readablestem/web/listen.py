@@ -50,6 +50,7 @@ CACHE_SIZE = 32
 
 # What an unreadable equation is called, so the transcript never goes quiet about one.
 NO_READING = "no spoken reading available"
+BLANK = "blank"  # said for a table cell with nothing in it, as a screen reader says it
 NO_DESCRIPTION = "no description"  # said for a picture with no alt text
 
 
@@ -537,7 +538,7 @@ class _Transcript:
                 run.clear()
 
         for child in node.children:
-            if isinstance(child, str) or (child.tag in INLINE and not self._block_like(child)):
+            if isinstance(child, str) or not self._stands(child):
                 run.append(child)
                 continue
             flush()
@@ -681,8 +682,13 @@ class _Transcript:
     _lists = 0  # lists open around this point
 
     def _plain(self, node: Node) -> str:
+        """The words of a piece of code as they stand, its maths as it is spoken."""
         return "".join(
-            c if isinstance(c, str) else self._plain(c)
+            c
+            if isinstance(c, str)
+            else f" {self.math_speech(c, c.get('id'))} "
+            if c.tag == "math"
+            else self._plain(c)
             for c in node.children
             if not isinstance(c, Node) or c.tag not in SKIPPED
         )
@@ -717,9 +723,17 @@ class _Transcript:
         for child in node.children:
             if isinstance(child, Node) and child.tag in ("dt", "dd"):
                 role = LISTEN_LABELS["term" if child.tag == "dt" else "definition"]
-                self.add(role, self.inline(child), "paragraph", held=self._take_held())
+                blocks = next((i for i, c in enumerate(child.children) if self._stands(c)), None)
+                words = Node(child.tag, child.attrs, child.children[:blocks])
+                self.add(role, self.inline(words), "paragraph", held=self._take_held())
+                if blocks is not None:  # (a second paragraph, a list, a table in the definition)
+                    self.walk(Node(child.tag, child.attrs, child.children[blocks:]), depth + 1)
             elif isinstance(child, Node):
                 self.block(child, depth + 1)
+
+    def _stands(self, child: Node | str) -> bool:
+        """Is it a block, not a part of the words around it?"""
+        return isinstance(child, Node) and (child.tag not in INLINE or self._block_like(child))
 
     def _take_held(self) -> set[str]:
         held, self._held = self._held, set()
@@ -887,14 +901,13 @@ class _Transcript:
         for cell in grid.row_header_cells(r):
             if text := _words(self.inline(cell.node)):
                 parts.append(text)
-        for cell in grid.cells_in_row(r):
-            if cell.header and cell.row_header:
-                continue
-            value = _words(self.inline(cell.node))
-            if not value:
-                continue
-            names = self.column_name(grid, cell.col)
-            parts.append(f"{names}: {value}" if names else value)
+        cells = [
+            (self.column_name(grid, cell.col), _words(self.inline(cell.node)))
+            for cell in grid.cells_in_row(r)
+            if not (cell.header and cell.row_header)
+        ]
+        if any(value for _, value in cells):
+            parts += [f"{names}: {v or BLANK}" if names else v or BLANK for names, v in cells]
         return "; ".join(parts) if parts else "empty row"
 
 

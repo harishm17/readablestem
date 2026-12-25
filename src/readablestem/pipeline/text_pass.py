@@ -601,6 +601,24 @@ def _link_spans(element: Element, aligner: _Aligner, rect: BBox) -> list[tuple[i
     return [(start, end) for start, end, _ in runs]
 
 
+def _marks_words(text: str, start: int, end: int) -> bool:
+    """Is a mark laid over the page (a link's box, a drawn line) on the words `start` to `end`,
+    and not only across letters of them? A slide's navigation buttons lie over its last line and
+    cover a letter here and there; a mark on words covers more than half of the letters of the
+    words it touches."""
+
+    def cased(at: int) -> bool:  # (scripts written with no spaces have no words to measure)
+        return 0 <= at < len(text) and (text[at].islower() or text[at].isupper())
+
+    a, b = start, end
+    while cased(a) and cased(a - 1):
+        a -= 1
+    while cased(b - 1) and cased(b):
+        b += 1
+    covered, touched = sum(map(cased, range(start, end))), sum(map(cased, range(a, b)))
+    return not touched or 2 * covered > touched
+
+
 def _pdf_links_onto(
     elements: list[Element], pdf: PdfText, aligner: _Aligner, found: _Found
 ) -> None:
@@ -1505,7 +1523,11 @@ def deleted_runs(
             merged[-1][1] = max(merged[-1][1], end)
         else:
             merged.append([start, end])
-    return [Run(start=start, end=end, kind="deleted") for start, end in merged]
+    return [
+        Run(start=start, end=end, kind="deleted")
+        for start, end in merged
+        if _marks_words(text, start, end)
+    ]
 
 
 def _struck_cell_words(element: Element, glyphs: Sequence[Glyph], near: Sequence[Strike]) -> bool:
@@ -1574,16 +1596,19 @@ def _document_language(
     otherwise loses: Word writes en-US into files in other languages); the file's own /Lang
     when the text is too short to say and is in its script; else English, assumed. A text in
     no one language (`lang_mixed`) and an assumed one (`lang_assumed`) are checks the
-    instructor answers on the job page (SW20a)."""
+    instructor answers on the job page (SW20a). Passages the page reader saw to be in another
+    language than their page's do not count, unless too little text is left without them."""
     if chosen and (tag := language.document_tag(chosen)):
         return tag, "user", []
     stated = pdf_lang
     if not stated and layout_lang and layout_lang != language.DEFAULT_LANG:
         # Layout only reports a language other than the default from the PDF's /Lang.
         stated = language.document_tag(layout_lang)
-    texts = [e.text or "" for e in elements if e.kind in (*RUNNING_KINDS, Kind.HEADING)]
+    running = [e for e in elements if e.kind in (*RUNNING_KINDS, Kind.HEADING)]
+    texts = [e.text or "" for e in running]
     try:
-        found = language.document_language(texts)
+        own = [e.text or "" for e in running if not e.lang]
+        found = language.document_language(own) or language.document_language(texts)
     except Exception as exc:  # the detector (its model file, NumPy) failing to load
         log.warning("language detection failed: %s", type(exc).__name__)
         return (
@@ -1750,7 +1775,9 @@ def annotate(
         if element.kind not in LINK_KINDS or not element.text:
             continue
         # Links layout made (a footnote's mark to the footnote) come first and win overlaps.
-        own = _tidy_links(element.text, [*element.links, *found.links.get(element.id, [])])
+        laid = _tidy_links(element.text, found.links.get(element.id, []))
+        laid = [k for k in laid if _marks_words(element.text, k.start, k.end)]
+        own = _tidy_links(element.text, [*element.links, *laid])
         if element.kind in RUNNING_KINDS:
             own = widen_internal(element.text, own)
         for link in own:

@@ -125,12 +125,13 @@ _REAL_WORLD_COMMANDS = {
     "nparallel": r"l \nparallel m",
     "bigl": r"\bigl\langle u, v \bigr\rangle + \Bigl\{ x \Bigr\}",
     # Seen in model readings and proofs: symbols, `\mathds` and plain TeX font switches.
+    "geqq": r"\big\{a \geqq b \big\}",
     "dag": r"A^\dag \& \mathds{1}_{\complement S} \quad \blacksquare",
     "bf": r"{\bf v}_1 = \rm d x",
 }
 
 
-@pytest.mark.parametrize("command", ["arg", "substack", "not", "bigl", "dag", "bf"])
+@pytest.mark.parametrize("command", ["arg", "substack", "not", "bigl", "geqq", "dag", "bf"])
 def test_commands_seen_on_real_pdfs_pass_the_checks_and_convert_cleanly(command):
     latex = _REAL_WORLD_COMMANDS[command]
     assert command in validate.ALLOWED_COMMANDS

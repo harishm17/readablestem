@@ -129,7 +129,9 @@ REASON_IMAGE_HEADING = "image heading h"
 
 _JUNK_TITLE = re.compile(
     r"^(?:untitled|document\s*\d*$|microsoft\s+(?:word|powerpoint)|powerpoint presentation"
-    r"|slide\s*\d+$|title$|no title$)|\.(?:pdf|docx?|pptx?|tex|odt|rtf|txt|html?|key)$",
+    r"|slide\s*\d+$|title$|no title$|pubtex output|(?:[a-z]:)?[\\/])"
+    r"|\.(?:pdf|docx?|pptx?|tex|dvi|e?ps|indd|odt|rtf|txt|html?|key)$"
+    r"|\[\w+=[^\]]*\]",  # the options of a LaTeX command hyperref left in: "[scale=0.5]logo"
     re.IGNORECASE,
 )
 
@@ -334,7 +336,8 @@ def _section_depth(element: Element) -> int | None:
 
 
 def _meaningful_title(raw: str | None) -> str | None:
-    """Metadata title unless it is empty, a file name or a tool default ("Untitled")."""
+    """Metadata title unless it is empty, a file name or path, a tool default ("Untitled")
+    or a line of LaTeX."""
     title = _clean(raw or "")
     if sum(c.isalpha() for c in title) < 3 or _JUNK_TITLE.search(title):
         return None
@@ -700,10 +703,8 @@ def _analyze_document(
             if gone.id not in stays:
                 for page, first, stop in gone.owned_glyphs:
                     document.ledger(page).drop("deck_furniture", range(first, stop))
+    # None leaves the title to the headings as they are written (`assemble.title_plan`).
     title = _meaningful_title(doc.metadata.get("title") if doc.metadata else None)
-    if title is None:
-        levels = heading_levels(elements)
-        title = next((e.text for e in elements if levels.get(e.id) == 1), None)
     # (a failed page is its picture, not a search stop)
     not_searched = guard.live(not_searched)
     not_made = guard.live(not_made)

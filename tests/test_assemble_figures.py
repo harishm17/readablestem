@@ -96,7 +96,7 @@ def test_a_long_description_follows_the_figure_folded():
         # buttons tells their summaries apart; one alone is "the figure".
         (
             [None, "Figure 4 Speed.", "A car on a ramp."],
-            ["figure 1 of 2", "Figure 4", "figure 2 of 2"],
+            ["picture 1 of 2", "Figure 4", "picture 2 of 2"],
         ),
         ([None], ["the figure"]),
     ],

@@ -72,6 +72,15 @@ def test_slide_titles_are_h2_under_the_one_h1_the_document_title():
     assert html_checks.static_checks(html)
 
 
+def test_a_first_section_is_no_title_and_no_level_is_skipped_under_the_added_one():
+    """With no title of its own, a file that starts inside a numbered series ("II." before
+    "III.") is named by its file, and a heading before the first section stands under the H1."""
+    parts = (("(2) A first task", 3), ("II. Methods", 1), ("Data", 2), ("III. Results", 1))
+    html = render(None, headings=parts, filename="lab-report.pdf")
+    assert [level for level, _ in headings_of(html)] == [1, 2, 2, 3, 2]
+    assert "Methods" not in title_of(html) and "lab" in title_of(html).casefold()
+
+
 @pytest.mark.parametrize(
     ("title", "headings", "h1"),
     [

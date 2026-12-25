@@ -590,6 +590,34 @@ def _couple(kids: list[ET.Element], i: int) -> bool:
     return ends and starts_species(kids, i + 1)
 
 
+def _bond(kids: list[ET.Element], i: int) -> bool:
+    """A line between two uncharged species of a formula (`CH_3-CH_2-OH`) is a bond, not a
+    minus sign; so is one beside the R that stands for the rest of a molecule, or before a
+    species with its mass number (`R'-{}^{16}O-P`)."""
+    if _text(kids[i]) not in {"−", "–", "-"} or not 0 < i < len(kids) - 1:
+        return False
+    return _bonded(kids[i - 1]) and (_bonded(kids[i + 1]) or _mass_number(kids, i + 1))
+
+
+def _bonded(node: ET.Element) -> bool:
+    """Can a bond end here: an uncharged species, or an upright R, primed or not?"""
+    if node.tag == "mmultiscripts" and len(node):
+        return is_element(node[0]) and not any(_text(script) in _SIGNS for script in node[1:])
+    if node.tag == "msub":
+        return _scripted_species(node)
+    rest = node[0] if node.tag == "msup" and _text(node[-1]) in {"′", "″"} else node
+    if rest.tag in {"mi", "mtext"} and _text(rest) == "R":
+        return rest.tag == "mtext" or rest.get("mathvariant") == "normal"
+    return _is_species_token(node) and not _is_electron(node)
+
+
+def _mass_number(kids: list[ET.Element], i: int) -> bool:
+    """A number raised on nothing, then a species: `{}^{16}OH`."""
+    node = kids[i]
+    raised = node.tag == "msup" and len(node) == 2 and not _text(node[0])
+    return raised and _text(node[1]).isdigit() and i + 1 < len(kids) and _bonded(kids[i + 1])
+
+
 def _over_arrow(node: ET.Element) -> list[str] | None:
     """An arrow with a label over it: "reacts, with heat, to form"."""
     if node.tag != "mover" or len(node) != 2:
@@ -634,7 +662,7 @@ def _pause_after_charge(kids: list[ET.Element], i: int) -> bool:
         return False
     following = kids[i + 1]
     sign = following.tag == "mo" and _text(following) == "+"
-    return sign or starts_species(kids, i + 1)
+    return sign or following.tag == "mmultiscripts" or starts_species(kids, i + 1)
 
 
 def _is_coefficient(kids: list[ET.Element], i: int) -> bool:
@@ -682,6 +710,8 @@ def read_at(kids: list[ET.Element], i: int, speak: Speak) -> tuple[list[str], in
         return arrow, 1
     if _couple(kids, i):
         return ["slash"], 1
+    if _bond(kids, i):
+        return ["single bond"], 1
     mark = _PRODUCT_MARKS.get(_text(node)) if node.tag in {"mo", "mi"} else None
     if mark and i > 0 and (_ends_species(kids[i - 1]) or _ends_with_state(kids, i - 1)):
         return [mark], 1

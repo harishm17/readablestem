@@ -182,12 +182,22 @@ def _said(built: Built) -> list[str]:
             "<ol><li>What does this print?<pre>for i in range(3):\n    print(i)</pre></li></ol>",
             ["list_item: What does this print?", "paragraph: for i in range(3):\n    print(i)"],
         ),
+        # a program keeps what it shows as a formula and in bold
+        (
+            "<pre>x = <b>read</b>()\ny = \\(a_1\\)</pre>",
+            ["paragraph: x = read()\ny = "],
+        ),
         # display maths that ends an item is a display
         ("<ol><li>Show that \\[a^2+b^2=c^2\\]</li><li>Next</li></ol>", ["block: a^2+b^2=c^2"]),
         # paragraphs in a cell keep a space between them
         (
             "<table><tr><th>Step</th></tr><tr><td><p>Heat it.</p><p>Wait.</p></td></tr></table>",
             ["cell: Heat it. Wait."],
+        ),
+        # a unit in a table's head that needs no markup keeps its letters
+        (
+            "<table><tr><th>Velocity \\((c)\\)</th></tr><tr><td>0.5</td></tr></table>",
+            ["cell: Velocity (c)"],
         ),
         # a plain table in a described figure is a table, and the figure keeps its description
         (
@@ -220,8 +230,10 @@ def _said(built: Built) -> list[str]:
     ids=[
         "root",
         "li-block",
+        "code",
         "li-display",
         "td-blocks",
+        "td-unit",
         "figure-table",
         "figure-parts",
         "figure-lists",
@@ -248,6 +260,7 @@ def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_conv
     answer = parse_answer(
         "<page_html>"
         "<p data-label='(7)'>Then \\[a=b \\tag{2.1}\\] and \\[c=d \\tag*{B}\\] hold.</p>"
+        "<p class='footnote' data-label='17'>One has \\[e=f\\] there.</p>"
         "<p>Done \\(\\checkmark\\) and \\(x=1 \\tag{3}\\) here.</p>"
         "<figure data-role='diagram'><p class='summary'>A box.</p>"
         "<div class='long'>It shows \\(y=2 \\tag{4}\\) and \\(\\checkmark\\).</div></figure>"
@@ -266,7 +279,9 @@ def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_conv
         for e in built.elements
         if e.kind is Kind.EQUATION and e.display == "block"
     }
-    assert shown == {"a=b": "(7)", "c=d": "B"}  # the page's label stands; \tag* has no brackets
+    # the page's label stands; \tag* has no brackets; a footnote's number is the footnote's
+    assert shown == {"a=b": "(7)", "c=d": "B", "e=f": None}
+    assert any(e.text and e.text.startswith("17") for e in built.elements)
     reader = built.record.reader
     assert reader["maths_tags_disagree"] == 1 and reader["maths_tags_labels"] == 2
     assert reader["maths_tags_kept"] == 2 and reader.get("unconverted", 0) == 0
@@ -561,7 +576,8 @@ class OverrunThenHalves:
             self.bottom_done.wait(10)
         else:
             self.bottom_done.set()
-        body = "<h1>Top</h1>" if half == "top" else "<p>Bottom words</p>"
+        top = "<h1>Top</h1><p>A sentence that runs over the</p>"
+        body = top if half == "top" else "<p>cut of the page.</p><p>Bottom words</p>"
         return f"<page_html>{body}</page_html><page_report>{{}}</page_report>", call
 
 
@@ -581,7 +597,9 @@ def test_an_answer_that_ran_out_of_room_is_read_again_as_two_halves_and_joined()
     assert out.halves and out.built is not None
     assert out.built.record.route == "page_reader_halves"
     kinds = [e.kind for e in out.built.elements if e.kind is not Kind.FIGURE]
-    assert kinds == [Kind.HEADING, Kind.PARAGRAPH]  # the top half's block first
+    assert kinds == [Kind.HEADING, Kind.PARAGRAPH, Kind.PARAGRAPH]  # the top half's first
+    texts = [e.text for e in out.built.elements]
+    assert "A sentence that runs over the cut of the page." in texts  # one paragraph again
 
 
 def figure_html(name: str, box: str = "box:40,60,300,260", role: str = "diagram") -> str:

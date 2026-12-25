@@ -121,6 +121,33 @@ def test_every_gold_equation_has_speech():
         (r"x \triangleq \top \bot", "x is defined as top bottom"),
         (r"x^\star", "x star"),
         (r"\arg\max_x f", "the arg max over x of f"),
+        # a T over a vector or a matrix is its transpose, over a Greek letter alone a power
+        (r"\theta^T x + y^T", "theta transpose x plus y transpose"),
+        (r"\gamma^T", "gamma to the power cap T"),
+        # what a sequence runs over is no script of its bracket
+        (r"(x_i)_{i=1}^{N}", "open parenthesis x sub i close parenthesis from i equals 1 to cap N"),
+        # the bar of a probability is "given", and a scope ends before a ket's bar
+        (r"P\{A | B\}", "cap P open brace cap A given cap B close brace"),
+        (
+            r"\sqrt{n}|m\rangle",
+            "the square root of n end root vertical bar m close angle bracket",
+        ),
+        # bars round a set or a mean may be its size: said as the bars they are
+        (
+            r"|\{1,2\}| = 2",
+            "vertical bar open brace 1 comma 2 close brace vertical bar equals 2",
+        ),
+        (r"\{1, ..., N\}", "open brace 1 comma dot dot dot comma cap N close brace"),
+        (r"n \to \infty", "n approaches infinity"),
+        # a label over a letter is no power, a fraction is; a unit's letters stay the unit's
+        (
+            r"x^{(k)} + F^{1/2}",
+            "x superscript open parenthesis k close parenthesis end superscript plus cap F to the "
+            "power 1 divided by 2 end power",
+        ),
+        (r"5\ \text{mol K}", "5 moles cap K"),
+        # a comma between thousands is the number's, between two numbers a comma
+        (r"30{,}000 + 1,234", "30,000 plus 1 comma 234"),
     ],
 )
 def test_speech_rules(latex, expected):

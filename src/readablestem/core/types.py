@@ -992,6 +992,11 @@ class Element(BaseModel):
     list_marker_bold: bool = Field(default=False, exclude_if=lambda v: not v)
     list_ordered: bool | None = None
     list_level: int | None = None
+    # A block that stands inside a list item or a definition (a second paragraph, a display, a
+    # table under a step): how many of them it is inside, the nearest one before it in reading
+    # order (1 = in an item of a top-level list). None: a block of the page. A list item says
+    # its own depth with `list_level`; what is in it is told with this.
+    item_level: int | None = Field(default=None, exclude_if=lambda v: v is None)
     caption: str | None = None  # figures: nearby "Figure N ..." text, if found
     # Figures whose caption has inline maths: the caption with an inline marker where each
     # formula was (`parent_id` of those equations is the figure). `caption` stays plain text.

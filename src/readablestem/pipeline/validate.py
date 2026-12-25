@@ -145,7 +145,8 @@ _RELATIONS = """
     leq le geq ge neq ne equiv approx approxeq cong sim simeq propto ll gg lt gt
     leqslant geqslant lesssim gtrsim prec succ preceq succeq subset supset subseteq
     supseteq in ni notin perp parallel mid nmid asymp doteq models vdash dashv
-    succsim gtrapprox trianglelefteq coloneqq triangleq intercal colon
+    succsim precsim gtrapprox lessapprox trianglelefteq trianglerighteq coloneqq triangleq
+    leqq geqq eqsim backsim intercal colon
 """
 # The negated relations the converter writes as one character (`\nleq` is U+2270). `\not` before a
 # relation is the same thing, read by `_NOT_ARGUMENT` and joined by `mathml_shape`.
@@ -174,6 +175,27 @@ _SYMBOLS = """
 _LARGE_OPERATORS = """
     sum prod coprod int iint iiint oint bigcup bigcap bigoplus bigotimes bigodot bigvee
     bigwedge bigsqcup argmax argmin limits nolimits
+"""
+# The rest of LaTeX's and `amssymb`'s symbols: each is one character in the converter.
+_AMS_SYMBOLS = """
+    lessgtr gtrless lesseqgtr eqslantgtr curlyeqprec curlyeqsucc preccurlyeq succcurlyeq
+    subseteqq supseteqq Subset Supset sqsubset sqsupset sqsubseteq sqsupseteq Vdash vDash
+    bumpeq Bumpeq circeq eqcirc fallingdotseq risingdotseq multimap pitchfork between
+    backsimeq thicksim thickapprox varpropto lll ggg nsubset nsupset subsetneq supsetneq
+    lneq gneq lneqq gneqq bowtie
+    smallsetminus ltimes rtimes leftthreetimes rightthreetimes circledcirc circledast
+    circleddash boxplus boxminus boxtimes boxdot dotplus divideontimes Cup Cap barwedge
+    veebar doublebarwedge curlywedge curlyvee centerdot bigcirc bigtriangleup
+    bigtriangledown amalg wr
+    dashrightarrow dashleftarrow leftrightarrows rightleftarrows leftleftarrows
+    rightrightarrows twoheadrightarrow twoheadleftarrow rightarrowtail leftarrowtail
+    looparrowright looparrowleft curvearrowright curvearrowleft circlearrowleft
+    circlearrowright Lsh Rsh upuparrows downdownarrows upharpoonright upharpoonleft
+    downharpoonright downharpoonleft restriction leftrightsquigarrow Rrightarrow Lleftarrow
+    eth Bbbk beth gimel daleth digamma varkappa lozenge blacklozenge bigstar sphericalangle
+    triangledown blacktriangle blacktriangledown diagup diagdown backprime maltese circledR
+    circledS yen ulcorner urcorner llcorner lrcorner natural flat sharp clubsuit
+    diamondsuit heartsuit spadesuit dotsb dotsc dotsm dotsi iddots
 """
 # The function commands are `core.tex_functions.FUNCTION_NAMES`; these are the other names
 # that read as functions (`\bmod` and `\pmod` are the commands for the `mod` it holds).
@@ -214,6 +236,7 @@ SYMBOL_COMMANDS = (
         _NEGATED_RELATIONS,
         _ARROWS,
         _SYMBOLS,
+        _AMS_SYMBOLS,
         _LARGE_OPERATORS,
         _FUNCTIONS,
     )
@@ -737,8 +760,8 @@ _ROW_SPACE = re.compile(
 # group), so `\bigl\{` loses its size and keeps the brace.
 _SIZED_DELIMITER = re.compile(
     r"(?<!\\)((?:\\\\)*)(\\(?:big|Big|bigg|Bigg)[lr]?)\s*\\"
-    r"(\{|\}|\||lbrace|rbrace|langle|rangle|lvert|rvert|lVert|rVert|vert|Vert"
-    r"|lfloor|rfloor|lceil|rceil|lbrack|rbrack)(?![A-Za-z])"
+    r"(\{|\}|\||(?:lbrace|rbrace|langle|rangle|lvert|rvert|lVert|rVert|vert|Vert"
+    r"|lfloor|rfloor|lceil|rceil|lbrack|rbrack)(?![A-Za-z]))"
 )
 _DELIMITER_CHARACTER: Final = {
     "|": "‖", "langle": "⟨", "rangle": "⟩", "lvert": "|", "rvert": "|",

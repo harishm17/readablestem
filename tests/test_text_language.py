@@ -68,6 +68,16 @@ def test_an_english_document_is_english_and_marks_no_passage():
     assert not any(e.lang for e in result.elements)
 
 
+def test_passages_the_reader_marked_do_not_decide_the_documents_language():
+    marked = [
+        Element(id=f"p1-e{i}", kind=Kind.PARAGRAPH, page=0, bbox=(72, 98, 572, 112), order=i,
+                text=t, lang=lang)
+        for i, (t, lang) in enumerate([(ENGLISH[0], None), (ENGLISH[1], None)]
+                                      + [(t, "es") for t in SPANISH])
+    ]  # fmt: skip
+    assert annotate(marked, PdfText(lang=None), layout_lang="en").lang == "en"
+
+
 def test_a_spanish_document_is_spanish_even_when_the_file_says_english():
     # Word writes en-US into files in other languages: the text outranks it.
     result, notices = run(SPANISH, pdf_lang="en-US")

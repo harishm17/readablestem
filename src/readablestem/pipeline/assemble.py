@@ -44,7 +44,7 @@ import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from itertools import pairwise
+from itertools import groupby, pairwise
 from typing import Literal
 from urllib.parse import quote
 from xml.etree.ElementTree import Element as XmlElement
@@ -903,15 +903,42 @@ def _list_style(items: list[Element]) -> _ListStyle:
     return _ListStyle("ol", family, type=kind, start=first if first != 1 else None)
 
 
-def _list_levels(items: list[Element]) -> list[int]:
-    """Levels relative to the first item, never more than one deeper than the item before
-    (a deeper item needs a parent item to nest in)."""
-    base = items[0].list_level or 1
-    levels: list[int] = []
-    for item in items:
-        level = max(1, (item.list_level or 1) - base + 1)
-        levels.append(min(level, levels[-1] + 1) if levels else 1)
-    return levels
+type _Placed = tuple[Element, list[_Placed]]  # an element and what stands inside it
+_ENTRY = ("entry",)
+
+
+def _holds(element: Element) -> bool:
+    """Can blocks stand inside it (a list item, a glossary entry)?"""
+    return element.kind is Kind.LIST_ITEM or is_entry(element)
+
+
+def _depth(element: Element) -> int:
+    """How many list items and definitions the element stands inside."""
+    if element.kind is Kind.LIST_ITEM:
+        return (element.list_level or 1) - 1
+    return element.item_level or 0
+
+
+def _sibling_family(element: Element) -> tuple[str, ...] | None:
+    """Which neighbours an element shares a list with; None for a block that is no item."""
+    if element.kind is Kind.LIST_ITEM:
+        return _family(element)
+    return _ENTRY if is_entry(element) else None
+
+
+def _nested(run: list[tuple[Element, int]]) -> list[_Placed]:
+    """The elements of a list, each with its depth, as a tree: every one stands in the nearest
+    item before it that is less deep, or beside the first when there is none."""
+    top: list[_Placed] = []
+    holders: list[tuple[int, list[_Placed]]] = []
+    for element, depth in run:
+        while holders and holders[-1][0] >= depth:
+            holders.pop()
+        inside: list[_Placed] = []
+        (holders[-1][1] if holders else top).append((element, inside))
+        if _holds(element):
+            holders.append((depth, inside))
+    return top
 
 
 # --------------------------------------------------------------------------- headings
@@ -968,16 +995,17 @@ def _name_sidebars(chunks: list[str]) -> list[str]:
 # The number of figures with a description and no number of their own, until the page is
 # written (`_count_figures`): a private-use character, in the tool's own words only.
 _FIGURE_TOTAL = "\ue00f"
-_UNNUMBERED_FIGURE = re.compile(r"figure (\d+) of " + _FIGURE_TOTAL)
+_UNNUMBERED_FIGURE = re.compile(r"picture (\d+) of " + _FIGURE_TOTAL)
 
 
 def _count_figures(chunks: list[str], total: int) -> list[str]:
     """A description's summary is told apart by a screen reader's list of buttons as
-    sidebars are: a figure with no number of its own is "figure 2 of 5" in its summary and
-    its data table's caption, "the figure" when it is the only one."""
+    sidebars are: a figure with no number of its own is "picture 2 of 5" in its summary and
+    its data table's caption ("figure 2" would be taken for a printed number), "the figure" when
+    it is the only one."""
     if not total:
         return chunks
-    name = "the figure" if total == 1 else rf"figure \1 of {total}"
+    name = "the figure" if total == 1 else rf"picture \1 of {total}"
     return [_UNNUMBERED_FIGURE.sub(name, chunk) for chunk in chunks]
 
 
@@ -1076,18 +1104,33 @@ class TitlePlan:
     the outline repair's level (`Outline`), except the ones in `unshifted`: the H1 heading,
     the headings of its own section, which already sit under it, and the headings before it,
     which are under no top-level heading (a file that starts inside a chapter). Stored levels
-    never change; this is only what is written."""
+    never change; this is only what is written. `raised` is how many levels those move up, in
+    a file whose shallowest heading, the H1, was not written at level 1."""
 
     text: str
     heading_id: str | None
     shift: int
     unshifted: frozenset[str] = frozenset()
+    raised: int = 0
     source: str = TITLE_STOCK  # where `text` came from (`document_title`)
 
     def level(self, element_id: str, written: int) -> int:
         """The `<hN>` of a heading the outline repair writes at `written`."""
-        offset = 0 if element_id in self.unshifted else self.shift
+        offset = -self.raised if element_id in self.unshifted else self.shift
         return max(1, min(6, written + offset))
+
+
+_IN_A_SERIES = re.compile(
+    r"\W*(?:(?P<name>[^\W\d_]{2,})\s+)?(?:(?P<digit>\d+)(?:\.\d+)*|(?P<roman>[IVXLC]+)(?=[.:)])"
+    r"|(?P<letter>[A-Z])(?=[.:)]))(?!\w)"
+)
+
+
+def _series(text: str) -> tuple[str, str | None] | None:
+    """What a numbered heading is one of ("Problem 156." of the problems, "II. Methods" of the
+    sections numbered so), else None."""
+    found = _IN_A_SERIES.match(text)
+    return ((found["name"] or "").casefold(), found.lastgroup) if found else None
 
 
 def title_plan(
@@ -1102,16 +1145,19 @@ def title_plan(
     renderer writes them (the first fix for an id wins).
 
     The title is the instructor's (`title_set`, used as typed) or `document_title` of the
-    PDF's, the headings and the file name (`filename`). When it is the same title
-    (`same_title`) as the first top-level heading, that
-    heading is the H1 and nothing is added. When it is not and the outline has exactly one
-    top-level heading, that heading is the H1, unless the instructor chose the title: a
-    chosen title is never replaced. The other top-level headings then move one level down,
+    PDF's, the headings, the shallowest first, and the file name (`filename`). A first heading
+    that is one of a series ("Problem 156." before "Problem 157.", "II." before "III.") names
+    its part and not the file, so then no heading is asked. When the title is the
+    same title (`same_title`) as the first of the shallowest headings, that heading is the H1
+    and nothing is added. When it is not and the outline has exactly one level 1 heading,
+    that heading is the H1, unless the instructor chose the title: a
+    chosen title is never replaced. The other shallowest headings then move one level down,
     with what is under them; the headings before the H1 are under none of them and keep
     their level, as the H1's own section does, so a section is written at one depth in every
     chapter of the file. Otherwise (no top-level heading, several, or a chosen
     title) the title is added as the H1 and the headings move down under it, so the
-    shallowest one is an `<h2>`."""
+    shallowest one is an `<h2>`; those before the first of these are under none, and the
+    shallowest of them is an `<h2>` too, so no level is skipped."""
     first: dict[str, Fix] = {}
     for fix in fixes:
         first.setdefault(fix.element_id, fix)
@@ -1122,31 +1168,43 @@ def title_plan(
             level, text = heading_parts(element, first.get(element.id))
             if level is not None:
                 written.append((element.id, outline.write(level), text))
-    tops = [entry for entry in written if entry[1] == 1]
+    top = min((level for _, level, _ in written), default=1)
+    tops = [entry for entry in written if entry[1] == top]
+    series = _series(tops[0][2]) if tops else None
+    named = series is None or series not in [_series(text) for *_, text in tops[1:]]
+    names = [text for *_, text in sorted(written, key=lambda entry: entry[1])] if named else []
     chosen = (
         DocumentTitle(_clean_title(title), TITLE_YOURS)
         if title_set
-        else document_title(None, title, [t for *_, t in written], filename)
+        else document_title(None, title, names, filename)
     )
-    if tops and (same_title(chosen.text, tops[0][2]) or (len(tops) == 1 and not title_set)):
+    if tops and (same_title(chosen.text, tops[0][2]) or (len(tops) == top == 1 and not title_set)):
         h1 = tops[0]
         at = written.index(h1)
         section = {element_id for element_id, _, _ in written[: at + 1]}
         for element_id, level, _ in written[at + 1 :]:
-            if level == 1:
+            if level == top:
                 break
             section.add(element_id)
         return TitlePlan(
             text=_clean_title(h1[2]),
             heading_id=h1[0],
-            shift=1 if len(tops) > 1 else 0,
+            shift=2 - top if len(tops) > 1 else 1 - top,
             unshifted=frozenset(section),
+            raised=top - 1,
             source=(
                 chosen.source if same_title(chosen.text, h1[2]) or title_set else TITLE_HEADING
             ),
         )
-    shift = 2 - min((level for _, level, _ in written), default=2)
-    return TitlePlan(text=chosen.text, heading_id=None, shift=shift, source=chosen.source)
+    before = written[: written.index(tops[0])] if tops else []
+    return TitlePlan(
+        text=chosen.text,
+        heading_id=None,
+        shift=2 - top if written else 0,
+        unshifted=frozenset(element_id for element_id, _, _ in before),
+        raised=min((level for _, level, _ in before), default=2) - 2,
+        source=chosen.source,
+    )
 
 
 # --------------------------------------------------------------------------- renderer
@@ -1375,7 +1433,9 @@ class _Renderer:
     # ----- elements
 
     def render_all(self, ordered: list[Element]) -> list[str]:
-        """Every element in reading order; consecutive list items become one list.
+        """Every element in reading order; consecutive list items become one list, consecutive
+        glossary entries one definition list, each with the blocks that stand inside its items
+        (`Element.item_level`).
 
         A display equation between two list items belongs to the item before it (layout
         does not end a list there either) and is written inside that item, so the list
@@ -1384,61 +1444,60 @@ class _Renderer:
         chunks: list[str] = []
         i = 0
         while i < len(ordered):
-            if is_entry(ordered[i]):
-                mark = self.lead(ordered[i])
-                entries: list[Element] = []
-                while i < len(ordered):
-                    if is_entry(ordered[i]):
-                        entries.append(ordered[i])
-                    elif ordered[i].id not in self.placed:
-                        break  # (a term's inline equations are written inside it)
-                    i += 1
+            first = ordered[i]
+            if _holds(first):
+                mark = self.lead(first)
+                run, i = self.run_of(ordered, i)
                 chunks.extend(
                     [
                         *([mark] if mark else []),
-                        *self.medium_note(entries[0]),
-                        self.definitions(entries),
-                        *(notes for e in entries if (notes := self.block_notes(e))),
+                        *self.medium_note(first),
+                        *self.siblings(_nested(run)),
                     ]
                 )
+                self.medium = run[-1][0].medium
                 continue
-            if ordered[i].kind is Kind.LIST_ITEM:
-                mark = self.lead(ordered[i])
-                items: list[Element] = []
-                inside: dict[str, list[Element]] = {}
-                while i < len(ordered):
-                    element = ordered[i]
-                    if element.kind is Kind.LIST_ITEM:
-                        items.append(element)
-                    elif element.id in self.placed:
-                        pass  # an item's inline equations are written inside it
-                    elif element.kind is Kind.EQUATION and self.list_goes_on(ordered, i):
-                        inside.setdefault(items[-1].id, []).append(element)
-                    else:
-                        break
-                    i += 1
-                chunks.extend(
-                    [
-                        *([mark] if mark else []),
-                        *self.medium_note(items[0]),
-                        self.lists(items, inside),
-                    ]
-                )
-                self.medium = items[-1].medium
-                continue
-            chunk = self.render(ordered[i])
-            if chunk:
-                if mark := self.lead(ordered[i]):
-                    chunks.append(mark)
-                chunks.extend(self.medium_note(ordered[i]))
-                chunks.append(chunk)
-                if notes := self.block_notes(ordered[i]):
-                    chunks.append(notes)
-                self.marks_after(ordered[i])
+            chunks.extend(self.standing(first, self.lead))
             i += 1
         if rest := self.owed_marks():
             chunks.append(rest)
         return _one_wrapper_each(chunks)
+
+    def standing(self, element: Element, lead: Callable[[Element], str]) -> list[str]:
+        """A block that is no list item or entry, with what goes before and after it."""
+        chunk = self.render(element)
+        if not chunk:
+            return []
+        mark = lead(element)
+        out = [*([mark] if mark else []), *self.medium_note(element), chunk]
+        if notes := self.block_notes(element):
+            out.append(notes)
+        self.marks_after(element)
+        return out
+
+    def run_of(self, ordered: list[Element], start: int) -> tuple[list[tuple[Element, int]], int]:
+        """The list or the glossary that starts at `start`: its items and what stands inside
+        them, each with its depth (how many items it is inside), and where the page goes on."""
+        entries = is_entry(ordered[start])
+        run: list[tuple[Element, int]] = [(ordered[start], _depth(ordered[start]))]
+        i = start + 1
+        while i < len(ordered):
+            element = ordered[i]
+            if element.id in self.placed:
+                pass  # (an item's inline equations are written inside it)
+            elif element.kind is Kind.LIST_ITEM:
+                if entries and not _depth(element):
+                    break
+                run.append((element, _depth(element)))
+            elif element.item_level or (entries and is_entry(element)):
+                run.append((element, _depth(element)))
+            elif element.kind is Kind.EQUATION and not entries and self.list_goes_on(ordered, i):
+                last, depth = run[-1]
+                run.append((element, depth + 1 if _holds(last) else depth))
+            else:
+                break
+            i += 1
+        return run, i
 
     def list_goes_on(self, ordered: list[Element], start: int) -> bool:
         """Is the next element after the equations from `start` on a list item?"""
@@ -1478,7 +1537,7 @@ class _Renderer:
         if element.kind is Kind.PARAGRAPH:
             return self.paragraph(element, element.text or "")
         if element.kind is Kind.LIST_ITEM:
-            return self.lists([element])
+            return self.one_list([(element, [])])
         if element.kind is Kind.EQUATION:
             return "" if element.id in self.placed else self.block_equation(element)
         if element.kind is Kind.FIGURE:
@@ -1545,7 +1604,8 @@ class _Renderer:
         wide = max((len(line) for line in text.split("\n")), default=0) > CODE_WIDE_CHARS
         stop = ' tabindex="0" role="group" aria-label="Program code"' if wide else ""
         attrs = self.id_attr(element.id) + inline_text.passage_attrs(element)
-        shown = self.rich(body) if INLINE_MARKER_RE.search(body) else _escape(body)
+        marked = element.runs or INLINE_MARKER_RE.search(body)
+        shown = self.rich(body, element) if marked else _escape(body)
         return f"<pre{attrs}{stop}><code>{shown}</code></pre>"
 
     def algorithm(self, element: Element, body: str) -> str:
@@ -1562,20 +1622,21 @@ class _Renderer:
         attrs = self.id_attr(element.id) + inline_text.passage_attrs(element)
         return f'<div class="{ALGORITHM_CLASS}"{attrs}{stop}>{_nested_steps(steps)}</div>'
 
-    def definitions(self, entries: list[Element]) -> str:
+    def definitions(self, entries: list[_Placed]) -> str:
         """Glossary entries (`Element.term_end`) as one definition list: the term in a
-        `<dt>`, its definition in the `<dd>` after it."""
+        `<dt>`, its definition in the `<dd>` after it, with the blocks that stand in it."""
         self.add_style("definitions", student_sheet.DEFINITIONS)
         out = []
-        for entry in entries:
+        for entry, inside in entries:
             text = entry.text or ""
             end = entry.term_end or 0
             attrs = self.id_attr(entry.id) + inline_text.passage_attrs(entry)
             page = self.page_mark(entry)
             term = self.part(entry, 0, end, without="strong")  # the whole term is bold
+            said = self.part(entry, end, len(text))
             out.append(
                 f"<dt{attrs}>{page}<strong>{term}</strong></dt>"
-                f"<dd>{self.part(entry, end, len(text))}</dd>"
+                f"<dd>{said}{''.join(self.siblings(inside))}</dd>"
             )
         return f"<dl>{''.join(out)}</dl>"
 
@@ -1594,51 +1655,33 @@ class _Renderer:
         holder = element.model_copy(update={**moved, "text": words, "term_end": None, "notes": []})
         return self.rich(words, holder)
 
-    def lists(self, items: list[Element], inside: dict[str, list[Element]] | None = None) -> str:
-        """Consecutive list items as nested lists.
+    def siblings(self, placed: list[_Placed]) -> list[str]:
+        """What stands side by side in one place (the page's flow, a list item, a definition),
+        in reading order: items of one family (`_family`) share a list, entries that follow each
+        other a definition list, any other block stands as it does on the page.
 
-        A deeper item nests inside the item before it (`_list_levels`), after the
-        display equations `inside` puts in that item. At one level, siblings of one
-        family (`_family`) share a list. A regular ordered list ("a.", "b.", ... or "3.",
-        "4.", ...) is an `<ol>` with `type` and `start`, and the browser prints the
-        markers; any other ordered list ("(a)", "3)", a gap in the numbering) keeps its
-        printed markers as text in a list with `list-style: none` and `role="list"`
-        (Safari drops list semantics without a list style otherwise).
+        A regular ordered list ("a.", "b.", ... or "3.", "4.", ...) is an `<ol>` with `type` and
+        `start`, and the browser prints the markers; any other ordered list ("(a)", "3)", a gap
+        in the numbering) keeps its printed markers as text in a list with `list-style: none`
+        and `role="list"` (Safari drops list semantics without a list style otherwise).
         """
-        levels = _list_levels(items)
-        inside = inside or {}
-
-        def build(start: int, level: int) -> tuple[str, int]:
-            out, i = [], start
-            while i < len(items) and levels[i] == level:
-                family = _family(items[i])
-                members: list[tuple[Element, str, str]] = []
-                while i < len(items) and levels[i] == level and _family(items[i]) == family:
-                    item, i = items[i], i + 1
-                    # (its page marker is asked before the lists nested in it are written,
-                    # so the markers come in reading order: once per page)
-                    mark = self.page_mark(item)
-                    nested = "".join(
-                        self.block_equation(e) + self.block_notes(e)
-                        for e in inside.get(item.id, [])
-                    )
-                    if i < len(items) and levels[i] > level:
-                        deeper, i = build(i, level + 1)
-                        nested += deeper
-                    members.append((item, mark, nested))
+        out: list[str] = []
+        for family, group in groupby(placed, lambda p: _sibling_family(p[0])):
+            members = list(group)
+            if family is None:
+                for element, _ in members:
+                    out.extend(self.standing(element, self.page_mark))
+            elif family == _ENTRY:
+                out.append(self.definitions(members))
+                out.extend(n for entry, _ in members if (n := self.block_notes(entry)))
+            else:
                 out.append(self.one_list(members))
-            return "".join(out), i
+        return _one_wrapper_each(out)
 
-        html, i = "", 0
-        while i < len(items):
-            chunk, i = build(i, levels[i])
-            html += chunk
-        return html
-
-    def one_list(self, members: list[tuple[Element, str, str]]) -> str:
+    def one_list(self, members: list[_Placed]) -> str:
         """One list of siblings: each item with the page marker written before it (a list
-        that runs over a page boundary) and what is nested in it."""
-        style = _list_style([item for item, _, _ in members])
+        that runs over a page boundary) and what stands in it."""
+        style = _list_style([item for item, _ in members])
         attrs = ""
         if style.type:
             attrs += f' type="{style.type}"'
@@ -1647,14 +1690,18 @@ class _Renderer:
         if style.printed:
             attrs += f' class="{PRINTED_MARKERS_CLASS}" role="list"'
         lis = []
-        for item, page, inner in members:
+        for item, inside in members:
+            # (its page marker is asked before what stands in it is written, so the markers
+            # come in reading order: once per page)
+            page = self.page_mark(item)
             shown = _escape(item.list_marker or "")
             if item.list_marker_bold:  # set in bold on the page, as a bold run of its words is
                 shown = f"<strong>{shown}</strong>"
             marker = f'<span class="list-marker">{shown}</span> ' if style.printed else ""
             text = self.rich(item.text or "", item)
             item_attrs = self.id_attr(item.id) + inline_text.passage_attrs(item)
-            lis.append(f"<li{item_attrs}>{page}{marker}{text}{inner}</li>")
+            within = "".join(self.siblings(inside))
+            lis.append(f"<li{item_attrs}>{page}{marker}{text}{within}</li>")
         return f"<{style.tag}{attrs}>{''.join(lis)}</{style.tag}>"
 
     def heading(self, element: Element) -> str:
@@ -1853,7 +1900,7 @@ class _Renderer:
             name = None
             if figure_details.figure_label(element.caption) is None:
                 self.unnumbered_figures += 1  # its place among them; the total comes last
-                name = f"figure {self.unnumbered_figures} of {_FIGURE_TOTAL}"
+                name = f"picture {self.unnumbered_figures} of {_FIGURE_TOTAL}"
             details = figure_details.render_details(
                 proposal,
                 element.caption,

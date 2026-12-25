@@ -147,7 +147,7 @@ def test_matrices_read_with_their_size(latex, expected):
         ),
         (
             r"\left\{\begin{aligned}x+y&=1\\x-y&=0\end{aligned}\right.",
-            "row 1: x plus y equals 1; row 2: x minus y equals 0",
+            "system: row 1: x plus y equals 1; row 2: x minus y equals 0; end system",
         ),
     ],
 )

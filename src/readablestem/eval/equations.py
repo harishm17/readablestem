@@ -73,6 +73,8 @@ APPLIED = "applied"
 # Set, under `for_speech`, on the token a thin or wider space (`\,`, `\quad`) follows:
 # between two units it is a product ("kg m").
 SPACED = "spaced"
+WIDE = "wide"  # its value after a space of an em or more; "true" after a smaller one
+_EM_WIDTH = re.compile(r"(\d*\.?\d+)em")
 # Set, under `for_speech`, on the token an invisible times (U+2062) follows: the markup says two
 # things are multiplied, so two units it parts are a product ("m s", not "ms"). Only units read
 # it: a chemical formula keeps its own reading, and a converter writes the times inside one.
@@ -304,10 +306,16 @@ def _leads_with_space(elem: ET.Element) -> bool:
     return text[:1].isspace() and bool(text.strip())
 
 
-def _mark_spaced(node: ET.Element, mark: str = SPACED) -> None:
+def _mark_spaced(node: ET.Element, mark: str = SPACED, width: str = "true") -> None:
     while node.tag == "mrow" and len(node) and not node.attrib:
         node = node[-1]
-    node.set(mark, "true")
+    node.set(mark, width)
+
+
+def _space_width(elem: ET.Element) -> str:
+    """`WIDE` for a space of an em or more (`\\quad`), which sets two formulas apart."""
+    em = _EM_WIDTH.fullmatch((elem.get("width") or "").strip()) if elem.tag == "mspace" else None
+    return WIDE if em and float(em[1]) >= 1 else "true"
 
 
 def _normalize_node(
@@ -398,7 +406,7 @@ def _normalize_node(
         ):
             _mark_spaced(children[-1], TIMES)
         elif for_speech and children and _is_space(child):
-            _mark_spaced(children[-1])
+            _mark_spaced(children[-1], width=_space_width(child))
 
     if tag in INFERRED_MROW_TAGS:
         flat: list[ET.Element] = []

@@ -103,6 +103,7 @@ from readablestem.pipeline import (
     table_step,
 )
 from readablestem.pipeline.image_page import Block, Built, _Builder
+from readablestem.pipeline.layout.joins import text_goes_on
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_reader import VOCABULARY, LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import Answer, Node, Report
@@ -160,9 +161,7 @@ _BLOCK_LEVEL = (
         "dl",
     }
 )
-# The children of a list item or a definition that are blocks of their own: built as blocks
-# after the item's words (`_Walker._item_split`), not run into them.
-_ITEM_BLOCKS = _HEADINGS | {"pre", "table", "figure", "dl", "div", "aside", "details"}
+MAX_LEVEL = 4  # how deep a list item is said to be, at most
 _MARKER = re.compile(r"⟦[^⟧]*⟧")  # an inline formula in the words of a block
 _STYLE_RUNS = {"strong": "strong", "em": "emphasis", "code": "code", "mark": "highlight"}
 
@@ -625,6 +624,9 @@ class _Walker:
         # table-image, nothing of it kept in the figure), with their boxes and whether the box
         # could be placed: `ask_for_lost_writing` decides once the whole page is built.
         self.writing: list[tuple[Fix, BBox, bool]] = []
+        # Pictures whose description stands for writing in them that could not be read: every
+        # one but a picture of text or of a table whose words are said to be all there.
+        self.pictures: list[tuple[str, BBox]] = []
         # Captions that stood outside their table or figure, by the `id` of the one they belong
         # to, each with whether it stood before it (`_attach_captions`).
         self._extra_captions: dict[int, list[tuple[Node, bool]]] = {}
@@ -1207,7 +1209,10 @@ class _Walker:
         level: int = 0,
         extra: dict[str, object] | None = None,
         children: Sequence[Node | str] | None = None,
+        empty: bool = False,
     ) -> Element | None:
+        """A block of words. None when it has none, unless it stands all the same (`empty`: a
+        list item that holds only blocks)."""
         box, usable, hint = self._place(node)
         element_id = self.builder.new_id()
         if not usable:
@@ -1225,7 +1230,7 @@ class _Walker:
             self.inline(node.children if children is None else children, element_id, box, out)
         out.text = out.text.rstrip()
         out.runs = [r for r in out.runs if r.end <= len(out.text)]
-        if not re.sub(r"\s", "", re.sub(r"⟦[^⟧]*⟧", "x", out.text)):
+        if not empty and not re.sub(r"\s", "", re.sub(r"⟦[^⟧]*⟧", "x", out.text)):
             self.builder.next_index -= 1 + len(out.equations)
             self.builder.fixes = {
                 k: v
@@ -1321,6 +1326,11 @@ class _Walker:
         if not any(c.strip() if isinstance(c, str) else True for c in first):
             self._flush(ctx)  # (it starts with a display, which has no words to start)
         label = image_page._clean_literal(node.attrs.get("data-label", ""))
+        own = dict(node.attrs)  # a footnote's label is its mark, never its equation's number
+        if ctx.footnote:
+            label = ""
+        else:
+            own.pop("data-label", None)
         # (the lines the paragraph cites are one display's when it holds nothing else)
         alone = sum(kind == "display" for kind, _ in segments) == 1 and not any(
             c.strip() if isinstance(c, str) else True
@@ -1336,9 +1346,10 @@ class _Walker:
                 label = ""
             elif any(c.strip() if isinstance(c, str) else True for c in value):
                 assert not isinstance(value, str)
-                part = Node("p", {k: v for k, v in node.attrs.items() if k != "data-label"})
+                part = Node("p", dict(own))
                 part.children = value
                 self.text_block(part, Kind.PARAGRAPH, ctx)
+                own.pop("data-label", None)
 
     def display(
         self, latex: str, node: Node, ctx: _Ctx, label: str, *, alone: bool = False
@@ -1431,21 +1442,12 @@ class _Walker:
     # -- lists ------------------------------------------------------------------------
 
     def list_block(
-        self,
-        node: Node,
-        ctx: _Ctx,
-        *,
-        ordered: bool,
-        lead: str = "",
-        head: str = "",
-        flow: bool = False,
+        self, node: Node, ctx: _Ctx, *, ordered: bool, head: str = "", flow: bool = False
     ) -> bool:
-        """A list. `lead`: the printed label of an outer item that held nothing but this list;
-        it goes in front of the first item's own marker ("1. (i)"), so it is not lost. `head`:
-        printed labels that start the first item's words. The list's own label is a paragraph
-        before it in the page's flow (`flow`), else it starts its first item's words (unless
-        its item read it: `list_item`); a label between items starts the next one's. True when
-        an item took `lead` and `head` (or there were none)."""
+        """A list. `head`: printed labels that start the first item's words. The list's own
+        label is a paragraph before it in the page's flow (`flow`), else it starts its first
+        item's words; a label between items starts the next one's. True when an item took `head`
+        (or there was none)."""
         deeper = replace(ctx, level=ctx.level + 1)
         mine: list[Node] = []  # (the nodes whose labels this list put in `head`)
         if _has_label(node) and id(node) not in self.labels_text:
@@ -1460,13 +1462,9 @@ class _Walker:
             taken = False
             if isinstance(child, Node) and child.tag == "li":
                 index += 1
-                taken = self.list_item(
-                    child, deeper, ordered=ordered, index=index, lead=lead, head=head
-                )
+                taken = self.list_item(child, deeper, ordered=ordered, index=index, head=head)
             elif isinstance(child, Node) and child.tag in {"ul", "ol"}:  # a list in a list
-                taken = self.list_block(
-                    child, deeper, ordered=child.tag == "ol", lead=lead, head=head
-                )
+                taken = self.list_block(child, deeper, ordered=child.tag == "ol", head=head)
             elif isinstance(child, Node) and _bare(child) and _has_label(child):  # (between items)
                 head = f"{head}{self._lead(child)}"
                 mine.append(child)
@@ -1474,83 +1472,63 @@ class _Walker:
                 # it stands (a note in it is the previous block's)
                 self.blocks([child], ctx)
             if taken:
-                lead = head = ""
+                head = ""
                 mine = []
         if head:  # (no item took them: they went with the list's missing words)
             self.labels_text.difference_update(id(n) for n in mine)
-        return not (lead or head)
+        return not head
 
     def list_item(
-        self,
-        node: Node,
-        ctx: _Ctx,
-        *,
-        ordered: bool,
-        index: int,
-        lead: str = "",
-        head: str = "",
+        self, node: Node, ctx: _Ctx, *, ordered: bool, index: int, head: str = ""
     ) -> bool:
-        """A list item: its printed label is its marker. True when it wrote its words or a
-        nested list took its marker (so `lead` and `head` were taken). A block in it (code, a
-        table, a figure, maths on its own line that ends its words) is a block of the page
-        after its words (`_item_split`); its label starts that block when the item has no
-        words of its own."""
+        """A list item: its printed label is its marker, the words it starts with are its text,
+        and everything after them (more paragraphs, maths on its own line, lists, tables,
+        figures) stands inside it as blocks (`_item_split`, `_inside`). True when it was
+        written (so `head` was taken). An item with a printed label, or that holds a block that
+        is no list, is written even when it has no words of its own; a bare one that holds only
+        a list is that list's."""
         ctx = replace(ctx.of(node), level=max(1, ctx.level))
-        own, after = _item_split(node.children)
-        words: list[Node | str] = [head]
-        nested: list[Node] = []
-        for child in own:
-            if isinstance(child, Node) and child.tag in {"ul", "ol"}:
-                nested.append(child)  # (its printed label: the item's words where it stands)
-                if said := self._lead(child):
-                    words.append(f" {said}")
-            elif isinstance(child, Node) and child.tag == "p" and "tn" not in child.classes:
-                words.extend([self._lead(child), *child.children, " "])
-            else:
-                words.append(child)
+        first, own, after = _item_split(node)
         label = self._label(node, field=True)
-        marker = label or (f"{index}." if ordered else "•")
-        if lead:
-            marker = f"{lead} {marker}"
         extra: dict[str, object] = {
-            "list_marker": marker,
+            "list_marker": label or (f"{index}." if ordered else "•"),
             # (a printed number or letter is the item's marker, whichever list the reader chose)
             "list_ordered": ordered or any(c.isalnum() for c in label),
-            "list_level": min(4, max(1, ctx.level)),
+            "list_level": min(MAX_LEVEL, ctx.level),
         }
-        element = self.text_block(node, Kind.LIST_ITEM, ctx, extra=extra, children=words)
-        # An item with no words of its own (only a nested list) writes no element, so its
-        # printed label goes on the first item of the nested list, as printed: "1. (i)".
-        carry = "" if element is not None else " ".join(p for p in (lead, label) if p)
-        for child in nested:
-            if self.list_block(child, ctx.of(child), ordered=child.tag == "ol", lead=carry):
-                carry = ""
-        starts = bool(carry and label and after)  # (its label starts the blocks in it)
-        if starts:
-            self._waiting[id(node)] = node
-        elif carry and label:  # (no item took it: it went with the item's missing words)
-            self.labels_field.discard(id(node))
-        self._after(node, after, ctx)
-        if id(node) in self._waiting:  # (no block in it had words: its label stands)
-            self._flush(ctx)
-        return element is not None or not carry
+        blocks = [c for c in after if isinstance(c, Node) and "tn" not in c.classes]
+        element = self.text_block(
+            first,
+            Kind.LIST_ITEM,
+            ctx.of(first),
+            extra=extra,
+            children=[head, self._lead(first) if first is not node else "", *own],
+            empty=bool(label) or any(c.tag not in {"ul", "ol"} for c in blocks),
+        )
+        self._inside(after, ctx)
+        return element is not None
 
-    def _after(self, node: Node, after: list[Node | str], ctx: _Ctx) -> None:
-        """The blocks of a list item or a definition (`_item_split`), after its words: maths on
-        its own line placed where the item is, then the rest as blocks of the page."""
-        if after and isinstance(after[0], str):
-            src = {"data-src": node.attrs["data-src"]} if "data-src" in node.attrs else {}
-            self.paragraph(Node("p", src, children=[after[0]]), ctx)
-            after = after[1:]
-        self.blocks(after, ctx)
+    def _inside(self, blocks: Sequence[Node | str], ctx: _Ctx) -> None:
+        """The blocks that stand inside a list item or a definition, after its words: blocks of
+        the page that say how deep they are (`Element.item_level`; those of an item nested in it
+        have said so already)."""
+        start = len(self.builder.elements)
+        self.blocks(blocks, ctx)
+        level = min(MAX_LEVEL, ctx.level)
+        for at, element in enumerate(self.builder.elements[start:], start):
+            nested = element.kind is Kind.LIST_ITEM or element.item_level is not None
+            if not nested and element.display != "inline":
+                self.builder.elements[at] = element.model_copy(update={"item_level": level})
 
     def definitions(self, node: Node, ctx: _Ctx) -> None:
-        """A definition list: each term with its definition as one paragraph (a glossary
-        entry), a definition with no term alone; a block in a definition is a block of the
-        page after the entry (`_item_split`), and anything else in the list a block of its own
-        where it stands. The list's printed label starts the first entry's words; a term's and
-        a definition's start theirs."""
+        """A definition list: each term with the words its definition starts with as one
+        paragraph (a glossary entry), and what comes after them, another definition of the same
+        term too, as blocks that stand inside the entry (`_item_split`, `_inside`). Anything
+        else in the list is a block of its own where it stands. The list's printed label starts
+        the first entry's words; a term's and a definition's start theirs."""
         term: Node | None = None
+        entry = False  # (an entry of this list stands open)
+        within = replace(ctx, level=ctx.level + 1)
         head = (
             self._lead(node)
             if any(isinstance(c, Node) and c.tag in {"dt", "dd"} for c in node.children)
@@ -1567,12 +1545,14 @@ class _Walker:
                 if term is not None:
                     self._term(term, head, ctx)
                     head = ""
-                term = child
-            elif child.tag == "dd":
+                term, entry = child, False
+            elif term is None and entry:
+                self._inside([child], within)
+            else:
                 said = f"{head}{self._lead(term)}" if term is not None else head
                 head = ""
-                attrs = {k: v for k, v in child.attrs.items() if k != "data-label"}
-                own, after = _item_split(child.children)
+                first, own, after = _item_split(child)
+                attrs = {k: v for k, v in first.attrs.items() if k != "data-label"}
                 joined = Node(
                     "p",
                     attrs,
@@ -1581,16 +1561,17 @@ class _Walker:
                         *(term.children if term else []),
                         " ",
                         self._lead(child),
+                        self._lead(first) if first is not child else "",
                         *own,
                     ],
                 )
                 end = len(said) + len(term.text()) if term is not None else None
-                element = self.text_block(joined, Kind.PARAGRAPH, ctx)
+                element = self.text_block(joined, Kind.PARAGRAPH, ctx.of(child))
                 if element is not None and end:
                     at = next(i for i, e in enumerate(self.builder.elements) if e.id == element.id)
                     self.builder.elements[at] = element.model_copy(update={"term_end": end})
-                self._after(child, after, ctx)
-                term = None
+                self._inside(after, within.of(child))
+                term, entry = None, term is not None
         if term is not None:
             self._term(term, head, ctx)
 
@@ -1612,7 +1593,9 @@ class _Walker:
             out.add(f"{label}\n")
         with self._holding(out.doubts):
             self.inline(node.children, element_id, box, out)
+        cut = len(out.text) - len(out.text.lstrip("\n"))
         out.text = out.text.strip("\n").rstrip()
+        moved = [(r, max(0, r.start - cut), min(r.end - cut, len(out.text))) for r in out.runs]
         if not out.text.strip():
             self.builder.next_index -= 1 + len(out.equations)
             self._adopt([*out.doubts, *(d for e in out.equations for d in e.doubts)])
@@ -1631,6 +1614,8 @@ class _Walker:
             text=out.text,
             preformatted=True,
             code_kind=kind,
+            # (what is typed in bold and what the program prints in plain type are told apart so)
+            runs=[r.model_copy(update={"start": a, "end": b}) for r, a, b in moved if a < b],
             notes=[n.model_copy(update={"at": min(n.at, len(out.text))}) for n in out.notes],
             doubts=out.doubts,
             reasons=[image_page.IMAGE_PAGE_REASON],
@@ -1673,6 +1658,10 @@ class _Walker:
             return text, "", _CellMarks(notes, runs, [r for r in out.refs if r[1] <= len(text)])
         if len(maths) == 1 and not text:
             return "", maths[0][1], _CellMarks(notes, [])
+        if not any(table_step.is_maths(latex) for _, latex in maths):
+            # (letters and numbers alone, as the unit in "Velocity (c)": words where they stand)
+            written = [(at, latex.strip()) for at, latex in out.maths or [] if latex.strip()]
+            return self._cell_words(out.text, written, notes, runs, out.refs)
         struck = [r for r in runs if r.kind == "deleted"]
         bounds = sorted(
             {0, len(text), *(at for at, _ in maths), *(x for r in struck for x in (r.start, r.end))}
@@ -1692,6 +1681,37 @@ class _Walker:
             parts.append(f"\\cancel{{{body}}}" if crossed else body)
         parts.extend(latex for _, latex in waiting)
         return text, " ".join(parts), _CellMarks(notes, [])
+
+    @staticmethod
+    def _cell_words(
+        text: str,
+        maths: Sequence[tuple[int, str]],
+        notes: Sequence[Note],
+        runs: Sequence[Run],
+        refs: Sequence[tuple[int, int, str]],
+    ) -> tuple[str, str, _CellMarks]:
+        """A cell whose `maths` need no maths markup (`table_step.is_maths`), as its words with
+        each formula's characters where it stands; its marks move with the words."""
+        plain = [(at, table_step.plain_text(latex)) for at, latex in maths]
+
+        def moved(offset: int, *, end: bool = False) -> int:
+            return offset + sum(
+                len(piece) for at, piece in plain if at < offset or (at == offset and not end)
+            )
+
+        words, last = "", 0
+        for at, piece in plain:
+            words += text[last:at] + piece
+            last = at
+        marks = _CellMarks(
+            [n.model_copy(update={"at": moved(n.at)}) for n in notes],
+            [
+                r.model_copy(update={"start": moved(r.start), "end": moved(r.end, end=True)})
+                for r in runs
+            ],
+            [(moved(a), moved(b, end=True), key) for a, b, key in refs if b <= len(text)],
+        )
+        return (words + text[last:]).rstrip(), "", marks
 
     def _rows(
         self,
@@ -2217,11 +2237,8 @@ class _Walker:
             "" if figure.decorative else alt, decorative=figure.decorative, caption=caption
         )
         tier, required = image_page._tier_checks(Kind.FIGURE, "high", illegible)
-        extra: list[Check] = []
-        if not enough:
-            extra.append(
-                Check(name=NOT_ENOUGH_CHECK, passed=False, severity="warning", code=NOT_ENOUGH_CODE)
-            )
+        if usable and (role not in {"text-image", "table-image"} or not enough):
+            self.pictures.append((element_id, box))
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
             figure.crop = CropRead(
@@ -2235,10 +2252,12 @@ class _Walker:
             status=Status.ACCEPTED,
             confidence=image_page.CONFIDENCE_VALUE["high"],
             figure=figure,
-            checks=[*checks, *tier, *extra],
+            checks=[*checks, *tier],
             calls=look.calls if look is not None else [],
             review="optional",
         )
+        if not enough:
+            _not_enough(fix)
         if not lifted and figure_step.picture_writing_untranscribed(fix):
             self.writing.append((fix, box, usable))  # (a decision once the page is built)
         if has_errors(checks) or (not alt and not figure.decorative) or required:
@@ -2331,37 +2350,46 @@ def _parts_of_figure(node: Node) -> Iterator[Node | str]:
                 yield child.children[stop]
 
 
-def _item_split(children: Sequence[Node | str]) -> tuple[list[Node | str], list[Node | str]]:
-    """A list item's (or a definition's) own words, and what is built after them as blocks of
-    the page: from its first block element on (`_ITEM_BLOCKS`), or from maths on its own line
-    that ends its words (nothing but maths and spaces after it). Maths on its own line with
-    words after it stays inline in the words, which stay the item's, and so does maths that is
-    all the item says, so the item keeps its marker."""
-    children = list(children)
-    stop = next(
-        (i for i, c in enumerate(children) if isinstance(c, Node) and c.tag in _ITEM_BLOCKS),
-        len(children),
-    )
-    words, rest = children[:stop], children[stop:]
-    last = len(words) - 1
-    while last >= 0 and isinstance(words[last], str) and not str(words[last]).strip():
-        last -= 1
-    text = words[last] if last >= 0 else None
-    if not isinstance(text, str):
-        return words, rest
-    for found in formulas(text, inline=False):
-        tail = text[found.start :]
-        gaps, at = [], 0  # (the words of the tail between its displays)
-        for display in formulas(tail, inline=False):
-            gaps.append(tail[at : display.start])
-            at = display.end
-        if "".join(gaps).strip() or tail[at:].strip():
-            continue  # (words after it: it stays in them)
-        before = [*words[:last], text[: found.start]]
-        if any(isinstance(c, Node) or c.strip() for c in before):
-            return before, [tail, *words[last + 1 :], *rest]
-        break
-    return words, rest
+def _item_split(node: Node) -> tuple[Node, list[Node | str], list[Node | str]]:
+    """What a list item or a definition starts with, and what stands in it after that: the node
+    its own words are written in (itself, or the paragraph it starts with), those words, and the
+    blocks. The words end at the first block, or at the first maths on its own line, which is a
+    block too; when that maths is all the item says it stays its words, so the item has some."""
+    children = list(node.children)
+    while children and isinstance(children[0], str) and not children[0].strip():
+        children.pop(0)
+    lead = children[0] if children else None
+    if (
+        isinstance(lead, Node)
+        and lead.tag == "p"
+        and "tn" not in lead.classes
+        and not (_has_label(lead) and _starts_with_display(lead.children))  # (its number)
+    ):
+        first, words, rest = lead, list(lead.children), children[1:]
+    else:
+        stop = next(
+            (i for i, c in enumerate(children) if isinstance(c, Node) and c.tag not in _INLINE),
+            len(children),
+        )
+        first, words, rest = node, children[:stop], children[stop:]
+    for i, child in enumerate(words):
+        found = next(iter(formulas(child, inline=False)), None) if isinstance(child, str) else None
+        if found is None:
+            continue
+        assert isinstance(child, str)
+        before, tail = [*words[:i], child[: found.start]], [child[found.start :], *words[i + 1 :]]
+        beside = [*before, child[found.end :], *words[i + 1 :]]
+        alone = not any(isinstance(c, Node) or c.strip() for c in beside)
+        if alone and not any(isinstance(c, Node) or c.strip() for c in rest):
+            break
+        src = {k: v for k, v in first.attrs.items() if k == "data-src"}
+        return first, before, [Node("p", src, children=tail), *rest]
+    return first, words, rest
+
+
+def _starts_with_display(children: Sequence[Node | str]) -> bool:
+    text = next((c for c in children if isinstance(c, Node) or c.strip()), "")
+    return isinstance(text, str) and text.lstrip().startswith("\\[")
 
 
 def _bare(node: Node | str) -> bool:
@@ -2540,6 +2568,54 @@ def _doubt_check() -> Check:
     return Check(name=DOUBT_CHECK, passed=False, severity="warning", code=DOUBT_CODE)
 
 
+def _not_enough(fix: Fix) -> None:
+    """The picture's description may not be enough: said once, for a person to look at."""
+    if all(c.code != NOT_ENOUGH_CODE for c in fix.checks):
+        check = Check(name=NOT_ENOUGH_CHECK, passed=False, severity="warning", code=NOT_ENOUGH_CODE)
+        fix.checks = [*fix.checks, check]
+
+
+def _picture_around(bbox: BBox, pictures: Sequence[tuple[str, BBox]]) -> str | None:
+    """The picture whose box holds the middle of `bbox`."""
+    x, y = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+    return next((i for i, (a, b, c, d) in pictures if a <= x <= c and b <= y <= d), None)
+
+
+def _worded(node: Node | str) -> bool:
+    return isinstance(node, Node) or bool(node.strip())
+
+
+def _join_at_cut(top: list[Node | str], bottom: list[Node | str]) -> bool:
+    """What runs over the cut of a page read in two halves, written once: the first paragraph
+    of the bottom half goes onto the paragraph, list item or figure caption that ends the top
+    half, when its words go on by layout's test (`joins.text_goes_on`)."""
+    first = next(filter(_worded, bottom), None)
+    last = next(filter(_worded, reversed(top)), None)
+    if not isinstance(first, Node) or first.tag != "p" or first.classes:
+        return False
+    while isinstance(last, Node) and last.tag in {"ul", "ol", "li", "div", "figure"}:
+        inside = last.find("figcaption") if last.tag == "figure" else last.children
+        end = next(filter(_worded, reversed(inside)), None)
+        if last.tag == "li" and (isinstance(end, str) or (end is not None and end.tag in _INLINE)):
+            break
+        last = end if isinstance(end, Node) else None
+    if not isinstance(last, Node) or last.tag not in {"p", "li", "figcaption"} or last.classes:
+        return False
+    if last.attrs.get("data-medium") != first.attrs.get("data-medium"):
+        return False
+    before, after = (
+        re.sub(r"\\\(.*?\\\)", "\u27e6eq:cut\u27e7", n.text(), flags=re.S) for n in (last, first)
+    )
+    if not text_goes_on(before, after):
+        return False
+    last.children = [*last.children, " ", *first.children]
+    cited = [n.attrs.get("data-src", "") for n in (last, first)]
+    if last.tag != "figcaption" and all(map(_cited_lines, cited)):
+        last.attrs = {**last.attrs, "data-src": ",".join(cited)}  # (one text layer for both)
+    bottom.remove(first)
+    return True
+
+
 # ------------------------------------------------------------------------------- the page
 
 
@@ -2563,6 +2639,8 @@ def build_page(
     builder.elements.append(image_page._original_figure(builder).model_copy(update={"order": 0}))
     counts: Counter[str] = Counter()
     walker = _Walker(builder, pieces, counts)
+    for top, bottom in pairwise(pieces):
+        counts["halves_joined"] += _join_at_cut(top.answer.nodes, bottom.answer.nodes)
     for piece in pieces:
         walker.piece = piece
         walker.blocks(piece.answer.nodes, _Ctx())
@@ -2612,6 +2690,11 @@ def build_page(
             counts["unreadable"] += 1
             units = place(entry.get("where"), piece, box)
             bbox, _ = builder.bbox_units(units)
+            picture = _picture_around(bbox, walker.pictures) if units is not None else None
+            if picture is not None:  # (writing in a picture: its description stands for it)
+                _not_enough(builder.fixes[picture])
+                counts["unreadable_in_picture"] += 1
+                continue
             image_page.add_omitted_region(builder, bbox)
     walker.place_leading()
     ask_for_lost_writing(builder.elements, builder.fixes, builder.unplaced, walker.writing)

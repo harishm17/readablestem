@@ -31,7 +31,35 @@
   typed in one group (`\mathrm{SO_4}^{2-}`) no longer reads its charge as a power.
 - Speech 8: a circled dot as a subscript (`M_\odot`) is "sub sun". The page tells a screen reader the
   same for it and for an uncertainty (`intent`, written only from our own reading).
-- Listen keeps the space before a decimal with no zero ("equal to .95").
+- Speech 8: a transpose is said over a letter or a bold Greek one (`x_i^T`, `\theta^T x`; `\gamma^T`
+  alone stays a power), a probability in braces says "given", what a sequence runs over follows it
+  ("from i equals 1 to n") and is no script of its bracket, a system of equations says where it starts
+  and ends, bars round a set are said as bars, and a superscript that is a sign, a word or a bracketed
+  letter is "superscript", not a power. "→ ∞" is "approaches infinity", three typed dots are "dot dot
+  dot", and `30{,}000` is one number.
+- Speech 8: a line between atoms is a "single bond" beside R, a charge or a mass number too.
+- Listen keeps the space before a decimal with no zero ("equal to .95"), says "blank" for an empty
+  table cell, counts the rows it reads, and speaks the formulas in program code.
+- A list item, and a definition, holds its own blocks: a paragraph, display equation, table or figure
+  under "2." stands inside item 2, on the page and in every download, and the list goes on after it.
+- The title of a file with no usable title of its own is its first top heading, which is then the
+  page's one top heading and not said twice. The first of a numbered series ("II. Methods" before
+  "III. Results") names a section, so then the file name is the title. No heading level is skipped
+  under a title that is added.
+- A picture with no number of its own is "picture 2 of 5", not "figure 2 of 5", which sounds like a
+  printed number.
+- The page reader: words that run over the cut of a page read in two halves are one paragraph again; a
+  footnote's number is no longer taken for the number of an equation in it; writing it could not read
+  inside a picture it describes is an optional notice on that picture, not a second picture "not
+  converted"; a formula and bold in program code are kept; a decoration nothing proves is said in the
+  reader's own few words.
+- Tables read by the page reader keep the letters of a unit in a heading ("Velocity (c)").
+- The document's language is judged without the passages the page reader marked as another language.
+- A link or a drawn line counts for a passage only when it covers more than half of the letters it
+  touches, so an icon's link over one letter marks nothing.
+- LaTeX: the whole standard AMS symbol set converts (`\geqq` and the rest), and so do sized braces
+  before a letter (`\big\{a`).
+- A page whose reading of a formula was empty no longer stops the conversion.
 - Database: the table of the emailed sign-in links (`login_links`, unused since 0.5.38) is dropped.
   Going back past 0.5.38 needs `alembic downgrade a4d8e2f6b915` first.
 

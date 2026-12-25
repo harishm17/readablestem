@@ -26,8 +26,8 @@ def say(latex: str) -> str:
         (r"\mathrm{Cu^{2+}/Cu}", "C u charge 2 plus slash C u"),
         (
             r"E^\circ_{\text{cell}} = E^\circ(\text{Cu}^{2+}/\text{Cu}) - E^\circ(\text{Zn}^{2+}/\text{Zn})",
-            "cap E sub cell end sub degrees equals cap E degrees open parenthesis C u charge 2 "
-            "plus slash C u close parenthesis minus cap E degrees open parenthesis Z n charge 2 plus "
+            "cap E sub cell end sub superscript circle equals cap E superscript circle open parenthesis C u charge 2 "
+            "plus slash C u close parenthesis minus cap E superscript circle open parenthesis Z n charge 2 plus "
             "slash Z n close parenthesis",
         ),
     ],

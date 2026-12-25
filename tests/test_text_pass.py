@@ -81,6 +81,13 @@ def test_a_web_link_covers_exactly_its_words():
     assert links_of(result, "p1-e0") == [("uri", "course syllabus", "https://example.org/s")]
 
 
+def test_a_link_box_laid_over_half_a_word_is_no_link():
+    # (a slide's navigation icon over the "n" of "en")
+    text = "vu en variables"
+    link = PdfLink(0, rect_of(text, "n "), "uri", uri="https://example.org/s")
+    assert not links_of(annotate([el("p1-e0", text=text)], pdf_with(line(text), link)), "p1-e0")
+
+
 def test_a_link_broken_across_two_lines_is_one_link():
     first, second = "notes at https://example.org/a-", "long-name.pdf today."
     text = f"{first} {second}"

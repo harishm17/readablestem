@@ -13,13 +13,18 @@ sample size, and says what they do not show.
 For a page the text layer cannot explain, the reader sends one model call with a picture of the
 whole page (200 dpi) and the page's own text lines. The model answers with the page as HTML in a
 small closed vocabulary (headings, paragraphs, lists, tables, display and inline maths,
-figures, notes) and a short report (what it left out, what is unreadable, notes for the
+figures, footnotes, notes, the language of a passage that is in another one) and a short report
+(what it left out, what is unreadable, notes for the
 reviewer). The answer is built into the same elements and decisions every other page makes, so
 the review screen, the exports and Listen work on it unchanged. A figure it describes is looked
 at again from a 400 dpi close-up; the close-up replaces the first description only when its
-answer parses. An answer that cannot be used (a refusal, no closed page, a build error) sends
+answer parses (a photograph that only illustrates gets none). Writing it could not read inside a
+picture it describes is an optional notice on that picture. Text nobody can see on the page is
+not among the lines it is sent. An answer that cannot be used (a refusal, no closed page, a build error) sends
 the page the image-page way, which is today's path; a page whose answer ran out of room is read
-again as two halves, both at the same time.
+again as two halves, both at the same time, and words that run over the cut are joined again.
+What a list item or a definition holds beside its words (paragraphs, display maths, tables,
+figures) stays inside it (`Element.item_level`).
 
 ## When it runs
 
@@ -229,8 +234,7 @@ with it on before 2026-12-13 is refused.
 every typed page (`reader_route.reader_routes`, `typed_pages`; off, nothing new is stored). It is
 a setting of its own because it sends pictures of pages the privacy notice did not name before its
 row (`page_reader_typed`): a production start with it on before 2026-12-26 is refused. It matters
-only when `FEATURE_PAGE_READER` is on. The corpus has no recorded reader answers for these pages;
-they are recorded when it goes on. "Large documents with every
+only when `FEATURE_PAGE_READER` is on. "Large documents with every
 page read" in [deploy.md](deploy.md) has what a 100-page document asks for with it on.
 The model is `claude-sonnet-5-6` unless `ANTHROPIC_STEP_MODELS` names another for `page_reader`
 (the close-up included). A page or a close-up another model refuses is asked once more, the same
@@ -238,8 +242,9 @@ request, of `claude-opus-5-6`; the page is recorded under the model that answere
 and close-ups go to that model, and a second refusal ends as any refusal. The settings refuse to
 start the reader on a (model, prompt version) pair, or at an effort, that was not measured (`page_reader.MEASURED` and
 `page_reader_figures.MEASURED`); the pair is Sonnet 5.6 with
-`page_reader-30bfbe08` (medium effort) and `page_reader_figure-e19c4f6f` (high effort; the close-up has
-not been compared on 5.6). Sonnet 5.6 replaced Sonnet 5.5 on 2026-12-22.
+`page_reader-abed8688` (medium effort) and `page_reader_figure-54753a1d` (high effort; the close-up has
+not been compared on 5.6). Sonnet 5.6 replaced Sonnet 5.5 on 2026-12-22, and this second version of
+the prompts the first one on 2026-12-24.
 
 ## What was measured
 

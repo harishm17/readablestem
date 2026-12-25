@@ -365,6 +365,8 @@ def _places(chars: Sequence[tuple[str, bool]]) -> list[Place]:
     """What stands on either side of each character; `chars`: each with whether it is a sign (a
     glyph no longer believed may be any). One the checks do not compare (a bracket, a "!")
     stands as itself, and the end of the text as nothing."""
+    if not chars:
+        return []
     keys = [_A_SIGN if sign else compared_as(char) or (char,) for char, sign in chars]
     return list(zip([(), *keys[:-1]], [*keys[1:], ()], strict=True))
 

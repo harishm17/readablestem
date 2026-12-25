@@ -295,7 +295,7 @@ def figure_label(caption: str | None) -> str | None:
 
 def figure_name(caption: str | None, name: str | None = None) -> str:
     """Which figure: "Figure 2.3" from its caption; without one `name`, the place the page
-    gives it among the figures with no number ("figure 2 of 5", so a screen reader's list of
+    gives it among the figures with no number ("picture 2 of 5", so a screen reader's list of
     buttons tells their summaries apart), else "the figure". Never the alt text: the summary
     and the table caption sit next to a picture that already has it (F-118), and a screen
     reader read it twice."""

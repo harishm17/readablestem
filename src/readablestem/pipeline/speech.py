@@ -65,7 +65,7 @@ import copy
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from contextvars import ContextVar
 from typing import Any
 
@@ -91,7 +91,7 @@ from readablestem.core.tex_functions import (
     TEX_LIMIT_FUNCTIONS,
 )
 from readablestem.core.types import EquationFix
-from readablestem.eval.equations import APPLIED, SOURCE, SPACED, TIMES, normalize
+from readablestem.eval.equations import APPLIED, SOURCE, SPACED, TIMES, WIDE, normalize
 from readablestem.pipeline import speech_chem
 from readablestem.pipeline.chem_mathml import shape_chemistry
 from readablestem.pipeline.mathml_shape import normal_form
@@ -198,6 +198,12 @@ SYMBOLS = {
     "⊲": "is a normal subgroup of", "⊳": "contains as a normal subgroup",
     "⊴": "is a normal subgroup of or equal to", "⊵": "contains as a normal subgroup or equal to",
     "⊩": "forces", "≜": "is defined as", "≝": "is defined as", "⋆": "star", "△": "triangle",
+    "⪯": "precedes or equals", "⪰": "succeeds or equals", "≦": "less than or equal to",
+    "≧": "greater than or equal to", "⊊": "is a proper subset of",
+    "⊋": "is a proper superset of", "⫅": "is a subset of or equal to",
+    "⫆": "is a superset of or equal to", "↾": "restricted to", "∎": "end of proof",
+    "□": "square", "◻": "square", "■": "filled square", "◼": "filled square",
+    "▽": "down-pointing triangle", "▿": "down-pointing triangle", "▵": "triangle",
     "ı": "i", "ȷ": "j",
     # arrows
     "→": "right arrow", "⟶": "right arrow", "←": "left arrow", "⟵": "left arrow",
@@ -258,6 +264,7 @@ OVER_ACCENTS = {
     "⃛": "{} triple dot",
     "~": "{} tilde", "˜": "{} tilde", "̃": "{} tilde", "←": "{} with left arrow above",
     "↔": "{} with left right arrow above", "⏞": "{} with overbrace", "ˇ": "{} check",
+    "˚": "{} ring", "̊": "{} ring",
 }  # fmt: skip
 UNDER_ACCENTS = {
     "_": "{} underlined", "―": "{} underlined", "‾": "{} underlined", "¯": "{} underlined",
@@ -298,6 +305,8 @@ def _prepare(root: ET.Element) -> ET.Element:
         stack.extend((child, depth + 1) for child in elem)
     _restore_upright_symbols(root)
     _retag_operator_glyphs(root)
+    for row in root.iter():
+        _join_thousands(row)
     # The reading is made from the normal form the page has (words joined into one token, a
     # name applied to an argument marked, `Pr` the element or the function), whichever way the
     # MathML arrived: a stored reading, a table's, Listen's and a book's are not in it until it
@@ -308,7 +317,90 @@ def _prepare(root: ET.Element) -> ET.Element:
     normalized = normalize(root, for_speech=True)
     # "The concentration of" is decided once for the whole expression, not bracket by bracket.
     speech_chem.mark_concentrations(normalized)
+    for row in filter(_is_row, normalized.iter()):
+        _join_dots(row)
+        _join_double_bars(row)
+        _join_bold_names(row)
     return normalized
+
+
+def _join_dots(row: ET.Element) -> None:
+    """Dots typed as three full stops (`1, ..., N`) are the one sign they print."""
+    kids = list(row)
+    i = 0
+    while i + 2 < len(kids):
+        if all(_mo_text(kid) == "." for kid in kids[i : i + 3]):
+            kids[i].text = "…"
+            row.remove(kids[i + 1])
+            row.remove(kids[i + 2])
+            i += 2
+        i += 1
+
+
+def _join_thousands(row: ET.Element) -> None:
+    """A number typed with a comma between its thousands is one number: the comma in braces of its
+    own (`30{,}000`, how TeX is told so), or before a group no number starts with (`30,000`)."""
+    i = 0
+    while i + 2 < len(row):
+        first, comma, group = row[i : i + 3]
+        braced = _local_name(comma) == "mrow" and len(comma) == 1
+        if (
+            _local_name(first) == _local_name(group) == "mn"
+            and _text_of(comma[0] if braced else comma) == ","
+            and re.fullmatch(r"[1-9]\d{0,2}(?:,\d{3})*", first.text or "")
+            and re.fullmatch(r"\d{3}(?:\.\d+)?" if braced else r"0\d\d(?:\.\d+)?", group.text or "")
+        ):
+            first.text = f"{first.text},{group.text}"
+            row.remove(comma)
+            row.remove(group)
+        else:
+            i += 1
+
+
+def _join_double_bars(row: ET.Element) -> None:
+    """A norm typed with single bars (`||x||`) is the norm `\\|x\\|` prints. Two bars side by
+    side open one only where the next bars are two as well (`|a||b|` is two absolute values)."""
+    runs: list[list[ET.Element]] = []
+    after_bar = False
+    for kid in row:
+        base = kid[0] if kid.tag in _SCRIPTED and len(kid) else kid
+        if bar := _mo_text(base) == "|":
+            if after_bar:
+                runs[-1].append(kid)
+            else:
+                runs.append([kid])
+        after_bar = bar and base is kid
+    at = 0
+    while at + 1 < len(runs) and len(runs[at]) == len(runs[at + 1]) in {1, 2}:
+        for first, second in (run for run in runs[at : at + 2] if len(run) == 2):
+            row.remove(first)
+            (second[0] if second.tag in _SCRIPTED else second).text = "‖"
+        at += 2
+
+
+def _join_bold_names(row: ET.Element) -> None:
+    r"""`\mathbf{Pr}(X)`: a name set in bold is written letter by letter. The letters are one word
+    where they spell a function's name, or, three or more, where a bracket follows them."""
+    kids = list(row)
+    i = 0
+    while i < len(kids):
+        end = i
+        while end < len(kids) and _bold_letter(kids[end]):
+            end += 1
+        name = "".join(_text_of(kid) for kid in kids[i:end])
+        called = end < len(kids) and _mo_text(kids[end]) == "("
+        if len(name) > 1 and (name in FUNCTION_NAMES or (len(name) > 2 and called)):
+            kids[i].text = name
+            kids[i].set(APPLIED, "true")
+            for kid in kids[i + 1 : end]:
+                row.remove(kid)
+        i = max(end, i + 1)
+
+
+def _bold_letter(node: ET.Element) -> bool:
+    text = _text_of(node)
+    bold = node.tag == "mi" and node.get("mathvariant") == "bold"
+    return bold and len(text) == 1 and text.isascii() and text.isalpha()
 
 
 def _drop_trailing_punctuation(node: ET.Element) -> None:
@@ -549,7 +641,7 @@ def _starts_plain(node: ET.Element) -> bool:
 
 # Signs after which a new expression starts. A script, a root or an absolute value before one is
 # not followed by more of its expression, and a fraction after one is the first thing of the next.
-_EXPRESSION_SIGNS = frozenset("=<>≤≥⩽⩾≠≈≃≅≡∝≪≫∈∉∋⊂⊆⊃⊇⊥∥∣∴∵∼~≺≻≼≽⊢⊨⊩⊲⊳⊴⊵∤∄⟂→⟶←⟵↔⟷⇒⟹⇐⇔⟺↦⇌,;:")
+_EXPRESSION_SIGNS = frozenset("=<>≤≥⩽⩾≠≈≃≅≡∝≪≫∈∉∋⊂⊆⊃⊇⊥∥∣∴∵∼~≺≻≼≽⪯⪰≦≧⊊⊋⫅⫆⊢⊨⊩⊲⊳⊴⊵∤∄⟂→⟶←⟵↔⟷⇒⟹⇐⇔⟺↦⇌,;:")
 _SCRIPTED = frozenset({"msub", "msup", "msubsup"})
 _OVER_UNDER = frozenset({"munder", "mover", "munderover"})
 _INNER_ROWS = frozenset({"msqrt", "menclose"})  # their children are read as one row
@@ -697,7 +789,9 @@ def _speak_fraction(node: ET.Element) -> list[str]:
     if measured is not None:
         return measured
     if _is_simple(num) and _is_simple(den) and id(node) not in _PRECEDED.get():
-        end = ["end fraction"] if id(node) in _FOLLOWED.get() else []
+        # (a product below the line runs into whatever goes on after it)
+        runs_on = id(node) in _CONTINUED.get() and den.tag == "mrow" and len(den) > 1
+        end = ["end fraction"] if runs_on or id(node) in _FOLLOWED.get() else []
         return [*_speak(num), "over", *_speak(den), *end]
     return ["the fraction", *_speak(num), "over", *_speak(den), "end fraction"]
 
@@ -723,12 +817,18 @@ def _inverts(base: ET.Element, sup: ET.Element) -> bool:
 
 
 def _transposable(base: ET.Element) -> bool:
-    """A matrix or a vector by its print: a capital letter, a bold letter, or a bracketed
-    expression with one of those (or a table) inside."""
-    if base.tag == "mi":
-        text = _text_of(base)
-        bold = base.get("mathvariant") in _BOLD_VARIANTS
-        return len(text) == 1 and text.isascii() and text.isalpha() and (text.isupper() or bold)
+    """A matrix or a vector by its print: a capital letter, a bold letter or number, either
+    under an accent, or a bracketed expression with one of those (or a table) inside. A
+    double-struck letter, and the letter after "is an element of", is a space, and a T on it its
+    dimension (`x \\in \\mathbf{R}^T`)."""
+    if base.tag in _OVER_UNDER and len(base):
+        return _transposable(base[0])
+    if base.tag in {"mi", "mn"}:
+        text, variant = _text_of(base), base.get("mathvariant")
+        if (variant == "double-struck" and base.tag == "mi") or base.get(_SPACE):
+            return False
+        bold = variant in _BOLD_VARIANTS or variant == "double-struck"
+        return len(text) == 1 and text.isascii() and text.isalnum() and (text.isupper() or bold)
     if base.tag == "mrow" and len(base) > 1 and base[0].tag != "mo":
         return _transposable(base[-1])  # `\\boldsymbol{BB}^T` is printed as `BB^T`
     if base.tag == "mrow" and len(base) > 2:
@@ -738,27 +838,77 @@ def _transposable(base: ET.Element) -> bool:
     return False
 
 
-def _is_transpose(sup: ET.Element, base: ET.Element) -> bool:
-    r"""`A^{T}` and `A^{\mathrm{T}}` (a plain or upright T alone over a matrix or a vector), and
-    `A^\top` (the top sign, which over anything is a transpose)."""
+def _is_transpose(sup: ET.Element, base: ET.Element, *, multiplied: bool = False) -> bool:
+    r"""`A^\top` (the top sign, which over anything is a transpose), and a T alone over a matrix
+    or a vector: over what is one by its print (`_transposable`), over any letter when the T is
+    set upright (`x^{\mathsf{T}}`), and over a plain letter (`x^T y`): a small Latin one, or a
+    Greek one that multiplies the letter after it (`\theta^T x`; alone, `\gamma^T` is as often
+    a power)."""
     text = _text_of(sup)
     if text in {"⊤", "⊺"} and sup.tag in {"mi", "mo"}:
         return True
-    plain_or_upright = sup.get("mathvariant") in {None, "normal"}
-    return sup.tag == "mi" and text == "T" and plain_or_upright and _transposable(base)
+    variant = sup.get("mathvariant")
+    if sup.tag != "mi" or text != "T" or variant in {"double-struck", *_SCRIPT_VARIANTS}:
+        return False
+    if _transposable(base):
+        return True
+    while base.tag in _OVER_UNDER and len(base):
+        base = base[0]
+    letter, printed = _text_of(base), base.get("mathvariant")
+    if base.tag != "mi" or len(letter) != 1 or letter == "e" or base.get(_SPACE):
+        return False
+    if printed == "double-struck":
+        return False
+    return letter.isascii() or bool(variant) or printed in _BOLD_VARIANTS or multiplied
+
+
+_SCRIPT_VARIANTS = frozenset({"script", "bold-script", "fraktur", "bold-fraktur"})
+_ORDINALS = frozenset({"st", "nd", "rd", "th"})
+
+
+def _is_label(sup: ET.Element, base: ET.Element) -> bool:
+    r"""A script that names or numbers its base and is no power of it: a sign alone (`x^{+}`), a
+    word (`x^{\text{fix}}`), a letter or a number in brackets (`x^{(i)}`). On a number and on
+    `e` a word or a bracket is an exponent."""
+    if sup.tag == "mo":
+        return True
+    if base.tag == "mn" or _text_of(base) == "e":
+        return False
+    if sup.tag in {"mtext", "mi"}:
+        text = _text_of(sup)
+        return len(text) > 1 and text.isalpha() and text not in FUNCTIONS
+    return (
+        sup.tag == "mrow"
+        and len(sup) == 3
+        and _mo_text(sup[0]) in _OPENERS
+        and _mo_text(sup[2]) in _CLOSERS
+        and sup[1].tag in _TOKENS
+    )
+
+
+def _is_capital(base: ET.Element) -> bool:
+    text = _text_of(base)
+    return base.tag == "mi" and len(text) == 1 and text.isupper()
 
 
 def _power_words(
-    sup: ET.Element, base: ET.Element | None = None, *, followed: bool = False
+    sup: ET.Element,
+    base: ET.Element | None = None,
+    *,
+    followed: bool = False,
+    multiplied: bool = False,
 ) -> list[str]:
     text = _text_of(sup)
     if sup.tag == "mn" and text == "2":
         return ["squared"]
     if sup.tag == "mn" and text == "3":
         return ["cubed"]
-    if text in {"′", "″", "‴", "°", "∘"} and sup.tag in _TOKENS:
-        return ["degrees"] if text in {"°", "∘"} else [SYMBOLS[text]]
-    if base is not None and _is_transpose(sup, base):
+    if text in {"′", "″", "‴"} and sup.tag in _TOKENS:
+        return [SYMBOLS[text]]
+    if text in _DEGREE_SIGNS and sup.tag in _TOKENS:
+        # A set's interior, a standard state (`A^\\circ`, `G^\\circ`) are no number of degrees.
+        return ["superscript circle"] if base is not None and _is_capital(base) else ["degrees"]
+    if base is not None and _is_transpose(sup, base, multiplied=multiplied):
         return ["transpose"]
     mark = _script_mark(sup)
     if mark is not None:
@@ -767,6 +917,10 @@ def _power_words(
         return [SYMBOLS[text]]
     if base is not None and base.tag == "mn" and sup.tag == "mo" and text in {"+", "−", "-"}:
         return ["plus" if text == "+" else "minus"]  # a one-sided limit: 0 plus, 0 minus
+    if base is not None and text in _ORDINALS and sup.tag != "mo":
+        return [text]  # "the n th"
+    if base is not None and _is_label(sup, base):
+        return ["superscript", *_speak(sup), *(["end superscript"] if followed else [])]
     # A token or a signed token ends only where something follows (`e^{-x}+1`, `e^{-}x`); a longer
     # exponent always ends.
     ends = followed or not _is_signed_token(sup)
@@ -900,7 +1054,13 @@ def _speak_msup(node: ET.Element) -> list[str]:
         return limits
     if _inverts(base, sup):
         return ["inverse", FUNCTIONS[_text_of(base)]]
-    return [*_speak(base), *_power_words(sup, base, followed=id(node) in _CONTINUED.get())]
+    return [*_speak(base), *_upper_words(node, sup, base)]
+
+
+def _upper_words(node: ET.Element, sup: ET.Element, base: ET.Element) -> list[str]:
+    """The upper script of `node`, read with what comes after `node`."""
+    followed, multiplied = id(node) in _CONTINUED.get(), id(node) in _FOLLOWED.get()
+    return _power_words(sup, base, followed=followed, multiplied=multiplied)
 
 
 _AMOUNT_SIGNS = {"+": "plus", "−": "minus", "–": "minus", "-": "minus"}
@@ -971,11 +1131,17 @@ def _speak_msubsup(node: ET.Element) -> list[str]:
     limits = _with_limits(base, sub, sup)
     if limits is not None:
         return limits
-    return [
-        *_speak(base),
-        *_sub_words(sub, followed=True),
-        *_power_words(sup, base, followed=id(node) in _CONTINUED.get()),
-    ]
+    if _ends_bracket(base) and any(_mo_text(kid) == "=" for kid in sub):
+        # The run of a sequence, `\{x_i\}_{i=1}^{n}`: its limits, no script and no power.
+        end = ["end sequence"] if id(node) in _CONTINUED.get() else []
+        return [*_speak(base), "from", *_speak(sub), "to", *_speak(sup), *end]
+    return [*_speak(base), *_sub_words(sub, followed=True), *_upper_words(node, sup, base)]
+
+
+def _ends_bracket(node: ET.Element) -> bool:
+    """A closing bracket, or a row that ends in one."""
+    last = node[-1] if node.tag == "mrow" and len(node) else node
+    return _mo_text(last) in _CLOSERS
 
 
 def _accent_base(base: ET.Element) -> list[str]:
@@ -1293,7 +1459,10 @@ def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
     ]
     body = "; ".join(f"row {i}: {text}" for i, text in enumerate(spoken, 1))
     end = "end determinant" if kind == "determinant" else "end matrix"
-    return [f"the {rows} by {columns} {kind}; {body}; {end}"]
+    # `a_1 … a_n` stands for as many columns as n says.
+    dotted = any(_text_of(cell) in {"…", "⋯", "⋮", "⋱"} for cells in every_cell for cell in cells)
+    size = "" if dotted else f"{rows} by {columns} "
+    return [f"the {size}{kind}; {body}; {end}"]
 
 
 def _speak_cases(table: ET.Element) -> list[str] | None:
@@ -1442,7 +1611,8 @@ def _cases_at(table: ET.Element, opener: str, closer: str | None) -> tuple[list[
     if opener != "{":
         return None
     if _aligned(table) or _width(next(iter(_table_cells(table, empty=True)), [])) < 2:
-        words = _speak_mtable(table)
+        rows = _speak_mtable(table)
+        words = ["system:", *rows[:-1], f"{rows[-1]};", "end system"] if rows else []
     elif table.get(CASES) == "true" or _states_conditions(table):
         words = _speak_cases(table) or []
     elif _plain_values(table):
@@ -1606,11 +1776,22 @@ def _starts_element_after_space(before: str, piece: str) -> bool:
     return before.endswith(" ") and len(piece.strip()) == 1 and piece.strip() in ELEMENTS
 
 
+# A unit and the substance it is of, typed as one text ("mol K", "g C").
+_UNIT_THEN_ELEMENT = re.compile(r"([^\W\d_]+)\s+([A-Z][a-z]?)")
+
+
 def _unit_run(kids: list[ET.Element], i: int, count: str) -> tuple[list[str], int] | None:
     """A unit at kids[i:] after the number `count`: the longest run of siblings that
     reads wholly as one unit ("kg", "·", "m", "/", "s^2"). The words and the siblings. A run of
     upright letters typed together (`speech_chem.run_bounds`: `\\mathrm{CO}` is two `mi`) is a unit
     whole (`\\mathrm{MW}`) or none of it: a unit never ends inside it."""
+    whole = _UNIT_THEN_ELEMENT.fullmatch(_text_of(kids[i])) if kids[i].tag == "mtext" else None
+    if whole is not None and whole[2] in ELEMENTS:  # `\text{mol K}`: moles of potassium
+        words = unit_words(whole[1], count)
+        if words is not None:
+            symbol = ET.Element("mi", {"mathvariant": "normal"})
+            symbol.text = whole[2]
+            return [words, *_speak(symbol)], 1
     pieces: list[str] = []
     for k, node in enumerate(kids[i:]):
         piece = _unit_string(node, first=k == 0)
@@ -1737,6 +1918,10 @@ _DOTS = frozenset({"·", "⋅", "∙"})
 _VECTOR_ARROWS = frozenset({"→", "⃗"})
 
 
+_BAR_WORDS_IN_A_KET = SYMBOLS["|"]
+_SPACE = "space"  # set on the letter after "is an element of" or "is a subset of"
+
+
 def _identifier(node: ET.Element) -> bool:
     """A letter or a name a bracket can follow like a call: P, E, p_X, Var."""
     base = node[0] if node.tag in _SCRIPTS and len(node) else node
@@ -1744,10 +1929,40 @@ def _identifier(node: ET.Element) -> bool:
     return base.tag == "mi" and bool(text) and text[0].isalpha()
 
 
-def _matching(kids: list[ET.Element], start: int) -> int | None:
-    """The index of the closing bracket of the one at `start`, or None."""
+def _is_probability(name: ET.Element) -> bool:
+    """P, Pr or E: the names whose arguments stand in braces too (`P\\{X = 1 \\mid Y > 1\\}`)."""
+    base = name[0] if name.tag in _SCRIPTS and len(name) else name
+    return _text_of(base) in {"P", "Pr", "E"}
+
+
+def _kets(kids: list[ET.Element]) -> dict[int, int]:
+    """The kets of a row (`|n\\rangle`), as the index of the bar and of the angle bracket that
+    closes it: a bar in no open angle bracket, with no other bar before the closing one."""
+    kets: dict[int, int] = {}
+    opened: list[str] = []
+    for i, kid in enumerate(kids):
+        text = _mo_text(kid) or ""
+        if text in _OPENERS:
+            opened.append(text)
+        elif opened and _OPENERS[opened[-1]] == text:
+            opened.pop()
+        elif text in {"|", "∣"} and opened[-1:] != ["⟨"]:
+            for j in range(i + 1, len(kids)):
+                inner = _mo_text(kids[j])
+                if inner == "⟩":
+                    kets[i] = j
+                if inner in {"⟩", "⟨", "|", "∣", "{", "}"}:
+                    break
+    return kets
+
+
+def _matching(kids: list[ET.Element], start: int, kets: Collection[int] = ()) -> int | None:
+    """The index of the closing bracket of the one at `start`, or None. `kets`: the closing
+    brackets a bar opened."""
     depth = 0
     for j in range(start, len(kids)):
+        if j in kets:
+            continue
         text = _mo_text(kids[j])
         if text in _OPENERS:
             depth += 1
@@ -1759,22 +1974,29 @@ def _matching(kids: list[ET.Element], start: int) -> int | None:
 
 
 def _mark_bars(kids: list[ET.Element]) -> None:
-    """A bar between the arguments of a call ("P(A \\mid B)", "E[X \\mid Y]") is "given", between
-    set braces "such that", inside angle brackets "vertical bar". Elsewhere a `\\mid` stays
-    "divides". A plain `|` is marked only when it is the one bar of its brackets (two are the
-    absolute value)."""
+    """A bar between the arguments of a call ("P(A \\mid B)", "E[X \\mid Y]", "P\\{A \\mid B\\}")
+    is "given", between set braces "such that", inside angle brackets "vertical bar". Elsewhere a
+    `\\mid` stays "divides". A plain `|` is marked only when it is the one bar of its brackets
+    (two are the absolute value)."""
+    kets = _kets(kids)
+    for bar in kets:
+        kids[bar].set(_MARK, _BAR_WORDS_IN_A_KET)
+        kids[bar].set(_BAR_ROLE, "open")
     for i, kid in enumerate(kids):
         opener = _mo_text(kid)
-        if opener not in _OPENERS or (end := _matching(kids, i)) is None:
+        if opener not in _OPENERS or (end := _matching(kids, i, kets.values())) is None:
             continue
-        if opener in {"(", "["}:
-            word = "given" if i > 0 and _identifier(kids[i - 1]) else None
+        called = kids[i - 1] if i > 0 and _identifier(kids[i - 1]) else None
+        if opener in {"(", "["} or (called is not None and _is_probability(called)):
+            word = "given" if called is not None else None
         else:
             word = {"{": "such that", "⟨": "vertical bar"}[opener]
         if word is None:
             continue
         depth, bars = 0, []
         for j in range(i + 1, end):
+            if j in kets or j in kets.values():
+                continue
             inner = kids[j]
             text = _mo_text(inner)
             if text in _OPENERS:
@@ -1811,12 +2033,12 @@ def _is_nabla(node: ET.Element) -> bool:
 
 def _vector_like(node: ET.Element) -> bool:
     """A vector by its print: a bold letter, a letter with a vector arrow, nabla; either under a
-    script (`\\mathbf{E}_0`)."""
+    script or another accent (`\\mathbf{E}_0`, `\\hat{\\vec{L}}`)."""
     base = node
-    while base.tag in _SCRIPTS and len(base):
+    while base.tag in {*_SCRIPTS, "mover"} and len(base):
+        if base.tag == "mover" and _text_of(base[-1]) in _VECTOR_ARROWS:
+            return True
         base = base[0]
-    if base.tag == "mover" and len(base) == 2:
-        return _text_of(base[1]) in _VECTOR_ARROWS
     if base.tag == "mrow" and len(base):
         return all(_vector_like(child) for child in base)
     if base.tag == "mi" and base.get("mathvariant") in _BOLD_VARIANTS:
@@ -1920,8 +2142,11 @@ def _encloses(kids: list[ET.Element], start: int, end: int) -> bool:
 
 def _size_or_determinant(inside: list[ET.Element]) -> bool:
     """Do single bars around this give a set's size, a determinant or a subgroup index as
-    often as an absolute value? One capital letter (`|S|`, `|A|`), or a row with a set sign
-    or a colon (`|A \\cup B|`, `|G:H|`)."""
+    often as an absolute value? One capital letter (`|S|`, `|A|`), a set or a group in its own
+    brackets (`|\\{1, 2\\}|`, `|\\langle a \\rangle|`), or a row with a set sign or a colon
+    (`|A \\cup B|`, `|G:H|`)."""
+    if inside and (_mo_text(inside[0]), _mo_text(inside[-1])) in {("{", "}"), ("⟨", "⟩")}:
+        return _matching(inside, 0) == len(inside) - 1
     if len(inside) == 1 and inside[0].tag == "mi":
         letter = _text_of(inside[0])
         return len(letter) == 1 and letter.isupper()
@@ -2023,6 +2248,8 @@ def _mark_signs(kids: list[ET.Element]) -> None:
     is one name, "the arg max over x of"."""
     for i, kid in enumerate(kids):
         text = _mo_text(kid)
+        if i > 0 and _mo_text(kids[i - 1]) in {"∈", "∉", "⊂", "⊆"}:
+            (kid[0] if kid.tag in _SCRIPTS and len(kid) else kid).set(_SPACE, "1")
         if kid.tag == "mi" and _text_of(kid) == "arg":
             name = _arg_of(kids, i)
             if name is not None:
@@ -2033,10 +2260,19 @@ def _mark_signs(kids: list[ET.Element]) -> None:
             kid.set(_MARK, "unique")
         elif text == "!" and _no_operand_before(kids, i):
             kid.set(_MARK, "not")
+        elif text in {"→", "⟶"} and i + 1 < len(kids) and _to_infinity(kids, i + 1):
+            kid.set(_MARK, "approaches")
         elif text == "⊥" and _no_operand_before(kids, i):
             kid.set(_MARK, "bottom")
         elif text in _DOTS and (_no_operand_before(kids, i) or _no_operand_after(kids, i)):
             kid.set(_MARK, "dot")
+
+
+def _to_infinity(kids: list[ET.Element], i: int) -> bool:
+    """Infinity at kids[i], under a sign or not: what a variable goes to, never a set."""
+    if _mo_text(kids[i]) in {"+", "−", "-"} and i + 1 < len(kids):
+        i += 1
+    return _text_of(kids[i]) == "∞"
 
 
 def _mark_row(kids: list[ET.Element]) -> None:
@@ -2099,13 +2335,19 @@ def _speak_children(node: ET.Element) -> list[str]:
             found = speech_chem.read_at(kids, i, _speak)
         elif found is None:
             found = speech_chem.capital_run_words(kids, i)
-        if found is None:
-            words += _speak(kids[i])
-            i += 1
-        else:
-            words += found[0]
-            i += found[1]
+        said, count = found or (_speak(kids[i]), 1)
+        words += said
+        i += count
+        if i < len(kids) and kids[i - 1].get(SPACED) == WIDE and _pause_between(kids, i):
+            words.append(",")
     return words
+
+
+def _pause_between(kids: list[ET.Element], i: int) -> bool:
+    r"""Is the wide space before kids[i] a pause (`A \quad B`)? Not beside a sign that is one,
+    and not before a bracket, which says itself."""
+    before, after = _mo_text(kids[i - 1]), _mo_text(kids[i])
+    return before not in {",", ";", ":", "."} and after not in {",", ";", ":", ".", *_OPENERS}
 
 
 _HANDLERS: dict[str, Callable[[ET.Element], list[str]]] = {
