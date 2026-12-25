@@ -140,7 +140,8 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # chemistry is decided once, so fewer upright letters and more formulas typed in one group carry
 # chemistry's intent; a formula in a caption, a note or a heading of a LaTeX or Word file is MathML.
 # 16: the lines of a derivation and the rows of a cases bracket line up in Chrome.
-RENDER_VERSION = 16
+# 17: a figure's estimated values (its data table, its facts) are written, said to be approximate.
+RENDER_VERSION = 17
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII
@@ -1844,7 +1845,7 @@ class _Renderer:
             if figure_details.has_code(proposal.long_description):
                 self.add_style("code", student_sheet.CODE)
             table_id = assemble_tables.id_prefix(element.id) + "-data"
-            if figure_details.data_table_shown(proposal):
+            if proposal.data_table is not None:
                 if self.claim_id(f"{table_id}-caption") is None:
                     table_id = None  # an id already used (a layout bug): no table
                 else:

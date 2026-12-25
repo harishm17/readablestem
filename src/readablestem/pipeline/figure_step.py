@@ -17,8 +17,8 @@ What is kept (`_details`, with the pure parts in `pipeline.figure_details`):
 - `table`: decided by what the figure is (`_table_answer`). A picture's table becomes the table
   step's own grid (`picture_grid`); any other figure's rows are its values (`data_grid`). Content
   printed in the picture that no grid can hold is read out row by row into the long description.
-  Values are "printed" or "estimated" (`figure_details.value_basis`); estimated ones are an
-  optional extra on the review screen;
+  Values are "printed" or "estimated" (`figure_details.value_basis`); both are written, and the
+  estimated ones are said to be approximate;
 - what became of a picture's content is one `Outcome`: a grid, read out, lost or none.
 
 What asks a person is a named reason, never how sure the model says it is: no answer, no alt
@@ -397,8 +397,8 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
                         else "values_not_in_text",
                     )
                 )
-    # Everything that would be written: any long description (a chart's too). A grid never holds
-    # `[unclear]` (`_table_answer` does not keep one that does).
+    # Everything that would be written: any long description (a chart's too). A grid of print
+    # never holds `[unclear]` (`_table_answer` does not keep one that does).
     if (
         figure_details.unconverted_maths(long_description) > 0 or _unclear(None, long_description)
     ) and not any(check.name == TRANSCRIPTION_CHECK for check in checks):
@@ -442,11 +442,11 @@ def _table_answer(
       of the table's: the table is then lost (`_lost_answer`), which asks.
     - Any other figure: the rows are values, kept as its data table (`figure_details.data_grid`)
       for a chart, or when the model says they are printed.
-    A grid with an `[unclear]` cell is never kept. Print that no grid can hold (too big, an
-    unreadable cell, a chart without its one heading row) is read out row by row into the long
-    description, and when a cell is unreadable there too it is lost; estimated values that no
-    grid can hold are an extra and are dropped. No table is no table: a `table_image` then has
-    nothing kept (`_writing_lost`)."""
+    A grid of print with an `[unclear]` cell is not kept (it is lost); one of estimated values is,
+    and the cell says so in its place. Print that no grid can hold (too big, an unreadable cell, a
+    chart without its one heading row) is read out row by row into the long description, and when
+    a cell is unreadable there too it is lost; estimated values that no grid can hold are dropped.
+    No table is no table: a `table_image` then has nothing kept (`_writing_lost`)."""
     table = output.table
     if table is None:
         return _TableAnswer()
@@ -465,15 +465,12 @@ def _table_answer(
             grid = figure_details.data_grid(cells[0], cells[1:])
     else:
         return _TableAnswer()
-    if grid is not None and _unclear(grid, None):
-        # a cell nobody could read, in any figure's table: never a grid that is shown or offered
-        if picture or printed:
-            return _lost_answer(description, table)  # print, given and not shown
-        return _TableAnswer()  # estimated values with a gap: an extra, dropped
+    if (picture or printed) and _unclear(grid, None):
+        return _lost_answer(description, table)  # print with a cell nobody could read
     if grid is not None:
         return _TableAnswer("grid", grid)
     if not (picture or printed):
-        return _TableAnswer()  # estimated values that do not fit: an extra, dropped
+        return _TableAnswer()  # estimated values that do not fit
     # content printed in the picture that the grid cannot hold (too many rows, a cell too long, a
     # cell that is unreadable) is nowhere else on the page: read out, or counted
     rows = _rows_as_text(table)
@@ -819,7 +816,7 @@ def _writing_lost(candidate: _Candidate, asked_and_lost: bool) -> bool:
       for its alt text alone: the picture held what the first ask was to copy out;
     - printed values or a table given and neither kept nor read out (`Outcome` "lost");
     - an answer that says the figure is a picture of writing or of a table, and no copy was kept
-      (`figure_details.copy_kept`: no transcription and no table that is shown).
+      (`figure_details.copy_kept`: no transcription and no table of its print).
     Never a decorative figure."""
     output = candidate.output
     if output is None or output.decorative:

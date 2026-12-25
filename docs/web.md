@@ -175,7 +175,7 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/jobs/{id}/review/marks.css?page=N` | review | Where each mark and its frame go on page `N` (1-based; 404 when there is no such page), and the compare sizes of the equations on it (element ids and numbers only). `Cache-Control: private, no-cache` with an `ETag` made from what the page's marks are made of (see "Marks stylesheet" below): a repeat request that names it gets a 304 with no body, after the same access checks as the screen. With `v=<tag>`, the screen's own link, `private, max-age=31536000, immutable` while the tag is the page's current one |
 | GET `/jobs/{id}/pages/{n}.png` | review | Page `n` (1-based) of the upload, rendered at 144 dpi and kept only in the web process's memory (`page_images.CACHE_BYTES`, 32 MB; emptied with the job), `no-store` for the browser; 429 beyond four renders in progress for one person (a review page asks for the page and up to three crops of a repeated-heading group at once), 503 when the instance's two render slots stay busy |
 | GET `/jobs/{id}/regions/{element_id}.png` | review | An item with the page around it: an equation with the words on each side (its differing symbol outlined), a heading with the whole lines around it (outlined), a figure, a table (outlined, its caption above it in whole); 429 and 503 as for pages |
-| POST `/jobs/{id}/review/{element_id}` | review | Accept, save edit or reject one fix (a table's edit says what it changes: `change` is `cell`, `headers`, `use_local` or `not_a_table`; `action=add_data_table` adds a chart's data table read from the image; `action=describe` with `description` gives an item kept as an image its alt text, T3-16; `action=reread` reads a waiting equation's own picture again on the main model and replaces its proposal (WS8.5; rate limited as `reread`, one write that Undo puts back whole, an empty read leaves the day's count as it was and says so); `action=not_equation` gives a waiting equation's glyphs back to the text, a paragraph where it stands or the words back in their line (WS4.5; the same function, `pipeline/not_equation.py` `to_text`, the pipeline calls for the main model's verdict, so a box that verdict covers never waits; refused for a table's cell or an equation with no text from the PDF, recorded as `removed`, Undo puts the element, paragraph and fix back, and a revised file gets the same choice for the same picture and words, `carry_edits`)); a kind (`equations`, ...) in place of the id, the bulk accept removed on 2026-10-09, is a 404; with a heading group's key (`hg-p1-e7`), one decision for every heading of the group still waiting (with `scope=all`, for every heading of the group: a decided group decided again). A hidden `view` field (`split` or `list`) says which view to go back to, and `version` the review version the page was drawn at (a form from an out-of-date page is refused with a 409; "Stale tabs" below) |
+| POST `/jobs/{id}/review/{element_id}` | review | Accept, save edit or reject one fix (a table's edit says what it changes: `change` is `cell`, `headers`, `use_local` or `not_a_table`; `action=describe` with `description` gives an item kept as an image its alt text, T3-16; `action=reread` reads a waiting equation's own picture again on the main model and replaces its proposal (WS8.5; rate limited as `reread`, one write that Undo puts back whole, an empty read leaves the day's count as it was and says so); `action=not_equation` gives a waiting equation's glyphs back to the text, a paragraph where it stands or the words back in their line (WS4.5; the same function, `pipeline/not_equation.py` `to_text`, the pipeline calls for the main model's verdict, so a box that verdict covers never waits; refused for a table's cell or an equation with no text from the PDF, recorded as `removed`, Undo puts the element, paragraph and fix back, and a revised file gets the same choice for the same picture and words, `carry_edits`)); a kind (`equations`, ...) in place of the id, the bulk accept removed on 2026-10-09, is a 404; with a heading group's key (`hg-p1-e7`), one decision for every heading of the group still waiting (with `scope=all`, for every heading of the group: a decided group decided again). A hidden `view` field (`split` or `list`) says which view to go back to, and `version` the review version the page was drawn at (a form from an out-of-date page is refused with a 409; "Stale tabs" below) |
 | POST `/jobs/{id}/review/{element_id}/check` | review | The checks Save edit would run, on the LaTeX being typed (htmx, after a 0.6 s pause): an HTML fragment, nothing stored; 204 when signed out |
 | POST `/jobs/{id}/undo` | review | Undo the job's last review write, from the page that write drew (its `version` must be the job's); a structural edit below is put back too |
 | POST `/jobs/{id}/edit/{element_id}` | review | Change what the tool did not propose (T3-5): `action=text` changes the words of a paragraph, list item or heading (`text`), `action=heading` makes a paragraph a heading (`level`). Review `version` checked; 422 with the error beside the field |
@@ -2941,33 +2941,24 @@ image itself without script).
   refuses it unchecked, `FIGURE_KEEP_ACK`). The alt-text help is for the kind of figure it is
   (`routes/review.ALT_GUIDANCE`: chart, diagram, photo, illustration, table image, other). A chart's
   data table comes right under the image (`table_html`, in a box that scrolls sideways
-  and takes focus; its cells never break a number across lines, `table-view`). When its
-  values were read from the image it is not in the student file: it is offered as an
-  optional extra after the decision's form, never the decision, under "Optional: a data
-  table for this chart" ("A data table was read from the chart image; the values may be
-  off. Add it if you check them."), captioned "Data read from Figure 1; the values are
-  approximate", with its own small form and **Add the data table**
-  (`action=add_data_table`, `web.review.add_data_table`: sets
-  `FigureFix.data_table_added`, changes nothing else, stays on the figure; an automatic
-  accept with that note becomes the reviewer's own, a figure still waiting keeps
-  waiting; Undo takes it out again). A table in the file (values from the PDF's text,
-  or added) is shown as students get it. Then the long description in its own field
-  ("Longer description for figure 1"; empty to remove it) and, for a table in the file,
+  and takes focus; its cells never break a number across lines, `table-view`), as students get it: when its
+  values were read from the image the caption is "Data read from Figure 1; the values are
+  approximate". Then the long description in its own field
+  ("Longer description for figure 1"; empty to remove it) and, with a table,
   a **Remove the data table (keep the descriptions)** box, both saved with Save edit. The long description is cleaned
   and checked for length (at most `figure_details.LONG_REVIEW_MAX_CHARS`, 20,000 characters),
   a count of formulas and unconverted maths; the table cannot be edited, only removed. Accept with
   either changed is refused like a changed alt text ("You changed the longer
   description. Choose Save edit ..."). The long description field is shown when the
-  figure has a long description or a table in the file, and, empty, for a chart or
+  figure has a long description or a table, and, empty, for a chart or
   diagram asked for a long description but left without one (the notice
   `long_description_missing`), and for a picture of writing without a transcription (the notice
   `picture_writing_not_transcribed`), so the reviewer can write it (text a reviewer writes or
   changes for such a figure is recorded as its text, `FigureFix.transcribed`; the details then say
   "Text of Figure N"); the remove box only with a
-  table in the file. A form without these fields (the list view) keeps both, and
+  table. A form without these fields (the list view) keeps both, and
   marking a figure decorative drops both. The list view shows the longer description
-  and the data table (as students get it, or as the optional extra with its own **Add
-  the data table**), with a link to change the rest on the review screen.
+  and the data table as students get them, with a link to change the rest on the review screen.
 - *Heading group*: one card. "“Teacher Support” appears 11 times as a bold line in the
   body text size.", the first one in its band of the page (`compare.band_clip`, the
   heading outlined), the pages it is on, **Keep as headings at level 3** and **Make bold
@@ -4439,7 +4430,7 @@ test fails when a table with a user id is added without it.
 | `uv run pytest tests/test_web_review_bulk_accept.py` | Review at scale: bulk accepts (states, CSRF, ownership, stale, Undo), the filter, report links, leave-a-page-out |
 | `uv run pytest -m browser tests/test_web_scale_browser.py` | Chromium: the new controls by keyboard, axe at 1280 and 320 px, forced colors and reduced motion, target sizes, the finish notice with a stubbed Notification |
 | `uv run pytest -m browser tests/test_web_review_split_browser.py` | Chromium: the review screen (axe at 1440 and 390 px, reflow, target size, no-JS completion, focus, shortcuts, forced colors) |
-| `uv run pytest -m browser tests/test_web_review_figures_browser.py` | Chromium: the figure card with a long description and a data table (axe at 1440 and 390 px, as shown, after a refused edit and with the table added; no sideways scrolling at 320 px, and every number in a six-column table on one line; "Add the data table" then "Remove the data table" without JavaScript) |
+| `uv run pytest -m browser tests/test_web_review_figures_browser.py` | Chromium: the figure card with a long description and a data table (axe at 1440 and 390 px, as shown, and after a refused edit; no sideways scrolling at 320 px, and every number in a six-column table on one line; "Remove the data table" without JavaScript) |
 | `uv run pytest tests/test_carry_edits.py tests/test_web_carry_edits.py` | Edits carried to a revised file or a document tried again: words, headings, pictures and equations added, pages left out, descriptions; carried only onto an unchanged item (rules on small results, then the whole path with real PDFs and renders) |
 | `uv run pytest tests/test_web_edits_record_exports.py` | Every new edit on the review record (who, when, what), every edit route marking the file out of date, and download, view, Canvas, cartridge, download all and the record making it again |
 | `uv run pytest tests/test_web_office_upload_together.py` | Word files among several files, a large Word file kept for choosing its pages, Word as a revised version, the time budget of one upload |

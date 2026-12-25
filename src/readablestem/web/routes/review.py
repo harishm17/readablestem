@@ -118,7 +118,6 @@ from readablestem.web.messages import (
 )
 from readablestem.web.page_edits import StructureChange
 from readablestem.web.review import (
-    ADD_DATA_TABLE,
     DESCRIBE,
     GROUP_SLUGS,
     ITEM_WRITES,
@@ -200,7 +199,6 @@ DONE_MESSAGES = {
     "accept": "Accepted.",
     "edit": "Your edit passed the required checks and was saved.",
     "reject": "The original from the PDF is kept in the document.",
-    ADD_DATA_TABLE: "The data table was added: students get it under the figure.",
     DESCRIBE: "Your description is now the alt text of the image: students using a screen "
     "reader hear it.",
 }
@@ -549,23 +547,16 @@ class ReviewItem:
     # data table as HTML (`table_html`, captioned like the student file's) with the id
     # prefix its caption id starts with. None when the figure has none.
     long_description: str | None = None
-    # The facts the figure lists, one to a line (those still waiting for a reviewer too);
-    # what the student must do with it, and whether the reader said a description cannot be
-    # enough for that (`enough` False: a decision); how many facts wait as estimated.
+    # The facts the figure lists, one to a line; what the student must do with it, and whether
+    # the reader said a description cannot be enough for that (`enough` False: a decision).
     facts: str | None = None
     needs: str = ""
     not_enough: bool = False
     # The description and facts as students get them (maths as maths, lists as lists), built
     # by `figure_details` from stored text, each text escaped.
     description_html: Markup | None = None
-    facts_waiting: int = 0
     data_table: Markup | None = None
     data_table_id: str | None = None
-    # The data table was read from the image and is not in the student file: an
-    # optional extra the card offers ("Add the data table"), not the decision.
-    data_table_offered: bool = False
-    # Values read from the image wait for a reviewer: the table, or facts ("Add the values").
-    values_offered: bool = False
     # An edit refused only because it differs from the PDF where that changes the
     # meaning: the form offers "Use my edit anyway".
     override: bool = False
@@ -1297,12 +1288,11 @@ DESCRIBE_HINTS = {
 
 def _figure_details(fix: Fix, element: Element | None) -> dict[str, Any]:
     """A figure's long description and data table for its card (figures work). The long
-    description field is offered when the figure has one or a data table in the
-    document, or when it is a chart or diagram described with long descriptions on but
-    left without one (the notice `long_description_missing`), or a picture of writing without
-    a transcription (the notice `picture_writing_not_transcribed`), so the reviewer can write
-    it; "" when empty. A data table read from the image is shown as an optional extra
-    (`data_table_offered`) with "Add the data table"."""
+    description field is offered when the figure has one or a data table, or when it is a chart
+    or diagram described with long descriptions on but left without one (the notice
+    `long_description_missing`), or a picture of writing without a transcription (the notice
+    `picture_writing_not_transcribed`), so the reviewer can write it; "" when empty. The data
+    table is as students get it, with its caption."""
     from readablestem.pipeline import assemble_tables, figure_details, figure_step, table_html
 
     figure = fix.figure
@@ -1310,7 +1300,7 @@ def _figure_details(fix: Fix, element: Element | None) -> dict[str, Any]:
         return {}
     long_description = figure.long_description
     if long_description is None and (
-        figure_details.data_table_shown(figure)
+        figure.data_table is not None
         or figure_step.long_description_missing(fix)
         or figure_step.picture_writing_untranscribed(fix)
     ):
@@ -1323,14 +1313,6 @@ def _figure_details(fix: Fix, element: Element | None) -> dict[str, Any]:
     }
     if figure.facts or long_description is not None:
         shown["facts"] = facts_text(figure)
-        shown["facts_waiting"] = sum(f.waits for f in figure.facts)
-    # Values read from the image are offered while the figure is in the document (not
-    # kept as the original image).
-    offered = figure_details.data_table_offered(figure)
-    if figure_details.values_offered(figure) and fix.status is Status.REJECTED:
-        return shown
-    shown["data_table_offered"] = offered
-    shown["values_offered"] = figure_details.values_offered(figure)
     if figure.data_table is not None:
         table_id = "review-" + assemble_tables.id_prefix(fix.element_id) + "-data"
         caption = element.caption if element is not None else None
@@ -2228,7 +2210,6 @@ def _already_saved(
 ITEM_ACTIONS = frozenset(
     {
         *STATUS_FOR_ACTION,
-        ADD_DATA_TABLE,
         DESCRIBE,
         "read_again",
         "edit_text",
@@ -2442,7 +2423,7 @@ def review_action(
         return keep_filter(RedirectResponse(_landing(owned_id, now, decided), status_code=303), flt)
     except ReviewInvalid as exc:
         # `action` is free text from the form: only known values reach the log.
-        known = action in STATUS_FOR_ACTION or action in {ADD_DATA_TABLE, DESCRIBE}
+        known = action in STATUS_FOR_ACTION or action == DESCRIBE
         log_event(logger, "review_invalid", job_id=job_id, action=action if known else "unknown")
         return _invalid_page(request, job_id, user, view, element_id, exc)
     log_event(
@@ -2462,18 +2443,10 @@ def review_action(
     message += _moved_message(change_made.moved, item_numbers(result))
     flash(request, message, element_id=element_id, kind="success")
     if view != LIST_VIEW:
-        if (
-            (table and action == "edit")
-            or change_made.kept_open
-            or action
-            in {
-                ADD_DATA_TABLE,
-                DESCRIBE,
-            }
-        ):
-            # A table is often changed more than once (a header, then a cell), a data table
-            # just added is worth a look, and a figure saved without deciding is still
-            # waiting: the reviewer stays on the item and sees it as it is now.
+        if (table and action == "edit") or change_made.kept_open or action == DESCRIBE:
+            # A table is often changed more than once (a header, then a cell), and a figure
+            # saved without deciding is still waiting: the reviewer stays on the item and sees
+            # it as it is now.
             from readablestem.web.routes.split import review_url
 
             item = change_made.fix.element_id  # the stored fix's id, not the path's

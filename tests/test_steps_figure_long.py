@@ -525,19 +525,19 @@ def test_unclosed_formula_marks_cost_time_in_line_with_the_text():
     assert fix.figure is not None and time.perf_counter() - started < 5
 
 
-def test_values_read_off_the_image_are_an_optional_extra_not_a_decision():
-    # Additive extras never add a required decision: the table is kept on the fix,
-    # offered on the review screen, and not written until a reviewer adds it.
-    # a raster chart (no PDF text in the region) whose values the model read off positions
-    fix, _ = run(long(values_printed=False), element(text=None))
+def test_values_read_off_the_image_are_written_as_approximate_and_ask_nobody():
+    # a raster chart (no PDF text in the region) whose values the model read off positions, one
+    # of them hidden: the student gets the table, its caption says how sure it is, and the cell
+    # nobody could read says so
+    table = picture_of_table([*VALUES, ["9.9", "[unclear]"]])
+    fix, _ = run(long(values_printed=False, picture=table), element(text=None))
     assert fix.figure is not None and fix.figure.data_basis == "estimated"
     assert fix.status is Status.ACCEPTED and fix.review == "optional"
     assert codes(fix) == {"values_from_image"}
     assert fix.confidence == pytest.approx(0.93)  # the confidence is the model's, unchanged
-    assert fix.figure.data_table is not None and fix.figure.data_basis == "estimated"
-    assert figure_details.data_table_offered(fix.figure)
-    assert not figure_details.data_table_shown(fix.figure)
-    assert "525" not in student_page(fix)
+    page = student_page(fix)
+    assert "the values are approximate</caption>" in page
+    assert "525" in page and "[unclear]" in page
 
 
 # a bar chart with its axis ticks in the PDF's text and the values read off the bars: none of the
@@ -548,7 +548,7 @@ BARS = picture_of_table(
 
 
 @pytest.mark.parametrize(
-    ("region_text", "table", "reaches_student", "code"),
+    ("region_text", "table", "printed", "code"),
     [
         (
             None,
@@ -586,22 +586,20 @@ BARS = picture_of_table(
         "a-value-of-another-row",
     ],
 )
-def test_values_printed_in_a_picture_are_content_and_are_written(
-    region_text, table, reaches_student, code
-):
+def test_values_printed_in_a_picture_are_content_and_are_written(region_text, table, printed, code):
     """A table of numbers the model copied from print in the picture is written into the student
     file; where the region's own text holds numbers every number of the table must be in it, so
-    values read off the bars are never written as print on the model's word: a person is asked,
-    with the table offered; where the region holds none, nothing can hold the claim and an
-    optional note says so."""
+    values read off the bars are never called print on the model's word: a person is asked, and
+    the caption says they are approximate; where the region holds none, nothing can hold the
+    claim and an optional note says so."""
     answer = long(values_printed=True, picture=table)
     fix, _ = run(answer, element(text=region_text))
     assert fix.figure is not None
-    assert (fix.figure.data_basis == "printed") is reaches_student
-    assert ("27" in student_page(fix) if table else "525" in student_page(fix)) is reaches_student
+    page = student_page(fix)
+    assert "27" in page if table else "525" in page
+    assert ("the values are approximate</caption>" not in page) is printed
     assert (fix.review == "required") is (code == "values_not_in_text")
     assert codes(fix) - {"values_from_image"} == ({code} if code else set())
-    assert figure_details.data_table_offered(fix.figure) is not reaches_student
 
 
 def test_a_picture_of_a_table_of_words_is_not_held_against_the_numbers_of_the_region():
@@ -637,7 +635,7 @@ MARKUP = "See https://example.com/figure for the data behind this picture, <b>bo
 def test_values_that_do_not_fit_a_data_table_are_dropped_if_estimated_else_read_out_or_asked(
     figure_type, table, printed, shows, decision, description
 ):
-    """Values read off a drawing are an extra and are dropped when they do not fit. Values
+    """Values read off a drawing are dropped when they do not fit. Values
     printed on the figure exist nowhere else: a table that does not fit (80 rows) is read out
     row by row into the long description, and only when that fails too is a person asked."""
     answer = long(

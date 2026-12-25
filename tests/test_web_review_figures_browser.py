@@ -64,10 +64,6 @@ def figure_states(page, url: str, check) -> None:
     page.get_by_role("button", name="Save and accept (figure 1)").click()
     page.locator(".error-summary").wait_for()
     check("refused description")
-    page.goto(f"{url}?item=p1-e6")
-    page.get_by_role("button", name="Add the data table to figure 1").click()
-    page.get_by_label("Remove the data table (keep the descriptions)").wait_for()
-    check("table added")
 
 
 def test_the_figure_card_passes_wcag22_aa_and_best_practice(site, browser, job, axe_source):
@@ -82,20 +78,15 @@ def test_the_figure_card_passes_wcag22_aa_and_best_practice(site, browser, job, 
 
     figure_states(page, f"{site.base}/jobs/{job}/review", check)
     context.close()
-    assert len(found) == 6
+    assert len(found) == 4
     failures = {state: describe(v) for state, v in found.items() if v}
     assert not failures, "\n".join(f"[{s}]\n{d}" for s, d in failures.items())
 
 
-def test_add_then_remove_the_data_table_without_javascript(site, browser, job):
+def test_remove_the_data_table_without_javascript(site, browser, job):
     context, page = open_page(browser, site, viewport=PHONE, javascript=False)
     url = f"{site.base}/jobs/{job}/review"
     page.goto(f"{url}?item=p1-e6")
-    page.get_by_role("button", name="Add the data table to figure 1").click()
-    page.wait_for_url(f"{url}?item=p1-e6")
-    result = site.job(job).result_json
-    fix = next(f for f in result["fixes"] if f["element_id"] == "p1-e6")
-    assert fix["figure"]["data_basis"] == "reviewed" and fix["status"] == "needs_review"
     page.get_by_label("Remove the data table (keep the descriptions)").check()
     page.get_by_role("button", name="Save and accept (figure 1)").click()
     page.wait_for_url(f"{url}?item=hg-p1-e3")

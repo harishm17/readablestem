@@ -634,10 +634,10 @@ def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answe
 
 
 @pytest.mark.parametrize("basis", ["", ' data-basis="estimated"'], ids=["no-word", "estimated"])
-def test_a_charts_data_table_survives_the_close_up_and_stays_an_optional_extra(basis):
+def test_a_charts_data_table_survives_the_close_up_and_reaches_the_student(basis):
     """The reader gives a chart's values as a table; the close-up call, whose answer has no
-    table of its own, does not lose it. Values not given as printed are an optional extra, not
-    written until a reviewer adds them."""
+    table of its own, does not lose it. Values not given as printed are written, and the
+    caption says they are approximate."""
     table = (
         f'<table class="data"{basis}><thead><tr><th>Year</th><th>Sales</th></tr></thead>'
         "<tbody><tr><td>2019</td><td>4817</td></tr><tr><td>2020</td><td>5926</td></tr></tbody>"
@@ -658,7 +658,7 @@ def test_a_charts_data_table_survives_the_close_up_and_stays_an_optional_extra(b
     assert fix.figure is not None and fix.figure.alt.endswith("after the close-up.")
     assert fix.figure.crop is not None and fix.figure.crop.outcome == "replaced"
     assert fix.figure.data_table is not None  # the draft's table survived the close-up
-    assert "5926" not in result.html
+    assert "5926" in result.html and "the values are approximate</caption>" in result.html
 
 
 WORKING = '<p class="summary">Handwritten working.</p><div class="long"></div>'
@@ -1378,11 +1378,7 @@ def figure_fields(result: DocumentResult) -> str | None:
         "read the slope",
         False,
     )
-    if not ok:
-        return "the figure's role, need and enough on its decision"
-    # A fact the reader only estimated waits for a reviewer: the student's page has the printed
-    # one only.
-    return "an estimated fact is on the page" if "about 3 at the end" in result.html else None
+    return None if ok else "the figure's role, need and enough on its decision"
 
 
 def raised_doubt(result: DocumentResult) -> str | None:
@@ -1415,7 +1411,7 @@ READER = {
             "listen": ("A rising line.",),
         },
     ],
-    "figure_details": [said("It rises from zero.", "axis t"), figure_fields],
+    "figure_details": [said("It rises from zero.", "axis t", "about 3 at the end"), figure_fields],
     "algorithm": [said("for x in xs do")],
     "program": [said("print(x)")],
     "footnote_glossary": [said("Footnote words.", "Meaning words.")],

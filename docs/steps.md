@@ -262,7 +262,9 @@ carries none of these fields.
   characters, a number in the body; the first column is row headers);
 - print that no grid can hold is read out row by row into the long description
   (`_rows_as_text`); when a cell cannot be read there either, it is lost
-  (`picture_writing_lost`). Estimated values that no grid can hold are dropped.
+  (`picture_writing_lost`). A cell of estimated values that could not be read says `[unclear]` in
+  its place; estimated values that no grid can hold are dropped (a known limit: no recorded
+  answer had any).
 
 **Printed or estimated** (`figure_details.value_basis`) is one comparison: the numbers of the
 table that the PDF's own text in the figure lacks (`missing_from_text`). Numbers are read the same
@@ -273,10 +275,10 @@ compared too.
 
 | The model says | The PDF's text in the figure | Basis | Tier |
 |---|---|---|---|
-| read off a scale | any | estimated | the note `values_from_image`: an optional extra, offered as "Add the data table" and not in the file until a reviewer adds it |
+| read off a scale | any | estimated: written, captioned as approximate | the note `values_from_image` |
 | printed | has every number of the table | printed: written | none |
 | printed | has no number (a raster picture) | printed: written | a chart gets the note `values_printed_unchecked` |
-| printed | has numbers and lacks some of the table's | a chart: estimated, offered; a picture of a table: its rows go to the long description box | asks: `values_not_in_text`; a picture of a table `picture_writing_lost` |
+| printed | has numbers and lacks some of the table's | a chart: estimated, written, captioned as approximate; a picture of a table: its rows go to the long description box | asks: `values_not_in_text`; a picture of a table `picture_writing_lost` |
 
 Known limits: the comparison is of the set of numbers, so two values exchanged, or a repeated
 value misread as another number the figure prints, are not caught; nor is a value rounded to a
@@ -1090,10 +1092,10 @@ OpenStax's own alt text in the gold set triggers only `too_long` and `redundant_
 | Check name | Code | Severity | Fails when |
 |---|---|---|---|
 | `figure.long_description` | `long_description_unsure` | warning, required decision | the model says a part of the figure could not be read with confidence |
-| `figure.data_values` | `values_from_image` | warning (a note: the table is an optional extra, not in the file until a reviewer adds it) | some value of the data table is not printed in the PDF text inside the figure, or the model says it read one off the chart |
+| `figure.data_values` | `values_from_image` | warning (a note: the table is written, and its caption says the values are approximate) | some value of the data table is not printed in the PDF text inside the figure, or the model says it read one off the chart |
 | `figure.values_checked` | `values_printed_unchecked` | warning (a note, optional) | a chart's data table is written as printed on the model's word alone: the PDF has no numbers in the figure to hold it against |
-| `figure.values_checked` | `values_not_in_text` | warning, required decision | the model says a chart's values are printed, and the PDF's own text in the figure has numbers but not all of these. The table is offered, not written |
-| `figure.transcription` | `picture_writing_lost` | warning, required decision | a picture of writing or of a table has no transcription, no shown table and (on the page reader's route) no long text and fewer than `HELD_WRITING_MIN_WORDS` (30) words in page elements of the reader's, whose own boxes were placed, inside its box. The reviewer writes or corrects the text in the long description box (a lost table's rows, as the model gave them, are in it) and chooses "Save and accept"; "Save, decide later" keeps it open |
+| `figure.values_checked` | `values_not_in_text` | warning, required decision | the model says a chart's values are printed, and the PDF's own text in the figure has numbers but not all of these. The table is written, captioned as approximate |
+| `figure.transcription` | `picture_writing_lost` | warning, required decision | a picture of writing or of a table has no transcription, no table of its print and (on the page reader's route) no long text and fewer than `HELD_WRITING_MIN_WORDS` (30) words in page elements of the reader's, whose own boxes were placed, inside its box. The reviewer writes or corrects the text in the long description box (a lost table's rows, as the model gave them, are in it) and chooses "Save and accept"; "Save, decide later" keeps it open |
 
 ## Equations as pictures
 

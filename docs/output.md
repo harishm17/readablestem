@@ -670,12 +670,12 @@ right after the figure, folded, by `pipeline/figure_details.py render_details`:
   scripts.
 - Each line of the long description is a `<p>`; everything the model wrote is escaped.
 - The data table goes through `table_html.render_table` like a rebuilt table, in a box
-  that scrolls sideways and takes focus, named by its caption. It is written only when
-  `figure_details.data_table_shown`: the values are printed ("Data shown in
-  Figure 2.3"; docs/steps.md, "Printed or estimated"), or the values were read from the image and a reviewer chose "Add the
-  data table" (`FigureFix.data_table_added`; "Data read from Figure 2.3; the values are
-  approximate"). A table read from the image that nobody added stays on the fix as an
-  optional extra and is not in the file (a figure with only that has no `<details>`).
+  that scrolls sideways and takes focus, named by its caption. It is always written, and the
+  caption says how sure its values are (`figure_details.table_caption`): "Data shown in Figure
+  2.3" when they are printed (docs/steps.md, "Printed or estimated"), "Data read from Figure
+  2.3; the values are approximate" when they were read from the image.
+- The facts are a list after the long description. A value read from the image ends in
+  "(estimated)" unless its own words say it ("about 3"; `figure_details.fact_text`).
 - Nothing is written for a decorative figure or a proposal that is not used (rejected,
   failed, abstained). Its CSS (`student_sheet.FIGURE_DESCRIPTION`, plus `TABLE` with a table) is added
   only to documents with one.
@@ -2161,8 +2161,8 @@ Keep the two in step when a limit changes.
 - A figure's long description and data table are folded on screen. On paper they print open
   where the browser can draw a folded `<details>` (`::details-content`: Chromium 131 and later);
   where it cannot, the summary says "open this description before printing" and they print
-  only if opened first (not run in Firefox or Safari yet, WF44). A chart's data table read from the image is in the file only when a reviewer
-  added it, and is approximate (its caption says so).
+  only if opened first (not run in Firefox or Safari yet, WF44). A chart's data table read from the image is approximate (its
+  caption says so).
 - A PDF link over an image or a drawing (not over text) is not kept; neither is a link
   in a figure's caption. A link whose rectangle covers only part of a word links that
   part.

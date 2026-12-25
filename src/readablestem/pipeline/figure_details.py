@@ -26,14 +26,13 @@ the assembler and the review screen share them:
 - `value_basis`: the one place that says whether a table's values are "printed": the model says
   so, and the region's text lacks none of them or has no numbers to hold them against (a raster
   picture: its claim stands, as the words of a scanned page do);
-- `data_table_shown` / `values_offered`: one rule for every value in a figure
-  (`FigureFix.data_basis`, `Fact.basis`): a value transcribed from print in the picture is
-  content and is written; an estimated one (read off gridlines, positions or bar heights) is
-  an optional extra, kept on the fix and offered on the review screen, and written only once
-  a reviewer adds it ("reviewed"). Additive extras never add a required decision;
+- `table_caption` / `fact_text`: one rule for every value in a figure
+  (`FigureFix.data_basis`, `Fact.basis`): it is written, and the words say how sure it is. A
+  value read off gridlines, positions or bar heights is said to be approximate, in the table's
+  caption or after the fact;
 - `render_details`: the `<details>` written after a figure in the output: the long
   description (paragraphs, lists, maths as MathML), the facts as a list, then the data
-  table, when shown, through `table_html.render_table`.
+  table through `table_html.render_table`.
 
 Everything here is pure and bounded, and never reads `ConversionOptions`: rendering
 depends on the stored fix only.
@@ -234,8 +233,8 @@ def missing_from_text(grid: TableGrid, region_text: str | None) -> list[Decimal]
 def value_basis(grid: TableGrid, region_text: str | None, *, claims_printed: bool) -> ValueBasis:
     """ "printed" or "estimated" for a table the model gave for a figure. `claims_printed`: the
     model says it copied every value from print in the picture. A number the region's text lacks
-    was read off the drawing or misread, or that text is not the table's: it is never written on
-    the model's word."""
+    was read off the drawing or misread, or that text is not the table's: it is never called
+    printed on the model's word."""
     if claims_printed and not missing_from_text(grid, region_text):
         return "printed"
     return "estimated"
@@ -303,20 +302,19 @@ def figure_name(caption: str | None, name: str | None = None) -> str:
     return figure_label(caption) or name or "the figure"
 
 
-def data_table_shown(figure: FigureFix | None) -> bool:
-    """The figure's data table goes into the student file: every value is printed on the
-    page, or a reviewer added a table read from the image."""
-    return (
-        figure is not None
-        and figure.data_table is not None
-        and figure.data_basis in {"printed", "reviewed"}
-    )
+# Words of a fact that already say its value is an estimate ("about 3", "\\(x \\approx 3\\)").
+_SAID_ROUGHLY = re.compile(r"\b(?:about|approx\w*|roughly|estimat\w*)\b|\u2248", re.IGNORECASE)
 
 
-def facts_shown(figure: FigureFix) -> list[Fact]:
-    """The facts the student file lists: those whose values are not still waiting for a
-    reviewer (an estimated value is not written until someone adds it)."""
-    return [f for f in figure.facts if not f.waits and f.text.strip()]
+def fact_text(fact: Fact) -> str:
+    """A fact's words as students get them: a value read off the picture says that it is
+    estimated, once. Labels, entities and relations whose basis is "estimated" are where the
+    drawing puts things, said roughly in their own words; a fact with no kind counts as a
+    value."""
+    text = fact.text.strip()
+    if fact.basis != "estimated" or fact.kind not in (None, "value") or _SAID_ROUGHLY.search(text):
+        return text
+    return f"{text[:-1]} (estimated)." if text.endswith(".") else f"{text} (estimated)"
 
 
 TRANSCRIPTION_CHECK = "figure.transcription"
@@ -338,34 +336,14 @@ def writing_lost_open(checks: Sequence[Check]) -> bool:
 
 
 def copy_kept(figure: FigureFix | None) -> bool:
-    """A copy of the picture's content was kept: its table is shown, or its long description is
-    its text (`FigureFix.transcribed`). The one test the figure step uses to keep a copy whose
+    """A copy of the picture's content was kept: a table of what is printed in it (values read
+    off a drawing are no copy), or a long description that is its text
+    (`FigureFix.transcribed`). The one test the figure step uses to keep a copy whose
     confidence is low, to ask a person for a picture with none, and to word the notice for a
     picture of writing that was not transcribed."""
     return figure is not None and (
-        data_table_shown(figure)
+        (figure.data_table is not None and figure.data_basis in {"printed", "reviewed"})
         or (figure.transcribed and bool(paragraphs(figure.long_description)))
-    )
-
-
-def data_table_offered(figure: FigureFix | None) -> bool:
-    """A data table read from the image that nobody has added: an optional extra the
-    review screen offers ("Add the data table"), never written as it is."""
-    return (
-        figure is not None
-        and not figure.decorative
-        and figure.data_table is not None
-        and not data_table_shown(figure)
-    )
-
-
-def values_offered(figure: FigureFix | None) -> bool:
-    """Values read from the image that nobody has added, a table or facts: the one optional
-    extra the review screen offers, never written as they are."""
-    return (
-        figure is not None
-        and not figure.decorative
-        and (data_table_offered(figure) or any(f.waits for f in figure.facts))
     )
 
 
@@ -377,13 +355,13 @@ def summary_text(figure: FigureFix, caption: str | None, name: str | None = None
     name = figure_name(caption, name)
     if paragraphs(figure.long_description):
         return f"Text of {name}" if figure.transcribed else f"Description of {name}"
-    return f"Description of {name}" if facts_shown(figure) else f"Data for {name}"
+    return f"Description of {name}" if facts_html(figure) else f"Data for {name}"
 
 
 def table_caption(figure: FigureFix, caption: str | None, name: str | None = None) -> str:
     """The data table's caption: says when the values were read from the image. A picture of a
-    table is its cells as printed (a reviewer who adds the table only chooses to write it), so
-    its caption never says the values are approximate. `name`: an unnumbered figure's."""
+    table is its cells as printed, so its caption never says the values are approximate.
+    `name`: an unnumbered figure's."""
     name = figure_name(caption, name)
     if figure.data_basis == "printed" or figure.role == "table-image":
         return f"Data shown in {name}"
@@ -397,8 +375,8 @@ def has_details(figure: FigureFix | None) -> bool:
         and not figure.decorative
         and (
             bool(paragraphs(figure.long_description))
-            or bool(facts_shown(figure))
-            or data_table_shown(figure)
+            or bool(facts_html(figure))
+            or figure.data_table is not None
         )
     )
 
@@ -523,10 +501,9 @@ def long_description_html(text: str | None) -> str:
 
 
 def facts_html(figure: FigureFix) -> str:
-    """The facts the student file lists, as a list (none waiting for a reviewer)."""
-    facts = facts_shown(figure)
-    items = "".join(f"<li>{rich_text(f.text)}</li>" for f in facts)
-    return f'<ul class="figure-facts">{items}</ul>' if facts else ""
+    """The facts as a list, each as students get it (`fact_text`)."""
+    items = "".join(f"<li>{rich_text(fact_text(f))}</li>" for f in figure.facts if f.text.strip())
+    return f'<ul class="figure-facts">{items}</ul>' if items else ""
 
 
 def description_html(figure: FigureFix) -> str:
@@ -543,18 +520,17 @@ def render_details(
     name: str | None = None,
 ) -> str:
     """The `<details>` written right after a figure (`name`: an unnumbered figure's,
-    `figure_name`): the long description as paragraphs and
-    lists with its maths as maths, then the facts as a list, then the data table when it is
-    shown (`data_table_shown`) and `table_id`, a unique id prefix for it, is given, in a
-    box that scrolls sideways and takes focus, named by its caption. Everything the model
-    wrote is escaped (maths rebuilt from an allowlist); the summary and the table caption
-    are the tool's own words. The picture stays in the figure before it."""
+    `figure_name`): the long description as paragraphs and lists with its maths as maths, then
+    the facts as a list, then the data table when there is one and `table_id`, a unique id prefix
+    for it, is given, in a box that scrolls sideways and takes focus, named by its caption.
+    Everything the model wrote is escaped (maths rebuilt from an allowlist); the summary and the
+    table caption are the tool's own words. The picture stays in the figure before it."""
     summary = escape_text(summary_text(figure, caption, name))
     parts = [
         f'<details class="figure-description"><summary class="{authored_class}">{summary}</summary>'
     ]
     parts.append(description_html(figure))
-    grid = figure.data_table if data_table_shown(figure) else None
+    grid = figure.data_table
     if grid is not None and table_id is not None:
         grid = grid.model_copy(update={"caption": table_caption(figure, caption, name)})
         table = render_table(grid, id_prefix=table_id)

@@ -82,7 +82,7 @@ ACTION_WORDS = {
     "accept": "Accepted",
     "edit": "Edited",
     "reject": strings.KEPT_ORIGINAL,
-    "add_data_table": "Added a data table",
+    "add_data_table": "Added a data table",  # (records from before render 17)
     # Edits no decision on a proposal covers (T3-5, T3-16).
     "describe": "Described the image in words",
     "edit_text": "Changed the words of the text",

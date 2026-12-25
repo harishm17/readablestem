@@ -448,7 +448,7 @@ gains `metrics.long_descriptions` and a "Long descriptions" table:
 | `data_tables`, `table_values_ok_rate`, `table_wrong_values` | data tables proposed; the share whose values were all within tolerance; cells outside it |
 | `values_from_text`, `values_printed_unchecked` | tables written as printed: every number is in the PDF text of the figure, or the model's word alone where that text has no numbers (the inputs here are images, so all of them); the second counts the chart tables on the model's word alone (the note `values_printed_unchecked`), 0 in reports before 2026-12-12 |
 | `colour_only` | figures flagged as telling things apart by color alone |
-| `required_decisions`, `tables_offered` | figures needing a decision; data tables read from the image, offered as optional extras (not in the file until a reviewer adds them, never a decision; `required_for_values` in reports before 2026-10-09, when each was a decision) |
+| `required_decisions`, `tables_estimated` | figures needing a decision; data tables read from the image, written with a caption that says the values are approximate (never a decision; `tables_offered` in reports before 2026-12-24, when they waited for a reviewer; `required_for_values` in reports before 2026-10-09, when each was a decision) |
 
 The long judge is not calibrated against human labels yet. The 13 gold figures are too few for a
 pass-rate claim. A 50-figure set was drafted and never run; it is in git ([history.md](history.md)).

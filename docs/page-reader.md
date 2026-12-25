@@ -124,8 +124,8 @@ maths as MathML and the figure descriptions as alt text and long descriptions. T
 what the image-page path loses: struck terms and the reasons written beside them, transcriber's
 notes (a margin note, a slip in a question), blanks and checkboxes, and the medium (handwritten
 or printed) of a block. A figure the reader says a description cannot serve (`data-enough="no"`)
-is a decision, and only facts it read as printed reach the student's page; an estimated fact
-waits for a reviewer. The marks it makes where it was unsure are not on the student's page.
+is a decision. A value it read off the picture, in a figure's data table or its facts, reaches
+the student's page too, and is said to be approximate. The marks it makes where it was unsure are not on the student's page.
 
 ## What the reviewer sees
 
