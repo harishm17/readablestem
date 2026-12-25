@@ -100,6 +100,25 @@ Things that differ from OpenAI, all on by default and safe to leave:
 
 ## Spend limits
 
+**With every typed page read by the page reader** (`PAGE_READER_TYPED_PAGES=true`), measured
+2026-12-25 on 125 typed pages, one or two a file, at list price with the close-ups of figures: mean
+$0.057 a page, median $0.035, 90th percentile $0.110, the dearest $0.77 (a wall poster read three
+times). The limits stayed as they were, so they now bound the pages of a day:
+
+| Limit | Pages at the mean |
+|---|---|
+| `DAILY_SPEND_CAP_USD` $10, the whole site | about 175 |
+| `OPEN_TIER_DAILY_SPEND_CAP_USD` $4, all new accounts together | about 70 |
+| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` $1, one new account | about 17 |
+| `MAX_USD_PER_JOB` $6, one document | about 105 |
+
+A page past a limit keeps layout's text, and the job page says so. `readablestem ops launch-check`
+therefore warns that the daily cap is below one invited user's quota of 300 pages: that is true and
+accepted, because the caps bound the money.
+
+The table and the reasons below are from before the page reader read every typed page; their
+$0.015 a page is that time's rate.
+
 How the numbers were chosen, so they can be re-chosen. Every figure is Claude
 (measured before the 5.6 models, on `claude-opus-5-5` at effort medium and `claude-haiku-5-5` at effort low, the
 Decisions second check off), measured with `readablestem convert` on 1 vCPU
@@ -120,7 +139,7 @@ costs, how long it takes"). The two figures the public pages are built from,
 `TYPICAL_PAGE_USD` and `DENSE_PAGE_USD` are kept in `ops/limits.py` (with the values) and are
 changed only from a replay of held-out documents.
 
-The planning rate is `PLANNING_USD_PER_PAGE` in `ops/limits.py`, a dense page's cost;
+The planning rate is `PLANNING_USD_PER_PAGE` in `ops/limits.py`, the mean page's cost;
 a document of the most pages one job takes (`MAX_PAGES_PER_JOB`) at that rate costs that
 many times it. Worst-case reservations are `models.pricing.reservation_usd`; eight
 calls are in flight at once (`MODEL_CONCURRENCY`, "Concurrency" below).
@@ -176,12 +195,11 @@ job cap below one call's reservation, or a daily cap below `MODEL_CONCURRENCY` c
 launch-check` lists the softer problems too: a job cap a normal document comes near or a runaway would run far past (over
 25x), a daily cap under one job's cap or one user's quota, a quota (an invited one or a new account's) under one full-size
 document. The table step's reservation is $0.53 a call. The check (`ops/limits.py`) then
-refuses a `MAX_USD_PER_PAGE` under $0.53 and warns about a `MAX_USD_PER_JOB` under $5.71, a
-100-page document's $1.50 spent plus eight calls held at once ($4.21); checked 2026-11-03
-in the launch check: $5.70 gives one warning, $5.71 and the default $6.00 none. Before the page limit was raised the figure was $4.66 (a 30-page document), checked 2026-10-21. An earlier version of this
-page said $2.60: that was wrong. `MAX_USD_PER_PAGE=2.20` (a one-page job
+refuses a `MAX_USD_PER_PAGE` under $0.53 and warns about a `MAX_USD_PER_JOB` under a 100-page
+document's cost plus one call's hold (near its cap a job's calls wait for the open holds to settle,
+so one is enough). `MAX_USD_PER_PAGE=2.20` (a one-page job
 then holds four calls at once; $0.53 would make its table and equation steps run one after
-another; the Claude default $1.00 holds one) goes with `MAX_USD_PER_JOB` at the default $6.00 (the old 4.70 is below $5.71, so it must be changed or unset); the daily cap of $10 stays and the quota is 300 pages.
+another; the Claude default $1.00 holds one) goes with `MAX_USD_PER_JOB` at the default $6.00; the daily cap of $10 stays and the quota is 300 pages.
 
 To measure again: `uv run --env-file .env readablestem convert FILE.pdf --out out.html
 --max-usd 1.5`. Without `--concurrency` the command runs as many steps at once as the cap
