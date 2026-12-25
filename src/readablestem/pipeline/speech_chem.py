@@ -636,6 +636,8 @@ def lone_bond(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
     lines between them, one of them carbon or of two letters (`\mathrm{B}-\mathrm{V}` can be a
     difference), is a bond; its symbols are said as in any formula."""
     symbols, lines = kids[::2], kids[1::2]
+    if len(kids) == 3 and _text(kids[1]) == "≡" and all(map(_is_species_token, symbols)):
+        return ([_letters(_text(kids[i]))] if i != 1 else ["triple bond"]), 1  # (N≡N)
     named = any(_text(kid) == "C" or len(_text(kid)) == 2 for kid in symbols)
     if (
         len(kids) < 3
@@ -699,6 +701,9 @@ def _reacts(kids: list[ET.Element], i: int) -> bool:
     sides, in a row that is chemistry, is a reaction; before "products" it is an arrow."""
     if not 0 < i < len(kids) - 1:
         return False
+    terms = any(node.tag == "mo" and _text(node) == "/" for kid in kids for node in kid.iter())
+    if terms and any(map(_on_nothing, kids)):
+        return False  # `{}^2P_{3/2}` to `{}^2S_{1/2}`: the states of an atom
     nuclide = any(map(_on_nothing, kids[max(i - 3, 0) : i]))  # (its symbol may be italic)
     if not (nuclide or _holds_species(kids[i - 1]) or _ends_with_state(kids, i - 1)):
         return False

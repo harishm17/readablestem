@@ -37,7 +37,7 @@ def test_a_couple_is_not_a_quotient(latex: str, speech: str) -> None:
 
 
 def test_division_still_reads_as_division() -> None:
-    latex, speech = (r"x/y", "x divided by y")
+    latex, speech = (r"x/y", "x over y")
     assert say(latex) == speech
 
 

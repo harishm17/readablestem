@@ -143,7 +143,7 @@ def test_every_gold_equation_has_speech():
         (
             r"x^{(k)} + F^{1/2}",
             "x superscript open parenthesis k close parenthesis end superscript plus cap F to the "
-            "power 1 divided by 2 end power",
+            "power 1 over 2 end power",
         ),
         (r"5\ \text{mol K}", "5 moles cap K"),
         (r"8.3\ \text{J mol}^{-1}\text{ K}^{-1}", "8.3 joules per mole kelvin"),
@@ -216,6 +216,42 @@ def test_every_gold_equation_has_speech():
         (r"\Gamma^i + x^i", "cap gamma superscript i end superscript plus x to the power i"),
         (r"y \sim \chi^2_p", "y is distributed as chi sub p end sub squared"),
         (r"\Delta^\circ\text{C}", "cap delta degrees Celsius"),
+        # a script is a power where it can be nothing else, on a name it is a superscript
+        (
+            r"F^{\mu\nu} = L^p(X) + f^{-1}(V)",
+            "cap F superscript mu nu equals cap L superscript p end superscript open parenthesis"
+            " cap X close parenthesis plus f superscript minus 1 end superscript"
+            " open parenthesis cap V close parenthesis",
+        ),
+        (
+            r"K^0 + x^0 + \lambda^n",
+            "cap K superscript 0 end superscript plus x to the power 0 end power plus lambda to the power n",
+        ),
+        (r"x'^2 + G^{\circ\prime}", "x prime squared plus cap G superscript circle prime"),
+        (r"f^* g", "f superscript star g"),
+        # a dot between letters is a dot, between amounts a product; a slash is "over"
+        (r"u \times v \cdot w", "u cross v dot w"),
+        (r"2 \cdot x + y \cdot z", "2 times x plus y times z"),
+        (r"\dot{m} \cdot g", "m dot times g"),
+        (r"\mathbb{Z}/n", "double-struck cap Z over n"),
+        # what stands beside a sign says what it is
+        (r"\{n : a \mid n\}", "open brace n colon a vertical bar n close brace"),
+        (r"X \perp\!\!\!\perp Y", "cap X is independent of cap Y"),
+        (r"S \Rightarrow^* w", "cap S double right arrow superscript star w"),
+        (r"\left.x\right\}_a^b", "x close brace from a to b"),
+        (r"{n \brace k}", "open brace n above k close brace"),
+        (r"20\frac34", "20 and 3 over 4"),
+        (
+            r"\text{Zn}|\text{Zn}^{2+}||\text{Cu}^{2+}|\text{Cu}",
+            "Z n vertical bar Z n charge 2 plus"
+            " vertical bar vertical bar C u charge 2 plus vertical bar C u",
+        ),
+        (
+            r"{}^2P_{3/2} \to {}^2S",
+            "superscript 2 cap P sub 3 over 2 end sub right arrow superscript 2 cap S",
+        ),
+        (r"5\ \text{kN (C)}", "5 kN (C)"),
+        (r"34^\circ\,\text{N}", "34 degrees cap N"),
     ],
 )
 def test_speech_rules(latex, expected):

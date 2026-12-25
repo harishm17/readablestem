@@ -106,7 +106,7 @@ def test_matrices_read_with_their_size(latex, expected):
         # is a congruence, a word or a divisibility is still a condition
         (
             r"f(n)=\begin{cases}n/2 & n\equiv 0\pmod 2\\3n+1 & n\equiv 1\pmod 2\end{cases}",
-            "f open parenthesis n close parenthesis equals cases: case 1: n divided by 2, "
+            "f open parenthesis n close parenthesis equals cases: case 1: n over 2, "
             "if n is equivalent to 0 open parenthesis mod 2 close parenthesis; case 2: "
             "3 n plus 1, if n is equivalent to 1 open parenthesis mod 2 close parenthesis; "
             "end cases",

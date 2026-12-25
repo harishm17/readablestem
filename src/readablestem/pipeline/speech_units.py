@@ -191,6 +191,8 @@ def unit_words(text: str, count: str | None = None) -> str | None:
     variable, any amount), or None when `text` is not wholly a unit: "kg*m/s^2" -> "kilogram
     meters per second squared". A capital prefix and a one-letter unit (`MW`, `_COURSE_UNITS`)
     is one only after a number, which is any `count` that is not empty."""
+    if re.search(r"\w\s+\(", text):
+        return None  # `kN (C)`: the unit, then a remark in brackets
     tokens = _tokens(text.strip())
     if not tokens:
         return None
