@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Speech 8: a value with its uncertainty (`36^{+5}_{-4}`) is said "36, plus 5, minus 4". It was "36
+  sub minus 4 end sub to the power plus 5".
+- Speech 8: a unit with a Greek letter typed outside its text group (`5\ \mu\text{m}`,
+  `10\,\text{k}\Omega`, `4\ \Omega`) is said as the unit, "5 micrometers", and is one token on the
+  page, so a screen reader names it too.
+- Speech 8: a numbered charge says "charge" ("S O 4 charge 2 minus", "A l charge 3 plus"), and a formula
+  typed in one group (`\mathrm{SO_4}^{2-}`) no longer reads its charge as a power.
+- Speech 8: a circled dot as a subscript (`M_\odot`) is "sub sun". The page tells a screen reader the
+  same for it and for an uncertainty (`intent`, written only from our own reading).
+
 ## Pipeline 0.5.38, render 16, speech 7 (2026-12-24): the page reader can take every typed page, and the emailed sign-in link and the separate showcase are gone
 
 - The emailed one-time sign-in link is deleted. It was always off and no email provider was ever

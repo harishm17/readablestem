@@ -15,18 +15,18 @@ OpenStax's (one `mtext` for "HSO" or "2e", `mn` for a count or a charge).
 |---|---|
 | `H`, subscript 2, `O` | "H 2 O" (counts are numbers, no "sub") |
 | `Na`, superscript `+` | "N a plus" |
-| `SO`, subscript 4, superscript `2-` | "S O 4 2 minus" |
+| `SO`, subscript 4, superscript `2-` | "S O 4 charge 2 minus" |
 | `(aq)` `(s)` `(l)` `(g)` after a species | "aqueous" "solid" "liquid" "gas" |
 | `->` between species | "reacts to form" |
 | `<=>` between species | "is in equilibrium with" |
 | an arrow with `\\Delta` or `heat` over it | "reacts, with heat, to form" |
 | `(aq, 0.10 M)`, `(g, 1 atm)` (a state with conditions) | "aqueous, 0.10 molar" |
-| `Cu`, 2+, `/`, `Cu` (a redox couple) | "C u 2 plus slash C u", never "divided by" |
+| `Cu`, 2+, `/`, `Cu` (a redox couple) | "C u charge 2 plus slash C u", never "divided by" |
 | an arrow in a table cell of its own | read with the cells around it (`row_parts`) |
 | `[`, a species, `]` | "the concentration of H 3 O plus" |
 | the electron `e` (with a raised minus) | "e minus" |
 | a coefficient (`2` before `H`, `2e`, an `mtext` "2H") | "2," then the formula: "2, H 2 O" |
-| a charge before a `+` or the next species | a comma after it: "C u 2 plus, plus 2, e minus" |
+| a charge before a `+` or the next species | a comma after: "C u charge 2 plus, plus 2, e minus" |
 
 A coefficient and a charge are numbers, never words, and a comma (a short pause in a voice)
 separates a coefficient from its formula and one species from the next, so "2, H 2 O" is not
@@ -149,13 +149,14 @@ def _formula_run(node: ET.Element) -> bool:
 
 def _species_base(node: ET.Element) -> bool:
     """Something a charge or a count can hang on: an element symbol, a species that already
-    has a count ("SO" with 4, then its charge), or a bracket group around species."""
+    has a count ("SO" with 4, then its charge), a bracket group around species, or a whole
+    formula in one group (`\\mathrm{SO_4}^{2-}`, `{\\text{NH}_4}^+`)."""
     if _is_species_token(node):
         return True
     if node.tag in _SCRIPTS and len(node):
         return _species_base(node[0])
     return node.tag == "mrow" and (
-        _group_of_species(node) or (len(node) == 1 and _species_base(node[0]))
+        _group_of_species(node) or (len(node) > 0 and all(_species_base(kid) for kid in node))
     )
 
 
@@ -460,12 +461,14 @@ def is_star(node: ET.Element) -> bool:
 
 
 def _charge_words(node: ET.Element) -> list[str] | None:
-    """A raised charge ("+", "2−", "3+") as words: "plus", "2 minus"."""
+    """A raised charge ("+", "2−", "3+") as words: "plus", "charge 2 minus". The number of a
+    charge follows a count as often as a letter ("S O 4", then "2 minus"), and no voice tells a
+    raised number from a lowered one, so the word goes before it."""
     match = _CHARGE.match(_text(node).replace(" ", ""))
     if not match:
         return None
     digits, sign = match.groups()
-    return [*([digits] if digits else []), _SIGNS[sign]]
+    return [*(["charge", digits] if digits else []), _SIGNS[sign]]
 
 
 def _species_words(node: ET.Element) -> list[str]:

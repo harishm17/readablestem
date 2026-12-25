@@ -14,6 +14,8 @@ conventions, kept short:
   "the fraction ... over ... end fraction";
 - powers: "x squared", "x cubed", "x to the power n" ("... end power" when compound);
 - subscripts: "x sub 0", "v sub avg" ("... end sub" when compound);
+- a value with its uncertainty: signed amounts of opposite signs above and below a number are
+  "36, plus 5, minus 4";
 - large operators: "the sum from i equals 1 to n of", "the limit as x approaches 0 of";
 - accents: an arrow over a symbol is "vector d", a bold symbol is "bold d";
 - course notation: a styled letter the instructor's course gives a meaning reads with the
@@ -75,7 +77,11 @@ from readablestem.core.mathml_intent import (
     ALIGNED_ROWS,
     ALLOWED_INTENTS,
     CASES,
+    SUN_INTENT,
     TYPED_EMPTY_CELL,
+    UNCERTAINTY_ARGS,
+    UNCERTAINTY_INTENT,
+    UNIT_INTENT,
 )
 from readablestem.core.notation import canonical_from_parts
 from readablestem.core.tex_functions import (
@@ -131,7 +137,11 @@ MAX_DEPTH = 64
 # 7: chemistry is decided once, where the MathML gets its shape (`chem_mathml.has_evidence`), and
 #    the reading follows it: a formula typed in one group (`\\mathrm{S_8}`, `\\ce{O2}`) is said as
 #    one, "S 8". A bold digit that is a symbol (`\\mathbf{0}`) is said "bold 0".
-SPEECH_VERSION = 7
+# 8: a value with its uncertainty (`36^{+5}_{-4}`) is "36, plus 5, minus 4", not a subscript and a
+#    power; a unit with a Greek letter typed outside its text group (`5\\,\\mu\\text{m}`,
+#    `5\\,\\Omega`) is the unit (`mathml_shape`, rule 8); a numbered charge says "charge" ("S O 4
+#    charge 2 minus") however its formula is grouped; a circled dot as a subscript is "sun".
+SPEECH_VERSION = 8
 
 
 class SpeechError(ValueError):
@@ -770,6 +780,12 @@ _SCRIPT_MARKS = {
 }  # fmt: skip
 
 
+# The circled dot (and the sun's own sign) below a letter is the sun: `M_\\odot` is the solar mass.
+# Between two terms, and raised, it keeps its operator name.
+_SUN_SIGNS = frozenset("⊙☉")
+_SUN = "sun"
+
+
 def _script_mark(script: ET.Element) -> str | None:
     """The word for a script that is one of `_SCRIPT_MARKS` alone, else None."""
     return _SCRIPT_MARKS.get(_text_of(script)) if script.tag in {"mo", "mi"} else None
@@ -778,11 +794,25 @@ def _script_mark(script: ET.Element) -> str | None:
 def _sub_words(sub: ET.Element, *, followed: bool = False) -> list[str]:
     """ "sub i", and "sub i end sub" when something follows (`x_i y` and `x_{iy}`, `x_i+1` and
     `x_{i+1}` are not said alike); a long subscript always ends."""
-    mark = _script_mark(sub)
+    mark = _SUN if _mark_suns(sub) else _script_mark(sub)
     if mark is not None:
         return ["sub", mark]
     ends = followed or not (_is_simple(sub) or _is_signed_token(sub))
     return ["sub", *_speak(sub), *(["end sub"] if ends else [])]
+
+
+def _mark_suns(sub: ET.Element) -> bool:
+    """Mark each circled dot of a subscript that joins no two terms (`M_\\odot`, `L_{\\odot,1}`,
+    not `x_{a\\odot b}`) to be said "sun". True when it is all the subscript holds."""
+    row = [sub] if sub.tag in _TOKENS else list(sub) if sub.tag == "mrow" else []
+    for i, kid in enumerate(row):
+        if _mo_text(kid) not in _SUN_SIGNS:
+            continue
+        joins = 0 < i < len(row) - 1 and not any(_mo_text(row[k]) for k in (i - 1, i + 1))
+        if not joins:
+            kid.set(_MARK, _SUN)
+            _hint(kid, SUN_INTENT)
+    return len(row) == 1 and row[0].get(_MARK) == _SUN
 
 
 def _limit_words(node: ET.Element) -> list[str]:
@@ -873,7 +903,63 @@ def _speak_msup(node: ET.Element) -> list[str]:
     return [*_speak(base), *_power_words(sup, base, followed=id(node) in _CONTINUED.get())]
 
 
+_AMOUNT_SIGNS = {"+": "plus", "−": "minus", "–": "minus", "-": "minus"}
+_ARITHMETIC = frozenset("+−-×·⋅*/()%")
+
+
+def _signed_amount(script: ET.Element) -> list[str] | None:
+    """The words of a script that is a sign and an amount (`+5`, `-0.4`, `\\text{+5}`), the sign
+    first; None for a sign alone (`0^{+}`) or anything else."""
+    if script.tag == "mrow" and len(script) >= 2:
+        sign = _AMOUNT_SIGNS.get(_mo_text(script[0]) or "")
+        return [sign, *_speak(script)[1:]] if sign else None
+    text = _text_of(script) if script.tag in {"mn", "mtext"} else ""
+    sign, amount = _AMOUNT_SIGNS.get(text[:1]), text[1:].strip()
+    return [sign, amount] if sign and amount[:1].isdigit() else None
+
+
+def _can_have_uncertainty(base: ET.Element, sub: ET.Element, sup: ET.Element) -> bool:
+    """Is `base` a value: a number, or a product or a bracket of numbers? A letter is one only
+    when both amounts are decimals: whole signed numbers on a letter are indices (`T^{+1}_{-1}`,
+    a spherical tensor), and on a bar or a square bracket they are limits."""
+    tokens = [node for node in base.iter() if node.tag in _TOKENS]
+    if any(node.tag == "mn" for node in tokens):
+        return all(node.tag == "mn" or _text_of(node) in _ARITHMETIC for node in tokens)
+    letter = base[0] if base.tag in _SCRIPTS and len(base) else base
+    numbers = [[n for n in script.iter() if n.tag == "mn"] for script in (sub, sup)]
+    return (
+        letter.tag == "mi"
+        and len(_text_of(letter)) == 1
+        and _text_of(letter).isalpha()
+        and all(found and all("." in _text_of(n) for n in found) for found in numbers)
+    )
+
+
+def _uncertainty_words(node: ET.Element) -> list[str] | None:
+    """A value with the amounts it may be over and under by, `36^{+5}_{-4}`: "36, plus 5, minus
+    4", the pauses keeping it apart from the sum 36 + 5 - 4. The amounts are signed and their
+    signs are opposite. On an empty base (`36\\,^{+5}_{-4}`) they are those of what stands before.
+    None when the scripts are something else."""
+    base = node[0] if len(node) == 3 and not _no_base(node[0]) else None
+    under, over = _signed_amount(node[-2]), _signed_amount(node[-1])
+    if under is None or over is None or under[0] == over[0]:
+        return None
+    if base is None:
+        if id(node) not in _PRECEDED.get():
+            return None
+    elif not _can_have_uncertainty(base, node[-2], node[-1]):
+        return None
+    else:
+        _hint(node, UNCERTAINTY_INTENT)
+    words = [*(_speak(base) if base is not None else []), ",", *over, ",", *under]
+    return [*words, *([","] if id(node) in _CONTINUED.get() else [])]
+
+
 def _speak_msubsup(node: ET.Element) -> list[str]:
+    # The scripts of a space (`36\\,^{+5}_{-4}`) are two children: the space is not kept.
+    uncertain = _uncertainty_words(node) if len(node) in {2, 3} else None
+    if uncertain is not None:
+        return uncertain
     if len(node) != 3:
         return _speak_children(node)
     chemical = speech_chem.scripted_words(node, _speak)
@@ -2125,51 +2211,65 @@ def mathml_to_speech(mathml: str, *, readings: Mapping[str, str] | None = None) 
     return _say(_parse(mathml), readings)
 
 
-def unit_tokens(root: ET.Element) -> list[ET.Element]:
-    """The identifiers of `root`, a `math` tree, that its reading takes as a unit of a
-    measurement (`_measured_unit`: the `g` of `4.7\\,\\mathrm{g}`, the `m` and `s` of
-    `9.81\\,\\mathrm{m\\,s^{-2}}`), so the page can say so in its MathML (`intent=":unit"`, which
-    MathCAT reads as the unit's name) and a screen reader and Listen agree. None in a chemical
-    formula or equation, and none when the reading fails: the page keeps what it has."""
+def spoken_hints(root: ET.Element) -> dict[int, dict[str, str]]:
+    """What the reading of `root`, a `math` tree, takes some of its elements for, as the MathML 4
+    attributes that tell a screen reader the same (`core.mathml_intent`), by the `id` of the
+    element: a unit of a measurement (`_measured_unit`: the `g` of `4.7\\,\\mathrm{g}`, the `m` and
+    `s` of `9.81\\,\\mathrm{m\\,s^{-2}}`), a value with its uncertainty (`_uncertainty_words`), the
+    sun (`_mark_suns`). The page writes them, so a screen reader and Listen agree. None in a
+    chemical formula or equation, and none when the reading fails: the page keeps what it has."""
     if root.get("intent") in ALLOWED_INTENTS:
-        return []
-    tokens = [node for node in root.iter() if _local_name(node) == "mi"]
-    if not tokens:
-        return []
+        return {}
+    nodes = [node for node in root.iter() if _local_name(node) in _HINTED]
+    if not nodes:
+        return {}
     marked = copy.deepcopy(root)
-    for index, node in enumerate(n for n in marked.iter() if _local_name(n) == "mi"):
+    for index, node in enumerate(n for n in marked.iter() if _local_name(n) in _HINTED):
         node.set(SOURCE, str(index))
-    found: set[int] = set()
-    units = _UNITS.set(found)
+    found: dict[int, str] = {}
+    hints = _HINTS.set(found)
     try:
         _say(_prepare(marked), None)
     except Exception:  # a fault in a rule leaves the page as it was
-        return []
+        return {}
     finally:
-        _UNITS.reset(units)
-    return [tokens[index] for index in sorted(found)]
+        _HINTS.reset(hints)
+    out: dict[int, dict[str, str]] = {}
+    for index, intent in found.items():
+        out.setdefault(id(nodes[index]), {})["intent"] = intent
+        if intent == UNCERTAINTY_INTENT:  # its parts, by the names the value calls them
+            for part, arg in zip(nodes[index], UNCERTAINTY_ARGS, strict=True):
+                out.setdefault(id(part), {})["arg"] = arg
+    return out
 
 
 def _local_name(node: ET.Element) -> str:
     return node.tag.rsplit("}", 1)[-1]
 
 
-# The units a reading found (`unit_tokens`), by `SOURCE`; None when no one is asking.
-_UNITS: ContextVar[set[int] | None] = ContextVar("speech_units", default=None)
+_HINTED = frozenset({"mi", "mo", "msubsup"})
+# The hints of the reading in progress (`spoken_hints`), by `SOURCE`; None when no one is asking.
+_HINTS: ContextVar[dict[int, str] | None] = ContextVar("speech_hints", default=None)
+
+
+def _hint(node: ET.Element, intent: str) -> None:
+    """Note what the reading took `node` for."""
+    found, source = _HINTS.get(), node.get(SOURCE) or ""
+    if found is not None and source.isdigit():
+        found[int(source)] = intent
 
 
 def _note_units(nodes: Iterable[ET.Element], said: str) -> None:
     """Note the tokens of `nodes` whose unit name the reading `said`: in "0.12 moles K" (moles of
     potassium) the `mol`, not the `K`, which MathCAT would then call kelvins."""
-    found = _UNITS.get()
-    if found is None:
+    if _HINTS.get() is None:
         return
     heard = said.lower()
     for node in nodes:
         for token in node.iter("mi"):
             name = unit_words(_text_of(token), "1")
-            if (token.get(SOURCE) or "").isdigit() and name and name.lower() in heard:
-                found.add(int(token.get(SOURCE, "")))
+            if name and name.lower() in heard:
+                _hint(token, UNIT_INTENT)
 
 
 def _say(root: ET.Element, readings: Mapping[str, str] | None) -> str:
@@ -2188,5 +2288,9 @@ def _say(root: ET.Element, readings: Mapping[str, str] | None) -> str:
         _CONTINUED.reset(after_any)
         _FOLLOWED.reset(followed)
         _READINGS.reset(token)
-    text = " ".join(word for word in words if word)
+    said: list[str] = []
+    for word in words:
+        if word and not (word == "," and said and said[-1].endswith(",")):  # one pause, not two
+            said.append(word)
+    text = " ".join(said)
     return _SPACE_BEFORE_PUNCT.sub(r"\1", " ".join(text.split()))

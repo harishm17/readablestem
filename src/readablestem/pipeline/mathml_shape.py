@@ -82,6 +82,14 @@ way. It is idempotent and changes no stored record.
    group, as a function of it ("cap k of", "glycine of"); the speech here reads both the same
    either way. `f(x)`, `N(t)` and `\\mathrm{Var}(X)`, with no quantity before them, are left
    as they are.
+8. A unit with a Greek letter is one unit. `\\mu` and `\\Omega` are typed in maths, outside the
+   text group that holds the rest (`5\\,\\mu\\text{m}`, `10\\,\\text{k}\\Omega`), and come out as an
+   italic variable beside a word. In a measurement (a number, then units and what parts them;
+   a fraction of units too) a micro sign and the unit it touches, or a prefix and the ohm it
+   touches, are one token (`µm`, `kΩ`), and an ohm alone after a space is upright
+   (`_join_greek_units`). The joined prefix is the micro sign U+00B5: MathCAT does not know a
+   unit that starts with the Greek letter. `5\\,\\mu m` (a variable and a variable), `\\mu mg` and
+   `\\mu\\mathrm{N}` with no number before it are products and stay.
 
 What was checked and needs no change: `mtable` rows and columns (pmatrix, bmatrix, vmatrix,
 cases, aligned) are spoken as matrices, determinants, cases and lines by both engines, and
@@ -669,6 +677,114 @@ def mark_quantity_products(root: ET.Element) -> None:
         _mark_quantity_products(node)
 
 
+_MICRO_SIGN = "\u00b5"
+_MICRO = frozenset({_MICRO_SIGN, "\u03bc"})  # the micro sign, the Greek letter
+_OHM = frozenset({"\u03a9", "\u2126"})  # the Greek letter, the ohm sign
+_UNIT_LETTERS = re.compile(r"[^\W\d_]+")
+_UNIT_SIGNS = frozenset("/·⋅()")
+
+
+def _leading_token(node: ET.Element) -> ET.Element:
+    """The token a unit starts with: `node`, the base of a power, the first of a group."""
+    while _local(node) in _SCRIPTS | _WRAPPERS and len(node):
+        node = node[0]
+    return node
+
+
+def _is_upright(token: ET.Element) -> bool:
+    return _local(token) == "mtext" or (
+        _local(token) == "mi"
+        and (token.get("mathvariant") == "normal" or len((token.text or "").strip()) > 1)
+    )
+
+
+def _is_unit_text(token: ET.Element) -> bool:
+    """Do the letters `token` starts with name a unit (`µg` in `µg/mL`)?"""
+    letters = _UNIT_LETTERS.match((token.text or "").strip())
+    return letters is not None and is_unit_symbol(letters[0], after_number=True)
+
+
+def _in_units(before: list[ET.Element], measured: bool) -> bool:
+    """Does `before` leave off where a unit goes on: a number, then only units and what parts
+    them? A row inside a unit (`measured`: the parts of a fraction of units) needs no number."""
+    index = len(before) - 1
+    while index >= 0 and (
+        _is_gap(before[index])
+        or (before[index].text or "").strip() in _UNIT_SIGNS
+        or (_quantity_word(before[index]) and _is_unit_text(_leading_token(before[index])))
+    ):
+        index -= 1
+    if index < 0:
+        return measured
+    after = next((node for node in before[index + 1 :] if not _is_gap(node)), None)
+    return _is_number(before[index]) and (
+        after is None or (after.text or "").strip() not in _UNIT_SIGNS
+    )
+
+
+def _joined_unit(prefix: ET.Element, rest: ET.Element, *, spaced: bool) -> str | None:
+    """The text of the token `rest` starts with, when `prefix` and it are one unit with a Greek
+    letter (`\\mu\\text{m}`, `\\text{k}\\Omega`); else None. Two Greek letters are a unit only
+    after a space (`5\\,\\mu\\Omega`): tight, they are as likely a product."""
+    prefix, first = _only_child(prefix), _leading_token(rest)
+    sign, text = (prefix.text or "").strip(), first.text or ""
+    names = {"mi", "mtext"}
+    if not sign or len(prefix) or _local(prefix) not in names or _local(first) not in names:
+        return None
+    micro, ohm = sign in _MICRO, text[:1] in _OHM
+    if not (micro or (ohm and _is_upright(prefix))) or not (ohm or _is_upright(first)):
+        return None
+    letters = _UNIT_LETTERS.match(text)
+    if (micro and ohm and not spaced) or letters is None:
+        return None
+    sign = _MICRO_SIGN if micro else sign
+    return sign + text if is_unit_symbol(sign + letters[0], after_number=True) else None
+
+
+def _is_lone_ohm(node: ET.Element, following: ET.Element | None) -> bool:
+    """An ohm written as the letter (`5\\,\\Omega`), not a variable that others multiply
+    (`2\\,\\Omega t`) or that is applied (`2\\,\\Omega(t)`)."""
+    if _local(node) not in {"mi", "msup"} or (_leading_token(node).text or "") not in _OHM:
+        return False
+    if following is None or _is_gap(following):
+        return True
+    return not _opens_group(following) and (
+        _local(following) == "mo" or _is_upright(_leading_token(following))
+    )
+
+
+def _join_greek_units(parent: ET.Element, measured: bool = False) -> None:
+    """Normal form rule 8 in one row, and in the fractions and groups of units inside it."""
+    kids = list(parent)
+    out: list[ET.Element] = []
+    for index, kid in enumerate(kids):
+        following = kids[index + 1] if index + 1 < len(kids) else None
+        if not _in_units(out, measured):
+            if _local(kid) == "mfrac" and len(kid) == 2 and _in_units(list(kid[0]), False):
+                _join_greek_units(kid[1], measured=True)  # `\\frac{5\\,\\text{g}}{\\mu\\text{L}}`
+            out.append(kid)
+            continue
+        spaced = not out or not _is_number(out[-1])
+        joined = _joined_unit(kid, following, spaced=spaced) if following is not None else None
+        if joined is not None and following is not None:
+            token = _leading_token(following)
+            token.text = joined
+            token.attrib.pop("mathvariant", None)
+            if joined.isalpha():
+                token.tag = token.tag[: len(token.tag) - len(_local(token))] + "mi"
+            continue  # the prefix is in the token after it
+        token = _leading_token(kid)
+        if spaced and _is_lone_ohm(kid, following):
+            token.set("mathvariant", "normal")
+        elif _quantity_word(kid) and (token.text or "")[:1] in _MICRO and _is_unit_text(token):
+            token.text = _MICRO_SIGN + (token.text or "")[1:]  # `\\text{μm}`, typed as one
+        for row in kid if _local(kid) == "mfrac" else [kid] if _local(kid) in _WRAPPERS else []:
+            _join_greek_units(row, measured=True)
+        out.append(kid)
+    if len(out) != len(kids):
+        parent[:] = out
+
+
 def _degree_base(node: ET.Element) -> ET.Element | None:
     """The base of a degree sign (or of the ring the converter writes for `^\\circ`) as a
     superscript: a number (`30^\\circ`), nothing, or the space typed before it (`25\\,^\\circ`)."""
@@ -914,6 +1030,10 @@ def normal_form(root: ET.Element) -> None:
             _join_italic_words(node)
             _join_names(node, words=words)
         _fold_degrees(node)
+    if words:
+        for node in list(root.iter()):
+            if _local(node) in _ROW_PARENTS:
+                _join_greek_units(node)
     mark_function_names(root)
     mark_quantity_products(root)
     for node in root.iter():

@@ -198,6 +198,7 @@ def test_the_check_accepts_the_two_chemistry_values(value: str) -> None:
         ":literal",
         ":chemical-equation:chemical-formula",
         ":unit",  # written by the page from its own reading, never taken from input
+        "sun",
     ],
 )
 def test_any_other_intent_is_refused_everywhere(value: str) -> None:

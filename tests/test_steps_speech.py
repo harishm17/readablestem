@@ -68,10 +68,17 @@ def test_every_gold_equation_has_speech():
         ),
         # ions: the charge needs no "end power"; a nuclide is read as the element (the data
         # of `speech_nuclides`), and one that is not known keeps its numbers before its symbol
-        (r"\text{SO}_4^{2-}", "S O 4 2 minus"),
+        (r"\text{SO}_4^{2-}", "S O 4 charge 2 minus"),
         (r"{}^{14}_{6}\text{C}", "carbon 14, atomic number 6"),
         (r"\sqrt{x^2 + y^2}", "the square root of x squared plus y squared end root"),
         (r"\sqrt[n]{x}", "the root of index n of x"),
+        # a value with its uncertainty is no subscript and power; indices and limits are not one
+        (r"36^{+5}_{-4}\,\text{km}", "36, plus 5, minus 4, kilometers"),
+        (r"6.9^{+0.5}_{-0.4}", "6.9, plus 0.5, minus 0.4"),
+        (r"T^{+1}_{-1}", "cap T sub minus 1 end sub to the power plus 1"),
+        (r"[x]_{-1}^{+1}", "open bracket x close bracket sub minus 1 end sub to the power plus 1"),
+        # the circled dot below a letter is the sun, between two terms the operator
+        (r"M_\odot + a \odot b", "cap M sub sun plus a circled dot operator b"),
         # large operators with limits
         (r"\sum_{i=1}^{n} i", "the sum from i equals 1 to n of i"),
         # a script on a name that takes limits is said, not dropped

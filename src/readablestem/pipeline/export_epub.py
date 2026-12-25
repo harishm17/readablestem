@@ -257,10 +257,11 @@ def _prepare(root: _Node, images: set[str]) -> tuple[bool, bool]:
             has_math = True
             node.attrs["xmlns"] = NS_MATHML
         if node.tag == "math" or _inside(node, "math"):
-            # `intent` (MathML 4, the chemistry and unit hints for MathCAT) is not in the
-            # schema EPUB 3 validates against: epubcheck reports RSC-005 on it. Everything
-            # else stays.
+            # `intent` and `arg` (MathML 4, the hints for MathCAT) are not in the schema
+            # EPUB 3 validates against: epubcheck reports RSC-005 on them. Everything else
+            # stays.
             node.attrs.pop("intent", None)
+            node.attrs.pop("arg", None)
         if node.tag == "svg":
             has_svg = True
             node.attrs["xmlns"] = NS_SVG
