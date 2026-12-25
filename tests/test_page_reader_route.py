@@ -168,7 +168,7 @@ def _said(built: Built) -> list[str]:
             facts = [x.text for x in f.figure.facts]
             said.extend(f"figure: {t}" for t in (f.figure.alt, f.figure.long_description, *facts))
         if f.table is not None:
-            said.extend(f"cell: {c.text}" for c in f.table.grid.cells)
+            said.extend(f"cell: {c.latex or c.text}" for c in f.table.grid.cells)
     return said
 
 
@@ -193,6 +193,11 @@ def _said(built: Built) -> list[str]:
         (
             "<table><tr><th>Step</th></tr><tr><td><p>Heat it.</p><p>Wait.</p></td></tr></table>",
             ["cell: Heat it. Wait."],
+        ),
+        # the space before a formula that ends a cell stays
+        (
+            "<table><tr><td><p>The angle is \\(120^{\\circ}\\)</p>\n</td></tr></table>",
+            ["cell: \\text{The angle is } 120"],
         ),
         # a unit in a table's head that needs no markup keeps its letters
         (
@@ -233,6 +238,7 @@ def _said(built: Built) -> list[str]:
         "code",
         "li-display",
         "td-blocks",
+        "td-space",
         "td-unit",
         "figure-table",
         "figure-parts",
@@ -251,6 +257,22 @@ def test_no_word_of_the_answer_is_lost_wherever_the_reader_puts_it(html: str, ke
     assert built is not None
     said = "\n".join(_said(built))
     assert all(words in said for words in kept), said
+
+
+def test_a_running_head_is_put_back_with_every_line_the_page_does_not_say():
+    heads = ["Algebra", "Due 16/3/2018", "Sheet 1"]
+    layer = tuple(
+        LayerLine(n, words, (72, 20 * n, 200, 20 * n + 10), tuple(("F", c) for c in words))
+        for n, words in enumerate(heads, 1)
+    )
+    answer = parse_answer(
+        "<page_html><h1>Sheet 1</h1><p>Algebra, in due course.</p></page_html><page_report>"
+        '{"left_out": [{"what": "running head", "where": "L1-L3", "why": ""}]}</page_report>'
+    )
+    request = ReaderPage(None, (1, 1), 3, layer)  # type: ignore[arg-type]
+    piece = page_reader_build.Piece(answer, request)
+    page_reader_build.keep_head(piece, (0.0, 0.0, 612.0, 792.0))
+    assert piece.answer.nodes[0].children == ["Due 16/3/2018"]
 
 
 def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_converts():

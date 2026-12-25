@@ -173,7 +173,7 @@ SYMBOLS = {
     # operators
     "=": "equals", "+": "plus", "−": "minus", "-": "minus", "±": "plus or minus",
     "∓": "minus or plus", "×": "times", "·": "times", "⋅": "times", "∗": "star",
-    "*": "times", "÷": "divided by", "/": "divided by", "∘": "composed with",
+    "*": "star", "÷": "divided by", "/": "divided by", "∘": "composed with",
     "√": "square root", "!": "factorial", "!=": "not equal to", "%": "percent", "′": "prime",
     "″": "double prime",
     "⊏": "square subset of", "⊐": "square superset of",
@@ -191,7 +191,7 @@ SYMBOLS = {
     "≡": "is equivalent to", "∝": "proportional to", "≪": "much less than",
     "≫": "much greater than", "∈": "is an element of", "∉": "is not an element of",
     "⊂": "is a subset of", "⊆": "is a subset of or equal to", "⊃": "is a superset of",
-    "⊥": "is perpendicular to", "∥": "is parallel to", "∣": "divides", "∴": "therefore",
+    "⊥": "is perpendicular to", "∥": "is parallel to", "∣": "vertical bar", "∴": "therefore",
     "∵": "because", "∀": "for all", "∃": "there exists", "¬": "not", "∧": "and",
     "∨": "or", "∪": "union", "∩": "intersection", "∖": "set minus", "⧵": "set minus",
     "\\": "backslash",
@@ -743,7 +743,7 @@ def _starts_factor(node: ET.Element) -> bool:
     but a sign or words (`\frac{2}{3}\log n`, `\frac{1}{h}\sqrt{x}`, `\frac{1}{n}(a+b)`)."""
     text = _mo_text(node)
     if text is not None:
-        return text in _OPENERS or node.get(_BAR_ROLE) == "open"
+        return text in _OPENERS or (text in _ABSOLUTE and node.get(_BAR_ROLE) != "close")
     return node.tag not in {"mtext", "mspace"} and _text_of(node) != ""
 
 
@@ -986,11 +986,20 @@ _SCRIPT_VARIANTS = frozenset({"script", "bold-script", "fraktur", "bold-fraktur"
 _ORDINALS = frozenset({"st", "nd", "rd", "th"})
 
 
-def _is_label(sup: ET.Element, base: ET.Element) -> bool:
+_INDEX_LETTERS = frozenset("ijμν")  # letters that number things more often than they raise them
+
+
+def _upright(node: ET.Element) -> bool:
+    return node.get("mathvariant") == "normal"
+
+
+def _is_label(sup: ET.Element, base: ET.Element, *, subscripted: bool = False) -> bool:
     r"""A script that names or numbers its base and is no power of it: a sign alone (`x^{+}`, the
-    one-sided limit `0^{+}`), a word (`x^{\text{fix}}`), anything in brackets (`x^{(i+1)}`), and a
-    capital on a letter, or a c on a capital, which name an index, a set or a complement as often
-    as a power (`V^A`, `S^c`). On a number and on `e` a script is an exponent."""
+    one-sided limit `0^{+}`), a word (`x^{\text{fix}}`), an upright letter (`P^{\text{i}}`, the
+    transpose `A^{\mathrm{t}}`), anything in brackets (`x^{(i+1)}`), and a capital on a letter,
+    a c on a capital, or an index letter on a capital, a Greek letter or one with a subscript,
+    which name an index, a set or a complement as often as a power (`V^A`, `S^c`, `\Gamma^i`,
+    `a_1^j`, `x^\mu`). On a number and on `e` a script is an exponent."""
     if sup.tag == "mo":
         return True
     while base.tag in _OVER_UNDER and len(base):  # (`\dot{q}^A`)
@@ -999,6 +1008,11 @@ def _is_label(sup: ET.Element, base: ET.Element) -> bool:
         return False
     if sup.tag in {"mtext", "mi"}:
         text = _text_of(sup)
+        if len(text) == 1 and text.isalpha() and (sup.tag == "mtext" or _upright(sup)):
+            return True
+        if text in _INDEX_LETTERS:
+            letter = _text_of(base)
+            return text in "μν" or subscripted or _is_capital(base) or not letter.isascii()
         if len(text) == 1 and base.tag == "mi":
             return text.isupper() or (text == "c" and _is_capital(base))
         if text == "c":
@@ -1019,6 +1033,7 @@ def _power_words(
     *,
     followed: bool = False,
     multiplied: bool = False,
+    subscripted: bool = False,
 ) -> list[str]:
     text = _text_of(sup)
     if sup.tag == "mn" and text == "2":
@@ -1042,7 +1057,7 @@ def _power_words(
         return [SYMBOLS[text]]
     if base is not None and text in _ORDINALS and sup.tag != "mo":
         return [text]  # "the n th"
-    if base is not None and _is_label(sup, base):
+    if base is not None and _is_label(sup, base, subscripted=subscripted):
         return ["superscript", *_speak(sup), *(["end superscript"] if followed else [])]
     # A token or a signed token ends only where something follows (`e^{-x}+1`, `e^{-}x`); a longer
     # exponent always ends.
@@ -1191,7 +1206,9 @@ def _speak_msup(node: ET.Element) -> list[str]:
 def _upper_words(node: ET.Element, sup: ET.Element, base: ET.Element) -> list[str]:
     """The upper script of `node`, read with what comes after `node`."""
     followed, multiplied = id(node) in _CONTINUED.get(), id(node) in _FOLLOWED.get()
-    return _power_words(sup, base, followed=followed, multiplied=multiplied)
+    return _power_words(
+        sup, base, followed=followed, multiplied=multiplied, subscripted=len(node) == 3
+    )
 
 
 _AMOUNT_SIGNS = {"+": "plus", "−": "minus", "–": "minus", "-": "minus"}
@@ -2002,12 +2019,15 @@ _TEMPERATURE_SCALES = {"C", "F"}
 def _degrees(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
     """A temperature at kids[i]: a number with a degree superscript then the scale
     (`25^\\circ C`), or the degree sign after a number that was already read
-    (`25 ^\\circ C`, `25 °C` as three tokens)."""
+    (`25 ^\\circ C`, `25 °C` as three tokens), or a difference (`\\Delta^\\circ C`)."""
     node = kids[i]
     scale = _letters(kids[i + 1]) if i + 1 < len(kids) else None
     if scale not in _TEMPERATURE_SCALES:
         return None
-    own_number = node.tag == "msup" and len(node) == 2 and node[0].tag == "mn"
+    raised = node.tag == "msup" and len(node) == 2
+    if raised and _text_of(node[0]) in {"Δ", "∆"} and _text_of(node[1]) in _DEGREE_SIGNS:
+        return [*_speak(node[0]), unit_words(f"°{scale}", "") or scale], 2
+    own_number = raised and node[0].tag == "mn"
     if own_number:
         count, sign = _text_of(node[0]), _text_of(node[1])
     else:
@@ -2074,6 +2094,18 @@ def _base_of(node: ET.Element) -> ET.Element:
     return node
 
 
+def _numbers_a_name(kids: list[ET.Element], i: int, count: str) -> bool:
+    r"""Is the letter at kids[i], tight against a whole number, part of a name with it? An electron
+    shell (`4\text{s}^2`, `3\text{d}^5`) and, as a whole script, any one letter (the orbitals
+    `t_{2\text{g}}`, the symmetry `D_{3\text{h}}`): a measurement is typed with a space, or its
+    unit is no single letter."""
+    letter = _text_of(_base_of(kids[i]))
+    if kids[i - 1].get(SPACED) or not count.isdigit() or len(letter) != 1:
+        return False
+    script = bool(kids[i].get(_IN_SCRIPT)) and len(kids) == 2
+    return script or (letter in {"s", "d"} and count in "1234567")
+
+
 _COUNTED = frozenset({"C", "F", "H", "N", "S"})  # unit letters that count atoms as often
 
 
@@ -2092,6 +2124,8 @@ def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | No
     count = _quantity(kids, i)
     if count is None or (kids[i].tag == "mo" and _text_of(kids[i]) in {"(", "["}):
         return None  # a bracket round the unit (`g\\ (\\text{m/s}^2)`) is read, not dropped
+    if _numbers_a_name(kids, i, count):
+        return None
     if _counts_a_compound(kids, i):
         return None
     if not count and not _is_unit_word(kids[i]):
@@ -2130,6 +2164,7 @@ def _unit_fraction(num: ET.Element, den: ET.Element) -> list[str] | None:
 # ------------------------------------------------- a sign read for what it does in its row
 
 _MARK = "speak"  # attribute a row sets on a sign: the words to say in place of its own
+_IN_SCRIPT = "in-script"  # on what a script holds
 _CONVERSION = "conversion"  # on a table: a unit conversion (`_mark_conversions`)
 _ARG = "arg-of"  # attribute `_mark_signs` sets on the `max` of `\arg\max`: "arg max"
 _OPENERS = {"(": ")", "[": "]", "{": "}", "⟨": "⟩"}
@@ -2204,9 +2239,10 @@ def _matching(kids: list[ET.Element], start: int, kets: Collection[int] = ()) ->
 
 def _mark_bars(kids: list[ET.Element]) -> None:
     """A bar between the arguments of a call ("P(A \\mid B)", "E[X \\mid Y]", "P\\{A \\mid B\\}")
-    is "given", between set braces "such that", inside angle brackets "vertical bar". Elsewhere a
-    `\\mid` stays "divides". A plain `|` is marked only when it is the one bar of its brackets
-    (two are the absolute value)."""
+    is "given", between set braces "such that", inside angle brackets "vertical bar". After a
+    number a `\\mid` "divides" (`3 \\mid n`), and anywhere else it is "vertical bar". A plain `|` is
+    marked only when it is the one bar of its brackets (two are the absolute value) and has
+    something before it (the bar of `(1 - |x|^2)` opens a pair)."""
     kets = _kets(kids)
     for bar in kets:
         kids[bar].set(_MARK, _BAR_AS_PRINTED)
@@ -2237,8 +2273,11 @@ def _mark_bars(kids: list[ET.Element]) -> None:
             elif depth == 0 and text in {"∣", "|"}:
                 bars.append(inner)
         # In "{n \mid 3 \mid n}" the first bar is "such that" and the second divides.
+        if opener == "{":  # `\\{|f(x)| \\mid x \\in K\\}`: the plain bars are the value's
+            bars = [bar for bar in bars if _mo_text(bar) == "∣"] or bars
         for bar in bars[:1] if opener == "{" else bars:
-            if _mo_text(bar) == "∣" or len(bars) == 1:
+            alone = len(bars) == 1 and not _no_operand_before(kids, kids.index(bar))
+            if _mo_text(bar) == "∣" or alone:
                 bar.set(_MARK, word)
         if opener == "{" and len(bars) % 2 and len(bars) > 1:
             _mark_set_builder_bar(kids, bars, word)
@@ -2336,20 +2375,22 @@ def _distribution_follows(kids: list[ET.Element], start: int) -> bool:
         names.append(_text_of(node[0] if node.tag in _SCRIPTS and len(node) else node))
         j += 1
     word = "".join(names)
+    if word.startswith("χ"):  # `\\chi^2_p`
+        return kids[start].tag in _SCRIPTS and "2" in "".join(kids[start].itertext())
     named = bool(word) and (word[0].isupper() or len(word) > 1)
     return named and j < len(kids) and _mo_text(kids[j]) in {"(", "["}
 
 
 def _mark_tilde(kids: list[ET.Element]) -> None:
     """`x \\sim N(0,1)` is "is distributed as", one between triangles "is similar to", a tilde
-    before a number "approximately", one between two numbers their range ("1 to 10"). Any other
+    that starts a number "approximately", one between two numbers their range ("1 to 10"). Any other
     is "tilde sign": it says similar, equivalent, of the order of or distributed as."""
     figures = any(_text_of(kid) in {"△", "▵"} for kid in kids)
     for i, node in enumerate(kids):
         kid = node[0] if node.tag in _OVER_UNDER and len(node) else node  # `\overset{iid}{\sim}`
         if kid.tag not in {"mi", "mo"} or _text_of(kid) not in {"~", "∼"}:
             continue
-        if i == 0:
+        if i == 0 and len(kids) > 1 and _number_like(kids[1]):
             word = "approximately"
         elif _distribution_follows(kids, i + 1):
             word = _DISTRIBUTED
@@ -2528,6 +2569,37 @@ def _mark_signs(kids: list[ET.Element]) -> None:
             kid.set(_MARK, "bottom")
         elif text in _DOTS and (_no_operand_before(kids, i) or _no_operand_after(kids, i)):
             kid.set(_MARK, "dot")
+        elif text == "∋" and any(_mo_text(k) in _STATES for k in kids[i + 1 :]):
+            kid.set(_MARK, "such that")  # `\\{x \\ni f(x) = 0\\}`
+
+
+def _mark_by_numbers(rows: list[list[ET.Element]]) -> None:
+    """A star between operands, one of them a number, is "times", and a `\\mid` after a number is
+    "divides"; so is every other in the expression (`q = C * T = 4 * 8.4`)."""
+    for sign, word in (("*", "times"), ("∣", "divides")):
+        found = [
+            (kids, i)
+            for kids in rows
+            for i, kid in enumerate(kids)
+            if _mo_text(kid) == sign and not kid.get(_MARK)
+        ]
+        if any(_number_acts(kids, i, both=sign == "*") for kids, i in found):
+            for kids, i in found:
+                if sign == "∣" or 0 != i != len(kids) - 1:
+                    kids[i].set(_MARK, word)
+
+
+_STATES = frozenset("=≠<>≤≥∈∉")  # what makes a condition of the words after "such that"
+
+
+def _number_acts(kids: list[ET.Element], i: int, *, both: bool) -> bool:
+    """Is the sign at kids[i] between two operands, the first (with `both`, either) a number?"""
+    if i == 0 or i + 1 >= len(kids) or (not both and kids[i].get(_IN_SCRIPT)):
+        return False
+    before, after = kids[i - 1], kids[i + 1]
+    if not _bar_operand(before) or not (after.tag != "mo" or _mo_text(after) in _OPENERS):
+        return False
+    return _number_like(before) or (both and _number_like(after))
 
 
 def _to_infinity(kids: list[ET.Element], i: int) -> bool:
@@ -2576,11 +2648,17 @@ def _holds_a_quantity(cell: ET.Element) -> bool:
 def _mark_rows(root: ET.Element) -> None:
     """Read every row's signs before anything is said: a script or a root is followed by
     something, or not, according to how its row's bars pair."""
+    for node in root.iter():
+        if node.tag in _SCRIPTS:
+            for script in list(node)[1:]:
+                for part in script:
+                    part.set(_IN_SCRIPT, "1")
     rows = [list(node) for node in root.iter() if _is_row(node)]
     for kids in rows:
         _mark_row(kids)
         _pair_bars(kids)
     _agree_on_bars([kid for kids in rows for kid in map(_bar_of, kids) if _mo_text(kid) == "|"])
+    _mark_by_numbers(rows)
     for kids in rows:
         _mark_limits(kids)
 

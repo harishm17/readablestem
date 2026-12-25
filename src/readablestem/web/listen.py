@@ -223,7 +223,7 @@ _BEFORE_KINDS = frozenset({"title", "language", "skip-link"})
 _SPACE = re.compile(r"\s+")
 
 
-_BEFORE_PUNCT = re.compile(r" ([,;:!?)]|\.(?!\d))")
+_BEFORE_PUNCT = re.compile(r" ([,;:!?.)])(?=[\s,;:!?)\]\"'”\u2019]|$)")
 BREAK = "\ue000"  # a <br> inside text: a pause, said as a comma unless punctuation is there
 _BREAKS = re.compile(rf"(?:\s*{BREAK})+\s*")
 # The start and end of a formula inside text: two with only a space between them stand apart on

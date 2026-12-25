@@ -384,7 +384,7 @@ def keep_head(piece: Piece, frame: BBox) -> None:
     a line of its own in the PDF); words the page has already are not said twice."""
     by_number = {line.number: line for line in piece.request.layer}
     height = frame[3] - frame[1]
-    said = _letters(_source_text(Node("#root", children=list(piece.answer.nodes))))
+    said = _source_text(Node("#root", children=list(piece.answer.nodes)))
     kept: list[int] = []
     read: dict[int, str] = {}  # (by its first line: a head as the reader read it)
     for entry in piece.answer.report.left_out:
@@ -399,10 +399,9 @@ def keep_head(piece: Piece, frame: BBox) -> None:
             line = by_number.get(number)
             if line is None or line.bbox[3] - frame[1] > _HEAD_BAND * height:
                 continue
-            words = _letters(line.stored)
-            if len(words) > 2 and words not in said:
+            if sum(map(str.isalpha, line.stored)) > 2 and not _says(said, line.stored):
                 kept.append(number)
-                said += words
+                said += f" {line.stored}"
     if kept:
         words = ", ".join(
             read.get(n) or " ".join(by_number[n].stored.split()) for n in sorted(kept)
@@ -411,8 +410,11 @@ def keep_head(piece: Piece, frame: BBox) -> None:
         piece.answer.nodes.insert(0, Node("p", {"data-src": source}, children=[words]))
 
 
-def _letters(text: str) -> str:
-    return "".join(ch for ch in text.casefold() if ch.isalpha())
+def _says(text: str, words: str) -> bool:
+    """Does `text` hold these words and numbers as whole words, however they are spaced and
+    punctuated? ("Due 16/3" is not said by "overdue", nor by "due" without its date.)"""
+    signs = r"\W*".join(re.escape(ch) for ch in words.casefold() if ch.isalnum())
+    return re.search(rf"(?<!\w){signs}(?!\w)", text.casefold()) is not None
 
 
 def _text_of_lines(src: str | None, layer: Sequence[LayerLine], labels: Sequence[str]) -> str:
@@ -1758,8 +1760,8 @@ class _Walker:
         out.add(f"{lead}{self._lead(cell)}")
         self.inline(cell.children, "", self.builder.box, out)
         # (the space before a formula that ends the cell stands between the two)
-        ends_in_maths = bool(out.maths) and out.maths[-1][0] == len(out.text)
-        text = out.text if ends_in_maths else out.text.rstrip()
+        last = out.maths[-1][0] if out.maths else 0
+        text = out.text[:last] + out.text[last:].rstrip()
         if cell.attrs.get("data-medium") == "handwritten" and medium != "handwritten" and text:
             out.run("handwritten", 0)
         runs = [r for r in out.runs if r.end <= len(text)]
@@ -2640,7 +2642,8 @@ def _language_of(node: Node) -> str | None:
 
 
 def _source_text(node: Node) -> str:
-    return "".join(c if isinstance(c, str) else _source_text(c) for c in node.children)
+    words = "".join(c if isinstance(c, str) else _source_text(c) for c in node.children)
+    return f"\n{words}\n" if node.tag in _BLOCK_LEVEL else words
 
 
 def _note_key(mark: str) -> str:

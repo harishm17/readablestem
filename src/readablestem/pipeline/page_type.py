@@ -92,7 +92,7 @@ INVISIBLE_ALPHA = round(INVISIBLE_OPACITY * 255)  # 13 on rawdict's 0-255 scale
 # box. Visible text leaves glyph-coloured pixels beside background ones. The render is made
 # only for a page with a span that could be flat (`_may_be_flat`): light text, or text over
 # an image or an opaque fill; dark text on the bare page is seen without one.
-TINY_PT = 2.0
+TINY_PT = glyph_boxes.TINY_PT
 FLAT_CONTRAST = 1.25
 FLAT_DPI = 100
 FLAT_LIGHT = 2.0  # text lighter than this contrast against white can be lost on the page

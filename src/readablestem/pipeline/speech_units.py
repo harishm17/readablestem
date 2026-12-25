@@ -149,7 +149,8 @@ class _Parser:
             self.pos += 1
             factor = [(name, 1)]
         power = 1
-        if self.peek() == "^":
+        stated = self.peek() == "^"
+        if stated:
             self.pos += 1
             negative = self.peek() == "-"
             if negative:
@@ -159,8 +160,10 @@ class _Parser:
                 return None
             self.pos += 1
             power = -int(digits) if negative else int(digits)
-        if power == 0:
-            return None
+        if power == 0 or (stated and power == 1):
+            return None  # nobody writes a unit to the power 1 (`4s^1` is an electron shell)
+        if power < 0 and tok == "ms":
+            return None  # meters per second as often as per millisecond
         return [(name, exp * power) for name, exp in factor]
 
 

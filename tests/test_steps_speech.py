@@ -197,6 +197,25 @@ def test_every_gold_equation_has_speech():
         (r"10\text{V}", "10 volts"),
         # a comma between thousands is the number's, between two numbers a comma
         (r"30{,}000 + 1,234", "30,000 plus 1 comma 234"),
+        # a meaning is said only where the formula itself proves it: as printed otherwise
+        (r"4\text{s}^1", "4 s to the power 1"),
+        (r"4\,\text{s}^2", "4 seconds squared"),
+        (r"326\,\text{ms}^{-1}", "326 ms to the power minus 1"),
+        (r"\text{t}_{2\text{g}}^3", "t sub 2 g end sub cubed"),
+        (r"\text{N}_2 + \text{O}^*", "N 2 plus cap O star"),
+        (r"q = C * T = 4 * 8", "q equals cap C times cap T equals 4 times 8"),
+        (r"\mu_{Y \mid x}", "mu sub cap Y vertical bar x end sub"),
+        (r"3 \mid n", "3 divides n"),
+        (
+            r"\{|f(x)| \mid x \in K\}",
+            "open brace the absolute value of f open parenthesis x close parenthesis"
+            " end absolute value such that x is an element of cap K close brace",
+        ),
+        (r"P(1 - |x|)", "cap P open parenthesis 1 minus the absolute value of x close parenthesis"),
+        (r"A^{\mathrm{t}}", "cap A superscript t"),
+        (r"\Gamma^i + x^i", "cap gamma superscript i end superscript plus x to the power i"),
+        (r"y \sim \chi^2_p", "y is distributed as chi sub p end sub squared"),
+        (r"\Delta^\circ\text{C}", "cap delta degrees Celsius"),
     ],
 )
 def test_speech_rules(latex, expected):

@@ -18,7 +18,7 @@ from fixtures.handwriting.make_fixtures import (
     scan_png,
 )
 from readablestem.core.types import Kind
-from readablestem.pipeline import layout, page_type
+from readablestem.pipeline import layout, page_reader, page_type
 from readablestem.pipeline.layout import access
 from readablestem.web import pdf_probe
 
@@ -279,7 +279,8 @@ def test_a_picture_over_the_pixel_budget_is_kept_and_never_decoded():
 # --------------------------------------------------------------------------- end to end
 
 
-def test_a_page_set_in_bitmap_tex_fonts_is_read_and_not_blank():
+@pytest.mark.parametrize("stated_box", ["2 -31 18 10", "0 0 1000 1000"])
+def test_a_page_set_in_bitmap_tex_fonts_is_read_and_not_blank(stated_box: str):
     # dvips writes each bitmap font as a Type 3 font measured in pixels and sets it at 72
     # over the printer's resolution: 10 pt text states a size of 0.24 pt. Two such pages of
     # the public parsing benchmark were typed blank and came out empty with no flag.
@@ -291,7 +292,7 @@ def test_a_page_set_in_bitmap_tex_fonts_is_read_and_not_blank():
     font = doc.get_new_xref()
     doc.update_object(
         font,
-        "<< /Type /Font /Subtype /Type3 /Name /T1 /FontBBox [2 -31 18 10]"
+        f"<< /Type /Font /Subtype /Type3 /Name /T1 /FontBBox [{stated_box}]"
         " /FontMatrix [1 0 0 -1 0 0] /FirstChar 97 /LastChar 99 /Widths [20 20 20]"
         " /Encoding << /Type /Encoding /Differences [97 /a /b /c] >>"
         f" /CharProcs << /a {glyph} 0 R /b {glyph} 0 R /c {glyph} 0 R >> >>",
@@ -310,6 +311,8 @@ def test_a_page_set_in_bitmap_tex_fonts_is_read_and_not_blank():
     assert out.page_types[0].kind == "born_digital"
     read = "".join(element.text or "" for element in out.elements)
     assert read.count("abcab") == 80
+    lines = page_reader.layer_lines(access.page_blocks(doc.tobytes(), 0))
+    assert sum(line.stored.count("abcab") for line in lines) == 80  # the page reader has it too
 
 
 def _overbar_page(top: int = 540, hidden: bool = False) -> bytes:

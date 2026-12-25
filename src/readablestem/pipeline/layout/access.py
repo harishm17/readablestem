@@ -27,7 +27,7 @@ import pymupdf
 from readablestem.core import content_budget, structure_move
 from readablestem.core.childenv import child_env
 from readablestem.core.types import BBox, Element
-from readablestem.pipeline import page_type, tables
+from readablestem.pipeline import glyph_boxes, page_type, tables
 from readablestem.pipeline.layout.context import LayoutError, log
 
 DOCUMENT_CACHE_SIZE = 4
@@ -349,15 +349,22 @@ def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
     (lines, spans, fonts, sizes, origins), default flags, without the characters nobody sees
     although their span looks visible: under a picture or a fill painted later, or in the
     colour of what is behind them (`page_type.covered_origins`, what layout leaves out too).
+    Where a font states a size nobody could read, the sizes and boxes are the drawn ones
+    (`glyph_boxes.fit`).
     Same document cache, turn and lock as `render_page`; [] for a page the file does not
     have."""
     with _cached_page(pdf_bytes, page) as sheet:
         if sheet is None:
             return []
         covered = page_type.covered_origins(sheet)
-        if not covered:
-            return list(sheet.get_text("dict")["blocks"])
+        plain = sheet.get_text("dict")["blocks"]
+        lines = (line for block in plain for line in block.get("lines", ()))
+        small = any(span["size"] < page_type.TINY_PT for line in lines for span in line["spans"])
+        if not covered and not small:
+            return list(plain)
         raw = sheet.get_text("rawdict")["blocks"]
+        if small:
+            glyph_boxes.fit(raw)
         for block in raw:
             for line in block.get("lines", ()):
                 for span in line["spans"]:

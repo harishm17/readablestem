@@ -26,6 +26,7 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
             '<ul><li><a href="#a">Intro</a></li></ul></details></nav>'
             "<main><h1>Motion</h1><h2>Kinematics</h2><p>Speed is <em>distance</em> over time.</p>"
             "<p>Set it to <em>.95</em> here.</p>"
+            "<p>Type cd .. or ls ./notes to move .</p>"
             "<ul><li>one</li><li>two<ul><li>inner</li></ul></li><li>three</li></ul></main>"
             '<footer aria-label="About this version"><p>Tell your instructor.</p></footer>'
         )
@@ -49,6 +50,7 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
     assert "Heading level 2: Kinematics" in spoken
     assert "Speed is distance over time." in spoken
     assert "Set it to .95 here." in spoken  # a decimal with no zero keeps the space before it
+    assert "Type cd .. or ls ./notes to move." in spoken  # and so does a path
     assert "List, 3 items" in spoken
     assert "List, 1 item, nested" in spoken
     assert spoken.index("one") < spoken.index("two") < spoken.index("inner") < spoken.index("three")

@@ -2091,7 +2091,12 @@ def code_steps(body: str) -> list[tuple[int, str]]:
     for line, marker in zip(lines, markers, strict=True):
         if marker is None:
             words = line.lstrip(" ")
-            if listing and parts and _STEP_MARKER.match(parts[-1][1]) and _wraps(parts[-1][1]):
+            if (
+                listing
+                and parts
+                and _STEP_MARKER.match(parts[-1][1])
+                and _wraps(parts[-1][1], words)
+            ):
                 parts[-1] = (parts[-1][0], f"{parts[-1][1]} {words}")
             else:
                 parts.append((len(line) - len(words), words))
@@ -2114,9 +2119,12 @@ def _after_gutter(numbered: list[re.Match[str]]) -> dict[str, int]:
 _OPENS_A_BLOCK = re.compile(r"(?:[:;{.]|\b(?:do|then|else|begin|repeat|loop|try))\s*$", re.I)
 
 
-def _wraps(line: str) -> bool:
-    """Can the next line be the rest of this one: does this one end neither a statement nor the
-    opening of a block?"""
+def _wraps(line: str, after: str) -> bool:
+    """Can `after` be the rest of the line before it: does that one end neither a statement nor
+    the opening of a block, nor end in a formula where the next starts with another (two
+    assignments one under the other)?"""
+    if INLINE_MARKER_RE.match(after) and re.search(rf"(?:{INLINE_MARKER_RE.pattern})$", line):
+        return False
     return _OPENS_A_BLOCK.search(line) is None
 
 
