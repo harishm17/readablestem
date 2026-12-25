@@ -296,12 +296,14 @@ def _draw_fresh(
     picture would miss. Every page reader picture is drawn here. Today's `crop`, `crop_line`
     and `render_page` are not: emptying first moves their bytes on 13 of 17 pages, and their
     recorded answers replay as they are; they join this at the next full re-record.
-    Text a person cannot see (almost white on white) is washed out: a model can read it."""
-    hidden = page_type.covered_boxes(sheet)
+    Text a person cannot see (almost white on white, or a point high) is washed out: a model
+    can read it."""
+    unseen = page_type.unseen_boxes(sheet)
     pymupdf.TOOLS.store_shrink(100)
     pymupdf.TOOLS.glyph_cache_empty()
     pixmap = sheet.get_pixmap(matrix=matrix, clip=clip, alpha=False)
-    page_type.wash_out(pixmap, [box * sheet.rotation_matrix * matrix for box in hidden])
+    turned = sheet.rotation_matrix * matrix
+    page_type.wash_out(pixmap, *([box * turned for box in boxes] for boxes in unseen))
     return pixmap
 
 

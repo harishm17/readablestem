@@ -846,9 +846,17 @@ def covered_origins(page: pymupdf.Page) -> set[tuple[int, int]]:
     return {origin for origin, _ in _covered_glyphs(page)}
 
 
-def covered_boxes(page: pymupdf.Page) -> list[pymupdf.Rect]:
-    """The boxes (unrotated page space) of the characters of `covered_origins`."""
-    return [pymupdf.Rect(box) for _, box in _covered_glyphs(page)]
+def unseen_boxes(page: pymupdf.Page) -> tuple[list[pymupdf.Rect], list[pymupdf.Rect]]:
+    """The boxes (unrotated page space) of the characters of `covered_origins`, and those of the
+    spans printed under TINY_PT."""
+    tiny = [
+        pymupdf.Rect(span["bbox"])
+        for block in glyph_boxes.raw_blocks(page)
+        for line in block.get("lines", ())
+        for span in line["spans"]
+        if span_hidden(span) and not _unpainted(span)
+    ]
+    return [pymupdf.Rect(box) for _, box in _covered_glyphs(page)], tiny
 
 
 def _covered_glyphs(page: pymupdf.Page) -> list[tuple[tuple[int, int], BBox]]:
@@ -866,22 +874,28 @@ def _covered_glyphs(page: pymupdf.Page) -> list[tuple[tuple[int, int], BBox]]:
     return [(key, ch["bbox"]) for ch in chars if (key := origin_key(ch["origin"])) in covered]
 
 
-def wash_out(pixmap: pymupdf.Pixmap, boxes: Sequence[pymupdf.Rect]) -> None:
-    """Paint each of `boxes` (hidden characters, in the picture's own space) in its middle
-    colour where the picture is flat in it (FLAT_CONTRAST): what no person sees there, a
-    model reads. A box with a picture or other ink in it is left as it is."""
+def wash_out(
+    pixmap: pymupdf.Pixmap, faint: Sequence[pymupdf.Rect], tiny: Sequence[pymupdf.Rect]
+) -> None:
+    """Paint out the characters nobody sees (`unseen_boxes`, in the picture's own space): what no
+    person reads there, a model does. A `faint` one is painted in its box's middle colour where
+    the picture is flat in it (FLAT_CONTRAST), a `tiny` one in the colour round it where that is
+    flat. A box with a picture or other ink there is left as it is."""
     import numpy as np
 
     levels, weights = _linear_levels(), np.array([0.2126, 0.7152, 0.0722])
-    for box in boxes:
-        area = box.irect & pixmap.irect
+    for box, frame in [*((box, 0) for box in faint), *((box, 1) for box in tiny)]:
+        x0, y0, x1, y1 = box.irect
+        area = pymupdf.IRect(x0 - frame, y0 - frame, x1 + frame, y1 + frame) & pixmap.irect
         if area.is_empty:
             continue
         part = pymupdf.Pixmap(pixmap.colorspace, area, False)
         part.copy(pixmap, area)
-        pixels = np.frombuffer(part.samples, dtype=np.uint8).reshape(-1, 3)
+        rows = np.frombuffer(part.samples, dtype=np.uint8).reshape(area.height, area.width, 3)
+        edges = (rows[0], rows[-1], rows[:, 0], rows[:, -1])
+        pixels = np.concatenate(edges) if frame else rows.reshape(-1, 3)
         lum = levels[pixels] @ weights
-        if lum.min() < lum.max() and _flat(float(lum.max()), float(lum.min())):
+        if (frame or lum.min() < lum.max()) and _flat(float(lum.max()), float(lum.min())):
             pixmap.set_rect(area, tuple(int(v) for v in np.median(pixels, axis=0)))
 
 
