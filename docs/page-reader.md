@@ -83,17 +83,17 @@ the decision on the result (`page_routes`):
   measured it at pipeline 0.5.34, the second at 0.5.35): they do not show the rate on other
   documents.
 
-  With Opus 5.6 and Sonnet 5.6 reading, four more tests were registered before they were run
-  (2026-12-25 UTC), each on 125 typed pages of any kind that no test had used, two blind graders a
-  page and a third on every error either called serious. Pages with a confirmed serious error: 8 of
-  125 (exact 95% interval 2.8 to 12.2%), then 4 (0.9 to 8.0%), 3 (0.5 to 6.9%) and 3 (0.5 to 6.9%).
-  The bar for turning the setting on was at most 2, so each of the four missed it. What each test
-  found was repaired before the next, so the four counts are of four builds and are reported
-  together. The first three drew from one set of courses, some of its files more than once; the
-  fourth took one page each from files of other courses. In the fourth,
-  the faults were in how the answer was built (a sign the formula check refused, an internal code
-  in a glossary term, bold digits written plain), not in how the page was read. A page cost
-  $0.043 on average in the fourth.
+  With Opus 5.6 and Sonnet 5.6 reading, five more tests were registered before they were run
+  (2026-12-25 UTC), each on typed pages of any kind that no test had used, two blind graders a page
+  and a third on every error either called serious. Pages with a confirmed serious error: 8 of 125
+  (exact 95% interval 2.8 to 12.2%), then 4 of 125 (0.9 to 8.0%), 3 of 125 (0.5 to 6.9%), 3 of 125
+  (0.5 to 6.9%) and 4 of 170 (0.6 to 5.9%). The bar for turning the setting on was at most 2, so
+  each of the five missed it. What each test found was repaired before the next, so the counts are of
+  five builds and are reported together. The first three drew from one set of courses, some of its
+  files more than once; the last two took one page each from files nothing had used. In those two,
+  every fault was in how the answer was built (a sign the formula check refused, columns mixed where
+  a page was read in two halves, words printed in a blank dropped), not in how the page was read. A
+  page cost $0.053 on average in the fifth.
 
 A typed page the reader took (R2 or R3) whose words were held against its own text layer
 (`page_reader_layer_check`) was not read from a picture (`image_page.held_against_layer`).
