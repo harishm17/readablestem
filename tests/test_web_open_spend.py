@@ -29,8 +29,8 @@ from readablestem.core.budget import BudgetExceeded
 from readablestem.models.fake import FakeVisionClient
 from readablestem.web import db, reread
 from readablestem.web.database import utc_today
-from readablestem.web.db import SpendDay, session_scope
-from readablestem.web.spend import DbSpendGuard, PoolExhausted
+from readablestem.web.db import QuotaDay, SpendDay, User, session_scope
+from readablestem.web.spend import DbSpendGuard, PersonExhausted, PoolExhausted
 
 OPEN = "open"
 
@@ -118,6 +118,35 @@ def test_threads_never_overshoot_the_pool_or_the_daily_cap(factory):
     assert snapshot.open_held_usd <= 0.5 + 1e-9
 
 
+def test_one_new_account_cannot_use_more_than_its_share_of_the_pool(factory):
+    """Eight threads of one person take exactly the share; another person's room is untouched,
+    and an invited person has no such share."""
+    with session_scope(factory) as session:
+        session.add_all(User(id=name, email=f"{name}@example.org") for name in ("ann", "ben"))
+    guard = DbSpendGuard(factory, 10.0, open_cap_usd=5.0, open_user_cap_usd=0.5)
+    ann, granted, lock = guard.scoped(OPEN, "job", "ann"), [], threading.Lock()
+
+    def worker() -> None:
+        for _ in range(20):
+            with contextlib.suppress(PersonExhausted):
+                held = ann.reserve(0.01)
+                with lock:
+                    granted.append(held)
+
+    threads = [threading.Thread(target=worker) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(granted) == 50 and guard.left_for_person("ann") == pytest.approx(0.0)
+    assert guard.snapshot().open_held_usd == pytest.approx(0.5)  # a refusal leaves no hold behind
+    for held in granted:
+        ann.settle(held, 0.002)
+    assert guard.left_for_person("ann") == pytest.approx(0.4)
+    guard.scoped(OPEN, "job", "ben").reserve(0.5)
+    guard.scoped(None, "job", "ann").reserve(3.0)
+
+
 # --------------------------------------------------------------------------- the app
 
 
@@ -180,6 +209,26 @@ def test_the_worker_leaves_jobs_of_new_accounts_waiting_while_the_pool_is_spent(
         with session_scope(env.ctx.factory) as session:
             session.query(SpendDay).delete()
         assert worker.run_once() == opened and env.job(opened).status == "done"
+
+
+def test_a_new_account_that_used_its_share_waits_and_others_go_on(tmp_path):
+    env = make_env(tmp_path, open_tier_user_daily_spend_cap_usd=0.5)
+    with env.running() as client:
+        login(client, ALICE)
+        waiting = job_id_from(upload(client, make_pdf(1)))
+        other = env.client()
+        login(other, BOB)  # a new account too
+        served = job_id_from(upload(other, make_pdf(1)))
+        with session_scope(env.ctx.factory) as session:
+            session.get(QuotaDay, (env.job(waiting).user_id, utc_today())).spent_usd = 0.5
+        refused = upload(client, make_pdf(1))
+        assert refused.status_code == 503 and refused.headers["retry-after"]
+        assert 'action="/jobs"' not in client.get("/app").text
+        worker = env.worker()
+        assert worker.run_once() == served and worker.run_once() is None
+        with session_scope(env.ctx.factory) as session:
+            session.query(QuotaDay).delete()
+        assert worker.run_once() == waiting
 
 
 def test_a_review_read_for_a_new_account_draws_on_the_pool(tmp_path):

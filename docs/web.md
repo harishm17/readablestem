@@ -67,6 +67,7 @@ value and where that value came from. This page does not repeat those values.
 | `OPEN_TIER_DAILY_PAGE_QUOTA` (150), `OPEN_TIER_DAILY_REREADS` (30) | What an open-tier account may do per UTC day: pages to convert, and model reads from the review screen (a region marked as an equation, a table cell read as math). Invited accounts keep `PER_USER_DAILY_PAGE_QUOTA` and have no read allowance beyond the rate limits |
 | `MAX_NEW_ACCOUNTS_PER_DAY` (100) | Accounts open sign-up may make per UTC day, for the whole service (`signup_days`). 0 pauses sign-up |
 | `OPEN_TIER_DAILY_SPEND_CAP_USD` (4.00) | The pool of the day's model spend that open-tier accounts' documents share. It sits inside `DAILY_SPEND_CAP_USD`, not on top of it. 0 closes it |
+| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` (1.00) | The part of that pool one open-tier account may use per UTC day. A document that reaches it keeps all its pages, the rest converted without the model; its owner's uploads and queued jobs wait for the next day |
 | `ADMIN_EMAILS` | Comma-separated; made allowed admins at every start-up |
 | `DEV_LOGIN_ENABLED` | Enables `/dev-login` (only with `ENV=dev` or `test`) |
 | `DAILY_SPEND_CAP_USD` | Global model spend per UTC day (`spend_days`) |
@@ -2211,6 +2212,10 @@ UPDATE spend_days SET held_usd = held_usd + :a, open_held_usd = open_held_usd + 
 WHERE day = :d AND spent_usd + held_usd + :a <= :cap
   AND open_spent_usd + open_held_usd + :a <= :open_cap
 ```
+
+One open-tier account may use at most `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` of the pool: its
+`quota_days.spent_usd` plus its rows in `spend_holds`, read after the UPDATE and in its
+transaction, which holds the day's row, so parallel reservations cannot pass it together.
 
 A reservation for the pool must fit both, so the pool is inside the daily cap and open spend
 counts toward it: the instructors' budget can lose at most the pool to strangers, and the day

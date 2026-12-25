@@ -283,7 +283,7 @@ script injected into an app page is refused by the policy.
 | Waiting or running documents per person | 30 for invited people and pilots, 10 for an account made by open sign-up (`access.files_per_upload`) | `web/intake.py` (every route that makes a job: the upload and the parts of a large file) |
 | Kept documents per person | 40 (the sample document does not count) | `web/intake.py`; "Keep for 7 days" (`routes/job_settings.py`) refuses with a 429 page when it would exceed it |
 | Daily and per-job model spend | `DAILY_SPEND_CAP_USD`, per-job caps | `web/spend.py` |
-| Daily spend of open-tier accounts | `OPEN_TIER_DAILY_SPEND_CAP_USD`, a pool inside the daily cap, held and settled by the same conditional UPDATE; their queued jobs wait when it is spent | `web/spend.py`, `web/worker.py` |
+| Daily spend of open-tier accounts | `OPEN_TIER_DAILY_SPEND_CAP_USD`, a pool inside the daily cap, held and settled by the same conditional UPDATE; their queued jobs wait when it is spent. One account may use at most `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` of it | `web/spend.py`, `web/worker.py` |
 | Tries again of one document | 3 | `web/retry.py`; "Try again" never touches the page quota, the job's spend caps cover all tries |
 | "Try again" requests, per address / per person | 20 / 10 per 10 minutes | `web/abuse.py` |
 | Regions added to a document (T3-5), per person | 60 per 10 minutes; at most 30 added per document | `web/abuse.py` (`edit_region`), `web/page_edits.py` |

@@ -299,7 +299,8 @@ async def require_csrf(request: Request) -> None:
 def conversions_closed(ctx: AppContext, user: CurrentUser) -> str | None:
     """Why no new conversion can start for `user` today, or None while one can: "daily"
     (the day's spend cap is used up: for everybody) or "open" (the pool for new accounts
-    is, and the day's cap is not: only for open-tier accounts, `web.spend`). One read."""
+    is, and the day's cap is not: only for open-tier accounts, `web.spend`) or "person" (this
+    new account has used its own share of the pool)."""
     snapshot = ctx.guard.snapshot()
     headroom = ctx.min_headroom_usd
     if snapshot.remaining_usd is not None and snapshot.remaining_usd <= headroom:
@@ -307,6 +308,10 @@ def conversions_closed(ctx: AppContext, user: CurrentUser) -> str | None:
     pool_left = snapshot.open_remaining_usd
     if user.access_tier == "open" and pool_left is not None and pool_left <= headroom:
         return "open"
+    if user.access_tier == "open":
+        own_left = ctx.guard.left_for_person(user.id)
+        if own_left is not None and own_left <= headroom:
+            return "person"
     return None
 
 

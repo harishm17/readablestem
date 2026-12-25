@@ -164,6 +164,10 @@ class Settings(BaseSettings):
     # in addition to DAILY_SPEND_CAP_USD (their spend counts toward that cap too), so
     # strangers can never use more than this of the instructors' budget. 0 closes it.
     open_tier_daily_spend_cap_usd: float = Field(default=4.0, ge=0)
+    # The part of that pool one open-tier account may use per UTC day, so one person cannot
+    # take the whole of it. A document that reaches it keeps every page: the pages left are
+    # converted without the model and can be asked again the next day.
+    open_tier_user_daily_spend_cap_usd: float = Field(default=1.0, gt=0)
     max_usd_per_job: float = Field(default=6.0, gt=0)
     # 1200: a 100-page document of our own densest test pages (equations, figures, tables on
     # most pages) made 652 calls with the offline client, and real Claude documents 2 to 2.7

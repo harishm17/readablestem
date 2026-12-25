@@ -93,7 +93,7 @@
     {% if signup_open %}
     <p>ReadableSTEM is a free beta. Anyone with a {{ sign_in_words or "Google" }} account can sign in and try it{% if microsoft_login %}
       (a Microsoft account must be from a university that is set up for it){% endif %}. Signing in
-      the first time makes your account. New accounts have daily limits: {{ open_page_quota }} pages a day.
+      the first time makes your account. New accounts have <a href="/limits">daily limits</a>: {{ open_page_quota }} pages a day, and a small budget for model calls.
       The demo needs no sign-in. Upload only materials you wrote or have the
       right to adapt, never student records.</p>
     {% else %}

@@ -483,6 +483,7 @@ def create_app(
             factory,
             settings.daily_spend_cap_usd,
             open_cap_usd=settings.open_tier_daily_spend_cap_usd,
+            open_user_cap_usd=settings.open_tier_user_daily_spend_cap_usd,
         ),
         oauth=make_oauth(settings),
         min_headroom_usd=conversion_headroom_usd(settings),

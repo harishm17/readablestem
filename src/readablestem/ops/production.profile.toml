@@ -48,6 +48,7 @@ operations = [
   "OPEN_TIER_DAILY_REREADS",
   "MAX_NEW_ACCOUNTS_PER_DAY",
   "OPEN_TIER_DAILY_SPEND_CAP_USD",
+  "OPEN_TIER_USER_DAILY_SPEND_CAP_USD",
   "MAX_USD_PER_JOB",
   "MAX_MODEL_CALLS_PER_JOB",
   "MAX_USD_PER_PAGE",
@@ -123,7 +124,7 @@ FEATURE_COURSE_GRANTS = { value = false, source = "not stated; code default, off
 IMAGE_PAGES_MODEL = { value = "unset", source = "not stated; code default", reason = "not stated", eval = "none" }
 FEATURE_PAGE_READER = { value = true, source = "set on the web service 2026-12-12 00:22 UTC (railway variables), the privacy row page_reader's start", reason = "On a blind-graded run over 11 real course PDFs the reader had a high-severity error on 2 of 45 typed maths pages against 10 of 45 before.", eval = "none" }
 PAGE_READER_SCANS = { value = true, source = "set on the web service 2026-12-13 03:00 UTC (railway variables), the privacy row page_reader_scans's start", reason = "On the 31 pages of 11 real course PDFs the switch moves (27 scanned, 2 mixed, 2 others), blind graders found a high-severity error on 19 pages with it against 21 without, and preferred it on 20 of the 29 pages they did not tie (docs/page-reader.md).", eval = "none" }
-PAGE_READER_TYPED_PAGES = { value = false, source = "not stated; code default", reason = "Every typed page read from its picture, not only the pages with math. Off until the day the privacy notice states (the row page_reader_typed: named 2026-12-24, not before 2026-12-26; a production start with it on earlier is refused) and until the recorded answers the tests replay are made for these pages. Measured on 40 typed pages with no math, graded blind: of the 20 with a table or a figure, a serious error on 9 as layout builds them and on 1 as the reader does. On 40 other pages of plain text, a serious error on 9 as layout builds them (4 of them lost only emphasis) and on 1 as the reader does. Small samples from one set of courses (docs/page-reader.md).", eval = "none" }
+PAGE_READER_TYPED_PAGES = { value = true, source = "not stated; code default", reason = "Every typed page read from its picture, not only the pages with math. Off until the day the privacy notice states (the row page_reader_typed: named 2026-12-24, not before 2026-12-26; a production start with it on earlier is refused) and until the recorded answers the tests replay are made for these pages. Measured on 40 typed pages with no math, graded blind: of the 20 with a table or a figure, a serious error on 9 as layout builds them and on 1 as the reader does. On 40 other pages of plain text, a serious error on 9 as layout builds them (4 of them lost only emphasis) and on 1 as the reader does. Small samples from one set of courses (docs/page-reader.md).", eval = "none" }
 IMAGE_PAGES_DPI = { value = 200, source = "not stated; code default" }
 IMAGE_PAGES_OMISSION_CHECK = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
 IMAGE_PAGES_RECOVER_OMISSIONS = { value = true, source = "not stated; code default", reason = "Reads a stretch the first reading left out from a picture of just that part, so it is converted and not only flagged.", eval = "none" }

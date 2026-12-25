@@ -294,6 +294,12 @@ def _open_signup_findings(
             f"OPEN_TIER_DAILY_SPEND_CAP_USD ${pool:.2f} is below one call's reservation, so "
             f"no conversion for a new account could start (use 0 to close it on purpose)"
         )
+    if settings.open_tier_user_daily_spend_cap_usd < largest:
+        warning(
+            f"OPEN_TIER_USER_DAILY_SPEND_CAP_USD "
+            f"${settings.open_tier_user_daily_spend_cap_usd:.2f} is below one call's "
+            f"reservation, so no conversion for a new account could start"
+        )
     if daily is not None and pool > daily:
         warning(
             f"OPEN_TIER_DAILY_SPEND_CAP_USD ${pool:.2f} is above DAILY_SPEND_CAP_USD "

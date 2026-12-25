@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, select
 from starlette.background import BackgroundTask
 
+from readablestem.ops.limits import DENSE_PAGE_USD, TYPICAL_PAGE_USD
 from readablestem.pipeline import export_docx
 from readablestem.web import analytics, office_convert, offices, outcome, proof_facts, seo
 from readablestem.web.assets import cached_html, fixed_file, static_url
@@ -285,6 +286,10 @@ def limits_context(request: Request) -> dict[str, object]:
         or settings.source_page_limit > settings.max_pages_per_job,
         # The daily page limit of invited people; the open tier's is in every page's context.
         "invited_page_quota": settings.per_user_daily_page_quota,
+        # What one new account may spend a day, and the pages that pays for.
+        "open_user_usd": settings.open_tier_user_daily_spend_cap_usd,
+        "typical_page_usd": TYPICAL_PAGE_USD,
+        "dense_page_usd": DENSE_PAGE_USD[1],
         "proof_facts": proof_facts.load(),
         # What one person may keep stored at once (`web.storage`), by tier.
         "storage_mb": settings.storage_per_user_mb,
