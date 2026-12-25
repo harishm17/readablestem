@@ -117,6 +117,13 @@
   marks them as deleted.
 - Speech 8: two thick spaces side by side are a pause, a script with a comma is "superscript", and bars
   round a named quantity (`|\text{Perm}(n)|`) are "vertical bar".
+- An answer key that marks "T" or "F" (or one of "Yes / No", "A B C D") only by bold says which one:
+  "marked: T end marked F". Screen readers and braille displays do not say bold.
+- Listen says a table row's labels where they stand, so a form's "Name ____ Phone ____" keeps each
+  blank beside its label.
+- Speech 8: "00, 01, 11, 000" is a list of strings and no "11,000"; a dash drawn on either side of a
+  matrix's row is "dash"; a dot after a fraction with a vector in it is "dot"; `\lrcorner` between two
+  terms is "interior product"; a transpose set after a subscript is one.
 
 ## Pipeline 0.5.38, render 16, speech 7 (2026-12-24): the page reader can take every typed page, and the emailed sign-in link and the separate showcase are gone
 

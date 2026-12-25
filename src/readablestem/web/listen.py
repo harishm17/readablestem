@@ -958,18 +958,17 @@ class _Transcript:
         return f"{names[0]} {'and' if len(names) == 2 else 'to'} {names[-1]}"
 
     def row_words(self, grid: _Grid, r: int) -> str:
-        parts: list[str] = []
-        for cell in grid.row_header_cells(r):
-            if text := _words(self.inline(cell.node)):
-                parts.append(text)
-        cells = [
-            (self.columns_name(grid, cell), _words(self.inline(cell.node)))
-            for cell in grid.cells_over_row(r)
-            if not (cell.header and cell.row_header)
-        ]
-        if any(value for _, value in cells):
-            parts += [f"{names}: {v or BLANK}" if names else v or BLANK for names, v in cells]
-        return "; ".join(parts) if parts else "empty row"
+        parts: list[tuple[str, bool]] = []  # (words, those of a header), in the row's order
+        filled = False
+        for cell in grid.cells_over_row(r):
+            words = _words(self.inline(cell.node))
+            if cell.row_header:
+                parts += [(words, True)] if words else []
+                continue
+            names = self.columns_name(grid, cell)
+            filled = filled or bool(words)
+            parts.append((f"{names}: {words or BLANK}" if names else words or BLANK, False))
+        return "; ".join(words for words, header in parts if header or filled) or "empty row"
 
 
 # ----------------------------------------------------------------- the thing itself (F-465)

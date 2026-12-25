@@ -1328,6 +1328,11 @@ the words read as plain text.
 
 ### Bold, italic and fixed-pitch words (F-510)
 
+One use of bold carries meaning by itself: several printed choices side by side ("T F", "Yes / No",
+"A B C D") of which one alone is bold or highlighted, as in an answer key. That one is said, with
+hidden words before and after as for struck text: "marked: T end marked F"
+(`inline_text.CHOICES_RE`).
+
 Words a PDF sets in bold, in italic or in a fixed-pitch face inside a paragraph or list item
 are runs of kind `strong`, `emphasis` and `code`, written as `<strong>`, `<em>` and `<code>`:
 

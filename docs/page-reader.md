@@ -86,17 +86,20 @@ the decision on the result (`page_routes`):
   measured it at pipeline 0.5.34, the second at 0.5.35): they do not show the rate on other
   documents.
 
-  With Opus 5.6 and Sonnet 5.6 reading, five more tests were registered before they were run
+  With Opus 5.6 and Sonnet 5.6 reading, six more tests were registered before they were run
   (2026-12-25 UTC), each on typed pages of any kind that no test had used, two blind graders a page
   and a third on every error either called serious. Pages with a confirmed serious error: 8 of 125
   (exact 95% interval 2.8 to 12.2%), then 4 of 125 (0.9 to 8.0%), 3 of 125 (0.5 to 6.9%), 3 of 125
-  (0.5 to 6.9%) and 4 of 170 (0.6 to 5.9%). The bar for turning the setting on was at most 2, so
-  each of the five missed it. What each test found was repaired before the next, so the counts are of
-  five builds and are reported together. The first three drew from one set of courses, some of its
-  files more than once; the last two took one page each from files nothing had used. In those two,
-  every fault was in how the answer was built (a sign the formula check refused, columns mixed where
-  a page was read in two halves, words printed in a blank dropped), not in how the page was read. A
-  page cost $0.053 on average in the fifth.
+  (0.5 to 6.9%), 4 of 170 (0.6 to 5.9%) and 1 of 170 (0.01 to 3.2%). The bar for turning the setting
+  on was at most 2: the first five missed it and the sixth met it. What each test found was repaired
+  before the next, so the counts are of six builds and are reported together, never the last alone
+  (all six: 23 of 840 pages, 2.7%, 1.7 to 4.1%). The first three drew from one set of courses, some of
+  its files more than once; the fourth and fifth took one page each from files nothing had used; the
+  sixth took other pages of files used before, so it is weaker evidence than new files would be. In
+  the last three every fault was in how the answer was built or spoken (a sign the formula check
+  refused, columns mixed where a page was read in two halves, words printed in a blank dropped, marked
+  answers shown in bold and not said), not in how the page was read. A page cost $0.046 on average in
+  the sixth, and neither grader reported anything on 133 of its 170 pages.
 
 A typed page the reader took (R2 or R3) whose words were held against its own text layer
 (`page_reader_layer_check`) was not read from a picture (`image_page.held_against_layer`).

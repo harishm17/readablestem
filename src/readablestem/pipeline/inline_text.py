@@ -49,7 +49,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from readablestem.core import inline
@@ -122,6 +122,20 @@ STYLE_CLASSES = {"page": PAGE_NUMBER_CLASS}
 HANDWRITTEN_BEFORE = "handwritten: "
 HANDWRITTEN_AFTER = " end handwritten"
 HANDWRITTEN_CLASS = "handwritten-run"
+# Printed choices of which emphasis picks one ("**T** F" in an answer key): a screen reader and a
+# braille display do not say bold, so the picked one is said as marked (`_picked`).
+MARKED_BEFORE = "marked: "
+MARKED_AFTER = " end marked"
+_THEN = r"[\s/|()\[\]]{1,4}(?:or[\s/|()\[\]]{1,4})?"  # (no comma or stop: "Yes, no ..." is prose)
+CHOICES_RE = re.compile(
+    r"(?<!\w)(?:"
+    + "|".join(
+        _THEN.join(words)
+        for one, two in (("T", "F"), ("Y", "N"), ("[Tt]rue", "[Ff]alse"), ("[Yy]es", "[Nn]o"))
+        for words in ((one, two), (two, one))
+    )
+    + rf"|A{_THEN}B{_THEN}C(?:{_THEN}D(?:{_THEN}E)?)?)(?!\w)"
+)
 # A transcriber's note (`Note`): "Transcriber's note: ... end note", both ends in the words that
 # are said, in its own class and the tool's own (`AUTHORED_CLASS`: it is not the page's words, so
 # no check of the page against its source counts it). Written inline in a paragraph, a list item
@@ -179,6 +193,7 @@ class _Segment:
     line_end: bool = False  # the space of a kept line end, written as `<br>`
     styles: tuple[str, ...] = ()  # the style kinds ("strong", ...) that cover this piece
     hand: bool = False  # inside words written by hand
+    picked: bool = False  # the one of several printed choices that alone is emphasised
 
 
 def render_inline_text(
@@ -248,6 +263,7 @@ def render_inline_text(
         hand,
         [at for at, _ in notes],
     )
+    segments = _picked(text, segments)
     if add_style is not None and _stacked(segments):
         add_style(STACK_CLASS, student_sheet.SCRIPT_STACK)
     if add_style is not None and struck:
@@ -436,6 +452,25 @@ def _segments(
     return segments
 
 
+def _picked(text: str, segments: list[_Segment]) -> list[_Segment]:
+    """The pieces, with the one of several printed choices that alone is bold or highlighted
+    marked as picked. A choice is one word, so its emphasis covers it whole or not at all."""
+    for choices in CHOICES_RE.finditer(text):
+        words = [w for w in re.finditer(r"\w+", choices.group()) if w.group() != "or"]
+        spans = [(choices.start() + w.start(), choices.start() + w.end()) for w in words]
+        picked = [
+            i
+            for i, seg in enumerate(segments)
+            if {"strong", "highlight"} & set(seg.styles)
+            and any(s < seg.end and seg.start < e for s, e in spans)
+        ]
+        if len(picked) == 1:
+            seg = segments[picked[0]]
+            if sum(s < seg.end and seg.start < e for s, e in spans) == 1:
+                segments[picked[0]] = replace(seg, picked=True)
+    return segments
+
+
 def _stacked(segments: Sequence[_Segment]) -> bool:
     """Is there a lowered and a raised run side by side?"""
     return any(a.script and b.script and a.script != b.script for a, b in pairwise(segments))
@@ -560,7 +595,11 @@ def _styled(
         inner = _styled(text, segments[i:j], tokens, rest)
         tag = STYLE_TAGS[kind]
         attr = f' class="{STYLE_CLASSES[kind]}"' if kind in STYLE_CLASSES else ""
-        out.append(f"<{tag}{attr}>{inner}</{tag}>" if covered else inner)
+        if covered and segments[i].picked and kind == segments[i].styles[0]:
+            out.append(_hidden(MARKED_BEFORE))
+            out.append(f"<{tag}{attr}>{inner}</{tag}>{_hidden(MARKED_AFTER)}")
+        else:
+            out.append(f"<{tag}{attr}>{inner}</{tag}>" if covered else inner)
         i = j
     return "".join(out)
 

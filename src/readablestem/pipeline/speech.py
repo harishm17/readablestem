@@ -425,7 +425,11 @@ def _plain(node: ET.Element) -> str:
 
 def _join_thousands(row: ET.Element) -> None:
     """A number typed with a comma between its thousands is one number: the comma in braces of its
-    own (`30{,}000`, how TeX is told so), or before a group no number starts with (`30,000`)."""
+    own (`30{,}000`, how TeX is told so), or before a group no number starts with (`30,000`). Beside
+    a string of digits that starts with 0 the group is one more string (`00, 01, 10, 11, 000`)."""
+    strings = any(
+        _local_name(kid) == "mn" and re.fullmatch(r"0\d|0\d{3,}", _plain(kid)) for kid in row
+    )
     i = 0
     while i + 2 < len(row):
         first, comma, group = row[i : i + 3]
@@ -435,6 +439,7 @@ def _join_thousands(row: ET.Element) -> None:
             and _text_of(comma[0] if braced else comma) == ","
             and re.fullmatch(r"[1-9]\d{0,2}(?:,\d{3})*", _plain(first))
             and re.fullmatch(r"\d{3}(?:\.\d+)?" if braced else r"0\d\d(?:\.\d+)?", _plain(group))
+            and (braced or not strings)
         ):
             first.text = f"{first.text},{group.text}"
             row.remove(comma)
@@ -1306,6 +1311,8 @@ def _pre_script(word: str, script: ET.Element, *, followed: bool = False) -> lis
     when it is a letter something follows: `t_{2g}{}^x e_g{}^y`)."""
     if _text_of(script) in _DEGREE_SIGNS:  # a standard state, `\Delta H_{vap}{}^\circ`
         return ["degrees"] if followed else [word, "circle"]  # (`{}^\\circ C^{-1}`)
+    if _text_of(script) in {"⊤", "⊺"} and script.tag in {"mi", "mo"}:
+        return ["transpose"]  # (set after a subscript)
     letter = followed and script.tag in {"mi", "mtext"}
     if not letter and (_is_simple(script) or _is_signed_token(script)):
         return [word, *_speak(script)]
@@ -1695,8 +1702,15 @@ def _table_cells(
 
 
 def _row_words(cells: list[ET.Element]) -> list[str]:
-    """What each cell of a row says: its words, or `BLANK` for an empty cell."""
-    return [" ".join(_speak(cell)) if _filled(cell) else BLANK for cell in cells]
+    """What each cell of a row says: its words, or `BLANK` for an empty cell. A lone dash on
+    either side of the others draws the row on (`— a_1^T —`): it takes nothing away."""
+    said = [" ".join(_speak(cell)) if _filled(cell) else BLANK for cell in cells]
+    signs = {"-", "−", "—", "–", "---", "+", "±", "0"}
+    texts = ["".join(cell.itertext()).strip() for cell in cells]
+    drawn = len(cells) > 2 and texts[0] == texts[-1] and texts[0] in signs - {"+", "±", "0"}
+    if drawn and not any(text in signs for text in texts[1:-1]):
+        said[0] = said[-1] = "dash"
+    return said
 
 
 def _column_starts(table: ET.Element) -> dict[int, tuple[int, int]]:
@@ -2805,6 +2819,12 @@ def _mark_signs(kids: list[ET.Element]) -> None:
             kid.set(_MARK, "dot")
         elif text == "∋" and any(_mo_text(k) in _STATES for k in kids[i + 1 :]):
             kid.set(_MARK, "such that")  # `\\{x \\ni f(x) = 0\\}`
+        elif (
+            _text_of(kid) == "⌟"
+            and not (_no_operand_before(kids, i) or _no_operand_after(kids, i))
+            and not any(_text_of(k) == "⌞" for k in kids[:i])  # (nor the end of a pair)
+        ):
+            kid.set(_MARK, "interior product")
 
 
 def _mark_dots(root: ET.Element, rows: list[list[ET.Element]]) -> None:
@@ -2843,6 +2863,8 @@ def _an_amount(kids: list[ET.Element], i: int, step: int) -> bool:
         numbers = any(map(_number_like, inside))
         return numbers and not any(_mo_text(kid) == "," for kid in inside)
     base = _base_of(node)
+    if base.tag == "mfrac" and any(map(_vector_like, base.iter())):
+        return False  # (`\\frac{\\partial U}{\\partial \\vec{r}} \\cdot d\\vec{r}`)
     if base.tag in {"mn", "mfrac", "msqrt", "mroot"} or (base.tag == "mtext" and _is_word(base)):
         return True
     return _text_of(base) in FUNCTIONS or _operator_kind(base) is not None
