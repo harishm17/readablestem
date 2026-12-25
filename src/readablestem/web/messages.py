@@ -302,6 +302,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "cells are headers.",
     ("table.headers", "no_headers"): "No cell is marked as a header, so screen readers cannot "
     "say what each value means: mark the header row or column.",
+    ("table.headers", "none_printed"): "The page shows no header for this table, so none is "
+    "marked. If a row or a column does name the others, mark it.",
     ("table.grid_agreement", "grid_size_differs"): "The model and the PDF's own layout found "
     "a different number of rows or columns, so look at whether a row or column is missing, split "
     "or merged.",

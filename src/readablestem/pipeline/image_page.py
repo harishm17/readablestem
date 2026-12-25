@@ -1184,7 +1184,7 @@ def _add_table(block: Block, builder: _Builder, *, caption_latex: str | None = N
             review=triage.required("invalid_table", Kind.TABLE, element_id=element_id),
         )
         return
-    checks = [*table_step.structure_checks(grid), *table_step.flattened_check(grid)]
+    checks = [*table_step.structure_checks(grid, page_read=True), *table_step.flattened_check(grid)]
     maths = [c for c in grid.cells if c.latex]
     if maths:
         invalid = any(c.mathml is None for c in maths)

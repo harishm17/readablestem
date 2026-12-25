@@ -1062,6 +1062,8 @@ def _is_label(
         return False
     if before == "index" or first.tag in _OVER_UNDER:
         return True
+    if base.get(_SPACE) and _is_capital(base):  # what something is an element of is no amount
+        return text not in {"2", "3"} or base.get("mathvariant") != "double-struck"
     named = accented or subscripted or _named(base)
     if first.tag == "mn":
         if len(row) > 1 or (_ends_bracket(base) and not subscripted):
@@ -1151,7 +1153,9 @@ def _power_words(
         angle = letter[:1] in _ANGLES or not letter[:1].isalpha()
         angle = angle and (base is None or base.tag not in _OVER_UNDER)
         return ["degrees"] if angle else ["superscript circle"]
-    if base is not None and _is_transpose(sup, base, multiplied=multiplied):
+    if base is not None and (
+        before == "transpose" or _is_transpose(sup, base, multiplied=multiplied)
+    ):
         return ["transpose"]
     mark = _script_mark(sup)
     if mark is not None:  # ("A dot" is the letter with a dot above it)
@@ -2646,10 +2650,13 @@ def _pair_bars(kids: list[ET.Element]) -> None:
             operand = _bar_operand(kid) or (text in _DOTS and stack[-1:] == [i - 1])
     if stack or not all(_encloses(kids, start, end) for start, end in pairs):
         return
+    # `|5| = 6`: nobody writes the absolute value of a number without a sign, but an order or a size
+    counts = pairs and all(b - a == 2 and kids[a + 1].tag == "mn" for a, b in pairs)
     for start, end in pairs:
         inside = kids[start + 1 : end]
         opener, closer = kids[start], _bar_of(kids[end])
-        if _mo_text(opener) == "|" and (_size_or_determinant(inside) or _cross_of_names(inside)):
+        printed = counts or _size_or_determinant(inside) or _cross_of_names(inside)
+        if _mo_text(opener) == "|" and printed:
             for bar, role in ((opener, "open"), (closer, "close")):
                 bar.set(_BAR_ROLE, role)
                 bar.set(_MARK, _BAR_AS_PRINTED)
@@ -2733,7 +2740,7 @@ def _mark_signs(kids: list[ET.Element]) -> None:
             fences = (_mo_text(kids[i - 1]) if i > 0 else None, after)
             kid.set(_MARK, "choose" if fences == ("(", ")") else "above")
         elif kid.tag in {"msup", "msubsup"} and i + 1 < len(kids):
-            if kid.get(_BEFORE) == "index":
+            if kid.get(_BEFORE) in {"index", "transpose"}:
                 continue
             if after in {"(", "[", "{"}:
                 kid.set(_BEFORE, "bracket")
@@ -2915,6 +2922,7 @@ def _mark_rows(root: ET.Element) -> None:
     _mark_dots(root, rows)
     _mark_by_kin(rows)
     _mark_indices(root, rows)
+    _mark_transposes(root, rows)
     for kids in rows:
         _mark_limits(kids)
     for node in root.iter():  # a sign with a script or a label is not the word its plain form is
@@ -2923,9 +2931,17 @@ def _mark_rows(root: ET.Element) -> None:
             node[0].set(_MARK, "inverted cap A")
         if labelled and (sign := _mo_text(node[0])) in _LABELLED:
             node[0].set(_MARK, _LABELLED[sign])
+            if sign in _DOTS:
+                node.set(_BEFORE, "index")
 
 
-_LABELLED = {"⇒": "double right arrow", "⟹": "double right arrow"}
+_LABELLED = {
+    "⇒": "double right arrow",
+    "⟹": "double right arrow",
+    "∧": "wedge",
+    "∨": "vee",  # (`\vee_{i} X_i`, a sum of spaces)
+    **dict.fromkeys(_DOTS, "dot"),  # (`3^{3^{\cdot^{\cdot^{3}}}}`, a tower's dots)
+}
 
 
 def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
@@ -2964,7 +2980,7 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         greek = letters and all(a in GREEK or a in {"i", "j"} for a in letters)
         if greek and (lowered & set(letters) or id(node) in after_d):
             node.set(_BEFORE, "index")
-    said = set()
+    said: set[str] = set()
     for node in raised:
         subscripted, before = len(node) == 3, node.get(_BEFORE)
         if _is_label(node[-1], node[0], subscripted=subscripted, before=before):
@@ -2972,8 +2988,36 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
     for node in raised:
         text = _text_of(node[-1])
         numbered = "1" in said and text.isdigit()
-        if (text in said and not text.isupper()) or numbered:
+        if ({text, text[:1]} & said and not text[:1].isupper()) or numbered:
             node.set(_BEFORE, "index")
+
+
+def _mark_transposes(root: ET.Element, rows: list[list[ET.Element]]) -> None:
+    r"""A T on a bracket is a transpose where the bracket stands before itself, a product a vector
+    makes only with its transpose (`(x - \mu)(x - \mu)^T`), and where another T of the expression
+    is one."""
+    raised = [
+        node
+        for node in root.iter("msup")
+        if len(node) > 1 and node[1].tag == "mi" and _text_of(node[1]) == "T"
+    ]
+    sure = any(_is_transpose(node[1], node[0]) for node in raised)
+    for row in rows:
+        for i, node in enumerate(row):
+            if not any(node is other for other in raised) or not _ends_bracket(node[0]):
+                continue
+            start = next((j for j in range(i) if _closes(row, j) == i), i)
+            here = "".join(map(_text_of, [*row[start:i], node[0]]))
+            before = "".join(map(_text_of, row[:start]))
+            if sure or (len(here) > 2 and before.endswith(here)):
+                node.set(_BEFORE, "transpose")
+
+
+def _closes(row: list[ET.Element], start: int) -> int | None:
+    """The index of the closing bracket, with a script or not, of the opening one at `start`."""
+    if _mo_text(row[start]) not in _OPENERS:
+        return None
+    return _matching([node[0] if node.tag in _SCRIPTED else node for node in row], start)
 
 
 def _agree_on_bars(bars: list[ET.Element]) -> None:

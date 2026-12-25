@@ -89,6 +89,8 @@
 - LaTeX: the whole standard AMS symbol set converts (`\geqq` and the rest), and so do sized braces
   before a letter (`\big\{a`).
 - A page whose reading of a formula was empty no longer stops the conversion.
+- A table the page reader read, on a page that prints no headers for it, is no longer a required
+  question; its card still offers the first row or column as headers.
 - Database: the table of the emailed sign-in links (`login_links`, unused since 0.5.38) is dropped.
   Going back past 0.5.38 needs `alembic downgrade a4d8e2f6b915` first.
 

@@ -124,6 +124,21 @@ def test_every_gold_equation_has_speech():
         # a T over a vector or a matrix is its transpose, over a Greek letter alone an index
         (r"\theta^T x + y^T", "theta transpose x plus y transpose"),
         (r"\gamma^T", "gamma superscript cap T"),
+        # and over a bracket beside itself; what something is an element of has no powers
+        (
+            r"(x-a)(x-a)^T",
+            "open parenthesis x minus a close parenthesis open parenthesis x minus a close "
+            "parenthesis transpose",
+        ),
+        (r"p \in S^n", "p is an element of cap S superscript n"),
+        # a number in bars has an order or a size; the dots of a tower multiply nothing
+        (r"|5| = 6", "vertical bar 5 vertical bar equals 6"),
+        (
+            r"3^{\cdot^{\cdot^{3}}}",
+            "3 to the power dot superscript dot superscript 3 end superscript end superscript "
+            "end power",
+        ),
+        (r"\vee_{i} X_i", "vee sub i end sub cap X sub i"),
         # what a sequence runs over is no script of its bracket
         (r"(x_i)_{i=1}^{N}", "open parenthesis x sub i close parenthesis from i equals 1 to cap N"),
         # the bar of a probability is "given", and a scope ends before a ket's bar

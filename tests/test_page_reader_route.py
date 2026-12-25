@@ -569,17 +569,19 @@ def test_what_the_reader_marks_on_a_page_reaches_the_student():
 
 def test_the_structure_the_reader_writes_is_the_structure_the_page_has():
     """Two lists are two lists, options with no printed letters get none, the lines of a cell with
-    maths stay lines, the first of a series of headings is no title, and a body row of only
-    headers has one header."""
+    maths stay lines, the first of a series of headings is no title, a body row of only headers
+    has one header, and a table printed without headers has none, which is no question."""
     result, _ = convert(
         "<page_html><h1>Problem 1.</h1><ol><li>First step</li><li>Second step</li></ol>"
         "<ol><li>Another start</li></ol>"
         '<ol class="options"><li>Yes</li><li>No</li></ol>'
         "<table><tr><th>Shape</th><th>Area</th></tr>"
         r"<tr><th>Disc</th><th>\(\pi r^2\)<br>in metres</th></tr></table>"
+        "<table><tr><td>red</td><td>4</td></tr><tr><td>blue</td><td>7</td></tr></table>"
         "<h1>Problem 2.</h1><p>The end.</p></page_html><page_report>{}</page_report>"
     )
     page = result.html
+    assert result.stats.required_decisions == 0
     assert len(re.findall(r"<ol\b", page)) == 2
     assert re.search(r"<ul\b[^>]*>\s*<li[^>]*>\s*(<span[^>]*>\s*)?Yes", page)
     assert re.search(r"</math>[^<]*(</span>)?\s*<br\s*/?>\s*in metres", page)
