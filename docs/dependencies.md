@@ -146,5 +146,5 @@ the browser checks.
 | `pandoc` | Debian package | 3.1.11.1+ds-2 | GPL-2.0-or-later; only ever run as a child process | always | writes the Word download from the finished HTML (pipeline/export_docx.py); reads an uploaded Word file into a tree (source/pandoc.py, source/docx_reader.py) when FEATURE_WORD_SOURCE is on |
 | `tini` | Debian package | not fixed: Debian's security updates for trixie; the build prints its version | MIT | always | pid 1 of the container: forwards signals and reaps what a killed sandbox leaves behind |
 | `util-linux` | Debian package | not fixed: Debian's security updates for trixie; part of the base system | GPL-2.0-or-later and others; only ever run as a child process | INSTALL_LATEXML=true | prlimit, which sets the limits of a sandboxed child |
-| `ghcr.io/astral-sh/uv` | base image | 0.13.4 @ sha256:9f130421e930 | Apache-2.0 OR MIT | always | the installer of the build stage; not in the runtime image |
+| `ghcr.io/astral-sh/uv` | base image | 0.14.0 @ sha256:63f073253f28 | Apache-2.0 OR MIT | always | the installer of the build stage; not in the runtime image |
 | `python` | base image | 3.12-slim-trixie @ sha256:a6e34c598f24 | PSF-2.0 (CPython); Debian's packages under their own free licenses | always | the base image of every stage: Debian trixie (slim) with CPython 3.12 |
