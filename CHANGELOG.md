@@ -117,6 +117,7 @@
   marks them as deleted.
 - Speech 8: two thick spaces side by side are a pause, a script with a comma is "superscript", and bars
   round a named quantity (`|\text{Perm}(n)|`) are "vertical bar".
+- The public demo is converted again with every page read by the page reader: 13 pages for $0.60.
 - An answer key that marks "T" or "F" (or one of "Yes / No", "A B C D") only by bold says which one:
   "marked: T end marked F", where the choices stand on one line. Screen readers and braille
   displays do not say bold.
