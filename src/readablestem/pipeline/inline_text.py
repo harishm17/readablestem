@@ -470,7 +470,11 @@ def _inner(text: str, segments: Sequence[_Segment], tokens: Sequence[Run] = ()) 
             # starts: its later pieces may be in another group of the callers above.
             run = tokens[seg.token]
             if seg.start == run.start:
+                word_before = run.kind == "blank" and text[: run.start][-1:].isalnum()
+                word_after = run.kind == "blank" and text[run.end :][:1].isalnum()
+                out.append(" " if word_before else "")  # "Score____" is not said "Scoreblank"
                 out.append(_token(run.kind, text[run.start : run.end]))
+                out.append(" " if word_after else "")
         elif seg.maths:
             out.append(seg.maths)
         elif seg.line_end:

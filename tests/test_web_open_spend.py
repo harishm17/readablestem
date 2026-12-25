@@ -29,7 +29,7 @@ from readablestem.core.budget import BudgetExceeded
 from readablestem.models.fake import FakeVisionClient
 from readablestem.web import db, reread
 from readablestem.web.database import utc_today
-from readablestem.web.db import QuotaDay, SpendDay, User, session_scope
+from readablestem.web.db import Job, QuotaDay, SpendDay, User, session_scope
 from readablestem.web.spend import DbSpendGuard, PersonExhausted, PoolExhausted
 
 OPEN = "open"
@@ -209,6 +209,20 @@ def test_the_worker_leaves_jobs_of_new_accounts_waiting_while_the_pool_is_spent(
         with session_scope(env.ctx.factory) as session:
             session.query(SpendDay).delete()
         assert worker.run_once() == opened and env.job(opened).status == "done"
+
+
+def test_the_documents_of_a_new_account_are_converted_one_after_another(tmp_path):
+    """Two at once would each see an unused share, and together spend more than it."""
+    env = make_env(tmp_path)
+    with env.running() as client:
+        login(client, ALICE)
+        first, second = (job_id_from(upload(client, make_pdf(1))) for _ in range(2))
+        with session_scope(env.ctx.factory) as session:
+            session.get(Job, first).status = "running"
+        assert env.worker().run_once() is None
+        with session_scope(env.ctx.factory) as session:
+            session.get(Job, first).status = "done"
+        assert env.worker().run_once() == second
 
 
 def test_a_new_account_that_used_its_share_waits_and_others_go_on(tmp_path):

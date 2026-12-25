@@ -124,6 +124,26 @@ def test_every_gold_equation_has_speech():
         # a T over a vector or a matrix is its transpose, over a Greek letter alone an index
         (r"\theta^T x + y^T", "theta transpose x plus y transpose"),
         (r"\gamma^T", "gamma superscript cap T"),
+        (r"x^\top y", "x transpose y"),
+        (
+            r"(X\beta)^T",
+            "open parenthesis cap X beta close parenthesis transpose",
+        ),
+        (r"(1+r)^T", "open parenthesis 1 plus r close parenthesis superscript cap T"),
+        (
+            r"(u^n)_{n \ge 0}",
+            "open parenthesis u superscript n close parenthesis"
+            " sub n greater than or equal to 0 end sub",
+        ),
+        (
+            r"E(\{X\}^2 \mid \theta)",
+            "cap E open parenthesis open brace cap X close brace squared"
+            " given theta close parenthesis",
+        ),
+        (
+            r"\begin{cases} 1 & \text{si } v \le 0 \\ 0 & \text{sinon} \end{cases}",
+            "cases: case 1: 1, si v less than or equal to 0; case 2: 0, sinon; end cases",
+        ),
         # and over any letter where T counts something in the same expression
         (r"p^T s_T", "p superscript cap T end superscript s sub cap T"),
         # the numbers over one letter, added up, are its powers
@@ -191,7 +211,7 @@ def test_every_gold_equation_has_speech():
         (r"\nabla U \times A", "nabla cap U cross cap A"),
         (r"\oplus_{j=1}^{2} V", "circled plus from j equals 1 to 2 end limits cap V"),
         # a fraction says where it ends when something follows, and a product below it is one
-        (r"\frac{a}{b} + c", "a over b end fraction plus c"),
+        (r"\frac{a}{b} + c", "the fraction a over b end fraction plus c"),
         (r"\frac{a}{bc}", "the fraction a over b c end fraction"),
         (r"100\,{}^1/_s", "100 the fraction 1 over s end fraction"),
         # A ruled grid of quantities set equal to one is a unit conversion.
@@ -287,7 +307,7 @@ def test_every_gold_equation_has_speech():
             "d x superscript alpha end superscript plus bold h superscript 1 end superscript"
             " plus bold cap W superscript 2 end superscript plus v sub f end sub superscript 2",
         ),
-        (r"\frac12 mv_f^2", "1 over 2 end fraction m v sub f end sub squared"),
+        (r"\frac12 mv_f^2", "the fraction 1 over 2 end fraction m v sub f end sub squared"),
         (r"v^\pi(s)", "v superscript pi end superscript open parenthesis s close parenthesis"),
         (r"v \wedge w = -w \wedge v", "v wedge w equals minus w wedge v"),
         (r"x > 0 \wedge y + 1 < 3", "x greater than 0 and y plus 1 less than 3"),

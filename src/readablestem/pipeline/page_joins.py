@@ -142,8 +142,11 @@ def _parts(
     unmarked = at is not None and at.unmarked and len(read) == 2
     if tail is None or head is None or tail.kind not in _TEXT:
         return None
-    if head.kind is not Kind.PARAGRAPH and not (unmarked and head.kind is tail.kind):
-        return None
+    if head.kind is not Kind.PARAGRAPH:  # an item: the rest of one, or one of its own?
+        if not unmarked or head.kind is not tail.kind or head.id in built[page + 1].labelled:
+            return None
+        if (head.list_level or 1) > (tail.list_level or 1):
+            return None
     if read:
         if head is not first:
             return None
@@ -154,6 +157,8 @@ def _parts(
     if tail.kind is Kind.LIST_ITEM and not unmarked and (at is None or not at.goes_on):
         return None
     alike = (tail.medium, tail.role, tail.preformatted) == (head.medium, head.role, False)
+    if head.lang != tail.lang:
+        return None
     if not alike or head.term_end is not None or tail.last_page not in (None, page):
         return None
     if any(

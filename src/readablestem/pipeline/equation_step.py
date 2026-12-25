@@ -162,6 +162,7 @@ from readablestem.pipeline.validate import (
     has_control_character,
     has_errors,
     safe_latex_to_mathml,
+    without_end_space,
     words_only,
 )
 
@@ -301,7 +302,7 @@ def clean_latex(latex: str) -> str:
         if match:
             text = match.group(1).strip()
     text = written_out(text).strip()
-    text = text.removesuffix("\\\\").strip()
+    text = without_end_space(text.removesuffix("\\\\").strip())
     text = _BARE_SCRIPT.sub(lambda m: m.group(1) + "{}", text)
     return escape_percent_signs(text)
 

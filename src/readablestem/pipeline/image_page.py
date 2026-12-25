@@ -657,6 +657,8 @@ class Built:
     reader_report: object | None = None
     # The ids of the page's footnotes (`Notice` "footnote"), read by the page reader.
     footnotes: list[str] = field(default_factory=list)
+    # The ids of the list items the page reader gave a printed label.
+    labelled: frozenset[str] = frozenset()
 
 
 @dataclass

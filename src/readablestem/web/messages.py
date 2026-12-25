@@ -794,6 +794,7 @@ LISTEN_LABELS = {
     "image-not-converted": "Image, not converted",
     "not-converted": "Not converted",
     "note": "Note",
+    "footnote": "Footnote",
     "term": "Term",
     "definition": "Definition",
     "code": "Code",

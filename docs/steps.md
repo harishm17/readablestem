@@ -946,7 +946,7 @@ send the fix to review.
 | `latex.no_control_characters` | `control_character` | error | a control character other than a newline (form feed, tab, backspace and the rest of C0): a backslash a JSON string ate, so `\frac` arrives as a form feed and `rac`; refused, never stripped. LaTeX from a `.tex` or Word source or typed by a person has its tabs, form feeds and CR line ends made white space first (`tex_white_space`) |
 | `latex.plain_text_arguments` | `markup_in_text` | error | `<`, `>` or `&` in the argument of `\text \textrm \textbf \textit \textsf \texttt \textnormal \textup \mbox` (latex2mathml copies that argument into its XML unescaped, so it would become markup) |
 
-The allowlist (`validate.ALLOWED_COMMANDS`) covers Greek letters, binary operators,
+What is allowed (`validate.is_allowed_command`) covers Greek letters, binary operators,
 relations, arrows, common symbols, large operators, function names, spacing, sizing and
 delimiters, accents (`\vec \hat \bar \dot \ddot \tilde \overline \underline
 \overrightarrow ...`), fonts (`\mathbf \mathrm \mathit \mathcal \mathbb \boldsymbol \text

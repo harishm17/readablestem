@@ -703,19 +703,44 @@ _MATHOP_NAME = re.compile(
 )
 
 
+_END_SPACE = re.compile(r"(?<!\\)((?:\\\\)*)\\\s*$")
+
+
+def without_end_space(latex: str) -> str:
+    r"""`5\ ` -> `5`: the space before the end, whose backslash is left alone when the formula is
+    trimmed, sets nothing. A backslash that is the whole formula is the printed sign."""
+    return r"\backslash" if latex.strip() == "\\" else _END_SPACE.sub(r"\1", latex).rstrip()
+
+
 def _rewrite_strikes(latex: str) -> str:
     r"""`\not{=}` -> `\not =`, `\not{R}` and `\not R` -> `\cancel{R}`, `\not\exists` ->
-    `\nexists`, outside text; a lone backslash at the end is one that is printed."""
+    `\nexists`, outside text."""
 
     def one(match: re.Match[str]) -> str:
         struck = match[1] or match[2]
         relation = struck in {"=", "<", ">"} or struck[1:] in _NEGATABLE
         return f"\\not {struck} " if relation else f"\\cancel{{{struck}}}"
 
-    if re.search(r"(?<!\\)(?:\\\\)*\\$", latex):
-        latex += "backslash"
     latex = re.sub(r"\\not\s*\\exists(?![A-Za-z])", r"\\nexists", latex)
     return sub_outside_text(_STRIKE, one, latex)
+
+
+_GROUP = r"\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}"
+_LIMIT = rf"\s*([_^])\s*(?:{_GROUP}|(\\[A-Za-z]+|\w))"
+_LIMITS = re.compile(
+    rf"(?:\\mathop\s*|(?<![\w*])){_GROUP}\s*\\limits(?![A-Za-z]){_LIMIT}(?:{_LIMIT})?"
+)
+
+
+def _over_and_under(match: re.Match[str]) -> str:
+    written = match[1]
+    if re.fullmatch(r"\\[A-Za-z]+", written.strip()):  # (`\mathop{\sum}\limits_{i}`)
+        return written.strip() + match[0][match.end(1) - match.start() + 1 :]
+    for sign, group, one in (match.groups()[1:4], match.groups()[4:7]):
+        if sign:
+            command = "overset" if sign == "^" else "underset"
+            written = rf"\{command}{{{group or one}}}{{{written}}}"
+    return written
 
 
 def _rewrite_spellings(latex: str) -> str:
@@ -725,8 +750,10 @@ def _rewrite_spellings(latex: str) -> str:
     # (`\mathop{\mathrm{argmax}}\limits_x` is `\operatorname*{argmax}_x`; the converter takes
     # `\limits` after a command only)
     latex = _MATHOP_NAME.sub(r"\\operatorname*{\1}", latex)
+    latex = _LIMITS.sub(_over_and_under, latex)
     latex = re.sub(r"\}\s*\\(?:no)?limits(?![A-Za-z])", "}", latex)
-    latex = _RAISED_SLASH.sub(r"\1\\tfrac{\2\3}{\4\5}", latex)
+    latex = re.sub(r"\\smash\s*\[[tb]\]", r"\\smash", latex)
+    latex = sub_outside_text(_RAISED_SLASH, r"\1\\tfrac{\2\3}{\4\5}", latex)
     latex = _BOLD_DIGITS.sub(lambda m: "".join(f"\\{m[1]}{{{d}}}" for d in m[2]), latex)
     return sub_outside_text(
         _SPELLING, lambda m: m.group(1) + _SPELLINGS[m.group(2) or m.group(3)], latex

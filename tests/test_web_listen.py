@@ -61,6 +61,18 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
     assert items[spoken.index("List, 3 items")].role == "List"
 
 
+def test_a_footnote_is_announced_and_code_is_read_line_by_line():
+    items = listen.build_transcript(
+        doc(
+            "<main><pre><code>for i in x:\n    print(i)</code></pre>"
+            '<div role="doc-footnote"><p>12 See the appendix.</p></div></main>'
+        )
+    )
+    spoken = said(items)
+    assert "Footnote 12: See the appendix." in spoken
+    assert spoken.index("Code, 2 lines: for i in x:") + 1 == spoken.index("print(i)")
+
+
 def test_a_numbered_list_says_the_number_the_page_draws_before_each_item():
     # An exam's "9." is drawn by the browser from `start`, so it is in no item's words: a
     # listener heard question 9 with no number. Printed markers (role="list") are already words.

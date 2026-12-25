@@ -63,13 +63,22 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, Select, and_, case, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, aliased, sessionmaker
 
 from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, Reservation, SpendGuard
 from readablestem.web.access import OPEN, POOL_OPEN
 from readablestem.web.database import insert_ignore, rowcount, utc_today
-from readablestem.web.db import QuotaDay, SpendDay, SpendHold, User, session_scope, utcnow
+from readablestem.web.db import (
+    Job,
+    JobStatus,
+    QuotaDay,
+    SpendDay,
+    SpendHold,
+    User,
+    session_scope,
+    utcnow,
+)
 
 # Float sums of many small costs drift by ~1e-16; this keeps an exact fit under the cap.
 _EPSILON = 1e-9
@@ -300,11 +309,20 @@ class DbSpendGuard:
 
     def person_can_start(self, headroom_usd: float) -> ColumnElement[bool]:
         """For a query that joins `User`: the job's owner is not a new account that has
-        `used_share`. Its queued jobs wait for the next day."""
+        `used_share` (its queued jobs wait for the next day) or whose other document is being
+        converted: what that one's calls hold can be the whole share, and a job whose first call
+        is refused goes on without the model."""
         if self.open_user_cap_usd is None:
             return User.id.is_not(None)
         used_up = self._share_used(self.open_user_cap_usd - headroom_usd)
-        return or_(User.access_tier != OPEN, ~used_up.where(QuotaDay.user_id == User.id).exists())
+        other = aliased(Job)
+        running = select(other.id).where(
+            other.user_id == User.id, other.status == JobStatus.RUNNING
+        )
+        return or_(
+            User.access_tier != OPEN,
+            and_(~used_up.where(QuotaDay.user_id == User.id).exists(), ~running.exists()),
+        )
 
     def used_share(self, user_id: str, headroom_usd: float) -> bool:
         """Has the new account `user_id` spent so much today that less than `headroom_usd` of its

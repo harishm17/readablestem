@@ -45,7 +45,7 @@
 - Speech 8 says a meaning only where the expression proves it, and else the sign as it is printed:
   "slash", "perp", "parallel", "turnstile", "vertical bar", "superscript" for a script that may be a
   label or an index.
-- Every LaTeX command the converter has a printed sign for is accepted (integral averages, sized
+- Nearly every LaTeX command the converter has a printed sign for is accepted (integral averages, sized
   bars, crossed out letters), in the pages read and in a reviewer's own LaTeX. Before, a list of its
   own refused many of them and the formula was kept as a picture.
 - A list item that runs over a page break is one item on the pages the page reader reads, unless
@@ -81,7 +81,10 @@
   not used.
 - Letter styles in formulas (bold, script, double-struck) are written as the Unicode letters browsers
   draw; a page that asked for them with `mathvariant` showed plain letters.
-- Listen says a merged table cell under every column, and in every row, it covers.
+- Listen says a merged table cell under every column, and in every row, it covers. It announces a
+  footnote, reads program code one line at a time, and keeps a blank apart from the word before it.
+- The documents of a new account are converted one after another, so two at once cannot together go
+  past its daily share.
 - Speech 8: a unit typed as text with powers ("J mol^-1 K^-1") is "joules per mole kelvin", "1 ∼ 10" is
   "1 to 10", the square that ends a proof is "end of proof", and a matrix with dots says no size.
 - Speech 8 says a sign as it is printed unless the formula itself proves what it means. `[X]` is
@@ -90,7 +93,8 @@
   cross in a product with a vector is "cross"; "tilde sign", "equals with a dot above" and "circled
   plus" replace guesses.
 - Speech 8: a fraction says "end fraction" whenever something follows it, and one with a product below
-  the line says where it starts too ("the fraction a over b c end fraction"). `{}^1/_2` is a fraction.
+  the line says where it starts too ("the fraction a over b c end fraction"), and so does one with words
+  before or after it. `{}^1/_2` is a fraction.
 - Speech 8: a label over or under a sign says where it ends; an element symbol made of two others is
   said by its name ("cobalt", not "C o"); a lone capital in a unit's place is not a unit.
 - Speech 8: more units are said as words (angstroms, millimeters of mercury, atomic mass units, "joules

@@ -381,6 +381,7 @@ def tags(page: str, name: str) -> dict[str, str]:
         ("table_image", column(*UNMARKED), 1, TITLE, UNMARKED, False, False),  # as given
         ("table_image", column(r"\(H_2O\)", r"\(CO_2\)"), 1, TITLE, "<msub", False, False),
         ("table_image", note_cell(r"\alpha"), 1, TITLE, "<math", False, False),
+        ("table_image", note_cell(r"\(5\ \) cm"), 1, TITLE, "5 cm", False, False),
         ("table_image", note_cell(r"C:\temp"), 1, TITLE, r"C:\temp", False, False),
         ("table_image", note_cell(r"\text{N/A}"), 1, TITLE, "N/A", False, False),
         ("table_image", note_cell(r"A \foo B"), 1, TITLE, "", True, False),  # no command
@@ -406,7 +407,7 @@ def tags(page: str, name: str) -> dict[str, str]:
         "dollar-and-formula",
         "empty-value", "awkward-cell", "small", "large", "marked-escape",
         "digit-group", "price-range", "maths-fails", "unmarked-as-given", "marked-subscripts",
-        "command", "path", "unmarked-text", "backslash",
+        "command", "end-space", "path", "unmarked-text", "backslash",
         "unclear-in-a-cell", "unclear-in-a-transcription", "unclear-in-a-chart-description",
         "unclear-in-a-chart-cell",
         "chart-table-without-one-header-row", "unclosed-formula", "unclosed-as-text",

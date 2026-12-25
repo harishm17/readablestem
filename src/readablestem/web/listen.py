@@ -258,6 +258,7 @@ def _script_words(text: str) -> str:
     return _SCRIPT_MARK.sub(lambda m: f" {_SCRIPT_WORDS[m.group(0)]} ", text)
 
 
+_FOOTNOTE_MARK = re.compile(r"(\d{1,3}|[*∗†‡§¶]+)[.)]?\s+")  # noqa: RUF001
 _LEFT_MARK = re.compile(r"^[.,;:](?:\s+|$)")
 
 
@@ -621,7 +622,7 @@ class _Transcript:
                 self.add(LISTEN_LABELS["page-break"], node.get("aria-label"), "page-break")
             return
         if tag == "pre":
-            return self.add(LISTEN_LABELS["code"], self._plain(node).replace("\n", BREAK), "code")
+            return self.code(self._plain(node))
         if tag == "blockquote":
             self.add(LISTEN_LABELS["quote"], "", "quote")
             self.walk(node, depth)
@@ -640,6 +641,8 @@ class _Transcript:
             return self.equation_block(node)
         if node.has_class("flagged"):
             return self.flagged(node, depth)
+        if role == "doc-footnote":
+            return self.footnote(node, depth)
         if role == "note" and tag != "p":
             self.add(LISTEN_LABELS["note"], "", "note")
             return self.walk(node, depth)
@@ -701,6 +704,29 @@ class _Transcript:
             for c in node.children
             if not isinstance(c, Node) or c.tag not in SKIPPED
         )
+
+    def code(self, text: str) -> None:
+        """A program is heard line by line, as a screen reader reads it: a comma said at a line's
+        end is taken for one of the program's own."""
+        lines = [line for line in text.split("\n") if line.strip()]
+        role, n = LISTEN_LABELS["code"], len(lines)
+        for i, line in enumerate(lines, 1):
+            place = f"{role} line {i} of {n}" if n > 1 else role
+            opening = f"{role}, {n} lines: " if n > 1 else f"{role}: "
+            said = f"{opening}{_words(line)}" if i == 1 else _words(line)
+            self.add(place, line, "code", say=said)
+
+    def footnote(self, node: Node, depth: int) -> None:
+        """A footnote says what it is and its mark ("Footnote 12: ..."), or the mark is heard as
+        the first word of the note ("12 litres")."""
+        first = len(self.items)
+        self.walk(node, depth)
+        if first < len(self.items) and self.items[first].kind == "paragraph":
+            item, role = self.items[first], LISTEN_LABELS["footnote"]
+            mark = _FOOTNOTE_MARK.match(item.text)
+            text = item.text[mark.end() :] if mark else item.text
+            role = f"{role} {mark[1]}" if mark else role
+            self.items[first] = replace(item, role=role, text=text, say=f"{role}: {text}")
 
     def heading(self, node: Node, level: int) -> None:
         self._held = set()

@@ -292,8 +292,8 @@ def limits_context(request: Request) -> dict[str, object]:
         "invited_page_quota": settings.per_user_daily_page_quota,
         # What one new account may spend a day, and the pages that pays for.
         "open_user_usd": share,
-        "open_user_pages": usable and int(usable / TYPICAL_PAGE_USD),
-        "open_user_dense_pages": usable and int(usable / DENSE_PAGE_USD[1]),
+        "open_user_pages": None if usable is None else int(usable / TYPICAL_PAGE_USD),
+        "open_user_dense_pages": None if usable is None else int(usable / DENSE_PAGE_USD[1]),
         "proof_facts": proof_facts.load(),
         # What one person may keep stored at once (`web.storage`), by tier.
         "storage_mb": settings.storage_per_user_mb,

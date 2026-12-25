@@ -1169,16 +1169,28 @@ class TitlePlan:
 
 
 _IN_A_SERIES = re.compile(
-    r"\W*(?:(?P<name>[^\W\d_]{2,})\s+)?(?:(?P<digit>(?!(?:19|20)\d\d\b)\d+)(?:\.\d+)*"
-    r"|(?P<roman>[IVXLC]+)(?=[.:)])|(?P<letter>[A-Z])(?=[.:)])|\((?P<part>[ivxlc]+|[a-z])\))(?!\w)"
+    r"\W*(?P<name>(?:[^\W\d_]+[\s-]+){0,6})(?:(?P<digit>\d+(?:\.\d+)*)"
+    r"|(?P<roman>[IVXLC]+)(?=[.:)]|$)|(?P<letter>[A-Z])(?=[.:)]|$)|\((?P<part>[ivxlc]+|[a-z])\))"
+    r"(?!\w)"
 )
 
 
-def _series(text: str) -> tuple[str, str | None] | None:
-    """What a numbered heading is one of ("Problem 156." of the problems, "II. Methods" of the
-    sections numbered so, "Case (i)" of the cases), else None. A year numbers nothing."""
-    found = _IN_A_SERIES.match(text)
-    return ((found["name"] or "").casefold(), found.lastgroup) if found else None
+def _of_one_series(text: str, others: Iterable[str]) -> bool:
+    """Is a numbered heading one of a series ("Problem 156." of the problems, "Worked Example 2",
+    "II. Methods" of the sections numbered so, "Case (i)" of the cases): does another heading
+    start with the same words and another number? A year alone numbers nothing."""
+
+    def read(heading: str) -> tuple[str, str | None, str] | None:
+        found = _IN_A_SERIES.match(heading)
+        if found is None:
+            return None
+        name, kind = found["name"].casefold().strip(" -"), found.lastgroup or ""
+        year = not name and re.fullmatch(r"(?:19|20)\d\d", found[kind])
+        return None if year else (name, kind, found[kind])
+
+    mine = read(text)
+    theirs = filter(None, map(read, others))
+    return mine is not None and any(mine[:2] == t[:2] and mine[2] != t[2] for t in theirs)
 
 
 def title_plan(
@@ -1218,11 +1230,10 @@ def title_plan(
                 written.append((element.id, outline.write(level), plain_words(text, first)))
     top = min((level for _, level, _ in written), default=1)
     tops = [entry for entry in written if entry[1] == top]
-    series = _series(tops[0][2]) if tops else None
     named = (
-        (series is None or series not in [_series(text) for *_, text in tops[1:]])
+        top == 1
         and tops[:1] == written[:1]
-        and top == 1
+        and not (tops and _of_one_series(tops[0][2], [text for *_, text in tops[1:]]))
     )
     names = [text for *_, text in sorted(written, key=lambda entry: entry[1])] if named else []
     chosen = (
@@ -1735,7 +1746,6 @@ class _Renderer:
                     out.extend(self.standing(element, self.page_mark))
             elif family == _ENTRY:
                 out.append(self.definitions(members))
-                out.extend(n for entry, _ in members if (n := self.block_notes(entry)))
             else:
                 out.append(self.one_list(members))
         return _one_wrapper_each(out)

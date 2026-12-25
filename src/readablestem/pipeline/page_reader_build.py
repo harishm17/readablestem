@@ -149,11 +149,11 @@ _FLOW_HOLDERS = frozenset({"#root", "div", "details", "summary", "thead", "tbody
     "dt",
 }
 _INLINE = frozenset({"em", "strong", "span", "mark", "del", "code", "br"})
-# Elements that are blocks: where one stands in words read as one text (a cell, a heading, a
-# caption), its words are parted from the words around it (`_Walker._inline_node`, `plain`).
 # The term of a glossary entry among the entry's words (`_Walker.definitions`): no tag of the
 # reader's.
 _TERM = "#term"
+# Elements that are blocks: where one stands in words read as one text (a cell, a heading, a
+# caption), its words are parted from the words around it (`_Walker._inline_node`, `plain`).
 _BLOCK_LEVEL = (
     _FLOW_HOLDERS - {"#root"}
     | _HEADINGS
@@ -714,6 +714,7 @@ class _Walker:
         # The page's footnotes (the mark of each, "" when it has none, and its element's id) and
         # the marks that stand in the text: linked once the page is built (`_link_footnotes`).
         self.footnotes: list[tuple[str, str]] = []
+        self.labelled: set[str] = set()  # (the ids of the items with a printed label)
         self.note_refs: list[_NoteRef] = []
         self._note_mark = ""  # (of the footnote whose first words come next)
 
@@ -1557,18 +1558,19 @@ class _Walker:
                 mine.append(node)
         index = 0
         items = [c for c in node.children if isinstance(c, Node) and c.tag == "li"]
-        numbered = ordered and any(map(_has_label, items))
+        # (no number is printed at the first of numbered items at the top of a page: it is the
+        # end of one that began on the page before)
+        choices = "options" in node.classes
+        begun = ordered and not start and not choices and any(map(_has_label, items))
         for child in node.children:
             taken = False
-            if numbered and not head and child is items[0] and not _has_label(child):
-                # (no number is printed at the first of numbered items: it is the end of one that
-                # began on the page before)
+            if begun and not head and child is items[0] and not _has_label(child):
                 index += 1
                 self.blocks(items[0].children, ctx)
             elif isinstance(child, Node) and child.tag == "li":
                 index += 1
                 # (answer choices with no printed letter are given none)
-                counted = ordered and "options" not in node.classes
+                counted = ordered and not choices
                 taken = self.list_item(child, deeper, ordered=counted, index=index, head=head)
             elif isinstance(child, Node) and child.tag in {"ul", "ol"}:  # a list in a list
                 taken = self.list_block(child, deeper, ordered=child.tag == "ol", head=head)
@@ -1639,6 +1641,8 @@ class _Walker:
             children=[head, self._lead(first) if first is not node else "", *own],
             empty=bool(label) or any(c.tag not in {"ul", "ol"} for c in blocks),
         )
+        if element is not None and label:
+            self.labelled.add(element.id)
         self._inside(after, ctx)
         return element is not None
 
@@ -2897,6 +2901,7 @@ def build_page(
     built = Built(page, builder.elements, builder.fixes, record)
     built.reader_report = report
     built.footnotes = [element_id for _, element_id in walker.footnotes]
+    built.labelled = frozenset(walker.labelled)
     return built
 
 

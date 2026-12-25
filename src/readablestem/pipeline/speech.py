@@ -467,7 +467,8 @@ def _join_double_bars(row: ET.Element) -> None:
 def _join_names(row: ET.Element) -> None:
     r"""`\mathbf{Pr}(X)`, `\mathsf{GREEDY}(x)`: a name set in a font is written letter by letter.
     The letters are one word where they spell a function's name, or, three or more, where they
-    spell an English word (`\mathbf{rank}\,P`) or a bracket follows them. The parts of a name
+    spell an English word (`\mathbf{rank}\,P`), are written as a name is (`\mathbf{Exp}`) or a
+    bracket follows them. The parts of a name
     written with underscores (`\mathrm{MAKE\_SET}`) are one word too."""
     _join_underscored(row)
     _join_parts_of_a_number(row)
@@ -483,7 +484,7 @@ def _join_names(row: ET.Element) -> None:
                 end += [_font_letter(k) for k in kids[end + 1 : end + 2]] == [font]
         name = "".join(_text_of(kid) for kid in kids[i:end])
         called = end < len(kids) and _mo_text(kids[end]) == "("
-        word = called or name.lower() in words()
+        word = called or name.istitle() or name.lower() in words()
         if len(name) > 1 and (name in FUNCTION_NAMES or (len(name) > 2 and word)):
             kids[i].text = name
             kids[i].set(APPLIED, "true")
@@ -957,10 +958,11 @@ def _speak_fraction(node: ET.Element) -> list[str]:
     measured = _unit_fraction(num, den)
     if measured is not None:
         return measured
-    if _is_simple(num) and _one_below(num, den) and id(node) not in _PRECEDED.get():
-        # It says where it ends when anything goes on after it (`\frac{a}{b}+c`, `\frac{a}{b+c}`).
-        followed = id(node) in _CONTINUED.get() or id(node) in _FOLLOWED.get()
-        return [*_speak(num), "over", *_speak(den), *(["end fraction"] if followed else [])]
+    # The short form is for a fraction with nothing before or after it to run into: where the
+    # end has to be said (`\frac{a}{b}+c`), the start is too, or "end fraction" ends nothing.
+    beside = _PRECEDED.get() | _CONTINUED.get() | _FOLLOWED.get()
+    if _is_simple(num) and _one_below(num, den) and id(node) not in beside:
+        return [*_speak(num), "over", *_speak(den)]
     return ["the fraction", *_speak(num), "over", *_speak(den), "end fraction"]
 
 
@@ -1080,6 +1082,8 @@ def _is_label(
         return False
     if before == "index" or first.tag in _OVER_UNDER:
         return True
+    if len(row) > 1 and {kid.tag for kid in row} == {"mi", "mover"}:  # `u^{i\bar{j}}`
+        return True
     if base.get(_SPACE) and _is_capital(base):  # what something is an element of is no amount
         return text not in {"2", "3"} or base.get("mathvariant") != "double-struck"
     named = accented or subscripted or _named(base)
@@ -1093,7 +1097,7 @@ def _is_label(
         inverse = _text_of(row[1]) == "1" and len(row) == 2
         return inverse and before == "bracket" and (named or _text_of(base) in {"f", "g", "h"})
     if _mo_text(first) in _OPENERS:
-        return _matching(row, 0) == len(row) - 1
+        return _matching(row, 0) == len(row) - 1 and _ends_bracket(sup)
     if speech_chem.is_star(first) or any(_is_word(kid) for kid in letters):
         return True
     if base.tag == "mo" and not _ends_bracket(base):
@@ -1806,9 +1810,9 @@ def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
 def _speak_cases(table: ET.Element) -> list[str] | None:
     """ "cases: case 1: x squared, if x greater than 0; case 2: 0, otherwise; end cases"
     for a table after an opening brace. A condition gets an "if" only when it states one
-    (`_states`) and does not start with its own word ("if", "otherwise"); a cell that starts with
-    a relation (`\\in A`) goes on with the value ("x sub 1 is an element of cap A"); any other
-    cell, plain values or text, is read as written."""
+    (`_states`) and does not start with printed words ("if", "otherwise", `\text{si }`); a cell
+    that starts with a relation (`\\in A`) goes on with the value ("x sub 1 is an element of
+    cap A"); any other cell, plain values or text, is read as written."""
     cases = []
     for index, cells in enumerate(_table_cells(table, empty=True), 1):
         spoken = [text for text in _row_words(cells) if text]
@@ -1819,9 +1823,15 @@ def _speak_cases(table: ET.Element) -> list[str] | None:
             if first is not None and _starts_with_relation(first):
                 value += " " + condition
             else:
-                value += (", if " if stated and _case_word(condition) is None else ", ") + condition
+                worded = _case_word(condition) is not None or _starts_with_words(first)
+                value += (", if " if stated and not worded else ", ") + condition
         cases.append(f"case {index}: {value}")
     return [f"cases: {'; '.join(cases)}; end cases"] if cases else None
+
+
+def _starts_with_words(cell: ET.Element | None) -> bool:
+    leaves = [] if cell is None else [n for n in cell.iter() if n.tag in _TOKENS and _text_of(n)]
+    return bool(leaves) and leaves[0].tag == "mtext" and len(_text_of(leaves[0])) > 1
 
 
 def _case_word(text: str) -> str | None:
@@ -2382,14 +2392,21 @@ def _kets(kids: list[ET.Element]) -> dict[int, int]:
     return kets
 
 
+def _bracket(node: ET.Element) -> str | None:
+    """The sign at this place of a row; a closing bracket is one with a script on it too."""
+    if node.tag in _SCRIPTED and len(node) and _mo_text(node[0]) in _CLOSERS:
+        return _mo_text(node[0])
+    return _mo_text(node)
+
+
 def _matching(kids: list[ET.Element], start: int, kets: Collection[int] = ()) -> int | None:
-    """The index of the closing bracket of the one at `start`, or None. `kets`: the closing
-    brackets a bar opened."""
+    """The index of the closing bracket of the one at `start`, with a script or not, or None.
+    `kets`: the closing brackets a bar opened."""
     depth = 0
     for j in range(start, len(kids)):
         if j in kets:
             continue
-        text = _mo_text(kids[j])
+        text = _bracket(kids[j])
         if text in _OPENERS:
             depth += 1
         elif text in _CLOSERS:
@@ -2430,7 +2447,7 @@ def _mark_bars(kids: list[ET.Element]) -> None:
             if j in kets or j in kets.values():
                 continue
             inner = kids[j]
-            text = _mo_text(inner)
+            text = _bracket(inner)
             if text in _OPENERS:
                 depth += 1
             elif text in _CLOSERS:
@@ -2591,7 +2608,7 @@ def _encloses(kids: list[ET.Element], start: int, end: int) -> bool:
     between two operands, where it can be a sign of its own (`a|b, c|d`, `⟨a|H|b⟩`)."""
     depth = 0
     for kid in kids[start + 1 : end]:
-        text = _mo_text(kid)
+        text = _bracket(kid)
         depth += (text in _OPENERS) - (text in _CLOSERS)
         if depth < 0:
             return False
@@ -2970,8 +2987,9 @@ _LABELLED = {
 def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
     r"""Mark each superscript the rest of the expression shows to be an index: i, j or a Greek
     letter that is lowered elsewhere (`v^i v_i`, `g^{\alpha\beta} g_{\beta\gamma}`) or stands on
-    what a `d` is before (`dx^\alpha`); one that is a label on another letter (`w^l` beside
-    `\delta^l`); a number where another letter has a 1, which nobody writes as a power
+    what a `d` is before (`dx^\alpha`); the letter a family runs over (`(u^n)_{n \ge 0}`), which
+    counts its members as often as it raises them; one that is a label on another letter (`w^l`
+    beside `\delta^l`); a number where another letter has a 1, which nobody writes as a power
     (`\mathbf{W}^2 \mathbf{h}^1`; the terms of a sum in one small letter are powers,
     `x^0 + x^1 + x^2`); and the electrons of a shell (`1s^2\,2p^6`)."""
     raised = [
@@ -3004,10 +3022,20 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         greek = letters and all(a in GREEK or a in {"i", "j"} for a in letters)
         if greek and (lowered & set(letters) or id(node) in after_d):
             node.set(_BEFORE, "index")
+    for row in rows:
+        for i, node in enumerate(row):
+            if node.tag not in {"msub", "msubsup"} or not _ends_bracket(node[0]):
+                continue
+            counter = _text_of(_base_of(node[1]))
+            family = {id(n) for part in [*row[_opening(row, i) : i], node[0]] for n in part.iter()}
+            for member in raised:
+                if id(member) in family and _text_of(member[-1]) == counter:
+                    member.set(_BEFORE, "index")
     said: set[str] = set()
     for node in raised:
         subscripted, before = len(node) == 3, node.get(_BEFORE)
-        if _is_label(node[-1], node[0], subscripted=subscripted, before=before):
+        label = _is_label(node[-1], node[0], subscripted=subscripted, before=before)
+        if label and _text_of(node[-1])[:1].isalnum():  # (`x^\top` is no index)
             said.add(_text_of(node[-1]))
     counted = [node[0] for node in raised if _text_of(node[-1]).isdigit()]
     series = len(set(map(_text_of, counted))) == 1 and not _named(counted[0])
@@ -3024,9 +3052,10 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
 def _mark_transposes(root: ET.Element, rows: list[list[ET.Element]]) -> None:
     r"""Mark each raised T the rest of the expression shows to be a transpose, or none. It is none
     on a plain letter where T is an amount elsewhere (`\gamma^T V(s_T)`, `p^T q^{n - T}`). On a
-    small letter it is one where a factor follows (`w^T x`), on a bracket or a small letter where
-    the same stands before it, a product a vector makes only with its transpose
-    (`(x - \mu)(x - \mu)^T`), and on either where another T is one."""
+    small letter it is one where a factor follows (`w^T x`) or the T is set upright, on a bracket
+    where a bold letter, a product with a capital or an inverse stands in it (`(X\beta)^T`), on
+    either where the same stands before it, a product a vector makes only with its transpose
+    (`(x - \mu)(x - \mu)^T`), and where another T is one."""
     raised = [
         node
         for node in root.iter()
@@ -3042,18 +3071,20 @@ def _mark_transposes(root: ET.Element, rows: list[list[ET.Element]]) -> None:
     for node in raised:
         base, (row, i) = node[0], beside.get(id(node), ([node], 0))
         bracket, letter = _ends_bracket(base), _text_of(base)
-        plain = base.tag == "mi" and not base.get("mathvariant") and not _upright(node[-1])
+        roman = node[-1].get("mathvariant") in {"normal", "sans-serif"}
+        plain = base.tag == "mi" and not base.get("mathvariant") and not roman
         if not bracket and not _is_transpose(node[-1], base, multiplied=True):
             continue
-        if plain and amount:
+        if plain and amount and not letter.isupper():
             node.set(_BEFORE, "index")
             continue
-        start = next((j for j in range(i) if _closes(row, j) == i), i)
-        here = "".join(map(_text_of, [*row[start:i], base]))
+        start = _opening(row, i)
+        lowered = [node[1]] if node.tag == "msubsup" else []  # `x_i x_i^T`
+        here = "".join(map(_text_of, [*row[start:i], base, *lowered]))
         doubled = "".join(map(_text_of, row[:start])).endswith(here)
         after = row[i + 1] if i + 1 < len(row) else None
         factor = after is not None and (after.tag != "mo" or _mo_text(after) in _OPENERS)
-        array = next(base.iter("mtable"), None) is not None
+        array = _holds_an_array([*row[start:i], *([base] if start == i else [])])
         proven = doubled or array or (not bracket and (not plain or letter.isupper() or factor))
         sure = sure or proven
         if proven:
@@ -3064,11 +3095,31 @@ def _mark_transposes(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         node.set(_BEFORE, "transpose" if sure else "index")
 
 
-def _closes(row: list[ET.Element], start: int) -> int | None:
-    """The index of the closing bracket, with a script or not, of the opening one at `start`."""
-    if _mo_text(row[start]) not in _OPENERS:
-        return None
-    return _matching([node[0] if node.tag in _SCRIPTED else node for node in row], start)
+def _holds_an_array(nodes: list[ET.Element]) -> bool:
+    """Does a matrix, a bold letter, a product with a capital or a capital's inverse stand in it?"""
+    inside = [leaf for node in nodes for leaf in node.iter()]
+    rows = [nodes, *(list(leaf) for leaf in inside if leaf.tag == "mrow")]
+    bases = [[k[0] if k.tag in _SCRIPTED and len(k) else k for k in kids] for kids in rows]
+    return (
+        any(leaf.tag == "mtable" for leaf in inside)
+        or any(leaf.tag == "mi" and leaf.get("mathvariant") in _BOLD_VARIANTS for leaf in inside)
+        or any(
+            leaf.tag == "msup" and _is_capital(leaf[0]) and _text_of(leaf[1]) in {"-1", "−1"}
+            for leaf in inside
+            if len(leaf) == 2
+        )
+        or any(
+            _is_capital(a) and b.tag == "mi" and len(_text_of(b)) == 1
+            for kids in bases
+            for a, b in pairwise(kids)
+        )
+    )
+
+
+def _opening(row: list[ET.Element], end: int) -> int:
+    """The index of the opening bracket of the closing one at `end`, or `end`."""
+    openers = (j for j in range(end) if _mo_text(row[j]) in _OPENERS)
+    return next((j for j in openers if _matching(row, j) == end), end)
 
 
 def _agree_on_bars(bars: list[ET.Element]) -> None:
