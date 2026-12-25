@@ -45,6 +45,7 @@ from readablestem.models.base import TextClient, VisionRequest
 from readablestem.models.pricing import IMAGE_MAX_EDGE_PX, IMAGE_TOKEN_CAP, UnknownModelError
 from readablestem.models.prompts import load_prompt
 from readablestem.models.router import FallbackBudgetExceeded, ask_text
+from readablestem.pipeline import page_type
 from readablestem.pipeline.layout import access
 
 log = logging.getLogger(__name__)
@@ -178,18 +179,16 @@ class LayerLine:
 def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
     """The page's text layer as numbered lines: one per printed line; a run in a maths font
     is wrapped ⟨ ⟩, a small run raised above the line's baseline is ^{ }, a small run lowered
-    is _{ }. Empty when the page has no visible text. A line with no visible span is skipped
-    and takes no number, so the numbers are the ones the prompt shows (`text_layer`) and each
-    keeps its box, for the parser to place what the answer cites. `blocks`:
-    `layout.access.page_blocks`."""
+    is _{ }. Empty when the page has no visible text. Text nobody sees
+    (`page_type.span_hidden`) is not shown: it can be anything, and the page's reader is not
+    told of it. A line with no visible span is skipped and takes no number, so the numbers are
+    the ones the prompt shows (`text_layer`) and each keeps its box, for the parser to place
+    what the answer cites. `blocks`: `layout.access.page_blocks`."""
     lines: list[LayerLine] = []
     for block in blocks:
         for line in block.get("lines", []):
-            spans = [
-                s
-                for s in line["spans"]
-                if s.get("alpha", 255) != 0 and s["size"] >= 1 and s["text"].strip()
-            ]
+            shown = [s for s in line["spans"] if not page_type.span_hidden(s)]
+            spans = [s for s in shown if s["text"].strip()]
             if not spans:
                 continue
             body: Counter[float] = Counter()
@@ -198,7 +197,7 @@ def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
             body_size = body.most_common(1)[0][0]
             base = sorted(s["origin"][1] for s in spans if round(s["size"], 1) == body_size)[0]
             parts: list[str] = []
-            for s in line["spans"]:
+            for s in shown:
                 text = s["text"]
                 if not text.strip():
                     parts.append(" ")
@@ -519,6 +518,9 @@ VOCABULARY: Final = Vocabulary(
         # other's is words where the page prints it
         "data-label": (None, None),
         "data-medium": (frozenset({"handwritten", "image"}), None),
+        # the language of a passage that is not in the page's main language (a BCP 47 tag,
+        # `language.document_tag`): the student's screen reader changes its voice there
+        "lang": (None, None),
         # how many rows or columns a table cell covers (read as a whole number from 1 up)
         "rowspan": (None, frozenset({"td", "th"})),
         "colspan": (None, frozenset({"td", "th"})),
@@ -550,13 +552,15 @@ VOCABULARY: Final = Vocabulary(
         "data-enough": (frozenset({"yes", "no"}), frozenset({"figure"})),
         "data-needs": (None, frozenset({"figure"})),
         # on a facts li: where the value comes from; on a figure's `table.data`: the same word
-        # for every value in the table (`page_reader_build._Walker._figure_fields`). The prompt
-        # does not ask for it on a table yet (a changed reader prompt waits for its measurement,
-        # `MEASURED`); a table without the word stays an estimate.
+        # for every value in the table. A table without the word is held against the figure's
+        # own text (`page_reader_build._Walker._figure`).
         "data-basis": (frozenset({"printed", "estimated"}), frozenset({"li", "table"})),
     },
     classes={
         "tn": frozenset({"span", "p"}),  # a transcriber's note
+        "noteref": frozenset({"span"}),  # a footnote's mark in the text ("1", "*")
+        # the footnote itself, its mark in `data-label`: the build links the two
+        "footnote": frozenset({"p", "div", "aside"}),
         "unsure": frozenset({"mark"}),
         "blank": frozenset({"span"}),
         "checkbox": frozenset({"span"}),

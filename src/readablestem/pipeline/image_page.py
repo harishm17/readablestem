@@ -655,6 +655,8 @@ class Built:
     # its content (the transcriber's notes, what it left out, its page label), in memory for
     # the step after this one; the record holds only counts. None for every other page.
     reader_report: object | None = None
+    # The ids of the page's footnotes (`Notice` "footnote"), read by the page reader.
+    footnotes: list[str] = field(default_factory=list)
 
 
 @dataclass

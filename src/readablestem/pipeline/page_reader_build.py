@@ -62,7 +62,7 @@ import re
 from collections import Counter
 from collections.abc import Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import Final, Literal
 
@@ -78,12 +78,14 @@ from readablestem.core.types import (
     Fix,
     ImagePageRecord,
     Kind,
+    Link,
     ModelCall,
     Note,
     ReaderDoubt,
     ReadingAlternatives,
     Run,
     Status,
+    TableCell,
     TableGrid,
     inline_marker,
 )
@@ -93,6 +95,7 @@ from readablestem.pipeline import (
     figure_step,
     image_page,
     inline_text,
+    language,
     layout,
     reading_alternatives,
     source_facts,
@@ -554,6 +557,8 @@ class _Text:
     medium: str | None = None
     context: str | None = None  # the medium of the block the words are in
     notes: list[Note] = field(default_factory=list)  # anchored in `text` as it grows
+    refs: list[tuple[int, int, str]] = field(default_factory=list)  # footnote marks: start,
+    # end, `_note_key`
     unconverted: int = 0
     raw: bool = False  # code: whitespace is kept as printed
     # A table cell keeps its formulas as LaTeX, not as elements: (offset in `text`, LaTeX).
@@ -623,6 +628,11 @@ class _Walker:
         # to, each with whether it stood before it (`_attach_captions`).
         self._extra_captions: dict[int, list[tuple[Node, bool]]] = {}
         self._cited: tuple[Piece, Counter[int]] | None = None  # (`_citations`, made once a piece)
+        # The page's footnotes (the mark of each, "" when it has none, and its element's id) and
+        # the marks that stand in the text: linked once the page is built (`_link_footnotes`).
+        self.footnotes: list[tuple[str, str]] = []
+        self.note_refs: list[_NoteRef] = []
+        self._note_mark = ""  # (of the footnote whose first words come next)
 
     # -- printed labels ---------------------------------------------------------------
 
@@ -781,6 +791,15 @@ class _Walker:
             return
         if tag == "span" and "checkbox" in node.classes:
             self._mark_gap(out, "checkbox", "☐")
+            return
+        if tag == "span" and "noteref" in node.classes:  # (parted from the word it follows, as
+            # layout parts it: it is a link of its own)
+            if shown := _note_key(image_page._clean_literal(_source_text(node))):
+                if out.text and not out.text[-1].isspace():
+                    out.add(" ")
+                start = len(out.text)
+                out.add(shown)
+                out.refs.append((start, len(out.text), shown))
             return
         start = len(out.text)
         if tag == "mark" and "unsure" in node.classes:
@@ -1142,10 +1161,11 @@ class _Walker:
         return []
 
     def block(self, node: Node, ctx: _Ctx) -> None:
-        medium = node.attrs.get("data-medium") or ctx.medium
-        inner = _Ctx(medium, ctx.level, ctx.role)
+        inner = ctx.of(node)
         tag = node.tag
         holder = tag == "aside" or tag in _FLOW_HOLDERS
+        if "footnote" in node.classes:
+            self._note_mark = _note_key(node.attrs.get("data-label", ""))
         if tag in {"ul", "ol", "li", "table", "pre", "figure", "dl"}:
             self._flush(inner)  # (the waiting labels: no table, figure, list or `pre` starts so)
         if tag in _HEADINGS:
@@ -1169,7 +1189,8 @@ class _Walker:
         elif tag == "dl":
             self.definitions(node, inner)
         elif holder:  # its label starts the first block in it that has words (`_waiting`)
-            inner = _Ctx(medium, ctx.level, "aside") if tag == "aside" else inner
+            if tag == "aside" and not inner.footnote:  # (a footnote has a form of its own)
+                inner = replace(inner, role="aside")
             if image_page._clean_literal(node.attrs.get("data-label", "")):
                 self._waiting[id(node)] = node
             self.blocks(node.children, inner)
@@ -1242,6 +1263,15 @@ class _Walker:
         fields: dict[str, object] = dict(extra or {})
         if kind is Kind.PARAGRAPH and ctx.role == "aside":
             fields["role"] = "aside"
+        if ctx.lang:
+            fields["lang"] = ctx.lang  # (`text_pass` drops it where it is the document's own)
+        refs = [_NoteRef(element_id, *found) for found in out.refs if found[1] <= len(out.text)]
+        if ctx.footnote and kind is Kind.PARAGRAPH:
+            if not self._note_mark and refs and not out.text[: refs[0].start].strip():
+                self._note_mark = refs.pop(0).key  # (its own mark, written in its words)
+            self.footnotes.append((self._note_mark, element_id))
+            self._note_mark = ""
+        self.note_refs.extend(refs)
         element = Element(
             id=element_id,
             kind=kind,
@@ -1426,7 +1456,7 @@ class _Walker:
         before it in the page's flow (`flow`), else it starts its first item's words (unless
         its item read it: `list_item`); a label between items starts the next one's. True when
         an item took `lead` and `head` (or there were none)."""
-        deeper = _Ctx(ctx.medium, ctx.level + 1, ctx.role)
+        deeper = replace(ctx, level=ctx.level + 1)
         mine: list[Node] = []  # (the nodes whose labels this list put in `head`)
         if _has_label(node) and id(node) not in self.labels_text:
             if flow:
@@ -1475,8 +1505,7 @@ class _Walker:
         table, a figure, maths on its own line that ends its words) is a block of the page
         after its words (`_item_split`); its label starts that block when the item has no
         words of its own."""
-        medium = node.attrs.get("data-medium") or ctx.medium
-        ctx = _Ctx(medium, max(1, ctx.level), ctx.role)
+        ctx = replace(ctx.of(node), level=max(1, ctx.level))
         own, after = _item_split(node.children)
         words: list[Node | str] = [head]
         nested: list[Node] = []
@@ -1495,7 +1524,8 @@ class _Walker:
             marker = f"{lead} {marker}"
         extra: dict[str, object] = {
             "list_marker": marker,
-            "list_ordered": ordered,
+            # (a printed number or letter is the item's marker, whichever list the reader chose)
+            "list_ordered": ordered or any(c.isalnum() for c in label),
             "list_level": min(4, max(1, ctx.level)),
         }
         element = self.text_block(node, Kind.LIST_ITEM, ctx, extra=extra, children=words)
@@ -1503,9 +1533,7 @@ class _Walker:
         # printed label goes on the first item of the nested list, as printed: "1. (i)".
         carry = "" if element is not None else " ".join(p for p in (lead, label) if p)
         for child in nested:
-            if self.list_block(
-                child, _Ctx(ctx.medium, ctx.level, ctx.role), ordered=child.tag == "ol", lead=carry
-            ):
+            if self.list_block(child, ctx.of(child), ordered=child.tag == "ol", lead=carry):
                 carry = ""
         starts = bool(carry and label and after)  # (its label starts the blocks in it)
         if starts:
@@ -1631,10 +1659,8 @@ class _Walker:
 
     # -- tables -----------------------------------------------------------------------
 
-    def _cell(
-        self, cell: Node, medium: str | None, lead: str = ""
-    ) -> tuple[str, str, list[Note], list[Run]]:
-        """A cell's text, LaTeX, notes and runs, read as a block's words are (`_inline_node`:
+    def _cell(self, cell: Node, medium: str | None, lead: str = "") -> tuple[str, str, _CellMarks]:
+        """A cell's text, LaTeX and marks, read as a block's words are (`_inline_node`:
         struck, bold, italic and handwritten words, blanks, boxes, doubts and notes, each
         anchored in the text as the words before it make it). Words alone are text, one formula
         alone is LaTeX, words and maths together are one LaTeX line with the words in `\\text{}`,
@@ -1654,9 +1680,9 @@ class _Walker:
             (min(at, len(text)), latex.strip()) for at, latex in out.maths or [] if latex.strip()
         ]
         if not maths:
-            return text, "", notes, runs
+            return text, "", _CellMarks(notes, runs, [r for r in out.refs if r[1] <= len(text)])
         if len(maths) == 1 and not text:
-            return "", maths[0][1], notes, []
+            return "", maths[0][1], _CellMarks(notes, [])
         struck = [r for r in runs if r.kind == "deleted"]
         bounds = sorted(
             {0, len(text), *(at for at, _ in maths), *(x for r in struck for x in (r.start, r.end))}
@@ -1675,7 +1701,7 @@ class _Walker:
             crossed = any(r.start <= at and end <= r.end for r in struck)
             parts.append(f"\\cancel{{{body}}}" if crossed else body)
         parts.extend(latex for _, latex in waiting)
-        return text, " ".join(parts), notes, []
+        return text, " ".join(parts), _CellMarks(notes, [])
 
     def _rows(
         self,
@@ -1745,7 +1771,7 @@ class _Walker:
                         if cell.tag not in {"td", "th"}:  # (a label between cells: the next's)
                             labelled.append(cell)
                             continue
-                        text, latex, noted, runs = self._cell(cell, medium, self._lead(*labelled))
+                        text, latex, marks = self._cell(cell, medium, self._lead(*labelled))
                         labelled = []
                         # The column the grid gives the cell (`table_step.grid_from_output`:
                         # the next one no cell of an earlier row's span holds); the spans are
@@ -1759,8 +1785,8 @@ class _Walker:
                             for rr in range(r, r + row_span)
                             for cc in range(col, col + col_span)
                         )
-                        if noted or runs:
-                            cell_notes[(r, col)] = _CellMarks(noted, runs)
+                        if marks.notes or marks.runs or marks.refs:
+                            cell_notes[(r, col)] = marks
                         col += col_span
                         header: Literal["col", "row", "none"] = "none"
                         if cell.tag == "th":
@@ -1846,6 +1872,7 @@ class _Walker:
                 continue
             target.notes = marks.notes
             target.runs = marks.runs
+            self.note_refs.extend(_NoteRef(element.id, *found, target) for found in marks.refs)
             for note in marks.notes:
                 self._counted(note.kind, "cell")
         for kind, _ in held:
@@ -1898,7 +1925,7 @@ class _Walker:
         summaries = [c for c in node.find("p") if "summary" in c.classes]
         summary = summaries[-1] if summaries else None
         labelled: list[Node] = [node]
-        for child in node.children:
+        for child in _parts_of_figure(node):
             if id(child) in skip or (isinstance(child, Node) and child.tag == "figcaption"):
                 continue
             if isinstance(child, str):  # (words of the figure in none of its parts)
@@ -1957,9 +1984,7 @@ class _Walker:
                     self.counts["words_unplaced"] += 1
                 content.data_table, content.data_read = grid, read
                 long_parts.extend(lines)
-                content.data_basis = (
-                    "printed" if child.attrs.get("data-basis") == "printed" else "estimated"
-                )
+                content.data_basis = child.attrs.get("data-basis")
                 if node.attrs.get("data-role") != "decoration":
                     # (and only its printed label starts the caption; a decoration keeps no
                     # data table, so its label is lost with it: `figure`)
@@ -2006,10 +2031,12 @@ class _Walker:
             if figure_details.too_many_formulas(*(f.text for f in content.facts))
             else content.facts,
             data_table=content.data_table,
-            # (values the model copied from print in the picture are content and are written; any
-            # other word is an estimate, an optional extra: `figure_details.value_basis`. The
-            # reader has the page's picture and the figure's own text only through the model.)
-            data_basis=content.data_basis if content.data_table is not None else None,
+            # (`_figure` holds the model's word against the figure's own text)
+            data_basis=None
+            if content.data_table is None
+            else "printed"
+            if content.data_basis == "printed"
+            else "estimated",
         )
 
     def _text_in(self, box: BBox) -> str:
@@ -2153,6 +2180,13 @@ class _Walker:
                 )
             elif self.piece.request.text_layer_lines > 0:
                 figure.data_basis = "estimated"
+        elif (
+            figure.data_table is not None
+            and content.data_basis is None
+            and usable
+            and figure_details.missing_from_text(figure.data_table, self._text_in(box)) == []
+        ):  # (the model did not say, and the figure's own text has every number)
+            figure.data_basis = "printed"
         # (a part the figure does not keep: its labels go with its words; a decoration writes
         # no summary, long description, facts or data table: `figure_details.has_details`)
         for kept, read in (
@@ -2236,32 +2270,72 @@ class _Walker:
         maths: an item starts with its printed label, else a bulleted one with "• " and a
         numbered one with "1. ", so the structure is stored with the words (`figure_details`);
         its notes onto `held`. The description's own printed label starts its words; a list's
-        is a line before its items."""
+        is a line before its items. Everything keeps its order, and the items of a list in an
+        item follow that item."""
         lines: list[str] = []
         loose: list[str] = [self._lead(node)]
+
+        def close() -> None:
+            if text := image_page._clean_literal("".join(loose)):
+                lines.append(text)
+            loose.clear()
+
         for child in node.children:
             if isinstance(child, Node) and child.tag in {"ul", "ol"}:
-                items = [
-                    (li, t)
-                    for li in child.find("li")
-                    if (
-                        t := image_page._clean_literal(
-                            "".join(self.plain(c, held, maths=True) for c in li.children)
-                        )
-                    )
-                ]
-                if items and (label := self._label(child)):
-                    lines.append(label)
-                numbered = child.tag == "ol" and len(items) > 1
-                for n, (li, t) in enumerate(items, start=1):
-                    if label := self._label(li, field=True):
-                        lines.append(f"{label} {t}")
-                    else:
-                        lines.append(f"{n}. {t}" if numbered else f"{figure_details.LIST_MARK}{t}")
+                close()
+                lines.extend(self._list_lines(child, held))
+            elif isinstance(child, Node) and child.tag in {"p", "div"} and not _is_note(child):
+                close()
+                lines.append(self._lines(child, held))
             else:
                 loose.append(self.plain(child, held, maths=True))
-        head = image_page._clean_literal("".join(loose))
-        return "\n".join(p for p in [head, *lines] if p)
+        close()
+        return "\n".join(p for p in lines if p)
+
+    def _list_lines(self, node: Node, held: list[tuple[str, str]]) -> list[str]:
+        items: list[tuple[Node, str, list[str]]] = []
+        for li in (c for c in node.children if isinstance(c, Node)):
+            if li.tag in {"ul", "ol"}:  # (a list in a list, in no item)
+                items.append((li, "", self._list_lines(li, held)))
+                continue
+            inner = [c for c in li.children if isinstance(c, Node) and c.tag in {"ul", "ol"}]
+            words = "".join(
+                self.plain(c, held, maths=True)
+                for c in li.children
+                if not any(c is one for one in inner)
+            )
+            below = [line for one in inner for line in self._list_lines(one, held)]
+            items.append((li, image_page._clean_literal(words), below))
+        items = [item for item in items if item[1] or item[2]]
+        lines = [label] if items and (label := self._label(node)) else []
+        numbered = node.tag == "ol" and len(items) > 1
+        for n, (li, words, below) in enumerate(items, start=1):
+            if words:
+                if label := self._label(li, field=True):
+                    lines.append(f"{label} {words}")
+                else:
+                    mark = f"{n}. " if numbered else figure_details.LIST_MARK
+                    lines.append(f"{mark}{words}")
+            lines.extend(below)
+        return lines
+
+
+def _parts_of_figure(node: Node) -> Iterator[Node | str]:
+    """The parts of a figure in order, a table of values out of the description it was written
+    in: the words before and after it are parts of their own."""
+    for child in node.children:
+        if not (isinstance(child, Node) and child.tag == "div" and "long" in child.classes):
+            yield child
+            continue
+        at = [i for i, c in enumerate(child.children) if isinstance(c, Node) and c.tag == "table"]
+        if not at:
+            yield child
+            continue
+        for start, stop in pairwise([-1, *at, len(child.children)]):
+            if words := child.children[start + 1 : stop]:
+                yield replace(child, attrs={}, children=words)
+            if stop < len(child.children):
+                yield child.children[stop]
 
 
 def _item_split(children: Sequence[Node | str]) -> tuple[list[Node | str], list[Node | str]]:
@@ -2371,10 +2445,12 @@ def count_placed(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:
 
 @dataclass
 class _CellMarks:
-    """What a cell holds besides its words: its notes and runs (offsets into its text)."""
+    """What a cell holds besides its words: its notes, runs and footnote marks (offsets into its
+    text)."""
 
     notes: list[Note]
     runs: list[Run]
+    refs: list[tuple[int, int, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -2386,7 +2462,7 @@ class _FigureContent:
     long_text: str | None = None
     facts: list[Fact] = field(default_factory=list)
     data_table: TableGrid | None = None
-    data_basis: Literal["printed", "estimated"] = "estimated"  # the model's word on the table
+    data_basis: str | None = None  # the model's word on the table, when it gave one
     # (the labels read in the summary, the long description and the facts: `_Walker._part`)
     summary_read: set[int] = field(default_factory=set)
     long_read: set[int] = field(default_factory=set)
@@ -2399,6 +2475,72 @@ class _Ctx:
     medium: str | None = None
     level: int = 0
     role: str | None = None
+    lang: str | None = None  # the passage's language, as the reader wrote it (`_language_of`)
+    footnote: bool = False  # the words of a printed footnote
+
+    def of(self, node: Node) -> _Ctx:
+        """What holds for the words in `node`: its own marks, else those around it."""
+        return replace(
+            self,
+            medium=node.attrs.get("data-medium") or self.medium,
+            lang=_language_of(node) or self.lang,
+            footnote=self.footnote or "footnote" in node.classes,
+        )
+
+
+def _language_of(node: Node) -> str | None:
+    """The language the reader wrote on the block, or on the one element that is all it holds."""
+    if tag := language.document_tag(node.attrs.get("lang", "")):
+        return tag
+    inside = [c for c in node.children if isinstance(c, Node) or c.strip()]
+    only = inside[0] if len(inside) == 1 else None
+    return _language_of(only) if isinstance(only, Node) and only.tag in _INLINE else None
+
+
+def _source_text(node: Node) -> str:
+    return "".join(c if isinstance(c, str) else _source_text(c) for c in node.children)
+
+
+def _note_key(mark: str) -> str:
+    """A footnote's mark as it is matched: "[1]", "1." and "1" are one, and so are the ways to
+    write an asterisk or a dagger."""
+    for name, sign in ((r"\ddagger", "‡"), (r"\dagger", "†"), (r"\ast", "*"), ("\u2217", "*")):
+        mark = mark.replace(name, sign)
+    return re.sub(r"[\s()\[\]{}.:^\\]", "", mark)
+
+
+def _link_footnotes(
+    elements: list[Element], refs: Sequence[_NoteRef], footnotes: Sequence[tuple[str, str]]
+) -> list[Element]:
+    """`elements` with a link from each footnote mark (`refs`) to the footnote (`footnotes`: its
+    mark, its element's id) that has the same mark: the next one after it, else the last (two
+    columns may each have their own "*"). A mark with no footnote on the page stays as words."""
+    at = {e.id: i for i, e in enumerate(elements)}
+    out = list(elements)
+    for ref in refs:
+        ids = [i for key, i in footnotes if key == ref.key and i != ref.element_id and i in at]
+        if not ids or ref.element_id not in at:
+            continue
+        here = at[ref.element_id]
+        target = next((i for i in ids if at[i] > here), ids[-1])
+        link = Link(start=ref.start, end=ref.end, kind="internal", target_id=target)
+        if ref.cell is not None:
+            ref.cell.links = [*ref.cell.links, link]
+        else:
+            out[here] = out[here].model_copy(update={"links": [*out[here].links, link]})
+    return out
+
+
+@dataclass
+class _NoteRef:
+    """A footnote's mark in the text: where it stands (offsets into the text of the element, or
+    of the table's `cell`) and the mark (`_note_key`)."""
+
+    element_id: str
+    start: int
+    end: int
+    key: str
+    cell: TableCell | None = None
 
 
 def _doubt_check() -> Check:
@@ -2483,6 +2625,8 @@ def build_page(
     counts["doubts_raised"] = raise_doubts(builder.elements, builder.fixes)
     counts["notes_placed"] = count_placed(builder.elements, builder.fixes)
     counts["notes_lost"] = abs(counts["notes_found"] - counts["notes_placed"])
+    counts["footnotes"] = len(walker.footnotes)
+    builder.elements = _link_footnotes(builder.elements, walker.note_refs, walker.footnotes)
     builder.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(builder.elements)]
     by_kind: Counter[str] = Counter()
     for element in builder.elements:
@@ -2513,6 +2657,7 @@ def build_page(
     report = merged_report(pieces)
     built = Built(page, builder.elements, builder.fixes, record)
     built.reader_report = report
+    built.footnotes = [element_id for _, element_id in walker.footnotes]
     return built
 
 

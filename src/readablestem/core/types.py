@@ -529,6 +529,7 @@ CropOutcome = Literal[
     "failed",
     "no_box",
     "decoration",
+    "photo",
     "budget",
     "unaligned",
 ]

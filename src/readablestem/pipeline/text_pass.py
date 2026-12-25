@@ -1803,7 +1803,10 @@ def annotate(
             marked += token_runs(element, pdf.fields.get(element.page, ()))
         if marked:
             update["runs"] = sorted([*element.runs, *marked], key=lambda r: (r.start, r.end))
-        if langs.get(element.id):
+        if element.lang:  # (what the page reader saw: its word stands over the detector's)
+            if language.same_language(element.lang, lang):
+                update["lang"] = None
+        elif langs.get(element.id):
             update["lang"] = langs[element.id]
         updated.append(element.model_copy(update=update) if update else element)
     updated, comments = comment_notes(updated, pdf.marks, pdf.strikes)  # after the language

@@ -114,7 +114,10 @@ def _parts(
         [
             e
             for e in out.elements
-            if e.page == n and e.display != "inline" and not image_page.is_original(e)
+            if e.page == n
+            and e.display != "inline"
+            and not image_page.is_original(e)
+            and (n not in built or e.id not in built[n].footnotes)
         ]
         for n in (page, page + 1)
     )

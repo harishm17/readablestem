@@ -377,6 +377,8 @@ def _read_one(
 ) -> Look:
     if node.attrs.get("data-role") == "decoration":
         return Look("decoration")
+    if node.attrs.get("data-role") == "photo":  # (what it shows needs no measuring)
+        return Look("photo")
     if stopped:  # (before the picture is drawn: nothing is sent)
         return Look("budget")
     box = _box_of(node, piece.request.offset_y)

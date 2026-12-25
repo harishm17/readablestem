@@ -305,7 +305,7 @@ def _block(text: str) -> _Block:
     return _Block(letters, words, word_count, token_count)
 
 
-def _same_language(a: str, b: str) -> bool:
+def same_language(a: str, b: str) -> bool:
     first, second = primary(a), primary(b)
     return VOICE_TAGS.get(first, first) == VOICE_TAGS.get(second, second)
 
@@ -341,7 +341,7 @@ def passage_language(text: str, document_lang: str) -> str | None:
     """The language of one paragraph or list item when it is confidently not the
     document's, else None."""
     found = _block_language(_block(text), document_lang)
-    return None if found is None or _same_language(found, document_lang) else found
+    return None if found is None or same_language(found, document_lang) else found
 
 
 # --------------------------------------------------------------------------- document

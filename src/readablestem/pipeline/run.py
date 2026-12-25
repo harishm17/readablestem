@@ -2124,6 +2124,11 @@ def _convert(
             if n.element_id not in gone
             and not (n.code == TABLES_NOT_SEARCHED and n.page in image_built)
         ]
+        layout_notices += [
+            page_checks.make("footnote", page=number, element_id=element_id)
+            for number, page_built in sorted(image_built.items())
+            for element_id in page_built.footnotes
+        ]
         page_list = list(dict.fromkeys([*doc.pages, *(e.page for e in elements)]))
         # A page the probe could not draw is never opened in this process again: nothing
         # reads its tags, links or images (it has only its note).
