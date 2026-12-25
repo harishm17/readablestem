@@ -108,6 +108,15 @@
   question; its card still offers the first row or column as headers.
 - Database: the table of the emailed sign-in links (`login_links`, unused since 0.5.38) is dropped.
   Going back past 0.5.38 needs `alembic downgrade a4d8e2f6b915` first.
+- A page in columns that is too full to read at once is read in two halves and put together column by
+  column; a word cut in two at the cut is one word again.
+- The running foot (who teaches it, where, a form's "Name ____") is read once at the start of the
+  document, as the running head is. Words printed inside a blank are kept, and a raised reference number
+  whose note is on another page is still raised.
+- A line through the middle of some words that runs on past them (a divider, a chart's frame) no longer
+  marks them as deleted.
+- Speech 8: two thick spaces side by side are a pause, a script with a comma is "superscript", and bars
+  round a named quantity (`|\text{Perm}(n)|`) are "vertical bar".
 
 ## Pipeline 0.5.38, render 16, speech 7 (2026-12-24): the page reader can take every typed page, and the emailed sign-in link and the separate showcase are gone
 

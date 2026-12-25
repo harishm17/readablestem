@@ -231,6 +231,17 @@ def _said(built: Built) -> list[str]:
             "<figcaption>Figure 3: the box</figcaption>",
             ["table: Table 1: values", "figure: Figure 3: the box"],
         ),
+        # words printed in a blank to fill in are read after it, a box's own tick is not
+        (
+            '<p>Pay <span class="blank">amount in dollars</span> to '
+            '<span class="checkbox">x</span> cash</p>',
+            ["amount in dollars to"],
+        ),
+        # two displays in a cell stand on lines of their own
+        (
+            "<table><tr><th>Rule</th></tr><tr><td>\\[a=b\\]\\[c=d\\]</td></tr></table>",
+            ["a=b \\text{\n"],
+        ),
     ],
     ids=[
         "root",
@@ -244,6 +255,8 @@ def _said(built: Built) -> list[str]:
         "figure-parts",
         "figure-lists",
         "caption",
+        "blank",
+        "td-displays",
     ],
 )
 def test_no_word_of_the_answer_is_lost_wherever_the_reader_puts_it(html: str, kept: list[str]):
@@ -259,20 +272,30 @@ def test_no_word_of_the_answer_is_lost_wherever_the_reader_puts_it(html: str, ke
     assert all(words in said for words in kept), said
 
 
-def test_a_running_head_is_put_back_with_every_line_the_page_does_not_say():
-    heads = ["Algebra", "Due 16/3/2018", "Sheet 1"]
+def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_say():
+    """In the PDF's words where the report's leave a blank out, in the report's where they are
+    the same letters; a page label stays out."""
+    lines = {20: "Algebra", 40: "Due 16/3/2018", 60: "Sheet 1", 740: "Name ____ Score ____"}
+    lines |= {750: "Dr. Andr´e Roy", 760: "Page 1 / 2"}  # noqa: RUF001
     layer = tuple(
-        LayerLine(n, words, (72, 20 * n, 200, 20 * n + 10), tuple(("F", c) for c in words))
-        for n, words in enumerate(heads, 1)
+        LayerLine(n, words, (72, y, 200, y + 10), tuple(("F", c) for c in words))
+        for n, (y, words) in enumerate(lines.items(), 1)
     )
     answer = parse_answer(
         "<page_html><h1>Sheet 1</h1><p>Algebra, in due course.</p></page_html><page_report>"
-        '{"left_out": [{"what": "running head", "where": "L1-L3", "why": ""}]}</page_report>'
+        '{"page_label": "1 / 2", "left_out": ['
+        '{"what": "running head", "where": "L1-L3", "why": ""},'
+        '{"what": "Footer: Name, Score", "where": "L4", "why": ""},'
+        '{"what": "Footer (Dr. André Roy)", "where": "L5", "why": ""},'
+        '{"what": "Footer: Page 1 / 2", "where": "L6", "why": ""}]}</page_report>'
     )
     request = ReaderPage(None, (1, 1), 3, layer)  # type: ignore[arg-type]
     piece = page_reader_build.Piece(answer, request)
-    page_reader_build.keep_head(piece, (0.0, 0.0, 612.0, 792.0))
-    assert piece.answer.nodes[0].children == ["Due 16/3/2018"]
+    page_reader_build.keep_head([piece], (0.0, 0.0, 612.0, 792.0))
+    assert [n.children for n in piece.answer.nodes[:2]] == [  # type: ignore[union-attr]
+        ["Due 16/3/2018"],
+        ["Name ____ Score ____, Dr. André Roy"],
+    ]
 
 
 def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_converts():
@@ -552,6 +575,7 @@ def test_what_the_reader_marks_on_a_page_reaches_the_student():
         '<p>Methane is a gas<span class="noteref">1</span> at room temperature.</p>'
         '<table><tr><th>Gas</th></tr><tr><td>Neon<span class="noteref">1</span></td></tr></table>'
         '<p class="footnote" data-label="1">At one atmosphere.</p>'
+        '<p>As others found<span class="noteref">14</span> before.</p>'
         '<figure data-role="plot"><p class="summary">Two panels.</p>'
         f"{data.format('a', 4817)}{data.format('b', 5926)}</figure>"
         "</page_html><page_report>{}</page_report>"
@@ -564,6 +588,7 @@ def test_what_the_reader_marks_on_a_page_reaches_the_student():
         page,
     )
     assert note is not None and page.count(f'href="#{note[1] or note[2]}"') == 2
+    assert re.search(r"found\s*<sup>14</sup>", page)  # its note is on another page
     assert "4817" in page and "5926" in page and "Panel a" in page and "Panel b" in page
 
 
@@ -648,6 +673,39 @@ def test_an_answer_that_ran_out_of_room_is_read_again_as_two_halves_and_joined()
     assert kinds == [Kind.HEADING, Kind.PARAGRAPH, Kind.PARAGRAPH]  # the top half's first
     texts = [e.text for e in out.built.elements]
     assert "A sentence that runs over the cut of the page." in texts  # one paragraph again
+
+
+def test_the_halves_of_a_page_in_columns_are_read_column_by_column():
+    def half(words: dict[int, tuple[str, int, int]]) -> page_reader_build.Piece:
+        layer = tuple(
+            LayerLine(n, text, (x, y, x + 200, y + 10), tuple(("F", c) for c in text))
+            for n, (text, x, y) in words.items()
+        )
+        html = "".join(f"<p data-src='L{line.number}'>{line.text}</p>" for line in layer)
+        answer = parse_answer(f"<page_html>{html}</page_html><page_report>{{}}</page_report>")
+        page = ReaderPage(None, (1000, 1000), 6, layer, whole_size=(1000, 1000))  # type: ignore[arg-type]
+        return page_reader_build.Piece(answer, page)
+
+    top = {1: ("Left begins with ro-", 60, 300), 4: ("Right begins.", 340, 300)}
+    bottom = {
+        2: ("tations of the axes.", 60, 420),
+        3: ("Left ends.", 60, 500),
+        5: ("Right ends.", 340, 420),
+    }
+    built = page_reader_build.build_page(
+        0,
+        [half(top), half(bottom)],
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    assert [e.text for e in built.elements if e.text] == [
+        "Left begins with rotations of the axes.",
+        "Left ends.",
+        "Right begins.",
+        "Right ends.",
+    ]
 
 
 def figure_html(name: str, box: str = "box:40,60,300,260", role: str = "diagram") -> str:

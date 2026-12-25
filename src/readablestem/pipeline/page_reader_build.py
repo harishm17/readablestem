@@ -60,6 +60,7 @@ All counts are numbers (`Built.record.reader`); no text of the page is in them.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -85,6 +86,7 @@ from readablestem.core.types import (
     ReaderDoubt,
     ReadingAlternatives,
     Run,
+    ScriptRun,
     Status,
     TableCell,
     TableGrid,
@@ -95,6 +97,7 @@ from readablestem.pipeline import (
     equation_step,
     figure_details,
     figure_step,
+    hyphens,
     image_page,
     inline_text,
     language,
@@ -376,42 +379,81 @@ def _cited_lines(src: str) -> list[int]:
     return numbers
 
 
-# A running head stands in this share of the page's height at the top.
+# A running head stands in this share of the page's height at the top, a running foot in as
+# much at the bottom.
 _HEAD_BAND: Final = 0.15
+_QUOTES: Final = re.compile(r"\s*»|«\s*|[\"\u201c\u201d]")
+_RUNNING: Final = (re.compile("head", re.I), re.compile(r"\bfoot(er)?\b", re.I))
 
 
-def keep_head(piece: Piece, frame: BBox) -> None:
-    """Put the running head the reader left out back at the top of `piece`, the document's first
-    page. A head repeats what the document is (the course, the sheet's number, the day it is due),
-    so it is read once, where the document starts, and left out of the pages after it. The words
-    are the PDF's own lines, or the report's where those are the same characters (a raised "th" is
-    a line of its own in the PDF); words the page has already are not said twice. Only what the
-    report calls a head: a page number, a stamp and a line that is not on the page stay out."""
-    foot = frame[1] + _HEAD_BAND * (frame[3] - frame[1])
-    layer = {line.number: line for line in piece.request.layer if line.bbox[3] <= foot}
-    said = _source_text(Node("#root", children=list(piece.answer.nodes)))
-    heads: dict[int, str] = {}  # (by the line each starts with)
-    cited: list[int] = []
-    for entry in piece.answer.report.left_out:
-        what, why = entry.get("what") or "", entry.get("why") or ""
-        if "head" not in f"{what} {why}".lower():
-            continue
-        lines = [n for n in _cited_lines(entry.get("where") or "") if n in layer]
-        new = [n for n in lines if n not in cited and not _says(said, layer[n].stored)]
-        printed = " ".join(layer[n].stored for n in new)
-        if sum(map(str.isalpha, printed)) < 3:
-            continue
-        read = " ".join(what.partition(": ")[2].split())
-        if new != lines or sorted(read.replace(" ", "")) != sorted("".join(printed.split())):
-            words = [" ".join(layer[n].stored.split()) for n in new]
-            read = ", ".join(w for w in dict.fromkeys(words) if w != piece.answer.report.page_label)
-        heads[new[0]] = read
-        cited += new
-        said += f" {printed}"
-    if heads:
-        words = ", ".join(heads[n] for n in sorted(heads))
-        source = ",".join(f"L{n}" for n in sorted(cited))
-        piece.answer.nodes.insert(0, Node("p", {"data-src": source}, children=[words]))
+def keep_head(pieces: Sequence[Piece], frame: BBox) -> None:
+    """Put the running head and foot the reader left out back at the top of the document's first
+    page (`pieces`: whole, or its two halves). They repeat what the document is (the course, the
+    sheet's number, the day it is due, who teaches it and where), so they are read once, where
+    the document starts, and left out of the pages after it. The words are the PDF's own lines,
+    or the report's where those are the same characters (a raised "th" is a line of its own in
+    the PDF) and leave no blank out; words the page has already are not said twice. Only what the
+    report calls a head or a foot: a page number, a stamp and a line that is not on the page stay
+    out."""
+    band = _HEAD_BAND * (frame[3] - frame[1])
+    said = _source_text(Node("#root", children=[n for p in pieces for n in p.answer.nodes]))
+    kept: list[Node | str] = []
+    for foot in (False, True):
+        words: dict[int, str] = {}  # (by the line each starts with)
+        cited: list[int] = []
+        for piece in pieces:
+            layer = {
+                line.number: line
+                for line in piece.request.layer
+                if (line.bbox[1] >= frame[3] - band if foot else line.bbox[3] <= frame[1] + band)
+            }
+            label = piece.answer.report.page_label
+            for entry in piece.answer.report.left_out:
+                what, why = entry.get("what") or "", entry.get("why") or ""
+                if _RUNNING[foot].search(f"{what} {why}") is None:
+                    continue
+                lines = [n for n in _cited_lines(entry.get("where") or "") if n in layer]
+                new = [
+                    n
+                    for n in lines
+                    if n not in cited
+                    and not _says(said, layer[n].stored)
+                    and not _is_page_label(layer[n].stored, label)
+                ]
+                printed = " ".join(layer[n].stored for n in new)
+                if sum(map(str.isalpha, printed)) < 3:
+                    continue
+                own = [" ".join(layer[n].stored.split()).rstrip(",;") for n in new]
+                words[new[0]] = ", ".join(dict.fromkeys(own))
+                if new == lines and "__" not in printed:
+                    # the report writes the words after a colon or in brackets, maybe quoted
+                    for read in (what.partition(": ")[2], what.partition("(")[2].rstrip(")")):
+                        if not _QUOTES.search(printed):
+                            read = _QUOTES.sub("", read)
+                        if _letters(read) == _letters(printed):
+                            words[new[0]] = " ".join(read.split())
+                cited += new
+                said += f" {printed}"
+        if words:
+            source = ",".join(f"L{n}" for n in sorted(cited))
+            text = ", ".join(words[n] for n in sorted(words))
+            kept.append(Node("p", {"data-src": source}, children=[text]))
+    pieces[0].answer.nodes[:0] = kept
+
+
+def _is_page_label(line: str, label: str | None) -> bool:
+    """Is a line of a running head or foot the page's label: alone, or, where that counts the
+    pages too, after its one word ("Page 2 / 2")? ("Homework 1" on page 1 is not.)"""
+    if not label or label not in line:
+        return False
+    return len(line.replace(label, "").split()) <= (0 if label.isdigit() else 1)
+
+
+def _letters(text: str) -> list[str]:
+    """The letters and digits of `text` in order of the alphabet, without accents (a PDF may
+    store one as a sign of its own before its letter)."""
+    chars = unicodedata.normalize("NFKD", text)
+    return sorted(c for c in chars if c.isalnum() and unicodedata.category(c) != "Lm")
 
 
 def _says(text: str, words: str) -> bool:
@@ -774,7 +816,12 @@ class _Walker:
         at = 0
         for found in formulas(text):
             self._plain(text[at : found.start], out)
+            own_line = found.display and out.maths is not None  # (a cell has no blocks)
+            if own_line:
+                _break(out)
             self._math(found.latex, parent_id, box, out)
+            if own_line:
+                _break(out)
             at = found.end
         self._plain(text[at:], out)
 
@@ -877,11 +924,12 @@ class _Walker:
             out.add(" ")
             out.run("break", start)
             return
-        if tag == "span" and "blank" in node.classes:
-            self._mark_gap(out, "blank", "____")
-            return
-        if tag == "span" and "checkbox" in node.classes:
-            self._mark_gap(out, "checkbox", "☐")
+        if tag == "span" and {"blank", "checkbox"}.intersection(node.classes):
+            kind = "blank" if "blank" in node.classes else "checkbox"
+            self._mark_gap(out, kind, "____" if kind == "blank" else "☐")
+            if _printed_in(node):  # ("____ (give the matrix)")
+                out.add(" ")
+                self.inline(node.children, parent_id, box, out)
             return
         if tag == "span" and "noteref" in node.classes:  # (parted from the word it follows, as
             # layout parts it: it is a link of its own)
@@ -1024,10 +1072,12 @@ class _Walker:
             return f"{lead} "
         # (flat words have no runs: a blank and a box are said as the page says them,
         # `inline_text.BLANK_WORDS` and `CHECKBOX_WORDS`, as struck words are below)
-        if node.tag == "span" and "blank" in node.classes:
-            return f"{lead} {inline_text.BLANK_WORDS} "
-        if node.tag == "span" and "checkbox" in node.classes:
-            return f"{lead} {inline_text.CHECKBOX_WORDS['not checked']}"
+        if node.tag == "span" and {"blank", "checkbox"}.intersection(node.classes):
+            blank = "blank" in node.classes
+            said = inline_text.BLANK_WORDS if blank else inline_text.CHECKBOX_WORDS["not checked"]
+            if _printed_in(node):
+                said += f" {''.join(self.plain(c, sink, maths=maths) for c in node.children)}"
+            return f"{lead} {said} " if blank else f"{lead} {said}"
         if node.tag == "span" and "noteref" in node.classes:  # ("Figure 1" and note 2: no 12)
             shown = _note_key(image_page._clean_literal(_source_text(node)))
             return f"{lead} (note {shown})" if shown else lead
@@ -2666,6 +2716,12 @@ def _language_of(node: Node) -> str | None:
     return _language_of(only) if isinstance(only, Node) and only.tag in _INLINE else None
 
 
+def _printed_in(node: Node) -> bool:
+    """Are words printed in this blank or box? (Its own name, or a tick, is not one.)"""
+    words = "".join(filter(str.isalnum, _source_text(node))).casefold()
+    return words not in {"", "blank", "checkbox", "x"}
+
+
 def _source_text(node: Node) -> str:
     words = "".join(c if isinstance(c, str) else _source_text(c) for c in node.children)
     return f"\n{words}\n" if node.tag in _BLOCK_LEVEL else words
@@ -2684,14 +2740,21 @@ def _link_footnotes(
 ) -> list[Element]:
     """`elements` with a link from each footnote mark (`refs`) to the footnote (`footnotes`: its
     mark, its element's id) that has the same mark: the next one after it, else the last (two
-    columns may each have their own "*"). A mark with no footnote on the page stays as words."""
+    columns may each have their own "*"). A number with no footnote on the page (a list of
+    references elsewhere) is raised text, so it does not read as an amount."""
     at = {e.id: i for i, e in enumerate(elements)}
     out = list(elements)
     for ref in refs:
         ids = [i for key, i in footnotes if key == ref.key and i != ref.element_id and i in at]
-        if not ids or ref.element_id not in at:
+        if ref.element_id not in at:
             continue
         here = at[ref.element_id]
+        if not ids:
+            if ref.cell is None and ref.key.isascii() and ref.key.isalnum():
+                raised = ScriptRun(start=ref.start, end=ref.end, kind="sup")
+                runs = [*out[here].script_runs, raised]
+                out[here] = out[here].model_copy(update={"script_runs": runs})
+            continue
         target = next((i for i in ids if at[i] > here), ids[-1])
         link = Link(start=ref.start, end=ref.end, kind="internal", target_id=target)
         if ref.cell is not None:
@@ -2776,16 +2839,63 @@ def _join_at_cut(top: list[Node | str], bottom: list[Node | str]) -> bool:
     if len(open_ends) != 1:
         return False
     last = open_ends[0]
-    # (a word cut at a hyphen is one word)
-    space = "" if re.search(r"[^\W\d_]-\s*$", last.text()) else " "
+    # (a word cut at a hyphen is one word, and keeps the hyphen only when it is a compound's)
+    before, after = last.text().rstrip(), first.text().lstrip()
+    space = "" if re.search(r"[^\W\d_]-$", before) else " "
     if not space and isinstance(last.children[-1], str):
         last.children[-1] = last.children[-1].rstrip()
+        if after[:1].islower() and not hyphens.keeps_hyphen(before, after):
+            last.children[-1] = last.children[-1].removesuffix("-")
     last.children = [*last.children, space, *first.children]
     cited = [n.attrs.get("data-src", "") for n in (last, first)]
     if last.tag != "figcaption" and all(map(_cited_lines, cited)):
         last.attrs = {**last.attrs, "data-src": ",".join(cited)}  # (one text layer for both)
     bottom.remove(first)
     return True
+
+
+def _stands(node: Node | str, piece: Piece, frame: BBox) -> tuple[int, int, list[int]] | None:
+    """Where a block says it stands from left to right, and the layer lines it names."""
+    if not isinstance(node, Node):
+        return None
+    src = node.attrs.get("data-src", "")
+    units = place(src, piece, frame)
+    return None if units is None else (units[0], units[2], _cited_lines(src))
+
+
+def _columns(top: Piece, bottom: Piece, frame: BBox) -> list[tuple[Piece, list[Node | str]]]:
+    """The two halves of a page as the page is read. A cut across a page of columns leaves the
+    start of every column in the top half and the rest of it in the bottom half, so each column's
+    rest goes in before the next column starts. What makes columns: the blocks that end the top
+    half stand to the right of those that start the bottom half, and the PDF wrote their lines
+    after them (slides in two rows, or problems side by side, are written row by row)."""
+    parts: list[tuple[Piece, list[Node | str]]] = []
+    above, below = (
+        list(filter(_worded, top.answer.nodes)),
+        list(filter(_worded, bottom.answer.nodes)),
+    )
+    while above and below:
+        start = _stands(below[0], bottom, frame)
+        if start is None:
+            break
+        _, edge, lines = start
+        rest = len(above)
+        ends: list[tuple[int, int, list[int]]] = []
+        while rest and (at := _stands(above[rest - 1], top, frame)) is not None and at[0] >= edge:
+            ends.append(at)
+            rest -= 1
+        later = [n for at in ends for n in at[2]]
+        if not rest or not later or not lines or max(lines) >= min(later):
+            break
+        gutter, count = min(at[0] for at in ends), 0
+        for node in below:
+            at = _stands(node, bottom, frame)
+            if at is None or at[1] > gutter or (at[2] and max(at[2]) >= min(later)):
+                break
+            count += 1
+        parts += [(top, above[:rest]), (bottom, below[:count])]
+        above, below = above[rest:], below[count:]
+    return [*parts, (top, above), (bottom, below)]
 
 
 # ------------------------------------------------------------------------------- the page
@@ -2811,11 +2921,18 @@ def build_page(
     builder.elements.append(image_page._original_figure(builder).model_copy(update={"order": 0}))
     counts: Counter[str] = Counter()
     walker = _Walker(builder, pieces, counts)
-    for top, bottom in pairwise(pieces):
-        counts["halves_joined"] += _join_at_cut(top.answer.nodes, bottom.answer.nodes)
-    for piece in pieces:
+    parts = [(piece, piece.answer.nodes) for piece in pieces]
+    if len(pieces) == 2:
+        parts = _columns(*pieces, box)
+        counts["halves_in_columns"] += len(parts) > 2
+    for (_, before), (_, after) in pairwise(parts):
+        counts["halves_joined"] += _join_at_cut(before, after)
+    for piece in pieces:  # (what the join took out of a half is counted where it went)
+        piece.answer.nodes[:] = [n for of, nodes in parts if of is piece for n in nodes]
+    for piece, nodes in parts:
         walker.piece = piece
-        walker.blocks(piece.answer.nodes, _Ctx())
+        walker.blocks(nodes, _Ctx())
+    for piece in pieces:
         dropped = piece.answer.dropped
         counts["attrs_dropped"] += sum(
             n for name, n in dropped.items() if not name.startswith("tag:")

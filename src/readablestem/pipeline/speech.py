@@ -1081,6 +1081,10 @@ def _is_label(
         return alone and len(text) == 1 and _upright(sup)
     if _text_of(base) == "e":
         return False
+    commas = [i for i, kid in enumerate(row) if _mo_text(kid) == ","]
+    if commas and not any(_mo_text(kid) in _OPENERS for kid in row[: commas[0]]):
+        # (`C^{0,\beta}`: a list is no amount; `n^{\max(p, q)}` is one)
+        return True
     if before == "index" or first.tag in _OVER_UNDER:
         return True
     if {kid.tag for kid in row} == {"mi", "mover"}:  # `u^{i\bar{j}}`, not `\theta^{n\bar{x}}`
@@ -2629,11 +2633,16 @@ def _size_or_determinant(inside: list[ET.Element]) -> bool:
     """Do single bars around this give a set's size, a determinant or a subgroup index as
     often as an absolute value? A set or a group in its own brackets (`|\\{1, 2\\}|`,
     `|\\langle a \\rangle|`), a row with a set sign or a colon (`|G:H|`), or anything with a
-    capital letter in it, as sets and matrices are named (`|S|`, `|A - \\lambda I|`)."""
+    capital letter in it, as sets and matrices are named (`|S|`, `|A - \\lambda I|`), or one
+    name that starts with a capital (`|Perm(n)|`)."""
     if inside and (_mo_text(inside[0]), _mo_text(inside[-1])) in {("{", "}"), ("⟨", "⟩")}:
         return _matching(inside, 0) == len(inside) - 1
     bases = [kid[0] if kid.tag in _SCRIPTED and len(kid) else kid for kid in inside]
     if any(map(_is_capital, (leaf for base in bases for leaf in base.iter()))):
+        return True
+    name = _text_of(inside[0]) if inside and inside[0].tag in {"mi", "mtext"} else ""
+    whole = len(inside) == 1 or _matching(inside, 1) == len(inside) - 1
+    if len(name) > 1 and name.isalpha() and name[0].isupper() and name not in _PARTS and whole:
         return True
     return any(_mo_text(kid) in _SET_SIGNS for kid in inside)
 
@@ -2990,12 +2999,13 @@ _LABELLED = {
 
 def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
     r"""Mark each superscript the rest of the expression shows to be an index: i, j or a Greek
-    letter that is lowered elsewhere (`v^i v_i`, `g^{\alpha\beta} g_{\beta\gamma}`) or stands on
-    what a `d` is before (`dx^\alpha`); the letter a family runs over (`(u^n)_{n \ge 0}`), which
-    counts its members as often as it raises them; one that is a label on another letter (`w^l`
-    beside `\delta^l`); a number where another letter has a 1, which nobody writes as a power
-    (`\mathbf{W}^2 \mathbf{h}^1`; the terms of a sum in one small letter are powers,
-    `x^0 + x^1 + x^2`); and the electrons of a shell (`1s^2\,2p^6`)."""
+    letter that is lowered elsewhere (`v^i v_i`, `g^{\alpha\beta} g_{\beta\gamma}`), stands on
+    what a `d` is before (`dx^\alpha`), on a letter that is the whole formula ("the coordinates
+    `x^\alpha`") or on one with its lower index after it (`a^i{}_j`); the letter a family runs
+    over (`(u^n)_{n \ge 0}`), which counts its members as often as it raises them; one that is a
+    label on another letter (`w^l` beside `\delta^l`); a number where another letter has a 1,
+    which nobody writes as a power (`\mathbf{W}^2 \mathbf{h}^1`; the terms of a sum in one small
+    letter are powers, `x^0 + x^1 + x^2`); and the electrons of a shell (`1s^2\,2p^6`)."""
     raised = [
         node
         for node in root.iter()
@@ -3009,6 +3019,9 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         for leaf in node[1].iter("mi")
     }
     after_d = {id(b) for row in rows for a, b in pairwise(row) if _text_of(a) == "d"}
+    staggered = {
+        id(a) for row in rows for a, b in pairwise(row) if b.tag == "msub" and _no_base(b[0])
+    }
     shells = [
         b
         for row in rows
@@ -3024,7 +3037,8 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
     for node in raised:
         letters = [_text_of(leaf) for leaf in node[-1].iter() if leaf.tag in _TOKENS]
         greek = letters and all(a in GREEK or a in {"i", "j"} for a in letters)
-        if greek and (lowered & set(letters) or id(node) in after_d):
+        named = len(letters) == 1 and (id(node) in staggered or _text_of(node) == _text_of(root))
+        if greek and (lowered & set(letters) or id(node) in after_d or named):
             node.set(_BEFORE, "index")
     for row in rows:
         for i, node in enumerate(row):

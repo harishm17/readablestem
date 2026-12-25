@@ -73,7 +73,8 @@ APPLIED = "applied"
 # Set, under `for_speech`, on the token a thin or wider space (`\,`, `\quad`) follows:
 # between two units it is a product ("kg m").
 SPACED = "spaced"
-WIDE = "wide"  # its value after a space of an em or more; "true" after a smaller one
+WIDE = "wide"  # its value after half an em of space or more; "true" after less
+WIDE_EM = 0.5  # (more than any one space inside a formula; two typed together are a gap)
 _EM_WIDTH = re.compile(r"(\d*\.?\d+)em")
 # Set, under `for_speech`, on the token an invisible times (U+2062) follows: the markup says two
 # things are multiplied, so two units it parts are a product ("m s", not "ms"). Only units read
@@ -307,16 +308,18 @@ def _leads_with_space(elem: ET.Element) -> bool:
     return text[:1].isspace() and bool(text.strip())
 
 
-def _mark_spaced(node: ET.Element, mark: str = SPACED, width: str = "true") -> None:
+def _mark_spaced(node: ET.Element, mark: str = SPACED, value: str = "true") -> None:
     while node.tag == "mrow" and len(node) and not node.attrib:
         node = node[-1]
-    node.set(mark, width)
+    node.set(mark, value)
 
 
-def _space_width(elem: ET.Element) -> str:
-    """`WIDE` for a space of an em or more (`\\quad`), which sets two formulas apart."""
-    em = _EM_WIDTH.fullmatch((elem.get("width") or "").strip()) if elem.tag == "mspace" else None
-    return WIDE if em and float(em[1]) >= 1 else "true"
+def _space_width(elem: ET.Element) -> float:
+    """How many em a space takes (one typed as text: a quarter)."""
+    if elem.tag != "mspace":
+        return 0.25
+    em = _EM_WIDTH.fullmatch((elem.get("width") or "").strip())
+    return float(em[1]) if em else 0.0
 
 
 def _normalize_node(
@@ -389,8 +392,10 @@ def _normalize_node(
     out = ET.Element(tag, attrs)
 
     children: list[ET.Element] = []
+    gap = 0.0  # em of space since the last child kept
     for child in elem:
         kept = _normalize_node(child, inherited_variant, for_speech)
+        gap = gap + _space_width(child) if _is_space(child) else 0.0
         if (
             for_speech
             and children
@@ -407,7 +412,7 @@ def _normalize_node(
         ):
             _mark_spaced(children[-1], TIMES)
         elif for_speech and children and _is_space(child):
-            _mark_spaced(children[-1], width=_space_width(child))
+            _mark_spaced(children[-1], value=WIDE if gap >= WIDE_EM else "true")
 
     if tag in INFERRED_MROW_TAGS:
         flat: list[ET.Element] = []

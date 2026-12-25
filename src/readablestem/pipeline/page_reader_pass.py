@@ -142,7 +142,7 @@ def _read(
         out.reason = out.reason or "no_answer"
         return out
     if first:
-        page_reader_build.keep_head(pieces[0], box)
+        page_reader_build.keep_head(pieces, box)
     try:
         for piece in pieces:  # each figure read once more from a close-up of its box
             page_reader_figures.refine(client, pdf_bytes, number, piece, model=out.model, exam=exam)
@@ -225,10 +225,10 @@ def read_pages(
     first: int | None = None,
 ) -> dict[int, ReaderOutcome]:
     """Every page in `pages` read. `first` is the first page of the document as it is converted:
-    it keeps its running head (`page_reader_build.keep_head`). A page that raises anything but
-    `BudgetExceeded`,
-    `ConfigError` or `UnknownModelError` (those propagate, as from every step) is an outcome
-    with reason "error": it goes to the image-page path."""
+    it keeps its running head and foot (`page_reader_build.keep_head`). A page that raises
+    anything but `BudgetExceeded`, `ConfigError` or `UnknownModelError` (those
+    propagate, as from every step) is an outcome with reason "error": it goes to the image-page
+    path."""
     outcomes: dict[int, ReaderOutcome] = {}
     total = len(pages)
     pool = ThreadPoolExecutor(max_workers=max(1, concurrency), thread_name_prefix="pagereader")

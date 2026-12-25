@@ -438,6 +438,7 @@ def struck_page() -> bytes:
         280: "Name:",
         340: "The answer is x = 12 and not 13 today.",
         430: "The room is hidden behind a rule that never shows.",
+        560: "Office hours are listed below",
     }
     for y, words in lines.items():
         page.insert_text((72, y), words, fontsize=12)
@@ -464,6 +465,8 @@ def struck_page() -> bytes:
     bar = pymupdf.Rect(hidden.x0, 430 - 4.2, hidden.x1, 430 - 3.0)
     page.draw_line((hidden.x0, 430 - 3.6), (hidden.x1, 430 - 3.6), width=0.6)
     page.draw_rect(bar, color=None, fill=(1, 1, 1))
+    # A divider that runs through a heading and on across the page.
+    page.draw_line((60, 560 - 3.6), (560, 560 - 3.6), width=0.6)
     # A ruled table whose last cell holds a struck date: a cell carries no runs.
     xs, ys = [72, 220, 368, 516], [600, 630, 660]
     for x in xs:

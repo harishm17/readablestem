@@ -136,6 +136,12 @@ def test_every_gold_equation_has_speech():
             r"(X\beta)^T",
             "open parenthesis cap X beta close parenthesis transpose",
         ),
+        (r"C^{0,\beta}", "cap C superscript 0 comma beta end superscript"),
+        (r"x^{\alpha}", "x superscript alpha"),
+        (
+            r"|\text{Perm}(n)|",
+            "vertical bar Perm open parenthesis n close parenthesis vertical bar",
+        ),
         (r"(1+Rh)^T", "open parenthesis 1 plus cap R h close parenthesis superscript cap T"),
         (
             r"(u^n)_{n \ge 0}",
@@ -203,6 +209,7 @@ def test_every_gold_equation_has_speech():
         # between two numbers the tilde is a range; a square apart at the end closes a proof
         (r"1 \sim 10", "1 to 10"),
         (r"a = b \quad \square", "a equals b, end of proof"),
+        (r"a=b\;\;c=d", "a equals b, c equals d"),
         (r"a + \square", "a plus square"),
         # a matrix whose size the dots leave open is given none
         (
