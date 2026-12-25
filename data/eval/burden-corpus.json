@@ -15,12 +15,12 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.38",
- "commit": "633453bc1c9d60dcd92c1ca0c40f68be0c0630a6",
+ "pipeline_version": "0.5.39",
+ "commit": "973d003c9394b2c031ee0052a963be0fa2c0f209",
  "provenance": {
-  "commit": "633453bc1c9d60dcd92c1ca0c40f68be0c0630a6",
+  "commit": "973d003c9394b2c031ee0052a963be0fa2c0f209",
   "clean": true,
-  "pipeline_version": "0.5.38",
+  "pipeline_version": "0.5.39",
   "render_version": 17,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",

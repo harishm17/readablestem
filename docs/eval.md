@@ -62,7 +62,7 @@ from $0.079, because long descriptions are now written. The report's cost leaves
 With it the three sections cost $0.891 at the normal price, $0.021 for each of the 43 pages: page order
 $0.430, figures $0.257, equations $0.204.
 
-Made again at 0.5.39 (2026-12-25, both at `@@`, a clean tree): every score is the one of 0.5.38.
+Made again at 0.5.39 (2026-12-25, both at `973d003c`, a clean tree): every score is the one of 0.5.38.
 Made again at 0.5.38 (2026-12-23, both at `29d5830d`, a clean tree): every score is the one of 0.5.37.
 At 0.5.37 (2026-12-22, both at `6377c72a`, a clean tree). Headings: every score the
 same (101 predicted, precision 0.950, recall 0.793, F1 0.865). Tables local: 192 of 197 tables found
