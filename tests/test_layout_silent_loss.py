@@ -19,6 +19,7 @@ from fixtures.handwriting.make_fixtures import (
 )
 from readablestem.core.types import Kind
 from readablestem.pipeline import layout, page_type
+from readablestem.pipeline.layout import access
 from readablestem.web import pdf_probe
 
 LETTER = (612.0, 792.0)
@@ -392,3 +393,35 @@ def test_a_compare_crop_covers_a_cut_word_with_an_overbar_on_its_line_only():
     covers = pdf_probe.cut_words(page, pymupdf.Rect(0, 0, edge, page.rect.height))
     assert covers
     assert max(cover.height for cover in covers) < 3 * 11
+
+
+@pytest.mark.parametrize("ink", ["0 g", "1 g"], ids=["black", "white"])
+def test_text_on_a_white_panel_is_left_out_only_when_it_is_white(ink):
+    # A large integral hangs below the box its font states. On a page painted white first, that
+    # box is all white and the sign was taken for text in the colour of what is behind it.
+    doc = pymupdf.open()
+    page = _page(doc, LETTER)
+    sign, font, plain = (doc.get_new_xref() for _ in range(3))
+    doc.update_object(sign, "<<>>")
+    doc.update_stream(sign, b"500 0 0 -2200 480 -1100 d1 0 -2200 480 1100 re f")
+    doc.update_object(
+        font,
+        "<< /Type /Font /Subtype /Type3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 500 800]"
+        " /FirstChar 126 /LastChar 126 /Widths [500]"
+        " /Encoding << /Type /Encoding /Differences [126 /integral] >>"
+        f" /CharProcs << /integral {sign} 0 R >> >>",
+    )
+    doc.update_object(plain, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    doc.xref_set_key(page.xref, "Resources", f"<< /Font << /F1 {plain} 0 R /F2 {font} 0 R >> >>")
+    content = doc.get_new_xref()
+    doc.update_object(content, "<<>>")
+    doc.update_stream(
+        content,
+        b"1 g 0 0 612 792 re f 0 g BT /F1 11 Tf 72 500 Td (The area under the curve is) Tj ET "
+        + ink.encode()
+        + b" BT /F2 11 Tf 240 500 Td (~) Tj ET",
+    )
+    doc.xref_set_key(page.xref, "Contents", f"{content} 0 R")
+    blocks = access.page_blocks(doc.tobytes(), 0)
+    read = "".join(s["text"] for b in blocks for ln in b.get("lines", ()) for s in ln["spans"])
+    assert "under the curve" in read and ("\u222b" in read) == (ink == "0 g")
