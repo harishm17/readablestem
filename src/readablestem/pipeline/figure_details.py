@@ -44,6 +44,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 
@@ -80,6 +81,7 @@ NOT_ENOUGH_CHECK = "page_reader.not_enough"
 NOT_ENOUGH_CODE = "description_not_enough"
 # A list item's marker in the stored text, and an ordered list's ("1. ", "2. ").
 LIST_MARK = "\u2022 "
+DEEPER = "  "  # before the mark of an item inside an item, once for each depth
 # Program code in a transcription: the lines between two lines of three backticks, kept as
 # printed (the spaces that start each line included) and written as `<pre><code>`.
 CODE_FENCE = "```"
@@ -131,6 +133,7 @@ _FIGURE_LABEL = re.compile(
 def clean_long_description(text: str) -> str:
     """One paragraph per line, each as `validate.clean_alt` stores alt text (invisible
     format characters and bidi controls removed, spaces collapsed); blank lines dropped.
+    The spaces before a list item say what it stands in (`nested`) and are kept, two a depth.
     Lines between two fence lines (`CODE_FENCE`) are program code and are kept as written, the
     spaces that start a line included (invisible characters removed, tabs as four spaces, no
     trailing space); a fence left open is closed, and an empty one is dropped. A line with
@@ -146,7 +149,8 @@ def clean_long_description(text: str) -> str:
             elif one := _ONE_LINE_CODE.fullmatch(line.strip()):
                 out += _code_lines([one["code"].strip()])
             elif cleaned := clean_alt(line):
-                out.append(cleaned)
+                item = _LIST_LINE.match(line.expandtabs(2))
+                out.append(DEEPER * (len(item["deep"]) // len(DEEPER) if item else 0) + cleaned)
         elif line.strip() == CODE_FENCE:
             out += _code_lines(code)
             code = None
@@ -390,7 +394,12 @@ def has_details(figure: FigureFix | None) -> bool:
 
 # Maths inside a description: `\( ... \)` or `\[ ... \]` (the reader's own marks), written
 # as MathML. LaTeX that does not convert stays as its words, escaped.
-_NUMBERED = re.compile(r"(\d{1,3})\. ")
+_LIST_LINE = re.compile(rf"(?P<deep> *)(?:{LIST_MARK}|(?P<number>\d{{1,3}})\. )")
+
+
+def nested(line: str) -> str:
+    """A line of a list as it stands inside an item: two spaces deeper, and an item itself."""
+    return DEEPER + (line if _LIST_LINE.match(line) else f"{LIST_MARK}{line}")
 
 
 def maths_in(text: str | None) -> list[str]:
@@ -454,54 +463,90 @@ def has_code(text: str | None) -> bool:
     return any(is_code for is_code, _ in _lines_and_code(text))
 
 
-def _blocks(text: str | None) -> list[tuple[str, list[str]]]:
-    """A long description as blocks, in order: ("p", [line]), ("ul", items), ("ol", items) and
-    ("code", lines). A line starting "• " is a list item; two or more lines numbered "1. ",
-    "2. " in a row are an ordered list; lines between two fence lines (`CODE_FENCE`) are one
-    code block; any other line is a paragraph."""
-    blocks: list[tuple[str, list[str]]] = []
+@dataclass
+class _Item:
+    """A list item: its words, and the lists that stand inside it."""
+
+    text: str
+    lists: list[_List] = field(default_factory=list)
+
+
+@dataclass
+class _List:
+    ordered: bool
+    items: list[_Item] = field(default_factory=list)
+
+
+def _blocks(text: str | None) -> list[tuple[str, list[str]] | _List]:
+    """A long description as blocks, in order: ("p", [line]), ("code", lines) and lists. A
+    line starting "• " is a list item, and so are two or more lines numbered "1. ", "2. " in a
+    row; two spaces before an item (`nested`) put it inside the item above it, so a tree is
+    read as a tree. Lines between two fence lines (`CODE_FENCE`) are one code block; any other
+    line is a paragraph."""
+    blocks: list[tuple[str, list[str]] | _List] = []
+    path: list[_List] = []  # the list open at each depth
     for is_code, line in _lines_and_code(text):
+        found = None if is_code else _LIST_LINE.match(line)
+        if found is not None:
+            number = int(found["number"] or 0)
+            path = path[: len(found["deep"]) // len(DEEPER) + 1]
+            depth = min(len(found["deep"]) // len(DEEPER), len(path))
+            goes_on = (
+                depth < len(path)
+                and path[depth].ordered == bool(number)
+                and number in (0, len(path[depth].items) + 1)
+            )
+            if goes_on or number in (0, 1):
+                if not goes_on:
+                    path = [*path[:depth], _List(ordered=bool(number))]
+                    if depth:
+                        path[depth - 1].items[-1].lists.append(path[depth])
+                    else:
+                        blocks.append(path[0])
+                path[depth].items.append(_Item(line[found.end() :].strip()))
+                continue
+        path = []
         last = blocks[-1] if blocks else None
-        if is_code:
-            if last is not None and last[0] == "code":
-                last[1].append(line)
-            else:
-                blocks.append(("code", [line]))
-            continue
-        number = _NUMBERED.match(line)
-        if line.startswith(LIST_MARK):
-            item = line[len(LIST_MARK) :].strip()
-            if last is not None and last[0] == "ul":
-                last[1].append(item)
-            else:
-                blocks.append(("ul", [item]))
-        elif number and int(number[1]) == (len(last[1]) + 1 if last and last[0] == "ol" else 1):
-            item = line[number.end() :].strip()
-            if last is not None and last[0] == "ol":
-                last[1].append(item)
-            else:
-                blocks.append(("ol", [item]))
+        if not is_code:
+            blocks.append(("p", [line.strip()]))
+        elif isinstance(last, tuple) and last[0] == "code":
+            last[1].append(line)
         else:
-            blocks.append(("p", [line]))
-    # a lone "1. " line is a paragraph, not a list of one
-    return [
-        ("p", [f"1. {items[0]}"]) if kind == "ol" and len(items) < 2 else (kind, items)
-        for kind, items in blocks
-    ]
+            blocks.append(("code", [line]))
+    return blocks
+
+
+def _list_html(block: _List) -> str:
+    """A list and the lists inside its items. A lone "1. " numbers nothing: it is a bullet's
+    words inside a list, a paragraph on its own (`long_description_html`)."""
+    alone = block.ordered and len(block.items) == 1
+    kind = "ol" if block.ordered and not alone else "ul"
+    items = "".join(
+        f"<li>{'1. ' if alone else ''}{rich_text(item.text)}"
+        f"{''.join(_list_html(inner) for inner in item.lists)}</li>"
+        for item in block.items
+    )
+    return f"<{kind}>{items}</{kind}>"
 
 
 def long_description_html(text: str | None) -> str:
     """The long description: paragraphs and lists, each line's maths as MathML."""
     parts: list[str] = []
-    for kind, items in _blocks(text):
+    for block in _blocks(text):
+        if isinstance(block, _List):
+            first = block.items[0]
+            if block.ordered and len(block.items) == 1 and not first.lists:
+                parts.append(f"<p>1. {rich_text(first.text)}</p>")
+            else:
+                parts.append(_list_html(block))
+            continue
+        kind, lines = block
         if kind == "code":
-            wide = max(len(line) for line in items) > CODE_WIDE_CHARS
+            wide = max(len(line) for line in lines) > CODE_WIDE_CHARS
             stop = ' tabindex="0" role="group" aria-label="Program code"' if wide else ""
-            parts.append(f"<pre{stop}><code>{escape_text(chr(10).join(items))}</code></pre>")
-        elif kind == "p":
-            parts.append(f"<p>{rich_text(items[0])}</p>")
+            parts.append(f"<pre{stop}><code>{escape_text(chr(10).join(lines))}</code></pre>")
         else:
-            parts.append(f"<{kind}>{''.join(f'<li>{rich_text(i)}</li>' for i in items)}</{kind}>")
+            parts.append(f"<p>{rich_text(lines[0])}</p>")
     return "".join(parts)
 
 

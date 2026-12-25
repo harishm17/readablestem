@@ -105,7 +105,7 @@ def test_a_list_item_that_holds_only_a_nested_list_keeps_its_printed_label() -> 
         '<li data-label="(ii)">Second part words here.</li></ol></li></ol></page_html>'
     )
     items = [e.list_marker for e in _built(answer).elements if e.kind is Kind.LIST_ITEM]
-    assert items == ["1. (i)", "(ii)"]
+    assert items == ["1.", "(i)", "(ii)"]
 
 
 @pytest.mark.parametrize("shaded", [False, True])

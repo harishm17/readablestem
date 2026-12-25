@@ -217,7 +217,7 @@ def _said(built: Built) -> list[str]:
             '<figure data-role="diagram"><p class="summary">A key.</p><div class="long">'
             "<p>Two groups.</p><p>Above them:</p><ul><li>Sun<ul><li>Mars</li></ul></li>"
             "<li>Moon</li></ul></div></figure>",
-            ["figure: Two groups.\nAbove them:\n• Sun\n• Mars\n• Moon"],
+            ["figure: Two groups.\nAbove them:\n• Sun\n  • Mars\n• Moon"],
         ),
         # a caption beside its table or figure is its caption
         (
@@ -1404,15 +1404,16 @@ MATRIX_ANSWER = (
     '<span class="tn" data-kind="look">margin note</span></p>'
     '<p>Pour <mark class="unsure" data-alt="three">five</mark> cups.</p>'
     '<p data-medium="handwritten">Pencil words.</p>'
-    '<ol><li data-label="(a)">First item</li><li>Second item</li></ol>'
+    '<ol><li data-label="(a)">First item</li><li>Second item</li>'
+    '<li data-medium="handwritten">Pencil item</li></ol>'
     "<p>\\[ a = b + c \\]</p>"
     '<table class="data"><thead><tr><th>cup</th><th>count</th></tr></thead><tbody><tr>'
-    '<td>tea</td><td>cellword <span class="tn" data-kind="look">cell look</span></td></tr>'
+    '<td>tea \\(q\\)</td><td>cellword <span class="tn" data-kind="look">cell look</span></td></tr>'
     "</tbody></table>"
     '<figure data-role="plot" data-enough="no" data-needs="read the slope">'
     '<figcaption>Fig 1 Steam <span class="blank">___</span> capword</figcaption>'
     '<p class="summary">A rising line.</p>'
-    '<div class="long">It rises from zero.</div>'
+    '<div class="long">It rises from zero.<ul><li>stem<ul><li>leaf</li></ul></li></ul></div>'
     '<ul class="facts"><li data-kind="label" data-basis="printed">axis t</li>'
     '<li data-kind="value" data-basis="estimated">about 3 at the end</li></ul></figure>'
     '<pre data-kind="algorithm">for x in xs do\n  y = x\nend for</pre>'
@@ -1466,7 +1467,7 @@ READER = {
             "listen": ("Equation: a equals b plus c",),
         }
     ],
-    "table_cell": [said("cellword")],
+    "table_cell": [said("cellword"), {"listen": ("tea q",)}],
     "figure": [
         {
             "html": ('raw:alt="A rising line."',),
@@ -1475,13 +1476,20 @@ READER = {
             "listen": ("A rising line.",),
         },
     ],
-    "figure_details": [said("It rises from zero.", "axis t", "about 3 at the end"), figure_fields],
+    "figure_details": [
+        said("It rises from zero.", "stem", "leaf", "axis t", "about 3 at the end"),
+        {"html": ("raw:<li>stem<ul><li>leaf</li></ul></li>",)},  # a tree is read as a tree
+        figure_fields,
+    ],
     "algorithm": [said("for x in xs do")],
     "program": [said("print(x)")],
     "footnote_glossary": [said("Footnote words.", "Meaning words.")],
     "notes": [said("Transcriber's note: margin note end note", "cell look end note")],
     "doubts": [said("five"), raised_doubt],
-    "medium": [said("Handwritten text follows.", "Pencil words.", "Printed text follows.")],
+    "medium": [
+        said("Handwritten text follows.", "Pencil words.", "Printed text follows."),
+        {"listen": ("Handwritten text follows. Pencil item",)},
+    ],
     "styles": [STYLES],
     "struck": [said("deleted: struck end deleted")],
     "blanks": [said("blank", "Checkbox, not checked:", "Fig 1 Steam blank capword")],
@@ -1605,7 +1613,10 @@ def matrix_review() -> Any:
 
 
 # What a producer says where its page's words are not the page reader's.
-WORDS = {"layout": {"footnote_glossary": [said("Footnote words.")]}}
+WORDS = {
+    "layout": {"footnote_glossary": [said("Footnote words.")], "table_cell": [said("cellword")]},
+    "image_page": {"table_cell": [said("cellword")]},
+}
 CANNOT = {
     "layout": {
         "equation": "layout finds the box; the reading is the equation step's, a model call",

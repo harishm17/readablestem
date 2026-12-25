@@ -2351,7 +2351,7 @@ class _Walker:
         numbered one with "1. ", so the structure is stored with the words (`figure_details`);
         its notes onto `held`. The description's own printed label starts its words; a list's
         is a line before its items. Everything keeps its order, and the items of a list in an
-        item follow that item."""
+        item follow that item, two spaces deeper."""
         lines: list[str] = []
         loose: list[str] = [self._lead(node)]
 
@@ -2385,6 +2385,8 @@ class _Walker:
                 if not any(c is one for one in inner)
             )
             below = [line for one in inner for line in self._list_lines(one, held)]
+            if image_page._clean_literal(words):  # (else they stand in the item's place)
+                below = [figure_details.nested(line) for line in below]
             items.append((li, image_page._clean_literal(words), below))
         items = [item for item in items if item[1] or item[2]]
         lines = [label] if items and (label := self._label(node)) else []

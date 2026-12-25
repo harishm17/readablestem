@@ -146,6 +146,16 @@ def test_every_gold_equation_has_speech():
             "power 1 divided by 2 end power",
         ),
         (r"5\ \text{mol K}", "5 moles cap K"),
+        (r"8.3\ \text{J mol}^{-1}\text{ K}^{-1}", "8.3 joules per mole kelvin"),
+        # between two numbers the tilde is a range; a square apart at the end closes a proof
+        (r"1 \sim 10", "1 to 10"),
+        (r"a = b \quad \square", "a equals b, end of proof"),
+        (r"a + \square", "a plus square"),
+        # a matrix whose size the dots leave open is given none
+        (
+            r"\begin{bmatrix} 1 & \cdots \\ \vdots & 4 \end{bmatrix}",
+            "the matrix; row 1: 1, dot dot dot; row 2: vertical dots, 4; end matrix",
+        ),
         # a comma between thousands is the number's, between two numbers a comma
         (r"30{,}000 + 1,234", "30,000 plus 1 comma 234"),
     ],

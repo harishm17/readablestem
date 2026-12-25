@@ -839,6 +839,14 @@ def text_stats(
     return stats
 
 
+def covered_origins(page: pymupdf.Page) -> set[tuple[int, int]]:
+    """`TextStats.covered` of a page read outside layout: the origins (`origin_key`) of the
+    characters whose span looks visible and that nobody sees. The boxes are the fitted ones
+    (`glyph_boxes`): a large integral hangs below the box its font states."""
+    raw = glyph_boxes.raw_blocks(page)
+    return text_stats(page, raw, image_boxes(page)[0], page_drawings(page)).covered
+
+
 def _hide(
     stats: TextStats, origins: Iterable[tuple[int, int]], *, seen_by_nobody: bool = False
 ) -> None:

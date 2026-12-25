@@ -340,12 +340,27 @@ def render_box_at(
 
 def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
     """The blocks of the page's own text layer as PyMuPDF's "dict" extraction gives them
-    (lines, spans, fonts, sizes, origins), default flags. Same document cache, turn and lock
-    as `render_page`; [] for a page the file does not have."""
+    (lines, spans, fonts, sizes, origins), default flags, without the characters nobody sees
+    although their span looks visible: under a picture or a fill painted later, or in the
+    colour of what is behind them (`page_type.covered_origins`, what layout leaves out too).
+    Same document cache, turn and lock as `render_page`; [] for a page the file does not
+    have."""
     with _cached_page(pdf_bytes, page) as sheet:
         if sheet is None:
             return []
-        return list(sheet.get_text("dict")["blocks"])
+        covered = page_type.covered_origins(sheet)
+        if not covered:
+            return list(sheet.get_text("dict")["blocks"])
+        raw = sheet.get_text("rawdict")["blocks"]
+        for block in raw:
+            for line in block.get("lines", ()):
+                for span in line["spans"]:
+                    span["chars"] = [
+                        c for c in span["chars"] if page_type.origin_key(c["origin"]) not in covered
+                    ]
+                    span["text"] = "".join(c["c"] for c in span["chars"])
+                line["spans"] = [span for span in line["spans"] if span["chars"]]
+        return list(raw)
 
 
 def page_rotation(pdf_bytes: bytes, page: int) -> int:

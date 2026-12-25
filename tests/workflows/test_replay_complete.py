@@ -11,6 +11,7 @@ the recording it writes is what that replay reads.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -18,7 +19,9 @@ import harness
 import pytest
 
 from readablestem.eval import corpus
+from readablestem.models import question
 from readablestem.ops import step_report
+from readablestem.proof.bundle import dump_line
 from readablestem.web import step_facts
 from readablestem.web.db import session_scope
 
@@ -79,9 +82,15 @@ def test_every_corpus_file_converts_from_the_recording(
 
 @pytest.mark.skipif(harness.MODE != "offline", reason="a refresh records what the tests ask")
 def test_a_question_that_changed_since_the_recording_fails_by_name(tmp_path: Path) -> None:
-    # The same file, asked with less thinking than the recording was made with.
-    changed = {"anthropic_step_models": {"page_reader": "claude-sonnet-5-6:low"}}
-    site = harness.ReplaySite(tmp_path, model_answers_offline=True, **changed)
+    # The same file, from a recording made with less thinking than the app now asks for.
+    site = harness.ReplaySite(tmp_path)
+    recording = site.ctx.settings.model_answers_file
+    assert recording is not None
+    rows = [json.loads(line) for line in recording.read_text(encoding="utf-8").splitlines()]
+    for row in rows:
+        row["q"]["effort"] = "low"
+        row["k"] = question.key_of(row["q"])
+    recording.write_text("".join(dump_line(row) + "\n" for row in rows), encoding="utf-8")
     try:
         with pytest.raises(pytest.fail.Exception, match=r"effort .* recorded, .* asked"):
             site.convert(ENTRY)
