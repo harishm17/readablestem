@@ -37,7 +37,7 @@ STRIKE_LOW, STRIKE_HIGH = 0.25, 0.65  # of a glyph's height, measured up from it
 STRIKE_MAX_SIZE_SHARE = 0.12  # of the text's size
 STRIKE_MIN_CROSSED = 0.5  # of the glyphs the line touches
 STRIKE_X_SLACK = 0.5  # pt: a glyph whose middle is this close to a line's end is under it
-STRIKE_REACH_EM = 1.5  # a line ends this far (x the text's size) past what it strikes, or less
+STRIKE_REACH_EM = 0.5  # a line ends this far (x the text's size) past what it strikes, or less
 STRIKE_COVER = 0.8  # share of what it strikes that the line reaches over
 
 BLANK_MIN_PT = 12.0  # a blank is at least this wide

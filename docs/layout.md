@@ -3433,8 +3433,8 @@ annotations only), and the quads of each StrikeOut annotation. A glyph is struck
   than 0.12 of its font size, and the rule crosses at least half of the glyphs of that row
   it touches. The glyphs whose vertical middle lies in the band of those it crosses are
   struck with them, so a rule drawn at x-height also covers the capitals and digits beside.
-  The rule must start and end where those glyphs do (1.5 times the font size is allowed, for
-  spaces struck with the words) and cover 80% of them: a divider or a chart's frame that runs
+  The rule must start and end where those glyphs do (half the font size is allowed, for a
+  space struck with the words) and cover 80% of them: a divider or a chart's frame that runs
   on across the page strikes nothing.
 
 A rule under the text (an underline) or under a blank ("Name: ____") crosses no glyph in
