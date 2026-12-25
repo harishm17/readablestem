@@ -31,6 +31,9 @@
   typed in one group (`\mathrm{SO_4}^{2-}`) no longer reads its charge as a power.
 - Speech 8: a circled dot as a subscript (`M_\odot`) is "sub sun". The page tells a screen reader the
   same for it and for an uncertainty (`intent`, written only from our own reading).
+- Listen keeps the space before a decimal with no zero ("equal to .95").
+- Database: the table of the emailed sign-in links (`login_links`, unused since 0.5.38) is dropped.
+  Going back past 0.5.38 needs `alembic downgrade a4d8e2f6b915` first.
 
 ## Pipeline 0.5.38, render 16, speech 7 (2026-12-24): the page reader can take every typed page, and the emailed sign-in link and the separate showcase are gone
 

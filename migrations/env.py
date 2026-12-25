@@ -14,7 +14,6 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from readablestem.web.database import TABLES_WITHOUT_A_MODEL
 from readablestem.web.db import Base
 
 config = context.config
@@ -63,18 +62,12 @@ def run_migrations_online() -> None:
         _run(connection)
 
 
-def _compared(name: str | None, type_: str, _parents: dict) -> bool:
-    """Alembic's `include_name`: which names of the database `alembic check` compares."""
-    return type_ != "table" or name not in TABLES_WITHOUT_A_MODEL
-
-
 def _run(connection) -> None:
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
         render_as_batch=connection.dialect.name == "sqlite",
         compare_type=True,
-        include_name=_compared,
     )
     with context.begin_transaction():
         context.run_migrations()

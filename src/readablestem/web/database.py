@@ -73,12 +73,6 @@ def ping(engine: Engine) -> bool:
 
 # --------------------------------------------------------------------------- migrations
 
-# Tables the migrations make that no model describes: nothing reads or writes them, and a
-# migration of a later release drops them (the release before still opens them). The schema
-# comparison (`migrations/env.py`) leaves them out. `login_links`: 0.5.37 deletes from it when
-# an account is deleted; the next release drops it, and this list with it.
-TABLES_WITHOUT_A_MODEL = frozenset({"login_links"})
-
 
 def alembic_ini_path() -> Path | None:
     """`alembic.ini` at the repository root (checkout or container image), if present."""

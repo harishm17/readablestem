@@ -547,7 +547,9 @@ in `railway.ts`, so `railway config apply` does not change that).
 - **From a clean `main` checkout:** `railway up --service web` uploads the working tree
   (`.dockerignore` applies), builds the Dockerfile, runs the pre-deploy migration, checks `/healthz`,
   then switches traffic. It deploys uncommitted files too, so run it from a clean tree. Deploy the
-  cron service the same way (`railway up --service cron`) after changes that touch `ops`.
+  cron service the same way (`railway up --service cron`) after changes that touch `ops`, and with
+  every release that has a migration, right after the web service: the cron job's older code would
+  still ask for what the migration removed.
   `.railwayignore` keeps `.claude/` and `.git/` out of the upload: a checkout that holds coding
   agents' worktrees is many gigabytes with them, and its upload failed in November 2026. If an
   upload from the checkout fails all the same, export the commit to an empty folder
