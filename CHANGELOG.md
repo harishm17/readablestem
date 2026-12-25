@@ -9,6 +9,17 @@
   table" and had no table.
 - One cell nobody could read no longer drops a whole table of estimated values: the cell says
   `[unclear]`.
+- A figure whose values are several tables (its panels) keeps all of them, each under its own caption.
+  Before, only the last one was kept.
+- The page reader's list items keep the numbers printed beside them ("3.1") in a list with bullets too;
+  a passage in another language says which one; a footnote and its mark are linked both ways, as on
+  pages the layout reads; the lists and paragraphs of a figure's long description keep their order.
+- The reader's prompt (version 2) asks for footnotes, languages and where a figure's values come from,
+  for short descriptions of photographs that only illustrate, and for a note only where a student would
+  miss something without it. No close-up is taken of such a photograph.
+- Text nobody can see on a page (no ink, or under 2 points) is no longer sent with the page's picture.
+- A new account can use at most $1 of a day's model budget, so one account cannot use up what all new
+  accounts share.
 - Review: "Add the data table" and "Add the estimated values" are gone. The card shows the table as
   students get it, and "Remove the data table" stays. Stored results and records still open.
 

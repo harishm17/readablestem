@@ -55,13 +55,13 @@ if TYPE_CHECKING:
 
 PROMPT_NAME: Final = "page_reader"
 PROMPT: Final = load_prompt(PROMPT_NAME)
-PROMPT_VERSION: Final = PROMPT.version  # "page_reader-30bfbe08": the first 8 hex digits
+PROMPT_VERSION: Final = PROMPT.version  # "page_reader-abed8688": the first 8 hex digits
 # of the SHA-256 of the prompt text (v8; v7 was a830f4b0). A changed prompt is held back by
 # `MEASURED`.
 # The (model, prompt version) pairs the reader may run on (docs/page-reader.md, "What was
 # measured"). `config.Settings` refuses to start with the reader on for any
 # other pair; add a pair only with the measurement that earns it.
-MEASURED: Final = frozenset({("claude-sonnet-5-6", "page_reader-30bfbe08")})
+MEASURED: Final = frozenset({("claude-sonnet-5-6", "page_reader-abed8688")})
 
 STEP: Final = "page_reader"
 DPI: Final = 200
