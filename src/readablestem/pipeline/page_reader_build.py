@@ -25,7 +25,8 @@ step, the review) is unchanged:
   as maths (a mixed cell is one LaTeX line with `\\text{}` around its words);
 - a figure is today's `FigureFix`: the summary is the alt text, the long description and the
   facts are its long description (a formula in them is read as its speech text), `table.data`
-  is its data table; `data-enough="no"` is a decision (`description_not_enough`);
+  is its data table, and a further one is in `more_tables`; `data-enough="no"` is a decision
+  (`description_not_enough`);
 - text marks: `del` and `\\cancel` are the struck run, `strong`, `em`, `code`, `mark`, `br`,
   `blank` and `checkbox` are runs of their kinds; `data-medium` is pushed down to the elements
   of the block it is on (`Element.medium`); `data-src` is kept on the element as a hint, and
@@ -150,6 +151,9 @@ _FLOW_HOLDERS = frozenset({"#root", "div", "details", "summary", "thead", "tbody
 _INLINE = frozenset({"em", "strong", "span", "mark", "del", "code", "br"})
 # Elements that are blocks: where one stands in words read as one text (a cell, a heading, a
 # caption), its words are parted from the words around it (`_Walker._inline_node`, `plain`).
+# The term of a glossary entry among the entry's words (`_Walker.definitions`): no tag of the
+# reader's.
+_TERM = "#term"
 _BLOCK_LEVEL = (
     _FLOW_HOLDERS - {"#root"}
     | _HEADINGS
@@ -381,32 +385,32 @@ def keep_head(piece: Piece, frame: BBox) -> None:
     page. A head repeats what the document is (the course, the sheet's number, the day it is due),
     so it is read once, where the document starts, and left out of the pages after it. The words
     are the PDF's own lines, or the report's where those are the same characters (a raised "th" is
-    a line of its own in the PDF); words the page has already are not said twice."""
-    by_number = {line.number: line for line in piece.request.layer}
-    height = frame[3] - frame[1]
+    a line of its own in the PDF); words the page has already are not said twice. Only what the
+    report calls a head: a page number, a stamp and a line that is not on the page stay out."""
+    foot = frame[1] + _HEAD_BAND * (frame[3] - frame[1])
+    layer = {line.number: line for line in piece.request.layer if line.bbox[3] <= foot}
     said = _source_text(Node("#root", children=list(piece.answer.nodes)))
-    kept: list[int] = []
-    read: dict[int, str] = {}  # (by its first line: a head as the reader read it)
+    heads: dict[int, str] = {}  # (by the line each starts with)
+    cited: list[int] = []
     for entry in piece.answer.report.left_out:
-        cited = [n for n in _cited_lines(entry.get("where") or "") if n in by_number]
-        words = " ".join((entry.get("what") or "").partition(": ")[2].split())
-        printed = "".join(by_number[n].stored for n in cited)
-        if len(cited) > 1 and sorted("".join(words.split())) == sorted("".join(printed.split())):
-            read[min(cited)] = words
-            for number in cited[1:]:
-                by_number.pop(number)
-        for number in _cited_lines(entry.get("where") or ""):
-            line = by_number.get(number)
-            if line is None or line.bbox[3] - frame[1] > _HEAD_BAND * height:
-                continue
-            if sum(map(str.isalpha, line.stored)) > 2 and not _says(said, line.stored):
-                kept.append(number)
-                said += f" {line.stored}"
-    if kept:
-        words = ", ".join(
-            read.get(n) or " ".join(by_number[n].stored.split()) for n in sorted(kept)
-        )
-        source = ",".join(f"L{n}" for n in sorted(kept))
+        what, why = entry.get("what") or "", entry.get("why") or ""
+        if "head" not in f"{what} {why}".lower():
+            continue
+        lines = [n for n in _cited_lines(entry.get("where") or "") if n in layer]
+        new = [n for n in lines if n not in cited and not _says(said, layer[n].stored)]
+        printed = " ".join(layer[n].stored for n in new)
+        if sum(map(str.isalpha, printed)) < 3:
+            continue
+        read = " ".join(what.partition(": ")[2].split())
+        if new != lines or sorted(read.replace(" ", "")) != sorted("".join(printed.split())):
+            words = [" ".join(layer[n].stored.split()) for n in new]
+            read = ", ".join(w for w in dict.fromkeys(words) if w != piece.answer.report.page_label)
+        heads[new[0]] = read
+        cited += new
+        said += f" {printed}"
+    if heads:
+        words = ", ".join(heads[n] for n in sorted(heads))
+        source = ",".join(f"L{n}" for n in sorted(cited))
         piece.answer.nodes.insert(0, Node("p", {"data-src": source}, children=[words]))
 
 
@@ -612,6 +616,7 @@ class _Text:
     raw: bool = False  # code: whitespace is kept as printed
     # A table cell keeps its formulas as LaTeX, not as elements: (offset in `text`, LaTeX).
     maths: list[tuple[int, str]] | None = None
+    term_end: int | None = None  # where the term of a glossary entry ends (`_TERM`)
 
     def add(self, piece: str) -> None:
         if not piece:
@@ -887,6 +892,10 @@ class _Walker:
                 out.refs.append((start, len(out.text), shown))
             return
         start = len(out.text)
+        if tag == _TERM:
+            self.inline(node.children, parent_id, box, out)
+            out.term_end = len(out.text)
+            return
         if tag == "mark" and "unsure" in node.classes:
             self.inline(node.children, parent_id, box, out)
             alt = image_page._clean_literal(node.attrs.get("data-alt", ""))
@@ -1018,6 +1027,9 @@ class _Walker:
             return f"{lead} {inline_text.BLANK_WORDS} "
         if node.tag == "span" and "checkbox" in node.classes:
             return f"{lead} {inline_text.CHECKBOX_WORDS['not checked']}"
+        if node.tag == "span" and "noteref" in node.classes:  # ("Figure 1" and note 2: no 12)
+            shown = _note_key(image_page._clean_literal(_source_text(node)))
+            return f"{lead} (note {shown})" if shown else lead
         # (a block in it is parted from the words around it: "Heat." and "Wait." do not run on)
         parts: list[str] = []
         for child in node.children:
@@ -1338,6 +1350,8 @@ class _Walker:
         if kind is Kind.HEADING:
             reasons.append(f"{layout.REASON_IMAGE_HEADING}{min(6, max(1, level or 1))}")
         fields: dict[str, object] = dict(extra or {})
+        if out.term_end:
+            fields["term_end"] = out.term_end
         if kind is Kind.PARAGRAPH and ctx.role == "aside":
             fields["role"] = "aside"
         if ctx.lang:
@@ -1542,9 +1556,16 @@ class _Walker:
                 head = f"{head}{self._lead(node)}"
                 mine.append(node)
         index = 0
+        items = [c for c in node.children if isinstance(c, Node) and c.tag == "li"]
+        numbered = ordered and any(map(_has_label, items))
         for child in node.children:
             taken = False
-            if isinstance(child, Node) and child.tag == "li":
+            if numbered and not head and child is items[0] and not _has_label(child):
+                # (no number is printed at the first of numbered items: it is the end of one that
+                # began on the page before)
+                index += 1
+                self.blocks(items[0].children, ctx)
+            elif isinstance(child, Node) and child.tag == "li":
                 index += 1
                 # (answer choices with no printed letter are given none)
                 counted = ordered and "options" not in node.classes
@@ -1670,19 +1691,14 @@ class _Walker:
                     "p",
                     attrs,
                     children=[
-                        said,
-                        *(term.children if term else []),
+                        *([Node(_TERM, children=[said, *term.children])] if term else [said]),
                         " ",
                         self._lead(child),
                         self._lead(first) if first is not child else "",
                         *own,
                     ],
                 )
-                end = len(said) + len(term.text()) if term is not None else None
-                element = self.text_block(joined, Kind.PARAGRAPH, ctx.of(child))
-                if element is not None and end:
-                    at = next(i for i, e in enumerate(self.builder.elements) if e.id == element.id)
-                    self.builder.elements[at] = element.model_copy(update={"term_end": end})
+                self.text_block(joined, Kind.PARAGRAPH, ctx.of(child))
                 self._inside(after, within.of(child))
                 term, entry = None, term is not None
         if term is not None:
@@ -2709,30 +2725,53 @@ def _worded(node: Node | str) -> bool:
     return isinstance(node, Node) or bool(node.strip())
 
 
-def _join_at_cut(top: list[Node | str], bottom: list[Node | str]) -> bool:
-    """What runs over the cut of a page read in two halves, written once: the first paragraph
-    of the bottom half goes onto the paragraph, list item or figure caption that ends the top
-    half, when its words go on by layout's test (`joins.text_goes_on`)."""
-    first = next(filter(_worded, bottom), None)
-    last = next(filter(_worded, reversed(top)), None)
-    if not isinstance(first, Node) or first.tag != "p" or first.classes:
-        return False
+def _last_words(last: Node | str | None) -> Node | None:
+    """The paragraph, list item or caption that ends a block."""
     while isinstance(last, Node) and last.tag in {"ul", "ol", "li", "div", "figure"}:
         inside = last.find("figcaption") if last.tag == "figure" else last.children
         end = next(filter(_worded, reversed(inside)), None)
         if last.tag == "li" and (isinstance(end, str) or (end is not None and end.tag in _INLINE)):
             break
         last = end if isinstance(end, Node) else None
-    if not isinstance(last, Node) or last.tag not in {"p", "li", "figcaption"} or last.classes:
-        return False
-    if last.attrs.get("data-medium") != first.attrs.get("data-medium"):
+    ends = isinstance(last, Node) and last.tag in {"p", "li", "figcaption"} and not last.classes
+    return last if isinstance(last, Node) and ends else None
+
+
+def _runs_on(last: Node, first: Node) -> bool:
+    """Do the words of `first` go on from those of `last`? A block with a printed label of its
+    own, or in another hand or language, starts there."""
+    alike = all(last.attrs.get(a) == first.attrs.get(a) for a in ("data-medium", "lang"))
+    if not alike or first.attrs.get("data-label"):
         return False
     before, after = (
         re.sub(r"\\\(.*?\\\)", "\u27e6eq:cut\u27e7", n.text(), flags=re.S) for n in (last, first)
     )
-    if not text_goes_on(before, after):
+    return text_goes_on(before, after)
+
+
+def _join_at_cut(top: list[Node | str], bottom: list[Node | str]) -> bool:
+    """What runs over the cut of a page read in two halves, written once: the first paragraph
+    of the bottom half goes onto the paragraph, list item or figure caption that ends the top
+    half, when its words go on by layout's test (`joins.text_goes_on`). A figure or a table at
+    the cut is looked past, to the words before it; when those and a caption could both take the
+    words, neither does (as over a page break, `page_joins`)."""
+    first = next(filter(_worded, bottom), None)
+    if not isinstance(first, Node) or first.tag != "p" or first.classes:
         return False
-    last.children = [*last.children, " ", *first.children]
+    ends: list[Node | None] = []
+    for block in filter(_worded, reversed(top)):
+        ends.append(_last_words(block))
+        if not isinstance(block, Node) or block.tag not in {"figure", "table"}:
+            break
+    open_ends = [end for end in ends if end is not None and _runs_on(end, first)]
+    if len(open_ends) != 1:
+        return False
+    last = open_ends[0]
+    # (a word cut at a hyphen is one word)
+    space = "" if re.search(r"[^\W\d_]-\s*$", last.text()) else " "
+    if not space and isinstance(last.children[-1], str):
+        last.children[-1] = last.children[-1].rstrip()
+    last.children = [*last.children, space, *first.children]
     cited = [n.attrs.get("data-src", "") for n in (last, first)]
     if last.tag != "figcaption" and all(map(_cited_lines, cited)):
         last.attrs = {**last.attrs, "data-src": ",".join(cited)}  # (one text layer for both)

@@ -141,7 +141,7 @@ MAX_DEPTH = 64
 #    times parts are not joined into one unit name.
 # 7: chemistry is decided once, where the MathML gets its shape (`chem_mathml.has_evidence`), and
 #    the reading follows it: a formula typed in one group (`\\mathrm{S_8}`, `\\ce{O2}`) is said as
-#    one, "S 8". A bold digit that is a symbol (`\\mathbf{0}`) is said "bold 0".
+#    one, "S 8". A bold number (`\\mathbf{0}`) is said "bold 0".
 # 8: a value with its uncertainty (`36^{+5}_{-4}`) is "36, plus 5, minus 4", not a subscript and a
 #    power; a unit with a Greek letter typed outside its text group (`5\\,\\mu\\text{m}`,
 #    `5\\,\\Omega`) is the unit (`mathml_shape`, rule 8); a numbered charge says "charge" ("S O 4
@@ -229,6 +229,8 @@ SYMBOLS = {
     "]": "close bracket", "{": "open brace", "}": "close brace", "|": "vertical bar",
     "‖": "double vertical bar", "│": "vertical bar", "║": "double vertical bar",
     "⟨": "open angle bracket", "⟩": "close angle bracket",
+    "⟦": "open double bracket", "⟧": "close double bracket",
+    "⨌": "quadruple integral", "⨏": "average integral",
     "⌊": "open floor", "⌋": "close floor", "⌈": "open ceiling", "⌉": "close ceiling",
     ",": "comma", ";": "semicolon", ":": "colon", ".": "period", "?": "question mark",
     "‥": "dot dot",
@@ -260,6 +262,7 @@ _FUNCTION_WORDS = {
 LARGE_OPERATORS = {
     "∑": "sum", "∏": "product", "∐": "coproduct", "∫": "integral", "∬": "double integral",
     "∭": "triple integral", "∮": "closed integral", "⋃": "union", "⋂": "intersection",
+    "⨌": "quadruple integral", "⨏": "average integral",
     "⨁": "circled plus", "⨂": "circled times", "⋁": "big vee", "⋀": "big wedge",
     "∯": "closed surface integral", "∰": "closed volume integral",
 }  # fmt: skip
@@ -276,6 +279,7 @@ FUNCTIONS = {name: _FUNCTION_WORDS[name] for name in sorted(FUNCTION_NAMES - set
 # Two that TeX has no command for, and the spaced names `\liminf` and `\limsup` print.
 FUNCTIONS |= {"sech": "hyperbolic secant", "csch": "hyperbolic cosecant"}
 LIMIT_OPERATORS |= {"lim inf": "limit inferior", "lim sup": "limit superior"}
+LIMIT_OPERATORS |= {"inj lim": "direct limit", "proj lim": "inverse limit"}
 
 # mover accents: character -> (template); "{}" is the base.
 OVER_ACCENTS = {
@@ -414,6 +418,11 @@ def _join_slanted_fractions(row: ET.Element) -> None:
                 row.remove(used)
 
 
+def _plain(node: ET.Element) -> str:
+    """A token's text without its style (a bold number's digits)."""
+    return unicodedata.normalize("NFKC", node.text or "")
+
+
 def _join_thousands(row: ET.Element) -> None:
     """A number typed with a comma between its thousands is one number: the comma in braces of its
     own (`30{,}000`, how TeX is told so), or before a group no number starts with (`30,000`)."""
@@ -424,8 +433,8 @@ def _join_thousands(row: ET.Element) -> None:
         if (
             _local_name(first) == _local_name(group) == "mn"
             and _text_of(comma[0] if braced else comma) == ","
-            and re.fullmatch(r"[1-9]\d{0,2}(?:,\d{3})*", first.text or "")
-            and re.fullmatch(r"\d{3}(?:\.\d+)?" if braced else r"0\d\d(?:\.\d+)?", group.text or "")
+            and re.fullmatch(r"[1-9]\d{0,2}(?:,\d{3})*", _plain(first))
+            and re.fullmatch(r"\d{3}(?:\.\d+)?" if braced else r"0\d\d(?:\.\d+)?", _plain(group))
         ):
             first.text = f"{first.text},{group.text}"
             row.remove(comma)
@@ -683,6 +692,8 @@ def _speak_mi(node: ET.Element) -> list[str]:
     variant = _course_reading(text, node.get("mathvariant")) or VARIANT_PREFIX.get(
         node.get("mathvariant", "")
     )
+    if text == "%":
+        variant = None  # a bold "25%": the number says it is bold
     if text in FUNCTIONS and not (text in ELEMENTS and not node.get(APPLIED)):
         words = FUNCTIONS[text]  # `Pr` is the Prandtl number or an element until it has an argument
     elif node.get(_ARG):
@@ -1032,6 +1043,13 @@ _ANGLES = frozenset("abcnwxyzαβγθϑφϕψω")  # letters a degree sign gives
 _BEFORE = "before"
 
 
+def _per_degree(base: ET.Element, after: ET.Element) -> bool:
+    """A unit before the degree sign of a temperature: `\\text{J/g}^\\circ\\text{C}`."""
+    unit = base.tag == "mtext" or any(map(_upright, base.iter()))
+    scale = after.tag == "mtext" or any(map(_upright, after.iter()))
+    return unit and scale and _text_of(base)[-1:].islower() and _text_of(after)[:1] in set("CFK")
+
+
 def _upright(node: ET.Element) -> bool:
     return node.get("mathvariant") == "normal"
 
@@ -1150,11 +1168,11 @@ def _power_words(
     if (text in _DEGREE_SIGNS or letter_o) and sup.tag in _TOKENS:
         # A set's interior, a standard state (`A^\\circ`, `\\mu^\\circ`) are no number of degrees.
         letter = "" if base is None or _ends_bracket(base) else _text_of(_base_of(base))
-        angle = letter[:1] in _ANGLES or not letter[:1].isalpha()
-        angle = angle and (base is None or base.tag not in _OVER_UNDER)
+        angle = letter in _ANGLES or not letter[:1].isalpha()
+        angle = (angle and (base is None or base.tag not in _OVER_UNDER)) or before == "unit"
         return ["degrees"] if angle else ["superscript circle"]
-    if base is not None and (
-        before == "transpose" or _is_transpose(sup, base, multiplied=multiplied)
+    if before == "transpose" or (
+        base is not None and before != "index" and _is_transpose(sup, base, multiplied=multiplied)
     ):
         return ["transpose"]
     mark = _script_mark(sup)
@@ -1424,7 +1442,9 @@ def _mark_limits(kids: list[ET.Element]) -> None:
         row = list(kid[0]) if kid[0].tag == "mrow" else [*kids[:i], kid[0]]
         text = _mo_text(row[-1]) if row else None
         unpaired = text == "}" and not any(_mo_text(n) == "{" for n in row)
-        if unpaired or (text in {"|", "∣"} and not row[-1].get(_BAR_ROLE)):  # (not a norm)
+        # (a bar that closes one before it is an absolute value's or a norm's: `|a - b|_w^2`)
+        closes = sum(_mo_text(n) in {"|", "∣"} for n in row[:-1]) % 2 == 1
+        if unpaired or (text in {"|", "∣"} and not closes and not row[-1].get(_BAR_ROLE)):
             kid.set(_LIMITS, "1")
         elif text == "]" and sup not in {"T", "⊤", "′"} and not (sup == "2" and sub.isalpha()):
             opens = max((k for k, n in enumerate(row) if _mo_text(n) == "["), default=len(row))
@@ -2742,6 +2762,9 @@ def _mark_signs(kids: list[ET.Element]) -> None:
         elif kid.tag in {"msup", "msubsup"} and i + 1 < len(kids):
             if kid.get(_BEFORE) in {"index", "transpose"}:
                 continue
+            if _text_of(kid[-1]) in _DEGREE_SIGNS and _per_degree(kid[0], kids[i + 1]):
+                kid.set(_BEFORE, "unit")
+                continue
             if after in {"(", "[", "{"}:
                 kid.set(_BEFORE, "bracket")
             elif _text_of(kid[0]) in set("δΔε") and _text_of(_base_of(kids[i + 1])) in ELEMENTS:
@@ -2949,7 +2972,8 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
     letter that is lowered elsewhere (`v^i v_i`, `g^{\alpha\beta} g_{\beta\gamma}`) or stands on
     what a `d` is before (`dx^\alpha`); one that is a label on another letter (`w^l` beside
     `\delta^l`); a number where another letter has a 1, which nobody writes as a power
-    (`\mathbf{W}^2 \mathbf{h}^1`); and the electrons of a shell (`1s^2\,2p^6`)."""
+    (`\mathbf{W}^2 \mathbf{h}^1`; the terms of a sum in one small letter are powers,
+    `x^0 + x^1 + x^2`); and the electrons of a shell (`1s^2\,2p^6`)."""
     raised = [
         node
         for node in root.iter()
@@ -2985,32 +3009,59 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         subscripted, before = len(node) == 3, node.get(_BEFORE)
         if _is_label(node[-1], node[0], subscripted=subscripted, before=before):
             said.add(_text_of(node[-1]))
+    counted = [node[0] for node in raised if _text_of(node[-1]).isdigit()]
+    series = len(set(map(_text_of, counted))) == 1 and not _named(counted[0])
+    series = series and any(_mo_text(sign) == "+" for sign in root.iter("mo"))
     for node in raised:
+        if node.get(_BEFORE) == "unit":
+            continue
         text = _text_of(node[-1])
-        numbered = "1" in said and text.isdigit()
+        numbered = "1" in said and text.isdigit() and not series
         if ({text, text[:1]} & said and not text[:1].isupper()) or numbered:
             node.set(_BEFORE, "index")
 
 
 def _mark_transposes(root: ET.Element, rows: list[list[ET.Element]]) -> None:
-    r"""A T on a bracket is a transpose where the bracket stands before itself, a product a vector
-    makes only with its transpose (`(x - \mu)(x - \mu)^T`), and where another T of the expression
-    is one."""
+    r"""Mark each raised T the rest of the expression shows to be a transpose, or none. It is none
+    on a plain letter where T is an amount elsewhere (`\gamma^T V(s_T)`, `p^T q^{n - T}`). On a
+    small letter it is one where a factor follows (`w^T x`), on a bracket or a small letter where
+    the same stands before it, a product a vector makes only with its transpose
+    (`(x - \mu)(x - \mu)^T`), and on either where another T is one."""
     raised = [
         node
-        for node in root.iter("msup")
-        if len(node) > 1 and node[1].tag == "mi" and _text_of(node[1]) == "T"
+        for node in root.iter()
+        if node.tag in {"msup", "msubsup"} and node[-1].tag == "mi" and _text_of(node[-1]) == "T"
     ]
-    sure = any(_is_transpose(node[1], node[0]) for node in raised)
-    for row in rows:
-        for i, node in enumerate(row):
-            if not any(node is other for other in raised) or not _ends_bracket(node[0]):
-                continue
-            start = next((j for j in range(i) if _closes(row, j) == i), i)
-            here = "".join(map(_text_of, [*row[start:i], node[0]]))
-            before = "".join(map(_text_of, row[:start]))
-            if sure or (len(here) > 2 and before.endswith(here)):
-                node.set(_BEFORE, "transpose")
+    scripts = {id(node[-1]) for node in raised}
+    amount = any(
+        id(leaf) not in scripts and _text_of(leaf) == "T" and not leaf.get("mathvariant")
+        for leaf in root.iter("mi")
+    )
+    beside = {id(node): (row, i) for row in rows for i, node in enumerate(row)}
+    sure, open_ = False, []
+    for node in raised:
+        base, (row, i) = node[0], beside.get(id(node), ([node], 0))
+        bracket, letter = _ends_bracket(base), _text_of(base)
+        plain = base.tag == "mi" and not base.get("mathvariant") and not _upright(node[-1])
+        if not bracket and not _is_transpose(node[-1], base, multiplied=True):
+            continue
+        if plain and amount:
+            node.set(_BEFORE, "index")
+            continue
+        start = next((j for j in range(i) if _closes(row, j) == i), i)
+        here = "".join(map(_text_of, [*row[start:i], base]))
+        doubled = "".join(map(_text_of, row[:start])).endswith(here)
+        after = row[i + 1] if i + 1 < len(row) else None
+        factor = after is not None and (after.tag != "mo" or _mo_text(after) in _OPENERS)
+        array = next(base.iter("mtable"), None) is not None
+        proven = doubled or array or (not bracket and (not plain or letter.isupper() or factor))
+        sure = sure or proven
+        if proven:
+            node.set(_BEFORE, "transpose")
+        else:
+            open_.append(node)
+    for node in open_:
+        node.set(_BEFORE, "transpose" if sure else "index")
 
 
 def _closes(row: list[ET.Element], start: int) -> int | None:

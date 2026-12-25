@@ -182,7 +182,7 @@ def test_when_the_pool_is_spent_a_new_account_is_told_and_an_invited_person_is_n
         assert "Accounts that were invited are not affected" in refused.text
         page = " ".join(client.get("/app").text.split())
         assert "Conversions for new accounts are paused for today." in page
-        assert 'action="/jobs"' not in page
+        assert 'name="pdf"' not in page
 
         invited = env.client()
         login(invited, BOB)
@@ -219,11 +219,14 @@ def test_a_new_account_that_used_its_share_waits_and_others_go_on(tmp_path):
         other = env.client()
         login(other, BOB)  # a new account too
         served = job_id_from(upload(other, make_pdf(1)))
+        # What its calls hold is not spent: the account may still add documents.
+        env.ctx.guard.scoped(OPEN, waiting, env.job(waiting).user_id).reserve(0.5)
+        assert 'name="pdf"' in client.get("/app").text
         with session_scope(env.ctx.factory) as session:
             session.get(QuotaDay, (env.job(waiting).user_id, utc_today())).spent_usd = 0.5
         refused = upload(client, make_pdf(1))
         assert refused.status_code == 503 and refused.headers["retry-after"]
-        assert 'action="/jobs"' not in client.get("/app").text
+        assert 'name="pdf"' not in client.get("/app").text
         worker = env.worker()
         assert worker.run_once() == served and worker.run_once() is None
         with session_scope(env.ctx.factory) as session:

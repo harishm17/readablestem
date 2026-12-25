@@ -27,8 +27,8 @@
     also share a small part of the day's budget for model calls: when it is used up,
     conversions for new accounts pause until midnight UTC while others go on. Pages dense with
     equations use more of that share than plain pages, so it lasts for fewer of them. One new
-    account can use at most {{ "$%.2f"|format(open_user_usd) }} of it a day, about {{ (open_user_usd / dense_page_usd)|int }}
-    pages dense with equations or {{ (open_user_usd / typical_page_usd)|int }} ordinary ones. A document that reaches a
+    account can use at most {{ "$%.2f"|format(open_user_usd) }} of it a day, about {{ open_user_dense_pages }}
+    pages dense with equations or {{ open_user_pages }} ordinary ones. A document that reaches a
     limit part way keeps all its pages: the rest are converted without the model, and you can
     ask for them again the next day. New accounts
     are limited in number each day too.

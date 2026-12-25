@@ -56,7 +56,7 @@ if TYPE_CHECKING:
 PROMPT_NAME: Final = "page_reader"
 PROMPT: Final = load_prompt(PROMPT_NAME)
 PROMPT_VERSION: Final = PROMPT.version  # "page_reader-abed8688": the first 8 hex digits
-# of the SHA-256 of the prompt text (v8; v7 was a830f4b0). A changed prompt is held back by
+# of the SHA-256 of the prompt text. A changed prompt is held back by
 # `MEASURED`.
 # The (model, prompt version) pairs the reader may run on (docs/page-reader.md, "What was
 # measured"). `config.Settings` refuses to start with the reader on for any

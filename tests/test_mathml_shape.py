@@ -83,7 +83,11 @@ def _times_before_groups(mathml: str) -> list[str]:
     ("rule", "latex", "clean"),
     [
         ("function name", r"cos \theta + \mathrm{sin} x", lambda m: not _spelled(m)),
-        ("digits", r"\mathbf{3.3}\cdot\mathbf{10}^{18}", lambda m: not _styled_digits(m)),
+        (
+            "digits",
+            r"\mathbf{3.3}\cdot\mathbf{10}^{18}",
+            lambda m: "\U0001d7d1.\U0001d7d1" in m and "<mn>18<" in m,
+        ),
         ("an index", r"\mathbf{F_1}", lambda m: not _styled_digits(m)),
         # browsers draw only the letters themselves, not a variant attribute
         (

@@ -431,7 +431,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "back up (for example that it meets a legal standard).",
     # Tables in the output HTML (pipeline.html_checks, tables-step block)
     ("html.table_headers", "table_no_headers"): "A data table in the document has no header "
-    "cells, so screen readers cannot say what its values mean.",
+    "cells, so screen readers cannot say what its values mean. Mark a header on the table's card, "
+    "unless the page prints none.",
     ("html.table_header_scope", "th_without_scope"): "A header cell in a table does not say "
     "whether it labels a row or a column.",
     ("html.table_header_text", "empty_th"): "A header cell in a table is empty.",

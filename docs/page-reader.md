@@ -45,8 +45,8 @@ the decision on the result (`page_routes`):
 - **R2**, typed maths the equation step would read: a typed page with an equation element
   (inline or display, except a bold letter in running text). R2 pages are read whenever the
   setting is on, whatever the job's choice, so a typed page with maths is sent as a whole page.
-- **R3**, every other typed page, so that with `PAGE_READER_TYPED_PAGES=true` (default off, and
-  off in production) the reader takes every typed page with something on it. The reasons say what
+- **R3**, every other typed page, so that with `PAGE_READER_TYPED_PAGES=true` (the code's
+  default is off) the reader takes every typed page with something on it. The reasons say what
   is on the page, in this order: `typed_figure` (layout made a figure element that is not a handwriting region or a
   page image), `typed_table` (layout made a table element) and `text_layer_gaps` (the page's
   text holds a mark for a glyph the PDF has no Unicode value for, the mark that becomes
@@ -151,11 +151,11 @@ the student's page too, and is said to be approximate. The marks it makes where 
   needed about a third of the time and cover few of the real trouble spots (see below).
 - **One page note for words the build could not place.** A label the page prints (an answer
   option's number, a figure's tick) that the build could not place, words the reader wrote
-  outside its two answer parts (`outside_chars`), a chart's table that makes no grid or a second
-  one (`words_unplaced`), and a report that is missing or cannot be read (`report_unreadable`: what
+  outside its two answer parts (`outside_chars`), a chart's table that makes no grid
+  (`words_unplaced`), and a report that is missing or cannot be read (`report_unreadable`: what
   the reader said it left out is unknown) each leave the same one optional note, which says it is
   about the page. Everything else the reader writes is kept somewhere: words between blocks are a
-  paragraph, a block inside a list item or definition is a block after the item's words, blocks
+  paragraph, a block inside a list item or definition stays inside it, blocks
   in a cell are its lines, any part of a figure is a line of its long description, a caption
   beside a table or figure is its caption (else a paragraph), a plain table in a figure with a
   description is a table after the figure, and an element the build drops (a script, a `math`)
@@ -230,7 +230,7 @@ both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page wi
 also has handwriting or a picture on it, or whose text is drawn as outlines with a recognition
 layer. `PAGE_READER_SCANS` has its own privacy row (`page_reader_scans`), so a production start
 with it on before 2026-12-13 is refused.
-`PAGE_READER_TYPED_PAGES` (default off, off in production) lets the reader take R3 pages, so
+`PAGE_READER_TYPED_PAGES` (the code's default is off; on in production) lets the reader take R3 pages, so
 every typed page (`reader_route.reader_routes`, `typed_pages`; off, nothing new is stored). It is
 a setting of its own because it sends pictures of pages the privacy notice did not name before its
 row (`page_reader_typed`): a production start with it on before 2026-12-26 is refused. It matters

@@ -55,10 +55,10 @@ way. It is idempotent and changes no stored record.
    (`\\mathrm{min}`, `\\mathit{min}`) only when a group opens after it (a bracket, a `\\left(`
    group, a bar: `2\\mathrm{min}(a,b)`), so `5\\,\\mathrm{min}` stays minutes. A chemical formula
    (`intent`) has none.
-2. One bold digit is a symbol, as one bold letter is: `\\mathbf{0}` is the zero vector and
-   `\\mathbf{1}` the vector of ones. A longer number is a value and a number in a script an
-   index (`\\mathbf{F_1}` is `\\mathbf{F}_1`): neither is styled, plain digits and no
-   `mathvariant` on the `mn`. A double-struck one (the indicator) stays.
+2. A bold number is written in bold digits: `\\mathbf{0}` is the zero vector, and the bold
+   values of a list may be the answer. A number in a script is an index (`\\mathbf{F_1}` is
+   `\\mathbf{F}_1`): plain digits. No `mathvariant` is left on an `mn` but a double-struck
+   one's.
 3. A `mathvariant` on an operator says nothing and goes.
 4. A prime in a superscript is an `<mo>`.
 5. Every `mtable` the LaTeX converter makes says what it is, `data-aligned-rows`: "true" for
@@ -107,8 +107,6 @@ import xml.etree.ElementTree as ET
 from readablestem.core.mathchars import (
     FUNCTION_APPLICATION,
     RELATIONS,
-    base_char,
-    char_variant,
     is_name_text,
     is_positive_width,
     styled_char,
@@ -275,10 +273,9 @@ def _bake_styles(node: ET.Element, inherited: str | None = None, *, script: bool
         return
     if _local(node) in _TOKENS:
         if variant and node.text:
-            if node.text.isdigit():  # one is a symbol, more a value (rule 2)
-                symbol = len(node.text) == 1 and not script
+            if _local(node) == "mn":  # (rule 2)
                 style = "bold" if variant in _BOLD_VARIANTS else variant
-                baked = styled_char(node.text, style) if symbol else node.text
+                baked = node.text if script else "".join(styled_char(c, style) for c in node.text)
             else:
                 baked = "".join(
                     ch if ch.isdigit() else styled_char(ch, variant) for ch in node.text
@@ -870,15 +867,6 @@ def _as_identifier(node: ET.Element) -> str:
     return node.tag[: len(node.tag) - len(_local(node))] + "mi"
 
 
-def _plain_digits(text: str) -> str:
-    return "".join(
-        base_char(ch)
-        if (variant := char_variant(ch)) and variant != "double-struck" and base_char(ch).isdigit()
-        else ch
-        for ch in text
-    )
-
-
 def _whole_equation_table(root: ET.Element) -> ET.Element | None:
     """The `mtable` that is the whole equation (an `mrow` or a `semantics` around it, which
     the page does not keep), or None."""
@@ -1047,8 +1035,6 @@ def normal_form(root: ET.Element) -> None:
     for node in root.iter():
         tag = _local(node)
         if tag == "mn":
-            if node.text and len(node.text) > 1:
-                node.text = _plain_digits(node.text)
             if node.get("mathvariant") not in (None, "double-struck"):
                 del node.attrib["mathvariant"]
         elif tag == "mo":

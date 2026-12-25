@@ -199,8 +199,9 @@ def _char_variant(ch: str) -> str | None:
 def _split_math_alphanumeric(text: str) -> tuple[str, str | None]:
     """U+1D42F (bold small v) -> ('v', 'bold'); a run of same-style letters too:
     U+1D41A U+1D42F U+1D420 ('avg' in bold) -> ('avg', 'bold'), as `\\mathbf{avg}` or a
-    bold <mtext> gives. (text, None) when any character is unstyled or the styles mix."""
-    chars = [ch for ch in text if not ch.isspace()]
+    bold <mtext> gives, and so does a number, whose point and commas have no style.
+    (text, None) when any character is unstyled or the styles mix."""
+    chars = [ch for ch in text if not (ch.isspace() or ch in ".,")]
     if not chars:
         return text, None
     variants = {_char_variant(ch) for ch in chars}

@@ -61,7 +61,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, case, delete, func, or_, select, update
+from sqlalchemy import ColumnElement, Select, and_, case, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -299,20 +299,27 @@ class DbSpendGuard:
         return max(0.0, self.open_user_cap_usd - used)
 
     def person_can_start(self, headroom_usd: float) -> ColumnElement[bool]:
-        """For a query that joins `User`: the job's owner is not a new account that has less
-        than `headroom_usd` left of its own share today. Its queued jobs wait for the next day."""
+        """For a query that joins `User`: the job's owner is not a new account that has
+        `used_share`. Its queued jobs wait for the next day."""
         if self.open_user_cap_usd is None:
             return User.id.is_not(None)
-        used_up = (
-            select(QuotaDay.user_id)
-            .where(
-                QuotaDay.user_id == User.id,
-                QuotaDay.day == self._today(),
-                QuotaDay.spent_usd >= self.open_user_cap_usd - headroom_usd,
-            )
-            .exists()
+        used_up = self._share_used(self.open_user_cap_usd - headroom_usd)
+        return or_(User.access_tier != OPEN, ~used_up.where(QuotaDay.user_id == User.id).exists())
+
+    def used_share(self, user_id: str, headroom_usd: float) -> bool:
+        """Has the new account `user_id` spent so much today that less than `headroom_usd` of its
+        share is left? What its calls hold does not count: most of a hold comes back."""
+        if self.open_user_cap_usd is None:
+            return False
+        used_up = self._share_used(self.open_user_cap_usd - headroom_usd)
+        with session_scope(self.factory) as session:
+            return session.scalar(used_up.where(QuotaDay.user_id == user_id)) is not None
+
+    def _share_used(self, spent_usd: float) -> Select[str]:
+        """The accounts whose jobs have spent `spent_usd` or more today."""
+        return select(QuotaDay.user_id).where(
+            QuotaDay.day == self._today(), QuotaDay.spent_usd >= spent_usd
         )
-        return or_(User.access_tier != OPEN, ~used_up)
 
     def _pool_is_the_limit(self, session: Session, day: date, amount_usd: float) -> bool:
         """After a refusal for the pool: would the day's cap alone have allowed it? (Read

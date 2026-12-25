@@ -695,7 +695,7 @@ class _Transcript:
         return "".join(
             c
             if isinstance(c, str)
-            else f" {self.math_speech(c, c.get('id'))} "
+            else f" {self.math_speech(c, c.get('id')) or NO_READING} "
             if c.tag == "math"
             else self._plain(c)
             for c in node.children

@@ -274,13 +274,9 @@ def render_inline_text(
 
 def hosts_notes(element: Element) -> bool:
     """Is a note of this element written inside its words (a paragraph, a list item, a text
-    cell), not after it (a heading, program code or pseudocode, display maths, a glossary entry,
+    cell, a glossary entry), not after it (a heading, program code or pseudocode, display maths,
     a table, a figure: `Renderer.block_notes`)?"""
-    return (
-        element.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM)
-        and not element.preformatted
-        and element.term_end is None
-    )
+    return element.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM) and not element.preformatted
 
 
 def student_notes(notes: Sequence[Note]) -> list[Note]:

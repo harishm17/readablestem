@@ -1463,7 +1463,9 @@ MATRIX_ANSWER = (
     '<pre data-kind="algorithm">for x in xs do\n  y = x\nend for</pre>'
     '<pre data-kind="program">x = 1\nprint(x)</pre>'
     "<aside>Footnote words.</aside>"
-    "<dl><dt>Term</dt><dd>Meaning words.</dd></dl>"
+    "<dl><dt><code>Term</code> \\(m \\times n\\) "
+    '<span class="tn" data-kind="look">term look</span></dt>'
+    "<dd>Meaning words.</dd></dl>"
     "</page_html>"
     '<page_report>{"page_label": "LABEL"}</page_report>'
 )
@@ -1527,7 +1529,10 @@ READER = {
     ],
     "algorithm": [said("for x in xs do")],
     "program": [said("print(x)")],
-    "footnote_glossary": [said("Footnote words.", "Meaning words.")],
+    "footnote_glossary": [
+        said("Footnote words.", "Meaning words."),
+        {"html": ("term look end note Meaning words.",), "listen": ("m times n",)},
+    ],
     "notes": [said("Transcriber's note: margin note end note", "cell look end note")],
     "doubts": [said("five"), raised_doubt],
     "medium": [

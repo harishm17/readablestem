@@ -6,7 +6,8 @@
   picture is written with the caption "Data read from Figure 3; the values are approximate", and a fact
   with such a value ends in "(estimated)" unless its own words say so. Before, both waited for a
   reviewer to choose "Add the data table", so a file nobody reviewed said "the values are in the
-  table" and had no table.
+  table" and had no table. This holds for documents converted before this release too, reviewed ones
+  included, when their page is made again; "Remove the data table" on the figure's card takes it out.
 - One cell nobody could read no longer drops a whole table of estimated values: the cell says
   `[unclear]`.
 - A figure whose values are several tables (its panels) keeps all of them, each under its own caption.
@@ -34,12 +35,22 @@
   typed in one group (`\mathrm{SO_4}^{2-}`) no longer reads its charge as a power.
 - Speech 8: a circled dot as a subscript (`M_\odot`) is "sub sun". The page tells a screen reader the
   same for it and for an uncertainty (`intent`, written only from our own reading).
-- Speech 8: a transpose is said over a letter or a bold Greek one (`x_i^T`, `\theta^T x`; `\gamma^T`
-  alone stays a power), a probability in braces says "given", what a sequence runs over follows it
+- Speech 8: a raised T is "transpose" where the expression shows a matrix or a vector (a bold letter,
+  a bracketed array, a product written that way) and "superscript cap T" where T counts something
+  (`\gamma^T V(s_T)`); a probability in braces says "given", what a sequence runs over follows it
   ("from i equals 1 to n") and is no script of its bracket, a system of equations says where it starts
   and ends, bars round a set are said as bars, and a superscript that is a sign, a word or a bracketed
   letter is "superscript", not a power. "→ ∞" is "approaches infinity", three typed dots are "dot dot
-  dot", and `30{,}000` is one number.
+  dot", and `30{,}000` is one number. Bold numbers are bold on the page and said "bold 0.66".
+- Speech 8 says a meaning only where the expression proves it, and else the sign as it is printed:
+  "slash", "perp", "parallel", "turnstile", "vertical bar", "superscript" for a script that may be a
+  label or an index.
+- Every LaTeX command the converter has a printed sign for is accepted (integral averages, sized
+  bars, crossed out letters), in the pages read and in a reviewer's own LaTeX. Before, a list of its
+  own refused many of them and the formula was kept as a picture.
+- A note beside a glossary entry stands inside its term or definition. A table whose page prints no
+  header is a note, not a required decision. A list that goes on from the page before keeps its
+  numbers.
 - Speech 8: a line between atoms is a "single bond" beside R, a charge or a mass number too.
 - Listen keeps the space before a decimal with no zero ("equal to .95"), says "blank" for an empty
   table cell, counts the rows it reads, and speaks the formulas in program code.

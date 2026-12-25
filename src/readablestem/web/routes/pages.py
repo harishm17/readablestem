@@ -279,7 +279,11 @@ def limits(request: Request) -> Response:
 def limits_context(request: Request) -> dict[str, object]:
     """What /limits and /pricing both state about uploads, from the settings the upload
     routes enforce."""
-    settings = get_ctx(request).settings
+    ctx = get_ctx(request)
+    settings = ctx.settings
+    share = settings.open_tier_user_daily_spend_cap_usd
+    # (Reading stops when less than one call's worth is left of the share.)
+    usable = None if share is None else max(0.0, share - ctx.min_headroom_usd)
     return {
         # A bigger file is kept so its pages can be chosen and converted in parts (T3-3).
         "in_parts": settings.upload_limit_mb > settings.max_upload_mb
@@ -287,9 +291,9 @@ def limits_context(request: Request) -> dict[str, object]:
         # The daily page limit of invited people; the open tier's is in every page's context.
         "invited_page_quota": settings.per_user_daily_page_quota,
         # What one new account may spend a day, and the pages that pays for.
-        "open_user_usd": settings.open_tier_user_daily_spend_cap_usd,
-        "typical_page_usd": TYPICAL_PAGE_USD,
-        "dense_page_usd": DENSE_PAGE_USD[1],
+        "open_user_usd": share,
+        "open_user_pages": usable and int(usable / TYPICAL_PAGE_USD),
+        "open_user_dense_pages": usable and int(usable / DENSE_PAGE_USD[1]),
         "proof_facts": proof_facts.load(),
         # What one person may keep stored at once (`web.storage`), by tier.
         "storage_mb": settings.storage_per_user_mb,

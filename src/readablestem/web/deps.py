@@ -308,10 +308,8 @@ def conversions_closed(ctx: AppContext, user: CurrentUser) -> str | None:
     pool_left = snapshot.open_remaining_usd
     if user.access_tier == "open" and pool_left is not None and pool_left <= headroom:
         return "open"
-    if user.access_tier == "open":
-        own_left = ctx.guard.left_for_person(user.id)
-        if own_left is not None and own_left <= headroom:
-            return "person"
+    if user.access_tier == "open" and ctx.guard.used_share(user.id, headroom):
+        return "person"
     return None
 
 

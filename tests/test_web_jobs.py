@@ -256,7 +256,7 @@ def test_daily_page_quota_returns_429_and_changes_nothing(web):
         assert session.scalar(select(QuotaDay.pages)) == 20
     page = web.browser.get("/app")
     assert "You have converted all 20 pages you can today" in page.text
-    assert 'action="/jobs"' not in page.text
+    assert 'name="pdf"' not in page.text
 
 
 def test_when_the_daily_spend_cap_is_reached_uploads_get_a_friendly_503(web):

@@ -874,9 +874,8 @@ class _ListStyle:
 
 def _marker_parts(marker: str) -> tuple[str, str] | None:
     """("{}." | "{})" | "({})", body) of an ordered marker, or None. A marker that holds an
-    outer label before its own ("1. (i)", "Q1 (a)", "Step 1."; the builders keep the label of
-    an outer item that holds only a nested list in front of the first nested item's marker)
-    counts by its own, the last word: "1. (i)" shares a list with "(ii)". A list with such a
+    outer label before its own ("1. (i)", "Q1 (a)", "Step 1.", as a page prints both on one
+    line) counts by its own, the last word: "1. (i)" shares a list with "(ii)". A list with such a
     label prints its markers as they are (`_list_style`)."""
     words = marker.split()
     match = _ORDERED_MARKER.fullmatch(words[-1]) if words else None
@@ -1170,14 +1169,14 @@ class TitlePlan:
 
 
 _IN_A_SERIES = re.compile(
-    r"\W*(?:(?P<name>[^\W\d_]{2,})\s+)?(?:(?P<digit>\d+)(?:\.\d+)*|(?P<roman>[IVXLC]+)(?=[.:)])"
-    r"|(?P<letter>[A-Z])(?=[.:)]))(?!\w)"
+    r"\W*(?:(?P<name>[^\W\d_]{2,})\s+)?(?:(?P<digit>(?!(?:19|20)\d\d\b)\d+)(?:\.\d+)*"
+    r"|(?P<roman>[IVXLC]+)(?=[.:)])|(?P<letter>[A-Z])(?=[.:)])|\((?P<part>[ivxlc]+|[a-z])\))(?!\w)"
 )
 
 
 def _series(text: str) -> tuple[str, str | None] | None:
     """What a numbered heading is one of ("Problem 156." of the problems, "II. Methods" of the
-    sections numbered so), else None."""
+    sections numbered so, "Case (i)" of the cases), else None. A year numbers nothing."""
     found = _IN_A_SERIES.match(text)
     return ((found["name"] or "").casefold(), found.lastgroup) if found else None
 
@@ -1193,39 +1192,35 @@ def title_plan(
     """The one-H1 rule (SW6c), read from the same headings, in the same order, as the
     renderer writes them (the first fix for an id wins).
 
-    The title is the instructor's (`title_set`, used as typed) or `document_title` of the
-    PDF's, the headings, the shallowest first, and the file name (`filename`). A heading that names
-    its part and not the file is not asked: the first of a series ("Problem 156." before "Problem
-    157.", "II." before "III."), one with its equal below it on the same page ("Case (i)", then
-    "Case (ii)"), one with deeper ones before it (a file that starts inside a chapter), and one
-    that was read as a section's (no heading is at level 1). When the title is the same title
-    (`same_title`) as the first of the shallowest headings, that heading is the H1 and nothing is
-    added. When it is not and the outline has exactly one level 1 heading, that heading is the H1,
-    unless the instructor chose the title: a chosen title is never replaced. The other shallowest
-    headings then move one level down, with what is under them; the headings before the H1 are
-    under none of them and keep their level, as the H1's own section does, so a section is written
-    at one depth in every chapter of the file. Otherwise (no top-level heading, several, or a
-    chosen title) the title is added as the H1 and the headings move down under it, so the
-    shallowest one is an `<h2>`; those before the first of these are under none, and the shallowest
-    of them is an `<h2>` too, so no level is skipped."""
+    The title is the instructor's (`title_set`, used as typed) or `document_title` of the PDF's,
+    the headings, the shallowest first, and the file name (`filename`). A heading that names its
+    part and not the file is not asked: the first of a series ("Problem 156." before "Problem
+    157.", "II." before "III.", "Case (i)" before "Case (ii)"), one with deeper ones before it (a
+    file that starts inside a chapter), and one that was read as a section's (no heading is at
+    level 1). When the title is the same title (`same_title`) as the first of the shallowest
+    headings, that heading is the H1 and nothing is added. When it is not and the outline has
+    exactly one level 1 heading, that heading is the H1, unless the instructor chose the title: a
+    chosen title is never replaced. The other shallowest headings then move one level down, with
+    what is under them; the headings before the H1 are under none of them and keep their level, as
+    the H1's own section does, so a section is written at one depth in every chapter of the file.
+    Otherwise (no top-level heading, several, or a chosen title) the title is added as the H1 and
+    the headings move down under it, so the shallowest one is an `<h2>`; those before the first of
+    these are under none, and the shallowest of them is an `<h2>` too, so no level is skipped."""
     first: dict[str, Fix] = {}
     for fix in fixes:
         first.setdefault(fix.element_id, fix)
     outline = Outline()
     written: list[tuple[str, int, str]] = []  # (element id, level written, text)
-    pages: dict[str, int] = {}
     for element in sorted(elements, key=lambda e: e.order):
         if element.kind is Kind.HEADING:
             level, text = heading_parts(element, first.get(element.id))
             if level is not None:
                 written.append((element.id, outline.write(level), plain_words(text, first)))
-                pages[element.id] = element.page
     top = min((level for _, level, _ in written), default=1)
     tops = [entry for entry in written if entry[1] == top]
     series = _series(tops[0][2]) if tops else None
     named = (
         (series is None or series not in [_series(text) for *_, text in tops[1:]])
-        and (len(tops) < 2 or pages[tops[0][0]] != pages[tops[1][0]])
         and tops[:1] == written[:1]
         and top == 1
     )
@@ -1579,8 +1574,8 @@ class _Renderer:
 
     def block_notes(self, element: Element) -> str:
         """The transcriber's notes written after a block (`inline_text.hosts_notes`: a
-        heading, code, display maths, a glossary entry, a table, a figure). A paragraph's, a list
-        item's and a text cell's are written inside its words. Only the kinds the student's page
+        heading, code, display maths, a table, a figure). A paragraph's, a list item's, a glossary
+        entry's and a text cell's are written inside its words. Only the kinds the student's page
         shows (`inline_text.STUDENT_NOTE_KINDS`)."""
         if inline_text.hosts_notes(element):
             return ""
@@ -1699,8 +1694,8 @@ class _Renderer:
         return f"<dl>{''.join(out)}</dl>"
 
     def part(self, element: Element, start: int, end: int, *, without: str = "") -> str:
-        """The words `start` to `end` of an element's text, trimmed, with the links and runs in
-        them (but the runs of the kind `without`)."""
+        """The words `start` to `end` of a glossary entry (its term, or what is said of it),
+        trimmed, with the links, runs and notes in them (but the runs of the kind `without`)."""
         words = (element.text or "")[start:end]
         first = start + len(words) - len(words.lstrip())
 
@@ -1710,7 +1705,12 @@ class _Renderer:
         moved, _ = inline.moved(element, move)
         moved["runs"] = [r for r in moved["runs"] if r.kind != without]
         words = words.strip()
-        holder = element.model_copy(update={**moved, "text": words, "term_end": None, "notes": []})
+        moved["notes"] = [
+            n.model_copy(update={"at": min(max(n.at - first, 0), len(words))})
+            for n in element.notes
+            if (n.at <= (element.term_end or 0)) == (start == 0)
+        ]
+        holder = element.model_copy(update={**moved, "text": words, "term_end": None})
         return self.rich(words, holder)
 
     def siblings(self, placed: list[_Placed]) -> list[str]:
@@ -2088,6 +2088,7 @@ def code_steps(body: str) -> list[tuple[int, str]]:
     listing = gutter and values == list(range(values[0], values[0] + len(values)))
     listing = listing and not any(m.group("marker").endswith((".", ")")) for m in numbered)
     parts: list[tuple[int, str]] = []  # (position, words with their marker)
+    column = 0  # where the words of the numbered line above start
     for line, marker in zip(lines, markers, strict=True):
         if marker is None:
             words = line.lstrip(" ")
@@ -2095,12 +2096,14 @@ def code_steps(body: str) -> list[tuple[int, str]]:
                 listing
                 and parts
                 and _STEP_MARKER.match(parts[-1][1])
+                and len(line) - len(words) >= column
                 and _wraps(parts[-1][1], words)
             ):
                 parts[-1] = (parts[-1][0], f"{parts[-1][1]} {words}")
             else:
                 parts.append((len(line) - len(words), words))
         else:
+            column = len(line) - len(line[marker.end() :].lstrip(" "))
             words = f"{marker.group('marker')} {line[marker.end() :].lstrip(' ')}".rstrip()
             parts.append((starts.get(line, marker.start("marker")), words))
     ranks = {width: rank for rank, width in enumerate(sorted({w for w, _ in parts}))}
@@ -2117,12 +2120,16 @@ def _after_gutter(numbered: list[re.Match[str]]) -> dict[str, int]:
 
 
 _OPENS_A_BLOCK = re.compile(r"(?:[:;{.]|\b(?:do|then|else|begin|repeat|loop|try))\s*$", re.I)
+# A line of its own whatever stands above it: the end or the next part of a block, a comment.
+_OWN_LINE = re.compile(r"(?:end\w*|else|elif|elsif|until|done|fi|od|return)\b|[})▷#%]|//|/\*", re.I)
 
 
 def _wraps(line: str, after: str) -> bool:
     """Can `after` be the rest of the line before it: does that one end neither a statement nor
     the opening of a block, nor end in a formula where the next starts with another (two
-    assignments one under the other)?"""
+    assignments one under the other), and does `after` start no line of its own?"""
+    if _OWN_LINE.match(after):
+        return False
     if INLINE_MARKER_RE.match(after) and re.search(rf"(?:{INLINE_MARKER_RE.pattern})$", line):
         return False
     return _OPENS_A_BLOCK.search(line) is None

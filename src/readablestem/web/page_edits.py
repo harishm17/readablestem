@@ -944,7 +944,7 @@ def split_block(result: DocumentResult, element_id: str, typed: str) -> Structur
         taken += Counter({k: n for k, n in dropped.items() if n})
         change: dict[str, Any] = {"reasons": [r for r in element.reasons if r != OPTION_LABELS]}
         if number:
-            change |= {"id": new_id(), "order": element.order + number}
+            change |= {"id": new_id(), "order": element.order + number, "list_start": False}
             if label is not None:
                 change["list_marker"] = label
         pieces.append(piece.model_copy(update=change))

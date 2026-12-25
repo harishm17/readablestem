@@ -124,6 +124,17 @@ def test_every_gold_equation_has_speech():
         # a T over a vector or a matrix is its transpose, over a Greek letter alone an index
         (r"\theta^T x + y^T", "theta transpose x plus y transpose"),
         (r"\gamma^T", "gamma superscript cap T"),
+        # and over any letter where T counts something in the same expression
+        (r"p^T s_T", "p superscript cap T end superscript s sub cap T"),
+        # the numbers over one letter, added up, are its powers
+        (
+            r"x^0 + x^1 + x^2",
+            "x to the power 0 end power plus x superscript 1 end superscript plus x squared",
+        ),
+        # a number says its style once, with its thousands and its percent sign
+        (r"\mathbf{12{,}345.6} + \mathbf{25\%}", "bold 12,345.6 plus bold 25 percent"),
+        # the bar that closes a pair is no "evaluated from ... to"
+        (r"|a-b|_w^2", "vertical bar a minus b vertical bar sub w end sub squared"),
         # and over a bracket beside itself; what something is an element of has no powers
         (
             r"(x-a)(x-a)^T",
@@ -231,6 +242,7 @@ def test_every_gold_equation_has_speech():
         (r"\Gamma^i + x^i", "cap gamma superscript i end superscript plus x superscript i"),
         (r"y \sim \chi^2_p", "y is distributed as chi sub p end sub squared"),
         (r"\Delta^\circ\text{C}", "cap delta degrees Celsius"),
+        (r"\mathrm{J/g}^\circ\mathrm{C}", "cap J slash g degrees cap C"),
         # a script is a power where it can be nothing else, on a name it is a superscript
         (
             r"F^{\mu\nu} = L^p(X) + f^{-1}(V)",
