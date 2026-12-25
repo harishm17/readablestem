@@ -51,7 +51,7 @@ from readablestem.core.types import Check, Fact, FigureFix, TableGrid, ValueBasi
 from readablestem.pipeline import cell_intake, table_step
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.safe_html import escape_text, sanitize_mathml
-from readablestem.pipeline.table_html import render_table
+from readablestem.pipeline.table_html import render_table, text_latex
 from readablestem.pipeline.validate import check_alt, clean_alt, strip_invisible
 
 # A model's long description shorter than this is not a description (it is dropped).
@@ -358,14 +358,19 @@ def summary_text(figure: FigureFix, caption: str | None, name: str | None = None
     return f"Description of {name}" if facts_html(figure) else f"Data for {name}"
 
 
-def table_caption(figure: FigureFix, caption: str | None, name: str | None = None) -> str:
+def table_caption(
+    figure: FigureFix, caption: str | None, name: str | None = None, own: str | None = None
+) -> str:
     """The data table's caption: says when the values were read from the image. A picture of a
     table is its cells as printed, so its caption never says the values are approximate.
-    `name`: an unnumbered figure's."""
+    `name`: an unnumbered figure's. `own`: the caption the table was written with (which panel
+    it is of)."""
     name = figure_name(caption, name)
-    if figure.data_basis == "printed" or figure.role == "table-image":
-        return f"Data shown in {name}"
-    return f"Data read from {name}; the values are approximate"
+    printed = figure.data_basis == "printed" or figure.role == "table-image"
+    said = (
+        f"Data shown in {name}" if printed else f"Data read from {name}; the values are approximate"
+    )
+    return f"{said}. {own}" if own else said
 
 
 def has_details(figure: FigureFix | None) -> bool:
@@ -511,6 +516,31 @@ def description_html(figure: FigureFix) -> str:
     return long_description_html(figure.long_description) + facts_html(figure)
 
 
+def tables_html(
+    figure: FigureFix,
+    caption: str | None,
+    *,
+    table_id: str,
+    name: str | None = None,
+    classes: str = "table-scroll",
+) -> str:
+    """The figure's tables of values, each in a box that scrolls sideways and takes focus,
+    named by its caption. `table_id`: a unique id prefix for them."""
+    parts = []
+    for number, grid in enumerate(figure.tables, start=1):
+        prefix = table_id if number == 1 else f"{table_id}-{number}"
+        said = {"caption": table_caption(figure, caption, name, grid.caption)}
+        if grid.caption_latex:
+            lead = text_latex(f"{table_caption(figure, caption, name)}. ")
+            said["caption_latex"] = f"{lead} {grid.caption_latex}" if lead else None
+        table = render_table(grid.model_copy(update=said), id_prefix=prefix)
+        parts.append(
+            f'<div class="{classes}" role="group" aria-labelledby="{prefix}-caption" '
+            f'tabindex="0">{table}</div>'
+        )
+    return "".join(parts)
+
+
 def render_details(
     figure: FigureFix,
     caption: str | None,
@@ -521,8 +551,7 @@ def render_details(
 ) -> str:
     """The `<details>` written right after a figure (`name`: an unnumbered figure's,
     `figure_name`): the long description as paragraphs and lists with its maths as maths, then
-    the facts as a list, then the data table when there is one and `table_id`, a unique id prefix
-    for it, is given, in a box that scrolls sideways and takes focus, named by its caption.
+    the facts as a list, then its tables of values when `table_id` is given (`tables_html`).
     Everything the model wrote is escaped (maths rebuilt from an allowlist); the summary and the
     table caption are the tool's own words. The picture stays in the figure before it."""
     summary = escape_text(summary_text(figure, caption, name))
@@ -530,13 +559,7 @@ def render_details(
         f'<details class="figure-description"><summary class="{authored_class}">{summary}</summary>'
     ]
     parts.append(description_html(figure))
-    grid = figure.data_table
-    if grid is not None and table_id is not None:
-        grid = grid.model_copy(update={"caption": table_caption(figure, caption, name)})
-        table = render_table(grid, id_prefix=table_id)
-        parts.append(
-            f'<div class="table-scroll" role="group" aria-labelledby="{table_id}-caption" '
-            f'tabindex="0">{table}</div>'
-        )
+    if table_id is not None:
+        parts.append(tables_html(figure, caption, table_id=table_id, name=name))
     parts.append("</details>")
     return "".join(parts)

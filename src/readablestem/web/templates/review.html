@@ -122,7 +122,7 @@
     {% endif %}
     {% if item.data_table %}
     <p class="part-label">Data table, as students will get it</p>
-    <div class="table-scroll table-view" role="group" aria-labelledby="{{ item.data_table_id }}-caption" tabindex="0">{{ item.data_table }}</div>
+    {{ item.data_table }}
     {% endif %}
     {% if item.data_table or item.long_description or item.facts %}<p class="hint"><a href="/jobs/{{ job.id }}/review?item={{ eid }}">Change the {% if item.data_table %}data table or {% endif %}longer description on the review screen</a>.</p>{% endif %}
     {% elif item.kind == "heading" %}

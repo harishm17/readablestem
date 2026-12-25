@@ -338,7 +338,7 @@
    cells keep whole numbers (`table-view`). Its caption says when the values were read from
    the image. #}
 {% if item.data_table %}
-<div class="table-scroll table-view" role="group" aria-labelledby="{{ item.data_table_id }}-caption" tabindex="0">{{ item.data_table }}</div>
+{{ item.data_table }}
 {% endif %}
 {# What the reader says the student must do with the figure; and when it says no description
    can be enough, the decision below is about that. #}

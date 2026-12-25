@@ -1212,6 +1212,7 @@ def _edited_details(
             "transcribed": False,
             "facts": [],
             "data_table": None,
+            "more_tables": [],
             "data_basis": None,
             "colour_only": False,
         }, []
@@ -1258,6 +1259,7 @@ def _edited_details(
         update["facts"] = facts
     if form.get("remove_data_table") in _CHECKED:
         update["data_table"] = None
+        update["more_tables"] = []
         update["data_basis"] = None
     table_kept = update.get("data_table", old.data_table) is not None
     where_from = {"figure.data_values", "figure.values_checked"}

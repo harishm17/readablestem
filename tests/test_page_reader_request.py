@@ -35,6 +35,8 @@ def pdf() -> bytes:
     page = doc.new_page(width=612, height=792)
     page.insert_text((72, 100), "Hello page reader", fontsize=12)
     page.insert_text((72, 130), "x", fontsize=12)
+    page.insert_text((72, 160), "words nobody sees", fontsize=12, render_mode=3)
+    page.insert_text((72, 190), "too small to see", fontsize=0.5)
     data = doc.tobytes()
     doc.close()
     return data

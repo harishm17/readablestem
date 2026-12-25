@@ -567,6 +567,8 @@ class FigureFix(BaseModel):
     # Charts: the plotted values as a data table (`table_html.render_table` writes it), its
     # one home: never repeated in the long description.
     data_table: TableGrid | None = None
+    # The tables after the first, for a figure whose values are several tables (its panels).
+    more_tables: list[TableGrid] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Where the data table's values come from: "printed" (every one is in the PDF's text
     # inside the figure region, or the reader says so) or "estimated" (read from the image).
     # The table is in the student file either way and its caption says which
@@ -580,6 +582,11 @@ class FigureFix(BaseModel):
     # the two. Never shown to the student. Left out of the JSON when there is none.
     crop: CropRead | None = Field(default=None, exclude_if=lambda v: v is None)
     first_reading: FigureFix | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @property
+    def tables(self) -> list[TableGrid]:
+        """Every table of the figure's values, in order."""
+        return [] if self.data_table is None else [self.data_table, *self.more_tables]
 
     @model_validator(mode="before")
     @classmethod

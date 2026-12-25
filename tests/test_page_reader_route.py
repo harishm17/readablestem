@@ -88,8 +88,8 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
         # a label between the rows of a row group is the next row's, not the group's
         '<table><tbody><tr><td>Mix</td></tr><span data-label="S"></span><tr><td>Rest</td></tr>'
         "</tbody></table>"
-        # a figure keeps one data table and none at all when it is a decoration: the labels in
-        # the tables it drops go with them (counted lost, not shown)
+        # a figure keeps its data tables, and none when it is a decoration: the labels in the
+        # table it drops go with it (counted lost, not shown)
         '<figure data-role="decoration"><table class="data"><tr><td data-label="(7)">v</td></tr>'
         "</table></figure>"
         '<figure><p class="summary">A line.</p><table class="data"><tr><td data-label="(8)">u</td>'
@@ -127,7 +127,7 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     cells = [c.text for f in built.fixes.values() if f.table for c in f.table.grid.cells]
     assert cells == ["1. Release", "(3) Hold", "(4) Set", "B. ☐ Keep", "Mix", "S Rest"]
     assert "Area \\(x^{2}\\) here" in [n.text() for n in answer.nodes]
-    assert (reader["labels_as_text"], reader["labels_lost"]) == (7, 2)
+    assert (reader["labels_as_text"], reader["labels_lost"]) == (8, 1)
     asking = [f for f in built.fixes.values() if any(c.code == "reader_doubt" for c in f.checks)]
     assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 3
 
@@ -202,6 +202,13 @@ def _said(built: Built) -> list[str]:
             "<h3>Stages</h3><ol><li>First</li><li>Then</li></ol></figure>",
             ["figure: Stages\n1. First"],
         ),
+        # and a list in a list keeps its place, each paragraph a line of its own
+        (
+            '<figure data-role="diagram"><p class="summary">A key.</p><div class="long">'
+            "<p>Two groups.</p><p>Above them:</p><ul><li>Sun<ul><li>Mars</li></ul></li>"
+            "<li>Moon</li></ul></div></figure>",
+            ["figure: Two groups.\nAbove them:\n• Sun\n• Mars\n• Moon"],
+        ),
         # a caption beside its table or figure is its caption
         (
             "<caption>Table 1: values</caption><table><tr><td>1</td></tr></table>"
@@ -210,7 +217,16 @@ def _said(built: Built) -> list[str]:
             ["table: Table 1: values", "figure: Figure 3: the box"],
         ),
     ],
-    ids=["root", "li-block", "li-display", "td-blocks", "figure-table", "figure-parts", "caption"],
+    ids=[
+        "root",
+        "li-block",
+        "li-display",
+        "td-blocks",
+        "figure-table",
+        "figure-parts",
+        "figure-lists",
+        "caption",
+    ],
 )
 def test_no_word_of_the_answer_is_lost_wherever_the_reader_puts_it(html: str, kept: list[str]):
     built = page_reader_build.build_page(
@@ -482,6 +498,36 @@ def test_a_scanned_page_is_read_by_the_reader_and_a_bad_answer_goes_the_image_pa
     record = result.image_pages.per_page[0]  # type: ignore[union-attr]
     assert record.route == "page_reader_fallback" and record.outcome == "converted"
     assert any(r.step == "image_page" for r in fake.requests)  # today's path read it
+
+
+def test_what_the_reader_marks_on_a_page_reaches_the_student():
+    """Printed numbers of a bulleted list, a passage's language, a footnote and its marks (in
+    the text and in a table), and every table of a figure's values."""
+    data = (
+        '<table class="data"><caption>Panel {0}</caption><tr><th>t</th></tr>'
+        "<tr><td>{1}</td></tr></table>"
+    )
+    result, _ = convert(
+        '<page_html><ul><li data-label="3.1">Formula mass</li>'
+        '<li data-label="3.2">Molarity</li></ul>'
+        "<p>The next passage is in another language, as the reader says.</p>"
+        '<p lang="fr">Bonjour.</p>'
+        '<p>Methane is a gas<span class="noteref">1</span> at room temperature.</p>'
+        '<table><tr><th>Gas</th></tr><tr><td>Neon<span class="noteref">1</span></td></tr></table>'
+        '<p class="footnote" data-label="1">At one atmosphere.</p>'
+        '<figure data-role="plot"><p class="summary">Two panels.</p>'
+        f"{data.format('a', 4817)}{data.format('b', 5926)}</figure>"
+        "</page_html><page_report>{}</page_report>"
+    )
+    page = result.html
+    assert re.search(r"3\.1\s*</span>\s*Formula mass", page)
+    assert re.search(r'<p[^>]* lang="fr"[^>]*>Bonjour', page)
+    note = re.search(
+        r'<div[^>]* id="([^"]+)"[^>]* role="doc-footnote"|role="doc-footnote"[^>]* id="([^"]+)"',
+        page,
+    )
+    assert note is not None and page.count(f'href="#{note[1] or note[2]}"') == 2
+    assert "4817" in page and "5926" in page and "Panel a" in page and "Panel b" in page
 
 
 class OverrunThenHalves:

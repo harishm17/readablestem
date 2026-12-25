@@ -99,6 +99,7 @@ from readablestem.pipeline import (
     layout,
     reading_alternatives,
     source_facts,
+    table_html,
     table_step,
 )
 from readablestem.pipeline.image_page import Block, Built, _Builder
@@ -1018,29 +1019,18 @@ class _Walker:
             if at % 2:
                 parts.append(found[int(piece)] or "")
             elif piece.strip():
-                words = self._text_latex(piece)
+                words = table_html.text_latex(piece)
                 if words is None:
                     return None  # (printed words `\text{}` cannot carry: the speech keeps them)
                 parts.append(words)
         return " ".join(parts)
-
-    @staticmethod
-    def _text_latex(piece: str) -> str | None:
-        """Words of a caption as LaTeX (`\\text{}`), or None when they print a character
-        `\\text{}` cannot carry (`~ { } ^ \\`)."""
-        if re.search(r"[\\{}^~]", piece):
-            return None
-        words = re.sub(r"([%#&_$])", r"\\\1", " ".join(piece.split()))
-        lead = " " if piece[:1].isspace() else ""
-        trail = " " if piece[-1:].isspace() else ""
-        return f"\\text{{{lead}{words}{trail}}}"
 
     def _labelled(
         self, labels: str, caption: str | None, caption_latex: str | None
     ) -> tuple[str, str | None]:
         """A caption (and its LaTeX line) that starts with printed labels (`_lead`)."""
         if caption_latex is not None:
-            words = self._text_latex(labels)
+            words = table_html.text_latex(labels)
             caption_latex = None if words is None else f"{words} {caption_latex}"
         return (f"{labels}{caption}" if caption else labels.strip()), caption_latex
 
@@ -1904,12 +1894,12 @@ class _Walker:
         owner: tuple[str, BBox] | None = None,
         skip: frozenset[int] = frozenset(),
     ) -> _FigureContent:
-        """What a `<figure>` holds: its caption, summary, long description, facts and data
-        table; its notes onto `held`. With `owner` (the figure's id and box) the caption's
+        """What a `<figure>` holds: its caption, summary, long description, facts and tables
+        of values; its notes onto `held`. With `owner` (the figure's id and box) the caption's
         formulas are read as the figure's inline equations too (`caption_marked`). Its captions
         (those beside it included, `_captions_of`) are read as one; the last summary is the
         summary, and an earlier one, words in it outside these parts (text, a list, code, a
-        heading) and a data table's caption are lines of the long description (`_lines`). The
+        heading) and a table's words in no row are lines of the long description (`_lines`). The
         figure's printed label and its data table's start the caption (they are the caption
         when it has none). `skip`: the `id`s of its tables built as tables of the page
         (`_lift_tables`)."""
@@ -1962,9 +1952,9 @@ class _Walker:
             elif child.tag == "table":
                 loose: list[Node | str] = []
                 with self._part() as read:
-                    rows, words, _, noted_cells = self._rows(child, held, None, loose)
-                    # (its caption and words in no row: lines of the figure's description)
-                    lines = [words or "", self._lines(Node("div", children=loose), held)]
+                    rows, words, words_latex, noted_cells = self._rows(child, held, None, loose)
+                    # (its words in no row: lines of the figure's description)
+                    lines = [self._lines(Node("div", children=loose), held)]
                 for marks in noted_cells.values():
                     held.extend((n.kind, n.text) for n in marks.notes)
                 grid = None
@@ -1972,23 +1962,21 @@ class _Walker:
                     output = table_step.TableOutput(
                         is_data_table=True, caption="", rows=image_page._grid_rows(rows)
                     )
-                    grid = table_step.grid_from_output(output, caption=None)
+                    grid = table_step.grid_from_output(output, caption=words)
                 if grid is None:  # (no rows, or none that make a grid: nothing of it is kept)
                     self._drop(read)
                     if _has_words(child):
                         self.counts["words_unplaced"] += 1
                     continue
-                # (the figure keeps the last data table: an earlier one's words and labels go)
-                self._drop(content.data_read)
-                if content.data_table is not None:
-                    self.counts["words_unplaced"] += 1
-                content.data_table, content.data_read = grid, read
+                grid.caption_latex = words_latex
+                content.tables.append(grid)
+                content.data_read |= read
                 long_parts.extend(lines)
-                content.data_basis = child.attrs.get("data-basis")
+                content.bases.append(child.attrs.get("data-basis"))
                 if node.attrs.get("data-role") != "decoration":
                     # (and only its printed label starts the caption; a decoration keeps no
                     # data table, so its label is lost with it: `figure`)
-                    labelled[1:] = [child]
+                    labelled.append(child)
                 by_place = {(c.row, c.col): c for c in grid.cells}
                 for place_at, marks in noted_cells.items():
                     if place_at in by_place:  # (its notes went onto the figure above)
@@ -2030,12 +2018,13 @@ class _Walker:
             facts=[]
             if figure_details.too_many_formulas(*(f.text for f in content.facts))
             else content.facts,
-            data_table=content.data_table,
+            data_table=content.tables[0] if content.tables else None,
+            more_tables=content.tables[1:],
             # (`_figure` holds the model's word against the figure's own text)
             data_basis=None
-            if content.data_table is None
+            if not content.tables
             else "printed"
-            if content.data_basis == "printed"
+            if set(content.bases) == {"printed"}
             else "estimated",
         )
 
@@ -2175,16 +2164,18 @@ class _Walker:
             # value_basis`. A box that cannot be placed on a page with a text layer cannot be
             # held against it: an estimate)
             if usable:
-                figure.data_basis = figure_details.value_basis(
-                    figure.data_table, self._text_in(box), claims_printed=True
-                )
+                text = self._text_in(box)
+                if any(figure_details.missing_from_text(t, text) for t in figure.tables):
+                    figure.data_basis = "estimated"
             elif self.piece.request.text_layer_lines > 0:
                 figure.data_basis = "estimated"
         elif (
             figure.data_table is not None
-            and content.data_basis is None
+            and "estimated" not in content.bases
             and usable
-            and figure_details.missing_from_text(figure.data_table, self._text_in(box)) == []
+            and all(
+                figure_details.missing_from_text(t, self._text_in(box)) == [] for t in figure.tables
+            )
         ):  # (the model did not say, and the figure's own text has every number)
             figure.data_basis = "printed"
         # (a part the figure does not keep: its labels go with its words; a decoration writes
@@ -2461,13 +2452,13 @@ class _FigureContent:
     summary: str = ""
     long_text: str | None = None
     facts: list[Fact] = field(default_factory=list)
-    data_table: TableGrid | None = None
-    data_basis: str | None = None  # the model's word on the table, when it gave one
+    tables: list[TableGrid] = field(default_factory=list)  # its values
+    bases: list[str | None] = field(default_factory=list)  # the model's word on each, if given
     # (the labels read in the summary, the long description and the facts: `_Walker._part`)
     summary_read: set[int] = field(default_factory=set)
     long_read: set[int] = field(default_factory=set)
     facts_read: set[int] = field(default_factory=set)
-    data_read: set[int] = field(default_factory=set)  # (the data table kept: its labels)
+    data_read: set[int] = field(default_factory=set)  # (the tables' labels)
 
 
 @dataclass

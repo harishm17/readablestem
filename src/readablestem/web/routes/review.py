@@ -556,7 +556,6 @@ class ReviewItem:
     # by `figure_details` from stored text, each text escaped.
     description_html: Markup | None = None
     data_table: Markup | None = None
-    data_table_id: str | None = None
     # An edit refused only because it differs from the PDF where that changes the
     # meaning: the form offers "Use my edit anyway".
     override: bool = False
@@ -1293,7 +1292,7 @@ def _figure_details(fix: Fix, element: Element | None) -> dict[str, Any]:
     `long_description_missing`), or a picture of writing without a transcription (the notice
     `picture_writing_not_transcribed`), so the reviewer can write it; "" when empty. The data
     table is as students get it, with its caption."""
-    from readablestem.pipeline import assemble_tables, figure_details, figure_step, table_html
+    from readablestem.pipeline import assemble_tables, figure_details, figure_step
 
     figure = fix.figure
     if figure is None or figure.decorative:
@@ -1316,12 +1315,12 @@ def _figure_details(fix: Fix, element: Element | None) -> dict[str, Any]:
     if figure.data_table is not None:
         table_id = "review-" + assemble_tables.id_prefix(fix.element_id) + "-data"
         caption = element.caption if element is not None else None
-        grid = figure.data_table.model_copy(
-            update={"caption": figure_details.table_caption(figure, caption)}
-        )
         # Escaped and rebuilt by the serialiser (cell text escaped, MathML allowlisted).
-        shown["data_table"] = Markup(table_html.render_table(grid, id_prefix=table_id))
-        shown["data_table_id"] = table_id
+        shown["data_table"] = Markup(
+            figure_details.tables_html(
+                figure, caption, table_id=table_id, classes="table-scroll table-view"
+            )
+        )
     return shown
 
 
