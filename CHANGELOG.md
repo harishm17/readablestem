@@ -17,7 +17,10 @@
 - The reader's prompt (version 2) asks for footnotes, languages and where a figure's values come from,
   for short descriptions of photographs that only illustrate, and for a note only where a student would
   miss something without it. No close-up is taken of such a photograph.
-- Text nobody can see on a page (no ink, or under 2 points) is no longer sent with the page's picture.
+- Text nobody can see on a page (no ink, under 2 points, under a picture or a fill, or in the colour
+  of what is behind it) is no longer sent with the page's picture, and almost white text is washed out
+  of the picture itself, where a model could still read it. Black text on a white panel is never taken
+  for hidden, whatever box its font states.
 - A new account can use at most $1 of a day's model budget, so one account cannot use up what all new
   accounts share.
 - Review: "Add the data table" and "Add the estimated values" are gone. The card shows the table as
@@ -57,6 +60,16 @@
 - The document's language is judged without the passages the page reader marked as another language.
 - A link or a drawn line counts for a passage only when it covers more than half of the letters it
   touches, so an icon's link over one letter marks nothing.
+- A long description keeps the lists inside its lists: a tree of the page is a nested list, as the
+  reader wrote it. Before, every branch stood on one level.
+- Titles and the contents list show a formula as its characters, else as it is spoken; "[equation]"
+  stands only for one that was not converted. A file's own title that names no document ("My title") is
+  not used.
+- Letter styles in formulas (bold, script, double-struck) are written as the Unicode letters browsers
+  draw; a page that asked for them with `mathvariant` showed plain letters.
+- Listen says a merged table cell under every column, and in every row, it covers.
+- Speech 8: a unit typed as text with powers ("J mol^-1 K^-1") is "joules per mole kelvin", "1 ∼ 10" is
+  "1 to 10", the square that ends a proof is "end of proof", and a matrix with dots says no size.
 - LaTeX: the whole standard AMS symbol set converts (`\geqq` and the rest), and so do sized braces
   before a letter (`\big\{a`).
 - A page whose reading of a formula was empty no longer stops the conversion.

@@ -259,6 +259,13 @@ reviewers. The intervals are wide and none of it is a claim about other document
   without them (0% to 20%). The 5.5 pages came from version 0.5.33, so this compares what was served
   then with 5.6, not the two models alone. A prompt a third shorter was preferred to this one on 2 pages
   and ranked below it on 6 (15 pages both readers ranked alike), so the prompt stayed.
+- Every typed page read by the reader (2026-12-25, version 2 of the prompt): unseen course pages, one
+  version, two graders a page and a third on every serious item; a page counts when two of the three
+  confirm a serious error. Typed pages 8 of 125 (95% interval 2.8% to 12.2%; the bar was 2, missed),
+  hard pages 4 of 40 (2.8% to 23.7%; the bar was 6, met), the owner's eleven course files 3 of 85
+  (0.7% to 10.0%; not a random sample). Neither grader reported anything on 56 of the 125 typed pages.
+  Eleven of the fifteen errors came from this program's own steps after the reading, not from the model,
+  and were fixed; the fixed build is tested on other pages.
 - The rest of this list was measured on Sonnet 5.5.
 - Handwritten, scanned and mixed pages, the reader against the image-page path: graders preferred the
   reader on 14 of 15 pages, and the gate (no more regressions than improvements, by a margin) passed.
