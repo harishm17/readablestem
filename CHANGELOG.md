@@ -48,6 +48,8 @@
 - Every LaTeX command the converter has a printed sign for is accepted (integral averages, sized
   bars, crossed out letters), in the pages read and in a reviewer's own LaTeX. Before, a list of its
   own refused many of them and the formula was kept as a picture.
+- A list item that runs over a page break is one item on the pages the page reader reads, unless
+  the next page prints a marker for the rest.
 - A note beside a glossary entry stands inside its term or definition. A table whose page prints no
   header is a note, not a required decision. A list that goes on from the page before keeps its
   numbers.

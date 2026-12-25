@@ -746,6 +746,7 @@ def _analyze_document(
                 tail_id=block_ids.get(id(last), ""),
                 head_id=block_ids.get(id(first), ""),
                 goes_on=goes_on,
+                unmarked=last.marker is not None and first.marker is None,
             )
             for page, last, first, goes_on in left_open
         },

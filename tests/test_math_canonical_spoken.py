@@ -56,7 +56,7 @@ def test_same_print_is_right(gold: str, pred: str) -> None:
 DIFFERENT_PRINT = [
     (r"\theta_{\min}", r"\theta_{\max}"),
     # scripts: where a script sits, which script, how many primes
-    (r"x^{*}", r"x*"),
+    (r"x^{2}", r"x2"),
     (r"-2/3", r"-\frac{2}{3}"),
 ]
 

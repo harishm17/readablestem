@@ -196,7 +196,9 @@ def test_a_doubted_copy_of_a_picture_goes_to_a_reviewer_not_dropped(kind):
         table=False,
         picture=None
         if kind == "transcription"
-        else picture_of_table({"grid": SMALL, "row-text": GLOSSARY}.get(kind, note_cell("A \\ B"))),
+        else picture_of_table(
+            {"grid": SMALL, "row-text": GLOSSARY}.get(kind, note_cell("A \\foo B"))
+        ),
         values_printed=False,
     )
     fix, _ = run(answer, element(text=None))
@@ -209,7 +211,7 @@ def test_a_doubted_copy_of_a_picture_goes_to_a_reviewer_not_dropped(kind):
         assert fix.figure.transcribed and "term 60" in (fix.figure.long_description or "")
     else:
         assert fix.review == "required" and "picture_writing_lost" in codes(fix)
-        assert "A \\ B" in (fix.figure.long_description or "")
+        assert "A \\foo B" in (fix.figure.long_description or "")
 
 
 def test_a_figure_asks_for_a_named_doubt_and_not_for_a_middling_confidence():
@@ -381,7 +383,7 @@ def tags(page: str, name: str) -> dict[str, str]:
         ("table_image", note_cell(r"\alpha"), 1, TITLE, "<math", False, False),
         ("table_image", note_cell(r"C:\temp"), 1, TITLE, r"C:\temp", False, False),
         ("table_image", note_cell(r"\text{N/A}"), 1, TITLE, "N/A", False, False),
-        ("table_image", note_cell(r"A \ B"), 1, TITLE, "", True, False),  # no command
+        ("table_image", note_cell(r"A \foo B"), 1, TITLE, "", True, False),  # no command
         ("table_image", note_cell("[unclear] kg"), 1, TITLE, "", True, False),
         ("text_image", None, None, "Solve it: [unclear] x = 4 for the speed.",
          "", True, False),  # a marker in a transcription
@@ -614,7 +616,7 @@ def test_a_picture_of_a_table_of_words_is_not_held_against_the_numbers_of_the_re
 
 BIG_VALUES = picture_of_table([HEADER, *[[str(r), str(r * 10)] for r in range(80)]])
 # the same values with one cell that is a backslash and no command: it cannot be written
-BIG_UNMARKED = picture_of_table([*BIG_VALUES["rows"][:-1], ["79", r"A \ B"]])
+BIG_UNMARKED = picture_of_table([*BIG_VALUES["rows"][:-1], ["79", r"A \foo B"]])
 MARKUP = "See https://example.com/figure for the data behind this picture, <b>bold</b>."
 
 

@@ -1368,6 +1368,63 @@ def test_a_paragraph_over_a_break_between_scans_is_joined_only_when_nothing_is_u
         assert not checked.of_result(result).converted.pictures
 
 
+@pytest.mark.parametrize(
+    ("printed", "head", "joined"),
+    [
+        (
+            "",
+            "<ul><li data-src='L1'>far end of the rail.</li><li data-src='L2'>It stops.</li></ul>",
+            True,
+        ),
+        ("", "<p data-src='L1'>far end of the rail.</p>", True),
+        (
+            "- ",
+            "<ul><li data-src='L1'>far end of the rail.</li><li data-src='L2'>It stops.</li></ul>",
+            False,
+        ),
+    ],
+)
+def test_a_list_item_over_a_break_is_joined_unless_the_page_prints_a_marker_for_the_rest(
+    printed: str, head: str, joined: bool
+):
+    """The reader writes the rest of an item as an item or as a paragraph; which it is, is what
+    the page prints."""
+    doc = pymupdf.open()
+    for lines in (
+        ["- The timer runs on the bench.", "- The cart rolls toward the"],
+        [f"{printed}far end of the rail.", "- It stops."],
+    ):
+        page = doc.new_page(width=612, height=792)
+        for i, line in enumerate(lines):
+            indent = 0 if line.startswith("- ") else 9
+            margin = 72 + 25 * doc.page_count  # (of its own on every page)
+            page.insert_text((margin + indent, 100 + 16 * i), line, fontsize=11)
+
+    def answer(html: str, **says: bool) -> str:
+        return f"<page_html>{html}</page_html><page_report>{json.dumps(says)}</page_report>"
+
+    first = (
+        "<ul><li data-src='L1'>The timer runs on the bench.</li>"
+        "<li data-src='L2'>The cart rolls toward the</li></ul>"
+    )
+    answers = iter(
+        [answer(first, continues_to_next=True), answer(head, continues_from_previous=True)]
+    )
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    result = run.convert_pdf(
+        doc.tobytes(),
+        settings=settings(feature_page_reader=True, page_reader_typed_pages=True),
+        client=FakeVisionClient(
+            budget=budget, text_responders={"page_reader": lambda request: next(answers)}
+        ),
+        options=None,
+        concurrency=1,
+    ).result
+    cart = next(e for e in result.elements if "The cart rolls" in (e.text or ""))
+    assert ("far end of the rail" in (cart.text or "")) is joined
+    assert cart.kind is Kind.LIST_ITEM
+
+
 def test_a_maths_page_of_another_size_is_built_in_its_own_frame():
     doc = pymupdf.open()  # a slide: 960 x 540, not US letter
     page = doc.new_page(width=960, height=540)

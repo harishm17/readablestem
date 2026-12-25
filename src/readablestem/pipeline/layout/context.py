@@ -154,6 +154,8 @@ class PageBreak:
     tail_id: str  # the element layout made of that text, and of the first of the next page's
     head_id: str
     goes_on: bool  # layout's own test (`joins._goes_on`): the second is the rest of the first
+    # The first ends a list item whose marker layout read, and the second has no marker.
+    unmarked: bool = False
 
 
 @dataclass
