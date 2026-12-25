@@ -123,7 +123,7 @@ def test_figure_alt_caption_and_long_description():
     assert next(i for i in items if i.text == "The line starts at zero.").role == (
         "Long description"
     )
-    assert any(s.startswith("Table, Data, 2 rows, 2 columns") for s in spoken)
+    assert any(s.startswith("Table, Data, 1 row, 2 columns") for s in spoken)
     # a decorative picture is skipped
     quiet = listen.build_transcript(doc('<main><img alt="" src="x"></main>'))
     assert not any(i.kind == "figure" for i in quiet)
@@ -167,7 +167,7 @@ def test_table_is_announced_with_size_headers_and_rows_with_their_headers():
     spoken = said(items)
     head = next(s for s in spoken if s.startswith("Table, "))
     assert head == (
-        "Table, Table 1 Speeds, 13 rows, 3 columns. Column headers: Time (s), Distance (m)"
+        "Table, Table 1 Speeds, 12 rows, 3 columns. Column headers: Time (s), Distance (m)"
     )
     assert "Row 1 of 12: Run 1; Time (s): 1; Distance (m): 10" in spoken
     assert "Row 8 of 12: Run 8; Time (s): 8; Distance (m): 80" in spoken

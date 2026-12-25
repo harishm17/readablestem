@@ -2001,13 +2001,13 @@ class _Walker:
     @staticmethod
     def _figure_fields(attrs: dict[str, str], content: _FigureContent) -> FigureFix:
         """The fields a reader's `<figure>` gives (`attrs`: its attributes). Role `decoration`
-        is a decorative figure, which has no alt text (the decoration rule then asks for its
-        proof)."""
+        is a decorative figure; its few words are what is said of it when nothing proves it is
+        decoration (`decoration.settle`, which clears them when something does)."""
         role = attrs.get("data-role", "")
         decorative = role == "decoration"
         return FigureFix(
             **({"role": role} if role in TYPE_OF_ROLE else {}),  # ty: ignore[invalid-argument-type]
-            alt="" if decorative else clean_alt(content.summary),
+            alt=clean_alt(content.summary),
             decorative=decorative,
             needs=image_page._clean_literal(attrs.get("data-needs", "")) or None,
             enough=attrs.get("data-enough", "yes") != "no",
@@ -2213,7 +2213,9 @@ class _Walker:
         self.builder.add(element)
         for equation in content.caption_equations:
             self.builder.add(equation.model_copy(update={"medium": element.medium}))
-        checks = check_alt(alt, decorative=figure.decorative, caption=caption)
+        checks = check_alt(
+            "" if figure.decorative else alt, decorative=figure.decorative, caption=caption
+        )
         tier, required = image_page._tier_checks(Kind.FIGURE, "high", illegible)
         extra: list[Check] = []
         if not enough:

@@ -858,15 +858,16 @@ class _Transcript:
             if child.tag == "caption":
                 caption = _words(self.inline(child))
                 break
-        rows = grid.rows
+        body = grid.body_rows()
         columns = grid.columns
-        size = f"{_plural(len(rows), 'row')}, {_plural(columns, 'column')}"
+        # The rows counted are the ones read out below ("Row 1 of 8"); the header row is said
+        # as the column headers.
+        size = f"{_plural(len(body) or len(grid.rows), 'row')}, {_plural(columns, 'column')}"
         heads = [h for c in range(columns) if (h := self.column_name(grid, c))]
         said = f"{caption}, {size}" if caption else size
         if heads:
             said += ". Column headers: " + ", ".join(heads)
         self.add(_TABLE, said, "table", say=f"{_TABLE}, {said}", thing=_thing_table(node))
-        body = grid.body_rows()
         for number, r in enumerate(body[: self.max_rows], 1):
             self.add(
                 f"{LISTEN_LABELS['row']} {number} of {len(body)}", self.row_words(grid, r), "table",

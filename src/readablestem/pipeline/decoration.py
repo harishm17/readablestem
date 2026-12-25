@@ -15,10 +15,11 @@ The rule is the same for a figure the model calls decorative and for one whose r
 failed (`settle`, run once by each converter after every step): with evidence, the figure
 is decoration and its evidence is stored on its record (`FigureFix.decoration`); a figure
 whose reading failed becomes decoration with an optional note that says so. Without
-evidence, a figure the model calls decorative is written with words, the file's own
-alternative text or what kind of picture it is ("Photo, probably decoration"), and an optional
-note: nobody is asked. One that waits for a person for another reason is written as "Figure not
-described" until then (`is_decoration`, read by the renderer). Nothing with no description
+evidence, a figure the model calls decorative is written with words (the file's own
+alternative text, else the model's few words for it, "OpenStax logo", else what kind of
+picture it is, "Photo, probably decoration") and an optional note: nobody is asked. One that
+waits for a person for another reason is written as "Figure not described" until then
+(`is_decoration`, read by the renderer). Nothing with no description
 is silent.
 """
 
@@ -40,6 +41,7 @@ from readablestem.core.types import (
     Kind,
     Status,
 )
+from readablestem.pipeline.validate import check_alt, has_errors
 
 REPEATED: Decoration = "repeated"
 SHAPE: Decoration = "shape"
@@ -54,7 +56,10 @@ BY_RULE = "decoration_by_rule"  # its reading failed, and it is decoration by th
 def _words(element: Element, figure: FigureFix) -> str:
     """What is said of a figure called decorative with nothing to prove it."""
     kind = figure.figure_type if figure.figure_type in ("photo", "illustration") else "picture"
-    return element.source_alt or f"{kind.capitalize()}, probably decoration"
+    said = figure.alt
+    if said and has_errors(check_alt(said, decorative=False, caption=element.caption)):
+        said = ""
+    return element.source_alt or said or f"{kind.capitalize()}, probably decoration"
 
 
 def repeated_ids(elements: Iterable[Element], crops: Mapping[str, bytes]) -> set[str]:
@@ -136,8 +141,8 @@ def settle(
         figure = fix.figure
         if figure is not None and figure.decorative and fix.status not in KEPT_ORIGINAL_STATUSES:
             if found is not None:
-                if figure.decoration != found:
-                    fix.figure = figure.model_copy(update={"decoration": found})
+                if figure.decoration != found or figure.alt:
+                    fix.figure = figure.model_copy(update={"decoration": found, "alt": ""})
                     changed += 1
                 continue
             if fix.status is not Status.ACCEPTED:

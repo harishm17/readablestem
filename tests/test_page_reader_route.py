@@ -664,8 +664,8 @@ def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answe
     stands = figures["beta as first read."]
     assert stands.figure is not None and stands.figure.crop is not None
     assert stands.figure.crop.outcome == "unparsed" and stands.figure.first_reading is None
-    # nothing proves the figure the reader called decoration is: it has words and asks nobody
-    decoration = figures["Picture, probably decoration"]
+    # nothing proves the figure the reader called decoration is: it has its words, asks nobody
+    decoration = figures["gamma as first read."]
     assert decoration.figure is not None and decoration.figure.crop is not None
     assert decoration.review == "optional"
     assert decoration.figure.crop.outcome == "decoration" and not decoration.calls
@@ -767,7 +767,7 @@ def test_a_close_up_that_is_cut_off_or_refused_leaves_the_readers_figure_and_is_
     assert {f.figure.alt for f in mine if f.figure} == {  # type: ignore[union-attr]
         "alpha as first read.",
         "beta as first read.",
-        "Picture, probably decoration",
+        "gamma as first read.",
     }
     outcomes = sorted(f.figure.crop.outcome for f in mine if f.figure and f.figure.crop)
     assert outcomes == sorted([outcome, outcome, "decoration"])

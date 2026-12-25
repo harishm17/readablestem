@@ -543,7 +543,7 @@ class FigureFix(BaseModel):
     # Where something outside the figure contract still needs a type (the picture's
     # encoding, the alt-text guidance); `role` is what notices and checks key on.
     figure_type: FigureType = "other"
-    alt: str  # the summary: short alt text; "" only when decorative
+    alt: str  # the summary: short alt text; "" only when decorative (and always once proven so)
     decorative: bool = False
     # The evidence that a decorative figure is decoration; only then is it written with
     # empty alt text. Left out of the stored result when there is none.
