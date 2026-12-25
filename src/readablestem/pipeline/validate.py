@@ -701,7 +701,9 @@ _BOLD_DIGITS = re.compile(
 _SPACED = r"[A-Za-z]+(?:(?:\s|~|\\[,;: ])+[A-Za-z]+)*"
 # A number typed with bare commas between its thousands (`30,000`). A space after the comma
 # (`11, 000`) is a list's, and so are three-digit strings of 0 and 1 (`100,010,001`).
-_THOUSANDS = re.compile(r"(?<![\d.,])(?![01]{3},[01]*1)[1-9]\d{0,2},0\d\d(?:,\d{3})*(?!\d|,\d)")
+_THOUSANDS = re.compile(
+    r"(?<![\d.,])(?![01]{3},(?=[01]*1)[01]{3}(?!\d))[1-9]\d{0,2},0\d\d(?:,\d{3})*(?!\d|,\d)"
+)
 _MATHOP_NAME = re.compile(
     r"\\mathop\s*\{((?:\s|~|\\[,;:! ]|\\(?:min|max|lim|sup|inf)(?![A-Za-z])"
     rf"|\\(?:mathrm|text|operatorname)\s*\{{\s*{_SPACED}\s*\}})+"

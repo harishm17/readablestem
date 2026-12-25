@@ -57,8 +57,8 @@ HYPHENS = "-\u2010"
 # minus sign, which are punctuation or an operator when a line ends with them.
 FIXED_HYPHENS = "\u2011\ufe63\uff0d"
 MIN_PIECE = 2  # the word list holds words of two letters or more
-# What stands between a hyphen that is the word before's own and the second hyphenated word:
-# "pre- and post-test", "x- or y-intercepts" (a suspended hyphen).
+# What follows, after a space, a hyphen that is the word before's own: "pre- and post-test",
+# "x- or y-intercepts" (a suspended hyphen).
 SUSPENDED = frozenset({"and", "or", "nor", "to", "through"})
 
 
@@ -122,15 +122,21 @@ def document_spellings(lines: Iterable[str]) -> tuple[frozenset[str], frozenset[
     return frozenset(pairs), frozenset(whole)
 
 
-_NEXT_HYPHEN = re.compile(rf"(?:{'|'.join(sorted(SUSPENDED))})\s+[^\W\d_]+[-\u2010][^\W\d_]")
+_NEXT_HYPHEN = re.compile(r"[a-z]+\s+[^\W\d_]+[-\u2010][^\W\d_]")
 
 
 def is_suspended(before: str, after: str, whole: frozenset[str] = frozenset()) -> bool:
-    """Is the hyphen that ends `before` the word's own, with a space after it ("pre-" / "and
-    post-test")? The second hyphenated word shows it: "elemen-" / "to" and "walk-" / "through the"
-    are one word each. `whole` are the document's own words (`document_spellings`)."""
-    joined = f"{_tail_letters(before[:-1])}{_head_letters(after)}".lower()
-    return bool(_NEXT_HYPHEN.match(after)) and joined not in whole and joined not in words()
+    """Is the hyphen that ends `before` the word's own, with a space after it ("intra-" / "and
+    intermolecular", "x-" / "or y-intercepts")? "elemen-" / "to" and "walk-" / "through the" are
+    one word each: words end in "to", "or" and "through", so there a second hyphenated word has to
+    show it. `whole` are the document's own words (`document_spellings`)."""
+    stem, head = _tail_letters(before[:-1]).lower(), _head_letters(after)
+    if head not in SUSPENDED or stem + head in whole:
+        return False
+    if len(stem) == 1:
+        return True
+    shown = head in {"and", "nor"} or _NEXT_HYPHEN.match(after) is not None
+    return shown and stem + head not in words()
 
 
 def keeps_hyphen(

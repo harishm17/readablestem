@@ -969,6 +969,8 @@ class _Transcript:
             names = self.columns_name(grid, cell)
             filled = filled or bool(words)
             parts.append((f"{names}: {words or BLANK}" if names else words or BLANK, False))
+        # (a label and its one empty cell: a line of a form to fill in)
+        filled = filled or [header for _, header in parts] == [True, False]
         return "; ".join(words for words, header in parts if header or filled) or "empty row"
 
 

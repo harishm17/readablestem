@@ -384,7 +384,7 @@ def _cited_lines(src: str) -> list[int]:
 _HEAD_BAND: Final = 0.15
 _QUOTES: Final = re.compile(r"\s*»|«\s*|[\"\u201c\u201d]")
 _RUNNING: Final = (re.compile("head", re.I), re.compile(r"\bfoot(er)?\b", re.I))
-_PAGE = r"(?:page|pg|seite|p[a\u00e1]gina|p[a\u00e1]g|strona|sida|sivu)"
+_PAGE = r"(?:p ?a ?g ?e|pg|seite|p[a\u00e1]gina|p[a\u00e1]g|strona|sida|sivu)"
 _OF = r"(?:\s*(?:/|of|von|de|di|sur|av|z)\s*[\divxlc]{1,7}(?!\w))?"
 _RAISED: Final = re.compile(r"[A-Za-z0-9]+(?:[,;\u2013-][A-Za-z0-9]+)*")
 
@@ -453,11 +453,12 @@ def _without_page_number(line: str, label: str | None) -> str:
     number = rf"{re.escape(own[0])}(?![\w\u2013-])" if own else r"\d{1,4}(?![\w\u2013-])"
     said = rf"\b{_PAGE}\W{{0,3}}{number}{_OF}(?:\s*{_PAGE}s?\b)?"
     if own:
-        said += rf"|\bp\.?\s*{number}{_OF}|(?<!\w){number}\s*\|\s*{_PAGE}\b"
+        short = r"p\.\s*|p\s+" if own[0][0].isdigit() else r"p\.\s*"
+        said += rf"|\b(?:{short}){number}{_OF}|(?<!\w){number}\s*\|\s*{_PAGE}\b"
     said = rf"[\[(]?(?:{said})[\])]?"
     alone = rf"|^\W*{number}{_OF}\W*$" if own else ""
     ends = re.compile(rf"^\W*{said}|{said}\W*$" + alone, re.I)
-    return ends.sub("", line).strip(" ,;|\u00b7\u2013\u2014-")
+    return ends.sub("", line).strip(" ,;|\u00b7\u2013\u2014-").lstrip(" .:")
 
 
 def _letters(text: str) -> list[str]:

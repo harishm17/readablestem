@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Pipeline 0.5.39, render 17, speech 8 (2026-12-26): every typed page can be read by the page reader, estimated values and marked answers are said
 
 - Render 17: every value a figure's description holds reaches the student. A data table read off the
   picture is written with the caption "Data read from Figure 3; the values are approximate", and a fact

@@ -136,6 +136,11 @@ def test_every_gold_equation_has_speech():
         (r"100, 010, 001", "100 comma 010 comma 001"),  # strings, no thousands
         (r"x = 30,000", "x equals 30,000"),
         (r"q_l{}^\top k", "q sub l end sub transpose k"),
+        (r"\sigma{}_{\mathrm{T}}", "sigma subscript cap T"),
+        (
+            r"\frac{\vec{a} + \vec{b}}{2} \cdot \vec{c}",
+            "the fraction vector a plus vector b over 2 end fraction dot vector c",
+        ),
         (
             r"\frac{\partial U}{\partial \vec{r}} \cdot \vec{s}",
             "the fraction partial cap U over partial vector r end fraction dot vector s",

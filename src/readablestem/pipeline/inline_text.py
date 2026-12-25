@@ -126,7 +126,8 @@ HANDWRITTEN_CLASS = "handwritten-run"
 # braille display do not say bold, so the picked one is said as marked (`_picked`).
 MARKED_BEFORE = "marked: "
 MARKED_AFTER = " end marked"
-_THEN = r"(?:\s*[)\]]\s*[(\[]\s*|\s*[/|]\s*|\s+(?:or\s+)?)"  # (no comma: "Yes, no ..." is prose)
+# (No comma, "Yes, no ..." is prose, and no opening bracket alone.)
+_THEN = r"(?:\s*[)\]]\s*(?:[/|]|or\b)?\s*[(\[]?\s*|\s*[/|]\s*|\s+(?:or\s+)?)"
 CHOICES_RE = re.compile(
     r"(?<!\w)(?:"
     + "|".join(

@@ -1307,8 +1307,10 @@ def _pre_script(word: str, script: ET.Element, *, followed: bool = False) -> lis
     when it is a letter something follows: `t_{2g}{}^x e_g{}^y`)."""
     if _text_of(script) in _DEGREE_SIGNS:  # a standard state, `\Delta H_{vap}{}^\circ`
         return ["degrees"] if followed else [word, "circle"]  # (`{}^\\circ C^{-1}`)
-    upright = _text_of(script) == "T" and script.get("mathvariant") in {"normal", "sans-serif"}
-    if upright or (_text_of(script) in {"⊤", "⊺"} and script.tag in {"mi", "mo"}):
+    mark = _text_of(script)
+    upright = mark == "T" and script.get("mathvariant") in {"normal", "sans-serif"}
+    top = mark in {"⊤", "⊺"} and script.tag in {"mi", "mo"}
+    if word == "superscript" and (upright or top):
         return ["transpose"]  # (set after a subscript)
     letter = followed and script.tag in {"mi", "mtext"}
     if not letter and (_is_simple(script) or _is_signed_token(script)):
@@ -2847,14 +2849,16 @@ def _mark_dots(root: ET.Element, rows: list[list[ET.Element]]) -> None:
 
 
 def _is_vector_fraction(fraction: ET.Element) -> bool:
-    r"""Is the value of the fraction a vector: one vector over an amount, its derivative, or a
-    derivative by a vector (`\frac{\partial U}{\partial \vec{r}}`)? The projection
-    `\frac{u \cdot v}{v \cdot v}` is a number."""
+    r"""Is the value of the fraction a vector: a vector over the line that no dot product or bars
+    make a number, or a derivative by a vector (`\frac{\partial U}{\partial \vec{r}}`)? The
+    projection `\frac{u \cdot v}{v \cdot v}` is a number."""
+    if len(fraction) != 2:
+        return False
     over, under = (list(part) if part.tag == "mrow" else [part] for part in fraction)
     if len(under) == 2 and _text_of(_base_of(under[0])) in {"d", "∂"} and _vector_like(under[1]):
         return True
-    signs = [text for kid in over if (text := _mo_text(kid)) and text not in {"∂", "−"}]
-    return not signs and sum(map(_vector_like, over)) == 1
+    numbers = any(_mo_text(kid) in {"⋅", "·", "|", "‖", "∥"} for kid in over)
+    return not numbers and any(map(_vector_like, over))
 
 
 def _an_amount(kids: list[ET.Element], i: int, step: int) -> bool:
