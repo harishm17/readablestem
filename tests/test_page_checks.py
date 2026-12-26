@@ -30,7 +30,7 @@ END = "</page_html><page_report>{}</page_report>"
 def _built(answer: str):
     built = build_page(
         0,
-        [Piece(parse_answer(answer), None)],  # type: ignore[arg-type]
+        Piece(parse_answer(answer), None),  # type: ignore[arg-type]
         box=(0.0, 0.0, 612.0, 792.0),
         png=None,
         model="m",
@@ -173,7 +173,7 @@ HAN = "\u690d\u7269\u9700\u8981\u6c34\u548c\u9633\u5149"  # (plants need water a
             {},
             False,
         ),
-        ("Skdvh fdqqrw vwduw", '<p>Plants cannot grow well</p>', {}, False),
+        ("Skdvh fdqqrw vwduw", "<p>Plants cannot grow well</p>", {}, False),
     ],
     ids=["line", "han", "left-out", "mid-page-head", "order", "names", "figure", "garbled"],
 )

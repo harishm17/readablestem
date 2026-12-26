@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Fix, Kind, Status
-from readablestem.pipeline import checked
+from readablestem.pipeline import checked, page_type
 from readablestem.pipeline.checked import CheckedSummary
 from readablestem.web import carry as carry_rules
 from readablestem.web import combine as combine_rules
@@ -482,6 +482,10 @@ KEPT_IMAGE_NOUNS = {
     "unread_page": ("the page kept as an image", "the pages kept as images"),
     "page_read_failed": ("the page that could not be read", "the pages that could not be read"),
     "page_not_rendered": ("the page that could not be shown", "the pages that could not be shown"),
+    **dict.fromkeys(
+        page_type.UNREAD_BY_READER,
+        ("the page that is not converted yet", "the pages that are not converted yet"),
+    ),
     "handwriting_on_page": ("the handwriting on a typed page", "the handwriting on typed pages"),
 }
 

@@ -515,9 +515,9 @@ class Fact(BaseModel):
 # What became of the page reader's close-up call for one figure (`CropRead.outcome`): "replaced"
 # (its figure is the one shipped), or why the reader's own figure stands: "cut_off" (the answer
 # ran into its limit), "refused", "unparsed" (the answer was no figure the vocabulary reads),
-# "failed" (a model error), "no_box" (the figure names no box), "decoration", "budget" (the
-# job's spend limit refused the call), "unaligned" (the answer's figures could not be matched
-# to the call's drafts).
+# "failed" (a model error), "no_box" (the figure names no box), "decoration", "photo",
+# "not_needed" (a logo: its words are its whole content), "budget" (the job's spend limit refused
+# the call), "unaligned" (the answer's figures could not be matched to the call's drafts).
 CropOutcome = Literal[
     "replaced",
     "cut_off",
@@ -527,6 +527,7 @@ CropOutcome = Literal[
     "no_box",
     "decoration",
     "photo",
+    "not_needed",
     "budget",
     "unaligned",
 ]
@@ -1470,11 +1471,11 @@ class ImagePageRecord(BaseModel):
     recovered: int = 0  # blocks read from a picture of a left-out region (not in `omitted`)
     required: int = 0  # required decisions the page's blocks start with
     optional: int = 0  # optional notes the page's blocks start with
-    # The page reader's pass over this page (`pipeline.page_reader_pass`): which way the page
-    # went ("page_reader", "page_reader_halves", or "page_reader_fallback" when the reader's
-    # answer was not used and the page went down the image-page path), and counts of what it
-    # said: doubts landed and turned into decisions, transcriber's notes kept, figures,
-    # `left_out` and `unreadable` entries, attributes dropped by the parser. Content-free.
+    # "page_reader" for a page the page reader read (`pipeline.page_reader_pass`; older stored
+    # results also have "page_reader_halves", and "page_reader_fallback" where something else read
+    # the page), and counts of what it said: doubts landed and turned into decisions,
+    # transcriber's notes kept, figures, `left_out` and `unreadable` entries, attributes dropped by
+    # the parser. Content-free.
     route: str = Field(default="", exclude_if=lambda v: not v)
     reader: dict[str, int] = Field(default_factory=dict, exclude_if=lambda v: not v)
 

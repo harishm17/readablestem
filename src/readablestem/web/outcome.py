@@ -62,7 +62,11 @@ def _not_converted(result_json: dict[str, Any] | None, reason: str) -> tuple[int
     if not result_json:
         return None
     fixes = [f for f in result_json.get("fixes") or [] if isinstance(f, dict)]
-    model_fixes = [f for f in fixes if f.get("kind") in _MODEL_KINDS]
+    model_fixes = [
+        f
+        for f in fixes
+        if f.get("kind") in _MODEL_KINDS and f.get("reason") not in page_type.KEPT_IMAGE_REASONS
+    ]
     stopped = [f for f in model_fixes if f.get("status") == "failed" and f.get("reason") == reason]
     return len(stopped), len(model_fixes), _kinds_phrase(model_fixes)
 
@@ -610,6 +614,18 @@ PAGE_WORDS = {
     ),
     "page_read_failed": ("could not be read", "could not be read"),
     "page_not_rendered": ("could not be shown", "could not be shown"),
+    page_type.READER_SERVICE_FAILED: (
+        "got no answer from the model service",
+        "got no answer from the model service",
+    ),
+    page_type.READER_LIMIT_REACHED: (
+        "could not be read before a spending limit was reached",
+        "could not be read before a spending limit was reached",
+    ),
+    page_type.READER_ANSWER_UNUSABLE: (
+        "got no answer from the model that could be used",
+        "got no answer from the model that could be used",
+    ),
 }
 HANDWRITING_ON_PAGE = "handwriting_on_page"
 HIDDEN_FEW = 3  # pipeline.page_type.HIDDEN_FEW: hidden characters that count as a layer
@@ -822,6 +838,9 @@ def _pages_message(result_json: dict[str, Any] | None) -> str:
     hidden = _kept(result_json)[2]
     tried = tried_in(result_json)
     sentences = []
+    # (a page the page reader took has its own words, which say it was tried)
+    own = {r: pages for r, pages in by_reason.items() if r in page_type.UNREAD_BY_READER}
+    tried = {p: why for p, why in tried.items() if not any(p in pages for pages in own.values())}
     missed = sorted({p for pages in by_reason.values() for p in pages if p in tried})
     if missed:
         it = _plural(len(missed), "it", "they")

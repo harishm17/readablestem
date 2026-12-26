@@ -34,7 +34,7 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from PIL import Image
 
@@ -70,16 +70,11 @@ LEAD_IN: Final = "The whole page:"
 NO_TEXT_LAYER: Final = "(none: this page has no text layer)"
 
 # Output room and time for one page. `MAX_OUTPUT_TOKENS` is the whole `max_tokens`, thinking
-# included. It was 7,000, the room the 34 recorded answers were made with (the largest that
-# finished was 6,027 tokens), and a page that ran into it went to the two-half retry. M2 found
-# the cost of that room: thinking takes 38 to 60% of the output on scans, and 85% of the one
-# answer that hit the cap, so a dense page was cut off in its thinking and read as two halves
-# for what a larger limit would have finished. 16,000 gives it room (a cap is only a limit, not
-# a spend: the call stops when the answer does). `models.base.send_timeout_s` gives a send
-# 30 s plus its output room at the 60 tokens a second floor: 30 + 16,000 / 60 = 296.7 s, above
-# `TIMEOUT_S`, so the limit grows by itself and `TIMEOUT_S` stays the page's own floor. The worst
-# page is one reader call that fills the cap and then its two halves, which can fill it each:
-# up to 48,000 output tokens and 3 x 296.7 s, about 15 minutes.
+# included: a cap is only a limit, not a spend (the call stops when the answer does), and the
+# largest of the 130 recorded answers was 12,942 tokens. A page that runs into it is asked once
+# more of the other model (`page_reader_pass`). `models.base.send_timeout_s` gives a send 30 s
+# plus its output room at the 60 tokens a second floor: 30 + 16,000 / 60 = 296.7 s, above
+# `TIMEOUT_S`, so the limit grows by itself and `TIMEOUT_S` stays the page's own floor.
 MAX_OUTPUT_TOKENS: Final = 16000
 TIMEOUT_S: Final = 150.0
 
@@ -130,14 +125,21 @@ def picture_of(pdf_bytes: bytes, page: int, *, dpi: int = DPI) -> Image.Image:
 MAX_PICTURE_BYTES = 5 * 1024 * 1024
 
 
+def _png(image: Image.Image, **how: Any) -> bytes:
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG", **how)
+    return buffer.getvalue()
+
+
 def encode_picture(image: Image.Image) -> tuple[Image.Image, bytes]:
     """The picture and its PNG; a picture whose PNG is over `MAX_PICTURE_BYTES` is shrunk by
     a tenth at a time until it is not (the returned picture is the one that was encoded, so
-    the size the user text states is the size sent)."""
+    the size the user text states is the size sent). The smallest file is worth its time (six
+    times as long) only for a picture that would else be shrunk."""
     while True:
-        buffer = io.BytesIO()
-        image.save(buffer, "PNG", optimize=True)
-        data = buffer.getvalue()
+        data = _png(image, compress_level=3)
+        if len(data) > MAX_PICTURE_BYTES:
+            data = _png(image, optimize=True)
         if len(data) <= MAX_PICTURE_BYTES or min(image.size) < 64:
             return image, data
         image = image.resize(
@@ -248,37 +250,20 @@ def user_text(
     picture_size: tuple[int, int],
     exam: bool = False,
     notation: str | None = None,
-    half: tuple[str, int, tuple[int, int]] | None = None,
 ) -> str:
     """The text that follows the picture. `notation`: the course's notation block
     (`notation_memory.notation_context`), added after the picture's size and before the text
     layer inside `<course_notation>`; None leaves the message exactly as the recorded
-    requests had it. `half`: ("top" or "bottom", the row of the whole page where this
-    picture starts, the whole page's size): the picture is one half of an overrun page
-    (`half_picture`); the text says so, and that the other half is read separately."""
+    requests had it."""
     exam_line = "on (the student will sit this assessment)" if exam else "off"
     block = ""
     if notation:
         block = f"<course_notation>\n{defanged(notation, 'course_notation')}\n</course_notation>\n"
     layer = defanged(layer, "text_layer") if layer else ""
-    if half is not None:
-        name, row, whole = half
-        other = "bottom" if name == "top" else "top"
-        size_lines = (
-            f"Page part: this picture is the {name} half of the page (whole page "
-            f"{whole[0]}x{whole[1]} px; this half starts at row {row}). The {other} half is "
-            "converted separately and joined to this one, so convert only what this picture "
-            "shows.\n"
-            f"Picture size: {picture_size[0]}x{picture_size[1]} px (boxes are in these pixels).\n"
-        )
-    else:
-        size_lines = (
-            f"Whole-page picture size: {picture_size[0]}x{picture_size[1]} px "
-            "(boxes are in these pixels).\n"
-        )
     return (
         f"Exam option: {exam_line}.\n"
-        f"{size_lines}"
+        f"Whole-page picture size: {picture_size[0]}x{picture_size[1]} px "
+        "(boxes are in these pixels).\n"
         f"{block}"
         f"<text_layer>\n{layer or NO_TEXT_LAYER}\n</text_layer>\n"
         "Convert this page."
@@ -296,47 +281,6 @@ class ReaderPage:
     # The numbered lines of the text layer with their boxes (the parser places `data-src="L3"`
     # through them).
     layer: tuple[LayerLine, ...] = ()
-    # The row of the whole page's picture this picture starts at (0 unless it is a half): the
-    # parser adds it to the rows of the boxes the model wrote.
-    offset_y: int = 0
-    # The whole page's picture size (this picture's own unless it is a half).
-    whole_size: tuple[int, int] = (0, 0)
-
-
-# A half is cut at the emptiest band within this share of the page's height around its middle
-# (the method P6 measured on the page that overran).
-HALF_WINDOW: Final = 0.15
-_CUT_SCALE: Final = 4  # the cut is looked for on a picture this many times smaller
-
-
-def cut_row(picture: Image.Image) -> int:
-    """The row at which a page picture is cut into two halves: the emptiest row (fewest dark
-    pixels, on a picture a quarter the size) within `HALF_WINDOW` of the page's height around
-    the middle, the one nearest the middle when several are equally empty."""
-    small = picture.convert("L").resize(
-        (max(1, picture.size[0] // _CUT_SCALE), max(1, picture.size[1] // _CUT_SCALE)),
-        Image.Resampling.BOX,
-    )
-    width, height = small.size
-    data = small.tobytes()  # one byte per pixel, row after row
-    middle = height // 2
-    window = max(1, int(height * HALF_WINDOW))
-    best_row = middle
-    best: tuple[int, int] | None = None
-    for row in range(max(1, middle - window), min(height - 1, middle + window) + 1):
-        dark = sum(1 for value in data[row * width : (row + 1) * width] if value < 160)
-        key = (dark, abs(row - middle))
-        if best is None or key < best:
-            best, best_row = key, row
-    return best_row * _CUT_SCALE
-
-
-def half_picture(picture: Image.Image, name: str) -> tuple[Image.Image, int]:
-    """The top or bottom half of a page picture, and the row it starts at."""
-    cut = cut_row(picture)
-    if name == "top":
-        return picture.crop((0, 0, picture.size[0], cut)), 0
-    return picture.crop((0, cut, picture.size[0], picture.size[1])), cut
 
 
 def build_request(
@@ -347,15 +291,11 @@ def build_request(
     exam: bool = False,
     notation: Sequence[NotationEntry] = (),
     fit: tuple[int, int] | None = None,
-    half: str | None = None,
 ) -> ReaderPage:
     """The reader's request for page `page` (0-based) of `pdf_bytes`. `exam`: the job's exam
     option. `notation`: the course's notation entries, sent as their own block only when
     there are some. `fit`: re-render the picture to fit inside this size instead (the size
-    the provider named when it refused the first one). `half`: "top" or "bottom": the request
-    for that half of the page (the text layer stays the whole page's, as P6 sent it; the
-    lead-in says which half; the answer's boxes are in the half's pixels, `offset_y` is the
-    row to add)."""
+    the provider named when it refused the first one)."""
     from readablestem.pipeline import notation_memory
 
     picture = picture_of(pdf_bytes, page)
@@ -368,10 +308,6 @@ def build_request(
             ),
             Image.Resampling.LANCZOS,
         )
-    whole = picture.size
-    offset = 0
-    if half is not None:
-        picture, offset = half_picture(picture, half)
     picture, png = encode_picture(picture)
     lines = layer_lines(access.page_blocks(pdf_bytes, page))
     layer = "\n".join(f"L{line.number} {line.text}" for line in lines)
@@ -387,22 +323,23 @@ def build_request(
             picture_size=picture.size,
             exam=exam,
             notation=block,
-            half=None if half is None else (half, offset, whole),
         ),
         max_output_tokens=MAX_OUTPUT_TOKENS,
         effort=EFFORT,
         timeout_s=TIMEOUT_S,
         free_text=True,
-        lead_in=LEAD_IN if half is None else f"The {half} half of the page:",
+        lead_in=LEAD_IN,
         strict_picture_size=True,
         usable=_holds_page,
     )
-    return ReaderPage(request, picture.size, len(lines), tuple(lines), offset, whole)
+    return ReaderPage(request, picture.size, len(lines), tuple(lines))
 
 
 def _holds_page(text: str) -> bool:
-    """Without a whole `<page_html>` the answer is refused (`page_reader_answer`)."""
-    return re.search(r"<page_html\s*>.*</page_html\s*>", text, re.DOTALL | re.I) is not None
+    """Without a whole `<page_html>` the answer is refused (`page_reader_answer`), and one with
+    nothing in it builds no page."""
+    whole = r"<page_html\s*>\s*(?!</page_html)\S.*</page_html\s*>"
+    return re.search(whole, text, re.DOTALL | re.I) is not None
 
 
 # ------------------------------------------------------------------------------ one read
@@ -415,7 +352,7 @@ class PageRead:
 
     text: str | None
     calls: list[ModelCall] = field(default_factory=list)
-    # The request that got the answer (its layer lines, the picture's size, the half's offset)
+    # The request that got the answer (its layer lines, the picture's size)
     request: ReaderPage | None = None
 
     @property
@@ -440,7 +377,6 @@ def read_page(
     model: str,
     exam: bool = False,
     notation: Sequence[NotationEntry] = (),
-    half: str | None = None,
 ) -> PageRead:
     """Send the reader's request for one page (`router.ask_text`: a refused one goes once to
     another model). If the provider refuses the picture as larger
@@ -450,9 +386,8 @@ def read_page(
     names none, the page goes again at nine tenths of the size sent. A second refusal is
     returned as it is.
     `BudgetExceeded` from the first reservation propagates (nothing was sent); a later one
-    is raised as a `FallbackBudgetExceeded` carrying the calls made (`calls_made`).
-    `half`: read only that half of the page (`build_request`)."""
-    built = build_request(pdf_bytes, page, model=model, exam=exam, notation=notation, half=half)
+    is raised as a `FallbackBudgetExceeded` carrying the calls made (`calls_made`)."""
+    built = build_request(pdf_bytes, page, model=model, exam=exam, notation=notation)
     calls: list[ModelCall] = []
     try:
         text = ask_text(client, built.request, calls)
@@ -463,7 +398,7 @@ def read_page(
             if fit[0] >= built.picture_size[0] and fit[1] >= built.picture_size[1]:
                 fit = (built.picture_size[0] * 9 // 10, built.picture_size[1] * 9 // 10)
             smaller = build_request(
-                pdf_bytes, page, model=asked, exam=exam, notation=notation, fit=fit, half=half
+                pdf_bytes, page, model=asked, exam=exam, notation=notation, fit=fit
             )
             resent: list[ModelCall] = []
             try:

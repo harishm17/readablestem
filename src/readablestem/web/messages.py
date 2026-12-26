@@ -551,6 +551,12 @@ REASON_MESSAGES: dict[str, str] = {
     "“Not converted”. The rest of the document was read.",
     "page_not_rendered": "This page could not be shown, so nothing was read from it and the "
     "file says so, marked “Not converted”. The rest of the document was read.",
+    "reader_service_failed": "The model service did not answer for this page, so it is not "
+    "converted yet. The file has a picture of it, after any words stored in the PDF.",
+    "reader_limit_reached": "A spending limit was reached before this page could be read, so it "
+    "is not converted yet. The file has a picture of it, after any words stored in the PDF.",
+    "reader_answer_unusable": "The model gave no answer that could be used for this page, so it "
+    "is not converted yet. The file has a picture of it, after any words stored in the PDF.",
     "handwriting_on_page": "This is handwriting on a typed page and was not converted, so "
     "it is kept as an image after the typed text.",
 }
@@ -572,6 +578,12 @@ NOTICE_MESSAGES: dict[str, str] = {
     "the document was read.",
     "page_not_rendered": "This page could not be shown, so nothing was read from it. The rest "
     "of the document was read: compare the file with the original.",
+    "reader_service_failed": "Not converted yet, because the model service did not answer: the "
+    "page is kept as an image, after any words stored in the PDF.",
+    "reader_limit_reached": "Not converted yet, because a spending limit was reached: the page is "
+    "kept as an image, after any words stored in the PDF.",
+    "reader_answer_unusable": "Not converted yet, because the model gave no answer that could be "
+    "used: the page is kept as an image, after any words stored in the PDF.",
     "handwriting_on_page": "Handwriting on a typed page: the typed text was converted, and "
     "the handwriting is kept as an image after it.",
     "ocr_text_layer_ignored": "Hidden text that a tablet or a text recognition (OCR) program "

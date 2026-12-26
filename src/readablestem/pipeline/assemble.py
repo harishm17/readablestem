@@ -80,6 +80,7 @@ from readablestem.pipeline import (
     inline_text,
     navigation,
     output_chars,
+    page_type,
     source_facts,
     student_sheet,
     table_html,
@@ -389,6 +390,16 @@ KEPT_IMAGE_WORDS = {
         KEPT_IMAGE_LABEL,
         "This page could not be read.",
     ),
+    # The page reader did not get to the page or gave no answer for it (`page_type`): the
+    # words the PDF stores are written before the picture.
+    **dict.fromkeys(
+        ("reader_service_failed", "reader_limit_reached", "reader_answer_unusable"),
+        (
+            "Page {page}: not converted yet.",
+            KEPT_IMAGE_LABEL,
+            "A page shown as a picture.",
+        ),
+    ),
     # Not drawn at all: nothing was read from the page and no picture of it could be made,
     # so the file says that and nothing more (the figure has no picture, `original`).
     "page_not_rendered": (
@@ -416,6 +427,11 @@ KEPT_IMAGE_WORDS = {
 UNREAD_PARTS_CLASS = "unread-parts-note"
 UNREAD_PARTS_NOTE = "Parts of this page could not be read and are missing from the text below."
 UNREAD_PARTS_LINK = "The page is shown as a picture after it."
+# The same note on a page the reader did not build: its text is only what the PDF stores.
+STORED_TEXT_NOTE = (
+    "This page is not converted yet. The text below is only the words stored in the PDF: "
+    "maths, tables and pictures may be missing or in the wrong order."
+)
 # Writing on a page converted from an image that the reading left out (`image_page_omission`).
 OMITTED_NOTE = "Writing on the page that is not in the text."
 # A page converted from an image of it (ADR 0007): the note at its start and the toggle that
@@ -436,9 +452,6 @@ IMAGE_PAGE_ORIGINAL_ALT = Words(
 # The label of a figure's note: to the student what is missing, to the checker what to do.
 FIGURE_LABEL = Words("No description.", "Needs a description.")
 # The about section names the pages kept whole as images.
-KEPT_PAGE_REASONS = frozenset(
-    {"handwritten_page", "scanned_page", "unread_page", "page_read_failed", "page_not_rendered"}
-)
 
 # Fix statuses whose proposal is not used: the original stays, flagged.
 NOT_CONVERTED = KEPT_ORIGINAL_STATUSES
@@ -1315,7 +1328,7 @@ class _Renderer:
     origin: str = "pdf"
     # Pages kept as a picture for unread content whose text is written too: page -> the
     # picture's element id, until the note that opens the page's text is written.
-    unread_parts: dict[int, str] = field(default_factory=dict)
+    unread_parts: dict[int, tuple[str, str]] = field(default_factory=dict)
     # Whom the authored notices speak to (`STUDENT`, or `CHECKER` for a draft's page).
     audience: str = STUDENT
     # The instructor's contact line, when the owner gave one: each note about something not
@@ -1367,7 +1380,7 @@ class _Renderer:
         """What goes before a block that starts `element`: its page marker, and the note
         that opens the text of a page kept as a picture for unread content."""
         mark = self.page_mark(element)
-        picture = self.unread_parts.get(element.page)
+        picture, note = self.unread_parts.get(element.page, (None, ""))
         if picture is None or picture == element.id:
             return mark
         del self.unread_parts[element.page]
@@ -1379,7 +1392,7 @@ class _Renderer:
         return (
             f'{mark}<p class="notice flag-note {UNREAD_PARTS_CLASS} {AUTHORED_CLASS}" '
             f'role="note"><span class="flag-label">{KEPT_IMAGE_LABEL}</span> '
-            f"{UNREAD_PARTS_NOTE}{link}</p>"
+            f"{note}{link}</p>"
         )
 
     def marks_after(self, element: Element) -> None:
@@ -1445,7 +1458,7 @@ class _Renderer:
             noun = "equation"
         elif element.kind is Kind.TABLE:
             noun = "table"
-        elif reason in KEPT_PAGE_REASONS:
+        elif reason in page_type.KEPT_PAGE_REASONS:
             noun = "page"
         elif reason in KEPT_IMAGE_WORDS or reason == "image_page_omitted":
             noun = "picture"
@@ -2572,20 +2585,26 @@ def _without_dead_table_links(fixes: dict[str, Fix], known: Collection[str]) -> 
 
 def _unread_parts(
     ordered: list[Element], fixes: dict[str, Fix], placed: Collection[str]
-) -> dict[int, str]:
-    """Pages kept as a picture for unread content (`unread_page`) whose text is written too:
-    page -> the picture's element id. A page with no text of its own needs no note: its
-    picture and the picture's own note are all there is."""
+) -> dict[int, tuple[str, str]]:
+    """Pages kept as a picture for unread content (`unread_page`, or not built by the page
+    reader) whose text is written too: page -> the picture's element id and the note that opens
+    the text. A page with no text of its own needs no note: its picture and the picture's own note
+    are all there is."""
+    notes = {
+        page_type.UNREAD_PAGE: UNREAD_PARTS_NOTE,
+        **dict.fromkeys(page_type.UNREAD_BY_READER, STORED_TEXT_NOTE),
+    }
     pictures = {
-        e.page: e.id
+        e.page: (e.id, notes[fix.reason])
         for e in ordered
         if e.kind is Kind.FIGURE
         and (fix := fixes.get(e.id)) is not None
-        and fix.reason == "unread_page"
+        and fix.reason in notes
         and fix.status in NOT_CONVERTED
     }
-    texts = {e.page for e in ordered if e.id not in placed and e.id not in pictures.values()}
-    return {page: picture for page, picture in pictures.items() if page in texts}
+    own = {picture for picture, _ in pictures.values()}
+    texts = {e.page for e in ordered if e.id not in placed and e.id not in own}
+    return {page: found for page, found in pictures.items() if page in texts}
 
 
 def _kept_prose(
@@ -2739,7 +2758,7 @@ def render_html(
         e.page
         for e in ordered
         if (fix := first_fix.get(e.id)) is not None
-        and fix.reason in KEPT_PAGE_REASONS
+        and fix.reason in page_type.KEPT_PAGE_REASONS
         and fix.status in NOT_CONVERTED
     ]
     # The statement of what was reviewed and converted, from the same parts the web app reads

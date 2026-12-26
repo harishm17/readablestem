@@ -18,12 +18,13 @@ figures, footnotes, notes, the language of a passage that is in another one) and
 reviewer). The answer is built into the same elements and decisions every other page makes, so
 the review screen, the exports and Listen work on it unchanged. A figure it describes is looked
 at again from a 400 dpi close-up; the close-up replaces the first description only when its
-answer parses (a photograph that only illustrates gets none). Writing it could not read inside a
+answer parses. The close-ups of a page are asked at the same time, within the job's limit of
+calls at once. A photograph that only illustrates gets none, and neither does a small picture of a
+few words (a logo, a badge: at most 2 % of the page) whose words the reader wrote and marked
+complete. Writing it could not read inside a
 picture it describes is an optional notice on that picture. Text nobody can see on the page is
-not among the lines it is sent. An answer that cannot be used (a refusal, no closed page, a build error) sends
-the page the image-page way, which is today's path; a page whose answer ran out of room is read
-again as two halves, both at the same time, and words that run over the cut are joined again; a page in
-columns is put together column by column. The running head and foot are kept once, at the top of the
+not among the lines it is sent. An answer that cannot be used is asked for once more ("When the
+reader does not build a page", below). A page in columns is put together column by column. The running head and foot are kept once, at the top of the
 document's first page and without the page's number. A raised mark whose note is on another page stays
 raised.
 What a list item or a definition holds beside its words (paragraphs, display maths, tables,
@@ -51,7 +52,8 @@ the decision on the result (`page_routes`):
 - **R3**, every other typed page, so that with `PAGE_READER_TYPED_PAGES=true` (the code's
   default is off) the reader takes every typed page with something on it. The reasons say what
   is on the page, in this order: `typed_figure` (layout made a figure element that is not a handwriting region or a
-  page image), `typed_table` (layout made a table element) and `text_layer_gaps` (the page's
+  page image), `typed_table` (layout made a table element; the table search is not made
+  with the setting on, so only results stored before have it) and `text_layer_gaps` (the page's
   text holds a mark for a glyph the PDF has no Unicode value for, the mark that becomes
   "[unreadable character]" in the output), or, when none of them holds, `typed_text` (a page of
   words). With the setting off no row is written for such a page and layout reads it. With it on
@@ -106,8 +108,8 @@ A typed page the reader took (R2 or R3) whose words were held against its own te
 
 **What the other steps still do on a PDF with every typed page taken.** A page the reader built
 makes no page order request, no table request, no equation request (its equations were held
-against its own text layer) and no figure request beside the reader's own close-up. Those steps
-work on a typed page only when the reader's answer could not be used.
+against its own text layer) and no figure request beside the reader's own close-up. Nor does a
+page it did not build.
 
 **What runs over a page break** is one element, as on pages layout reads (`pipeline/page_joins.py`,
 on every page the reader reads, scans and maths pages included). Layout leaves the breaks beside a
@@ -131,12 +133,33 @@ an item at the top of a page is a new one. On the recorded answers of the reposi
 8 of the 10 are joined and all 8 are right. Of the other two, one is a new list item and one a list
 item whose rest layout's test does not vouch for.
 
-**When the reader does not build a typed page** (its answer could not be used, a refusal, or a
-spend cap stopped the job first), layout's build of the page is served, the page order step then
-asks about that page, and with `PAGE_READER_TYPED_PAGES` on the job page and the Record say so:
-`page_reader_unread` (the answer could not be used) or `page_reader_stopped` (the cap), both
-optional and with a link to the page. A job stopped that way says which pages it did not get to
-and, when the stop was the day's, offers "Convert the missing parts".
+**When the reader does not build a page.** An answer that came and cannot be used (a refusal, one
+that ran into its output limit, does not parse or builds nothing) is asked for once more, of
+`claude-opus-5-6`, if the spend limits allow it. A service that gave no answer is not asked again
+here: the client has made its own tries. A page still without an answer is served as its picture,
+with the text lines the PDF stores for it folded under it, whatever kind of page it is; layout's
+build of it is not served. It has one required decision, one per reason for the whole document, and
+"Convert the missing parts" is offered. The reason is one of three codes, also on the job page, in
+the Record and in the student file:
+
+| Code | Cause |
+|---|---|
+| `reader_service_failed` | the model service gave no answer (an error, a timeout) |
+| `reader_limit_reached` | a spend limit refused the request, the first or the second |
+| `reader_answer_unusable` | both answers were refused or could not be used |
+
+Results stored before this keep their notes `page_reader_unread` and `page_reader_stopped`, which
+stood where layout's build of a typed page was served. Replayed with every request failing, the
+45 documents of the corpus (100 pages) keep all 100 pages, with one decision for each document.
+
+The answer is used as it came when its report says the page is dense (`too_dense`). Until
+0.5.40 such a page was read again as two halves; of 130 recorded answers 5 said so, all 5 were
+complete, and none ran into the output limit (the longest used 12,942 of 16,000 tokens).
+
+**A fault in layout does not cost the page.** The reader needs the page's picture and its text lines,
+not layout's reading of it. A typed page layout raised on is routed as `page_read_failed` with
+`typed_text` in `also`, and is read like any typed page; a fault in a step that works on the whole
+document sends the reader every page that has typed text (docs/layout.md, "A page that raises").
 
 With the setting off, the decision is still recorded and nothing is asked. A fault in the
 decision is logged by its error type and leaves every page to today's path.
@@ -300,8 +323,8 @@ only when `FEATURE_PAGE_READER` is on. "Large documents with every
 page read" in [deploy.md](deploy.md) has what a 100-page document asks for with it on.
 The model is `claude-sonnet-5-6` unless `ANTHROPIC_STEP_MODELS` names another for `page_reader`
 (the close-up included). A page or a close-up another model refuses is asked once more, the same
-request, of `claude-opus-5-6`; the page is recorded under the model that answered, its halves
-and close-ups go to that model, and a second refusal ends as any refusal. The settings refuse to
+request, of `claude-opus-5-6`; the page is recorded under the model that answered, its close-ups
+go to that model, and a second refusal ends as any refusal. The settings refuse to
 start the reader on a (model, prompt version) pair, or at an effort, that was not measured (`page_reader.MEASURED` and
 `page_reader_figures.MEASURED`); the pair is Sonnet 5.6 with
 `page_reader-abed8688` (medium effort) and `page_reader_figure-54753a1d` (high effort; the close-up has

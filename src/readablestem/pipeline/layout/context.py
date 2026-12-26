@@ -137,10 +137,12 @@ class _PageGuard:
         return [n for n in pages if n not in self.failed]
 
     def settle(self) -> None:
-        """Fail the document, with the first error, when no page it was to read could be."""
+        """Fail the document, with the first error, when no page it was to read could be (the
+        first fault of a step, if one raised: a page that cannot be drawn says less)."""
         tried = [n for n in self.pages if n not in self.on_purpose]
         if tried and all(n in self.failed for n in tried):
-            raise self.failed[tried[0]]
+            errors = [self.failed[n] for n in tried]
+            raise next((e for e in errors if not isinstance(e, _STOPS)), errors[0])
 
 
 @dataclass(frozen=True)

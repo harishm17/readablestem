@@ -108,7 +108,7 @@ def test_a_page_a_cap_stopped_the_reader_before_is_named_as_left_to_the_rules(we
     job_id = convert(web, stopped_by="budget_daily", notices=[left])
     assert web.job(job_id).error_code == "budget_daily"
     text = page_text(web.browser.get(f"/jobs/{job_id}").text)
-    assert "Page 1 was not read by the model" in text
+    assert "Page 1 was not read" in text
     assert "equations and figures were not converted" not in text
 
 

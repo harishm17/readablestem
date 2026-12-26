@@ -469,7 +469,7 @@ def test_a_reader_tables_caption_keeps_its_maths_as_mathml_and_its_speech_as_the
         )
         built = page_reader_build.build_page(
             0,
-            [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
+            page_reader_build.Piece(answer, None),  # type: ignore[arg-type]
             box=(0.0, 0.0, 612.0, 792.0),
             png=None,
             model="m",
@@ -500,7 +500,7 @@ def test_a_reader_tables_spans_are_kept_and_a_note_after_a_rowspan_lands_on_its_
     )
     built = page_reader_build.build_page(
         0,
-        [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
+        page_reader_build.Piece(answer, None),  # type: ignore[arg-type]
         box=(0.0, 0.0, 612.0, 792.0),
         png=None,
         model="m",
@@ -528,7 +528,7 @@ def test_a_reader_tables_spans_are_kept_and_a_note_after_a_rowspan_lands_on_its_
     )
     built = page_reader_build.build_page(
         0,
-        [page_reader_build.Piece(wide, None)],  # type: ignore[arg-type]
+        page_reader_build.Piece(wide, None),  # type: ignore[arg-type]
         box=(0.0, 0.0, 612.0, 792.0),
         png=None,
         model="m",
@@ -551,7 +551,7 @@ def test_a_reader_tables_spans_are_kept_and_a_note_after_a_rowspan_lands_on_its_
     )
     built = page_reader_build.build_page(
         0,
-        [page_reader_build.Piece(paired, None)],  # type: ignore[arg-type]
+        page_reader_build.Piece(paired, None),  # type: ignore[arg-type]
         box=(0.0, 0.0, 612.0, 792.0),
         png=None,
         model="m",

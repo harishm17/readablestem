@@ -127,7 +127,8 @@ takes a `document` takes it as a required argument (a caller outside a read make
 
 **The page trace.** `analyze` times each step on each page (`step_facts.PageTrace`, on
 `_Document.trace`) and returns the seconds as `Layout.page_steps`: `read` (text, drawings and
-page type), `tables` (the table search), `rows` (rows, labels and the rows' classes),
+page type), `tables` (the table search; not made with `PAGE_READER_TYPED_PAGES` on, where the page
+reader reads the tables itself), `rows` (rows, labels and the rows' classes),
 `figures` (figures, fragment figures, pictures of equations, drawings left over, plots),
 `equations` (grouping the rows of a display), `order` (reading order and column
 continuations), `blocks` (rows to blocks, captions, lists) and `elements` (blocks to
@@ -2898,6 +2899,12 @@ configuration error and a refusal of the file (`LayoutError`) are not taken for 
 raised. A document in which every page it was to read has raised still fails, counted over the
 document and not per step: a page that raised in one step and another page in a later one
 count together (`_PageGuard.settle`, after every step).
+
+With the page reader on, the page and the document are not lost to such a fault. A page that has
+typed text is still the reader's (docs/page-reader.md, "A fault in layout does not cost the page"),
+and is kept as its image only when the reader does not build it either. When a step that works on
+the whole document raises, `document.analyze` gives every page that has typed text to the reader
+with no elements of its own (`_bare_layout`). With the reader off, the document fails as before.
 
 What a page that failed leaves out: the steps after it do not read it (its rows, paths, tables,
 prepared rows and page type are dropped, and `page_types` has no entry for it, so the hidden-text
