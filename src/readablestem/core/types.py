@@ -1892,7 +1892,9 @@ class ConversionOptions(BaseModel):
 
 
 # Stages of a conversion as the job page shows them, in order.
-Stage = Literal["queued", "layout", "pages", "equations", "figures", "tables", "assemble", "checks"]
+Stage = Literal[
+    "queued", "layout", "pages", "equations", "figures", "tables", "assemble", "compare", "checks"
+]
 
 
 class ProgressEvent(BaseModel):

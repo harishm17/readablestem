@@ -188,6 +188,8 @@ def look_at(
             stopped.set()
         return look
 
+    if on_page is not None and pages:
+        on_page(0, len(pages))
     with ThreadPoolExecutor(max(1, concurrency), thread_name_prefix="secondlook") as pool:
         futures = [pool.submit(one, number) for number in sorted(pages)]
         try:

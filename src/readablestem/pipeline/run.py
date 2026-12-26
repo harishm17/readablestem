@@ -70,7 +70,8 @@ Design notes:
   their pictures (`_image_pages_pass`), on a counter of its own; "equations", "figures" and
   "tables" with how many of each are done, first with their totals and then after every
   element (the receiver decides how often to store them); "assemble" and "checks" as the
-  HTML is written and checked. All on the calling thread, content-free.
+  HTML is written and checked, "compare" between them with the pages the second look has done.
+  All on the calling thread, content-free.
 - Finished steps can be kept and reused (`StepCache`, T3-1): with a cache, every model
   step's answer that is worth keeping (`reusable`: not a failure that a new try could
   change) is stored under a key made from the element, its crop, its nearby text, the
@@ -178,7 +179,7 @@ log = logging.getLogger(__name__)
 
 # Raise it when what a conversion stores or writes changes, with an entry in CHANGELOG.md; what the
 # release before does with the new values goes in docs/deploy.md ("Roll back").
-PIPELINE_VERSION = "0.5.39"
+PIPELINE_VERSION = "0.5.40"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
@@ -2373,6 +2374,7 @@ def _convert(
             pdf_bytes,
             pages_as_read,
             concurrency=concurrency,
+            on_page=lambda done, total: _send(stage_progress, "compare", done, total),
         )
         for look in looks:
             measured.extend(step_facts.of_calls(look.calls, look.page))

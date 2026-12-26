@@ -1,5 +1,19 @@
 # Changelog
 
+## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
+
+- New, off until 2026-12-27 UTC (`FEATURE_SECOND_LOOK`): once a file is built, each page read from its
+  picture is compared with that picture once more, as a sighted reader gets it and as Listen says it.
+  An error it names becomes a required decision that shows what the file says and what the page shows;
+  nothing on the page changes. On 71 page versions it found 26 of 35 known serious errors and raised a
+  false alarm on 2 of 36 pages with none (docs/page-reader.md, "The second look").
+- The privacy page says so under "Coming changes" before it starts, and the job page shows the step.
+- Headings of one numbered series ("Problem #1" to "Problem #7") have one level in the whole file.
+  Before, each page's first problem could be read as the page's title and stand a level higher.
+- Speech 9: a procedure's name in capitals ("UNION", "PUSH", "POP") is said as a word, also where its
+  letters are element symbols.
+- The Listen transcript is made in the pipeline (`pipeline/listening.py`), so a step there can read it.
+
 ## Pipeline 0.5.39, render 17, speech 8 (2026-12-26): every typed page can be read by the page reader, estimated values and marked answers are said
 
 - Render 17: every value a figure's description holds reaches the student. A data table read off the

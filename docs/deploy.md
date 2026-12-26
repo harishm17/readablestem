@@ -484,4 +484,8 @@ described: its close-up outcome "photo" is one 0.5.38 refuses. After that, turn
 opens `login_links`, so the migration can stay; before going back further, `alembic downgrade
 a4d8e2f6b915` makes that table again, empty.
 
+From 0.5.40, roll back to 0.5.39 freely while `FEATURE_SECOND_LOOK` is off: nothing new is stored.
+Once it has been on, a result it checked holds fields and a decision source 0.5.39 refuses to
+load: turn the switch off instead, or fix forward.
+
 If data has to come back, restore a backup: operations.md, "Restoring for real".

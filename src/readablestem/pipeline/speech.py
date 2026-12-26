@@ -148,7 +148,9 @@ MAX_DEPTH = 64
 #    charge 2 minus") however its formula is grouped; a circled dot as a subscript is "sun".
 #    A script is a power, and a sign has a meaning, only where the expression proves it
 #    (`_is_label`, `_mark_rows`): otherwise both are said as printed.
-SPEECH_VERSION = 8
+# 9: a procedure's name in capitals (`\\text{PUSH}(S, x)`) is a word, also when its letters could be
+#    element symbols.
+SPEECH_VERSION = 9
 
 
 class SpeechError(ValueError):

@@ -2364,7 +2364,7 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
 
 - **Live progress.** The converter's `ProgressEvent`s (`convert_pdf(stage_progress=)`:
   "layout", "pages" (a scan's pages read from their pictures), then "equations",
-  "figures", "tables" with done and total, then "assemble" and "checks"; content-free) are
+  "figures", "tables" with done and total, then "assemble", "compare" (the second look, with done and total) and "checks"; content-free) are
   kept per stage and written to `jobs.progress_json` as
   `{"stages": {stage: event}}`: a stage seen for the first time or just finished at
   once, other updates at most every 2 s (`worker.PROGRESS_WRITE_S`), and only while
