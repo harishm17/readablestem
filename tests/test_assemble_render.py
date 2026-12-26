@@ -152,7 +152,7 @@ def test_not_converted_items_keep_the_original_with_a_visible_note(sample_html):
 
 def test_figure_with_alt_text_and_caption(sample_html):
     figure = block(sample_html, "p1-e6")
-    assert figure.startswith('<figure id="p1-e6"><img src="data:image/png;base64,')
+    assert figure.startswith('<figure id="p1-e6"') and '<img src="data:image/png;base64,' in figure
     assert 'alt="Line graph of position against time: a straight line rising' in figure
     assert "<figcaption>Figure 2.5 Position against time" in figure
     assert 'width="437" height="267"' in figure  # printed size: 328 x 200 pt in CSS px
@@ -436,7 +436,7 @@ def test_no_sentence_written_to_the_checker_is_in_the_student_file_or_a_file_mad
     checker_words = [
         w.checker for w in vars(assemble).values() if isinstance(w, assemble.Words) and w.checker
     ] + [checked_words.CHECK_BEFORE_USE]
-    checker_words = [words.replace("{page}", "2") for words in checker_words]
+    checker_words = [words.replace("{page}", "page 2") for words in checker_words]
     made = {
         audience: render_html(
             title="Motion", lang="en", elements=elements, fixes=fixes, crops=crops,

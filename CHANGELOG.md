@@ -11,7 +11,8 @@
 - A figure's or a table's picture is cut clear of the line of text above or below it.
 - In a zoomed or narrow window a figure keeps its printed size and scrolls sideways, as a kept
   equation does. Photos still shrink with the column.
-- No stray space between a formula and the comma or bracket after it in a figure's description.
+- No stray space between a formula and the comma or bracket after it in a figure's description or its
+  caption.
 - "Show the original page 137" and the alt texts name the page as its marker does. Before, they gave
   its place in the PDF.
 - Word keeps the page numbers: "Page 137" is a short paragraph in the style "Page Marker".

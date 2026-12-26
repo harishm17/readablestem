@@ -1129,7 +1129,10 @@ class _Walker:
                 cleaned = equation_step.read_latex(clean)
                 ok = clean.strip() and equation_step._convert(cleaned, "inline")[0] is not None
                 maths.append(cleaned if ok else None)
-                pieces.append(f"{_MARK}{len(maths) - 1}{_MARK} {self._tag_words(labels)}")
+                mark = f"{_MARK}{len(maths) - 1}{_MARK}"
+                pieces.append(
+                    _apart("".join(pieces), mark, text[found.end :]) + self._tag_words(labels)
+                )
                 at = found.end
                 continue
             if marking is not None and clean.strip():  # a formula of a caption: an equation
@@ -1137,7 +1140,8 @@ class _Walker:
                 element = image_page._inline_equation(clean, parent, box, self.builder, _carrier())
                 if element is not None:
                     found_equations.append(element)
-                    pieces.append(f" {inline_marker(element.id)} {self._tag_words(labels)}")
+                    mark = _apart("".join(pieces), inline_marker(element.id), text[found.end :])
+                    pieces.append(mark + self._tag_words(labels))
                     at = found.end
                     continue
             cleaned = equation_step.read_latex(clean)
@@ -1235,11 +1239,8 @@ class _Walker:
                 self.counts["description_unconverted"] += 1
                 self._unspoken(clean)
             kept = reading[0] if reading is not None else image_page._clean_literal(clean)
-            # (a formula stands apart from a word it touches, not from a comma or a bracket)
             said = "".join(pieces)
-            before = " " if said[-1:].isalnum() or said.endswith("\\)") else ""
-            after = " " if text[found.end : found.end + 1].isalnum() else ""
-            pieces.append(f"{before}\\({kept}\\){after}" if kept else " ")
+            pieces.append(_apart(said, f"\\({kept}\\)", text[found.end :]) if kept else " ")
             pieces.append(self._tag_words(labels))
             at = found.end
         pieces.append(text[at:])
@@ -2644,6 +2645,13 @@ def _replaced_labels(first: Node, fresh: Node | None) -> list[Node]:
         if same:
             same.pop(0)
     return [n for nodes in waiting.values() for n in nodes]
+
+
+def _apart(before: str, formula: str, after: str) -> str:
+    """A formula among flat words, parted from a word or another formula it touches, not from
+    the comma or the bracket beside it."""
+    touches = not before or before[-1].isalnum() or before.endswith(("\\)", "\u27e7", _MARK))
+    return f"{' ' if touches else ''}{formula}{' ' if after[:1].isalnum() else ''}"
 
 
 def _is_note(node: Node) -> bool:

@@ -260,6 +260,7 @@ def _said(built: Built) -> list[str]:
         "td-unit",
         "figure-table",
         "figure-parts",
+        "figure-spaces",
         "figure-lists",
         "caption",
         "blank",
@@ -372,7 +373,7 @@ def test_a_figure_captions_maths_is_maths_and_a_plain_table_in_a_figure_is_a_tab
     `<table class="data">` stays the chart's values."""
     answer = parse_answer(
         "<page_html>"
-        '<figure data-role="diagram"><figcaption>Fig 1: the speed \\(v=2\\) rises.</figcaption>'
+        '<figure data-role="diagram"><figcaption>Fig 1: the speed \\(v=2\\), rising.</figcaption>'
         '<p class="summary">A box.</p></figure>'
         '<figure data-role="table-image"><figcaption>Table 2: results</figcaption>'
         "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table></figure>"
@@ -394,7 +395,7 @@ def test_a_figure_captions_maths_is_maths_and_a_plain_table_in_a_figure_is_a_tab
     assert caption.caption is not None and "\\(" not in caption.caption
     inline = [e for e in built.elements if e.parent_id == caption.id]
     assert len(inline) == 1 and caption.caption_marked is not None
-    assert caption.caption_marked.count(f"⟦{inline[0].id}⟧") == 1
+    assert f"the speed ⟦{inline[0].id}⟧, rising" in caption.caption_marked
     tables = [e for e in built.elements if e.kind is Kind.TABLE]
     assert [t.caption for t in tables] == ["Table 2: results"]
     chart = next(f.figure for f in built.fixes.values() if f.figure and f.figure.data_table)
