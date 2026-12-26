@@ -1,0 +1,19 @@
+{# The December 2026 tests of finished pages, for /limits, the offices page and
+   the comparison guide. The numbers are in
+   docs/eval-whole-pages.md, with how they were made: change both together. The registered result
+   of the comparison is "no clear difference", so no sentence may say that this tool is better. #}
+<h3 id="whole-pages">Finished pages, as a student gets them (December 2026)</h3>
+<p>These tests ask whether a finished page has an error that would mislead a student. The graders were AI
+  models that saw the original page and did not know which tool made the version. No student and no
+  accessibility specialist took part, and the pages cannot be published.</p>
+<ul>
+  <li><strong>Typed course pages:</strong> a serious error was confirmed on 23 of 840 pages (2.7%, 95%
+    interval 1.7% to 4.1%). That is six rounds on different pages, with the tool repaired after each. In
+    the last round it was 1 of 170 (0.6%, 0.01% to 3.2%).</li>
+  <li><strong>Against a current chatbot</strong> (Claude Opus 5.6, given the file and asked for accessible
+    HTML), on 11 whole files with 85 pages: a serious error on 4 pages each. That is no clear difference.
+    The chatbot added words that are not in the original on 46 of the 85 pages, ReadableSTEM on 1.
+    ReadableSTEM cost $0.058 a page, the chatbot $0.049.</li>
+</ul>
+<p><a href="{{ source_url }}/blob/main/docs/eval-whole-pages.md">How the finished pages were tested</a>, with
+  every round and what the tests do not show.</p>

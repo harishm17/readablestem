@@ -1,15 +1,15 @@
 # ReadableSTEM: information sheet for an accessibility or procurement office
 
-One page. It describes the beta as it is on November 4, 2026; it is not a contract or an audit.
+One page. It describes the beta as it is on December 26, 2026; it is not a contract or an audit.
 Where it differs from the live pages, those are right. The repository is `harishm17/readablestem`.
 
 ## What it does
 
 An instructor signs in, uploads a PDF of their own course material and gets back one HTML
 file: headings, lists, tables, links, figure descriptions and equations as MathML that a
-screen reader can read. A model proposes the LaTeX for each equation and the description of
-each figure (and, where a server has the features on, rebuilt tables and long descriptions of
-charts). Automatic checks compare each proposal with the PDF's own text. The instructor
+screen reader can read, and on request the same as Word, EPUB or a Canvas package. A model
+reads a picture of each page beside the PDF's own text and proposes the words, equations, tables
+and figure descriptions. Automatic checks compare what it wrote with the PDF's text. The instructor
 decides the parts the tool is unsure about, can edit any part, and posts the file in their
 course. The tool assists the instructor. It does not make a document accessible by itself, and
 it does not say that a document meets a standard or a law.
@@ -33,7 +33,14 @@ decided and when, what was not converted, and what was not checked.
 
 ## Where it falls short
 
-- **Accuracy was measured on 26 documents** the tool had not seen (registered before the
+- **It makes mistakes, and it does not beat a good chatbot on serious ones.** In December 2026
+  finished pages were graded by AI models that did not know which tool made them; no student or
+  specialist took part. A serious error was confirmed on 23 of 840 typed course pages over six
+  versions of the tool (2.7%, 95% interval 1.7% to 4.1%), and on 1 of 170 in the last. On 11 whole
+  files (85 pages) ReadableSTEM and Claude Opus 5.6 each had one on 4 pages: no clear difference. The
+  chatbot added words that are not in the original on 46 pages, ReadableSTEM on 1
+  ([eval-whole-pages.md](eval-whole-pages.md)).
+- **Equations alone** were measured on 26 documents the tool had not seen (registered before the
   run; version 0.5.9, November 4, 2026; 1,715 equations). 0.79 of equations came out exactly
   right end to end. Scored by how a screen reader reads them, 0.840 against 0.836 for a
   general chatbot: no difference the test can detect. How many of its wrong equations pass
@@ -41,9 +48,11 @@ decided and when, what was not converted, and what was not checked.
   Chemistry is the weakest area. The tool accepts what its checks pass without a person
   looking; the review record lists those parts.
 - **Scanned and handwritten pages** convert only when the instructor checks "Convert scanned or
-  handwritten pages" (a server setting). A person decides on every converted equation and
-  table, and the original page stays in the file. On nine real papers made into scans, about 2
-  in 3 equations were exactly right. Handwriting: 0.57 on 24 held-out pages.
+  handwritten pages" (a server setting). Nothing in the PDF can confirm what was read, and the tool
+  asks only about the parts it is unsure of, so the instructor must compare each such page with
+  the original, which stays in the file. In December 2026 a serious error was confirmed on 4 of 40
+  hard pages (95% interval 3% to 24%). An earlier version got about 2 in 3 equations exactly right on
+  nine real papers made into scans, and 0.57 on 24 held-out pages of handwriting.
   Otherwise such pages stay pictures marked "Not converted".
 - **Other limits** are on the Known limits page.
 - **Files:** PDF, and a LaTeX file or project zip. Word and PowerPoint need LibreOffice on the

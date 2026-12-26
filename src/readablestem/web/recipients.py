@@ -291,8 +291,8 @@ MATERIALS: tuple[Material, ...] = (
         switches=("feature_image_pages",),
         what="If you check “Convert scanned or handwritten pages”, a picture of each scanned "
         "or handwritten page, and of parts of it that need a second look, to read it.",
-        stored="The text read from the page is kept with the document, and every equation and "
-        "table read from it is a decision for you.",
+        stored="The text read from the page is kept with the document, and what it read that needs "
+        "your decision is shown to you to decide.",
         short="page pictures",
         label="Pictures of scanned or handwritten pages you ask to have converted",
         vendor=(("also", "whole pages you ask to have read as scans"),),

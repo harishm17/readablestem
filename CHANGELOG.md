@@ -17,9 +17,15 @@
 - A model's answer that could not be read is asked again when a job is tried again; before, the
   unreadable answer was kept.
 - Speech 9: a procedure's name in capitals ("UNION", "PUSH", "POP") is said as a word, also where its
-  letters are element symbols.
-  The same holds for a name set upright before a bracket: `GET(x)`.
+  letters are element symbols. The same holds
+  for a name set upright before a bracket: `GET(x)`.
 - The Listen transcript is made in the pipeline (`pipeline/listening.py`), so a step there can read it.
+- The evidence page, the offices page, the comparison guide and the information sheet state the
+  December tests of finished pages (docs/eval-whole-pages.md): no clear difference from a current
+  chatbot in serious errors.
+- Corrected: the site said a person reviews every equation and table converted from a scanned page.
+  Since the page reader took over scans the tool asks only about what it is unsure of, so the pages
+  now say to compare each such page with the original.
 
 ## Pipeline 0.5.39, render 17, speech 8 (2026-12-26): every typed page can be read by the page reader, estimated values and marked answers are said
 

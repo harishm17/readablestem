@@ -582,8 +582,8 @@ does nothing. The server checks everything again.
 
 ### Scanned and handwritten pages on request (ADR 0007, `FEATURE_IMAGE_PAGES`)
 
-With the flag on, the upload form has a checkbox, "Convert scanned or handwritten pages (slower;
-every converted equation and table needs your check)", beside the exam box. It is the owner's
+With the flag on, the upload form has a checkbox, "Convert scanned or handwritten pages", beside the
+exam box. It is the owner's
 choice for that upload (`Job.image_pages`, and `PendingUpload.image_pages` for a large file, applied
 to each of its parts that has such pages); the flag only offers it.
 
