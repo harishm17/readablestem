@@ -38,7 +38,13 @@ def part_scanned_pdf() -> bytes:
 
 @pytest.fixture
 def offered(tmp_path):
-    env = WebEnv(tmp_path, feature_image_pages=True, max_pages_per_job=5, max_source_pages=5)
+    env = WebEnv(
+        tmp_path,
+        feature_page_reader=False,
+        feature_image_pages=True,
+        max_pages_per_job=5,
+        max_source_pages=5,
+    )
     with env.running() as client:
         env.allow(ALICE)
         login(client, ALICE)
@@ -194,7 +200,9 @@ def test_a_document_reads_its_scanned_pages_with_one_button_counting_as_the_quot
 
 
 def test_the_page_quota_refuses_a_scan_like_any_other_document(tmp_path):
-    env = WebEnv(tmp_path, feature_image_pages=True, per_user_daily_page_quota=2)
+    env = WebEnv(
+        tmp_path, feature_page_reader=False, feature_image_pages=True, per_user_daily_page_quota=2
+    )
     with env.running() as client:
         env.allow(ALICE)
         login(client, ALICE)

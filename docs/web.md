@@ -66,7 +66,7 @@ value and where that value came from. This page does not repeat those values.
 | `OPEN_TIER_DAILY_PAGE_QUOTA` (150), `OPEN_TIER_DAILY_REREADS` (30) | What an open-tier account may do per UTC day: pages to convert, and model reads from the review screen (a region marked as an equation, a table cell read as math). Invited accounts keep `PER_USER_DAILY_PAGE_QUOTA` and have no read allowance beyond the rate limits |
 | `MAX_NEW_ACCOUNTS_PER_DAY` (100) | Accounts open sign-up may make per UTC day, for the whole service (`signup_days`). 0 pauses sign-up |
 | `OPEN_TIER_DAILY_SPEND_CAP_USD` (4.00) | The pool of the day's model spend that open-tier accounts' documents share. It sits inside `DAILY_SPEND_CAP_USD`, not on top of it. 0 closes it |
-| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` (1.00) | The part of that pool one open-tier account may use per UTC day. A document that reaches it keeps all its pages, the rest converted without the model; its owner's uploads and queued jobs wait for the next day |
+| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` (1.00) | The part of that pool one open-tier account may use per UTC day. A document that reaches it keeps all its pages, the rest as pictures that can be converted the next day; its owner's uploads and queued jobs wait for the next day |
 | `ADMIN_EMAILS` | Comma-separated; made allowed admins at every start-up |
 | `DEV_LOGIN_ENABLED` | Enables `/dev-login` (only with `ENV=dev` or `test`) |
 | `DAILY_SPEND_CAP_USD` | Global model spend per UTC day (`spend_days`) |
@@ -809,7 +809,7 @@ this unchanged. The privacy page's three lines are the beta wording.
 When today's budget is spent, the upload form is replaced by a notice saying when
 uploads open again (the next midnight UTC, shown in the reader's time), instead of a form
 that would send the whole file to be refused (UX review MF20). The same goes for a
-person's daily page limit once no page is left ("You have converted all 150 pages you can
+person's daily page limit once no page is left ("You have converted all the pages you can
 today. Uploads open again at ..."); before that, the hint under the file field says how
 many pages are left and when the count starts again. A new account is told first about how many
 pages what is left of its own share of today's money pays for (`deps.pages_covered`), since that

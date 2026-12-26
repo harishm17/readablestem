@@ -2,13 +2,15 @@ name: Uptime
 
 # A second, outside-in check of the live app, independent of the host's own monitoring.
 #
+# The times below are what the schedule asks for. GitHub starts only a few of the runs
+# (docs/operations.md has what was measured), so this is a slow alarm.
+#
 # - Every 5 minutes: GET /readyz (database, worker, model provider). A failed run is emailed
 #   by GitHub, so a real outage sends an email per failed run until it is fixed.
 # - Every 3 hours (minute 3): GET /healthz/ops (the daily backup finished well in the last 26
 #   hours, the hourly cron in the last 150 minutes, no document that could start has waited 30
 #   minutes, no more than 3 stopped on our side in the last hour) and GET /demo. Three hours keeps
-#   a stale backup or cron to a few emails a day instead of one per run; it still finds a missed
-#   cron within five hours and a missed backup within 29.
+#   a stale backup or cron to a few emails a day instead of one per run.
 #
 # Set the repository variable LIVE_URL (Settings > Secrets and variables > Actions >
 # Variables), e.g. https://readablestem.com. Unset: the jobs pass and do nothing.

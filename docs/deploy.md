@@ -472,10 +472,11 @@ From 0.5.40, roll back to 0.5.39 freely while `FEATURE_SECOND_LOOK` is off: noth
 Once it has been on, a result it checked holds fields and a decision source 0.5.39 refuses to
 load: turn the switch off instead, or fix forward.
 
-From 0.5.41, roll back to 0.5.40 only before the first document that holds one of its new codes: the
-notice `lines_missing`, the reasons `reader_service_failed`, `reader_limit_reached` and
-`reader_answer_unusable`, the close-up outcome `not_needed`, or a note that stands apart. 0.5.40
-refuses to load them, so after that, fix forward. Its migration (`jobs.opened_at`) only adds a column
+From 0.5.41, roll back to 0.5.40 only before the first document with a figure whose close-up was
+`not_needed`: 0.5.40 refuses to load that outcome, so after that, fix forward. The rest it loads, but
+it has no words for the notice `lines_missing` and the reasons `reader_service_failed`,
+`reader_limit_reached` and `reader_answer_unusable`, and shows a note that stands apart inside its
+paragraph. The migration (`jobs.opened_at`) only adds a column
 and can stay; `alembic downgrade c6f1b3d8e047` drops it.
 
 If data has to come back, restore a backup: operations.md, "Restoring for real".

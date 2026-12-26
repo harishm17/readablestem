@@ -1998,13 +1998,14 @@ def job_page_context(
             counted = export_store.note_of(session, job_id, job.result_version, "docx")
         context["word_as_words"] = counted or 0
         context["word_as_words_known"] = counted is not None
-    # A new account's money does not cover the pages still to read: said before it runs out.
+    # A new account's money does not cover the pages: said while the document waits (once it is
+    # read, the money left has paid for pages that are not counted as done yet).
     context["part_read"] = ""
-    if job.is_owner and not job.finished:
+    if job.is_owner and job.status == JobStatus.QUEUED:
         with session_scope(get_ctx(request).factory) as session:
             covered = pages_covered(get_ctx(request), session, user)
         again = time_tag(next_day_start(utcnow()))
-        context["part_read"] = part_read_today(job.page_count - job.pages_done, covered, again)
+        context["part_read"] = part_read_today(job.page_count, covered, again)
     # When "Keep for 7 days" would delete it (None: the button is not offered). Only a state
     # with something to keep offers it (F-316).
     keeps = job.state is not None and job.state.keeps

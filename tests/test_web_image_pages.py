@@ -60,13 +60,13 @@ def converted(pdf: bytes, page: dict[str, Any] | None = PAGE):
             },
         }
     )
-    settings = Settings(_env_file=None, feature_image_pages=True)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, feature_page_reader=False, feature_image_pages=True)  # type: ignore[call-arg]
     return run.convert_pdf(pdf, settings=settings, client=client)
 
 
 @pytest.fixture
 def web(tmp_path):
-    env = WebEnv(tmp_path, feature_image_pages=True)
+    env = WebEnv(tmp_path, feature_page_reader=False, feature_image_pages=True)
     pdf = scan_pdf()
     env.converter.output = converted(pdf)
     with env.running() as client:
@@ -127,7 +127,7 @@ def test_every_decision_of_the_page_can_be_made_and_the_job_finishes(web):
 
 @pytest.fixture
 def web_left_out(tmp_path):
-    env = WebEnv(tmp_path, feature_image_pages=True)
+    env = WebEnv(tmp_path, feature_page_reader=False, feature_image_pages=True)
     pdf = scan_pdf()
     env.converter.output = converted(pdf, {"blocks": [PAGE["blocks"][1]]})
     with env.running() as client:

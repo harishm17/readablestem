@@ -114,7 +114,8 @@ class Site:
         self.state["reads"] = 1000
         self.responders: dict = {}  # what the offline client answers for a step, when not its own
         self.pages: dict = {}  # and for a whole page read as text
-        values = {"max_pages_per_job": 30, "model_concurrency": 1} | settings
+        values = {"max_pages_per_job": 30, "model_concurrency": 1, "feature_page_reader": False}
+        values |= settings
         self.settings = make_settings(tmp_path, **values)
         self.app = create_app(self.settings, client_factory=self.make_client)
         self.ctx = self.app.state.ctx

@@ -207,10 +207,15 @@ def test_the_worker_claims_nothing_while_the_daily_budget_is_spent(env, caplog):
     assert any(r.getMessage().startswith("claims_resumed") for r in caplog.records)
 
 
-def test_documents_wait_while_the_model_service_refuses_and_start_when_it_answers(env, monkeypatch):
-    """An account with no credit: before, every waiting document was claimed in turn and ended
-    with nothing read."""
+@pytest.mark.parametrize("account", [True, False], ids=["no credit", "one model down"])
+def test_documents_wait_while_the_model_service_refuses_and_start_when_it_answers(
+    env, monkeypatch, account
+):
+    """An account with no credit, or the model that reads the pages down while the other one
+    answers: before, every waiting document was claimed in turn and ended with nothing read."""
     service = {"up": False, "asked": 0}
+    reader = env.settings.model_for("page_reader")
+    assert reader != env.settings.main_model
 
     class Client:
         def __init__(self, inner):
@@ -223,16 +228,19 @@ def test_documents_wait_while_the_model_service_refuses_and_start_when_it_answer
                 model=request.model,
                 prompt_version=request.prompt_version,
                 outcome="api_error",
-                account_refused=True,
+                account_refused=account,
             )
 
+        def answers(self, request):
+            return service["up"] or not (account or request.model == reader)
+
         def run(self, request, schema, *, is_fallback=False):
-            if service["up"]:
+            if self.answers(request):
                 return self.inner.run(request, schema, is_fallback=is_fallback)
             return self.refused(request)
 
         def run_text(self, request, *, is_fallback=False):
-            if service["up"]:
+            if self.answers(request):
                 call = ModelCall(
                     step=request.step, model=request.model, prompt_version=request.prompt_version
                 )
@@ -240,7 +248,7 @@ def test_documents_wait_while_the_model_service_refuses_and_start_when_it_answer
             return self.refused(request)
 
     worker = real_worker(env, lambda settings, budget: Client(offline_client(settings, budget)))
-    first = job_id_from(upload(env.browser, (LAYOUT / "lecture_notes.pdf").read_bytes()))
+    first = job_id_from(upload(env.browser, make_pdf(6)))
     second = job_id_from(upload(env.browser, make_pdf(1)))
     assert worker.run_once() == first and service["asked"]
     assert worker.run_once() is None and env.job(second).status == "queued"
@@ -339,11 +347,9 @@ def test_scanned_pages_in_a_mixed_pdf_are_kept_flagged_and_reported(env):
     for element_id in ("p1-e0", "p2-e0"):  # the page images are kept, not sent to a model
         crop = env.browser.get(f"/jobs/{job_id}/crops/{element_id}.png")
         assert crop.status_code == 200 and crop.content.startswith(b"\x89PNG")
-    # the only requests are for the text page: the page reader's, and the page order's after it
-    # (the scans send nothing)
-    read, order = job.result_json["image_pages"], job.result_json["page_order"]
-    assert [p["page"] for p in read["per_page"]] == [2] and order["pages"] == 1
-    assert job.model_calls == read["calls"] + order["calls"]
+    # the only request is the page reader's for the text page (the scans send nothing)
+    read = job.result_json["image_pages"]
+    assert [p["page"] for p in read["per_page"]] == [2] and job.model_calls == read["calls"] == 1
 
     text = page_text(env.browser.get(f"/jobs/{job_id}").text)
     assert "Pages 1 and 2 are scanned images, so they were not converted" in text
