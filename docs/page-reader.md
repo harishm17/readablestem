@@ -252,8 +252,8 @@ the student's page too, and is said to be approximate. The marks it makes where 
   (`layer_words_noted`, optional). A page the check cannot judge is left as built and counted
   (`layer_skipped_failed`). The record also has the letters compared (`layer_letters`) and the time
   (`layer_ms`). On the 45 open example files (100 pages) it reports no page. On 715 saved real
-  pages it reports 8, none of them a loss of the document's own content (a slide's foot, labels of a
-  picture, a list set in an odd font).
+  pages it reports 8: two short lines a slide had lost, and lines that are no loss of the document's
+  own content (a slide's foot, a book's notice, a list set in an odd font).
 
 ## The second look
 
