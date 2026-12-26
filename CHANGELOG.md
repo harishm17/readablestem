@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- The public pages lead with the December tests of finished pages, in words: a serious error on 23 of 840
+  typed pages over six tests, 1 of 170 in the last, graded by AI models. The November equation test is
+  history on /limits, and its charts, the code that read its report and the old heading table are gone.
+- Both comparisons with a chatbot stand wherever one does (5 against 3 of 85 single pages, 4 against 4 of
+  85 pages in 11 whole files, no clear difference), with the two facts about the whole files.
+- No page says or hints that the tool points out its errors: it had asked about 2 of the 23 on typed pages.
+- Every page that names a new account's 150 pages a day says first about how many its $1 pays for, counted
+  from the settings, also with the second look on.
+- Where scanned and handwritten pages are offered, the page says how often handwriting was read right.
+- Four wrong sentences of the security and privacy pages are corrected: what a hidden instruction in a PDF
+  can do, where the converted files are for a time, what is read in memory, and who makes the backups.
+- The backup service deletes old backups also when a new one fails, and always keeps the newest good one.
+- "Who can use it" and "what happens to your documents" on the home page open their answers.
+- Removed the PostHog analytics integration, which was off and never used, with its settings and texts.
+- docs/deploy.md gives one current reason for each spend limit; the outdated ones are gone.
+
 ## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
 
 - New, off until 2026-12-27 UTC (`FEATURE_SECOND_LOOK`): once a file is built, each page read from its
