@@ -8,9 +8,8 @@ handwriting on typed pages; jobs from before page types say "scanned_pages"). A 
 converted during a model provider outage, with most of its equations and figures failed, is read
 from the stored result (the job carries no code), and so is a LaTeX source job whose reader
 left words or pictures unread (`SOURCE_UNREAD`). Each of these is a gap note on the job's
-state (`states.gaps_of`), and a note with nothing in it is not produced. The messages of a
-stopped job's codes with a longer explanation (scanned PDFs, no model key, removed access)
-are here too (`FAILED_MESSAGES`).
+state (`states.gaps_of`), and a note with nothing in it is not produced. The codes a
+conversion stops with, the kind of stop each is and its sentence are one table (`FAILURES`).
 
 Messages say what happened, what the output contains and what to do next, and never
 quote the document.
@@ -19,7 +18,8 @@ quote the document.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
 
 from readablestem.core.types import PageType, Status
 from readablestem.pipeline import page_type
@@ -87,6 +87,13 @@ def _pages_text(pages: list[int]) -> str:
     return f"{_plural(len(pages), 'Page', 'Pages')} {listed}"
 
 
+def _left_to_rules(notices: Iterable[Any]) -> list[int]:
+    """The 0-based pages a spend cap stopped the page reader before, which stand as this tool's
+    own rules read them (`page_reader_stopped`), from a stored result's notices."""
+    found = (n for n in notices if isinstance(n, dict) and n.get("code") == "page_reader_stopped")
+    return sorted({n["page"] for n in found if isinstance(n.get("page"), int)})
+
+
 KEPT = "The HTML keeps their original images, marked “Not converted”."
 
 # A finished job converted while the model provider was down: most of its equations, figures
@@ -117,14 +124,18 @@ def _outage(result_json: dict[str, Any] | None) -> tuple[int, int, str] | None:
 def cut_short(new: DocumentResult, earlier: dict[str, Any] | None) -> str | None:
     """Why a new conversion of a finished document is not kept, as the code of a run that did
     not finish, or None when it is kept: a spend cap or the model service ended its model work
-    early, and it leaves more items unconverted than the `earlier` result does. One that leaves
-    fewer ("Convert the missing parts" that got part of the way) replaces the earlier file."""
+    early, and it leaves more items unconverted, or more pages not read by the model, than the
+    `earlier` result does. One that leaves fewer ("Convert the missing parts" that got part of
+    the way) replaces the earlier file."""
     failed = [fix.reason or "" for fix in new.fixes if fix.status == Status.FAILED]
     capped = new.stopped_by or next((r for r in failed if r.startswith("budget_")), None)
     if capped is None and OUTAGE_REASONS.isdisjoint(failed):
         return None
     before = [f for f in (earlier or {}).get("fixes") or [] if isinstance(f, dict)]
-    if len(failed) <= sum(f.get("status") == Status.FAILED for f in before):
+    pages = sum(n.code == "page_reader_stopped" for n in new.notices)
+    if len(failed) <= sum(f.get("status") == Status.FAILED for f in before) and pages <= len(
+        _left_to_rules((earlier or {}).get("notices") or [])
+    ):
         return None
     return capped or "model_unanswered"
 
@@ -167,40 +178,226 @@ def unread_message(result_json: dict[str, Any] | None) -> str:
     )
 
 
-FAILED_MESSAGES = {
+@dataclass(frozen=True)
+class Failure:
+    """Why a conversion stopped: which kind of stop it is, and its sentence. `hint` is said
+    after it only while a try is left (`web.states`: the message and the offer come from one
+    call), so a job with no tries left never says "use Try again" (F-315)."""
+
+    kind: Literal["service", "file", "limit", "gone"]
+    words: str
+    hint: str = ""
+
+
+# The codes a conversion stops with, each with its kind:
+# - "service": not about the file, and worth trying again;
+# - "file": the file itself, so trying the same file again cannot help;
+# - "limit": a cap on one document's work, so smaller parts each get their own;
+# - "gone": not about the file, where "Try again" cannot run: the upload is gone, the LaTeX
+#   service was busy or missing (nothing partial is kept), or the person's access was removed.
+#   Said like a stop with no tries left.
+FAILURES: dict[str, Failure] = {
+    "timeout": Failure(
+        "service",
+        "The conversion took longer than a document of this size is allowed and was stopped.",
+        hint="You can use “Try again”: what was already converted is kept. If it stops "
+        "again, try splitting the document into smaller parts.",
+    ),
+    "lease_expired": Failure(
+        "service",
+        "The conversion was interrupted several times and has been stopped.",
+        hint="Use “Try again”: what was already converted is kept.",
+    ),
+    "conversion_unavailable": Failure(
+        "service",
+        "The converter could not start. This is on our side, not a problem with your file.",
+        hint="Use “Try again” in a little while.",
+    ),
+    "conversion_interrupted": Failure(
+        "service",
+        "The converter was stopped by the server twice. This is on our "
+        "side, not a problem with your file.",
+        hint="Use “Try again”: what was already converted is kept.",
+    ),
+    "store_failed": Failure(
+        "service",
+        "The conversion finished but its results could not be saved.",
+        hint="Use “Try again”: what was already converted is kept.",
+    ),
+    "internal_error": Failure(
+        "service",
+        "Something went wrong on our side. The error was recorded without any "
+        "of your document's content.",
+        hint="You can use “Try again”: what was already converted is kept.",
+    ),
+    # worth trying again on the day the person who runs the site has set the key
+    "model_not_configured": Failure(
+        "service",
+        "Conversions are not set up on this server yet. Nothing was "
+        "converted or sent anywhere. Tell the person who runs this site.",
+    ),
+    "model_unanswered": Failure(
+        "service",
+        "The model service did not answer for part of it.",
+        hint="Use “Try again” in a little while.",
+    ),
+    "budget_daily": Failure(
+        "service",
+        "Today's conversion budget ran out while this document was being converted.",
+        hint="After 00:00 UTC, use “Try again”: what was already converted is kept.",
+    ),
+    "encrypted": Failure("file", "The PDF is password-protected."),
+    "unreadable": Failure("file", "The PDF could not be read."),
+    "no_pages": Failure("file", "The PDF has no pages."),
+    "too_many_pages": Failure("file", "The PDF has too many pages."),
+    "conversion_crashed": Failure(
+        "file",
+        "The converter stopped while reading this PDF. Try saving the PDF "
+        "again from the program that made it, or splitting it into smaller parts.",
+    ),
+    "no_content": Failure(
+        "file", "This PDF has no text, equations or figures that could be converted."
+    ),
+    "page_too_large": Failure("file", "The PDF has a page that is too large to convert."),
+    "image_too_large": Failure(
+        "file",
+        "The PDF has a picture that is too large to read. Nothing was converted. "
+        "Export the PDF again with its pictures at a normal size (300 dpi is plenty) and "
+        "upload that.",
+    ),
+    "too_complex": Failure(
+        "file",
+        "A page of this PDF has so many separate shapes that reading it takes more "
+        "time or memory than a conversion may use. Nothing was converted. Export a simpler or "
+        "flattened PDF, or split the page off and upload the rest.",
+    ),
     # Every page handwritten or scanned (pipeline.page_type.refusal_code): the upload
     # probe refuses these first; a job sees them when the probe could not tell inside its
-    # allowance of path items.
-    # Never "run OCR": OCR'd scans are what these are.
-    "scanned": "Every page of this PDF is a scanned image, so this tool cannot convert it. "
-    "It has no text this tool can use. Export a PDF from the original file (LaTeX, Word or "
-    "PowerPoint) and upload that instead.",
-    "scanned_ocr": "Every page of this PDF is a scanned image, so this tool cannot convert "
-    "it. Its text was guessed by OCR, which is often wrong in math, so it is not used. "
-    "Export a PDF from the original file (LaTeX, Word or PowerPoint) and upload that instead.",
-    "handwritten": "This PDF is handwritten, so this tool cannot convert it. Its hidden text, "
-    "guessed from the handwriting, is often wrong in math, so it is not used. Export a PDF "
-    "from a typed version (LaTeX, Word or PowerPoint) and upload that instead.",
-    "handwritten_no_text": "This PDF is handwritten, so this tool cannot convert it. "
-    "It has no text this tool can use. Export a PDF from a typed version (LaTeX, Word or "
-    "PowerPoint) and upload that instead.",
-    "no_content": "This PDF has no text, equations or figures that could be converted.",
-    "model_not_configured": "Conversions are not set up on this server yet. Nothing was "
-    "converted or sent anywhere. Tell the person who runs this site.",
-    "access_removed": "Your access to this tool was removed, so this document was not converted.",
-    "page_too_large": "The PDF has a page that is too large to convert.",
-    "image_too_large": "The PDF has a picture that is too large to read. Nothing was converted. "
-    "Export the PDF again with its pictures at a normal size (300 dpi is plenty) and upload that.",
-    "content_too_large": "The PDF is too large to read: a page of it, or the file as a whole, "
-    "holds far more drawing instructions than a course document does. Nothing was converted. "
-    "Save it as a PDF again (Print to PDF makes a simpler file), or split it into parts, and "
-    "upload that.",
-    "too_many_links": "This PDF has far more link annotations than a course document does, "
-    "too many to read safely. Nothing was converted. Save it as a PDF again (Print to PDF "
-    "makes a simpler file), or split it into parts, and upload that.",
-    "too_complex": "A page of this PDF has so many separate shapes that reading it takes more "
-    "time or memory than a conversion may use. Nothing was converted. Export a simpler or "
-    "flattened PDF, or split the page off and upload the rest.",
+    # allowance of path items. Never "run OCR": OCR'd scans are what these are.
+    "scanned": Failure(
+        "file",
+        "Every page of this PDF is a scanned image, so this tool cannot convert it. "
+        "It has no text this tool can use. Export a PDF from the original file (LaTeX, Word or "
+        "PowerPoint) and upload that instead.",
+    ),
+    "scanned_ocr": Failure(
+        "file",
+        "Every page of this PDF is a scanned image, so this tool cannot convert "
+        "it. Its text was guessed by OCR, which is often wrong in math, so it is not used. "
+        "Export a PDF from the original file (LaTeX, Word or PowerPoint) and upload that instead.",
+    ),
+    "handwritten": Failure(
+        "file",
+        "This PDF is handwritten, so this tool cannot convert it. Its hidden text, "
+        "guessed from the handwriting, is often wrong in math, so it is not used. Export a PDF "
+        "from a typed version (LaTeX, Word or PowerPoint) and upload that instead.",
+    ),
+    "handwritten_no_text": Failure(
+        "file",
+        "This PDF is handwritten, so this tool cannot convert it. "
+        "It has no text this tool can use. Export a PDF from a typed version (LaTeX, Word or "
+        "PowerPoint) and upload that instead.",
+    ),
+    # LaTeX source and Word files read from the file (readablestem.source):
+    # nothing partial is kept.
+    "source_failed": Failure(
+        "file", "This source file could not be converted. Upload the PDF instead."
+    ),
+    "source_unreadable": Failure(
+        "file", "This source file could not be converted. Upload the PDF instead."
+    ),
+    "source_refused": Failure(
+        "file",
+        "This source file uses something this tool will not run. Remove it, "
+        "or upload the PDF instead.",
+    ),
+    "source_timeout": Failure(
+        "file",
+        "This source file did not finish in the time or memory one conversion "
+        "may use, which usually means a macro that calls itself or a file that is very large. "
+        "Trying again will not change that. Fix it, or compile it and upload the PDF.",
+    ),
+    # A source that would lose content outside a formula (source.report.stop). With the job's
+    # `error_detail` the sentence names the file or commands (`views.source_stop_message`);
+    # these are the words without it.
+    "source_missing_file": Failure(
+        "file",
+        "This source asks for a file that is not in the upload, so nothing "
+        "was converted. Zip the whole project folder with that file in it and upload the zip, or "
+        "upload the PDF.",
+    ),
+    "source_loop": Failure(
+        "file",
+        "A command in this source calls itself without end, so LaTeX cannot finish "
+        "reading it and nothing was converted. Trying again will not change that. Compile the file "
+        "on your own computer, look for the command that calls itself and fix it, or upload the "
+        "PDF.",
+    ),
+    "source_syntax_error": Failure(
+        "file",
+        "LaTeX cannot read this source past an error: a brace or an "
+        "environment is not closed. Everything after that point would be missing, so nothing was "
+        "converted. Compile it, fix the error and upload it again, or upload the PDF.",
+    ),
+    "source_undefined": Failure(
+        "file",
+        "This source uses commands that are not defined. They would appear to "
+        "students as raw code, so nothing was converted. Define them in the source, or upload the "
+        "PDF.",
+    ),
+    "source_unsupported_class": Failure(
+        "file",
+        "This source uses a document class this tool cannot read from "
+        "source yet, so nothing was converted. Upload the PDF.",
+    ),
+    "source_unsupported_package": Failure(
+        "file",
+        "This source uses commands from a package this tool cannot "
+        "read yet. They would appear to students as raw code, so nothing was converted. Copy the "
+        "definitions you use into the source, or upload the PDF.",
+    ),
+    "content_too_large": Failure(
+        "file",
+        "The PDF is too large to read: a page of it, or the file as a whole, "
+        "holds far more drawing instructions than a course document does. Nothing was converted. "
+        "Save it as a PDF again (Print to PDF makes a simpler file), or split it into parts, and "
+        "upload that.",
+    ),
+    "too_many_links": Failure(
+        "file",
+        "This PDF has far more link annotations than a course document does, "
+        "too many to read safely. Nothing was converted. Save it as a PDF again (Print to PDF "
+        "makes a simpler file), or split it into parts, and upload that.",
+    ),
+    "budget_job_usd": Failure(
+        "limit",
+        "This document needed more model work than one conversion is allowed. "
+        "Try splitting it into smaller parts.",
+    ),
+    "budget_job_calls": Failure(
+        "limit",
+        "This document needed more model calls than one conversion is "
+        "allowed. Try splitting it into smaller parts.",
+    ),
+    "conversion_oom": Failure(
+        "limit",
+        "This PDF needed more memory than a conversion may use. Try splitting "
+        "it into smaller parts.",
+    ),
+    "upload_missing": Failure("gone", "The uploaded file was no longer available."),
+    "source_busy": Failure(
+        "gone",
+        "The server is busy right now and could not start converting this source "
+        "file. Upload it again in a few minutes, or upload the PDF instead.",
+    ),
+    "source_unavailable": Failure(
+        "gone",
+        "Reading source files is not available on this server at the "
+        "moment, so this file was not converted. Save it as a PDF and upload that.",
+    ),
+    "access_removed": Failure(
+        "gone", "Your access to this tool was removed, so this document was not converted."
+    ),
 }
 
 
@@ -223,21 +420,19 @@ READ_PAGES_ROUTE = (
 )
 
 
-def failed_message(
-    code: str, *, image_pages_offered: bool = False, cost: str = "", read_pages: bool = False
-) -> str | None:
-    """The message of a stopped job's error code, or None for a code with no message here.
-    `image_pages_offered`: the deployment offers to convert scanned and handwritten pages, so
-    a PDF of only such pages was not converted because the option was not ticked. `cost`:
-    what reading them costs (`image_pages_cost`), said after the way to ask. `read_pages`: the
-    viewer has the button that reads them from the file uploaded (`states.read_pages_step`,
+def scans_message(code: str, *, cost: str = "", read_pages: bool = False) -> str | None:
+    """What a PDF of only scans or handwriting is told where the deployment offers to convert
+    such pages: it was not converted because nobody asked. None for any other code. `cost`: what
+    reading them costs (`image_pages_cost`), said after the way to ask. `read_pages`: the viewer
+    has the button that reads them from the file uploaded (`states.read_pages_step`,
     ux-instructor row 8), the way to ask in place of a new upload."""
-    if image_pages_offered and code in IMAGE_PAGE_FAILS:
-        what = IMAGE_PAGE_FAILS[code]
-        lead = f"{what}, so it was not converted: such pages are read only when you ask."
-        route = READ_PAGES_ROUTE if read_pages else OPT_IN_ROUTE
-        return " ".join(part for part in (lead, route, cost) if part)
-    return FAILED_MESSAGES.get(code)
+    if code not in IMAGE_PAGE_FAILS:
+        return None
+    lead = (
+        f"{IMAGE_PAGE_FAILS[code]}, so it was not converted: such pages are read only when you ask."
+    )
+    route = READ_PAGES_ROUTE if read_pages else OPT_IN_ROUTE
+    return " ".join(part for part in (lead, route, cost) if part)
 
 
 # The worker is stuck or stopped (`health.worker_paused`): said on `/status` and on the page
@@ -275,14 +470,27 @@ def outage_message(result_json: dict[str, Any] | None, *, offered: bool = True) 
 
 def budget_message(result_json: dict[str, Any] | None, code: str, *, offered: bool = True) -> str:
     """The gap note of a finished job a spend cap stopped part way, or "" when nothing was
-    left unconverted by it (F-319: never "0 of N were not converted"). `offered`: as in
-    `outage_message`."""
+    left unconverted by it (F-319: never "0 of N were not converted"). Pages the page reader did
+    not get to are named after the items. `offered`: as in `outage_message`."""
     counts = _not_converted(result_json, code)
-    if counts is not None and counts[0] == 0:
+    pages = _left_to_rules((result_json or {}).get("notices") or [])
+    none_left = counts is not None and counts[0] == 0
+    if none_left and not pages:
         return ""
+
+    def left(cause: str) -> str:
+        said = f"{cause}." if none_left else f"{_count_sentence(counts, cause)} {KEPT}"
+        if pages:
+            have = _plural(
+                len(pages),
+                "was not read by the model, so it has",
+                "were not read by the model, so they have",
+            )
+            said += f" {_pages_text(pages)} {have} the text and layout this tool's rules found."
+        return said
+
     if code == "budget_daily":
-        text = _count_sentence(counts, "Today's conversion budget ran out part way through")
-        text += f" {KEPT}"
+        text = left("Today's conversion budget ran out part way through")
         if offered:
             text += (
                 f" After 00:00 UTC use “{strings.CONVERT_MISSING_ITEMS}” below to convert "
@@ -290,8 +498,8 @@ def budget_message(result_json: dict[str, Any] | None, code: str, *, offered: bo
             )
         return text
     return (
-        _count_sentence(counts, "This document needed more model work than one conversion may use")
-        + f" {KEPT} Split the PDF into smaller parts and upload each one: every part gets its "
+        left("This document needed more model work than one conversion may use")
+        + " Split the PDF into smaller parts and upload each one: every part gets its "
         "own allowance."
     )
 

@@ -225,7 +225,7 @@ def build_request(settings: Settings, text: str, png: bytes) -> VisionRequest:
     prompt = load_prompt(PROMPT_NAME)
     return VisionRequest(
         step="page_order",
-        model=settings.cheap_model,
+        model=settings.model_for("page_order"),
         prompt_version=prompt.version,
         instructions=prompt.text,
         images=[png],

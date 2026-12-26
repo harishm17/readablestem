@@ -74,6 +74,17 @@ def test_a_boxed_region_is_read_whole_after_the_text_that_wraps_it():
     _reads(doc, "PBQ")
 
 
+def test_a_line_drawn_across_the_columns_ends_them():
+    # Without the line the columns run on: A, C, then B, D. It also keeps the groups of rows of a
+    # ruled table of four columns from being read as four columns of text.
+    doc, page = _page()
+    for left, right, top in (("A", "B", 100), ("C", "D", 265)):
+        _lines(page, left, 40, top, 12, 44)
+        _lines(page, right, 320, top, 12, 44)
+    page.draw_line((40, 250), (555, 250), width=0.7)
+    _reads(doc, "ABCD")
+
+
 SELFMADE = Path(__file__).parent / "workflows" / "corpus" / "selfmade"
 
 

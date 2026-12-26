@@ -303,7 +303,8 @@ def test_the_next_person_gets_their_file_soon_after(
 
 def unsafe(data: bytes, planted: tuple[str, ...]) -> list[str]:
     """What in this HTML a browser would run: a handler, a link that runs its target, or a
-    script that holds a planted string."""
+    script that holds a planted string. A `<meta>`'s `content` is words (javascript.pdf's page
+    title is "javascript: Listen")."""
     found = []
     for node in lxml.html.fromstring(data).iter():
         if not isinstance(node.tag, str):
@@ -311,7 +312,7 @@ def unsafe(data: bytes, planted: tuple[str, ...]) -> list[str]:
         for name, value in node.attrib.items():
             if name.lower().startswith("on"):
                 found.append(f"<{node.tag} {name}>")
-            elif "".join(value.split()).lower().startswith(RUNS):
+            elif name != "content" and "".join(value.split()).lower().startswith(RUNS):
                 found.append(f"<{node.tag} {name}={value[:40]!r}>")
         if node.tag == "script" and any(mark in (node.text or "") for mark in planted):
             found.append("a script holding a planted string")

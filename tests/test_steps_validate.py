@@ -85,6 +85,7 @@ _STRUCTURAL = {
     "Biggl", "Biggr",
     "arg",  # rewritten to \operatorname{arg} before conversion (`safe_latex_to_mathml`)
     "dag", "ddag",  # rewritten to \dagger, \ddagger before conversion
+    "allowbreak", "ensuremath",  # dropped before conversion
 }  # fmt: skip
 
 
@@ -125,15 +126,18 @@ _REAL_WORLD_COMMANDS = {
     "nparallel": r"l \nparallel m",
     "bigl": r"\bigl\langle u, v \bigr\rangle + \Bigl\{ x \Bigr\}",
     # Seen in model readings and proofs: symbols, `\mathds` and plain TeX font switches.
+    "geqq": r"\big\{a \geqq b \big\}",
     "dag": r"A^\dag \& \mathds{1}_{\complement S} \quad \blacksquare",
     "bf": r"{\bf v}_1 = \rm d x",
+    # any sign the converter knows, sized bars, and what a stroke is drawn through
+    "fint": r"\fint_{B} f \,dV \bigm| \not{R} \mathbin{\&} m^/_1",
 }
 
 
-@pytest.mark.parametrize("command", ["arg", "substack", "not", "bigl", "dag", "bf"])
+@pytest.mark.parametrize("command", ["arg", "substack", "not", "bigl", "geqq", "dag", "bf", "fint"])
 def test_commands_seen_on_real_pdfs_pass_the_checks_and_convert_cleanly(command):
     latex = _REAL_WORLD_COMMANDS[command]
-    assert command in validate.ALLOWED_COMMANDS
+    assert validate.is_allowed_command(command)
     assert not has_errors(validate.check_latex(latex))
     mathml = validate.safe_latex_to_mathml(latex, "inline")
     assert "\\" not in mathml

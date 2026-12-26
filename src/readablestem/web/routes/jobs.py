@@ -814,6 +814,7 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         # Only the pool for new accounts is used up: the notice says so (invited people
         # are unaffected, and never see it).
         "open_pool_closed": closed == "open",
+        "own_share_closed": closed == "person",
         # Daily limits and today's budget start again then (shown in local time by app.js).
         "next_reset": next_day_start(now),
         "courses": courses,
@@ -1005,7 +1006,7 @@ def form_values(fields: Mapping[str, str]) -> dict[str, Any]:
 async def create_job(request: Request, user: UserDep) -> Response:
     ctx = get_ctx(request)
     if (closed := await run_in_threadpool(conversions_closed, ctx, user)) is not None:
-        log_event(logger, "upload_rejected", code="spend_cap" if closed == "daily" else "open_pool")
+        log_event(logger, "upload_rejected", code=CLOSED_CODES[closed])
         raise conversions_paused(closed, kept=False)
     if await run_in_threadpool(_storage_full, ctx):  # before the body is read
         log_event(logger, "upload_rejected", code="storage_full")
@@ -1038,9 +1039,14 @@ def _storage_full(ctx: AppContext) -> bool:
         return stored_bytes.global_full(session, ctx.settings)
 
 
+# `deps.conversions_closed` as `upload_rejected` logs it.
+CLOSED_CODES = {"daily": "spend_cap", "open": "open_pool", "person": "open_person"}
+
+
 def conversions_paused(closed: str, *, kept: bool) -> PageError:
     """The page for an upload turned away because no model spend is left today
-    (`deps.conversions_closed`): the day's cap, or the pool for new accounts. `kept`: the
+    (`deps.conversions_closed`): the day's cap, the pool for new accounts or this
+    account's share. `kept`: the
     file is still waiting for its pages to be chosen. Both reset at the day's start, so the
     words and `Retry-After` are the time left to it."""
     nothing = "Nothing was started; this file is kept." if kept else "Nothing was uploaded."
@@ -1053,6 +1059,13 @@ def conversions_paused(closed: str, *, kept: bool) -> PageError:
             "The share of today's budget set aside for new accounts has been used up. "
             f"Uploads from new accounts open again {wait.words}. {nothing} "
             "Accounts that were invited are not affected.",
+            headers=headers,
+        )
+    if closed == "person":
+        return PageError(
+            503,
+            "You have used today's budget for a new account",
+            f"Your uploads open again {wait.words}. {nothing}",
             headers=headers,
         )
     return PageError(

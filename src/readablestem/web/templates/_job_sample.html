@@ -4,7 +4,8 @@
    from and that it costs nothing, so nobody mistakes it for their own file. #}
 {% call notice_box("info", id="sample-note") %}
   <p><strong>This is a sample document, not your file.</strong> It is a section of a physics
-    textbook, converted once ahead of time, so you can try the review screen before you upload
+    textbook, converted once ahead of time, so you can
+    {% if job.can_review %}<a href="/jobs/{{ job.id }}/review">try the review screen</a>{% else %}try the review screen{% endif %} before you upload
     your own PDF. Opening it, reviewing it and downloading it use none of your pages, send
     nothing to the model and are not counted. Delete it whenever you like.</p>
   {% if job.sample %}

@@ -73,7 +73,7 @@ if TYPE_CHECKING:  # ink_strokes imports this module; the helpers are imported w
     from readablestem.pipeline import ink_strokes
 
 # Stored with every page's classification: raise it when a page can be classified differently.
-CLASSIFIER_VERSION = "page-type-v5.5"
+CLASSIFIER_VERSION = "page-type-v5.6"
 
 BBox = tuple[float, float, float, float]
 
@@ -92,7 +92,7 @@ INVISIBLE_ALPHA = round(INVISIBLE_OPACITY * 255)  # 13 on rawdict's 0-255 scale
 # box. Visible text leaves glyph-coloured pixels beside background ones. The render is made
 # only for a page with a span that could be flat (`_may_be_flat`): light text, or text over
 # an image or an opaque fill; dark text on the bare page is seen without one.
-TINY_PT = 2.0
+TINY_PT = glyph_boxes.TINY_PT
 FLAT_CONTRAST = 1.25
 FLAT_DPI = 100
 FLAT_LIGHT = 2.0  # text lighter than this contrast against white can be lost on the page
@@ -181,10 +181,6 @@ ZIGZAG_MAX = 0.3  # share of turns that are sharp and reverse the last sharp tur
 SIG_GRID = 0.2  # pt / pt^2: perimeter and area rounded to this are compared for repeats
 SIG_TURN = 0.25  # rad: total turning rounded to this; coarse, as PDF coordinates are
 #                  written with few decimals and copies differ by rounding noise
-# A circle's arc (`_arc`), not a pen stroke: every turn per unit length within this share
-# of their mean, all one way. A printed seal's open ring turns evenly; a pen's curvature
-# changes as it goes.
-ARC_SPREAD = 0.25
 
 # Pen consistency (filled ribbons only): one pen gives one ribbon width. Share of filled
 # strokes whose width is within PEN_BAND x the median of strokes of the same colour.
@@ -778,7 +774,7 @@ def text_stats(
     glyphs: list[BBox] = []  # what the visible text covers, for the shares
     clips: list[tuple[BBox, list[tuple[int, int]], int]] = []
     fills = _fill_boxes(images, drawings)
-    maybe_flat: list[tuple[BBox, list[tuple[int, int]], int]] = []  # `_flat_spans`
+    maybe_flat: list[tuple[BBox, list[tuple[int, int]], dict[str, Any]]] = []  # `_flat_spans`
     for block in raw_blocks:
         if block.get("type") != 0:
             continue
@@ -820,7 +816,7 @@ def text_stats(
                         if _ink(ch["c"]) and not ch["c"].isspace()
                     ]
                     if origins:
-                        maybe_flat.append(((b[0], b[1], b[2], b[3]), origins, len(origins)))
+                        maybe_flat.append(((b[0], b[1], b[2], b[3]), origins, span))
     _text_shares(page, stats, glyphs, images)
     if spans and _maybe_covered(spans, images, drawings):
         covered = _covered(page, _thick_strokes(drawings))
@@ -841,6 +837,70 @@ def text_stats(
             if gone:
                 _hide(stats, origins, seen_by_nobody=True)
     return stats
+
+
+def covered_origins(page: pymupdf.Page) -> set[tuple[int, int]]:
+    """`TextStats.covered` of a page read outside layout: the origins (`origin_key`) of the
+    characters whose span looks visible and that nobody sees. The boxes are the fitted ones
+    (`glyph_boxes`): a large integral hangs below the box its font states."""
+    return {origin for origin, _ in _covered_glyphs(page)}
+
+
+def unseen_boxes(page: pymupdf.Page) -> tuple[list[pymupdf.Rect], list[pymupdf.Rect]]:
+    """The boxes (unrotated page space) of the characters of `covered_origins`, and those of the
+    spans printed under TINY_PT."""
+    tiny = [
+        pymupdf.Rect(span["bbox"])
+        for block in glyph_boxes.raw_blocks(page)
+        for line in block.get("lines", ())
+        for span in line["spans"]
+        if span_hidden(span) and not _unpainted(span)
+    ]
+    return [pymupdf.Rect(box) for _, box in _covered_glyphs(page)], tiny
+
+
+def _covered_glyphs(page: pymupdf.Page) -> list[tuple[tuple[int, int], BBox]]:
+    raw = glyph_boxes.raw_blocks(page)
+    covered = text_stats(page, raw, image_boxes(page)[0], page_drawings(page)).covered
+    if not covered:
+        return []
+    chars = (
+        ch
+        for block in raw
+        for line in block.get("lines", ())
+        for span in line["spans"]
+        for ch in span["chars"]
+    )
+    return [(key, ch["bbox"]) for ch in chars if (key := origin_key(ch["origin"])) in covered]
+
+
+def wash_out(
+    pixmap: pymupdf.Pixmap, faint: Sequence[pymupdf.Rect], tiny: Sequence[pymupdf.Rect]
+) -> None:
+    """Paint out the characters nobody sees (`unseen_boxes`, in the picture's own space): what no
+    person reads there, a model does. A `faint` one is painted in its box's middle colour where
+    the picture is flat in it (FLAT_CONTRAST), a `tiny` one in the colour round it where that is
+    flat. A box with a picture or other ink there is left as it is."""
+    import numpy as np
+
+    levels, weights = _linear_levels(), np.array([0.2126, 0.7152, 0.0722])
+    for box, frame in [*((box, 0) for box in faint), *((box, 1) for box in tiny)]:
+        x0, y0, x1, y1 = box.irect
+        area = pymupdf.IRect(x0 - frame, y0 - frame, x1 + frame, y1 + frame) & pixmap.irect
+        if area.is_empty:
+            continue
+        part = pymupdf.Pixmap(pixmap.colorspace, area, False)
+        part.copy(pixmap, area)
+        rows = np.frombuffer(part.samples, dtype=np.uint8).reshape(area.height, area.width, 3)
+        edges = (rows[0], rows[-1], rows[:, 0], rows[:, -1])
+        pixels = np.concatenate(edges) if frame else rows.reshape(-1, 3)
+        lum = levels[pixels] @ weights
+        if (frame or lum.min() < lum.max()) and _flat(float(lum.max()), float(lum.min())):
+            pixmap.set_rect(area, tuple(int(v) for v in np.median(pixels, axis=0)))
+
+
+def _flat(light: float, dark: float) -> bool:
+    return (light + 0.05) / (dark + 0.05) < FLAT_CONTRAST
 
 
 def _hide(
@@ -889,21 +949,25 @@ def _linear_levels() -> Any:
 
 def _may_be_flat(span: dict[str, Any], box: Sequence[float], fills: Sequence[BBox] | None) -> bool:
     """The span could be lost on the page: its colour is light (`FLAT_LIGHT` against white),
-    or it lies over an image or an opaque fill. Dark text on the bare page is seen, and
-    needs no render."""
+    or it lies over an image or an opaque fill (`_across`: a rule that touches its edge is not
+    behind it). Dark text on the bare page is seen, and needs no render."""
     if fills is None:
         return False  # drawings not read: a page that complex is kept as its image anyway
     rgb = int(span.get("color") or 0)
     white = contrast.contrast_ratio((rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF), contrast.WHITE)
     if white < FLAT_LIGHT:
         return True
-    return any(f[0] < box[2] and box[0] < f[2] and f[1] < box[3] and box[1] < f[3] for f in fills)
+    b = (box[0], box[1], box[2], box[3])
+    return any(_across(b, f) for f in fills)
 
 
 def _flat_spans(
-    page: pymupdf.Page, runs: Sequence[tuple[BBox, list[tuple[int, int]], int]]
+    page: pymupdf.Page, runs: Sequence[tuple[BBox, list[tuple[int, int]], dict[str, Any]]]
 ) -> list[bool]:
-    """For each run (a span's box, unrotated): is the rendered page flat inside it? One
+    """For each run (a span and its box, unrotated): is the text lost in what is behind it,
+    the rendered page flat inside the box and of the text's own colour? Dark text whose box
+    is all white was not lost: its box is not where it is drawn (a large integral hangs below
+    the box its font states), or something covers it, which `_covered` sees. One
     render of the page at FLAT_DPI, with its annotations (the whole page: MuPDF paints a
     clipped region of a picture whose stated size is not its real one as one black patch).
     The lightest and darkest pixels of the box are compared as WCAG luminance; a box whose
@@ -934,7 +998,12 @@ def _flat_spans(
             verdicts.append(False)
             continue
         lum = levels[pixels[top:bottom, left:right]] @ weights
-        verdicts.append((float(lum.max()) + 0.05) / (float(lum.min()) + 0.05) < FLAT_CONTRAST)
+        light, dark = float(lum.max()), float(lum.min())
+        rgb = int(run[2].get("color") or 0)
+        own = contrast.relative_luminance((rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF))
+        behind, alpha = float(lum.mean()), int(run[2].get("alpha", 255)) / 255
+        text = alpha * own + (1 - alpha) * behind
+        verdicts.append(_flat(max(light, text), min(dark, text)))
     return verdicts
 
 
@@ -1582,15 +1651,13 @@ def _candidate(
         ok, machine = False, True  # a blob (disc, region, island), not a pen ribbon
     if ok and zig > ZIGZAG_MAX:
         ok, machine = False, True  # jagged: random-step decorations, random walks
-    if ok and not closed and _arc(pts):
-        ok, machine = False, True  # a circle's arc: a printed seal's open ring
     return _Candidate(box, sig, ok, filled and closed, ribbon, sources, colour, machine)
 
 
 def pen_line(items: Sequence[Any], width: float) -> bool:
     """One open stroked path that the pen tests take for a pen stroke at any length: its
     subpaths run on end to end as one line, which has enough points, bends more than half
-    a circle, is not jagged and is not a circle's arc (`_candidate`, with no
+    a circle and is not jagged (`_candidate`, with no
     STROKE_MAX_SIDE). For layout's small drawings (`_leftover_drawings`): a signature or a
     wavy underline runs past the size limit that keeps plot lines and frames out of the
     page's own ink count, which this does not change."""
@@ -1604,18 +1671,6 @@ def pen_line(items: Sequence[Any], width: float) -> bool:
         curves, lines = curves + c, lines + n
     found = _candidate(pts, curves, lines, False, False, width, None, (), max_side=math.inf)
     return found is not None and found.stroke
-
-
-def _arc(pts: Sequence[tuple[float, float]]) -> bool:
-    """The line turns one way at an even rate (ARC_SPREAD): a circle's arc, printed."""
-    rates = []
-    for a, b, c in zip(pts, pts[1:], pts[2:], strict=False):
-        ux, uy, vx, vy = b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]
-        run = (math.hypot(ux, uy) + math.hypot(vx, vy)) / 2
-        if run:
-            rates.append(math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) / run)
-    mean = sum(rates) / len(rates) if rates else 0.0
-    return bool(mean) and all(abs(r - mean) <= ARC_SPREAD * abs(mean) for r in rates)
 
 
 def _size_twin_share(boxes: Sequence[BBox]) -> float:
@@ -2045,13 +2100,13 @@ def _pen_like(ink: InkStats) -> bool:
     return ink.pen_share >= PEN_SHARE_MIN
 
 
-def _machine_drawn(ink: InkStats) -> bool:
-    """Evidence that the drawings are made by a program: the complex shapes repeat
-    exactly (glyph outlines of text turned into outlines, stamped shapes), or most of them
-    fail the pen-stroke tests (smooth arcs, outlines, blobs)."""
-    if ink.candidates < VECTOR_MIN_PATHS:
-        return False
-    return ink.repeat_share > INK_MAX_REPEATS or ink.strokes * 2 < ink.candidates
+def _hidden_page(text: TextStats, coverage: float) -> bool:
+    """The hidden-ratio rule (C1.2): more hidden than visible text, or a page image with a
+    hidden layer, is a picture or ink page whatever its visible text (a scan with a visible
+    "Downloaded from" stamp; notes under a typed template header)."""
+    return text.untrusted >= OCR_MIN and (
+        text.untrusted >= text.visible_chars or coverage >= SCAN_COVERAGE
+    )
 
 
 def decide(
@@ -2117,12 +2172,7 @@ def decide(
             kind, trust, ROUTE[kind], reasons + (extra or []), text, ink, image_coverage, producer
         )
 
-    # Hidden-ratio rule (C1.2): more hidden than visible text, or a page image with a
-    # hidden layer, is a picture or ink page whatever its visible text (a scan with a
-    # visible "Downloaded from" stamp; notes under a typed template header).
-    hidden_page = untrusted >= max(OCR_MIN, text.visible_chars) or (
-        image_coverage >= SCAN_COVERAGE and untrusted >= OCR_MIN
-    )
+    hidden_page = _hidden_page(text, image_coverage)
     if hidden_page:
         reasons.append("hidden_ratio")
     # A text layer that does not cover the content (module constants: a watermark over a
@@ -2153,29 +2203,17 @@ def decide(
     if image_coverage >= SCAN_COVERAGE and picture:
         return result("scan_ocr" if ocr else "scan_no_text")
     if untrusted >= OCR_MIN:
-        # A hidden layer and no picture of a page: over vector ink (clean, or rows of
-        # writing the checks rejected, or ink not analysed) it is a handwriting
-        # recognition layer. Over machine-drawn vector content (text turned into
-        # outlines, stamped shapes: what an OCR program writes over a vector page) the
-        # page is drawings: the hidden layer is dropped and the drawings are read as
-        # figures. Marks with no such evidence under a hidden layer and no visible text
-        # are pen strokes too simple for the stroke test (a letter written as one curve):
-        # handwriting, as before the machine-drawing rule.
+        # A hidden layer that is not over a picture of a page. Over pen strokes it is a
+        # handwriting recogniser's; over other drawings (text turned into outlines, a slide's
+        # diagram) an OCR program's: the page is drawings, not a scan, so it is never refused as
+        # one, and the page reader reads its picture (`reader_route.OUTLINED_TEXT`).
+        kind = "scan_ocr"
         if image_coverage < SCAN_COVERAGE:
             if some_ink or written_rows or not ink.analysed:
-                return result("handwritten_ocr", ["invisible_without_image"])
-            if _machine_drawn(ink):
-                return result("vector_no_text", ["invisible_without_image"])
-            if not text.visible_chars and ink.marks >= VECTOR_MIN_PATHS:
-                return result("handwritten_ocr", ["invisible_without_image"])
-        if image_coverage == 0 and ink.marks:
-            # No picture at all, so not a scan. Under a typed title: pen strokes (a few
-            # that pass the stroke tests) are a note, anything else drawings (a diagram
-            # whose labels an OCR program read), whose hidden layer is dropped.
-            if ink.strokes >= ROW_MIN_STROKES:
-                return result("handwritten_ocr", ["invisible_without_image"])
-            return result("vector_no_text", ["invisible_without_image"])
-        return result("scan_ocr", ["invisible_without_image"])
+                kind = "handwritten_ocr"
+            elif ink.marks:
+                kind = "vector_no_text"
+        return result(kind, ["invisible_without_image"])
     if ink.marks >= VECTOR_MIN_PATHS or ink.candidates >= VECTOR_MIN_PATHS or image_coverage > 0:
         return result("vector_no_text", ["little_text"])
     if text.visible_chars:
@@ -2410,13 +2448,9 @@ def refusal_code(pages: Sequence[PageType]) -> str | None:
 def clearly_convertible(text: TextStats, coverage: float) -> bool:
     """A page that is a typed page whatever its ink: enough visible text, and not the
     hidden-ratio rule. The upload probe stops at the first one."""
-    untrusted = text.untrusted
-    hidden_page = untrusted >= max(OCR_MIN, text.visible_chars) or (
-        coverage >= SCAN_COVERAGE and untrusted >= OCR_MIN
-    )
     return (
         text.visible_chars >= TEXT_MIN
-        and not hidden_page
+        and not _hidden_page(text, coverage)
         and not _text_misses_picture(text, coverage)
     )
 

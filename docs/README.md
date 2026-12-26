@@ -66,7 +66,6 @@ One report per measurement, each with what was run, on what, and what it cost.
 | How do I run, test and extend it? | [development.md](development.md) |
 | What is the threat model, what protects it, and how do I report a problem? | [security.md](security.md) |
 | What does the app depend on, under which licenses, and what limits the parts that read a stranger's file? | [dependencies.md](dependencies.md) (generated; the rules are in [development.md](development.md)) |
-| What is the static reviewer demo under `site/`, and how is it built? | [site.md](site.md) |
 
 **Checking it with people and devices**
 

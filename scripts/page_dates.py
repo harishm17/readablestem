@@ -53,9 +53,6 @@ def main() -> None:
         if day is None:
             raise SystemExit(f"no file of {page.path} exists: {page.files}")
         dates[page.path] = day
-    day = last_change(seo.SHOWCASE_FILES)
-    assert day is not None
-    dates[seo.SHOWCASE_KEY] = day
     seo.PAGE_DATES_FILE.write_text(json.dumps(dates, indent=2) + "\n", encoding="utf-8")
 
 

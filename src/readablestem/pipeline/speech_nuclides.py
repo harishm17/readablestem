@@ -74,9 +74,11 @@ def _nuclide_words(symbol: str, mass: str | None, number: str | None) -> str | N
     if mass is None and number is None:
         return None
     for value in (mass, number):
-        if value is not None and not value.lstrip("+-−").isdigit():
+        if value is not None and not value.lstrip("+-−").removesuffix("m").isdigit():
             return None
     if symbol in ELEMENTS:
+        if mass and int(mass.lstrip("+-−").rstrip("m")) < 1 + list(ELEMENTS).index(symbol):
+            return None  # fewer than its protons: `{}^2S`, the state of an atom
         head = ELEMENTS[symbol] + (f" {mass}" if mass else "")
         return head + (f", atomic number {number}" if number else "")
     if symbol == "e":

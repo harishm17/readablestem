@@ -36,25 +36,40 @@ The committed development-set reports:
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-12-22 | 0.5.36 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
-| `latest-equations.json` | 2026-12-08 | 0.5.28 | claude-opus-5-5, claude-haiku-5-5, code defaults (not the production profile), made on a clean tree. Not gated |
-| `latest-document.json`, `latest-figures.json` | 2026-12-12 | 0.5.34 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5), code defaults (not the production profile; long descriptions off, so the figure report runs `figure.md` only), made on clean trees (figures at `6bf9e2b7`, document at `2c22b805`). Not gated |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-12-25 | 0.5.39 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-equations.json`, `latest-document.json`, `latest-figures.json` | 2026-12-23 | 0.5.37 | claude-opus-5-6, claude-sonnet-5-6 (figure judge: claude-opus-5-6), code defaults (not the production profile), made on a clean tree at `f8bebbe5` through the Batch API. Not gated |
 | `latest-image-pages.json` | 2026-12-08 | 0.5.28 | page reader claude-opus-5-5 at effort low, 200 dpi (`scripts/typed_scans_check.py run`; docs/eval-image-pages.md, "Made again at 0.5.28"). Not gated |
 
-Equations and document at 0.5.28 (same 30 equations and 3 sections as the 0.5.0 reports they
-replace, one run each): equations `exact_lenient` 0.800 (24 of 30; 0.767 at 0.5.0), mean TEDS 0.871,
-$0.097; document recall 1.000, matched `exact_lenient` 0.767 (the same), precision 0.732 (0.750: one
-more predicted equation; of the 11 predictions the gold has no equation for, 10 are maths the gold
-wrote as text and one is another kind, all held by the text layer: 0.968 without the first 10,
-1.000 without all 11), 0 axe and 0
-static violations, $0.200. `eval gate --require-current` passes both against their baselines.
+Equations, document and figures at 0.5.37 on the 5.6 models (the same 30 equations, 3 sections and
+13 figures as before, one run each, $0.63 billed for the three at the batch price):
 
-Made again at 0.5.36 (2026-12-22, both at `61c6b66b`, a clean tree). Headings: 101 predicted (113
-at 0.5.35), precision 0.950 (96 of 101; 0.850 before), recall 0.793 (96 of 121) and level accuracy
-0.740 the same, F1 0.865 (0.821). The 12 fewer are the bold run-in labels inside worked-example boxes
-("Solution", "Discussion"), bold text again since 0.5.36. Tables local: every score the same (4 false
-tables, detection precision 0.979). The accounts of 0.5.28 to 0.5.35 are in git
-([history.md](history.md)).
+- **Equations:** `exact_lenient` 0.767 (23 of 30, exact 95% interval 0.577 to 0.901; 24 of 30 at
+  0.5.28), mean TEDS 0.870. The one that changed sets the small word "avg" upright instead of bold,
+  and the pipeline noted it.
+- **Document:** recall 1.000 (30 of 30), matched `exact_lenient` 0.833 (25 of 30, 0.653 to 0.944;
+  23 of 30 before), and all 30 the same under stream v2 (28 before). Precision 0.600 (30 of 50; 0.732
+  before): the 9 more predictions are bold vector letters in sentences, which are now maths and
+  which the gold writes as text. The PDF's own text holds all 20 predictions the gold lacks.
+  0 axe violations.
+- **Figures:** the judge passes 13 of 13 (0.753 to 1.000) with no factual error, as before. Long
+  descriptions are in the report for the first time: 12 of 13 figures have one, the judge passes 12
+  of 12, and no value is invented. The judge is `claude-opus-5-6` too, the model that wrote them, so
+  this is not an independent grade, and it does not compare with the 5.5 judge's.
+
+`eval gate --require-current` passes equations against the 0.5.0 baseline, refuses figures
+(`judge_changed`) and fails document on two rows: the precision above, and the cost, $0.154 a section
+from $0.079, because long descriptions are now written. The report's cost leaves the page order out.
+With it the three sections cost $0.891 at the normal price, $0.021 for each of the 43 pages: page order
+$0.430, figures $0.257, equations $0.204.
+
+Made again at 0.5.39 (2026-12-25, both at `973d003c`, a clean tree): every score is the one of 0.5.38.
+Made again at 0.5.38 (2026-12-23, both at `29d5830d`, a clean tree): every score is the one of 0.5.37.
+At 0.5.37 (2026-12-22, both at `6377c72a`, a clean tree). Headings: every score the
+same (101 predicted, precision 0.950, recall 0.793, F1 0.865). Tables local: 192 of 197 tables found
+(191 at 0.5.36), 174 with exactly the right column headers (170), TEDS 0.921 (0.916), and 4 false
+tables as before; one of those is the rest of a table that goes on over the page, which this
+score does not count as a table. The accounts of 0.5.28 to 0.5.35 are in git
+([history.md](history.md)); that of 0.5.36 is `git show 01873715:docs/eval.md`.
 
 **What CI holds a pull request to.** The gate measures the code as it is: a `latest-*.json`
 report is held to its baseline only when this pipeline version made it (`eval gate
@@ -410,7 +425,7 @@ Output schema: `conveys_key_information` (bool), `factual_error` (bool), `score`
 
 The figures task runs the step with the options the app would use
 (`ConversionOptions.from_settings`), so it sends the
-long prompt (`figure_long.md`). The gold figures are images, so the step gets no PDF
+figure prompt (`figure.md`). The gold figures are images, so the step gets no PDF
 text from inside the figure: every data table counts as read from the image. A second
 judge (`judge.judge_long`, prompt `models/prompts/judge_long_description.md`, a rubric of
 its own, main model, no fallback, always with the image) grades every figure that got a
@@ -430,11 +445,11 @@ gains `metrics.long_descriptions` and a "Long descriptions" table:
 | `mean_chars` | mean length of the long descriptions |
 | `judged`, `pass_rate` (+ `_ci95`) | long descriptions the judge graded, and the share that passed |
 | `accurate_rate`, `complete_rate`, `invented_values_rate`, `mean_score` | the judge's fields over graded long descriptions |
-| `unsure` | long descriptions the model marked unsure (an optional note each) |
+| `unsure` | figures with a part the model marked unsure (a decision each; an optional note in reports before 2026-12-22) |
 | `data_tables`, `table_values_ok_rate`, `table_wrong_values` | data tables proposed; the share whose values were all within tolerance; cells outside it |
-| `values_from_text`, `values_printed_unchecked` | tables written as printed: every number held in the PDF text where that text covers the table, or the model's word alone where there is no text layer (the inputs here are images, so all of them); the second counts the chart tables on the model's word alone (the note `values_printed_unchecked`), 0 in reports before 2026-12-12 |
+| `values_from_text`, `values_printed_unchecked` | tables written as printed: every number is in the PDF text of the figure, or the model's word alone where that text has no numbers (the inputs here are images, so all of them); the second counts the chart tables on the model's word alone (the note `values_printed_unchecked`), 0 in reports before 2026-12-12 |
 | `colour_only` | figures flagged as telling things apart by color alone |
-| `required_decisions`, `tables_offered` | figures needing a decision; data tables read from the image, offered as optional extras (not in the file until a reviewer adds them, never a decision; `required_for_values` in reports before 2026-10-09, when each was a decision) |
+| `required_decisions`, `tables_estimated` | figures needing a decision; data tables read from the image, written with a caption that says the values are approximate (never a decision; `tables_offered` in reports before 2026-12-24, when they waited for a reviewer; `required_for_values` in reports before 2026-10-09, when each was a decision) |
 
 The long judge is not calibrated against human labels yet. The 13 gold figures are too few for a
 pass-rate claim. A 50-figure set was drafted and never run; it is in git ([history.md](history.md)).
@@ -498,10 +513,10 @@ How much the pipeline asks of a person, and whether it asks about the right thin
 
 | Metric | Definition |
 |---|---|
-| `required_decisions` (`required` for equations) | fixes with `Fix.review == "required"`, a group of repeated headings counted once (`core.triage.units`) |
+| `required_decisions` (`required` for equations) | fixes with `Fix.review == "required"`, a group counted once: places of a page with the same doubt and answer, pages kept for one reason, repeated headings of a stored result (`core.triage.units`) |
 | `required_per_pdf_page`, `required_per_section` | the same divided by the PDF pages converted, or by the gold sections (the equations task prints no pages: per item and per section only) |
 | `optional`, `optional_per_pdf_page` | fixes accepted with an optional note |
-| `required_by_reason`, `optional_by_reason` | `core.triage.tier_reasons`: failed check codes, `Fix.reason`, `heading.repeated_label`, `below_accept` |
+| `required_by_reason`, `optional_by_reason` | `core.triage.tier_reasons`: for a required fix the failed checks that ask, for an optional one its notes; `Fix.reason`, `heading.repeated_label`, `below_accept` |
 | `flag_precision` | required *decisions* with at least one wrong member / required decisions (a group of 11 correct headings is one imprecise decision) |
 | `flag_recall` | wrong items inside required decisions / all wrong items: the share of real errors a person is asked about |
 | `..._excluding_scorer_gaps` | the same without the 5 sample equations whose known-correct LaTeX (`tests/fixtures/sample_latex_predictions.jsonl`) still fails `exact_lenient` (`scorer_gap_ids`): any transcription of them scores wrong |
@@ -761,23 +776,21 @@ reservation. When a reservation is refused the run stops, keeps what finished, a
 the report partial.
 
 With `--provider anthropic` (key `ANTHROPIC_API_KEY`) the same run is made with Claude:
-`--main-model` and `--cheap-model` choose the models (defaults `claude-opus-5-5` and
-`claude-haiku-5-5`; for example `--cheap-model claude-sonnet-5-5`), the report's `client` is
+`--main-model` and `--cheap-model` choose the models (defaults `claude-opus-5-6` and
+`claude-sonnet-5-6`), the report's `client` is
 `anthropic` and `models` holds the Claude ids, and `--max-usd` works the same. A reservation is larger because it covers thinking (8,192 tokens above the step's
-output limit) and a large image: about $0.29 on claude-opus-5-5, $0.12 on claude-sonnet-5-5
-and $0.006 on claude-haiku-5-5 for one image and 1,024 output tokens, so keep `--max-usd`
-well above one main-model reservation (the actual cost of a call is far less; a real
-equation crop costs a fraction of a cent on haiku). `eval promote` refuses a Claude report
+output limit) and a large image: about $0.29 on claude-opus-5-6 and $0.12 on claude-sonnet-5-6
+for one image and 1,024 output tokens, so keep `--max-usd`
+well above one main-model reservation (the actual cost of a call is far less). `eval promote` refuses a Claude report
 unless `--out-dir` is given, so it cannot replace the OpenAI baselines the CI gate reads;
 `eval gate` between a Claude and an OpenAI report prints the differences and notes that
 `models` and `client` changed.
 
 Who judges the figures is a choice of its own: `--judge-provider` and `--judge-model` on
 `eval pipeline --task figures`. The default is the run's provider: its main model on OpenAI, and
-`claude-opus-5-5` on Anthropic whatever the run's main model is, so a run with Sonnet as
+`claude-opus-5-6` on Anthropic whatever the run's main model is, so a run with Sonnet as
 main model is still graded by the same judge as one with Opus. The judge has its own client
-on the run's budget (one `--max-usd` covers both), the same prompt on both providers, and on
-Claude no server-side refusal fallback. The report records it: `models.judge` and
+on the run's budget (one `--max-usd` covers both), the same prompt on both providers. The report records it: `models.judge` and
 `judge_client` (provider and model). Figure pass rates graded by an OpenAI judge and
 by a Claude judge are two instruments and do not compare (the gate refuses, `judge_changed`).
 
@@ -883,14 +896,25 @@ with the real models. It shows the pipeline's proposals as they come, including 
 would fix. A `--fake` build is marked as a placeholder and `ops launch-check` flags it.
 
 ```
-uv run readablestem demo build --page 2-2-speed-and-velocity --max-usd 1.00
+MODEL_CONCURRENCY=4 uv run readablestem demo build --page 2-3-position-vs-time-graphs \
+    --profile production --max-usd 1.50 --answers ../demo-answers.jsonl
 ```
 
 It prints the page to PDF, converts it, and writes `index.html` (the converted page with a
 short note saying it is a precomputed demo of an OpenStax CC BY page, with attribution
 and a link to the original), `report.json` (the `DocumentResult` without the HTML) and
 `source.pdf` (the exact input) to `src/readablestem/web/demo/`. Pages outside the
-gold set are looked up live and pass the same license gate as `gold fetch`.
+gold set are looked up live and pass the same license gate as `gold fetch`. What follows a new
+demo is in [web.md](web.md), "The demo and the public pages".
+
+When only the output changes (the assembler, the stylesheet) and the models' answers do not,
+write the page again from the stored result, with no model and no cost. The report keeps the
+stored answers and the pipeline version that made them:
+
+```
+cd src/readablestem/web/demo
+uv run readablestem demo rerender report.json source.pdf index.html
+```
 
 ### Runs keep their recordings
 
@@ -929,7 +953,7 @@ floor or tolerance uses them.
 ### Eval guard (`eval-guard.yml`)
 
 A pull request that changes a setting in `src/readablestem/config.py` that decides what a
-model answers (the model ids such as `ANTHROPIC_MAIN_MODEL` or `page_reader_model`, the
+model answers (the model ids such as `ANTHROPIC_MAIN_MODEL` or `ANTHROPIC_STEP_MODELS`, the
 `*_effort*` settings, `*max_output_tokens`, thinking and reasoning settings; an explicit list
 in `scripts/eval_guard.py`, compared by parsed value, so reformatting is not a change;
 timeouts, retries, concurrency and call limits are not on it) or a prompt (a `.md` file under
@@ -944,7 +968,7 @@ document; `judge_*`: figures; `table.md`: tables local and document; `image_page
 pages pass (the document task reads typed PDFs and never calls that pass; the committed one is the
 36-page typed-scans run of `scripts/typed_scans_check.py`, first made at 0.5.28, docs/eval-image-pages.md;
 `page_order.md` and the page order settings: document; `page_reader*.md` and
-`PAGE_READER_MODEL`: the replay record `burden-corpus.json`, the one record made under the
+`PAGE_READER_MODEL` (a constant of `config.py`): the replay record `burden-corpus.json`, the one record made under the
 production profile, because the `latest-*` reports run at the code defaults, where the page
 reader is off); a change to the Claude model pair
 needs all four Claude reports (equations, headings, figures, document); the OpenAI pair
@@ -2376,8 +2400,8 @@ The page trace is always on and has no switch; it costs about 26 microseconds a 
 How many decisions a page asks of the person who reviews it, before anyone has reviewed.
 
 **One definition.** A decision is what the review screen counts: a fix the pipeline marked
-`required`, with a group of repeated headings (or of pages kept as pictures for one reason)
-as one decision. `core/triage.py` holds it (`units`, `required_decisions`, and `decisions`,
+`required`, with a group (places of a page with the same doubt and the same answer, pages kept
+as pictures for one reason, repeated headings of a stored result) as one decision. `core/triage.py` holds it (`units`, `required_decisions`, and `decisions`,
 which returns the same decisions as rows: page, kind, reason codes, members). The review
 screen, the documents list, the review record, the weekly report, the command line's
 summary and this report all count through it. Building the report found two counters that
@@ -2394,7 +2418,7 @@ A decision is on the page of its first member. The report prints:
   of pages that ask nothing;
 - decisions by what is decided (equation, figure, heading, table, paragraph);
 - decisions by why they were asked, each with its rate per 100 pages. The reason codes are
-  `triage.tier_reasons`: a failed check's code, the fix's own reason, a repeated heading,
+  `triage.tier_reasons`: a failed check that asks, the fix's own reason, a repeated heading,
   or `below_accept` when only the confidence held it back. A decision with two reasons is
   counted under both;
 - the documents that ask the most a page.
@@ -2469,7 +2493,7 @@ numbers since 0.5.35, which changed the question's text; two capped live refresh
 kept-out uploads owe 3,233 answers where they owed 3,216: the profile now has `PAGE_READER_SCANS`
 on, as production has had since 2026-12-13, so the three `+image_pages` uploads ask the reader for
 17 more answers, and a kept-out file is never sent to a model. Route R3 is off in the profile
-(`PAGE_READER_NO_MATH_PAGES`), so no upload asks for an R3 page.
+(`PAGE_READER_TYPED_PAGES`), so no upload asks for an R3 page.
 
 ### `eval outputs`
 

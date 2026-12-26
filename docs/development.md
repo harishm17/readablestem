@@ -89,10 +89,7 @@ Jobs, by check name:
 | `CI passed` | Fails if any job failed or was cancelled; require this one in branch protection |
 
 The other jobs (`postgres`, `docker`, `pip-audit`, `eval gate`, `gitleaks`) are described in
-[operations.md](operations.md) and in the comments of `ci.yml`. The showcase build has no job
-of its own: `tests/test_site_build.py` builds it twice and compares the bytes, and the `docker`
-job runs `site/build.py`.
-Branch protection is not configured on the repo today.
+[operations.md](operations.md) and in the comments of `ci.yml`. Branch protection is not configured on the repo today.
 
 **Python versions.** Production runs 3.12 (the Dockerfile), so the suite runs on 3.12. On
 3.14 the `static` job compiles every Python file and imports every module of the package,

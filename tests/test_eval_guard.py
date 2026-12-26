@@ -17,7 +17,7 @@ _spec.loader.exec_module(guard)
 
 CONFIG = """
 MAIN_MODEL = "gpt-6.1-sol"
-ANTHROPIC_MAIN_MODEL = "claude-opus-5-5"  # production
+ANTHROPIC_MAIN_MODEL = "claude-opus-5-6"  # production
 class Settings:
     anthropic_cheap_model: str = ANTHROPIC_CHEAP_MODEL
     image_pages_model: str | None = None
@@ -154,7 +154,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_main_model_constant_change_in_a_real_repository(repo: Path) -> None:
-    (repo / CFG).write_text(CONFIG.replace("claude-opus-5-5", "claude-opus-6"))
+    (repo / CFG).write_text(CONFIG.replace("claude-opus-5-6", "claude-opus-6"))
     _git(repo, "commit", "-qam", "bump the main model")
     assert guard.main(["--base", "main"]) == 1
 

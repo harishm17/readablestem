@@ -22,7 +22,7 @@ from readablestem.models.pricing import (
 from readablestem.pipeline import equation_step
 from readablestem.web.worker import job_caps
 
-OPUS, HAIKU = "claude-opus-5-5", "claude-haiku-5-5"
+OPUS, SONNET = "claude-opus-5-6", "claude-sonnet-5-6"
 
 # Measured with the free token-counting endpoint on claude-opus-5-5, 2026-10-14: the tokens
 # one grey PNG of this size adds to a prompt.

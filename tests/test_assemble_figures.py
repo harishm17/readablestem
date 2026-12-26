@@ -96,7 +96,7 @@ def test_a_long_description_follows_the_figure_folded():
         # buttons tells their summaries apart; one alone is "the figure".
         (
             [None, "Figure 4 Speed.", "A car on a ramp."],
-            ["figure 1 of 2", "Figure 4", "figure 2 of 2"],
+            ["picture 1 of 2", "Figure 4", "picture 2 of 2"],
         ),
         ([None], ["the figure"]),
     ],
@@ -116,23 +116,12 @@ def test_each_description_summary_says_which_figure(captions, summaries):
     assert said == summaries
 
 
-def test_a_table_read_from_the_image_is_not_written_until_a_reviewer_adds_it():
-    # An optional extra: kept on the fix, offered on the review screen, not in the file.
-    offered = figure_fix(long_description=LONG, data_table=grid(), data_values_from_text=False)
-    html = render(offered)
-    assert "<table" not in html and "th, td {" not in html
-    assert '<summary class="readablestem">Description of Figure 2.3</summary>' in details(html)
-    only_table = figure_fix(data_table=grid(), data_values_from_text=False)
-    assert "<details" not in render(only_table) and "figure-description" not in render(only_table)
-
-
 def test_values_read_from_the_image_are_captioned_as_approximate():
     html = render(
         figure_fix(
             long_description=LONG,
             data_table=grid(),
             data_values_from_text=False,
-            data_table_added=True,  # the reviewer chose "Add the data table"
         )
     )
     block = details(html)
@@ -153,26 +142,27 @@ def test_model_text_in_the_description_is_escaped():
     assert "<p>A &lt;b&gt;bold&lt;/b&gt; claim &amp; more text here, enough.</p>" in html
 
 
-def test_a_long_description_keeps_its_lists_and_maths_and_estimated_facts_wait():
+def test_a_long_description_keeps_its_lists_and_maths_and_estimated_facts_say_so():
     # Long (no cut), with a list, maths as MathML and facts; a fact whose value was only read
-    # from the picture is not written until a reviewer adds it, while a relation placed roughly
-    # from the drawing is part of the description and is written.
+    # from the picture says it is estimated, once, while a relation placed roughly from the
+    # drawing is part of the description and is written as it is.
     long = "Read left to right, with \\(x = 2\\).\n" + "\n".join(
         f"\u2022 Step {n} of the walk." for n in range(1, 16)
     )
     facts = [
         Fact(text="axis t", basis="printed"),
         Fact(text="about 3 at the end", basis="estimated"),
+        Fact(text="The peak is 4 V.", kind="value", basis="estimated"),
         Fact(text="the curve ends near the middle", kind="relation", basis="estimated"),
     ]
     html = render(figure_fix(long_description=long, facts=facts))
     block = details(html)
-    assert block.count("<li>") == 15 + 2 and "<math" in block and "\\(" not in block
-    assert "<li>axis t</li><li>the curve ends near the middle</li></ul>" in block
-    assert "about 3" not in block
+    assert block.count("<li>") == 15 + 4 and "<math" in block and "\\(" not in block
+    assert (
+        "<li>axis t</li><li>about 3 at the end</li><li>The peak is 4 V (estimated).</li>"
+        "<li>the curve ends near the middle</li></ul>"
+    ) in block
     assert all(c.passed for c in static_checks(html))
-    added = [f.model_copy(update={"basis": "reviewed"}) for f in facts]
-    assert "about 3 at the end" in details(render(figure_fix(long_description=long, facts=added)))
 
 
 # ---------------------------------------------------------------------- MF23 images
@@ -258,9 +248,9 @@ DECORATIVE_ANSWER = {
 )
 def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(answer):
     """WS6.4 (F-246): a logo repeated on every page and a thin rule are decoration; a photo
-    the model calls decorative, or could not read, is not: every output writes "Figure not
-    described" for it, and the job has a required decision for it, until a person decides
-    it is decoration."""
+    the model calls decorative, or could not read, is not. Every output writes words for it:
+    what kind of picture it is, with nothing to decide, or "Figure not described" and a
+    required decision when it could not be read. A person can still say it is decoration."""
     import zipfile
     from io import BytesIO
 
@@ -275,7 +265,11 @@ def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(answer
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
     output = convert_pdf(decorated_pdf(), settings=settings, client=client)
     result, html = output.result, output.result.html
-    expected = sorted(["", "", "", "", FIGURE_NOT_DESCRIBED_ALT])  # 3 logos, the rule, the photo
+    (photo,) = [e for e in result.elements if e.kind is Kind.FIGURE and e.bbox[3] - e.bbox[1] > 100]
+    proposal = result.fix_for(photo.id).figure
+    said = proposal.alt if proposal else FIGURE_NOT_DESCRIBED_ALT
+    assert said
+    expected = ["", "", "", "", said]  # 3 logos, the rule, the photo
 
     def alts(page: str) -> list[str]:
         return sorted(re.findall(r'<img\b[^>]*?\balt="([^"]*)"', page.split("<main", 1)[-1]))
@@ -283,8 +277,8 @@ def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(answer
     assert alts(html) == expected
     assert alts(export_epub.export_epub(html).content) == expected
     assert alts(export_canvas.export_canvas(html, title="T", folder="t").index_html) == expected
-    heard = [i for i in listen.build_transcript(html) if i.role.startswith("Image")]
-    assert [FIGURE_NOT_DESCRIBED_ALT in i.text for i in heard] == [True]  # decoration: silent
+    heard = [i for i in listen.build_transcript(html) if i.role.startswith(("Image", "Figure"))]
+    assert [said in i.text for i in heard] == [True]  # decoration: silent
     if export_docx.available():
         with zipfile.ZipFile(BytesIO(export_docx.export_docx(html, title="T").data)) as docx:
             xml = docx.read("word/document.xml").decode()
@@ -293,14 +287,12 @@ def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(answer
             for tag in re.findall(r"<wp:docPr\b[^>]*>", xml)
         )
         assert described == expected
-    # The evidenced decoration passes the output's checks; the photo is the one decision.
+    # The evidenced decoration passes the output's checks; the unread photo is the one decision.
     assert all(c.passed for c in static_checks(html) if c.name.startswith("html.img_alt"))
-    (photo,) = [e for e in result.elements if e.kind is Kind.FIGURE and e.bbox[3] - e.bbox[1] > 100]
-    assert result.fix_for(photo.id).review == "required"
-    assert triage.required_decisions(result.fixes) == 1
-    # A person's decision is evidence: accepting "decorative", or checking "Decorative".
-    action, form = ("accept", {}) if answer else ("edit", {"alt": "", "decorative": "on"})
-    review.apply_review(result, photo.id, action, form)
+    assert result.fix_for(photo.id).review == ("optional" if answer else "required")
+    assert triage.required_decisions(result.fixes) == (0 if answer else 1)
+    # A person's decision is evidence.
+    review.apply_review(result, photo.id, "edit", {"alt": "", "decorative": "on"})
     assert alts(review.rerender_html(result, output.crops)) == [""] * 5
     assert triage.open_decisions(result.fixes) == 0
 
@@ -320,7 +312,6 @@ def described_page() -> str:
             long_description=LONG,
             data_table=wide_grid(),
             data_values_from_text=False,
-            data_table_added=True,
         ),
         crops={"p1-e5": png(600, 300, noise=True)},
     )

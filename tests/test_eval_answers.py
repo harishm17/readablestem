@@ -27,7 +27,7 @@ def settings(**kw: Any) -> Settings:
 def request(**kw: Any) -> VisionRequest:
     fields: dict[str, Any] = {
         "step": "equation",
-        "model": "claude-opus-5-5",
+        "model": "claude-opus-5-6",
         "prompt_version": "equation-test",
         "instructions": "Transcribe.",
         "images": [PNG],
@@ -58,7 +58,7 @@ def test_a_request_changed_in_anything_it_carries_asks_again(tmp_path: Path) -> 
     client = CachedClient(inner, tmp_path / "a.jsonl", settings())
     changes: tuple[dict[str, Any], ...] = (
         {},
-        {"model": "claude-haiku-5-5"},
+        {"model": "claude-sonnet-5-6"},
         {"prompt_version": "equation-test-2"},
         {"instructions": "Transcribe twice."},
         {"images": [PNG + b"!"]},

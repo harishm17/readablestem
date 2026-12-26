@@ -8,13 +8,15 @@ what `{[A]}_0` converts to), so a `[...]` or `(...)` that is followed by `^` or 
 wrapped in braces first. `[Zn^{2+}]`, `[0, 1]^2` and `(a + b)^2` are grouped the same way.
 `\left[ ... \right]_0` is already a group and is left alone; so is a bracket with no script
 after it, a half-open interval (the brackets do not match), `\sqrt[3]{x}` and a bracket that
-is escaped (`\{`, `\[`). Pure string work, no dependencies.
+is escaped (`\{`, `\[`). The size of an opening bracket (`\big(`) goes into the group with
+it. Pure string work, no dependencies.
 """
 
 from __future__ import annotations
 
 _OPEN = {"(": ")", "[": "]"}
 _CLOSE = {")", "]"}
+_SIZES = {size + side for size in ("big", "Big", "bigg", "Bigg") for side in ("", "l", "r", "m")}
 
 
 def group_delimited_scripts(latex: str) -> str:
@@ -26,6 +28,7 @@ def group_delimited_scripts(latex: str) -> str:
     # (character, index, brace depth) of the brackets opened and not yet closed
     stack: list[tuple[str, int, int]] = []
     depth = 0
+    sized: int | None = None  # where the size command right before this character starts
     i, n = 0, len(latex)
     while i < n:
         c = latex[i]
@@ -40,14 +43,20 @@ def group_delimited_scripts(latex: str) -> str:
             i = j
             if name in ("left", "right"):
                 i += 1  # the delimiter that follows belongs to \left / \right
+            elif name in _SIZES:
+                sized = j - len(name) - 1
             continue
+        if c == " ":
+            i += 1
+            continue
+        start, sized = (i if sized is None else sized), None
         if c == "{":
             depth += 1
         elif c == "}":
             depth -= 1
             stack = [item for item in stack if item[2] <= depth]
         elif c in _OPEN:
-            stack.append((c, i, depth))
+            stack.append((c, start, depth))
         elif c in _CLOSE:
             if stack and _OPEN[stack[-1][0]] == c and stack[-1][2] == depth:
                 _, start, _ = stack.pop()

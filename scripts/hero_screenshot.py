@@ -44,7 +44,9 @@ def main() -> None:
         page.wait_for_load_state("networkidle")
         # The paragraph that leads into equation 2.4 starts the window.
         page.evaluate(
-            "const p = document.getElementById('p3-e5').previousElementSibling;"
+            "const p = [...document.querySelectorAll('.equation-labelled')]"
+            ".find(e => e.querySelector('.equation-label').textContent.trim().endsWith('2.4'))"
+            ".previousElementSibling;"
             "window.scrollTo(0, p.getBoundingClientRect().top + window.scrollY - 24)"
         )
         page.screenshot(path=str(OUT), full_page=False)

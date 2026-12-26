@@ -80,13 +80,12 @@ def figure_answer(request: VisionRequest) -> dict:
         "alt": "Chart of distance rising steadily with time.",
         "confidence": 0.9,
     }
-    if not request.prompt_version.startswith("figure_long-"):
+    if request.prompt_version.endswith("-alt-only"):
         return answer
     return answer | {
         "long_description": LONG_DESCRIPTION,
         "long_description_unsure": False,
-        "data_table": {"header": ["Time (s)", "Distance (m)"], "rows": [["0", "0"], ["1", "5"]]},
-        "table": None,
+        "table": {"header_rows": 1, "rows": [["Time (s)", "Distance (m)"], ["0", "0"], ["1", "5"]]},
         "values_printed": False,
         "colour_only": True,
     }
@@ -196,10 +195,10 @@ def test_figures_get_long_descriptions_and_data_tables():
     figure = figures[0].figure
     assert figure is not None and figure.long_description and figure.data_table is not None
     assert figure.data_basis == "estimated"
-    # Values read from the image: an optional extra, not a decision, not in the file.
+    # Values read from the image: in the file, said to be approximate, and not a decision.
     assert figures[0].status is Status.ACCEPTED and figures[0].review == "optional"
     assert 'class="figure-description"' in result.html
-    assert "Data read from" not in result.html
+    assert "Data read from" in result.html
     assert "colour_only" in {n.code for n in result.notices}
 
 

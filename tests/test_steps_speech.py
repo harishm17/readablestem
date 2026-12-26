@@ -68,10 +68,17 @@ def test_every_gold_equation_has_speech():
         ),
         # ions: the charge needs no "end power"; a nuclide is read as the element (the data
         # of `speech_nuclides`), and one that is not known keeps its numbers before its symbol
-        (r"\text{SO}_4^{2-}", "S O 4 2 minus"),
+        (r"\text{SO}_4^{2-}", "S O 4 charge 2 minus"),
         (r"{}^{14}_{6}\text{C}", "carbon 14, atomic number 6"),
         (r"\sqrt{x^2 + y^2}", "the square root of x squared plus y squared end root"),
         (r"\sqrt[n]{x}", "the root of index n of x"),
+        # a value with its uncertainty is no subscript and power; indices and limits are not one
+        (r"36^{+5}_{-4}\,\text{km}", "36, plus 5, minus 4, kilometers"),
+        (r"6.9^{+0.5}_{-0.4}", "6.9, plus 0.5, minus 0.4"),
+        (r"T^{+1}_{-1}", "cap T sub minus 1 end sub to the power plus 1"),
+        (r"[x]_{-1}^{+1}", "open bracket x close bracket sub minus 1 end sub to the power plus 1"),
+        # the circled dot below a letter is the sun, between two terms the operator
+        (r"M_\odot + a \odot b", "cap M sub sun plus a circled dot operator b"),
         # large operators with limits
         (r"\sum_{i=1}^{n} i", "the sum from i equals 1 to n of i"),
         # a script on a name that takes limits is said, not dropped
@@ -85,6 +92,7 @@ def test_every_gold_equation_has_speech():
         # letters, Greek, fonts, accents
         (r"\Delta t", "cap delta t"),
         (r"\mathbf{d}", "bold d"),
+        (r"\mathbf{0}+{\bf 1}+x_{\mathbf{a}}", "bold 0 plus bold 1 plus x sub bold a"),
         # functions and text
         (r"\sin x", "sine x"),
         (
@@ -113,6 +121,242 @@ def test_every_gold_equation_has_speech():
         (r"x \triangleq \top \bot", "x is defined as top bottom"),
         (r"x^\star", "x star"),
         (r"\arg\max_x f", "the arg max over x of f"),
+        # a T over a vector or a matrix is its transpose, over a Greek letter alone an index
+        (r"\theta^T x + y^T", "theta transpose x plus y transpose"),
+        (r"\gamma^T", "gamma superscript cap T"),
+        (r"x^\top y", "x transpose y"),
+        (
+            r"X^T = (X_1, X_T)",
+            "cap X superscript cap T equals open parenthesis cap X sub 1 comma cap X sub cap T"
+            " close parenthesis",
+        ),
+        (r"\sum^{n}\limits_{i=1} x_i", "the sum from i equals 1 to n of x sub i"),
+        (r"\mathop{\arg\min}\limits_{\theta} L", "the arg min over theta of cap L"),
+        (r"\mathop{ }x", "x"),
+        (r"100, 010, 001", "100 comma 010 comma 001"),  # strings, no thousands
+        (r"x = 30,000", "x equals 30,000"),
+        (r"q_l{}^\top k", "q sub l end sub transpose k"),
+        (r"\sigma{}_{\mathrm{T}}", "sigma subscript cap T"),
+        (
+            r"\frac{\vec{a} + \vec{b}}{2} \cdot \vec{c}",
+            "the fraction vector a plus vector b over 2 end fraction dot vector c",
+        ),
+        (
+            r"\frac{\partial U}{\partial \vec{r}} \cdot \vec{s}",
+            "the fraction partial cap U over partial vector r end fraction dot vector s",
+        ),
+        (
+            r"\frac{\vec{u} \cdot \vec{v}}{\vec{v} \cdot \vec{v}} \cdot \vec{v}",  # (an amount)
+            "the fraction vector u dot vector v over vector v dot vector v end fraction times"
+            " vector v",
+        ),
+        (r"X \lrcorner \omega", "cap X interior product omega"),
+        (
+            r"\begin{bmatrix} - & a & - \\ - & b & - \end{bmatrix}",
+            "the 2 by 3 matrix; row 1: dash, a, dash; row 2: dash, b, dash; end matrix",
+        ),
+        (
+            r"(X\beta)^T",
+            "open parenthesis cap X beta close parenthesis transpose",
+        ),
+        (r"C^{0,\beta}", "cap C superscript 0 comma beta end superscript"),
+        (r"x^{\alpha}", "x superscript alpha"),
+        (
+            r"|\text{Perm}(n)|",
+            "vertical bar Perm open parenthesis n close parenthesis vertical bar",
+        ),
+        (r"(1+Rh)^T", "open parenthesis 1 plus cap R h close parenthesis superscript cap T"),
+        (
+            r"(u^n)_{n \ge 0}",
+            "open parenthesis u superscript n close parenthesis"
+            " sub n greater than or equal to 0 end sub",
+        ),
+        (
+            r"E(\{X\}^2 \mid \theta)",
+            "cap E open parenthesis open brace cap X close brace squared"
+            " given theta close parenthesis",
+        ),
+        (
+            r"\begin{cases} 1 & \text{si } v \le 0 \\ 0 & \text{sinon} \end{cases}",
+            "cases: case 1: 1, si v less than or equal to 0; case 2: 0, sinon; end cases",
+        ),
+        # and over any letter where T counts something in the same expression
+        (r"p^T s_T", "p superscript cap T end superscript s sub cap T"),
+        # the numbers over one letter, added up, are its powers
+        (
+            r"x^0 + x^1 + x^2",
+            "x to the power 0 end power plus x superscript 1 end superscript plus x squared",
+        ),
+        # a number says its style once, with its thousands and its percent sign
+        (r"\mathbf{12{,}345.6} + \mathbf{25\%}", "bold 12,345.6 plus bold 25 percent"),
+        # the bar that closes a pair is no "evaluated from ... to"
+        (r"|a-b|_w^2", "vertical bar a minus b vertical bar sub w end sub squared"),
+        # and over a bracket beside itself; what something is an element of has no powers
+        (
+            r"(x-a)(x-a)^T",
+            "open parenthesis x minus a close parenthesis open parenthesis x minus a close "
+            "parenthesis transpose",
+        ),
+        (r"p \in S^n", "p is an element of cap S superscript n"),
+        # a number in bars has an order or a size; the dots of a tower multiply nothing
+        (r"|5| = 6", "vertical bar 5 vertical bar equals 6"),
+        (
+            r"3^{\cdot^{\cdot^{3}}}",
+            "3 to the power dot superscript dot superscript 3 end superscript end superscript "
+            "end power",
+        ),
+        (r"\vee_{i} X_i", "vee sub i end sub cap X sub i"),
+        # what a sequence runs over is no script of its bracket
+        (r"(x_i)_{i=1}^{N}", "open parenthesis x sub i close parenthesis from i equals 1 to cap N"),
+        # the bar of a probability is "given", and a scope ends before a ket's bar
+        (r"P\{A | B\}", "cap P open brace cap A given cap B close brace"),
+        (
+            r"\sqrt{n}|m\rangle",
+            "the square root of n end root vertical bar m close angle bracket",
+        ),
+        # bars round a set or a mean may be its size: said as the bars they are
+        (
+            r"|\{1,2\}| = 2",
+            "vertical bar open brace 1 comma 2 close brace vertical bar equals 2",
+        ),
+        (r"\{1, ..., N\}", "open brace 1 comma dot dot dot comma cap N close brace"),
+        (r"n \to \infty", "n approaches infinity"),
+        # a label over a letter is no power, a fraction is; a unit's letters stay the unit's
+        (
+            r"x^{(k)} + F^{1/2}",
+            "x superscript open parenthesis k close parenthesis end superscript plus cap F to the "
+            "power 1 slash 2 end power",
+        ),
+        (r"5\ \text{mol K}", "5 moles cap K"),
+        (r"8.3\ \text{J mol}^{-1}\text{ K}^{-1}", "8.3 joules per mole kelvin"),
+        # between two numbers the tilde is a range; a square apart at the end closes a proof
+        (r"1 \sim 10", "1 to 10"),
+        (r"a = b \quad \square", "a equals b, end of proof"),
+        (r"a=b\;\;c=d", "a equals b, c equals d"),
+        (r"a + \square", "a plus square"),
+        # a matrix whose size the dots leave open is given none
+        (
+            r"\begin{bmatrix} 1 & \cdots \\ \vdots & 4 \end{bmatrix}",
+            "the matrix; row 1: 1, dot dot dot; row 2: vertical dots, 4; end matrix",
+        ),
+        # a sign that means one thing here and another there is said as printed
+        (r"|A - \lambda I|", "vertical bar cap A minus lambda cap I vertical bar"),
+        (r"|x| + |S|", "vertical bar x vertical bar plus vertical bar cap S vertical bar"),
+        (r"f \sim g", "f tilde sign g"),
+        (r"c\{2|1\}", "c open brace 2 vertical bar 1 close brace"),
+        (r"A^c", "cap A superscript c"),
+        (r"\nabla U \times A", "nabla cap U cross cap A"),
+        (r"\oplus_{j=1}^{2} V", "circled plus from j equals 1 to 2 end limits cap V"),
+        # a fraction says where it ends when something follows, and a product below it is one
+        (r"\frac{a}{b} + c", "the fraction a over b end fraction plus c"),
+        (r"\frac{a}{bc}", "the fraction a over b c end fraction"),
+        (r"100\,{}^1/_s", "100 the fraction 1 over s end fraction"),
+        # A ruled grid of quantities set equal to one is a unit conversion.
+        (
+            r"\begin{array}{c|c} 67\ \text{miles} & 1\ \text{km} \\ \hline"
+            r" & 0.621\ \text{miles} \end{array} = 108\ \text{km}",
+            "the fraction 67 miles times 1 kilometer over 0.621 miles end fraction"
+            " equals 108 kilometers",
+        ),
+        # An x typed between two numbers is the times sign.
+        (r"4.35\text{X}10^2", "4.35 times 10 squared"),
+        (r"\text{C}=\text{O}", "C double bond O"),
+        (r"\frac{dy}{dx}", "d y over d x"),
+        # a letter in brackets, a sign or a capital over an accent is no power
+        (r"A^{[k-1]}", "cap A superscript open bracket k minus 1 close bracket"),
+        (r"0^{+}", "0 superscript plus"),
+        (r"\dot{q}^{A}", "q dot superscript cap A"),
+        # scripts on the second bar of a norm are its own, not limits
+        (r"\|f\|_{L}^2", "the norm of f end norm sub cap L end sub squared"),
+        # an upright letter is said as an italic one is
+        (r"T_{\text{F}}", "cap T sub cap F"),
+        # a label over a sign ends before what follows
+        (r"X \xrightarrow{f} Y", "cap X right arrow with f above, cap Y"),
+        (r"\mathrm{Re}\{H\}", "the real part of open brace cap H close brace"),
+        # units: a product below the line, a word, a letter that is another unit too
+        (r"5\ \text{J/kg}{\cdot}\text{K}", "5 joules per kilogram kelvin"),
+        (r"2\ \text{J/photon}", "2 joules per photon"),
+        (r"0.512\ \text{K/m}", "0.512 K/m"),
+        (r"10\text{V}", "10 volts"),
+        # a comma between thousands is the number's, between two numbers a comma
+        (r"30{,}000 + 1,234", "30,000 plus 1 comma 234"),
+        # a meaning is said only where the formula itself proves it: as printed otherwise
+        (r"4\text{s}^1", "4 s superscript 1"),
+        (r"4\,\text{s}^2", "4 seconds squared"),
+        (r"326\,\text{ms}^{-1}", "326 ms to the power minus 1"),
+        (r"\text{t}_{2\text{g}}^3", "t sub 2 g end sub cubed"),
+        (r"\text{N}_2 + \text{O}^*", "N 2 plus cap O star"),
+        (r"q = C * T = 4 * 8", "q equals cap C times cap T equals 4 times 8"),
+        (r"\mu_{Y \mid x}", "mu sub cap Y vertical bar x end sub"),
+        (r"3 \mid n", "3 divides n"),
+        (
+            r"\{|f(x)| \mid x \in K\}",
+            "open brace the absolute value of f open parenthesis x close parenthesis"
+            " end absolute value such that x is an element of cap K close brace",
+        ),
+        (r"P(1 - |x|)", "cap P open parenthesis 1 minus the absolute value of x close parenthesis"),
+        (r"A^{\mathrm{t}}", "cap A superscript t"),
+        (r"\Gamma^i + x^i", "cap gamma superscript i end superscript plus x superscript i"),
+        (r"y \sim \chi^2_p", "y is distributed as chi sub p end sub squared"),
+        (r"\Delta^\circ\text{C}", "cap delta degrees Celsius"),
+        (r"\mathrm{J/g}^\circ\mathrm{C}", "cap J slash g degrees cap C"),
+        # a script is a power where it can be nothing else, on a name it is a superscript
+        (
+            r"F^{\mu\nu} = L^p(X) + f^{-1}(V)",
+            "cap F superscript mu nu equals cap L superscript p end superscript open parenthesis"
+            " cap X close parenthesis plus f superscript minus 1 end superscript"
+            " open parenthesis cap V close parenthesis",
+        ),
+        (
+            r"K^0 + x^0 + \lambda^n",
+            "cap K superscript 0 end superscript plus x superscript 0 end superscript"
+            " plus lambda to the power n",
+        ),
+        (r"x'^2 + G^{\circ\prime}", "x prime squared plus cap G superscript circle prime"),
+        (r"f^* g", "f superscript star g"),
+        # a dot between letters is a dot, between amounts a product; a slash is a slash
+        (r"u \times v \cdot w", "u cross v dot w"),
+        (r"2 \cdot x + y \cdot z", "2 times x plus y times z"),
+        (r"\dot{m} \cdot g", "m dot times g"),
+        (r"\mathbb{Z}/n", "double-struck cap Z slash n"),
+        # what stands beside a sign says what it is
+        (r"\{n : a \mid n\}", "open brace n colon a vertical bar n close brace"),
+        (r"X \perp\!\!\!\perp Y", "cap X is independent of cap Y"),
+        (r"S \Rightarrow^* w", "cap S double right arrow superscript star w"),
+        (r"\left.x\right\}_a^b", "x close brace from a to b"),
+        (r"{n \brace k}", "open brace n above k close brace"),
+        (r"20\frac34", "20 and 3 over 4"),
+        (
+            r"\text{Zn}|\text{Zn}^{2+}||\text{Cu}^{2+}|\text{Cu}",
+            "Z n vertical bar Z n charge 2 plus"
+            " vertical bar vertical bar C u charge 2 plus vertical bar C u",
+        ),
+        (
+            r"{}^2P_{3/2} \to {}^2S",
+            "superscript 2 cap P sub 3 slash 2 end sub right arrow superscript 2 cap S",
+        ),
+        (r"5\ \text{kN (C)}", "5 kN (C)"),
+        (r"34^\circ\,\text{N}", "34 degrees cap N"),
+        # what the rest of the expression shows a script or a sign to be
+        (r"1s^2\,2p^6", "1 s superscript 2 end superscript 2 p superscript 6"),
+        (
+            r"dx^\alpha + \mathbf{h}^1 + \mathbf{W}^2 + v_f^2",
+            "d x superscript alpha end superscript plus bold h superscript 1 end superscript"
+            " plus bold cap W superscript 2 end superscript plus v sub f end sub superscript 2",
+        ),
+        (r"\frac12 mv_f^2", "the fraction 1 over 2 end fraction m v sub f end sub squared"),
+        (r"v^\pi(s)", "v superscript pi end superscript open parenthesis s close parenthesis"),
+        (r"v \wedge w = -w \wedge v", "v wedge w equals minus w wedge v"),
+        (r"x > 0 \wedge y + 1 < 3", "x greater than 0 and y plus 1 less than 3"),
+        (r"G \cong H", "cap G equals with a tilde above cap H"),
+        (r"\triangle A \cong \triangle B", "triangle cap A is congruent to triangle cap B"),
+        (r"a^{<t>}", "a superscript open angle bracket t close angle bracket"),
+        (r"{}^{206}\text{Pb}/^{238}\text{U}", "lead 206 slash uranium 238"),
+        (r"{}^{99m}\mathrm{Tc}", "technetium 99m"),
+        (
+            r"\text{mg}\,\text{kg}^{-1}\,\text{d}^{-1}",
+            "mg kg to the power minus 1 end power d to the power minus 1",
+        ),
     ],
 )
 def test_speech_rules(latex, expected):

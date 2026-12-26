@@ -11,8 +11,7 @@ from collections.abc import Callable, Iterable, Sequence
 
 import pymupdf
 
-from readablestem.core.mathchars import base_char
-from readablestem.core.types import union
+from readablestem.core.types import BBox, union
 from readablestem.pipeline import chem, equation_images, glyph_math, hyphens, script_marks
 from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.drawings import is_equation_number
@@ -44,6 +43,7 @@ from readablestem.pipeline.layout.shared import (
     _CharInfo,
     _Context,
     _Figure,
+    _Path,
     _Row,
     _RowIndex,
 )
@@ -52,7 +52,6 @@ from readablestem.pipeline.parse import (
     EQUATION_THRESHOLD,
     RELATIONS,
     equation_score,
-    is_math_alphanumeric,
 )
 
 CAPTION_MAX_GAP = 36.0  # furthest a "Figure N" caption may sit from its figure
@@ -71,6 +70,8 @@ PICTURE_REACH = 3.0
 BESIDE_RATIO = 1.0
 # A row of maths characters only joins a picture it touches: its gap is at most this x its size.
 TOUCH_RATIO = 0.5
+# The dot of a full stop, a comma or a colon drawn as an outline is at most this x the text size.
+SENTENCE_DOT = 0.2
 # A line of text is one the picture stands on when the picture covers this share of its height
 # (`_row_lanes`); rows whose baselines are within this x their size are one line.
 LANE_COVER = 0.6
@@ -327,7 +328,6 @@ def _row_pieces(
                 else union(p.bbox for p in line),
                 paths=len(line),
                 members=line,
-                formula=figure.formula,
             )
             for line in lines
         ]
@@ -352,13 +352,81 @@ def _row_pieces(
     return pieces
 
 
+def _sentence_mark(path: _Path, row: _Row) -> str:
+    """The sentence mark an outlined path on the line of `row` is, or "": a dot (at most
+    SENTENCE_DOT of the text's size) on the baseline is a full stop, one with a tail below it a
+    comma, a second dot over either makes a colon or a semicolon, and a hook over a full stop
+    a question mark. A dot off the baseline is a product or an accent, and an index of the
+    formula is wider than a dot."""
+    dot = SENTENCE_DOT * row.size
+    *over, low = path.parts or (path.bbox,)
+    width, height = low[2] - low[0], low[3] - low[1]
+    below = low[3] - row.baseline
+    if not path.curved or width > dot or height > 2 * dot or abs(below) > 0.75 * height:
+        return ""
+    if below > 0.25 * height:
+        name = ","
+    elif height <= dot and abs(below) <= 0.25 * height:
+        name = "."
+    else:
+        return ""
+    if not over:
+        return name
+    if len(over) > 1:
+        return ""
+    wide, tall = over[0][2] - over[0][0], over[0][3] - over[0][1]
+    if max(wide, tall) <= min(dot, 1.25 * min(wide, tall)) and width <= 1.5 * wide:
+        return ";" if name == "," else ":"
+    return "?" if name == "." and wide >= 2 * width else ""
+
+
+def _edge_marks(figure: _Figure, row: _Row, after: _Char | None) -> list[tuple[str, BBox]]:
+    """The marks at the right end of a formula drawn as outlines that are the sentence's, left
+    to right: one sentence mark (`_sentence_mark`; a row of dots is an ellipsis and stays), the
+    bracket the sentence closes after it, or the hyphen that joins the formula to the word `after`
+    it (a bar with nothing on its right is no operator: "x-" before "axis"). The model is told to
+    leave the sentence's marks out, so the text has them or nobody reads them."""
+    ink = sorted(figure.members, key=lambda p: p.bbox[0])
+
+    def ends(paths: Sequence[_Path]) -> bool:
+        """Does the last path stand clear on the right of others?"""
+        if len(paths) < 2:  # a formula that is one mark, or a picture with no outlines
+            return False
+        x0, _, x1, _ = paths[-1].bbox
+        return (x0 + x1) / 2 >= max(p.bbox[2] for p in paths[:-1])
+
+    if not ends(ink):
+        return []
+    last, before = ink[-1], ink[-2]
+    if mark := _sentence_mark(last, row):
+        return [] if mark == _sentence_mark(before, row) else [(mark, last.bbox)]
+    x0, y0, x1, y1 = last.bbox
+    if last.curved and y1 > row.baseline and y1 - y0 > max(row.size / 2, 2 * (x1 - x0)):
+        mark = _sentence_mark(before, row) if ends(ink[:-1]) else ""
+        return [(mark, before.bbox), (")", last.bbox)] if mark else []
+    bar = not last.curved and 2 * (y1 - y0) < x1 - x0 < row.size / 2
+    level = row.baseline - row.size / 2 < y0 and y1 < row.baseline
+    if bar and level and after is not None and after.c.isalpha():
+        return [("-", last.bbox)] if after.x0 - x1 < row.size / 2 else []
+    return []
+
+
 def _picture_row(figure: _Figure, anchor: _Row) -> _Row:
-    """A row of one character standing for the picture, on the baseline of `anchor`."""
+    """A row of one character standing for the picture, on the baseline of `anchor`, and the
+    characters of the sentence that the picture draws at its end (`_edge_marks`): typed or
+    drawn, a mark goes through the same rules from here (`_trim_run`,
+    `blocks._clear_of_punctuation`)."""
     x0, y0, x1, y1 = figure.bbox
-    char = _Char(
-        PICTURE_CHAR, x0, y0, x1, y1, anchor.baseline, anchor.size, "image", 0, picture=figure
-    )
-    return _Row([char], column=anchor.column)
+    after = next((c for c in anchor.ink if c.x0 >= x1 - 2), None)
+    marks = _edge_marks(figure, anchor, after)
+    if marks:
+        x1 = min(x1, marks[0][1][0])
+    chars = [_Char(PICTURE_CHAR, x0, y0, x1, y1, anchor.baseline, anchor.size, "image", 0)]
+    text = after or anchor.ink[-1]
+    for name, box in marks:
+        flags = text.flags & ~_SUPERSCRIPT_FLAG
+        chars.append(_Char(name, *box, anchor.baseline, anchor.size, text.font, flags, text.colour))
+    return _Row(chars, column=anchor.column)
 
 
 def _equation_pictures(
@@ -672,8 +740,6 @@ def _classify_row(row: _Row, *, document: _Document) -> None:
         row.kind = "frag"  # a lone "," or "." belongs to the maths it ends, if any
     elif is_equation_number(text):
         row.kind = "frag"  # "(2.4)", "Eq. 2.4", "2.4": maths only beside an equation
-    elif _reaction_list_row(row):
-        row.kind = "text"  # "(a) A \u21cc B; (b) C \u21cc D": an item per reaction, inline
     elif _reaction_row(row, info, document=document):
         row.kind = "math"  # a chemical reaction on its own line
         row.reasons = [*row.reasons, REACTION_REASON]
@@ -1128,144 +1194,7 @@ def _with_chemistry(
         merged.append(
             (lo, hi, [*reasons, *(x for r in touching for x in r[2] if x not in reasons)])
         )
-    return sorted(_split_chemistry_lists(row, merged))
-
-
-LIST_SEPARATORS = frozenset(",;")
-
-# One species as typeset text: an optional coefficient, an element symbol, then symbols, counts,
-# brackets, charges, hydrate dots and a state symbol ("2 Ag+", "CO3 2-", "[Al(H2O)6]3+", "Fe(s)").
-_SPECIES_PIECE = re.compile(r"^\d*[A-Z][a-z]?(?:[A-Za-z0-9()\[\]\u00b7.]|[+\u2212\u2013-])*$")
-
-
-def _species_piece(row: _Row, lo: int, hi: int) -> bool:
-    """Do `row.chars[lo:hi]` read as one chemical species with a count or a charge: its text
-    (letters in a maths font as their plain letters) fits `_SPECIES_PIECE` and at least one
-    glyph is raised or lowered? "F\u2212" and "H2O", not "Na", "x" or "CO3, F". Element symbols
-    are upright: an italic letter outside a state's brackets is a variable (`W1, W2`)."""
-    ink = [c for c in row.chars[lo:hi] if not c.blank]
-    depth = 0
-    for c in ink:
-        depth += c.c in "(["
-        depth -= c.c in ")]" and depth > 0
-        if depth == 0 and (c.italic or is_math_alphanumeric(c.c)):
-            return False
-    text = "".join(base_char(c.c) for c in ink)
-    return bool(ink) and any(row.is_script(c) for c in ink) and bool(_SPECIES_PIECE.match(text))
-
-
-def _split_chemistry_lists(
-    row: _Row, runs: list[tuple[int, int, list[str]]]
-) -> list[tuple[int, int, list[str]]]:
-    """`runs` with each list of chemical species cut into its items: "CO3 2\u2212, F\u2212" is two
-    ions, as the author wrote them, not one formula. A run is a list when its top-level commas
-    or semicolons cut it into two or more pieces that are each one species (`_species_piece`);
-    a run with a reaction, an `=` or any other maths in it keeps whole. Each item takes the
-    run's reasons and the formula reason."""
-    out: list[tuple[int, int, list[str]]] = []
-    for lo, hi, reasons in runs:
-        cuts, depth, start = [], 0, lo
-        for k in range(lo, hi):
-            c = row.chars[k].c
-            depth += c in _OPENING
-            depth -= c in ")]}" and depth > 0
-            if depth == 0 and c in LIST_SEPARATORS:
-                cuts.append((start, k))
-                start = k + 1
-        if not cuts:
-            out.append((lo, hi, reasons))
-            continue
-        cuts.append((start, hi))
-        pieces = []
-        for a, b in cuts:
-            while a < b and row.chars[a].blank:
-                a += 1
-            while b > a and row.chars[b - 1].blank:
-                b -= 1
-            pieces.append((a, b))
-        pieces = [_without_marker(row, a, b) for a, b in pieces]
-        if len(pieces) < 2 or not all(
-            a < b and (_species_piece(row, a, b) or _reaction_piece(row, a, b)) for a, b in pieces
-        ):
-            out.append((lo, hi, reasons))
-            continue
-        out.extend((a, b, _item_reasons(row, a, b, reasons)) for a, b in pieces)
-    return out
-
-
-def _item_reasons(row: _Row, lo: int, hi: int, reasons: list[str]) -> list[str]:
-    own = REACTION_REASON if _reaction_piece(row, lo, hi) else FORMULA_REASON
-    return [own, *(r for r in reasons if r not in (FORMULA_REASON, REACTION_REASON))]
-
-
-_LIST_MARKER = re.compile(r"^\(?[A-Za-z0-9]{1,2}[.)]")
-
-
-def _without_marker(row: _Row, lo: int, hi: int) -> tuple[int, int]:
-    """`(lo, hi)` without the list marker ("(a)", "b.") that starts a reaction of a list."""
-    ink = [k for k in range(lo, hi) if not row.chars[k].blank]
-    text = _piece_text([row.chars[k] for k in ink])
-    marker = _LIST_MARKER.match(text)
-    if marker and len(ink) > marker.end() and _reaction_piece(row, lo, hi, marked=True):
-        return ink[marker.end()], hi
-    return lo, hi
-
-
-def _reaction_piece(row: _Row, lo: int, hi: int, *, marked: bool = False) -> bool:
-    """Is `row.chars[lo:hi]` one reaction of a list: one arrow, species and operators only,
-    with a count, a charge or a state in it, and no italic letter outside a state's brackets?"""
-    ink = [c for c in row.chars[lo:hi] if not c.blank]
-    if marked:
-        marker = _LIST_MARKER.match(_piece_text(ink))
-        ink = ink[marker.end() :] if marker else ink
-    text = _piece_text(ink)
-    depth = 0
-    for c in ink:
-        depth += c.c in "(["
-        depth -= c.c in ")]" and depth > 0
-        if depth == 0 and (c.italic or is_math_alphanumeric(c.c)):
-            return False
-    evidence = any(row.is_script(c) for c in ink) or any(s in text for s in _STATES)
-    return (
-        sum(c.c in chem.ARROW_HEADS for c in ink) == 1
-        and evidence
-        and bool(_REACTION_PIECE.match(text))
-    )
-
-
-_STATES = ("(aq)", "(s)", "(l)", "(g)")
-
-
-def _reaction_list_row(row: _Row) -> bool:
-    """Is the row a list of reactions run together, `(a) A \u21cc B; (b) C \u21cc D`? Its top-level
-    semicolons cut it into two or more pieces that each hold one arrow and nothing but a
-    list marker, formulas, states and operators besides: no word. Such a line is not one
-    display equation: each reaction is an equation of its own (`_split_chemistry_lists`),
-    inside the sentence it numbers."""
-    chars = row.chars
-    if sum(c.c in chem.ARROW_HEADS for c in chars) < 2:
-        return False
-    pieces, start, depth = [], 0, 0
-    for k, c in enumerate(chars):
-        depth += c.c in _OPENING
-        depth -= c.c in ")]}" and depth > 0
-        if depth == 0 and c.c == ";":
-            pieces.append((start, k))
-            start = k + 1
-    pieces.append((start, len(chars)))
-    pieces = [(a, b) for a, b in pieces if any(not c.blank for c in chars[a:b])]
-    return len(pieces) >= 2 and all(_reaction_piece(row, a, b, marked=True) for a, b in pieces)
-
-
-def _piece_text(chars: Sequence[_Char]) -> str:
-    return "".join(base_char(c.c) for c in chars)
-
-
-# One reaction of a list: an optional marker "(a)" / "a." / "1)", then species, plus signs,
-# coefficients, states, charges and one arrow, with an optional label of letters over it.
-_REACTION_PIECE = re.compile(
-    r"^[A-Za-z0-9()\[\]\u00b7.,+\u2212\u2013\-\u21cc\u2192\u27f6\u2194\u21c4\u21cb]+$"
-)
+    return sorted(merged)
 
 
 def _reaction_row(row: _Row, info: _CharInfo, *, document: _Document) -> bool:
@@ -1522,7 +1451,8 @@ _CITATION_TAIL = re.compile(r"\[\d(?:[\d,\u2013\-\s]*\d)?\]$")
 def _tail_outside_maths(chars: list[_Char], info: _CharInfo, start: int, end: int) -> int | None:
     """Where the run should end, when it ends in what the author writes outside the dollar
     signs: the upright unit of a number ("915 s", "9.8 m"), or a numbered citation ("[8]")
-    after a space. None when it ends in neither."""
+    after a space. None when it ends in neither. A unit has the weight of its number: the bold
+    letter of "−3 k" is a vector."""
     text = "".join(c.c for c in chars[start:end])
     cite = _CITATION_TAIL.search(text)
     if cite is not None and cite.start() > 0 and text[cite.start() - 1].isspace():
@@ -1531,16 +1461,37 @@ def _tail_outside_maths(chars: list[_Char], info: _CharInfo, start: int, end: in
         c.c.isalpha() and info.classes[k] == "L" and not (c.italic or c.math or info.script[k])
         for k, c in enumerate(chars)
     ]
-    return glyph_math.trailing_unit(chars, start, end, upright=upright, script=info.script)
+    cut = glyph_math.trailing_unit(chars, start, end, upright=upright, script=info.script)
+    if cut is not None and not chars[cut - 1].bold and any(c.bold for c in chars[cut:end]):
+        return None
+    return cut
 
 
 def _article(chars: list[_Char], info: _CharInfo, start: int, end: int, blank: int) -> bool:
-    """Is the run edge next to `blank` a plain "a", "A" or "I" word separated by a space?"""
+    """Is the run edge next to `blank` a plain "a", "A" or "I" word separated by a space? An "a"
+    that ends the run is the article when a word of prose follows it, whatever stands before it
+    ("X = a real number"), and a symbol before anything else. Any other of them is no word
+    beside a relation or an operator: the vector of "A = 2i" is an operand."""
     if end - start < 3 or not start <= blank < end or not chars[blank].blank:
         return False
     edge = start if blank == start + 1 else end - 1
     ch = chars[edge]
-    return ch.c in "aAI" and info.classes[edge] == "L" and not ch.italic and info.words[edge] == 1
+    if ch.c not in "aAI" or info.classes[edge] != "L" or ch.italic or info.words[edge] != 1:
+        return False
+    if ch.c == "a" and edge == end - 1:
+        return _before_prose(chars, info, edge)
+    beside = chars[blank:end] if edge == start else reversed(chars[start:blank])
+    return next((c.c for c in beside if not c.blank), "") not in RELATIONS | _INFIX_ONLY
+
+
+def _before_prose(chars: list[_Char], info: _CharInfo, i: int) -> bool:
+    """Does a lower-case word of the sentence follow the letter `chars[i]` after a space, in its
+    weight and no maths face? A function's name ("a sin x") is no such word."""
+    k = next((k for k in range(i + 1, len(chars)) if not chars[k].blank), None)
+    if k is None or k == i + 1 or info.classes[k] != "L" or info.script[k]:
+        return False
+    word = info.words[k] > 1 and not info.maths_words[k] and chars[k].c.islower()
+    return word and not chars[i].math and chars[i].bold == chars[k].bold
 
 
 def _unbalanced(text: str, *, closing: bool) -> bool:

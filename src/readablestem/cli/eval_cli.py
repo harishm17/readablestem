@@ -110,12 +110,12 @@ def _add_spend_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--main-model",
         metavar="ID",
-        help="main model of the chosen provider (default: the setting, e.g. claude-opus-5-5)",
+        help="main model of the chosen provider (default: the setting, e.g. claude-opus-5-6)",
     )
     parser.add_argument(
         "--cheap-model",
         metavar="ID",
-        help="cheap model of the chosen provider (default: the setting, e.g. claude-haiku-5-5)",
+        help="cheap model of the chosen provider (default: the setting, e.g. claude-sonnet-5-6)",
     )
     parser.add_argument(
         "--profile",
@@ -137,7 +137,7 @@ def _add_judge_args(parser: argparse.ArgumentParser) -> None:
         "--judge-model",
         metavar="ID",
         help="model of the figure judge (default: the run's main model on openai, "
-        "claude-opus-5-5 on anthropic, whatever the run's main model is)",
+        "claude-opus-5-6 on anthropic, whatever the run's main model is)",
     )
 
 
@@ -1552,11 +1552,11 @@ def build_demo(
     return report
 
 
-def rerender_demo(report_path: Path, pdf_path: Path, html_path: Path, *, note: bool = True) -> dict:
+def rerender_demo(report_path: Path, pdf_path: Path, html_path: Path) -> dict:
     """Write today's output for a stored result: no page is fetched, no model is asked, and
     nothing is paid. The pictures are cut from the PDF again as a conversion cuts them
     (`pipeline.run.recrop`), the file is written by today's assembler from the stored result
-    (`web.review.rerender_html`), the demo note goes in again (`note`), and the report keeps
+    (`web.review.rerender_html`), the demo note goes in again, and the report keeps
     its result with the checks of the new file. The headings are decided again with today's
     heading step (no model: `pipeline.run.refresh_heading_fixes`). What the models answered
     stays the stored answers; so does the pipeline version the result says it was converted by."""
@@ -1573,24 +1573,23 @@ def rerender_demo(report_path: Path, pdf_path: Path, html_path: Path, *, note: b
     pdf = pdf_path.read_bytes()
     refreshed = refresh_heading_fixes(result)  # the heading step needs no model
     html = rerender_html(result, recrop(pdf, result.elements))
-    if note:
-        page = render.PageSource(
-            book_slug=meta.get("book_slug") or "",
-            book_title=meta.get("book_title") or "",
-            page_slug=meta.get("page_slug") or "",
-            page_title=meta.get("page_title") or "",
-            page_url=meta.get("page_url") or "",
-            content_url="",
-            license_name=meta.get("license_name") or "",
-            license_url=meta.get("license_url") or "",
-            xhtml="",
-            authors=list(meta.get("authors") or []),
-        )
-        # The note links to the source code (the licence wording is on the Terms page).
-        source_url = Settings(_env_file=None).source_url  # type: ignore[call-arg]
-        html = render.wrap_demo_html(
-            html, page, date=meta["date"], source_url=source_url, placeholder=False
-        )
+    page = render.PageSource(
+        book_slug=meta.get("book_slug") or "",
+        book_title=meta.get("book_title") or "",
+        page_slug=meta.get("page_slug") or "",
+        page_title=meta.get("page_title") or "",
+        page_url=meta.get("page_url") or "",
+        content_url="",
+        license_name=meta.get("license_name") or "",
+        license_url=meta.get("license_url") or "",
+        xhtml="",
+        authors=list(meta.get("authors") or []),
+    )
+    # The note links to the source code (the licence wording is on the Terms page).
+    source_url = Settings(_env_file=None).source_url  # type: ignore[call-arg]
+    html = render.wrap_demo_html(
+        html, page, date=meta["date"], source_url=source_url, placeholder=False
+    )
     html_path.write_text(html, encoding="utf-8")
     # The report keeps the stored result as it was written, down to its formatting; only the
     # checks of the file (`html_checks`) are those of the file just written.
@@ -1617,7 +1616,7 @@ def rerender_demo(report_path: Path, pdf_path: Path, html_path: Path, *, note: b
 
 
 def _cmd_demo_rerender(args: argparse.Namespace) -> int:
-    report = rerender_demo(args.report, args.pdf, args.out, note=not args.no_note)
+    report = rerender_demo(args.report, args.pdf, args.out)
     stats = report["result"]["stats"]
     print(f"{args.report.name}: {stats['pages']} PDF pages, 0 model calls, $0.0000")
     print(f"wrote {_shown(args.out)} and {_shown(args.report)}")
@@ -1777,7 +1776,7 @@ def register(
         action="store_true",
         help="with --answers and --provider anthropic: send what the file cannot answer as "
         "Message Batches (half price, minutes to wait) in stages, the same requests as a "
-        "live run less the refusal fallback (models/anthropic_batch.py)",
+        "live run (models/anthropic_batch.py)",
     )
     pipeline.add_argument(
         "--answers-offline",
@@ -2024,13 +2023,18 @@ def register(
     build.add_argument("--gold", type=Path, help="gold dir (gold pages render from cache)")
     build.add_argument("--date", type=_iso_date, default=today)
     build.add_argument("--paper", choices=["Letter", "A4"], default="Letter")
+    build.add_argument(
+        "--answers",
+        type=Path,
+        help="keep the model's answers in this file (eval/answers.py), so building the demo "
+        "again asks and pays only for what changed",
+    )
     build.set_defaults(func=_cmd_demo_build)
     again = demo.add_parser(
         "rerender",
-        help="write today's output for a stored demo or example result (no model, no cost)",
+        help="write today's output for the stored demo (no model, no cost)",
     )
     again.add_argument("report", type=Path, help="the stored result (report.json)")
     again.add_argument("pdf", type=Path, help="the PDF it was converted from")
     again.add_argument("out", type=Path, help="the HTML file to write")
-    again.add_argument("--no-note", action="store_true", help="leave out the demo note")
     again.set_defaults(func=_cmd_demo_rerender)

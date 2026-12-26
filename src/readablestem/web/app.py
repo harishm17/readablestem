@@ -88,10 +88,10 @@ from readablestem.web.routes import (
     bulk,
     bundle,
     courses,
+    demo_compare,
     dev,
     discovery,
     edits,
-    email_login,
     exports,
     feedback,
     inventory,
@@ -483,6 +483,7 @@ def create_app(
             factory,
             settings.daily_spend_cap_usd,
             open_cap_usd=settings.open_tier_daily_spend_cap_usd,
+            open_user_cap_usd=settings.open_tier_user_daily_spend_cap_usd,
         ),
         oauth=make_oauth(settings),
         min_headroom_usd=conversion_headroom_usd(settings),
@@ -595,7 +596,7 @@ def create_app(
         courses,
         record,
         listen,
-        email_login,
+        demo_compare,
         discovery,
     ):
         routers.append(module.router)

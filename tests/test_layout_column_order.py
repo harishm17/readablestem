@@ -49,3 +49,53 @@ def test_the_columns_under_the_head_of_a_first_page_are_read_one_after_the_other
         page.insert_text((54, top + 12 * 25 + 10), "The last line.", fontsize=8)
     text = " ".join(e.text or "" for e in layout.analyze(doc.tobytes()).elements)
     assert text.rindex("left column line") < text.index("right column line")
+
+
+@pytest.mark.parametrize(
+    ("words", "columns"),
+    [
+        ("η ενέργεια ενός κλειστού συστήματος μένει ίδια όταν τίποτα δεν περνά", 2),
+        ("энергия замкнутой системы остается прежней если ничто не проходит", 2),
+        ("האנרגיה של מערכת סגורה נשארת קבועה כאשר דבר אינו חוצה את הגבול", 2),
+        ("the energy of a closed system stays the same when nothing crosses it", 4),
+        ("the energy of a closed system stays the same when nothing crosses it", 5),
+    ],
+    ids=["greek", "cyrillic", "hebrew", "four columns", "five columns"],
+)
+def test_each_column_is_read_whole_in_any_script_and_at_any_count(words, columns):
+    # Four paragraphs a column, each column a little lower than the one before. A page in letters
+    # other than Latin had no columns, nor had one of more than three: it was read line by line
+    # across the gutters.
+    import itertools
+
+    import pymupdf
+
+    hebrew = "\u05d0" <= words[0] <= "\u05ea"
+    font = pymupdf.Font(fontfile="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    writer = pymupdf.TextWriter(page.rect)
+    step = 520 / columns
+    supply = itertools.cycle(words.split())
+    for column in range(columns):
+        y = 90.0
+        for _ in range(4):
+            y += 4 + 1.1 * column
+            for row in range(9):
+                room = (step - 16) * (0.5 if row == 8 else 1)
+                line = next(supply)
+                while font.text_length(longer := f"{line} {next(supply)}", 9) <= room:
+                    line = longer
+                line += "." if row == 8 else ""  # (or the next column goes on with it)
+                x = 46 + step * column
+                if hebrew:
+                    x += step - 16 - font.text_length(line, 9)
+                writer.append((x, y), line, font=font, fontsize=9, right_to_left=hebrew)
+                y += 11.5
+    writer.write_text(page)
+    elements = layout.analyze(doc.tobytes()).elements
+    assert all(e.bbox[2] - e.bbox[0] < step for e in elements)  # nothing runs over a gutter
+    read = [k for k, _ in itertools.groupby(int((e.bbox[0] - 40) // step) for e in elements)]
+    if hebrew:  # (the columns themselves are still taken from the left: docs/layout.md)
+        read.sort()
+    assert read == list(range(columns))

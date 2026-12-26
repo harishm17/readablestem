@@ -198,9 +198,9 @@ def test_a_decision_lands_on_the_next_fix_with_a_link_back(site, browser, job):
     page.goto(url)
     unfold_everything(page)
     page.get_by_role("button", name="Accept equation 1", exact=True).click()
-    page.wait_for_url(f"{url}?at=item-p3-e1#item-p3-e1")  # the figure nothing was made for
+    page.wait_for_url(f"{url}?at=item-p2-e2#item-p2-e2")  # the next card of the list
     # The landing item has focus, so the next Tab reaches the link back to the change.
-    assert page.evaluate("document.activeElement.id") == "item-p3-e1"
+    assert page.evaluate("document.activeElement.id") == "item-p2-e2"
     page.keyboard.press("Tab")
     assert page.evaluate("document.activeElement.textContent") == "Equation 1 on page 1"
     page.keyboard.press("Enter")

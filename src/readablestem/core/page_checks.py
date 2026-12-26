@@ -10,9 +10,13 @@ is not in the table cannot be written: `make` refuses it.
 The tier is the notice's `review`, in the vocabulary of `core.triage`:
 
 - "required": not handled in this file, the instructor decides or confirms before sharing;
-  `web.states` says which of them hold a finished job at "Ready";
 - "optional": a check, listed under "Worth a look";
 - "none": information with no decision (what was left out or kept, counted).
+
+`holds` marks a line that keeps a finished document from "Ready to post" until a person has
+looked, and names what to look at: `web.states` lists the names of every line that holds. It is
+for a line no decision stands behind. One whose fix is the decision (a table kept as an image, a
+formula LaTeX could not read) is counted by the summary already.
 
 `not_checked` marks a line that says something is not in the file or was not checked (words
 left out, a page whose drawings were not analyzed, a source never compared with a compiled
@@ -21,9 +25,9 @@ the tool found was converted" is never the record's only word on it.
 
 `section` says where the line is listed when that does not follow from the tier: "handled"
 for what was found and converted (a footnote kept where it falls: information, never listed
-as left out), "not_handled" for a check that is always listed there whatever tier an older
-stored line has (the language). None: "optional" is "Worth a look", the others "Not handled
-in this file" (`pipeline.notices.section`).
+as left out), "made" for how the file was made ("How this file was read"). None: a line that
+holds is "Not handled in this file" whatever its tier, "optional" is "Worth a look", the others
+"Not handled in this file" (`pipeline.notices.section`).
 
 The words are in `web.messages.NOTICE_MESSAGES` (and `HANDLED_MESSAGES` for the handled
 section). The caller still decides when a line applies and what its count is; this module only
@@ -41,7 +45,7 @@ from typing import Literal
 from readablestem.core.types import Notice, Review
 
 Scope = Literal["page", "document"]
-Section = Literal["handled", "not_handled", "worth_checking"]
+Section = Literal["handled", "made", "not_handled", "worth_checking"]
 
 
 @dataclass(frozen=True)
@@ -53,18 +57,29 @@ class CheckLine:
     tier: Review
     section: Section | None = None  # None: the tier decides
     not_checked: bool = False  # the record lists it under what was not checked
+    holds: str = ""  # what a person looks at before the file is posted; "": it holds nothing
 
 
 def _page(
-    code: str, tier: Review, section: Section | None = None, *, not_checked: bool = False
+    code: str,
+    tier: Review,
+    section: Section | None = None,
+    *,
+    not_checked: bool = False,
+    holds: str = "",
 ) -> CheckLine:
-    return CheckLine(code, "page", tier, section, not_checked)
+    return CheckLine(code, "page", tier, section, not_checked, holds)
 
 
 def _document(
-    code: str, tier: Review, section: Section | None = None, *, not_checked: bool = False
+    code: str,
+    tier: Review,
+    section: Section | None = None,
+    *,
+    not_checked: bool = False,
+    holds: str = "",
 ) -> CheckLine:
-    return CheckLine(code, "document", tier, section, not_checked)
+    return CheckLine(code, "document", tier, section, not_checked, holds)
 
 
 ROWS: tuple[CheckLine, ...] = (
@@ -82,7 +97,12 @@ ROWS: tuple[CheckLine, ...] = (
     # the page could not be drawn by the probe
     _page("page_not_rendered", "required"),
     # ink analysis stopped by its work or time limit
-    _page("drawings_not_analysed", "optional", not_checked=True),
+    _page(
+        "drawings_not_analysed",
+        "optional",
+        not_checked=True,
+        holds="pages whose drawings were not analyzed",
+    ),
     # a page saved sideways, turned to read it
     _page("page_turned", "none", "handled"),
     # a page read from its printed characters, where the file says other text for them
@@ -90,11 +110,21 @@ ROWS: tuple[CheckLine, ...] = (
     # hidden text on a page kept as an image
     _page("ocr_text_layer_ignored", "none"),
     # the table search stopped by its time limit
-    _page("tables_not_searched", "optional", not_checked=True),
+    _page(
+        "tables_not_searched",
+        "optional",
+        not_checked=True,
+        holds="pages where the search for tables did not finish",
+    ),
     # hidden or covered words on a typed page
     _page("hidden_text_ignored", "optional", not_checked=True),
     # a paragraph or more of hidden or covered words on a typed page
-    _page("hidden_text_check", "required", not_checked=True),
+    _page(
+        "hidden_text_check",
+        "required",
+        not_checked=True,
+        holds="a page with a lot of hidden text, which was left out",
+    ),
     # a block with raised or lowered text written flat
     _page("scripts_flattened", "optional"),
     # layout: a footnote kept where it falls
@@ -121,9 +151,9 @@ ROWS: tuple[CheckLine, ...] = (
     # struck words in a table or an equation, which the converted file shows plain
     _page("struck_not_kept", "optional"),
     # answer options run together in one block
-    _page("option_labels", "required"),
+    _page("option_labels", "required", holds="answer options that may be run together"),
     # right-to-left words in the order the PDF gives them
-    _page("rtl_text", "required"),
+    _page("rtl_text", "required", holds="right-to-left text, whose words may be out of order"),
     # a paragraph or list item whose words the page lacks
     _page("text_not_on_page", "required"),
     # --- the text pass
@@ -133,8 +163,12 @@ ROWS: tuple[CheckLine, ...] = (
     _page("link_scheme_dropped", "optional"),
     # link text that says nothing on its own
     _page("link_text_unclear", "optional"),
-    # comments in the PDF's annotations, included
-    _document("annotations_read", "required"),
+    # comments in the PDF's annotations, included: one may have been written for the instructor
+    _document(
+        "annotations_read",
+        "required",
+        holds="the PDF's comments, which are in this file as paragraphs",
+    ),
     # files attached to the PDF
     _document("attachments_not_converted", "optional", not_checked=True),
     # a fillable form read as text
@@ -142,9 +176,11 @@ ROWS: tuple[CheckLine, ...] = (
     # the language was detected from the text
     _document("lang_detected", "optional"),
     # no language chosen or found
-    _document("lang_assumed", "required", "not_handled"),
+    _document("lang_assumed", "required", holds="its language, which is assumed to be English"),
     # no one language holds most of the text
-    _document("lang_mixed", "required", "not_handled"),
+    _document(
+        "lang_mixed", "required", holds="its language, since no one language makes up most of it"
+    ),
     # --- scanned and handwritten pages read from an image
     # a page read from its image, blocks counted
     _page("image_page_converted", "optional"),
@@ -152,9 +188,15 @@ ROWS: tuple[CheckLine, ...] = (
     _page("page_order_stopped", "optional", not_checked=True),
     # a page whose page-order answer failed its check or never came: the rules' order stands
     _page("page_order_unchecked", "optional", not_checked=True),
+    # a typed page the budget stopped the page reader before: this tool's rules read it
+    _page("page_reader_stopped", "optional", not_checked=True),
+    # a typed page the page reader gave no usable answer for: this tool's rules read it
+    _page("page_reader_unread", "optional", not_checked=True),
     # --- the file as opened, and the reviewer's edits
     # the last pages of a repaired PDF are empty
-    _page("file_cut_off", "required"),
+    _page("file_cut_off", "required", holds="the PDF itself, which looks cut off"),
+    # formulas set in a font that stores some characters under the wrong name
+    _document("signs_misnamed", "optional", not_checked=True),
     # a PDF that had to be repaired when opened
     _document("file_repaired", "optional"),
     # a tagged PDF whose structure tree was set aside when it was uploaded
@@ -164,8 +206,10 @@ ROWS: tuple[CheckLine, ...] = (
     # paragraphs the reviewer left out of the student file
     _page("block_omitted", "none"),
     # --- a Word or PowerPoint upload (the census) and a Word file read from the file itself
-    # the file's tracked changes, still open
-    _document("office_tracked_changes", "required"),
+    # the file's tracked changes, still open: the PDF it was read from may show deleted words
+    _document(
+        "office_tracked_changes", "required", holds="tracked changes still open in the Word file"
+    ),
     # speaker notes of slides
     _document("office_speaker_notes", "optional"),
     # slides hidden in the file
@@ -179,11 +223,18 @@ ROWS: tuple[CheckLine, ...] = (
     # Word reader: running headers and footers
     _document("word_headers_footers", "optional", not_checked=True),
     # Word reader: SmartArt, charts, embedded objects
-    _document("word_objects", "required", not_checked=True),
+    _document(
+        "word_objects",
+        "required",
+        not_checked=True,
+        holds="diagrams or charts of the Word file, which are not in this file",
+    ),
     # Word reader: tracked changes taken as accepted
-    _document("word_tracked_changes", "required"),
-    # Word reader: a table too large for a grid, as a list
-    _document("word_table_flattened", "required"),
+    _document(
+        "word_tracked_changes", "required", holds="tracked changes still open in the Word file"
+    ),
+    # a source's table too large for a grid, as a list
+    _document("word_table_flattened", "required", holds="a table that is written as a list"),
     # Word reader: right-to-left paragraphs
     _document("word_rtl_text", "optional"),
     # --- a source job (LaTeX or Word read from the file, `source.report`)
@@ -192,20 +243,23 @@ ROWS: tuple[CheckLine, ...] = (
     # words or pictures no rule of the reader took
     _document("source_unread", "required"),
     # LaTeX errors the reader could not tie to a place
-    _document("source_unplaced", "required", not_checked=True),
+    _document(
+        "source_unplaced",
+        "required",
+        not_checked=True,
+        holds="problems LaTeX reported without a place in the file",
+    ),
     # pictures named in the source, not found or read
     _document("source_figure_missing", "required"),
-    # No compile witness runs for a source job, so every source job has this line: its text was
-    # not compared with a compiled copy.
-    # no compile witness ran for this source
-    _document("source_not_compared", "optional", not_checked=True),
+    # how the file was made: no compile witness runs for a source job, so every one has this
+    # line, and it says nothing of this file in particular
+    _document("source_not_compared", "none", "made", not_checked=True),
 )
 
 TABLE: dict[str, CheckLine] = {row.code: row for row in ROWS}
 
-# Derived from the table, so a code's place is stated once: the ones that are always listed as
-# not handled (the language checks), and the ones the record lists as not checked.
-NOT_HANDLED_CODES = frozenset(r.code for r in ROWS if r.section == "not_handled")
+# Derived from the table, so a code's place is stated once: the ones the record lists as not
+# checked.
 NOT_CHECKED_CODES = frozenset(r.code for r in ROWS if r.not_checked)
 
 

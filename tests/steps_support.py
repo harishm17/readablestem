@@ -12,7 +12,6 @@ from readablestem.core.types import Element, Kind
 NO_FIGURE_DETAILS = {
     "long_description": "",
     "long_description_unsure": False,
-    "data_table": None,
     "table": None,
     "values_printed": False,
     "colour_only": False,

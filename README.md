@@ -26,7 +26,7 @@ screen is for.
 **Status.** Beta, built and maintained by Harish Manoharan. Anyone with a Google account can sign
 in at https://readablestem.com (the beta runs `SIGNUP_MODE=open`; the code's default is
 `allowlist`, invitation only), with daily limits for new accounts.
-The pipeline is version 0.5.36 (`PIPELINE_VERSION`). Questions go to hello@readablestem.com.
+The pipeline is version 0.5.39 (`PIPELINE_VERSION`). Questions go to hello@readablestem.com.
 
 ## What it does
 
@@ -99,7 +99,7 @@ flowchart LR
   L --> H[Headings: outline repair]
   L --> E[Equations: crop, LaTeX, checks against the text layer, MathML, speech text]
   L --> F[Figures: classify, short alt text, checks]
-  L --> P[Page reader, where switched on: pages with math, scans and handwriting read from the page picture, checked against the text layer]
+  L --> P[Page reader, where switched on: pages with math (or every typed page), scans and handwriting read from the page picture, checked against the text layer]
   E & F --> R[Router: cheap model for simple inline equations, main model otherwise, escalation on doubt]
   R --> M[Anthropic Claude API: the cheap and main models set in config.py]
   P --> M
@@ -181,7 +181,6 @@ eval regression gate that compares each tracked metric with the committed baseli
 | [`docs/`](docs/) | One document per stage, the evaluation reports and the [decision records](docs/decisions/); start at [docs/README.md](docs/README.md) |
 | [`data/`](data/) | Answer keys, registrations and the committed evaluation reports (`data/eval/`) |
 | [`proof/`](proof/), [`PROOF.md`](PROOF.md) | The first registered held-out run: its registration and addenda, the recorded model answers, and the report replayed from them |
-| [`site/`](site/) | A static reviewer demo built by `make site` ([docs/site.md](docs/site.md)) |
 | [`scripts/`](scripts/) | Measurement and maintenance scripts |
 | [`migrations/`](migrations/), `alembic.ini` | The database schema |
 | `Dockerfile`, [`.railway/`](.railway/) | The container, and the Railway project as code |
@@ -195,7 +194,7 @@ ones:
 
 - **A model is in the loop.** Pictures cut from a document and the text around them, and, with
   the settings that send them, pictures of whole pages (scanned pages the instructor asks to
-  have converted, or pages that hold math; the list is `sent_material` in
+  have converted, pages that hold math, or every page; the list is `sent_material` in
   `src/readablestem/web/recipients.py`, and the privacy page prints it), are sent to Anthropic's
   Claude API (the beta's provider), or to OpenAI's API (with `store=False`) if you set
   `MODEL_PROVIDER=openai`. Models are not deterministic, so two runs on the same file can differ.

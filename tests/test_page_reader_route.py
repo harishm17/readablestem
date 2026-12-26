@@ -4,7 +4,9 @@ into its output limit is read again as two halves."""
 
 from __future__ import annotations
 
+import dataclasses
 import io
+import json
 import re
 import threading
 import zipfile
@@ -18,12 +20,22 @@ from PIL import Image
 from image_page_support import block, cell, math, png_of, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.core.types import DocumentResult, Element, Kind, ModelCall, PageRoute
+from readablestem.core.types import (
+    ConversionOptions,
+    DocumentResult,
+    Element,
+    Kind,
+    ModelCall,
+    PageRoute,
+    Status,
+    inline_marker,
+)
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import (
+    assemble,
+    checked,
     output_chars,
-    page_reader,
     page_reader_build,
     page_reader_pass,
     page_type,
@@ -33,7 +45,7 @@ from readablestem.pipeline import (
 from readablestem.pipeline.export_docx import export_docx
 from readablestem.pipeline.export_epub import export_epub
 from readablestem.pipeline.image_page import Built
-from readablestem.pipeline.page_reader import ReaderPage
+from readablestem.pipeline.page_reader import LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import AnswerRefused, parse_answer
 from readablestem.web import listen, page_edits, review
 from test_tables_detect import grid_table
@@ -76,8 +88,8 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
         # a label between the rows of a row group is the next row's, not the group's
         '<table><tbody><tr><td>Mix</td></tr><span data-label="S"></span><tr><td>Rest</td></tr>'
         "</tbody></table>"
-        # a figure keeps one data table and none at all when it is a decoration: the labels in
-        # the tables it drops go with them (counted lost, not shown)
+        # a figure keeps its data tables, and none when it is a decoration: the labels in the
+        # table it drops go with it (counted lost, not shown)
         '<figure data-role="decoration"><table class="data"><tr><td data-label="(7)">v</td></tr>'
         "</table></figure>"
         '<figure><p class="summary">A line.</p><table class="data"><tr><td data-label="(8)">u</td>'
@@ -115,7 +127,7 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     cells = [c.text for f in built.fixes.values() if f.table for c in f.table.grid.cells]
     assert cells == ["1. Release", "(3) Hold", "(4) Set", "B. ☐ Keep", "Mix", "S Rest"]
     assert "Area \\(x^{2}\\) here" in [n.text() for n in answer.nodes]
-    assert (reader["labels_as_text"], reader["labels_lost"]) == (7, 2)
+    assert (reader["labels_as_text"], reader["labels_lost"]) == (8, 1)
     asking = [f for f in built.fixes.values() if any(c.code == "reader_doubt" for c in f.checks)]
     assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 3
 
@@ -156,7 +168,7 @@ def _said(built: Built) -> list[str]:
             facts = [x.text for x in f.figure.facts]
             said.extend(f"figure: {t}" for t in (f.figure.alt, f.figure.long_description, *facts))
         if f.table is not None:
-            said.extend(f"cell: {c.text}" for c in f.table.grid.cells)
+            said.extend(f"cell: {c.latex or c.text}" for c in f.table.grid.cells)
     return said
 
 
@@ -170,12 +182,27 @@ def _said(built: Built) -> list[str]:
             "<ol><li>What does this print?<pre>for i in range(3):\n    print(i)</pre></li></ol>",
             ["list_item: What does this print?", "paragraph: for i in range(3):\n    print(i)"],
         ),
+        # a program keeps what it shows as a formula and in bold
+        (
+            "<pre>x = <b>read</b>()\ny = \\(a_1\\)</pre>",
+            ["paragraph: x = read()\ny = "],
+        ),
         # display maths that ends an item is a display
         ("<ol><li>Show that \\[a^2+b^2=c^2\\]</li><li>Next</li></ol>", ["block: a^2+b^2=c^2"]),
         # paragraphs in a cell keep a space between them
         (
             "<table><tr><th>Step</th></tr><tr><td><p>Heat it.</p><p>Wait.</p></td></tr></table>",
             ["cell: Heat it. Wait."],
+        ),
+        # the space before a formula that ends a cell stays
+        (
+            "<table><tr><td><p>The angle is \\(120^{\\circ}\\)</p>\n</td></tr></table>",
+            ["cell: \\text{The angle is } 120"],
+        ),
+        # a unit in a table's head that needs no markup keeps its letters
+        (
+            "<table><tr><th>Velocity \\((c)\\)</th></tr><tr><td>0.5</td></tr></table>",
+            ["cell: Velocity (c)"],
         ),
         # a plain table in a described figure is a table, and the figure keeps its description
         (
@@ -190,6 +217,13 @@ def _said(built: Built) -> list[str]:
             "<h3>Stages</h3><ol><li>First</li><li>Then</li></ol></figure>",
             ["figure: Stages\n1. First"],
         ),
+        # and a list in a list keeps its place, each paragraph a line of its own
+        (
+            '<figure data-role="diagram"><p class="summary">A key.</p><div class="long">'
+            "<p>Two groups.</p><p>Above them:</p><ul><li>Sun<ul><li>Mars</li></ul></li>"
+            "<li>Moon</li></ul></div></figure>",
+            ["figure: Two groups.\nAbove them:\n• Sun\n  • Mars\n• Moon"],
+        ),
         # a caption beside its table or figure is its caption
         (
             "<caption>Table 1: values</caption><table><tr><td>1</td></tr></table>"
@@ -197,8 +231,33 @@ def _said(built: Built) -> list[str]:
             "<figcaption>Figure 3: the box</figcaption>",
             ["table: Table 1: values", "figure: Figure 3: the box"],
         ),
+        # words printed in a blank to fill in are read after it, a box's own tick is not
+        (
+            '<p>Pay <span class="blank">amount in dollars</span> to '
+            '<span class="checkbox">x</span> cash</p>',
+            ["amount in dollars to"],
+        ),
+        # two displays in a cell stand on lines of their own
+        (
+            "<table><tr><th>Rule</th></tr><tr><td>\\[a=b\\]\\[c=d\\]</td></tr></table>",
+            ["a=b \\text{\n"],
+        ),
     ],
-    ids=["root", "li-block", "li-display", "td-blocks", "figure-table", "figure-parts", "caption"],
+    ids=[
+        "root",
+        "li-block",
+        "code",
+        "li-display",
+        "td-blocks",
+        "td-space",
+        "td-unit",
+        "figure-table",
+        "figure-parts",
+        "figure-lists",
+        "caption",
+        "blank",
+        "td-displays",
+    ],
 )
 def test_no_word_of_the_answer_is_lost_wherever_the_reader_puts_it(html: str, kept: list[str]):
     built = page_reader_build.build_page(
@@ -213,6 +272,32 @@ def test_no_word_of_the_answer_is_lost_wherever_the_reader_puts_it(html: str, ke
     assert all(words in said for words in kept), said
 
 
+def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_say():
+    """In the PDF's words where the report's leave a blank out, in the report's where they are
+    the same letters; the page's number stays out of both."""
+    lines = {20: "Algebra", 40: "Due 3/2018, Paper P1", 60: "Sheet 1", 740: "Name ____ Score ____"}
+    lines |= {750: "Dr. Andr´e Roy, Room 1", 760: "Page 1 / 2"}  # noqa: RUF001
+    layer = tuple(
+        LayerLine(n, words, (72, y, 200, y + 10), tuple(("F", c) for c in words))
+        for n, (y, words) in enumerate(lines.items(), 1)
+    )
+    answer = parse_answer(
+        "<page_html><h1>Sheet 1</h1><p>Algebra, in due course.</p></page_html><page_report>"
+        '{"page_label": "1", "left_out": ['
+        '{"what": "running head", "where": "L1-L3", "why": ""},'
+        '{"what": "Footer: Name, Score", "where": "L4", "why": ""},'
+        '{"what": "Footer (Dr. André Roy, Room 1, Page 1 / 2)", "where": "L5-L6", "why": ""}'
+        "]}</page_report>"
+    )
+    request = ReaderPage(None, (1, 1), 3, layer)  # type: ignore[arg-type]
+    piece = page_reader_build.Piece(answer, request)
+    page_reader_build.keep_head([piece], (0.0, 0.0, 612.0, 792.0))
+    assert [n.children for n in piece.answer.nodes[:2]] == [  # type: ignore[union-attr]
+        ["Due 3/2018, Paper P1"],
+        ["Name ____ Score ____, Dr. André Roy, Room 1"],
+    ]
+
+
 def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_converts():
     r"""`\tag{n}` / `\tag*{n}` is the number of the display it is in (each display has its own;
     one that differs from the block's `data-label` is a decision); in words, a cell or a
@@ -220,6 +305,7 @@ def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_conv
     answer = parse_answer(
         "<page_html>"
         "<p data-label='(7)'>Then \\[a=b \\tag{2.1}\\] and \\[c=d \\tag*{B}\\] hold.</p>"
+        "<p class='footnote' data-label='17'>One has \\[e=f\\] there.</p>"
         "<p>Done \\(\\checkmark\\) and \\(x=1 \\tag{3}\\) here.</p>"
         "<figure data-role='diagram'><p class='summary'>A box.</p>"
         "<div class='long'>It shows \\(y=2 \\tag{4}\\) and \\(\\checkmark\\).</div></figure>"
@@ -238,7 +324,9 @@ def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_conv
         for e in built.elements
         if e.kind is Kind.EQUATION and e.display == "block"
     }
-    assert shown == {"a=b": "(7)", "c=d": "B"}  # the page's label stands; \tag* has no brackets
+    # the page's label stands; \tag* has no brackets; a footnote's number is the footnote's
+    assert shown == {"a=b": "(7)", "c=d": "B", "e=f": None}
+    assert any(e.text and e.text.startswith("17") for e in built.elements)
     reader = built.record.reader
     assert reader["maths_tags_disagree"] == 1 and reader["maths_tags_labels"] == 2
     assert reader["maths_tags_kept"] == 2 and reader.get("unconverted", 0) == 0
@@ -309,11 +397,14 @@ def test_a_figure_captions_maths_is_maths_and_a_plain_table_in_a_figure_is_a_tab
 def test_a_typed_pages_display_ships_the_readers_latex_and_a_scans_waits_for_its_crop():
     """On a page with a text layer a display with a box is the reader's reading, made at the
     build (no crop is read for it) and asked about only when the reader doubted it; on a scan,
-    or for LaTeX that does not convert, the equation step still reads the crop."""
+    or for LaTeX that does not convert, the equation step still reads the crop. What the PDF
+    stores for it is kept when its block cites that and no other words, and nothing is claimed
+    about the PDF's text when it is not."""
     html = (
         "<page_html>"
         '<p data-src="box:100,100,500,160">So \\[a=b+1\\] holds.</p>'
         '<p data-src="box:100,300,500,360">\\[\\frac{a\\] broken</p>'
+        '<p data-src="L2-L4" data-label="(2.5)">\\[c=d\\]</p>'
         "</page_html><page_report>{}</page_report>"
     )
 
@@ -323,6 +414,15 @@ def test_a_typed_pages_display_ships_the_readers_latex_and_a_scans_waits_for_its
             (1000, 1000),
             layer_lines,
             whole_size=(1000, 1000),
+            layer=tuple(
+                LayerLine(
+                    n,
+                    f"⟨{text}⟩",  # (as the prompt marks a run in a maths font)
+                    (100.0, 100.0 + 20 * n, 300.0, 115.0 + 20 * n),
+                    tuple(("F", char) for char in text),
+                )
+                for n, text in enumerate(["So a=b+1 holds.", "c", "=d", "(2.5)"][:layer_lines], 1)
+            ),
         )
         built = page_reader_build.build_page(
             0,
@@ -336,11 +436,28 @@ def test_a_typed_pages_display_ships_the_readers_latex_and_a_scans_waits_for_its
 
     equations, fixes = build(12)  # a typed page
     shipped = [e for e in equations if e.id in fixes]
-    assert [fixes[e.id].equation.latex for e in shipped if fixes[e.id].equation] == ["a=b+1"]
+    assert [fixes[e.id].equation.latex for e in shipped if fixes[e.id].equation] == [
+        "a=b+1",
+        "c=d",
+    ]
     assert fixes[shipped[0].id].review == "optional" and not fixes[shipped[0].id].calls
-    assert len(equations) == 2 and len(shipped) == 1  # (the broken one waits for its crop)
+    assert len(equations) == 3 and len(shipped) == 2  # (the broken one waits for its crop)
+    assert [e.text for e in shipped] == [None, "c =d"]
+    assert [listen.text_layer_unknown(e, fixes[e.id]) for e in shipped] == [True, False]
     scan_equations, scan_fixes = build(0)
-    assert len(scan_equations) == 2 and not any(e.id in scan_fixes for e in scan_equations)
+    assert len(scan_equations) == 3 and not any(e.id in scan_fixes for e in scan_equations[:2])
+    # Two displays of one line: neither is said to hold the other's characters. A fraction the
+    # PDF has as a row of characters, or two rows run into one, is never given out as the formula.
+    html = (
+        '<page_html><p data-src="L2">\\[c\\]</p><p data-src="L2">\\[d\\]</p>'
+        '<p data-src="L3">\\[\\frac{c}{d}\\]</p>'
+        '<p data-src="L1,L4">\\[\\begin{aligned}a&amp;=b\\\\c&amp;=d\\end{aligned}\\]</p>'
+        "</page_html><page_report>{}</page_report>"
+    )
+    (one, two, *kept), fixes = build(12)
+    assert one.text is None and two.text is None
+    assert len(kept) == 2 and all(e.text for e in kept)
+    assert all("not converted" in assemble.equation_alt(e).lower() for e in kept)
 
 
 def test_every_note_in_an_answer_is_placed_once_wherever_it_stands():
@@ -393,8 +510,8 @@ def settings(**kw: Any) -> Settings:
 @pytest.mark.parametrize(
     "refused",
     [
-        {"page_reader_model": "claude-opus-5-5"},
-        {"page_reader_model": "claude-sonnet-5-4"},
+        {"anthropic_step_models": {"page_reader": "claude-opus-5-6"}},
+        {"anthropic_step_models": {"page_reader": "claude-sonnet-5-6:low"}},
         {"model_provider": "openai"},
     ],
 )
@@ -405,8 +522,8 @@ def test_the_reader_does_not_start_on_a_model_or_provider_it_was_not_measured_on
         settings(feature_page_reader=True, **refused)
     reader_off = settings(**refused)  # off: nothing is checked
     assert not reader_off.feature_page_reader
-    measured = settings(feature_page_reader=True, anthropic_main_model="claude-opus-5-5")
-    assert measured.page_reader_model == "claude-sonnet-5-5" != measured.main_model
+    measured = settings(feature_page_reader=True, anthropic_main_model="claude-opus-5-6")
+    assert measured.model_for("page_reader") == "claude-sonnet-5-6" != measured.main_model
 
 
 def convert(answer: str) -> Any:
@@ -442,19 +559,63 @@ def test_a_scanned_page_is_read_by_the_reader_and_a_bad_answer_goes_the_image_pa
     assert record.route == "page_reader_fallback" and record.outcome == "converted"
     assert any(r.step == "image_page" for r in fake.requests)  # today's path read it
 
-    # The image-page pass's ink check runs on the reader's scan: the seven lines below the
-    # paragraph's box are ink no block holds, which gives the page its optional note (not yet
-    # a decision on reader pages: `READER_INK_CHECK_REQUIRED`).
-    width, height = page_reader.picture_of(scan_pdf(), 0).size
-    top = f"0,{round(80 / 792 * height)},{width},{round(165 / 792 * height)}"
+
+def test_what_the_reader_marks_on_a_page_reaches_the_student():
+    """Printed numbers of a bulleted list, a passage's language, a footnote and its marks (in
+    the text and in a table), and every table of a figure's values."""
+    data = (
+        '<table class="data"><caption>Panel {0}</caption><tr><th>t</th></tr>'
+        "<tr><td>{1}</td></tr></table>"
+    )
     result, _ = convert(
-        f'<page_html><p data-src="box:{top}">Scanned 0 on 0 Scanned 1 on 0 Scanned 2 on 0</p>'
+        '<page_html><ul><li data-label="3.1">Formula mass</li>'
+        '<li data-label="3.2">Molarity</li></ul>'
+        "<p>The next passage is in another language, as the reader says.</p>"
+        '<p lang="fr">Bonjour.</p>'
+        '<p>Methane is a gas<span class="noteref">1</span> at room temperature.</p>'
+        '<table><tr><th>Gas</th></tr><tr><td>Neon<span class="noteref">1</span></td></tr></table>'
+        '<p class="footnote" data-label="1">At one atmosphere.</p>'
+        '<p>As others found<span class="noteref">14</span> before.</p>'
+        '<figure data-role="plot"><p class="summary">Two panels.</p>'
+        f"{data.format('a', 4817)}{data.format('b', 5926)}</figure>"
         "</page_html><page_report>{}</page_report>"
     )
-    record = result.image_pages.per_page[0]  # type: ignore[union-attr]
-    assert record.route == "page_reader" and record.reader["ink_regions"] >= 1
-    codes = [c.code for f in result.fixes for c in f.checks]
-    assert codes.count(page_reader_build.OMITTED_WORDS_CODE) == 1 and not record.required
+    page = result.html
+    assert re.search(r"3\.1\s*</span>\s*Formula mass", page)
+    assert re.search(r'<p[^>]* lang="fr"[^>]*>Bonjour', page)
+    note = re.search(
+        r'<div[^>]* id="([^"]+)"[^>]* role="doc-footnote"|role="doc-footnote"[^>]* id="([^"]+)"',
+        page,
+    )
+    assert note is not None and page.count(f'href="#{note[1] or note[2]}"') == 2
+    assert re.search(r"found\s*<sup>14</sup>", page)  # its note is on another page
+    assert "4817" in page and "5926" in page and "Panel a" in page and "Panel b" in page
+
+
+def test_the_structure_the_reader_writes_is_the_structure_the_page_has():
+    """Two lists are two lists, options with no printed letters get none, the lines of a cell with
+    maths stay lines, the first of a series of headings is no title, a body row of only headers
+    has one header, a table printed without headers has none, which is no question, and a
+    blank is a word of its own."""
+    result, _ = convert(
+        "<page_html><h1>Problem 1.</h1><ol><li>First step</li><li>Second step</li></ol>"
+        "<ol><li>Another start</li></ol>"
+        '<ol><li>of the item before.</li><li data-label="3.">Third step</li></ol>'
+        '<ol class="options"><li>Yes</li><li>No</li></ol>'
+        "<table><tr><th>Shape</th><th>Area</th></tr>"
+        r"<tr><th>Disc</th><th>\(\pi r^2\)<br>in metres</th></tr></table>"
+        "<table><tr><td>red</td><td>4</td></tr><tr><td>blue</td><td>7</td></tr></table>"
+        "<h1>Problem 2.</h1><p>Score____ of 5</p></page_html><page_report>{}</page_report>"
+    )
+    page = result.html
+    assert result.stats.required_decisions == 0
+    assert len(re.findall(r"<ol\b", page)) == 3
+    assert re.search(r"<ul\b[^>]*>\s*<li[^>]*>\s*(<span[^>]*>\s*)?Yes", page)
+    assert re.search(r"</math>[^<]*(</span>)?\s*<br\s*/?>\s*in metres", page)
+    assert len(re.findall(r"<th\b", page)) == 3
+    assert not re.search(r"<h1[^>]*>\s*Problem 1", page)
+    heard = " ".join(i.say for i in listen.build_transcript(page))
+    assert "Score blank of 5" in heard and "1. of the item before" not in heard
 
 
 class OverrunThenHalves:
@@ -488,7 +649,8 @@ class OverrunThenHalves:
             self.bottom_done.wait(10)
         else:
             self.bottom_done.set()
-        body = "<h1>Top</h1>" if half == "top" else "<p>Bottom words</p>"
+        top = "<h1>Top</h1><p>A sentence that runs over the</p>"
+        body = top if half == "top" else "<p>cut of the page.</p><p>Bottom words</p>"
         return f"<page_html>{body}</page_html><page_report>{{}}</page_report>", call
 
 
@@ -508,7 +670,44 @@ def test_an_answer_that_ran_out_of_room_is_read_again_as_two_halves_and_joined()
     assert out.halves and out.built is not None
     assert out.built.record.route == "page_reader_halves"
     kinds = [e.kind for e in out.built.elements if e.kind is not Kind.FIGURE]
-    assert kinds == [Kind.HEADING, Kind.PARAGRAPH]  # the top half's block first
+    assert kinds == [Kind.HEADING, Kind.PARAGRAPH, Kind.PARAGRAPH]  # the top half's first
+    texts = [e.text for e in out.built.elements]
+    assert "A sentence that runs over the cut of the page." in texts  # one paragraph again
+
+
+def test_the_halves_of_a_page_in_columns_are_read_column_by_column():
+    def half(words: dict[int, tuple[str, int, int]]) -> page_reader_build.Piece:
+        layer = tuple(
+            LayerLine(n, text, (x, y, x + 200, y + 10), tuple(("F", c) for c in text))
+            for n, (text, x, y) in words.items()
+        )
+        html = "".join(f"<p data-src='L{line.number}'>{line.text}</p>" for line in layer)
+        html = html.replace("</p>", "</p><p>Words with no place.</p>", 2 if 3 in words else 0)
+        answer = parse_answer(f"<page_html>{html}</page_html><page_report>{{}}</page_report>")
+        page = ReaderPage(None, (1000, 1000), 6, layer, whole_size=(1000, 1000))  # type: ignore[arg-type]
+        return page_reader_build.Piece(answer, page)
+
+    top = {1: ("Left begins with ro-", 60, 300), 4: ("Right: pre-", 340, 300)}
+    bottom = {
+        2: ("tations of the axes.", 60, 420),
+        3: ("Left ends.", 60, 500),
+        5: ("and post-tests.", 340, 420),
+    }
+    built = page_reader_build.build_page(
+        0,
+        [half(top), half(bottom)],
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    assert [e.text for e in built.elements if e.text] == [
+        "Left begins with rotations of the axes.",
+        "Words with no place.",
+        "Left ends.",
+        "Words with no place.",
+        "Right: pre- and post-tests.",
+    ]
 
 
 def figure_html(name: str, box: str = "box:40,60,300,260", role: str = "diagram") -> str:
@@ -591,9 +790,10 @@ def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answe
     stands = figures["beta as first read."]
     assert stands.figure is not None and stands.figure.crop is not None
     assert stands.figure.crop.outcome == "unparsed" and stands.figure.first_reading is None
-    (decoration,) = (f for f in figures.values() if f.figure and f.figure.decorative)
+    # nothing proves the figure the reader called decoration is: it has its words, asks nobody
+    decoration = figures["gamma as first read."]
     assert decoration.figure is not None and decoration.figure.crop is not None
-    assert not decoration.figure.alt  # (a decorative figure has no alt text)
+    assert decoration.review == "optional"
     assert decoration.figure.crop.outcome == "decoration" and not decoration.calls
     # The student reads the figure once, as the close-up described it; the first reading is not
     # on the page.
@@ -606,10 +806,10 @@ def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answe
 
 
 @pytest.mark.parametrize("basis", ["", ' data-basis="estimated"'], ids=["no-word", "estimated"])
-def test_a_charts_data_table_survives_the_close_up_and_stays_an_optional_extra(basis):
+def test_a_charts_data_table_survives_the_close_up_and_reaches_the_student(basis):
     """The reader gives a chart's values as a table; the close-up call, whose answer has no
-    table of its own, does not lose it. Values not given as printed are an optional extra, not
-    written until a reviewer adds them."""
+    table of its own, does not lose it. Values not given as printed are written, and the
+    caption says they are approximate."""
     table = (
         f'<table class="data"{basis}><thead><tr><th>Year</th><th>Sales</th></tr></thead>'
         "<tbody><tr><td>2019</td><td>4817</td></tr><tr><td>2020</td><td>5926</td></tr></tbody>"
@@ -630,7 +830,7 @@ def test_a_charts_data_table_survives_the_close_up_and_stays_an_optional_extra(b
     assert fix.figure is not None and fix.figure.alt.endswith("after the close-up.")
     assert fix.figure.crop is not None and fix.figure.crop.outcome == "replaced"
     assert fix.figure.data_table is not None  # the draft's table survived the close-up
-    assert "5926" not in result.html
+    assert "5926" in result.html and "the values are approximate</caption>" in result.html
 
 
 WORKING = '<p class="summary">Handwritten working.</p><div class="long"></div>'
@@ -693,7 +893,7 @@ def test_a_close_up_that_is_cut_off_or_refused_leaves_the_readers_figure_and_is_
     assert {f.figure.alt for f in mine if f.figure} == {  # type: ignore[union-attr]
         "alpha as first read.",
         "beta as first read.",
-        "",  # the decorative figure has no alt text
+        "gamma as first read.",
     }
     outcomes = sorted(f.figure.crop.outcome for f in mine if f.figure and f.figure.crop)
     assert outcomes == sorted([outcome, outcome, "decoration"])
@@ -839,7 +1039,7 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     )  # today's path never read this page
     record = failed.image_pages.per_page[0]  # type: ignore[union-attr]
     assert record.route == "page_reader_fallback" and record.outcome != "converted"
-    assert record.model == "claude-sonnet-5-5"  # the reader's calls, on the reader's model
+    assert record.model == "claude-sonnet-5-6"  # the reader's calls, on the reader's model
     assert failed.image_pages.fell_back == 0  # type: ignore[union-attr]
     assert "Cart number 0" in " ".join(e.text or "" for e in failed.elements)
     # asked its order once the reader could not build it, and laid out in it as with it off
@@ -935,7 +1135,7 @@ def test_a_typed_page_with_a_table_is_the_readers_when_it_is_on_and_layouts_othe
 
     # with the setting for these pages it does, scans and the job's image-pages option both off
     on, fake = convert_table(
-        feature_page_reader=True, page_reader_no_math_pages=True, page_reader_scans=False
+        feature_page_reader=True, page_reader_typed_pages=True, page_reader_scans=False
     )
     assert [(r.page, r.route, r.reason) for r in on.page_routes] == [(0, "r3", "typed_table")]
     assert [r.step for r in fake.requests].count("page_reader") == 1
@@ -943,6 +1143,41 @@ def test_a_typed_page_with_a_table_is_the_readers_when_it_is_on_and_layouts_othe
     assert (record.route, record.outcome) == ("page_reader", "converted")
     words = " ".join(e.text or "" for e in on.elements)
     assert "Reader words only." in words and "Cart number" not in words
+
+
+@pytest.mark.parametrize(
+    ("answer", "cap_usd", "notice"),
+    [
+        (TABLE_ANSWER, 5.0, None),
+        ("no page at all", 5.0, "page_reader_unread"),
+        (TABLE_ANSWER, 0.01, "page_reader_stopped"),  # less than one call holds
+    ],
+)
+def test_a_page_of_plain_words_is_paid_for_once_and_is_never_lost(
+    answer: str, cap_usd: float, notice: str | None
+):
+    """With every typed page the reader's, a page of words is one request and no other step asks
+    about it; when the reader cannot read it, or a cap stops it first, the page is as layout
+    built it, with a note that says so. A blank page is not sent."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    for line in range(12):
+        page.insert_text((72, 80 + 22 * line), f"Cart number {line} runs along the track.")
+    doc.new_page(width=612, height=792)
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=cap_usd, max_calls=100)
+    fake = FakeVisionClient(budget=budget, text_responders={"page_reader": lambda request: answer})
+    on = settings(feature_page_reader=True, page_reader_typed_pages=True, page_reader_scans=False)
+    out = run.convert_pdf(doc.tobytes(), settings=on, client=fake, options=None).result
+
+    assert [(r.page, r.reason) for r in out.page_routes or []] == [(0, "typed_text")]
+    words = " ".join(e.text or "" for e in out.elements)
+    codes = [(n.code, n.page) for n in out.notices if n.code.startswith("page_reader_")]
+    if notice is None:
+        assert [r.step for r in fake.requests] == ["page_reader"]
+        assert "Reader words only." in words and codes == []
+    else:
+        assert "Cart number 0" in words and "Cart number 11" in words
+        assert codes == [(notice, 0)]
 
 
 def typed_page() -> page_type.PageTypeResult:
@@ -969,6 +1204,7 @@ def an_element(kind: Kind, text: str | None = None, reasons: list[str] | None = 
     )
 
 
+PLAIN = an_element(Kind.PARAGRAPH, "plain")
 FIGURE = an_element(Kind.FIGURE)
 TABLE = an_element(Kind.TABLE, "a b")
 GAP = an_element(Kind.PARAGRAPH, f"a {output_chars.GAP} b")  # a glyph the text layer cannot name
@@ -979,19 +1215,22 @@ REGION = an_element(Kind.FIGURE, reasons=[page_type.HANDWRITING_REGION])
 @pytest.mark.parametrize(
     ("elements", "kept", "reasons", "scans_off_takes"),
     [
-        ([an_element(Kind.PARAGRAPH, "plain")], None, [], False),
+        ([PLAIN], None, ["typed_text"], True),
+        ([], None, [], False),  # nothing on it: a blank page, or a page number alone
         ([FIGURE], None, ["typed_figure"], True),
         ([TABLE], None, ["typed_table"], True),
         ([GAP], None, ["text_layer_gaps"], True),
         ([GAP, TABLE, FIGURE], None, ["typed_figure", "typed_table", "text_layer_gaps"], True),
         ([EQUATION, TABLE, FIGURE, GAP], None, ["typed_maths_expression"], True),  # maths wins
         ([REGION], None, ["mixed_handwriting"], False),
+        ([REGION, PLAIN], None, ["mixed_handwriting", "typed_text"], True),
         ([REGION, TABLE], None, ["mixed_handwriting", "typed_table"], True),
         ([], page_type.SCANNED_PAGE, ["scanned_page"], False),
-        ([TABLE], page_type.SCANNED_PAGE, ["scanned_page", "typed_table"], True),
+        # a scan is the person's own choice, whatever layout made of its text layer
+        ([TABLE], page_type.SCANNED_PAGE, ["scanned_page"], False),
     ],
 )
-def test_a_typed_page_the_text_layer_cannot_carry_whole_is_the_readers_with_scans_off(
+def test_every_typed_page_with_something_on_it_is_the_readers_with_scans_off(
     elements: list[Element], kept: str | None, reasons: list[str], scans_off_takes: bool
 ):
     page = typed_page()
@@ -1006,13 +1245,13 @@ def test_a_typed_page_the_text_layer_cannot_carry_whole_is_the_readers_with_scan
             image_coverage=1.0,
         )
     kept_pages = {} if kept is None else {0: kept}
-    routes = reader_route.reader_routes({0: page}, kept_pages, elements, no_maths=True)
+    routes = reader_route.reader_routes({0: page}, kept_pages, elements, typed_pages=True)
     found: list[str] = [reasons_of for r in routes for reasons_of in (r.reason, *r.also)]
     assert found == reasons
     for route in routes:
         assert reader_route.Takes(image_pages=False, scans=False).takes(route) is scans_off_takes
         assert reader_route.Takes(image_pages=True, scans=True).takes(route)
-    # without the setting for pages with no maths, no reason of theirs is given
+    # without the setting for every typed page, no reason of theirs is given
     plain = reader_route.reader_routes({0: page}, kept_pages, elements)
     assert [code for r in plain for code in (r.reason, *r.also)] == [
         code for code in reasons if reader_route.ROUTES[code] != reader_route.R3
@@ -1021,8 +1260,8 @@ def test_a_typed_page_the_text_layer_cannot_carry_whole_is_the_readers_with_scan
 
 
 def paragraphs_across_pages_pdf() -> bytes:
-    """Three typed pages. A paragraph runs from page 1 onto page 2 (the maths page), and another
-    runs from page 2 onto page 3; every line carries a word of its own."""
+    """Three typed pages. A paragraph runs from page 1 onto page 2 (the maths page), in the middle
+    of a word, and another runs from page 2 onto page 3; every line carries a word of its own."""
     doc = pymupdf.open()
 
     def lines(page: pymupdf.Page, top: float, words: list[str], end: str) -> None:
@@ -1031,9 +1270,9 @@ def paragraphs_across_pages_pdf() -> bytes:
             page.insert_text((72, top + 14 * i), f"{word} line of the page{tail}", fontsize=11)
 
     one = doc.new_page(width=612, height=792)
-    lines(one, 100, [f"Zebra{i}" for i in range(8)], " and the")
+    lines(one, 100, [f"Zebra{i}" for i in range(8)], " and the wag-")
     two = doc.new_page(width=612, height=792)
-    lines(two, 100, [f"Lemur{i}" for i in range(3)], " on the ramp.")
+    lines(two, 100, ["ons", "Lemur1", "Lemur2"], " on the ramp.")
     lines(two, 170, [f"Mango{i}" for i in range(3)], " in the end.")
     two.insert_text((72, 260), "v = d / t", fontsize=14)
     lines(two, 300, [f"Quince{i}" for i in range(6)], " and then the")
@@ -1042,8 +1281,10 @@ def paragraphs_across_pages_pdf() -> bytes:
     return doc.tobytes()
 
 
-def a_page_of_several_paragraphs() -> str:
-    """An answer of the size and shape the reader gives a maths page."""
+def a_page_of_several_paragraphs(goes_on: bool) -> str:
+    """An answer of the size and shape the reader gives a maths page, with a table on top. Its first
+    and last words are parts of paragraphs that run over the page's breaks; `goes_on` is whether
+    it says so."""
     words = [
         "the",
         "cart",
@@ -1064,41 +1305,193 @@ def a_page_of_several_paragraphs() -> str:
         for n in range(6)
     )
     return (
-        "<page_html><h1>Reader title</h1>"
+        "<page_html><table><tr><th>Cart</th><th>Mass</th></tr><tr><td>A</td><td>2</td></tr></table>"
+        + "<p>ons of the reader carry \\(m\\) up the ramp.</p>"
         + paras
-        + "<p>\\[v = \\frac{d}{t}\\]</p><p>Reader end of the page.</p></page_html>"
-        + "<page_report>{}</page_report>"
+        + "<p>\\[v = \\frac{d}{t}\\]</p>"
+        + '<p data-src="L8-L13">Reader end of the page and then the</p></page_html>'
+        + "<page_report>"
+        + json.dumps({"continues_from_previous": goes_on, "continues_to_next": goes_on})
+        + "</page_report>"
     )
 
 
-def test_a_page_the_reader_takes_joins_with_nothing_so_its_neighbours_keep_every_line():
-    def convert_three(**kw: Any) -> DocumentResult:
+def test_a_paragraph_over_a_break_beside_a_reader_page_is_joined_when_both_pages_say_so():
+    def convert_three(goes_on: bool, **kw: Any) -> tuple[DocumentResult, str]:
         budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
         fake = FakeVisionClient(
             budget=budget,
-            text_responders={"page_reader": lambda request: a_page_of_several_paragraphs()},
+            text_responders={"page_reader": lambda request: a_page_of_several_paragraphs(goes_on)},
         )
         out = run.convert_pdf(
             paragraphs_across_pages_pdf(), settings=settings(**kw), client=fake, options=None
         )
-        return out.result
+        return out.result, out.result.html
+
+    def spans(result: DocumentResult) -> list[tuple[int, int]]:
+        return [(e.page, e.last_page) for e in result.elements if e.last_page is not None]
 
     def said(result: DocumentResult, word: str) -> int:
         return " ".join(e.text or "" for e in result.elements).count(word)
 
-    off = convert_three()
+    off, _ = convert_three(True)
     assert [(r.page, r.route) for r in off.page_routes] == [(1, "r2")]
-    assert all(said(off, f"Zebra{i}") == 1 for i in range(8))  # (joined, as layout always did)
-    on = convert_three(feature_page_reader=True)
-    assert on.page_routes == off.page_routes
-    # Pages 1 and 3 keep every line, once; page 2 is the reader's and nothing of layout's.
-    assert all(said(on, f"Zebra{i}") == 1 for i in range(8))
-    assert all(said(on, f"wombat{i}") + said(on, f"Walrus{i}") == 1 for i in range(6))
-    assert not any(said(on, f"{w}{i}") for w in ("Lemur", "Mango", "Quince") for i in range(6))
-    assert said(on, "Reader0") == 1 and said(on, "Reader end of the page") == 1
-    assert {e.page for e in on.elements if "Reader" in (e.text or "")} == {1}
-    # The cut at the break is what an image page has: the paragraph is cut where the page ends.
-    assert not any(e.last_page is not None for e in on.elements)
+    joined, html = convert_three(True, feature_page_reader=True)
+    apart, _ = convert_three(False, feature_page_reader=True)
+    assert joined.page_routes == off.page_routes
+    # Layout's own joins with the reader off; the same two with it on; none when it says no.
+    assert spans(off) == spans(joined) == [(0, 1), (1, 2)]
+    assert spans(apart) == []
+    # Every line of pages 1 and 3 is said once either way; page 2 is the reader's alone.
+    for result in (joined, apart):
+        assert all(said(result, f"Zebra{i}") == 1 for i in range(8))
+        assert said(result, "wombat0") == 1
+        assert all(said(result, f"Walrus{i}") == 1 for i in range(1, 6))
+        assert not any(said(result, f"{w}{i}") for w in ("Mango", "Quince") for i in range(6))
+        assert said(result, "Reader0") == 1 and said(result, "ons of the reader") == 1
+    first = next(e for e in joined.elements if "Zebra0" in (e.text or ""))
+    last = next(e for e in joined.elements if "Reader end" in (e.text or ""))
+    assert "and the wagons of the reader carry" in (first.text or "")
+    assert "and then the wombat0 line" in (last.text or "")
+    assert said(apart, "and the wag-") == 1  # as printed
+    # The formula of the later part goes with it and keeps its page; every page marker stands.
+    (formula,) = [e for e in joined.elements if e.parent_id == first.id]
+    assert formula.page == 1 and inline_marker(formula.id) in (first.text or "")
+    assert [html.count(f'id="pagebreak-{n}"') for n in (1, 2, 3)] == [1, 1, 1]
+    # Page 2 left out takes its own words and formula from both paragraphs and no others, however
+    # the join was made; put back, both paragraphs are whole again.
+    for result, own in ((off, ("Mango", "Quince")), (joined, ("Reader0", "Reader end"))):
+        texts = sorted(e.text or "" for e in result.elements)
+        page_edits.omit_page(result, 1, pages=3)
+        assert not any(said(result, word) for word in own)
+        assert all(said(result, f"Zebra{i}") == 1 for i in range(8))
+        assert said(result, "wombat0") == 1
+        assert all(said(result, f"Walrus{i}") == 1 for i in range(1, 6))
+        assert {e.page for e in result.elements} == {0, 2} and spans(result) == []
+        page_edits.restore_page(result, 1)
+        assert sorted(e.text or "" for e in result.elements) == texts
+        assert spans(result) == [(0, 1), (1, 2)]
+
+
+@pytest.mark.parametrize(
+    ("tail", "under", "head", "joined"),
+    [
+        ("toward the", "", "far end of the rail.", True),
+        # A footnote written as a paragraph: which of the two goes on is not known.
+        (
+            "toward the",
+            "<p>1 See the manual for the mass of each cart</p>",
+            "far end of the rail.",
+            False,
+        ),
+        # A word the reader doubts is shown beside its own page.
+        (
+            "toward the",
+            "",
+            'far end of the <mark class="unsure" data-alt="nail">rail</mark>.',
+            False,
+        ),
+        # A part somebody has to decide about can be kept as its picture, which is of one page.
+        ("[illegible] toward the", "", "far end of the rail.", False),
+    ],
+)
+def test_a_paragraph_over_a_break_between_scans_is_joined_only_when_nothing_is_unclear(
+    tail: str, under: str, head: str, joined: bool
+):
+    def page(html: str, **says: bool) -> str:
+        return f"<page_html>{html}</page_html><page_report>{json.dumps(says)}</page_report>"
+
+    answers = iter(
+        [
+            page(f"<p>The cart rolls {tail}</p>{under}", continues_to_next=True),
+            page(f"<p>{head}</p><p>It stops.</p>", continues_from_previous=True),
+        ]
+    )
+    doc = pymupdf.open(stream=scan_pdf())
+    doc.insert_pdf(pymupdf.open(stream=scan_pdf()))
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    result = run.convert_pdf(
+        doc.tobytes(),
+        settings=settings(feature_page_reader=True),
+        client=FakeVisionClient(
+            budget=budget, text_responders={"page_reader": lambda request: next(answers)}
+        ),
+        options=ConversionOptions(image_pages=True),
+        concurrency=1,
+    ).result
+    cart = next(e for e in result.elements if "The cart rolls" in (e.text or ""))
+    assert ("far end of the rail" in (cart.text or "")) is joined
+    # Only a paragraph that needed a decision has a picture of its own to be kept as: any other
+    # keeps its words.
+    fix = result.fix_for(cart.id)
+    if fix is not None and fix.review != "required":
+        with pytest.raises(review.ReviewInvalid):
+            review.apply_review(result, cart.id, "reject", {})
+        fix.status = Status.REJECTED  # a decision stored while the choice was offered
+        assert "The cart rolls" in unescape(review.rerender_html(result, {}))
+        assert not checked.of_result(result).converted.pictures
+
+
+@pytest.mark.parametrize(
+    ("printed", "head", "joined"),
+    [
+        (
+            "",
+            "<ul><li data-src='L1'>far end of the rail.</li><li data-src='L2'>It stops.</li></ul>",
+            True,
+        ),
+        ("", "<p data-src='L1'>far end of the rail.</p>", True),
+        (
+            "- ",
+            "<ul><li data-src='L1'>far end of the rail.</li><li data-src='L2'>It stops.</li></ul>",
+            False,
+        ),
+        (
+            "",
+            "<ol><li data-src='L1' data-label='2.'>far end of the rail.</li></ol>",
+            False,
+        ),
+    ],
+)
+def test_a_list_item_over_a_break_is_joined_unless_the_page_prints_a_marker_for_the_rest(
+    printed: str, head: str, joined: bool
+):
+    """The reader writes the rest of an item as an item or as a paragraph; which it is, is what
+    the page prints."""
+    doc = pymupdf.open()
+    for lines in (
+        ["- The timer runs on the bench.", "- The cart rolls toward the"],
+        [f"{printed}far end of the rail.", "- It stops."],
+    ):
+        page = doc.new_page(width=612, height=792)
+        for i, line in enumerate(lines):
+            indent = 0 if line.startswith("- ") else 9
+            margin = 72 + 25 * doc.page_count  # (of its own on every page)
+            page.insert_text((margin + indent, 100 + 16 * i), line, fontsize=11)
+
+    def answer(html: str, **says: bool) -> str:
+        return f"<page_html>{html}</page_html><page_report>{json.dumps(says)}</page_report>"
+
+    first = (
+        "<ul><li data-src='L1'>The timer runs on the bench.</li>"
+        "<li data-src='L2'>The cart rolls toward the</li></ul>"
+    )
+    answers = iter(
+        [answer(first, continues_to_next=True), answer(head, continues_from_previous=True)]
+    )
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    result = run.convert_pdf(
+        doc.tobytes(),
+        settings=settings(feature_page_reader=True, page_reader_typed_pages=True),
+        client=FakeVisionClient(
+            budget=budget, text_responders={"page_reader": lambda request: next(answers)}
+        ),
+        options=None,
+        concurrency=1,
+    ).result
+    cart = next(e for e in result.elements if "The cart rolls" in (e.text or ""))
+    assert ("far end of the rail" in (cart.text or "")) is joined
+    assert cart.kind is Kind.LIST_ITEM
 
 
 def test_a_maths_page_of_another_size_is_built_in_its_own_frame():
@@ -1181,21 +1574,24 @@ MATRIX_ANSWER = (
     '<span class="tn" data-kind="look">margin note</span></p>'
     '<p>Pour <mark class="unsure" data-alt="three">five</mark> cups.</p>'
     '<p data-medium="handwritten">Pencil words.</p>'
-    '<ol><li data-label="(a)">First item</li><li>Second item</li></ol>'
+    '<ol><li data-label="(a)">First item</li><li>Second item</li>'
+    '<li data-medium="handwritten">Pencil item</li></ol>'
     "<p>\\[ a = b + c \\]</p>"
     '<table class="data"><thead><tr><th>cup</th><th>count</th></tr></thead><tbody><tr>'
-    '<td>tea</td><td>cellword <span class="tn" data-kind="look">cell look</span></td></tr>'
+    '<td>tea \\(q\\)</td><td>cellword <span class="tn" data-kind="look">cell look</span></td></tr>'
     "</tbody></table>"
     '<figure data-role="plot" data-enough="no" data-needs="read the slope">'
     '<figcaption>Fig 1 Steam <span class="blank">___</span> capword</figcaption>'
     '<p class="summary">A rising line.</p>'
-    '<div class="long">It rises from zero.</div>'
+    '<div class="long">It rises from zero.<ul><li>stem<ul><li>leaf</li></ul></li></ul></div>'
     '<ul class="facts"><li data-kind="label" data-basis="printed">axis t</li>'
     '<li data-kind="value" data-basis="estimated">about 3 at the end</li></ul></figure>'
     '<pre data-kind="algorithm">for x in xs do\n  y = x\nend for</pre>'
     '<pre data-kind="program">x = 1\nprint(x)</pre>'
     "<aside>Footnote words.</aside>"
-    "<dl><dt>Term</dt><dd>Meaning words.</dd></dl>"
+    "<dl><dt><code>Term</code> \\(m \\times n\\) "
+    '<span class="tn" data-kind="look">term look</span></dt>'
+    "<dd>Meaning words.</dd></dl>"
     "</page_html>"
     '<page_report>{"page_label": "LABEL"}</page_report>'
 )
@@ -1219,11 +1615,7 @@ def figure_fields(result: DocumentResult) -> str | None:
         "read the slope",
         False,
     )
-    if not ok:
-        return "the figure's role, need and enough on its decision"
-    # A fact the reader only estimated waits for a reviewer: the student's page has the printed
-    # one only.
-    return "an estimated fact is on the page" if "about 3 at the end" in result.html else None
+    return None if ok else "the figure's role, need and enough on its decision"
 
 
 def raised_doubt(result: DocumentResult) -> str | None:
@@ -1247,7 +1639,7 @@ READER = {
             "listen": ("Equation: a equals b plus c",),
         }
     ],
-    "table_cell": [said("cellword")],
+    "table_cell": [said("cellword"), {"listen": ("tea q",)}],
     "figure": [
         {
             "html": ('raw:alt="A rising line."',),
@@ -1256,13 +1648,23 @@ READER = {
             "listen": ("A rising line.",),
         },
     ],
-    "figure_details": [said("It rises from zero.", "axis t"), figure_fields],
+    "figure_details": [
+        said("It rises from zero.", "stem", "leaf", "axis t", "about 3 at the end"),
+        {"html": ("raw:<li>stem<ul><li>leaf</li></ul></li>",)},  # a tree is read as a tree
+        figure_fields,
+    ],
     "algorithm": [said("for x in xs do")],
     "program": [said("print(x)")],
-    "footnote_glossary": [said("Footnote words.", "Meaning words.")],
+    "footnote_glossary": [
+        said("Footnote words.", "Meaning words."),
+        {"html": ("term look end note Meaning words.",), "listen": ("m times n",)},
+    ],
     "notes": [said("Transcriber's note: margin note end note", "cell look end note")],
     "doubts": [said("five"), raised_doubt],
-    "medium": [said("Handwritten text follows.", "Pencil words.", "Printed text follows.")],
+    "medium": [
+        said("Handwritten text follows.", "Pencil words.", "Printed text follows."),
+        {"listen": ("Handwritten text follows. Pencil item",)},
+    ],
     "styles": [STYLES],
     "struck": [said("deleted: struck end deleted")],
     "blanks": [said("blank", "Checkbox, not checked:", "Fig 1 Steam blank capword")],
@@ -1386,7 +1788,10 @@ def matrix_review() -> Any:
 
 
 # What a producer says where its page's words are not the page reader's.
-WORDS = {"layout": {"footnote_glossary": [said("Footnote words.")]}}
+WORDS = {
+    "layout": {"footnote_glossary": [said("Footnote words.")], "table_cell": [said("cellword")]},
+    "image_page": {"table_cell": [said("cellword")]},
+}
 CANNOT = {
     "layout": {
         "equation": "layout finds the box; the reading is the equation step's, a model call",
@@ -1477,3 +1882,50 @@ def test_every_producer_keeps_what_it_makes_through_html_word_epub_and_listen(pr
     result = PRODUCERS[producer]().result
     lost = {name: found for name, probes in expected.items() if (found := missing(result, probes))}
     assert not lost, lost
+
+
+READS, OTHER = "claude-sonnet-5-6", "claude-opus-5-6"
+
+
+@pytest.mark.parametrize(
+    ("fake", "asked", "reason"),
+    [
+        ({"fail_models": {READS: "refused"}}, [READS, OTHER], ""),
+        ({"fail_models": {READS: "refused", OTHER: "refused"}}, [READS, OTHER], "model:refused"),
+        (
+            {"fail_models": {READS: "refused"}, "text_outcomes": {"page_reader": "cut_off"}},
+            [
+                READS,
+                OTHER,
+                OTHER,
+                OTHER,
+            ],  # the page, then its halves, of who answered
+            "halves_failed",
+        ),
+    ],
+)
+def test_a_page_its_model_refuses_is_asked_once_of_another_and_recorded_under_it(
+    fake: dict[str, Any], asked: list[str], reason: str
+):
+    client = FakeVisionClient(
+        text_responders={
+            "page_reader": lambda request: FIGURES_ANSWER,
+            "page_reader_figure": lambda request: CLOSE_UP,
+        },
+        **fake,
+    )
+    outcome = page_reader_pass.read_pages(
+        client,
+        settings(anthropic_step_models={"page_reader": READS}),
+        scan_pdf(),
+        [0],
+        {},
+        box_default=(0, 0, 612, 792),
+    )[0]
+    reader = [r for r in client.requests if r.step == "page_reader"]
+    assert [r.model for r in reader] == [c.model for c in outcome.calls] == asked
+    assert reader[0] == dataclasses.replace(reader[1], model=READS)  # the reader's own request
+    assert (outcome.reason, outcome.model) == (reason, OTHER)
+    assert (outcome.built is not None) is (reason == "")
+    if outcome.built is not None:
+        assert {r.model for r in client.requests if r.step == "page_reader_figure"} == {OTHER}

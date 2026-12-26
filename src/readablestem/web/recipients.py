@@ -98,7 +98,10 @@ class Material:
     production, for a row stated before it is on; from `stated` until it is on, the privacy
     page lists it as a coming change with this day, and a production start that turns it on
     earlier is refused. `whole_pages`: it is a picture of a whole page, not
-    of a part of one. `to` is filled by `sent_material`."""
+    of a part of one. `replaces`: the rows this one covers, not listed as sent while it is on
+    (the privacy page's dated list keeps them, `stated_material`); `rewords`: what other rows say
+    while it is on, as (key, fields), so that no two rows on one page contradict each other.
+    `to` is filled by `sent_material`."""
 
     key: str
     switches: tuple[str, ...]
@@ -111,6 +114,8 @@ class Material:
     whole_pages: bool = False
     to: tuple[str, ...] = ()
     starts: date | None = None
+    replaces: tuple[str, ...] = ()
+    rewords: tuple[tuple[str, dict[str, Any]], ...] = ()
 
     @property
     def stated_text(self) -> str:
@@ -200,22 +205,50 @@ MATERIALS: tuple[Material, ...] = (
         whole_pages=True,
     ),
     Material(
-        key="page_reader_no_math",
-        switches=("page_reader_no_math_pages",),
-        what="A picture of each typed page with no math that holds a table or a figure, or "
-        "characters the file gives no reading for, with the page's own text, for the "
-        "tool to read the page; and, for a figure that needs a closer look, a larger picture "
-        "of that figure.",
-        stored="The page as read, its text, its tables and figure descriptions, is kept with "
-        "the document, and what it read that needs your decision is shown to you to decide.",
+        key="page_reader_typed",
+        switches=("page_reader_typed_pages",),
+        what="A picture of every page of a PDF, with the page's own text, for the tool to read "
+        "the page; and, for a figure that needs a closer look, a larger picture of that figure. "
+        "A file that is made into a PDF to be converted is sent the same way. "
+        "A page with nothing on it is not sent, and scanned and handwritten pages are sent only "
+        "when you ask for them to be converted.",
+        stored="The page as read, its text, its equations, tables and figure descriptions, is "
+        "kept with the document, and what it read that needs your decision is shown to you "
+        "to decide.",
         short="page pictures",
-        label="Pictures of typed pages with a table or a figure and no math that the tool takes",
-        vendor=(("also", "pictures of typed pages with a table or a figure that the tool reads"),),
-        # Not stated in public yet, so no date: the route (R3) is built and measured (wave 18)
-        # and off in production. A production start with the switch on is refused while this
-        # row has no date; it gets `stated` and `starts` with the notice that announces it.
-        stated=None,
+        label="Pictures of every page of a PDF, with their text, and of figures",
+        vendor=(("also", "pictures of every page of a PDF, with its text, that the tool reads"),),
+        # To be stated in public as a coming change before the switch goes on in production
+        # (privacy.html, "Changes to this notice": before it takes effect).
+        stated=date(2026, 12, 24),
+        starts=date(2026, 12, 26),
         whole_pages=True,
+        # While it is on, the pages the row above names are among these, and the other rows say
+        # what they still send beside them.
+        replaces=("page_reader",),
+        rewords=(
+            (
+                "reading_order",
+                {
+                    "what": "For a page of a PDF the tool could not read from its picture, that "
+                    "picture again, with the page's lines of text as a numbered list, so a model "
+                    "can say which lines belong together and in what order to read them.",
+                    "stored": "Only the grouping and the order that come back are used; the text "
+                    "of such a page stays the text of your file, and what is kept is counts.",
+                    "vendor": (),
+                },
+            ),
+            (
+                "page_reader_scans",
+                {
+                    "what": "If you check “Convert scanned or handwritten pages”, the tool also "
+                    "takes each scanned or handwritten page, and each page of drawings with no "
+                    "text it can use: a picture of the whole page, with any text the file holds "
+                    "for it, and a larger picture of a figure that needs a closer look, to read "
+                    "it.",
+                },
+            ),
+        ),
     ),
     Material(
         key="page_reader_scans",
@@ -279,9 +312,19 @@ def material_on(material: Material, settings: Settings) -> bool:
 
 def sent_material(settings: Settings) -> list[Material]:
     """Every kind of material these settings send to a model, each with the company that
-    receives it (`to`): the model provider."""
+    receives it (`to`): the model provider. A row that is on may cover others and say how the
+    rest read beside it (`Material.replaces`, `Material.rewords`)."""
     vendor = model_vendor(settings)
-    return [replace(m, to=(vendor,)) for m in MATERIALS if material_on(m, settings)]
+    on = [m for m in MATERIALS if material_on(m, settings)]
+    covered = {key for m in on for key in m.replaces}
+    said = {key: fields for m in on for key, fields in m.rewords}
+    return [replace(m, to=(vendor,), **said.get(m.key, {})) for m in on if m.key not in covered]
+
+
+def stated_material(settings: Settings) -> list[Material]:
+    """Every row that is on, the ones another row covers included, for the privacy page's list
+    of the day each kind was first named there."""
+    return [m for m in MATERIALS if material_on(m, settings)]
 
 
 def coming_material(settings: Settings) -> list[Material]:
@@ -354,12 +397,15 @@ def material_context(settings: Settings) -> dict[str, Any]:
     sent = sent_material(settings)
     return {
         "sent_material": sent,
+        "stated_material": stated_material(settings),
         "coming_material": coming_material(settings),
         "vendor_sentence": vendor_sentence(settings),
         # The short names, for the one-line notes: "equation and figure images and nearby
         # text and page pictures".
         "sent_short": _join(list(dict.fromkeys(m.short for m in sent if m.short))),
         "whole_pages_sent": any(m.whole_pages for m in sent),
+        # A page is read from its picture (text comes back), not only put in order.
+        "pages_read": any(m.whole_pages and m.key != "reading_order" for m in sent),
         "notation_words": notation_words(settings),
     }
 
@@ -397,7 +443,6 @@ def privacy_context(settings: Settings) -> dict[str, Any]:
         **office_convert.office_context(
             office_convert.input_kinds(settings), settings.feature_word_source
         ),
-        "email_login_on": settings.email_login_enabled,
         # LaTeX source uploads: the route narrows this to "and the sandbox probe passed"; the
         # launch checks read the setting, which is what a start would turn on.
         "latex_source": settings.feature_latex_source,

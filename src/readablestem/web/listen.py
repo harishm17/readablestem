@@ -29,14 +29,16 @@ import logging
 import re
 import unicodedata
 from collections import OrderedDict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from html import escape
 from html.parser import HTMLParser
 from threading import Lock
 
-from readablestem.core.types import Kind
+from readablestem.core.types import Element, Fix, Kind
 from readablestem.pipeline import script_marks
+from readablestem.pipeline.image_page import READER_READING_CODE
 from readablestem.web.mathml import try_sanitize_mathml
 from readablestem.web.messages import KIND_LABELS, LISTEN_LABELS
 
@@ -49,6 +51,7 @@ CACHE_SIZE = 32
 
 # What an unreadable equation is called, so the transcript never goes quiet about one.
 NO_READING = "no spoken reading available"
+BLANK = "blank"  # said for a table cell with nothing in it, as a screen reader says it
 NO_DESCRIPTION = "no description"  # said for a picture with no alt text
 
 
@@ -221,9 +224,14 @@ _BEFORE_KINDS = frozenset({"title", "language", "skip-link"})
 _SPACE = re.compile(r"\s+")
 
 
-_BEFORE_PUNCT = re.compile(r" ([.,;:!?)])")
+_BEFORE_PUNCT = re.compile(r" ([,;:!?.)])(?=[\s,;:!?)\]\"'”\u2019]|$)")
 BREAK = "\ue000"  # a <br> inside text: a pause, said as a comma unless punctuation is there
 _BREAKS = re.compile(rf"(?:\s*{BREAK})+\s*")
+# The start and end of a formula inside text: two with only a space between them stand apart on
+# the page, and said without a pause they are one ("C sub V equals V c sub V n V equals N").
+_MATH, _END_MATH = "\ue005", "\ue006"
+_APART = re.compile(rf"{_END_MATH}\s+{_MATH}|\u2003")  # (an em space is a wide gap in a line)
+_MATH_MARK = re.compile(f"[{_MATH}{_END_MATH}]")
 _PAUSE = re.compile(rf"([.,;:!?])?{BREAK}")
 
 
@@ -251,12 +259,24 @@ def _script_words(text: str) -> str:
     return _SCRIPT_MARK.sub(lambda m: f" {_SCRIPT_WORDS[m.group(0)]} ", text)
 
 
+_FOOTNOTE_MARK = re.compile(r"(\d{1,3}|[*∗†‡§¶]+)[.)]?\s+")  # noqa: RUF001
+
+
+def _links_back(node: Node) -> bool:
+    return node.get("role") == "doc-backlink" or any(
+        _links_back(child) for child in node.children if isinstance(child, Node)
+    )
+
+
+_LEFT_MARK = re.compile(r"^[.,;:](?:\s+|$)")
+
+
 def _words(text: str) -> str:
     # Superscript characters (a table cell's or a caption's "10⁸") are said as a <sup> is.
     text = script_marks.RAISED_RUN.sub(
         lambda m: f"\ue001{unicodedata.normalize('NFKC', m[0])}\ue002", text
     )
-    text = _script_words(text)
+    text = _MATH_MARK.sub("", _APART.sub(BREAK, _script_words(text)))
     text = _BREAKS.sub(BREAK, _SPACE.sub(" ", text)).strip(f" {BREAK}")
     text = _PAUSE.sub(lambda m: f"{m.group(1) or ','} ", text)
     return _BEFORE_PUNCT.sub(r"\1", _SPACE.sub(" ", text).strip())
@@ -395,7 +415,7 @@ class _Transcript:
     ) -> None:
         if self.full:
             return
-        if len(self.items) >= MAX_ITEMS:
+        if len(self.items) >= self._most:
             self.full = True
             note = "The transcript stops here; the file goes on."
             role = LISTEN_LABELS["note"]
@@ -422,7 +442,8 @@ class _Transcript:
         )
 
     def paragraph(self, text: str, kind: str = "paragraph", role: str = _PARAGRAPH) -> None:
-        text = _words(text)
+        # (a mark that ends the formula printed above these words is not one of them)
+        text = _LEFT_MARK.sub("", _words(text))
         held = self._held
         self._held = set()
         if not text:
@@ -464,7 +485,7 @@ class _Transcript:
         tag = node.tag
         if tag == "math":
             self._held.add("equation")
-            return f" {self.math_speech(node) or NO_READING} "
+            return f" {_MATH}{self.math_speech(node) or NO_READING}{_END_MATH} "
         if tag == "br":
             return BREAK
         if tag == "img":
@@ -536,7 +557,7 @@ class _Transcript:
                 run.clear()
 
         for child in node.children:
-            if isinstance(child, str) or (child.tag in INLINE and not self._block_like(child)):
+            if isinstance(child, str) or not self._stands(child):
                 run.append(child)
                 continue
             flush()
@@ -610,7 +631,7 @@ class _Transcript:
                 self.add(LISTEN_LABELS["page-break"], node.get("aria-label"), "page-break")
             return
         if tag == "pre":
-            return self.add(LISTEN_LABELS["code"], self._plain(node), "code")
+            return self.code(self._plain(node))
         if tag == "blockquote":
             self.add(LISTEN_LABELS["quote"], "", "quote")
             self.walk(node, depth)
@@ -629,10 +650,30 @@ class _Transcript:
             return self.equation_block(node)
         if node.has_class("flagged"):
             return self.flagged(node, depth)
+        if role == "doc-footnote":
+            return self.footnote(node, depth)
         if role == "note" and tag != "p":
-            self.add(LISTEN_LABELS["note"], "", "note")
-            return self.walk(node, depth)
+            with self.speaking(node):
+                self.add(LISTEN_LABELS["note"], "", "note")
+                return self.walk(node, depth)
         self.container(node)
+
+    @contextmanager
+    def speaking(self, node: Node) -> Generator[None]:
+        """What is added inside is in the language of `node`, and a change to another one and
+        back is said."""
+        was, lang = self.lang, node.get("lang")
+        changed = bool(lang) and _primary(lang) != _primary(self.lang or lang)
+        label = LISTEN_LABELS["language-change"]
+        if changed:
+            name = _language_name(lang)
+            self.add(label, name, "language", say=f"Language changes to {name}")
+        self.lang = lang or was
+        yield
+        if changed:
+            back = _language_name(was) if was else "the page language"
+            self.add(label, back, "language", say=f"Language changes back to {back}")
+        self.lang = was
 
     def container(self, node: Node) -> None:
         landmark = _ROLE_LANDMARKS.get(node.get("role")) or _LANDMARKS.get(node.tag)
@@ -648,43 +689,59 @@ class _Transcript:
         name = self.name_of(node) if landmark else ""
         if landmark:
             self.add(landmark, name, "landmark", say=f"{landmark}, {name}" if name else landmark)
-        was, was_label = self.lang, self._label
-        lang = node.get("lang")
-        changed = bool(lang) and _primary(lang) != _primary(self.lang or lang)
-        if changed:
-            self.add(
-                LISTEN_LABELS["language-change"],
-                _language_name(lang),
-                "language",
-                say=f"Language changes to {_language_name(lang)}",
-            )
-        if lang:
-            self.lang = lang
-        self._label = None if node.tag in ("ul", "ol") else was_label
-        sectioned = self._sectioned
-        self._sectioned = sectioned or node.tag in ("article", "section", "aside", "nav", "main")
-        self.walk(node, 0)
-        self._sectioned = sectioned
-        self._label = was_label
-        if changed:
-            back = _language_name(was) if was else "the page language"
-            self.add(
-                LISTEN_LABELS["language-change"],
-                back,
-                "language",
-                say=f"Language changes back to {back}",
-            )
-        self.lang = was
+        was_label, sectioned = self._label, self._sectioned
+        with self.speaking(node):
+            self._label = None if node.tag in ("ul", "ol") else was_label
+            self._sectioned = sectioned or node.tag in (
+                "article", "section", "aside", "nav", "main",
+            )  # fmt: skip
+            self.walk(node, 0)
+            self._sectioned = sectioned
+            self._label = was_label
 
     _sectioned = False
+    _most = MAX_ITEMS
     _lists = 0  # lists open around this point
 
     def _plain(self, node: Node) -> str:
+        """The words of a piece of code as they stand, its maths as it is spoken."""
         return "".join(
-            c if isinstance(c, str) else self._plain(c)
+            c
+            if isinstance(c, str)
+            else f" {self.math_speech(c, c.get('id')) or NO_READING} "
+            if c.tag == "math"
+            else self._plain(c)
             for c in node.children
             if not isinstance(c, Node) or c.tag not in SKIPPED
         )
+
+    def code(self, text: str) -> None:
+        """A program is heard line by line, as a screen reader reads it: a comma said at a line's
+        end is taken for one of the program's own."""
+        lines = [line for line in text.split("\n") if line.strip()]
+        role, n = LISTEN_LABELS["code"], len(lines)
+        self._most += max(0, n - 1)  # (one block of the file, however many lines)
+        for i, line in enumerate(lines, 1):
+            place = f"{role} line {i} of {n}" if n > 1 else role
+            opening = f"{role}, {n} lines: " if n > 1 else f"{role}: "
+            said = f"{opening}{_words(line)}" if i == 1 else _words(line)
+            self.add(place, line, "code", say=said)
+
+    def footnote(self, node: Node, depth: int) -> None:
+        """A footnote says what it is and its mark ("Footnote 12: ..."), or the mark is heard as
+        the first word of the note ("12 litres"). A number is its mark only where the note
+        links back to it: "100 mL of water is used" starts with an amount."""
+        with self.speaking(node):
+            first = len(self.items)
+            self.walk(node, depth)
+        if first < len(self.items) and self.items[first].kind == "paragraph":
+            item, role = self.items[first], LISTEN_LABELS["footnote"]
+            mark = _FOOTNOTE_MARK.match(item.text)
+            if mark and mark[1].isdigit() and not _links_back(node):
+                mark = None
+            text = item.text[mark.end() :] if mark else item.text
+            role = f"{role} {mark[1]}" if mark else role
+            self.items[first] = replace(item, role=role, text=text, say=f"{role}: {text}")
 
     def heading(self, node: Node, level: int) -> None:
         self._held = set()
@@ -716,9 +773,17 @@ class _Transcript:
         for child in node.children:
             if isinstance(child, Node) and child.tag in ("dt", "dd"):
                 role = LISTEN_LABELS["term" if child.tag == "dt" else "definition"]
-                self.add(role, self.inline(child), "paragraph", held=self._take_held())
+                blocks = next((i for i, c in enumerate(child.children) if self._stands(c)), None)
+                words = Node(child.tag, child.attrs, child.children[:blocks])
+                self.add(role, self.inline(words), "paragraph", held=self._take_held())
+                if blocks is not None:  # (a second paragraph, a list, a table in the definition)
+                    self.walk(Node(child.tag, child.attrs, child.children[blocks:]), depth + 1)
             elif isinstance(child, Node):
                 self.block(child, depth + 1)
+
+    def _stands(self, child: Node | str) -> bool:
+        """Is it a block, not a part of the words around it?"""
+        return isinstance(child, Node) and (child.tag not in INLINE or self._block_like(child))
 
     def _take_held(self) -> set[str]:
         held, self._held = self._held, set()
@@ -741,7 +806,7 @@ class _Transcript:
             first = self._marker_at = len(self.items)
             self._marker = marker
             self.walk(entry, depth)
-            if self._marker and not self.full and len(self.items) < MAX_ITEMS:
+            if self._marker and not self.full and len(self.items) < self._most:
                 # The item starts with something that is not words (an equation, a table, a
                 # list of its own): its number is said by itself, before it.
                 self.add(label, marker, "list-item", say=marker)
@@ -857,15 +922,16 @@ class _Transcript:
             if child.tag == "caption":
                 caption = _words(self.inline(child))
                 break
-        rows = grid.rows
+        body = grid.body_rows()
         columns = grid.columns
-        size = f"{_plural(len(rows), 'row')}, {_plural(columns, 'column')}"
+        # The rows counted are the ones read out below ("Row 1 of 8"); the header row is said
+        # as the column headers.
+        size = f"{_plural(len(body) or len(grid.rows), 'row')}, {_plural(columns, 'column')}"
         heads = [h for c in range(columns) if (h := self.column_name(grid, c))]
         said = f"{caption}, {size}" if caption else size
         if heads:
             said += ". Column headers: " + ", ".join(heads)
         self.add(_TABLE, said, "table", say=f"{_TABLE}, {said}", thing=_thing_table(node))
-        body = grid.body_rows()
         for number, r in enumerate(body[: self.max_rows], 1):
             self.add(
                 f"{LISTEN_LABELS['row']} {number} of {len(body)}", self.row_words(grid, r), "table",
@@ -880,20 +946,32 @@ class _Transcript:
         texts = (_words(self.inline(h.node)) for h in grid.column_header_cells(col))
         return " ".join(dict.fromkeys(t for t in texts if t))
 
+    def columns_name(self, grid: _Grid, cell: _Cell) -> str:
+        """The columns a body cell stands under: each of two, the first and the last of more,
+        and none for a cell across the whole table (it heads the rows below it)."""
+        columns = range(cell.col, cell.col + cell.cols)
+        if cell.cols > 1 and cell.cols >= grid.columns:
+            return ""
+        names = list(dict.fromkeys(h for c in columns if (h := self.column_name(grid, c))))
+        if len(names) < 2:
+            return "".join(names)
+        return f"{names[0]} {'and' if len(names) == 2 else 'to'} {names[-1]}"
+
     def row_words(self, grid: _Grid, r: int) -> str:
-        parts: list[str] = []
-        for cell in grid.row_header_cells(r):
-            if text := _words(self.inline(cell.node)):
-                parts.append(text)
-        for cell in grid.cells_in_row(r):
-            if cell.header and cell.row_header:
+        parts: list[tuple[str, bool]] = []  # (words, those of a header), in the row's order
+        filled = False
+        for cell in grid.cells_over_row(r):
+            words = _words(self.inline(cell.node))
+            if cell.row_header:
+                filled = filled or (bool(words) and len(parts) > 0 and not parts[-1][1])
+                parts += [(words, True)] if words else []
                 continue
-            value = _words(self.inline(cell.node))
-            if not value:
-                continue
-            names = self.column_name(grid, cell.col)
-            parts.append(f"{names}: {value}" if names else value)
-        return "; ".join(parts) if parts else "empty row"
+            names = self.columns_name(grid, cell)
+            filled = filled or bool(words)
+            parts.append((f"{names}: {words or BLANK}" if names else words or BLANK, False))
+        # (a label and its one empty cell: a line of a form to fill in)
+        filled = filled or [header for _, header in parts] == [True, False]
+        return "; ".join(words for words, header in parts if header or filled) or "empty row"
 
 
 # ----------------------------------------------------------------- the thing itself (F-465)
@@ -1014,11 +1092,13 @@ class _Grid:
             if c.column_header and c.col <= col < c.col + c.cols and c.row < self.header_rows
         ]  # fmt: skip
 
-    def row_header_cells(self, r: int) -> list[_Cell]:
-        return [c for c in self.cells if c.row_header and c.row <= r < c.row + c.rows]
-
     def cells_in_row(self, r: int) -> list[_Cell]:
         return sorted((c for c in self.cells if c.row == r), key=lambda c: c.col)
+
+    def cells_over_row(self, r: int) -> list[_Cell]:
+        """The cells of a row, those that reach down into it from a row above included."""
+        over = (c for c in self.cells if c.row <= r < c.row + c.rows)
+        return sorted(over, key=lambda c: c.col)
 
     def body_rows(self) -> list[int]:
         return [r for r in self.rows if r >= self.header_rows]
@@ -1216,6 +1296,15 @@ class Hear:
     b_lead: str = ""
 
 
+def text_layer_unknown(element: Element | None, fix: Fix) -> bool:
+    """An equation the page reader read on a page that has a text layer, stored without the
+    words the PDF has for it: it stands in a paragraph of words, or was made before they were
+    kept. "Nothing" would be a false statement about the PDF."""
+    return not (element is not None and (element.text or "").strip()) and any(
+        c.code == READER_READING_CODE for c in fix.checks
+    )
+
+
 def hear_for(
     kind: str,
     *,
@@ -1227,12 +1316,15 @@ def hear_for(
     text_layer: str = "",
     mathml: str | None = None,
     source: str = "PDF",
+    text_unknown: bool = False,
 ) -> Hear | None:
     """The spoken forms of a decision's proposal, or None when it has none worth playing
     (a table, a paragraph, an equation with no reading). The equation's reading is the
     one "Read aloud roughly as" shows (`speakable`); the PDF's is `speech_diff
     .read_text_layer`, the same speech rules applied to the text layer. `source` is what
-    the document was made from, in the words about it (`checked_words.source_noun`)."""
+    the document was made from, in the words about it (`checked_words.source_noun`). `text_unknown`:
+    no text layer was kept for the equation, which is not the same as the file having none
+    (`text_layer_unknown`): only the proposal is read."""
     if kind == "equation":
         said = speakable(speech)
         if not said and mathml:
@@ -1248,8 +1340,8 @@ def hear_for(
         from readablestem.web.speech_diff import read_text_layer
 
         pdf = speakable(read_text_layer(text_layer)) if text_layer else ""
-        if text_layer and not pdf:
-            return Hear(said, "Converted page")  # too long or unreadable to say the PDF's
+        if not pdf and (text_layer or text_unknown):
+            return Hear(said, "Converted page")  # nothing true to say of the PDF's own text
         return Hear(said, "Converted page", pdf or "nothing", f"{source} text")
     if kind == "figure":
         if decorative:

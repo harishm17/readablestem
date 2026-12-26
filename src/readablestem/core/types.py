@@ -165,9 +165,6 @@ class Check(BaseModel):
     passed: bool
     severity: Literal["error", "warning"] = "error"
     code: str | None = None  # category when it fails, e.g. "unknown_command"
-    # The check compared the reading with characters the PDF draws as outlines (decoded by
-    # the layout), not with text the PDF stores: only the sentence that explains it differs.
-    drawn: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 Step = Literal[
@@ -491,8 +488,9 @@ TYPE_OF_ROLE: dict[str, FigureType] = {
 INFORMATIVE_ROLES = frozenset({"data-graph", "plot", "diagram", "table-image", "text-image"})
 COMPLEX_ROLES = frozenset({"data-graph", "plot", "diagram"})
 # Where a value in a figure comes from. "printed": written on the page, typed or by hand; it
-# is content. "estimated": read off gridlines or positions; it waits for a reviewer.
-# "reviewed": an estimated value a reviewer chose to add; it is written, as an approximation.
+# is content. "estimated": read off gridlines or positions; it is written too, and said to be
+# approximate. "reviewed": a line a reviewer wrote, or (results stored before render 17) an
+# estimated value a reviewer added; its table is still captioned as approximate.
 ValueBasis = Literal["printed", "estimated", "reviewed"]
 FactKind = Literal["label", "entity", "relation", "value"]
 # Why a figure is decoration, beyond the model's word (`pipeline.decoration`, WS6.4): its
@@ -509,14 +507,6 @@ class Fact(BaseModel):
     kind: FactKind | None = Field(default=None, exclude_if=lambda v: v is None)
     basis: ValueBasis | None = Field(default=None, exclude_if=lambda v: v is None)
 
-    @property
-    def waits(self) -> bool:
-        """An estimated value (a number read off gridlines or positions) waits for a reviewer;
-        a fact whose kind is not given counts as one. Labels, entities and relations whose
-        basis is "estimated" are where the drawing puts things, said roughly in their words
-        ("about a sixth of the way along"): they are the description and are written."""
-        return self.basis == "estimated" and self.kind in (None, "value")
-
 
 # What became of the page reader's close-up call for one figure (`CropRead.outcome`): "replaced"
 # (its figure is the one shipped), or why the reader's own figure stands: "cut_off" (the answer
@@ -532,6 +522,7 @@ CropOutcome = Literal[
     "failed",
     "no_box",
     "decoration",
+    "photo",
     "budget",
     "unaligned",
 ]
@@ -552,7 +543,7 @@ class FigureFix(BaseModel):
     # Where something outside the figure contract still needs a type (the picture's
     # encoding, the alt-text guidance); `role` is what notices and checks key on.
     figure_type: FigureType = "other"
-    alt: str  # the summary: short alt text; "" only when decorative
+    alt: str  # the summary: short alt text; "" only when decorative (and always once proven so)
     decorative: bool = False
     # The evidence that a decorative figure is decoration; only then is it written with
     # empty alt text. Left out of the stored result when there is none.
@@ -576,10 +567,12 @@ class FigureFix(BaseModel):
     # Charts: the plotted values as a data table (`table_html.render_table` writes it), its
     # one home: never repeated in the long description.
     data_table: TableGrid | None = None
-    # Where the data table's values come from. "printed" (every one is in the PDF's text
-    # inside the figure region, or the reader says so): the table is in the student file;
-    # "estimated" (read from the image): an optional extra kept here and not written until a
-    # reviewer adds it ("reviewed"); None when there is no data table.
+    # The tables after the first, for a figure whose values are several tables (its panels).
+    more_tables: list[TableGrid] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Where the data table's values come from: "printed" (every one is in the PDF's text
+    # inside the figure region, or the reader says so) or "estimated" (read from the image).
+    # The table is in the student file either way and its caption says which
+    # (`figure_details.table_caption`). None when there is no data table.
     data_basis: ValueBasis | None = Field(default=None, exclude_if=lambda v: v is None)
     # The figure tells things apart by colour alone (series, regions): a notice.
     colour_only: bool = False
@@ -590,12 +583,17 @@ class FigureFix(BaseModel):
     crop: CropRead | None = Field(default=None, exclude_if=lambda v: v is None)
     first_reading: FigureFix | None = Field(default=None, exclude_if=lambda v: v is None)
 
+    @property
+    def tables(self) -> list[TableGrid]:
+        """Every table of the figure's values, in order."""
+        return [] if self.data_table is None else [self.data_table, *self.more_tables]
+
     @model_validator(mode="before")
     @classmethod
     def _contract(cls, data: Any) -> Any:
         """A figure stored with a type only gets its role and the other way round (the two
         tables above); one stored with `data_values_from_text` and `data_table_added` (before
-        the basis) gets the basis that waits or shows exactly as those two did."""
+        the basis) gets the basis those two meant."""
         if not isinstance(data, dict):
             return data
         data = dict(data)
@@ -752,8 +750,9 @@ class Run(_Span):
 # parts, a box or rule, writing over a sketch, a question that goes on from another page);
 # "slip": a slip the page itself shows, kept as printed ("as printed", "as written").
 # "layer": made by the tool, not the reader (`page_reader_layer_check`): the tool put words back
-# from the page's own text, and the note says which. It is the reviewer's, never
-# the student's. The reader's prompt never offers it, so an answer's `data-kind` never gives it.
+# from the page's own text, or found a number, sign or unit that differs from it, and the note
+# says which. It is the reviewer's, never the student's. The reader's prompt never
+# offers it, so an answer's `data-kind` never gives it.
 # (0.5.30 does not know the kind: a result stored with one does not load there.)
 NoteKind = Literal["slip", "look", "layer"]
 
@@ -869,20 +868,6 @@ GLYPH_STYLE_CODES = {
 _GLYPH_STYLES = {code: style for style, code in GLYPH_STYLE_CODES.items()}
 
 
-# `GlyphContext.drawn`: "-" for a typed character, else the class id of the decoded mark as one
-# character (the table has about 7,000 classes, so the code points start at the CJK block).
-DRAWN_TYPED = "-"
-DRAWN_BASE = 0x4E00
-
-
-def drawn_code(cls: int) -> str:
-    return chr(DRAWN_BASE + cls)
-
-
-def drawn_class(code: str) -> int:
-    return ord(code) - DRAWN_BASE
-
-
 class GlyphContext(BaseModel):
     """What the PDF's glyphs say about an equation, kept with it so every check of a reading
     (the equation step's, and the review screen's of an edit) compares with the same evidence.
@@ -905,12 +890,11 @@ class GlyphContext(BaseModel):
     tex: bool = Field(default=False, exclude_if=lambda v: not v)
     labels: str = Field(default="", exclude_if=lambda v: not v)
     scr: str = Field(default="", exclude_if=lambda v: not v)
-    # Picture equations drawn as outlines whose decode is complete (`Element.outline`): one
-    # character for each pair of `span`, "-" for a character the PDF types and for a mark the
-    # outline decode named the code of its class (`drawn_code`). Empty on every other span, so
-    # a typed-only element is stored and hashed as before. The checks fold a decoded character
-    # to its class (`DRAWN_BASE`, `text_layer_compare.fold_reading`).
-    drawn: str = Field(default="", exclude_if=lambda v: not v)
+    # The font of each pair of `span`, `before` and `after`, while the conversion runs
+    # (`text_layer_compare.stored_wrongly`): never stored with the element.
+    fonts: tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]] = Field(
+        default=((), (), ()), exclude=True, repr=False
+    )
 
     @staticmethod
     def encode(glyphs: Iterable[tuple[str, str | None]]) -> str:
@@ -927,57 +911,12 @@ class GlyphContext(BaseModel):
         return self.decode(self.span)
 
     @property
-    def drawn_classes(self) -> tuple[int, ...]:
-        """The glyph-table class of each decoded pair of `span` (`drawn`), in order; typed pairs
-        are not in it."""
-        return tuple(drawn_class(code) for code in self.drawn if code != DRAWN_TYPED)
-
-    @property
     def before_glyphs(self) -> tuple[tuple[str, str | None], ...]:
         return self.decode(self.before)
 
     @property
     def after_glyphs(self) -> tuple[tuple[str, str | None], ...]:
         return self.decode(self.after)
-
-
-class OutlineMark(BaseModel):
-    """One mark of a picture equation that layout's outline decode (`pipeline.layout.outlines`)
-    named: the character its outline is, the class of the glyph table the outline belongs to
-    (`pipeline/data/outline-glyphs/`: outlines that are one glyph), the letter style that class
-    shares (`GLYPH_STYLE_CODES`, "-" when its members disagree), the drawing's place in the
-    page's content stream (`seqno`, -1 when the drawing has none) and the mark's box in page
-    points. The marks of one element are in content-stream order."""
-
-    char: str
-    cls: int = Field(ge=0)
-    style: str = "-"
-    seq: int = -1
-    box: BBox
-
-
-OutlineCause = Literal["refused", "raster", "stroke", "unmatched", "stray"]
-
-
-class OutlineDecode(BaseModel):
-    """What the outline decode found in the paint of a picture equation drawn as outlines.
-
-    `marks`: the characters it decoded, in content-stream order. `rules`: the thin horizontal
-    rules that match no glyph (a fraction bar, the bar of a root): no character. `refused`: the
-    marks that match glyphs of the table but whose character no rule could decide.
-    `complete`: at least one decoded character, and every paint item is a decoded character or
-    a thin rule. `causes`, when it is not: "refused" (a refused mark, or a private-use code
-    point), "raster" (a picture of pixels in it), "stroke" (a stroked path that is not a rule),
-    "unmatched" (a filled contour that matches no glyph and is no thin rule), "stray" (a mark
-    inside the picture's box that layout gave to no picture: its ink is in the crop, not in the
-    decode). Written only on
-    an element whose paint holds a mark that matched the table, and read by nobody yet."""
-
-    marks: list[OutlineMark]
-    rules: int = 0
-    refused: int = 0
-    complete: bool
-    causes: list[OutlineCause] = Field(default_factory=list)
 
 
 # A run of glyph ids on one page: (page, first, stop), the ids from `first` up to, not including,
@@ -1016,6 +955,14 @@ class PageGlyphs(BaseModel):
     left_out: dict[str, list[tuple[int, int]]] = Field(default_factory=dict)
 
 
+class LaterPart(BaseModel):
+    """Where the words of a further page begin in a text that goes on over page breaks."""
+
+    page: int = Field(ge=0)  # 0-based
+    at: int = Field(ge=0)  # offset into `Element.text` of the page's first character
+    bbox: BBox  # the part's own box, on its page
+
+
 class Element(BaseModel):
     """Something on a page, in document reading order."""
 
@@ -1045,13 +992,22 @@ class Element(BaseModel):
     list_marker_bold: bool = Field(default=False, exclude_if=lambda v: not v)
     list_ordered: bool | None = None
     list_level: int | None = None
+    # The first item of a list that stands right after another one, with nothing between them:
+    # two lists, not one (statements, then the answer choices about them).
+    list_start: bool = Field(default=False, exclude_if=lambda v: not v)
+    # A block that stands inside a list item or a definition (a second paragraph, a display, a
+    # table under a step): how many of them it is inside, the nearest one before it in reading
+    # order (1 = in an item of a top-level list). None: a block of the page. A list item says
+    # its own depth with `list_level`; what is in it is told with this.
+    item_level: int | None = Field(default=None, exclude_if=lambda v: v is None)
     caption: str | None = None  # figures: nearby "Figure N ..." text, if found
     # Figures whose caption has inline maths: the caption with an inline marker where each
     # formula was (`parent_id` of those equations is the figure). `caption` stays plain text.
     caption_marked: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # Figures of a Word or LaTeX source: words of `caption` that link to a web address or to a
-    # place in the document ("uri" and "internal" links, offsets into `caption`). `caption`
-    # stays plain text; a PDF's captions have none.
+    # place in the document ("uri" and "internal" links), as offsets into the caption as the
+    # page writes it: `caption_marked` when it has formulas, else `caption`. A PDF's captions
+    # have none.
     caption_links: list[Link] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Equations: letters of `text` the PDF draws, not bold, in a font known to have a bold
     # face (Computer Modern, Times, ...), sorted, no repeats. Such a letter is known to be
@@ -1061,11 +1017,6 @@ class Element(BaseModel):
     # Equations: the glyphs under the box and beside it, with each letter's style, for the
     # checks of a reading against the PDF (`GlyphContext`). None when nobody read them.
     glyphs: GlyphContext | None = Field(default=None, exclude_if=lambda v: v is None)
-    # Picture equations drawn as outlines: what the outline decode made of their paint
-    # (`OutlineDecode`). Set by layout only where a mark of the element matched the glyph
-    # table; None on every other element, and left out of the JSON then, so an element without
-    # it is stored, hashed and written as before the decode existed.
-    outline: OutlineDecode | None = Field(default=None, exclude_if=lambda v: v is None)
     # Equations: drawing ink lies in or against the box (a drawn shape layout reads as part of a
     # diagram, or a figure's box), recorded by layout for the decision on a box the model says
     # is no equation (`pipeline.not_equation`): characters set in a drawing are its labels, not
@@ -1089,6 +1040,10 @@ class Element(BaseModel):
     # on its own page. A writer that marks page breaks writes the markers of the pages in
     # between before or after the element, never inside it.
     last_page: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    # ... and where each later page's words begin in `text`, so the text can be cut at the break
+    # (`core.page_parts`: a page left out takes its own words with it, and no others). Moved by
+    # `core.inline` with the spans. Empty on a result stored before the field existed.
+    later_parts: list[LaterPart] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Elements read from an image of a scanned or handwritten page (ADR 0007): how sure the
     # page reader said it was of this block. None for every element that came from a text
     # layer. The review tier of such an element's fix follows it (`pipeline.image_page`).
@@ -1183,9 +1138,10 @@ class Fix(BaseModel):
     # Review tier (see `Review`). Results stored before tiers existed get it from their
     # status (`default_review`): needs_review, failed, abstained -> required, else none.
     review: Review = "none"
-    # Repeated headings decided together: every heading with the same label and style that
-    # needed a decision shares this id ("hg-" + the first one's element id) and the group's
-    # size, and the review screen asks once for the whole group. None when on its own.
+    # Fixes decided together share this id and the group's size, and the review screen asks
+    # once for all of them: "sg-" + the first one's element id for the places of one page with
+    # the same doubt and the same answer (`triage.join_places`), "pg-" for the pages kept as
+    # images for one reason, "hg-" for a stored result's repeated headings. None when on its own.
     group_key: str | None = None
     group_size: int | None = None
     # The reviewer's description in words of an item kept as an image (an equation, a
@@ -1377,6 +1333,15 @@ class PageType(BaseModel):
         return self.untrusted_chars + self.unseen_chars
 
 
+class CutText(BaseModel):
+    """A text over page breaks that was cut because one of its pages was left out: as it was,
+    and the pieces made of it. Putting the page back makes it whole again when no piece has
+    changed since."""
+
+    whole: Element
+    pieces: list[Element]
+
+
 class OmittedPage(BaseModel):
     """A page the reviewer left out of review and of the student file (T3-16): a blank
     page, a cover. Its elements, fixes and notices are moved here, out of the result's
@@ -1390,6 +1355,7 @@ class OmittedPage(BaseModel):
     # The page was listed in `DocumentResult.image_only_pages` (kept whole as an image): it
     # is taken off that list while it is out, and put back on it with the page.
     image_only: bool = Field(default=False, exclude_if=lambda v: not v)
+    cut: list[CutText] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 class LeftOutBlock(BaseModel):
@@ -1491,6 +1457,7 @@ ReaderReason = Literal[
     "typed_figure",
     "typed_table",
     "text_layer_gaps",
+    "typed_text",
 ]
 
 
@@ -1502,12 +1469,12 @@ class PageRoute(BaseModel):
     is asked.
 
     - `route`: "r1" (visible content with no trustworthy reading), "r2" (typed maths the
-      equation step would read) or "r3" (a typed page with no maths that the text layer cannot
-      carry whole: a figure, a table, or a gap in the text layer);
+      equation step would read) or "r3" (any other typed page: with a figure, a table or a
+      gap in its text layer, or with text alone);
     - `reason`: the first reason that holds, one code of `reader_route.ROUTES`;
-    - `also`: the other reasons that hold. A mixed page that holds maths has the maths reason
-      here, and an R1 page with no maths that has a figure, a table or a gap its R3 reasons: it is
-      the reader's even when the job's image-pages option is off;
+    - `also`: the other reasons that hold. A typed page with an R1 reason has its maths
+      reason here, else its R3 reasons: it is the reader's even when the job's image-pages option
+      is off;
     - `figures`: figure elements layout found on the page, an estimate of the figures the
       reader will draw (a handwriting region and a page image are not counted)."""
 
@@ -1876,7 +1843,7 @@ class ConversionOptions(BaseModel):
     # Scanned and handwritten pages are read from an image of the page (ADR 0007).
     image_pages: bool = False
     # The document is an exam or graded assessment: figure alt text describes what is
-    # shown and never the result (prompt `figure_exam.md`), and the long description and
+    # shown and never the result (prompt `figure_exam_part.md`), and the long description and
     # data table, which give values and trends, are not asked for. A per-job choice (the
     # upload form), not a deployment flag, so `from_settings` leaves it off.
     exam_mode: bool = False

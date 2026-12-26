@@ -1,11 +1,9 @@
 """Long descriptions and chart data tables of complex figures (owned by the figures work).
 
-Outside an exam (`ConversionOptions.exam_mode`), the figure step asks
-for more than short alt text (prompt `figure_long.md`): a long description for charts,
-diagrams and complex illustrations, the values of a chart as a data table, and whether
-the figure tells things apart by colour alone. This module holds the deterministic parts
-that do not depend on the model call, so the step, the assembler and the review screen
-share them:
+The figure step asks for more than short alt text (prompt `figure.md`): a long description, the
+table of a picture or of a chart, and whether the figure tells things apart by colour alone.
+This module holds the deterministic parts that do not depend on the model call, so the step,
+the assembler and the review screen share them:
 
 - `clean_long_description` / `long_description_ok`: what is stored is what was checked
   (format characters removed, spaces collapsed, one paragraph per line), and a model's long
@@ -22,27 +20,19 @@ share them:
   usable table of a chart's values (ragged rows, too big, no number in it). A picture of a
   table is not made here: it has the table step's own cell format and grid
   (`figure_step`, `table_step.grid_from_output`), so merged cells and maths are kept;
-- `values_in_text`: True only when every number in the table appears in the PDF's own
-  text inside the figure region (`Element.text` of a figure: the labels layout found in
-  and beside it). Minus signs, thousands separators and trailing zeros are normalised
-  the same way on both sides;
-- `value_basis`: the one place that says whether a table's values are "printed" (see the
-  next point). The model says it transcribed them from print (`values_printed`); where the
-  region's own text holds numbers of its own (several, as axis ticks do: `layer_covers`) that
-  claim is held against it (`values_in_text`: every number of the table must be in it, for a
-  picture of a table as often as the table has it; `layer_covers` says which text is a layer for
-  a picture and for any other figure), and
-  where it holds none or one (a raster picture has no text layer; a stray panel number is no
-  layer) the model's claim stands, as the words of a scanned page do, and a chart's table then
-  carries the note `values_printed_unchecked`;
-- `data_table_shown` / `values_offered`: one rule for every value in a figure
-  (`FigureFix.data_basis`, `Fact.basis`): a value transcribed from print in the picture is
-  content and is written; an estimated one (read off gridlines, positions or bar heights) is
-  an optional extra, kept on the fix and offered on the review screen, and written only once
-  a reviewer adds it ("reviewed"). Additive extras never add a required decision;
+- `missing_from_text`: the numbers of a table that the PDF's own text in the figure's region
+  (`Element.text` of a figure) lacks, minus signs, thousands separators and trailing zeros
+  normalised the same way on both sides. The one comparison behind every table of a figure;
+- `value_basis`: the one place that says whether a table's values are "printed": the model says
+  so, and the region's text lacks none of them or has no numbers to hold them against (a raster
+  picture: its claim stands, as the words of a scanned page do);
+- `table_caption` / `fact_text`: one rule for every value in a figure
+  (`FigureFix.data_basis`, `Fact.basis`): it is written, and the words say how sure it is. A
+  value read off gridlines, positions or bar heights is said to be approximate, in the table's
+  caption or after the fact;
 - `render_details`: the `<details>` written after a figure in the output: the long
   description (paragraphs, lists, maths as MathML), the facts as a list, then the data
-  table, when shown, through `table_html.render_table`.
+  table through `table_html.render_table`.
 
 Everything here is pure and bounded, and never reads `ConversionOptions`: rendering
 depends on the stored fix only.
@@ -54,6 +44,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 
@@ -61,14 +52,14 @@ from readablestem.core.types import Check, Fact, FigureFix, TableGrid, ValueBasi
 from readablestem.pipeline import cell_intake, table_step
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.safe_html import escape_text, sanitize_mathml
-from readablestem.pipeline.table_html import render_table
+from readablestem.pipeline.table_html import render_table, text_latex
 from readablestem.pipeline.validate import check_alt, clean_alt, strip_invisible
 
 # A model's long description shorter than this is not a description (it is dropped).
 LONG_MIN_CHARS = 40
 # The longest transcription of a picture of writing (role `text-image`) that is kept. An answer
 # cut off at the output limit is already caught (`figure_step`: asked again with more room, then
-# the short prompt), so this only stops a runaway. It is above what the 6,144-token answer can
+# for the alt text alone), so this only stops a runaway. It is above what the 6,144-token answer can
 # hold (about 9,000 characters of LaTeX inside JSON; the longest of 84 measured transcriptions
 # was 2,853 characters) but below what the 18,432-token retry can: a complete transcription over
 # it is dropped, not cut (a transcription that stops half way reads as if it were complete), and
@@ -90,6 +81,7 @@ NOT_ENOUGH_CHECK = "page_reader.not_enough"
 NOT_ENOUGH_CODE = "description_not_enough"
 # A list item's marker in the stored text, and an ordered list's ("1. ", "2. ").
 LIST_MARK = "\u2022 "
+DEEPER = "  "  # before the mark of an item inside an item, once for each depth
 # Program code in a transcription: the lines between two lines of three backticks, kept as
 # printed (the spaces that start each line included) and written as `<pre><code>`.
 CODE_FENCE = "```"
@@ -141,6 +133,7 @@ _FIGURE_LABEL = re.compile(
 def clean_long_description(text: str) -> str:
     """One paragraph per line, each as `validate.clean_alt` stores alt text (invisible
     format characters and bidi controls removed, spaces collapsed); blank lines dropped.
+    The spaces before a list item say what it stands in (`nested`) and are kept, two a depth.
     Lines between two fence lines (`CODE_FENCE`) are program code and are kept as written, the
     spaces that start a line included (invisible characters removed, tabs as four spaces, no
     trailing space); a fence left open is closed, and an empty one is dropped. A line with
@@ -156,7 +149,8 @@ def clean_long_description(text: str) -> str:
             elif one := _ONE_LINE_CODE.fullmatch(line.strip()):
                 out += _code_lines([one["code"].strip()])
             elif cleaned := clean_alt(line):
-                out.append(cleaned)
+                item = _LIST_LINE.match(line.expandtabs(2))
+                out.append(DEEPER * (len(item["deep"]) // len(DEEPER) if item else 0) + cleaned)
         elif line.strip() == CODE_FENCE:
             out += _code_lines(code)
             code = None
@@ -229,67 +223,25 @@ def table_numbers(grid: TableGrid) -> list[Decimal]:
     return [n for cell in grid.cells for n in numbers_in(cell.text)]
 
 
-def values_in_text(grid: TableGrid, region_text: str | None, *, counted: bool = False) -> bool:
-    """True when the table has numbers and every one of them appears in `region_text`
-    (the PDF's text inside the figure region). `counted` (a picture of a table or of writing,
-    whose text layer is its own print): each as often as the table has it, so a repeated value
-    misread as another value the text holds is caught (a 0/1 column, review 212 M2). Two values
-    exchanged pass: the text has no positions to tell."""
-    wanted = table_numbers(grid)
-    printed = numbers_in(region_text)
-    if not wanted:
-        return False
-    if counted:
-        return not Counter(wanted) - Counter(printed)
-    have = set(printed)
-    return all(n in have for n in wanted)
+def missing_from_text(grid: TableGrid, region_text: str | None) -> list[Decimal] | None:
+    """The numbers of the table that `region_text`, the PDF's text inside the figure region,
+    lacks, one for each time the table has it more often than the text (a 72 read as the 85 two
+    rows up). None when that text holds no number, so there is nothing to hold the table
+    against."""
+    printed = Counter(numbers_in(region_text))
+    if not printed:
+        return None
+    return list((Counter(table_numbers(grid)) - printed).elements())
 
 
-# How many numbers the PDF's text in a figure's region must hold for it to be a layer that the
-# table is held against (`layer_covers`): "several", as the tick labels of an axis are.
-LAYER_MIN_NUMBERS = 2
-
-
-def layer_covers(grid: TableGrid, region_text: str | None, *, picture: bool) -> bool:
-    """The PDF's text inside the figure region is a layer of numbers that the table is held
-    against. A table with no numbers has nothing to check. Two cases:
-    - a picture of a table or of writing (`picture`): its cells are print, so the text is its
-      layer when it holds at least `LAYER_MIN_NUMBERS` distinct numbers of the table, or when its
-      numbers, counted as written (a repeated value each time), are at least as many as the
-      table's distinct numbers and `LAYER_MIN_NUMBERS`: a table whose numbers disagree with the
-      text is held against it whether or not it matches any, a repeated value or an extra row
-      included (reviews 210 H1, 211 M1, 212 M1). A stray "Page 12" beside a table of three
-      numbers is no layer, nor is a text of one number;
-    - a chart or any other figure: its values may be read off the drawing, which no text holds,
-      so a region with at least `LAYER_MIN_NUMBERS` distinct numbers of its own (its axis ticks)
-      is a layer, whether or not they are the table's (review 207 H2)."""
-    in_table, in_text = table_numbers(grid), numbers_in(region_text)
-    wanted, printed = set(in_table), set(in_text)
-    if not wanted:
-        return False
-    if picture:
-        return len(wanted & printed) >= LAYER_MIN_NUMBERS or len(in_text) >= max(
-            LAYER_MIN_NUMBERS, len(wanted)
-        )
-    return len(printed) >= LAYER_MIN_NUMBERS
-
-
-def value_basis(
-    grid: TableGrid, region_text: str | None, *, claims_printed: bool, picture: bool = False
-) -> ValueBasis:
-    """ "printed" or "estimated" for a table the model gave for a figure. `claims_printed`:
-    the model says it copied every value from print in the picture (data labels, labelled
-    points, the cells of a picture of a table, `picture`). Where the PDF's text in the figure's
-    region is a layer (`layer_covers`, which says which text is one for a picture and for any
-    other figure) the claim must also hold against it: every number of the table must be in the
-    layer (for a picture, as often as the table has it: `values_in_text`), or a value is read off
-    the drawing or misread. Where there is no layer (a raster picture has no
-    text layer to be held against) the claim stands, as the words of a scanned page do."""
-    if not claims_printed:
-        return "estimated"
-    if layer_covers(grid, region_text, picture=picture):
-        return "printed" if values_in_text(grid, region_text, counted=picture) else "estimated"
-    return "printed"
+def value_basis(grid: TableGrid, region_text: str | None, *, claims_printed: bool) -> ValueBasis:
+    """ "printed" or "estimated" for a table the model gave for a figure. `claims_printed`: the
+    model says it copied every value from print in the picture. A number the region's text lacks
+    was read off the drawing or misread, or that text is not the table's: it is never called
+    printed on the model's word."""
+    if claims_printed and not missing_from_text(grid, region_text):
+        return "printed"
+    return "estimated"
 
 
 # --------------------------------------------------------------------------- tables
@@ -347,27 +299,26 @@ def figure_label(caption: str | None) -> str | None:
 
 def figure_name(caption: str | None, name: str | None = None) -> str:
     """Which figure: "Figure 2.3" from its caption; without one `name`, the place the page
-    gives it among the figures with no number ("figure 2 of 5", so a screen reader's list of
+    gives it among the figures with no number ("picture 2 of 5", so a screen reader's list of
     buttons tells their summaries apart), else "the figure". Never the alt text: the summary
     and the table caption sit next to a picture that already has it (F-118), and a screen
     reader read it twice."""
     return figure_label(caption) or name or "the figure"
 
 
-def data_table_shown(figure: FigureFix | None) -> bool:
-    """The figure's data table goes into the student file: every value is printed on the
-    page, or a reviewer added a table read from the image."""
-    return (
-        figure is not None
-        and figure.data_table is not None
-        and figure.data_basis in {"printed", "reviewed"}
-    )
+# Words of a fact that already say its value is an estimate ("about 3", "\\(x \\approx 3\\)").
+_SAID_ROUGHLY = re.compile(r"\b(?:about|approx\w*|roughly|estimat\w*)\b|\u2248", re.IGNORECASE)
 
 
-def facts_shown(figure: FigureFix) -> list[Fact]:
-    """The facts the student file lists: those whose values are not still waiting for a
-    reviewer (an estimated value is not written until someone adds it)."""
-    return [f for f in figure.facts if not f.waits and f.text.strip()]
+def fact_text(fact: Fact) -> str:
+    """A fact's words as students get them: a value read off the picture says that it is
+    estimated, once. Labels, entities and relations whose basis is "estimated" are where the
+    drawing puts things, said roughly in their own words; a fact with no kind counts as a
+    value."""
+    text = fact.text.strip()
+    if fact.basis != "estimated" or fact.kind not in (None, "value") or _SAID_ROUGHLY.search(text):
+        return text
+    return f"{text[:-1]} (estimated)." if text.endswith(".") else f"{text} (estimated)"
 
 
 TRANSCRIPTION_CHECK = "figure.transcription"
@@ -389,34 +340,14 @@ def writing_lost_open(checks: Sequence[Check]) -> bool:
 
 
 def copy_kept(figure: FigureFix | None) -> bool:
-    """A copy of the picture's content was kept: its table is shown, or its long description is
-    its text (`FigureFix.transcribed`). The one test the figure step uses to keep a copy whose
+    """A copy of the picture's content was kept: a table of what is printed in it (values read
+    off a drawing are no copy), or a long description that is its text
+    (`FigureFix.transcribed`). The one test the figure step uses to keep a copy whose
     confidence is low, to ask a person for a picture with none, and to word the notice for a
     picture of writing that was not transcribed."""
     return figure is not None and (
-        data_table_shown(figure)
+        (figure.data_table is not None and figure.data_basis in {"printed", "reviewed"})
         or (figure.transcribed and bool(paragraphs(figure.long_description)))
-    )
-
-
-def data_table_offered(figure: FigureFix | None) -> bool:
-    """A data table read from the image that nobody has added: an optional extra the
-    review screen offers ("Add the data table"), never written as it is."""
-    return (
-        figure is not None
-        and not figure.decorative
-        and figure.data_table is not None
-        and not data_table_shown(figure)
-    )
-
-
-def values_offered(figure: FigureFix | None) -> bool:
-    """Values read from the image that nobody has added, a table or facts: the one optional
-    extra the review screen offers, never written as they are."""
-    return (
-        figure is not None
-        and not figure.decorative
-        and (data_table_offered(figure) or any(f.waits for f in figure.facts))
     )
 
 
@@ -428,17 +359,20 @@ def summary_text(figure: FigureFix, caption: str | None, name: str | None = None
     name = figure_name(caption, name)
     if paragraphs(figure.long_description):
         return f"Text of {name}" if figure.transcribed else f"Description of {name}"
-    return f"Description of {name}" if facts_shown(figure) else f"Data for {name}"
+    return f"Description of {name}" if facts_html(figure) else f"Data for {name}"
 
 
-def table_caption(figure: FigureFix, caption: str | None, name: str | None = None) -> str:
+def table_caption(figure: FigureFix, caption: str | None, own: str | None = None) -> str:
     """The data table's caption: says when the values were read from the image. A picture of a
-    table is its cells as printed (a reviewer who adds the table only chooses to write it), so
-    its caption never says the values are approximate. `name`: an unnumbered figure's."""
-    name = figure_name(caption, name)
-    if figure.data_basis == "printed" or figure.role == "table-image":
-        return f"Data shown in {name}"
-    return f"Data read from {name}; the values are approximate"
+    table is its cells as printed, so its caption never says the values are approximate. A
+    figure with no number is "the figure": the table stands inside its details, whose summary
+    names it. `own`: the caption the table was written with (which panel it is of)."""
+    name = figure_name(caption)
+    printed = figure.data_basis == "printed" or figure.role == "table-image"
+    said = (
+        f"Data shown in {name}" if printed else f"Data read from {name}; the values are approximate"
+    )
+    return f"{said}. {own}" if own else said
 
 
 def has_details(figure: FigureFix | None) -> bool:
@@ -448,8 +382,8 @@ def has_details(figure: FigureFix | None) -> bool:
         and not figure.decorative
         and (
             bool(paragraphs(figure.long_description))
-            or bool(facts_shown(figure))
-            or data_table_shown(figure)
+            or bool(facts_html(figure))
+            or figure.data_table is not None
         )
     )
 
@@ -458,7 +392,12 @@ def has_details(figure: FigureFix | None) -> bool:
 
 # Maths inside a description: `\( ... \)` or `\[ ... \]` (the reader's own marks), written
 # as MathML. LaTeX that does not convert stays as its words, escaped.
-_NUMBERED = re.compile(r"(\d{1,3})\. ")
+_LIST_LINE = re.compile(rf"(?P<deep> *)(?:{LIST_MARK}|(?P<number>\d{{1,3}})\. )")
+
+
+def nested(line: str) -> str:
+    """A line of a list as it stands inside an item: two spaces deeper, and an item itself."""
+    return DEEPER + (line if _LIST_LINE.match(line) else f"{LIST_MARK}{line}")
 
 
 def maths_in(text: str | None) -> list[str]:
@@ -522,67 +461,126 @@ def has_code(text: str | None) -> bool:
     return any(is_code for is_code, _ in _lines_and_code(text))
 
 
-def _blocks(text: str | None) -> list[tuple[str, list[str]]]:
-    """A long description as blocks, in order: ("p", [line]), ("ul", items), ("ol", items) and
-    ("code", lines). A line starting "• " is a list item; two or more lines numbered "1. ",
-    "2. " in a row are an ordered list; lines between two fence lines (`CODE_FENCE`) are one
-    code block; any other line is a paragraph."""
-    blocks: list[tuple[str, list[str]]] = []
+@dataclass
+class _Item:
+    """A list item: its words, and the lists that stand inside it."""
+
+    text: str
+    lists: list[_List] = field(default_factory=list)
+
+
+@dataclass
+class _List:
+    ordered: bool
+    items: list[_Item] = field(default_factory=list)
+
+
+def _blocks(text: str | None) -> list[tuple[str, list[str]] | _List]:
+    """A long description as blocks, in order: ("p", [line]), ("code", lines) and lists. A
+    line starting "• " is a list item, and so are two or more lines numbered "1. ", "2. " in a
+    row; two spaces before an item (`nested`) put it inside the item above it, so a tree is
+    read as a tree. Lines between two fence lines (`CODE_FENCE`) are one code block; any other
+    line is a paragraph."""
+    blocks: list[tuple[str, list[str]] | _List] = []
+    path: list[_List] = []  # the list open at each depth
     for is_code, line in _lines_and_code(text):
+        found = None if is_code else _LIST_LINE.match(line)
+        if found is not None:
+            number = int(found["number"] or 0)
+            path = path[: len(found["deep"]) // len(DEEPER) + 1]
+            depth = min(len(found["deep"]) // len(DEEPER), len(path))
+            goes_on = (
+                depth < len(path)
+                and path[depth].ordered == bool(number)
+                and number in (0, len(path[depth].items) + 1)
+            )
+            if goes_on or number in (0, 1):
+                if not goes_on:
+                    path = [*path[:depth], _List(ordered=bool(number))]
+                    if depth:
+                        path[depth - 1].items[-1].lists.append(path[depth])
+                    else:
+                        blocks.append(path[0])
+                path[depth].items.append(_Item(line[found.end() :].strip()))
+                continue
+        path = []
         last = blocks[-1] if blocks else None
-        if is_code:
-            if last is not None and last[0] == "code":
-                last[1].append(line)
-            else:
-                blocks.append(("code", [line]))
-            continue
-        number = _NUMBERED.match(line)
-        if line.startswith(LIST_MARK):
-            item = line[len(LIST_MARK) :].strip()
-            if last is not None and last[0] == "ul":
-                last[1].append(item)
-            else:
-                blocks.append(("ul", [item]))
-        elif number and int(number[1]) == (len(last[1]) + 1 if last and last[0] == "ol" else 1):
-            item = line[number.end() :].strip()
-            if last is not None and last[0] == "ol":
-                last[1].append(item)
-            else:
-                blocks.append(("ol", [item]))
+        if not is_code:
+            blocks.append(("p", [line.strip()]))
+        elif isinstance(last, tuple) and last[0] == "code":
+            last[1].append(line)
         else:
-            blocks.append(("p", [line]))
-    # a lone "1. " line is a paragraph, not a list of one
-    return [
-        ("p", [f"1. {items[0]}"]) if kind == "ol" and len(items) < 2 else (kind, items)
-        for kind, items in blocks
-    ]
+            blocks.append(("code", [line]))
+    return blocks
+
+
+def _list_html(block: _List) -> str:
+    """A list and the lists inside its items. A lone "1. " numbers nothing: it is a bullet's
+    words inside a list, a paragraph on its own (`long_description_html`)."""
+    alone = block.ordered and len(block.items) == 1
+    kind = "ol" if block.ordered and not alone else "ul"
+    items = "".join(
+        f"<li>{'1. ' if alone else ''}{rich_text(item.text)}"
+        f"{''.join(_list_html(inner) for inner in item.lists)}</li>"
+        for item in block.items
+    )
+    return f"<{kind}>{items}</{kind}>"
 
 
 def long_description_html(text: str | None) -> str:
     """The long description: paragraphs and lists, each line's maths as MathML."""
     parts: list[str] = []
-    for kind, items in _blocks(text):
+    for block in _blocks(text):
+        if isinstance(block, _List):
+            first = block.items[0]
+            if block.ordered and len(block.items) == 1 and not first.lists:
+                parts.append(f"<p>1. {rich_text(first.text)}</p>")
+            else:
+                parts.append(_list_html(block))
+            continue
+        kind, lines = block
         if kind == "code":
-            wide = max(len(line) for line in items) > CODE_WIDE_CHARS
+            wide = max(len(line) for line in lines) > CODE_WIDE_CHARS
             stop = ' tabindex="0" role="group" aria-label="Program code"' if wide else ""
-            parts.append(f"<pre{stop}><code>{escape_text(chr(10).join(items))}</code></pre>")
-        elif kind == "p":
-            parts.append(f"<p>{rich_text(items[0])}</p>")
+            parts.append(f"<pre{stop}><code>{escape_text(chr(10).join(lines))}</code></pre>")
         else:
-            parts.append(f"<{kind}>{''.join(f'<li>{rich_text(i)}</li>' for i in items)}</{kind}>")
+            parts.append(f"<p>{rich_text(lines[0])}</p>")
     return "".join(parts)
 
 
 def facts_html(figure: FigureFix) -> str:
-    """The facts the student file lists, as a list (none waiting for a reviewer)."""
-    facts = facts_shown(figure)
-    items = "".join(f"<li>{rich_text(f.text)}</li>" for f in facts)
-    return f'<ul class="figure-facts">{items}</ul>' if facts else ""
+    """The facts as a list, each as students get it (`fact_text`)."""
+    items = "".join(f"<li>{rich_text(fact_text(f))}</li>" for f in figure.facts if f.text.strip())
+    return f'<ul class="figure-facts">{items}</ul>' if items else ""
 
 
 def description_html(figure: FigureFix) -> str:
     """What follows the figure's summary: the long description, then the facts as a list."""
     return long_description_html(figure.long_description) + facts_html(figure)
+
+
+def tables_html(
+    figure: FigureFix,
+    caption: str | None,
+    *,
+    table_id: str,
+    classes: str = "table-scroll",
+) -> str:
+    """The figure's tables of values, each in a box that scrolls sideways and takes focus,
+    named by its caption. `table_id`: a unique id prefix for them."""
+    parts = []
+    for number, grid in enumerate(figure.tables, start=1):
+        prefix = table_id if number == 1 else f"{table_id}-{number}"
+        said = {"caption": table_caption(figure, caption, grid.caption)}
+        if grid.caption_latex:
+            lead = text_latex(f"{table_caption(figure, caption)}. ")
+            said["caption_latex"] = f"{lead} {grid.caption_latex}" if lead else None
+        table = render_table(grid.model_copy(update=said), id_prefix=prefix)
+        parts.append(
+            f'<div class="{classes}" role="group" aria-labelledby="{prefix}-caption" '
+            f'tabindex="0">{table}</div>'
+        )
+    return "".join(parts)
 
 
 def render_details(
@@ -594,24 +592,16 @@ def render_details(
     name: str | None = None,
 ) -> str:
     """The `<details>` written right after a figure (`name`: an unnumbered figure's,
-    `figure_name`): the long description as paragraphs and
-    lists with its maths as maths, then the facts as a list, then the data table when it is
-    shown (`data_table_shown`) and `table_id`, a unique id prefix for it, is given, in a
-    box that scrolls sideways and takes focus, named by its caption. Everything the model
-    wrote is escaped (maths rebuilt from an allowlist); the summary and the table caption
-    are the tool's own words. The picture stays in the figure before it."""
+    `figure_name`): the long description as paragraphs and lists with its maths as maths, then
+    the facts as a list, then its tables of values when `table_id` is given (`tables_html`).
+    Everything the model wrote is escaped (maths rebuilt from an allowlist); the summary and the
+    table caption are the tool's own words. The picture stays in the figure before it."""
     summary = escape_text(summary_text(figure, caption, name))
     parts = [
         f'<details class="figure-description"><summary class="{authored_class}">{summary}</summary>'
     ]
     parts.append(description_html(figure))
-    grid = figure.data_table if data_table_shown(figure) else None
-    if grid is not None and table_id is not None:
-        grid = grid.model_copy(update={"caption": table_caption(figure, caption, name)})
-        table = render_table(grid, id_prefix=table_id)
-        parts.append(
-            f'<div class="table-scroll" role="group" aria-labelledby="{table_id}-caption" '
-            f'tabindex="0">{table}</div>'
-        )
+    if table_id is not None:
+        parts.append(tables_html(figure, caption, table_id=table_id))
     parts.append("</details>")
     return "".join(parts)

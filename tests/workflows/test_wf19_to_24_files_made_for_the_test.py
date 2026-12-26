@@ -112,9 +112,9 @@ def test_wf19_a_file_cut_off_is_not_ready_until_the_owner_answers_and_the_studen
     that repairs with content on every page asks nothing."""
     files = load()
     cut = made("truncated.pdf", files["truncated.pdf"].make())
-    assert state(site, cut) != READY and "cut off" in state(site, cut)
+    assert state(site, cut) not in {READY, "Ready"}
     page = harness.words(site.page(f"/jobs/{cut}").xpath("//main")[0])
-    assert "pages 4 to 6 are empty" in page and "continue with pages 1 to 3" in page
+    assert "looks cut off" in page and "Continue with pages 1 to 3" in page
     assert "Every part the tool found was converted" not in page
     told = "pages 4 to 6 of the original pdf are empty"
     assert told in student_text(site, cut).lower()

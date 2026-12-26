@@ -1,5 +1,5 @@
-"""Joins across columns and pages and the passes over the whole document: run-in labels, numbered
-lines promoted to headings, paragraphs that go on over a page break and half fractions.
+"""Joins across columns and pages and the passes over the whole document: run-in labels,
+paragraphs that go on over a page break and half fractions.
 """
 
 from __future__ import annotations
@@ -12,16 +12,14 @@ from collections.abc import Collection, Mapping, Sequence
 from itertools import pairwise
 
 from readablestem.core.captions import FIGURE_CAPTION, TABLE_CAPTION
-from readablestem.core.types import Kind
+from readablestem.core.types import INLINE_MARKER_RE, Kind
 from readablestem.pipeline.layout.blocks import (
-    _QUANTITY_WORDS,
     _SENTENCE_END,
     _TEXT_BLOCKS,
     REASON_BOLD_BODY,
     REASON_LARGER_FONT,
-    REASON_NUMBERED_LINE,
 )
-from readablestem.pipeline.layout.furniture import _is_page_number
+from readablestem.pipeline.layout.furniture import _page_value
 from readablestem.pipeline.layout.page import FOOTNOTE_SIZE
 from readablestem.pipeline.layout.regions import in_text_box
 from readablestem.pipeline.layout.shared import _Block, _Context, _Inline, _PageBlocks, _Row
@@ -29,10 +27,6 @@ from readablestem.pipeline.layout.shared import _Block, _Context, _Inline, _Page
 # A bold body-size label that repeats ("Solution" under every example): bold text, not a
 # heading (`_mark_run_in_labels`, `heading_step.heading_fixes`).
 REASON_RUN_IN_LABEL = "run-in label"
-
-# A plain numbered line found a heading only from its neighbours' numbers, in a sequence
-# that does not look like a document's sections (`_promote_numbered_lines`): a decision.
-REASON_NUMBERED_UNCONFIRMED = "numbered line, unconfirmed"
 
 
 # Read across the whole document, after every page has its blocks: what a page cannot tell on
@@ -50,7 +44,7 @@ def _text_of(pieces: Sequence[str | _Inline]) -> str | None:
 _CLOSING = "\"')]’”"  # noqa: RUF001
 
 
-def _ends_sentence(pieces: Sequence[str | _Inline]) -> bool:
+def _ends_sentence(pieces: Sequence[str | _Inline | None]) -> bool:
     """Does the last piece of text end on a full stop, question or exclamation mark, colon or
     ellipsis (closing quotes and brackets aside)? A paragraph that ends on maths does not."""
     last = next((p for p in reversed(pieces) if not isinstance(p, str) or p.strip()), None)
@@ -60,7 +54,7 @@ def _ends_sentence(pieces: Sequence[str | _Inline]) -> bool:
     return end != "" and end in _SENTENCE_END
 
 
-def _ends_open(pieces: Sequence[str | _Inline]) -> bool:
+def _ends_open(pieces: Sequence[str | _Inline | None]) -> bool:
     """Does the last piece of text end on a comma or a semicolon? A paragraph does not end
     there, so the next page's first paragraph goes on from it, whatever letter it starts with
     (an acronym or a name)."""
@@ -71,6 +65,36 @@ def _ends_open(pieces: Sequence[str | _Inline]) -> bool:
 # A page's first text that starts with a citation closed by punctuation ("[12].") is the end
 # of a sentence: a paragraph does not start with one (a reference list's "[12]" has none).
 _CITATION_THEN_PUNCTUATION = re.compile(r"\[\d+(?:\s*[,–-]\s*\d+)*\][.,;)]")  # noqa: RUF001
+
+
+def _words_go_on(
+    last: Sequence[str | _Inline | None], first: Sequence[str | _Inline | None]
+) -> bool:
+    """The words' part of `_goes_on`: `last` does not end a sentence, and `first` starts in the
+    middle of one (a lower-case letter, a citation closed by punctuation, or anything after a
+    comma) and is no caption. A formula at the start of `first` tells nothing: no."""
+    start = next((p for p in first if not isinstance(p, str) or p.strip()), None)
+    if not isinstance(start, str) or _ends_sentence(last):
+        return False
+    head = start.lstrip()
+    if TABLE_CAPTION.match(head) or FIGURE_CAPTION.match(head):
+        return False  # a caption set at the top of the page is not the end of a sentence
+    return bool(head[:1].islower() or _CITATION_THEN_PUNCTUATION.match(head) or _ends_open(last))
+
+
+def text_goes_on(last: str, first: str) -> bool:
+    """`_words_go_on` for the texts of two elements, whose formulas are inline markers."""
+
+    def pieces(text: str) -> list[str | None]:
+        found: list[str | None] = []
+        at = 0
+        for marker in INLINE_MARKER_RE.finditer(text):
+            found += [text[at : marker.start()], None]
+            at = marker.end()
+        return [*found, text[at:]]
+
+    return _words_go_on(pieces(last), pieces(first))
+
 
 RUN_IN_LABELS = frozenset({"solution", "answer", "discussion", "procedure", "proof", "hint"})
 MIN_LABEL_COPIES = 2  # a label word that repeats this often is a label
@@ -159,156 +183,6 @@ def _mark_run_in_labels(pages: Sequence[_PageBlocks], ctx: _Context) -> None:
                 block.reasons.append(REASON_RUN_IN_LABEL)
 
 
-_NUMBERED_PLAIN = re.compile(r"^(?P<n>\d{1,2})\s+(?P<title>[A-Z]\S*(?:\s+\S+){0,7})$")
-_NO_TITLE_END = ".,;:!?"
-
-# A numbered line that starts with one of these is an exercise or a question ("1 Find the
-# final speed of the cart"), never a section title: problem sets are content.
-_EXERCISE_OPENERS = frozenset(
-    [
-        "find",
-        "calculate",
-        "determine",
-        "solve",
-        "compute",
-        "show",
-        "prove",
-        "explain",
-        "describe",
-        "write",
-        "draw",
-        "use",
-        "give",
-        "list",
-        "state",
-        "identify",
-        "estimate",
-        "evaluate",
-        "simplify",
-        "graph",
-        "plot",
-        "sketch",
-        "derive",
-        "verify",
-        "convert",
-        "express",
-        "compare",
-        "discuss",
-        "define",
-        "suppose",
-        "consider",
-        "let",
-        "choose",
-        "complete",
-        "answer",
-        "name",
-        "predict",
-        "measure",
-        "what",
-        "why",
-        "how",
-        "when",
-        "where",
-        "which",
-        "who",
-        "is",
-        "are",
-        "does",
-        "do",
-        "can",
-        "will",
-        "would",
-        "should",
-        "if",
-    ]
-)
-
-
-MAX_STRONG_TITLE_WORDS = 6  # a longer title is a decision
-MAX_FIRST_NUMBER = 2  # a sequence of section numbers starts at 1 (or 2: no section 0)
-
-
-def _numbered_candidate(block: _Block, ctx: _Context) -> tuple[int, int] | None:
-    """(integer, words in the title) of a plain body-size line that reads like "3 Forces"
-    (one regular line, a capital after the number, no closing punctuation, not a quantity,
-    not an exercise or a question), else None."""
-    if (
-        block.kind != Kind.PARAGRAPH
-        or block.code
-        or block.marker is not None
-        or block.bold
-        or len(block.rows) != 1
-        or block.font_size is None
-        or abs(block.font_size - ctx.body) > 0.5
-    ):
-        return None
-    text = _text_of(block.pieces)
-    match = _NUMBERED_PLAIN.match((text or "").strip())
-    if match is None or match["title"][-1] in _NO_TITLE_END:
-        return None
-    words = match["title"].split()
-    stem = "".join(c for c in words[0].lower() if c.isalpha())
-    unit = stem in _QUANTITY_WORDS or stem.rstrip("s") in _QUANTITY_WORDS
-    if unit and not (len(words) > 1 and words[1][:1].isupper()):
-        return None
-    if stem in _EXERCISE_OPENERS:
-        return None
-    if sum(c.isalpha() for c in match["title"]) < 3:
-        return None
-    return int(match["n"]), len(words)
-
-
-def _promote_numbered_lines(pages: Sequence[_PageBlocks], ctx: _Context) -> None:
-    """Plain body-size numbered lines in sequence are headings ("3 Forces", "4 Energy").
-
-    At body size a bare integer before a word is too often a quantity or a list line to
-    call a heading on its own (`section_heading_number`). Here it counts when the document
-    corroborates it: the next such line, in the same type and column, carries the next
-    integer, with at least one paragraph of two lines or more between them (so a run of
-    short numbered lines is a list, not headings). A line that opens like an exercise or a
-    question is never a candidate ("1 Find the final speed", "2 What is the mass"). The
-    evidence is the weak "standalone numbered line" (an optional note), never "numbered
-    section"; and where the sequence does not look like a document's sections (it does not
-    start at 1 or 2, or the title is longer than `MAX_STRONG_TITLE_WORDS`) the heading is
-    `REASON_NUMBERED_UNCONFIRMED`: a note on the heading, no decision."""
-    flat = [block for page in pages for block in page.blocks]
-    found: list[tuple[int, int, int, tuple[float, str, str], _Block]] = []
-    for position, block in enumerate(flat):
-        candidate = _numbered_candidate(block, ctx)
-        if candidate is not None:
-            style = (
-                round((block.font_size or 0.0) * 2) / 2,
-                block.rows[0].family,
-                block.rows[0].column,
-            )
-            found.append((position, candidate[0], candidate[1], style, block))
-    start_of: dict[int, int] = {}  # a promoted block -> the integer its sequence starts at
-    for (first_at, first_n, _, first_style, first), (
-        next_at,
-        next_n,
-        _,
-        next_style,
-        second,
-    ) in pairwise(found):
-        if next_n != first_n + 1 or next_style != first_style:
-            continue
-        if not any(
-            b.kind == Kind.PARAGRAPH and len(b.rows) >= 2 for b in flat[first_at + 1 : next_at]
-        ):
-            continue
-        start_of.setdefault(id(first), first_n)
-        start_of[id(second)] = start_of[id(first)]
-    for _, _, words, _, block in found:
-        if id(block) not in start_of:
-            continue
-        block.text = (_text_of(block.pieces) or "").strip()
-        block.kind = Kind.HEADING
-        block.reasons = [REASON_NUMBERED_LINE]
-        if start_of[id(block)] > MAX_FIRST_NUMBER or words > MAX_STRONG_TITLE_WORDS:
-            block.reasons.append(REASON_NUMBERED_UNCONFIRMED)
-        block.pieces = []
-
-
 def _body_sized(block: _Block, ctx: _Context) -> bool:
     return block.font_size is not None and block.font_size >= FOOTNOTE_SIZE * ctx.body
 
@@ -329,7 +203,7 @@ def _page_number(block: _Block, page: _PageBlocks) -> bool:
         block.kind == Kind.PARAGRAPH
         and len(block.rows) == 1
         and block.bbox[1] > LOW_PAGE_NUMBER * page.size[1]
-        and _is_page_number(_text_of(block.pieces) or "")
+        and _page_value(_text_of(block.pieces) or "") is not None
     )
 
 
@@ -390,19 +264,9 @@ def _goes_on(
         return False
     if tail.family != head.family or tail.bold != head.bold:
         return False
-    start = next((p for p in first.pieces if not isinstance(p, str) or p.strip()), None)
-    if not isinstance(start, str) or _ends_sentence(last.pieces):
-        return False
-    head_text = start.lstrip()
-    if TABLE_CAPTION.match(head_text) or FIGURE_CAPTION.match(head_text):
-        return False  # a caption set at the top of the page is not the end of a sentence
-    if not (
-        head_text[:1].islower()
-        or _CITATION_THEN_PUNCTUATION.match(head_text)
-        or _ends_open(last.pieces)
-    ):
-        return False
-    return _same_edge(last, first, tail_edges, head_edges)
+    return _words_go_on(last.pieces, first.pieces) and _same_edge(
+        last, first, tail_edges, head_edges
+    )
 
 
 def _same_edge(
@@ -451,7 +315,7 @@ def _same_edge(
 
 def _join_page_splits(
     pages: Sequence[_PageBlocks], ctx: _Context, apart: Collection[int] = ()
-) -> None:
+) -> list[tuple[int, _Block, _Block, bool]]:
     """A paragraph that goes on over a page break is one block again.
 
     The first text of a page continues the last block of the body flow of the page before
@@ -460,14 +324,16 @@ def _join_page_splits(
     keeps its page and box (an element has one page and one box); the later part stays in
     its page's blocks, marked `joined`, so the notices and the safety net still see it, and
     `_to_elements` writes both parts as one element. A paragraph that runs over a second
-    break joins again. A page in `apart` (one the image page pass reads in place of what layout
-    read there) takes no part of a paragraph and gives none."""
+    break joins again. A page in `apart` (one the page reader or the image page pass reads in
+    place of what layout read there) takes no part of a paragraph and gives none here: its breaks
+    are left open and returned, each as the page before it, the two blocks that meet there and
+    whether `_goes_on` holds, for the join made once those pages are read
+    (`pipeline.page_joins`)."""
+    left_open: list[tuple[int, _Block, _Block, bool]] = []
     owner: dict[int, _Block] = {}
     edges: dict[int, tuple[Mapping[str, float], Mapping[str, float]]] = {}
     for before, page in pairwise(pages):
         if page.number != before.number + 1 or not page.blocks:
-            continue
-        if page.number in apart or before.number in apart:
             continue
         last, part = _flow_tail(before, ctx), _flow_head(page)
         if last is None or part is None:
@@ -476,14 +342,19 @@ def _join_page_splits(
             edges.setdefault(p.number, (_text_edges(p), _line_edges(p)))
         # The page's edge is read two ways (the page whose first paragraphs are set in has
         # one of each): the paragraph goes on when it does under either.
-        if not any(
+        goes_on = any(
             _goes_on(last, part, edges[before.number][i], edges[page.number][i]) for i in (0, 1)
-        ):
+        )
+        if page.number in apart or before.number in apart:
+            left_open.append((before.number, last, part, goes_on))
+            continue
+        if not goes_on:
             continue
         host = owner.get(id(last), last)
         host.parts.append((page.number, part))
         part.joined = True
         owner[id(part)] = host
+    return left_open
 
 
 def _body_and_pitch(rows_by_page: dict[int, list[_Row]]) -> _Context:

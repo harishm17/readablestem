@@ -150,6 +150,7 @@ ANSWER_SETTINGS = frozenset(
         "cheap_model",
         "anthropic_main_model",
         "anthropic_cheap_model",
+        "anthropic_step_models",
         "image_pages_model",
         "page_reader_model",
         "figure_model_max_edge_px",
@@ -195,18 +196,14 @@ WHOLE_PIPELINE_REPORTS = ("latest-document.json", REPLAY_RECORD)
 # which table to add it to (with the report that sends it), instead of passing on a report that
 # never sends it.
 UNMAPPED = "unmapped: "
-# Prompt file (without .md) -> the committed reports that send it. A prompt that is not listed
-# fails (`DEFAULT_PROMPT_REPORTS`).
+# Prompt file (without .md) -> the committed reports that send it. A prompt of a step that is not
+# listed fails (`DEFAULT_PROMPT_REPORTS`).
 PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     "equation": ("latest-equations.json", "latest-document.json"),
     "equation_line": ("latest-equations.json", "latest-document.json"),
     "equation_notation": ("latest-equations.json", "latest-document.json"),
     "figure": ("latest-figures.json", "latest-document.json"),
-    "figure_exam": ("latest-figures.json", "latest-document.json"),
-    "figure_exam_facts": ("latest-figures.json", "latest-document.json"),
-    "figure_facts": ("latest-figures.json", "latest-document.json"),
-    "figure_long": ("latest-figures.json", "latest-document.json"),
-    "figure_long_facts": ("latest-figures.json", "latest-document.json"),
+    "figure_exam_part": ("latest-figures.json", "latest-document.json"),
     "judge_figure": ("latest-figures.json",),
     "judge_long_description": ("latest-figures.json",),
     "table": ("latest-tables-local.json", "latest-document.json"),
@@ -219,6 +216,15 @@ PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     "page_order": ("latest-document.json",),
 }
 DEFAULT_PROMPT_REPORTS = (f"{UNMAPPED}PROMPT_REPORTS",)
+
+
+def prompt_reports(name: str) -> tuple[str, ...]:
+    """The reports a prompt needs: its own row, or that of the step it is named after
+    (`figure_exam` was one of `figure`'s; a prompt that is gone has no row of its own)."""
+    step = name.partition("_")[0]
+    return PROMPT_REPORTS.get(name) or PROMPT_REPORTS.get(step, DEFAULT_PROMPT_REPORTS)
+
+
 # Text built in Python: by the start of the constant's name (`EQUATION_*` an equation prompt,
 # `FIGURE_*` a figure prompt), then by a part of the module's path, first match
 # (`equation_step.py` builds the equation prompts; the page reader's modules come before
@@ -254,6 +260,7 @@ MODEL_REPORTS: dict[str, tuple[str, ...]] = {
     "anthropic_cheap_model": ANTHROPIC_REPORTS,
     "anthropic_effort_main": ANTHROPIC_REPORTS,
     "anthropic_effort_cheap": ANTHROPIC_REPORTS,
+    "anthropic_step_models": (*ANTHROPIC_REPORTS, *PAGE_READER_REPORTS),
     "figure_model_max_edge_px": PROMPT_REPORTS["figure"],
     "image_pages_model": ("latest-image-pages.json",),
     "anthropic_effort_image_pages": ("latest-image-pages.json",),
@@ -892,7 +899,7 @@ def required_reports(
         name = prompt_name(path)
         if name is None:
             continue
-        for report in PROMPT_REPORTS.get(name, DEFAULT_PROMPT_REPORTS):
+        for report in prompt_reports(name):
             needed.setdefault(report, []).append(
                 Reason(f"prompt {name}.md changed", frozenset({path}))
             )

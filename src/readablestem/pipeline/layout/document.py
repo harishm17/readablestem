@@ -31,7 +31,7 @@ from readablestem.pipeline import (
     slides,
     tables,
 )
-from readablestem.pipeline.layout import outlines, ownership, regions
+from readablestem.pipeline.layout import ownership, regions
 from readablestem.pipeline.layout.access import (
     _LOCK,
     _check_content,
@@ -51,10 +51,18 @@ from readablestem.pipeline.layout.blocks import (
     REASON_LETTER,
     REASON_LETTERED,
     _letter_rows,
+    _line_break,
     section_number,
 )
 from readablestem.pipeline.layout.bold import _glossary_entries, _lead_entries, _settle_bold_letters
-from readablestem.pipeline.layout.context import Layout, LayoutError, _Document, _PageGuard, log
+from readablestem.pipeline.layout.context import (
+    Layout,
+    LayoutError,
+    PageBreak,
+    _Document,
+    _PageGuard,
+    log,
+)
 from readablestem.pipeline.layout.drawings import _page_paths, _text_colours
 from readablestem.pipeline.layout.elements import _contents_links, _footnote_links, _to_elements
 from readablestem.pipeline.layout.figures import (
@@ -64,6 +72,7 @@ from readablestem.pipeline.layout.figures import (
     _plain_image,
 )
 from readablestem.pipeline.layout.furniture import (
+    MARGIN_PLACE_BAND,
     _margin_filter,
     _MarginFilter,
     _page_pictures,
@@ -74,7 +83,6 @@ from readablestem.pipeline.layout.joins import (
     _body_and_pitch,
     _join_page_splits,
     _mark_run_in_labels,
-    _promote_numbered_lines,
 )
 from readablestem.pipeline.layout.lists import _list_markers
 from readablestem.pipeline.layout.notices import (
@@ -121,7 +129,9 @@ REASON_IMAGE_HEADING = "image heading h"
 
 _JUNK_TITLE = re.compile(
     r"^(?:untitled|document\s*\d*$|microsoft\s+(?:word|powerpoint)|powerpoint presentation"
-    r"|slide\s*\d+$|title$|no title$)|\.(?:pdf|docx?|pptx?|tex|odt|rtf|txt|html?|key)$",
+    r"|slide\s*\d+$|(?:my\s+)?title$|no title$|pubtex output|(?:[a-z]:)?[\\/])"
+    r"|\.(?:pdf|docx?|pptx?|tex|dvi|e?ps|indd|odt|rtf|txt|html?|key)$"
+    r"|\[\w+=[^\]]*\]",  # the options of a LaTeX command hyperref left in: "[scale=0.5]logo"
     re.IGNORECASE,
 )
 
@@ -166,9 +176,9 @@ def analyze(
 
     `reader_takes` (given when `FEATURE_PAGE_READER` is on): the page reader takes the pages
     `reader_route` decides on and `Takes` lets it read (R2 pages; R3 ones, routed only with
-    `page_reader_no_math_pages`; R1 ones only with `page_reader_scans`), and what it builds
-    replaces what layout read there, so a paragraph does not go on over a page break from or
-    onto one of them, as for an image page. Which pages
+    `page_reader_typed_pages`; R1 ones only with `page_reader_scans`), and what it builds
+    replaces what layout read there, so layout joins no paragraph from or onto one of them, as
+    for an image page (`Layout.page_breaks`, for `pipeline.page_joins`). Which pages
     those are is decided here, before the join (`Layout.reader_routes`): the join runs on the
     page's own blocks, and the decision reads the elements the blocks make (which a paragraph's
     join does not change) and the safety net's reading of them. Off (None), nothing is decided
@@ -326,7 +336,8 @@ def _section_depth(element: Element) -> int | None:
 
 
 def _meaningful_title(raw: str | None) -> str | None:
-    """Metadata title unless it is empty, a file name or a tool default ("Untitled")."""
+    """Metadata title unless it is empty, a file name or path, a tool default ("Untitled")
+    or a line of LaTeX."""
     title = _clean(raw or "")
     if sum(c.isalpha() for c in title) < 3 or _JUNK_TITLE.search(title):
         return None
@@ -412,8 +423,6 @@ def _read_page(
     rows = _page_rows(page, raw, kind.text.covered, ledger)
     colours = _text_colours(rows)
     paths = _page_paths(page, drawings, seen, colours)
-    if not page.rotation:  # a sideways page's drawings are read in its own frame: no decode
-        outlines.read_marks(paths, drawings, colours)
     return rows + _field_rows(fields, rows), paths, kind
 
 
@@ -467,7 +476,7 @@ def _analyze_document(
                 # margin filter, before this page is dropped): a page of tens of thousands of
                 # strokes must not stay in memory as objects.
                 height = doc[number].rect.height
-                drawn = [p for p in drawn if box_zone(p.bbox, height) is not None]
+                drawn = [p for p in drawn if box_zone(p.bbox, height, MARGIN_PLACE_BAND)]
             frags[number], paths[number], types[number] = rows, drawn, kind
     guard.settle()
     deck = _read_deck(doc, guard.live(selected), frags, types, paths, guard)
@@ -646,11 +655,11 @@ def _analyze_document(
     _glossary_entries(pages, document=document)
     _lead_entries(pages, document=document)
     _settle_bold_letters(pages)
-    _promote_numbered_lines(pages, ctx)
     _mark_run_in_labels(pages, ctx)
-    # Pages whose content something else reads in place of what layout read there: a paragraph
-    # takes no part from them and gives none. The image page pass's (a page kept with its typed
-    # text), and the page reader's, decided here, now, from the elements the pages would make
+    # Pages whose content something else reads in place of what layout read there: layout joins no
+    # paragraph onto them or from them (`pipeline.page_joins` does, once they are read). The image
+    # page pass's (a page kept with its typed text), and the page reader's, decided here, now, from
+    # the elements the pages would make
     # (the join does not change which equations, figures and handwriting a page has).
     apart = {n for n in text_kept if document.image_pages and page_type.reads_image(types[n])}
     reader_routes: list[PageRoute] | None = None
@@ -665,7 +674,7 @@ def _analyze_document(
             log.warning("page reader routing failed: %s", type(exc).__name__)
             reader_routes = []
         apart |= {r.page for r in reader_routes if document.reader_takes.takes(r)}
-    _join_page_splits(pages, ctx, apart)
+    left_open = _join_page_splits(pages, ctx, apart)
     block_ids: dict[int, str] = {}
     elements = outline.apply(
         _to_elements(pages, ctx, block_ids, guard, document=document), outline.read(doc), selected
@@ -694,10 +703,8 @@ def _analyze_document(
             if gone.id not in stays:
                 for page, first, stop in gone.owned_glyphs:
                     document.ledger(page).drop("deck_furniture", range(first, stop))
+    # None leaves the title to the headings as they are written (`assemble.title_plan`).
     title = _meaningful_title(doc.metadata.get("title") if doc.metadata else None)
-    if title is None:
-        levels = heading_levels(elements)
-        title = next((e.text for e in elements if levels.get(e.id) == 1), None)
     # (a failed page is its picture, not a search stop)
     not_searched = guard.live(not_searched)
     not_made = guard.live(not_made)
@@ -732,6 +739,25 @@ def _analyze_document(
         page_types=types,
         kept_pages=dict(sorted(kept.items())),
         reader_routes=reader_routes,
+        page_breaks={
+            page: PageBreak(
+                page=page,
+                tail=_middle(last.rows[-1].bbox if last.rows else last.bbox),
+                tail_id=block_ids.get(id(last), ""),
+                head_id=block_ids.get(id(first), ""),
+                goes_on=goes_on,
+                unmarked=last.marker is not None and first.marker is None,
+            )
+            for page, last, first, goes_on in left_open
+        },
+        line_break=partial(
+            _line_break,
+            document=_Document(  # (only what the join of two lines reads)
+                compounds=document.compounds,
+                whole_words=document.whole_words,
+                link_cuts=document.link_cuts,
+            ),
+        ),
         tables_not_searched=not_searched,
         page_steps=document.trace.facts(),
         deck_pages=dict(deck.numbers) if deck is not None else {},
@@ -743,6 +769,10 @@ def _analyze_document(
             if n in selected or (deck is not None and n in deck.dropped)
         },
     )
+
+
+def _middle(box: BBox) -> tuple[float, float]:
+    return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
 
 
 def _safety_net(
@@ -815,7 +845,7 @@ def _reader_routes(
         {n: t for n, t in types.items() if n in selected},
         decided,
         elements,
-        no_maths=takes is not None and takes.no_maths,
+        typed_pages=takes is not None and takes.typed_pages,
     )
 
 

@@ -44,7 +44,8 @@ from readablestem.core.types import ModelCall
 from readablestem.models.base import TextClient, VisionRequest
 from readablestem.models.pricing import IMAGE_MAX_EDGE_PX, IMAGE_TOKEN_CAP, UnknownModelError
 from readablestem.models.prompts import load_prompt
-from readablestem.models.router import FallbackBudgetExceeded
+from readablestem.models.router import FallbackBudgetExceeded, ask_text
+from readablestem.pipeline import page_type
 from readablestem.pipeline.layout import access
 
 log = logging.getLogger(__name__)
@@ -54,20 +55,17 @@ if TYPE_CHECKING:
 
 PROMPT_NAME: Final = "page_reader"
 PROMPT: Final = load_prompt(PROMPT_NAME)
-PROMPT_VERSION: Final = PROMPT.version  # "page_reader-30bfbe08": the first 8 hex digits
-# of the SHA-256 of the prompt text (v8; v7 was a830f4b0). A changed prompt is held back by
+PROMPT_VERSION: Final = PROMPT.version  # "page_reader-abed8688": the first 8 hex digits
+# of the SHA-256 of the prompt text. A changed prompt is held back by
 # `MEASURED`.
-# The (model, prompt version) pairs the reader was measured on: v7 by P4 to S3 (every recording
-# was made on Sonnet 5.5), v8 by the S4 graded run (docs/page-reader.md, "What was
-# measured"; it passed its gate). `config.Settings` refuses to start with the reader on for any
+# The (model, prompt version) pairs the reader may run on (docs/page-reader.md, "What was
+# measured"). `config.Settings` refuses to start with the reader on for any
 # other pair; add a pair only with the measurement that earns it.
-MEASURED: Final = frozenset(
-    {("claude-sonnet-5-5", "page_reader-a830f4b0"), ("claude-sonnet-5-5", "page_reader-30bfbe08")}
-)
+MEASURED: Final = frozenset({("claude-sonnet-5-6", "page_reader-abed8688")})
 
 STEP: Final = "page_reader"
 DPI: Final = 200
-EFFORT: Final = "high"  # the effort P4-P6 measured and S4 keeps
+EFFORT: Final = "medium"  # measured on Sonnet 5.6 (docs/page-reader.md, "What was measured")
 LEAD_IN: Final = "The whole page:"
 NO_TEXT_LAYER: Final = "(none: this page has no text layer)"
 
@@ -168,23 +166,29 @@ class LayerLine:
     number: int
     text: str
     bbox: tuple[float, float, float, float]
+    # Each character of the line's spans with the font that stores it, for the check of the
+    # answer (`page_reader_layer_check`); not in the prompt.
+    glyphs: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def stored(self) -> str:
+        """The line as the PDF stores it, without the marks `text` has for the prompt."""
+        return " ".join("".join(char for _, char in self.glyphs).split())
 
 
 def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
     """The page's text layer as numbered lines: one per printed line; a run in a maths font
     is wrapped ⟨ ⟩, a small run raised above the line's baseline is ^{ }, a small run lowered
-    is _{ }. Empty when the page has no visible text. A line with no visible span is skipped
-    and takes no number, so the numbers are the ones the prompt shows (`text_layer`) and each
-    keeps its box, for the parser to place what the answer cites. `blocks`:
-    `layout.access.page_blocks`."""
+    is _{ }. Empty when the page has no visible text. Text nobody sees
+    (`page_type.span_hidden`) is not shown: it can be anything, and the page's reader is not
+    told of it. A line with no visible span is skipped and takes no number, so the numbers are
+    the ones the prompt shows (`text_layer`) and each keeps its box, for the parser to place
+    what the answer cites. `blocks`: `layout.access.page_blocks`."""
     lines: list[LayerLine] = []
     for block in blocks:
         for line in block.get("lines", []):
-            spans = [
-                s
-                for s in line["spans"]
-                if s.get("alpha", 255) != 0 and s["size"] >= 1 and s["text"].strip()
-            ]
+            shown = [s for s in line["spans"] if not page_type.span_hidden(s)]
+            spans = [s for s in shown if s["text"].strip()]
             if not spans:
                 continue
             body: Counter[float] = Counter()
@@ -193,7 +197,7 @@ def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
             body_size = body.most_common(1)[0][0]
             base = sorted(s["origin"][1] for s in spans if round(s["size"], 1) == body_size)[0]
             parts: list[str] = []
-            for s in line["spans"]:
+            for s in shown:
                 text = s["text"]
                 if not text.strip():
                     parts.append(" ")
@@ -210,7 +214,10 @@ def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
             x0, y0, x1, y1 = (float(v) for v in line["bbox"])
             lines.append(
                 LayerLine(
-                    len(lines) + 1, re.sub(r"\s+", " ", "".join(parts)).strip(), (x0, y0, x1, y1)
+                    len(lines) + 1,
+                    re.sub(r"\s+", " ", "".join(parts)).strip(),
+                    (x0, y0, x1, y1),
+                    tuple((s["font"], char) for s in shown for char in s["text"]),
                 )
             )
     return lines
@@ -406,6 +413,11 @@ class PageRead:
     request: ReaderPage | None = None
 
     @property
+    def model(self) -> str:
+        """The model that answered: not the one asked when that one refused the page."""
+        return self.calls[-1].served_model if self.calls else ""
+
+    @property
     def cut_off(self) -> bool:
         return bool(self.calls) and self.calls[-1].outcome == "cut_off"
 
@@ -424,39 +436,46 @@ def read_page(
     notation: Sequence[NotationEntry] = (),
     half: str | None = None,
 ) -> PageRead:
-    """Send the reader's request for one page. If the provider refuses the picture as larger
+    """Send the reader's request for one page (`router.ask_text`: a refused one goes once to
+    another model). If the provider refuses the picture as larger
     than it keeps (outcome "oversized_image"; it bills nothing), the page is rendered again
     at the size it named and sent once more; the resend's `ModelCall.picture_retries` is 1.
     The size sent already meets the documented limit (`fit_picture`), so when the refusal
     names none, the page goes again at nine tenths of the size sent. A second refusal is
     returned as it is.
-    `BudgetExceeded` from the first reservation propagates (nothing was sent); one from the
-    resend's is raised as a `FallbackBudgetExceeded` carrying the first call (`calls_made`).
+    `BudgetExceeded` from the first reservation propagates (nothing was sent); a later one
+    is raised as a `FallbackBudgetExceeded` carrying the calls made (`calls_made`).
     `half`: read only that half of the page (`build_request`)."""
     built = build_request(pdf_bytes, page, model=model, exam=exam, notation=notation, half=half)
-    text, call = client.run_text(built.request)
-    calls = [call]
-    if call.outcome == "oversized_image":
-        named = call.picture_limit
-        fit = (named[0], named[1]) if named and len(named) == 2 else built.picture_size
-        if fit[0] >= built.picture_size[0] and fit[1] >= built.picture_size[1]:
-            fit = (built.picture_size[0] * 9 // 10, built.picture_size[1] * 9 // 10)
-        try:
+    calls: list[ModelCall] = []
+    try:
+        text = ask_text(client, built.request, calls)
+        if calls[-1].outcome == "oversized_image":
+            asked = calls[-1].model
+            named = calls[-1].picture_limit
+            fit = (named[0], named[1]) if named and len(named) == 2 else built.picture_size
+            if fit[0] >= built.picture_size[0] and fit[1] >= built.picture_size[1]:
+                fit = (built.picture_size[0] * 9 // 10, built.picture_size[1] * 9 // 10)
             smaller = build_request(
-                pdf_bytes, page, model=model, exam=exam, notation=notation, fit=fit, half=half
+                pdf_bytes, page, model=asked, exam=exam, notation=notation, fit=fit, half=half
             )
-            text, again = client.run_text(smaller.request)
-        except BudgetExceeded as exc:
-            # the refused first call was made and counted: it goes with the refusal, as
-            # `router.FallbackBudgetExceeded` carries it
-            raise FallbackBudgetExceeded(exc, calls) from exc
-        except (ConfigError, UnknownModelError):
+            resent: list[ModelCall] = []
+            try:
+                text = ask_text(client, smaller.request, resent)
+            finally:
+                calls += [c.model_copy(update={"picture_retries": 1}) for c in resent]
+            built = smaller
+    except BudgetExceeded as exc:
+        if not calls:
             raise
-        except Exception as exc:  # the first call was made and is kept: the page is not read
-            log.warning("page reader resend failed: %s", type(exc).__name__)
-            return PageRead(None, calls, built)
-        calls.append(again.model_copy(update={"picture_retries": 1}))
-        built = smaller
+        raise FallbackBudgetExceeded(exc, calls) from exc  # what was paid for goes with it
+    except (ConfigError, UnknownModelError):
+        raise
+    except Exception as exc:
+        if not calls:
+            raise
+        log.warning("page reader resend failed: %s", type(exc).__name__)
+        return PageRead(None, calls, built)  # the calls made are kept: the page is not read
     return PageRead(text, calls, built)
 
 
@@ -499,6 +518,9 @@ VOCABULARY: Final = Vocabulary(
         # other's is words where the page prints it
         "data-label": (None, None),
         "data-medium": (frozenset({"handwritten", "image"}), None),
+        # the language of a passage that is not in the page's main language (a BCP 47 tag,
+        # `language.document_tag`): the student's screen reader changes its voice there
+        "lang": (None, None),
         # how many rows or columns a table cell covers (read as a whole number from 1 up)
         "rowspan": (None, frozenset({"td", "th"})),
         "colspan": (None, frozenset({"td", "th"})),
@@ -530,13 +552,15 @@ VOCABULARY: Final = Vocabulary(
         "data-enough": (frozenset({"yes", "no"}), frozenset({"figure"})),
         "data-needs": (None, frozenset({"figure"})),
         # on a facts li: where the value comes from; on a figure's `table.data`: the same word
-        # for every value in the table (`page_reader_build._Walker._figure_fields`). The prompt
-        # does not ask for it on a table yet (a changed reader prompt waits for its measurement,
-        # `MEASURED`); a table without the word stays an estimate.
+        # for every value in the table. A table without the word is held against the figure's
+        # own text (`page_reader_build._Walker._figure`).
         "data-basis": (frozenset({"printed", "estimated"}), frozenset({"li", "table"})),
     },
     classes={
         "tn": frozenset({"span", "p"}),  # a transcriber's note
+        "noteref": frozenset({"span"}),  # a footnote's mark in the text ("1", "*")
+        # the footnote itself, its mark in `data-label`: the build links the two
+        "footnote": frozenset({"p", "div", "aside"}),
         "unsure": frozenset({"mark"}),
         "blank": frozenset({"span"}),
         "checkbox": frozenset({"span"}),

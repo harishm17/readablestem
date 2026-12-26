@@ -7,6 +7,8 @@ past the text or overlap are skipped. Text without links is written exactly as b
 
 from __future__ import annotations
 
+import re
+
 from readablestem.core.types import (
     Element,
     Kind,
@@ -127,3 +129,28 @@ def test_struck_text_is_written_as_del_and_said_as_deleted():
         " and the notes."
     )
     assert unmarked.added == {}
+
+
+def test_the_one_choice_that_is_bold_is_said_as_marked():
+    """An answer key marks its answers by bold alone, which no screen reader says."""
+
+    def said(text: str, bold: str) -> str:
+        start = text.index(bold)
+        run = Run(start=start, end=start + len(bold), kind="strong")
+        return re.sub(r"<[^>]*>", "", html(paragraph(text, runs=[run])))
+
+    assert said("T F: Buses are fixed.", "F") == "T marked: F end marked: Buses are fixed."
+    assert said("(Yes / No)", "Yes") == "(marked: Yes end marked / No)"
+    assert said("Is it A B C D", "C") == "Is it A B marked: C end marked D"
+    assert (
+        said("(TRUE) (FALSE) All of it", "(TRUE)") == "(marked: TRUE end marked) (FALSE) All of it"
+    )
+    assert said("True or false: it moves.", "false: it moves.") == (
+        "True or marked: false end marked: it moves."
+    )
+    for text, bold in (
+        ("T F: Circle one.", "T F"),
+        ("Yes, no trouble.", "Yes"),
+        ("L. A law", "L."),
+    ):
+        assert said(text, bold) == text

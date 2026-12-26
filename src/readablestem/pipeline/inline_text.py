@@ -122,6 +122,26 @@ STYLE_CLASSES = {"page": PAGE_NUMBER_CLASS}
 HANDWRITTEN_BEFORE = "handwritten: "
 HANDWRITTEN_AFTER = " end handwritten"
 HANDWRITTEN_CLASS = "handwritten-run"
+# Printed choices of which emphasis picks one ("**T** F" in an answer key): a screen reader and a
+# braille display do not say bold, so the picked one is said as marked (`_picked`).
+MARKED_BEFORE = "marked: "
+MARKED_AFTER = " end marked"
+# (No comma, "Yes, no ..." is prose, and no opening bracket alone.)
+_THEN = r"(?:\s*[)\]]\s*(?:[/|]|or\b)?\s*[(\[]?\s*|\s*[/|]\s*|\s+(?:or\s+)?)"
+CHOICES_RE = re.compile(
+    r"(?<!\w)(?:"
+    + "|".join(
+        _THEN.join(words)
+        for one, two in (
+            ("T", "F"),
+            ("Y", "N"),
+            ("(?i:true)", "(?i:false)"),
+            ("(?i:yes)", "(?i:no)"),
+        )
+        for words in ((one, two), (two, one))
+    )
+    + rf"|A{_THEN}B{_THEN}C(?:{_THEN}D(?:{_THEN}E)?)?)(?!\w)"
+)
 # A transcriber's note (`Note`): "Transcriber's note: ... end note", both ends in the words that
 # are said, in its own class and the tool's own (`AUTHORED_CLASS`: it is not the page's words, so
 # no check of the page against its source counts it). Written inline in a paragraph, a list item
@@ -179,6 +199,7 @@ class _Segment:
     line_end: bool = False  # the space of a kept line end, written as `<br>`
     styles: tuple[str, ...] = ()  # the style kinds ("strong", ...) that cover this piece
     hand: bool = False  # inside words written by hand
+    picked: tuple[bool, bool] = (False, False)  # a picked choice (`_picked`) starts, ends here
 
 
 def render_inline_text(
@@ -236,6 +257,7 @@ def render_inline_text(
             notes = _note_points(student_notes(found.notes), text, covers)
     if not (links or scripts or struck or tokens or styled or line_ends or hand or notes):
         return _plain(text, placed)
+    picked = _picked(text, styled)
     segments = _segments(
         text,
         placed,
@@ -247,6 +269,7 @@ def render_inline_text(
         line_ends,
         hand,
         [at for at, _ in notes],
+        picked,
     )
     if add_style is not None and _stacked(segments):
         add_style(STACK_CLASS, student_sheet.SCRIPT_STACK)
@@ -274,13 +297,9 @@ def render_inline_text(
 
 def hosts_notes(element: Element) -> bool:
     """Is a note of this element written inside its words (a paragraph, a list item, a text
-    cell), not after it (a heading, program code or pseudocode, display maths, a glossary entry,
+    cell, a glossary entry), not after it (a heading, program code or pseudocode, display maths,
     a table, a figure: `Renderer.block_notes`)?"""
-    return (
-        element.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM)
-        and not element.preformatted
-        and element.term_end is None
-    )
+    return element.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM) and not element.preformatted
 
 
 def student_notes(notes: Sequence[Note]) -> list[Note]:
@@ -354,10 +373,11 @@ def words_holder(text: str, links: Sequence[Link] = (), runs: Sequence[Run] = ()
 def render_words(text: str, links: Sequence[Link] = ()) -> str:
     """`text`, words with no element of their own (a caption, a table cell), as HTML: escaped,
     with `links` (offsets into `text`, a Word or LaTeX source's caption) and its blanks and
-    checkboxes written as an element's are."""
-    if not links and not TOKEN_RE.search(text):
+    checkboxes written as an element's are. A `\\n` in them is the end of a line (`<br>`)."""
+    ends = [Run(start=i, end=i + 1, kind="break") for i, c in enumerate(text) if c == "\n"]
+    if not links and not ends and not TOKEN_RE.search(text):
         return escape_text(text)
-    holder = words_holder(text, links)
+    holder = words_holder(text, links, ends)
     return render_inline_text(text, element=holder, equation=lambda _id: None)
 
 
@@ -384,11 +404,12 @@ def _segments(
     line_ends: Sequence[Run] = (),
     hand: Sequence[Run] = (),
     anchors: Sequence[int] = (),
+    picked: Sequence[tuple[int, int]] = (),
 ) -> list[_Segment]:
     """The text cut at every marker, link and run edge and at each note, each piece with what
     covers it."""
     styled = styled or {}
-    cuts = {0, len(text), *anchors}
+    cuts = {0, len(text), *anchors, *(at for span in picked for at in span)}
     for start, (end, _) in placed.items():
         cuts |= {start, end}
     for span in (
@@ -433,10 +454,29 @@ def _segments(
         )
         line_end = maths is None and any(r.start <= start and end <= r.end for r in line_ends)
         written = any(r.start <= start and end <= r.end for r in hand)
+        edge = (any(start == s for s, _ in picked), any(end == e for _, e in picked))
         segments.append(
-            _Segment(start, end, maths, link, script, deleted, token, line_end, styles, written)
+            _Segment(
+                start, end, maths, link, script, deleted, token, line_end, styles, written, edge
+            )
         )
     return segments
+
+
+def _picked(text: str, styled: Mapping[str, Sequence[Run]]) -> list[tuple[int, int]]:
+    """Where the text has several printed choices of which one alone is highlighted, or else
+    bold: that one. A question all in bold still says which answer is highlighted."""
+    found = []
+    for choices in CHOICES_RE.finditer(text):
+        words = [w for w in re.finditer(r"\w+", choices.group()) if w.group() != "or"]
+        spans = [(choices.start() + w.start(), choices.start() + w.end()) for w in words]
+        for kind in ("highlight", "strong"):
+            runs = styled.get(kind, ())
+            covered = [s for s in spans if any(r.start <= s[0] and s[1] <= r.end for r in runs)]
+            if len(covered) == 1:
+                found += covered
+                break
+    return found
 
 
 def _stacked(segments: Sequence[_Segment]) -> bool:
@@ -473,7 +513,11 @@ def _inner(text: str, segments: Sequence[_Segment], tokens: Sequence[Run] = ()) 
             # starts: its later pieces may be in another group of the callers above.
             run = tokens[seg.token]
             if seg.start == run.start:
+                word_before = run.kind == "blank" and text[: run.start][-1:].isalnum()
+                word_after = run.kind == "blank" and text[run.end :][:1].isalnum()
+                out.append(" " if word_before else "")  # "Score____" is not said "Scoreblank"
                 out.append(_token(run.kind, text[run.start : run.end]))
+                out.append(" " if word_after else "")
         elif seg.maths:
             out.append(seg.maths)
         elif seg.line_end:
@@ -492,7 +536,10 @@ def _inner(text: str, segments: Sequence[_Segment], tokens: Sequence[Run] = ()) 
             else:
                 out.append(this)
         else:
+            starts, ends = seg.picked
+            out.append(_hidden(MARKED_BEFORE) if starts else "")
             out.append(escape_text(text[seg.start : seg.end]))
+            out.append(_hidden(MARKED_AFTER) if ends else "")
         i += 1
     return "".join(out)
 

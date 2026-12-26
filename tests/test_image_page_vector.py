@@ -1,7 +1,5 @@
 """What the pen strokes of a handwritten vector page add to the image page pass
-(`pipeline.image_page_vector`): the case check, the script check and the leftover-ink check.
-The strokes are generated (a glyph is one diagonal stroke of a known height at a known place)
-and the readings are written by hand: no model is asked.
+(`pipeline.image_page_vector`): the leftover-ink check. No model is asked.
 """
 
 from __future__ import annotations
@@ -12,46 +10,11 @@ from typing import Any
 from image_page_support import block
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.core.types import (
-    IMAGE_PAGE_REASON,
-    Element,
-    Fix,
-    Kind,
-)
+from readablestem.core.types import Fix
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import run
-from readablestem.pipeline.ink_strokes import Stroke
 
 HANDWRITING = Path(__file__).parent / "fixtures" / "handwriting"
-BASE = 100.0  # the baseline of the generated lines
-
-
-def stroke(x0: float, y0: float, x1: float, y1: float, colour: str = "#101020") -> Stroke:
-    """A pen stroke from one corner of a box to the other (a glyph of that size)."""
-    pts = tuple((x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8) for i in range(9))
-    return Stroke(pts, colour, 1.0, 1.2, 0, "path")
-
-
-def glyph(x: float, height: float, bottom: float = BASE, width: float = 6.0, **kw: Any) -> Stroke:
-    return stroke(x, bottom - height, x + width, bottom, **kw)
-
-
-# ---------------------------------------------------------------------------- checks
-
-
-def equation(page: int = 0, *, bbox=(90, 80, 200, 112), parent: str | None = None, id_="eq"):
-    return Element(
-        id=id_,
-        kind=Kind.EQUATION,
-        page=page,
-        bbox=bbox,
-        order=0,
-        reasons=[IMAGE_PAGE_REASON],
-        parent_id=parent,
-    )
-
-
-# -------------------------------------------------------------------------- the pages
 
 
 def ink_pdf() -> bytes:

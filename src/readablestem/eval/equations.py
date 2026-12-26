@@ -73,6 +73,9 @@ APPLIED = "applied"
 # Set, under `for_speech`, on the token a thin or wider space (`\,`, `\quad`) follows:
 # between two units it is a product ("kg m").
 SPACED = "spaced"
+WIDE = "wide"  # its value after half an em of space or more; "true" after less
+WIDE_EM = 0.5  # (more than any one space inside a formula; two typed together are a gap)
+_EM_WIDTH = re.compile(r"(\d*\.?\d+)em")
 # Set, under `for_speech`, on the token an invisible times (U+2062) follows: the markup says two
 # things are multiplied, so two units it parts are a product ("m s", not "ms"). Only units read
 # it: a chemical formula keeps its own reading, and a converter writes the times inside one.
@@ -80,8 +83,11 @@ TIMES = "times"
 INVISIBLE_TIMES = "⁢"
 # Kept, under `for_speech`, on a token that has it: where the token stood in the MathML the
 # speech was given, so a reading can say which of the page's tokens it took as a unit
-# (`pipeline.speech.unit_tokens`). Nothing else writes it.
+# (`pipeline.speech.spoken_hints`). Nothing else writes it.
 SOURCE = "data-source-token"
+# Kept, under `for_speech`, on a node of a row the shaping found to be chemistry
+# (`pipeline.chem_mathml`, the one place that decides it): the speech reads the answer.
+CHEMISTRY = "data-chemistry"
 ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\ufeff"), None)
 MO_ASCII_MAP = {"-": "\u2212", "'": "\u2032"}  # minus sign, prime
 TRAILING_PUNCT = {".", ",", ";"}
@@ -194,8 +200,9 @@ def _char_variant(ch: str) -> str | None:
 def _split_math_alphanumeric(text: str) -> tuple[str, str | None]:
     """U+1D42F (bold small v) -> ('v', 'bold'); a run of same-style letters too:
     U+1D41A U+1D42F U+1D420 ('avg' in bold) -> ('avg', 'bold'), as `\\mathbf{avg}` or a
-    bold <mtext> gives. (text, None) when any character is unstyled or the styles mix."""
-    chars = [ch for ch in text if not ch.isspace()]
+    bold <mtext> gives, and so does a number, whose point and commas have no style.
+    (text, None) when any character is unstyled or the styles mix."""
+    chars = [ch for ch in text if not (ch.isspace() or ch in ".,")]
     if not chars:
         return text, None
     variants = {_char_variant(ch) for ch in chars}
@@ -301,10 +308,18 @@ def _leads_with_space(elem: ET.Element) -> bool:
     return text[:1].isspace() and bool(text.strip())
 
 
-def _mark_spaced(node: ET.Element, mark: str = SPACED) -> None:
+def _mark_spaced(node: ET.Element, mark: str = SPACED, value: str = "true") -> None:
     while node.tag == "mrow" and len(node) and not node.attrib:
         node = node[-1]
-    node.set(mark, "true")
+    node.set(mark, value)
+
+
+def _space_width(elem: ET.Element) -> float:
+    """How many em a space takes (one typed as text: a quarter)."""
+    if elem.tag != "mspace":
+        return 0.25
+    em = _EM_WIDTH.fullmatch((elem.get("width") or "").strip())
+    return float(em[1]) if em else 0.0
 
 
 def _normalize_node(
@@ -332,6 +347,8 @@ def _normalize_node(
     attrs = _normalize_attrs(elem)
     if for_speech and elem.get(SOURCE):
         attrs[SOURCE] = elem.get(SOURCE, "")  # where the token stood (`SOURCE`)
+    if for_speech and elem.get(CHEMISTRY):
+        attrs[CHEMISTRY] = "true"
     if for_speech and tag == "mtd" and elem.get(TYPED_EMPTY_CELL):
         attrs[TYPED_EMPTY_CELL] = "true"  # an entry the writer left empty, not spacing
     if for_speech and tag == "mtable" and elem.get(ALIGNED_ROWS):
@@ -375,8 +392,10 @@ def _normalize_node(
     out = ET.Element(tag, attrs)
 
     children: list[ET.Element] = []
+    gap = 0.0  # em of space since the last child kept
     for child in elem:
         kept = _normalize_node(child, inherited_variant, for_speech)
+        gap = gap + _space_width(child) if _is_space(child) else 0.0
         if (
             for_speech
             and children
@@ -393,7 +412,7 @@ def _normalize_node(
         ):
             _mark_spaced(children[-1], TIMES)
         elif for_speech and children and _is_space(child):
-            _mark_spaced(children[-1])
+            _mark_spaced(children[-1], value=WIDE if gap >= WIDE_EM else "true")
 
     if tag in INFERRED_MROW_TAGS:
         flat: list[ET.Element] = []

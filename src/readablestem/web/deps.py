@@ -299,7 +299,8 @@ async def require_csrf(request: Request) -> None:
 def conversions_closed(ctx: AppContext, user: CurrentUser) -> str | None:
     """Why no new conversion can start for `user` today, or None while one can: "daily"
     (the day's spend cap is used up: for everybody) or "open" (the pool for new accounts
-    is, and the day's cap is not: only for open-tier accounts, `web.spend`). One read."""
+    is, and the day's cap is not: only for open-tier accounts, `web.spend`) or "person" (this
+    new account has used its own share of the pool)."""
     snapshot = ctx.guard.snapshot()
     headroom = ctx.min_headroom_usd
     if snapshot.remaining_usd is not None and snapshot.remaining_usd <= headroom:
@@ -307,6 +308,8 @@ def conversions_closed(ctx: AppContext, user: CurrentUser) -> str | None:
     pool_left = snapshot.open_remaining_usd
     if user.access_tier == "open" and pool_left is not None and pool_left <= headroom:
         return "open"
+    if user.access_tier == "open" and ctx.guard.used_share(user.id, headroom):
+        return "person"
     return None
 
 
@@ -361,7 +364,6 @@ _SIGN_IN_LIMITED = (
 REFUSAL_WORDS: dict[str, tuple[str, str, dict[str, Any]]] = {
     "login_google": _SIGN_IN_LIMITED,
     "login_microsoft": _SIGN_IN_LIMITED,
-    "login_email": _SIGN_IN_LIMITED,
     "login_dev": _SIGN_IN_LIMITED,
     "callback": _SIGN_IN_LIMITED,
     "signup": (
@@ -464,6 +466,7 @@ SECTIONS: dict[str, str] = {
     "/account": "account",
     "/admin": "admin",
     "/demo": "demo",
+    "/demo/compare": "demo-compare",
     "/help": "help",
     "/help/review": "help-review",
     "/help/latex": "help-latex",
@@ -521,15 +524,8 @@ def render(
         "google_login": ctx.sign_in_client("google") is not None,
         "microsoft_login": ctx.sign_in_client("microsoft") is not None,
         "dev_login": ctx.dev_login_enabled,
-        "email_login": ctx.settings.email_login_enabled,
-        "email_link_minutes": ctx.settings.email_link_minutes,
         # The methods in words, from one place (`web.signin_words`).
         "sign_in_words": signin_words.sign_in_words(
-            google=ctx.sign_in_client("google") is not None,
-            microsoft=ctx.sign_in_client("microsoft") is not None,
-            email_link=ctx.settings.email_login_enabled,
-        ),
-        "signup_words": signin_words.account_making_words(
             google=ctx.sign_in_client("google") is not None,
             microsoft=ctx.sign_in_client("microsoft") is not None,
         ),
@@ -568,7 +564,6 @@ def render(
         # Signed-in pages (everything that is not a public page) get the compact footer.
         "compact_footer": current_user(request) is not None
         and not seo.is_indexable(request.url.path),
-        "showcase_on": seo.SHOWCASE_DIR.is_dir(),
         # Product analytics (web.analytics): off unless ANALYTICS_ENABLED; the events queued
         # by the page before are handed to its loader once.
         "analytics_on": ctx.settings.analytics_enabled,

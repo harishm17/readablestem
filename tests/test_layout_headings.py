@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from readablestem.core.types import Element, Kind
+from readablestem.core.types import Element, Kind, Status
+from readablestem.pipeline.heading_step import heading_fixes
 from readablestem.pipeline.layout import (
     REASON_BOLD_BODY,
     REASON_LARGER_FONT,
@@ -29,6 +30,22 @@ def heading(
 
 def large(order: int, text: str, size: float, *extra: str) -> Element:
     return heading(order, text, size, REASON_LARGER_FONT, *extra)
+
+
+def test_a_heading_with_weak_evidence_has_one_note_and_a_sure_one_none():
+    bold = (REASON_BOLD_BODY,)
+    fixes = heading_fixes(
+        [
+            large(0, "UNIT 2", 22.0),  # all capitals, larger font
+            heading(1, "2.3 Units of Speed", 11.0, *bold, REASON_NUMBERED),
+            heading(2, "EX.", 11.0, *bold),
+            heading(3, "Remember the order of operations:", 11.0, *bold),
+        ]
+    )
+    notes = [[c.code for c in f.checks if not c.passed] for f in fixes]
+    assert notes == [[], [], ["heading.weak_evidence"], ["heading.weak_evidence"]]
+    assert [f.review for f in fixes] == ["none", "none", "optional", "optional"]
+    assert {f.status for f in fixes} == {Status.ACCEPTED}
 
 
 def test_heading_levels_cluster_sizes_and_put_bold_lines_below():

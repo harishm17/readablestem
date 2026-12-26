@@ -10,8 +10,9 @@ and a gap with nothing above it is never an underline.
 The test, in the order it is asked:
 
 1. **Strike.** The rule crosses most of the glyphs it spans, between `STRIKE_LOW` and
-   `STRIKE_HIGH` of their height, and is no thicker than `STRIKE_MAX_SIZE_SHARE` of their
-   size (a filled bar behind text, a highlight, is not a line through it).
+   `STRIKE_HIGH` of their height, is no thicker than `STRIKE_MAX_SIZE_SHARE` of their
+   size (a filled bar behind text, a highlight, is not a line through it), and starts and ends
+   where they do (a chart's frame behind its title, a divider or a fraction's bar runs on).
 2. **Near a baseline.** Otherwise only glyphs whose baseline is `BELOW_BASELINE_PT` or less
    above the rule (and `ABOVE_BASELINE_PT` below it) count as its row; a row at least
    `NEIGHBOUR_EM` of its size away from either end of the rule is no row of it. A rule with
@@ -36,6 +37,8 @@ STRIKE_LOW, STRIKE_HIGH = 0.25, 0.65  # of a glyph's height, measured up from it
 STRIKE_MAX_SIZE_SHARE = 0.12  # of the text's size
 STRIKE_MIN_CROSSED = 0.5  # of the glyphs the line touches
 STRIKE_X_SLACK = 0.5  # pt: a glyph whose middle is this close to a line's end is under it
+STRIKE_REACH_EM = 0.5  # a line ends this far (x the text's size) past what it strikes, or less
+STRIKE_COVER = 0.8  # share of what it strikes that the line reaches over
 
 BLANK_MIN_PT = 12.0  # a blank is at least this wide
 BELOW_BASELINE_PT = 4.0  # a rule this far under the baseline or less is the row's
@@ -92,7 +95,12 @@ def _struck(rule: BBox, ink: Sequence[Ink], under: list[int]) -> tuple[int, ...]
     foot = max(ink[i].bbox[3] for i in crossed)
     # Every glyph of that row under the line is struck, a comma or a full stop as much as
     # a letter.
-    return tuple(i for i in under if top <= _middle(ink[i]) <= foot)
+    struck = tuple(i for i in under if top <= _middle(ink[i]) <= foot)
+    start, end = min(ink[i].bbox[0] for i in struck), max(ink[i].bbox[2] for i in struck)
+    reach = STRIKE_REACH_EM * max(ink[i].text_size for i in struck)
+    over = min(end, rule[2]) - max(start, rule[0])
+    ends = start - rule[0] <= reach and rule[2] - end <= reach
+    return struck if ends and over >= STRIKE_COVER * (end - start) else ()
 
 
 def classify(rule: BBox, ink: Sequence[Ink]) -> Verdict:

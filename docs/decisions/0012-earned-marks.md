@@ -80,7 +80,8 @@
    the fallback's call, the same. A fix that carries `fallback_not_reread` is not reusable from
    the step cache (`run.reusable`), and the fallback's page-pass answers are not kept, so a
    resumed job asks the main model again.
-7. **Unchanged:** `decoration_unproven` (see the result file of the step). Withdrawn: the cheap
+7. **Unchanged:** `decoration_unproven` (see the result file of the step; since 2026-12-22 a
+   note: the picture is written with words instead). Withdrawn: the cheap
    start, the escalation, the skipped second reading (`single_reading`) and `Fix.escalation`,
    which no step writes any more; stored results keep their rows and words.
 

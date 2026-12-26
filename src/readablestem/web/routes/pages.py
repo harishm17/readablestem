@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, select
 from starlette.background import BackgroundTask
 
+from readablestem.ops.limits import DENSE_PAGE_USD, TYPICAL_PAGE_USD
 from readablestem.pipeline import export_docx
 from readablestem.web import analytics, office_convert, offices, outcome, proof_facts, seo
 from readablestem.web.assets import cached_html, fixed_file, static_url
@@ -192,10 +193,12 @@ def _with_preview_tags(page: str, site: str) -> str:
     )
     page = re.sub(r"<head[^>]*>", lambda m: m.group(0) + "\n" + "\n".join(lines), page, count=1)
     # The demo file is sandboxed (no script), so it cannot play anything itself: its note
-    # links to the page that can (`/demo/listen`). Only the copy sent for /demo has the link.
+    # links to the page that can (`/demo/listen`), and to the demo beside its PDF. Only the copy
+    # sent for /demo has the links.
     return page.replace(
         '<a href="/">Back to ReadableSTEM</a>.',
-        '<a href="/">Back to ReadableSTEM</a>. <a href="/demo/listen">Listen as a student</a>.',
+        '<a href="/">Back to ReadableSTEM</a>. <a href="/demo/compare">See it beside the PDF</a>. '
+        '<a href="/demo/listen">Listen as a student</a>.',
         1,
     )
 
@@ -276,13 +279,21 @@ def limits(request: Request) -> Response:
 def limits_context(request: Request) -> dict[str, object]:
     """What /limits and /pricing both state about uploads, from the settings the upload
     routes enforce."""
-    settings = get_ctx(request).settings
+    ctx = get_ctx(request)
+    settings = ctx.settings
+    share = settings.open_tier_user_daily_spend_cap_usd
+    # (Reading stops when less than one call's worth is left of the share.)
+    usable = None if share is None else max(0.0, share - ctx.min_headroom_usd)
     return {
         # A bigger file is kept so its pages can be chosen and converted in parts (T3-3).
         "in_parts": settings.upload_limit_mb > settings.max_upload_mb
         or settings.source_page_limit > settings.max_pages_per_job,
         # The daily page limit of invited people; the open tier's is in every page's context.
         "invited_page_quota": settings.per_user_daily_page_quota,
+        # What one new account may spend a day, and the pages that pays for.
+        "open_user_usd": share,
+        "open_user_pages": None if usable is None else int(usable / TYPICAL_PAGE_USD),
+        "open_user_dense_pages": None if usable is None else int(usable / DENSE_PAGE_USD[1]),
         "proof_facts": proof_facts.load(),
         # What one person may keep stored at once (`web.storage`), by tier.
         "storage_mb": settings.storage_per_user_mb,

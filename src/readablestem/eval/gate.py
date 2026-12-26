@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 from collections.abc import Mapping
 from contextlib import suppress
@@ -53,7 +54,7 @@ RULES = ("max_drop", "max_rel_increase", "max_increase")
 # file that does not exist yet (the table step's, until it sends prompts) is skipped.
 PROMPT_FILES = {
     "equation": "equation",
-    "figure": "figure_long",
+    "figure": "figure",
     "judge": "judge_figure",
     "table": "table",
 }
@@ -365,7 +366,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     ),
     "readablestem.pipeline.figure_step": (
         "TINY_FIGURE_MAX_SIDE_PT",
-        "DECORATIVE_ACCEPT_CONFIDENCE",
         "MAX_OUTPUT_TOKENS",
         "LONG_MAX_OUTPUT_TOKENS",
         "LONG_RETRY_MAX_OUTPUT_TOKENS",
@@ -377,10 +377,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MIN_OUTPUT_TOKENS",
         "MAX_OUTPUT_TOKENS",
         "NUMERIC_SHARE",
-    ),
-    "readablestem.pipeline.heading_step": (
-        "MIN_LETTERS",
-        "MIN_SENTENCE_WORDS",
     ),
     "readablestem.pipeline.run": ("CONTEXT_CHARS",),
     "readablestem.pipeline.notation_memory": (
@@ -407,7 +403,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "CROP_MARGIN_PX",
         "MIN_CROP_HEIGHT_PX",
     ),
-    "readablestem.pipeline.validate": ("MAX_LATEX_CHARS", "ALT_WARN_CHARS", "ALT_MAX_CHARS"),
+    "readablestem.pipeline.validate": ("MAX_LATEX_CHARS", "ALT_MAX_CHARS"),
     "readablestem.pipeline.tables": ("CROP_DPI", "CROP_PAD"),
     "readablestem.pipeline.layout.access": ("CROP_PAD", "LINE_BAND", "LINE_SIDE", "LINE_MARK"),
     # what is kept of a figure's description and data table, whoever wrote it
@@ -417,7 +413,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MAX_DATA_ROWS",
         "MAX_DATA_COLS",
         "MAX_CELL_CHARS",
-        "LAYER_MIN_NUMBERS",
     ),
     # the page reader (on in production since 2026-12-12): its pictures, its cap and what it keeps
     "readablestem.pipeline.page_reader": (
@@ -428,19 +423,21 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "HALF_WINDOW",
     ),
     "readablestem.pipeline.page_reader_figures": ("DPI", "PAD", "MARGIN_PX", "MAX_OUTPUT_TOKENS"),
-    "readablestem.pipeline.page_reader_build": ("MAX_SOURCE_HINT", "HELD_WRITING_MIN_WORDS"),
+    "readablestem.pipeline.page_reader_build": (
+        "MAX_SOURCE_HINT",
+        "HELD_WRITING_MIN_WORDS",
+        "MAX_LEVEL",
+    ),
     # the text-layer check: what it compares, restores and notes on the reader's page
     "readablestem.pipeline.page_reader_layer_check": (
         "LETTERS_MIN",
         "MOVED_MIN",
         "UNDECODED_SHARE",
         "MAX_TOKENS",
-        "FIGURE_SHARE",
         "PAGE_NUMBER_BAND",
     ),
     "readablestem.models.base": ("UNTRUSTED_NOTICE",),
     "readablestem.models.pricing": ("THINKING_ALLOWANCE_TOKENS",),
-    "readablestem.models.anthropic_client": ("FALLBACK_MODELS", "FALLBACK_BETA"),
 }
 
 # The numeric module constants of the step modules and of the modules that hold a bar or a
@@ -575,6 +572,9 @@ def code_flags(report: dict) -> dict[str, Any]:
 # setting must not make every committed report stale. Add the setting here when it is deleted, and
 # take it out once no report CI gates names it.
 RETIRED_FLAGS: dict[str, Any] = {
+    # wave 20: heading notes became one, which reads no count of letters or words
+    "pipeline.heading_step.MIN_LETTERS": 4,
+    "pipeline.heading_step.MIN_SENTENCE_WORDS": 3,
     # wave 19: the file-facts switches (off in production) and what only they used
     "EQUATION_FILE_FACTS": False,
     "TABLE_FILE_FACTS": False,
@@ -620,6 +620,23 @@ def _flag_differences(recorded: dict[str, Any], current: dict[str, Any]) -> list
     return out
 
 
+def _sent_by_this_code(recorded: str, version: str) -> bool:
+    """Whether every prompt a step's record names is the code's. A step that adds a second
+    prompt to some requests records each combination, `a-1,a-1+b-2`: `version` is the code's
+    for the step's own prompt, the added one is held to its own file."""
+    from readablestem.models.prompts import load_prompt
+
+    sent = set(re.split(r"[,+]", recorded))
+    if version not in sent:
+        return False
+    try:
+        return all(
+            load_prompt(part.rpartition("-")[0]).version == part for part in sent - {version}
+        )
+    except (FileNotFoundError, ValueError):  # a prompt this code does not have
+        return False
+
+
 def check_current(
     report: dict,
     versions: dict[str, str],
@@ -641,7 +658,7 @@ def check_current(
     if pipeline_version is not None and report.get("pipeline_version") != pipeline_version:
         stale.append(f"pipeline {report.get('pipeline_version')} (code: {pipeline_version})")
     for key, version in sorted((report.get("prompt_versions") or {}).items()):
-        if key in versions and version != versions[key]:
+        if key in versions and not _sent_by_this_code(version, versions[key]):
             stale.append(f"{key} prompt {version} (code: {versions[key]})")
     if report.get("client") not in NO_MODEL_CLIENTS:  # (no model called: none to be stale)
         for key, model in sorted((report.get("models") or {}).items()):

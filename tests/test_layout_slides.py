@@ -44,7 +44,7 @@ def element(id_: str, kind: Kind, page: int, bbox, text: str = "", **kw) -> Elem
     return Element(id=id_, kind=kind, page=page, bbox=bbox, order=0, text=text, **kw)
 
 
-def test_finish_drops_the_headline_and_slide_numbers_and_makes_the_title_a_heading():
+def test_finish_drops_the_slide_number_and_makes_the_title_a_heading():
     deck = slides.Deck(
         beamer=True,
         titles={0: slides.Title("Frame", (9.0, 22.0, 80.0, 36.0), 14.5)},
@@ -52,17 +52,18 @@ def test_finish_drops_the_headline_and_slide_numbers_and_makes_the_title_a_headi
         labels={0: "3"},
     )
     elements = [
-        element("p1-e0", Kind.FIGURE, 0, (0, 2, 363, 39), "Waves"),  # a bar holding the title
+        element("p1-e0", Kind.FIGURE, 0, (0, 2, 363, 39), "Waves"),  # it may be a picture
         element("p1-e1", Kind.PARAGRAPH, 0, (190, 6, 206, 10), "Basics", font_size=6.0),
         element("p1-e2", Kind.PARAGRAPH, 0, (9, 22, 80, 36), "Frame", font_size=14.5),
         element("p1-e3", Kind.PARAGRAPH, 0, (30, 100, 200, 112), "Body text", font_size=10.0),
         element("p1-e4", Kind.PARAGRAPH, 0, (345, 262, 357, 270), "3 / 20", font_size=6.0),
     ]
     out = slides.finish(elements, deck, {0: (363.0, 272.0)}, ("larger font",))
-    assert [e.id for e in out] == ["p1-e2", "p1-e3"]
-    assert out[0].kind == Kind.HEADING and out[0].text == "Frame (step 1 of 2)"
-    assert "larger font" in out[0].reasons
-    assert [e.order for e in out] == [0, 1]
+    # One slide alone does not show that what stands above its title is the theme's.
+    assert [e.id for e in out] == ["p1-e0", "p1-e1", "p1-e2", "p1-e3"]
+    assert out[2].kind == Kind.HEADING and out[2].text == "Frame (step 1 of 2)"
+    assert "larger font" in out[2].reasons
+    assert [e.order for e in out] == [0, 1, 2, 3]
 
 
 # ------------------------------------------------------------------ the fixture decks

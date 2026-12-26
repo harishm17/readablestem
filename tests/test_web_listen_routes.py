@@ -80,7 +80,7 @@ def test_the_owner_hears_the_converted_page(site):
     assert "Heading level 1" in body and "Kinematics" in body
     # The stored reading of p1-e2 ("d over t") is from older speech rules, so it is made again
     # from the equation's MathML; a reading from the rules in force (p1-e3) is kept.
-    assert "The speed is v equals d divided by t." in body
+    assert "The speed is v equals d slash t." in body
     assert "Equation" in body and "x plus 1" in body  # the stored reading of p1-e3
     assert 'data-listen="play"' in body and 'data-listen="stop"' in body
     assert f"/jobs/{site.job_id}/view" in body

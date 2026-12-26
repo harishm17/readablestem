@@ -4,7 +4,9 @@
 For one page (`read_pages`):
 
 1. `page_reader.read_page` sends the request (one resend if the provider refuses the picture's
-   size). No audit call follows: the reader's own `unsure` marks are the only doubt source.
+   size, one to another model if the model refuses the page: `router.ask_text`; the page is
+   recorded under the model that answered). No audit call follows: the reader's own
+   `unsure` marks are the only doubt source.
 2. An answer that ran into its output limit (`cut_off`), and one whose report names a region
    as `too_dense`, are read again as two halves (P6's method, `page_reader.half_picture`: cut at
    the emptiest band within 15 % of the middle, both halves read at once with the same prompt and a
@@ -52,7 +54,7 @@ class ReaderOutcome:
     built: Built | None = None
     calls: list[ModelCall] = field(default_factory=list)
     png: bytes | None = None  # the whole page's picture the first request sent
-    model: str = ""
+    model: str = ""  # the model that answered, else the one asked
     halves: bool = False
     reason: str = ""  # a code: why the reader's answer was not used
     stopped: BudgetExceeded | None = None
@@ -75,8 +77,9 @@ def _page(
     box: BBox,
     *,
     exam: bool,
+    first: bool = False,
 ) -> ReaderOutcome:
-    model = settings.page_reader_model
+    model = settings.model_for("page_reader")
     out = ReaderOutcome(number, model=model)
     try:
         return _read(
@@ -87,7 +90,7 @@ def _page(
             model=model,
             exam=exam,
             out=out,
-            check_omission=settings.image_pages_omission_check,
+            first=first,
         )
     except BudgetExceeded as exc:
         out.calls += calls_made(exc)
@@ -112,10 +115,11 @@ def _read(
     model: str,
     exam: bool,
     out: ReaderOutcome,
-    check_omission: bool = True,
+    first: bool = False,
 ) -> ReaderOutcome:
     whole = page_reader.read_page(client, pdf_bytes, number, model=model, exam=exam)
     out.calls += whole.calls
+    out.model = whole.model
     if whole.request is not None and whole.request.request.images:
         out.png = whole.request.request.images[0]
     answer: Answer | None = None
@@ -128,7 +132,8 @@ def _read(
         pieces = [page_reader_build.Piece(answer, whole.request, whole.text or "")]
     overrun = whole.cut_off or (answer is not None and bool(answer.report.too_dense))
     if overrun:
-        halves = _halves(client, pdf_bytes, number, model=model, exam=exam, out=out)
+        # (asked of the model that answered the page: it may not be the one set)
+        halves = _halves(client, pdf_bytes, number, model=out.model, exam=exam, out=out)
         if halves:
             pieces, out.halves, out.reason = halves, True, ""
         elif not pieces:
@@ -136,17 +141,18 @@ def _read(
     if not pieces:
         out.reason = out.reason or "no_answer"
         return out
+    if first:
+        page_reader_build.keep_head(pieces, box)
     try:
         for piece in pieces:  # each figure read once more from a close-up of its box
-            page_reader_figures.refine(client, pdf_bytes, number, piece, model=model, exam=exam)
+            page_reader_figures.refine(client, pdf_bytes, number, piece, model=out.model, exam=exam)
         out.built = page_reader_build.build_page(
             number,
             pieces,
             box=box,
             png=out.png,
-            model=model,
+            model=out.model,
             route="page_reader_halves" if out.halves else "page_reader",
-            check_omission=check_omission,
         )
     except BaseException:  # the close-up calls made so far are kept, whatever stops the page
         out.calls += _close_up_calls(pieces)
@@ -200,6 +206,8 @@ def _halves(
         if answer is None:
             return []
         pieces.append(page_reader_build.Piece(answer, read.request, read.text or ""))
+    # A page has one model: the one that stepped in, when either half was refused.
+    out.model = next((read.model for read in reads if read.model != model), model)
     return pieces
 
 
@@ -214,10 +222,13 @@ def read_pages(
     exam: bool = False,
     concurrency: int = 4,
     on_page: Callable[[int, int], None] | None = None,
+    first: int | None = None,
 ) -> dict[int, ReaderOutcome]:
-    """Every page in `pages` read. A page that raises anything but `BudgetExceeded`,
-    `ConfigError` or `UnknownModelError` (those propagate, as from every step) is an outcome
-    with reason "error": it goes to the image-page path."""
+    """Every page in `pages` read. `first` is the first page of the document as it is converted:
+    it keeps its running head and foot (`page_reader_build.keep_head`). A page that raises
+    anything but `BudgetExceeded`, `ConfigError` or `UnknownModelError` (those
+    propagate, as from every step) is an outcome with reason "error": it goes to the image-page
+    path."""
     outcomes: dict[int, ReaderOutcome] = {}
     total = len(pages)
     pool = ThreadPoolExecutor(max_workers=max(1, concurrency), thread_name_prefix="pagereader")
@@ -225,7 +236,13 @@ def read_pages(
     def one(number: int) -> ReaderOutcome:
         try:
             return _page(
-                client, settings, pdf_bytes, number, boxes.get(number, box_default), exam=exam
+                client,
+                settings,
+                pdf_bytes,
+                number,
+                boxes.get(number, box_default),
+                exam=exam,
+                first=number == first,
             )
         except (ConfigError, UnknownModelError):
             raise

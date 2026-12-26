@@ -203,14 +203,14 @@ def test_the_worker_claims_nothing_while_the_daily_budget_is_spent(env, caplog):
 
 
 def test_uploads_close_when_less_than_the_largest_single_call_is_left(env):
-    """The old threshold was one cheap call ($0.001); an equation's first reservation on
-    the main model is about $0.031, so uploads were accepted that could convert nothing."""
+    """The old threshold was one cheap call; the largest first reservation on the main model
+    is more, so uploads were accepted that could convert nothing."""
     cheap_call = estimate_max_cost_usd(
         env.settings.cheap_model, n_images=1, text_chars=0, max_output_tokens=1024
     )
     largest = largest_reservation_usd(env.settings)
-    assert largest > 0.03 > cheap_call
-    leave_under_cap(env, 0.0015)  # one cheap call fits; no equation does
+    assert largest > cheap_call
+    leave_under_cap(env, (cheap_call + largest) / 2)  # one cheap call fits, the largest does not
     response = upload(env.browser, make_pdf(1))
     assert response.status_code == 503
     assert "Conversions are paused" in env.browser.get("/app").text

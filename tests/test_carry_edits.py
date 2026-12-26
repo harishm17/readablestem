@@ -18,6 +18,7 @@ from fixtures.web.review_doc import review_output
 from readablestem.core.types import (
     DocumentResult,
     Kind,
+    LaterPart,
     Status,
 )
 from readablestem.web import carry, carry_edits, page_edits, review
@@ -153,6 +154,25 @@ def test_a_paragraph_split_into_parts_is_split_again_at_the_same_lines_on_the_sa
     ]
     done, _, _ = carry_all(old, old_crops, changed, changed_crops, rows_of(made))
     assert done.items == [] and done.dropped == 1
+    # Reworded first and then split: both are made again, or both are listed.
+    old, old_crops = fresh()
+    worded = page_edits.edit_text(old, PLAIN, "Discuss vectors and forces with the class.")
+    made = page_edits.split_block(old, PLAIN, "Discuss vectors\nand forces with the class.")
+    new, new_crops = fresh()
+    done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(worded, made))
+    assert [k for k, _ in done.items] == [carry_edits.TEXT, carry_edits.BLOCK_SPLIT]
+    assert "and forces with the class." in [e.text for e in new.elements] and not done.dropped
+    done, _, _ = carry_all(old, old_crops, changed, changed_crops, rows_of(worded, made))
+    assert done.items == [] and done.dropped == 2
+    # Two paragraphs that say the same are told apart by place, as for a rewording.
+    old, old_crops = fresh()
+    new, new_crops = fresh()
+    for result in (old, new):
+        twin = element(result, PLAIN).model_copy(update={"id": "p2-e90", "page": 1, "order": 900})
+        result.elements.append(twin)
+    made = page_edits.split_block(old, "p2-e90", cut)
+    done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(made))
+    assert done.items == [(carry_edits.BLOCK_SPLIT, "p2-e90")]
 
 
 # --------------------------------------------------------------------------- headings
@@ -212,6 +232,28 @@ def test_a_page_left_out_is_left_out_again_when_it_looks_the_same():
     assert done.items == [(carry_edits.PAGE_LEFT_OUT, "page-2")]
     assert new.omitted_pages == [1]
     assert not [e for e in new.elements if e.page == 1]
+
+
+def test_words_changed_in_a_paragraph_over_a_break_are_carried_when_its_second_page_is_left_out():
+    def joined() -> tuple[DocumentResult, dict[str, bytes]]:
+        result, crops = fresh()
+        cart = element(result, PLAIN)
+        cart.text = "The cart rolls along the rail to its far end."
+        cart.last_page = 1
+        cart.later_parts = [
+            LaterPart(page=1, at=cart.text.index("to its"), bbox=(72.0, 72.0, 300.0, 90.0))
+        ]
+        result.stats.pages = 3
+        return result, crops
+
+    old, old_crops = joined()
+    change = page_edits.edit_text(old, PLAIN, "The cart rolls down the rail to its far end.")
+    page_edits.omit_page(old, 1, pages=3)
+    new, new_crops = joined()
+    done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(change))
+    assert done.dropped == 0 and new.omitted_pages == [1]
+    assert "down" in (element(new, PLAIN).text or "")
+    assert "far end" not in (element(new, PLAIN).text or "")
 
 
 def test_a_page_that_looks_different_is_not_left_out():

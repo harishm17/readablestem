@@ -58,7 +58,7 @@ CONTENT_FIELDS = ("equation", "figure", "heading", "table", "described")
 _ADDED_ID = re.compile(r"p\d+-x\d+")  # `page_edits.next_added_id`
 _DECIDED = {Status.EDITED.value, Status.REJECTED.value}
 _FIX_OUTCOMES = {"accept": "kept", "reject": "rejected"}
-_EDITS = {"edit", "add_data_table", "describe", "relabel"}
+_EDITS = {"edit", "describe", "relabel"}
 _STRUCTURE_OUTCOMES = {
     "edit_text": "edited",
     "make_heading": "edited",

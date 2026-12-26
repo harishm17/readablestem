@@ -62,15 +62,17 @@
     page number over a picture or handwriting counts as scanned or handwritten too. Without the
     check, a PDF made only of scans or handwriting is refused before it counts against your
     daily pages, and in a PDF with typed pages each scanned or handwritten page is kept as an
-    image, marked “Not converted”, and you are asked about it. Handwriting on a typed page is
-    kept as an image either way.</li>
+    image, marked “Not converted”, and you are asked about it. Handwriting on a typed page
+    {% if pages_read %}is converted when the tool reads that page from its picture, and is
+    kept as an image otherwise{% else %}is kept as an image either way{% endif %}.</li>
   {% else %}
   <li><strong>Handwritten notes and scanned pages are not converted.</strong> A PDF made
     only of them is refused before it counts against your daily pages. In a PDF with typed
     pages, each one is kept as an image, marked “Not converted”, and you are asked about
     it. A page whose only text is a watermark, a stamp or a page number over a picture or
-    handwriting counts as scanned or handwritten too. Handwriting on a typed page is kept as
-    an image too.</li>
+    handwriting counts as scanned or handwritten too. Handwriting on a typed page
+    {% if pages_read %}is converted when the tool reads that page from its picture, and is
+    kept as an image otherwise{% else %}is kept as an image too{% endif %}.</li>
   {% endif %}
   <li><strong>Two-column pages</strong> convert less well than single-column notes: look at the
     reading order.</li>
@@ -126,6 +128,11 @@
     Once your document is converted, its page tells you the exact count. Where the checks
     found nothing wrong, you can accept all the equations, or all the figures with alt text, in
     one step after seeing the list.</li>
+  <li id="stemcheck"><strong>A second look.</strong>
+    <a href="https://github.com/harishm17/stemcheck">stemcheck</a> is a separate open-source tool by the
+    same author. It compares an HTML version of a STEM PDF, from this tool, a chatbot or another
+    converter, with the PDF's own text, and lists where the two differ. It uses no model. It does
+    not check accessibility, and a page with no text layer cannot be compared.</li>
 </ul>
 
 <h2 id="accuracy">How accurate it is</h2>
@@ -159,6 +166,12 @@
 <p>We therefore do not claim that ReadableSTEM does better than a general chatbot on
   equations. This was one run on {{ n.units }} documents; it says nothing about scans, handwriting, Word
   files or math inside figures.</p>
+<p>How a registered test is made: the documents are chosen and written down before any system runs on
+  them. The answer key is what the author or publisher wrote, not our own reading: the LaTeX source
+  of a paper, and the MathML, headings and figure descriptions OpenStax publishes with its web
+  pages. We print each OpenStax section to a PDF ourselves, so it is not the publisher's PDF.
+  <a href="{{ source_url }}/blob/main/docs/proof.md">The first registered test</a> can be replayed from
+  its recording, without paying a model.</p>
 <details>
 <summary>Earlier results, kept as history (older versions of the tool)</summary>
 <ul>

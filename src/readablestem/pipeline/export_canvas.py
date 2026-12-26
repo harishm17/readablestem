@@ -41,6 +41,7 @@ from html import escape
 from html.parser import HTMLParser
 from io import BytesIO
 
+from readablestem.core.mathchars import is_positive_width
 from readablestem.pipeline import checked_words, navigation, output_chars, student_sheet
 from readablestem.pipeline.assemble import SUMMARY_META, with_medium
 
@@ -458,6 +459,9 @@ def _canvas_page(root: _Node, lang: str, notes: Notes) -> str:
         for h in headings:
             h.tag = f"h{int(h.tag[1]) + 1}"
         notes.headings_shifted = True
+    for node in root.walk():  # Canvas removes the width of a space in maths, and keeps `style`
+        if node.tag == "mspace" and is_positive_width(node.attrs.get("width")):
+            node.attrs["style"] = f"width:{node.attrs['width']};"
     inner = "".join(_write(p) for p in parts).strip("\n")
     return f'<div lang="{escape(lang, quote=True)}">\n{inner}\n</div>\n'
 

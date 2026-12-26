@@ -62,7 +62,7 @@ def say(latex: str) -> str:
         (r"\begin{array}{cc} \multicolumn{2}{c}{x} \\ a & b \end{array}", "row 1: x; row 2: a, b"),
         (
             r"\begin{Bmatrix} 1 & 2 \\ 3 & 4 \end{Bmatrix}",
-            "the 2 by 2 matrix; row 1: 1, 2; row 2: 3, 4; end matrix",
+            "the 2 by 2 matrix in braces; row 1: 1, 2; row 2: 3, 4; end matrix",
         ),
         (r"\begin{matrix} 1 & & 3 \end{matrix}", "1, blank, 3"),
         # the bar of an augmented matrix is said where the column changes
@@ -106,7 +106,7 @@ def test_matrices_read_with_their_size(latex, expected):
         # is a congruence, a word or a divisibility is still a condition
         (
             r"f(n)=\begin{cases}n/2 & n\equiv 0\pmod 2\\3n+1 & n\equiv 1\pmod 2\end{cases}",
-            "f open parenthesis n close parenthesis equals cases: case 1: n divided by 2, "
+            "f open parenthesis n close parenthesis equals cases: case 1: n slash 2, "
             "if n is equivalent to 0 open parenthesis mod 2 close parenthesis; case 2: "
             "3 n plus 1, if n is equivalent to 1 open parenthesis mod 2 close parenthesis; "
             "end cases",
@@ -147,7 +147,7 @@ def test_matrices_read_with_their_size(latex, expected):
         ),
         (
             r"\left\{\begin{aligned}x+y&=1\\x-y&=0\end{aligned}\right.",
-            "row 1: x plus y equals 1; row 2: x minus y equals 0",
+            "system: row 1: x plus y equals 1; row 2: x minus y equals 0; end system",
         ),
     ],
 )
@@ -160,7 +160,7 @@ def test_cases_read_as_a_piecewise_definition(latex, expected):
     [
         (r"{}^{14}_{6}\mathrm{C}", "carbon 14, atomic number 6"),
         # not an element or a particle: the scripts before the symbol, as written
-        (r"{}^{a}_{b}X", "superscript a subscript b cap X"),
+        (r"{}^{a}_{b}X", "superscript a end superscript subscript b end subscript cap X"),
     ],
 )
 def test_nuclide_notation_reads_as_the_element(latex, expected):
@@ -174,7 +174,7 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         (r"300\text{ K}", "300 kelvin"),
         (r"3.0\,\mathrm{N\cdot m}", "3.0 newton meters"),
         # a unit then the substance it measures: not a product of two units
-        (r"12.01\,\mathrm{g\,C}", "12.01 grams C"),
+        (r"12.01\,\mathrm{g\,C}", "12.01 grams cap C"),
         # two letters that happen to be a prefix and a unit are not a unit (pH, an acronym)
         (r"\Delta\,\mathrm{pH}=0.5", "cap delta p H equals 0.5"),
         # but after a number a capital prefix and a one-letter unit is the unit
@@ -199,6 +199,14 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         # a space between two units is a product
         (r"2\,\mathrm{kg\,m/s^2}", "2 kilogram meters per second squared"),
         (r"3\ \text{apples}", "3 apples"),
+        # a Greek letter of a unit is typed in maths, outside the text group of the rest
+        (r"5\ \mu\text{m}", "5 micrometers"),
+        (r"3.2\,\mu\text{g/mL}", "3.2 micrograms per milliliter"),
+        (r"10\,\text{k}\Omega", "10 kilohms"),
+        (r"4\ \Omega", "4 ohms"),
+        # friction and a mass, an angular frequency: no units
+        (r"2\,\mu m g", "2 mu m g"),
+        (r"2\,\Omega t", "2 cap omega t"),
     ],
 )
 def test_units_after_a_number_read_as_unit_names(latex, expected):

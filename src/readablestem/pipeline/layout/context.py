@@ -7,7 +7,7 @@ the layout package: docs/layout.md describes how a page is read.
 from __future__ import annotations
 
 import logging
-from collections.abc import Generator, Iterable, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
@@ -47,8 +47,8 @@ class _Document:
     (`joins._join_page_splits`).
     `reader_takes`: `analyze(reader_takes=...)`, the job's choice when `FEATURE_PAGE_READER` is on:
     layout decides which pages the page reader takes (`reader_route`) before it joins paragraphs
-    over page breaks, and a page the reader takes joins with nothing on either side (the same rule
-    as for an image page, whatever the page's kind). None: nothing is decided here.
+    over page breaks, and leaves the breaks beside a page the reader takes open (the same rule as
+    for an image page, whatever the page's kind: `PageBreak`). None: nothing is decided here.
     `trace`: the page trace (`step_facts.PageTrace`): the time of each step on each page.
     `ink`, `detector`: what the ink analysis (`page_type.InkBudget`) and the table detector
     (`tables.DetectorBudget`) may still spend on this document. Only `_read_page` and
@@ -143,6 +143,21 @@ class _PageGuard:
             raise self.failed[tried[0]]
 
 
+@dataclass(frozen=True)
+class PageBreak:
+    """The break after page `page` that layout left open because something else reads one of its
+    two pages (`joins._join_page_splits`): what layout read there, for the join made once the
+    pages are read (`pipeline.page_joins`)."""
+
+    page: int
+    tail: tuple[float, float]  # the middle of the last line of the page's running text
+    tail_id: str  # the element layout made of that text, and of the first of the next page's
+    head_id: str
+    goes_on: bool  # layout's own test (`joins._goes_on`): the second is the rest of the first
+    # The first ends a list item whose marker layout read, and the second has no marker.
+    unmarked: bool = False
+
+
 @dataclass
 class Layout:
     elements: list[Element]
@@ -185,6 +200,11 @@ class Layout:
     # when `analyze` was given `reader_takes`; None when it was not (the caller decides from the
     # elements, `reader_route.reader_routes`).
     reader_routes: list[PageRoute] | None = None
+    # The breaks left open beside a page something else reads, by the page before the break, and
+    # how this document's lines are joined (`blocks._line_break`: a hyphen at the end of the
+    # first), for `pipeline.page_joins`.
+    page_breaks: dict[int, PageBreak] = field(default_factory=dict)
+    line_break: Callable[[str, str], tuple[str, str]] = lambda before, _: (before, " ")
 
 
 def _log_page_failure(number: int, exc: Exception) -> None:

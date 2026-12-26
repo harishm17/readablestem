@@ -112,7 +112,7 @@ REAP_WAIT_S = 5.0
 # Environment the child needs besides `core.childenv`: where the table model file is.
 _EXTRA_ENV = ("TABLE_MODEL_DIR", "XDG_CACHE_HOME", "HOME", sandbox.BACKEND_ENV)
 # Settings the child does not get: where the database is, and who the people are.
-_NOT_FOR_CHILD = frozenset({"database_url", "admin_emails", "email_sender"})
+_NOT_FOR_CHILD = frozenset({"database_url", "admin_emails"})
 # Bounds on what a model request from the child may ask the parent to send.
 MAX_IMAGES_PER_REQUEST = 32
 # The longest code or element id of a reported pair the parent logs.
@@ -306,8 +306,10 @@ def resolve_schema(name: str) -> type[BaseModel]:
 
 
 def allowed_models(settings: Settings) -> frozenset[str]:
-    """The model names this deployment is configured with: every `*_model` setting, and the
-    models they fall back to. A request for any other is not sent."""
+    """The model names this deployment is configured with: every `*_model` setting, every
+    step's, and the models they fall back to. A request for any other is not sent."""
+    from readablestem.models.router import REFUSED_TEXT_MODEL
+
     names = {
         value
         for name in type(settings).model_fields
@@ -315,6 +317,8 @@ def allowed_models(settings: Settings) -> frozenset[str]:
     }
     for first, second in settings.fallback_for.items():
         names.update((first, second))
+    if settings.feature_page_reader:
+        names |= {settings.model_for("page_reader"), REFUSED_TEXT_MODEL}
     return frozenset(names)
 
 

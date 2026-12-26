@@ -19,8 +19,7 @@ GUIDES = (ADA, COMPARE)
 
 
 @pytest.fixture
-def env(tmp_path, monkeypatch):
-    monkeypatch.setattr(seo, "SHOWCASE_DIR", tmp_path / "no-showcase")
+def env(tmp_path):
     return WebEnv(tmp_path)
 
 

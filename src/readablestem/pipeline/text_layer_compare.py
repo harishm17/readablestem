@@ -26,6 +26,9 @@ Both run only when the bags already agree, so they never repeat a symbol differe
   letters for capitals, are not recognised: the text layer has the capital letter, so
   nothing is flagged for them.
 
+`stored_wrongly` says which characters a font stores for the wrong glyph, so that no check asks
+about them: a journal's maths font may keep its "=" at the place of "¼" and name it so.
+
 Two more things live here, for the glyph checks (docs/steps.md, "Glyph checks"):
 `extend_text_layer` finds the glyphs beside a span that a reading reaching past the span covers,
 and `compare_letter_styles` compares each letter's style in the reading's LaTeX
@@ -41,13 +44,14 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 import defusedxml.ElementTree as DET
 
 from readablestem.core.mathchars import base_char
 from readablestem.core.tex_functions import TEX_FUNCTIONS
+from readablestem.pipeline.signs import sign_class
 
 # A number: a run of digits with its decimal points inside it. A point in front of the
 # digits (".5") is not part of the number: in a text layer it is more often a stray full
@@ -247,32 +251,14 @@ def symbol_bag(text: str) -> Counter[str]:
     return Counter(symbol_seq(text))
 
 
-def fold_reading(mathml: str, fold: Sequence[tuple[str, str]]) -> str:
-    """`mathml` with each character of `fold` (a member of a decoded mark's class, and the class's
-    canonical character the decode wrote in the PDF's evidence) turned into the canonical one,
-    so the checks that compare characters see a drawn vertical bar and a reading's divides
-    sign as one. Only the reading is changed, so a typed character of the evidence is never
-    folded (the caller leaves out a class that has a typed member). Unchanged when `fold` is
-    empty or the MathML does not parse (the checks say so themselves)."""
-    if not fold:
-        return mathml
-    table = {ord(member): canon for member, canon in fold}
-    try:
-        root = DET.fromstring(mathml, forbid_dtd=True)
-    except DET.ParseError:
-        return mathml
-    for node in root.iter():
-        if node.text:
-            node.text = node.text.translate(table)
-        if node.tail:
-            node.tail = node.tail.translate(table)
-    return DET.tostring(root, encoding="unicode")
+def mathml_text(mathml: str) -> str:
+    """The characters of a MathML's tokens, in document order."""
+    return " ".join(DET.fromstring(mathml, forbid_dtd=True).itertext())
 
 
 def mathml_seq(mathml: str) -> str:
     """`symbol_seq` of a MathML's text, in document order."""
-    root = DET.fromstring(mathml, forbid_dtd=True)
-    return symbol_seq(" ".join(root.itertext()))
+    return symbol_seq(mathml_text(mathml))
 
 
 def mathml_bag(mathml: str) -> Counter[str]:
@@ -352,6 +338,107 @@ def extend_text_layer(
     )
 
 
+# -------------------------------------------------------- characters a font stores wrongly
+
+Stored = tuple[str, str]  # (font, the character the file gives for its glyph)
+# What a glyph is replaced by when its character says nothing: the text layer's own way of
+# saying it has no name, which every check already takes as "may be any sign".
+UNNAMED = "\N{REPLACEMENT CHARACTER}"
+WITNESSES = 3  # texts that must contradict a font before it is not believed
+
+
+def compared_as(char: str) -> tuple[str, ...]:
+    """What the checks compare a character as: the class of its sign, or its letters and digits
+    (`symbol_seq`). Empty for what no check compares (a bracket, a comma)."""
+    sign = sign_class(char)
+    return (sign,) if sign else tuple(symbol_seq(char))
+
+
+# The operators of MathML that nothing is drawn for: function application, invisible times,
+# comma and plus.
+_UNDRAWN = frozenset("\u2061\u2062\u2063\u2064")
+_A_SIGN = ("a sign",)
+Place = tuple[tuple[str, ...], tuple[str, ...]]  # what stands on either side of a character
+
+
+def _places(chars: Sequence[tuple[str, bool]]) -> list[Place]:
+    """What stands on either side of each character; `chars`: each with whether it is a sign (a
+    glyph no longer believed may be any). One the checks do not compare (a bracket, a "!")
+    stands as itself, and the end of the text as nothing."""
+    if not chars:
+        return []
+    keys = [_A_SIGN if sign else compared_as(char) or (char,) for char, sign in chars]
+    return list(zip([(), *keys[:-1]], [*keys[1:], ()], strict=True))
+
+
+def stored_wrongly(texts: Iterable[tuple[Iterable[Stored], str]]) -> frozenset[Stored]:
+    """The characters of a document that their font stores for another glyph.
+
+    `texts`: pieces of the document, each as the glyphs the PDF stores for it and as it was
+    read from the picture. What a reading merely lacks says nothing against the font: the
+    reading may have dropped it. What says something is an exchange: at every place of the
+    character, between the same two neighbours, the reading has a sign the PDF's text lacks,
+    and it lacks nothing else of that text. (A sign the PDF's text lacks elsewhere in the
+    formula, a minus drawn as a line, is no answer for a letter that was dropped.) A font says
+    which character a glyph is once, for every place it is drawn, so `WITNESSES` texts must
+    show the exchange, and more than half of the texts that have the character must lack it. A
+    character that is itself a sign is always believed: a "<" read for a stored "at most" is a
+    misreading as likely as a wrong font, and a person has to look. The most often contradicted
+    goes first and the rest are counted again without it, so that a font whose "5" is a "5"
+    does not answer for the one whose "5" is an equals sign."""
+    pieces: list[tuple[list[Stored], Counter[str], list[tuple[str, Place]]]] = []
+    for stored, reading in texts:
+        glyphs = [pair for pair in stored if not pair[1].isspace()]
+        read = [char for char in reading if not char.isspace() and char not in _UNDRAWN]
+        at = _places([(char, sign_class(char) is not None) for char in read])
+        signs = [(sign, x) for c, x in zip(read, at, strict=True) if (sign := sign_class(c))]
+        pieces.append((glyphs, Counter(part for c in read for part in compared_as(c)), signs))
+    wrong: set[Stored] = set()
+    while True:
+        holds: Counter[Stored] = Counter()
+        lacks: Counter[Stored] = Counter()
+        shown: Counter[Stored] = Counter()
+        for glyphs, said, signs in pieces:
+            kept = Counter(pair for pair in glyphs if pair not in wrong)
+            layer = Counter(part for pair in kept.elements() for part in compared_as(pair[1]))
+            short = {part for part, n in layer.items() if said[part] < n}
+            more = said - layer
+            exchanged = Counter(x for sign, x in signs if sign in more)
+            at = _places([(p[1], p in wrong or sign_class(p[1]) is not None) for p in glyphs])
+            for pair, n in kept.items():
+                holds[pair] += 1
+                parts = compared_as(pair[1])
+                if short.isdisjoint(parts):
+                    continue
+                lacks[pair] += 1
+                rest = {part: layer[part] - n * k for part, k in Counter(parts).items()}
+                shown[pair] += (
+                    sign_class(pair[1]) is None
+                    and Counter(x for p, x in zip(glyphs, at, strict=True) if p == pair)
+                    <= exchanged
+                    and all(rest.get(part, layer[part]) <= said[part] for part in short)
+                )
+        found = [p for p, n in shown.items() if n >= WITNESSES and 2 * lacks[p] > holds[p]]
+        if not found:
+            return frozenset(wrong)
+        wrong.add(max(found, key=lambda p: (lacks[p] / holds[p], lacks[p], p)))
+
+
+def without(text: str, stored: Sequence[Stored], wrong: Collection[Stored]) -> str:
+    """`text` with each glyph of `wrong` unnamed (`UNNAMED`). `stored`: the glyphs of the same
+    text with their fonts; the n-th of a character there is the n-th of it in `text`."""
+    places: dict[str, list[bool]] = {}
+    for pair in stored:
+        places.setdefault(pair[1], []).append(pair in wrong)
+    seen: Counter[str] = Counter()
+    out = []
+    for char in text:
+        at = places.get(char, [])
+        out.append(UNNAMED if seen[char] < len(at) and at[seen[char]] else char)
+        seen[char] += 1
+    return "".join(out)
+
+
 # ------------------------------------------------------------------------- styles
 
 ITALIC, UPRIGHT, BOLD, BOLD_ITALIC = "italic", "upright", "bold", "bold-italic"
@@ -384,12 +471,7 @@ _STYLE_SWITCHES: dict[str, str | None] = {
     "tt": None,
 }
 # A command and its argument that print no letters of the formula.
-_NO_LETTERS = frozenset(
-    (
-        *("begin", "end", "label", "tag", "ref", "eqref", "cite", "color", "textcolor"),
-        *("hspace", "vspace", "phantom", "hphantom", "vphantom", "href", "url"),
-    )
-)
+_NO_LETTERS = frozenset(("begin", "end", "hspace"))
 _COMMAND = re.compile(r"\\([A-Za-z]+)\*?")
 
 

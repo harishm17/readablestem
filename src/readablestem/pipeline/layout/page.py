@@ -8,7 +8,7 @@ from __future__ import annotations
 import bisect
 import math
 from collections import Counter
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Any, cast
@@ -17,7 +17,7 @@ import pymupdf
 
 from readablestem.core.types import BBox, Kind, union
 from readablestem.pipeline import baseline_rules, named_links, page_type, tables
-from readablestem.pipeline.layout import entries, outlines, regions
+from readablestem.pipeline.layout import entries, regions
 from readablestem.pipeline.layout.blocks import (
     _TEXT_BLOCKS,
     EQUATION_IMAGE_REASON,
@@ -71,7 +71,6 @@ from readablestem.pipeline.layout.figures import (
     _connected,
     _drawn_bullet,
     _formula_picture_box,
-    _fragment_figures,
     _inline_formulas,
     _join_panels,
     _label_owners,
@@ -91,14 +90,15 @@ from readablestem.pipeline.layout.figures import (
 )
 from readablestem.pipeline.layout.formula_lines import lines_of
 from readablestem.pipeline.layout.furniture import (
+    MARGIN_PLACE_BAND,
     _blanks,
     _clip_box,
-    _is_page_number,
-    _margin_zone,
     _MarginFilter,
     _norm_margin,
+    _page_value,
     _rotated_key,
     box_zone,
+    outermost,
 )
 from readablestem.pipeline.layout.glyphs import _MATH_SYMBOL_FONT, NOTE_MARK_FLAG, _Char
 from readablestem.pipeline.layout.inline_runs import (
@@ -106,7 +106,6 @@ from readablestem.pipeline.layout.inline_runs import (
     _equation_pictures,
     _mark_code_runs,
 )
-from readablestem.pipeline.layout.order import _find_gutter
 from readablestem.pipeline.layout.shared import (
     _Block,
     _box_key,
@@ -159,30 +158,25 @@ PEN_FILL_SHARE = 0.5  # a filled mark is a stroke's ribbon when it covers at mos
 
 def _split_furniture(
     page: pymupdf.Page, frags: list[_Row], margins: _MarginFilter, paths: Sequence[_Path] = ()
-) -> tuple[list[_Row], list[_Row], set[int], set[int]]:
-    """The page's fragments split into the ones kept, the ones dropped (running headers, footers,
-    page numbers, watermarks) and the ids of the ones gone and the ones placed elsewhere
-    (`_MarginFilter`)."""
-    height = page.rect.height
-    kept: list[_Row] = []
-    dropped: list[_Row] = []
-    number = cast(int, page.number)
-    gone = {id(f) for f in frags if margins.drops(f, height)}
-    placed = margins.at_places(frags, gone, height, number, _blanks(paths, page.rect))
-    gone |= margins.by_shape(frags, height, gone | placed, number)
-    placed -= _attached(frags, placed, gone, height)
-    gone |= margins.mate_numbers(frags, placed, height, number) - placed
-    out = gone | placed
-    standing = [f for f in frags if id(f) not in out]
-    for frag in frags:
-        if id(frag) in gone and _is_number_row(frag) and _shares_line(frag, standing):
-            gone.discard(id(frag))  # a cell of a table, not a page number: it has a line mate
-    for frag in frags:
-        if id(frag) in gone:
-            dropped.append(frag)
-        elif id(frag) not in placed:
-            kept.append(frag)
-    return kept, dropped, gone, placed
+) -> tuple[list[_Row], list[_Row]]:
+    """The page's fragments split into the ones kept and the ones dropped: running heads and
+    feet, page numbers, watermarks (`_MarginFilter`)."""
+    height, number = page.rect.height, cast(int, page.number)
+    gone = {id(f) for f in frags if margins.turned(f)}
+    numbers, blanks = margins.numbers(frags, height, number), _blanks(paths, page.rect)
+    heads = margins.heads(frags, numbers, height, number, blanks)
+    placed = {id(f) for line in heads for f in line}
+    others = [f for f in frags if f.clean.strip() and id(f) not in placed]
+    inner = {id(f) for f in frags if id(f) in numbers and not outermost(f, others, height)}
+    if inner:
+        numbers -= inner
+        heads = margins.heads(frags, numbers, height, number, blanks)
+    attached = _attached(frags, {id(f) for line in heads for f in line}, numbers, height)
+    gone |= {id(f) for line in heads if attached.isdisjoint(map(id, line)) for f in line}
+    standing = [f for f in frags if id(f) not in gone and id(f) not in numbers]
+    # (a number beside a line that stays is a question's or a table cell's)
+    gone |= {id(f) for f in frags if id(f) in numbers and not _shares_line(f, standing)}
+    return [f for f in frags if id(f) not in gone], [f for f in frags if id(f) in gone]
 
 
 def _accepted(
@@ -203,7 +197,7 @@ def _accepted(
     if not proposals:
         return proposals
     kept = _split_furniture(page, frags, margins, paths)[0]
-    tree = regions._tree_of(page, kept, paths, (), document)
+    tree = regions.tree_of(page, kept, paths, (), document)
     taken = {frags[i].bbox for table in proposals for i in table.lines if i < len(frags)}
     accepted = []
     for table in proposals:
@@ -225,17 +219,13 @@ def _prepare_rows(
     """The page's rows without its running headers, footers, page numbers and watermarks,
     its region tree, and the rows so dropped (a figure may claim some back as labels:
     `_figure_labels`)."""
-    height = page.rect.height
-    kept, dropped, gone, placed = _split_furniture(page, frags, margins, rules)
+    kept, dropped = _split_furniture(page, frags, margins, rules)
     document.ledger(cast(int, page.number)).drop(
-        "furniture", (c.gid for f in frags if id(f) in gone or id(f) in placed for c in f.chars)
+        "furniture", (c.gid for f in dropped for c in f.chars)
     )
-    # The page's regions, from the fragments (regions.py). No gutter orders the page here, but a
-    # rule at the head of one column must still not become the blank of a line in the other (it
-    # would reach across the channel). Margin lines (an unrepeated header, a centred footer) say
-    # nothing about columns.
-    body = [f.bbox for f in kept if not f.vertical and _margin_zone(f, height) is None]
-    _mark_blanks(kept, rules, _find_gutter(body))
+    # The page's regions, from the fragments (regions.py): once for the blanks of the lines, if
+    # there is a rule to ask about, and again with the blanks in them.
+    _mark_blanks(kept, rules, lambda: regions.tree_of(page, kept, rules, tables, document))
     rows, tree, rest = regions.prepare(page, kept, dropped, rules, tables=tables, document=document)
     return rows, tree, rest
 
@@ -249,7 +239,7 @@ _ROW_CACHES = tuple(n for n, v in vars(_Row).items() if isinstance(v, cached_pro
 
 
 def _mark_blanks(
-    rows: list[_Row], paths: Sequence[_Path], gutter: tuple[float, float] | None = None
+    rows: list[_Row], paths: Sequence[_Path], tree_of: Callable[[], regions.RegionTree]
 ) -> None:
     """A rule drawn under a gap in a row, or after its last word, is a blank to fill in
     (SW36): the row gets `BLANK_LOW_LINES` underscores there, which the text pass marks as a
@@ -258,7 +248,8 @@ def _mark_blanks(
     text over or under it (a fraction bar, a brace) or that meets another drawn line is no
     blank; nor is the bar of a radical or the straight part of a brace, which TeX draws as a
     rule beside the sign's own glyphs (`_sign_pieces`), nor a rule the row is parted from
-    (`_parted`: by the gutter, or by a drawn line such as a plot's axis). Done on the lines'
+    (another column of the page's region tree, `tree_of`; or `_parted`, by a drawn line such as
+    a plot's axis). Done on the lines'
     fragments, before they are merged, so the lines are made with the blank in them; the
     rows are changed in place."""
     rules = [
@@ -270,6 +261,7 @@ def _mark_blanks(
     ]
     if not rules:
         return
+    tree = tree_of()
     index = _RowIndex([r for r in rows if not r.vertical and not r.diagonal])
     found: dict[int, tuple[_Row, list[BBox]]] = {}
     for rule in rules:
@@ -286,7 +278,10 @@ def _mark_blanks(
             ]
             if baseline_rules.classify(rule.bbox, ink).kind != "blank":
                 continue
-            if not _parted(rule.bbox, row, paths, gutter):
+            beside = (rule.bbox[0], row.y0, rule.bbox[2], row.y1)
+            if tree.column_of(beside) != tree.column_of(row.bbox):
+                continue
+            if not _parted(rule.bbox, row, paths):
                 found.setdefault(id(row), (row, []))[1].append(rule.bbox)
                 break
     for row, boxes in found.values():
@@ -309,19 +304,15 @@ def _sign_pieces(row: _Row) -> bool:
     return bool(ink) and all(c.c in _SIGN_PIECES or _MATH_SYMBOL_FONT.match(c.font) for c in ink)
 
 
-def _parted(
-    rule: BBox, row: _Row, paths: Sequence[_Path], gutter: tuple[float, float] | None
-) -> bool:
-    """Whether something stands between the rule and each glyph of the row beside it: the
-    page's gutter (a rule at the head of one column level with a line of the other) or a
-    drawn upright line (a plot's axis between a tick label and the line sample of the
-    legend; the side of a frame). A blank and the words it belongs to are in one column
-    and one cell."""
+def _parted(rule: BBox, row: _Row, paths: Sequence[_Path]) -> bool:
+    """Whether a drawn upright line stands between the rule and each glyph of the row beside
+    it (a plot's axis between a tick label and the line sample of the legend; the side of a
+    frame). A blank and the words it belongs to are in one cell."""
     x0, y, x1, _ = rule
     ink = [c for c in row.chars if not c.blank]
     before = max((c.x1 for c in ink if (c.x0 + c.x1) / 2 < x0), default=None)
     after = min((c.x0 for c in ink if (c.x0 + c.x1) / 2 > x1), default=None)
-    walls = [(gutter[0] + gutter[1]) / 2] if gutter is not None else []
+    walls: list[float] = []
     for p in paths:
         upright = p.kind == "vrule" or p.frame
         if upright and p.bbox[1] - EDGE_TOUCH <= y <= p.bbox[3] + EDGE_TOUCH:
@@ -452,10 +443,9 @@ def _page_blocks(
     figures = _merge_figures(rasters + vector)
     # A logo repeated in the header or footer band is decoration, like a running header.
     figures = [f for f in figures if not margins.drops_figure(f.bbox, page_rect.height)]
-    # A chart's tick labels in the footer band, or its axis title repeated on every slide,
-    # are its labels, not running text.
+    # A chart's axis title repeated on every slide is its label, not running text.
     restored = _figure_labels(
-        dropped, figures, rows, page_rect.height, ctx, label_keys, margins, document=document
+        dropped, figures, rows, page_rect.height, ctx, label_keys, document=document
     )
     for row in restored:
         _classify_row(row, document=document)
@@ -489,22 +479,22 @@ def _page_blocks(
             for (box, _), (m, left) in zip(small, rest, strict=True)
             if left
         ]
-    figures += _fragment_figures(
-        rows,
-        loose,
-        [f.bbox for f in figures] + [t.bbox for t in page_tables],
-        ctx,
-        document=document,
-    )
     lap("figures")
     text_rows = [r for r in rows if not r.absorbed]
     placed = [f.bbox for f in figures] + [t.bbox for t in page_tables]
     _equation_regions(text_rows, used_rules)
     lap("equations")
-    order = tree.order([r.bbox for r in text_rows], ctx.body, placed)
-    ordered = _contiguous_regions([text_rows[i] for i in order])
+    head, foot = _edge_numbers(text_rows, page_rect.height)
+    at_edge = {id(r) for r in (*head, *foot)}
+    flowing = [r for r in text_rows if id(r) not in at_edge]
+    order = tree.order([r.bbox for r in flowing], ctx.body, placed)
+    ordered = _contiguous_regions([flowing[i] for i in order])
     lap("order")
-    runs = _runs(ordered, ctx, document=document)
+    runs = [
+        *(_Run([r], "text", block_start=True, block_end=True) for r in head),
+        *_runs(ordered, ctx, document=document),
+        *(_Run([r], "text", block_start=True, block_end=True) for r in foot),
+    ]
     places: list[int | None] = []
     figure_places: dict[int, int] = {}  # by the figure's or table's id()
     continues: dict[int, int] = {}
@@ -560,7 +550,6 @@ def _page_blocks(
                     text=None,
                     reasons=[EQUATION_IMAGE_REASON, *figure.reasons],
                     label=figure.number,
-                    pictures=(figure,),
                     taken=figure.number_chars,
                 )
             )
@@ -602,11 +591,14 @@ def _page_blocks(
             apart,
             document=document,
         )
-        if page_sized:
-            blocks.extend(found)
-        elif mixed_ink:  # a page with handwriting: what is left over is cut out with it
+        if mixed_ink:  # a page with handwriting: what is left over is cut out with it
             marks += [b.bbox for b in found]
-        else:  # a page with ink the checks did not confirm: its image, not a figure
+        elif page_sized or ink_sources:  # a drawing without pen evidence is a figure
+            blocks.extend(found)
+            found = []
+        if not (page_sized or mixed_ink):
+            # Pen marks the page's checks did not confirm, or drawings on a page whose ink was
+            # not analysed (no `ink_sources` to tell them by): the page's image, not a figure.
             leftover, marks = bool(found or marks), []
     # Handwriting too light for a mixed_ink page (a short note, a signature, a circle and
     # a tick) that no figure holds: cut out like the rest of handwriting on a typed page,
@@ -635,6 +627,9 @@ def _page_blocks(
     order = tree.order([b.bbox for b in blocks], ctx.body, captions, blocks=True, earlier=True)
     lap("order")
     in_order = [blocks[i] for i in order]
+    if at_edge:  # no column goes on after them: they come before and after all of the text
+        ends = {id(r): place for rows_, place in ((head, 0), (foot, 2)) for r in rows_}
+        in_order.sort(key=lambda b: ends.get(id(b.rows[0]), 1) if b.rows else 1)
     if places or figure_places:
         # The boxes the figures and tables have now, after joining panels and adding labels.
         boxes = {
@@ -674,7 +669,6 @@ def _page_blocks(
             margins,
         )
     )
-    outlines.resolve(paths, outlines.pictures_of(final))
     _mark_ink(final, paths, size)
     lap("blocks")
     document.ledger(number).drop(
@@ -1126,50 +1120,25 @@ def _figure_labels(
     height: float,
     ctx: _Context,
     accepted: Collection[tuple] = frozenset(),
-    margins: _MarginFilter | None = None,
     *,
     document: _Document,
 ) -> list[_Row]:
     """Rows the header and footer rules dropped (`_prepare_rows`) that label a figure: a
-    chart's tick labels in the footer band (bare numbers, read as page numbers), its axis
-    title repeated on every slide of a deck (a running footer), a rotated axis title
-    repeated at the same place (a watermark). A dropped row is a label when the one rule
+    chart's axis title repeated on every slide of a deck (a running footer), a rotated axis
+    title repeated at the same place (a watermark). A dropped row is a label when the one rule
     makes it one (`_label_owners`: short, not diagonal, near the figure's strokes or its
-    other labels). Bare numbers count only two or more on one baseline, or level with a
-    figure when the document's page numbers are not there (`margins.numbering`: an axis
-    title "v" at the top of a full-page plot's y-axis, read as a page number in roman
-    numerals): a page number alone under a figure, or beside one in the band where the
-    other pages have theirs, is still a page number. Other text counts only when its key is
-    `accepted` (`_label_keys`: beside a figure wherever the document repeats it), so a
-    running footer that also runs under pages of text stays dropped."""
+    other labels) and its key is `accepted` (`_label_keys`: beside a figure wherever the
+    document repeats it), so a running footer that also runs under pages of text stays
+    dropped. A page's number is never one."""
     if not dropped or not figures:
         return []
-    candidates = [
-        r
-        for r in _label_candidates(dropped, numbers=True)
-        if _is_number_row(r) or _label_key(r, height) in accepted
-    ]
+    candidates = [r for r in _label_candidates(dropped) if _label_key(r, height) in accepted]
     owners = _label_owners(figures, [*rows, *candidates], ctx, document=document)
-    found = [r for r in candidates if id(r) in owners]
-    numbers = [r for r in found if _is_number_row(r)]
-    lone = {
-        id(r)
-        for r in numbers
-        if not any(o is not r and abs(o.baseline - r.baseline) <= 0.3 * r.size for o in numbers)
-        and not (
-            any(f.bbox[1] <= (r.y0 + r.y1) / 2 <= f.bbox[3] for f in figures)
-            and not (margins is not None and margins.numbering(r, height))
-        )
-    }
-    return [r for r in found if id(r) not in lone]
-
-
-def _is_number_row(row: _Row) -> bool:
-    return not row.vertical and _is_page_number(row.clean)
+    return [r for r in candidates if id(r) in owners]
 
 
 def _attached(frags: Sequence[_Row], placed: set[int], gone: set[int], height: float) -> set[int]:
-    """The rows at a head's or foot's place (`_MarginFilter.at_places`) that go on from the
+    """The rows of a running head or foot (`_MarginFilter.heads`) that go on from the
     page's text: the row next to them towards the middle of the page is less than
     `MARGIN_ATTACHED` of a line away and stays on the page. A running head or foot stands
     clear of the text block; the last line of a footnote, or of a table in small type, at the
@@ -1195,6 +1164,26 @@ def _attached(frags: Sequence[_Row], placed: set[int], gone: set[int], height: f
     return kept
 
 
+def _edge_numbers(rows: Sequence[_Row], height: float) -> tuple[list[_Row], list[_Row]]:
+    """The rows at the head and at the foot of a page (`MARGIN_BAND`) that are no more than a
+    page's number, alone at the edge and clear of the text (`_attached`). On a page no other
+    page vouches for they are read, as they may be an answer; they are no part of the column
+    they stand under."""
+    alone = [
+        r
+        for r in rows
+        if not r.vertical
+        and _page_value(r.clean) is not None
+        and not _shares_line(r, rows)
+        and box_zone(r.bbox, height) is not None
+        and outermost(r, rows, height)
+    ]
+    near = _attached(rows, {id(r) for r in alone}, set(), height)
+    clear = [r for r in alone if id(r) not in near]
+    head = [r for r in clear if box_zone(r.bbox, height) == "top"]
+    return head, [r for r in clear if r not in head]
+
+
 def _shares_line(row: _Row, others: Sequence[_Row]) -> bool:
     """Does another row stand on the same line as `row` (a vertical overlap of half the
     smaller height)?"""
@@ -1206,13 +1195,12 @@ def _shares_line(row: _Row, others: Sequence[_Row]) -> bool:
     )
 
 
-def _label_candidates(dropped: Sequence[_Row], *, numbers: bool) -> list[_Row]:
-    """Dropped rows that could be a figure's labels: short, not diagonal; bare numbers
-    only with `numbers`."""
+def _label_candidates(dropped: Sequence[_Row]) -> list[_Row]:
+    """Dropped rows that could be a figure's labels: short, not diagonal, and no page number."""
     return [
         r
         for r in dropped
-        if not r.diagonal and _short_label(r) and (numbers or not _is_number_row(r))
+        if not r.diagonal and _short_label(r) and (r.vertical or _page_value(r.clean) is None)
     ]
 
 
@@ -1221,7 +1209,7 @@ def _label_key(row: _Row, height: float) -> tuple:
     its rotated text and place)."""
     if row.vertical:
         return ("rotated", *_rotated_key(row))
-    return ("band", _margin_zone(row, height), _norm_margin(row.clean))
+    return ("band", box_zone(row.bbox, height, MARGIN_PLACE_BAND), _norm_margin(row.clean))
 
 
 def _label_keys(
@@ -1247,7 +1235,7 @@ def _label_keys(
             page = doc[n]
             candidates = [
                 r
-                for r in _label_candidates(prepared[n][2], numbers=False)
+                for r in _label_candidates(prepared[n][2])
                 if _label_key(r, page.rect.height) not in far
             ]
             if not candidates:
@@ -1410,7 +1398,6 @@ def _leftover_drawings(
                     box,
                     text=None,
                     reasons=reasons,
-                    pictures=(_Figure(box, paths=len(members), members=members),),
                 )
             )
     return figures, marks

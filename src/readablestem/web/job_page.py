@@ -767,6 +767,8 @@ class NoticeLists:
     not_handled: list[NoticeLine] = field(default_factory=list)
     worth_checking: list[NoticeLine] = field(default_factory=list)
     handled: list[HandledLine] = field(default_factory=list)
+    # how the file was made, for the section "How this file was read"
+    made: list[str] = field(default_factory=list)
 
     @property
     def total(self) -> int:
@@ -822,6 +824,9 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
         if notice_rules.section(notice) == "handled":
             continue
         line = _line(notice, fixes, labels, elements, not_read)
+        if notice_rules.section(notice) == "made":
+            lists.made.append(line.text)
+            continue
         if notice.code == "source_error" and (names := _unknown_commands(result)):
             line = replace(line, names=names, lead="The commands LaTeX did not know", place="")
         if notice.code == notice_rules.CUT_OFF and notice.page is not None:

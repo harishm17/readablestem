@@ -54,13 +54,15 @@ Checks (content-free codes; docs/tables.md):
   gap or reach outside it (`grid_invalid`);
 - `table.headers`: header sanity: a header below the body, a data cell among the
   headers, a header spanning into the body, headers covering the table
-  (`header_problem`), or no header cell at all (`no_headers`);
-- `table.grid_agreement` (with a local grid): the model's rows x columns and merged
-  cells agree with the grid layout built from the PDF (`grid_size_differs`,
-  `spans_differ`): two independent readings that agree;
+  (`header_problem`), or no header cell at all (`no_headers`; `none_printed` when the table was
+  read from the picture of its page, which shows whether there is one);
+- `table.grid_agreement` (with a local grid that holds words): the words share their rows,
+  columns and merged cells as in the grid layout built from the PDF (`grid_size_differs`,
+  `spans_differ`). A row or column with nothing written in it, or a merge of empty cells,
+  that one of the two has puts no word in the wrong place and asks nothing (`_facing`);
 - `table.cell_text`: the cell-text bijection. The words and numbers of the model's
   non-maths cells, as a multiset, equal the PDF's words for the table, and with a local
-  grid of the same size each cell's words are those of the local cell in its place
+  grid that agrees each cell's words are those of the local cell in its place
   (`text_mismatch`: a word or number dropped, duplicated, invented or changed;
   `row_mismatch`: one in the wrong row; `cell_mismatch`: one in the wrong column of its
   row, such as an empty cell the model left out or two values swapped). When only the
@@ -107,6 +109,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from bisect import bisect_left
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -118,6 +121,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from readablestem.config import Settings
 from readablestem.core import triage
 from readablestem.core.types import (
+    IMAGE_PAGE_REASON,
     MAX_TABLE_CELLS,
     MAX_TABLE_COLS,
     MAX_TABLE_ROWS,
@@ -153,6 +157,8 @@ from readablestem.pipeline.equation_step import (
 )
 from readablestem.pipeline.signs import compare_signs
 from readablestem.pipeline.tables import (
+    ITEM_NUMBER,
+    REASON_DRAWN_CELLS,
     REASON_EDGE_TEXT,
     REASON_ROW_CONTINUED,
     REASON_ROW_SPLIT,
@@ -438,14 +444,19 @@ def cell_from_output(
     )
 
 
-def grid_from_output(output: TableOutput, *, caption: str | None) -> TableGrid | None:
+def grid_from_output(
+    output: TableOutput, *, caption: str | None, page_read: bool = False
+) -> TableGrid | None:
     """The model's rows as a `TableGrid` (source "model", header policy applied), or
-    None when they cannot be one: no rows, or past the size limits."""
-    placed = _grid_with_policy(output, caption=caption)
+    None when they cannot be one: no rows, or past the size limits. `page_read`: the model saw
+    the whole page, and the row headers it marked stand (`_header_policy`)."""
+    placed = _grid_with_policy(output, caption=caption, page_read=page_read)
     return placed[0] if placed is not None else None
 
 
-def _grid_with_policy(output: TableOutput, *, caption: str | None) -> tuple[TableGrid, bool] | None:
+def _grid_with_policy(
+    output: TableOutput, *, caption: str | None, page_read: bool = False
+) -> tuple[TableGrid, bool] | None:
     """`grid_from_output`, and whether the header policy dropped row headers."""
     rows = len(output.rows)
     if not 0 < rows <= MAX_TABLE_ROWS:
@@ -489,7 +500,7 @@ def _grid_with_policy(output: TableOutput, *, caption: str | None) -> tuple[Tabl
         )
     except ValidationError:
         return None
-    return _header_policy(grid)
+    return _header_policy(grid, page_read=page_read)
 
 
 def _plain(cell: TableCell) -> str:
@@ -548,9 +559,12 @@ def _row_header_columns(cells: list[TableCell], is_body: Any) -> tuple[set[int],
     return kept, dropped
 
 
-def _header_policy(grid: TableGrid) -> tuple[TableGrid, bool]:
+def _header_policy(grid: TableGrid, *, page_read: bool = False) -> tuple[TableGrid, bool]:
     """The header policy, and whether a column the model marked as row-header labels
-    was made data (`row_headers_dropped`, a note)."""
+    was made data (`row_headers_dropped`, a note). In a table of a page the model read whole
+    (`page_read`) every cell it marked heads its row: a label that comes twice, a number, one of
+    two in a row (`table_html` says which cells each is for). Of a row below the header rows that
+    is all headers only the first is one."""
     cells = [c.model_copy(update={"header": None}) if c.is_empty else c for c in grid.cells]
     anchored: defaultdict[int, list[TableCell]] = defaultdict(list)
     for cell in cells:
@@ -575,6 +589,15 @@ def _header_policy(grid: TableGrid) -> tuple[TableGrid, bool]:
     row_columns, dropped = _row_header_columns(
         cells, lambda c: c.row >= header_rows and not full_width(c)
     )
+    heads: set[tuple[int, int]] = set()
+    if page_read:
+        dropped = False
+        for row in range(header_rows, grid.rows):
+            marked = [(c.row, c.col) for c in anchored[row] if c.header]
+            whole = len(marked) == sum(not c.is_empty for c in anchored[row])
+            heads.update(sorted(marked)[:1] if whole else marked)
+        body = [c for c in cells if c.row >= header_rows and not full_width(c) and not c.is_empty]
+        row_columns = {c.col for c in body} - {c.col for c in body if (c.row, c.col) not in heads}
     header_cols = 0
     while header_cols in row_columns:
         header_cols += 1
@@ -585,6 +608,8 @@ def _header_policy(grid: TableGrid) -> tuple[TableGrid, bool]:
             header = "col" if header else None  # a "row" corner cell is a column header
         elif full_width(cell) and header:
             header = "row"  # a section heading
+        elif page_read:
+            header = "row" if (cell.row, cell.col) in heads else None
         elif header == "row" and cell.col not in row_columns:
             header = None
         out.append(cell if header == cell.header else cell.model_copy(update={"header": header}))
@@ -621,8 +646,9 @@ NUMERIC_SHARE = 0.5  # cells below the first row holding a digit, for a grid of 
 def numeric_grid(local: TableGrid) -> bool:
     """A grid of numbers: at least two filled cells below the first row, and at least
     NUMERIC_SHARE of them with a digit. Written as loose items, its values would lose
-    their column (which time goes with which speed)."""
-    body = [c.text for c in local.cells if c.row > 0 and c.text.strip()]
+    their column (which time goes with which speed). The number a cell opens with as a list
+    item ("3. ____ mitosis") is its label, not a value."""
+    body = [ITEM_NUMBER.sub("", c.text) for c in local.cells if c.row > 0 and c.text.strip()]
     if len(body) < 2:
         return False
     return sum(any(ch.isdigit() for ch in text) for text in body) >= NUMERIC_SHARE * len(body)
@@ -656,55 +682,102 @@ def layout_headers(local: TableGrid, *, caption: str | None) -> TableGrid:
 # ------------------------------------------------------------------ checks
 
 
-def _owners(grid: TableGrid) -> dict[tuple[int, int], int]:
-    """Slot -> index of the first cell (reading order) that covers it."""
-    owner: dict[tuple[int, int], int] = {}
-    order = sorted(range(len(grid.cells)), key=lambda i: (grid.cells[i].row, grid.cells[i].col))
-    for index in order:
-        cell = grid.cells[index]
-        for r in range(cell.row, min(cell.row + cell.row_span, grid.rows)):
-            for c in range(cell.col, min(cell.col + cell.col_span, grid.cols)):
-                owner.setdefault((r, c), index)
-    return owner
-
-
-def _counterparts(cell: TableCell, owner: dict[tuple[int, int], int]) -> list[int]:
-    """The local cells covering any slot of a model cell (the grids have the same size)."""
-    found = {
-        owner[(r, c)]
-        for r in range(cell.row, cell.row + cell.row_span)
-        for c in range(cell.col, cell.col + cell.col_span)
-        if (r, c) in owner
-    }
-    return sorted(found)
-
-
 def _local(element: Element) -> TableGrid | None:
     """The local grid, when it has cells to compare with."""
     grid = element.table
     return grid if grid is not None and grid.cells else None
 
 
-def _aligned(grid: TableGrid, local: TableGrid | None) -> bool:
-    return local is not None and (grid.rows, grid.cols) == (local.rows, local.cols)
+def _holds_words(grid: TableGrid) -> bool:
+    return any(words(c.text) for c in grid.cells)
 
 
-def _spans(grid: TableGrid) -> set[tuple[int, int, int, int]]:
-    return {
-        (c.row, c.col, c.row_span, c.col_span)
-        for c in grid.cells
-        if c.row_span > 1 or c.col_span > 1
-    }
+def _covered(grid: TableGrid, rows: list[int], cols: list[int]) -> dict[int, list[Any]]:
+    """The slots each cell covers, counted over `rows` and `cols` alone (index in `cells` ->
+    slots). Of cells that overlap, the first one has the slot."""
+    taken: set[tuple[int, int]] = set()
+    covered: dict[int, list[Any]] = {}
+    order = sorted(range(len(grid.cells)), key=lambda i: (grid.cells[i].row, grid.cells[i].col))
+    for index in order:
+        cell = grid.cells[index]
+        down = range(bisect_left(rows, cell.row), bisect_left(rows, cell.row + cell.row_span))
+        across = range(bisect_left(cols, cell.col), bisect_left(cols, cell.col + cell.col_span))
+        slots = [(r, c) for r in down for c in across if (r, c) not in taken]
+        if slots:
+            taken.update(slots)
+            covered[index] = slots
+    return covered
 
 
-def grid_agreement_code(grid: TableGrid, local: TableGrid) -> str | None:
-    """Do the model's grid and the local one have the same rows x columns and merged
-    cells? None when they agree."""
-    if (grid.rows, grid.cols) != (local.rows, local.cols):
+def _written(grid: TableGrid) -> tuple[list[int], list[int]]:
+    """The rows and the columns some cell with content starts in."""
+    full = [c for c in grid.cells if not c.is_empty]
+    return sorted({c.row for c in full}), sorted({c.col for c in full})
+
+
+@dataclass(frozen=True)
+class _Facing:
+    """The model's grid laid on the PDF's own: where each cell stands in the other."""
+
+    under: dict[int, list[int]]  # a cell of the model's grid -> the PDF's cells in its place
+    model_rows: dict[int, int]  # a cell -> its row, counted alike in both grids
+    pdf_rows: dict[int, int]
+    same_merges: bool  # a merged cell with content is a cell of the other grid too
+
+
+def _facing(grid: TableGrid, local: TableGrid | None) -> _Facing | None:
+    """The two grids slot by slot. Of two grids of different sizes only the rows and columns
+    something is written in are counted: an empty one puts no word anywhere, so the words of a
+    reading that has it and of one that does not stand alike (`grid_agreement_code` says what an
+    empty row left out is). None when those differ too: some words then share a row or a column
+    in one grid and not in the other."""
+    if local is None:
+        return None
+    if (grid.rows, grid.cols) == (local.rows, local.cols):
+        model_lines = pdf_lines = (list(range(grid.rows)), list(range(grid.cols)))
+    else:
+        model_lines, pdf_lines = _written(grid), _written(local)
+        if [len(n) for n in model_lines] != [len(n) for n in pdf_lines]:
+            return None
+    model, pdf = _covered(grid, *model_lines), _covered(local, *pdf_lines)
+    owner = {slot: index for index, slots in pdf.items() for slot in slots}
+
+    def merges_stand(cells: list[TableCell], own: Any, other: Any) -> bool:
+        there = {tuple(slots) for slots in other.values()}
+        return all(
+            len(slots) == 1 or cells[i].is_empty or tuple(slots) in there
+            for i, slots in own.items()
+        )
+
+    return _Facing(
+        under={i: sorted({owner[s] for s in slots if s in owner}) for i, slots in model.items()},
+        model_rows={i: slots[0][0] for i, slots in model.items()},
+        pdf_rows={i: slots[0][0] for i, slots in pdf.items()},
+        same_merges=merges_stand(grid.cells, model, pdf) and merges_stand(local.cells, pdf, model),
+    )
+
+
+def cells_behind(grid: TableGrid, local: TableGrid) -> list[tuple[TableCell, list[TableCell]]]:
+    """Each cell of the model's grid with the PDF's cells in its place; empty when the two
+    grids do not stand on each other (`_facing`)."""
+    facing = _facing(grid, local)
+    if facing is None:
+        return []
+    return [
+        (cell, [local.cells[i] for i in facing.under.get(index, ())])
+        for index, cell in enumerate(grid.cells)
+    ]
+
+
+def grid_agreement_code(grid: TableGrid, local: TableGrid, *, drawn: bool = False) -> str | None:
+    """Do the words of the model's grid share their rows, columns and merged cells as they do
+    in the local one (empty rows, columns and merges aside)? None when they do. `drawn`: the
+    lines of `local` are drawn on the page, so its empty rows and columns are where a student
+    writes, and a reading without them has left something out."""
+    facing = _facing(grid, local)
+    if facing is None or (drawn and (grid.rows < local.rows or grid.cols < local.cols)):
         return "grid_size_differs"
-    if _spans(grid) != _spans(local):
-        return "spans_differ"
-    return None
+    return None if facing.same_merges else "spans_differ"
 
 
 def _joined(cells: Iterable[TableCell]) -> str:
@@ -719,40 +792,44 @@ def _maths_symbols(cells: Iterable[TableCell]) -> Counter[str]:
     return bag
 
 
-def _text_cells(
-    grid: TableGrid, local: TableGrid, owner: dict[tuple[int, int], int], maths: set[int]
-) -> list[tuple[TableCell, list[TableCell]]]:
+def _text_cells(grid: TableGrid, local: TableGrid, facing: _Facing) -> list[tuple[int, list[int]]]:
     """Each text cell of the model's grid with the PDF cells in its place, leaving out the
     ones that stand where the model put maths (those are compared by the maths checks)."""
+    maths = _under_maths(grid, facing)
     return [
-        (cell, [local.cells[i] for i in _counterparts(cell, owner) if i not in maths])
-        for cell in grid.cells
-        if not cell.latex
+        (index, [i for i in under if i not in maths])
+        for index, under in facing.under.items()
+        if not grid.cells[index].latex
     ]
 
 
-def _rows_code(grid: TableGrid, local: TableGrid) -> str | None:
-    """The bijection row by row, for grids of the same size: the PDF words of the local
+def _under_maths(grid: TableGrid, facing: _Facing) -> set[int]:
+    return {i for index, under in facing.under.items() if grid.cells[index].latex for i in under}
+
+
+def _rows_code(grid: TableGrid, local: TableGrid, facing: _Facing) -> str | None:
+    """The bijection row by row, for grids that face each other: the PDF words of the local
     cells that stand where the model put maths are compared by the maths checks instead."""
-    owner = _owners(local)
-    maths = {i for c in grid.cells if c.latex for i in _counterparts(c, owner)}
-    model_rows: list[list[TableCell]] = [[] for _ in range(grid.rows)]
-    pdf_rows: list[list[TableCell]] = [[] for _ in range(grid.rows)]
-    for cell in grid.cells:
-        if not cell.latex and cell.row < grid.rows:
-            model_rows[cell.row].append(cell)
-    for index, cell in enumerate(local.cells):
-        if index not in maths and cell.row < grid.rows:
-            pdf_rows[cell.row].append(cell)
+    maths = _under_maths(grid, facing)
+    rows: dict[int, tuple[list[TableCell], list[TableCell]]] = defaultdict(lambda: ([], []))
+    for index, row in facing.model_rows.items():
+        if not grid.cells[index].latex:
+            rows[row][0].append(grid.cells[index])
+    for index, row in facing.pdf_rows.items():
+        if index not in maths:
+            rows[row][1].append(local.cells[index])
 
     def bag(cells: list[TableCell]) -> Counter[str]:
         return Counter(w for c in cells for w in words(c.text))
 
-    pairs = list(zip(model_rows, pdf_rows, strict=True))
-    if _spans(grid) == _spans(local):
+    pairs = list(rows.values())
+    if facing.same_merges:
         # Each text cell against the PDF cell in its place: a value in the wrong column
         # (a blank cell the model left out, two values swapped) keeps its row's words.
-        cells = [([cell], under) for cell, under in _text_cells(grid, local, owner, maths)]
+        cells = [
+            ([grid.cells[index]], [local.cells[i] for i in under])
+            for index, under in _text_cells(grid, local, facing)
+        ]
     else:  # merged cells differ (spans_differ): rows are the finest pairing
         cells = pairs
     if all(bag(m) == bag(p) for m, p in cells):
@@ -779,20 +856,15 @@ def text_differences(grid: TableGrid, element: Element) -> list[CellDifference]:
     """The text cells whose words differ from the PDF's in their place: what
     `cell_text_code` compares, so a difference in spacing, or in the spelling of a symbol
     that it folds, or in nothing but spacing ("1 0" for "10": `whitespace_differs`), is not
-    one. Empty when the grids cannot be compared cell by cell: no PDF words, another number
-    of rows or columns, or merged cells that differ."""
+    one. Empty when the grids cannot be compared cell by cell: no PDF words, other rows or
+    columns of content, or merged cells that differ."""
     local = _local(element)
-    if (
-        local is None
-        or not any(words(c.text) for c in local.cells)
-        or not _aligned(grid, local)
-        or _spans(grid) != _spans(local)
-    ):
+    facing = _facing(grid, local)
+    if local is None or not _holds_words(local) or facing is None or not facing.same_merges:
         return []
-    owner = _owners(local)
-    maths = {i for c in grid.cells if c.latex for i in _counterparts(c, owner)}
     out = []
-    for cell, under in _text_cells(grid, local, owner, maths):
+    for index, held in _text_cells(grid, local, facing):
+        cell, under = grid.cells[index], [local.cells[i] for i in held]
         if Counter(words(cell.text)) != Counter(
             w for c in under for w in words(c.text)
         ) and _joined([cell]) != _joined(under):
@@ -805,16 +877,18 @@ def cell_text_code(grid: TableGrid, element: Element) -> str | None:
     """The cell-text bijection (see the module docstring). None when it holds.
 
     PDF words: the local grid's cells, else the element's text (no rows then). With a local
-    grid of the same size the comparison is row by row; otherwise the whole table at once,
-    where the PDF words no text cell accounts for must be the maths cells' letters and digits
-    (a maths cell's text layer is flattened: 10^5 reads "105")."""
+    grid whose cells stand where the model's do (`_facing`) the comparison is row by row;
+    otherwise the whole table at once, where the PDF words no text cell accounts for must be
+    the maths cells' letters and digits (a maths cell's text layer is flattened: 10^5
+    reads "105")."""
     local = _local(element)
-    if local is not None and not any(words(c.text) for c in local.cells):
+    if local is not None and not _holds_words(local):
         local = None
     if local is None and not words(element.text):
         return "no_pdf_text"
-    if local is not None and _aligned(grid, local):
-        return _rows_code(grid, local)
+    facing = _facing(grid, local)
+    if local is not None and facing is not None:
+        return _rows_code(grid, local, facing)
     pdf = (
         Counter(w for c in local.cells for w in words(c.text))
         if local is not None
@@ -880,11 +954,18 @@ def cell_text_layer(grid: TableGrid, cell: TableCell, element: Element | None) -
     if grid.source == "local":
         return cell.text.strip() or None
     local = _local(element) if element is not None else None
-    if local is None or not _aligned(grid, local):
+    facing = _facing(grid, local)
+    if local is None or facing is None:
         return None
-    owner = _owners(local)
-    text = " ".join(local.cells[i].text for i in _counterparts(cell, owner)).strip()
-    return text or None
+    index = next(
+        (i for i, c in enumerate(grid.cells) if (c.row, c.col) == (cell.row, cell.col)), -1
+    )
+    return _layer(local, facing, index) or None
+
+
+def _layer(local: TableGrid, facing: _Facing, index: int) -> str:
+    """The PDF's text where a cell of the model's grid stands."""
+    return " ".join(local.cells[i].text for i in facing.under.get(index, ())).strip()
 
 
 def maths_numbers_or_case_differ(layer: str, mathml: str) -> bool:
@@ -919,20 +1000,19 @@ def _numbers_agree(layer: list[str], maths: list[str]) -> bool:
     return at == len(maths)
 
 
-def maths_verdict(grid: TableGrid, local: TableGrid) -> _MathsVerdict:
+def maths_verdict(grid: TableGrid, local: TableGrid, facing: _Facing) -> _MathsVerdict:
     """Each maths cell against the text of the local cells in its place (the equation
     step's rules: `text_layer_symbols_differ`, `compare_signs` when the letters mostly
-    agree, `text_layer_style`). The grids have the same size.
+    agree, `text_layer_style`).
 
     Unlike an equation, a maths cell is compared even where the PDF has no letters or
     digits: the rest of the table has a text layer, so maths read into an empty cell
     was invented."""
-    owner = _owners(local)
     verdict = _MathsVerdict()
-    for cell in grid.cells:
+    for index, cell in enumerate(grid.cells):
         if not cell.mathml:
             continue
-        layer = " ".join(local.cells[i].text for i in _counterparts(cell, owner)).strip()
+        layer = _layer(local, facing, index)
         differ = text_layer_symbols_differ(layer, cell.mathml)
         if differ is None:
             if _mathml_symbols(cell.mathml):
@@ -964,21 +1044,23 @@ def maths_differences(grid: TableGrid, element: Element) -> dict[str, list[CellD
     (`table.math_symbols`), "signs" (`table.math_signs`) and "style" (`table.math_style`,
     a style that changes the meaning). Empty when the grids cannot be compared cell by cell."""
     local = _local(element)
-    if local is None or not _aligned(grid, local):
+    facing = _facing(grid, local)
+    if local is None or facing is None:
         return {}
-    return maths_verdict(grid, local).cells
+    return maths_verdict(grid, local, facing).cells
 
 
-def structure_checks(grid: TableGrid) -> list[Check]:
+def structure_checks(grid: TableGrid, *, page_read: bool = False) -> list[Check]:
     """The grid itself and its headers (`grid_problems`, plus a data table without any
-    header cell): nothing here looks at the PDF."""
+    header cell): nothing here looks at the PDF. Of a table read from the picture of its page
+    (`page_read`), no header cell means that the page prints none: a note, not a question."""
     problems = set(grid_problems(grid))
     grid_code = "grid_invalid" if problems & STRUCTURE_PROBLEMS else None
     has_header = any(c.header and not c.is_empty for c in grid.cells)
     header_code = (
         "header_problem"
         if problems - STRUCTURE_PROBLEMS
-        else (None if has_header else "no_headers")
+        else (None if has_header else "none_printed" if page_read else "no_headers")
     )
     return [
         Check(name="table.grid", passed=grid_code is None, severity="warning", code=grid_code),
@@ -1001,17 +1083,18 @@ def _math_not_compared(cause: str | None) -> Check:
     """The passed check for a table whose maths cells were held against nothing, with why:
     the equation step's causes (`equation_step.not_compared`), `no_local_grid` (the PDF
     gave no grid of its own) or `grid_not_aligned` (its rows and columns differ from the
-    model's, so no cell stands in another's place). No card is made: it is a record, like
-    an equation's."""
+    model's, `_facing`, so no cell stands in another's place). No card is made: it is a record,
+    like an equation's."""
     return Check(name=MATH_NOT_COMPARED, passed=True, severity="warning", code=cause)
 
 
 def table_checks(grid: TableGrid, element: Element) -> list[Check]:
     """Every check of a data table proposal against the PDF (see the module docstring)."""
-    checks = structure_checks(grid) + flattened_check(grid)
+    page_read = IMAGE_PAGE_REASON in element.reasons
+    checks = structure_checks(grid, page_read=page_read) + flattened_check(grid)
     local = _local(element)
-    if local is not None:
-        agreement = grid_agreement_code(grid, local)
+    if local is not None and _holds_words(local):
+        agreement = grid_agreement_code(grid, local, drawn=REASON_DRAWN_CELLS in element.reasons)
         checks.append(
             Check(
                 name="table.grid_agreement",
@@ -1040,17 +1123,16 @@ def table_checks(grid: TableGrid, element: Element) -> list[Check]:
             code="invalid_latex" if invalid else None,
         )
     )
-    if local is None or not _aligned(grid, local):
+    facing = _facing(grid, local)
+    if local is None or facing is None:
         checks.append(_math_not_compared("no_local_grid" if local is None else "grid_not_aligned"))
         return checks
-    verdict = maths_verdict(grid, local)
+    verdict = maths_verdict(grid, local, facing)
     if not verdict.compared:
         # Every maths cell stands where the PDF has nothing to compare it with: say why.
-        owner = _owners(local)
-        first = next((c for c in grid.cells if c.mathml), None)
+        first = next((i for i, c in enumerate(grid.cells) if c.mathml), None)
         if first is not None:  # none: every cell is invalid, which `table.math` already says
-            layer = " ".join(local.cells[i].text for i in _counterparts(first, owner)).strip()
-            checks.append(_math_not_compared(not_compared(layer).code))
+            checks.append(_math_not_compared(not_compared(_layer(local, facing, first)).code))
         return checks
     checks.append(
         Check(
@@ -1133,12 +1215,12 @@ def with_split_rows(grid: TableGrid, element: Element) -> TableGrid:
         first = next((c for c in grid.cells if c.row == row and c.col == 0), None)
         if first is not None and first.is_empty:
             grid = _without_row(grid, row) or grid
-    if REASON_ROW_SPLIT in element.reasons and _aligned(grid, local):
-        owner = _owners(local)
+    facing = _facing(grid, local)
+    if REASON_ROW_SPLIT in element.reasons and facing is not None:
         last = grid.rows - 1
         cells = []
-        for cell in grid.cells:
-            whole = [local.cells[i] for i in _counterparts(cell, owner)]
+        for index, cell in enumerate(grid.cells):
+            whole = [local.cells[i] for i in facing.under.get(index, ())]
             if cell.row == last and not cell.latex and cell.text and len(whole) == 1:
                 started, pdf = squeezed(cell.text), squeezed(whole[0].text)
                 if len(pdf) > len(started) and pdf.startswith(started):
@@ -1152,17 +1234,16 @@ def restyle_cells(grid: TableGrid, element: Element) -> TableGrid:
     r"""`grid` with each maths cell's `\mathbf{x}` written `\boldsymbol{x}` where the PDF cell it
     stands on draws that letter in a bold italic face: the equation step's `restyle_bold_italic`,
     which the crop path has always applied and a table's maths cells never did (`\bm g` in a cell
-    came out `\mathbf{g}`). Only for a grid of the PDF's own size; a cell is changed only when its
-    new LaTeX converts."""
+    came out `\mathbf{g}`). Only for a grid that stands on the PDF's own; a cell is
+    changed only when its new LaTeX converts."""
     local = _local(element)
-    if local is None or not _aligned(grid, local):
+    facing = _facing(grid, local)
+    if local is None or facing is None:
         return grid
-    owner = _owners(local)
     cells = []
-    for cell in grid.cells:
+    for index, cell in enumerate(grid.cells):
         if cell.latex and "\\mathbf" in cell.latex:
-            layer = " ".join(local.cells[i].text for i in _counterparts(cell, owner))
-            latex = restyle_bold_italic(cell.latex, layer)
+            latex = restyle_bold_italic(cell.latex, _layer(local, facing, index))
             mathml = to_mathml(latex) if latex != cell.latex else None
             if mathml is not None:
                 cell = cell.model_copy(update={"latex": latex, "mathml": mathml})
@@ -1283,9 +1364,10 @@ def rebuild(
         output, calls = _call(client, request, TableOutput, settings)
         return _evaluate(output, calls, element)
 
-    candidate = attempt(settings.main_model)
+    model = settings.model_for("table")
+    candidate = attempt(model)
     calls = list(candidate.calls)
-    if candidate.output is not None and calls[-1].served_model != settings.main_model:
+    if candidate.output is not None and calls[-1].served_model != model:
         # The cheap model's reading is the only one (the main model failed), and nothing on the
         # list can hold structure against the file: it asks.
         candidate.checks.append(

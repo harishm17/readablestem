@@ -38,6 +38,11 @@ MuPDF judges the glyph's outline, which no box tells, so the fitted box, which h
 outline, stands in and a glyph whose box meets the area but whose outline does not is given
 back); a glyph MuPDF left out for another reason (a clip path, a box that was never wrong)
 stays out. A page where no glyph is given back is the first read, as it was.
+
+A size is put right too (`_true_sizes`). A Type 3 font is set at the size its glyphs' units need,
+so one drawn in printer dots states 0.12 pt for 12 pt text. Its height tells the real size
+(`page_type.drawn_size`), but a font may state no `/FontBBox`; the widths of its letters, which
+the page is spaced by, still tell it. Text that really is a point high has widths under a point.
 """
 
 from __future__ import annotations
@@ -45,6 +50,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from statistics import median
 from typing import Any
 
 import pymupdf
@@ -52,6 +58,8 @@ import pymupdf
 LIMIT = 3.0  # x the size: a glyph box this far from its glyph's origin is not the glyph's
 ASCENT = 0.8  # x the size, above the baseline: MuPDF's default ascender for a font with none
 DESCENT = 0.2  # x the size, below it: its default descender (stored as -0.2)
+TINY_PT = 2.0  # text under this many points is not text a person reads
+_ADVANCE = 0.5  # x the size: how wide a letter is, taken over a font's letters
 
 Box = tuple[float, float, float, float]
 
@@ -249,13 +257,23 @@ def trace(page: pymupdf.Page) -> list[dict[str, Any]]:
     """`page.get_texttrace()`, each span's and glyph's box fitted (a glyph is a tuple of
     character code, glyph id, origin and box)."""
     spans = page.get_texttrace()
+    sizes = _true_sizes(
+        (span, char[3], span.get("dir", (1.0, 0.0)))
+        for span in spans
+        for char in span.get("chars", ())
+        if chr(char[0]).isalnum()
+    )
     for span in spans:
+        true_size = sizes.get(_font_key(span))
+        if true_size:
+            span.update(size=true_size, ascender=ASCENT, descender=-DESCENT)
+        fit_box = _em_box if true_size else _fitted
         size = float(span.get("size", 0.0))
         direction = span.get("dir", (1.0, 0.0))
         glyphs = list(span.get("chars", ()))
         changed = False
         for index, (code, gid, origin, box) in enumerate(glyphs):
-            fitted = _fitted(box, origin, size, direction)
+            fitted = fit_box(box, origin, size, direction)
             if fitted is not None:
                 glyphs[index] = (code, gid, origin, fitted)
                 changed = True
@@ -270,6 +288,14 @@ def fit(blocks: Sequence[dict[str, Any]], moved: list[dict[str, Any]] | None = N
     far from its glyph's origin, and make again the boxes above it. Returns how many glyphs,
     or spans with no glyphs listed, were changed; `moved` collects the glyphs."""
     changed = 0
+    sizes = _true_sizes(
+        (span, char["bbox"], line.get("dir", (1.0, 0.0)))
+        for block in blocks
+        for line in block.get("lines", ())
+        for span in line.get("spans", ())
+        for char in span.get("chars") or ()
+        if char["c"].isalnum()
+    )
     for block in blocks:
         if block.get("type", 0) != 0:
             continue
@@ -278,7 +304,10 @@ def fit(blocks: Sequence[dict[str, Any]], moved: list[dict[str, Any]] | None = N
             direction = line.get("dir", (1.0, 0.0))
             line_changed = False
             for span in line.get("spans", ()):
-                done = _fit_span(span, direction, moved)
+                size = sizes.get(_font_key(span))
+                if size:
+                    span.update(size=size, ascender=ASCENT, descender=-DESCENT)
+                done = _fit_span(span, direction, moved, again=bool(size))
                 if done:
                     changed += done
                     line_changed = True
@@ -290,9 +319,35 @@ def fit(blocks: Sequence[dict[str, Any]], moved: list[dict[str, Any]] | None = N
     return changed
 
 
+def _font_key(span: dict[str, Any]) -> tuple[str, float]:
+    return span.get("font", ""), float(span.get("size", TINY_PT))
+
+
+def _true_sizes(
+    letters: Iterable[tuple[dict[str, Any], Sequence[float], Sequence[float]]],
+) -> dict[tuple[str, float], float]:
+    """(font, stated size) to the size its glyphs are drawn at, for a font that states one under
+    TINY_PT while neither its height nor the widths of its letters (each a span, the letter's
+    box and the line's direction) are that small."""
+    widths: dict[tuple[str, float], list[float]] = {}
+    for span, box, direction in letters:
+        key = _font_key(span)
+        height = float(span.get("ascender", 1.0)) - float(span.get("descender", 0.0))
+        if key[1] < TINY_PT and key[1] * height < TINY_PT:
+            along = (box[2] - box[0]) * abs(direction[0]) + (box[3] - box[1]) * abs(direction[1])
+            widths.setdefault(key, []).append(along)
+    sizes = {key: round(median(found) / _ADVANCE, 1) for key, found in widths.items()}
+    return {key: size for key, size in sizes.items() if size >= TINY_PT}
+
+
 def _fit_span(
-    span: dict[str, Any], direction: Sequence[float], moved: list[dict[str, Any]] | None = None
+    span: dict[str, Any],
+    direction: Sequence[float],
+    moved: list[dict[str, Any]] | None = None,
+    *,
+    again: bool = False,
 ) -> int:
+    """`again`: every box, not only one far from its origin (the span's size was put right)."""
     size = float(span.get("size", 0.0))
     chars = span.get("chars")
     if chars is None:  # a plain dictionary has no glyphs: the span's own box
@@ -302,8 +357,9 @@ def _fit_span(
         span["bbox"] = fitted
         return 1
     changed = 0
+    fit_box = _em_box if again else _fitted
     for char in chars:
-        fitted = _fitted(char["bbox"], char["origin"], size, direction)
+        fitted = fit_box(char["bbox"], char["origin"], size, direction)
         if fitted is not None:
             char["bbox"] = fitted
             changed += 1
@@ -325,6 +381,15 @@ def _fitted(
     away = max(x0 - ox, 0.0, ox - x1) ** 2 + max(y0 - oy, 0.0, oy - y1) ** 2
     if away <= reach * reach:
         return None
+    return _em_box(box, origin, size, direction)
+
+
+def _em_box(
+    box: Sequence[float], origin: Sequence[float], size: float, direction: Sequence[float]
+) -> Box:
+    """`box` as long as it is along the line, and one em of `size` across it."""
+    x0, y0, x1, y1 = box
+    ox, oy = origin
     dx, dy = direction[0], direction[1]
     # the glyph's up, a quarter turn from the line's direction (page y runs down)
     ux, uy = dy, -dx

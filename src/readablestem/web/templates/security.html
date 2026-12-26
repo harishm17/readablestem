@@ -38,9 +38,9 @@
 </div>
 {{ matrix_stack(data_items, "What is sent where, and for how long") }}
 <ul>
-  <li>The page pictures go to <strong>{{ model_names }}</strong>, the model provider: pictures
-    of the equations and figures cut from the file, with a little nearby text, and what the
-    list in the table shows for the features this server has on. The PDF file itself, its file
+  <li>The pictures and the text with them go to <strong>{{ model_names }}</strong>, the model
+    provider: pictures cut from the file{% if whole_pages_sent %}, pictures of whole pages{% endif %}
+    and the text sent with each, as the table lists them. The PDF file itself, its file
     name and the instructor's email address are not sent.</li>
   <li>Uploads are not used to train models by ReadableSTEM. {% for r in recipients if r.gets_documents %}{{ retention(r.name) }} {% endfor %}
     What the companies say is their own statement; ReadableSTEM cannot check it. No

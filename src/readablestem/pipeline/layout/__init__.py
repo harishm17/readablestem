@@ -72,7 +72,6 @@ from readablestem.pipeline.layout.inline_runs import (
     _join_signatures,
 )
 from readablestem.pipeline.layout.joins import (
-    REASON_NUMBERED_UNCONFIRMED,
     REASON_RUN_IN_LABEL,
 )
 from readablestem.pipeline.layout.page import (
@@ -92,7 +91,6 @@ from readablestem.pipeline.layout.rows import (
     take_form_fields,
 )
 from readablestem.pipeline.layout.shared import (
-    REASON_DRAWING_FRAGMENTS,
     _Row,
 )
 from readablestem.pipeline.layout.tables import (
@@ -104,14 +102,12 @@ __all__ = [
     "MIN_IMAGE_PT",
     "REASON_ABSTRACT",
     "REASON_BOLD_BODY",
-    "REASON_DRAWING_FRAGMENTS",
     "REASON_HALF_FRACTION",
     "REASON_IMAGE_HEADING",
     "REASON_LARGER_FONT",
     "REASON_LIST_NUMBER",
     "REASON_NUMBERED",
     "REASON_NUMBERED_LINE",
-    "REASON_NUMBERED_UNCONFIRMED",
     "REASON_OPTION_LABELS",
     "REASON_RTL_ORDER",
     "REASON_RUN_IN_LABEL",

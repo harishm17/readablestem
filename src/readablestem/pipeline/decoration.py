@@ -15,9 +15,12 @@ The rule is the same for a figure the model calls decorative and for one whose r
 failed (`settle`, run once by each converter after every step): with evidence, the figure
 is decoration and its evidence is stored on its record (`FigureFix.decoration`); a figure
 whose reading failed becomes decoration with an optional note that says so. Without
-evidence, a figure the model calls decorative is a required decision, and the student file
-writes it as "Figure not described" with its note until a person decides
-(`is_decoration`, read by the renderer). Nothing with no description is silent.
+evidence, a figure the model calls decorative is written with words (the file's own
+alternative text, else the model's few words for it, "OpenStax logo", else what kind of
+picture it is, "Photo, probably decoration") and an optional note: nobody is asked. One that
+waits for a person for another reason is written as "Figure not described" until then
+(`is_decoration`, read by the renderer). Nothing with no description
+is silent.
 """
 
 from __future__ import annotations
@@ -26,7 +29,6 @@ import hashlib
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, MutableMapping
 
-from readablestem.core import triage
 from readablestem.core.types import (
     IMAGE_PAGE_OMISSION_REASON,
     IMAGE_PAGE_ORIGINAL_REASON,
@@ -39,6 +41,7 @@ from readablestem.core.types import (
     Kind,
     Status,
 )
+from readablestem.pipeline.validate import check_alt, has_errors
 
 REPEATED: Decoration = "repeated"
 SHAPE: Decoration = "shape"
@@ -46,9 +49,17 @@ PERSON: Decoration = "person"
 RULE_RATIO = 8.0  # a rule is at least this many times as long as it is thick
 RULE_MAX_PT = 16.0  # ... and at most this thick (layout drops one under 12 pt)
 CHECK_NAME = "figure.decoration"
-DECORATION_SOURCE = "decoration"  # its row in `core.triage.SOURCES`
-UNPROVEN = "decoration_unproven"  # called decorative, nothing else says so: a decision
+UNPROVEN = "decoration_unproven"  # called decorative, nothing else says so: written in words
 BY_RULE = "decoration_by_rule"  # its reading failed, and it is decoration by the rule
+
+
+def _words(element: Element, figure: FigureFix) -> str:
+    """What is said of a figure called decorative with nothing to prove it."""
+    kind = figure.figure_type if figure.figure_type in ("photo", "illustration") else "picture"
+    said = figure.alt
+    if said and has_errors(check_alt(said, decorative=False, caption=element.caption)):
+        said = ""
+    return element.source_alt or said or f"{kind.capitalize()}, probably decoration"
 
 
 def repeated_ids(elements: Iterable[Element], crops: Mapping[str, bytes]) -> set[str]:
@@ -130,17 +141,18 @@ def settle(
         figure = fix.figure
         if figure is not None and figure.decorative and fix.status not in KEPT_ORIGINAL_STATUSES:
             if found is not None:
-                if figure.decoration != found:
-                    fix.figure = figure.model_copy(update={"decoration": found})
+                if figure.decoration != found or figure.alt:
+                    fix.figure = figure.model_copy(update={"decoration": found, "alt": ""})
                     changed += 1
                 continue
-            # before the status: it asks if not asked
-            triage.add_source(fix, DECORATION_SOURCE, UNPROVEN)
-            if fix.status is Status.ACCEPTED:
-                fix.status = Status.NEEDS_REVIEW
-            if not any(c.code == UNPROVEN for c in fix.checks):
-                unproven = Check(name=CHECK_NAME, passed=False, severity="warning", code=UNPROVEN)
-                fix.checks = [*fix.checks, unproven]
+            if fix.status is not Status.ACCEPTED:
+                continue  # asked already: its answer contradicts itself, or the model doubts it
+            fix.figure = figure.model_copy(
+                update={"alt": _words(element, figure), "decorative": False}
+            )
+            fix.review = "optional"
+            unproven = Check(name=CHECK_NAME, passed=False, severity="warning", code=UNPROVEN)
+            fix.checks = [*fix.checks, unproven]
             changed += 1
         elif fix.status in KEPT_ORIGINAL_STATUSES and found is not None:
             # Its reading failed, and it is decoration by the rule: a note, not a decision.

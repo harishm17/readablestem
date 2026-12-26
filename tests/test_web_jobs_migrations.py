@@ -34,6 +34,7 @@ OUTPUT_VERSION = "a9c3e5b7d1f2"  # WS20.1: a count and a time of the changes to 
 GOOGLE_ADDRESS = "d2b6e8a41c57"
 QUEUED_AT = "f3c9a1d7e624"  # when a job was last queued, and the file before a new run
 QUEUED_AT_COLUMNS = {"queued_at", "before_run", "unfinished_code", "unfinished_at"}
+DROP_LOGIN_LINKS = "c6f1b3d8e047"
 
 # (revision, the one before it, columns it adds to jobs, tables it adds)
 CHAIN = [
@@ -97,6 +98,42 @@ def test_each_migration_downgrades_and_upgrades_again(tmp_path, revision, before
     try:
         assert columns(engine) >= added
         assert schema_changes(engine) == []
+    finally:
+        engine.dispose()
+
+
+def test_dropping_the_old_links_keeps_the_documents_and_the_downgrade_makes_the_tables(tmp_path):
+    """The class links and the emailed sign-in links go with rows in them, and the account and its
+    document stay; the downgrade makes the same tables again, empty."""
+    url = f"sqlite:///{tmp_path}/job-links.db"
+    migrate(url, QUEUED_AT)
+    engine = create_engine(url)
+    try:
+        gone = ("job_links", "login_links")
+        before = [columns(engine, table) for table in gone]
+        with engine.begin() as conn:
+            conn.execute(text(INSERT_USER))
+            conn.execute(text(INSERT_JOB), {"id": "j1"})
+            conn.execute(
+                text(
+                    "INSERT INTO job_links (id, job_id, token_hash, closes_at, created_at) VALUES "
+                    "('l1', 'j1', 'h', '2026-12-01 00:00:00', '2026-11-20 00:00:00')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO login_links (id, user_id, token_hash, created_at, expires_at) "
+                    "SELECT 's1', id, 'h', '2026-11-20 00:00:00', '2026-11-20 00:15:00' FROM users"
+                )
+            )
+        migrate(url, DROP_LOGIN_LINKS)
+        assert not set(gone) & set(inspect(engine).get_table_names())
+        migrate(url, QUEUED_AT, down=True)
+        assert [columns(engine, table) for table in gone] == before
+        with engine.connect() as conn:
+            for table in gone:
+                assert conn.scalar(text(f"SELECT count(*) FROM {table}")) == 0
+            assert conn.scalar(text("SELECT count(*) FROM jobs")) == 1
     finally:
         engine.dispose()
 

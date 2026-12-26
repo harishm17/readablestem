@@ -19,7 +19,8 @@ from sqlalchemy import select
 
 from fixtures.web.review_doc import GROUP, review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
-from readablestem.core.types import DocumentResult
+from readablestem.core import triage
+from readablestem.core.types import DocumentResult, Fix, Kind, Status
 from readablestem.web.db import Job, ReviewEdit, session_scope
 from readablestem.web.review import FIGURE_KEEP_ACK
 
@@ -243,3 +244,95 @@ def test_a_repeated_heading_can_be_decided_one_by_one_on_the_review_screen(split
     assert stored(split).fix_for("p2-e0").status.value != "rejected"
     # the group's own card now asks about the two that still wait
     assert "Decide them one by one (2)" in text_of(screen(split, f"?item={GROUP}"))
+
+
+# --------------------------------------------------------------------------- one cause, one card
+
+
+@pytest.fixture
+def places(split):
+    """The document with four text blocks whose order the PDF's text may have wrong: a
+    paragraph and two list items on page 1, a paragraph on page 2."""
+    output = review_output()
+    result = output.result
+    blocks = [e for e in result.elements if e.id in {"p1-e0", "p1-e1", "p1-e4", "p2-e1"}]
+    blocks[0].kind = blocks[2].kind = Kind.LIST_ITEM
+    result.fixes = [f for f in result.fixes if f.element_id not in {b.id for b in blocks}]
+    result.fixes += [
+        Fix(element_id=b.id, kind=b.kind, status=Status.NEEDS_REVIEW, review="required",
+            reason="text.rtl_order", sources=["text"])
+        for b in blocks
+    ]  # fmt: skip
+    triage.join_places(result.fixes, result.elements)
+    split.converter.output = output
+    split.job_id = job_id_from(upload(split.browser, review_pdf()))
+    split.run_worker()
+    return split
+
+
+def statuses(env) -> dict[str, str]:
+    result = DocumentResult.model_validate(env.job(env.job_id).result_json)
+    return {
+        f.element_id: f.status.value for f in result.fixes if f.reason or f.kind is Kind.LIST_ITEM
+    }
+
+
+@pytest.mark.parametrize(("more", "joined"), [("", True), ("A long description.", False)])
+def test_figures_with_more_than_their_alt_text_to_check_are_not_one_card(more, joined):
+    """The card of several places shows a picture and its alt text: a long description beside
+    them would be accepted unseen."""
+    result = review_output().result
+    fix = next(f for f in result.fixes if f.kind is Kind.FIGURE and f.figure is not None)
+    element = next(e for e in result.elements if e.id == fix.element_id)
+    figure = fix.figure.model_copy(
+        update={"alt": "A cart.", "long_description": more, "facts": [], "data_table": None}
+    )
+    asked = {"figure": figure, "status": Status.NEEDS_REVIEW, "review": "required"}
+    fixes = [fix.model_copy(update={**asked, "element_id": i}) for i in ("f1", "f2")]
+    triage.join_places(fixes, [element.model_copy(update={"id": i}) for i in ("f1", "f2")])
+    assert bool(fixes[0].group_key) is joined
+
+
+def test_places_of_a_page_with_one_doubt_are_one_card_that_shows_each_of_them(places):
+    """Five blocks of one Arabic page asked the same question five times (d3_arabic_doc)."""
+    url = f"/jobs/{places.job_id}/review"
+    on_page = ("p1-e0", "p1-e1", "p1-e4")
+    # The equation, the figure, the headings, the three places of page 1, the one of page 2.
+    assert "5 decisions to make" in text_of(screen(places))
+    # Every place is there to see, on the page and by its words, and opens alone, in both views.
+    for page, link in (
+        (screen(places, "?item=sg-p1-e0"), "/review?item={}#decision-title"),
+        (places.browser.get(f"{url}/list").text, 'href="#item-{}"'),
+    ):
+        for eid in on_page:
+            assert link.format(eid) in page
+        assert "Discuss vectors and scalars" in page and "Accept all 3" in page
+        assert "/pages/1.png" in page
+        card = page[page.index('id="member-p1-e0"') : page.index("Accept all 3")]
+        assert "Average speed" not in card
+    # One answered alone: the others still wait, on the same card.
+    alone = screen(places, "?item=p1-e4")
+    assert 'action="/jobs/' + places.job_id + '/review/p1-e4"' in alone
+    assert "Back to all 3 places" in alone
+    drawn = re.search(r'name="version" value="(\d+)"', alone)
+    assert drawn is not None
+    response = post(places, "p1-e4", action="accept")
+    assert response.headers["location"].endswith("/review?item=sg-p1-e0")
+    assert "Accept all 2" in screen(places, "?item=sg-p1-e0")
+    # A page drawn before that answers nothing: the person did not see the places as they are.
+    assert post(places, "sg-p1-e0", action="accept", version=drawn[1]).status_code == 409
+    assert post(places, "sg-p1-e0", action="reject").status_code == 422
+    assert statuses(places)["p1-e1"] == "needs_review"
+    # The one answer takes the places still waiting, and nothing of the other page.
+    assert post(places, "sg-p1-e0", action="accept").status_code == 303
+    assert statuses(places) == {
+        "p1-e0": "accepted", "p1-e1": "accepted", "p1-e4": "accepted", "p2-e1": "needs_review"
+    }  # fmt: skip
+    data = {"csrf_token": token(places.browser, url), "version": ""}
+    page = screen(places)
+    assert "4 of 5 decisions left" in text_of(page)
+    version = re.search(r'name="version" value="(\d+)"', page)
+    assert version is not None
+    undone = places.browser.post(f"/jobs/{places.job_id}/undo", data=data | {"version": version[1]})
+    assert undone.headers["location"].endswith("/review?item=sg-p1-e0")
+    assert statuses(places)["p1-e0"] == statuses(places)["p1-e1"] == "needs_review"

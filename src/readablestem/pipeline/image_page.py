@@ -21,7 +21,7 @@ What becomes of each block (`build`; the tiers are the table in the ADR):
   of its box like any other equation: the standing note `equation.no_text_layer` asks nobody, and
   the comparison with the page reader's reading (ADR 0006's `equation_step._compare_readings`)
   lifts the confidence on agreement and asks the main model once on disagreement; a reading that
-  fails a check on the list (a differing second reading, a stroke check of handwriting) is a
+  fails a check on the list (a differing second reading) is a
   required decision. Without a usable box the page reader's own reading is the proposal,
   accepted with its notes (no second reading was possible). That is this module's own pass.
   When the page reader built the page (`page_reader_build`, `_add_equation`'s modes) the roles
@@ -51,8 +51,7 @@ What becomes of each block (`build`; the tiers are the table in the ADR):
   because a reader that stops early says nothing about what it did not write.
 
 - On a handwritten page whose ink is vector (`image_page_vector`) the omission check compares
-  the pen strokes, not the picture, with the boxes, and the reading of each display equation is
-  checked against them (case, scripts).
+  the pen strokes, not the picture, with the boxes.
 
 The page also gets one figure element for the whole page (`ORIGINAL_REASON`): the output
 writes it as the "show the original page" toggle after the page's notice.
@@ -656,6 +655,10 @@ class Built:
     # its content (the transcriber's notes, what it left out, its page label), in memory for
     # the step after this one; the record holds only counts. None for every other page.
     reader_report: object | None = None
+    # The ids of the page's footnotes (`Notice` "footnote"), read by the page reader.
+    footnotes: list[str] = field(default_factory=list)
+    # The ids of the list items the page reader gave a printed label.
+    labelled: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -1157,7 +1160,7 @@ def _add_table(block: Block, builder: _Builder, *, caption_latex: str | None = N
     output = table_step.TableOutput(
         is_data_table=True, caption=caption or "", rows=_grid_rows(block.rows)
     )
-    grid = table_step.grid_from_output(output, caption=caption)
+    grid = table_step.grid_from_output(output, caption=caption, page_read=True)
     if grid is not None and caption and caption_latex:
         grid.caption_latex = caption_latex
     element_id = builder.new_id()
@@ -1183,7 +1186,7 @@ def _add_table(block: Block, builder: _Builder, *, caption_latex: str | None = N
             review=triage.required("invalid_table", Kind.TABLE, element_id=element_id),
         )
         return
-    checks = [*table_step.structure_checks(grid), *table_step.flattened_check(grid)]
+    checks = [*table_step.structure_checks(grid, page_read=True), *table_step.flattened_check(grid)]
     maths = [c for c in grid.cells if c.latex]
     if maths:
         invalid = any(c.mathml is None for c in maths)
@@ -1291,9 +1294,7 @@ def omitted_regions(
     """The stretches of ink no block accounts for (`image_page_omission`; on a page with vector
     ink, the strokes' own groups, `image_page_vector.leftover`, which see pale ink too).
     `boxes`: the page's blocks' boxes in thousandths of the page, None for a block with no
-    usable box; such a page cannot be judged: none. The one check for every page built from a
-    picture: this pass's (`_add_omissions`, the recovery read) and the page reader's
-    (`page_reader_build.ink_omissions`)."""
+    usable box; such a page cannot be judged: none."""
     if not boxes or any(u is None for u in boxes):
         return []
     units = [u for u in boxes if u is not None]
@@ -1631,13 +1632,7 @@ def held_against_layer(built: Built) -> None:
 def wants_crop(element: Element, fixes: Mapping[str, Fix]) -> bool:
     """Is this element, decided without a model, one whose region the review screen shows?
     A prose block that needs a decision (its crop is what the person checks it against)."""
-    fix = fixes.get(element.id)
-    return (
-        IMAGE_PAGE_REASON in element.reasons
-        and element.kind in {Kind.PARAGRAPH, Kind.LIST_ITEM}
-        and fix is not None
-        and fix.review == "required"
-    )
+    return triage.is_read_prose(element) and triage.has_picture(element, fixes.get(element.id))
 
 
 def no_crop(element: Element, fixes: Mapping[str, Fix]) -> bool:
@@ -1720,6 +1715,25 @@ def final_counts(
         mine = [f for f in fixes if page_of.get(f.element_id) == record.page]
         record.required = len(triage.units(f for f in mine if triage.tier_for(f) == "required"))
         record.optional = sum(1 for f in mine if f.review == "optional")
+
+
+def left_to_layout(summary: ImagePagesSummary | None, kept: Collection[int]) -> dict[int, bool]:
+    """The typed pages the page reader was to read and that stand as layout read them (not the
+    ones in `kept`, which are pictures with a decision of their own), each with whether a spend
+    cap stopped it (False: its answer could not be used)."""
+    return {
+        r.page: r.outcome == "budget_exceeded"
+        for r in (summary.per_page if summary is not None else [])
+        if r.route == "page_reader_fallback" and r.outcome != "converted" and r.page not in kept
+    }
+
+
+def left_notices(left: Mapping[int, bool]) -> list[Notice]:
+    """One content-free notice for each page of `left_to_layout`."""
+    return [
+        make("page_reader_stopped" if stopped else "page_reader_unread", page=page)
+        for page, stopped in sorted(left.items())
+    ]
 
 
 def notices(built: Mapping[int, Built]) -> list[Notice]:

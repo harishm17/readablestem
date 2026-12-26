@@ -55,8 +55,10 @@ way. It is idempotent and changes no stored record.
    (`\\mathrm{min}`, `\\mathit{min}`) only when a group opens after it (a bracket, a `\\left(`
    group, a bar: `2\\mathrm{min}(a,b)`), so `5\\,\\mathrm{min}` stays minutes. A chemical formula
    (`intent`) has none.
-2. A number is never styled: no bold (or other variant) on digits, written as plain digits,
-   and no `mathvariant` on an `mn`. The double-struck one (the indicator) is a symbol and stays.
+2. A bold number is written in bold digits: `\\mathbf{0}` is the zero vector, and the bold
+   values of a list may be the answer. A number in a script is an index (`\\mathbf{F_1}` is
+   `\\mathbf{F}_1`): plain digits. No `mathvariant` is left on an `mn` but a double-struck
+   one's.
 3. A `mathvariant` on an operator says nothing and goes.
 4. A prime in a superscript is an `<mo>`.
 5. Every `mtable` the LaTeX converter makes says what it is, `data-aligned-rows`: "true" for
@@ -80,6 +82,14 @@ way. It is idempotent and changes no stored record.
    group, as a function of it ("cap k of", "glycine of"); the speech here reads both the same
    either way. `f(x)`, `N(t)` and `\\mathrm{Var}(X)`, with no quantity before them, are left
    as they are.
+8. A unit with a Greek letter is one unit. `\\mu` and `\\Omega` are typed in maths, outside the
+   text group that holds the rest (`5\\,\\mu\\text{m}`, `10\\,\\text{k}\\Omega`), and come out as an
+   italic variable beside a word. In a measurement (a number, then units and what parts them;
+   a fraction of units too) a micro sign and the unit it touches, or a prefix and the ohm it
+   touches, are one token (`µm`, `kΩ`), and an ohm alone after a space is upright
+   (`_join_greek_units`). The joined prefix is the micro sign U+00B5: MathCAT does not know a
+   unit that starts with the Greek letter. `5\\,\\mu m` (a variable and a variable), `\\mu mg` and
+   `\\mu\\mathrm{N}` with no number before it are products and stay.
 
 What was checked and needs no change: `mtable` rows and columns (pmatrix, bmatrix, vmatrix,
 cases, aligned) are spoken as matrices, determinants, cases and lines by both engines, and
@@ -97,8 +107,6 @@ import xml.etree.ElementTree as ET
 from readablestem.core.mathchars import (
     FUNCTION_APPLICATION,
     RELATIONS,
-    base_char,
-    char_variant,
     is_name_text,
     is_positive_width,
     styled_char,
@@ -113,8 +121,7 @@ from readablestem.core.mathml_intent import (
     TYPED_EMPTY_CELL,
 )
 from readablestem.core.tex_functions import FUNCTION_NAMES
-from readablestem.eval.equations import normalize
-from readablestem.pipeline import speech_chem
+from readablestem.pipeline.chem_mathml import has_evidence
 from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols
 from readablestem.pipeline.speech_units import is_unit_symbol
 
@@ -226,33 +233,39 @@ def shape_general(root: ET.Element) -> None:
 
 # ------------------------------------------------------------------------------ normal form
 
-# Weights browsers ignore on a MathML token. MathML Core (Chromium, and so most readers'
+# Letter styles browsers ignore on a MathML token. MathML Core (Chromium, and so most readers'
 # browsers) draws only mathvariant="normal"; Firefox and Safari honour more. A bold
 # \boldsymbol{\omega} that stays `<mi mathvariant="bold-italic">` is drawn as a plain
 # italic omega there. Written as the Unicode bold code point, every maths font draws it
 # bold and every screen reader says "bold omega". Latin letters already come out that way
 # (\mathbf{d} is U+1D41D); Greek ones, which \mathbf and \boldsymbol turn into an
-# attribute, are the gap this closes. Digits are not baked (rule 2): a bold digit is read
-# out as its code point name by some voices.
+# attribute, digits, and what \mathscr and \mathbb{1} leave as one are the gap this closes.
 _BOLD_VARIANTS = frozenset({"bold", "bold-italic"})
+_DRAWN_VARIANTS = _BOLD_VARIANTS | {
+    "script",
+    "bold-script",
+    "fraktur",
+    "bold-fraktur",
+    "double-struck",
+}
 _TOKENS = frozenset({"mi", "mn", "mo"})
 INVISIBLE_TIMES = "⁢"
 PRIMES = frozenset("′″‴⁗")
 _SCRIPTS = frozenset({"msub", "msup", "msubsup"})
 
 
-def _bake_bold(node: ET.Element, inherited: str | None = None) -> None:
-    """Bold and bold-italic tokens as Unicode mathematical bold letters, the `mathvariant`
+def _bake_styles(node: ET.Element, inherited: str | None = None, *, script: bool = False) -> None:
+    """Bold, script, fraktur and double-struck tokens as Unicode's letters, the `mathvariant`
     taken off when it has done its job. The attribute is inherited, as MathML says
     (`<mstyle mathvariant="bold">` over `<mi>`s): read from the containers, applied to the
-    tokens below, and a container's own bold attribute is removed. A token with its own
-    attribute and no bold code point to show it (an operator, a letter Unicode has no bold
+    tokens below, and a container's own attribute is removed. A token with its own
+    attribute and no code point to show it (an operator, a letter Unicode has no such
     form of) keeps the attribute until the rules below. Other variants are left alone. Text
     (`mtext`: `\\textbf{Step 1:}`) is never baked: a word keeps its own letters, which every
     reader says and every search finds, and the element keeps the bold as its attribute."""
     own = node.attrib.get("mathvariant")
-    variant = own if own in _BOLD_VARIANTS else inherited
-    if own is not None and own not in _BOLD_VARIANTS and own != inherited:
+    variant = own if own in _DRAWN_VARIANTS else inherited
+    if own is not None and own not in _DRAWN_VARIANTS and own != inherited:
         variant = None  # another variant overrides what was inherited
     if _local(node) == "mtext":  # text stays text: bold text keeps its letters
         if variant and own is None:
@@ -260,15 +273,21 @@ def _bake_bold(node: ET.Element, inherited: str | None = None) -> None:
         return
     if _local(node) in _TOKENS:
         if variant and node.text:
-            baked = "".join(ch if ch.isdigit() else styled_char(ch, variant) for ch in node.text)
+            if _local(node) == "mn":  # (rule 2)
+                style = "bold" if variant in _BOLD_VARIANTS else variant
+                baked = node.text if script else "".join(styled_char(c, style) for c in node.text)
+            else:
+                baked = "".join(
+                    ch if ch.isdigit() else styled_char(ch, variant) for ch in node.text
+                )
             if baked != node.text:
                 node.text = baked
                 node.attrib.pop("mathvariant", None)
         return
-    if own in _BOLD_VARIANTS:
+    if own in _DRAWN_VARIANTS:
         del node.attrib["mathvariant"]
-    for child in node:
-        _bake_bold(child, variant)
+    for i, child in enumerate(node):
+        _bake_styles(child, variant, script=script or (i > 0 and _local(node) in _SCRIPTS))
 
 
 def _letter(node: ET.Element) -> tuple[str, bool] | None:
@@ -493,8 +512,7 @@ def _is_element_name(node: ET.Element) -> bool:
 def _reads_as_element(name: ET.Element, row: list[ET.Element]) -> bool:
     """Is `name`, a name that is also an element symbol (`Re`, `Pr`), an element in `row`?
     The one rule: it is only where the row is chemistry on evidence other than element names
-    (`speech_chem.is_chem_row`, which asks `speech_chem.is_species`): a second species, a
-    charge, an arrow beside a species, a formula with a count
+    (`chem_mathml.has_evidence`): a second species, a charge, a formula with a count
     (`\\mathrm{Pr}(\\mathrm{NO}_3)_3`). The name is not evidence for itself, and neither is
     another occurrence of it (`\\Pr(A)+\\Pr(B)`) or any other name the markup writes as an
     operator (`\\operatorname{Re}(s)+\\operatorname{Si}(z)`): such a name is a function and says
@@ -513,7 +531,7 @@ def _reads_as_element(name: ET.Element, row: list[ET.Element]) -> bool:
             node = ET.Element(_as_identifier(node))  # no symbol: it is not evidence
             node.text = "\u2205"
         math.append(node)
-    return speech_chem.is_chem_row(list(normalize(math)))
+    return has_evidence(list(math))
 
 
 def applies_to_argument(
@@ -664,6 +682,114 @@ def mark_quantity_products(root: ET.Element) -> None:
         _mark_quantity_products(node)
 
 
+_MICRO_SIGN = "\u00b5"
+_MICRO = frozenset({_MICRO_SIGN, "\u03bc"})  # the micro sign, the Greek letter
+_OHM = frozenset({"\u03a9", "\u2126"})  # the Greek letter, the ohm sign
+_UNIT_LETTERS = re.compile(r"[^\W\d_]+")
+_UNIT_SIGNS = frozenset("/·⋅()")
+
+
+def _leading_token(node: ET.Element) -> ET.Element:
+    """The token a unit starts with: `node`, the base of a power, the first of a group."""
+    while _local(node) in _SCRIPTS | _WRAPPERS and len(node):
+        node = node[0]
+    return node
+
+
+def _is_upright(token: ET.Element) -> bool:
+    return _local(token) == "mtext" or (
+        _local(token) == "mi"
+        and (token.get("mathvariant") == "normal" or len((token.text or "").strip()) > 1)
+    )
+
+
+def _is_unit_text(token: ET.Element) -> bool:
+    """Do the letters `token` starts with name a unit (`µg` in `µg/mL`)?"""
+    letters = _UNIT_LETTERS.match((token.text or "").strip())
+    return letters is not None and is_unit_symbol(letters[0], after_number=True)
+
+
+def _in_units(before: list[ET.Element], measured: bool) -> bool:
+    """Does `before` leave off where a unit goes on: a number, then only units and what parts
+    them? A row inside a unit (`measured`: the parts of a fraction of units) needs no number."""
+    index = len(before) - 1
+    while index >= 0 and (
+        _is_gap(before[index])
+        or (before[index].text or "").strip() in _UNIT_SIGNS
+        or (_quantity_word(before[index]) and _is_unit_text(_leading_token(before[index])))
+    ):
+        index -= 1
+    if index < 0:
+        return measured
+    after = next((node for node in before[index + 1 :] if not _is_gap(node)), None)
+    return _is_number(before[index]) and (
+        after is None or (after.text or "").strip() not in _UNIT_SIGNS
+    )
+
+
+def _joined_unit(prefix: ET.Element, rest: ET.Element, *, spaced: bool) -> str | None:
+    """The text of the token `rest` starts with, when `prefix` and it are one unit with a Greek
+    letter (`\\mu\\text{m}`, `\\text{k}\\Omega`); else None. Two Greek letters are a unit only
+    after a space (`5\\,\\mu\\Omega`): tight, they are as likely a product."""
+    prefix, first = _only_child(prefix), _leading_token(rest)
+    sign, text = (prefix.text or "").strip(), first.text or ""
+    names = {"mi", "mtext"}
+    if not sign or len(prefix) or _local(prefix) not in names or _local(first) not in names:
+        return None
+    micro, ohm = sign in _MICRO, text[:1] in _OHM
+    if not (micro or (ohm and _is_upright(prefix))) or not (ohm or _is_upright(first)):
+        return None
+    letters = _UNIT_LETTERS.match(text)
+    if (micro and ohm and not spaced) or letters is None:
+        return None
+    sign = _MICRO_SIGN if micro else sign
+    return sign + text if is_unit_symbol(sign + letters[0], after_number=True) else None
+
+
+def _is_lone_ohm(node: ET.Element, following: ET.Element | None) -> bool:
+    """An ohm written as the letter (`5\\,\\Omega`), not a variable that others multiply
+    (`2\\,\\Omega t`) or that is applied (`2\\,\\Omega(t)`)."""
+    if _local(node) not in {"mi", "msup"} or (_leading_token(node).text or "") not in _OHM:
+        return False
+    if following is None or _is_gap(following):
+        return True
+    return not _opens_group(following) and (
+        _local(following) == "mo" or _is_upright(_leading_token(following))
+    )
+
+
+def _join_greek_units(parent: ET.Element, measured: bool = False) -> None:
+    """Normal form rule 8 in one row, and in the fractions and groups of units inside it."""
+    kids = list(parent)
+    out: list[ET.Element] = []
+    for index, kid in enumerate(kids):
+        following = kids[index + 1] if index + 1 < len(kids) else None
+        if not _in_units(out, measured):
+            if _local(kid) == "mfrac" and len(kid) == 2 and _in_units(list(kid[0]), False):
+                _join_greek_units(kid[1], measured=True)  # `\\frac{5\\,\\text{g}}{\\mu\\text{L}}`
+            out.append(kid)
+            continue
+        spaced = not out or not _is_number(out[-1])
+        joined = _joined_unit(kid, following, spaced=spaced) if following is not None else None
+        if joined is not None and following is not None:
+            token = _leading_token(following)
+            token.text = joined
+            token.attrib.pop("mathvariant", None)
+            if joined.isalpha():
+                token.tag = token.tag[: len(token.tag) - len(_local(token))] + "mi"
+            continue  # the prefix is in the token after it
+        token = _leading_token(kid)
+        if spaced and _is_lone_ohm(kid, following):
+            token.set("mathvariant", "normal")
+        elif _quantity_word(kid) and (token.text or "")[:1] in _MICRO and _is_unit_text(token):
+            token.text = _MICRO_SIGN + (token.text or "")[1:]  # `\\text{μm}`, typed as one
+        for row in kid if _local(kid) == "mfrac" else [kid] if _local(kid) in _WRAPPERS else []:
+            _join_greek_units(row, measured=True)
+        out.append(kid)
+    if len(out) != len(kids):
+        parent[:] = out
+
+
 def _degree_base(node: ET.Element) -> ET.Element | None:
     """The base of a degree sign (or of the ring the converter writes for `^\\circ`) as a
     superscript: a number (`30^\\circ`), nothing, or the space typed before it (`25\\,^\\circ`)."""
@@ -739,15 +865,6 @@ def _application_like(node: ET.Element) -> ET.Element:
 
 def _as_identifier(node: ET.Element) -> str:
     return node.tag[: len(node.tag) - len(_local(node))] + "mi"
-
-
-def _plain_digits(text: str) -> str:
-    return "".join(
-        base_char(ch)
-        if (variant := char_variant(ch)) and variant != "double-struck" and base_char(ch).isdigit()
-        else ch
-        for ch in text
-    )
 
 
 def _whole_equation_table(root: ET.Element) -> ET.Element | None:
@@ -902,20 +1019,22 @@ def mark_typed_empty_cells(root: ET.Element) -> None:
 
 def normal_form(root: ET.Element) -> None:
     """Write a `math` tree in the normal form (module docstring), in place."""
-    _bake_bold(root)
+    _bake_styles(root)
     words = root.get("intent") not in ALLOWED_INTENTS  # a formula keeps one `mi` per symbol
     for node in list(root.iter()):
         if _local(node) in _ROW_PARENTS:  # a script's or a fraction's children are places
             _join_italic_words(node)
             _join_names(node, words=words)
         _fold_degrees(node)
+    if words:
+        for node in list(root.iter()):
+            if _local(node) in _ROW_PARENTS:
+                _join_greek_units(node)
     mark_function_names(root)
     mark_quantity_products(root)
     for node in root.iter():
         tag = _local(node)
         if tag == "mn":
-            if node.text:
-                node.text = _plain_digits(node.text)
             if node.get("mathvariant") not in (None, "double-struck"):
                 del node.attrib["mathvariant"]
         elif tag == "mo":

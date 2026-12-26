@@ -14,7 +14,7 @@ LONG = (
     "Line graph of the position of a car against time, in metres and seconds.\n"
     "Position rises in a straight line from 400 m at 0 s to 2000 m at 6.40 s."
 )
-TABLE = {"header": ["Time (s)", "Position (m)"], "rows": [["0", "400"], ["6.40", "2000"]]}
+TABLE = {"header_rows": 1, "rows": [["Time (s)", "Position (m)"], ["0", "400"], ["6.40", "2000"]]}
 ALT_VERDICT = {"conveys_key_information": True, "factual_error": False, "score": 4,
                "confidence": 0.8}  # fmt: skip
 LONG_VERDICT = {"accurate": True, "complete": True, "invented_values": False, "score": 4,
@@ -29,8 +29,7 @@ def answer(figure_type: str, *, long: str = "", table=None, unsure=False, colour
         "confidence": 0.93,
         "long_description": long,
         "long_description_unsure": unsure,
-        "data_table": table,
-        "table": None,
+        "table": table,
         "values_printed": True,
         "colour_only": colour,
     }
@@ -56,7 +55,7 @@ def gold_and_client(tmp_path):
         ],
     )
     urls = [f"{ARCHIVE}/resources/p-1-{i}" for i in range(3)]
-    wrong = {"header": TABLE["header"], "rows": [["0", "400"], ["6.40", "2100"]]}
+    wrong = {"header_rows": 1, "rows": [*TABLE["rows"][:2], ["6.40", "2100"]]}
     by_image = {
         ("figure", image_key(fake_png(urls[0]))): answer("chart", long=LONG, table=TABLE),
         ("figure", image_key(fake_png(urls[1]))): answer("photo", colour=True),
@@ -87,7 +86,7 @@ def test_the_long_output_is_judged_and_reported(tmp_path):
     report, items = run.report, run.items
 
     figure_requests = [r for r in client.requests if r.step == "figure"]
-    assert all(r.prompt_version.startswith("figure_long-") for r in figure_requests)
+    assert all(r.prompt_version == load_prompt("figure").version for r in figure_requests)
     long_requests = [
         r for r in client.requests if r.prompt_version.startswith("judge_long_description-")
     ]
@@ -108,15 +107,14 @@ def test_the_long_output_is_judged_and_reported(tmp_path):
         1,
     )
     # Fake gold images carry no PDF text, so the model's word that the values are printed stands
-    # alone: each table is written as printed, with the optional note asking for a check, and
-    # none is a decision (the review tiers).
+    # alone: each table is written as printed, with an optional note. The one decision is the
+    # description the model itself doubted.
     assert (long["values_from_text"], long["values_printed_unchecked"]) == (2, 2)
-    assert (long["tables_offered"], long["required_decisions"]) == (0, 0)
-    assert long["required_decisions"] == 0
+    assert (long["tables_estimated"], long["required_decisions"]) == (0, 1)
     assert (long["unsure"], long["colour_only"]) == (1, 1)
     assert long["judge_usd"] > 0
 
-    assert report["prompt_versions"]["figure"].startswith("figure_long-")
+    assert report["prompt_versions"]["figure"] == load_prompt("figure").version
     assert report["prompt_versions"]["judge_long"].startswith("judge_long_description-")
     assert report["cost"]["model_calls"] == 3 + 3 + 2  # describe, alt judge, long judge
     row = items[0]

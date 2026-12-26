@@ -124,6 +124,16 @@ def test_nested_levels_nest_inside_the_item_before_them():
     )
 
 
+def test_a_block_that_stands_inside_an_item_is_drawn_inside_it():
+    working = Element(
+        id="p1-e1", kind=Kind.PARAGRAPH, page=0, bbox=(0, 0, 9, 9), order=1, text="Hint.",
+        item_level=1,
+    )  # fmt: skip
+    html = body([item(0, "1.", "Solve."), working, item(2, "2.", "Check.")])
+    assert html.count("<ol") == 1 and html.count("<li") == 2
+    assert html.index("Solve.") < html.index("Hint.") < html.index("</li>")
+
+
 def test_list_item_text_is_escaped_and_its_inline_equations_are_placed():
     eq = equation(1, display="inline", parent="p1-e0")
     elements = [item(0, "a.", f"<b>Find</b> {inline_marker(eq.id)} now"), eq, item(2, "b.", "x")]

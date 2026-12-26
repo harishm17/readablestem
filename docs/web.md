@@ -56,7 +56,6 @@ value and where that value came from. This page does not repeat those values.
 | `SESSION_SECRET_PREVIOUS` | Optional, comma-separated earlier secrets, accepted when checking a session cookie and never used to sign (`web.app.RotatingSessionMiddleware`). Each entry at least 32 characters in production. Steps: [security.md](security.md), "Rotating the session secret" |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Without them the "Sign in with Google" button is hidden |
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_ALLOWED_TENANTS` | Microsoft (Entra ID) sign-in, on only with all three set; tenants are directory ids, comma-separated. Half of them set refuses to start (`check_production`, any environment). See "Sign-in, sessions and CSRF" |
-| `EMAIL_LOGIN_ENABLED`, `EMAIL_SENDER`, `EMAIL_LINK_MINUTES` | Sign in by an emailed one-time link (T3-10). **Off, and no email provider is wired in.** `EMAIL_SENDER` names a registered sender (`web/email_senders.py`); the settings check refuses `EMAIL_LOGIN_ENABLED=true` without one in any environment, and in production refuses a sender that is for development only, which today means always. See "Sign-in, sessions and CSRF" |
 | `FEATURE_WORD_SOURCE` | Off by default. Reads a `.docx` from the file itself with pandoc in the sandbox, in place of a LibreOffice PDF; the PDF route stays the fallback for what the reader does not take. See "Word files read from the file" |
 | `FEATURE_COURSE_GRANTS` | Off by default. Course grants (WS27.1, `web/shares.py`, `routes/courses.py`): the owner of a course gives a person, by the address they sign in with, the right to `view` or `review` every document in it, now and later. Off, the People section is not there, `/courses/{id}/people...` answer 404, and a `course_grants` row that exists gives no right. See "Course grants" below and docs/deploy-railway.md, "Before `FEATURE_COURSE_GRANTS` is turned on" |
 | `OFFICE_INPUT_ENABLED`, `SOFFICE_PATH`, `OFFICE_TIMEOUT_S` | Word and PowerPoint uploads (T3-30). On by default but taken only where LibreOffice is installed (`SOFFICE_PATH`, else `soffice` on `PATH`); `OFFICE_TIMEOUT_S` (90) is how long LibreOffice may take for one file. See "Uploads and limits" |
@@ -68,6 +67,7 @@ value and where that value came from. This page does not repeat those values.
 | `OPEN_TIER_DAILY_PAGE_QUOTA` (150), `OPEN_TIER_DAILY_REREADS` (30) | What an open-tier account may do per UTC day: pages to convert, and model reads from the review screen (a region marked as an equation, a table cell read as math). Invited accounts keep `PER_USER_DAILY_PAGE_QUOTA` and have no read allowance beyond the rate limits |
 | `MAX_NEW_ACCOUNTS_PER_DAY` (100) | Accounts open sign-up may make per UTC day, for the whole service (`signup_days`). 0 pauses sign-up |
 | `OPEN_TIER_DAILY_SPEND_CAP_USD` (4.00) | The pool of the day's model spend that open-tier accounts' documents share. It sits inside `DAILY_SPEND_CAP_USD`, not on top of it. 0 closes it |
+| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` (1.00) | The part of that pool one open-tier account may use per UTC day. A document that reaches it keeps all its pages, the rest converted without the model; its owner's uploads and queued jobs wait for the next day |
 | `ADMIN_EMAILS` | Comma-separated; made allowed admins at every start-up |
 | `DEV_LOGIN_ENABLED` | Enables `/dev-login` (only with `ENV=dev` or `test`) |
 | `DAILY_SPEND_CAP_USD` | Global model spend per UTC day (`spend_days`) |
@@ -78,9 +78,9 @@ value and where that value came from. This page does not repeat those values.
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
 | `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $0.30 and 80; with `MODEL_PROVIDER=anthropic`, as in production, the dollar default is $1.00), so one dense page cannot use a long document's allowance |
-| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: a letter in the other case, a power lost, added or moved, and ink no block accounts for are flagged by comparing the reading with the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
+| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: on handwriting stored as vector strokes, ink no block accounts for is looked for in the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
 | `MODEL_PROVIDER`, `OPENAI_API_KEY`, `MAIN_MODEL`, `CHEAP_MODEL` | Which provider answers (`anthropic` is the default, and what production runs), and the key and models of `openai` |
-| `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP`, `ANTHROPIC_REFUSAL_FALLBACK` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, how hard the models think, and the server-side refusal fallback. `MAIN_MODEL`/`CHEAP_MODEL` are then not used. docs/deploy.md, "Using Claude" |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, and how hard the models think. `MAIN_MODEL`/`CHEAP_MODEL` are then not used. docs/deploy.md, "Using Claude" |
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without an OpenAI key. Refused in production |
 | `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | When a job is deleted: 24 h after the last activity, 7 days if the user keeps it, 30 days from upload if they also let ReadableSTEM look at the results (`web/retention.py`) |
@@ -105,6 +105,8 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/style` | dev/test only | The tokens and components on one page for the screenshot and axe checks; 404 in production (`web/dev_only.py`) |
 | GET `/demo` | anyone | `web/demo/index.html` if present (served with the sandbox CSP, an `ETag` and `Cache-Control: public, max-age=3600`, and a 304 for a matching `If-None-Match`: "Security headers"), else a "being prepared" page |
 | GET `/demo/listen` | anyone | "Listen as a student" for the stored demo: the transcript of what a screen reader roughly says, with the player ("Listen as a student", below); `noindex`, read-only |
+| GET `/demo/compare`, `/demo/compare/document.css`, `/demo/compare/pictures/{name}.png` | anyone | A few pages of the stored demo beside their PDF, the questions a person would be asked (not live), and equations read aloud from both (`routes/demo_compare.py`; "The demo and the public pages") |
+| GET `/showcase`, `/showcase/{rel}` | anyone | 301 to where that page of the old static site went (`OLD_SHOWCASE` in `routes/discovery.py`); any other address there goes to `/demo/compare` |
 | GET `/guides` | anyone | The list of the guides below it, each with an audience line, its summary and date (`seo.GUIDES`); in the sitemap, `llms.txt` and the footer. The comparison guide ("Choosing a tool for STEM course files") opens with a short decision list by file and need, then the table; its Inputs cell and the landing, limits, ADA, offices and privacy pages name LaTeX source only when `latex_source` is on |
 | GET `/privacy`, `/terms` | anyone | Each opens with a short summary (privacy: a retention table, `_retention_table.html`, the default and every exception, from the settings; terms: "In short"). The beta wording, describing the real behavior (hourly purge, the `backup` service's daily database dumps kept about 6 days). `readablestem ops launch-check` lists any unfinished wording left on the public pages |
 | GET `/privacy/retention` | anyone | The retention summary, a one-page HTML download for an office (`retention_summary.html`): what is kept, for how long, who receives it and the deletion rules, from the same settings, data list (`offices.data_items`), recipients and `_deletion_rules.html` as `/privacy` and `/security`. Linked from `/privacy` and `/security` |
@@ -122,7 +124,6 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/login` | anyone | Sign-in page; when sign-up is open, the consent ("signing in makes an account", terms and privacy notice) is plain text under the buttons. Sign-in pages use the short footer (`footer_mode = "minimal"`, read by `base.html` and `_footer.html`) |
 | POST `/login` | anyone | Redirects to Google (CSRF-checked form) |
 | GET `/auth/callback` | Google | Finishes sign-in; with open sign-up a new verified address gets an account (303 to `/app`); 403 page if not allowlisted (allowlist mode), blocked (open mode) or email not verified; 503 "Sign-ups are full for today" when the day's new accounts are used up; 429 when one address has made too many accounts |
-| POST `/login/email`, GET and POST `/login/email/confirm` | anyone | The emailed sign-in link (404 unless `EMAIL_LOGIN_ENABLED`): the form answers with the same page for every address; the link opens a page with a button, and only the button's POST (CSRF-checked) uses the link up. See "Sign-in, sessions and CSRF" |
 | POST `/login/microsoft` | anyone | Redirects to Microsoft (CSRF-checked form); 503 when Microsoft sign-in is not set up |
 | GET `/auth/microsoft/callback` | Microsoft | Finishes sign-in (with open sign-up, makes the account of an allowed tenant's new address, as for Google); 403 page if the organization is not set up for the beta or the person is not allowlisted or is blocked, 400 for any token that fails a check. With `admin_consent` (an IT admin back from the approval link, deploy.md, "Microsoft sign-in app"): a thank-you notice on `/login`, nothing else |
 | GET, POST `/dev-login` | dev/test only | Any email, no password; the mode and the allowlist still apply |
@@ -174,7 +175,7 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/jobs/{id}/review/marks.css?page=N` | review | Where each mark and its frame go on page `N` (1-based; 404 when there is no such page), and the compare sizes of the equations on it (element ids and numbers only). `Cache-Control: private, no-cache` with an `ETag` made from what the page's marks are made of (see "Marks stylesheet" below): a repeat request that names it gets a 304 with no body, after the same access checks as the screen. With `v=<tag>`, the screen's own link, `private, max-age=31536000, immutable` while the tag is the page's current one |
 | GET `/jobs/{id}/pages/{n}.png` | review | Page `n` (1-based) of the upload, rendered at 144 dpi and kept only in the web process's memory (`page_images.CACHE_BYTES`, 32 MB; emptied with the job), `no-store` for the browser; 429 beyond four renders in progress for one person (a review page asks for the page and up to three crops of a repeated-heading group at once), 503 when the instance's two render slots stay busy |
 | GET `/jobs/{id}/regions/{element_id}.png` | review | An item with the page around it: an equation with the words on each side (its differing symbol outlined), a heading with the whole lines around it (outlined), a figure, a table (outlined, its caption above it in whole); 429 and 503 as for pages |
-| POST `/jobs/{id}/review/{element_id}` | review | Accept, save edit or reject one fix (a table's edit says what it changes: `change` is `cell`, `headers`, `use_local` or `not_a_table`; `action=add_data_table` adds a chart's data table read from the image; `action=describe` with `description` gives an item kept as an image its alt text, T3-16; `action=reread` reads a waiting equation's own picture again on the main model and replaces its proposal (WS8.5; rate limited as `reread`, one write that Undo puts back whole, an empty read leaves the day's count as it was and says so); `action=not_equation` gives a waiting equation's glyphs back to the text, a paragraph where it stands or the words back in their line (WS4.5; the same function, `pipeline/not_equation.py` `to_text`, the pipeline calls for the main model's verdict, so a box that verdict covers never waits; refused for a table's cell or an equation with no text from the PDF, recorded as `removed`, Undo puts the element, paragraph and fix back, and a revised file gets the same choice for the same picture and words, `carry_edits`)); a kind (`equations`, ...) in place of the id, the bulk accept removed on 2026-10-09, is a 404; with a heading group's key (`hg-p1-e7`), one decision for every heading of the group still waiting (with `scope=all`, for every heading of the group: a decided group decided again). A hidden `view` field (`split` or `list`) says which view to go back to, and `version` the review version the page was drawn at (a form from an out-of-date page is refused with a 409; "Stale tabs" below) |
+| POST `/jobs/{id}/review/{element_id}` | review | Accept, save edit or reject one fix (a table's edit says what it changes: `change` is `cell`, `headers`, `use_local` or `not_a_table`; `action=describe` with `description` gives an item kept as an image its alt text, T3-16; `action=reread` reads a waiting equation's own picture again on the main model and replaces its proposal (WS8.5; rate limited as `reread`, one write that Undo puts back whole, an empty read leaves the day's count as it was and says so); `action=not_equation` gives a waiting equation's glyphs back to the text, a paragraph where it stands or the words back in their line (WS4.5; the same function, `pipeline/not_equation.py` `to_text`, the pipeline calls for the main model's verdict, so a box that verdict covers never waits; refused for a table's cell or an equation with no text from the PDF, recorded as `removed`, Undo puts the element, paragraph and fix back, and a revised file gets the same choice for the same picture and words, `carry_edits`)); a kind (`equations`, ...) in place of the id, the bulk accept removed on 2026-10-09, is a 404; with a heading group's key (`hg-p1-e7`), one decision for every heading of the group still waiting (with `scope=all`, for every heading of the group: a decided group decided again). A hidden `view` field (`split` or `list`) says which view to go back to, and `version` the review version the page was drawn at (a form from an out-of-date page is refused with a 409; "Stale tabs" below) |
 | POST `/jobs/{id}/review/{element_id}/check` | review | The checks Save edit would run, on the LaTeX being typed (htmx, after a 0.6 s pause): an HTML fragment, nothing stored; 204 when signed out |
 | POST `/jobs/{id}/undo` | review | Undo the job's last review write, from the page that write drew (its `version` must be the job's); a structural edit below is put back too |
 | POST `/jobs/{id}/edit/{element_id}` | review | Change what the tool did not propose (T3-5): `action=text` changes the words of a paragraph, list item or heading (`text`), `action=heading` makes a paragraph a heading (`level`). Review `version` checked; 422 with the error beside the field |
@@ -318,20 +319,6 @@ page is added to `SECTIONS` when it belongs to a section the frame names.
   linked to a different instructor is refused); at most five per instructor; removing a link
   ends the instructor's sessions everywhere (a session does not remember which address it
   came from); Google only (Microsoft signs in by directory identity). No new processor.
-- **Email sign-in link** (T3-10, `web/email_login.py`, `web/email_senders.py`, table
-  `login_links`), behind `EMAIL_LOGIN_ENABLED` (off). Built so that turning it on needs one
-  decision and one small module, not more code: Harish picks a provider and writes a class
-  with `send(message)`, registered under a name and chosen with `EMAIL_SENDER`. Nothing is wired in; the start-up check refuses the setting without a
-  sender, and in production without one marked `production_ok`. How it works: the same
-  page is the answer for every address, so the form does not say who is on the list; a link
-  is made only for an allowed person's own or linked address; the token is 32 random bytes
-  of which only the SHA-256 is stored; a newer link replaces older ones; it works once and
-  for `EMAIL_LINK_MINUTES` (15); opening it shows a button and the button's POST (with the
-  session's CSRF token) signs in, so a mail scanner fetching the link does not use it up;
-  redeeming is one conditional UPDATE, so two clicks sign in once; at most three messages
-  per target address in 15 minutes whoever asks, besides the per-address sign-in limits; a
-  failing sender is logged by type and never shown. The link is in the URL, so the host's
-  request logs and the mailbox hold it until it expires or is used.
 - **Allowlist.** `users.is_allowed`, managed with `readablestem users allow|deny|unblock|list`
   or on `/admin`. It is checked on every request, so removing or blocking someone ends their
   access at once. With `SIGNUP_MODE=allowlist` people who are not on it see a polite 403 page
@@ -398,8 +385,8 @@ sent: a double click, a tap on a slow phone, Back and send again, a retry by the
   sign-in and sign-out forms (`signin.*`, `signout`) are in `FORMS` with `token=False`: the
   token is looked up with a signed-in user's id and these arrive without one, so the macro
   draws them with the busy label and the page's block on a second submit and no request
-  token, and the server runs as before (the identity provider, the one-time sign-in link or
-  the session answers a repeat). The live check of a typed value on the review screen
+  token, and the server runs as before (the identity provider or the session
+  answers a repeat). The live check of a typed value on the review screen
   (`hx-post` to `/jobs/{id}/review/{item}/check`) is not a form that changes anything and has
   no row.
 - **Not CSRF.** The request token is not a CSRF token and replaces none: every route still
@@ -427,13 +414,13 @@ sent: a double click, a tap on a slow phone, Back and send again, a retry by the
 | No account yet | 403 "You are not on the beta list yet"; nothing is stored | The account is made (`users` row, allowed, tier `open`) and the person is signed in, unless the day's accounts are used up (503 "Sign-ups are full for today", nothing stored) |
 | Account, `is_allowed` | Signed in | Signed in |
 | Account, not allowed (removed or blocked) | The same 403 page as above | 403 "This account cannot be used"; never a new row |
-| Pages that differ | Invitation wording | Open wording (`signup_open` in the templates: login, landing, privacy, terms, limits, sign-in links, not-allowed, org-not-set-up) |
+| Pages that differ | Invitation wording | Open wording (`signup_open` in the templates: login, landing, privacy, terms, limits, not-allowed, org-not-set-up) |
 
 Open sign-up is for Google (verified email) and Microsoft (an allowed tenant; the token is
 checked as always, and the address must be one the directory vouches for: the `email` claim with
 `xms_edov` true, never `preferred_username`; it may make an account or link to an open-tier account
 that is not an admin, and an invited person or an admin gets "Please sign in with Google" unless
-their identity was linked before sign-up opened). The emailed sign-in link (off) never makes an account. Making an account
+their identity was linked before sign-up opened). Making an account
 takes, in this order: the per-address rule `signup` (5 new accounts an hour per address,
 `web/abuse.py`, counted only when an account would be made), then one conditional UPDATE on
 `signup_days` (`web/quota.py:try_take_signup`, at most `MAX_NEW_ACCOUNTS_PER_DAY` a UTC day),
@@ -473,7 +460,7 @@ What the open tier changes, and where:
 **Accounts delete themselves.** `/account` lists what is held and the limits; `/account/delete`
 asks, and a POST with `confirm=yes` runs `ops.retention.erase_user` (the path of `readablestem
 users delete`: every job counted first, review decisions, waiting files, courses and notation,
-usage events, identities, linked addresses, sign-in links, daily counts, the row, and one
+usage events, identities, linked addresses, daily counts, the row, and one
 content-free line in `erasure_ledger`), clears the
 session and goes to `/` with a notice. Usage events go with the account (they hold a pseudonymous
 user id and no content, and are deleted with the user, as before); what remains is the content-free
@@ -870,15 +857,17 @@ pandoc or no passing sandbox probe (the same condition as LaTeX source).
   (`m:oMath`): pandoc writes LaTeX, which goes through `read_latex`, `check_latex` and
   `safe_latex_to_mathml` and then to the same fix a LaTeX equation gets. One that cannot be
   converted is shown as its LaTeX and is a required decision (the equation element is listed
-  as not converted, and the job stays "Ready"); a formula in a heading or in a table cell has
-  no element of its own, so the heading or the table is the required decision
-  (`source_formula_unread`), as in a LaTeX source.
+  as not converted, and the job stays "Ready"); where a formula stands makes no difference, as in a
+  LaTeX source (below).
 - **Where pandoc is wrong or silent**: hidden text (printed by pandoc) is removed in the working
   copy and counted (`word_hidden_text`); the language of a run (dropped by pandoc) is read from
   `w:lang`, the document language is the most common one; headers and footers (dropped) are
   counted (`word_headers_footers`, optional); color (dropped) is counted from the file's runs
-  (`colour_used`, optional); a font set on a run, not in a style (dropped), makes a run "Verbatim
-  Char" when it is fixed-pitch; a default table style (read as a header row by
+  (`colour_used`, optional); a fixed-pitch font (dropped) makes a run
+  "Verbatim Char". Whether words are hidden, struck or in a fixed-pitch font is the run's own
+  setting, else its character style's, else its paragraph style's (not for the font), each through
+  the styles it is based on; the file's font table says which fonts are fixed-pitch, and the
+  font's name only where the table does not (`docx_package._Styles`); a default table style (read as a header row by
   pandoc) is told from a marked header row; SmartArt, charts and embedded objects (silent) are
   counted as the required notice `word_objects`; the Title style, which pandoc moves to its
   metadata (with Subtitle, Author, Date and Abstract), is the title and a level 1 heading, the
@@ -894,7 +883,8 @@ pandoc or no passing sandbox probe (the same condition as LaTeX source).
   row, no first-row flag) is the choice a PDF table with no header has: `table.headers`
   `no_headers`, required, with the first row, the first column, both, or "not a table", and no
   Accept; no model is asked (`ltx_reader.headers_to_choose`, which a LaTeX source's table gets
-  too). A table too large for a grid (over 300 rows, 60 columns or 5,000 cells) is a list, one
+  too). A table too large for a grid (over 300 rows, 60 columns or 5,000 cells; one rule
+  for both kinds of source) is its caption and a list, one
   item for each row; a formula in it is an equation element of the item, read and checked like
   any other, and the table is the required notice `word_table_flattened`. A failed equation is
   counted in `Report.math_failed` and is a required decision where it is shown; the reading's
@@ -1006,26 +996,34 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   table, subfigures); a `\captionof` caption goes to the picture just before it. `\intertext`
   is a paragraph between the equations, the paragraphs of a `quote` or `quotation` environment
   are a block quotation (`role="quote"`; `verse` stays plain paragraphs), `\date` is a line of its own, and a block that holds its
-  words with no paragraph inside is a paragraph. A formula LaTeX could
-  not read that a table, a heading or a caption shows as LaTeX code makes that item a required
-  decision (`source.read` / `source_formula_unread`). After the walk the reader counts what no
+  words with no paragraph inside is a paragraph. A theorem's or a proof's title and the term of a
+  `description` are read as any words are, and open the paragraph after them (a term and its words
+  are a glossary entry, docs/output.md); before a formula, a list or a table they are a line of
+  their own. A list item's blocks are read in the order of the source. After the walk the reader counts what no
   rule read and no entry of its skip list (`ltx_reader.SKIP`, each entry with its reason)
   covers: `SourceReport.unread_words`, `unread_pictures` and the first 12 words. Either above 0
   adds the required notice `source_unread`, whose line on the job page gives the counts and the
   first words, and the finished job has the gap note "Parts not read" (`states.gaps_of`), so
   it is "Partly converted" and never "Ready to post".
   Three more lines go through `core.page_checks` (`convert._source_lines`): `source_unplaced`
-  (required: LaTeX reported errors the reader could not tie to a place, counted; the job is held
-  at "Ready" with its sentence), `source_figure_missing` (required: pictures the source names
-  that are not in the upload or cannot be read, counted) and `source_not_compared` (worth
-  checking): no compile witness runs for a job and
-  nothing prints a Word source, so the text was not compared with its printed pages, and the job
-  page says so, in one sentence for both kinds, instead of "Every part the tool found was
-  converted". A job stored before this has no such line and reads as before.
+  (required: LaTeX reported errors the reader could not tie to a place, counted; it holds the
+  document until a person has looked), `source_figure_missing` (required: pictures the source names
+  that are not in the upload or cannot be read, counted) and `source_not_compared` (how
+  the file was made): no compile witness runs for a job and nothing prints a Word source, so the
+  text was not compared with its printed pages. The job page says so once, in "How this file was
+  read", for both kinds, and the record lists it as not checked. It is true of every source and
+  says nothing of this one, so it holds nothing.
+- **A formula is read the same wherever it stands**, in LaTeX and in Word: in a sentence, a
+  heading, a note, a term or a figure's caption it is an equation element of the block that holds
+  it, so it is written as maths, and one that could not be read is that equation's one required
+  decision. A table keeps the formulas of its cells and caption as LaTeX beside their words
+  (`TableCell.latex`, `TableGrid.caption_latex`), so there the table is the required decision
+  (`source.read` / `source_formula_unread`). Where only plain words can stand (`caption`, a list
+  marker, a Word picture's alt text) a formula is said in words, never written as LaTeX code.
 - **Front matter and table heads** (SW18.3, WS18.10). The title is a heading with no `\thanks`
   in it; the `\thanks` of the title is a line of its own after it ("(note: ...)"). Each author
-  is one line: the name, then the lines under it (where they work, an address, an email) after
-  commas, and the author's own `\thanks` as " (note: ...)" on that line, never in the name. A
+  is one paragraph: the name, then the lines under it (where they work, an address, an email),
+  each on its own line, and the author's own `\thanks` as " (note: ...)" after them. A
   cell of words and formulas is the whole cell as math (`TableCell.latex`, the words in
   `\text{}`; `mathml`: LaTeXML's MathML for each formula and `<mtext>` for the words, through the
   sanitiser); a cell that does not pass is its text. The reader fills the fields of today's
@@ -1111,8 +1109,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   as an article is never named as the cause; a package with no binding whose command is the
   log's first error is the cause even when a syntax error follows, as an mhchem charge does) or
   `source_undefined`. A command in a formula is left to the decision of the item that shows it
-  only when that item holds one (`SourceMark.decided`); one in a description or the authors
-  stops the job. The job page names the files and commands from `Job.error_detail` (at most
+  only when that item holds one (`SourceMark.decided`); any other stops the job. The job page names the files and commands from `Job.error_detail` (at most
   20, nullable JSON, migration `3c9a4e7d1b62`): document content, so never logged, cleared on
   "Try again" and deleted with the job. A command LaTeX did not know inside a formula, and a
   picture that is missing or of a kind not read, is a required decision on the review list with a
@@ -1314,7 +1311,7 @@ wants a colleague or an accessibility coordinator to read it or to review it wit
   lower case, matched ignoring letter case but as the same whole address (an alias or another
   account of the person does not match), and must be a whole address (`shares._ADDRESS`: no `*` or `?`, a dotted domain);
   there is no domain rule and no `+tag` folding.
-- **The shared person's side.** They sign in as usual (Google, Microsoft, or an emailed link sent to that address) with
+- **The shared person's side.** They sign in as usual (Google or Microsoft) with
   that exact address, and see the document under "Shared with you" on My documents and at its
   address. A person who cannot sign in at all (not on the allowlist, in allowlist mode) cannot
   use a share.
@@ -1469,14 +1466,15 @@ offer and the admin queue (F-213).
 | `partly_converted` | Partly converted | finished, none open, a gap note | Ready | Convert the missing items, or Download |
 | `ready` | Ready to post | finished, none open, no gap note, and the summary says ready (below) | Ready | Download, Share |
 | `ready_remains` | Ready | finished, none open, no gap note, but a part is a picture, a page is left out or a structure check failed: the message says which | Ready | Download, Share |
+| `look_first` | Converted: 2 things to look at | finished, none open, no gap note, but lines hold it until a person has looked (`holds` in `core.page_checks`): the message lists every one, then what remains | Ready | See the empty pages or Confirm the language when that is one of them, Download, Share |
 | `sample` | Sample | the recorded sample | its state's | Open |
 | `deleted` | Deleted on Nov 11, 2026 | past its deletion time (the batch page) | Needs you | Upload it again |
 
 A finished job's gaps (an outage, a budget stop, pages kept as pictures) are notes under
 the state ("Outcome codes on finished jobs", below); a note with nothing in it is not
 shown (F-319). A stopped job says nothing about decisions in its old result (F-314) and is
-not offered "Keep for 7 days": only `needs_decisions`, `partly_converted`, `ready` and
-`ready_remains` have something to keep (F-316). Steps are the owner's; a reviewer gets Review, a viewer none.
+not offered "Keep for 7 days": only `needs_decisions`, `partly_converted`, `ready`,
+`ready_remains` and `look_first` have something to keep (F-316). Steps are the owner's; a reviewer gets Review, a viewer none.
 The badge color (`status-*` in app.css) comes from the tone and only repeats the words.
 `tests/test_web_batch.py` walks every key and checks each surface prints its label.
 
@@ -1507,6 +1505,13 @@ checked, the day of the last decision and the version.
   none) the job is never "Ready to post". The documents list reads the result of every
   finished job with no decision open to get this label; a job with decisions open needs only
   its stored count.
+- A notice no decision stands behind can hold a document too. It says so once, in its row of
+  `core.page_checks` (`holds`, the name of what to look at): comments of the PDF kept as
+  paragraphs, tracked changes, hidden text left out, an assumed language, a file that looks cut
+  off. `states._held` reads the rows, so the state is `look_first` and its message names all of
+  them ("Look at these before you post it: ..."). The language and the cut-off file are questions
+  only the owner can answer: they come first, with their step, no download button stands in the
+  status box until they are answered, and a reviewer or reader is not told them.
 - "Every part the tool found was converted." is the sentence for a whole job, never
   "Everything was converted": ink the tool did not find is not counted until page facts exist.
   A LaTeX source whose reader left words or pictures unread (`checked.unread_of`, from
@@ -1726,7 +1731,7 @@ read it as the `strings` global; Python modules import it). The words:
   model to read it again" and the allowance line is "Model reads today: N of M". "The AI
   service" is kept only for the status page's line about the provider answering.
 - **sample** is the practice document in the app ("Open the sample document"); **demo** is the
-  public page `/demo`; **example** is a worked example in the showcase.
+  public page `/demo`.
 - **document**, never "job", in anything a person reads: the messages of a budget stop and
   the `readablestem ops` reports too (names in code, such as `job_usd` or `MAX_USD_PER_JOB`,
   stay). **Notification** is the browser's; **notes** are the list on the document page.
@@ -2054,9 +2059,7 @@ office is `/for-accessibility-offices`; change the sheet and that page together.
 Three blind reviewers asked for a way to hear roughly what a screen reader will say before
 sharing a file. `GET /jobs/{id}/listen` (access `view`: the owner and anyone the document is
 shared with; a stranger gets the same 404 as for a made-up id) and `GET /demo/listen`
-(public, the stored demo) show a **listening transcript** and an optional player. The
-showcase site has one per example (`site/build.py` writes `examples/<id>/listen.html` when
-the site is built, with the same component and the same script).
+(public, the stored demo) show a **listening transcript** and an optional player.
 
 - **The transcript** is built on the server from the final HTML in reading order, with no
   model call: the page title and language, the skip link, landmarks, headings with their level
@@ -2117,8 +2120,8 @@ the site is built, with the same component and the same script).
   not drawn there, and a large picture's `<img>` is `loading="lazy"`, so it is not fetched
   either. Every item also has a link, "Student page", to its place on `/jobs/{id}/view`
   (`Item.anchor`: the id of the element the item came from, else the nearest element before it
-  that has one, else the top of the page); the demo and the showcase pages have no student page
-  and show no link.
+  that has one, else the top of the page); the demo has no student page
+  and shows no link.
 - **The player** uses the browser's Web Speech API (a static file under `script-src
   'self'`). The transport is Play (which becomes Pause), Previous and Next, and stays in view;
   Play starts at the lesson. Under "More controls": Stop, Play from the beginning, next
@@ -2165,9 +2168,11 @@ the site is built, with the same component and the same script).
   same with its own press. The sentences are in `WORDS` at the top of `static/listen.js`.
 - **Where it is offered.** The job page (beside "Preview the student version", and as the
   "Check how it sounds" step of "Before you post"), the review screen's finish line and list,
-  the demo's note, the showcase examples, `/help/posting#listen`. On the review screen (split
+  the demo's note, `/help/posting#listen`. On the review screen (split
   view, list view and "accept many") a **Hear this** button beside an equation plays the
-  proposal's reading and then how the PDF's text layer reads (`speech_diff.read_text_layer`);
+  proposal's reading and then how the PDF's text layer reads (`speech_diff.read_text_layer`; only
+  the proposal when the page reader read the equation and kept no text for it,
+  `listen.text_layer_unknown`);
   beside a figure it plays the alt text, beside a heading its level and text
   (`listen.hear_for`). The landing page's "Hear the difference" has a Play button for each of its two readings (the buttons are hidden without speech or script).
 - **Tests.** `tests/test_web_listen.py` (fixture HTML: equations, chemistry, tables, figures,
@@ -2207,6 +2212,10 @@ UPDATE spend_days SET held_usd = held_usd + :a, open_held_usd = open_held_usd + 
 WHERE day = :d AND spent_usd + held_usd + :a <= :cap
   AND open_spent_usd + open_held_usd + :a <= :open_cap
 ```
+
+One open-tier account may use at most `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` of the pool: its
+`quota_days.spent_usd` plus its rows in `spend_holds`, read after the UPDATE and in its
+transaction, which holds the day's row, so parallel reservations cannot pass it together.
 
 A reservation for the pool must fit both, so the pool is inside the daily cap and open spend
 counts toward it: the instructors' budget can lose at most the pool to strangers, and the day
@@ -2626,11 +2635,12 @@ From top to bottom:
    A stopped job's explanation is in the status box, once; under it "What you can do" has
    "Try again" where it can help (`web/retry.py`) and always "Upload it again", "Back to My
    documents", "Service status" and an email link. A scanned or handwritten PDF's message
-   is feature-aware (`outcome.failed_message`): with "Convert scanned or handwritten pages"
+   is feature-aware (`outcome.scans_message`): with "Convert scanned or handwritten pages"
    offered it says such pages are read only when asked for and gives that route, and does not
    say the tool cannot convert them; without the option it says it cannot.
    **Every line is made in one place.** `core/page_checks.py` is the table of the lines a job can
-   show (code, page or document, tier, what measures it, where it is listed, whether the record
+   show (code, page or document, tier, what measures it, where it is listed, what it asks a person
+   to look at before the file is posted, whether the record
    lists it as not checked), and `page_checks.make` is the only way a `Notice` is made: it takes
    the tier from the table and refuses a code that is not in it, so a measured fact cannot be
    left without a line, a tier or a sentence. A test keeps the table equal to the message table, and
@@ -2661,8 +2671,8 @@ From top to bottom:
    derived from that decision while it waits and is gone once it is made, so the job is
    "Needs your decisions" and then "Ready to post" like any other. Its review card shows the
    words as the PDF gives them (`dir="auto"`, the element's `lang`) and "Looks right"; a
-   result stored before has the bare notice and keeps the job at "Ready"
-   (`states._HOLDS`). A decision on the same words carries over to a revised upload
+   result stored before has the bare notice, which holds the job
+   (`page_checks`, `holds`). A decision on the same words carries over to a revised upload
    (`carry.CARRIED_KINDS`, the words as the fingerprint).
    (`job_page.notice_lists`). The Results list counts "Pages kept as images" and
    "Handwriting kept as images" apart from the figures, the decisions name them ("the
@@ -2706,7 +2716,7 @@ From top to bottom:
 7. **Language**, one line with a "Change" control folded behind a details element:
    "Language: English (detected; your PDF did not say)" ("from your PDF",
    "assumed; ...", "you chose it" (an assumed or mixed language is a required check: the
-   job's state is "Converted: confirm the language" until this control is used,
+   job's state lists it as a thing to look at until this control is used,
    `web.states`); a result made before detection existed counts as
    "from your PDF" when the PDF has /Lang) and a select of the languages in
    `pipeline.language.LANGUAGE_NAMES` (35) with "Confirm this language" (when it was
@@ -2720,9 +2730,8 @@ From top to bottom:
    **A file that looks cut off** (F-505, `source_facts.repair_notices`): a PDF that MuPDF had to
    repair when it opened it (a download that did not finish) and whose last pages are empty
    (page type "blank": no text, picture or drawing) gets one required notice, `file_cut_off`
-   (`page` the first empty page, `count` how many, to the end of the file). The job's state is
-   "Converted: the file looks cut off" and says "This file looks cut off: pages 4 to 6 are empty.
-   Upload a fresh copy, or continue with pages 1 to 3." The owner has two ways on, in the section
+   (`page` the first empty page, `count` how many, to the end of the file). The job's state lists it as a
+   thing to look at, with the step "See the empty pages". The owner has two ways on, in the section
    "The file looks cut off" (`_job_cut_off.html`): "Upload a fresh copy" (the revise path) and
    "Continue with pages 1 to 3" (`POST /jobs/{id}/cut-off`, CSRF-checked, owner only, finished jobs
    only: `notices.continue_cut_off` sets the notice's review to "none"; the student file is not
@@ -2932,33 +2941,24 @@ image itself without script).
   refuses it unchecked, `FIGURE_KEEP_ACK`). The alt-text help is for the kind of figure it is
   (`routes/review.ALT_GUIDANCE`: chart, diagram, photo, illustration, table image, other). A chart's
   data table comes right under the image (`table_html`, in a box that scrolls sideways
-  and takes focus; its cells never break a number across lines, `table-view`). When its
-  values were read from the image it is not in the student file: it is offered as an
-  optional extra after the decision's form, never the decision, under "Optional: a data
-  table for this chart" ("A data table was read from the chart image; the values may be
-  off. Add it if you check them."), captioned "Data read from Figure 1; the values are
-  approximate", with its own small form and **Add the data table**
-  (`action=add_data_table`, `web.review.add_data_table`: sets
-  `FigureFix.data_table_added`, changes nothing else, stays on the figure; an automatic
-  accept with that note becomes the reviewer's own, a figure still waiting keeps
-  waiting; Undo takes it out again). A table in the file (values from the PDF's text,
-  or added) is shown as students get it. Then the long description in its own field
-  ("Longer description for figure 1"; empty to remove it) and, for a table in the file,
+  and takes focus; its cells never break a number across lines, `table-view`), as students get it: when its
+  values were read from the image the caption is "Data read from Figure 1; the values are
+  approximate". Then the long description in its own field
+  ("Longer description for figure 1"; empty to remove it) and, with a table,
   a **Remove the data table (keep the descriptions)** box, both saved with Save edit. The long description is cleaned
   and checked for length (at most `figure_details.LONG_REVIEW_MAX_CHARS`, 20,000 characters),
   a count of formulas and unconverted maths; the table cannot be edited, only removed. Accept with
   either changed is refused like a changed alt text ("You changed the longer
   description. Choose Save edit ..."). The long description field is shown when the
-  figure has a long description or a table in the file, and, empty, for a chart or
-  diagram described with the long prompt but left without one (the notice
+  figure has a long description or a table, and, empty, for a chart or
+  diagram asked for a long description but left without one (the notice
   `long_description_missing`), and for a picture of writing without a transcription (the notice
   `picture_writing_not_transcribed`), so the reviewer can write it (text a reviewer writes or
   changes for such a figure is recorded as its text, `FigureFix.transcribed`; the details then say
   "Text of Figure N"); the remove box only with a
-  table in the file. A form without these fields (the list view) keeps both, and
+  table. A form without these fields (the list view) keeps both, and
   marking a figure decorative drops both. The list view shows the longer description
-  and the data table (as students get it, or as the optional extra with its own **Add
-  the data table**), with a link to change the rest on the review screen.
+  and the data table as students get them, with a link to change the rest on the review screen.
 - *Heading group*: one card. "“Teacher Support” appears 11 times as a bold line in the
   body text size.", the first one in its band of the page (`compare.band_clip`, the
   heading outlined), the pages it is on, **Keep as headings at level 3** and **Make bold
@@ -2978,6 +2978,14 @@ image itself without script).
 - *Single heading*: its band of the page, text and level, a level select, Accept and
   **Make bold text** (or **Make plain text**, when the line is not bold in the PDF).
 - *Table* (below, "The table card").
+- *Places of a page with the same doubt and the same answer* (three right-to-left paragraphs whose
+  word order may be wrong, nine figures with one description): one card that shows each place, its
+  picture from the PDF (for text, the page itself) and what the output would say. **Accept all 3**
+  accepts the ones still waiting that can be accepted as they are; nothing the card does not show
+  is accepted, and a card drawn before another write is refused like any other. Each place's name
+  opens it alone ("Back to all 3 places"), where it can be edited or kept as an image; the others
+  keep waiting on the card. The pipeline joins them (`core.triage.join_places`, a shared "sg-"
+  group key), so every count of decisions counts the card once.
 - *Pages kept as images* (handwritten, scanned, nothing readable, or handwriting on a
   typed page; docs/layout.md "Hidden text and page types"): one card for every page of
   one reason (`routes/review.py page_group_view`; their fixes share a "pg-" group key).
@@ -2998,7 +3006,7 @@ image itself without script).
   pictures" note; the job page's note, its "Not handled" lines and each item's reason say the same
   (`messages.NOT_READ_REASON`, `NOT_READ_NOTICE`). The card shows the
   first page's image and the pages it is on, and has one button, **Keep as image** (each one's Keep as image,
-  `web.review.apply_page_group`),
+  `web.review.apply_to_waiting`),
   with the hint "To make them accessible, type them up (for example in LaTeX or Word) and
   upload the typed version." (for pages of drawings or writing nothing could be read
   from, "describe it in your source file (for example as a figure with a description)").
@@ -3068,9 +3076,9 @@ decoration). 3: order or structure of a page (no source raises it yet). 4: confi
 bar with no failed check. 5: repeated headings and other weak structure. The one-at-a-time view
 (`web.queue`) walks the bands in this order and, inside a band, in page and reading order; the
 list view keeps its sections by kind and orders each section the same way. Once every decision of
-bands 1 to 3 is decided and some of bands 4 and 5 are left, both views say that the higher-risk
-decisions are made, how many lower-risk ones are left and what they are, and that the document
-stays a draft until every decision is made (`triage.stopping_line`, `queue.stopping_words`; it
+bands 1 to 3 is decided (there was at least one) and some of bands 4 and 5 are left, both views
+say how many lower-risk decisions are left and that the document stays a draft until every
+decision is made (`triage.stopping_line`, `queue.stopping_words`; it
 never says the document can be shared, because a band 4 reading can be wrong and a document
 with a decision open is a draft). `review_load` also counts required decisions by
 band, by opening source and by class (`required_by_band`, `required_by_source`,
@@ -3123,9 +3131,8 @@ as for the proposal. What fails is said in plain words, in three kinds:
   required decision: `symbol_mismatch`, `text_layer_mismatch`, `style_mismatch`, `course_notation_mismatch`, `glyph_style_mismatch` (for a
   proposal these are notes, except the course's own notation, since 2026-12-05; a typed edit is held to
   all three: a person is present and has **Use my edit anyway**, and an edit has no second reading to
-  settle it), `sign_mismatch`, `number_mismatch`, `case_mismatch`, `species_mismatch`, `accent_mismatch`, `mark_mismatch`
-  (a bracket, comma, dot, prime or other mark the formula draws that the edit lacks, or the reverse; only for a
-  formula drawn as outlines whose decode is complete)): not used. The card says what differs, in the compare table's words
+  settle it), `sign_mismatch`, `number_mismatch`, `case_mismatch`, `species_mismatch`, `accent_mismatch`):
+  not used. The card says what differs, in the compare table's words
   ("The ω is bold in the PDF (a vector) but plain in your edit."), and offers **Use my
   edit anyway** (the PDF's text is sometimes wrong). Choosing it saves the edit with the
   failed checks kept on the fix, and its `ReviewEdit` records `"anyway": true`;
@@ -3652,10 +3659,12 @@ an edit or an error, and when `tools=1`) with, in this order:
   page operations that do (one `ReviewEdit` `split_block` with an Undo snapshot of the block and
   the order, counted among the changes to pages; stale after any write since the page was drawn).
   The record names it by the words the block had. A document converted again carries it over
-  (`carry_edits._carry_split`, kind `block_split`): the block that says the same words before the
-  split, when exactly one does, is split at the same lines; an undone split is not carried, and one
-  whose parts were changed since, or with no single matching block, is listed as "paragraph you
-  split into parts". No keyboard shortcut. Not built: text decisions on any other kind of text
+  (`carry_edits._carry_split`, kind `block_split`): the block that says what this
+  one said before any edit (`_pair`, the rule for changed words too: two that say the same are told
+  apart by place, when the new file has as many) gets the words changed before the split and is
+  split at the same lines; an undone split is not carried, and one whose parts were changed since,
+  or with no matching block, is listed as "paragraph you split into parts", with the changed words
+  if there were any. No keyboard shortcut. Not built: text decisions on any other kind of text
   than right-to-left order and options run together (no other kind has a producer, and nothing
   measured needs one); the reorder of right-to-left text (held, SW54b); and a cut that reorders
   words. Options set in two columns whose lines interleave ("(a) one two (b) three four five six"
@@ -3695,7 +3704,12 @@ an edit or an error, and when `tools=1`) with, in this order:
   counts, the student file), the file says "Page 1 of the original PDF was left out of this
   file." in its note, links to elements on it are taken off at render, and the job page lists the
   notice `page_omitted`. A page that was kept whole as an image comes off `image_only_pages` while it is out (a job whose only such pages were left out no longer has the "Pages kept as pictures" note). The last page left cannot be left out. **Put page N back** moves it all
-  home; Undo does the same.
+  home; Undo does the same. A paragraph that runs over an edge of the page is cut there
+  (`core/page_parts.py`): the page's own words and formulas go, the words on the pages beside it
+  stay as paragraphs with a copy of the decision, and putting the page back makes the paragraph
+  whole again unless one of its pieces was changed meanwhile (`OmittedPage.cut`). A result stored
+  before 0.5.38 does not say where the break is: the paragraph then stays with the page it starts
+  on, and the message says so.
 
 Every one of these is a write like a decision: the job row is locked, the stored result changed,
 a `ReviewEdit` stored, `jobs.html_stale` set (the HTML is made again when asked for), the review
@@ -3718,7 +3732,8 @@ whose write was then refused as stale is spent.
 
 `pipeline/page_reader_layer_check.py` (docs/page-reader.md, "The text-layer check") compares the
 reader's words with the PDF's own text at $0 and leaves a note of kind `layer` where it put a
-word back (other stretches it cannot settle are only counted). Those notes are the reviewer's:
+word back or where a number, sign or unit differs (other stretches it cannot settle are only
+counted). Those notes are the reviewer's:
 the split view shows them on
 the page's card under "Checked against the page's own text" (`web.reading_chips.layer_notes`,
 `PageView.layers`), and they are never written in the student's file
@@ -3758,7 +3773,7 @@ works on the whole document, not on the view (below).
 1. **Needs your decision (N)**: grouped by kind (equations, figures, tables, headings, text),
    and inside each kind the higher risk band first, then page and reading order (the bands are
    below). Each holds the fixes still waiting (needs review, failed and not converted alike).
-   N counts decisions: a group of repeated headings is one.
+   N counts decisions: a group (repeated headings, places with one doubt) is one.
 2. **Optional items (M)**: fixes accepted automatically with a note (`Fix.review ==
    "optional"`: a bold subscript, a double-struck R the PDF cannot show, a heading with
    weak evidence, a long alt text), folded into a `<details>`. Each item's summary line is
@@ -3811,7 +3826,7 @@ the last decision still works.
 
 - the status in words ("Needs your decision", "Not converted (error)"; the colored border
   only repeats it) and the confidence as a word and a number, "Low (45%)" (High from
-  85%, the default auto-accept bar; Medium from 60%);
+  85%; Medium from 60%). The number is not why a figure is here: a named reason is;
 - why it is here: each failed check and `Fix.reason` as a sentence from
   `web/messages.py`, its severity in words ("Must be fixed", "Worth a look"), and the
   raw code as a small secondary line for bug reports;
@@ -3819,7 +3834,7 @@ the last decision still works.
   (re-serialised from an allowlisted tree by `web/mathml.py`, never pasted as a string)
   in a box that scrolls sideways when the equation is wide (a named tab stop, so it can
   be scrolled from the keyboard), the speech text and an editable LaTeX box; for figures,
-  the proposed alt text, the caption, an alt text box with the 150-character guideline
+  the proposed alt text, the caption, an alt text box with the 300-character limit
   and the current count written out (no JavaScript), and a "decorative" box; for
   headings, the text and a level select;
 - "Save edit", "Accept" (only when the proposal passed every error-level check) and
@@ -4131,6 +4146,51 @@ label, a visible border in forced-colors mode, and the marked symbol is underlin
 colored. `tests/test_web_inventory.py` and `tests/test_web_inventory_browser.py` (keyboard only,
 axe at 1440 and 390 px, 44 px at 320 px, forced-colors) cover it.
 
+## The demo and the public pages
+
+**The stored demo** is three committed files in `web/demo/`: `report.json` (the result),
+`index.html` (the page) and `source.pdf`. `/demo`, `/demo/listen`, `/demo/compare`, the sample
+document and the landing page's "Hear the difference" all come from them. No page asks a model.
+
+`/demo/compare` shows the parts named at the top of `routes/demo_compare.py`: `PAGES` (pages of the
+PDF) and `EQUATIONS` (element ids). The page's text says nothing about the document that is not
+read from the result. Its pictures are drawn by the first request for each and kept in memory; only the
+pictures the page shows have an address. The converted side is the demo's own HTML under the demo's own
+stylesheet, held to its box. An id the result no longer has is left out of the page, and
+`tests/test_demo_compare.py` fails.
+
+After converting the demo again (`readablestem demo build`, [eval.md](eval.md) "Public demo"):
+
+1. Run `tests/test_demo_compare.py`. If it fails, choose new `PAGES` and `EQUATIONS`. Look at the page
+   either way: the choice is editorial.
+2. Run `scripts/hero_assets.py` and `scripts/hero_screenshot.py`, and commit what they write. Both name
+   the equation they use.
+3. Commit, then run `scripts/page_dates.py` and commit `page_dates.json`.
+
+**Search engines and AI crawlers.** `PUBLIC_PAGES` in `web/seo.py` is the one list of public pages:
+path, title, blurb and the files the page's text comes from. The sitemap, `/llms.txt` and the
+structured data read it, and every other page is `noindex`. A page's date is in
+`web/page_dates.json`, written from `git log` by `scripts/page_dates.py` (the Docker image has no
+`.git`); run it after changing a page's text. `tests/test_web_seo.py` fails when a page's files
+changed after its date. It needs the full history, so it is skipped in CI's shallow checkout: run
+the full suite locally before a release.
+
+**Pictures of the product.** `DESIGN.md` records the visual system; `/style` (dev and test only) shows
+every component.
+
+- The hero's picture is `web/static/hero/product.png`: `/demo` in Chromium at a fixed 720 x 462
+  window, light theme, scrolled to the paragraph that leads into equation 2.4
+  (`scripts/hero_screenshot.py`). It is shown whole and links to `/demo`. At 320 px it is 288 px
+  wide, so its small text is a picture of the page, not something to read. Take it again when the
+  demo or the student page looks different ([deploy-railway.md](deploy-railway.md), "Ship a new version").
+- "Hear the difference" is built by `scripts/hero_assets.py` from `web/demo/`: a crop of one
+  equation, its text layer, MathML, readings and a font subset, written to `web/static/hero/` and
+  `vendor/fonts/`.
+- The proof tiles on `/limits` and the comparison chart come from `web/proof_facts.py`, which reads the
+  newest registered report into `proof_facts.json`.
+- The icons and the social card are drawn from `web/static/icon.svg` by `scripts/brand_icons.py`,
+  offline. Run it after a change to the mark, the accent or the card's words.
+
 ## Security headers
 
 Every response (`web/security.py`):
@@ -4150,8 +4210,11 @@ Cache-Control: no-store            (everything except /static/; page images:
                                     with an ETag)
                                    (/static/: public, max-age=31536000, immutable for
                                     hashed names and vendor/ files, public, max-age=3600
-                                    with an ETag otherwise; /demo and /showcase/ pages:
-                                    public, max-age=3600 with an ETag and 304s)
+                                    with an ETag otherwise; /demo: public,
+                                    max-age=3600 with an ETag and 304s; the pictures
+                                    and stylesheet of /demo/compare: public,
+                                    max-age=86400, at addresses that change with the
+                                    demo's files)
 Strict-Transport-Security: max-age=31536000; includeSubDomains   (production only)
 ```
 
@@ -4201,8 +4264,8 @@ Static files are cached for a year under names that change with their content: p
 for `/static/app.<12 hex>.css` and `.js` (`web/assets.py`, `static_url`; the hash is the
 file's SHA-256, read again only when the file changes), `vendor/` files carry their version
 in the name, and anything else is kept for an hour and then checked with its ETag (304, no
-body, when nothing changed). The demo (688 KB) and the showcase pages are the same for
-everyone, so they carry an ETag (a hash of the body) and `max-age=3600` too (`assets.cached_html`; a visit the server counts, `/demo?hm_id=`, is
+body, when nothing changed). The demo (688 KB) is the same for
+everyone, so it carries an ETag (a hash of the body) and `max-age=3600` too (`assets.cached_html`; a visit the server counts, `/demo?hm_id=`, is
 revalidated every time with `no-cache`, still a 304, so cached hits are not lost);
 only pages of a signed-in person stay `no-store`. The math font is sent as
 WOFF2 (392 KB, against 733 KB for the OpenType file kept beside it). Our own script, `web/static/app.js`, places error summary links (below), shows times in
@@ -4367,7 +4430,7 @@ test fails when a table with a user id is added without it.
 | `uv run pytest tests/test_web_review_bulk_accept.py` | Review at scale: bulk accepts (states, CSRF, ownership, stale, Undo), the filter, report links, leave-a-page-out |
 | `uv run pytest -m browser tests/test_web_scale_browser.py` | Chromium: the new controls by keyboard, axe at 1280 and 320 px, forced colors and reduced motion, target sizes, the finish notice with a stubbed Notification |
 | `uv run pytest -m browser tests/test_web_review_split_browser.py` | Chromium: the review screen (axe at 1440 and 390 px, reflow, target size, no-JS completion, focus, shortcuts, forced colors) |
-| `uv run pytest -m browser tests/test_web_review_figures_browser.py` | Chromium: the figure card with a long description and a data table (axe at 1440 and 390 px, as shown, after a refused edit and with the table added; no sideways scrolling at 320 px, and every number in a six-column table on one line; "Add the data table" then "Remove the data table" without JavaScript) |
+| `uv run pytest -m browser tests/test_web_review_figures_browser.py` | Chromium: the figure card with a long description and a data table (axe at 1440 and 390 px, as shown, and after a refused edit; no sideways scrolling at 320 px, and every number in a six-column table on one line; "Remove the data table" without JavaScript) |
 | `uv run pytest tests/test_carry_edits.py tests/test_web_carry_edits.py` | Edits carried to a revised file or a document tried again: words, headings, pictures and equations added, pages left out, descriptions; carried only onto an unchanged item (rules on small results, then the whole path with real PDFs and renders) |
 | `uv run pytest tests/test_web_edits_record_exports.py` | Every new edit on the review record (who, when, what), every edit route marking the file out of date, and download, view, Canvas, cartridge, download all and the record making it again |
 | `uv run pytest tests/test_web_office_upload_together.py` | Word files among several files, a large Word file kept for choosing its pages, Word as a revised version, the time budget of one upload |

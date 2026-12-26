@@ -147,7 +147,8 @@ def test_a_formula_or_a_reaction_on_its_own_carries_the_intent(source: str, inte
         ),
         (r"\mathrm{Na^+}", r"\mathrm{Na}^{+}"),
         (r"\mathrm{SO_4^{2-}}", r"\mathrm{SO}_4^{2-}"),
-        (r"\mathrm{CO_2}", r"\mathrm{CO}_2"),
+        (r"\mathrm{CO_2}", r"\mathrm{CO}_2", r"\mathrm{CO}_{2}"),
+        (r"{}^{4}_{2}\text{He}", r"{}^{4}_{2}\mathrm{He}"),
         (
             r"\mathrm{2H_2 + O_2 \to 2H_2O}",
             r"2\mathrm{H}_2 + \mathrm{O}_2 \to 2\mathrm{H}_2\mathrm{O}",
@@ -197,6 +198,7 @@ def test_the_check_accepts_the_two_chemistry_values(value: str) -> None:
         ":literal",
         ":chemical-equation:chemical-formula",
         ":unit",  # written by the page from its own reading, never taken from input
+        "sun",
     ],
 )
 def test_any_other_intent_is_refused_everywhere(value: str) -> None:
@@ -246,6 +248,10 @@ NOT_CHEMISTRY = [
     r"E_\mathrm{k}",
     r"\mathrm{B}_0",
     r"\mathrm{H_0}",
+    r"\mathrm{K}_5",  # a graph
+    r"\mathrm{K}_5 \to \mathrm{K}_4",
+    r"\mathrm{Re}_2",  # a Reynolds number
+    r"5\mathrm{N}",  # newtons
 ]
 
 

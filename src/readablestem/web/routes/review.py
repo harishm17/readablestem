@@ -15,6 +15,8 @@ Layout (see `web.review` for the rules), in three sections:
    listing the fixes still waiting (page and reading order). Repeated headings that share a
    `Fix.group_key` are one card with one decision for all of them ("Apply to all 11",
    "Make all 11 bold text", or one level for all); their own cards are folded inside it.
+   Places of a page with the same doubt and the same answer are one card too
+   (`SameGroupView`): it shows each place, one accept takes the ones still waiting.
    N counts decisions, so such a group counts once. There is no unconditional bulk accept:
    every decision asked for is meaning-level, so each is opened (`web.review`). The
    exceptions are explicit and shown before they are done: "Accept all N clean tables"
@@ -41,6 +43,7 @@ the one just changed.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any
@@ -66,7 +69,7 @@ from readablestem.pipeline import checked_words, table_math
 from readablestem.pipeline.layout import CROP_PAD, REASON_LARGER_FONT
 from readablestem.pipeline.notices import TEXT_NOTICE_OF
 from readablestem.pipeline.speech import refresh_readings
-from readablestem.pipeline.validate import ALT_WARN_CHARS
+from readablestem.pipeline.validate import ALT_MAX_CHARS
 from readablestem.web import (
     bulk_accept,
     events,
@@ -100,7 +103,7 @@ from readablestem.web.deps import (
     require_csrf,
 )
 from readablestem.web.forms import submit_once
-from readablestem.web.job_page import word_kind
+from readablestem.web.job_page import join_words, word_kind
 from readablestem.web.logsafe import log_event
 from readablestem.web.mathml import try_sanitize_mathml
 from readablestem.web.messages import (
@@ -115,7 +118,6 @@ from readablestem.web.messages import (
 )
 from readablestem.web.page_edits import StructureChange
 from readablestem.web.review import (
-    ADD_DATA_TABLE,
     DESCRIBE,
     GROUP_SLUGS,
     ITEM_WRITES,
@@ -138,8 +140,8 @@ from readablestem.web.review import (
     ReviewInvalid,
     ReviewStale,
     apply_group,
-    apply_page_group,
     apply_review,
+    apply_to_waiting,
     bump_result_version,
     can_accept,
     can_describe,
@@ -154,15 +156,16 @@ from readablestem.web.review import (
     is_group_key,
     is_kept_image,
     is_page_group_key,
+    is_same_group_key,
     is_stale,
     item_labels,
     item_numbers,
     kept_images_apart,
     kind_for_slug,
+    names_group,
     needs_attention,
     next_note,
     next_to_review,
-    page_group_members,
     reject_keeps,
     restorable,
     review_anchor,
@@ -196,7 +199,6 @@ DONE_MESSAGES = {
     "accept": "Accepted.",
     "edit": "Your edit passed the required checks and was saved.",
     "reject": "The original from the PDF is kept in the document.",
-    ADD_DATA_TABLE: "The data table was added: students get it under the figure.",
     DESCRIBE: "Your description is now the alt text of the image: students using a screen "
     "reader hear it.",
 }
@@ -306,6 +308,15 @@ AS_WRITTEN_WORDS = RejectWords(
 )
 
 
+# Words no picture was stored of (`strings.KEPT_AS_TEXT`).
+AS_TEXT_WORDS = RejectWords(
+    strings.KEEP_ORIGINAL,
+    "No picture of it was stored, so students see the text.",
+    "No picture of it was stored, so students see the text.",
+    strings.KEPT_AS_TEXT,
+)
+
+
 # A page (or handwriting) kept as an image before any model work (pipeline.page_type).
 KEPT_IMAGE_WORDS = RejectWords(
     strings.KEEP_AS_IMAGE,
@@ -341,8 +352,11 @@ def reject_words(
     formula with no picture stays as written."""
     if fix is not None and is_kept_image(fix):
         return NOT_RENDERED_WORDS if fix.reason == "page_not_rendered" else KEPT_IMAGE_WORDS
-    if fix is not None and reject_keeps(origin, fix, element) == "written":
+    keeps = reject_keeps(origin, fix, element) if fix is not None else ""
+    if keeps == "written":
         return AS_WRITTEN_WORDS
+    if keeps == "nothing" and kind is Kind.PARAGRAPH:
+        return AS_TEXT_WORDS
     if kind is Kind.FIGURE and is_omitted_writing(element):
         return OMITTED_WRITING_WORDS
     if kind is Kind.HEADING:
@@ -389,7 +403,7 @@ def done_message(change: ReviewChange, element: Element | None, origin: str = "p
 
 # A flash whose target starts with this belongs to a group (a bulk action), not to one fix.
 GROUP_FLASH = "group:"
-# ... and this one to a heading group's card (a group decision).
+# ... and this one to the card of a group of fixes (`Fix.group_key`): a group decision.
 HEADING_GROUP_FLASH = "heading-group:"
 # ... and this one to the Symbols screen (`routes/inventory.py`): a symbol changed in many
 # equations at once. `SYMBOLS_VIEW` is the `view` its Undo form sends, to come back to it.
@@ -458,9 +472,7 @@ def stale_notice(
     typed: Mapping[str, str] | None = None,
     changed: Sequence[str] = (),
 ) -> StaleNotice:
-    fix = (
-        result.fix_for(target) if not (is_group_key(target) or is_page_group_key(target)) else None
-    )
+    fix = result.fix_for(target) if not names_group(target) else None
     now = ""
     if fix is not None and fix.kind in DECISION_NOUNS:
         label = item_labels(result).get(
@@ -483,7 +495,7 @@ def stale_notice(
 
 
 def _stale_anchor(result: DocumentResult, target: str) -> str:
-    if is_group_key(target) or is_page_group_key(target):
+    if names_group(target):
         return group_anchor(target)
     if kind_for_slug(target) is not None:
         return f"group-{target}"
@@ -535,23 +547,15 @@ class ReviewItem:
     # data table as HTML (`table_html`, captioned like the student file's) with the id
     # prefix its caption id starts with. None when the figure has none.
     long_description: str | None = None
-    # The facts the figure lists, one to a line (those still waiting for a reviewer too);
-    # what the student must do with it, and whether the reader said a description cannot be
-    # enough for that (`enough` False: a decision); how many facts wait as estimated.
+    # The facts the figure lists, one to a line; what the student must do with it, and whether
+    # the reader said a description cannot be enough for that (`enough` False: a decision).
     facts: str | None = None
     needs: str = ""
     not_enough: bool = False
     # The description and facts as students get them (maths as maths, lists as lists), built
     # by `figure_details` from stored text, each text escaped.
     description_html: Markup | None = None
-    facts_waiting: int = 0
     data_table: Markup | None = None
-    data_table_id: str | None = None
-    # The data table was read from the image and is not in the student file: an
-    # optional extra the card offers ("Add the data table"), not the decision.
-    data_table_offered: bool = False
-    # Values read from the image wait for a reviewer: the table, or facts ("Add the values").
-    values_offered: bool = False
     # An edit refused only because it differs from the PDF where that changes the
     # meaning: the form offers "Use my edit anyway".
     override: bool = False
@@ -690,7 +694,7 @@ class HeadingGroupView:
 @dataclass
 class PageGroupView:
     """One decision for the pages (or the handwriting) kept as images for one reason
-    (`web.review.page_group_members`): keep them, marked "Not converted". There is no
+    ("pg-" keys, `web.review.group_members`): keep them, marked "Not converted". There is no
     handwriting or scan conversion; the card says what students get and how to do better.
     Content-free: page numbers and counts only."""
 
@@ -791,10 +795,10 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
         "title": ("Handwriting on a typed page", "Handwriting on typed pages"),
         "lead": ("{pages} has handwriting on it.", "{pages} have handwriting on them."),
         "explain": (
-            "The typed text was converted. This tool does not convert handwriting, so it is "
+            "The typed text was converted. The handwriting was not, so it is "
             "an image after the typed text, marked “Not converted”: a student using a screen "
             "reader hears only that.",
-            "The typed text was converted. This tool does not convert handwriting, so each "
+            "The typed text was converted. The handwriting was not, so each "
             "piece of it is an image after the typed text, marked “Not converted”: a student "
             "using a screen reader hears only that.",
         ),
@@ -888,13 +892,11 @@ def page_group_view(
     result: DocumentResult, unit: list[Fix], items: dict[str, ReviewItem]
 ) -> PageGroupView:
     """The card of a group of kept images (`unit`: its fixes, the waiting ones first)."""
-    from readablestem.web.review import group_anchor, page_group_members
-
     first = unit[0]
     key = first.group_key or first.element_id
     reason = first.reason or "unread_page"
     words = PAGE_GROUP_WORDS.get(reason, PAGE_GROUP_WORDS["unread_page"])
-    members = page_group_members(result, key) if first.group_key else list(unit)
+    members = group_members(result, key) if first.group_key else list(unit)
     page_of = {e.id: e.page + 1 for e in result.elements}
     pages = sorted({page_of[f.element_id] for f in members if f.element_id in page_of})
     many = 1 if len(pages) > 1 else 0
@@ -932,10 +934,9 @@ def page_group_view(
             else "Kept as an image, marked “Not converted”."
         )
     leave_out = [] if region else sorted({m.page for m in waiting if m.page})
-    waiting_on: dict[int, int] = {}
-    for fix in result.fixes:
-        if fix.pending and fix.element_id in page_of:
-            waiting_on[page_of[fix.element_id]] = waiting_on.get(page_of[fix.element_id], 0) + 1
+    waiting_on: Counter[int] = Counter()
+    for unit_fixes in triage.units(f for f in result.fixes if f.pending):
+        waiting_on.update({page_of[f.element_id] for f in unit_fixes if f.element_id in page_of})
     return PageGroupView(
         key=key,
         anchor=group_anchor(key),
@@ -954,18 +955,88 @@ def page_group_view(
         state=state,
         describe=[items[f.element_id] for f in members if f.element_id in items],
         leave_out=leave_out,
-        leave_drops={p: waiting_on.get(p, 0) for p in leave_out},
+        leave_drops={p: waiting_on[p] for p in leave_out},
+    )
+
+
+@dataclass
+class SameGroupView:
+    """One decision for the places of a page with the same doubt and the same answer
+    (`core.triage.join_places`). Every place is shown with its stored picture and what is
+    proposed for it, so nothing is accepted that the person did not see, and links to its own
+    card. A block of text has no stored picture: one picture of the page shows them all (one
+    render, however many places: `page_images.MAX_RENDERS_PER_USER`)."""
+
+    key: str
+    anchor: str
+    kind: str  # "4 paragraphs and list items", "3 figures"
+    page: int  # 1-based; 0 when the elements are missing
+    why: str
+    places: list[ReviewItem]  # all of them, reading order
+    page_size: tuple[float, float] | None  # of the page they are on, in points
+    values: dict[str, str] = field(default_factory=dict)
+    error: str | None = None
+    notices: list[Notice] = field(default_factory=list)
+    members_open: bool = False  # one of them was just decided on its own
+
+    @property
+    def members(self) -> list[ReviewItem]:
+        """The ones still waiting."""
+        return [p for p in self.places if p.pending]
+
+    @property
+    def needs_page(self) -> bool:
+        return any(p.crop_url is None for p in self.places)
+
+    @property
+    def accepts(self) -> int:
+        """How many the one answer accepts; the others have to be opened."""
+        return sum(p.offers_accept for p in self.members)
+
+    @property
+    def open(self) -> bool:
+        return self.members_open or any(m.errors for m in self.members)
+
+
+def same_group_view(
+    result: DocumentResult,
+    key: str,
+    items: dict[str, ReviewItem],
+    elements: dict[str, Element],
+    why: str | None,
+) -> SameGroupView:
+    members = [f for f in group_members(result, key) if f.element_id in items]
+    count = Counter(f.kind for f in members)
+    element = elements.get(members[0].element_id)
+    return SameGroupView(
+        key=key,
+        anchor=group_anchor(key),
+        kind=join_words([counted(n, kind) for kind, n in count.items()]),
+        page=items[members[0].element_id].page,
+        why=why or "",
+        places=[items[f.element_id] for f in members],
+        page_size=result.page_sizes.get(element.page) if element is not None else None,
     )
 
 
 @dataclass
 class UnitView:
-    """One decision in the "Needs your decision" list: a fix, a heading group, or the
-    pages kept as images for one reason."""
+    """One decision in the "Needs your decision" list: a fix, the places of a page with the
+    same doubt and the same answer, a heading group, or the pages kept as images for one
+    reason."""
 
     item: ReviewItem | None = None
+    same: SameGroupView | None = None
     group: HeadingGroupView | None = None
     pages: PageGroupView | None = None
+
+    @property
+    def card(self) -> GroupCard | None:
+        """The card of a group; None for one fix."""
+        return self.same or self.group or self.pages
+
+
+GroupCard = SameGroupView | HeadingGroupView | PageGroupView
 
 
 @dataclass
@@ -975,7 +1046,7 @@ class GroupView:
     one: str  # "equation"
     many: str  # "equations"
     units: list[UnitView]  # decisions waiting
-    pending: list[ReviewItem]  # every fix waiting, also those inside a heading group
+    pending: list[ReviewItem]  # every fix waiting, also those inside a group
     optional: list[ReviewItem]
     done: list[ReviewItem]
     needs_review: int
@@ -1142,6 +1213,7 @@ def _item(
             else "",
             mathml=fix.equation.mathml if fix.equation else None,
             source=checked_words.source_noun(origin),
+            text_unknown=listen.text_layer_unknown(element, fix),
         ),
         kept_image=is_kept_image(fix),
         source_note=source_note,
@@ -1215,20 +1287,19 @@ DESCRIBE_HINTS = {
 
 def _figure_details(fix: Fix, element: Element | None) -> dict[str, Any]:
     """A figure's long description and data table for its card (figures work). The long
-    description field is offered when the figure has one or a data table in the
-    document, or when it is a chart or diagram described with long descriptions on but
-    left without one (the notice `long_description_missing`), or a picture of writing without
-    a transcription (the notice `picture_writing_not_transcribed`), so the reviewer can write
-    it; "" when empty. A data table read from the image is shown as an optional extra
-    (`data_table_offered`) with "Add the data table"."""
-    from readablestem.pipeline import assemble_tables, figure_details, figure_step, table_html
+    description field is offered when the figure has one or a data table, or when it is a chart
+    or diagram described with long descriptions on but left without one (the notice
+    `long_description_missing`), or a picture of writing without a transcription (the notice
+    `picture_writing_not_transcribed`), so the reviewer can write it; "" when empty. The data
+    table is as students get it, with its caption."""
+    from readablestem.pipeline import assemble_tables, figure_details, figure_step
 
     figure = fix.figure
     if figure is None or figure.decorative:
         return {}
     long_description = figure.long_description
     if long_description is None and (
-        figure_details.data_table_shown(figure)
+        figure.data_table is not None
         or figure_step.long_description_missing(fix)
         or figure_step.picture_writing_untranscribed(fix)
     ):
@@ -1241,23 +1312,15 @@ def _figure_details(fix: Fix, element: Element | None) -> dict[str, Any]:
     }
     if figure.facts or long_description is not None:
         shown["facts"] = facts_text(figure)
-        shown["facts_waiting"] = sum(f.waits for f in figure.facts)
-    # Values read from the image are offered while the figure is in the document (not
-    # kept as the original image).
-    offered = figure_details.data_table_offered(figure)
-    if figure_details.values_offered(figure) and fix.status is Status.REJECTED:
-        return shown
-    shown["data_table_offered"] = offered
-    shown["values_offered"] = figure_details.values_offered(figure)
     if figure.data_table is not None:
         table_id = "review-" + assemble_tables.id_prefix(fix.element_id) + "-data"
         caption = element.caption if element is not None else None
-        grid = figure.data_table.model_copy(
-            update={"caption": figure_details.table_caption(figure, caption)}
-        )
         # Escaped and rebuilt by the serialiser (cell text escaped, MathML allowlisted).
-        shown["data_table"] = Markup(table_html.render_table(grid, id_prefix=table_id))
-        shown["data_table_id"] = table_id
+        shown["data_table"] = Markup(
+            figure_details.tables_html(
+                figure, caption, table_id=table_id, classes="table-scroll table-view"
+            )
+        )
     return shown
 
 
@@ -1296,6 +1359,17 @@ def _preview(fix: Fix, element: Element | None) -> str:
 def _check_view(check: Check, fix: Fix, *, note: bool = False) -> CheckView:
     explained = explain_check(check, fix=fix)
     return CheckView(explained.text, explained.code, NOTE_LABEL if note else severity_label(check))
+
+
+def why_asked(fix: Fix, scan_cost: str = "", not_read: bool = False) -> str | None:
+    """The one sentence that says what to look at. `not_read`: as in `explain_reason`."""
+    if fix.reason:
+        return explain_reason(fix.reason, scan_cost=scan_cost, not_read=not_read).text
+    for check in fix.failed_checks:
+        return explain_check(check, fix=fix).text
+    if fix.pending and fix.confidence is not None:
+        return "Every check passed, but the model was not sure enough to accept it alone."
+    return None
 
 
 def _style_words(element: Element | None) -> str:
@@ -1368,7 +1442,9 @@ def _group(
         words = {word_kind(f) for f in (*group.pending, *group.done, *group.optional)}
         one, many = KEPT_IMAGE_NOUNS[words.pop() if len(words) == 1 else "both"]
     units = [
-        UnitView(group=_heading_group(result, unit, items, elements, places))
+        UnitView(same=same_group_view(result, key, items, elements, why_asked(unit[0])))
+        if is_same_group_key(key := unit[0].group_key or "")
+        else UnitView(group=_heading_group(result, unit, items, elements, places))
         if unit[0].group_key and unit[0].kind is Kind.HEADING
         else UnitView(pages=page_group_view(result, unit, items))
         if unit[0].group_key and is_kept_image(unit[0])
@@ -1428,11 +1504,11 @@ def _place_flashes(
     result: DocumentResult,
     items: dict[str, ReviewItem],
     groups: dict[str, GroupView],
-    cards: dict[str, HeadingGroupView | PageGroupView],
+    cards: dict[str, GroupCard],
 ) -> list[Notice]:
     """Put each one-time notice where the reviewer lands: a single decision's notice at
     the next decision still waiting (where the redirect points), linked back to the fix
-    that changed; a bulk action's notice in its group, a heading group's on its card (or
+    that changed; a bulk action's notice in its group, a group decision's on its card (or
     at the top when the whole group is decided). Every notice is also returned for the
     progress summary at the top, which says what just happened and what is left."""
     top: list[Notice] = []
@@ -1479,7 +1555,7 @@ def _apply_invalid(
     invalid: tuple[str, ReviewInvalid],
     items: dict[str, ReviewItem],
     groups: dict[str, GroupView],
-    cards: dict[str, HeadingGroupView | PageGroupView],
+    cards: dict[str, GroupCard],
 ) -> None:
     target, exc = invalid
     if target in groups:
@@ -1537,6 +1613,8 @@ class DecisionFilter:
 def _unit_pages(unit: UnitView) -> set[int]:
     if unit.item is not None:
         return {unit.item.page}
+    if unit.same is not None:
+        return {unit.same.page}
     if unit.group is not None:
         return set(unit.group.pages)
     return set(unit.pages.pages) if unit.pages is not None else set()
@@ -1592,7 +1670,7 @@ class ListEntry:
 def _unit_entry(slug: str, unit: UnitView) -> ListEntry:
     if unit.item is not None:
         return ListEntry("decisions", unit, 1.0, (f"item-{unit.item.element_id}",), slug)
-    card = unit.group or unit.pages
+    card = unit.card
     assert card is not None
     members = tuple(f"item-{m.element_id}" for m in card.members)
     weight = float(max(1, len(card.members)))
@@ -1835,15 +1913,12 @@ def _page(
     }
     _name_deciders(request, job_id, user, items)
     groups = {g.slug: _group(result, g, items, elements, places) for g in fix_groups}
-    cards: dict[str, HeadingGroupView | PageGroupView] = {
-        unit.group.key: unit.group
+    cards: dict[str, GroupCard] = {
+        card.key: card
         for g in groups.values()
         for unit in g.units
-        if unit.group is not None
+        if (card := unit.card) is not None
     }
-    cards.update(
-        {unit.pages.key: unit.pages for g in groups.values() for unit in g.units if unit.pages}
-    )
     top = _place_flashes(pop_flash(request), result, items, groups, cards)
     errors: list[FieldError] = []
     if invalid is not None:
@@ -1929,7 +2004,7 @@ def _page(
         "remaining": sum(len(g.units) for g in fix_groups),
         "stopping_line": queue.stopping_words(result.fixes),
         "remaining_by_kind": [decisions_label(g.units, g.kind) for g in fix_groups if g.pending],
-        "alt_guideline": ALT_WARN_CHARS,
+        "alt_guideline": ALT_MAX_CHARS,
         "result_version": version,
         "undo": bool(top) and undo_offer(request, view.id, user, version),
         "stale": None
@@ -1992,12 +2067,14 @@ def review_list(
 
 
 def _group_still_open(result: DocumentResult, element_id: str, stay: str) -> str | None:
-    """The key of the repeated heading `element_id` belongs to, when the form came from that
-    group's card (`stay` names it) and a heading of it still waits; else None."""
+    """The key of the group `element_id` belongs to while a member of it still waits, to come
+    back to: always for the places of one page, and for a repeated heading when the form came
+    from that group's card (`stay` names it); else None."""
     fix = result.fix_for(element_id)
-    if not stay or fix is None or not is_group_key(stay) or fix.group_key != stay:
+    key = (fix.group_key if fix is not None else None) or ""
+    if not is_same_group_key(key) and not (is_group_key(key) and stay == key):
         return None
-    return stay if any(f.group_key == stay and f.pending for f in result.fixes) else None
+    return key if any(f.pending for f in group_members(result, key)) else None
 
 
 def _split_redirect(owned_id: str, result: DocumentResult, after: str | None) -> Response:
@@ -2132,7 +2209,6 @@ def _already_saved(
 ITEM_ACTIONS = frozenset(
     {
         *STATUS_FOR_ACTION,
-        ADD_DATA_TABLE,
         DESCRIBE,
         "read_again",
         "edit_text",
@@ -2231,9 +2307,11 @@ def review_action(
     version: Annotated[str, Form()] = "",
     flt: Annotated[str, Form()] = "",
 ) -> Response:
-    """One decision on one fix; when it is a heading group's key ("hg-p1-e7"), one
-    decision for every heading of that group still waiting (with `scope=all`, for every
-    heading of the group: a decided group decided again). The previewed bulk
+    """One decision on one fix; when it is a group's key, one decision for every member of
+    that group still waiting: the places of a page with the same doubt and the same answer
+    ("sg-p1-e4"), the pages kept as images ("pg-p2-e0"), or a stored result's repeated
+    headings ("hg-p1-e7"; with `scope=all`, for every heading of the group: a decided group
+    decided again). The previewed bulk
     actions are `POST /jobs/{id}/accept/{kind}` (`routes/bulk.py`).
 
     Element ids look like "p3-e12", so a group key cannot be one.
@@ -2260,9 +2338,9 @@ def review_action(
             ),
             flt,
         )
-    if is_page_group_key(element_id):
+    if is_page_group_key(element_id) or is_same_group_key(element_id):
         return keep_filter(
-            _page_group_action(request, job_id, element_id, user, action, view, version), flt
+            _one_answer_action(request, job_id, element_id, user, action, view, version), flt
         )
     if action in {REREAD, NOT_EQUATION}:
         # "Ask the model to read it again" and "Not an equation" on an equation card: writes of the
@@ -2344,7 +2422,7 @@ def review_action(
         return keep_filter(RedirectResponse(_landing(owned_id, now, decided), status_code=303), flt)
     except ReviewInvalid as exc:
         # `action` is free text from the form: only known values reach the log.
-        known = action in STATUS_FOR_ACTION or action in {ADD_DATA_TABLE, DESCRIBE}
+        known = action in STATUS_FOR_ACTION or action == DESCRIBE
         log_event(logger, "review_invalid", job_id=job_id, action=action if known else "unknown")
         return _invalid_page(request, job_id, user, view, element_id, exc)
     log_event(
@@ -2364,30 +2442,23 @@ def review_action(
     message += _moved_message(change_made.moved, item_numbers(result))
     flash(request, message, element_id=element_id, kind="success")
     if view != LIST_VIEW:
-        if (
-            (table and action == "edit")
-            or change_made.kept_open
-            or action
-            in {
-                ADD_DATA_TABLE,
-                DESCRIBE,
-            }
-        ):
-            # A table is often changed more than once (a header, then a cell), a data table
-            # just added is worth a look, and a figure saved without deciding is still
-            # waiting: the reviewer stays on the item and sees it as it is now.
+        if (table and action == "edit") or change_made.kept_open or action == DESCRIBE:
+            # A table is often changed more than once (a header, then a cell), and a figure
+            # saved without deciding is still waiting: the reviewer stays on the item and sees
+            # it as it is now.
             from readablestem.web.routes.split import review_url
 
             item = change_made.fix.element_id  # the stored fix's id, not the path's
             return RedirectResponse(review_url(owned_id, item=item), status_code=303)
         group = _group_still_open(result, element_id, stay)
         if group is not None:
-            # One heading of a repeated heading, decided on its own from the review
-            # screen: stay on the group while some of its headings still wait.
+            # One member of a group, decided on its own from the review screen: stay on
+            # the group while some of it still waits.
             from readablestem.web.routes.split import review_url
 
+            anchor = "group-members" if is_group_key(group) else None
             return RedirectResponse(
-                review_url(owned_id, item=group, anchor="group-members"), status_code=303
+                review_url(owned_id, item=group, anchor=anchor), status_code=303
             )
         return _split_redirect(owned_id, result, stay or element_id)
     response = RedirectResponse(_landing(owned_id, result, element_id), status_code=303)
@@ -2511,7 +2582,7 @@ def _group_action(
     return RedirectResponse(list_url(owned_id, anchor), status_code=303)
 
 
-def _page_group_action(
+def _one_answer_action(
     request: Request,
     job_id: str,
     group_key: str,
@@ -2520,21 +2591,28 @@ def _page_group_action(
     view: str,
     version: str = "",
 ) -> Response:
-    """Keep every page (or piece of handwriting) of a group still waiting as an image,
-    marked "Not converted" (`web.review.apply_page_group`). Its only action is "reject",
-    as "Keep as image" is for one figure."""
+    """The one answer of a group, for every place of it still waiting
+    (`web.review.apply_to_waiting`): pages (or handwriting) kept as images are kept, marked
+    "Not converted" ("reject", as "Keep as image" is for one figure), and the places of a page
+    with the same doubt and the same answer are accepted. The places are the ones the form
+    showed: a place that changed since refuses it (`refuse_stale`)."""
+    same = is_same_group_key(group_key)
     try:
-        if action != "reject":
-            message = "Choose “Keep”: these images have nothing else to accept."
+        if action != ("accept" if same else "reject"):
+            message = (
+                "Accept all of them, or open one to decide it on its own."
+                if same
+                else "Choose “Keep”: these images have nothing else to accept."
+            )
             raise ReviewInvalid([FieldError(f"group-actions-{group_key}", message)])
         with session_scope(get_ctx(request).factory) as session:
             job = job_access(session, job_id, user, REVIEW, lock=True)
             owned_id = job.id  # redirects are built from the owned row, not the request
             require_done(job)
             result = DocumentResult.model_validate(job.result_json or {})
-            members = [m.element_id for m in page_group_members(result, group_key)]
+            members = [m.element_id for m in group_members(result, group_key)]
             refuse_stale(session, job, version, members)
-            outcome = apply_page_group(result, group_key)
+            outcome = apply_to_waiting(result, group_key)
             if outcome.changes:  # nothing left to decide: no write, no re-render
                 output.output_changed(job, output.DECISION)  # the file is made again when asked for
                 job.result_json = result.model_dump(mode="json", exclude={"html"})
@@ -2547,13 +2625,17 @@ def _page_group_action(
     except ReviewStale as exc:
         return _stale_page(request, job_id, user, view, group_key, changed=exc.changed)
     except ReviewInvalid as exc:
-        log_event(logger, "review_invalid", job_id=job_id, action="page_group_unknown")
+        log_event(logger, "review_invalid", job_id=job_id, action="group_unknown")
         return _invalid_page(request, job_id, user, view, group_key, exc)
     log_event(
-        logger, "review_page_group", job_id=job_id, group=group_key, changed=len(outcome.changes)
+        logger, "review_one_answer", job_id=job_id, group=group_key, changed=len(outcome.changes)
     )
     n = len(outcome.changes)
-    if n:
+    if n and same:
+        message = f"Accepted {n}."
+        if outcome.left:
+            message += f" {len(outcome.left)} left to decide one by one."
+    elif n:
         message = f"Kept {n} as {'an image' if n == 1 else 'images'}, marked “Not converted”."
     else:
         message = "Nothing changed: none of these were waiting for a decision."

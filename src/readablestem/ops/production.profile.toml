@@ -48,6 +48,7 @@ operations = [
   "OPEN_TIER_DAILY_REREADS",
   "MAX_NEW_ACCOUNTS_PER_DAY",
   "OPEN_TIER_DAILY_SPEND_CAP_USD",
+  "OPEN_TIER_USER_DAILY_SPEND_CAP_USD",
   "MAX_USD_PER_JOB",
   "MAX_MODEL_CALLS_PER_JOB",
   "MAX_USD_PER_PAGE",
@@ -79,9 +80,6 @@ operations = [
   "MS_CLIENT_ID",
   "MS_CLIENT_SECRET",
   "MS_ALLOWED_TENANTS",
-  "EMAIL_LOGIN_ENABLED",
-  "EMAIL_SENDER",
-  "EMAIL_LINK_MINUTES",
   "SESSION_SECRET_PREVIOUS",
   "RUN_WORKER",
   "WORKER_POLL_S",
@@ -103,16 +101,16 @@ operations = [
 
 [settings]
 MODEL_PROVIDER = { value = "anthropic", source = "docs/deploy-railway.md:133-134 at 693cca24, set by hand (written 2026-10-14); docs/web.md:85, 2026-11-04", reason = "not stated", eval = "none" }
-MAIN_MODEL = { value = "claude-opus-5-5", source = "config.py _resolve_models: ANTHROPIC_MAIN_MODEL under MODEL_PROVIDER=anthropic; data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "not stated", eval = "none" }
-CHEAP_MODEL = { value = "claude-haiku-5-5", source = "config.py _resolve_models: ANTHROPIC_CHEAP_MODEL under MODEL_PROVIDER=anthropic; data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "not stated", eval = "none" }
-ANTHROPIC_MAIN_MODEL = { value = "claude-opus-5-5", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "not stated", eval = "none" }
-ANTHROPIC_CHEAP_MODEL = { value = "claude-haiku-5-5", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "not stated", eval = "none" }
+MAIN_MODEL = { value = "claude-opus-5-6", source = "config.py, the code defaults; no model is set in the deployment (read 2026-12-22)", reason = "The 5.6 models replaced the 5.5 ones on 2026-12-22 (docs/decisions/0002-models.md).", eval = "none" }
+CHEAP_MODEL = { value = "claude-sonnet-5-6", source = "config.py, the code defaults; no model is set in the deployment (read 2026-12-22)", reason = "The 5.6 models replaced the 5.5 ones on 2026-12-22 (docs/decisions/0002-models.md).", eval = "none" }
+ANTHROPIC_MAIN_MODEL = { value = "claude-opus-5-6", source = "config.py, the code defaults; no model is set in the deployment (read 2026-12-22)", reason = "The 5.6 models replaced the 5.5 ones on 2026-12-22 (docs/decisions/0002-models.md).", eval = "none" }
+ANTHROPIC_CHEAP_MODEL = { value = "claude-sonnet-5-6", source = "config.py, the code defaults; no model is set in the deployment (read 2026-12-22)", reason = "The 5.6 models replaced the 5.5 ones on 2026-12-22 (docs/decisions/0002-models.md).", eval = "none" }
 ANTHROPIC_EFFORT_MAIN = { value = "medium", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04" }
 ANTHROPIC_EFFORT_CHEAP = { value = "low", source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04" }
+ANTHROPIC_STEP_MODELS = { value = {}, source = "not stated; code default", reason = "Every step on its role's model: no other was measured.", eval = "none" }
 ANTHROPIC_EFFORT_IMAGE_PAGES = { value = "unset", source = "not stated; code default" }
 ANTHROPIC_NOTICE_IN_SYSTEM = { value = true, source = "not stated; code default", reason = "The same answers on the development sets and 6-10% less per call once the cache is warm.", eval = "docs/eval.md" }
 FIGURE_MODEL_MAX_EDGE_PX = { value = "unset", source = "not stated; code default" }
-ANTHROPIC_REFUSAL_FALLBACK = { value = true, source = "not stated; code default", reason = "A request a safety classifier declines is re-run by Anthropic on the model it recommends, not returned as a refusal.", eval = "none" }
 AUTO_ACCEPT_CONFIDENCE = { value = 0.85, source = "not stated; code default" }
 ABSTAIN_CONFIDENCE = { value = 0.4, source = "not stated; code default" }
 # Word and PowerPoint uploads work only where the image has the converter. Before an image
@@ -126,12 +124,11 @@ FEATURE_COURSE_GRANTS = { value = false, source = "not stated; code default, off
 IMAGE_PAGES_MODEL = { value = "unset", source = "not stated; code default", reason = "not stated", eval = "none" }
 FEATURE_PAGE_READER = { value = true, source = "set on the web service 2026-12-12 00:22 UTC (railway variables), the privacy row page_reader's start", reason = "On a blind-graded run over 11 real course PDFs the reader had a high-severity error on 2 of 45 typed maths pages against 10 of 45 before.", eval = "none" }
 PAGE_READER_SCANS = { value = true, source = "set on the web service 2026-12-13 03:00 UTC (railway variables), the privacy row page_reader_scans's start", reason = "On the 31 pages of 11 real course PDFs the switch moves (27 scanned, 2 mixed, 2 others), blind graders found a high-severity error on 19 pages with it against 21 without, and preferred it on 20 of the 29 pages they did not tie (docs/page-reader.md).", eval = "none" }
-PAGE_READER_NO_MATH_PAGES = { value = false, source = "not stated; code default", reason = "Route R3 (a typed page with no maths that has a table, a figure or a gap in its text layer) is built and measured: on 40 real typed pages with no maths, graded blind, the 20 with a table or a figure had a serious error on 9 under layout and on 1 under the reader (docs/page-reader.md). It stays off until the decision to turn it on: it sends pictures of pages the privacy notice does not name yet (the row page_reader_no_math has no date, so a production start with it on is refused), and the corpus has no recorded reader answers for its 25 pages.", eval = "none" }
-PAGE_READER_MODEL = { value = "claude-sonnet-5-5", source = "not stated; code default", reason = "not stated", eval = "none" }
+PAGE_READER_TYPED_PAGES = { value = true, source = "set on the web service with release 0.5.39 (railway variables), not before the privacy row page_reader_typed's start, 2026-12-26 UTC", reason = "Every typed page read from its picture, not only the pages with math. Measured on 40 typed pages with no math, graded blind: of the 20 with a table or a figure, a serious error on 9 as layout builds them and on 1 as the reader does. On 40 other pages of plain text, a serious error on 9 as layout builds them (4 of them lost only emphasis) and on 1 as the reader does. Small samples from one set of courses (docs/page-reader.md).", eval = "none" }
 IMAGE_PAGES_DPI = { value = 200, source = "not stated; code default" }
 IMAGE_PAGES_OMISSION_CHECK = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
 IMAGE_PAGES_RECOVER_OMISSIONS = { value = true, source = "not stated; code default", reason = "Reads a stretch the first reading left out from a picture of just that part, so it is converted and not only flagged.", eval = "none" }
-IMAGE_PAGES_VECTOR_CHECKS = { value = true, source = "not stated; code default", reason = "Each check adds a reason or an omission note; the letter and power checks ask a person to decide only where the closed list of reasons says so.", eval = "docs/eval-handwriting.md" }
+IMAGE_PAGES_VECTOR_CHECKS = { value = true, source = "not stated; code default", reason = "On handwriting stored as vector paths, writing the reading left out is looked for in the pen strokes, which sees pale ink.", eval = "docs/eval-handwriting.md" }
 
 # What the production image carries, written by the image build (`readablestem ops image-facts
 # --write`, Dockerfile), never typed. In the repository every fact is "unknown", and every

@@ -105,14 +105,18 @@ def test_a_list_item_that_holds_only_a_nested_list_keeps_its_printed_label() -> 
         '<li data-label="(ii)">Second part words here.</li></ol></li></ol></page_html>'
     )
     items = [e.list_marker for e in _built(answer).elements if e.kind is Kind.LIST_ITEM]
-    assert items == ["1. (i)", "(ii)"]
+    assert items == ["1.", "(i)", "(ii)"]
 
 
-def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text() -> None:
+@pytest.mark.parametrize("shaded", [False, True])
+def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text(shaded: bool) -> None:
     """The reader's paragraph misses "soil"; the text layer has it on the line the paragraph
-    cites, between two words both sides share, so it is put back (and the count is kept)."""
+    cites, between two words both sides share, so it is put back (and the count is kept). The
+    same in a shaded box, or on the background a browser prints: a box is not a figure."""
     doc = pymupdf.open()
     page = doc.new_page()
+    if shaded:
+        page.draw_rect(pymupdf.Rect(50, 50, 560, 700), color=None, fill=(0.95, 0.95, 0.95))
     page.insert_text((72, 200), FEED, fontsize=11)
     page.insert_text((72, 240), WATER, fontsize=11)
     short = WATER.replace("the soil moist", "the moist")
@@ -126,6 +130,24 @@ def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text() -> None:
     assert counts["layer_restored"] == 1 and counts["layer_unrestored"] == 0
     # the restore is noted for the reviewer and counted on the job page
     assert [n.code for n in notices.from_layer_notes(built.elements)] == ["layer_words_noted"]
+
+
+@pytest.mark.parametrize(
+    ("printed", "read"), [("5.2 kg", "5.3 kg"), ("-5.2 kg", "5.2 kg"), ("5.2 kg", "5.2 g")]
+)
+def test_a_wrong_digit_sign_or_unit_in_a_sentence_is_noted_and_not_changed(
+    printed: str, read: str
+) -> None:
+    line = "We found that a load of {} was moved by the crane on the first day."
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 200), line.format(printed), fontsize=11)
+    built = _built(f"<page_html><p>{line.format(read)}</p></page_html>")
+    built.elements[:] = [e.model_copy(update={"source_hint": "L1"}) for e in built.elements]
+    layer_check_page(doc.tobytes(), 0, built, "", None)
+    (paragraph,) = [e for e in built.elements if e.kind is Kind.PARAGRAPH]
+    assert paragraph.text == line.format(read)
+    (note,) = paragraph.notes
+    assert note.kind == "layer" and all(w in note.text for w in {*printed.split(), *read.split()})
 
 
 def test_a_word_dropped_between_two_inline_equations_comes_back_in_its_own_place() -> None:

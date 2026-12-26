@@ -73,6 +73,7 @@ from readablestem.web.quota import (
     retry_after,
     try_consume_reread,
 )
+from readablestem.web.spend import PersonExhausted
 from readablestem.web.step_cache import DbStepCache
 
 logger = logging.getLogger(__name__)
@@ -92,6 +93,14 @@ REFUSALS = {
 OPEN_POOL_REFUSAL = (
     "Reading with the model is paused for new accounts for today, so this could not be read "
     "now. Try again tomorrow, or type it yourself."
+)
+OWN_SHARE_REFUSAL = (
+    "You have used today's budget for a new account, so this could not be read now. Try again "
+    "tomorrow, or type it yourself."
+)
+OWN_SHARE_HELD = (
+    "Your other documents are being read just now, so this could not be read yet. Try again in a "
+    "minute, or type it yourself."
 )
 FAILED = "The tool could not read it just now. Try again in a minute, or type it yourself."
 BUSY = "You already have something being read. Wait for it to finish, then try again."
@@ -401,6 +410,9 @@ def read_equation(
             log_event(logger, "reread_refused", job_id=job_id, scope=exc.scope)
             if getattr(exc, "pool", None) == access.POOL_OPEN:
                 raise ReadRefused(OPEN_POOL_REFUSAL) from None
+            if isinstance(exc, PersonExhausted):
+                spent = ctx.guard.used_share(job.user_id, ctx.min_headroom_usd)
+                raise ReadRefused(OWN_SHARE_REFUSAL if spent else OWN_SHARE_HELD) from None
             raise ReadRefused(REFUSALS.get(exc.scope, FAILED)) from None
         except ReadRefused:
             raise

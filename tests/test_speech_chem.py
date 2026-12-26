@@ -21,11 +21,17 @@ def say(latex: str) -> str:
     [
         # formulas: counts are numbers, element symbols are spelled
         (r"\ce{H2O}", "H 2 O"),
+        (r"\ce{S8}", "S 8"),  # stated as chemistry, so one letter with a count is a formula too
         (r"\mathrm{NaHCO_3}", "N a H C O 3"),  # letters that are symbols all the way through
         # ions: the charge is a sign, with its number first
         (r"\ce{Na+}", "N a plus"),
         (r"\ce{CH3CO2-}", "C H 3 C O 2 minus"),
+        # a numbered charge says so, however its formula is grouped
+        (r"\text{Al}^{3+}", "A l charge 3 plus"),
+        (r"\mathrm{SO_4}^{2-}", "S O 4 charge 2 minus"),
+        (r"{\text{NH}_4}^+", "N H 4 plus"),
         (r"\ce{CO2(g)}", "C O 2 gas"),
+        (r"\mathrm{NO}(aq)", "N O aqueous"),  # the state typed as maths
         (r"\ce{Na+ + Cl- -> NaCl}", "N a plus, plus C l minus reacts to form N a C l"),
         # two-letter symbols with a count are formulas: the state, the arrow and the brackets read
         (
@@ -33,13 +39,18 @@ def say(latex: str) -> str:
             "P C l 5 is in equilibrium with P C l 3 plus C l 2",
         ),
         (r"\mathrm{CaCl}_2(aq)", "C a C l 2 aqueous"),
+        # where a species is (adsorbed), below one letter, is no index of the oxygen in the others
+        (
+            r"\mathrm{O}_{\mathrm{ads}}+\mathrm{CO}\to\mathrm{CO_2}",
+            "cap O sub ads end sub plus C O reacts to form C O 2",
+        ),
         (
             r"\mathrm{rate}=k[\mathrm{N}_2\mathrm{O}_5]",
-            "rate equals k the concentration of N 2 O 5",
+            "rate equals k open bracket N 2 O 5 close bracket",
         ),
         (
             r"\frac{\Delta[\mathrm{NO}]}{\Delta t}",
-            "the fraction cap delta the concentration of N O over cap delta t end fraction",
+            "the fraction cap delta open bracket N O close bracket over cap delta t end fraction",
         ),
         # a thin space after a coefficient does not make a letter of the formula a unit
         (
@@ -66,14 +77,14 @@ def say(latex: str) -> str:
         # a charged species is a species too: every bracket of the expression reads alike
         (
             r"K_a=\frac{[\mathrm{H}^+][\mathrm{A}^-]}{[\mathrm{HA}]}",
-            "cap K sub a equals the fraction the concentration of H plus the concentration of A"
-            " minus over the concentration of H A end fraction",
+            "cap K sub a equals the fraction open bracket H plus close bracket open bracket A minus"
+            " close bracket over open bracket H A close bracket end fraction",
         ),
         # a formula typed in one group, and a bracket beside a formula of several tokens
         (
             r"K_c=[\mathrm{NO_2}]^2/[\mathrm{N_2O_4}]",
-            "cap K sub c equals the concentration of N O 2 squared slash the concentration of"
-            " N 2 O 4",
+            "cap K sub c equals open bracket N O 2 close bracket squared slash"
+            " open bracket N 2 O 4 close bracket",
         ),
         (
             r"\ce{^{14}_{6}C -> ^{14}_{7}N + e-}",
@@ -102,14 +113,16 @@ MATHML = "<math xmlns='http://www.w3.org/1998/Math/MathML'>{}</math>"
             "<mi>k</mi><mo>[</mo><msub><mtext>NO</mtext><mn>2</mn></msub>"
             "<msup><mrow><mo>]</mo></mrow><mi>m</mi></msup>"
             "<msup><mrow><mo>[</mo><mtext>CO</mtext><mo>]</mo></mrow><mi>n</mi></msup>",
-            "k the concentration of N O 2 to the power m end power the concentration of C O"
+            "k open bracket N O 2 close bracket to the power m end power"
+            " open bracket C O close bracket"
             " to the power n",
         ),
         # the rate of change of a concentration: one bracket of a run of capitals after a delta
         (
             "<mo>−</mo><mfrac><mrow><mtext>Δ</mtext><mrow><mo>[</mo><mrow><mtext>NO</mtext></mrow>"
             "<mo>]</mo></mrow></mrow><mrow><mtext>Δ</mtext><mi>t</mi></mrow></mfrac>",
-            "minus the fraction cap delta the concentration of N O over cap delta t end fraction",
+            "minus the fraction cap delta open bracket N O close bracket"
+            " over cap delta t end fraction",
         ),
         # the cell notation bars
         ("<mtext>Pt</mtext><mo>│</mo><mtext>Cu</mtext>", "vertical bar"),
@@ -129,7 +142,8 @@ MATHML = "<math xmlns='http://www.w3.org/1998/Math/MathML'>{}</math>"
             "<mi>k</mi><msup><mrow><mo>[</mo><mtext>NO</mtext><mo>]</mo></mrow><mn>2</mn></msup>"
             "<msup><mrow><mo>[</mo><msub><mtext>NO</mtext><mn>2</mn></msub><mo>]</mo></mrow>"
             "<mn>1</mn></msup>",
-            "the concentration of N O squared the concentration of N O 2 to the power 1",
+            "open bracket N O close bracket squared"
+            " open bracket N O 2 close bracket to the power 1",
         ),
         # a nuclide, its symbol italic as a stored page has it, then the arrow
         (
@@ -186,6 +200,11 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
             " comma y z close parenthesis close bracket",
         ),
         (r"{}^{14}_{6}\mathrm{C}", "carbon 14, atomic number 6"),
+        (r"\mathrm{F_2}", "cap F sub 2"),  # a force, wherever the brace closes
+        (
+            r"\mathrm{P_1V_1}=\mathrm{P_2V_2}",
+            "cap P sub 1 end sub cap V sub 1 equals cap P sub 2 end sub cap V sub 2",
+        ),
     ],
 )
 def test_what_is_not_chemistry_reads_as_before(latex, speech):
