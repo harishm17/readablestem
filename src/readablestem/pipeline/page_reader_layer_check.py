@@ -11,7 +11,8 @@ every page the reader built (`run`, after the pass and before the steps).
   too long to align are skipped, with a code in the page's counts.
 - Lost lines (`_lost_lines`). A line with several ordinary words the page has nowhere, in any
   order, is put back in its place as a paragraph, and the page gets one required decision
-  (`LINES_MISSING_REASON`; the decisions of a page are one, `triage.PAGE_TEXT_DOUBTS`). What the
+  (`LINES_MISSING_REASON`; the decisions of a page are one, `triage.PAGE_TEXT_DOUBTS`). So is a
+  short line nothing cites, and a cell of a table that is missing whole. What the
   reader says it left out is no excuse, except for a line that repeats or stands in the margin.
 - A word dropped inside a line (`_restorable`) is put back when the words on both sides agree, in
   one plain text that cites the line. The restored words are the layer's own characters.
@@ -781,6 +782,19 @@ def _described(built: Built, layer: _Layer, words: Mapping[int, set[str]]) -> se
     return found
 
 
+def _copies(layer: _Layer, whole: Mapping[int, str]) -> dict[int, int]:
+    """How many times the page prints the words of each line. Two on the same spot are one: a
+    PDF can draw a line twice to make it bold."""
+    spots: dict[str, list[tuple[float, float]]] = {}
+    for line, words in whole.items():
+        x0, y0, x1, y1 = layer.boxes[line]
+        middle, near = ((x0 + x1) / 2, (y0 + y1) / 2), (y1 - y0) / 2
+        seen = spots.setdefault(words, [])
+        if not any(abs(x - middle[0]) < near and abs(y - middle[1]) < near for x, y in seen):
+            seen.append(middle)
+    return {line: len(spots[words]) for line, words in whole.items()}
+
+
 def _lost_lines(
     built: Built,
     layer: _Layer,
@@ -788,13 +802,13 @@ def _lost_lines(
     excused: Collection[int],
     apart: Collection[int] = (),
 ) -> set[int]:
-    """The lines whose words the page lacks: `LOST_WORDS` ordinary words of one line, or a line,
-    or lines in a row, that no element cites and most of whose words are not there, with one
-    ordinary word ("4. Define momentum."), but for the lines `apart` (a figure's labels, what the
-    reader says it left out). Not a line
-    whose words stand together on the page all the same (the PDF has them twice), nor one that was
-    read otherwise: the text that cites it has as many words the page's text layer lacks, each
-    counted for one line, those with the least to explain first."""
+    """The lines whose words the page lacks: `LOST_WORDS` ordinary words of one line; or, with one
+    ordinary word, a line of a table none of whose words is there (a cell), and a line, or lines
+    in a row, that no element cites and most of whose words are not there ("4. Define momentum."),
+    but for the lines `apart` (a figure's labels). Not a line whose words stand together on the
+    page as often as the PDF prints them, nor one that was read otherwise: the text that cites it
+    has as many words the page's text layer lacks, each counted for one line, those with the least
+    to explain first."""
     lf = [w.folded for w in layer.words]
     # (a word cut at the end of a line is stored in pieces)
     stored = {"".join(lf[i : i + n]) for n in range(1, _SPLIT + 1) for i in range(len(lf))}
@@ -810,22 +824,31 @@ def _lost_lines(
             other -= read
     said = _run([w.folded for w in out])
     whole = _line_words(layer)
+    copies = _copies(layer, whole)
+
+    def there(line: int) -> bool:
+        return len(re.findall(f"(?={re.escape(whole[line])})", said)) >= copies[line]
+
+    cells = {n for e in built.elements if e.kind is Kind.TABLE for n in _cites(e.source_hint)}
+    lines = _by_line(layer)
     found: set[int] = set()
     words: dict[int, set[str]] = {}
     for line, at in gone.items():
         plain = [lf[i] for i in at if ordinary(lf[i])]
-        if line in excused or len(plain) < LOST_WORDS or not unexplained[line]:
+        cell = line in cells and line not in apart and len(at) == len(lines[line])
+        if line in excused or len(plain) < (1 if cell else LOST_WORDS) or not unexplained[line]:
             continue
-        if whole[line] not in said:
+        # (a table that goes on in a second column prints its head again: one is enough)
+        if not (whole[line] in said if cell else there(line)):
             found.add(line)
             words[line] = set(plain)
     cited = {n for e in built.elements for n in _cites(e.source_hint)}
     order = {n: k for k, n in enumerate(whole)}
     unsaid = [
         n
-        for n, at in _by_line(layer).items()
-        if not (n in cited or n in excused or n in apart or whole[n] in said)
-        and 2 * len(gone[n]) > len(at)
+        for n, at in lines.items()
+        if n not in cited and n not in excused and n not in apart
+        if 2 * len(gone[n]) > len(at) and not there(n)
     ]
     for _, group in groupby(enumerate(unsaid), key=lambda pair: order[pair[1]] - pair[0]):
         row = [n for _, n in group]
@@ -1079,12 +1102,11 @@ def check_pages(
         }
         figures = [e.bbox for e in page.elements if e.kind is Kind.FIGURE and not is_original(e)]
         labels = {n for n, box in layer.boxes.items() if _inside(box, figures)}
-        apart = excused | labels | _named(page)
-        lines = _lost_lines(page, layer, missing, excused, apart)
+        lines = _lost_lines(page, layer, missing, excused, labels)
         cited = {n for e in page.elements for n in _cites(e.source_hint)}
         losses = [
             lost
-            for stretch in _stretches(layer, lines, missing, apart)
+            for stretch in _stretches(layer, lines, missing, excused | labels)
             for lost in _paragraphs(layer, stretch, cited)
         ]
         if losses:

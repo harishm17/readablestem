@@ -4,10 +4,10 @@ Counts of decisions cannot see a heading, a sentence or a minus sign that is gon
 replay (`eval.measure`, `eval burden`) also keeps, for each page of each upload, what Listen
 says of it: the text with its headings, lists, tables and picture descriptions, and each
 formula in spoken words, one line for each thing said (`pipeline.listening`). A formula is read
-from the MathML on the page, which is what a screen reader reads, and not from the reading stored
-beside it. What the tool
-itself puts around a document (the note before it, the contents list, the closing note) is
-left out, so a change of that wording is no change of a document.
+from the MathML on the page, which is what a screen reader reads; where the reading stored beside
+it, which Listen plays, says something else, the line holds both. What the tool itself puts around
+a document (the note before it, the contents list, the closing note) is left out, so a change of
+that wording is no change of a document.
 
 A file that may be in the repository (`corpus.Entry.may_commit`) is kept as its lines, and a
 page that comes out different is printed as a diff. Of any other file only a hash and two
@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import difflib
 import hashlib
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 from readablestem.core.types import DocumentResult
@@ -30,8 +30,9 @@ OWN_PARTS = ("checked-notice", "about", "toc")
 DIFF_LINES = 40
 
 
-def said(html: str) -> list[tuple[str, list[str]]]:
-    """The pages of a student page, each with its label and one line for each thing said."""
+def said(html: str, stored: Mapping[str, str]) -> list[tuple[str, list[str]]]:
+    """The pages of a student page, each with its label and one line for each thing said.
+    `stored`: element id -> the reading of its formula that Listen plays."""
     built = listening.parse(html)
     main = next((node for node in _nodes(built.root) if node.tag == "main"), built.root)
     kept = [
@@ -39,12 +40,16 @@ def said(html: str) -> list[tuple[str, list[str]]]:
         for child in main.children
         if isinstance(child, str) or not any(child.has_class(name) for name in OWN_PARTS)
     ]
+    part = listening.Node("main", children=kept)
     pages: list[tuple[str, list[str]]] = [("", [])]
-    for item in listening.said_of(built, listening.Node("main", children=kept)):
+    for item, played in zip(
+        listening.said_of(built, part), listening.said_of(built, part, stored), strict=True
+    ):
         if item.kind == "page-break":
             pages.append((item.text, []))
-        else:
-            pages[-1][1].append(f"{item.kind}: {item.say}")
+            continue
+        other = "" if played.say == item.say else f" [Listen: {played.say}]"
+        pages[-1][1].append(f"{item.kind}: {item.say}{other}")
     # A page break opens each page; words before the first one are a page of their own.
     return pages if pages[0][1] else pages[1:]
 
@@ -59,6 +64,8 @@ def _nodes(node: listening.Node) -> Iterator[listening.Node]:
 def pages_of(result: DocumentResult, *, in_clear: bool) -> list[dict[str, Any]]:
     """The pages of a conversion as a record keeps them: `lines` for a file that may be in the
     repository (`in_clear`), else the hash of the lines and how many lines and words they are."""
+    from readablestem.web.listen import stored_speeches
+
     return [
         {"page": label, "lines": lines}
         if in_clear
@@ -68,7 +75,7 @@ def pages_of(result: DocumentResult, *, in_clear: bool) -> list[dict[str, Any]]:
             "count": len(lines),
             "words": sum(len(line.split()) for line in lines),
         }
-        for label, lines in said(result.html)
+        for label, lines in said(result.html, stored_speeches(result))
     ]
 
 

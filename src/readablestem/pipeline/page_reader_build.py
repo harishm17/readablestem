@@ -375,8 +375,11 @@ def _cited_lines(src: str) -> list[int]:
 # much at the bottom.
 HEAD_BAND: Final = 0.15
 _QUOTES: Final = re.compile(r"\s*»|«\s*|[\"\u201c\u201d]")
-# (not a "heading": a title of the text)
-RUNNING: Final = (re.compile(r"head(?!ing)", re.I), re.compile(r"\bfoot(er)?\b", re.I))
+# (not another "heading": a title of the text)
+RUNNING: Final = (
+    re.compile(r"head(?!ing)|\b(?:running|page) heading", re.I),
+    re.compile(r"\bfoot(er)?\b", re.I),
+)
 _PAGE = r"(?:p ?a ?g ?e|pg|seite|p[a\u00e1]gina|p[a\u00e1]g|strona|sida|sivu)"
 _OF = r"(?:\s*(?:/|of|von|de|di|sur|av|z)\s*[\divxlc]{1,7}(?!\w))?"
 _RAISED: Final = re.compile(r"[A-Za-z0-9]+(?:[,;\u2013-][A-Za-z0-9]+)*")

@@ -78,6 +78,7 @@ class DocumentRow:
     # The file is Word read from the file itself, LaTeX or a project zip: `pages` is the count
     # it counts as (one per 3,000 characters or picture, `source.intake`), not a printed count.
     estimated: bool = False
+    begun: bool = False  # a model has read some of it, in this run or an earlier one
 
     @property
     def page_words(self) -> str:
@@ -366,6 +367,7 @@ def documents(
             Job.is_sample,
             Job.exam_mode,
             Job.opened_at,
+            Job.model_calls,
         )
         .where(*_live(user_id, now, course_id, job_ids))
         .order_by(Job.created_at.desc(), Job.id)
@@ -402,6 +404,7 @@ def documents(
             is_sample=bool(job.is_sample),
             exam_mode=bool(job.exam_mode),
             estimated=job.id in estimated,
+            begun=bool(job.model_calls),
             state=found.get(job.id),
         )
         by_key[row.group].rows.append(row)

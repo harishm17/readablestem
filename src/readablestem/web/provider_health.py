@@ -13,9 +13,9 @@ ends it at once.
 
 While it is down the worker claims no new document (`Worker.provider_closed`): each would only end
 unread. It asks the model that failed one tiny question a minute instead (`ask`), and the first
-answer ends the pause. So
-does a restart, and so do `WINDOW_S` seconds in which nothing could be asked, so a pause always
-ends. Per process; it holds only times and outcome words, nothing from a document.
+answer ends the pause. So does a restart, and so do `WINDOW_S` seconds in which nothing could be
+asked. While the question itself fails, the pause goes on, and `/healthz/ops` says so. Per
+process; it holds only times and outcome words, nothing from a document.
 
 The converter reports each request's `ModelCall` (`convert_pdf(call_observer=)`, passed by
 the worker, and by `web.reread` for an "Ask the model to read it again"); the public `/status`

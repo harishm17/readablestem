@@ -82,10 +82,11 @@ def _written(note: Note, host: Element, after: Element | None) -> Note | None:
         return note  # in the middle of the words, or about the words before it
     if boxed is None:
         return note
+    names = _words(" ".join(_NAME.findall(note.text)))
+    if not names <= _words(f"{title} {boxed.text or ''}") | _PLAIN | _PART:
+        return note  # the name of the box, which the part itself does not have
     if _named(boxed):
         return None
-    if _NAME.search(note.text) and not heading:
-        return note  # the name of the box, which nothing else on the page has
     return note.model_copy(update={"text": BOX_NOTE, "apart": within and not first})
 
 

@@ -990,8 +990,9 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     lines += ["v = d / t", *(f"Then cart {n} slows on rough ground." for n in range(4))]
     whole = [f'<p data-src="L{n}">{text}</p>' for n, text in enumerate(lines, 1)]
 
-    def asked(page: list[str]) -> list[str]:
-        answer = f"<page_html>{''.join(page)}</page_html><page_report>{{}}</page_report>"
+    def asked(page: list[str], left_out: list[dict[str, Any]] | None = None) -> list[str]:
+        report = json.dumps({"left_out": left_out or []})
+        answer = f"<page_html>{''.join(page)}</page_html><page_report>{report}</page_report>"
         result, _ = convert_maths(answer, feature_page_reader=True)
         back = {f.element_id for f in result.fixes if f.reason == "text.lines_missing"}
         return [e.text or "" for e in result.elements if e.id in back]
@@ -1002,6 +1003,11 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     assert asked([*whole[:2], cell, *whole[3:]]) == []
     assert asked([*whole[:2], misread, *whole[3:]]) == []
     assert asked([*whole[:2], *whole[3:]]) == [lines[2]]
+    # ... and also when the reader names it as left out, or a table that cites it lacks it.
+    named = [{"where": "L3", "what": "a sentence", "why": "not needed"}]
+    assert asked([*whole[:2], *whole[3:]], named) == [lines[2]]
+    short = cell.replace(lines[2], "B").replace("<table", '<table data-src="L3"')
+    assert asked([*whole[:2], short, *whole[3:]]) == [lines[2]]
 
     # No usable answer: neither layout's version nor another step's stands in for the page.
     failed, fake = convert_maths("not an answer", feature_page_reader=True)

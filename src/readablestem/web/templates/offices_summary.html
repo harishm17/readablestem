@@ -31,7 +31,7 @@
   Students do not sign in. The PDF file, its file name and the instructor's email address are
   never sent to {{ model_names }}{% if whole_pages_sent %}; pictures of whole pages are, as the
   table says{% endif %}.</p>
-{{ matrix(data_items, "What is sent where, and for how long") }}
+{{ matrix(data_items, "What is sent where, and for how long", brief=true) }}
 <p>{{ model_names }} {{ "states" if model_companies|length == 1 else "state" }} that
   {{ "it does" if model_companies|length == 1 else "they do" }} not train on API data by
   default; see {{ "its" if model_companies|length == 1 else "their" }} own policies.
@@ -51,12 +51,12 @@
 <ul>
   <li>It does not say that a document meets WCAG, the ADA, Section 508 or any other standard or
     law. It makes mistakes: in December 2026 AI graders confirmed an error that would mislead a student on 23
-    of 840 typed pages over six tests, 1 of 170 in the last. The tool had asked about 2 of the 23. In two
+    of 840 typed pages over six tests (1 of 170 in the last); the tool had asked about 2 of the 23. In two
     tests there was no clear difference from a current chatbot.</li>
   <li>Its checks look at structure, not meaning. It has not been tested by listening with NVDA,
     JAWS or VoiceOver. No accessibility conformance report (VPAT) is published yet (one is in
     preparation) and there has been no independent security test.</li>
-  <li>Scanned and handwritten pages convert only on request, and the instructor must compare each with
+  <li>Scanned and handwritten pages convert only on request; the instructor must compare each with
     the original. {% include "_handwriting_accuracy.html" %} Chemistry is the weakest area.</li>
 </ul>
 

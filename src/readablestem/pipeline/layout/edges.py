@@ -20,6 +20,8 @@ from readablestem.core.types import BBox, Element
 from readablestem.pipeline.layout.access import TEXT_FLAGS, _cached_page, padded
 
 SHARE = 0.6  # of a line's letters, in one run, must be the block's: a formula is written otherwise
+START = 10  # letters a caption's first line shares with the caption: more than "Figure 2.11"
+LEADING = 0.8  # of a line's height: the most white between two lines of one caption
 GAP = 1.0  # pt around a line's letters that count as the line's (their soft edges)
 ZOOM = 4.0  # the page is drawn at this scale to see what a strip holds
 FLAT = 24  # levels between the lightest and the darkest pixel of a flat ground
@@ -38,36 +40,66 @@ def _found(line: str, words: str) -> range | None:
     return range(match.b, match.b + match.size) if match.size >= SHARE * len(line) else None
 
 
+def _begins(line: str, caption: str) -> int:
+    """How many letters of the caption the line begins with: all of its own ("Fig. 7."), or
+    `START` and more (what follows may be written otherwise, with a formula), else none."""
+    same = next((i for i, (a, b) in enumerate(zip(line, caption, strict=False)) if a != b), None)
+    if same is None:
+        same = min(len(line), len(caption))
+    return same if same >= min(START, len(caption)) or 4 <= same == len(line) else 0
+
+
+def _caption_lines(lines: list[tuple[pymupdf.Rect, str]], caption: str) -> list[pymupdf.Rect]:
+    """The lines the caption is printed in: the one that begins as the caption does, then those
+    close below that carry it on. Only that one block, because a graph's axis has a name the
+    caption has too ("time (s)"), and it stands elsewhere. Pictures side by side can have the
+    same caption: each place it begins is one."""
+    begins = [_begins(letters, caption) for _, letters in lines]
+    best = max(begins, default=0)
+    ordered = sorted(lines, key=lambda line: (line[0].y0, line[0].x0))
+    out: list[pymupdf.Rect] = []
+    for (first, _), same in zip(lines, begins, strict=True):
+        if not best or same != best:
+            continue
+        out.append(first)
+        last, reached = first, 0
+        for box, letters in ordered:
+            level = min(box.y1, last.y1) - max(box.y0, last.y0) > last.height / 2
+            beside = level and 0 <= box.x0 - last.x1 + GAP < 2 * last.height
+            below = -last.height / 2 <= box.y0 - last.y1 < last.height * LEADING
+            if box == first or not (beside or (below and box.x0 < last.x1 and box.x1 > last.x0)):
+                continue
+            if box.y0 < first.y0 - first.height / 2:
+                continue
+            at = _found(letters, caption)
+            if at and at.start > reached:
+                out.append(box)
+                reached = at.start
+            elif beside:  # the caption of the picture beside
+                continue
+            last = box  # (a line written otherwise, with a formula, is stepped over)
+    return out
+
+
 def _placed_lines(
     page: pymupdf.Page, region: pymupdf.Rect, element: Element, others: Iterable[Element]
 ) -> list[pymupdf.Rect]:
     """The text lines in `region` that are in the file as another block's words or as the
-    element's own caption (not a label of the drawing whose words a longer line of the caption
-    has too)."""
+    element's own caption."""
+    lines = [
+        (pymupdf.Rect(line["bbox"]), letters)
+        for block in page.get_text("dict", flags=TEXT_FLAGS)["blocks"]
+        for line in block.get("lines", [])
+        if (letters := _letters("".join(span["text"] for span in line["spans"])))
+    ]
     blocks = [(pymupdf.Rect(o.bbox), _letters(o.text)) for o in others if o.text]
-    caption = _letters(element.caption)
-    captioned: list[tuple[pymupdf.Rect, range]] = []
-    out: list[pymupdf.Rect] = []
-    for block in page.get_text("dict", flags=TEXT_FLAGS)["blocks"]:
-        for line in block.get("lines", []):
-            box = pymupdf.Rect(line["bbox"])
-            letters = _letters("".join(span["text"] for span in line["spans"]))
-            if not letters:
-                continue
-            if at := _found(letters, caption):
-                captioned.append((box, at))
-            middle = pymupdf.Point((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2)
-            if box.intersects(region) and any(
-                middle in owner and _found(letters, words) for owner, words in blocks
-            ):
-                out.append(box)
-    for box, at in captioned:
-        inside = any(
-            len(r) > len(at) and r.start <= at.start and at.stop <= r.stop for _, r in captioned
-        )
-        if box.intersects(region) and not inside:
-            out.append(box)
-    return out
+    out = [
+        box
+        for box, letters in lines
+        if any((box.tl + box.br) / 2 in owner and _found(letters, words) for owner, words in blocks)
+    ]
+    out += _caption_lines(lines, _letters(element.caption)) if element.caption else []
+    return [box for box in out if box.intersects(region)]
 
 
 def _flat(page: pymupdf.Page, strip: pymupdf.Rect, lines: list[pymupdf.Rect]) -> bool:

@@ -78,6 +78,8 @@ def test_a_note_on_a_box_stands_apart_and_says_no_more_than_the_page():
         + "<ol><li>True</li><li>False</li></ol>"
         + tn("The question below and its two options are in a separate box.")
         + "<p>Name the stage.</p>"
+        + tn("The next part, Sample Proof, is in a box.")
+        + "<h2>Worked by hand</h2><p>Add both sides.</p>"
         + tn("An empty box for the answer.")
         + "</page_html>"
     )
@@ -90,5 +92,7 @@ def test_a_note_on_a_box_stands_apart_and_says_no_more_than_the_page():
     assert "List, 2 items" in " ".join(said)  # a note between two items does not end their list
     assert not any("Teacher Support, is" in s for s in said)  # its own heading says it
     assert "Transcriber's note: The next part is in a box. end note" in said
+    # (a name that is not in the heading is said nowhere else)
+    assert "Transcriber's note: The next part, Sample Proof, is in a box. end note" in said
     assert "Transcriber's note: An empty box for the answer. end note" in said  # says more
     assert any(s.endswith("False") for s in said) and "Name the stage." in said

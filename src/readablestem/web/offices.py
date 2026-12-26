@@ -51,11 +51,12 @@ class DataItem:
     The page's two tables (by kind of data, and by company) and the one-page summary are all
     written from the list `data_items` builds, so they cannot name different data, different
     companies or different times. `sent_to` holds company names from `web.recipients`, the
-    host first (it stores everything below except page views); `kept` is how long, in words."""
+    host first (it stores everything below); `kept` is how long, in words."""
 
     label: str
     sent_to: tuple[str, ...]
     kept: str
+    brief: str = ""  # a short name for the one-page summary, where `label` is a sentence
 
 
 # What each model company says about keeping API requests (the long wording is in
@@ -86,7 +87,7 @@ def data_items(context: dict[str, Any]) -> list[DataItem]:
     # One row per kind of material sent to a model, in the privacy page's words
     # (web/recipients.py `sent_material`).
     items += [
-        DataItem(m.what, ("Railway", *m.to), f"{same}. {with_company(m.to)}")
+        DataItem(m.what, ("Railway", *m.to), f"{same}. {with_company(m.to)}", m.label)
         for m in context["sent_material"]
     ]
     items += [

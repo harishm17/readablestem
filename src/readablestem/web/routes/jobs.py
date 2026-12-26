@@ -1998,10 +1998,10 @@ def job_page_context(
             counted = export_store.note_of(session, job_id, job.result_version, "docx")
         context["word_as_words"] = counted or 0
         context["word_as_words_known"] = counted is not None
-    # A new account's money does not cover the pages: said while the document waits (once it is
-    # read, the money left has paid for pages that are not counted as done yet).
+    # A new account's money does not cover the pages: said while the document waits for its first
+    # reading (after that, pages are read that cost nothing more, and their number is not known).
     context["part_read"] = ""
-    if job.is_owner and job.status == JobStatus.QUEUED:
+    if job.is_owner and job.status == JobStatus.QUEUED and not job.model_calls:
         with session_scope(get_ctx(request).factory) as session:
             covered = pages_covered(get_ctx(request), session, user)
         again = time_tag(next_day_start(utcnow()))

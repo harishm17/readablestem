@@ -228,8 +228,9 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
     ]
     unfinished = any(r["state"] in {"waiting", "converting"} for r in rows)
     ready = sum(r["state"] == "ready" for r in rows)
-    # (of a document being read, the money left has paid for pages not counted as done yet)
-    unread = sum(r.pages for r in listing.rows if r.state is not None and r.state.key == "waiting")
+    # (of a document read before, or being read, some pages cost nothing more)
+    waiting = [r for r in listing.rows if r.state is not None and r.state.key == "waiting"]
+    unread = sum(r.pages for r in waiting if not r.begun)
     return {
         "elapsed": _elapsed(minutes) if began else "",
         "next_step": {"text": "", "href": "", "label": "", **_next_step(rows)},

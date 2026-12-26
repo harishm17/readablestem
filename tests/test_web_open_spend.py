@@ -30,7 +30,7 @@ from readablestem.core.budget import BudgetExceeded
 from readablestem.models.fake import FakeVisionClient
 from readablestem.web import db, reread
 from readablestem.web.database import utc_today
-from readablestem.web.db import QuotaDay, SpendDay, User, session_scope
+from readablestem.web.db import Job, QuotaDay, SpendDay, User, session_scope
 from readablestem.web.spend import DbSpendGuard, PersonExhausted, PoolExhausted
 
 OPEN = "open"
@@ -257,6 +257,9 @@ def test_a_new_account_is_told_what_its_money_covers_and_an_invited_one_is_not(t
         assert covered(client, "/app") < whole
         long = job_id_from(upload(client, make_pdf(whole)))
         assert 'id="part-read-note"' in client.get(f"/jobs/{long}").text
+        with session_scope(env.ctx.factory) as session:  # waiting again, some of it read before
+            session.get(Job, long).model_calls = 3
+        assert 'id="part-read-note"' not in client.get(f"/jobs/{long}").text
         env.allow(BOB)
         invited = env.client()
         login(invited, BOB)

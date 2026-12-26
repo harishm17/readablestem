@@ -28,7 +28,8 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("opened_at", sa.DateTime(timezone=True), nullable=True))
     op.execute(
         "UPDATE jobs SET opened_at = (SELECT max(created_at) FROM review_edits"
-        " WHERE review_edits.job_id = jobs.id) WHERE status = 'done'"
+        " WHERE review_edits.job_id = jobs.id AND review_edits.action != 'carried')"
+        " WHERE status = 'done'"
     )
 
 

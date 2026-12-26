@@ -224,13 +224,19 @@ the student's page too, and is said to be approximate. The marks it makes where 
   - **Lost lines are put back, with one required decision for the page** (`layer_lost`, reason
     `text.lines_missing`, notice `lines_missing`). A line is lost when the page lacks, in any
     order, `LOST_WORDS` (3) ordinary words of it, and no element that cites it has as many words
-    of its own (a PDF can store other letters than it prints). An ordinary word has four or more letters and no digit, in any alphabet; in a
-    script with no spaces each letter counts as part of one. Accents, ligatures, words split or
-    joined, and the names the LaTeX writes as commands make no difference. The words go
-    back as paragraphs beside the line before them, each with its crop. What the reader says it left out
-    (`left_out`) is held to the same rule, but for a line that repeats in the document or stands
-    in the margin. Not lost: a running head or foot (by the reader's word, or because another page
-    has the same line), a figure's label or line its description holds, and a line in a font whose words are mostly read otherwise across the document.
+    of its own (a PDF can store other letters than it prints). An ordinary word has four or more
+    letters and no digit, in any alphabet; in a script with no spaces each letter counts as part
+    of one. Accents, ligatures, words split or joined, and the names the LaTeX writes as commands
+    make no difference. One ordinary word is enough for a line that no element cites, most of whose
+    words are missing ("4. Define momentum."), and for a line of a table's cell that is missing
+    whole. A line that is printed more than once is on the page as many times. Fewer than three
+    missing words of a line that is cited are not reported: they are too often a formula's names,
+    and a line that is only a formula is not checked here.
+    The words go back as paragraphs beside the line before them, each with its crop. What the
+    reader says it left out (`left_out`) is held to the same rule, but for a line that repeats in
+    the document or stands in the margin. Not lost: a running head or foot (by the reader's word,
+    or because another page has the same line), a figure's label or line its description holds, and
+    a line in a font whose words are mostly read otherwise across the document.
   - **A word dropped inside a line** is put back (`layer_restored`) only when the layer's own words
     stand on both sides in one line, in one plain paragraph or list item that cites that line, with
     no maths letter in the slice. It gets a "layer" note, with a power printed as `x^2` and never
@@ -245,12 +251,9 @@ the student's page too, and is said to be approximate. The marks it makes where 
   text") and never in the student's file, and the job page counts the pages that have one
   (`layer_words_noted`, optional). A page the check cannot judge is left as built and counted
   (`layer_skipped_failed`). The record also has the letters compared (`layer_letters`) and the time
-  (`layer_ms`). On the 45 open example files (100 pages) it reports no page. On 688 real
-  pages it was tightened on it reports 10, none of them a loss of the document's own content (a foreign
-  slide's foot and labels, a publisher's line). A line that no element cites, most of whose words are
-  missing, is reported with one ordinary word ("4. Define momentum."): of 345 elements of one or two
-  words taken away on 135 pages it found 201, and of 1,106 longer ones 997. A line that is cited is
-  reported from three missing words on: fewer are too often a formula's names.
+  (`layer_ms`). On the 45 open example files (100 pages) it reports no page. On 715 saved real
+  pages it reports 8, none of them a loss of the document's own content (a slide's foot, labels of a
+  picture, a list set in an odd font).
 
 ## The second look
 

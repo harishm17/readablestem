@@ -226,10 +226,11 @@ def test_a_figures_picture_is_cut_clear_of_the_text_beside_it():
         page.draw_rect(art, color=(0, 0, 0), fill=(0, 0, 0))
         page.insert_text((150, 116), "time in seconds", fontsize=9)
         page.insert_text((90, 212), "Figure 4 The sled and its forces", fontsize=9)
+        page.insert_text((90, 223), "against its time in seconds", fontsize=9)
         return doc.tobytes()
 
     figure = element((80, 98, 300, 210)).model_copy(
-        update={"caption": "Figure 4 The sled and its forces"}
+        update={"caption": "Figure 4 The sled and its forces against its time in seconds"}
     )
     text = "The sled slows down as shown in the picture. Its time in seconds is measured."
     above = Element(
