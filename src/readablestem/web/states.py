@@ -116,6 +116,9 @@ TABLE: dict[str, Row] = {
     "being_checked": Row("Being checked", NEEDS_YOU, True),
     "partly_converted": Row("Partly converted", GAPS, True),
     "ready": Row("Ready to post", DONE, True),
+    # Would be "ready" or "ready_remains", but nobody who can review it has opened its pages or
+    # its preview (`jobs.opened_at`): the tool finished, which is not a check.
+    "not_checked": Row("Converted, not checked yet", GAPS, True),
     # Finished with no decision open, but some lines hold it until a person has looked
     # (`core.page_checks`, `holds`): the message lists every one. A document already shared
     # stays shared.
@@ -128,7 +131,7 @@ TABLE: dict[str, Row] = {
 }
 # The finished states with no decision open and no gap note: their message is the
 # summary's (`pipeline.checked`) and the notices', never a template's.
-READY_KEYS = frozenset({"ready", "ready_remains", "look_first"})
+READY_KEYS = frozenset({"ready", "ready_remains", "look_first", "not_checked"})
 # The states that have something to keep, so "Keep for 7 days" is offered (F-316).
 KEEPS = READY_KEYS | {"needs_decisions", "not_finished", "partly_converted"}
 # Gap notes of parts nobody has read yet, because the service or the day's budget stopped first.
@@ -292,6 +295,7 @@ class Facts:
     given_back: int = 0
     lease_until: datetime | None = None
     is_sample: bool = False
+    opened: bool = False  # somebody who can review it has opened the converted file
     deleted: bool = False
     deleted_on: datetime | None = None
     image_pages: bool = False  # the box "Convert scanned or handwritten pages" was checked
@@ -317,6 +321,7 @@ class Facts:
             given_back=job.given_back or 0,
             lease_until=job.lease_until,
             is_sample=bool(job.is_sample),
+            opened=job.opened_at is not None,
             image_pages=bool(job.image_pages),
             cancel_requested=job.cancel_requested_at is not None,
             rerun_version=job.rerun_version,
@@ -838,6 +843,9 @@ def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | Non
             (*answers, *steps),
             things=checked_words.plural(len(things), "thing"),
         )
+    if not job.opened:
+        remains = checked_words.READY_ALL if counts.whole else counts.remains
+        return _make("not_checked", _said(remains, words.NOT_OPENED), steps)
     if counts.whole:
         return _make("ready", checked_words.READY_ALL, steps)
     # Not known to be whole (no summary), or a part is a picture, a page is left out or a
@@ -863,6 +871,7 @@ _COLUMNS = (
     Job.given_back,
     Job.lease_until,
     Job.is_sample,
+    Job.opened_at,
     Job.open_decisions,
     Job.state_facts,
     Job.cancel_requested_at,
@@ -935,6 +944,7 @@ def load(
             given_back=r.given_back or 0,
             lease_until=r.lease_until,
             is_sample=bool(r.is_sample),
+            opened=r.opened_at is not None,
             cancel_requested=r.cancel_requested_at is not None,
         )
         out[r.id] = state_of(facts, counts, context=context)

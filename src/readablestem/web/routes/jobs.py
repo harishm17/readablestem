@@ -2884,6 +2884,9 @@ def view(request: Request, job_id: str, user: UserDep) -> Response:
             output.shown,
             lambda job, state: served_html(ctx, session, job, state),
         ).taken
+        job = job_access(session, job_id, user, VIEW)
+        if output.may_take_draft(role_of(session, job, user) or VIEW):
+            job.seen()
     events.record(
         ctx.factory, ctx.settings, user.id, events.HTML_VIEWED, job_ref=job_id, once_per_visit=True
     )

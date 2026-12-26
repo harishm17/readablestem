@@ -1327,6 +1327,7 @@ class Worker:
                 result.notices, office_census.parse(job.office_json), result.origin
             )
             job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
+            job.opened_at = None  # nobody has seen this one yet
             # A job that already had a file (a part tried again, a re-run after a release) has
             # its output changed by this one; the first file is version 1 (WS20.1).
             had_output = job.has_html

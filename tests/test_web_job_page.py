@@ -100,15 +100,34 @@ def test_a_job_stopped_early_says_so_in_the_title_status_and_results(web):
     assert 'id="partial-note"' in html
 
 
-def test_a_page_a_cap_stopped_the_reader_before_is_named_as_left_to_the_rules(web):
+@pytest.mark.parametrize("code", ["page_reader_stopped", "reader_limit_reached"])
+def test_a_page_a_cap_stopped_the_reader_before_is_named_as_left_to_the_rules(web, code):
     """Every item was converted, but the model did not read one page: the job says which, and
     never that nothing was left."""
-    left = Notice(code="page_reader_stopped", page=0, review="optional")
+    left = Notice(code=code, page=0, review="optional")
     job_id = convert(web, stopped_by="budget_daily", notices=[left])
     assert web.job(job_id).error_code == "budget_daily"
     text = page_text(web.browser.get(f"/jobs/{job_id}").text)
     assert "Page 1 was not read by the model" in text
     assert "equations and figures were not converted" not in text
+
+
+def test_a_finished_file_is_ready_to_post_once_opened_and_the_reader_notes_are_listed(web):
+    """Nothing to decide is not a check: until somebody opens the file the page says nobody has,
+    and what the page reader told the reviewer is listed there, the exam choice first."""
+    result = web.converter.output.result
+    result.elements = [e for e in result.elements if e.kind == "heading"]
+    slip, exam = "Problem 14 <b>reads</b> oddly.", "This is a midterm but the exam option is off."
+    job_id = convert(web, fixes=[], reader_notes={0: [slip, exam], 1: [slip]})
+    html = web.browser.get(f"/jobs/{job_id}").text
+    assert title(html).startswith(states.TABLE["not_checked"].label)
+    assert "flagged nothing" not in page_text(html)
+    notes = section(html, "worth-checking-heading")
+    assert "&lt;b&gt;reads" in notes and "Pages" in notes and "page=2#page-view" in notes
+    assert notes.index("exam option is off") < notes.index("Problem 14")
+    assert web.browser.get(f"/jobs/{job_id}/view").status_code == 200
+    html = web.browser.get(f"/jobs/{job_id}").text
+    assert title(html).startswith(states.TABLE["ready"].label)
 
 
 def test_a_pdf_with_no_content_says_so_in_the_status_box(web):

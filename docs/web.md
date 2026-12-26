@@ -1466,6 +1466,7 @@ offer and the admin queue (F-213).
 | `not_finished` | Not finished | finished, but the model service or the day's budget stopped before parts were read, and a try is left | Needs you | Convert the missing items, then Review or Download |
 | `partly_converted` | Partly converted | finished, none open, a gap note | Ready | Convert the missing items, or Download |
 | `ready` | Ready to post | finished, none open, no gap note, and the summary says ready (below) | Ready | Download, Share |
+| `not_checked` | Converted, not checked yet | what would be `ready` or `ready_remains`, but nobody who can review it has opened the review, the preview or the listening page since it was converted (`jobs.opened_at`) | Ready | Download, Share |
 | `ready_remains` | Ready | finished, none open, no gap note, but a part is a picture, a page is left out or a structure check failed: the message says which | Ready | Download, Share |
 | `look_first` | Converted: 2 things to look at | finished, none open, no gap note, but lines hold it until a person has looked (`holds` in `core.page_checks`): the message lists every one, then what remains | Ready | See the empty pages or Confirm the language when that is one of them, Download, Share |
 | `sample` | Sample | the recorded sample | its state's | Open |
@@ -2614,8 +2615,8 @@ From top to bottom:
    equation is an image marked "Not converted"."). The polled status links to the first
    decision as soon as the job finishes ("Start the review"), so it is one click from
    finished to deciding. With none open, the state's label (BW1, MF9) and the finish line
-   from the summary ("You reviewed 3 of 5 flagged parts, the last on October 9." or "The
-   tool flagged nothing in this file for review, and nobody has reviewed it."), the
+   from the summary ("You reviewed 3 of 5 flagged parts, the last on October 9." or
+   "No decision was needed in this file, and nobody has reviewed it."), the
    download as the main button, the student version, then **"Where will you post it?"**
    (ux2-lane-a): one flat list of the ways the file leaves the tool, each with its own
    link and the recommended one first. "A course site or any web page (Recommended)" is
@@ -3751,7 +3752,11 @@ the page's card under "Checked against the page's own text" (`web.reading_chips.
 (`inline_text.STUDENT_NOTE_KINDS` is the `look` kind only): they are for checking the
 reading against the PDF, not part of the page. The job page says how many pages have one (notice
 `layer_words_noted`, optional, never a decision, derived from the stored result by
-`notices.from_layer_notes`, so a job converted before the notice shows it too). The note prints
+`notices.from_layer_notes`, so a job converted before the notice shows it too). The page
+reader's own notes to the reviewer (`DocumentResult.reader_notes`) are on the job page the same
+way (`notices.from_reader_notes`): one line, `reader_noted`, with the pages and the notes to open,
+and before it one of their own, `reader_noted_exam`, for notes that say a test was not converted
+as one. The note prints
 the words put back with powers and subscripts as plain `x^2` and never as LaTeX.
 
 ### The list view (`/jobs/{id}/review/list`)

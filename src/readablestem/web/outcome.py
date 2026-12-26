@@ -103,6 +103,9 @@ class Stopped:
 # The outcomes of a page's record (`ImagePageRecord.outcome`) that mean the service stopped it. The
 # page reader writes the outcome of its last call as "model:<outcome>".
 SERVICE_STOPS = frozenset({"api_error", "timeout"})
+# The notices that say it of a page: the spend caps', and the service's.
+LIMIT_NOTICES = frozenset({"page_reader_stopped", "reader_limit_reached"})
+SERVICE_NOTICES = frozenset({"reader_service_failed"})
 
 
 def stopped_pages(result_json: Mapping[str, Any] | None) -> Stopped:
@@ -110,10 +113,10 @@ def stopped_pages(result_json: Mapping[str, Any] | None) -> Stopped:
     finished job, "Convert the missing items", whether a new run replaces an earlier file
     (`cut_short`) and whether the answers already paid for are kept all ask here.
 
-    Read from the page records (`image_pages.per_page`), and for a result without them from the
-    `page_reader_stopped` notices. An answer that came and could not be used is not here: asking
-    again is not known to help. A page kept as a picture that a person has decided about is not
-    here either."""
+    Read from the page records (`image_pages.per_page`) and from the notices that name such a page
+    (`LIMIT_NOTICES`, `SERVICE_NOTICES`). An answer that came and could not be used is not here:
+    asking again is not known to help. A page kept as a picture that a person has decided about is
+    not here either."""
     data = result_json or {}
     service: set[int] = set()
     limit: set[int] = set()
@@ -128,9 +131,12 @@ def stopped_pages(result_json: Mapping[str, Any] | None) -> Stopped:
         elif outcome.startswith("budget_"):
             limit.add(page)
     for notice in data.get("notices") or []:
-        stopped = isinstance(notice, dict) and notice.get("code") == "page_reader_stopped"
-        if stopped and isinstance(page := notice.get("page"), int):
+        if not isinstance(notice, dict) or not isinstance(page := notice.get("page"), int):
+            continue
+        if notice.get("code") in LIMIT_NOTICES:
             limit.add(page)
+        elif notice.get("code") in SERVICE_NOTICES:
+            service.add(page)
     decided = _decided_pages(data)
     return Stopped(tuple(sorted(service - limit - decided)), tuple(sorted(limit - decided)))
 
@@ -505,6 +511,11 @@ CONVERSIONS_PAUSED = (
 WAITING_BUDGET = (
     "Today's conversion budget has been used up, so conversions start again after 00:00 UTC. "
     "Your document stays in the queue and starts then; you can leave this page."
+)
+
+# A finished document nobody has opened (`states`, "not_checked").
+NOT_OPENED = (
+    "Nobody has looked at the converted file yet, so read it through before it goes to students."
 )
 
 # The same while the model service is down (`web.provider_health`): the worker claims nothing.

@@ -614,6 +614,11 @@ NOTICE_MESSAGES: dict[str, str] = {
     "out or in a number, sign or unit: {count}. Missing words were put back; a number, sign or "
     "unit was kept as read. The review page notes each place. Students do not see these notes; "
     "compare each place with the PDF.",
+    "reader_noted": "Notes left while reading, on things to compare with the PDF: {count}. "
+    "Students do not see them.",
+    "reader_noted_exam": "This looks like an exam or quiz, or part of one, and it was not "
+    "converted as one, so a figure description may give an answer away. If students will be "
+    "tested with it, change the exam or quiz choice.",
     "signs_misnamed": "Formulas set in a font that gives some of its signs the wrong name (an "
     "equals sign stored as “¼”, for example): {count}. Those signs were read from the picture and "
     "could not be compared with the PDF's own text.",

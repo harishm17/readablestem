@@ -47,7 +47,8 @@ def outage_result(failed: int, total: int) -> dict:
 
 def test_an_ai_outage_is_not_finished():
     def state(failed: int, total: int) -> states.State:
-        facts = states.Facts(id="j", status="done", result_json=outage_result(failed, total))
+        stored = outage_result(failed, total)
+        facts = states.Facts(id="j", status="done", result_json=stored, opened=True)
         return states.state_of(facts)
 
     outage = state(1, 4)
@@ -67,7 +68,8 @@ def test_a_notice_no_decision_stands_behind_holds_back_ready_to_share():
 
     def state(code: str, review: str) -> states.State:
         result = {"notices": [{"code": code, "review": review}]}
-        return states.state_of(states.Facts(id="j", status="done", result_json=result), whole)
+        facts = states.Facts(id="j", status="done", result_json=result, opened=True)
+        return states.state_of(facts, whole)
 
     assert state("office_comments", "optional").key == "ready"
     # a formula LaTeX could not read has its own decision: the notice is not a second hold

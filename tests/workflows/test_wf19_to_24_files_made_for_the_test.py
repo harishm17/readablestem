@@ -123,12 +123,14 @@ def test_wf19_a_file_cut_off_is_not_ready_until_the_owner_answers_and_the_studen
         f"/jobs/{cut}/cut-off", data={"csrf_token": harness.token(site.browser, f"/jobs/{cut}")}
     )
     assert sent.status_code == 303
+    site.page(f"/jobs/{cut}/review")
     assert state(site, cut) == "Ready"  # may be shared, but never "Ready to post"
     page = harness.words(site.page(f"/jobs/{cut}").xpath("//main")[0])
     assert "Pages 4 to 6 of the PDF are empty" in page and "Every part the tool found" not in page
     assert told in student_text(site, cut).lower()
 
     repaired = made("xref-damaged.pdf", files["xref-damaged.pdf"].make())
+    site.page(f"/jobs/{repaired}/review")
     assert state(site, repaired) == READY
     assert not [n for n in site.result(repaired).notices if n.review == "required"]
     assert "cut off" not in student_text(site, repaired)

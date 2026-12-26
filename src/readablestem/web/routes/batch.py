@@ -148,7 +148,7 @@ def _next_step(rows: list[dict[str, Any]]) -> dict[str, str]:
     if stopped:
         return {"text": f"{_word(stopped, 'document', 'documents')} stopped. Open it to see why."}
     if states.count("ready"):
-        return {"text": "Every document is ready."}
+        return {"text": "Every document is converted."}
     return {}
 
 

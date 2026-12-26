@@ -746,6 +746,8 @@ class NoticeLine:
     # The same notice on several pages, said once (`_one_line_per_repeat`): each page's number
     # and the review screen address of its place there.
     pages: tuple[tuple[int, str], ...] = ()
+    # The page reader's own notes, each with its page's number: document content, like `names`.
+    notes: tuple[tuple[int, str], ...] = ()
 
 
 # Notices whose element's fix is the decision they describe (a table kept as an image, a
@@ -826,6 +828,7 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
     not_read = outcome.not_read_pages(result)
     lists = NoticeLists()
     current = notice_rules.current(result)
+    reader_notes = notice_rules.reader_notes_by_kind(result.reader_notes)
     for notice in current:
         if notice_rules.section(notice) == "handled":
             continue
@@ -859,6 +862,10 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
             )
             first = (report.unread_start,) if report.unread_start else ()
             line = replace(line, text=text, count=1, names=first, lead="The first words not read")
+        if notice.code in reader_notes:
+            noted = tuple((page + 1, text) for page, text in reader_notes[notice.code])
+            places = tuple((n, f"page={n}#page-view") for n in dict.fromkeys(n for n, _ in noted))
+            line = replace(line, notes=noted, count=1, pages=places if len(places) > 1 else ())
         if notice_rules.section(notice) == "worth_checking":
             lists.worth_checking.append(line)
         else:
@@ -866,7 +873,11 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
     lists.not_handled = _one_line_per_repeat(
         _one_line_per_kept_page(lists.not_handled, fixes, labels)
     )
-    lists.worth_checking = _one_line_per_repeat(lists.worth_checking)
+    # The exam choice first: it is about the whole file, and a wrong one can give answers away.
+    lists.worth_checking = sorted(
+        _one_line_per_repeat(lists.worth_checking),
+        key=lambda line: line.code != notice_rules.READER_NOTED_EXAM,
+    )
     lists.handled = handled_lines(current)
     return lists
 

@@ -1493,6 +1493,7 @@ def _load_versioned(request: Request, job_id: str, user: CurrentUser) -> Loaded:
         job = job_access(session, job_id, user, REVIEW)
         require_done(job)
         role = shares.role_of(session, job, user) or REVIEW
+        job.seen()
         # No summary: the review screens count from the result they just read, and only the
         # job page shows the counts `job_view(with_page=True)` makes (a second pass over it).
         view = job_view(session, job, role=role)

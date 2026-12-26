@@ -13,6 +13,11 @@
   pages the model did not read, and offers "Convert the missing items" before any decision. Before, a
   file with no page read could say "Ready to post". What was already paid for is kept for the next
   try, and a new conversion with more pages unread never replaces the file from before it.
+- A finished file nobody has opened says "Converted, not checked yet". It says "Ready to post" once
+  somebody who can review it has opened the review, the preview or Listen (`jobs.opened_at`).
+- What the page reader told the reviewer is on the job page under "Worth a look", with its pages. A
+  test that was not converted as an exam or quiz is said first. Before, the page said that the tool
+  had flagged nothing.
 
 ## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
 
