@@ -413,22 +413,16 @@ jobs:
           scripts/check_imagemagick_policy.sh "$RUNNER_TEMP/policy.txt" src/readablestem/source/imagemagick-policy.xml
           docker images readablestem --format '{{.Tag}} {{.Size}}'
 
-  # The eval gate holds the code to numbers the code itself made (docs/eval.md, "The gate
-  # measures the code as it is"). Two checks, both at no cost and with no model:
-  #
-  # 1. The reports of the tasks that call no model (headings, tables-local) must have been
-  #    made by this pipeline version (`--require-current`) and must not have regressed
-  #    against their baselines. Equations, figures and document cost money to re-make: their
-  #    reports are historical records here, re-made by hand (docs/eval.md).
-  # 2. When the change touches the pipeline, the burden replay (`eval burden`) converts the
-  #    corpus's public files from the recorded answers, as the worker does. Every page must say
-  #    exactly what `data/eval/burden-corpus.json` holds (headings, words, spoken formulas) and
-  #    every upload must ask for exactly its decisions. A difference is printed,
-  #    and fails unless the record is re-made in the same PR (`eval burden --out`, on a machine
-  #    that has the kept-out answers). The files whose answers are kept out of the repository
-  #    are not replayed here, and are compared where they are.
+  # The eval gate holds the code to what the code itself made (docs/eval.md, "`eval burden`"),
+  # at no cost and with no model. When a change touches the pipeline, the burden replay
+  # converts the corpus's public files from the recorded answers, as the worker does. Every
+  # page must say exactly what `data/eval/burden-corpus.json` holds (headings, words, spoken
+  # formulas) and every upload must ask for exactly its decisions. A difference is printed, and
+  # fails unless the record is re-made in the same PR (`eval burden --out`, on a machine that
+  # has the kept-out answers). The files whose answers are kept out of the repository are not
+  # replayed here, and are compared where they are.
   eval-gate:
-    name: eval gate (reports made by this code, replay of the committed record)
+    name: eval gate (replay of the committed record)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -444,13 +438,6 @@ jobs:
           enable-cache: true
       - name: Install (locked)
         run: uv sync --locked
-      - name: Fail if a no-model report was not made by this code, or regressed
-        run: |
-          set -euo pipefail
-          for task in headings tables-local; do
-            uv run readablestem eval gate --require-current \
-              --current "data/eval/latest-${task}.json" --baseline "data/eval/baseline-${task}.json"
-          done
       # A pull request replays only when it changes what the replay reads: the package
       # (the web app aside), the corpus's recorded answers, the record or the lockfile.
       # main and a manual run always replay.

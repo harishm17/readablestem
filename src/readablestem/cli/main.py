@@ -19,7 +19,6 @@ from readablestem.cli import convert, eval_cli, ops, serve
 from readablestem.cli import devset as devset_cli_reg
 from readablestem.cli import export as export_cli
 from readablestem.cli import heldout as heldout_cli
-from readablestem.cli import layout_gold as layout_gold_cli
 from readablestem.cli import proof as proof_cli
 from readablestem.cli.args import error as _error
 from readablestem.cli.args import positive_int as _positive_int
@@ -332,7 +331,6 @@ def build_parser() -> argparse.ArgumentParser:
     verify.set_defaults(func=_cmd_gold_verify)
 
     devset_cli_reg.register(gold)
-    layout_gold_cli.register(gold)
 
     evaluate = sub.add_parser("eval", help="score predictions").add_subparsers(
         dest="eval_command", required=True

@@ -140,15 +140,6 @@ class Converted:
     # wrong place, what each output held and the outputs that could not be built. None
     # when the replay was not asked to build them.
     outputs: dict[str, Any] | None = None
-    # The reading-order counts of each gold page (`eval.order.score_document`, without the
-    # `detail`, which holds the document's words), under `elements` for what the pipeline
-    # holds and under `html` for the page a student is given. None when the file has no
-    # gold, and in a record made before this was kept.
-    order: dict[str, list[dict[str, Any]]] | None = None
-    # The same counts by the scorer a bar written before the current one is held to
-    # (`eval.order.BAR_VERSION`), from the same conversion, so that one run reports both.
-    # None when `order` is, and in a record made before this was kept.
-    order_bar: dict[str, list[dict[str, Any]]] | None = None
     # How many formulas the conversion accepted with nothing to hold them against, and why
     # (`held_against_nothing`). Counts only. None in a record made before this was kept.
     not_compared: dict[str, Any] | None = None
@@ -156,10 +147,6 @@ class Converted:
     # file may be in the repository, else a hash and counts. None in a record made before this
     # was kept.
     content: list[dict[str, Any]] | None = None
-    # What the page order step did when the replay turned it on (`pipeline.page_order`,
-    # `eval order --model-order`): its summary's counts, and the requests of the other steps
-    # that were refused. Counts only. None when it was off.
-    page_order: dict[str, Any] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self) | {"facts": self.facts.model_dump(mode="json")}
@@ -405,71 +392,10 @@ def _table_search_stopped(facts: StepFacts | None) -> bool:
     )
 
 
-def order_rows(
-    entry_id: str, pdf: bytes, result: DocumentResult
-) -> tuple[dict[str, list] | None, dict[str, list] | None]:
-    """The reading-order counts of a corpus file's gold pages against a conversion of it
-    (`order_of`), by the current scorer and by the bar's (`order_of`'s `bar`); both None when
-    the file has no gold."""
-    entry = corpus.load_manifest()[entry_id]
-    if not entry.gold:
-        return None, None
-    gold = corpus.load_gold(entry, pdf)
-    return order_of(gold, pdf, result), order_of(gold, pdf, result, bar=True)
-
-
-def order_of(
-    gold: dict[str, Any], pdf: bytes, result: DocumentResult, *, bar: bool = False
-) -> dict[str, list]:
-    """The reading-order counts of each gold page (`eval.order.score_document`) against a
-    conversion of its file: under `elements` for what the pipeline holds and under `html`
-    for the page a student is given. The `detail` of a row holds the document's words and
-    is left out. Each gold page is given the lines printed in its margins, so that a
-    running head that is read is counted as furniture. Heading levels are counted for the
-    student page only: the pipeline's elements carry none. `bar`: by the version of the
-    scorer a bar written before the current one is held to (`order.BAR_VERSION`)."""
-    import pymupdf
-
-    from readablestem.eval import formula_presence, order
-    from readablestem.gold import layout_gold
-
-    with pymupdf.open(stream=pdf, filetype="pdf") as opened:
-        pages = [
-            page | {"margins": layout_gold.margin_lines(opened[page["page"] - 1])}
-            for page in gold["pages"]
-        ]
-    gold = gold | {"pages": pages}
-    scorer = order.BAR_VERSION if bar else order.VERSION
-    heard = {
-        "elements": order.elements_from_result(result.elements),
-        "html": order.elements_from_html(result.html, scorer),
-    }
-    made = {
-        source: [
-            {key: value for key, value in row.items() if key != "detail"}
-            for row in order.score_document(
-                gold,
-                pages,
-                levels=source == "html",
-                scorer=scorer,
-            )
-        ]
-        for source, pages in heard.items()
-    }
-    if not bar:  # what the student page holds of the formulas the gold's pages carry
-        formulas = formula_presence.score_document(
-            gold, pdf, heard["html"], result.html, scorer=scorer
-        )
-        for row in made["html"]:
-            row.update(formulas.get(row["page"], {}))
-    return made
-
-
 def convert(upload: Upload, settings: Settings, *, outputs: bool = False) -> Converted:
     """Convert one upload in a conversion process, as a job is converted, and measure it.
     `outputs`: also build every file a student is given and audit it (`eval.outputs`).
-    That, and the reading-order counts of a file with gold (`order_rows`), come after the
-    measuring, so the seconds and the memory are the conversion's alone."""
+    That comes after the measuring, so the seconds and the memory are the conversion's alone."""
     from readablestem.web.isolated_convert import convert_isolated
 
     job = _job(upload, settings)
@@ -504,7 +430,6 @@ def convert(upload: Upload, settings: Settings, *, outputs: bool = False) -> Con
         from readablestem.eval.outputs import audit_document
 
         audit = audit_document(result)
-    rows, bar_rows = order_rows(upload.entry, pdf, result)
     return Converted(
         upload.name,
         pages=result.stats.pages,
@@ -526,8 +451,6 @@ def convert(upload: Upload, settings: Settings, *, outputs: bool = False) -> Con
         decisions=[asdict(decision) for decision in triage.decisions(result)],
         optional=sorted(f.element_id for f in result.fixes if triage.tier_for(f) == "optional"),
         outputs=audit,
-        order=rows,
-        order_bar=bar_rows,
         error=TABLE_SEARCH_STOPPED if _table_search_stopped(facts) else "",
         not_compared=held_against_nothing(result),
         content=content.pages_of(result, in_clear=corpus.load_manifest()[upload.entry].may_commit),
@@ -722,14 +645,12 @@ def record(
     settings: Settings,
     metrics: dict[str, Any],
     *,
-    of_set: dict[str, Any] | None = None,
     source: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
     """A report of a measured replay: what it says about itself, then its figures under
-    `metrics`, the shape `readablestem eval bar` reads. `of_set`: the `set` and the `split`
-    of a run that is not of the corpus. `source`: the state of the source when the run began
-    (`run_record.source_state`), for a run that itself writes a tracked file."""
-    return stamps(measured, settings, of_set=of_set, source=source) | {"metrics": metrics}
+    `metrics`, the shape `readablestem eval bar` reads. `source`: the state of the source when
+    the run began (`run_record.source_state`)."""
+    return stamps(measured, settings, source=source) | {"metrics": metrics}
 
 
 def header(record: dict[str, Any]) -> list[str]:
@@ -739,7 +660,7 @@ def header(record: dict[str, Any]) -> list[str]:
 
     chosen = record.get("split") or {}
     lines = [
-        f"Set: {record.get('set') or 'the corpus'}, a {chosen.get('name')} set of "
+        f"Set: the corpus, a {chosen.get('name')} set of "
         f"{chosen.get('documents')} documents "
         f"({str(chosen.get('set_sha256'))[:12]}). Pipeline {record.get('pipeline_version')}, "
         f"commit {record.get('commit')}.",
@@ -771,28 +692,24 @@ def stamps(
     measured: Iterable[Converted],
     settings: Settings,
     *,
-    of_set: dict[str, Any] | None = None,
     source: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
     """What a report of a measured replay says about itself (`eval.split`): the documents and
     their side, the settings, the code, and the steps that stopped before they were done
-    (a step stopped by a clock gives another result on a busier machine). `of_set`: the
-    `set` and the `split` of a run that is not of the corpus."""
+    (a step stopped by a clock gives another result on a busier machine)."""
     from readablestem.eval import run_record, split
     from readablestem.ops import profile
     from readablestem.pipeline.run import PIPELINE_VERSION
 
     measured = list(measured)
-    if of_set is None:
-        manifest = corpus.load_manifest()
-        names = sorted({done.upload.split("+")[0] for done in measured})
-        hashes = {name: manifest[name].sha256 or manifest[name].builder for name in names}
-        # Every corpus file has been read while the readers were built.
-        chosen = split.Split(seed="corpus", development=tuple(names), held_out=(), hashes=hashes)
-        of_set = {"split": chosen.stamp(split.DEVELOPMENT)}
+    manifest = corpus.load_manifest()
+    names = sorted({done.upload.split("+")[0] for done in measured})
+    hashes = {name: manifest[name].sha256 or manifest[name].builder for name in names}
+    # Every corpus file has been read while the readers were built.
+    chosen = split.Split(seed="corpus", development=tuple(names), held_out=(), hashes=hashes)
     sha, dirty = source or run_record.source_state(corpus.REPO)
     return {
-        **of_set,
+        "split": chosen.stamp(split.DEVELOPMENT),
         "profile": profile.stamp(settings),
         "pipeline_version": PIPELINE_VERSION,
         "commit": sha + ("+changes" if dirty else ""),

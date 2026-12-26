@@ -181,7 +181,6 @@ _ANSWER_PATTERNS = (
 
 ANTHROPIC_REPORTS = (
     "latest-equations.json",
-    "latest-headings.json",
     "latest-figures.json",
     "latest-document.json",
 )
@@ -206,7 +205,7 @@ PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     "figure_exam_part": ("latest-figures.json", "latest-document.json"),
     "judge_figure": ("latest-figures.json",),
     "judge_long_description": ("latest-figures.json",),
-    "table": ("latest-tables-local.json", "latest-document.json"),
+    "table": ("latest-document.json",),
     # The scanned and handwritten pages pass is not in the document task's sections (typed
     # PDFs), so its report is the practice-set run of the pass itself (docs/eval-handwriting.md).
     "image_page": ("latest-image-pages.json",),

@@ -158,7 +158,6 @@ build the `Dockerfile` and give it a Postgres database and those settings.
 | `make check` | ruff and the offline test suite | nothing |
 | `make ci-local` | what CI's static and pytest jobs run (static on 3.12 and 3.14) | nothing |
 | `make reproduce` | checks every answer-key file against its manifest, checks that each committed report was scored against that data, shows the scorer's ceiling, and prints the committed numbers (read from file, not re-run) | a few seconds; no key, no network |
-| `make reproduce-rerun` | also re-runs the two tasks that call no model (headings and tables) and compares them with the committed reports | network on the first run, Chromium, two font packages ([docs/development.md](docs/development.md)) |
 | `make proof`, at the tag `proof-heldout-2026-10` | replays the recorded held-out run, the chatbot and parser arms included, and writes `PROOF.md` byte for byte | about ten minutes; no key, no network after a 7.5 MB model download ([docs/proof.md](docs/proof.md)) |
 
 The model numbers cost money to make and differ a little on every run, so `make reproduce` does

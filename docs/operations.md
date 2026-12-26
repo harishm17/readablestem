@@ -843,7 +843,7 @@ Nothing it prints is document content.
 | `dependency-audit` | `pip-audit` over the exported lock (all groups and extras); any known vulnerability fails the job. An unfixable one needs a commented ignore entry in the workflow |
 | `CodeQL` (own workflow) | CodeQL for Python and GitHub Actions on push to main and weekly |
 | `docker` | Builds the image production deploys (no push; `INSTALL_LATEXML=true`, as on Railway) and checks the entry point, the non-root user, LaTeXML and ImageMagick's locked-down policy |
-| `eval-gate` | `readablestem eval gate --require-current` for the two tasks that need no model, `headings` and `tables-local`: `data/eval/baseline-<task>.json` against its `latest-<task>.json`. The tasks that call a model are measured by hand (docs/eval.md). Fails on a regression, a changed judge, or a latest report the current prompts did not produce |
+| `eval-gate` | When a change touches the package: `readablestem eval burden --against data/eval/burden-corpus.json --same`, a replay of the corpus from its recorded answers. Fails when a page says something else, or an upload asks for other decisions, than the committed record has (docs/eval.md, "The replay record, and CI"). The tasks that call a model are measured by hand |
 | `secret-scan` | gitleaks over the full history |
 
 Every action is pinned to a commit SHA with its tag in a comment; Dependabot proposes

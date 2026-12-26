@@ -25,9 +25,8 @@ that document.
 An output that could not be built is not a count: it is named with its code (`failed`), and
 nothing is said about what it would have held.
 
-Nothing here gates a release or changes an output. The counts are a baseline and a lane of
-the quality ledger. The corpus is a development set, chosen to cover kinds of document and
-not as a sample of what people upload.
+Nothing here gates a release or changes an output. The counts are a baseline. The corpus is a
+development set, chosen to cover kinds of document and not as a sample of what people upload.
 """
 
 from __future__ import annotations

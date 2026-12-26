@@ -3666,15 +3666,6 @@ headings are still the rules' (font size, numbering, outline): a level belongs t
 outline, and the call sees one page. A footnote keeps its size and position gate, which stops
 body text the model named a footnote.
 
-**Measuring it again with no spend.** `readablestem eval order --set NAME --model-order`
-converts a layout gold set with this step and answers the page order's requests from a
-recording (`<cache>/layout-gold/NAME-order-answers.jsonl`, or `--order-answers FILE`),
-replayed offline; every other model step is refused and counted, as with no model. A request
-the recording does not hold is counted as a miss and the rules read that page. `--live
---max-usd N` asks the model for the answers the recording lacks and adds them to it, one
-document at a time, up to `N` dollars for the whole run (the cap bounds reservations, not
-spend: set it several times the expected cost).
-
 ## Errors
 
 `LayoutError.code` is a category, safe to log; messages never contain document text.
