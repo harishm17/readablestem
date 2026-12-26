@@ -40,6 +40,12 @@ another view releases the right numbers. The pool's refusal is a `PoolExhausted`
 a `BudgetExceeded("daily")` to everything that handles one (a job stopped by it is stopped
 for the day, like any other daily stop).
 
+**One person's share.** A new account may use at most `open_user_cap_usd`
+(`OPEN_TIER_USER_DAILY_SPEND_CAP_USD`) of the pool a day: what its jobs spent today
+(`quota_days.spent_usd`) and hold now (`spend_holds`). It is read after the UPDATE above, in the
+same transaction: that UPDATE holds the day's row until the commit, so reservations are checked
+one at a time and see each other's holds. Over it, the transaction is undone (`PersonExhausted`).
+
 `largest_reservation_usd(settings)` is the threshold below which the day counts as spent:
 uploads are refused and the worker stops claiming jobs once less than that is left,
 because no element could be converted with it. `conversion_headroom_usd(settings)` is that
@@ -55,15 +61,15 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, case, delete, or_, select, update
+from sqlalchemy import ColumnElement, Select, and_, case, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, Reservation, SpendGuard
-from readablestem.web.access import POOL_OPEN
+from readablestem.web.access import OPEN, POOL_OPEN
 from readablestem.web.database import insert_ignore, rowcount, utc_today
-from readablestem.web.db import QuotaDay, SpendDay, SpendHold, session_scope, utcnow
+from readablestem.web.db import QuotaDay, SpendDay, SpendHold, User, session_scope, utcnow
 
 # Float sums of many small costs drift by ~1e-16; this keeps an exact fit under the cap.
 _EPSILON = 1e-9
@@ -77,6 +83,14 @@ class PoolExhausted(BudgetExceeded):
         cap = "" if cap_usd is None else f" ${cap_usd:.2f}"
         super().__init__("daily", f"open-tier daily spend cap{cap} reached")
         self.pool = POOL_OPEN
+
+
+class PersonExhausted(BudgetExceeded):
+    """This new account has used its own share of the pool for today (the pool and the day's
+    cap have room). Scope "daily", like `PoolExhausted`."""
+
+    def __init__(self, cap_usd: float) -> None:
+        super().__init__("daily", f"daily spend cap ${cap_usd:.2f} of a new account reached")
 
 
 @dataclass(frozen=True)
@@ -120,7 +134,8 @@ class DbSpendGuard:
     `cap_usd=None` (local development without a cap) records spend but never refuses.
     `open_cap_usd` is the open-tier pool inside the cap (see the module docstring); None
     records the pool's spend but never refuses on it. `reserve(..., pool="open")` or
-    `pooled("open")` is how a job of an open-tier account draws on it.
+    `pooled("open")` is how a job of an open-tier account draws on it. `open_user_cap_usd` is
+    the most one such account may use of it a day (None: no limit of its own).
     """
 
     def __init__(
@@ -129,11 +144,13 @@ class DbSpendGuard:
         cap_usd: float | None,
         *,
         open_cap_usd: float | None = None,
+        open_user_cap_usd: float | None = None,
         clock: Callable[[], datetime] = utcnow,
     ) -> None:
         self.factory = factory
         self.cap_usd = cap_usd
         self.open_cap_usd = open_cap_usd
+        self.open_user_cap_usd = open_user_cap_usd
         self._clock = clock
         # Reservation id -> (day, in the open pool): what this process made. The books are
         # `spend_holds`; this only tells a settlement whose row was already released (a hold
@@ -198,7 +215,8 @@ class DbSpendGuard:
 
         With `pool="open"` the same UPDATE also needs room in the open pool and holds there
         too. A refusal is `PoolExhausted` when the day's cap alone would have allowed it,
-        else the usual daily refusal."""
+        else the usual daily refusal. A hold that fits both and takes its owner `user_id` past
+        a new account's own share is undone (`PersonExhausted`)."""
         if amount_usd < 0:
             raise ValueError("reservation must be >= 0")
         if pool not in (None, POOL_OPEN):
@@ -233,6 +251,10 @@ class DbSpendGuard:
                 if in_pool and self._pool_is_the_limit(session, day, amount_usd):
                     raise PoolExhausted(self.open_cap_usd)
                 raise BudgetExceeded("daily", f"daily spend cap ${self.cap_usd:.2f} reached")
+            if in_pool and user_id is not None and self.open_user_cap_usd is not None:
+                used = self._used_by(session, user_id, day)
+                if used + amount_usd > self.open_user_cap_usd + _EPSILON:
+                    raise PersonExhausted(self.open_user_cap_usd)
             # The hold and its record are one transaction: neither exists without the other.
             session.add(
                 SpendHold(
@@ -249,6 +271,55 @@ class DbSpendGuard:
         with self._lock:
             self._holds[reservation.id] = (day, in_pool, user_id)
         return reservation
+
+    @staticmethod
+    def _used_by(session: Session, user_id: str, day: date) -> float:
+        """What `user_id`'s jobs spent on `day` and hold now (one statement, so a settlement
+        that moves an amount from one to the other is seen whole)."""
+        spent = (
+            select(QuotaDay.spent_usd)
+            .where(QuotaDay.user_id == user_id, QuotaDay.day == day)
+            .scalar_subquery()
+        )
+        held = (
+            select(func.sum(SpendHold.amount_usd))
+            .where(SpendHold.user_id == user_id, SpendHold.day == day)
+            .scalar_subquery()
+        )
+        row = session.execute(select(func.coalesce(spent, 0.0), func.coalesce(held, 0.0))).one()
+        return float(row[0]) + float(row[1])
+
+    def left_for_person(self, user_id: str) -> float | None:
+        """What the new account `user_id` can still use of its own share today (None: no such
+        limit). The pool and the day's cap may leave less (`SpendSnapshot.remaining_for`)."""
+        if self.open_user_cap_usd is None:
+            return None
+        with session_scope(self.factory) as session:
+            used = self._used_by(session, user_id, self._today())
+        return max(0.0, self.open_user_cap_usd - used)
+
+    def person_can_start(self, headroom_usd: float) -> ColumnElement[bool]:
+        """For a query that joins `User`: the job's owner is not a new account that has
+        `used_share`. Its queued jobs wait for the next day."""
+        if self.open_user_cap_usd is None:
+            return User.id.is_not(None)
+        used_up = self._share_used(self.open_user_cap_usd - headroom_usd)
+        return or_(User.access_tier != OPEN, ~used_up.where(QuotaDay.user_id == User.id).exists())
+
+    def used_share(self, user_id: str, headroom_usd: float) -> bool:
+        """Has the new account `user_id` spent so much today that less than `headroom_usd` of its
+        share is left? What its calls hold does not count: most of a hold comes back."""
+        if self.open_user_cap_usd is None:
+            return False
+        used_up = self._share_used(self.open_user_cap_usd - headroom_usd)
+        with session_scope(self.factory) as session:
+            return session.scalar(used_up.where(QuotaDay.user_id == user_id)) is not None
+
+    def _share_used(self, spent_usd: float) -> Select[str]:
+        """The accounts whose jobs have spent `spent_usd` or more today."""
+        return select(QuotaDay.user_id).where(
+            QuotaDay.day == self._today(), QuotaDay.spent_usd >= spent_usd
+        )
 
     def _pool_is_the_limit(self, session: Session, day: date, amount_usd: float) -> bool:
         """After a refusal for the pool: would the day's cap alone have allowed it? (Read

@@ -383,16 +383,16 @@ def _names(found: list[str]) -> str:
 
 def _unknown_commands(latex: str) -> str | None:
     from readablestem.pipeline.validate import (
-        ALLOWED_COMMANDS,
         ALLOWED_CONTROL_SYMBOLS,
         FORBIDDEN_COMMANDS,
         _tokens,
+        is_allowed_command,
     )
 
     found = [
         "\\" + value
         for kind, value, _ in _tokens(latex)
-        if (kind == "word" and value not in ALLOWED_COMMANDS and value not in FORBIDDEN_COMMANDS)
+        if (kind == "word" and value not in FORBIDDEN_COMMANDS and not is_allowed_command(value))
         or (kind == "symbol" and value and value not in ALLOWED_CONTROL_SYMBOLS)
     ]
     if not found:

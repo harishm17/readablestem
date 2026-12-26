@@ -47,10 +47,12 @@
   {% if spend_closed %}
   {# The form would only send the whole file to be refused (UX review MF20): say when
      uploads open again instead. `open_pool_closed`: only the budget set aside for new
-     accounts is used up. #}
+     accounts is used up. `own_share_closed`: only this new account's own share is. #}
   {% call notice_box("warning") %}
     {% if open_pool_closed %}
     <p><strong>Conversions for new accounts are paused for today.</strong> Uploads open again at {{ next_reset|utc }}. Documents already queued wait until then.</p>
+    {% elif own_share_closed %}
+    <p><strong>You have used today's budget for a new account.</strong> Uploads open again at {{ next_reset|utc }}. Documents already queued wait until then.</p>
     {% else %}
     <p><strong>Conversions are paused for today.</strong> Uploads open again at {{ next_reset|utc }}. Documents already queued wait until then.</p>
     {% endif %}

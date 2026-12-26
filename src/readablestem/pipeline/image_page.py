@@ -655,6 +655,10 @@ class Built:
     # its content (the transcriber's notes, what it left out, its page label), in memory for
     # the step after this one; the record holds only counts. None for every other page.
     reader_report: object | None = None
+    # The ids of the page's footnotes (`Notice` "footnote"), read by the page reader.
+    footnotes: list[str] = field(default_factory=list)
+    # The ids of the list items the page reader gave a printed label.
+    labelled: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -1156,7 +1160,7 @@ def _add_table(block: Block, builder: _Builder, *, caption_latex: str | None = N
     output = table_step.TableOutput(
         is_data_table=True, caption=caption or "", rows=_grid_rows(block.rows)
     )
-    grid = table_step.grid_from_output(output, caption=caption)
+    grid = table_step.grid_from_output(output, caption=caption, page_read=True)
     if grid is not None and caption and caption_latex:
         grid.caption_latex = caption_latex
     element_id = builder.new_id()
@@ -1182,7 +1186,7 @@ def _add_table(block: Block, builder: _Builder, *, caption_latex: str | None = N
             review=triage.required("invalid_table", Kind.TABLE, element_id=element_id),
         )
         return
-    checks = [*table_step.structure_checks(grid), *table_step.flattened_check(grid)]
+    checks = [*table_step.structure_checks(grid, page_read=True), *table_step.flattened_check(grid)]
     maths = [c for c in grid.cells if c.latex]
     if maths:
         invalid = any(c.mathml is None for c in maths)

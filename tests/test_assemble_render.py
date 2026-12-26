@@ -472,7 +472,9 @@ def test_no_sentence_written_to_the_checker_is_in_the_student_file_or_a_file_mad
 
 
 def test_code_is_written_in_the_one_form_of_its_kind():
-    steps = "\n".join([" 1: Input n", " 2:   for i in 1..n", " 3:   add i", " 4: return"])
+    steps = "\n".join(
+        [" 1: Input n", " 2:   for i in 1..n", " 3:   add i", " 4: return ⟦x⟧", "    ⟦y⟧"]
+    )
     code = "def f(x):\n    return x"
     html = render_html(
         title="Code",
@@ -493,6 +495,7 @@ def test_code_is_written_in_the_one_form_of_its_kind():
     assert algorithm.count("<ol ") == 2  # the loop's steps are a list inside the step before
     assert algorithm.count('<ol role="list">') == 2  # `list-style: none` must keep the list
     assert "<li>1: Input n<ol" in algorithm
+    assert algorithm.count("<li>") == 5  # a formula under a formula is a line of its own
     # program code, with or without a kind, keeps its lines and spaces in a `pre`
     assert html.count("<pre") == 2
     assert "<code>def f(x):\n    return x</code>" in html

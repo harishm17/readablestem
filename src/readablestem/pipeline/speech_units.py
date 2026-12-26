@@ -25,10 +25,11 @@ UNITS = {
     "Sv": "sievert", "lx": "lux", "rad": "radian", "u": "atomic mass unit",
     "atm": "atmosphere", "cal": "calorie", "dB": "decibel", "lb": "pound",
     "ft": "foot", "AU": "astronomical unit", "°C": "degree Celsius",
-    "°F": "degree Fahrenheit",
+    "°F": "degree Fahrenheit", "Å": "angstrom", "mmHg": "millimeter of mercury",
+    "amu": "atomic mass unit",
 }  # fmt: skip
 PLURAL_SAME = {"hertz", "siemens", "lux", "kelvin"}
-PLURAL_OF = {"foot": "feet"}
+PLURAL_OF = {"foot": "feet", "millimeter of mercury": "millimeters of mercury"}
 # Units that take an SI prefix (kg, mm, MHz, mA); "min", "h", "cd", "atm" and the like do not.
 PREFIXABLE = {
     "m", "s", "g", "N", "J", "W", "Pa", "Hz", "V", "A", "C", "K", "mol", "L", "T", "F",
@@ -39,7 +40,7 @@ PREFIXES = {
     "µ": "micro", "n": "nano", "p": "pico", "c": "centi", "f": "femto",
 }  # fmt: skip
 
-_TOKEN = re.compile(r"°[CF]|[A-Za-zμµΩ]+|\d+|[*/()^-]|\s+")
+_TOKEN = re.compile(r"°[CF]|[A-Za-zμµΩÅ]+|\d+|[*/()^-]|\s+")
 
 
 # Prefix-and-unit spellings that are something else written upright: the acidity, the negative
@@ -49,6 +50,9 @@ _NOT_UNITS = frozenset({"pH", "pK", "pV"})
 # `3 MJ`, `2 MV`, `5 MN`, `10 MΩ`): the one list. The other capital pairs (`MC`, `TC`, `MS`,
 # `TA`, `ML`, `MT`, `MH`) are acronyms as often (marginal cost, a score) and stay spelled.
 _COURSE_UNITS = frozenset({"MW", "GW", "TW", "MJ", "GJ", "MV", "MN", "MΩ", "GΩ"})
+
+
+_TEMPERATURES = frozenset({"kelvin", "degree Celsius"})
 
 
 def is_unit_symbol(text: str, after_number: bool = False) -> bool:
@@ -91,9 +95,10 @@ def _tokens(text: str) -> list[str] | None:
 
 
 class _Parser:
-    """term := factor ["^" ["-"] int]; product := term (("*" | "/") term)*. A "/" divides
-    by the next term only, and anything after it (`J/kg K`) is ambiguous, so the whole
-    string is then not read as a unit."""
+    """term := factor ["^" ["-"] int]; product := term (("*" | "/") term)*. What stands after a
+    "/" is said after "per" in its order, so `J/kg K` is "joules per kilogram kelvin", as
+    ambiguous to hear as to see. A second "/" and a negative power below the line are no unit.
+    Below the line a whole word is one too (`J/photon`, `mg/day`)."""
 
     def __init__(self, tokens: list[str], after_number: bool) -> None:
         self.tokens = tokens
@@ -114,19 +119,17 @@ class _Parser:
         parts = list(term)
         divided = False
         while (tok := self.peek()) not in {None, ")"}:
-            if tok not in {"*", "/"} or divided:
-                return None  # a term after a divisor (`J/kg K`, `a/b/c`) is ambiguous
-            self.pos += 1
-            term = self._term()
-            if term is None:
+            if tok not in {"*", "/"} or (divided and tok == "/"):
                 return None
-            if tok == "/":
-                divided = True
-                term = [(name, -exp) for name, exp in term]
-            parts += term
+            self.pos += 1
+            divided = divided or tok == "/"
+            term = self._term(below=divided)
+            if term is None or (divided and any(exp < 0 for _, exp in term)):
+                return None
+            parts += [(name, -exp) for name, exp in term] if divided else term
         return parts
 
-    def _term(self) -> list[tuple[str, int]] | None:
+    def _term(self, *, below: bool = False) -> list[tuple[str, int]] | None:
         tok = self.peek()
         if tok is None:
             return None
@@ -139,12 +142,15 @@ class _Parser:
             factor = inner
         else:
             name = _atom_name(tok, self.after_number)
+            if name is None and below:
+                name = {"in": "inch"}.get(tok) or (tok if re.fullmatch("[a-z]{3,}", tok) else None)
             if name is None:
                 return None
             self.pos += 1
             factor = [(name, 1)]
         power = 1
-        if self.peek() == "^":
+        stated = self.peek() == "^"
+        if stated:
             self.pos += 1
             negative = self.peek() == "-"
             if negative:
@@ -154,12 +160,16 @@ class _Parser:
                 return None
             self.pos += 1
             power = -int(digits) if negative else int(digits)
-        if power == 0:
-            return None
+        if power == 0 or (stated and power == 1):
+            return None  # nobody writes a unit to the power 1 (`4s^1` is an electron shell)
+        if power < 0 and tok == "ms":
+            return None  # meters per second as often as per millisecond
         return [(name, exp * power) for name, exp in factor]
 
 
 def _plural(name: str) -> str:
+    if name in PLURAL_OF:
+        return PLURAL_OF[name]
     head, _, last = name.rpartition(" ")
     if last.endswith(tuple(PLURAL_SAME)):  # siemens, millisiemens, megahertz
         return name
@@ -181,12 +191,16 @@ def unit_words(text: str, count: str | None = None) -> str | None:
     variable, any amount), or None when `text` is not wholly a unit: "kg*m/s^2" -> "kilogram
     meters per second squared". A capital prefix and a one-letter unit (`MW`, `_COURSE_UNITS`)
     is one only after a number, which is any `count` that is not empty."""
+    if re.search(r"\w\s+\(", text):
+        return None  # `kN (C)`: the unit, then a remark in brackets
     tokens = _tokens(text.strip())
     if not tokens:
         return None
     parts = _Parser(tokens, after_number=bool((count or "").strip())).parse()
     if not parts:
         return None
+    if len(parts) == 2 and parts[1] == ("meter", -1) and parts[0][0] in _TEMPERATURES:
+        return None  # `0.512 K/m`: per molal as often as per meter
     merged: dict[str, int] = {}
     for name, exp in parts:
         merged[name] = merged.get(name, 0) + exp

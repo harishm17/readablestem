@@ -110,7 +110,7 @@ def test_the_long_output_is_judged_and_reported(tmp_path):
     # alone: each table is written as printed, with an optional note. The one decision is the
     # description the model itself doubted.
     assert (long["values_from_text"], long["values_printed_unchecked"]) == (2, 2)
-    assert (long["tables_offered"], long["required_decisions"]) == (0, 1)
+    assert (long["tables_estimated"], long["required_decisions"]) == (0, 1)
     assert (long["unsure"], long["colour_only"]) == (1, 1)
     assert long["judge_usd"] > 0
 

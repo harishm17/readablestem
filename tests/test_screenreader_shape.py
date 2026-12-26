@@ -87,6 +87,9 @@ def test_mathcat_recognises_the_shape_of_correct_chemistry_as_chemistry() -> Non
         (r"4.7\,\mathrm{g}\,\mathrm{K}\left(\frac{1}{2}\right)", "4 7 grams cap k times 1 half"),
         (r"9.81\,\mathrm{m\,s^{-2}}", "9 81 metres seconds to the negative 2 power"),
         (r"0.12\ \mathrm{mol\ K}", "0 12 moles cap k"),
+        (r"5\,\mu\text{m}", "5 micro-metres"),
+        (r"M_\odot", "cap m sub sun"),
+        (r"36^{+5}_{-4}", "36 positive 5 negative 4"),
         (r"f(x)", "f of x"),
     ],
 )

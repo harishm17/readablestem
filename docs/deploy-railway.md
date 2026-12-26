@@ -132,8 +132,9 @@ production if a required one is missing, and logs the reason):
 | `STORAGE_PER_USER_MB`, `STORAGE_OPEN_TIER_MB`, `STORAGE_GLOBAL_MAX_MB` | Stored-bytes caps (docs/operations.md, "How much the uploads weigh"): per invited person, per open-tier person, and for the database as a whole. The database volume is 5000 MB and the nightly backup check restores a second copy on it, so the whole-service cap is 40% of it. | Leave unset: the defaults are **300**, **250** and **2000**. |
 | `MAX_NEW_ACCOUNTS_PER_DAY` | Accounts open sign-up may make per UTC day, for the whole service. When it is used up, new sign-ins get "Sign-ups are full for today"; people with accounts are not affected. `0` pauses sign-up. | **`100`** (the default). |
 | `OPEN_TIER_DAILY_SPEND_CAP_USD` | The part of `DAILY_SPEND_CAP_USD` that documents of such accounts may use together; invited people are not held back when it is spent. It is inside the daily cap, not added to it. | **`4`** (the default; $4 of the $10 day, so strangers can never take the instructors' whole budget). |
+| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` | The part of that pool one such account may use a day. | Leave unset: the default is `1`. |
 | `SOURCE_URL` | The footer's link to the source (AGPL). The default is the public repository, `https://github.com/harishm17/readablestem`, which has to exist before the first sign-in. | Leave unset, or set it to the deployed commit's URL. |
-| `MAX_USD_PER_JOB`, `MAX_USD_PER_PAGE` | Per-conversion dollar caps. | Leave unset: the defaults for Claude are $6.00 and $1.00 (a 100-page document is $1.50 spent plus about $1.1 held at once; the job cap must be at least $5.71), and the start-up check refuses numbers that cannot work. A value set earlier (a job cap of $3.00 or $4.70) is too low for 100-page documents: unset it. |
+| `MAX_USD_PER_JOB`, `MAX_USD_PER_PAGE` | Per-conversion dollar caps. | Leave unset: the defaults for Claude are $6.00 and $1.00 (with every typed page read a page costs about $0.057 on average, so a 100-page document is about $5.70, and a dearer one stops part way with the text it has), and the start-up check refuses numbers that cannot work. A value set earlier (a job cap of $3.00 or $4.70) is too low for 100-page documents: unset it. |
 | `FEEDBACK_URL` | The footer's Feedback link. | Leave unset: it becomes an email to `CONTACT_EMAIL`. A form service is a new data processor to name on the privacy page. |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | Defaults 24 hours after the last activity, and 30 days for a document whose owner also lets the developer look at the results; "Keep for 7 days" is a per-upload choice with a fixed length (`web/retention.py`). Neither is named in `railway.ts`, so production uses the defaults. | Leave unset. If you set them, the cron service needs the same values (reference the web service's). |
 | `INSTALL_LIBREOFFICE` | Build argument, see decision 4. | Unset. |
@@ -546,7 +547,9 @@ in `railway.ts`, so `railway config apply` does not change that).
 - **From a clean `main` checkout:** `railway up --service web` uploads the working tree
   (`.dockerignore` applies), builds the Dockerfile, runs the pre-deploy migration, checks `/healthz`,
   then switches traffic. It deploys uncommitted files too, so run it from a clean tree. Deploy the
-  cron service the same way (`railway up --service cron`) after changes that touch `ops`.
+  cron service the same way (`railway up --service cron`) after changes that touch `ops`, and with
+  every release that has a migration, right after the web service: the cron job's older code would
+  still ask for what the migration removed.
   `.railwayignore` keeps `.claude/` and `.git/` out of the upload: a checkout that holds coding
   agents' worktrees is many gigabytes with them, and its upload failed in November 2026. If an
   upload from the checkout fails all the same, export the commit to an empty folder

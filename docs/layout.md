@@ -343,7 +343,10 @@ so a heading is not, and a line that starts a block is not).
    letter, a hyphen at the line end and a lowercase start); `Newton-` + `Raphson` keeps the
    hyphen without a space; so does a compound whose pieces are words when the joined word
    is not (`well-` + `known`, `cross-` + `section`, `self-` + `consistent`), and a hyphen
-   after a single letter (`x-` + `ray`). The list is `pipeline/data/words-en.txt.gz`
+   after a single letter (`x-` + `ray`). A hyphen before "and" or "nor" is the first word's
+   own and a space follows it (`pre-` + `and postoperative`), unless the join is a word;
+   before "or", "to" and "through", which end words too (`elemen-` + `to`), only when the
+   next word has a hyphen of its own (`short-` + `to long-term`). The list is `pipeline/data/words-en.txt.gz`
    (63,849 lower-case English words from SCOWL; source, license and SHA-256 in
    `pipeline/data/README.md`) and the rule is `pipeline/hyphens.py`: the joined word is a
    word, or neither piece is one (`eigen-` + `vector`, a technical word the list lacks):
@@ -3433,6 +3436,9 @@ annotations only), and the quads of each StrikeOut annotation. A glyph is struck
   than 0.12 of its font size, and the rule crosses at least half of the glyphs of that row
   it touches. The glyphs whose vertical middle lies in the band of those it crosses are
   struck with them, so a rule drawn at x-height also covers the capitals and digits beside.
+  The rule must start and end where those glyphs do (half the font size is allowed, for a
+  space struck with the words) and cover 80% of them: a divider or a chart's frame that runs
+  on across the page strikes nothing.
 
 A rule under the text (an underline) or under a blank ("Name: ____") crosses no glyph in
 that band and strikes nothing (`baseline_rules.classify`, below). Struck glyphs become runs the same way as color

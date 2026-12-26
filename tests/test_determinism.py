@@ -129,15 +129,16 @@ ENTRY = "s15_charts_figures"
 def _converted(folder: Path, monkeypatch: pytest.MonkeyPatch, clock_s: float) -> Converted:
     """The file converted with a step planted in it that leaves the last page out once its
     clock has passed one second."""
-    real = run.layout.analyze
+    real = run.page_reader_pass.read_pages
 
-    def analyze(*args, **kwargs):
-        doc = real(*args, **kwargs)
-        if clock_s > 1.0:
-            doc.elements = [e for e in doc.elements if e.page != doc.pages[-1]]
-        return doc
+    def read_pages(*args, **kwargs):
+        read = real(*args, **kwargs)
+        last = read[max(read)].built
+        if clock_s > 1.0 and last is not None:
+            last.elements.clear()
+        return read
 
-    monkeypatch.setattr(run.layout, "analyze", analyze)
+    monkeypatch.setattr(run.page_reader_pass, "read_pages", read_pages)
     settings = measure.replay_settings(measure.answers_file(folder))
     budget = JobBudget(InMemorySpendGuard(cap_usd=10.0), max_usd=10.0, max_calls=500)
     output = run.convert_pdf(

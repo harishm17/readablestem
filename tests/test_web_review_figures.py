@@ -1,10 +1,9 @@
 """The figure card on the review screen with long descriptions on: the long description to
-read and edit; a chart data table whose values were read from the image offered as an
-optional extra ("Add the data table"), never the decision; a table in the student file
-shown as students get it, with "Remove the data table"; Accept and Reject as for any
-figure. Uses the real-shaped document of fixtures.web.review_doc, with its figure
-(decision 2, p1-e6: its alt text needs a decision) given a long description and a data
-table whose values were read from the image."""
+read and edit; a chart's data table as students get it, its caption saying when the values were
+read from the image, with "Remove the data table"; Accept and Reject as for any figure. Uses the
+real-shaped document of fixtures.web.review_doc, with its figure (decision 2, p1-e6: its alt text
+needs a decision) given a long description and a data table whose values were read from the
+image."""
 
 from __future__ import annotations
 
@@ -18,7 +17,7 @@ from readablestem.core.types import Check, ConversionOutput, FigureFix, ModelCal
 from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import figure_details
 from readablestem.pipeline.figure_step import PROMPT_NAME
-from test_web_review_split import panel, post, screen, stored, text_of
+from test_web_review_split import panel, post, screen, stored
 
 ALT = "A car on a road between a house and a school."
 LONG = (
@@ -30,7 +29,7 @@ VALUES = Check(
 )
 
 
-def described_output(*, added: bool = False) -> ConversionOutput:
+def described_output() -> ConversionOutput:
     output = review_output()
     fix = output.result.fix_for("p1-e6")
     assert fix is not None
@@ -42,7 +41,6 @@ def described_output(*, added: bool = False) -> ConversionOutput:
             ["Time (min)", "Distance (km)"], [["0", "0"], ["5", "1.5"], ["10", "3"]]
         ),
         data_values_from_text=False,
-        data_table_added=added,
     )
     fix.checks = [VALUES]
     return output
@@ -62,29 +60,7 @@ def _card(tmp_path, output: ConversionOutput):
 
 @pytest.fixture
 def card(tmp_path):
-    """The table read from the image, not added: offered on the card."""
     yield from _card(tmp_path, described_output())
-
-
-@pytest.fixture
-def added(tmp_path):
-    """The same table, already added by a reviewer: in the student file."""
-    yield from _card(tmp_path, described_output(added=True))
-
-
-def optional_output() -> ConversionOutput:
-    """The figure accepted automatically, its only note the table read from the image
-    (the tier the figure step gives it: optional, never a decision)."""
-    output = described_output()
-    fix = output.result.fix_for("p1-e6")
-    assert fix is not None
-    fix.status, fix.review, fix.confidence = Status.ACCEPTED, "optional", 0.93
-    return output
-
-
-@pytest.fixture
-def optional(tmp_path):
-    yield from _card(tmp_path, optional_output())
 
 
 def figure_card(env) -> str:
@@ -254,35 +230,18 @@ def test_a_lost_copy_of_a_picture_cannot_be_accepted_as_it_is_or_reach_a_draft(t
 # ---------------------------------------------------------------------- decisions
 
 
-def test_accept_keeps_the_offered_table_out_of_the_student_file(card):
+def test_the_card_shows_an_estimated_table_as_students_get_it_and_can_remove_it(card):
+    caption = "Data read from Figure 1; the values are approximate</caption>"
+    body = figure_card(card)
+    assert caption in body and "Remove the data table" in body
     assert post(card, "p1-e6", action="accept", **SHOWN).status_code == 303
     fix = stored(card).fix_for("p1-e6")
     assert fix is not None and fix.status is Status.ACCEPTED and fix.reviewed
-    assert fix.figure is not None and fix.figure.data_table is not None  # still offered
-    assert fix.figure.data_basis == "estimated"
+    assert caption in download(card)
+    removed = post(card, "p1-e6", action="edit", remove_data_table="on", **SHOWN)
+    assert removed.status_code == 303
     html = download(card)
-    assert "Description of Figure 1</summary>" in html
-    assert "<table" not in html
-
-
-def test_add_the_data_table_puts_it_in_the_file_and_keeps_the_decision_open(card):
-    response = post(card, "p1-e6", action="add_data_table")
-    assert response.status_code == 303
-    assert response.headers["location"].endswith("?item=p1-e6")  # stays on the figure
-    fix = stored(card).fix_for("p1-e6")
-    assert fix is not None and fix.figure is not None and fix.figure.data_basis == "reviewed"
-    # The alt text still waits for its decision: adding the table decides nothing else.
-    assert fix.status is Status.NEEDS_REVIEW and not fix.reviewed
-    page = screen(card, "?item=p1-e6")
-    assert "The data table was added" in text_of(page)
-    html = download(card)
-    assert "Data read from Figure 1; the values are approximate</caption>" in html
-    body = panel(page)
-    assert "add_data_table" not in body and "Remove the data table" in body
-    # Asking again changes nothing and says why.
-    again = post(card, "p1-e6", action="add_data_table")
-    assert again.status_code == 422
-    assert "There is no data table to add" in text_of(again.text)
+    assert "Description of Figure 1</summary>" in html and "<table" not in html
 
 
 def test_a_structured_description_and_facts_are_saved_and_a_bad_formula_is_not(card):

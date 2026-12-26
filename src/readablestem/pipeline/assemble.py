@@ -44,7 +44,7 @@ import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from itertools import pairwise
+from itertools import accumulate, groupby, pairwise
 from typing import Literal
 from urllib.parse import quote
 from xml.etree.ElementTree import Element as XmlElement
@@ -140,7 +140,8 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # chemistry is decided once, so fewer upright letters and more formulas typed in one group carry
 # chemistry's intent; a formula in a caption, a note or a heading of a LaTeX or Word file is MathML.
 # 16: the lines of a derivation and the rows of a cases bracket line up in Chrome.
-RENDER_VERSION = 16
+# 17: a figure's estimated values (its data table, its facts) are written, said to be approximate.
+RENDER_VERSION = 17
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII
@@ -552,6 +553,46 @@ def _clean_lang(lang: str) -> str:
     return lang if _LANG.fullmatch(lang) else "en"
 
 
+_SUPERSCRIPTS = str.maketrans("0123456789+-\u2212", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻")
+_SUBSCRIPTS = str.maketrans("0123456789+-\u2212", "₀₁₂₃₄₅₆₇₈₉₊₋₋")
+_IN_A_LINE = frozenset({"math", "mrow", "mstyle", "mi", "mn", "mo", "mtext"})
+
+
+def _in_a_line(node: XmlElement) -> str | None:
+    """The characters of a formula that is one line of them ("\u03b2", "A[1..n]"), with raised and
+    lowered numbers as Unicode writes them ("x\u00b2"); None for any other formula."""
+    tag = _split_tag(node.tag)[1]
+    kids = [_in_a_line(kid) for kid in node]
+    if any(kid is None for kid in kids):
+        return None
+    words = [kid for kid in kids if kid is not None]
+    if tag == "mspace":
+        return " "
+    if tag in _IN_A_LINE:
+        return _ALT_CONTROL.sub("", node.text or "") + "".join(words)
+    if tag in {"msub", "msup"} and len(words) == 2:
+        moved = words[1].translate(_SUBSCRIPTS if tag == "msub" else _SUPERSCRIPTS)
+        return None if set(moved) & set(words[1]) else words[0] + moved
+    return None
+
+
+def plain_words(text: str, fixes: Mapping[str, Fix]) -> str:
+    """A heading's text where no maths can stand (the page's title, the contents list): each
+    formula as its characters when it is one line of them, else as it is read aloud."""
+
+    def formula(marker: re.Match[str]) -> str:
+        fix = fixes.get(marker[1])
+        if fix is None or fix.equation is None or fix.status in NOT_CONVERTED:
+            return "[equation]"
+        try:
+            line = _in_a_line(SafeET.fromstring(fix.equation.mathml))
+        except (ParseError, DefusedXmlException, ValueError):
+            line = None
+        return (line or "").strip() or fix.equation.speech.strip() or "[equation]"
+
+    return " ".join(INLINE_MARKER_RE.sub(formula, text).split())
+
+
 def _clean_title(title: str | None) -> str:
     text = INLINE_MARKER_RE.sub("[equation]", title or "")
     text = " ".join(text.split())
@@ -833,9 +874,8 @@ class _ListStyle:
 
 def _marker_parts(marker: str) -> tuple[str, str] | None:
     """("{}." | "{})" | "({})", body) of an ordered marker, or None. A marker that holds an
-    outer label before its own ("1. (i)", "Q1 (a)", "Step 1."; the builders keep the label of
-    an outer item that holds only a nested list in front of the first nested item's marker)
-    counts by its own, the last word: "1. (i)" shares a list with "(ii)". A list with such a
+    outer label before its own ("1. (i)", "Q1 (a)", "Step 1.", as a page prints both on one
+    line) counts by its own, the last word: "1. (i)" shares a list with "(ii)". A list with such a
     label prints its markers as they are (`_list_style`)."""
     words = marker.split()
     match = _ORDERED_MARKER.fullmatch(words[-1]) if words else None
@@ -879,6 +919,15 @@ def _sequence(bodies: list[str]) -> tuple[str | None, int] | None:
     return None
 
 
+def goes_on(before: Element, item: Element) -> bool:
+    """Does a list item's printed number or letter follow the one of `before`?"""
+    if (family := _family(item)) == ("bullet",) or family != _family(before):
+        return False
+    parts = [_marker_parts(e.list_marker or "") for e in (before, item)]
+    bodies = [p[1] for p in parts if p is not None]
+    return len(bodies) == len(parts) and _sequence(bodies) is not None
+
+
 def _counts_up(values: list[int]) -> bool:
     return all(b == a + 1 for a, b in pairwise(values))
 
@@ -902,15 +951,42 @@ def _list_style(items: list[Element]) -> _ListStyle:
     return _ListStyle("ol", family, type=kind, start=first if first != 1 else None)
 
 
-def _list_levels(items: list[Element]) -> list[int]:
-    """Levels relative to the first item, never more than one deeper than the item before
-    (a deeper item needs a parent item to nest in)."""
-    base = items[0].list_level or 1
-    levels: list[int] = []
-    for item in items:
-        level = max(1, (item.list_level or 1) - base + 1)
-        levels.append(min(level, levels[-1] + 1) if levels else 1)
-    return levels
+type _Placed = tuple[Element, list[_Placed]]  # an element and what stands inside it
+_ENTRY = ("entry",)
+
+
+def _holds(element: Element) -> bool:
+    """Can blocks stand inside it (a list item, a glossary entry)?"""
+    return element.kind is Kind.LIST_ITEM or is_entry(element)
+
+
+def _depth(element: Element) -> int:
+    """How many list items and definitions the element stands inside."""
+    if element.kind is Kind.LIST_ITEM:
+        return (element.list_level or 1) - 1
+    return element.item_level or 0
+
+
+def _sibling_family(element: Element) -> tuple[str, ...] | None:
+    """Which neighbours an element shares a list with; None for a block that is no item."""
+    if element.kind is Kind.LIST_ITEM:
+        return _family(element)
+    return _ENTRY if is_entry(element) else None
+
+
+def _nested(run: list[tuple[Element, int]]) -> list[_Placed]:
+    """The elements of a list, each with its depth, as a tree: every one stands in the nearest
+    item before it that is less deep, or beside the first when there is none."""
+    top: list[_Placed] = []
+    holders: list[tuple[int, list[_Placed]]] = []
+    for element, depth in run:
+        while holders and holders[-1][0] >= depth:
+            holders.pop()
+        inside: list[_Placed] = []
+        (holders[-1][1] if holders else top).append((element, inside))
+        if _holds(element):
+            holders.append((depth, inside))
+    return top
 
 
 # --------------------------------------------------------------------------- headings
@@ -967,16 +1043,17 @@ def _name_sidebars(chunks: list[str]) -> list[str]:
 # The number of figures with a description and no number of their own, until the page is
 # written (`_count_figures`): a private-use character, in the tool's own words only.
 _FIGURE_TOTAL = "\ue00f"
-_UNNUMBERED_FIGURE = re.compile(r"figure (\d+) of " + _FIGURE_TOTAL)
+_UNNUMBERED_FIGURE = re.compile(r"picture (\d+) of " + _FIGURE_TOTAL)
 
 
 def _count_figures(chunks: list[str], total: int) -> list[str]:
     """A description's summary is told apart by a screen reader's list of buttons as
-    sidebars are: a figure with no number of its own is "figure 2 of 5" in its summary and
-    its data table's caption, "the figure" when it is the only one."""
+    sidebars are: a figure with no number of its own is "picture 2 of 5" in its summary and
+    its data table's caption ("figure 2" would be taken for a printed number), "the figure" when
+    it is the only one."""
     if not total:
         return chunks
-    name = "the figure" if total == 1 else rf"figure \1 of {total}"
+    name = "the figure" if total == 1 else rf"picture \1 of {total}"
     return [_UNNUMBERED_FIGURE.sub(name, chunk) for chunk in chunks]
 
 
@@ -1075,18 +1152,48 @@ class TitlePlan:
     the outline repair's level (`Outline`), except the ones in `unshifted`: the H1 heading,
     the headings of its own section, which already sit under it, and the headings before it,
     which are under no top-level heading (a file that starts inside a chapter). Stored levels
-    never change; this is only what is written."""
+    never change; this is only what is written. `raised` is how many levels those move up, in
+    a file whose shallowest heading, the H1, was not written at level 1."""
 
     text: str
     heading_id: str | None
     shift: int
     unshifted: frozenset[str] = frozenset()
+    raised: int = 0
     source: str = TITLE_STOCK  # where `text` came from (`document_title`)
 
     def level(self, element_id: str, written: int) -> int:
         """The `<hN>` of a heading the outline repair writes at `written`."""
-        offset = 0 if element_id in self.unshifted else self.shift
+        offset = -self.raised if element_id in self.unshifted else self.shift
         return max(1, min(6, written + offset))
+
+
+_IN_A_SERIES = re.compile(
+    r"\W*(?P<name>(?:[^\W\d_]+[\s-]+){0,6})(?:(?P<digit>\d+(?:\.\d+)*)"
+    r"|(?P<roman>[IVXLC]+)(?=[.:)]|$)|(?P<letter>[A-Z])(?=[.:)]|$)|\((?P<part>[ivxlc]+|[a-z])\))"
+    r"(?!\w)"
+)
+
+
+def _of_one_series(text: str, others: Iterable[str]) -> bool:
+    """Is a numbered heading one of a series ("Problem 156." of the problems, "Worked Example 2",
+    "II. Methods" of the sections numbered so, "Case (i)" of the cases): does another heading
+    start with the same words and another number? A year alone numbers nothing."""
+
+    def read(heading: str) -> tuple[str, set[str], str] | None:
+        found = _IN_A_SERIES.match(heading)
+        if found is None:
+            return None
+        name, kind = found["name"].casefold().strip(" -"), found.lastgroup or ""
+        year = not name and re.fullmatch(r"(?:19|20)\d\d", found[kind])
+        kinds = {kind, "letter"} if kind == "roman" and len(found[kind]) == 1 else {kind}
+        return None if year else (name, kinds, found[kind])  # ("Part C." is a letter too)
+
+    mine = read(text)
+    theirs = filter(None, map(read, others))
+    return mine is not None and any(
+        mine[0] == t[0] and mine[1] & t[1] and mine[2] != t[2] for t in theirs
+    )
 
 
 def title_plan(
@@ -1100,17 +1207,20 @@ def title_plan(
     """The one-H1 rule (SW6c), read from the same headings, in the same order, as the
     renderer writes them (the first fix for an id wins).
 
-    The title is the instructor's (`title_set`, used as typed) or `document_title` of the
-    PDF's, the headings and the file name (`filename`). When it is the same title
-    (`same_title`) as the first top-level heading, that
-    heading is the H1 and nothing is added. When it is not and the outline has exactly one
-    top-level heading, that heading is the H1, unless the instructor chose the title: a
-    chosen title is never replaced. The other top-level headings then move one level down,
-    with what is under them; the headings before the H1 are under none of them and keep
-    their level, as the H1's own section does, so a section is written at one depth in every
-    chapter of the file. Otherwise (no top-level heading, several, or a chosen
-    title) the title is added as the H1 and the headings move down under it, so the
-    shallowest one is an `<h2>`."""
+    The title is the instructor's (`title_set`, used as typed) or `document_title` of the PDF's,
+    the headings, the shallowest first, and the file name (`filename`). A heading that names its
+    part and not the file is not asked: the first of a series ("Problem 156." before "Problem
+    157.", "II." before "III.", "Case (i)" before "Case (ii)"), one with deeper ones before it (a
+    file that starts inside a chapter), and one that was read as a section's (no heading is at
+    level 1). When the title is the same title (`same_title`) as the first of the shallowest
+    headings, that heading is the H1 and nothing is added. When it is not and the outline has
+    exactly one level 1 heading, that heading is the H1, unless the instructor chose the title: a
+    chosen title is never replaced. The other shallowest headings then move one level down, with
+    what is under them; the headings before the H1 are under none of them and keep their level, as
+    the H1's own section does, so a section is written at one depth in every chapter of the file.
+    Otherwise (no top-level heading, several, or a chosen title) the title is added as the H1 and
+    the headings move down under it, so the shallowest one is an `<h2>`; those before the first of
+    these are under none, and the shallowest of them is an `<h2>` too, so no level is skipped."""
     first: dict[str, Fix] = {}
     for fix in fixes:
         first.setdefault(fix.element_id, fix)
@@ -1120,32 +1230,47 @@ def title_plan(
         if element.kind is Kind.HEADING:
             level, text = heading_parts(element, first.get(element.id))
             if level is not None:
-                written.append((element.id, outline.write(level), text))
-    tops = [entry for entry in written if entry[1] == 1]
+                written.append((element.id, outline.write(level), plain_words(text, first)))
+    top = min((level for _, level, _ in written), default=1)
+    tops = [entry for entry in written if entry[1] == top]
+    named = (
+        top == 1
+        and tops[:1] == written[:1]
+        and not (tops and _of_one_series(tops[0][2], [text for *_, text in tops[1:]]))
+    )
+    names = [text for *_, text in sorted(written, key=lambda entry: entry[1])] if named else []
     chosen = (
         DocumentTitle(_clean_title(title), TITLE_YOURS)
         if title_set
-        else document_title(None, title, [t for *_, t in written], filename)
+        else document_title(None, title, names, filename)
     )
-    if tops and (same_title(chosen.text, tops[0][2]) or (len(tops) == 1 and not title_set)):
+    if tops and (same_title(chosen.text, tops[0][2]) or (len(tops) == top == 1 and not title_set)):
         h1 = tops[0]
         at = written.index(h1)
         section = {element_id for element_id, _, _ in written[: at + 1]}
         for element_id, level, _ in written[at + 1 :]:
-            if level == 1:
+            if level == top:
                 break
             section.add(element_id)
         return TitlePlan(
             text=_clean_title(h1[2]),
             heading_id=h1[0],
-            shift=1 if len(tops) > 1 else 0,
+            shift=2 - top if len(tops) > 1 else 1 - top,
             unshifted=frozenset(section),
+            raised=top - 1,
             source=(
                 chosen.source if same_title(chosen.text, h1[2]) or title_set else TITLE_HEADING
             ),
         )
-    shift = 2 - min((level for _, level, _ in written), default=2)
-    return TitlePlan(text=chosen.text, heading_id=None, shift=shift, source=chosen.source)
+    before = written[: written.index(tops[0])] if tops else []
+    return TitlePlan(
+        text=chosen.text,
+        heading_id=None,
+        shift=2 - top if written else 0,
+        unshifted=frozenset(element_id for element_id, _, _ in before),
+        raised=min((level for _, level, _ in before), default=2) - 2,
+        source=chosen.source,
+    )
 
 
 # --------------------------------------------------------------------------- renderer
@@ -1374,7 +1499,9 @@ class _Renderer:
     # ----- elements
 
     def render_all(self, ordered: list[Element]) -> list[str]:
-        """Every element in reading order; consecutive list items become one list.
+        """Every element in reading order; consecutive list items become one list, consecutive
+        glossary entries one definition list, each with the blocks that stand inside its items
+        (`Element.item_level`).
 
         A display equation between two list items belongs to the item before it (layout
         does not end a list there either) and is written inside that item, so the list
@@ -1383,61 +1510,59 @@ class _Renderer:
         chunks: list[str] = []
         i = 0
         while i < len(ordered):
-            if is_entry(ordered[i]):
-                mark = self.lead(ordered[i])
-                entries: list[Element] = []
-                while i < len(ordered):
-                    if is_entry(ordered[i]):
-                        entries.append(ordered[i])
-                    elif ordered[i].id not in self.placed:
-                        break  # (a term's inline equations are written inside it)
-                    i += 1
+            first = ordered[i]
+            if _holds(first):
+                mark = self.lead(first)
+                run, i = self.run_of(ordered, i)
                 chunks.extend(
                     [
                         *([mark] if mark else []),
-                        *self.medium_note(entries[0]),
-                        self.definitions(entries),
-                        *(notes for e in entries if (notes := self.block_notes(e))),
+                        *self.medium_note(first),
+                        *self.siblings(_nested(run)),
                     ]
                 )
                 continue
-            if ordered[i].kind is Kind.LIST_ITEM:
-                mark = self.lead(ordered[i])
-                items: list[Element] = []
-                inside: dict[str, list[Element]] = {}
-                while i < len(ordered):
-                    element = ordered[i]
-                    if element.kind is Kind.LIST_ITEM:
-                        items.append(element)
-                    elif element.id in self.placed:
-                        pass  # an item's inline equations are written inside it
-                    elif element.kind is Kind.EQUATION and self.list_goes_on(ordered, i):
-                        inside.setdefault(items[-1].id, []).append(element)
-                    else:
-                        break
-                    i += 1
-                chunks.extend(
-                    [
-                        *([mark] if mark else []),
-                        *self.medium_note(items[0]),
-                        self.lists(items, inside),
-                    ]
-                )
-                self.medium = items[-1].medium
-                continue
-            chunk = self.render(ordered[i])
-            if chunk:
-                if mark := self.lead(ordered[i]):
-                    chunks.append(mark)
-                chunks.extend(self.medium_note(ordered[i]))
-                chunks.append(chunk)
-                if notes := self.block_notes(ordered[i]):
-                    chunks.append(notes)
-                self.marks_after(ordered[i])
+            chunks.extend(self.standing(first, self.lead))
             i += 1
         if rest := self.owed_marks():
             chunks.append(rest)
         return _one_wrapper_each(chunks)
+
+    def standing(self, element: Element, lead: Callable[[Element], str]) -> list[str]:
+        """A block that is no list item or entry, with what goes before and after it."""
+        chunk = self.render(element)
+        if not chunk:
+            return []
+        mark = lead(element)
+        out = [*([mark] if mark else []), *self.medium_note(element), chunk]
+        if notes := self.block_notes(element):
+            out.append(notes)
+        self.marks_after(element)
+        return out
+
+    def run_of(self, ordered: list[Element], start: int) -> tuple[list[tuple[Element, int]], int]:
+        """The list or the glossary that starts at `start`: its items and what stands inside
+        them, each with its depth (how many items it is inside), and where the page goes on."""
+        entries = is_entry(ordered[start])
+        run: list[tuple[Element, int]] = [(ordered[start], _depth(ordered[start]))]
+        i = start + 1
+        while i < len(ordered):
+            element = ordered[i]
+            if element.id in self.placed:
+                pass  # (an item's inline equations are written inside it)
+            elif element.kind is Kind.LIST_ITEM:
+                if entries and not _depth(element):
+                    break
+                run.append((element, _depth(element)))
+            elif element.item_level or (entries and is_entry(element)):
+                run.append((element, _depth(element)))
+            elif element.kind is Kind.EQUATION and not entries and self.list_goes_on(ordered, i):
+                last, depth = run[-1]
+                run.append((element, depth + 1 if _holds(last) else depth))
+            else:
+                break
+            i += 1
+        return run, i
 
     def list_goes_on(self, ordered: list[Element], start: int) -> bool:
         """Is the next element after the equations from `start` on a list item?"""
@@ -1452,6 +1577,8 @@ class _Renderer:
         picture's, and its description is not handwritten."""
         if element.kind is Kind.FIGURE or element.display == "inline":
             return []
+        if element.kind is Kind.LIST_ITEM and not (element.text or "").strip():
+            return []  # (an item with no words of its own: what stands in it says its medium)
         if element.medium == self.medium:
             return []
         self.medium = element.medium
@@ -1461,8 +1588,8 @@ class _Renderer:
 
     def block_notes(self, element: Element) -> str:
         """The transcriber's notes written after a block (`inline_text.hosts_notes`: a
-        heading, code, display maths, a glossary entry, a table, a figure). A paragraph's, a list
-        item's and a text cell's are written inside its words. Only the kinds the student's page
+        heading, code, display maths, a table, a figure). A paragraph's, a list item's, a glossary
+        entry's and a text cell's are written inside its words. Only the kinds the student's page
         shows (`inline_text.STUDENT_NOTE_KINDS`)."""
         if inline_text.hosts_notes(element):
             return ""
@@ -1477,7 +1604,7 @@ class _Renderer:
         if element.kind is Kind.PARAGRAPH:
             return self.paragraph(element, element.text or "")
         if element.kind is Kind.LIST_ITEM:
-            return self.lists([element])
+            return self.one_list([(element, [])])
         if element.kind is Kind.EQUATION:
             return "" if element.id in self.placed else self.block_equation(element)
         if element.kind is Kind.FIGURE:
@@ -1544,7 +1671,8 @@ class _Renderer:
         wide = max((len(line) for line in text.split("\n")), default=0) > CODE_WIDE_CHARS
         stop = ' tabindex="0" role="group" aria-label="Program code"' if wide else ""
         attrs = self.id_attr(element.id) + inline_text.passage_attrs(element)
-        shown = self.rich(body) if INLINE_MARKER_RE.search(body) else _escape(body)
+        marked = element.runs or INLINE_MARKER_RE.search(body)
+        shown = self.rich(body, element) if marked else _escape(body)
         return f"<pre{attrs}{stop}><code>{shown}</code></pre>"
 
     def algorithm(self, element: Element, body: str) -> str:
@@ -1561,26 +1689,27 @@ class _Renderer:
         attrs = self.id_attr(element.id) + inline_text.passage_attrs(element)
         return f'<div class="{ALGORITHM_CLASS}"{attrs}{stop}>{_nested_steps(steps)}</div>'
 
-    def definitions(self, entries: list[Element]) -> str:
+    def definitions(self, entries: list[_Placed]) -> str:
         """Glossary entries (`Element.term_end`) as one definition list: the term in a
-        `<dt>`, its definition in the `<dd>` after it."""
+        `<dt>`, its definition in the `<dd>` after it, with the blocks that stand in it."""
         self.add_style("definitions", student_sheet.DEFINITIONS)
         out = []
-        for entry in entries:
+        for entry, inside in entries:
             text = entry.text or ""
             end = entry.term_end or 0
             attrs = self.id_attr(entry.id) + inline_text.passage_attrs(entry)
-            page = self.page_mark(entry)
+            page = self.page_mark(entry) + "".join(self.medium_note(entry))
             term = self.part(entry, 0, end, without="strong")  # the whole term is bold
+            said = self.part(entry, end, len(text))
             out.append(
                 f"<dt{attrs}>{page}<strong>{term}</strong></dt>"
-                f"<dd>{self.part(entry, end, len(text))}</dd>"
+                f"<dd>{said}{''.join(self.siblings(inside))}</dd>"
             )
         return f"<dl>{''.join(out)}</dl>"
 
     def part(self, element: Element, start: int, end: int, *, without: str = "") -> str:
-        """The words `start` to `end` of an element's text, trimmed, with the links and runs in
-        them (but the runs of the kind `without`)."""
+        """The words `start` to `end` of a glossary entry (its term, or what is said of it),
+        trimmed, with the links, runs and notes in them (but the runs of the kind `without`)."""
         words = (element.text or "")[start:end]
         first = start + len(words) - len(words.lstrip())
 
@@ -1590,54 +1719,44 @@ class _Renderer:
         moved, _ = inline.moved(element, move)
         moved["runs"] = [r for r in moved["runs"] if r.kind != without]
         words = words.strip()
-        holder = element.model_copy(update={**moved, "text": words, "term_end": None, "notes": []})
+        moved["notes"] = [
+            n.model_copy(update={"at": min(max(n.at - first, 0), len(words))})
+            for n in element.notes
+            if (n.at <= (element.term_end or 0)) == (start == 0)
+        ]
+        holder = element.model_copy(update={**moved, "text": words, "term_end": None})
         return self.rich(words, holder)
 
-    def lists(self, items: list[Element], inside: dict[str, list[Element]] | None = None) -> str:
-        """Consecutive list items as nested lists.
+    def siblings(self, placed: list[_Placed]) -> list[str]:
+        """What stands side by side in one place (the page's flow, a list item, a definition),
+        in reading order: items of one family (`_family`) share a list until one starts a list of
+        its own (`Element.list_start`), entries that follow each
+        other a definition list, any other block stands as it does on the page.
 
-        A deeper item nests inside the item before it (`_list_levels`), after the
-        display equations `inside` puts in that item. At one level, siblings of one
-        family (`_family`) share a list. A regular ordered list ("a.", "b.", ... or "3.",
-        "4.", ...) is an `<ol>` with `type` and `start`, and the browser prints the
-        markers; any other ordered list ("(a)", "3)", a gap in the numbering) keeps its
-        printed markers as text in a list with `list-style: none` and `role="list"`
-        (Safari drops list semantics without a list style otherwise).
+        A regular ordered list ("a.", "b.", ... or "3.", "4.", ...) is an `<ol>` with `type` and
+        `start`, and the browser prints the markers; any other ordered list ("(a)", "3)", a gap
+        in the numbering) keeps its printed markers as text in a list with `list-style: none`
+        and `role="list"` (Safari drops list semantics without a list style otherwise).
         """
-        levels = _list_levels(items)
-        inside = inside or {}
-
-        def build(start: int, level: int) -> tuple[str, int]:
-            out, i = [], start
-            while i < len(items) and levels[i] == level:
-                family = _family(items[i])
-                members: list[tuple[Element, str, str]] = []
-                while i < len(items) and levels[i] == level and _family(items[i]) == family:
-                    item, i = items[i], i + 1
-                    # (its page marker is asked before the lists nested in it are written,
-                    # so the markers come in reading order: once per page)
-                    mark = self.page_mark(item)
-                    nested = "".join(
-                        self.block_equation(e) + self.block_notes(e)
-                        for e in inside.get(item.id, [])
-                    )
-                    if i < len(items) and levels[i] > level:
-                        deeper, i = build(i, level + 1)
-                        nested += deeper
-                    members.append((item, mark, nested))
+        out: list[str] = []
+        # (each with how many lists have started so far: a new one is not the one before it)
+        starts = accumulate(p[0].list_start for p in placed)
+        kinds = [(_sibling_family(p[0]), n) for p, n in zip(placed, starts, strict=True)]
+        for (family, _), group in groupby(zip(placed, kinds, strict=True), lambda g: g[1]):
+            members = [p for p, _ in group]
+            if family is None:
+                for element, _ in members:
+                    out.extend(self.standing(element, self.page_mark))
+            elif family == _ENTRY:
+                out.append(self.definitions(members))
+            else:
                 out.append(self.one_list(members))
-            return "".join(out), i
+        return _one_wrapper_each(out)
 
-        html, i = "", 0
-        while i < len(items):
-            chunk, i = build(i, levels[i])
-            html += chunk
-        return html
-
-    def one_list(self, members: list[tuple[Element, str, str]]) -> str:
+    def one_list(self, members: list[_Placed]) -> str:
         """One list of siblings: each item with the page marker written before it (a list
-        that runs over a page boundary) and what is nested in it."""
-        style = _list_style([item for item, _, _ in members])
+        that runs over a page boundary) and what stands in it."""
+        style = _list_style([item for item, _ in members])
         attrs = ""
         if style.type:
             attrs += f' type="{style.type}"'
@@ -1646,14 +1765,19 @@ class _Renderer:
         if style.printed:
             attrs += f' class="{PRINTED_MARKERS_CLASS}" role="list"'
         lis = []
-        for item, page, inner in members:
+        for item, inside in members:
+            # (its page marker is asked before what stands in it is written, so the markers
+            # come in reading order: once per page)
+            page = self.page_mark(item)
+            medium = "".join(self.medium_note(item))
             shown = _escape(item.list_marker or "")
             if item.list_marker_bold:  # set in bold on the page, as a bold run of its words is
                 shown = f"<strong>{shown}</strong>"
             marker = f'<span class="list-marker">{shown}</span> ' if style.printed else ""
             text = self.rich(item.text or "", item)
             item_attrs = self.id_attr(item.id) + inline_text.passage_attrs(item)
-            lis.append(f"<li{item_attrs}>{page}{marker}{text}{inner}</li>")
+            within = "".join(self.siblings(inside))
+            lis.append(f"<li{item_attrs}>{page}{medium}{marker}{text}{within}</li>")
         return f"<{style.tag}{attrs}>{''.join(lis)}</{style.tag}>"
 
     def heading(self, element: Element) -> str:
@@ -1680,7 +1804,7 @@ class _Renderer:
         if level == 1:  # the skip link jumps here, and focus moves with it (not a tab stop)
             attrs += ' tabindex="-1"'
             self.h1_id = anchor
-        plain = " ".join(INLINE_MARKER_RE.sub("[equation]", text).split())
+        plain = plain_words(text, self.fixes)
         if plain:
             self.toc.append(navigation.TocEntry(level, anchor, plain))
         return f"<h{level}{attrs}>{self.rich(text, element)}</h{level}>"
@@ -1844,7 +1968,7 @@ class _Renderer:
             if figure_details.has_code(proposal.long_description):
                 self.add_style("code", student_sheet.CODE)
             table_id = assemble_tables.id_prefix(element.id) + "-data"
-            if figure_details.data_table_shown(proposal):
+            if proposal.data_table is not None:
                 if self.claim_id(f"{table_id}-caption") is None:
                     table_id = None  # an id already used (a layout bug): no table
                 else:
@@ -1852,7 +1976,7 @@ class _Renderer:
             name = None
             if figure_details.figure_label(element.caption) is None:
                 self.unnumbered_figures += 1  # its place among them; the total comes last
-                name = f"figure {self.unnumbered_figures} of {_FIGURE_TOTAL}"
+                name = f"picture {self.unnumbered_figures} of {_FIGURE_TOTAL}"
             details = figure_details.render_details(
                 proposal,
                 element.caption,
@@ -1958,31 +2082,70 @@ def code_steps(body: str) -> list[tuple[int, str]]:
     (the printed indentation, numbers usually left-aligned, sub-steps "a.") and a person editing
     the block in review (anything). A line's level is the rank of its position among the
     distinct positions of the block, so the nesting is the page's own and not a count of
-    spaces. When the numbers on the numbered lines (rising down the block, on at least half of
-    its lines) all end in one column they are a gutter, and the position is where the words
-    start; otherwise it is where the line's first token starts, so numbers of different widths
-    do not move their steps. A marker stays in front of its words."""
+    spaces. Numbers that rise down the block, on at least half of its lines, and stand in one
+    column (all end in it, or all start in it) are a gutter: the position is where the words
+    start (`_after_gutter`), and a line without a number is the rest of the line above it
+    (`_wraps`). Otherwise the position is where the line's first token starts, so numbers of
+    different widths do not move their steps. A marker stays in front of its words."""
     lines = [_expand_indent(line.rstrip()) for line in body.split("\n") if line.strip()]
     markers = [_STEP_MARKER.match(line) for line in lines]
     numbered = [m for m in markers if m is not None and m.group("number")]
     values = [int(m.group("number")) for m in numbered]
-    gutter = (
-        len(values) >= max(2, len(lines) // 2)
-        and values == sorted(set(values))
-        and len({m.end("marker") for m in numbered}) == 1
-    )
+    rising = len(values) >= max(2, len(lines) // 2) and values == sorted(set(values))
+    gutter = rising and 1 in {
+        len({m.end("marker") for m in numbered}),
+        len({m.start("marker") for m in numbered}),
+    }
+    starts = _after_gutter(numbered) if gutter else {}
+    # (bare numbers one by one are the numbers of the printed lines, not of steps with a body)
+    listing = gutter and values == list(range(values[0], values[0] + len(values)))
+    listing = listing and not any(m.group("marker").endswith((".", ")")) for m in numbered)
     parts: list[tuple[int, str]] = []  # (position, words with their marker)
+    column = 0  # where the words of the numbered line above start
     for line, marker in zip(lines, markers, strict=True):
         if marker is None:
             words = line.lstrip(" ")
-            parts.append((len(line) - len(words), words))
+            if (
+                listing
+                and parts
+                and _STEP_MARKER.match(parts[-1][1])
+                and len(line) - len(words) >= column
+                and _wraps(parts[-1][1], words)
+            ):
+                parts[-1] = (parts[-1][0], f"{parts[-1][1]} {words}")
+            else:
+                parts.append((len(line) - len(words), words))
         else:
-            rest = line[marker.end() :]
-            words = f"{marker.group('marker')} {rest.lstrip(' ')}".rstrip()
-            start = marker.end() + len(rest) - len(rest.lstrip(" ")) if gutter else None
-            parts.append((marker.start("marker") if start is None else start, words))
+            column = len(line) - len(line[marker.end() :].lstrip(" "))
+            words = f"{marker.group('marker')} {line[marker.end() :].lstrip(' ')}".rstrip()
+            parts.append((starts.get(line, marker.start("marker")), words))
     ranks = {width: rank for rank, width in enumerate(sorted({w for w, _ in parts}))}
     return [(ranks[width], words) for width, words in parts]
+
+
+def _after_gutter(numbered: list[re.Match[str]]) -> dict[str, int]:
+    """Where the words of each numbered line start, after its number: the column, or, when each
+    number has the same room after it whatever its width ("9 x", "10 x"), that room. The one
+    that gives fewer indents is how the lines were written."""
+    columns = {m.string: len(m.string) - len(m.string[m.end() :].lstrip(" ")) for m in numbered}
+    rooms = {m.string: columns[m.string] - len(m.group("marker")) for m in numbered}
+    return min(columns, rooms, key=lambda found: len(set(found.values())))
+
+
+_OPENS_A_BLOCK = re.compile(r"(?:[:;{.]|\b(?:do|then|else|begin|repeat|loop|try))\s*$", re.I)
+# A line of its own whatever stands above it: the end or the next part of a block, a comment.
+_OWN_LINE = re.compile(r"(?:end\w*|else|elif|elsif|until|done|fi|od|return)\b|[})▷#%]|//|/\*", re.I)
+
+
+def _wraps(line: str, after: str) -> bool:
+    """Can `after` be the rest of the line before it: does that one end neither a statement nor
+    the opening of a block, nor end in a formula where the next starts with another (two
+    assignments one under the other), and does `after` start no line of its own?"""
+    if _OWN_LINE.match(after):
+        return False
+    if INLINE_MARKER_RE.match(after) and re.search(rf"(?:{INLINE_MARKER_RE.pattern})$", line):
+        return False
+    return _OPENS_A_BLOCK.search(line) is None
 
 
 def _expand_indent(line: str) -> str:
@@ -1997,24 +2160,25 @@ OL_OPEN = '<ol role="list">'
 
 
 def _nested_steps(steps: list[tuple[int, str]]) -> str:
-    """Steps (level, HTML) as nested ordered lists with no marker of their own. A step cannot
-    sit more than one list deeper than the one before it (a jump is cut to one level)."""
+    """Steps (level, HTML) as nested ordered lists with no marker of their own. A step deeper
+    than the one before it is in a list inside it, however much deeper; steps of one level under
+    the same step are in one list."""
     out: list[str] = []
-    depth = 0  # lists open
+    levels: list[int] = []  # of the lists open
     for level, html in steps:
-        level = min(level, depth)
-        if depth == 0:
-            out.append(OL_OPEN)
-            depth = 1
-        elif level + 1 > depth:
+        closed = 0
+        while len(levels) > 1 and level < levels[-1] and level <= levels[-2]:
+            levels.pop()
+            closed += 1
+        if not levels or level > levels[-1]:
             out.append(OL_OPEN)  # inside the step before it, which stays open
-            depth += 1
+            levels.append(level)
         else:
-            out.append("</li>" + "</ol></li>" * (depth - level - 1))
-            depth = level + 1
+            out.append("</li>" + "</ol></li>" * closed)
+            levels[-1] = level
         out.append(f"<li>{html}")
-    if depth:
-        out.append("</li>" + "</ol></li>" * (depth - 1) + "</ol>")
+    if levels:
+        out.append("</li>" + "</ol></li>" * (len(levels) - 1) + "</ol>")
     return "".join(out)
 
 

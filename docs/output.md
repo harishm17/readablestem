@@ -11,7 +11,7 @@ on it. The pipeline that feeds it is in docs/steps.md.
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="generator" content="ReadableSTEM, pipeline 0.5.38">
+<meta name="generator" content="ReadableSTEM, pipeline 0.5.39">
 <meta name="readablestem-render" content="6">   (assemble.RENDER_VERSION: an older page is made again)
 <meta name="readablestem-version" content="b9487b-12">   (the version id, only when the caller gives one)
 <meta name="dcterms.modified" content="2026-11-10">      (the day of the last change, UTC)
@@ -663,19 +663,19 @@ right after the figure, folded, by `pipeline/figure_details.py render_details`:
   would become the figure's accessible name, read in full on entering it.
 - The summary names the figure from its caption ("Description of Figure 2.3", "Data for
   Figure 2.3" when there is only a table); figures without a number are counted among
-  themselves, as sidebars are ("Description of figure 2 of 3"), so a screen reader's list of
+  themselves, as sidebars are ("Description of picture 2 of 3"), so a screen reader's list of
   buttons tells them apart, and one alone is "the figure". The summary never quotes the alt
   text, which stands on the picture just above (F-118). The data table's caption names the
   figure the same way. It works without
   scripts.
 - Each line of the long description is a `<p>`; everything the model wrote is escaped.
 - The data table goes through `table_html.render_table` like a rebuilt table, in a box
-  that scrolls sideways and takes focus, named by its caption. It is written only when
-  `figure_details.data_table_shown`: the values are printed ("Data shown in
-  Figure 2.3"; docs/steps.md, "Printed or estimated"), or the values were read from the image and a reviewer chose "Add the
-  data table" (`FigureFix.data_table_added`; "Data read from Figure 2.3; the values are
-  approximate"). A table read from the image that nobody added stays on the fix as an
-  optional extra and is not in the file (a figure with only that has no `<details>`).
+  that scrolls sideways and takes focus, named by its caption. It is always written, and the
+  caption says how sure its values are (`figure_details.table_caption`): "Data shown in Figure
+  2.3" when they are printed (docs/steps.md, "Printed or estimated"), "Data read from Figure
+  2.3; the values are approximate" when they were read from the image.
+- The facts are a list after the long description. A value read from the image ends in
+  "(estimated)" unless its own words say it ("about 3"; `figure_details.fact_text`).
 - Nothing is written for a decorative figure or a proposal that is not used (rejected,
   failed, abstained). Its CSS (`student_sheet.FIGURE_DESCRIPTION`, plus `TABLE` with a table) is added
   only to documents with one.
@@ -1254,8 +1254,8 @@ Formulas, ions, state symbols, reactions and concentrations are inline or displa
   it on the bracket alone (`msub(], 0)`), which was read "close bracket sub 0". This is done for
   every `(...)` and `[...]` that carries a script, in chemistry and in math.
 - A reaction arrow is an `mo` (`\longrightarrow` came out as an `mi`).
-- The review screen's reading says "H 2 O", "S O 4 2 minus", "aqueous", "reacts to form", "is in
-  equilibrium with", "the concentration of H 3 O plus" (`pipeline/speech_chem.py`).
+- The review screen's reading says "H 2 O", "S O 4 charge 2 minus", "aqueous", "reacts to form", "is in
+  equilibrium with", "open bracket H 3 O plus close bracket" (`pipeline/speech_chem.py`).
 
 A formula's own MathML is checked like any other (`mathml.*` checks) and against the PDF's text
 layer. A reading the model wrote as mhchem (`\ce{...}`) that the converter does not read is
@@ -1327,6 +1327,12 @@ model have no runs): that table or equation gets the optional notice `struck_not
 the words read as plain text.
 
 ### Bold, italic and fixed-pitch words (F-510)
+
+One use of bold carries meaning by itself: several printed choices side by side ("T F", "Yes / No",
+"A B C D") of which one alone is bold or highlighted, as in an answer key. That one is said, with
+hidden words before and after as for struck text: "marked: T end marked F"
+(`inline_text.CHOICES_RE`). The choices must stand on one line of one paragraph, item or cell: a
+bold choice in a list of options or a column of its own is not said as marked.
 
 Words a PDF sets in bold, in italic or in a fixed-pitch face inside a paragraph or list item
 are runs of kind `strong`, `emphasis` and `code`, written as `<strong>`, `<em>` and `<code>`:
@@ -1503,8 +1509,8 @@ MathML in the output is re-serialised by `safe_html.sanitize_mathml` (also impor
    when it makes the MathML (`validate.safe_latex_to_mathml`) and the sanitiser does it
    again for MathML stored before, so every screen reader says "bold omega" and every
    browser draws it bold (`tests/test_math_bold_greek.py`, Chromium). Other variants are
-   left as they were. One bold digit is written so too (`\mathbf{0}`, the zero vector); a longer number and an
-   index are not styled. `normal_form` also
+   left as they were. A bold number is written so too (`\mathbf{0}`, the zero vector; a table's best score); an
+   index is not styled. `normal_form` also
    joins a spelled function name or an upright word into one `mi`, writes a prime as
    `<mo>′</mo>`, drops `mathvariant` from operators and records, on every table, whether it is
    the aligned rows of one equation (`data-aligned-rows`, kept by the sanitiser; guessed once
@@ -1533,14 +1539,14 @@ read it in braille.
 
 ### The principle: a word only when the expression itself says it
 
-The speech says an interpreting word (a function, a unit, an element, "the concentration of",
+The speech says an interpreting word (a function, a unit, an element,
 "cases", a name as a word) only when the expression itself makes that reading unambiguous.
 Otherwise it reads the symbols as written ("cap F", "R e", "A B"). A spelled reading is safe, a
 confident wrong word is the worst result, so a rule that would interpret on weaker evidence is
 narrowed or deleted. What counts as the expression's own evidence: a group right after a
 function name; a number and a space (or a decimal) before a unit word of two letters or more;
 what only chemistry writes (`chem_mathml.has_evidence`, the one test the page's MathML, the states,
-the arrow and "the concentration of" all follow; docs/chemistry.md) for chemistry; the author's
+the arrow and the bonds all follow; docs/chemistry.md) for chemistry; the author's
 `cases` environment for cases; a joined
 upright token that is a function name, a unit or a lowercase word. A lone `(s)` after a letter, a bare
 `(x)` after an element name, one upright capital after a variable and a joined token of capitals
@@ -1645,20 +1651,35 @@ LaTeXML source MathML at ingest:
   milliseconds). Letters are joined only in a row: a script's base and its subscript are two
   places, so `\mathrm{K_a}` and `\mathit{v_x}` keep their subscript ("cap K sub a"; before,
   `<msub><mi>Ka</mi></msub>`, a script with no subscript, read "K a").
+- A unit with a Greek letter is one token. `\mu` and `\Omega` are typed in maths, outside the
+  text group of the rest (`5\,\mu\text{m}`, `10\,\text{k}\Omega`), and used to stay an italic
+  variable beside a word ("5 mu m"). In a measurement (a number, then units, also in a fraction)
+  the prefix and the unit it touches are joined (`µm`, `kΩ`), and an ohm alone after a space is
+  upright (`mathml_shape._join_greek_units`): "5 micrometers", "10 kilohms", "4 ohms". The
+  prefix is written as the micro sign U+00B5, because MathCAT reads "μm" with the Greek letter
+  as letters. A `\mu` with no number before it, or before an italic letter (`\mu m g`), stays a
+  variable, and so does an `\Omega` that touches its number or a variable (`2\Omega t`).
 - What the speech reads as a unit is marked for the reader: the page writer
   (`safe_html.sanitize_mathml`) runs our own reading once and writes `intent=":unit"` on each
-  token whose unit name it said (`speech.unit_tokens`), so MathCAT says "metres seconds to the
+  token whose unit name it said (`speech.spoken_hints`), so MathCAT says "metres seconds to the
   negative 2 power" and "kilo-grams" where it said "m s" and "kg"; a token our reading says as
   a letter is not marked (the `K` of "0.12 moles K", potassium, which MathCAT would call
   kelvins, and the letter of `5\,\mathrm{J/kg\ K}`). The mark is the writer's
   own: `:unit` in stored or model MathML is refused like any intent other than the chemistry
   two, and the EPUB drops every `intent` in maths (epubcheck refuses the attribute).
+- Two more readings are marked the same way. A value with its uncertainty, `36^{+5}_{-4}` (a
+  number, or a letter with decimal amounts, with signed amounts of opposite signs), is "36, plus
+  5, minus 4", not a subscript and a power; the page writes `intent="_($v,$p,$m)"` with an
+  `arg` on each part, and MathCAT says "36 positive 5 negative 4". The circled dot as a
+  subscript (`M_\odot`) is "sun" in both, `intent="sun"`; between two terms it keeps its name.
+  Signed whole numbers on a letter (`T^{+1}_{-1}`) are indices, and on a bracket or a bar limits:
+  both read as before.
 - A row is chemistry only with evidence, decided once for the page and the speech
   (`chem_mathml.has_evidence`; docs/chemistry.md, "MathML shape"). One upright capital with a script
   (`\mathrm{C}_1 e^x + \mathrm{C}_2`, `\mathrm{B}_0`, `\mathrm{K}_5`) is a constant or a name and one
   upright `e` with a power (`3\mathrm{e}^{i\pi}`) is Euler's number, each read as the capital with its
-  subscript or the letter. "The concentration of" is decided once for an expression, every bracket
-  or none (docs/chemistry.md, "Reading it aloud"). Capitals in an `mtext` that spell element
+  subscript or the letter. Which brackets hold a species is decided once for an expression, every
+  bracket or none (docs/chemistry.md, "Reading it aloud"). Capitals in an `mtext` that spell element
   symbols (`NO`, `CO`) are said as letters.
 - TeX's function names are one list, `core.tex_functions` (the 32 names the LaTeX kernel defines,
   the ten of them that take limits, and the one name added, `mod`). The speech tables, the
@@ -1706,8 +1727,8 @@ LaTeXML source MathML at ingest:
   (`lost_row`).
   `\mathrm{Cov}` and `\mathbf{LUx}` stay one `mi` per letter, because TeX does not say whether
   they are a name.
-- One bold digit is a symbol, as one bold letter is, and keeps its bold: `\mathbf{1}` is `𝟏`, "bold
-  1". A longer number is a value and a digit in a script an index: no `𝟏𝟎` and no
+- A bold number keeps its bold, as a bold letter does: `\mathbf{1}` is `𝟏`, "bold
+  1", and `\mathbf{0.66}` is said "bold 0.66". A digit in a script is an index: not styled, and no
   `mathvariant="bold"` on `mn` (the double-struck digit symbol stays).
 - A converter attribute that no engine or MathML Core uses is dropped (`mathvariant` on `mo`).
 - A prime is an operator in the superscript, `<msup><mi>f</mi><mo>′</mo></msup>`, not an `mi`.
@@ -2161,8 +2182,8 @@ Keep the two in step when a limit changes.
 - A figure's long description and data table are folded on screen. On paper they print open
   where the browser can draw a folded `<details>` (`::details-content`: Chromium 131 and later);
   where it cannot, the summary says "open this description before printing" and they print
-  only if opened first (not run in Firefox or Safari yet, WF44). A chart's data table read from the image is in the file only when a reviewer
-  added it, and is approximate (its caption says so).
+  only if opened first (not run in Firefox or Safari yet, WF44). A chart's data table read from the image is approximate (its
+  caption says so).
 - A PDF link over an image or a drawing (not over text) is not kept; neither is a link
   in a figure's caption. A link whose rectangle covers only part of a word links that
   part.

@@ -237,6 +237,17 @@ def render_table(
     return "".join(parts)
 
 
+def text_latex(piece: str) -> str | None:
+    """Words of a caption as LaTeX (`\\text{}`), or None when they print a character
+    `\\text{}` cannot carry (`~ { } ^ \\`)."""
+    if re.search(r"[\\{}^~]", piece):
+        return None
+    words = re.sub(r"([%#&_$])", r"\\\1", " ".join(piece.split()))
+    lead = " " if piece[:1].isspace() else ""
+    trail = " " if piece[-1:].isspace() else ""
+    return f"\\text{{{lead}{words}{trail}}}"
+
+
 def caption_has_maths(grid: TableGrid) -> bool:
     """Is the caption written with MathML (`render_table`)? Then the table and its scroll box
     are named by the caption's words, said (`assemble_tables._scroll_attrs`)."""

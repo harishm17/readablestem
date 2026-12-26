@@ -488,8 +488,9 @@ TYPE_OF_ROLE: dict[str, FigureType] = {
 INFORMATIVE_ROLES = frozenset({"data-graph", "plot", "diagram", "table-image", "text-image"})
 COMPLEX_ROLES = frozenset({"data-graph", "plot", "diagram"})
 # Where a value in a figure comes from. "printed": written on the page, typed or by hand; it
-# is content. "estimated": read off gridlines or positions; it waits for a reviewer.
-# "reviewed": an estimated value a reviewer chose to add; it is written, as an approximation.
+# is content. "estimated": read off gridlines or positions; it is written too, and said to be
+# approximate. "reviewed": a line a reviewer wrote, or (results stored before render 17) an
+# estimated value a reviewer added; its table is still captioned as approximate.
 ValueBasis = Literal["printed", "estimated", "reviewed"]
 FactKind = Literal["label", "entity", "relation", "value"]
 # Why a figure is decoration, beyond the model's word (`pipeline.decoration`, WS6.4): its
@@ -506,14 +507,6 @@ class Fact(BaseModel):
     kind: FactKind | None = Field(default=None, exclude_if=lambda v: v is None)
     basis: ValueBasis | None = Field(default=None, exclude_if=lambda v: v is None)
 
-    @property
-    def waits(self) -> bool:
-        """An estimated value (a number read off gridlines or positions) waits for a reviewer;
-        a fact whose kind is not given counts as one. Labels, entities and relations whose
-        basis is "estimated" are where the drawing puts things, said roughly in their words
-        ("about a sixth of the way along"): they are the description and are written."""
-        return self.basis == "estimated" and self.kind in (None, "value")
-
 
 # What became of the page reader's close-up call for one figure (`CropRead.outcome`): "replaced"
 # (its figure is the one shipped), or why the reader's own figure stands: "cut_off" (the answer
@@ -529,6 +522,7 @@ CropOutcome = Literal[
     "failed",
     "no_box",
     "decoration",
+    "photo",
     "budget",
     "unaligned",
 ]
@@ -549,7 +543,7 @@ class FigureFix(BaseModel):
     # Where something outside the figure contract still needs a type (the picture's
     # encoding, the alt-text guidance); `role` is what notices and checks key on.
     figure_type: FigureType = "other"
-    alt: str  # the summary: short alt text; "" only when decorative
+    alt: str  # the summary: short alt text; "" only when decorative (and always once proven so)
     decorative: bool = False
     # The evidence that a decorative figure is decoration; only then is it written with
     # empty alt text. Left out of the stored result when there is none.
@@ -573,10 +567,12 @@ class FigureFix(BaseModel):
     # Charts: the plotted values as a data table (`table_html.render_table` writes it), its
     # one home: never repeated in the long description.
     data_table: TableGrid | None = None
-    # Where the data table's values come from. "printed" (every one is in the PDF's text
-    # inside the figure region, or the reader says so): the table is in the student file;
-    # "estimated" (read from the image): an optional extra kept here and not written until a
-    # reviewer adds it ("reviewed"); None when there is no data table.
+    # The tables after the first, for a figure whose values are several tables (its panels).
+    more_tables: list[TableGrid] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Where the data table's values come from: "printed" (every one is in the PDF's text
+    # inside the figure region, or the reader says so) or "estimated" (read from the image).
+    # The table is in the student file either way and its caption says which
+    # (`figure_details.table_caption`). None when there is no data table.
     data_basis: ValueBasis | None = Field(default=None, exclude_if=lambda v: v is None)
     # The figure tells things apart by colour alone (series, regions): a notice.
     colour_only: bool = False
@@ -587,12 +583,17 @@ class FigureFix(BaseModel):
     crop: CropRead | None = Field(default=None, exclude_if=lambda v: v is None)
     first_reading: FigureFix | None = Field(default=None, exclude_if=lambda v: v is None)
 
+    @property
+    def tables(self) -> list[TableGrid]:
+        """Every table of the figure's values, in order."""
+        return [] if self.data_table is None else [self.data_table, *self.more_tables]
+
     @model_validator(mode="before")
     @classmethod
     def _contract(cls, data: Any) -> Any:
         """A figure stored with a type only gets its role and the other way round (the two
         tables above); one stored with `data_values_from_text` and `data_table_added` (before
-        the basis) gets the basis that waits or shows exactly as those two did."""
+        the basis) gets the basis those two meant."""
         if not isinstance(data, dict):
             return data
         data = dict(data)
@@ -991,6 +992,14 @@ class Element(BaseModel):
     list_marker_bold: bool = Field(default=False, exclude_if=lambda v: not v)
     list_ordered: bool | None = None
     list_level: int | None = None
+    # The first item of a list that stands right after another one, with nothing between them:
+    # two lists, not one (statements, then the answer choices about them).
+    list_start: bool = Field(default=False, exclude_if=lambda v: not v)
+    # A block that stands inside a list item or a definition (a second paragraph, a display, a
+    # table under a step): how many of them it is inside, the nearest one before it in reading
+    # order (1 = in an item of a top-level list). None: a block of the page. A list item says
+    # its own depth with `list_level`; what is in it is told with this.
+    item_level: int | None = Field(default=None, exclude_if=lambda v: v is None)
     caption: str | None = None  # figures: nearby "Figure N ..." text, if found
     # Figures whose caption has inline maths: the caption with an inline marker where each
     # formula was (`parent_id` of those equations is the figure). `caption` stays plain text.

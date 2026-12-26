@@ -55,11 +55,13 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Final, Literal
 
 import defusedxml
 import defusedxml.ElementTree as DET
 from latex2mathml.converter import convert as _latex2mathml_convert
+from latex2mathml.symbols_parser import convert_symbol
 from latex2mathml.tokenizer import PATTERN as _LATEX2MATHML_TOKEN
 
 from readablestem.core.latex_groups import group_delimited_scripts
@@ -135,6 +137,8 @@ _GREEK = """
     alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda
     mu nu xi omicron pi varpi rho varrho sigma varsigma tau upsilon phi varphi chi psi
     omega Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega
+    varGamma varDelta varTheta varLambda varXi varPi varSigma varUpsilon varPhi varPsi varOmega
+    digamma varkappa
 """
 _BINARY_OPERATORS = """
     pm mp times div cdot ast star circ bullet oplus ominus otimes oslash odot cap cup
@@ -145,7 +149,8 @@ _RELATIONS = """
     leq le geq ge neq ne equiv approx approxeq cong sim simeq propto ll gg lt gt
     leqslant geqslant lesssim gtrsim prec succ preceq succeq subset supset subseteq
     supseteq in ni notin perp parallel mid nmid asymp doteq models vdash dashv
-    succsim gtrapprox trianglelefteq coloneqq triangleq intercal colon
+    succsim precsim gtrapprox lessapprox trianglelefteq trianglerighteq coloneqq triangleq
+    leqq geqq eqsim backsim intercal colon
 """
 # The negated relations the converter writes as one character (`\nleq` is U+2270). `\not` before a
 # relation is the same thing, read by `_NOT_ARGUMENT` and joined by `mathml_shape`.
@@ -177,14 +182,21 @@ _LARGE_OPERATORS = """
 """
 # The function commands are `core.tex_functions.FUNCTION_NAMES`; these are the other names
 # that read as functions (`\bmod` and `\pmod` are the commands for the `mod` it holds).
-_FUNCTIONS = "bmod pmod"
+_FUNCTIONS = "bmod pmod varlimsup varliminf injlim projlim varinjlim varprojlim"
 _SPACING = """
     quad qquad enspace thinspace negthinspace medspace negmedspace thickspace
     negthickspace hspace
 """
 _SIZING = """
     left right middle big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr Biggl Biggr
-    displaystyle textstyle hline nonumber notag
+    bigm Bigm biggm Biggm
+    displaystyle textstyle scriptstyle scriptscriptstyle hline nonumber notag
+"""
+# What kind of sign the next group is, or how much room it takes: spacing, no ink of its own. The
+# group is kept and the command goes before conversion (`_rewrite_spellings`).
+_CLASSES = """
+    mathbin mathrel mathop mathord mathopen mathclose mathpunct mathinner smash mathstrut
+    strut allowbreak ensuremath
 """
 # Plain TeX font switches (`{\bf x}`, `\rm d`), written as `\mathbf{x}` before conversion
 # (`rewrite_author_fonts`).
@@ -198,7 +210,10 @@ ONE_ARG_COMMANDS = _words(
     underbrace sqrt boxed cancel xrightarrow xleftarrow dddot
     mathbf mathrm mathit mathcal mathbb mathsf mathtt mathfrak mathscr mathnormal
     boldsymbol bm text textrm textbf textit textsf texttt textnormal textup mbox
-    operatorname operatorname* substack mathds
+    operatorname operatorname* substack mathds mathbbm Bbb pmb frak
+    underbracket overbracket underparen overparen wideparen underleftarrow underrightarrow
+    xRightarrow xLeftarrow xleftrightarrow xhookrightarrow xmapsto
+    bcancel xcancel phantom hphantom vphantom ddddot widecheck
     """
 )
 TWO_ARG_COMMANDS = _words("frac dfrac tfrac cfrac binom dbinom tbinom overset underset stackrel")
@@ -217,7 +232,7 @@ SYMBOL_COMMANDS = (
         _LARGE_OPERATORS,
         _FUNCTIONS,
     )
-    | _words(_SPACING, _SIZING, _FONT_SWITCHES, "not")
+    | _words(_SPACING, _SIZING, _CLASSES, _FONT_SWITCHES, "not")
     | FUNCTION_NAMES
 )
 ALLOWED_COMMANDS = (
@@ -228,11 +243,24 @@ ALLOWED_COMMANDS = (
     | ENVIRONMENT_COMMANDS
 )
 
+
+@lru_cache(maxsize=1024)
+def is_allowed_command(name: str) -> bool:
+    """One of `ALLOWED_COMMANDS`, or a symbol command: any that the converter's table (LaTeX's,
+    `amssymb`'s and `unicode-math`'s symbols) writes as one printed character. An accent is a
+    character there too, but one that needs a letter."""
+    if name in ALLOWED_COMMANDS or name in FORBIDDEN_COMMANDS:
+        return name in ALLOWED_COMMANDS
+    code = convert_symbol(f"\\{name}")
+    return code is not None and unicodedata.category(chr(int(code, 16)))[0] not in "MZC"
+
+
 # Control symbols: backslash + one non-letter (spacing, escaped specials, line break).
 ALLOWED_CONTROL_SYMBOLS = _words(r", ; : ! > \ { } | % & # _ $") | {" "}
 
 ALLOWED_ENVIRONMENTS = _words(
-    "array matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix cases aligned align align* gathered split"
+    "array matrix smallmatrix pmatrix bmatrix Bmatrix vmatrix Vmatrix cases dcases",
+    "aligned align align* gathered split",
 )
 
 # Commands whose argument latex2mathml copies verbatim into an <mtext> (its tokenizer
@@ -408,6 +436,7 @@ def check_latex(latex: str) -> list[Check]:
     unknown_ce = forbidden = unknown = unknown_env = dollar = comment = bad_argument = markup = (
         False
     )
+    latex = _rewrite_strikes(latex)
     for kind, value, end in _tokens(latex):
         if kind == "open":
             depth += 1
@@ -425,10 +454,12 @@ def check_latex(latex: str) -> list[Check]:
                 forbidden = True
             elif value == "ce":
                 unknown_ce = True  # a \ce that `chem.expand_ce` could not write out
-            elif value not in ALLOWED_COMMANDS:
+            elif not is_allowed_command(value):
                 unknown = True
             elif value in TEXT_MODE_COMMANDS:
-                markup = markup or bool(_TEXT_MARKUP.intersection(_text_argument(latex, end)))
+                # (`\\&` is the printed sign, which the conversion keeps)
+                words = _text_argument(latex, end).replace(r"\&", "")
+                markup = markup or bool(_TEXT_MARKUP.intersection(words))
             elif value == "hspace":
                 bad_argument = bad_argument or not _HSPACE_ARGUMENT.match(latex, end)
             elif value == "not":
@@ -635,13 +666,115 @@ def _rewrite_operator_names(latex: str) -> str:
 
 # Spellings the converter does not know, written the way it does: `\dag` (copied through as
 # text), `\mathds{1}` (the indicator, which lost its double-struck style) and `\&` (an `<mi>&</mi>`,
-# which the checks cannot tell from a stray cell mark; as text it is the printed sign).
-_SPELLINGS = {"dag": r"\dagger", "ddag": r"\ddagger", "mathds": r"\mathbb", "&": r"\text{\&}"}
-_SPELLING = re.compile(r"(?<!\\)((?:\\\\)*)\\(?:(dag|ddag|mathds)(?![A-Za-z])|(&))")
+# which the checks cannot tell from a stray cell mark; as text it is the printed sign). A
+# delimiter in the middle (`\bigm|`) is one of its size, and `_CLASSES` print nothing.
+_SPELLINGS = {
+    "dag": r"\dagger", "ddag": r"\ddagger", "&": r"\text{\&}",
+    "mathds": r"\mathbb", "mathbbm": r"\mathbb", "Bbb": r"\mathbb", "frak": r"\mathfrak",
+    "pmb": r"\boldsymbol", "wideparen": r"\overparen",
+    "bigm": r"\big", "Bigm": r"\Big", "biggm": r"\bigg", "Biggm": r"\Bigg",
+    **dict.fromkeys(_CLASSES.split(), ""),
+}  # fmt: skip
+_SPELLING = re.compile(
+    rf"(?<!\\)((?:\\\\)*)\\(?:({'|'.join(k for k in _SPELLINGS if k != '&')})(?![A-Za-z])|(&))"
+)
+_ENVIRONMENT_SPELLING = re.compile(r"(\\(?:begin|end)\s*\{\s*)(?:small(matrix)|d(cases))(?=\s*\})")
+# `\not` is TeX's stroke through whatever follows. Through a relation it negates it; a letter or a
+# group it crosses out is `\cancel`'s.
+_STRIKE = re.compile(r"\\not(?![A-Za-z])\s*(?:\{\s*([^{}]+?)\s*\}|([A-Za-z]))")
+
+
+# A fraction set as a raised and a lowered number (`{}^1/_2`, `3^1/_2`): on a letter or a bracket
+# the raised part is that one's own script (`\mathbb{Z}^n/_H`).
+_RAISED_SLASH = re.compile(
+    r"(?:\{\s*\}\s*|(?<![\w_^])(\d+)\s*|^\s*)\^\s*(?:\{([^{}]+)\}|(\w))\s*/\s*_\s*(?:\{([^{}]+)\}|(\w))"
+)
+# Bold digits with a prime or a transpose after them are symbols side by side, not a number: a
+# number has neither (`\mathbf{11}'` is the vector of ones times its transpose).
+_BOLD_DIGITS = re.compile(
+    r"\\(mathbf|boldsymbol|bm)\s*\{\s*(\d{2,})\s*\}"
+    r"(?=\s*(?:'|\^\s*\{?\s*(?:\\(?:prime|top|intercal)(?![A-Za-z])|(?:\\math\w+\s*\{\s*)?[tT]\b)))"
+)
+
+
+# `\mathop{\arg\min}`, `\mathop{\mathrm{arg\,max}}`, `\mathop{\rm rank}`: nothing but names
+_SPACED = r"[A-Za-z]+(?:(?:\s|~|\\[,;: ])+[A-Za-z]+)*"
+# A number typed with bare commas between its thousands (`30,000`). A space after the comma
+# (`11, 000`) is a list's, and so are three-digit strings of 0 and 1 (`100,010,001`).
+_THOUSANDS = re.compile(
+    r"(?<![\d.,])(?![01]{3},(?=[01]*1)[01]{3}(?!\d))[1-9]\d{0,2},0\d\d(?:,\d{3})*(?!\d|,\d)"
+)
+_MATHOP_NAME = re.compile(
+    r"\\mathop\s*\{((?:\s|~|\\[,;:! ]|\\(?:min|max|lim|sup|inf)(?![A-Za-z])"
+    rf"|\\(?:mathrm|text|operatorname)\s*\{{\s*{_SPACED}\s*\}})+"
+    rf"|\s*(?:\\rm(?![A-Za-z]))?\s*[A-Za-z]{_SPACED}\s*)\}}(\s*\\(?:no)?limits(?![A-Za-z]))?"
+)
+
+
+_END_SPACE = re.compile(r"(?<!\\)((?:\\\\)*)\\\s*$")
+
+
+def without_end_space(latex: str) -> str:
+    r"""`5\ ` -> `5`: the space before the end, whose backslash is left alone when the formula is
+    trimmed, sets nothing. A backslash that is the whole formula is the printed sign."""
+    return r"\backslash" if latex.strip() == "\\" else _END_SPACE.sub(r"\1", latex).rstrip()
+
+
+def _rewrite_strikes(latex: str) -> str:
+    r"""`\not{=}` -> `\not =`, `\not{R}` and `\not R` -> `\cancel{R}`, `\not\exists` ->
+    `\nexists`, outside text."""
+
+    def one(match: re.Match[str]) -> str:
+        struck = match[1] or match[2]
+        relation = struck in {"=", "<", ">"} or struck[1:] in _NEGATABLE
+        return f"\\not {struck} " if relation else f"\\cancel{{{struck}}}"
+
+    latex = re.sub(r"\\not\s*\\exists(?![A-Za-z])", r"\\nexists", latex)
+    return sub_outside_text(_STRIKE, one, latex)
+
+
+_GROUP = r"\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}"
+_LIMIT = rf"\s*([_^])\s*(?:{_GROUP}|(\\[A-Za-z]+|\w))"
+# (a group that is a script or the argument of a command is no sign of its own)
+_LIMITS = re.compile(
+    rf"(?:\\mathop\s*|(?<![\w*^\}}\]])(?<![_^\}}\]]\s)){_GROUP}\s*\\limits(?![A-Za-z]){_LIMIT}(?:{_LIMIT})?"
+)
+
+
+def _mathop_name(match: re.Match[str]) -> str:
+    r"""One operator with the group's name; a group of spaces is a space, and two operators
+    (`\min\max`) stay two."""
+    if len(re.findall(r"\\(?:min|max|sup|inf)(?![A-Za-z])", match[1])) > 1:
+        return match[0]
+    inside = re.sub(r"\\(?:mathrm|text|operatorname|rm)(?![A-Za-z])|\\[,;:! ]|~", " ", match[1])
+    names = " ".join(re.findall("[A-Za-z]+", inside))
+    return rf"\operatorname*{{{names}}}{match[2] or ''}" if names else " "
+
+
+def _over_and_under(match: re.Match[str]) -> str:
+    written = match[1]
+    if re.fullmatch(r"\\[A-Za-z]+", written.strip()):  # (`\mathop{\sum}\limits_{i}`)
+        return written.strip() + match[0][match.end(1) - match.start() + 1 :]
+    for sign, group, one in (match.groups()[1:4], match.groups()[4:7]):
+        if sign:
+            command = "overset" if sign == "^" else "underset"
+            written = rf"\{command}{{{group or one}}}{{{written}}}"
+    return written
 
 
 def _rewrite_spellings(latex: str) -> str:
-    r"""`\dag` -> `\dagger`, `\mathds` -> `\mathbb`, `\&` -> `\text{\&}`, outside text."""
+    r"""`\dag` -> `\dagger`, `\mathds` -> `\mathbb`, `\&` -> `\text{\&}`, outside text, and
+    `\mathbf{11}'` -> `\mathbf{1}\mathbf{1}'`."""
+    latex = _ENVIRONMENT_SPELLING.sub(r"\1\2\3", _rewrite_strikes(latex))
+    # (`\mathop{\mathrm{argmax}}\limits_x` is `\operatorname*{argmax}_x`; the converter takes
+    # `\limits` after a command only)
+    latex = _MATHOP_NAME.sub(_mathop_name, latex)
+    latex = _LIMITS.sub(_over_and_under, latex)
+    latex = re.sub(r"\}\s*\\(?:no)?limits(?![A-Za-z])", "}", latex)
+    latex = re.sub(r"\\smash\s*\[[tb]\]", r"\\smash", latex)
+    latex = sub_outside_text(_RAISED_SLASH, r"\1\\tfrac{\2\3}{\4\5}", latex)
+    latex = sub_outside_text(_THOUSANDS, lambda m: m[0].replace(",", "{,}"), latex)
+    latex = _BOLD_DIGITS.sub(lambda m: "".join(f"\\{m[1]}{{{d}}}" for d in m[2]), latex)
     return sub_outside_text(
         _SPELLING, lambda m: m.group(1) + _SPELLINGS[m.group(2) or m.group(3)], latex
     )
@@ -737,8 +870,8 @@ _ROW_SPACE = re.compile(
 # group), so `\bigl\{` loses its size and keeps the brace.
 _SIZED_DELIMITER = re.compile(
     r"(?<!\\)((?:\\\\)*)(\\(?:big|Big|bigg|Bigg)[lr]?)\s*\\"
-    r"(\{|\}|\||lbrace|rbrace|langle|rangle|lvert|rvert|lVert|rVert|vert|Vert"
-    r"|lfloor|rfloor|lceil|rceil|lbrack|rbrack)(?![A-Za-z])"
+    r"(\{|\}|\||(?:lbrace|rbrace|langle|rangle|lvert|rvert|lVert|rVert|vert|Vert"
+    r"|lfloor|rfloor|lceil|rceil|lbrack|rbrack)(?![A-Za-z]))"
 )
 _DELIMITER_CHARACTER: Final = {
     "|": "‖", "langle": "⟨", "rangle": "⟩", "lvert": "|", "rvert": "|",
@@ -1277,13 +1410,14 @@ def _is_empty_token(elem: ET.Element, name: str, script_base: bool) -> bool:
 
 
 def _is_leftover(elem: ET.Element, name: str) -> bool:
-    """Unconverted LaTeX: `\\cmd` text in a token, an merror, or a stray `&` cell mark."""
+    """Unconverted LaTeX: `\\cmd` text in a token, an merror, a stray `&` cell mark or a brace
+    that closes nothing (a printed one is an operator)."""
     if name == "merror":
         return True
     if name not in _TOKEN_ELEMENTS:
         return False
     text = "".join(elem.itertext())
-    return bool(_LATEX_LEFTOVER.search(text)) or (name == "mi" and text.strip() == "&")
+    return bool(_LATEX_LEFTOVER.search(text)) or (name == "mi" and text.strip() in {"&", "{", "}"})
 
 
 def check_mathml(mathml: str, latex: str | None = None) -> list[Check]:

@@ -81,6 +81,13 @@ def test_a_web_link_covers_exactly_its_words():
     assert links_of(result, "p1-e0") == [("uri", "course syllabus", "https://example.org/s")]
 
 
+def test_a_link_box_laid_over_half_a_word_is_no_link():
+    # (a slide's navigation icon over the "n" of "en")
+    text = "vu en variables"
+    link = PdfLink(0, rect_of(text, "n "), "uri", uri="https://example.org/s")
+    assert not links_of(annotate([el("p1-e0", text=text)], pdf_with(line(text), link)), "p1-e0")
+
+
 def test_a_link_broken_across_two_lines_is_one_link():
     first, second = "notes at https://example.org/a-", "long-name.pdf today."
     text = f"{first} {second}"
@@ -431,6 +438,7 @@ def struck_page() -> bytes:
         280: "Name:",
         340: "The answer is x = 12 and not 13 today.",
         430: "The room is hidden behind a rule that never shows.",
+        560: "Office hours are listed below",
     }
     for y, words in lines.items():
         page.insert_text((72, y), words, fontsize=12)
@@ -457,6 +465,8 @@ def struck_page() -> bytes:
     bar = pymupdf.Rect(hidden.x0, 430 - 4.2, hidden.x1, 430 - 3.0)
     page.draw_line((hidden.x0, 430 - 3.6), (hidden.x1, 430 - 3.6), width=0.6)
     page.draw_rect(bar, color=None, fill=(1, 1, 1))
+    # A divider that runs through a heading and on across the page.
+    page.draw_line((60, 560 - 3.6), (560, 560 - 3.6), width=0.6)
     # A ruled table whose last cell holds a struck date: a cell carries no runs.
     xs, ys = [72, 220, 368, 516], [600, 630, 660]
     for x in xs:

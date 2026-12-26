@@ -423,7 +423,11 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "HALF_WINDOW",
     ),
     "readablestem.pipeline.page_reader_figures": ("DPI", "PAD", "MARGIN_PX", "MAX_OUTPUT_TOKENS"),
-    "readablestem.pipeline.page_reader_build": ("MAX_SOURCE_HINT", "HELD_WRITING_MIN_WORDS"),
+    "readablestem.pipeline.page_reader_build": (
+        "MAX_SOURCE_HINT",
+        "HELD_WRITING_MIN_WORDS",
+        "MAX_LEVEL",
+    ),
     # the text-layer check: what it compares, restores and notes on the reader's page
     "readablestem.pipeline.page_reader_layer_check": (
         "LETTERS_MIN",

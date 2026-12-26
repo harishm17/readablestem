@@ -96,7 +96,7 @@ def test_a_long_description_follows_the_figure_folded():
         # buttons tells their summaries apart; one alone is "the figure".
         (
             [None, "Figure 4 Speed.", "A car on a ramp."],
-            ["figure 1 of 2", "Figure 4", "figure 2 of 2"],
+            ["picture 1 of 2", "Figure 4", "picture 2 of 2"],
         ),
         ([None], ["the figure"]),
     ],
@@ -116,23 +116,12 @@ def test_each_description_summary_says_which_figure(captions, summaries):
     assert said == summaries
 
 
-def test_a_table_read_from_the_image_is_not_written_until_a_reviewer_adds_it():
-    # An optional extra: kept on the fix, offered on the review screen, not in the file.
-    offered = figure_fix(long_description=LONG, data_table=grid(), data_values_from_text=False)
-    html = render(offered)
-    assert "<table" not in html and "th, td {" not in html
-    assert '<summary class="readablestem">Description of Figure 2.3</summary>' in details(html)
-    only_table = figure_fix(data_table=grid(), data_values_from_text=False)
-    assert "<details" not in render(only_table) and "figure-description" not in render(only_table)
-
-
 def test_values_read_from_the_image_are_captioned_as_approximate():
     html = render(
         figure_fix(
             long_description=LONG,
             data_table=grid(),
             data_values_from_text=False,
-            data_table_added=True,  # the reviewer chose "Add the data table"
         )
     )
     block = details(html)
@@ -153,26 +142,27 @@ def test_model_text_in_the_description_is_escaped():
     assert "<p>A &lt;b&gt;bold&lt;/b&gt; claim &amp; more text here, enough.</p>" in html
 
 
-def test_a_long_description_keeps_its_lists_and_maths_and_estimated_facts_wait():
+def test_a_long_description_keeps_its_lists_and_maths_and_estimated_facts_say_so():
     # Long (no cut), with a list, maths as MathML and facts; a fact whose value was only read
-    # from the picture is not written until a reviewer adds it, while a relation placed roughly
-    # from the drawing is part of the description and is written.
+    # from the picture says it is estimated, once, while a relation placed roughly from the
+    # drawing is part of the description and is written as it is.
     long = "Read left to right, with \\(x = 2\\).\n" + "\n".join(
         f"\u2022 Step {n} of the walk." for n in range(1, 16)
     )
     facts = [
         Fact(text="axis t", basis="printed"),
         Fact(text="about 3 at the end", basis="estimated"),
+        Fact(text="The peak is 4 V.", kind="value", basis="estimated"),
         Fact(text="the curve ends near the middle", kind="relation", basis="estimated"),
     ]
     html = render(figure_fix(long_description=long, facts=facts))
     block = details(html)
-    assert block.count("<li>") == 15 + 2 and "<math" in block and "\\(" not in block
-    assert "<li>axis t</li><li>the curve ends near the middle</li></ul>" in block
-    assert "about 3" not in block
+    assert block.count("<li>") == 15 + 4 and "<math" in block and "\\(" not in block
+    assert (
+        "<li>axis t</li><li>about 3 at the end</li><li>The peak is 4 V (estimated).</li>"
+        "<li>the curve ends near the middle</li></ul>"
+    ) in block
     assert all(c.passed for c in static_checks(html))
-    added = [f.model_copy(update={"basis": "reviewed"}) for f in facts]
-    assert "about 3 at the end" in details(render(figure_fix(long_description=long, facts=added)))
 
 
 # ---------------------------------------------------------------------- MF23 images
@@ -322,7 +312,6 @@ def described_page() -> str:
             long_description=LONG,
             data_table=wide_grid(),
             data_values_from_text=False,
-            data_table_added=True,
         ),
         crops={"p1-e5": png(600, 300, noise=True)},
     )

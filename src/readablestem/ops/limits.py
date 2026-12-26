@@ -30,19 +30,16 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from readablestem.config import Settings
 
-# What a dense page costs, rounded up from the measurements (docs/deploy.md): on Claude
-# (measured on claude-opus-5-5 and claude-haiku-5-5, effort medium and low) a development
-# page costs $0.0030-0.0047 and a dense held-out page about $0.014; on OpenAI $0.0037.
-PLANNING_USD_PER_PAGE = 0.015
+# What a page costs with every typed page read (`PAGE_READER_TYPED_PAGES`): the mean of 125 pages of
+# other courses' files at list price, figures' close-ups included (docs/deploy.md, 2026-12-25).
+PLANNING_USD_PER_PAGE = 0.057
 
-# The two figures the sentences about cost on the public pages are built from: what a
-# typical page costs at the median, and the range of a page dense with equations. They are
-# outputs of `readablestem eval cost` on a replay of held-out whole documents, and until
-# such a recording exists they are the audit's measurements of November 2026 (its register,
-# F-165 and the dense-page rows). `eval cost` prints them beside what it measured, and they
-# are changed here and nowhere else.
-TYPICAL_PAGE_USD = 0.0145
-DENSE_PAGE_USD = (0.034, 0.092)
+# The two figures the sentences about cost on the public pages are built from: an ordinary page
+# (between that sample's median, $0.035, and its mean) and the range of a page dense with
+# equations or figures (its upper quarter to its 90th percentile). `eval cost` prints them beside
+# what it measured, and they are changed here and nowhere else.
+TYPICAL_PAGE_USD = 0.05
+DENSE_PAGE_USD = (0.054, 0.11)
 
 # The page reader's reservation (`largest_reservation_usd`): the most text layer a page sends
 # (a dense page is a few thousand characters; this is several times that) and the characters a
@@ -232,16 +229,18 @@ def spend_findings(settings: Settings) -> list[Finding]:
             f"once (${in_flight:.2f}), one worst-case reservation for each step that runs "
             f"at once"
         )
-    elif full_job_cap < normal_job + in_flight:
+    elif full_job_cap < normal_job + largest:
+        # One hold, not `steps`: near its cap a job's calls wait for the open holds to settle
+        # (`core.budget.JobBudget.reserve`).
         warning(
             f"MAX_USD_PER_JOB ${settings.max_usd_per_job:.2f} is below what a "
-            f"{settings.max_pages_per_job}-page dense document needs "
-            f"(${normal_job:.2f} spent plus ${in_flight:.2f} held at once)"
+            f"{settings.max_pages_per_job}-page document needs "
+            f"(${normal_job:.2f} spent plus the last call's hold, ${largest:.2f})"
         )
     elif full_job_cap > RUNAWAY_FACTOR * normal_job:
         warning(
             f"MAX_USD_PER_JOB ${settings.max_usd_per_job:.2f} is more than {RUNAWAY_FACTOR}x "
-            f"a {settings.max_pages_per_job}-page dense document (${normal_job:.2f}): a "
+            f"a {settings.max_pages_per_job}-page document (${normal_job:.2f}): a "
             f"runaway document would run on far past a normal one"
         )
     daily = settings.daily_spend_cap_usd
@@ -293,6 +292,12 @@ def _open_signup_findings(
         warning(
             f"OPEN_TIER_DAILY_SPEND_CAP_USD ${pool:.2f} is below one call's reservation, so "
             f"no conversion for a new account could start (use 0 to close it on purpose)"
+        )
+    if settings.open_tier_user_daily_spend_cap_usd < largest:
+        warning(
+            f"OPEN_TIER_USER_DAILY_SPEND_CAP_USD "
+            f"${settings.open_tier_user_daily_spend_cap_usd:.2f} is below one call's "
+            f"reservation, so no conversion for a new account could start"
         )
     if daily is not None and pool > daily:
         warning(

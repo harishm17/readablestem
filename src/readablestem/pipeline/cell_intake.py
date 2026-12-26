@@ -14,7 +14,8 @@ a path; the `^`, `_` and braces of unmarked notation only as the model gave them
    unreadable. A cell has no display maths: `\\[...\\]` and `$$...$$` read as `\\(...\\)` and
    `$...$` do.
 2. In the words, `\\%`, `\\&`, `\\#`, `\\$` and `\\_` are the character, and `\\,` is nothing
-   between two digits (`5\\,000` is `5000`, one number) and a space anywhere else.
+   between two digits (`5\\,000` is `5000`, one number) and a space anywhere else, as
+   `\\;`, `\\:` and `\\!` are.
 3. A token of the words (whitespace apart, a trailing `,.;:` aside) with no backslash is words,
    exactly as written: `n^2`, `H_2O`, `Ca(OH)_2`, `max_len`, `__init__`, `^C`, `____`,
    `http://a.b/c_d`. Unmarked notation is the model's plain text, read character by character.
@@ -22,7 +23,8 @@ a path; the `^`, `_` and braces of unmarked notation only as the model gave them
    the name, and a column reads one way whenever the model marked it one way. A token with a
    backslash is read as a marked formula is: maths when the whole token converts (`\\alpha`,
    `T:\\Omega\\to\\Omega`), its words when it is not maths (`\\text{N/A}`), else words when it
-   is a path (`C:\\temp\\notes.txt`), else unreadable (`A \\ B`, `\\n`).
+   is a path (`C:\\temp\\notes.txt`), else unreadable (`\\n`). A backslash alone is the
+   printed sign (`A \\ B`), one at the end of a word the space after it (`foo\\ bar`).
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ from functools import lru_cache
 from typing import Literal
 
 from readablestem.pipeline import table_step
+from readablestem.pipeline.validate import without_end_space
 
 _FORMULA = re.compile(r"\\\((.*?)\\\)", re.DOTALL)
 _DELIMITER = re.compile(r"\\[()]")
@@ -51,7 +54,9 @@ _DIGIT_GROUP = re.compile(r"(?<=[0-9])\\,(?=[0-9])")
 # the tokens read (an escaped `_` is not a subscript), then written as the character in words
 # and as the escape again in a formula
 _LITERALS = {"\\$": "\ue000", "\\_": "\ue001"}
+_SPACE = re.compile(r"(?<!\\)\\[,;:!]")
 # a path: a capital drive letter, `:\`, names (`C:\temp\notes.txt`)
+_DRIVE = re.compile(r"[A-Z]:\\")
 _PATH = re.compile(r"[A-Z]:\\(?:[^\s\\{}^$]+\\?)*")
 # The words around a formula that `\text{}` holds only escaped.
 _FROM_PLACEHOLDER = str.maketrans({v: k[1] for k, v in _LITERALS.items()})
@@ -93,6 +98,7 @@ def _formula(latex: str) -> tuple[bool, str] | None:
     delimiter, it is maths that does not convert, or its words keep a backslash or a brace."""
     if _DELIMITER.search(latex):
         return None
+    latex = without_end_space(latex)
     output = table_step.CellOutput(text="", latex=latex, header="none", row_span=1, col_span=1)
     cell = table_step.cell_from_output(output, 0, 0, 1, 1)
     if cell.latex:
@@ -104,8 +110,12 @@ def _formula(latex: str) -> tuple[bool, str] | None:
 def _token(token: str) -> str | None:
     """One whitespace token of the words, as words or as a marked formula; None if unreadable."""
     core = token.rstrip(",.;:")
-    if "\\" not in core:
+    if "\\" not in core or _DRIVE.fullmatch(core):
         return token
+    if core == "\\":
+        return r"\(\backslash\)" + token[1:]
+    if core == token and without_end_space(core) != core and not _PATH.fullmatch(core):
+        core = token = without_end_space(core)
     if _DELIMITER.search(core):
         return None
     read = _formula(core)
@@ -117,7 +127,7 @@ def _token(token: str) -> str | None:
 def _words(text: str) -> str | None:
     """The words between formulas, their escapes read and each token read by its shape; None
     when a token is unreadable."""
-    text = _ESCAPED.sub(r"\1", _DIGIT_GROUP.sub("", text).replace("\\,", " "))
+    text = _ESCAPED.sub(r"\1", _SPACE.sub(" ", _DIGIT_GROUP.sub("", text)))
     out = []
     for part in re.split(r"(\s+)", text):
         read = part if not part or part.isspace() else _token(part)

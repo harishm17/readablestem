@@ -92,7 +92,7 @@ def test_headings_and_paragraphs_in_reading_order():
     assert all(REASON_LARGER_FONT in h.reasons and h.bold for h in headings)
     assert REASON_NUMBERED in headings[0].reasons and REASON_NUMBERED in headings[1].reasons
     assert headings[0].font_size == 22.0 and layout.elements[2].font_size == BODY
-    assert layout.title == "Chapter 3 Forces"  # no metadata title: first level-1 heading
+    assert layout.title is None  # no metadata title: the written headings give it
     assert (layout.page_count, layout.pages, layout.page_sizes) == (1, [0], [(612.0, 792.0)])
 
 

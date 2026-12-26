@@ -102,7 +102,8 @@ OUR_SIDE_FAILURES = states.RETRYABLE_FAILURES - {"budget_daily"}
 def queue_numbers(session: Session, ctx: AppContext) -> dict[str, int]:
     """`oldest_wait_s`: how long the oldest queued document a worker could start now has
     waited since it last went into the queue (`Job.queued_at`; 0 when there is none; a
-    document held back by today's budget or the open pool is not late). `failed_last_hour`:
+    document held back by today's budget, the open pool or its owner's share is not late).
+    `failed_last_hour`:
     conversions that stopped with an `OUR_SIDE_FAILURES` code in the last hour, those of a
     document that still has its earlier file (`Job.unfinished_code`) too."""
     now = utcnow()
@@ -111,6 +112,8 @@ def queue_numbers(session: Session, ctx: AppContext) -> dict[str, int]:
         startable = [Job.status == JobStatus.QUEUED, User.is_allowed.is_(True)]
         if ctx.guard.cap_reached(ctx.min_headroom_usd, pool=access.POOL_OPEN):
             startable.append(User.access_tier != access.OPEN)
+        else:
+            startable.append(ctx.guard.person_can_start(ctx.min_headroom_usd))
         since = as_utc(
             session.scalar(
                 select(func.min(func.coalesce(Job.queued_at, Job.created_at)))

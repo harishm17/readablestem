@@ -13,13 +13,21 @@ sample size, and says what they do not show.
 For a page the text layer cannot explain, the reader sends one model call with a picture of the
 whole page (200 dpi) and the page's own text lines. The model answers with the page as HTML in a
 small closed vocabulary (headings, paragraphs, lists, tables, display and inline maths,
-figures, notes) and a short report (what it left out, what is unreadable, notes for the
+figures, footnotes, notes, the language of a passage that is in another one) and a short report
+(what it left out, what is unreadable, notes for the
 reviewer). The answer is built into the same elements and decisions every other page makes, so
 the review screen, the exports and Listen work on it unchanged. A figure it describes is looked
 at again from a 400 dpi close-up; the close-up replaces the first description only when its
-answer parses. An answer that cannot be used (a refusal, no closed page, a build error) sends
+answer parses (a photograph that only illustrates gets none). Writing it could not read inside a
+picture it describes is an optional notice on that picture. Text nobody can see on the page is
+not among the lines it is sent. An answer that cannot be used (a refusal, no closed page, a build error) sends
 the page the image-page way, which is today's path; a page whose answer ran out of room is read
-again as two halves, both at the same time.
+again as two halves, both at the same time, and words that run over the cut are joined again; a page in
+columns is put together column by column. The running head and foot are kept once, at the top of the
+document's first page and without the page's number. A raised mark whose note is on another page stays
+raised.
+What a list item or a definition holds beside its words (paragraphs, display maths, tables,
+figures) stays inside it (`Element.item_level`).
 
 ## When it runs
 
@@ -40,8 +48,8 @@ the decision on the result (`page_routes`):
 - **R2**, typed maths the equation step would read: a typed page with an equation element
   (inline or display, except a bold letter in running text). R2 pages are read whenever the
   setting is on, whatever the job's choice, so a typed page with maths is sent as a whole page.
-- **R3**, every other typed page, so that with `PAGE_READER_TYPED_PAGES=true` (default off, and
-  off in production) the reader takes every typed page with something on it. The reasons say what
+- **R3**, every other typed page, so that with `PAGE_READER_TYPED_PAGES=true` (the code's
+  default is off) the reader takes every typed page with something on it. The reasons say what
   is on the page, in this order: `typed_figure` (layout made a figure element that is not a handwriting region or a
   page image), `typed_table` (layout made a table element) and `text_layer_gaps` (the page's
   text holds a mark for a glyph the PDF has no Unicode value for, the mark that becomes
@@ -78,6 +86,21 @@ the decision on the result (`page_routes`):
   measured it at pipeline 0.5.34, the second at 0.5.35): they do not show the rate on other
   documents.
 
+  With Opus 5.6 and Sonnet 5.6 reading, six more tests were registered before they were run
+  (2026-12-25 UTC), each on typed pages of any kind that no test had used, two blind graders a page
+  and a third on every error either called serious. Pages with a confirmed serious error: 8 of 125
+  (exact 95% interval 2.8 to 12.2%), then 4 of 125 (0.9 to 8.0%), 3 of 125 (0.5 to 6.9%), 3 of 125
+  (0.5 to 6.9%), 4 of 170 (0.6 to 5.9%) and 1 of 170 (0.01 to 3.2%). The bar for turning the setting
+  on was at most 2: the first five missed it and the sixth met it. What each test found was repaired
+  before the next, so the counts are of six builds and are reported together, never the last alone
+  (all six: 23 of 840 pages, 2.7%, 1.7 to 4.1%). The first three drew from one set of courses, some of
+  its files more than once; the fourth and fifth took one page each from files nothing had used; the
+  sixth took other pages of files used before, so it is weaker evidence than new files would be. In
+  the last three every fault was in how the answer was built or spoken (a sign the formula check
+  refused, columns mixed where a page was read in two halves, words printed in a blank dropped, marked
+  answers shown in bold and not said), not in how the page was read. A page cost $0.046 on average in
+  the sixth, and neither grader reported anything on 133 of its 170 pages.
+
 A typed page the reader took (R2 or R3) whose words were held against its own text layer
 (`page_reader_layer_check`) was not read from a picture (`image_page.held_against_layer`).
 
@@ -94,7 +117,8 @@ second's; for a page layout read, layout's own test of the two), when the later 
 text of its page and the first part ends the running text of its own (footnotes may stand under
 it, and a figure or a table at the foot of the one page or the top of the other, as in layout's
 join), and when the words themselves go on by layout's test (the first does not end a sentence, the
-second starts inside one). A heading or a display equation between the two, a page
+second starts inside one). A list item is never joined to one with a printed label, one a level
+deeper or one in another language. A heading or a display equation between the two, a page
 nobody read, a decision about either part, or a later part with a doubt or a note the first part
 does not have (it would be shown beside the wrong page) leaves both as they are. So does a second block at the foot
 of a scan that could go on in the later part too: a footnote written as a paragraph may stand
@@ -124,8 +148,8 @@ maths as MathML and the figure descriptions as alt text and long descriptions. T
 what the image-page path loses: struck terms and the reasons written beside them, transcriber's
 notes (a margin note, a slip in a question), blanks and checkboxes, and the medium (handwritten
 or printed) of a block. A figure the reader says a description cannot serve (`data-enough="no"`)
-is a decision, and only facts it read as printed reach the student's page; an estimated fact
-waits for a reviewer. The marks it makes where it was unsure are not on the student's page.
+is a decision. A value it read off the picture, in a figure's data table or its facts, reaches
+the student's page too, and is said to be approximate. The marks it makes where it was unsure are not on the student's page.
 
 ## What the reviewer sees
 
@@ -146,11 +170,11 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   needed about a third of the time and cover few of the real trouble spots (see below).
 - **One page note for words the build could not place.** A label the page prints (an answer
   option's number, a figure's tick) that the build could not place, words the reader wrote
-  outside its two answer parts (`outside_chars`), a chart's table that makes no grid or a second
-  one (`words_unplaced`), and a report that is missing or cannot be read (`report_unreadable`: what
+  outside its two answer parts (`outside_chars`), a chart's table that makes no grid
+  (`words_unplaced`), and a report that is missing or cannot be read (`report_unreadable`: what
   the reader said it left out is unknown) each leave the same one optional note, which says it is
   about the page. Everything else the reader writes is kept somewhere: words between blocks are a
-  paragraph, a block inside a list item or definition is a block after the item's words, blocks
+  paragraph, a block inside a list item or definition stays inside it, blocks
   in a cell are its lines, any part of a figure is a line of its long description, a caption
   beside a table or figure is its caption (else a paragraph), a plain table in a figure with a
   description is a table after the figure, and an element the build drops (a script, a `math`)
@@ -225,12 +249,11 @@ both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page wi
 also has handwriting or a picture on it, or whose text is drawn as outlines with a recognition
 layer. `PAGE_READER_SCANS` has its own privacy row (`page_reader_scans`), so a production start
 with it on before 2026-12-13 is refused.
-`PAGE_READER_TYPED_PAGES` (default off, off in production) lets the reader take R3 pages, so
+`PAGE_READER_TYPED_PAGES` (the code's default is off; on in production) lets the reader take R3 pages, so
 every typed page (`reader_route.reader_routes`, `typed_pages`; off, nothing new is stored). It is
 a setting of its own because it sends pictures of pages the privacy notice did not name before its
 row (`page_reader_typed`): a production start with it on before 2026-12-26 is refused. It matters
-only when `FEATURE_PAGE_READER` is on. The corpus has no recorded reader answers for these pages;
-they are recorded when it goes on. "Large documents with every
+only when `FEATURE_PAGE_READER` is on. "Large documents with every
 page read" in [deploy.md](deploy.md) has what a 100-page document asks for with it on.
 The model is `claude-sonnet-5-6` unless `ANTHROPIC_STEP_MODELS` names another for `page_reader`
 (the close-up included). A page or a close-up another model refuses is asked once more, the same
@@ -238,8 +261,9 @@ request, of `claude-opus-5-6`; the page is recorded under the model that answere
 and close-ups go to that model, and a second refusal ends as any refusal. The settings refuse to
 start the reader on a (model, prompt version) pair, or at an effort, that was not measured (`page_reader.MEASURED` and
 `page_reader_figures.MEASURED`); the pair is Sonnet 5.6 with
-`page_reader-30bfbe08` (medium effort) and `page_reader_figure-e19c4f6f` (high effort; the close-up has
-not been compared on 5.6). Sonnet 5.6 replaced Sonnet 5.5 on 2026-12-22.
+`page_reader-abed8688` (medium effort) and `page_reader_figure-54753a1d` (high effort; the close-up has
+not been compared on 5.6). Sonnet 5.6 replaced Sonnet 5.5 on 2026-12-22, and this second version of
+the prompts the first one on 2026-12-24.
 
 ## What was measured
 
@@ -254,6 +278,18 @@ reviewers. The intervals are wide and none of it is a claim about other document
   without them (0% to 20%). The 5.5 pages came from version 0.5.33, so this compares what was served
   then with 5.6, not the two models alone. A prompt a third shorter was preferred to this one on 2 pages
   and ranked below it on 6 (15 pages both readers ranked alike), so the prompt stayed.
+- Every typed page read by the reader (2026-12-25, version 2 of the prompt): unseen course pages, one
+  version, two graders a page and a third on every serious item; a page counts when two of the three
+  confirm a serious error. Typed pages 8 of 125 (95% interval 2.8% to 12.2%; the bar was 2, missed),
+  hard pages 4 of 40 (2.8% to 23.7%; the bar was 6, met), the owner's eleven course files 3 of 85
+  (0.7% to 10.0%; not a random sample). Neither grader reported anything on 56 of the 125 typed pages.
+  Eleven of the fifteen errors came from this program's own steps after the reading, not from the model,
+  and were fixed; the fixed build was tested on other pages.
+- The fixed build, the same way on 125 other unseen typed pages (2026-12-25): 4 of 125 (0.9% to 8.0%; the
+  bar was 2, missed). No confirmed error was a misread word, number or sign. One was a wall poster too
+  dense for the reader, which kept the PDF's own text and a required decision; two were how a formula
+  was spoken (a cross product as "times", brackets round a formula as a concentration); one joined two
+  equations of a table cell. The last three are fixed. Neither grader reported anything on 75 pages.
 - The rest of this list was measured on Sonnet 5.5.
 - Handwritten, scanned and mixed pages, the reader against the image-page path: graders preferred the
   reader on 14 of 15 pages, and the gate (no more regressions than improvements, by a margin) passed.

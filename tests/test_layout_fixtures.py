@@ -178,7 +178,7 @@ def test_two_column_reading_order_and_a_paragraph_split_by_the_column_break():
 def test_worked_example_structure():
     layout = load("worked_example")
     assert_well_formed(layout)
-    assert layout.title == "Kinematics Review"  # metadata says "Untitled document"
+    assert layout.title is None  # metadata says "Untitled document"
     assert outline(layout) == [
         (1, "Kinematics Review"),
         (3, "Constant Acceleration"),  # raw level; heading_step repairs h1 -> h3

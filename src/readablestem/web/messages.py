@@ -302,6 +302,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "cells are headers.",
     ("table.headers", "no_headers"): "No cell is marked as a header, so screen readers cannot "
     "say what each value means: mark the header row or column.",
+    ("table.headers", "none_printed"): "The page shows no header for this table, so none is "
+    "marked. If a row or a column does name the others, mark it.",
     ("table.grid_agreement", "grid_size_differs"): "The model and the PDF's own layout found "
     "a different number of rows or columns, so look at whether a row or column is missing, split "
     "or merged.",
@@ -361,14 +363,14 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "with the image.",
     # Long descriptions and chart data tables (pipeline.figure_step)
     ("figure.data_values", "values_from_image"): "A data table was read from the picture, so "
-    "its values may be off, or may not match the numbers the PDF itself prints there; it is "
-    "added only if you choose to after looking at them.",
+    "its values may be off, or may not match the numbers the PDF itself prints there. Students "
+    "get it with a caption that says the values are approximate.",
     ("figure.values_checked", "values_printed_unchecked"): "The model says this chart's values "
     "are printed on it, and nothing in the PDF's own text could confirm that: compare the data "
     "table with the picture.",
     ("figure.values_checked", "values_not_in_text"): "The model says the values in this table "
-    "are printed on the picture, but the PDF's own text there has other numbers, so the table "
-    "is left out for now: compare it with the picture, and add it if it is right.",
+    "are printed on the picture, but the PDF's own text there has other numbers, so its caption "
+    "says the values are approximate: compare it with the picture, and remove it if it is wrong.",
     ("figure.fallback_reading", "fallback_answer"): "The main model could not answer, so "
     "another model described this figure. Its answer passed every check, so it was accepted, "
     "but it is worth a look.",
@@ -429,7 +431,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "back up (for example that it meets a legal standard).",
     # Tables in the output HTML (pipeline.html_checks, tables-step block)
     ("html.table_headers", "table_no_headers"): "A data table in the document has no header "
-    "cells, so screen readers cannot say what its values mean.",
+    "cells, so screen readers cannot say what its values mean. Mark a header on the table's card, "
+    "unless the page prints none.",
     ("html.table_header_scope", "th_without_scope"): "A header cell in a table does not say "
     "whether it labels a row or a column.",
     ("html.table_header_text", "empty_th"): "A header cell in a table is empty.",
@@ -791,6 +794,7 @@ LISTEN_LABELS = {
     "image-not-converted": "Image, not converted",
     "not-converted": "Not converted",
     "note": "Note",
+    "footnote": "Footnote",
     "term": "Term",
     "definition": "Definition",
     "code": "Code",

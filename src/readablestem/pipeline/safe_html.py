@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import html
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 from xml.etree.ElementTree import Element as XmlElement
 from xml.etree.ElementTree import ParseError
@@ -24,9 +24,9 @@ from xml.etree.ElementTree import ParseError
 import defusedxml.ElementTree as SafeET
 from defusedxml import DefusedXmlException
 
-from readablestem.core.mathml_intent import CASES, TYPED_EMPTY_CELL, UNIT_INTENT, intent_allowed
+from readablestem.core.mathml_intent import CASES, TYPED_EMPTY_CELL, intent_allowed
 from readablestem.pipeline.mathml_shape import ALIGNED_ROWS, normal_form
-from readablestem.pipeline.speech import unit_tokens
+from readablestem.pipeline.speech import spoken_hints
 
 Display = Literal["block", "inline"]
 
@@ -89,7 +89,8 @@ def split_tag(tag: str) -> tuple[str, str]:
 class _MathWriter:
     nodes: int = 0
     has_text: bool = False
-    units: frozenset[int] = frozenset()  # `id` of each token the reading takes as a unit
+    # By the `id` of an element: the attributes that say what the reading takes it for
+    hints: dict[int, dict[str, str]] = field(default_factory=dict)
 
     def text(self, value: str | None) -> str:
         if not value:
@@ -112,8 +113,8 @@ class _MathWriter:
             return "" if first is None else self.element(first, depth + 1)
         if name not in MATHML_ELEMENTS or name == "math":
             raise _Unusable("element not allowed")
-        unit = f' intent="{UNIT_INTENT}"' if id(node) in self.units else ""
-        return f"<{name}{_attributes(node)}{unit}>{self.children(node, depth)}</{name}>"
+        said = "".join(f' {key}="{value}"' for key, value in self.hints.get(id(node), {}).items())
+        return f"<{name}{_attributes(node)}{said}>{self.children(node, depth)}</{name}>"
 
     def children(self, node: XmlElement, depth: int) -> str:
         parts = [self.text(node.text)]
@@ -161,9 +162,9 @@ def sanitize_mathml(
         return None
     if not writer.has_text:  # nothing a screen reader could speak
         return None
-    units = unit_tokens(root)  # what Listen reads as a unit, MathCAT is told is one
-    if units:
-        writer = _MathWriter(units=frozenset(map(id, units)))
+    hints = spoken_hints(root)  # what Listen reads as a unit, MathCAT is told is one
+    if hints:
+        writer = _MathWriter(hints=hints)
         inner = writer.children(root, depth=1)
     id_attr = f' id="{escape_text(element_id)}"' if element_id else ""
     intent = root.get("intent", "")

@@ -262,7 +262,9 @@ carries none of these fields.
   characters, a number in the body; the first column is row headers);
 - print that no grid can hold is read out row by row into the long description
   (`_rows_as_text`); when a cell cannot be read there either, it is lost
-  (`picture_writing_lost`). Estimated values that no grid can hold are dropped.
+  (`picture_writing_lost`). A cell of estimated values that could not be read says `[unclear]` in
+  its place; estimated values that no grid can hold are dropped (a known limit: no recorded
+  answer had any).
 
 **Printed or estimated** (`figure_details.value_basis`) is one comparison: the numbers of the
 table that the PDF's own text in the figure lacks (`missing_from_text`). Numbers are read the same
@@ -273,10 +275,10 @@ compared too.
 
 | The model says | The PDF's text in the figure | Basis | Tier |
 |---|---|---|---|
-| read off a scale | any | estimated | the note `values_from_image`: an optional extra, offered as "Add the data table" and not in the file until a reviewer adds it |
+| read off a scale | any | estimated: written, captioned as approximate | the note `values_from_image` |
 | printed | has every number of the table | printed: written | none |
 | printed | has no number (a raster picture) | printed: written | a chart gets the note `values_printed_unchecked` |
-| printed | has numbers and lacks some of the table's | a chart: estimated, offered; a picture of a table: its rows go to the long description box | asks: `values_not_in_text`; a picture of a table `picture_writing_lost` |
+| printed | has numbers and lacks some of the table's | a chart: estimated, written, captioned as approximate; a picture of a table: its rows go to the long description box | asks: `values_not_in_text`; a picture of a table `picture_writing_lost` |
 
 Known limits: the comparison is of the set of numbers, so two values exchanged, or a repeated
 value misread as another number the figure prints, are not caught; nor is a value rounded to a
@@ -354,7 +356,7 @@ reader's long text of a figure is a description, so its pictures of writing have
 reviewer who writes or changes the long text of such a figure records it as the picture's text,
 which clears the notice.
 
-Values from other routes follow the same rule (`figure_details.value_basis`, `data_table_shown`):
+Values from other routes follow the same rule (`figure_details.value_basis`):
 the image-page route's figure blocks give printed values in `rows`, and the page reader marks them
 `data-basis="printed"`. A reviewer can remove a shown table on the review screen.
 
@@ -944,7 +946,7 @@ send the fix to review.
 | `latex.no_control_characters` | `control_character` | error | a control character other than a newline (form feed, tab, backspace and the rest of C0): a backslash a JSON string ate, so `\frac` arrives as a form feed and `rac`; refused, never stripped. LaTeX from a `.tex` or Word source or typed by a person has its tabs, form feeds and CR line ends made white space first (`tex_white_space`) |
 | `latex.plain_text_arguments` | `markup_in_text` | error | `<`, `>` or `&` in the argument of `\text \textrm \textbf \textit \textsf \texttt \textnormal \textup \mbox` (latex2mathml copies that argument into its XML unescaped, so it would become markup) |
 
-The allowlist (`validate.ALLOWED_COMMANDS`) covers Greek letters, binary operators,
+What is allowed (`validate.is_allowed_command`) covers Greek letters, binary operators,
 relations, arrows, common symbols, large operators, function names, spacing, sizing and
 delimiters, accents (`\vec \hat \bar \dot \ddot \tilde \overline \underline
 \overrightarrow ...`), fonts (`\mathbf \mathrm \mathit \mathcal \mathbb \boldsymbol \text
@@ -1090,10 +1092,10 @@ OpenStax's own alt text in the gold set triggers only `too_long` and `redundant_
 | Check name | Code | Severity | Fails when |
 |---|---|---|---|
 | `figure.long_description` | `long_description_unsure` | warning, required decision | the model says a part of the figure could not be read with confidence |
-| `figure.data_values` | `values_from_image` | warning (a note: the table is an optional extra, not in the file until a reviewer adds it) | some value of the data table is not printed in the PDF text inside the figure, or the model says it read one off the chart |
+| `figure.data_values` | `values_from_image` | warning (a note: the table is written, and its caption says the values are approximate) | some value of the data table is not printed in the PDF text inside the figure, or the model says it read one off the chart |
 | `figure.values_checked` | `values_printed_unchecked` | warning (a note, optional) | a chart's data table is written as printed on the model's word alone: the PDF has no numbers in the figure to hold it against |
-| `figure.values_checked` | `values_not_in_text` | warning, required decision | the model says a chart's values are printed, and the PDF's own text in the figure has numbers but not all of these. The table is offered, not written |
-| `figure.transcription` | `picture_writing_lost` | warning, required decision | a picture of writing or of a table has no transcription, no shown table and (on the page reader's route) no long text and fewer than `HELD_WRITING_MIN_WORDS` (30) words in page elements of the reader's, whose own boxes were placed, inside its box. The reviewer writes or corrects the text in the long description box (a lost table's rows, as the model gave them, are in it) and chooses "Save and accept"; "Save, decide later" keeps it open |
+| `figure.values_checked` | `values_not_in_text` | warning, required decision | the model says a chart's values are printed, and the PDF's own text in the figure has numbers but not all of these. The table is written, captioned as approximate |
+| `figure.transcription` | `picture_writing_lost` | warning, required decision | a picture of writing or of a table has no transcription, no table of its print and (on the page reader's route) no long text and fewer than `HELD_WRITING_MIN_WORDS` (30) words in page elements of the reader's, whose own boxes were placed, inside its box. The reviewer writes or corrects the text in the long description box (a lost table's rows, as the model gave them, are in it) and chooses "Save and accept"; "Save, decide later" keeps it open |
 
 ## Equations as pictures
 
@@ -1116,18 +1118,22 @@ only. Input is parsed with defusedxml (depth-capped) and normalised with the sco
 
 | Construct | Reading |
 |---|---|
-| Simple fraction (each side one or two plain tokens) | "a over b", "cap delta bold d over cap delta t"; "a over b end fraction" when a plain token follows it, and the long form after something (a sign, a number, a letter), so `\frac{1}{2m}v^2` and `\frac{1}{2}mv^2`, `\frac{ab}{2}` and `a\frac{b}{2}`, `a+\frac{b}{c}` and `\frac{a+b}{c}` are not said alike |
+| Simple fraction (one or two plain tokens over one, or a differential over another) | "a over b", "cap delta bold d over cap delta t"; "the fraction a over b end fraction" when anything goes on after it or stands before it (a sign, a number, a letter) or with a product below the line, so `\frac{1}{2m}v^2` and `\frac{1}{2}mv^2`, `\frac{ab}{2}` and `a\frac{b}{2}`, `a+\frac{b}{c}` and `\frac{a+b}{c}` are not said alike |
 | Other fractions | "the fraction ... over ... end fraction"; after something it says where it starts ("a plus the fraction b over c end fraction"), and a fraction inside another is always long |
 | `linethickness=0` fraction | "n choose k" |
 | Powers | "x squared", "x cubed", "x to the power n", "10 to the power minus 3", "e to the power minus k t end power"; a power that holds more than one thing, or that something follows, says where it ends: `e^{-x}+1` "e to the power minus x end power plus 1" against `e^{-x+1}` "e to the power minus x plus 1 end power" |
 | Primes, degrees | "y double prime", "30 degrees" |
 | Subscripts | "x sub 0", "v sub avg", "x sub i plus 1 end sub"; a subscript that something follows (a plain token, a sign, the power of `x_i^2`) is closed: "x sub i end sub y" against `x_{iy}` "x sub i y", `x_i+1` "x sub i end sub plus 1" against `x_{i+1}` "x sub i plus 1 end sub" |
-| Transpose, star, inverse, one-sided limits | `A^T` over a matrix or vector (a capital or bold letter, a bracketed one, `A^\top`) "cap A transpose", `x^*` "x star", `\dagger` "dagger", `\sin^{-1}` "inverse sine", `0^+` "0 plus" |
-| A bar | `\mid` or `\vert` between the arguments of a call (`P(A \mid B)`, `E[X \mid Y]`) "given"; between set braces "such that"; between brackets `\langle ... \rangle` "vertical bar"; otherwise `\mid` "divides". A pair of bars is "the absolute value of x" and a pair of double bars "the norm of x", closed ("... end absolute value", "... end norm") when more follows or the content is more than one thing; a pair of single bars that carries a script (`|x|^2`) keeps "vertical bar", while a pair of double bars with a script on the second (`\|A\|_F`) is a norm ("the norm of cap A end norm sub cap F"); and so does every bar of a row where one bar has no partner or the bars of a pair each stand between two operands (`a|b, c|d`, a bra and a ket): there a bar can be a sign of its own. A pair of single bars around one capital letter (`|S|`, `|A|`) or around a row with a set sign or a colon (`|A \cup B|`, `|G:H|`) also keeps "vertical bar": it is the size of a set, a determinant or an index as often as an absolute value, and so do single bars around a cross of two things that are not numbers (`|A \times B|`, `|\vec a \times \vec b|`: a size, a magnitude or a determinant-like value; the signs are named, "vertical bar cap A times cap B vertical bar"). In set braces with an odd number of plain bars (`\{x | |x|<1\}`) the first bar that follows something it can end, with the bars before it in pairs, is "such that" and the others pair |
-| A centered dot or a cross | between vectors (bold letters, arrows, nabla, the test of `signs.py`) "dot" and "cross"; between numbers and scalars "times" |
+| Transpose, star, inverse, one-sided limits | `A^T` over a matrix or vector (a capital or bold letter, a bracketed one, `A^\top`) "cap A transpose", `x^*` "x star", `\dagger` "dagger", `\sin^{-1}` "inverse sine", `0^+` "0 superscript plus" |
+| A bar | `\mid` or `\vert` between the arguments of a call (`P(A \mid B)`, `E[X \mid Y]`) "given"; between set braces "such that"; between brackets `\langle ... \rangle` "vertical bar"; after a number `\mid` is "divides" (`3 \mid n`), and otherwise "vertical bar". A pair of bars is "the absolute value of x" and a pair of double bars "the norm of x", closed ("... end absolute value", "... end norm") when more follows or the content is more than one thing; a pair of single bars that carries a script (`|x|^2`) keeps "vertical bar", while a pair of double bars with a script on the second (`\|A\|_F`) is a norm ("the norm of cap A end norm sub cap F"); and so does every bar of a row where one bar has no partner or the bars of a pair each stand between two operands (`a|b, c|d`, a bra and a ket): there a bar can be a sign of its own. A pair of single bars with a capital letter in it (`|S|`, `|A - \lambda I|`) or around a row with a set sign or a colon (`|A \cup B|`, `|G:H|`) also keeps "vertical bar": it is the size of a set, a determinant or an index as often as an absolute value, and so do single bars around a cross of two things that are not numbers (`|A \times B|`, `|\vec a \times \vec b|`: a size, a magnitude or a determinant-like value; the signs are named, "vertical bar cap A times cap B vertical bar"). One expression says its single bars one way: beside a pair that keeps "vertical bar", every pair does. In set braces with an odd number of plain bars (`\{x | |x|<1\}`) the first bar that follows something it can end, with the bars before it in pairs, is "such that" and the others pair |
+| A centered dot or a cross | between vectors (bold letters, arrows, nabla, the test of `signs.py`) "dot" and "cross"; a cross in a product that holds a vector or nabla "cross" (`\nabla U \times A`); a cross between numbers and scalars "times", a dot between numbers "times" and between letters "dot" (`a \cdot b`). A fraction counts as a vector when a vector stands over the line and no dot product or bars make a number of it, or when it is a derivative by a vector, and else as an amount (the projection `\frac{u \cdot v}{v \cdot v} \cdot v` is "times") |
+| Digits with commas | a number typed with commas between its thousands is one number: with TeX's braces (`30{,}000`), or without a space before a group no number starts with (`30,000`; `12,500` may be a list, `f(1,234)`, and is said with its comma); with a space after the comma, or as strings of 0 and 1 (`100, 010, 001`), a list |
+| A dash on both sides of a matrix's row | "dash" (`-\ \mathbf{a}_1\ -` in cells of their own: a row drawn as a vector) |
+| `\lrcorner` between two terms | "interior product" |
 | A negated relation | "is not an element of", "is neither less than nor equal to", "not equal to", "is not a subset of", ...; a relation with no word of its own "with stroke" |
-| Distribution and sets | `\sim` after a variable before a distribution "is distributed as"; `\setminus` "set minus"; `\mathit{diff}` is the word "diff" (a plain `diff` is still d, i, f, f) |
-| Charges | "SO sub 4 to the power 2 minus", "Fe to the power 3 plus" (a digit and a sign need no "end power" unless something follows: "Cu to the power 2 plus end power divided by Cu") |
+| Distribution and sets | `\sim` before a distribution "is distributed as", between triangles "is similar to", else "tilde sign"; `\setminus` "set minus"; `\mathit{diff}` is the word "diff" (a plain `diff` is still d, i, f, f) |
+| Charges | "S O 4 charge 2 minus", "F e charge 3 plus", "N a plus" (docs/chemistry.md); on letters that are not upright, "cap F e to the power 3 plus" |
+| Uncertainties | `36^{+5}_{-4}` "36, plus 5, minus 4" |
 | Scripts before a symbol (a nuclide) | "superscript 14 subscript 6 C", "superscript 235 U" |
 | Roots | "the square root of x", "... end root" when compound or when something follows (`\sqrt{a}+b` "the square root of a end root plus b" against `\sqrt{a+b}` "the square root of a plus b end root"), "the cube root of", "the root of index n of" |
 | Large operators | "the sum from i equals 1 to n of", "the integral from 0 to 1 of", "the product over k of" |
@@ -1159,7 +1165,7 @@ before a change to these rules:
 
 - The reading stored with an equation (`EquationFix.speech`) is made in the equation step and
   carries the version of the speech rules that made it (`EquationFix.speech_version`, the code's
-  `speech.SPEECH_VERSION`, 5 since a name of two letters or more the markup made an operator is one name (a unit symbol such as `eV` or `Hz` after a number is read as the unit's words) and a name applied to an argument is never a unit (`2\min(a,b)`; also `2\mathrm{min}(a,b)`), a sized null delimiter reads as nothing, an empty cell the writer typed is "blank" in any table (book spacing is not said), a single upright letter or a spaced run after a number is a unit, and an augmented matrix says its bar (counts: CHANGELOG, "Unreleased"); 4 since the set-builder bar before an absolute value, the norm with a script and the cross inside bars; 3 since the scope ends and "the absolute value of"; 2 since "cap" and the pauses in a formula; 0 where none was stored).
+  `speech.SPEECH_VERSION`, 8 since a value with its uncertainty, a unit with a Greek letter, a numbered charge and the sun as a subscript are said as what they are (what 6 and 7 changed is listed beside the constant); 5 since a name of two letters or more the markup made an operator is one name (a unit symbol such as `eV` or `Hz` after a number is read as the unit's words) and a name applied to an argument is never a unit (`2\min(a,b)`; also `2\mathrm{min}(a,b)`), a sized null delimiter reads as nothing, an empty cell the writer typed is "blank" in any table (book spacing is not said), a single upright letter or a spaced run after a number is a unit, and an augmented matrix says its bar (counts: CHANGELOG, "Unreleased"); 4 since the set-builder bar before an absolute value, the norm with a script and the cross inside bars; 3 since the scope ends and "the absolute value of"; 2 since "cap" and the pauses in a formula; 0 where none was stored).
   A stored reading made by older rules and not written by a person is made again from its MathML,
   without a model, where it is read: `speech.refresh_readings` on the result in
   `web.review.rerender_html` (the page),
@@ -1354,7 +1360,7 @@ Offline: `uv run pytest`.
   `e-kt`) and a minus touching a TeX arrow head are ambiguous, so dropping them is missed
   ("Sign and relation check", Limits).
 - Speech is a reviewer aid, not a screen reader: it does not do function application
-  ("f open parenthesis x close parenthesis"), and it reads `\cdot` as "times". A
+  ("f open parenthesis x close parenthesis"), and it says `\cdot` between letters as the sign printed, "dot". A
   reviewer's LaTeX edit is read without the course's readings ("bold d", not "vector
   d"): the review code that makes it (`web/review.py`) does not load the course.
 - Course notation as style evidence flags a plain letter the course lists only in bold,

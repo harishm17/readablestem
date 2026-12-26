@@ -2,17 +2,18 @@
   "schema_version": 1,
   "task": "tables",
   "mode": "local",
-  "date": "2026-12-23",
-  "pipeline_version": "0.5.38",
+  "date": "2026-12-25",
+  "pipeline_version": "0.5.39",
   "profile": {
     "name": "development settings",
-    "sha256": "c0d8ac03d198a78ed1d40d51e76869e9756aae62727fa67775d8be79c5fdce15",
+    "sha256": "1ce3decd1b76437b55b715d2b9ec8ffe4caa5dd30788674a4ae17e0715365a74",
     "confirmed": false,
     "differs": [
       "FEATURE_IMAGE_PAGES",
       "FEATURE_LATEX_SOURCE",
       "FEATURE_PAGE_READER",
-      "PAGE_READER_SCANS"
+      "PAGE_READER_SCANS",
+      "PAGE_READER_TYPED_PAGES"
     ],
     "counted_off": [
       "OFFICE_INPUT_ENABLED"
@@ -88,10 +89,11 @@
     "pipeline.page_reader.IMAGE_TOKEN_CAP": 4784,
     "pipeline.page_reader.MAX_OUTPUT_TOKENS": 16000,
     "pipeline.page_reader_build.HELD_WRITING_MIN_WORDS": 30,
+    "pipeline.page_reader_build.MAX_LEVEL": 4,
     "pipeline.page_reader_build.MAX_SOURCE_HINT": 120,
     "pipeline.page_reader_figures.DPI": 400,
     "pipeline.page_reader_figures.MARGIN_PX": 10,
-    "pipeline.page_reader_figures.MAX_OUTPUT_TOKENS": 6000,
+    "pipeline.page_reader_figures.MAX_OUTPUT_TOKENS": 12000,
     "pipeline.page_reader_figures.PAD": 0.04,
     "pipeline.page_reader_layer_check.LETTERS_MIN": 3,
     "pipeline.page_reader_layer_check.MAX_TOKENS": 4000,
@@ -110,10 +112,10 @@
     "pipeline.validate.MAX_LATEX_CHARS": 2000
   },
   "provenance": {
-    "commit": "29d5830da83f13ac752b7241d4daa434c1f6ae2d",
+    "commit": "973d003c9394b2c031ee0052a963be0fa2c0f209",
     "clean": true,
-    "pipeline_version": "0.5.38",
-    "render_version": 16,
+    "pipeline_version": "0.5.39",
+    "render_version": 17,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
       "latexml": "latexml (LaTeXML version 0.8.8)",
@@ -357,8 +359,8 @@
     "seconds_per_table_p95": 0.0
   },
   "latency_ms": {
-    "p50": 4979.0,
-    "p95": 12072.199999999983,
+    "p50": 4186.0,
+    "p95": 10875.799999999981,
     "n": 45,
     "basis": "wall-clock per document: layout, crops and the table step (no printing)"
   }

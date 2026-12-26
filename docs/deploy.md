@@ -100,6 +100,25 @@ Things that differ from OpenAI, all on by default and safe to leave:
 
 ## Spend limits
 
+**With every typed page read by the page reader** (`PAGE_READER_TYPED_PAGES=true`), measured
+2026-12-25 on 125 typed pages, one or two a file, at list price with the close-ups of figures: mean
+$0.057 a page, median $0.035, 90th percentile $0.110, the dearest $0.77 (a wall poster read three
+times). The limits stayed as they were, so they now bound the pages of a day:
+
+| Limit | Pages at the mean |
+|---|---|
+| `DAILY_SPEND_CAP_USD` $10, the whole site | about 175 |
+| `OPEN_TIER_DAILY_SPEND_CAP_USD` $4, all new accounts together | about 70 |
+| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` $1, one new account | about 13 (a call needs $0.235 free, so reading stops at about $0.77) |
+| `MAX_USD_PER_JOB` $6, one document | about 105; at $0.110 a page (the 90th percentile) about 52 |
+
+A page past a limit keeps layout's text, and the job page says so. `readablestem ops launch-check`
+therefore warns that the daily cap is below one invited user's quota of 300 pages: that is true and
+accepted, because the caps bound the money.
+
+The table and the reasons below are from before the page reader read every typed page; their
+$0.015 a page is that time's rate.
+
 How the numbers were chosen, so they can be re-chosen. Every figure is Claude
 (measured before the 5.6 models, on `claude-opus-5-5` at effort medium and `claude-haiku-5-5` at effort low, the
 Decisions second check off), measured with `readablestem convert` on 1 vCPU
@@ -120,7 +139,7 @@ costs, how long it takes"). The two figures the public pages are built from,
 `TYPICAL_PAGE_USD` and `DENSE_PAGE_USD` are kept in `ops/limits.py` (with the values) and are
 changed only from a replay of held-out documents.
 
-The planning rate is `PLANNING_USD_PER_PAGE` in `ops/limits.py`, a dense page's cost;
+The planning rate is `PLANNING_USD_PER_PAGE` in `ops/limits.py`, the mean page's cost;
 a document of the most pages one job takes (`MAX_PAGES_PER_JOB`) at that rate costs that
 many times it. Worst-case reservations are `models.pricing.reservation_usd`; eight
 calls are in flight at once (`MODEL_CONCURRENCY`, "Concurrency" below).
@@ -128,10 +147,10 @@ calls are in flight at once (`MODEL_CONCURRENCY`, "Concurrency" below).
 | Setting | Claude | OpenAI | Why |
 |---|---|---|---|
 | `MAX_USD_PER_PAGE` | **$1.00** | $0.30 | A job's cap is at most this times its pages, and holds count: a one-page job holds as many calls at once as its cap allows (seven at $0.14; four with long descriptions: "Concurrency"). $1.00 is also the most a runaway one-page job can spend |
-| `MAX_USD_PER_JOB` | **$6.00** | $6.00 | A 100-page dense document is $1.50 spent plus about $1.1 held at once, so $2.6 at worst: it never reaches $6.00; a runaway stops at 4x a normal document. It was $3.00 and $2.00 when a job took 30 pages |
+| `MAX_USD_PER_JOB` | **$6.00** | $6.00 | With every typed page read, a 100-page document of average pages is about $5.70 (above); a dearer one stops part way and keeps layout's text for the rest. It was $3.00 and $2.00 when a job took 30 pages |
 | `MAX_MODEL_CALLS_PER_JOB` / `_PER_PAGE` | 1200 / 80 | 1200 / 80 | Measured 2-2.7 calls a page before the model's page order. That step (on since 0.5.23) adds one call a page (none on a page the page reader builds), two when a call falls back to the other model (the held-out run: 1,013 calls for 1,013 pages), so 3-3.7 a page and about 370 calls for 100 pages: 3x room. Our own densest 100-page test document (equations, figures and tables on most pages) made 652 calls with the offline client before the step, so about 752 with it, which the old 400 would have stopped at about 53 pages. The step also runs layout a second time when an answer holds: the 100-page bench document (offline client, production profile, one core, 2026-11-27) took 54.7 s and 568 MB peak with it on against 30.8 s and 523 MB with it off, the second layout run 18.8 s of the difference |
 | `IMAGE_PAGES_USD_PER_PAGE` / `IMAGE_PAGES_MAX_USD_PER_JOB` | **$0.25** / **$7.50** (only with `FEATURE_IMAGE_PAGES=true`) | any | A job that asked for its scanned and handwritten pages to be converted may spend this much per page of the document, at most this per job (the main model reads a page for $0.10 to $0.13; $0.33 for the densest held-out paper's pages). At $7.50 a job (unchanged when the page limit went from 30 to 100) a fully scanned document is converted to about 55 pages at the measured $0.136 a page and stops on the cap after that ("not converted" pages, as for any budget stop); a typed 100-page document is not affected. The daily cap and the open pool still bound it |
-| `FEATURE_PAGE_READER` / `page_reader` in `ANTHROPIC_STEP_MODELS` | **on from 2026-12-12 UTC** / `claude-sonnet-5-6` | refused at start-up | New in 0.5.29; on in production from 2026-12-12 UTC for typed pages with maths (a start before that day is refused: the privacy row's start). On, each typed page with maths is read by one whole-page call; with `PAGE_READER_SCANS=true` (**on from 2026-12-13 UTC**; a start before that day is refused: the privacy row `page_reader_scans`'s start) each page the image-page pass would read is too; with `PAGE_READER_TYPED_PAGES=true` (default off, **off in production**; a production start with it on is refused before 2026-12-26, the start of its privacy row `page_reader_typed`) every other typed page is too ("Large documents with every page read", below). Each is one whole-page call on that model (output cap 16,000 tokens, thinking included) and each figure on it by one 400 dpi close-up; every call reserves its worst case on that model. Start-up is refused for a (model, prompt version) pair that was never measured. It went on after a blind-graded run over 11 real course PDFs: typed maths pages with a high-severity error 2 of 45 with the reader against 10 of 45 before. Scanned pages follow after OP-46 step 3 and a second run over the course PDFs: a high-severity error on 19 of 31 switched pages with the reader against 21 of 31 without (`docs/page-reader.md`) |
+| `FEATURE_PAGE_READER` / `page_reader` in `ANTHROPIC_STEP_MODELS` | **on from 2026-12-12 UTC** / `claude-sonnet-5-6` | refused at start-up | New in 0.5.29; on in production from 2026-12-12 UTC for typed pages with maths (a start before that day is refused: the privacy row's start). On, each typed page with maths is read by one whole-page call; with `PAGE_READER_SCANS=true` (**on from 2026-12-13 UTC**; a start before that day is refused: the privacy row `page_reader_scans`'s start) each page the image-page pass would read is too; with `PAGE_READER_TYPED_PAGES=true` (the code's default is off; **on from 0.5.39**; a production start with it on is refused before 2026-12-26, the start of its privacy row `page_reader_typed`) every other typed page is too ("Large documents with every page read", below). Each is one whole-page call on that model (output cap 16,000 tokens, thinking included) and each figure on it by one 400 dpi close-up; every call reserves its worst case on that model. Start-up is refused for a (model, prompt version) pair that was never measured. It went on after a blind-graded run over 11 real course PDFs: typed maths pages with a high-severity error 2 of 45 with the reader against 10 of 45 before. Scanned pages follow after OP-46 step 3 and a second run over the course PDFs: a high-severity error on 19 of 31 switched pages with the reader against 21 of 31 without (`docs/page-reader.md`) |
 | `DAILY_SPEND_CAP_USD` | **$10** (set by you) | any | One instructor converting the full quota of 300 pages is 300 x $0.015 = $4.50, plus the calls in flight (two instances x $1.1) = $6.70. Two of them reach the cap, so the cap, not the quota, is the bound on a busy day |
 | `PER_USER_DAILY_PAGE_QUOTA` | **300** (set by you) | any | Three full-size (100-page) documents a day each; a course week of lecture notes |
 | `SIGNUP_MODE` | `allowlist` (default), **`open`** for a beta anyone can try | any | See "Open sign-up" below |
@@ -139,7 +158,7 @@ calls are in flight at once (`MODEL_CONCURRENCY`, "Concurrency" below).
 | `MAX_NEW_ACCOUNTS_PER_DAY` | **100** | any | 100 accounts x 150 pages x $0.015 is $225 if every one used its quota, far more than the pool pays for: the pool, not the count, is the bound on money |
 | `OPEN_TIER_DAILY_SPEND_CAP_USD` | **$4** | any | Inside `DAILY_SPEND_CAP_USD`; about 260 dense pages a day for all new accounts together, or about 725 pages at the measured median of $0.0055 a page (`eval cost`, 2026-11); pages dense with equations use more of it, and `/limits` says so. The value is not in `ops/production.profile.toml` (it is listed there as an operations setting, never valued), and the live value was not read: $4 is the code default |
 
-**Large documents with every page read** (`PAGE_READER_TYPED_PAGES`, off; worked out 2026-12-23 from
+**Large documents with every page read** (`PAGE_READER_TYPED_PAGES`; worked out 2026-12-23 from
 the recorded 5.6 answers and the code, not from a live 100-page run). A 100-page typed document asks
 one page reader request a page and one close-up for each figure the reader describes: 100 to about
 250 requests, against `MAX_MODEL_CALLS_PER_JOB` 1200. The dearest call holds $0.235, so eight at once
@@ -176,12 +195,11 @@ job cap below one call's reservation, or a daily cap below `MODEL_CONCURRENCY` c
 launch-check` lists the softer problems too: a job cap a normal document comes near or a runaway would run far past (over
 25x), a daily cap under one job's cap or one user's quota, a quota (an invited one or a new account's) under one full-size
 document. The table step's reservation is $0.53 a call. The check (`ops/limits.py`) then
-refuses a `MAX_USD_PER_PAGE` under $0.53 and warns about a `MAX_USD_PER_JOB` under $5.71, a
-100-page document's $1.50 spent plus eight calls held at once ($4.21); checked 2026-11-03
-in the launch check: $5.70 gives one warning, $5.71 and the default $6.00 none. Before the page limit was raised the figure was $4.66 (a 30-page document), checked 2026-10-21. An earlier version of this
-page said $2.60: that was wrong. `MAX_USD_PER_PAGE=2.20` (a one-page job
+refuses a `MAX_USD_PER_PAGE` under $0.53 and warns about a `MAX_USD_PER_JOB` under a 100-page
+document's cost plus one call's hold (near its cap a job's calls wait for the open holds to settle,
+so one is enough). `MAX_USD_PER_PAGE=2.20` (a one-page job
 then holds four calls at once; $0.53 would make its table and equation steps run one after
-another; the Claude default $1.00 holds one) goes with `MAX_USD_PER_JOB` at the default $6.00 (the old 4.70 is below $5.71, so it must be changed or unset); the daily cap of $10 stays and the quota is 300 pages.
+another; the Claude default $1.00 holds one) goes with `MAX_USD_PER_JOB` at the default $6.00; the daily cap of $10 stays and the quota is 300 pages.
 
 To measure again: `uv run --env-file .env readablestem convert FILE.pdf --out out.html
 --max-usd 1.5`. Without `--concurrency` the command runs as many steps at once as the cap
@@ -449,5 +467,13 @@ refuses; it is made when the check puts words back on a page the page reader bui
 fix forward. A roll-back to 0.5.30 shows a transcription's program code as plain paragraphs, its
 fences as written and its indentation lost, in any page or export it makes again: readable, not
 laid out as code. 0.5.32 and 0.5.33 store nothing new: roll back to 0.5.31 freely. 0.5.34 stores two check codes that 0.5.33 does not classify (`picture_writing_lost`, `values_printed_unchecked`). 0.5.33 fails closed on an unclassified code (`triage.asks` asks and logs an error) and keeps a stored `review="required"`, so a stored lost-writing decision stays asked and no decision is lost; a stored `values_printed_unchecked` note (optional on 0.5.34) may read as asking wherever 0.5.33 runs `asks` on stored checks, with an error logged each time. Rolling back to 0.5.33 is allowed: the cost is extra required cards for the chart figures that hold the note, and log noise; fix forward if that matters. The tables and data tables 0.5.34 wrote stay in stored results after a rollback. The later changes of 0.5.34 (one cell rule, the one outcome of a picture's copy, the `[unclear]` mark, the one shape of a lost table: no data table and the model's rows in the proposal, the layer rule's two cases, the deciding save) store no new check code and no new column: they use the codes above. From 0.5.35, roll back to 0.5.34 only before the first document with a printed table of contents is converted: an entry that ends in its page number stores that number as a run of a new kind (`page`), and 0.5.34 refuses to load a result that holds one; after that, fix forward. Nothing else 0.5.35 stores with the production settings is new (a stored result with `page_checks`, a `page_math` summary or `witness_*` fields still loads at 0.5.35; the fields are ignored). With the switch for route `r3` on (`PAGE_READER_TYPED_PAGES` since 0.5.38, `PAGE_READER_NO_MATH_PAGES` before; off in production), a result carries `page_routes` rows that 0.5.34 refuses to load: do not roll back to 0.5.34 after the first such result; fix forward. 0.5.36 stores no kind, notice code or origin that 0.5.35 refuses: roll back to 0.5.35 freely. Its new check code (`text.not_on_page` on a table or a figure) is unclassified in 0.5.35, which asks about it and logs an error, and its five new columns (`auth_identities.email`; `queued_at`, `before_run`, `unfinished_code` and `unfinished_at` on `jobs`) are ignored. 0.5.37 stores one new check code on a figure (`values_not_in_text`): 0.5.36 does not classify it, so it asks, as it should, and logs an error; and it reads a stored `long_description_unsure` as a note while the figure's stored `review` stays required. Its new page note (`signs_misnamed`) is shown by 0.5.36 as a neutral sentence with the code. Of several places that share one decision (a group key that opens with `sg-`), 0.5.36 draws only the first open one and counts the group as one: no decision is lost and none is made early. When 0.5.36 makes a page again it drops a link in a Word or LaTeX figure caption that also holds a formula. Roll back to 0.5.36 freely. 0.5.38 deletes the emailed sign-in link and drops the table `job_links`, which neither 0.5.37 nor 0.5.36 opens: what this changes allows a roll-back to either. 0.5.35 opens that table when a document is deleted and does not start without the shared secret of its old cron route (its start-up error names the variable), so before going back that far run `alembic downgrade f3c9a1d7e624` and set that variable. The reason `typed_text` and the notice codes `page_reader_unread` and `page_reader_stopped` are stored only with `PAGE_READER_TYPED_PAGES` on, and 0.5.37 refuses to load a result that holds one: with it on, turn the switch off rather than roll back past the release that has it. 0.5.37 does not know where a paragraph that runs over a page break is cut (`later_parts`): there, leaving out the page it starts on takes the whole paragraph, so after a roll-back convert such a document again before leaving out a page. 0.5.36 no longer writes a figure's two old field names (`data_values_from_text`, `data_table_added`) beside `data_basis`: a release from before 2026-12-09 (commit `d144daac`) reads a figure stored since as one whose table values were estimated and not added by a reviewer, so do not roll back past that commit.
+
+From 0.5.39, roll back to 0.5.38 only before the first document with a photograph the page reader
+described: its close-up outcome "photo" is one 0.5.38 refuses. After that, turn
+`PAGE_READER_TYPED_PAGES` off instead, or fix forward. 0.5.38 does not know the check code
+`none_printed` (it asks about that table as if it were a decision) and ignores the new optional fields
+(`item_level`, `list_start`, `more_tables`), which it loses when it writes a result again. It never
+opens `login_links`, so the migration can stay; before going back further, `alembic downgrade
+a4d8e2f6b915` makes that table again, empty.
 
 If data has to come back, restore a backup: operations.md, "Restoring for real".

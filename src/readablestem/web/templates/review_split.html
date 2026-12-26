@@ -335,11 +335,10 @@
 {{ evidence_block(p) }}
 {# Long descriptions on (figures work): the chart's data table as students will get it.
    It scrolls sideways in its own box on a narrow screen, so it can take focus, and its
-   cells keep whole numbers (`table-view`). A table whose values were read from the image
-   is not in the student file: it is offered as an optional extra after the decision,
-   with its own small form (not part of the decision). #}
-{% if item.data_table and not item.data_table_offered %}
-<div class="table-scroll table-view" role="group" aria-labelledby="{{ item.data_table_id }}-caption" tabindex="0">{{ item.data_table }}</div>
+   cells keep whole numbers (`table-view`). Its caption says when the values were read from
+   the image. #}
+{% if item.data_table %}
+{{ item.data_table }}
 {% endif %}
 {# What the reader says the student must do with the figure; and when it says no description
    can be enough, the decision below is about that. #}
@@ -369,11 +368,11 @@
   {% endif %}
   {% if item.facts is not none %}
   {% set err = item.errors.get("facts") %}
-  {% call(aria) field("facts-" ~ eid, "Facts about " ~ item.label|lower, error=err, hint="One fact to a line: each label, part, relation (both ends and the direction) and value. A value read from the picture instead of printed on it waits here until you add it" ~ (" (" ~ item.facts_waiting ~ " wait now)" if item.facts_waiting else "") ~ ".", hint_id="facts-hint-" ~ eid, error_id="facts-error-" ~ eid) %}
+  {% call(aria) field("facts-" ~ eid, "Facts about " ~ item.label|lower, error=err, hint="One fact to a line: each label, part, relation (both ends and the direction) and value. Students are told when a value was read from the picture instead of printed on it.", hint_id="facts-hint-" ~ eid, error_id="facts-error-" ~ eid) %}
     <textarea id="facts-{{ eid }}" name="facts" rows="6" class="prose-input" data-edit-field{{ aria }}>{{ item.values.get("facts", "") }}</textarea>
   {% endcall %}
   {% endif %}
-  {% if item.data_table and not item.data_table_offered %}
+  {% if item.data_table %}
   {% set err = item.errors.get("datatable") %}
   <div class="{{ field_classes(err, "checkbox-field") }}">
     {{ error_line(item, "datatable") }}
@@ -386,23 +385,6 @@
   {{ figure_choices(item, "decide-" ~ eid) }}
 </div>
 {{ figure_fallback(item, "decide-" ~ eid) }}
-{% if item.values_offered %}
-<div class="data-offer">
-  {% if item.data_table and item.data_table_offered %}
-  <p class="part-label">Optional: a data table for this chart</p>
-  <p id="offer-note-{{ eid }}">A data table was read from the chart image; the values may be off. Add it if you look at them.</p>
-  <div class="table-scroll table-view" role="group" aria-labelledby="{{ item.data_table_id }}-caption" tabindex="0">{{ item.data_table }}</div>
-  {% else %}
-  <p class="part-label">Optional: values read from the picture</p>
-  <p id="offer-note-{{ eid }}">Some facts in the box above give values read from the picture, not printed on it, so students do not get them yet. Add them if you look at them.</p>
-  {% endif %}
-  {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
-    {{ hidden_fields() }}
-    {{ error_line(item, "datatable") }}
-    <button type="submit" id="datatable-{{ eid }}" name="action" value="add_data_table" class="button-secondary" {{ field_aria("datatable-error-" ~ eid, item.errors.get("datatable"), "offer-note-" ~ eid, invalid=false) }}>{% if item.data_table_offered %}Add the data table{% else %}Add the estimated values{% endif %}<span class="visually-hidden"> to {{ item.label|lower }}</span></button>
-  {% endcall %}
-</div>
-{% endif %}
 {% endmacro %}
 
 {# Text read from an image of a scanned or handwritten page (ADR 0007): the words as read

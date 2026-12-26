@@ -75,5 +75,9 @@ def test_matching_numbers_and_case_pass_and_the_answer_is_accepted():
     assert {"equation.text_layer_numbers", "equation.text_layer_case"} <= names
 
 
+def test_a_reading_with_nothing_in_it_says_nothing_against_a_font():
+    assert tl.stored_wrongly([([("F", "5")], " ")] * 3) == frozenset()
+
+
 def test_the_checks_are_left_out_without_a_text_layer():
     assert text_layer_number_case_checks(None, ml("x = 1")) == []

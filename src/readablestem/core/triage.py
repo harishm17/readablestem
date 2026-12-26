@@ -294,6 +294,8 @@ REASONS: tuple[Reason, ...] = (
         "whitespace_differs",
         "style_cosmetic",
         "row_headers_dropped",
+        # the reader saw the page, and no cell of the table is a header there
+        "none_printed",
         "written_as_text",
         "no_text_layer",
         "read_low",

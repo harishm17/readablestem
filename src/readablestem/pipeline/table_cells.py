@@ -148,13 +148,21 @@ def _is_maths(value: str) -> bool:
     return bool(value.strip()) and not _PLAIN_MATHS.match(value)
 
 
+# The start of a spacing command at the end of a formula: the words after it are its own, a unit
+# (`20\\,\\text{A}`, `851\\ \\text{cm}^{-1}`).
+_ENDS_IN_SPACE = re.compile(r"(?<!\\)(?:\\\\)*\\$")
+
+
 def cell_pieces(latex: str | None) -> list[Piece] | None:
     """The cell's words and formulas in order, or None when the cell is not words with maths in
     them (no `\\text{}` run, only words, or a run the cell cannot be cut at)."""
     if not latex or ("\\text" not in latex and "\\mbox" not in latex and "\\textrm" not in latex):
         return None
     pieces = _split(latex)
-    if pieces is None or not any(p.kind == "text" and p.value.strip() for p in pieces):
+    # (the end of a printed line between two formulas stands between them as a word does)
+    if pieces is None or not any(
+        p.kind == "text" and (p.value.strip() or "\n" in p.value) for p in pieces
+    ):
         return None
     if any(p.kind == "math" and not _brackets_balanced(p.value) for p in pieces):
         return None
@@ -178,6 +186,8 @@ def cell_pieces(latex: str | None) -> list[Piece] | None:
             add("text", f"{lead}{words}{trail}" if words else " ")
         else:
             before, inner, after = _unwrap(piece.value)
+            if _ENDS_IN_SPACE.search(inner):
+                return None
             add("text", before)
             if _is_maths(inner):
                 add("math", inner)

@@ -428,6 +428,7 @@ class _Attempt:
     max_calls: int
     # The spend pool the job's owner draws on (`web.access.spend_pool`): None, or "open".
     pool: str | None = None
+    user_id: str | None = None  # the job's owner, whose share of that pool it uses
     budget: JobBudget = field(init=False)
     cancelled: threading.Event = field(default_factory=threading.Event)
     # The finished steps kept for this job (T3-1); None for a converter that takes none.
@@ -481,6 +482,7 @@ class Worker:
             factory,
             settings.daily_spend_cap_usd,
             open_cap_usd=settings.open_tier_daily_spend_cap_usd,
+            open_user_cap_usd=settings.open_tier_user_daily_spend_cap_usd,
         )
         self.lease_s = lease_s
         self.clock = clock
@@ -594,6 +596,8 @@ class Worker:
         owners = [User.is_allowed.is_(True)]
         if self.open_pool_closed():  # open-tier jobs wait for the next day; others go on
             owners.append(User.access_tier != access.OPEN)
+        elif callable(can_start := getattr(self.guard, "person_can_start", None)):
+            owners.append(can_start(self.headroom_usd))  # so do those of one who used their share
         oldest = (
             select(Job.id)
             .join(User, User.id == Job.user_id)
@@ -802,6 +806,7 @@ class Worker:
             max_usd=max_usd,
             max_calls=max_calls,
             pool=pool,
+            user_id=user_id,
         )
         attempt.budget = _AttemptBudget(
             guard=self._guard_for(pool, claim.job_id, user_id, claim.attempt),
@@ -920,6 +925,10 @@ class Worker:
             try:
                 taken = snapshot()
                 daily_left = taken.remaining_for(attempt.pool)
+                own_left = getattr(self.guard, "left_for_person", None)
+                if attempt.pool and attempt.user_id and callable(own_left):
+                    own = own_left(attempt.user_id)
+                    daily_left = min((x for x in (daily_left, own) if x is not None), default=None)
             except Exception as exc:  # the settings' number is the answer without a snapshot
                 log_exception(logger, "concurrency_snapshot_failed", exc)
         return affordable_concurrency(

@@ -83,8 +83,21 @@ def _times_before_groups(mathml: str) -> list[str]:
     ("rule", "latex", "clean"),
     [
         ("function name", r"cos \theta + \mathrm{sin} x", lambda m: not _spelled(m)),
-        ("digits", r"\mathbf{3.3}\cdot\mathbf{10}^{18}", lambda m: not _styled_digits(m)),
+        (
+            "digits",
+            r"\mathbf{3.3}\cdot\mathbf{10}^{18}",
+            lambda m: "\U0001d7d1.\U0001d7d1" in m and "<mn>18<" in m,
+        ),
         ("an index", r"\mathbf{F_1}", lambda m: not _styled_digits(m)),
+        # browsers draw only the letters themselves, not a variant attribute
+        (
+            "letter styles",
+            r"\mathcal{A} + \mathbb{R} + \mathfrak{g} + \mathbf{x}",
+            lambda m: (
+                "mathvariant" not in m
+                and all(c in m for c in "\U0001d49c\u211d\U0001d524\U0001d431")
+            ),
+        ),
         ("converter attribute", r"\mathbf{0.29\pm0.07}", lambda m: not _variant_on_operator(m)),
         ("prime", r"f'(x) + g^{\prime\prime}", _prime_is_operator),
         (
@@ -146,7 +159,7 @@ def _times_before_groups(mathml: str) -> list[str]:
             r"\mathrm{max\underline{~}iter}",
             lambda m: (
                 mathml_to_speech(m)
-                == "blank plus 3 3 plus blank equals 7 f d m _ 2 d maximum _ iter"
+                == "blank plus 3 3 plus blank equals 7 f d m underscore 2 d max underscore iter"
             ),
         ),
         ("escaped backslash", r"a \\underline{~}", lambda m: tokens(m)[0] == "a"),

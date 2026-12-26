@@ -54,7 +54,8 @@ Checks (content-free codes; docs/tables.md):
   gap or reach outside it (`grid_invalid`);
 - `table.headers`: header sanity: a header below the body, a data cell among the
   headers, a header spanning into the body, headers covering the table
-  (`header_problem`), or no header cell at all (`no_headers`);
+  (`header_problem`), or no header cell at all (`no_headers`; `none_printed` when the table was
+  read from the picture of its page, which shows whether there is one);
 - `table.grid_agreement` (with a local grid that holds words): the words share their rows,
   columns and merged cells as in the grid layout built from the PDF (`grid_size_differs`,
   `spans_differ`). A row or column with nothing written in it, or a merge of empty cells,
@@ -120,6 +121,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from readablestem.config import Settings
 from readablestem.core import triage
 from readablestem.core.types import (
+    IMAGE_PAGE_REASON,
     MAX_TABLE_CELLS,
     MAX_TABLE_COLS,
     MAX_TABLE_ROWS,
@@ -442,14 +444,19 @@ def cell_from_output(
     )
 
 
-def grid_from_output(output: TableOutput, *, caption: str | None) -> TableGrid | None:
+def grid_from_output(
+    output: TableOutput, *, caption: str | None, page_read: bool = False
+) -> TableGrid | None:
     """The model's rows as a `TableGrid` (source "model", header policy applied), or
-    None when they cannot be one: no rows, or past the size limits."""
-    placed = _grid_with_policy(output, caption=caption)
+    None when they cannot be one: no rows, or past the size limits. `page_read`: the model saw
+    the whole page, and the row headers it marked stand (`_header_policy`)."""
+    placed = _grid_with_policy(output, caption=caption, page_read=page_read)
     return placed[0] if placed is not None else None
 
 
-def _grid_with_policy(output: TableOutput, *, caption: str | None) -> tuple[TableGrid, bool] | None:
+def _grid_with_policy(
+    output: TableOutput, *, caption: str | None, page_read: bool = False
+) -> tuple[TableGrid, bool] | None:
     """`grid_from_output`, and whether the header policy dropped row headers."""
     rows = len(output.rows)
     if not 0 < rows <= MAX_TABLE_ROWS:
@@ -493,7 +500,7 @@ def _grid_with_policy(output: TableOutput, *, caption: str | None) -> tuple[Tabl
         )
     except ValidationError:
         return None
-    return _header_policy(grid)
+    return _header_policy(grid, page_read=page_read)
 
 
 def _plain(cell: TableCell) -> str:
@@ -552,9 +559,12 @@ def _row_header_columns(cells: list[TableCell], is_body: Any) -> tuple[set[int],
     return kept, dropped
 
 
-def _header_policy(grid: TableGrid) -> tuple[TableGrid, bool]:
+def _header_policy(grid: TableGrid, *, page_read: bool = False) -> tuple[TableGrid, bool]:
     """The header policy, and whether a column the model marked as row-header labels
-    was made data (`row_headers_dropped`, a note)."""
+    was made data (`row_headers_dropped`, a note). In a table of a page the model read whole
+    (`page_read`) every cell it marked heads its row: a label that comes twice, a number, one of
+    two in a row (`table_html` says which cells each is for). Of a row below the header rows that
+    is all headers only the first is one."""
     cells = [c.model_copy(update={"header": None}) if c.is_empty else c for c in grid.cells]
     anchored: defaultdict[int, list[TableCell]] = defaultdict(list)
     for cell in cells:
@@ -579,6 +589,15 @@ def _header_policy(grid: TableGrid) -> tuple[TableGrid, bool]:
     row_columns, dropped = _row_header_columns(
         cells, lambda c: c.row >= header_rows and not full_width(c)
     )
+    heads: set[tuple[int, int]] = set()
+    if page_read:
+        dropped = False
+        for row in range(header_rows, grid.rows):
+            marked = [(c.row, c.col) for c in anchored[row] if c.header]
+            whole = len(marked) == sum(not c.is_empty for c in anchored[row])
+            heads.update(sorted(marked)[:1] if whole else marked)
+        body = [c for c in cells if c.row >= header_rows and not full_width(c) and not c.is_empty]
+        row_columns = {c.col for c in body} - {c.col for c in body if (c.row, c.col) not in heads}
     header_cols = 0
     while header_cols in row_columns:
         header_cols += 1
@@ -589,6 +608,8 @@ def _header_policy(grid: TableGrid) -> tuple[TableGrid, bool]:
             header = "col" if header else None  # a "row" corner cell is a column header
         elif full_width(cell) and header:
             header = "row"  # a section heading
+        elif page_read:
+            header = "row" if (cell.row, cell.col) in heads else None
         elif header == "row" and cell.col not in row_columns:
             header = None
         out.append(cell if header == cell.header else cell.model_copy(update={"header": header}))
@@ -1029,16 +1050,17 @@ def maths_differences(grid: TableGrid, element: Element) -> dict[str, list[CellD
     return maths_verdict(grid, local, facing).cells
 
 
-def structure_checks(grid: TableGrid) -> list[Check]:
+def structure_checks(grid: TableGrid, *, page_read: bool = False) -> list[Check]:
     """The grid itself and its headers (`grid_problems`, plus a data table without any
-    header cell): nothing here looks at the PDF."""
+    header cell): nothing here looks at the PDF. Of a table read from the picture of its page
+    (`page_read`), no header cell means that the page prints none: a note, not a question."""
     problems = set(grid_problems(grid))
     grid_code = "grid_invalid" if problems & STRUCTURE_PROBLEMS else None
     has_header = any(c.header and not c.is_empty for c in grid.cells)
     header_code = (
         "header_problem"
         if problems - STRUCTURE_PROBLEMS
-        else (None if has_header else "no_headers")
+        else (None if has_header else "none_printed" if page_read else "no_headers")
     )
     return [
         Check(name="table.grid", passed=grid_code is None, severity="warning", code=grid_code),
@@ -1068,7 +1090,8 @@ def _math_not_compared(cause: str | None) -> Check:
 
 def table_checks(grid: TableGrid, element: Element) -> list[Check]:
     """Every check of a data table proposal against the PDF (see the module docstring)."""
-    checks = structure_checks(grid) + flattened_check(grid)
+    page_read = IMAGE_PAGE_REASON in element.reasons
+    checks = structure_checks(grid, page_read=page_read) + flattened_check(grid)
     local = _local(element)
     if local is not None and _holds_words(local):
         agreement = grid_agreement_code(grid, local, drawn=REASON_DRAWN_CELLS in element.reasons)

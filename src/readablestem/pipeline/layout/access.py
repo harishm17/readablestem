@@ -27,7 +27,7 @@ import pymupdf
 from readablestem.core import content_budget, structure_move
 from readablestem.core.childenv import child_env
 from readablestem.core.types import BBox, Element
-from readablestem.pipeline import page_type, tables
+from readablestem.pipeline import glyph_boxes, page_type, tables
 from readablestem.pipeline.layout.context import LayoutError, log
 
 DOCUMENT_CACHE_SIZE = 4
@@ -295,10 +295,16 @@ def _draw_fresh(
     drawn before it (9 of 17 recorded pages, review 154 I4), and a recorded answer keyed by the
     picture would miss. Every page reader picture is drawn here. Today's `crop`, `crop_line`
     and `render_page` are not: emptying first moves their bytes on 13 of 17 pages, and their
-    recorded answers replay as they are; they join this at the next full re-record."""
+    recorded answers replay as they are; they join this at the next full re-record.
+    Text a person cannot see (almost white on white, or a point high) is washed out: a model
+    can read it."""
+    unseen = page_type.unseen_boxes(sheet)
     pymupdf.TOOLS.store_shrink(100)
     pymupdf.TOOLS.glyph_cache_empty()
-    return sheet.get_pixmap(matrix=matrix, clip=clip, alpha=False)
+    pixmap = sheet.get_pixmap(matrix=matrix, clip=clip, alpha=False)
+    turned = sheet.rotation_matrix * matrix
+    page_type.wash_out(pixmap, *([box * turned for box in boxes] for boxes in unseen))
+    return pixmap
 
 
 def render_box_at(
@@ -340,12 +346,34 @@ def render_box_at(
 
 def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
     """The blocks of the page's own text layer as PyMuPDF's "dict" extraction gives them
-    (lines, spans, fonts, sizes, origins), default flags. Same document cache, turn and lock
-    as `render_page`; [] for a page the file does not have."""
+    (lines, spans, fonts, sizes, origins), default flags, without the characters nobody sees
+    although their span looks visible: under a picture or a fill painted later, or in the
+    colour of what is behind them (`page_type.covered_origins`, what layout leaves out too).
+    Where a font states a size nobody could read, the sizes and boxes are the drawn ones
+    (`glyph_boxes.fit`).
+    Same document cache, turn and lock as `render_page`; [] for a page the file does not
+    have."""
     with _cached_page(pdf_bytes, page) as sheet:
         if sheet is None:
             return []
-        return list(sheet.get_text("dict")["blocks"])
+        covered = page_type.covered_origins(sheet)
+        plain = sheet.get_text("dict")["blocks"]
+        lines = (line for block in plain for line in block.get("lines", ()))
+        small = any(span["size"] < page_type.TINY_PT for line in lines for span in line["spans"])
+        if not covered and not small:
+            return list(plain)
+        raw = sheet.get_text("rawdict")["blocks"]
+        if small:
+            glyph_boxes.fit(raw)
+        for block in raw:
+            for line in block.get("lines", ()):
+                for span in line["spans"]:
+                    span["chars"] = [
+                        c for c in span["chars"] if page_type.origin_key(c["origin"]) not in covered
+                    ]
+                    span["text"] = "".join(c["c"] for c in span["chars"])
+                line["spans"] = [span for span in line["spans"] if span["chars"]]
+        return list(raw)
 
 
 def page_rotation(pdf_bytes: bytes, page: int) -> int:

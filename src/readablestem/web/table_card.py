@@ -101,6 +101,7 @@ class Finding:
 # offered when the card can make it (`_finding`).
 FINDING_FIXES = {
     "no_headers": "headers",
+    "none_printed": "headers",
     "header_problem": "edit",
     "headers_cover_table": "edit",
     "header_span_into_body": "edit",

@@ -6,8 +6,8 @@ sketch. After its answer is parsed, each figure that is not decoration and names
 (`data-src="box:x0,y0,x1,y1"`, in the pixels of the page picture) gets one call: the box
 padded by 4 % and 10 picture pixels on each side, drawn at 400 dpi (within the sizes the API
 keeps), the reader's own `<figure>` element as the draft, and the exam option
-(`ConversionOptions.exam_mode`). The prompt (`models/prompts/page_reader_figure.md`, v8:
-SHA-256 e19c4f6f91...) asks for the figure checked against the close-up and completed in the same
+(`ConversionOptions.exam_mode`). The prompt (`models/prompts/page_reader_figure.md`, v9:
+SHA-256 54753a1d...) asks for the figure checked against the close-up and completed in the same
 format. Built as P5 built and measured it, with the v8 prompt (review 165).
 
 The reply replaces the reader's figure only when the call finished and its answer parses
@@ -58,17 +58,17 @@ if TYPE_CHECKING:
 
 PROMPT_NAME: Final = "page_reader_figure"
 PROMPT: Final = load_prompt(PROMPT_NAME)
-PROMPT_VERSION: Final = PROMPT.version  # "page_reader_figure-e19c4f6f"
+PROMPT_VERSION: Final = PROMPT.version  # "page_reader_figure-54753a1d"
 # The (model, prompt version) pairs the close-up may run on (docs/page-reader.md, "What was
 # measured"); `config.Settings` refuses to start with the reader on for any other pair.
-MEASURED: Final = frozenset({("claude-sonnet-5-6", "page_reader_figure-e19c4f6f")})
+MEASURED: Final = frozenset({("claude-sonnet-5-6", "page_reader_figure-54753a1d")})
 
 STEP: Final = "page_reader_figure"
 DPI: Final = 400  # above a scan's own dpi this only enlarges, which gives each detail more patches
 PAD: Final = 0.04  # of the box's own size, on each side
 MARGIN_PX: Final = 10  # picture pixels, on each side
 EFFORT: Final = "high"
-MAX_OUTPUT_TOKENS: Final = 6000  # the whole `max_tokens`, thinking included (P5)
+MAX_OUTPUT_TOKENS: Final = 12000  # the whole `max_tokens`, thinking included (P5)
 TIMEOUT_S: Final = 150.0
 LEAD_IN: Final = "The close-up of the figure:"
 DRAFT_TAG: Final = "draft"
@@ -377,6 +377,8 @@ def _read_one(
 ) -> Look:
     if node.attrs.get("data-role") == "decoration":
         return Look("decoration")
+    if node.attrs.get("data-role") == "photo":  # (what it shows needs no measuring)
+        return Look("photo")
     if stopped:  # (before the picture is drawn: nothing is sent)
         return Look("budget")
     box = _box_of(node, piece.request.offset_y)

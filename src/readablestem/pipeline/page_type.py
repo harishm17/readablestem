@@ -92,7 +92,7 @@ INVISIBLE_ALPHA = round(INVISIBLE_OPACITY * 255)  # 13 on rawdict's 0-255 scale
 # box. Visible text leaves glyph-coloured pixels beside background ones. The render is made
 # only for a page with a span that could be flat (`_may_be_flat`): light text, or text over
 # an image or an opaque fill; dark text on the bare page is seen without one.
-TINY_PT = 2.0
+TINY_PT = glyph_boxes.TINY_PT
 FLAT_CONTRAST = 1.25
 FLAT_DPI = 100
 FLAT_LIGHT = 2.0  # text lighter than this contrast against white can be lost on the page
@@ -774,7 +774,7 @@ def text_stats(
     glyphs: list[BBox] = []  # what the visible text covers, for the shares
     clips: list[tuple[BBox, list[tuple[int, int]], int]] = []
     fills = _fill_boxes(images, drawings)
-    maybe_flat: list[tuple[BBox, list[tuple[int, int]], int]] = []  # `_flat_spans`
+    maybe_flat: list[tuple[BBox, list[tuple[int, int]], dict[str, Any]]] = []  # `_flat_spans`
     for block in raw_blocks:
         if block.get("type") != 0:
             continue
@@ -816,7 +816,7 @@ def text_stats(
                         if _ink(ch["c"]) and not ch["c"].isspace()
                     ]
                     if origins:
-                        maybe_flat.append(((b[0], b[1], b[2], b[3]), origins, len(origins)))
+                        maybe_flat.append(((b[0], b[1], b[2], b[3]), origins, span))
     _text_shares(page, stats, glyphs, images)
     if spans and _maybe_covered(spans, images, drawings):
         covered = _covered(page, _thick_strokes(drawings))
@@ -837,6 +837,70 @@ def text_stats(
             if gone:
                 _hide(stats, origins, seen_by_nobody=True)
     return stats
+
+
+def covered_origins(page: pymupdf.Page) -> set[tuple[int, int]]:
+    """`TextStats.covered` of a page read outside layout: the origins (`origin_key`) of the
+    characters whose span looks visible and that nobody sees. The boxes are the fitted ones
+    (`glyph_boxes`): a large integral hangs below the box its font states."""
+    return {origin for origin, _ in _covered_glyphs(page)}
+
+
+def unseen_boxes(page: pymupdf.Page) -> tuple[list[pymupdf.Rect], list[pymupdf.Rect]]:
+    """The boxes (unrotated page space) of the characters of `covered_origins`, and those of the
+    spans printed under TINY_PT."""
+    tiny = [
+        pymupdf.Rect(span["bbox"])
+        for block in glyph_boxes.raw_blocks(page)
+        for line in block.get("lines", ())
+        for span in line["spans"]
+        if span_hidden(span) and not _unpainted(span)
+    ]
+    return [pymupdf.Rect(box) for _, box in _covered_glyphs(page)], tiny
+
+
+def _covered_glyphs(page: pymupdf.Page) -> list[tuple[tuple[int, int], BBox]]:
+    raw = glyph_boxes.raw_blocks(page)
+    covered = text_stats(page, raw, image_boxes(page)[0], page_drawings(page)).covered
+    if not covered:
+        return []
+    chars = (
+        ch
+        for block in raw
+        for line in block.get("lines", ())
+        for span in line["spans"]
+        for ch in span["chars"]
+    )
+    return [(key, ch["bbox"]) for ch in chars if (key := origin_key(ch["origin"])) in covered]
+
+
+def wash_out(
+    pixmap: pymupdf.Pixmap, faint: Sequence[pymupdf.Rect], tiny: Sequence[pymupdf.Rect]
+) -> None:
+    """Paint out the characters nobody sees (`unseen_boxes`, in the picture's own space): what no
+    person reads there, a model does. A `faint` one is painted in its box's middle colour where
+    the picture is flat in it (FLAT_CONTRAST), a `tiny` one in the colour round it where that is
+    flat. A box with a picture or other ink there is left as it is."""
+    import numpy as np
+
+    levels, weights = _linear_levels(), np.array([0.2126, 0.7152, 0.0722])
+    for box, frame in [*((box, 0) for box in faint), *((box, 1) for box in tiny)]:
+        x0, y0, x1, y1 = box.irect
+        area = pymupdf.IRect(x0 - frame, y0 - frame, x1 + frame, y1 + frame) & pixmap.irect
+        if area.is_empty:
+            continue
+        part = pymupdf.Pixmap(pixmap.colorspace, area, False)
+        part.copy(pixmap, area)
+        rows = np.frombuffer(part.samples, dtype=np.uint8).reshape(area.height, area.width, 3)
+        edges = (rows[0], rows[-1], rows[:, 0], rows[:, -1])
+        pixels = np.concatenate(edges) if frame else rows.reshape(-1, 3)
+        lum = levels[pixels] @ weights
+        if (frame or lum.min() < lum.max()) and _flat(float(lum.max()), float(lum.min())):
+            pixmap.set_rect(area, tuple(int(v) for v in np.median(pixels, axis=0)))
+
+
+def _flat(light: float, dark: float) -> bool:
+    return (light + 0.05) / (dark + 0.05) < FLAT_CONTRAST
 
 
 def _hide(
@@ -885,21 +949,25 @@ def _linear_levels() -> Any:
 
 def _may_be_flat(span: dict[str, Any], box: Sequence[float], fills: Sequence[BBox] | None) -> bool:
     """The span could be lost on the page: its colour is light (`FLAT_LIGHT` against white),
-    or it lies over an image or an opaque fill. Dark text on the bare page is seen, and
-    needs no render."""
+    or it lies over an image or an opaque fill (`_across`: a rule that touches its edge is not
+    behind it). Dark text on the bare page is seen, and needs no render."""
     if fills is None:
         return False  # drawings not read: a page that complex is kept as its image anyway
     rgb = int(span.get("color") or 0)
     white = contrast.contrast_ratio((rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF), contrast.WHITE)
     if white < FLAT_LIGHT:
         return True
-    return any(f[0] < box[2] and box[0] < f[2] and f[1] < box[3] and box[1] < f[3] for f in fills)
+    b = (box[0], box[1], box[2], box[3])
+    return any(_across(b, f) for f in fills)
 
 
 def _flat_spans(
-    page: pymupdf.Page, runs: Sequence[tuple[BBox, list[tuple[int, int]], int]]
+    page: pymupdf.Page, runs: Sequence[tuple[BBox, list[tuple[int, int]], dict[str, Any]]]
 ) -> list[bool]:
-    """For each run (a span's box, unrotated): is the rendered page flat inside it? One
+    """For each run (a span and its box, unrotated): is the text lost in what is behind it,
+    the rendered page flat inside the box and of the text's own colour? Dark text whose box
+    is all white was not lost: its box is not where it is drawn (a large integral hangs below
+    the box its font states), or something covers it, which `_covered` sees. One
     render of the page at FLAT_DPI, with its annotations (the whole page: MuPDF paints a
     clipped region of a picture whose stated size is not its real one as one black patch).
     The lightest and darkest pixels of the box are compared as WCAG luminance; a box whose
@@ -930,7 +998,12 @@ def _flat_spans(
             verdicts.append(False)
             continue
         lum = levels[pixels[top:bottom, left:right]] @ weights
-        verdicts.append((float(lum.max()) + 0.05) / (float(lum.min()) + 0.05) < FLAT_CONTRAST)
+        light, dark = float(lum.max()), float(lum.min())
+        rgb = int(run[2].get("color") or 0)
+        own = contrast.relative_luminance((rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF))
+        behind, alpha = float(lum.mean()), int(run[2].get("alpha", 255)) / 255
+        text = alpha * own + (1 - alpha) * behind
+        verdicts.append(_flat(max(light, text), min(dark, text)))
     return verdicts
 
 

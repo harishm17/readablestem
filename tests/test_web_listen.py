@@ -25,6 +25,8 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
             '<nav aria-label="Contents"><details class="toc-details"><summary>Contents</summary>'
             '<ul><li><a href="#a">Intro</a></li></ul></details></nav>'
             "<main><h1>Motion</h1><h2>Kinematics</h2><p>Speed is <em>distance</em> over time.</p>"
+            "<p>Set it to <em>.95</em> here.</p>"
+            "<p>Type cd .. or ls ./notes to move .</p>"
             "<ul><li>one</li><li>two<ul><li>inner</li></ul></li><li>three</li></ul></main>"
             '<footer aria-label="About this version"><p>Tell your instructor.</p></footer>'
         )
@@ -47,6 +49,8 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
     assert "Heading level 1: Motion" in spoken
     assert "Heading level 2: Kinematics" in spoken
     assert "Speed is distance over time." in spoken
+    assert "Set it to .95 here." in spoken  # a decimal with no zero keeps the space before it
+    assert "Type cd .. or ls ./notes to move." in spoken  # and so does a path
     assert "List, 3 items" in spoken
     assert "List, 1 item, nested" in spoken
     assert spoken.index("one") < spoken.index("two") < spoken.index("inner") < spoken.index("three")
@@ -55,6 +59,21 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
     assert not any("color" in s for s in spoken)
     assert [i.kind for i in items if i.kind == "heading"] == ["heading", "heading"]
     assert items[spoken.index("List, 3 items")].role == "List"
+
+
+def test_a_footnote_is_announced_and_code_is_read_line_by_line():
+    items = listen.build_transcript(
+        doc(
+            "<main><pre><code>for i in x:\n    print(i)</code></pre>"
+            '<div role="doc-footnote" lang="fr"><p>12 Voir la note. <a role="doc-backlink" '
+            'href="#r">Back</a></p></div><div role="doc-footnote"><p>100 mL is used.</p></div>'
+            "</main>"
+        )
+    )
+    spoken = said(items)
+    note = next(i for i in items if i.say.startswith("Footnote 12: Voir la note."))
+    assert note.lang == "fr" and "Footnote: 100 mL is used." in spoken
+    assert spoken.index("Code, 2 lines: for i in x:") + 1 == spoken.index("print(i)")
 
 
 def test_a_numbered_list_says_the_number_the_page_draws_before_each_item():
@@ -121,7 +140,7 @@ def test_figure_alt_caption_and_long_description():
     assert next(i for i in items if i.text == "The line starts at zero.").role == (
         "Long description"
     )
-    assert any(s.startswith("Table, Data, 2 rows, 2 columns") for s in spoken)
+    assert any(s.startswith("Table, Data, 1 row, 2 columns") for s in spoken)
     # a decorative picture is skipped
     quiet = listen.build_transcript(doc('<main><img alt="" src="x"></main>'))
     assert not any(i.kind == "figure" for i in quiet)
@@ -165,12 +184,30 @@ def test_table_is_announced_with_size_headers_and_rows_with_their_headers():
     spoken = said(items)
     head = next(s for s in spoken if s.startswith("Table, "))
     assert head == (
-        "Table, Table 1 Speeds, 13 rows, 3 columns. Column headers: Time (s), Distance (m)"
+        "Table, Table 1 Speeds, 12 rows, 3 columns. Column headers: Time (s), Distance (m)"
     )
     assert "Row 1 of 12: Run 1; Time (s): 1; Distance (m): 10" in spoken
     assert "Row 8 of 12: Run 8; Time (s): 8; Distance (m): 80" in spoken
     assert not any(s.startswith("Row 9 of") for s in spoken)
     assert "…4 more rows" in spoken
+    # an empty cell under a header is said, or the row sounds complete
+    gap = said(listen.build_transcript(doc(TABLE.replace("<td>10</td>", "<td></td>"))))
+    assert "Row 1 of 12: Run 1; Time (s): 1; Distance (m): blank" in gap
+    # a merged cell is said under every column, and in every row, it covers
+    merged = TABLE.replace("<td>10</td>", '<td rowspan="2">10</td>').replace("<td>20</td>", "")
+    assert "Row 2 of 12: Run 2; Time (s): 2; Distance (m): 10" in said(
+        listen.build_transcript(doc(merged))
+    )
+    wide = TABLE.replace("<td>1</td><td>10</td>", '<td colspan="2">10</td>')
+    assert "Row 1 of 12: Run 1; Time (s) and Distance (m): 10" in said(
+        listen.build_transcript(doc(wide))
+    )
+    # a form's labels each stand beside their own answer, in the order printed
+    cells = ["<th scope='row'>Name</th><td></td>", "<th scope='row'>Phone</th><td>5</td>"]
+    form = f"<table><tr>{''.join(cells)}</tr></table>"
+    assert "Row 1 of 1: Name; blank; Phone; 5" in said(listen.build_transcript(doc(form)))
+    unfilled = form.replace("<td>5</td>", "<td></td>")
+    assert "Row 1 of 1: Name; blank; Phone; blank" in said(listen.build_transcript(doc(unfilled)))
 
 
 def test_every_item_has_an_id_from_its_element_that_is_stable_and_unique():

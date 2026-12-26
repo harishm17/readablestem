@@ -428,9 +428,9 @@ async def convert_parts(request: Request, upload_id: str, user: UserDep) -> Resp
     whole = form.get("whole") == "1"  # the choice about scanned pages: the file as it is
     images = form.get("images") == "read"
     if (closed := await run_in_threadpool(conversions_closed, ctx, user)) is not None:
-        from readablestem.web.routes.jobs import conversions_paused
+        from readablestem.web.routes.jobs import CLOSED_CODES, conversions_paused
 
-        log_event(logger, "upload_rejected", code="spend_cap" if closed == "daily" else "open_pool")
+        log_event(logger, "upload_rejected", code=CLOSED_CODES[closed])
         raise conversions_paused(closed, kept=True)
     if (refused := ctx.uploads.enter(user.id)) is not None:
         from readablestem.web.routes.jobs import upload_busy
