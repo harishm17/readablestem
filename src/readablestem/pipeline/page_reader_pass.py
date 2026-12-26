@@ -68,7 +68,7 @@ class ReaderOutcome:
         """The reason a page that was not built is kept for."""
         if self.stopped is not None:
             return page_type.READER_LIMIT_REACHED
-        if self.outcome in ("refused", "invalid_output"):
+        if self.outcome in ("refused", "invalid_output", "error"):
             return page_type.READER_ANSWER_UNUSABLE
         return page_type.READER_SERVICE_FAILED
 
@@ -160,7 +160,9 @@ def _read(
             number, piece, box=box, png=out.png, model=out.model
         )
     finally:
-        if out.built is None:  # nothing carries the close-up calls: they were made and are kept
+        if out.built is None:
+            forget(client, read.request.request)  # (an answer that built nothing is asked again)
+            # nothing carries the close-up calls: they were made and are kept
             out.calls += [call for look in piece.looks.values() for call in look.calls]
     out.outcome = "converted" if out.built is not None else "invalid_output"
 
@@ -196,6 +198,13 @@ def stored_text(
     return out
 
 
+def forget(client: object, request: VisionRequest) -> None:
+    """Give no later run the answer to this request, where answers are kept
+    (`run._PageAnswers`)."""
+    if (drop := getattr(client, "forget", None)) is not None:
+        drop(request)
+
+
 class _Gate:
     """The client with at most `at_once` requests out at a time, over every page and close-up."""
 
@@ -208,6 +217,9 @@ class _Gate:
     ) -> tuple[str | None, ModelCall]:
         with self._free:
             return self._client.run_text(request, is_fallback=is_fallback)
+
+    def forget(self, request: VisionRequest) -> None:
+        forget(self._client, request)
 
 
 def read_pages(

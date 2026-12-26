@@ -34,6 +34,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import groupby
 from typing import Final
 
 from readablestem.core import triage
@@ -356,12 +357,19 @@ def _commands(built: Built) -> set[str]:
     return {fold(c[1:]) for text in latex for c in _COMMAND.findall(text or "")}
 
 
+# The kinds whose own text is what the PDF prints there, not what the page shows.
+_SHOWN_OTHERWISE = frozenset({Kind.FIGURE, Kind.EQUATION, Kind.TABLE})
+
+
 def letters(elements: Iterable[Element]) -> str:
     """The words of the elements' own text, one space between and around them (the document's,
     for the "moved elsewhere" rule, which matches a run of whole words); formulas and tables
     are not in it."""
     words = [
-        w.folded for e in elements if e.kind is not Kind.FIGURE for w in _words(e.text or "", 0)
+        w.folded
+        for e in elements
+        if e.kind not in _SHOWN_OTHERWISE
+        for w in _words(e.text or "", 0)
     ]
     return f" {' '.join(words)} " if words else " "
 
@@ -485,11 +493,18 @@ def _missing(layer: _Layer, built: Built) -> set[int]:
 def _unread_fonts(pages: Iterable[tuple[_Layer, Built, set[int]]]) -> set[str]:
     """The fonts whose characters say other letters than the page shows: most of their words on
     lines an element cites are not on the page, and the element has other words in their place.
-    A lost line has no other words in its place."""
+    A lost line has no other words in its place. And the fonts most of whose words hold a
+    character that has no name."""
     words: Counter[str] = Counter()
     absent: Counter[str] = Counter()
     other: Counter[str] = Counter()
+    printed: Counter[str] = Counter()
+    unnamed: Counter[str] = Counter()
     for layer, built, missing in pages:
+        for n, text in layer.lines.items():
+            for word in text.split():
+                printed[layer.fonts[n]] += 1
+                unnamed[layer.fonts[n]] += _UNNAMED_WORD.search(word) is not None
         stored = Counter(w.folded for w in layer.words)
         by_line = _by_line(layer)
         read: dict[int, list[str]] = {}
@@ -504,7 +519,8 @@ def _unread_fonts(pages: Iterable[tuple[_Layer, Built, set[int]]]) -> set[str]:
                 absent[layer.fonts[n]] += gone
                 other[layer.fonts[n]] += min(gone, spare)
                 spare -= min(gone, spare)
-    return {f for f in words if 2 * absent[f] > words[f] and 2 * other[f] > absent[f]}
+    unread = {f for f in words if 2 * absent[f] > words[f] and 2 * other[f] > absent[f]}
+    return unread | {f for f in printed if 2 * unnamed[f] > printed[f]}
 
 
 # ------------------------------------------------------------------------------ the repair
@@ -765,29 +781,57 @@ def _described(built: Built, layer: _Layer, words: Mapping[int, set[str]]) -> se
     return found
 
 
-def _lost_lines(built: Built, layer: _Layer, missing: set[int], excused: set[int]) -> set[int]:
-    """The lines whose words the page lacks: `LOST_WORDS` ordinary words of one line. Not a line
+def _lost_lines(
+    built: Built,
+    layer: _Layer,
+    missing: set[int],
+    excused: Collection[int],
+    apart: Collection[int] = (),
+) -> set[int]:
+    """The lines whose words the page lacks: `LOST_WORDS` ordinary words of one line, or a line,
+    or lines in a row, that no element cites and most of whose words are not there, with one
+    ordinary word ("4. Define momentum."), but for the lines `apart` (a figure's labels, what the
+    reader says it left out). Not a line
     whose words stand together on the page all the same (the PDF has them twice), nor one that was
-    read otherwise: the text that cites it has as many words the page's text layer lacks."""
-    stored = Counter(w.folded for w in layer.words)
+    read otherwise: the text that cites it has as many words the page's text layer lacks, each
+    counted for one line, those with the least to explain first."""
+    lf = [w.folded for w in layer.words]
+    # (a word cut at the end of a line is stored in pieces)
+    stored = {"".join(lf[i : i + n]) for n in range(1, _SPLIT + 1) for i in range(len(lf))}
     out = _output(built)
-    spare: Counter[int] = Counter()
+    gone = {n: [i for i in at if i in missing] for n, at in _by_line(layer).items()}
+    unexplained = {n: len(at) for n, at in gone.items()}
     for index, element in enumerate(built.elements):
         other = sum(w.owner == index and w.start >= 0 and w.folded not in stored for w in out)
-        for line in _cites(element.source_hint):
-            spare[line] += other
-    said = letters(built.elements)
+        cited = {n for n in _cites(element.source_hint) if unexplained.get(n)}
+        for line in sorted(cited, key=lambda n: (unexplained[n], n)):
+            read = min(unexplained[line], other)
+            unexplained[line] -= read
+            other -= read
+    said = _run([w.folded for w in out])
     whole = _line_words(layer)
     found: set[int] = set()
     words: dict[int, set[str]] = {}
-    for line, at in _by_line(layer).items():
-        gone = [i for i in at if i in missing]
-        weight = sum(ordinary(layer.words[i].folded) for i in gone)
-        if line in excused or weight < LOST_WORDS or spare[line] >= len(gone):
+    for line, at in gone.items():
+        plain = [lf[i] for i in at if ordinary(lf[i])]
+        if line in excused or len(plain) < LOST_WORDS or not unexplained[line]:
             continue
         if whole[line] not in said:
             found.add(line)
-            words[line] = {layer.words[i].folded for i in gone if ordinary(layer.words[i].folded)}
+            words[line] = set(plain)
+    cited = {n for e in built.elements for n in _cites(e.source_hint)}
+    order = {n: k for k, n in enumerate(whole)}
+    unsaid = [
+        n
+        for n, at in _by_line(layer).items()
+        if not (n in cited or n in excused or n in apart or whole[n] in said)
+        and 2 * len(gone[n]) > len(at)
+    ]
+    for _, group in groupby(enumerate(unsaid), key=lambda pair: order[pair[1]] - pair[0]):
+        row = [n for _, n in group]
+        if any(ordinary(lf[i]) for n in row for i in gone[n]):
+            found.update(row)
+            words.update({n: {lf[i] for i in gone[n]} for n in row})
     return found - _described(built, layer, words)
 
 
@@ -1035,11 +1079,12 @@ def check_pages(
         }
         figures = [e.bbox for e in page.elements if e.kind is Kind.FIGURE and not is_original(e)]
         labels = {n for n, box in layer.boxes.items() if _inside(box, figures)}
-        lines = _lost_lines(page, layer, missing, excused)
+        apart = excused | labels | _named(page)
+        lines = _lost_lines(page, layer, missing, excused, apart)
         cited = {n for e in page.elements for n in _cites(e.source_hint)}
         losses = [
             lost
-            for stretch in _stretches(layer, lines, missing, excused | labels | _named(page))
+            for stretch in _stretches(layer, lines, missing, apart)
             for lost in _paragraphs(layer, stretch, cited)
         ]
         if losses:

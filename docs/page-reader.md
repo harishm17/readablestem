@@ -245,9 +245,12 @@ the student's page too, and is said to be approximate. The marks it makes where 
   text") and never in the student's file, and the job page counts the pages that have one
   (`layer_words_noted`, optional). A page the check cannot judge is left as built and counted
   (`layer_skipped_failed`). The record also has the letters compared (`layer_letters`) and the time
-  (`layer_ms`). On the 45 open example files (100 pages) it reports no page. On the 760 real
-  pages it was tightened on it reports 6, none of them a loss of the document's own content. Fewer than three
-  ordinary words missing from a longer line are not reported: they are too often a formula's names.
+  (`layer_ms`). On the 45 open example files (100 pages) it reports no page. On 688 real
+  pages it was tightened on it reports 10, none of them a loss of the document's own content (a foreign
+  slide's foot and labels, a publisher's line). A line that no element cites, most of whose words are
+  missing, is reported with one ordinary word ("4. Define momentum."): of 345 elements of one or two
+  words taken away on 135 pages it found 201, and of 1,106 longer ones 997. A line that is cited is
+  reported from three missing words on: fewer are too often a formula's names.
 
 ## The second look
 

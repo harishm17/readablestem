@@ -497,6 +497,10 @@ class _PageAnswers:
             self._cache.keep(key, {"payload": {"text": text}, "call": call.model_dump(mode="json")})
         return text, call
 
+    def forget(self, request: VisionRequest) -> None:
+        """Keep no answer to this free-text request: nothing could be made of the one it got."""
+        self._cache.keep(question.question_key(self._settings, request, None), {})
+
     def __getattr__(self, name: str) -> Any:  # anything else a pass may read
         return getattr(self._inner, name)
 

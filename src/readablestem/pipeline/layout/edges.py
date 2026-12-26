@@ -29,32 +29,44 @@ def _letters(text: str | None) -> str:
     return "".join(c for c in (text or "").casefold() if c.isalnum())
 
 
-def _is_in(line: str, words: str) -> bool:
-    if line in words:
-        return True
+def _found(line: str, words: str) -> range | None:
+    """Where the block's words have the line, or a run of `SHARE` of it or more."""
+    at = words.find(line)
+    if at >= 0:
+        return range(at, at + len(line))
     match = SequenceMatcher(None, line, words, autojunk=False).find_longest_match()
-    return match.size >= SHARE * len(line)
+    return range(match.b, match.b + match.size) if match.size >= SHARE * len(line) else None
 
 
 def _placed_lines(
     page: pymupdf.Page, region: pymupdf.Rect, element: Element, others: Iterable[Element]
 ) -> list[pymupdf.Rect]:
     """The text lines in `region` that are in the file as another block's words or as the
-    element's own caption."""
-    whole = pymupdf.Rect(page.rect)
+    element's own caption (not a label of the drawing whose words a longer line of the caption
+    has too)."""
     blocks = [(pymupdf.Rect(o.bbox), _letters(o.text)) for o in others if o.text]
-    if element.caption:
-        blocks.append((whole, _letters(element.caption)))
+    caption = _letters(element.caption)
+    captioned: list[tuple[pymupdf.Rect, range]] = []
     out: list[pymupdf.Rect] = []
     for block in page.get_text("dict", flags=TEXT_FLAGS)["blocks"]:
         for line in block.get("lines", []):
             box = pymupdf.Rect(line["bbox"])
             letters = _letters("".join(span["text"] for span in line["spans"]))
-            if not letters or not box.intersects(region):
+            if not letters:
                 continue
+            if at := _found(letters, caption):
+                captioned.append((box, at))
             middle = pymupdf.Point((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2)
-            if any(middle in owner and _is_in(letters, words) for owner, words in blocks):
+            if box.intersects(region) and any(
+                middle in owner and _found(letters, words) for owner, words in blocks
+            ):
                 out.append(box)
+    for box, at in captioned:
+        inside = any(
+            len(r) > len(at) and r.start <= at.start and at.stop <= r.stop for _, r in captioned
+        )
+        if box.intersects(region) and not inside:
+            out.append(box)
     return out
 
 

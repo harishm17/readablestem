@@ -770,7 +770,8 @@ def _unit_pieces(node: ET.Element) -> list[ET.Element]:
     one token for each part (normal form rule 9). Anything else is itself."""
     power = node if _local(node) == "msup" and len(node) == 2 else None
     token = node if power is None else node[0]
-    text = (token.text or "").strip()
+    raw = token.text or ""
+    text = raw.strip()
     pieces = _UNIT_PIECES.findall(text)
     if _local(token) != "mtext" or len(pieces) < 2 or "".join(pieces) != text:
         return [node]
@@ -778,6 +779,10 @@ def _unit_pieces(node: ET.Element) -> list[ET.Element]:
     known = of is not None and is_unit_symbol(of[1], after_number=True) and of[2] in ELEMENTS
     if (not known and unit_words(text, "2") is None) or (power is not None and text[-1] == ")"):
         return [node]
+    if raw[:1].isspace():  # the space typed before the unit, and after it
+        pieces.insert(0, " ")
+    if power is None and raw[-1:].isspace():
+        pieces.append(" ")
     out: list[ET.Element] = []
     for piece in pieces:
         part = ET.Element(_as_operator(token) if piece in _UNIT_SIGNS else token.tag)

@@ -381,7 +381,7 @@ KEPT_IMAGE_WORDS = {
     **dict.fromkeys(
         ("reader_service_failed", "reader_limit_reached", "reader_answer_unusable"),
         (
-            "Page {page}: not converted yet.",
+            "{Page}: not converted yet.",
             KEPT_IMAGE_LABEL,
             "A page shown as a picture.",
         ),
@@ -1558,11 +1558,9 @@ class _Renderer:
             element = ordered[i]
             if element.id in self.placed:
                 pass  # (an item's inline equations are written inside it)
-            elif not _depth(element) and len(_in_words(run[-1][0])) < len(run[-1][0].notes):
-                break  # a note stands between them: the list ends before it
             elif element.kind is Kind.LIST_ITEM:
-                if entries and not _depth(element):
-                    break
+                if (entries or element.list_start) and not _depth(element):
+                    break  # (a list of its own: a note after this one stands between them)
                 run.append((element, _depth(element)))
             elif element.item_level or (entries and is_entry(element)):
                 run.append((element, _depth(element)))

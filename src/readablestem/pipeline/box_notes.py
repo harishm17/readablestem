@@ -84,6 +84,8 @@ def _written(note: Note, host: Element, after: Element | None) -> Note | None:
         return note
     if _named(boxed):
         return None
+    if _NAME.search(note.text) and not heading:
+        return note  # the name of the box, which nothing else on the page has
     return note.model_copy(update={"text": BOX_NOTE, "apart": within and not first})
 
 

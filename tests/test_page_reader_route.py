@@ -905,7 +905,7 @@ def test_a_page_that_fails_after_calls_were_made_keeps_those_calls(
         {},
         box_default=(0, 0, 612, 792),
     )
-    assert outcomes[0].reason == "reader_service_failed" and outcomes[0].built is None
+    assert outcomes[0].reason == "reader_answer_unusable" and outcomes[0].built is None
     assert [c.step for c in outcomes[0].calls] == ["page_reader"]  # paid for, so on the record
 
 
@@ -983,6 +983,25 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     assert "image-page-note" not in on.html
     assert not [n for n in on.notices if n.code == "image_page_converted"]
     assert not [c for f in on.fixes for c in f.checks if c.name.endswith(".no_text_layer")]
+
+    # One short line left out is asked about too, but not when the page has it all the same: in a
+    # table's cell, or read otherwise than the PDF stores it.
+    lines = [f"Cart number {n} runs along the track." for n in range(6)]
+    lines += ["v = d / t", *(f"Then cart {n} slows on rough ground." for n in range(4))]
+    whole = [f'<p data-src="L{n}">{text}</p>' for n, text in enumerate(lines, 1)]
+
+    def asked(page: list[str]) -> list[str]:
+        answer = f"<page_html>{''.join(page)}</page_html><page_report>{{}}</page_report>"
+        result, _ = convert_maths(answer, feature_page_reader=True)
+        back = {f.element_id for f in result.fixes if f.reason == "text.lines_missing"}
+        return [e.text or "" for e in result.elements if e.id in back]
+
+    cell = f'<table class="data"><tbody><tr><td>{lines[2]}</td><td>A</td></tr></tbody></table>'
+    misread = '<p data-src="L3">Kart nomber 2 rans olong tha trock.</p>'
+    assert asked(whole) == []
+    assert asked([*whole[:2], cell, *whole[3:]]) == []
+    assert asked([*whole[:2], misread, *whole[3:]]) == []
+    assert asked([*whole[:2], *whole[3:]]) == [lines[2]]
 
     # No usable answer: neither layout's version nor another step's stands in for the page.
     failed, fake = convert_maths("not an answer", feature_page_reader=True)
