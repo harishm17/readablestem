@@ -15,7 +15,9 @@
 - Review: changing a block's words settles a decision about its words, whatever raised it, and "Keep
   as image" is offered for such a block with its picture. A decision made before a document is
   converted again is not carried over an error found since; an edit is made again and the block
-  still asks.
+  still asks. A paragraph left out, or an equation given back to the text, comes back and asks.
+- Review: a change saved on an item that still waits for its decision (a table with a problem left, a
+  description saved for later) is kept when the document is converted again. Before, it was lost.
 - A model's answer that could not be read is asked again when a job is tried again; before, the
   unreadable answer was kept.
 - Speech 9: a procedure's name in capitals ("UNION", "PUSH", "POP") is said as a word, also where its

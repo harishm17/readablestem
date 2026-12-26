@@ -116,6 +116,25 @@ def test_the_headings_of_one_series_have_one_level_whatever_page_each_was_read_f
         (2, 4, "Question 2", 4),
         (3, 1, "2.3 Friction", 2),
     ]
+    page_titles = [
+        (0, 1, "Introduction", 1),
+        (1, 1, "2.1 Mass", 1),
+        (1, 2, "Exercises", 2),
+        (1, 3, "1. A box", 3),
+        (1, 3, "2. A car", 3),
+        (2, 1, "2.2 Weight", 1),
+        (3, 1, "Summary", 1),
+    ]
+    lab = [  # "Step 1" of Experiment B has nothing above it on its page
+        (0, 1, "Lab", 1),
+        (0, 2, "Experiment A", 2),
+        (0, 3, "Step 1", 3),
+        (0, 3, "Step 2", 3),
+        (0, 2, "Experiment B", 2),
+        (1, 1, "Step 1", 3),
+        (2, 1, "Step 2", 3),
+        (2, 1, "Results", 1),
+    ]
 
     def written(rows):
         elements = [
@@ -128,6 +147,8 @@ def test_the_headings_of_one_series_have_one_level_whatever_page_each_was_read_f
 
     assert written(sections)[1] == [level for *_, level in sections]
     assert written(chapter)[1] == [level for *_, level in chapter]
+    assert written(page_titles)[1] == [level for *_, level in page_titles]
+    assert written(lab)[1] == [level for *_, level in lab]
     elements, levels = written(read)
     assert levels == [level for *_, level in read]
 

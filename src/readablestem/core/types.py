@@ -1165,6 +1165,10 @@ class Fix(BaseModel):
     # the fixed words (T3-16). Cleaned and checked like any alt text (`web.review`); None
     # when there is none.
     described: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    # What the fix holds was changed by a person on the review screen, also while the decision is
+    # open (an edited table that still fails a check, an edit that was made again where an error
+    # was found since): the next conversion keeps the change (`web.carry`).
+    by_hand: bool = Field(default=False, exclude_if=lambda v: not v)
     # The sources that raised this decision, the one that opened it first (`core.triage.SOURCES`).
     # Empty is the pipeline's own flag: every result stored before sources existed. A name
     # that is not in the table is refused, so no source outside it can ask for a person.

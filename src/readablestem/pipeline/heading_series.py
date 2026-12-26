@@ -153,17 +153,29 @@ def level_series(headings: Sequence[Element], levels: Mapping[str, int]) -> dict
     ("Problem 3-1" under "Problem 3"). A heading that would then stand under another one than its
     page shows keeps the level it was read at. Only a level the page reader gave is changed, and
     what stands under that heading on its page moves with it, before the series it holds are
-    looked at. `headings` are in reading order."""
+    looked at. A series that starts again after a new heading, on pages that show nothing above it
+    ("Step 1" of "Experiment B"), goes as deep as the series of that name before it. `headings` are
+    in reading order."""
     read = _numbered(headings)
     page_of = {h.id: h.page for h in headings}
+    place = {h.id: n for n, h in enumerate(headings)}
     out = dict(levels)
     placed: set[str] = set()
+    last: dict[tuple[str, int], tuple[int, str]] = {}  # each name's last series: level, last id
     for ids in _lists(headings, read, levels):
-        if len({read[i].number for i in ids}) < 2 or len({page_of[i] for i in ids}) < 2:
-            continue
         under = _under(headings, out, {i: out[i] for i in ids})
         counts = Counter(out[i] for i in under or ids)
         usual = max((n, level) for level, n in counts.items())[1]
+        again = False
+        if name := read[ids[0]].name:
+            level, end = last.get((name, read[ids[0]].depth), (0, ids[0]))
+            between = headings[place[end] + 1 : place[ids[0]]]
+            again = not under and level > usual and any(out[h.id] < level for h in between)
+            usual = level if again else usual
+            last[name, read[ids[0]].depth] = (usual, ids[-1])
+        alone = len({read[i].number for i in ids}) < 2 or len({page_of[i] for i in ids}) < 2
+        if alone and not again:
+            continue
         divided = _divided(headings, out, ids, read, usual)
         to = max(usual, min((out[i] for i in divided), default=0) + 1)
         then = _under(headings, out, dict.fromkeys(ids, to))
@@ -198,7 +210,18 @@ def _divided(
 ) -> set[str]:
     """The headings that `ids` divide: "3" before "3.1", in whose part of the file "3.1" is, and
     no deeper than the series (the third of a list of steps is no section 3). A series read at
-    level 1, each heading as its page's title, says nothing of what is above it."""
+    level 1, each heading as its page's title, says nothing of what is above it. A heading whose
+    own page shows it within the series ("2." of the exercises of 2.1), or shows one of the series
+    after it and not below it, is not one the series divides."""
+    place = {h.id: n for n, h in enumerate(headings)}
+
+    def apart(above: Element) -> bool:
+        return any(
+            headings[place[i]].page == above.page
+            and levels[i] < levels[above.id] + (place[i] > place[above.id])
+            for i in ids
+        )
+
     out: set[str] = set()
     for n, h in enumerate(headings):
         if h.id not in ids:
@@ -209,7 +232,7 @@ def _divided(
             if above.id in ids or levels[above.id] > top:
                 continue
             said = read.get(above.id)
-            if said is not None and (said.name, said.number) == wanted:
+            if said is not None and (said.name, said.number) == wanted and not apart(above):
                 found = above.id
             top = levels[above.id]
         if found is not None:

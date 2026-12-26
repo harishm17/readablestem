@@ -408,7 +408,7 @@ def _apply_words(
     has another decision open on it, a link to it or an equation in it keeps it, and the change is
     listed as not made again. So is one where an error was found since (`carry.found_since`)."""
     new_element = next(e for e in new.elements if e.id == new_id)
-    if leave_out and carry.found_since(old, new_element):
+    if leave_out and carry.found_since(old, new_element, (old_element,)):
         return None
     typed = None
     if old_element.text != origin.text or leave_out:
@@ -643,11 +643,14 @@ def _held_element(row: EditRow) -> Element | None:
 
 
 def _carry_not_equation(
+    old: DocumentResult,
     old_crops: Mapping[str, carry.Crop],
     new: DocumentResult,
     new_crops: dict[str, bytes],
     rows: list[EditRow],
 ) -> EditsCarried:
+    """Give the equations back to the text again, but not one where an error was found since
+    (`carry.found_since`): the edit would take the question away with the equation."""
     out = EditsCarried()
     for row in rows:
         if row.action != NOT_EQUATION:
@@ -667,7 +670,7 @@ def _carry_not_equation(
             and (e.text or "") == (held.text or "")
             and carry.fingerprint(e, new_crops) == print_
         ]
-        if len(found) != 1:
+        if len(found) != 1 or carry.found_since(old, found[0], (held,)):
             out.drop(NOT_EQUATION, held.page)
             continue
         try:
@@ -751,7 +754,7 @@ def carry_structure(
     out.extend(_carry_split(old, old_crops, new, new_crops, rows))
     added = _carry_added(old, old_crops, new, unchanged, job_pages)
     out.extend(added)
-    out.extend(_carry_not_equation(old_crops, new, new_crops, rows))
+    out.extend(_carry_not_equation(old, old_crops, new, new_crops, rows))
     out.extend(_carry_read_again(old, rows))
     out.extend(_carry_unreadable(old, rows))
     for fix in new.fixes:
