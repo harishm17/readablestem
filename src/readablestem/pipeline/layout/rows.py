@@ -34,6 +34,7 @@ from readablestem.pipeline.layout.access import (
     TEXT_FLAGS,
     _cached_page,
     _line_clip,
+    without_covered,
 )
 from readablestem.pipeline.layout.glyphs import (
     _BRACKETS,
@@ -200,6 +201,14 @@ def _text_blocks(page: pymupdf.Page, **kwargs: Any) -> list[dict]:
     no path sees the zero-width boxes ligatures come out with, or a line set as glyphs."""
     flags = TEXT_FLAGS | page_type.actualtext_flag(page)  # the page's one choice (page_type)
     return _refine_blocks(page, glyph_boxes.raw_blocks(page, flags=flags, **kwargs))
+
+
+def shown_blocks(pdf_bytes: bytes, page: int) -> list[dict]:
+    """The page's text as layout reads it (`_text_blocks`), without the characters nobody sees,
+    each span with its `text`: for a page whose own words are shown as they stand
+    (`page_reader_pass.stored_text`). [] for a page the file does not have."""
+    with _cached_page(pdf_bytes, page) as sheet:
+        return [] if sheet is None else without_covered(_text_blocks(sheet), sheet)
 
 
 def _refine_blocks(page: pymupdf.Page, blocks: list[dict]) -> list[dict]:

@@ -62,7 +62,7 @@ def _caption_lines(lines: list[tuple[pymupdf.Rect, str]], caption: str) -> list[
         if not best or same != best:
             continue
         out.append(first)
-        last, reached = first, 0
+        last, reached = first, same  # (what the caption has up to here is printed)
         for box, letters in ordered:
             level = min(box.y1, last.y1) - max(box.y0, last.y0) > last.height / 2
             beside = level and 0 <= box.x0 - last.x1 + GAP < 2 * last.height
@@ -72,9 +72,9 @@ def _caption_lines(lines: list[tuple[pymupdf.Rect, str]], caption: str) -> list[
             if box.y0 < first.y0 - first.height / 2:
                 continue
             at = _found(letters, caption)
-            if at and at.start > reached:
+            if at and at.start >= reached:
                 out.append(box)
-                reached = at.start
+                reached = at.stop
             elif beside:  # the caption of the picture beside
                 continue
             last = box  # (a line written otherwise, with a formula, is stepped over)

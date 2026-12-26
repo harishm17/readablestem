@@ -27,7 +27,7 @@ import pymupdf
 from readablestem.core import content_budget, structure_move
 from readablestem.core.childenv import child_env
 from readablestem.core.types import BBox, Element
-from readablestem.pipeline import font_codes, glyph_boxes, glyph_names, page_type, tables
+from readablestem.pipeline import glyph_boxes, page_type, tables
 from readablestem.pipeline.layout.context import LayoutError, log
 
 DOCUMENT_CACHE_SIZE = 4
@@ -350,15 +350,29 @@ def render_box_at(
         return pixmap.tobytes("png"), float(area.width)
 
 
-def page_blocks(pdf_bytes: bytes, page: int, *, decoded: bool = False) -> list[dict[str, Any]]:
+def without_covered(blocks: list[dict[str, Any]], sheet: pymupdf.Page) -> list[dict[str, Any]]:
+    """A raw text dictionary's blocks, changed in place: without the characters nobody sees
+    although their span looks visible (`page_type.covered_origins`), each span with its `text`."""
+    covered = page_type.covered_origins(sheet)
+    for block in blocks:
+        for line in block.get("lines", ()):
+            for span in line["spans"]:
+                span["chars"] = [
+                    c for c in span["chars"] if page_type.origin_key(c["origin"]) not in covered
+                ]
+                span["text"] = "".join(c["c"] for c in span["chars"])
+            line["spans"] = [span for span in line["spans"] if span["chars"]]
+    return blocks
+
+
+def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
     """The blocks of the page's own text layer as PyMuPDF's "dict" extraction gives them
     (lines, spans, fonts, sizes, origins), default flags, without the characters nobody sees
     although their span looks visible: under a picture or a fill painted later, or in the
     colour of what is behind them (`page_type.covered_origins`, what layout leaves out too).
     Where a font states a size nobody could read, the sizes and boxes are the drawn ones
-    (`glyph_boxes.fit`). `decoded`: the codes of symbol and TeX fonts are read as what they
-    draw, as layout reads them, for words that are shown to a reader (the page reader is sent
-    the codes as they are stored, and has the picture).
+    (`glyph_boxes.fit`). The codes of symbol fonts are as they are stored (the model has the
+    picture); `rows.shown_blocks` has them read, for words that are shown to a person.
     Same document cache, turn and lock as `render_page`; [] for a page the file does not
     have."""
     with _cached_page(pdf_bytes, page) as sheet:
@@ -368,23 +382,12 @@ def page_blocks(pdf_bytes: bytes, page: int, *, decoded: bool = False) -> list[d
         plain = sheet.get_text("dict")["blocks"]
         lines = (line for block in plain for line in block.get("lines", ()))
         small = any(span["size"] < page_type.TINY_PT for line in lines for span in line["spans"])
-        if not covered and not small and not decoded:
+        if not covered and not small:
             return list(plain)
         raw = sheet.get_text("rawdict")["blocks"]
         if small:
             glyph_boxes.fit(raw)
-        if decoded:
-            glyph_names.recover(sheet, raw)
-            font_codes.remap(raw)
-        for block in raw:
-            for line in block.get("lines", ()):
-                for span in line["spans"]:
-                    span["chars"] = [
-                        c for c in span["chars"] if page_type.origin_key(c["origin"]) not in covered
-                    ]
-                    span["text"] = "".join(c["c"] for c in span["chars"])
-                line["spans"] = [span for span in line["spans"] if span["chars"]]
-        return list(raw)
+        return without_covered(raw, sheet)
 
 
 def page_rotation(pdf_bytes: bytes, page: int) -> int:

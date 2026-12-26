@@ -229,7 +229,8 @@ the student's page too, and is said to be approximate. The marks it makes where 
     of one. Accents, ligatures, words split or joined, and the names the LaTeX writes as commands
     make no difference. One ordinary word is enough for a line that no element cites, most of whose
     words are missing ("4. Define momentum."), and for a line of a table's cell that is missing
-    whole. A line that is printed more than once is on the page as many times. Fewer than three
+    whole. A line that is printed more than once is on the page as many times (a table's line once: a
+    lost row whose words stand in other rows is put back only in part). Fewer than three
     missing words of a line that is cited are not reported: they are too often a formula's names,
     and a line that is only a formula is not checked here.
     The words go back as paragraphs beside the line before them, each with its crop. What the
