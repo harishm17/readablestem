@@ -65,11 +65,6 @@ OPEN_SIGNUP_NOTICE = (
     ("first time you sign in, we make an account", "that the first sign-in makes an account"),
     ("Delete my account", "how to delete the account"),
 )
-# What the privacy notice must say while analytics is on (settings.analytics_enabled): that
-# PostHog gets page views, and not the sentence that there are no analytics. The same check
-# stops a production start (`Settings.check_production`).
-ANALYTICS_NOTICE_WORD = "PostHog"
-NO_ANALYTICS_CLAIM = "no analytics"
 # Written into a demo built with the offline client (`readablestem demo build --fake`);
 # the same string as eval.render.PLACEHOLDER_ATTR (kept here so this module stays light).
 FAKE_DEMO_MARKER = 'data-readablestem-demo="placeholder"'
@@ -83,18 +78,6 @@ def rendered_notice(settings: Settings) -> str | None:
     from readablestem.web.recipients import notice_text
 
     return notice_text(settings, templates_dir=TEMPLATES_DIR)
-
-
-def analytics_notice_problem(settings: Settings) -> str | None:
-    """Why the privacy notice cannot stand with analytics on, or None when it describes it."""
-    text = rendered_notice(settings)
-    if text is None:
-        return "web/templates/privacy.html is missing"
-    if NO_ANALYTICS_CLAIM in text.lower():
-        return 'the privacy notice still says there are "no analytics"'
-    if ANALYTICS_NOTICE_WORD not in text:
-        return f"the privacy notice does not name {ANALYTICS_NOTICE_WORD}"
-    return None
 
 
 def unnamed_recipients(settings: Settings) -> list[tuple[str, str]] | None:
@@ -324,18 +307,11 @@ def launch_blockers(
     notice = rendered_notice(settings) if settings is not None else None
     if settings is not None and notice is not None:
         # A feature that sends or keeps something new needs its words in the notice.
-        for on, word, what in (
-            (settings.ms_sign_in_enabled, "Microsoft", "Microsoft sign-in is on (MS_CLIENT_ID)"),
-            (
-                settings.analytics_enabled,
-                ANALYTICS_NOTICE_WORD,
-                "ANALYTICS_ENABLED sends page views to PostHog",
-            ),
-        ):
-            if on and word not in notice:
-                items.append(
-                    f"web/templates/privacy.html: {what} but the privacy notice does not say so"
-                )
+        if settings.ms_sign_in_enabled and "Microsoft" not in notice:
+            items.append(
+                "web/templates/privacy.html: Microsoft sign-in is on (MS_CLIENT_ID) but the "
+                "privacy notice does not say so"
+            )
         for name, what in unnamed_recipients(settings) or []:
             items.append(
                 f"web/templates/privacy.html: {what} to {name} but the privacy notice does "

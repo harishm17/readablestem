@@ -2,9 +2,8 @@
 [extend]
 useDefault = true
 
-# PostHog's project token (phc_...), which PostHog ships to every browser and which the
-# analytics loader (web/static/analytics.js, web/analytics.py) must contain. It can only add
-# events to the project; it reads nothing.
+# PostHog's project token (phc_...), public by design, in the history of the analytics loader
+# (removed in 0.5.41): the scan reads every commit.
 [[allowlists]]
 description = "PostHog public project token"
 regexes = ['''phc_nT2JxCxLcAiSQGP4d4iJ2mWef6k3gNa6ptFaEJmz5cJ9''']

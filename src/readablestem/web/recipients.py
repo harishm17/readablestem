@@ -543,8 +543,6 @@ def _page_text(name: str, settings: Settings, *, templates_dir: Path | None = No
         "retention_hours": settings.retention_hours,
         "opt_in_days": settings.opt_in_retention_days,
         "signup_open": settings.signup_open,
-        "analytics_on": settings.analytics_enabled,
-        "analytics_events": [],
         "source_url": settings.source_url,
         "feedback_url": settings.feedback_url,
     }

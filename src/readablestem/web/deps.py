@@ -24,7 +24,6 @@ from readablestem.config import Settings
 from readablestem.source import intake as source_intake
 from readablestem.source import pandoc as pandoc_step
 from readablestem.web import (
-    analytics,
     bulk_accept,
     dev_only,
     office_convert,
@@ -564,10 +563,6 @@ def render(
         # Signed-in pages (everything that is not a public page) get the compact footer.
         "compact_footer": current_user(request) is not None
         and not seo.is_indexable(request.url.path),
-        # Product analytics (web.analytics): off unless ANALYTICS_ENABLED; the events queued
-        # by the page before are handed to its loader once.
-        "analytics_on": ctx.settings.analytics_enabled,
-        "analytics_events": analytics.pop_events(request),
     }
     return ctx.templates.TemplateResponse(
         request, template, base | (context or {}), status_code=status_code, headers=headers

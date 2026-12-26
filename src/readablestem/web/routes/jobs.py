@@ -52,7 +52,6 @@ from readablestem.source import pandoc as pandoc_step
 from readablestem.source.support import SUPPORT
 from readablestem.web import (
     access,
-    analytics,
     bundle,
     documents,
     events,
@@ -1233,14 +1232,6 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
         language,
     )
     request.state.upload_accepted = sum(1 for item in placed if item.job_id or item.pending_id)
-    for item in placed:  # product analytics (web.analytics): counts only, never a file name
-        if item.job_id or item.pending_id:
-            analytics.queue_event(
-                request,
-                "document_uploaded",
-                page_count=item.pages,
-                source="image" if image_pages else "pdf",
-            )
     if len(placed) == 1:
         return await _answer_one(request, user, placed[0], chosen, revises or "", form.fields)
     return await run_in_threadpool(_results_redirect, ctx, user, placed)
@@ -1974,7 +1965,6 @@ def status_context(request: Request, job: JobView) -> dict[str, Any]:
         "status_version": version,
         "provider_down": down,
         "paused_sentence": outcome_words.CONVERSIONS_PAUSED if paused else "",
-        "conversion_event": analytics.conversion_props(job),  # product analytics, if enabled
     }
 
 

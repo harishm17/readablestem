@@ -223,7 +223,6 @@ DISALLOW = (
     "/courses",
     "/uploads/",
     "/auth/",
-    "/m/",
     "/dev-login",
     "/logout",
 )

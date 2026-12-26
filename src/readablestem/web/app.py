@@ -44,7 +44,6 @@ from readablestem.observability.logging import configure_logging, request_loggin
 from readablestem.ops.launch import launch_blockers
 from readablestem.pipeline import checked_words, language
 from readablestem.web import (
-    analytics,
     dev_only,
     forms,
     output,
@@ -603,8 +602,6 @@ def create_app(
     routers.append(auth_router)
     if dev_only.available(settings):  # builder pages (web.dev_only): 404 in production
         routers.append(dev.router)
-    if settings.analytics_enabled:  # the /m/ proxy to PostHog (web.analytics); absent when off
-        routers.append(analytics.router)
     for router in routers:
         app.include_router(router)
     app.state.return_pages = build_pages(routers)  # the pages sign-in comes back to

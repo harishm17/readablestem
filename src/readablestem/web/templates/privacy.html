@@ -178,17 +178,6 @@
   in your browser's local storage, for the last {{ listen_keep }} documents you listened to. It keeps a
   document's id and the ids of places in it, never its text, and it is not sent to the server.
   It stays until you clear this site's data in your browser.</p>
-{# web/analytics.py and static/analytics.js: PostHog through this site's /m/ path, a random
-   visitor id in localStorage (no cookie), no autocapture or session replay, the visitor's
-   address not forwarded. Only when ANALYTICS_ENABLED; the offices page says the same. #}
-{% if analytics_on %}
-<p>To see how visitors use the site, page views and a few named events (for example that a
-  document was uploaded, with a page count at most) are sent to PostHog in the United States
-  through this site's own address. A random visitor id is kept in your browser's local
-  storage, not in a cookie. The events never contain document content, file names or email
-  addresses, nobody is identified, and your network address is not passed on. Converted
-  documents, downloads and the demo carry no analytics.</p>
-{% endif %}
 
 <h2>What is logged</h2>
 <details>

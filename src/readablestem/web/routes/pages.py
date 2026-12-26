@@ -13,11 +13,10 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, select
-from starlette.background import BackgroundTask
 
 from readablestem.ops.limits import DENSE_PAGE_USD, TYPICAL_PAGE_USD
 from readablestem.pipeline import export_docx
-from readablestem.web import analytics, office_convert, offices, outcome, proof_facts, seo
+from readablestem.web import office_convert, offices, outcome, proof_facts, seo
 from readablestem.web.assets import cached_html, fixed_file, static_url
 from readablestem.web.database import ping
 from readablestem.web.dates import format_day
@@ -81,14 +80,10 @@ def public_page(request: Request, template: str, context: dict[str, object]) -> 
     `Cache-Control: no-cache`, so a repeat visit is a 304 with no body (`cached_html`).
 
     Not cached, and `no-store` like every other page: a signed-in visitor's page (their
-    menu, the sign-out form), a page that shows a notice once (a flash or a queued usage
-    event are the visitor's own), and any page that carries the CSRF token."""
+    menu, the sign-out form), a page that shows a notice once (a flash is
+    the visitor's own), and any page that carries the CSRF token."""
     session = request.session
-    own = (
-        current_user(request) is not None
-        or session.get(SESSION_FLASH)
-        or session.get(analytics.SESSION_KEY)
-    )
+    own = current_user(request) is not None or session.get(SESSION_FLASH)
     page = render(request, template, context)
     if own or getattr(request.state, CARRIES_SECRET, False):
         return page
@@ -123,21 +118,11 @@ def demo(request: Request) -> Response:
     """
     if DEMO_PAGE.is_file():
         site = get_ctx(request).settings.base_url.rstrip("/")
-        # The demo is a sandboxed document and runs no script, so a visit that arrives by
-        # the personal site's link (which carries the visitor's id) is noted from here.
-        visitor = analytics.visitor_id(request.query_params.get("hm_id"))
-        noted = (
-            BackgroundTask(analytics.capture, visitor, "demo_opened", {"direct": True})
-            if visitor and analytics.enabled(request)
-            else None
-        )
         return cached_html(
             request,
             _with_preview_tags(DEMO_PAGE.read_text(encoding="utf-8"), site),
             max_age=DEMO_MAX_AGE,
-            revalidate=noted is not None,  # a counted visit (hm_id) must reach the server
             headers={"Content-Security-Policy": VIEW_CSP},
-            background=noted,
         )
     return render(request, "demo_pending.html")
 

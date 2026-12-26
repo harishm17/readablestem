@@ -284,12 +284,6 @@ class Settings(BaseSettings):
     feedback_questions_enabled: bool = True
     # Content-free usage events (`events` table: a name, a code, a number; never text).
     events_enabled: bool = True
-    # Product analytics (web/analytics.py): PostHog, loaded and sent through this app's own
-    # /m/ proxy; page views and a few named funnel events, no session replay, no autocapture,
-    # no document content. OFF until the privacy notice says so (its "Cookies" section
-    # currently promises no analytics); the script also runs only on readablestem.com.
-    analytics_enabled: bool = False
-
     # --- content features. Each is off by default in code until its eval
     # says it helps (which ones production turns on: ops/production.profile.toml).
     # Scanned and handwritten pages (`page_type`) can be read from an image of the page by one
@@ -668,14 +662,6 @@ class Settings(BaseSettings):
         ]
         if missing:
             raise ConfigError("production start refused; missing: " + ", ".join(missing))
-        if self.analytics_enabled:
-            from readablestem.ops.launch import analytics_notice_problem
-
-            if (problem := analytics_notice_problem(self)) is not None:
-                raise ConfigError(
-                    f"ANALYTICS_ENABLED=true is refused in production: {problem}. "
-                    "Update the notice (web/templates/privacy.html) first"
-                )
         # What the settings send to a model, and what the notice says is stored and deleted:
         # every kind of material that is on must be stated on the rendered privacy notice
         # and the vendor line, with the day it was first stated, and every statement about

@@ -110,14 +110,6 @@ def data_items(context: dict[str, Any]) -> list[DataItem]:
             "Railway keeps its standard logs for a limited time",
         )
     )
-    if context["analytics_on"]:
-        items.append(
-            DataItem(
-                "Page views and a few named events, such as “uploaded a document”",
-                ("PostHog",),
-                "Set in the PostHog project; nobody is identified",
-            )
-        )
     return items
 
 
@@ -144,7 +136,6 @@ def offices_context(settings: Settings) -> dict[str, Any]:
         "word_export": export_docx.available(),
         "backup_days": BACKUP_DAYS,
         "pilot_steps": PILOT_STEPS,
-        "analytics_on": settings.analytics_enabled,
         "retention_hours": settings.retention_hours,
         "opt_in_days": settings.opt_in_retention_days,
     }
